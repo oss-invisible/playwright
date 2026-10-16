@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+- A long session with a route no longer keeps the call stack of every request. Each routed request stored `inspect.stack(0)`, whose
+  entries hold live frames and everything in them, message bodies included; the stack is now kept as plain data
+  (backport of microsoft/playwright-python#3147).
+- On Python 3.14.0 to 3.14.6, finished tasks are released while the browser is open. `asyncio.wait` in those versions keeps every task
+  that waited on a future still pending (CPython gh-152569, fixed in 3.14.7), and every call to the browser waits on one.
+
 ## [79.67.0] - 2026-12-25
 
 ### If you keep fixed identities, read this
