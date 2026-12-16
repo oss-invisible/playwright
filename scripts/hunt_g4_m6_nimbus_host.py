@@ -22,6 +22,7 @@ It writes evidence/hunt_g4_m6_report.json (and the logs beside it).
 from __future__ import annotations
 
 import argparse
+import datetime
 import gzip
 import hashlib
 import io
@@ -102,6 +103,14 @@ DEVTOOLS_ENV = "MOZ_REMOTE_SETTINGS_DEVTOOLS"  # services/settings/Utils.sys.mjs
 KEY_LINE_RE = re.compile(r"recipes matched|Updating recipes|Got \d+ recipes|unenrolled|Unenroll|TARGETING|verify signature|[Ss]ignature (verified )?failed|InvalidSignature|"
                          r"MissingSignature|Loaded \d+ enrollments|onStartup|Failed to update|Registered update timer|startup changesets bundle")
 NIMBUS_LINE_RE = re.compile(r"RSLoader|ExperimentManager|ExperimentStore|NimbusEnrollments|services\.settings")
+
+
+#: The page the client opens as soon as the browser is up, as a session of a user has a window: a local page of this script (its first request is timed).
+PAGE_PATH = "/page"
+PAGE_HTML = b"<!doctype html><title>page</title><p>page</p>"
+#: A parent-process line of the mozlog for the pref a Nimbus rollout sets (`nsHttpHandler::PrefsChanged [pref=...]`): the time the browser got the value.
+PREFS_CHANGED_RE = re.compile(r"^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d+) UTC - \[Parent \d+: Main Thread\]: D/nsHttp nsHttpHandler::PrefsChanged \[pref=(network\.http\.(?:happy_eyeballs_enabled|dictionaries\.enable))\]")
+SESSION_CHECKPOINTS = "sessionCheckpoints.json"
 
 
 class HuntError(Exception):
@@ -192,6 +201,9 @@ class RemoteSettingsServer:
                     filters = {k: v[0] for k, v in urllib.parse.parse_qs(query).items() if k in ("collection", "bucket")}
                     body = json.dumps({"timestamp": server._feed["timestamp"],
                                        "changes": [c for c in server._feed["changes"] if all(c.get(k) == v for k, v in filters.items())]}).encode("utf-8")
+                content_type = "application/json; charset=UTF-8"
+                if path == PAGE_PATH:  # the page the client opens once the browser is up
+                    body, content_type = PAGE_HTML, "text/html; charset=UTF-8"
                 status = 200 if body is not None else 404
                 if body is None:
                     body = b'{"message": "not found"}'
@@ -199,7 +211,7 @@ class RemoteSettingsServer:
                     server.requests.append({"time": time.time(), "method": "GET", "path": path, "query": query, "status": status, "bytes": len(body),
                                             "user_agent_sent": bool(self.headers.get("User-Agent"))})
                 self.send_response(status)
-                self.send_header("Content-Type", "application/json; charset=UTF-8")
+                self.send_header("Content-Type", content_type)
                 self.send_header("Content-Length", str(len(body)))
                 self.send_header("Cache-Control", "no-store")
                 self.end_headers()
@@ -421,11 +433,11 @@ def wait_for_the_update(profile: Path, output_path: Path, limit_s: float) -> Dic
             text = ""
         match = MATCHED_RE.search(text)
         if match:
-            return {"kind": "stdout", "line": next(line for line in text.splitlines() if match.group(0) in line).strip(), "recipes_matched": int(match.group(1)),
+            return {"kind": "stdout", "line": next(line for line in text.splitlines() if match.group(0) in line).strip(), "recipes_matched": int(match.group(1)), "at": time.time(),
                     "after_s": round(time.monotonic() - started, 1)}
         prefs = read_prefs_js(profile)
         if UPDATE_DONE_PREF in prefs:
-            return {"kind": "prefs.js", "line": f"{UPDATE_DONE_PREF} = {prefs[UPDATE_DONE_PREF]}", "recipes_matched": None, "after_s": round(time.monotonic() - started, 1)}
+            return {"kind": "prefs.js", "line": f"{UPDATE_DONE_PREF} = {prefs[UPDATE_DONE_PREF]}", "recipes_matched": None, "at": time.time(), "after_s": round(time.monotonic() - started, 1)}
         if time.monotonic() - started > limit_s:
             raise HuntError(f"no end of updateRecipes in {limit_s:.0f} s: no 'N recipes matched.' line on the browser's stdout and no {UPDATE_DONE_PREF} in prefs.js")
         time.sleep(0.5)
@@ -451,6 +463,7 @@ def lines_matching(text: str, pattern: "re.Pattern[str]", cap: int) -> List[str]
 def collect_mozlog(mozlog_dir: Path, x5u_hosts: List[str]) -> Dict[str, Any]:
     pattern = re.compile("|".join(re.escape(h) for h in [SERVER_HOST] + x5u_hosts))
     wanted: List[str] = []
+    prefs_changed: Dict[str, float] = {}
     total = 0
     for path in sorted(mozlog_dir.glob("moz.log*")):
         with open(path, "rb") as handle:
@@ -459,10 +472,13 @@ def collect_mozlog(mozlog_dir: Path, x5u_hosts: List[str]) -> Dict[str, Any]:
         for line in raw.decode("utf-8", errors="replace").splitlines():
             if pattern.search(line):
                 wanted.append(f"{path.name}: {line.rstrip()}")
+            found = PREFS_CHANGED_RE.match(line)
+            if found and found.group(2) not in prefs_changed:  # the first one, of the parent process
+                prefs_changed[found.group(2)] = datetime.datetime.strptime(found.group(1), "%Y-%m-%d %H:%M:%S.%f").replace(tzinfo=datetime.timezone.utc).timestamp()
         with gzip.open(str(path) + ".gz", "wb") as out:
             out.write(raw)
         path.unlink()
-    return {"files_bytes": total, "lines_on_127_0_0_2_or_x5u": wanted[:400], "lines_count": len(wanted)}
+    return {"files_bytes": total, "lines_on_127_0_0_2_or_x5u": wanted[:400], "lines_count": len(wanted), "prefs_changed_first_in_parent_epoch_s": prefs_changed}
 
 
 def x5u_hosts_of(record: Dict[str, Dict[str, Any]]) -> List[str]:
@@ -473,6 +489,27 @@ def x5u_hosts_of(record: Dict[str, Dict[str, Any]]) -> List[str]:
             if host and host not in hosts:
                 hosts.append(host)
     return hosts
+
+
+def timeline_of(report: Dict[str, Any], requests: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """The times, in seconds from the start of the launch, of what the browser did: the first request of the page, the first request of the update (the changes feed), the two `PrefsChanged` of the pref
+    the rollouts set (happy eyeballs, dictionaries) and the end of `updateRecipes` (the line is seen at most half a second after it is written)."""
+    start = report.get("launch", {}).get("started_epoch_s")
+    if start is None:
+        return {}
+
+    def rel(moment: Optional[float]) -> Optional[float]:
+        return None if moment is None else round(moment - start, 2)
+
+    def first_request(predicate: Any) -> Optional[float]:
+        return rel(next((r["time"] for r in requests if predicate(r)), None))
+
+    changed = report.get("mozlog", {}).get("prefs_changed_first_in_parent_epoch_s", {})
+    return {"page_first_request": first_request(lambda r: r["path"] == PAGE_PATH),
+            "update_first_request": first_request(lambda r: r["path"] == RemoteSettingsServer.CHANGES_PATH),
+            "prefs_changed_network.http.happy_eyeballs_enabled": rel(changed.get("network.http.happy_eyeballs_enabled")),
+            "prefs_changed_network.http.dictionaries.enable": rel(changed.get("network.http.dictionaries.enable")),
+            "recipes_matched_line_seen": rel(report.get("event", {}).get("at"))}
 
 
 def run(args: argparse.Namespace) -> int:
@@ -518,16 +555,22 @@ def run(args: argparse.Namespace) -> int:
                             "seed": args.seed}
         sink = open_the_core_for_the_measure(output_path, hunt_env)
         event: Dict[str, Any] = {}
+        launch_started = time.time()
+        report["launch"]["started_epoch_s"] = launch_started
         with the_browser_class()(seed=args.seed, profile_dir=profile, humanize=False, locale="en-US", timezone="America/New_York", extra_prefs=prefs) as context:
             report["launch"]["browser_version"] = getattr(getattr(context, "browser", None), "version", None)
-            say("5. waiting for the end of updateRecipes")
+            report["launch"]["returned_after_s"] = round(time.time() - launch_started, 2)
+            # a session of a user has a window: the client opens a page as soon as the launch has returned, then waits for the update
+            say("5. opening a page of the server, as the matrix of the lab does after the launch")
+            context.new_page().goto(f"http://{SERVER_HOST}:{server.port}{PAGE_PATH}")
+            say("6. waiting for the end of updateRecipes")
             try:
                 event = wait_for_the_update(profile, output_path, args.limit)
                 say("   done: %s" % event["line"])
             finally:
                 sink.flush()
         report["event"] = event
-        say("6. the browser is closed; reading the profile")
+        say("7. the browser is closed; reading the profile")
     except HuntError as exc:
         report["problems"].append(str(exc))
     except BaseException as exc:  # a launch that failed is a broken control, with its text
@@ -545,6 +588,9 @@ def run(args: argparse.Namespace) -> int:
     report["requests_to_the_server"] = server.requests if server else []
     if "record" in report:
         report["mozlog"] = collect_mozlog(mozlog_dir, x5u_hosts_of(record))
+        report["timeline_s_from_the_start_of_the_launch"] = timeline_of(report, server.requests if server else [])
+    checkpoints = profile / SESSION_CHECKPOINTS
+    report["session_checkpoints"] = list(json.loads(checkpoints.read_text(encoding="utf-8"))) if checkpoints.exists() else None
     after = read_enrollments(profile) if profile.exists() else {"store_json": {}, "sqlite": {}, "sqlite_file": None}
     prefs_after = read_prefs_js(profile) if profile.exists() else {}
     report["prefs_js_after"] = {k: v for k, v in prefs_after.items() if k.startswith(("nimbus.", "app.update.lastUpdateTime.rs", "toolkit.profiles", "services.settings.last", "services.settings.server"))}
