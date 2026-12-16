@@ -136,7 +136,7 @@ def test_the_windows_jobs_that_launch_a_browser_are_all_seen():
                 seen[(path.name, job_id)] = True
     expected = {("e2e.yml", "e2e-windows"), ("e2e.yml", "e2e-windows-control-a"), ("fakeweb.yml", "walk"), ("tests.yml", "unit"),
                 ("firefox-launch-matrix.yml", "smoke"), ("real-sites.yml", "round"), ("real-sites.yml", "admit"),
-                ("user-install.yml", "install"), ("e2e-hunt.yml", "hunt")}
+                ("user-install.yml", "install"), ("e2e-hunt.yml", "hunt"), ("e2e-hunt.yml", "hunt-g4-m6-windows")}
     assert expected <= set(seen), "the check does not see %s" % sorted(expected - set(seen))
 
 
