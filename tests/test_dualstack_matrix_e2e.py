@@ -39,6 +39,7 @@ import pytest
 
 import _dualstack_cells as cells
 import _dualstack_heorder as heorder
+import _dualstack_hunt as hunt
 import _dualstack_latency as latency
 import _dualstack_lab as lab
 import _dualstack_matrix as matrix
@@ -542,9 +543,18 @@ def run_matrix(world: World, part: Tuple[int, int]) -> Measured:
     ``matrix.plan_parts`` gives this system: its cells, the references they need (once each) and, in one part only, the diagnoses. The runs that the control observes come back from the model of their side."""
     perimeters = {cell.id: matrix.perimeter(cell, world.platform) for cell in matrix.cells_catalogue()}
     plan = matrix.part_plan(matrix.cells_catalogue(), part, world.platform)
+    only = hunt.only_cells()      # the hunt branch: the job measures only these cells and the references they read (DUALSTACK_ONLY_CELLS)
+    if only:
+        kept = tuple(cell for cell in plan.cells if cell.id in only)
+        plan = matrix.PartPlan(plan.index, kept, tuple(dict.fromkeys(r for cell in kept for r in matrix.needed_references(cell, perimeters[cell.id]))), False)
     selected = list(plan.cells)
     wanted: List[matrix.Reference] = list(plan.references) + (list(matrix.DIAGNOSTICS) if plan.diagnostics else [])
-    coming_back = {"retail": [_run_name("retail-" + ref.id) for ref in wanted if returns_reference(ref)], "ours": [_run_name("ours-" + cell.id) for cell in selected if returns_cell(cell)]}
+
+    def comes_back(cell: matrix.Cell) -> bool:
+        # The hunt branch: the hunted cell does not come back from the model of ours (no model is made for it, no profile_model): the hunt has its own L1 (``hunt_before``).
+        return returns_cell(cell) and not (only and hunt.applies(cell.side, cell.id))
+
+    coming_back = {"retail": [_run_name("retail-" + ref.id) for ref in wanted if returns_reference(ref)], "ours": [_run_name("ours-" + cell.id) for cell in selected if comes_back(cell)]}
     models: Dict[str, Model] = {}
     for side in ("retail", "ours"):
         if coming_back[side]:
@@ -567,7 +577,7 @@ def run_matrix(world: World, part: Tuple[int, int]) -> Measured:
     for cell in selected:
         roads = ([cell.road] if cell.road is not None else []) + [c.road for c in cell.contexts]
         case = matrix.build_case(cell, world.ports, str(world.ca_bundle), str(world.geoip), str(world.services_log), platform=world.platform)
-        if returns_cell(cell):
+        if comes_back(cell):
             if models["ours"].problem:
                 ours[cell.id] = _not_launched(world, _run_name("ours-" + cell.id), cell.side, models["ours"].problem)
                 continue

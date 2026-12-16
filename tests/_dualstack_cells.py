@@ -52,10 +52,11 @@ import tempfile
 import time
 import urllib.parse
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, Iterator, List, Optional, Sequence, Tuple
 from unittest import mock
 
 import _dualstack_heorder as heorder
+import _dualstack_hunt as hunt
 import _dualstack_lab as lab
 import _dualstack_nimbus as nimbus
 import _dualstack_phases as phases
@@ -1492,7 +1493,10 @@ def ours_session(case: Dict[str, Any], profile: Optional[Path]) -> Any:
 def open_ours(stack: contextlib.ExitStack, case: Dict[str, Any]) -> Opened:
     """The wrapper in process: ``InvisiblePlaywright``, a page of a new context with ``ignore_https_errors``, and a context for each road a case adds. With a ``ca_bundle`` the launch is persistent, on a profile that
     trusts the CA (``trusting_profile``): the root is the browser's, so its own requests trust it too; the pages stay in new contexts of the browser, as they are without a profile."""
-    profile = returning_profile(stack, case) if case["profile_model"] is not None else trusting_profile(stack, case)
+    if case.get("hunt_profile"):      # the hunt branch: L2 comes back to the profile of L1, before every other choice
+        profile = Path(case["hunt_profile"])
+    else:
+        profile = returning_profile(stack, case) if case["profile_model"] is not None else trusting_profile(stack, case)
     session = ours_session(case, profile)
     browser = stack.enter_context(session)
     if profile is not None:
@@ -1526,6 +1530,97 @@ def open_ours_remote(stack: contextlib.ExitStack, case: Dict[str, Any]) -> Opene
 OPENERS = {"retail": open_retail, "ours": open_ours, "ours-remote": open_ours_remote}
 
 
+# ---------------------------------------------------------------------------------------------------------------------------------------------- the hunt branch (tests/_dualstack_hunt.py)
+
+def hunt_launch(label: str, case: Dict[str, Any], profile: Path, extra_args: Optional[List[str]] = None, wait_for_nimbus: bool = False) -> Dict[str, Any]:
+    """One of the launches of the hunt (L1 ``first``, L3 ``first-startup``) on ``profile``: ours as ``open_ours`` launches it (persistent, the profile given), the page of the lab, the clean end of the browser; its trace
+    of commands, its Firefox log and its line of ``hunt-report.json`` are written whatever happens. Never raises: a launch that fails or goes past ``LAUNCH_LIMIT_S`` is written and the run goes on."""
+    from invisible_playwright import InvisiblePlaywright
+
+    folder = Path(case["hunt_folder"])
+    environment = dict(os.environ)
+    environment.update(hunt.log_environment(label, folder))
+    info: Dict[str, Any] = {"launched": False, "args": list(extra_args or []), "error": None, "launch_returned_s": None, "first_load_s": None, "goto_error": None, "profile": profile.name}
+    started = time.monotonic()
+    with hunt.trace(folder / hunt.trace_name(label)) as found:
+        try:
+            with mock.patch.dict(os.environ, environment, clear=True), contextlib.ExitStack() as stack:
+                session = InvisiblePlaywright(case["seed"], headless=True, proxy=ours_proxy(case["road"]), humanize=False, show_cursor=False, extra_prefs=_extra_prefs_of(effective_prefs(case)),
+                                              udp_stun_servers=case["udp_stun"] or None, binary_path=os.environ.get("INVPW_BINARY_PATH") or None, profile_dir=profile, extra_args=list(extra_args or []) or None)
+                context = stack.enter_context(session)
+                info["launched"], info["launch_returned_s"] = True, round(time.monotonic() - started, 3)
+                root = context.browser
+                if root is None:
+                    raise RuntimeError("the persistent session has no browser to make a page with")
+                session._patch_new_context_defaults(root)
+                tab = OursTab(root.new_page(ignore_https_errors=True))
+                info["goto_error"] = tab.goto(visit_url(case, case["destinations"][0], 1))
+                info["first_load_s"] = round(time.monotonic() - started, 3)
+                if wait_for_nimbus:
+                    info["nimbus"] = hunt.wait_for_enrolment(profile)
+        except Exception as failure:      # noqa: BLE001  the hunt writes what happened and goes on
+            info["error"] = error_of(failure)
+    info["over_limit"] = (info["launch_returned_s"] if info["launched"] else time.monotonic() - started) > hunt.LAUNCH_LIMIT_S
+    info["closed_after_s"] = round(time.monotonic() - started, 3)
+    try:
+        stores = nimbus.read_enrolled_slugs(profile)
+    except Exception as failure:      # noqa: BLE001  a store that cannot be read is a reading that is missing
+        stores = {"error": "%s: %s" % (type(failure).__name__, failure)}
+    info["profile_after"] = {"enrolled_json": hunt.enrolled(profile), "update_done_in_prefs_js": hunt.update_done(profile), "enrolled_stores": stores}
+    hunt.write_launch(folder, label, hunt.launch_summary(label, folder, started, found, **info))
+    return info
+
+
+def hunt_before(stack: contextlib.ExitStack, case: Dict[str, Any]) -> None:
+    """L1, before the measured launch: a new persistent profile (the model that trusts the CA of the lab), the page of the lab and the wait for Nimbus to enrol the pinned record, the browser ended cleanly.
+    The profile of L3 is a copy of the model made before L1 touches it, and ``case["hunt_profile"]`` is the one L2 comes back to. Registers L3 to run once the measured browser is closed (callbacks run last in, first out)."""
+    first = trusting_profile(stack, case) or Path(tempfile.mkdtemp(prefix="invpw-hunt-profile-"))
+    third = Path(tempfile.mkdtemp(prefix="invpw-hunt-third-"))
+    stack.callback(shutil.rmtree, third, ignore_errors=True)
+    shutil.copytree(first, third, dirs_exist_ok=True)
+    case["hunt_profile"] = str(first)
+    stack.callback(hunt_after, case, third)
+    hunt.prepare_logs(Path(case["hunt_folder"]))
+    phases.phase("hunt-first")
+    hunt_launch(hunt.FIRST, case, first, wait_for_nimbus=True)
+
+
+@contextlib.contextmanager
+def hunt_trace(case: Dict[str, Any]) -> Iterator[None]:
+    """L2 (``returning``): the launch of the measured browser, with its trace of commands and its line of the report. Nothing for a case that is not hunted."""
+    if not case.get("hunt_folder"):
+        yield
+        return
+    folder = Path(case["hunt_folder"])
+    info: Dict[str, Any] = {"launched": False, "args": [], "error": None, "launch_returned_s": None, "profile": Path(case["hunt_profile"]).name}
+    started = time.monotonic()
+    found = hunt.Trace()
+    try:
+        with mock.patch.dict(os.environ, hunt.log_environment(hunt.RETURNING, folder)), hunt.trace(folder / hunt.trace_name(hunt.RETURNING)) as found:
+            try:
+                yield
+                info["launched"], info["launch_returned_s"] = True, round(time.monotonic() - started, 3)
+            except BaseException as failure:
+                info["error"] = error_of(failure)
+                raise
+    finally:
+        hunt.write_launch(folder, hunt.RETURNING, hunt.launch_summary(hunt.RETURNING, folder, started, found, **info))
+
+
+def hunt_after(case: Dict[str, Any], third: Path) -> None:
+    """L3, once the measured browser (L2) is closed: another new profile and ``-first-startup``. Never raises."""
+    phases.phase("hunt-first-startup")
+    try:
+        hunt_launch(hunt.FIRST_STARTUP, case, third, [hunt.FIRST_STARTUP_ARG])
+    except BaseException as failure:      # noqa: BLE001  nothing of the hunt ends the run
+        hunt.write_launch(Path(case["hunt_folder"]), hunt.FIRST_STARTUP, {"launched": False, "error": error_of(failure)})
+    finally:
+        try:
+            hunt.write_logs(Path(case["hunt_folder"]), hunt.compress_logs(Path(case["hunt_folder"])))
+        except Exception:      # noqa: BLE001  the logs stay as they are, uncompressed, in the folder the job uploads
+            pass
+
+
 def run_side(side: str, case: Dict[str, Any], record: Dict[str, Any]) -> None:
     """Launches the browser of ``side`` and measures; everything it opened is closed when this returns. A launch that fails is ``launch.ok = false`` with the class and message, and no visit."""
     record["prefs_that_differ"] = side_prefs(side, case)
@@ -1537,10 +1632,13 @@ def run_side(side: str, case: Dict[str, Any], record: Dict[str, Any]) -> None:
         stack.callback(phases.phase, "closed")      # the first callback registered is the last to run: after the browser and everything it opened are closed
         try:
             stack.enter_context(mock.patch.dict(os.environ, cell_environment(case, side), clear=True))
+            if case.get("hunt_folder"):
+                hunt_before(stack, case)
             phases.phase("launching")
             started = WALL()
             try:
-                opened = OPENERS[side](stack, case)
+                with hunt_trace(case):
+                    opened = OPENERS[side](stack, case)
             except Exception as failure:      # noqa: BLE001  a refusal of the core, a missing binary, a road the side cannot be given: the cell says so and measures nothing
                 record["launch"] = {"ok": False, "error": error_of(failure)}
                 return
@@ -1603,6 +1701,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         record["launch"]["error"] = error_of(failure)
         write_record(args.out, record)
         return 2
+    if hunt.applies(args.side, case["name"]):
+        case["hunt_folder"] = str(hunt.folder_of(args.out))      # the hunt branch: three launches in this cell (tests/_dualstack_hunt.py)
     code = 0
     try:
         run_side(args.side, case, record)

@@ -1,0 +1,477 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# hunt-g4-p34.yml - THE HUNT BRANCH hunt/g4-p34-onstartup-net. Never merged: it exists only on this branch.
+#
+# The question: in the cell direct-cli46 of the dual-stack matrix, what does ours (a browser that starts on a profile that has already run, with the onStartup network
+# of Firefox: Nimbus, Remote Settings) send and resolve in its first launch, in its returning launch and in a launch with -first-startup, and does that differ when Mozilla
+# is reachable from the runner and when it is not? Each launch writes its Firefox log (nsHttp, nsSocketTransport, nsHostResolver), its trace of the commands sent
+# to the browser and a line of hunt-report.json (tests/_dualstack_hunt.py).
+#
+# The jobs, six in all: core-on-index, linux-deps-e2e (the debs), e2e-dualstack-linux (pair 3, part 6, two arms: unreachable-false and unreachable-true),
+# e2e-dualstack-windows (part 1, the same two arms). The jobs are copied from e2e.yml of the base of this branch; the differences are the matrix (the arm replaces
+# the dispatch input mozilla_unreachable), DUALSTACK_ONLY_CELLS (and DUALSTACK_ONLY_PART on Linux), the name of the job and of the artifact (they hold the arm), and every other input,
+# which has the value it has in a push of e2e.yml (empty or false).
+#
+# Why a push and not a workflow_dispatch: GitHub starts a workflow_dispatch only for a workflow that exists on the default branch, and this one does not.
+# ─────────────────────────────────────────────────────────────────────────────
+name: hunt-g4-p34
+
+on:
+  push:
+    branches: [hunt/g4-p34-onstartup-net]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.run_id }}
+  cancel-in-progress: false
+
+env:
+  GITHUB_TOKEN: ${{ github.token }}
+  DUALSTACK_CORE_REF: 018713f235a52c398b44030529147af44c794645
+
+jobs:
+  # The install below resolves `invisible-core==N.M.0` from the package index,
+  # and the core is published BEFORE this package. This gate answers whether it
+  # is on the index yet; during that window the e2e job is SKIPPED with the
+  # reason in the run summary rather than faked green, and once the core is up
+  # it runs unchanged. See .github/workflows/core-on-index.yml.
+  core-on-index:
+    uses: ./.github/workflows/core-on-index.yml
+
+  # THE UBUNTU PACKAGES OF THE LINUX JOBS, from Ubuntu's archive once per runner image and list (linux-deps.yml), never by a job: a run lost a green leg to its time
+  # limit because a mirror served `playwright install-deps firefox` at 102 kB/s. One list for every Linux job of this file: xvfb (with xauth, its recommend, for
+  # xvfb-run), strace (the fontconfig suite, the host oracle and its recorder), gdb and elfutils (the cores of a browser that did not end with 0), iproute2 and nftables
+  # (the namespaces, the NAT and the filters of the dual-stack lab), and what
+  # Playwright's install-deps names for Firefox. The jobs install its roots by name from that repository, with --no-download.
+  linux-deps-e2e:
+    name: linux-deps-e2e
+    needs: core-on-index
+    if: needs.core-on-index.outputs.available == 'true'
+    uses: ./.github/workflows/linux-deps.yml
+    with:
+      name: e2e
+      packages: xvfb strace gdb elfutils iproute2 nftables
+      playwright_wrapper_ref: ${{ github.sha }}
+
+  e2e-dualstack-linux:
+    name: e2e (dualstack, linux, pair ${{ matrix.pair }}, unreachable-${{ matrix.unreachable }})
+    needs: [core-on-index, linux-deps-e2e]
+    if: needs.core-on-index.outputs.available == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      # The prefixes of the labs a job runs at the same time, one per part (the number of them is the number of parts of a job): [a-z0-9]{1,4}, tests/_dualstack_lab.py PREFIX_PATTERN.
+      DUALSTACK_PREFIXES: "d1 d2"
+      # The Firefox log of the diagnostic runs, only when the dispatch asks for it (the input dualstack_mozlog): tests/_dualstack_mozlog.py diagnostic().
+      DUALSTACK_MOZLOG: ""      # off: the hunt has its own MOZ_LOG
+      # Whether the dispatch made Mozilla unreachable from the runner (the input mozilla_unreachable): the report of the matrix says it (tests/_dualstack_mozilla.py unreachable()).
+      DUALSTACK_MOZILLA_UNREACHABLE: ${{ matrix.unreachable && '1' || '' }}
+      # THE HUNT: pair 3 only, its part 6 only (the part that holds direct-cli46), and in it only the cell direct-cli46.
+      DUALSTACK_ONLY_CELLS: "direct-cli46"
+      DUALSTACK_ONLY_PART: "6"
+    strategy:
+      fail-fast: false
+      max-parallel: 2      # the two arms; a hunt caps its matrices (tests/test_ci_runs_once_per_commit.py)
+      matrix:
+        pair: [3]
+        unreachable: [false, true]
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { fetch-depth: 1 }
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with: { python-version: '3.11' }
+      - name: Install wrapper + test deps
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install ".[dev]"
+      - name: The core of the lab, the commit of DUALSTACK_CORE_REF or the one given as core_ref (dispatch), instead of the pinned core
+        shell: bash
+        env:
+          CORE_REF: ${{ env.DUALSTACK_CORE_REF }}
+        run: |
+          set -euo pipefail
+          if ! printf '%s' "$CORE_REF" | grep -Eq '^[0-9a-f]{7,40}$'; then
+            echo "core_ref must be a hexadecimal commit sha of 7 to 40 characters"
+            exit 1
+          fi
+          # --force-reinstall: the commit may carry the version of the pinned core (73.87.0 before a release), and pip would keep the pinned one
+          python -m pip install --no-deps --force-reinstall "invisible-core @ git+https://github.com/oss-invisible/core@${CORE_REF}"
+          # The matrix runs as root, with `sudo -H -E env "PATH=$PATH" python`: the python of setup-python found through PATH is the one pip installed into, so root imports
+          # this core. The same print as root, with the same sudo and PATH, shows which core that is, and is red if its commit is not the one asked for.
+          sudo -H -E env -u XDG_RUNTIME_DIR "PATH=$PATH" python - "$CORE_REF" <<'PY'
+          import importlib.metadata as md, json, sys
+          import invisible_core
+          dist = md.distribution("invisible-core")
+          commit = json.loads(dist.read_text("direct_url.json"))["vcs_info"]["commit_id"]
+          print("invisible-core", dist.version, "commit", commit, "from", invisible_core.__file__)
+          sys.exit(0 if commit.startswith(sys.argv[1]) else 1)
+          PY
+      - name: The number of parts of this system (the rows of ci/required-suites.json)
+        shell: bash
+        env:
+          SYSTEM: linux
+        run: |
+          python - <<'PY' >> "$GITHUB_ENV"
+          import json, os
+          prefix = "wrapper.e2e.dualstack.%s." % os.environ["SYSTEM"]
+          rows = [r["id"] for r in json.load(open("ci/required-suites.json", encoding="utf-8")) if r["id"].startswith(prefix)]
+          assert rows, "no row of the registry starts with " + prefix
+          print("DUALSTACK_PARTS=%d" % (len(rows) * len(os.environ["DUALSTACK_PREFIXES"].split())))
+          PY
+      - name: The Linux packages (the run's linux-deps-e2e job, no mirror)
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: ${{ needs.linux-deps-e2e.outputs.artifact }}
+          path: /tmp/linux-deps
+      - name: System deps (xvfb, iproute2, nftables + Firefox runtime libs; the repository of the linux-deps-e2e job)
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The run's linux-deps repository and nothing else: apt reads only its sources list and lists folder, the files are already in apt's archives,
+          # and the roots are installed by name with --no-download: a package the repository does not hold is named here and red, never fetched.
+          read -r OS VER < /tmp/linux-deps/image.txt
+          echo "the repository was read on $OS $VER; this runner is $ImageOS $ImageVersion"
+          sudo mkdir -p /tmp/linux-deps-apt/lists/partial /tmp/linux-deps-apt/parts
+          echo "deb [trusted=yes] file:/tmp/linux-deps ./" | sudo tee /tmp/linux-deps-apt/sources.list >/dev/null
+          APT="-o Dir::Etc::SourceList=/tmp/linux-deps-apt/sources.list -o Dir::Etc::SourceParts=/tmp/linux-deps-apt/parts -o Dir::State::Lists=/tmp/linux-deps-apt/lists -o Acquire::Languages=none"
+          sudo apt-get $APT update
+          sudo cp /tmp/linux-deps/*.deb /var/cache/apt/archives/
+          sudo apt-get $APT install -y --no-download --no-install-recommends $(cat /tmp/linux-deps/roots.txt)
+      - name: The security state (a fixed directory of the repository)
+        shell: bash
+        run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
+      - name: Fetch the published firefox binary
+        run: echo "FF=$(python -m invisible_playwright fetch | tail -1)" >> "$GITHUB_ENV"
+      - name: The GeoIP database (made by the repository, same bytes every run)
+        shell: bash
+        run: python scripts/ci_lab_geoip.py build
+      - name: origin/main of the wrapper, for tests/gates/dualstack_known_differences.json (DUALSTACK_MAIN_KNOWN)
+        shell: bash
+        run: |
+          git fetch --no-tags --depth=1 origin main:refs/remotes/origin/main
+          if git show origin/main:tests/gates/dualstack_known_differences.json > "$RUNNER_TEMP/known-main.json" 2>/dev/null; then
+            echo "DUALSTACK_MAIN_KNOWN=$RUNNER_TEMP/known-main.json" >> "$GITHUB_ENV"
+          else
+            echo "DUALSTACK_MAIN_KNOWN=absent" >> "$GITHUB_ENV"
+          fi
+      - name: The core's retail scripts (firefox_build.py and the release key)
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          repository: oss-invisible/core
+          ref: main
+          path: core
+          fetch-depth: 1
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/retail/
+            captures/runner/
+          sparse-checkout-cone-mode: false
+      - name: The retail Firefox 159.0 (fetched, signature and sha256 verified, never installed; in /opt/retail, where root reads it)
+        run: |
+          sudo mkdir -p /opt/retail
+          sudo chown "$(id -u):$(id -g)" /opt/retail
+          python core/scripts/retail/firefox_build.py fetch --version 159.0 --work /opt/retail
+          chmod -R go+rX /opt/retail
+          python scripts/dualstack_probe.py retail-env --work /opt/retail >> "$GITHUB_ENV"
+      - name: Mozilla unreachable from the runner (the dispatch asked for it, its addresses blocked before the lab is built and the block proved by a connection that fails)
+        if: matrix.unreachable
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/dualstack-report"
+          sudo -H -E env -u XDG_RUNTIME_DIR "PATH=$PATH" python scripts/dualstack_mozilla_unreachable.py block --report "$RUNNER_TEMP/dualstack-report/mozilla-unreachable.json"
+      # Two parts, parts 2*pair-1 and 2*pair of DUALSTACK_PARTS, two root processes at the same time on this machine. Each one has a lab of its own and shares nothing with the other: the prefix
+      # of its namespaces (DUALSTACK_NS_PREFIX), its folder of work (--basetemp), its report folder, its junit and its GeoIP record (GEOIP_USED_OUT). What both read and neither writes is the engine
+      # in /opt/ff, the retail build in /opt/retail, the GeoIP database and the security state. The step waits for both: it is red when either is, with the outcome of each in the log.
+      - name: The matrix, parts of pair ${{ matrix.pair }}, as root (network namespaces), two labs on the machine
+        env:
+          PYTHONUNBUFFERED: "1"
+          PAIR: ${{ matrix.pair }}
+        run: |
+          set -uo pipefail
+          sudo rm -rf /opt/ff
+          sudo cp -a "$(dirname "$FF")" /opt/ff
+          sudo chown -R root:root /opt/ff
+          sudo chmod -R go+rX /opt/ff
+          ROOT_FF="/opt/ff/$(basename "$FF")"
+          mkdir -p "$RUNNER_TEMP/dualstack-report"
+          set -- $DUALSTACK_PREFIXES
+          PER_JOB=$#
+          SLOT=0
+          PIDS=()
+          PARTS=()
+          set +e
+          for PREFIX in "$@"; do
+            SLOT=$((SLOT + 1))
+            PART=$(( (PAIR - 1) * PER_JOB + SLOT ))
+            if [ "$PART" != "$DUALSTACK_ONLY_PART" ]; then continue; fi      # the hunt: one part of the pair
+            PARTS+=("$PART")
+            mkdir -p "$RUNNER_TEMP/dualstack-report/part-$PART"
+            ( sudo -H -E env -u PYTEST_ADDOPTS -u XDG_RUNTIME_DIR "PATH=$PATH" INVPW_BINARY_PATH="$ROOT_FF" STEALTHFOX_E2E_BINARY="$ROOT_FF" \
+              DUALSTACK_NS_PREFIX="$PREFIX" DUALSTACK_PART="$PART/$DUALSTACK_PARTS" DUALSTACK_REPORT_DIR="$RUNNER_TEMP/dualstack-report/part-$PART" \
+              GEOIP_USED_OUT="$(dirname "$GEOIP_USED_OUT")/geoip-used-$PART.json" \
+              python -u -m pytest tests/test_dualstack_matrix_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -q -p no:cacheprovider -p no:rerunfailures -rs \
+              --basetemp="/tmp/dualstack-work-$PREFIX" --junitxml="$RUNNER_TEMP/dualstack-e2e-$PART.xml"
+              echo "$?" > "$RUNNER_TEMP/dualstack-exit-$PART" ) 2>&1 | sed -u "s/^/[part $PART, $PREFIX] /" &
+            PIDS+=("$!")
+          done
+          STATUS=0
+          for I in "${!PIDS[@]}"; do
+            wait "${PIDS[$I]}"
+            CODE="$(cat "$RUNNER_TEMP/dualstack-exit-${PARTS[$I]}" 2>/dev/null || echo missing)"
+            if [ "$CODE" = "0" ]; then
+              echo "part ${PARTS[$I]}: the matrix is green"
+            else
+              echo "part ${PARTS[$I]}: the matrix is RED (exit $CODE)"
+              STATUS=1
+            fi
+          done
+          python - "$PAIR" "$RUNNER_TEMP" "${PARTS[@]}" <<'PY' || STATUS=1
+          import sys, xml.etree.ElementTree as ET
+          sys.path.insert(0, "scripts")
+          import ci_verdict
+          pair, temp, parts = sys.argv[1], sys.argv[2], sys.argv[3:]
+          row = ci_verdict.find_suite(ci_verdict.effective_rows("ci/required-suites.json"), "wrapper.e2e.dualstack.linux." + pair, "linux")
+          # The row counts the tests of the junits of its parts together: every part is the same three tests (the control of the lab, the file of known differences, the cells).
+          # Each known difference is measured against retail in the same run: stock-test: tests/test_dualstack_matrix_e2e.py::test_every_cell_reads_what_retail_reads_or_its_difference_is_declared
+          total, bad = 0, []
+          for part in parts:
+              try:
+                  root = ET.parse("%s/dualstack-e2e-%s.xml" % (temp, part)).getroot()
+              except (OSError, ET.ParseError) as failure:
+                  bad.append("part %s: no readable junit (%s)" % (part, failure))
+                  continue
+              suite = root if root.tag == "testsuite" else root.find("testsuite")
+              counts = {k: int(suite.get(k, 0)) for k in ("tests", "failures", "errors", "skipped")}
+              print("part %s: %s" % (part, counts))
+              total += counts["tests"]
+              if counts["failures"] or counts["errors"] or counts["skipped"] or counts["tests"] * len(parts) != row["min_tests"]:
+                  bad.append("part %s: %s, the row %s wants %d tests in all, %d for each of its %d parts, none failed, none skipped" % (part, counts, row["id"], row["min_tests"], row["min_tests"] // len(parts), len(parts)))
+          print("%s: %d tests in the junits of the parts, the row wants %d" % (row["id"], total, row["min_tests"]))
+          if total != row["min_tests"]:
+              bad.append("%s: %d tests in all, not %d" % (row["id"], total, row["min_tests"]))
+          for line in bad:
+              print("RED " + line)
+          sys.exit(1 if bad else 0)
+          PY
+          exit "$STATUS"
+      - name: Mozilla reachable again (the rules of the block removed, whatever happened)
+        if: always() && matrix.unreachable
+        shell: bash
+        run: sudo -H -E env -u XDG_RUNTIME_DIR "PATH=$PATH" python scripts/dualstack_mozilla_unreachable.py unblock
+      - name: Each part ran with the pinned GeoIP database
+        if: always()
+        shell: bash
+        run: |
+          python scripts/ci_lab_geoip.py evidence --out "$(dirname "$GEOIP_USED_OUT")/geoip-evidence.json" > /dev/null
+          set -- $DUALSTACK_PREFIXES
+          for I in $(seq 1 $#); do
+            PART=$(( (PAIR - 1) * $# + I ))
+            python scripts/ci_lab_geoip.py verify --evidence "$(dirname "$GEOIP_USED_OUT")/geoip-evidence.json" --used "$(dirname "$GEOIP_USED_OUT")/geoip-used-$PART.json"
+          done
+        env:
+          PAIR: ${{ matrix.pair }}
+      - name: The labs torn down and what they left closed (namespaces, servers, browsers; each lab by its prefix)
+        if: always()
+        run: |
+          for PREFIX in $DUALSTACK_PREFIXES; do
+            sudo -H -E env -u XDG_RUNTIME_DIR "PATH=$PATH" python scripts/dualstack_probe.py cleanup --prefix "$PREFIX"
+          done
+      - name: The reports and the junits belong to the runner user
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/dualstack-report"
+          sudo chown -R "$(id -u):$(id -g)" "$RUNNER_TEMP/dualstack-report"
+          for FILE in "$RUNNER_TEMP"/dualstack-e2e-*.xml "$RUNNER_TEMP"/geoip/geoip-used-*.json; do
+            if [ -e "$FILE" ]; then sudo chown "$(id -u):$(id -g)" "$FILE"; fi
+          done
+      - name: Upload the reports of the parts (JSON and Markdown) and their junits
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: dualstack-linux-${{ matrix.pair }}-unreachable-${{ matrix.unreachable }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/dualstack-report
+            ${{ runner.temp }}/dualstack-e2e-*.xml
+          if-no-files-found: warn
+          retention-days: 14
+
+  e2e-dualstack-windows:
+    name: e2e (dualstack, windows, part ${{ matrix.part }}, unreachable-${{ matrix.unreachable }})
+    needs: core-on-index
+    if: needs.core-on-index.outputs.available == 'true'
+    runs-on: windows-2022
+    timeout-minutes: 15
+    # TEMP and TMP on D:\a\_temp, as every Windows job that launches a browser (see e2e-windows): on C: the profiles saturate the disk.
+    env:
+      TEMP: 'D:\a\_temp'
+      TMP: 'D:\a\_temp'
+      # The Firefox log of the diagnostic runs, only when the dispatch asks for it (the input dualstack_mozlog): tests/_dualstack_mozlog.py diagnostic().
+      DUALSTACK_MOZLOG: ""      # off: the hunt has its own MOZ_LOG
+      # Whether the dispatch made Mozilla unreachable from the runner (the input mozilla_unreachable): the report of the matrix says it (tests/_dualstack_mozilla.py unreachable()).
+      DUALSTACK_MOZILLA_UNREACHABLE: ${{ matrix.unreachable && '1' || '' }}
+      # THE HUNT: part 1 only (the part that holds direct-cli46), and in it only the cell direct-cli46.
+      DUALSTACK_ONLY_CELLS: "direct-cli46"
+    strategy:
+      fail-fast: false
+      max-parallel: 2      # the two arms; a hunt caps its matrices (tests/test_ci_runs_once_per_commit.py)
+      matrix:
+        part: [1]
+        unreachable: [false, true]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { fetch-depth: 1 }
+      # The runner's screen (1024x768 by default) is smaller than the browser window the e2e open (1936x1048 for a 1920x1080 identity), so the
+      # OS cursor cannot be parked outside it (tests/_os_cursor.py) and a native move for it reaches the page. 1920x1080 is the largest mode the
+      # runner's video device accepts (run 45730213378 of oss-invisible/playwright): it leaves the strip below the window free. Declared here, read back.
+      - name: The runner's screen is 1920x1080, larger than the browser window is tall (read back)
+        shell: pwsh
+        run: |
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force
+          Add-Type -AssemblyName System.Windows.Forms
+          $b = [System.Windows.Forms.SystemInformation]::VirtualScreen
+          "the runner's screen: $($b.Width)x$($b.Height) at $($b.X),$($b.Y)"
+          if ($b.Width -lt 1920 -or $b.Height -lt 1080) { Write-Error "the runner's screen is $($b.Width)x$($b.Height), not 1920x1080: the OS cursor could not be parked outside the browser window"; exit 1 }
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with: { python-version: '3.11' }
+      # Windows Error Reporting keeps a full dump of a python.exe that crashes (the same step as the other Windows jobs that run the tests, see e2e-network-windows).
+      - name: Windows Error Reporting keeps a full dump of a python.exe that crashes (into the evidence)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dumps = Join-Path $env:RUNNER_TEMP 'invpw-evidence\dumps\python'
+          New-Item -ItemType Directory -Force -Path $dumps | Out-Null
+          $wer = 'HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting'
+          New-Item -Force -Path $wer | Out-Null
+          New-ItemProperty -Force -Path $wer -Name Disabled -PropertyType DWord -Value 0 | Out-Null
+          New-ItemProperty -Force -Path $wer -Name DontShowUI -PropertyType DWord -Value 1 | Out-Null
+          $key = "$wer\LocalDumps\python.exe"
+          New-Item -Force -Path $key | Out-Null
+          New-ItemProperty -Force -Path $key -Name DumpFolder -PropertyType ExpandString -Value $dumps | Out-Null
+          New-ItemProperty -Force -Path $key -Name DumpType -PropertyType DWord -Value 2 | Out-Null
+          New-ItemProperty -Force -Path $key -Name DumpCount -PropertyType DWord -Value 3 | Out-Null
+          Get-ItemProperty -Path $key | Format-List DumpFolder, DumpType, DumpCount
+          Get-ItemProperty -Path $wer | Format-List Disabled, DontShowUI
+          # The one variable tests/conftest.py reads (tests/_wer_error_mode.py): every pytest process of the later steps clears SEM_NOGPFAULTERRORBOX of its error mode, which the
+          # runner gives it and which would keep a crashing worker from ever reaching the LocalDumps above, and says so in dumps/error-mode.log.
+          "INVPW_WER_DUMPS=$dumps" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - name: Install wrapper + test deps
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install ".[dev]"
+      - name: The core of the lab, the commit of DUALSTACK_CORE_REF or the one given as core_ref (dispatch), instead of the pinned core
+        shell: bash
+        env:
+          CORE_REF: ${{ env.DUALSTACK_CORE_REF }}
+        run: |
+          set -euo pipefail
+          if ! printf '%s' "$CORE_REF" | grep -Eq '^[0-9a-f]{7,40}$'; then
+            echo "core_ref must be a hexadecimal commit sha of 7 to 40 characters"
+            exit 1
+          fi
+          # --force-reinstall: the commit may carry the version of the pinned core (73.87.0 before a release), and pip would keep the pinned one
+          python -m pip install --no-deps --force-reinstall "invisible-core @ git+https://github.com/oss-invisible/core@${CORE_REF}"
+          # What was installed, and the commit pip recorded for it, red if it is not the one asked for.
+          python - "$CORE_REF" <<'PY'
+          import importlib.metadata as md, json, sys
+          import invisible_core
+          dist = md.distribution("invisible-core")
+          commit = json.loads(dist.read_text("direct_url.json"))["vcs_info"]["commit_id"]
+          print("invisible-core", dist.version, "commit", commit, "from", invisible_core.__file__)
+          sys.exit(0 if commit.startswith(sys.argv[1]) else 1)
+          PY
+      - name: The number of parts of this system (the rows of ci/required-suites.json)
+        shell: bash
+        env:
+          SYSTEM: windows
+        run: |
+          python - <<'PY' >> "$GITHUB_ENV"
+          import json, os
+          prefix = "wrapper.e2e.dualstack.%s." % os.environ["SYSTEM"]
+          rows = [r["id"] for r in json.load(open("ci/required-suites.json", encoding="utf-8")) if r["id"].startswith(prefix)]
+          assert rows, "no row of the registry starts with " + prefix
+          print("DUALSTACK_PARTS=%d" % len(rows))
+          PY
+      - name: The security state (a fixed directory of the repository)
+        shell: bash
+        run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
+      - name: Fetch the published firefox binary
+        run: echo "FF=$(cd "$RUNNER_TEMP" && python -m invisible_playwright fetch | tail -1)" >> "$GITHUB_ENV"
+      - name: The GeoIP database (made by the repository, same bytes every run)
+        run: python scripts/ci_lab_geoip.py build
+      - name: origin/main of the wrapper, for tests/gates/dualstack_known_differences.json (DUALSTACK_MAIN_KNOWN)
+        run: |
+          git fetch --no-tags --depth=1 origin main:refs/remotes/origin/main
+          if git show origin/main:tests/gates/dualstack_known_differences.json > "$RUNNER_TEMP/known-main.json" 2>/dev/null; then
+            echo "DUALSTACK_MAIN_KNOWN=$RUNNER_TEMP/known-main.json" >> "$GITHUB_ENV"
+          else
+            echo "DUALSTACK_MAIN_KNOWN=absent" >> "$GITHUB_ENV"
+          fi
+      - name: The core's retail scripts (firefox_build.py and the release key)
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          repository: oss-invisible/core
+          ref: main
+          path: core
+          fetch-depth: 1
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/retail/
+            captures/runner/
+          sparse-checkout-cone-mode: false
+      - name: The retail Firefox 159.0 (fetched, signature and sha256 verified, never installed)
+        run: |
+          python core/scripts/retail/firefox_build.py fetch --version 159.0 --work "$RUNNER_TEMP/retail"
+          python scripts/dualstack_probe.py retail-env --work "$RUNNER_TEMP/retail" >> "$GITHUB_ENV"
+      - name: Mozilla unreachable from the runner (the dispatch asked for it, its addresses blocked before the lab is built and the block proved by a connection that fails)
+        if: matrix.unreachable
+        run: python scripts/dualstack_mozilla_unreachable.py block --report "$RUNNER_TEMP/dualstack-report/mozilla-unreachable.json"
+      - name: The matrix, part ${{ matrix.part }}, as administrator (a loopback adapter), alone on the machine
+        env:
+          PYTHONUNBUFFERED: "1"
+        run: |
+          mkdir -p "$RUNNER_TEMP/dualstack-report"
+          INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" DUALSTACK_PART="${{ matrix.part }}/$DUALSTACK_PARTS" DUALSTACK_REPORT_DIR="$RUNNER_TEMP/dualstack-report" python -u -m pytest tests/test_dualstack_matrix_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rs -v --junitxml="$RUNNER_TEMP/dualstack-e2e.xml"
+          python - "$RUNNER_TEMP/dualstack-e2e.xml" <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          root = ET.parse(sys.argv[1]).getroot()
+          suite = root if root.tag == "testsuite" else root.find("testsuite")
+          counts = {k: int(suite.get(k, 0)) for k in ("tests", "failures", "errors", "skipped")}
+          print(counts)
+          sys.exit(0 if counts == {"tests": 3, "failures": 0, "errors": 0, "skipped": 0} else 1)
+          PY
+      - name: Mozilla reachable again (the rules of the block removed, whatever happened)
+        if: always() && matrix.unreachable
+        run: python scripts/dualstack_mozilla_unreachable.py unblock
+      - name: The leg ran with the pinned GeoIP database
+        if: always()
+        run: |
+          python scripts/ci_lab_geoip.py evidence --out "$(dirname "$GEOIP_USED_OUT")/geoip-evidence.json" > /dev/null
+          python scripts/ci_lab_geoip.py verify --evidence "$(dirname "$GEOIP_USED_OUT")/geoip-evidence.json" --used "$GEOIP_USED_OUT"
+      - name: The policy rule, the adapter and the processes of the lab removed
+        if: always()
+        run: python scripts/dualstack_probe.py cleanup
+      - name: Close every Firefox left
+        if: always()
+        shell: pwsh
+        run: |
+          Get-Process firefox -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+          "left: " + @(Get-Process firefox -ErrorAction SilentlyContinue).Count
+      - name: What Windows Error Reporting kept of a crashing python.exe (size, faulting module, in the evidence)
+        if: always()
+        shell: bash
+        run: python scripts/ci_wer_dumps.py "$RUNNER_TEMP/invpw-evidence/dumps/python"
+      - name: Upload the report of the part (JSON and Markdown), the junit and what the tests saved
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: dualstack-windows-${{ matrix.part }}-unreachable-${{ matrix.unreachable }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/dualstack-report
+            ${{ runner.temp }}/dualstack-e2e.xml
+            ${{ runner.temp }}/invpw-evidence
+          if-no-files-found: warn
+          retention-days: 14
