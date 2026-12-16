@@ -1,0 +1,2 @@
+{"arrived_mono": 482.703, "arrived_wall": 1797402532.9433446, "client": "unknown", "family": 4, "name": "h3hint.test", "ns": "windows", "sent_mono": 482.703, "sent_wall": 1797402532.9433446, "transport": "udp", "type": "A"}
+{"arrived_mono": 482.703, "arrived_wall": 1797402532.9483724, "client": "unknown", "family": 4, "name": "h3hint.test", "ns": "windows", "sent_mono": 482.703, "sent_wall": 1797402532.9483724, "transport": "udp", "type": "AAAA"}

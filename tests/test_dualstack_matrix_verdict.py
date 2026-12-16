@@ -1786,7 +1786,7 @@ def test_the_retail_run_of_the_preconnect_is_a_broken_control_when_its_own_preco
         ref = m.Reference("cli46", workload, executor=m.EXECUTOR_PRECONNECT)
         trusted = record([visit("dual")])
         trusted["tls"] = cells.TLS_RETAIL_CA
-        control = lambda data: m.control_problems({ref.id: data}, [ref])      # noqa: E731
+        control = lambda data, *, ref=ref: m.control_problems({ref.id: data}, [ref])      # noqa: E731
         assert control(m.RunData(trusted, site_log=pre_site_log(plain, HOME_SOURCE), dns_log=pre_dns("A"))) == []
         assert any("no connection to pre.test before the fence" in p for p in control(m.RunData(trusted, site_log=pre_site_log(plain, HOME_SOURCE, ahead=0), dns_log=pre_dns("A"))))
         assert any("real request is not in the record" in p for p in control(m.RunData(trusted, site_log=pre_site_log(plain, HOME_SOURCE, real=False), dns_log=pre_dns("A"))))
@@ -2677,7 +2677,7 @@ def test_the_router_of_the_udp_reference_drops_every_datagram_but_the_dns_of_the
     router = lab.router("rt46u")
     for tool in ("nft", "iptables"):
         calls: List[Any] = []
-        lab.LinuxLab._firewall(SimpleNamespace(firewall=tool, fast_reject=False, _tool=lambda ns, *argv: calls.append(argv)), router)
+        lab.LinuxLab._firewall(SimpleNamespace(firewall=tool, fast_reject=False, _tool=lambda ns, *argv, calls=calls: calls.append(argv)), router)
         if tool == "nft":
             bodies = [argv[6:] for argv in calls if argv[:3] == ("nft", "add", "rule") and "dsfilter" in argv]
             assert any(argv[:5] == ("nft", "add", "chain", "inet", "dsfilter") and "policy accept" in argv[-1] for argv in calls)

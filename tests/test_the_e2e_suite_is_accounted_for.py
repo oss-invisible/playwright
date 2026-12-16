@@ -82,6 +82,14 @@ EXCLUDED = {
         (_BOTH, "wrapper.e2e.doh: retail Firefox 159 connected directly must load the page first (the control), and only the legs of that row install retail; the whole-suite rows have no reference"),
     "tests/test_the_channel_asks_the_https_record_of_its_origin_as_retail_e2e.py":
         (_BOTH, "wrapper.e2e.doh: retail Firefox 159 connected directly (the control) and ours as the network oracle launches it, on the oracle's lab, and only the legs of that row and the network jobs install retail; the whole-suite rows have no reference"),
+    "tests/test_a_proxied_request_is_upgraded_by_the_https_record_as_retail_in_trr_mode_3_e2e.py":
+        (_BOTH, "wrapper.e2e.doh: the same navigation on retail Firefox 159 connected directly in TRR mode 3 (the control, with and without the HTTPS record) and on ours behind the SOCKS5 lab proxy, and only the legs of that row install retail; the whole-suite rows have no reference"),
+    "tests/test_a_slow_doh_ends_a_lookup_at_the_trr_only_timeout_as_retail_in_trr_mode_3_e2e.py":
+        (_BOTH, "wrapper.e2e.doh: the same fetch on retail Firefox 159 connected directly in TRR mode 3 (the control, with and without the timeouts) and on ours behind the SOCKS5 lab proxy, and only the legs of that row install retail; the whole-suite rows have no reference"),
+    "tests/test_the_channel_of_a_proxied_request_waits_for_the_https_record_as_retail_in_trr_mode_3_e2e.py":
+        (_BOTH, "wrapper.e2e.doh: the same fetch on retail Firefox 159 connected directly in TRR mode 3 (the controls, with Happy Eyeballs off and on) and on ours behind the SOCKS5 lab proxy, and only the legs of that row install retail; the whole-suite rows have no reference"),
+    "tests/test_the_first_visit_of_a_proxied_request_to_an_h3_site_is_h3_as_retail_in_trr_mode_3_e2e.py":
+        (_BOTH, "wrapper.e2e.doh: the same first visit to an h3 site on retail Firefox 159 connected directly in TRR mode 3 (the controls, with Happy Eyeballs off and on and with no HTTPS record) and on ours behind the SOCKS5 lab proxy, and only the legs of that row install retail; the whole-suite rows have no reference"),
     "tests/test_a_new_name_costs_dns_time_with_no_proxy_linux_e2e.py":
         (_BOTH, "wrapper.e2e.doh_native: ours with no proxy against retail Firefox 159 connected directly, both resolving with a resolver trap that holds each answer (Linux only, as root: it rewrites /etc/resolv.conf), and only the leg of that row installs retail; the whole-suite rows have no reference"),
     "tests/test_dualstack_matrix_e2e.py":
@@ -128,7 +136,7 @@ EXCLUDED = {
         (("windows",), "skips on Windows: the Linux text path"),
 }
 #: Changed by hand, together with the list above: an exclusion is a test the candidate does not run, and it may not be added in silence.
-EXCLUDED_COUNT = 37
+EXCLUDED_COUNT = 41
 
 
 @functools.lru_cache(maxsize=None)

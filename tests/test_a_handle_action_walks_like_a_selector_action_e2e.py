@@ -96,7 +96,7 @@ def test_a_handle_hover_walks_and_ends_off_the_centre_like_a_selector_hover(fire
                 page.query_selector("#b").hover()
             else:
                 page.hover("#b")
-            assert wait_until(lambda: _read(page)["over"] >= 1, 30, lambda: page.wait_for_timeout(50)), _read(page)
+            assert wait_until(lambda *, page=page: _read(page)["over"] >= 1, 30, lambda *, page=page: page.wait_for_timeout(50)), _read(page)
             seen = _read(page)
             assert seen["moves"] > 1, "%s hover: the page counted %d mousemove (a jump, not a walk): %r" % (how, seen["moves"], seen)
             assert tuple(seen["last"]) != CENTRE, "%s hover ended on the exact centre of the box: %r" % (how, seen)

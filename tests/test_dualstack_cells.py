@@ -820,6 +820,12 @@ def test_the_retail_session_given_a_trust_model_has_its_files_in_the_profile_bef
 
         def call(self, command: str, params: Dict[str, Any]) -> Dict[str, Any]:
             seen["calls"].append((command, params.get("script")))
+            if params.get("script") == cells.PROFILE_PROBE_JS:      # the control of the profile: the browser that has the prefs of its user.js and the defaults of a user's Firefox (a platform that keeps no setting per installation)
+                assert command == "WebDriver:ExecuteAsyncScript", "the probe is asynchronous: it reads the settings of the installation with a promise"
+                names = params["args"][0]
+                live = dict(cells.LAB_RETAIL_DEFAULTS, **seen["user_js"])
+                return {"value": json.dumps({"applied": False, "values": {n: live.get(n) for n in names}, "user": {n: n in seen["user_js"] for n in names},
+                                             "installation": {"supported": False, "values": {}, "in_file": {}}})}
             return {"value": "{}"}
 
     class Session(cells.CellRetailSession):
@@ -831,7 +837,9 @@ def test_the_retail_session_given_a_trust_model_has_its_files_in_the_profile_bef
     monkeypatch.setattr(cells, "subprocess", type("Subprocess", (), {"Popen": staticmethod(popen), "DEVNULL": -3}))
     monkeypatch.setattr(webfont_probe, "marionette_active_port", lambda profile, timeout: 4242)
     monkeypatch.setattr(webfont_probe, "_Marionette", Marionette)
-    with Session("firefox", {"network.trr.mode": 3}, cells.RETAIL_CAPABILITIES, trust_model=model):
+    session = Session("firefox", {"network.trr.mode": 3}, cells.RETAIL_CAPABILITIES, trust_model=model)
+    seen["user_js"] = session.profile_prefs()
+    with session:
         pass
     assert seen["at_start"]["cert9.db"] == b"model cert9.db" and seen["at_start"]["key4.db"] == b"model key4.db", "the files of the model were not in the profile when the process started"
     assert sorted(seen["at_start"]) == sorted(["user.js"] + list(cells.TRUST_DATABASE_FILES)), "the profile has the prefs and the files of the model and nothing else"
@@ -851,21 +859,24 @@ def test_the_retail_output_says_when_it_trusts_the_ca_of_the_lab(monkeypatch):
 
     class Fake(cells.CellRetailSession):
         def __enter__(self) -> "Fake":
-            made["trusted_ca"] = self.trusted_ca
+            made["trusted_ca"], made["trust_model"] = self.trusted_ca, self.trust_model
             return self
 
         def __exit__(self, *exc: Any) -> None:
             return None
 
     monkeypatch.setattr(cells, "CellRetailSession", Fake)
+    monkeypatch.setattr(cells, "prepare_trust_model", lambda executable, bundle, model: made.setdefault("prepared", (executable, bundle, model)) and model)
     monkeypatch.setattr(cells.retail, "retail_executable", lambda: "firefox")
     monkeypatch.setattr(cells, "measure_tabs", lambda opened, case, record: None)
     with_ca = cells.new_record("retail", "unit")
     cells.run_side("retail", parsed("retail", ca_bundle="lab-ca.pem"), with_ca)
-    assert with_ca["tls"] == "acceptInsecureCerts+trusted_ca" and made["trusted_ca"] == "lab-ca.pem"
+    assert with_ca["tls"] == "acceptInsecureCerts+trusted_ca" and made["trusted_ca"] is None, "the roots are not imported after the start"
+    assert made["prepared"][:2] == ("firefox", "lab-ca.pem") and made["trust_model"] == made["prepared"][2], "the files that trust the CA of the case are in the profile before the start"
+    made.clear()
     without = cells.new_record("retail", "unit")
     cells.run_side("retail", parsed("retail"), without)
-    assert without["tls"] == "acceptInsecureCerts" and made["trusted_ca"] is None
+    assert without["tls"] == "acceptInsecureCerts" and made["trusted_ca"] is None and made["trust_model"] is None and "prepared" not in made
     assert cells.new_record("ours", "unit")["tls"] == "ignore_https_errors"
 
 
@@ -1272,28 +1283,165 @@ def test_the_case_carries_the_log_of_the_sites():
         parsed(site_log=3)
 
 
-# ---------------------------------------------------------------------------------------------------------------------------------------------- the connectivity service of the retail side
+# ---------------------------------------------------------------------------------------------------------------------------------------------- the profile of the retail side
 
 CONNECTIVITY_PREF, CAPTIVE_PREF = "network.connectivity-service.enabled", "network.captive-portal-service.enabled"
 
 
-def test_the_retail_profile_has_the_connectivity_and_captive_portal_services_on_as_a_user_firefox_has_them():
-    """Marionette's recommended prefs turn both off (remote/shared/RecommendedPreferences.sys.mjs:372 and :375); the defaults of Firefox 159 are connectivity-service true (modules/libpref/init/all.js:3261) and
-    captive-portal-service true for the desktop browser (browser/app/profile/firefox.js:1492)."""
-    assert cells.RETAIL_RESTORED_PREFS == {CAPTIVE_PREF: True, CONNECTIVITY_PREF: True}
-    retail_prefs = cells.side_prefs("retail", parsed("retail"))
-    assert retail_prefs[CONNECTIVITY_PREF] is True and retail_prefs[CAPTIVE_PREF] is True
-    ours = cells.side_prefs("ours", parsed("ours"))
-    assert CONNECTIVITY_PREF not in ours and CAPTIVE_PREF not in ours, "ours is not driven by Marionette: it keeps its own defaults, and the two prefs are not set in its profile"
-    assert cells.effective_prefs(parsed("retail")).keys() == ours.keys(), "the prefs of both browsers are the same; the two of the retail side are on top of them"
+def test_the_retail_browser_of_the_lab_is_launched_with_marionette_recommended_prefs_off():
+    """Marionette's recommended prefs turn the connectivity and captive portal services off, and many more, on the default branch (remote/shared/RecommendedPreferences.sys.mjs:372, :375); with
+    ``remote.prefs.recommended`` false it applies none of them (:528), so the defaults are those of a user's Firefox (modules/libpref/init/all.js:3261, browser/app/profile/firefox.js:1492) and nothing is put back by a pref."""
+    session = cells.CellRetailSession("firefox", {}, {})
+    assert session.marionette_recommended is False
+    prefs = session.profile_prefs()
+    assert prefs["remote.prefs.recommended"] is False
+    assert CONNECTIVITY_PREF not in prefs and CAPTIVE_PREF not in prefs, "a user.js that set them would be a pref that a user's Firefox does not have"
+    assert cells.side_prefs("retail", parsed("retail")) == cells.side_prefs("ours", parsed("ours")), "the prefs of the case are the same for both sides; the retail profile has no pref put back"
 
 
-def test_the_retail_session_is_launched_with_the_two_prefs_and_the_record_lists_them(monkeypatch):
+def test_the_profile_of_the_retail_browser_of_the_lab_is_the_declared_state_and_the_named_differences_and_nothing_else():
+    prefs = cells.lab_retail_prefs(1.0)
+    assert set(prefs) == set(cells.LAB_DECLARED_STATE) | set(cells.LAB_RETAIL_DIFFERENCES)
+    assert all(reason.strip() for reason in cells.LAB_RETAIL_DIFFERENCES.values()), "a pref that a user's Firefox does not have is written with its reason"
+    from invisible_core.prefs import _BASELINE
+
+    for name in cells.LAB_DECLARED_STATE:
+        assert prefs[name] == _BASELINE[name], "%s is the state the core declares for ours" % name
+    assert prefs["termsofuse.acceptedVersion"] == _BASELINE["termsofuse.acceptedVersion"] and prefs["browser.preonboarding.enabled"] is False
+    assert cells.lab_retail_prefs(1.25)["layout.css.devPixelsPerPx"] == "1.25"
+    assert cells.CellRetailSession("firefox", {"a.b": 1}, {}).profile_prefs() == dict(prefs, **{"a.b": 1}), "the prefs of the case are on top, nothing else"
+
+
+def test_a_name_the_core_does_not_declare_any_more_is_an_error_and_not_a_value_made_up(monkeypatch):
+    from invisible_core import prefs as core_prefs
+
+    monkeypatch.setattr(core_prefs, "_BASELINE", {k: v for k, v in core_prefs._BASELINE.items() if k != "termsofuse.acceptedVersion"})
+    with pytest.raises(KeyError, match="termsofuse.acceptedVersion"):
+        cells.lab_declared_state()
+
+
+def test_the_chrome_twins_keep_the_recommended_prefs_and_their_profile():
+    session = cells.CellRetailSession("firefox", {"a.b": 1}, {}, marionette_recommended=True)
+    prefs = session.profile_prefs()
+    assert prefs["browser.startup.page"] == 0 and prefs["layout.css.devPixelsPerPx"] == "1.0" and prefs["a.b"] == 1 and "remote.prefs.recommended" not in prefs
+
+
+def _report(prefs: Dict[str, Any], **changes: Any) -> Dict[str, Any]:
+    """What ``PROFILE_PROBE_JS`` reads of a browser that has the prefs of its user.js and the defaults of a user's Firefox."""
+    live = dict(cells.LAB_RETAIL_DEFAULTS, **prefs)
+    report = {"applied": False, "values": dict(live), "user": {name: True for name in prefs}}
+    report["values"]["marionette.port"] = 49919      # Marionette writes the port it got
+    report.update(changes)
+    return report
+
+
+def test_a_profile_that_is_the_one_it_was_given_has_no_problem():
+    prefs = cells.lab_retail_prefs(1.0)
+    assert cells.retail_profile_problems(_report(prefs), prefs) == []
+
+
+def _windows(report: Dict[str, Any], prefs: Dict[str, Any], **installed: Any) -> Dict[str, Any]:
+    """The report of a Windows browser: the settings of ``UpdateUtils.PER_INSTALLATION_PREFS`` are the installation's, kept in its file; Firefox migrated the user pref into the file and cleared it
+    (UpdateUtils.sys.mjs:686-694), so the pref reads None and is not on the user branch. ``installed``: the value of the installation of each name that is in ``prefs``."""
+    for name in installed:
+        report["values"][name] = None
+        report["user"][name] = False
+    report["installation"] = {"supported": True, "values": dict(installed), "in_file": {name: True for name in installed}}
+    return report
+
+
+def test_the_update_setting_that_windows_keeps_per_installation_is_read_from_the_installation():
+    prefs = cells.lab_retail_prefs(1.0)
+    assert prefs["app.update.auto"] is False
+    report = _windows(_report(prefs), prefs, **{"app.update.auto": False})
+    assert report["values"]["app.update.auto"] is None and not report["user"]["app.update.auto"]
+    assert cells.retail_profile_problems(report, prefs) == [], "the value is the one the installation holds, False, as user.js gave it"
+
+
+def test_the_value_of_the_installation_must_still_be_the_one_of_the_profile_and_come_from_its_file():
+    prefs = cells.lab_retail_prefs(1.0)
+    default_only = _windows(_report(prefs), prefs, **{"app.update.auto": True})      # the default of the setting (true), not the False of user.js
+    default_only["installation"]["in_file"]["app.update.auto"] = False
+    found = cells.retail_profile_problems(default_only, prefs)
+    assert len(found) == 1 and "app.update.auto is True on the installation" in found[0] and "file of the installation: False" in found[0], found
+    wrong = _windows(_report(prefs), prefs, **{"app.update.auto": True})      # a value of the file that is not the one of the profile
+    found = cells.retail_profile_problems(wrong, prefs)
+    assert len(found) == 1 and "app.update.auto is True on the installation" in found[0], found
+    not_in_file = _windows(_report(prefs), prefs, **{"app.update.auto": False})      # the right value, but only by default: not kept by the file
+    not_in_file["installation"]["in_file"]["app.update.auto"] = False
+    assert len(cells.retail_profile_problems(not_in_file, prefs)) == 1
+
+
+def test_where_the_platform_keeps_no_setting_per_installation_the_update_pref_is_read_as_a_pref():
+    prefs = cells.lab_retail_prefs(1.0)
+    linux = _report(prefs, installation={"supported": False, "values": {"app.update.auto": False}, "in_file": {"app.update.auto": True}})
+    assert cells.retail_profile_problems(linux, prefs) == []
+    gone = _report(prefs, installation={"supported": False, "values": {"app.update.auto": False}, "in_file": {"app.update.auto": True}})
+    gone["values"]["app.update.auto"] = None
+    gone["user"]["app.update.auto"] = False
+    found = cells.retail_profile_problems(gone, prefs)
+    assert len(found) == 1 and "app.update.auto is None (user branch: False)" in found[0], found
+
+
+def test_a_browser_on_which_marionette_applied_its_recommended_prefs_is_a_problem():
+    prefs = cells.lab_retail_prefs(1.0)
+    found = cells.retail_profile_problems(_report(prefs, applied=True), prefs)
+    assert len(found) == 1 and "recommended prefs" in found[0], found
+    report = _report(prefs)
+    report["values"][CONNECTIVITY_PREF] = False      # what Marionette sets on the default branch
+    found = cells.retail_profile_problems(report, prefs)
+    assert len(found) == 1 and CONNECTIVITY_PREF in found[0] and "a user's Firefox has" in found[0], found
+
+
+def test_a_pref_of_the_profile_that_is_not_in_effect_is_a_problem_and_a_case_that_names_a_default_is_not():
+    prefs = cells.lab_retail_prefs(1.0)
+    report = _report(prefs)
+    report["values"]["termsofuse.acceptedVersion"] = 3
+    del report["user"]["browser.preonboarding.enabled"]
+    found = cells.retail_profile_problems(report, prefs)
+    assert len(found) == 2 and any("termsofuse.acceptedVersion" in f for f in found) and any("browser.preonboarding.enabled" in f for f in found), found
+    ask = dict(prefs, **{CONNECTIVITY_PREF: False})      # the case says so itself: the pref is in user.js and in effect
+    assert cells.retail_profile_problems(_report(ask), ask) == []
+
+
+def test_the_retail_session_refuses_to_go_on_with_a_profile_that_is_not_the_one_it_was_given(monkeypatch):
+    class Quiet(cells.CellRetailSession):
+        def __exit__(self, *exc: Any) -> None:
+            return None
+
+    seen: Dict[str, Any] = {}
+
+    def broken(self) -> List[str]:
+        seen["asked"] = True
+        return ["Marionette applied its recommended prefs"]
+
+    import webfont_probe
+
+    class Marionette:
+        def __init__(self, port: int) -> None:
+            pass
+
+        def call(self, command: str, params: Dict[str, Any]) -> Dict[str, Any]:
+            return {"value": "{}"}
+
+    monkeypatch.setattr(webfont_probe, "marionette_active_port", lambda profile, timeout: 1)
+    monkeypatch.setattr(webfont_probe, "_Marionette", Marionette)
+    monkeypatch.setattr(cells, "OwnDisplay", type("Display", (), {"__enter__": lambda self: self, "__exit__": lambda self, *a: None, "environ": lambda self, base: base}))
+    monkeypatch.setattr(cells, "subprocess", type("Subprocess", (), {"Popen": staticmethod(lambda command, **kw: type("P", (), {"pid": 0})()), "DEVNULL": -3}))
+    monkeypatch.setattr(cells.CellRetailSession, "profile_problems", broken)
+    with pytest.raises(RuntimeError, match="not the one it was given.*Marionette applied"):
+        with Quiet("firefox", {}, {}):
+            pass
+    assert seen["asked"]
+
+
+def test_the_retail_session_is_launched_with_the_prefs_of_the_case_and_the_record_lists_them(monkeypatch):
     made: Dict[str, Any] = {}
 
     class Fake(cells.CellRetailSession):
         def __enter__(self) -> "Fake":
             made["prefs"] = self.prefs
+            made["recommended"] = self.marionette_recommended
             return self
 
         def __exit__(self, *exc: Any) -> None:
@@ -1304,8 +1452,8 @@ def test_the_retail_session_is_launched_with_the_two_prefs_and_the_record_lists_
     monkeypatch.setattr(cells, "measure_tabs", lambda opened, case, record: None)
     record = cells.new_record("retail", "unit")
     cells.run_side("retail", parsed("retail"), record)
-    assert made["prefs"][CONNECTIVITY_PREF] is True and made["prefs"][CAPTIVE_PREF] is True
-    assert record["prefs_that_differ"][CONNECTIVITY_PREF] is True and record["prefs_that_differ"][CAPTIVE_PREF] is True
+    assert made["recommended"] is False and CONNECTIVITY_PREF not in made["prefs"] and CAPTIVE_PREF not in made["prefs"]
+    assert CONNECTIVITY_PREF not in record["prefs_that_differ"] and CAPTIVE_PREF not in record["prefs_that_differ"]
 
 
 def test_ours_is_launched_without_the_two_prefs(monkeypatch):
@@ -1329,7 +1477,7 @@ def test_ours_is_launched_without_the_two_prefs(monkeypatch):
     assert CONNECTIVITY_PREF not in made["extra_prefs"] and CAPTIVE_PREF not in made["extra_prefs"] and CONNECTIVITY_PREF not in record["prefs_that_differ"]
 
 
-def test_a_pref_of_the_case_wins_over_the_restored_one():
+def test_a_pref_of_the_case_is_in_the_profile_of_the_retail_browser():
     assert cells.side_prefs("retail", parsed("retail", prefs={CONNECTIVITY_PREF: False}))[CONNECTIVITY_PREF] is False
 
 
@@ -1353,22 +1501,40 @@ def test_the_selected_runs_of_the_firefox_log_are_five_and_named_as_the_runs_are
     assert mozlog.RUN_MODULES["retail-clipx_socks4-v6_standard"] == mozlog.SOCKS4_V6_MOZ_LOG
 
 
-def test_a_run_that_is_not_selected_gets_no_log_variable_and_a_selected_one_a_file_of_its_own(tmp_path):
+def test_a_run_that_is_not_selected_gets_no_log_variable_and_a_selected_one_a_file_of_its_own_when_the_option_is_on(tmp_path):
     import _dualstack_mozlog as mozlog
 
-    assert mozlog.environment("ours-direct-cli4", tmp_path) == {} and mozlog.environment("retail-cli46_hint", tmp_path) == {}
-    env = mozlog.environment("ours-direct-cli46", tmp_path)
+    on = {mozlog.OPTION: "1"}
+
+    assert mozlog.environment("ours-direct-cli4", tmp_path, environ=on) == {} and mozlog.environment("retail-cli46_hint", tmp_path, environ=on) == {}
+    env = mozlog.environment("ours-direct-cli46", tmp_path, environ=on)
     assert env["MOZ_LOG"] == mozlog.MOZ_LOG
     name = Path(env["MOZ_LOG_FILE"]).name
     assert name == "mozlog-ours-direct-cli46.%PID.moz.log", "the side and the cell are in the name, and Firefox puts the id of each process where %PID is"
     assert Path(env["MOZ_LOG_FILE"]).parent == tmp_path
-    assert mozlog.environment("retail-cli46_standard", tmp_path)["MOZ_LOG_FILE"].endswith("mozlog-retail-cli46_standard.%PID.moz.log")
+    assert mozlog.environment("retail-cli46_standard", tmp_path, environ=on)["MOZ_LOG_FILE"].endswith("mozlog-retail-cli46_standard.%PID.moz.log")
     for run in ("ours-proxy-socks5-both-v4", "ours-direct-cli46", "ours-remote-cli46", "retail-cli46_standard"):
-        assert mozlog.environment(run, tmp_path)["MOZ_LOG"] == mozlog.MOZ_LOG, run
-    socks4 = mozlog.environment("retail-clipx_socks4-v6_standard", tmp_path)
+        assert mozlog.environment(run, tmp_path, environ=on)["MOZ_LOG"] == mozlog.MOZ_LOG, run
+    socks4 = mozlog.environment("retail-clipx_socks4-v6_standard", tmp_path, environ=on)
     modules = socks4["MOZ_LOG"].split(",")
     assert "signaling:5" in modules and "mtransport:5" in modules and socks4["MOZ_LOG"] == mozlog.SOCKS4_V6_MOZ_LOG
     assert Path(socks4["MOZ_LOG_FILE"]).name == "mozlog-retail-clipx_socks4-v6_standard.%PID.moz.log"
+
+
+def test_with_the_option_off_no_selected_run_has_a_log_and_the_run_the_control_observes_keeps_its_own(tmp_path, monkeypatch):
+    import _dualstack_heorder as heorder
+    import _dualstack_mozlog as mozlog
+
+    monkeypatch.delenv(mozlog.OPTION, raising=False)
+    assert mozlog.diagnostic() is False and mozlog.diagnostic({}) is False and mozlog.diagnostic({mozlog.OPTION: ""}) is False and mozlog.diagnostic({mozlog.OPTION: "0"}) is False
+    assert {mozlog.diagnostic({mozlog.OPTION: v}) for v in ("1", "true", "True", "yes", "on")} == {True}
+    for run in sorted(mozlog.SELECTED_RUNS):
+        assert mozlog.selected(run) is False and mozlog.environment(run, tmp_path) == {}, "a normal run has no MOZ_LOG: %s" % run
+        assert mozlog.selected(run, {mozlog.OPTION: "true"}) is True
+    observed = mozlog.environment("ours-direct-cli46", tmp_path, observed=True)
+    assert observed["MOZ_LOG"] == heorder.MOZ_LOG and "nsHostResolver" not in observed["MOZ_LOG"] and "TRR" not in observed["MOZ_LOG"], "the control of Happy Eyeballs logs nsHttp only"
+    monkeypatch.setenv(mozlog.OPTION, "1")
+    assert mozlog.selected("ours-direct-cli46") is True and mozlog.environment("ours-direct-cli46", tmp_path)["MOZ_LOG"] == mozlog.MOZ_LOG, "the process environment is the option's default source"
 
 
 def test_the_core_lets_the_log_variables_through_to_the_engine():
@@ -1485,3 +1651,145 @@ def test_the_report_keeps_the_record_of_every_proxy_process_and_says_where_it_is
     px.write_text("", encoding="utf-8")
     said = e2e.write_diagnostic_logs(world, report, "dualstack-matrix-linux-2of4")
     assert gzip.open(report / "dualstack-matrix-linux-2of4.mozlog" / "proxies-px-log.jsonl.gz").read() == b"", "a proxy that saw nothing leaves an empty record: that is a reading too"
+
+
+# ---------------------------------------------------------------------------------------------------------------------------------------------- the packets of the DNS in the namespace of the home client (diagnosis only)
+
+class _Tcpdump:
+    """The process that a test hands in place of ``subprocess.Popen``: it says it listens, writes the file the command names, ends when it is signalled, and counts the signals."""
+
+    def __init__(self, command, stderr, code=0, writes=True, listens=True):
+        self.command, self.signals, self.returncode, self.killed = command, [], None, False
+        self._code = code
+        if listens:
+            stderr.write(b"tcpdump: listening on any, link-type LINUX_SLL2\n")
+            stderr.flush()
+        if code != 0 and listens:
+            self.returncode = code
+        if writes:
+            Path(command[command.index("-w") + 1]).write_bytes(b"\xd4\xc3\xb2\xa1packets")
+
+    def poll(self):
+        return self.returncode
+
+    def send_signal(self, sig):
+        self.signals.append(sig)
+        self.returncode = self._code
+
+    def wait(self, seconds=None):
+        return self.returncode
+
+    def kill(self):
+        self.killed = True
+        self.returncode = -9
+
+
+def _capture(tmp_path, popen, option="1", platform="linux"):
+    import _dualstack_mozlog as mozlog
+
+    return mozlog.DnsCapture("ds-cli46", tmp_path / "work", {mozlog.OPTION: option}, platform, popen)
+
+
+def test_the_capture_command_exists_only_on_linux_with_the_option_on_and_names_the_namespace_it_is_given(tmp_path):
+    import _dualstack_lab as lab
+    import _dualstack_mozlog as mozlog
+
+    target = tmp_path / "dns.pcap"
+    ns = lab.client(lab.DUAL_STACK).ns
+    command = mozlog.capture_command(ns, target, "linux", {mozlog.OPTION: "1"})
+    assert command[:5] == ["ip", "netns", "exec", ns, "tcpdump"] and command[-2:] == ["port", "53"] and str(target) in command and "-U" in command and "any" in command
+    assert command[command.index("-i") + 1] == "any" and command[command.index("-w") + 1] == str(target)
+    assert mozlog.capture_command(ns, target, "linux", {}) is None, "no option, no capture"
+    assert mozlog.capture_command(ns, target, "linux", {mozlog.OPTION: "0"}) is None
+    assert mozlog.capture_command(ns, target, "win32", {mozlog.OPTION: "1"}) is None, "no capture on Windows"
+
+
+def test_a_capture_that_runs_ends_with_sigterm_and_leaves_its_file_gzipped_next_to_the_dns_log(tmp_path):
+    import gzip
+    import signal
+    import _dualstack_mozlog as mozlog
+
+    made = []
+
+    def popen(command, stdin, stdout, stderr):
+        made.append(_Tcpdump(command, stderr))
+        return made[0]
+
+    capture = _capture(tmp_path, popen)
+    capture.start()
+    assert len(made) == 1 and made[0].command[:4] == ["ip", "netns", "exec", "ds-cli46"]
+    assert capture.finish(tmp_path / "report") == mozlog.CAPTURE_NAME
+    assert made[0].signals == [signal.SIGTERM] and not made[0].killed, "the process is closed with SIGTERM"
+    assert gzip.open(tmp_path / "report" / mozlog.CAPTURE_NAME).read().endswith(b"packets") and not (tmp_path / "report" / mozlog.CAPTURE_NOTE).exists()
+    capture.stop()
+    assert made[0].signals == [signal.SIGTERM], "a second stop (the close of the lab) does nothing"
+
+
+def test_a_capture_that_the_part_leaves_by_a_failure_is_still_ended_by_the_stop_of_the_lab(tmp_path):
+    import signal
+
+    made = []
+    capture = _capture(tmp_path, lambda command, stdin, stdout, stderr: made.append(_Tcpdump(command, stderr)) or made[0])
+    capture.start()
+    capture.stop()
+    assert made[0].signals == [signal.SIGTERM]
+
+
+def test_a_tcpdump_that_is_missing_or_fails_is_a_note_that_says_why_and_the_part_goes_on(tmp_path):
+    import _dualstack_mozlog as mozlog
+
+    def missing(command, stdin, stdout, stderr):
+        stderr.write(b"exec of \"tcpdump\" failed: No such file or directory\n")
+        stderr.flush()
+        return _Tcpdump(command, stderr, code=1, writes=False, listens=False)
+
+    capture = _capture(tmp_path, missing)
+    capture.start()
+    assert capture.finish(tmp_path / "report") == mozlog.CAPTURE_NOTE
+    note = (tmp_path / "report" / mozlog.CAPTURE_NOTE).read_text(encoding="utf-8")
+    assert "exit 1" in note and "No such file" in note and not (tmp_path / "report" / mozlog.CAPTURE_NAME).exists()
+
+    def refused(command, stdin, stdout, stderr):
+        raise PermissionError("no ip")
+
+    capture = _capture(tmp_path / "b", refused)
+    capture.start()
+    assert capture.finish(tmp_path / "b" / "report") == mozlog.CAPTURE_NOTE
+    assert "PermissionError: no ip" in (tmp_path / "b" / "report" / mozlog.CAPTURE_NOTE).read_text(encoding="utf-8")
+    capture.stop()
+
+
+def test_a_capture_that_is_off_starts_nothing_and_writes_nothing(tmp_path):
+    def popen(*args, **kwargs):
+        raise AssertionError("the capture started although it is off")
+
+    for option, platform in (("", "linux"), ("1", "win32")):
+        capture = _capture(tmp_path, popen, option, platform)
+        capture.start()
+        assert capture.finish(tmp_path / "report") is None
+        capture.stop()
+    assert not (tmp_path / "report").exists()
+
+
+def test_the_report_says_where_the_packets_of_the_dns_are_or_no_file(tmp_path):
+    import _dualstack_mozlog as mozlog
+    import test_dualstack_matrix_e2e as e2e
+
+    work, report = tmp_path / "work", tmp_path / "report"
+    work.mkdir()
+    world = e2e.World("linux", work, None, work / "ca", work / "geo", lambda net: [], work / "s.jsonl", [], None, {}, None)
+    assert e2e.write_diagnostic_logs(world, report, "dualstack-matrix-linux-1of4")["dns_cli46_capture"] == mozlog.NO_FILE
+    world.capture = _capture(tmp_path, lambda command, stdin, stdout, stderr: _Tcpdump(command, stderr))
+    world.capture.start()
+    said = e2e.write_diagnostic_logs(world, report, "dualstack-matrix-linux-1of4")
+    assert said["dns_cli46_capture"] == "dualstack-matrix-linux-1of4.mozlog/" + mozlog.CAPTURE_NAME
+    assert (report / "dualstack-matrix-linux-1of4.mozlog" / mozlog.CAPTURE_NAME).is_file()
+
+
+def test_the_lab_starts_the_capture_of_the_home_client_when_it_is_up_and_closes_it_before_the_lab():
+    import inspect
+    import test_dualstack_matrix_e2e as e2e
+
+    source = inspect.getsource(e2e.build_world)
+    assert "lab.client(lab.DUAL_STACK).ns" in source, "the namespace comes from the plan of the lab"
+    assert source.index("linux.teardown") < source.index("capture.stop") < source.index("capture.start()") < source.index("geoip"), "the close of the capture is registered after the lab's, so it runs before it; it starts before the runs"

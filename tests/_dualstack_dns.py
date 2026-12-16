@@ -1,6 +1,6 @@
 """The DNS server of the dual-stack lab: authoritative for the test zone, UDP and TCP, with a record of every query.
 
-    python tests/_dualstack_dns.py serve --ns NAME --log FILE [--port 53] --bind ADDRESS [--bind ADDRESS ...] [--zone FILE] [--ports-file FILE]
+    python tests/_dualstack_dns.py serve --ns NAME --log FILE [--port 53] --bind ADDRESS [--bind ADDRESS ...] [--zone FILE] [--ports-file FILE] [--latency FILE]
 
 The zone is ``build_zone(extra)``, the one table: ``_dualstack_lab.ZONE_RECORDS`` (dual.test with A and AAAA, v6only.test with AAAA only, v4only.test with A only) and the names of the services
 (``_dualstack_services.zone_records()``: stun.test, h3hint.test with its HTTPS record, the DoH provider of the tests, the hosts the core asks where it leaves from), which the services hand in:
@@ -10,7 +10,7 @@ is NODATA (an answer with no record). Nothing is forwarded and nothing is recurs
 
 The record (``--log``, one JSON object per line) holds the name, the type (as its mnemonic, or ``TYPE<n>``), the family of the client (4 or 6, an IPv4-mapped
 source counts as 4), the label of the client of the plan whose own address it is (``unknown`` for any other, including a source the plan does not name), the namespace given at
-start-up (``--ns``), and when the packet was read and when its answer was sent (``arrived_mono``, ``arrived_wall``, ``sent_mono``, ``sent_wall``: ``time.monotonic()`` and ``time.time()``).
+start-up (``--ns``), the source port of the question (``port``, UDP or TCP) and the identifier of the DNS message (``id``: two questions of one socket are told from two of two sockets by them), and when the packet was read and when its answer was sent (``arrived_mono``, ``arrived_wall``, ``sent_mono``, ``sent_wall``: ``time.monotonic()`` and ``time.time()``).
 The answer path has no disk and no shared lock: the packet is read, the answer built and sent, and only then the record goes to a queue that a thread of its own writes to the log, so that
 the answer to a query never waits for the write of the record of another. The server prints ``READY`` alone on a line once every socket is bound and listening; it then reads its standard
 input, and on the line ``flush`` it prints ``FLUSHED`` once every query it had answered, or was answering, is in the log (``ZoneServer.flush``): a reader of the file that must see what a client
@@ -36,6 +36,7 @@ from typing import Callable, Dict, List, Optional, Sequence, Set, Tuple, Union
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import _dualstack_lab as lab  # noqa: E402
+from _dualstack_latency import Profile  # noqa: E402
 
 TYPES = {1: "A", 28: "AAAA", 65: "HTTPS", 2: "NS", 5: "CNAME", 6: "SOA", 15: "MX", 16: "TXT", 12: "PTR", 255: "ANY"}
 CLASS_IN = 1
@@ -148,6 +149,9 @@ class _Exchange:
 
     def __init__(self, tracked: bool) -> None:
         self.arrived_mono, self.arrived_wall = time.monotonic(), time.time()
+        #: The same instant on the clock of finest grain: a held answer is due ``held`` after it (``time.monotonic`` ticks every 16 ms on Windows, which is not the precision of a hold of 100 ms).
+        self.arrived_fine = time.perf_counter()
+        self.sent_fine: Optional[float] = None
         self.sent_mono: Optional[float] = None
         self.sent_wall: Optional[float] = None
         self.seq, self.tracked = 0, tracked
@@ -162,8 +166,12 @@ class ZoneServer:
     """UDP and TCP sockets on every address of ``binds`` (port ``port``); ``log`` receives one record per query, from a thread of its own and in the order the answers were sent (the answer path never calls it).
     ``start`` returns once every socket listens; ``flush`` returns once every query read before it is in the log; ``stop`` closes the sockets, then drains the log."""
 
-    def __init__(self, binds: Sequence[str], port: int, zone: Dict[str, Dict[str, List[str]]], log: Optional[Callable[[Dict[str, object]], None]], namespace: str) -> None:
+    def __init__(self, binds: Sequence[str], port: int, zone: Dict[str, Dict[str, List[str]]], log: Optional[Callable[[Dict[str, object]], None]], namespace: str,
+                 latency: Optional[Profile] = None) -> None:
         self.binds, self.port, self.zone, self.log, self.namespace = list(binds), port, zone, log, namespace
+        #: The network of the lab (``_dualstack_latency``): the answers it says to hold are sent that long after their question was read. None: nothing is held.
+        self.latency = latency
+        self._deliveries: List[threading.Thread] = []
         self._sockets: List[socket.socket] = []
         self._threads: List[threading.Thread] = []
         self._connections: List[Tuple[threading.Thread, socket.socket]] = []
@@ -217,6 +225,9 @@ class ZoneServer:
         for sock in self._sockets:
             _release(sock)
         _join_all(self._threads, "the loop")
+        with self._lock:
+            deliveries = list(self._deliveries)
+        _join_all(deliveries, "the delayed answer")
         with self._lock:
             connections = list(self._connections)
         for _thread, connection in connections:
@@ -274,34 +285,76 @@ class ZoneServer:
                 self._inflight.add(exchange.seq)
         return exchange
 
-    def _serve(self, exchange: _Exchange, packet: bytes, source: str, over_tcp: bool, send: Callable[[bytes], None]) -> bool:
-        """Builds the answer to ``packet`` with ``_handle`` and sends it with ``send``; the record (with the four times) goes to the queue of the writer whatever ``send`` does. False when there is no answer."""
+    def _serve(self, exchange: _Exchange, packet: bytes, source: str, over_tcp: bool, send: Callable[[bytes], None], port: int = 0) -> bool:
+        """Builds the answer to ``packet`` with ``_handle`` and sends it with ``send``; the record (with the four times) goes to the queue of the writer whatever ``send`` does. False when there is no answer.
+        An answer the network of the lab holds (``self.latency``) is sent after its time: over UDP by a thread of its own, so that the loop goes on reading (the other questions are not held up by it), over
+        TCP by the thread of the connection, which asks nothing else until it has answered. The record is made when the answer has been sent, so its ``sent_*`` times say how long it was held."""
         self._local.exchange = exchange
+        self._local.held = 0.0
+        deferred = False
         try:
-            response = self._handle(packet, source, over_tcp)
+            response = self._handle(packet, source, over_tcp, port)
             if response is None:
                 return False
-            try:
-                send(response)
-            finally:
-                exchange.sent_mono, exchange.sent_wall = time.monotonic(), time.time()
+            held = self._local.held
+            if held > 0 and not over_tcp:
+                deferred = True
+                self._deliver_later(exchange, response, send, held)
+                return True
+            if held > 0:
+                self._hold(exchange, held)
+            self._send(exchange, response, send)
             return True
         finally:
             self._local.exchange = None
-            record = exchange.record
-            if record is not None and self.log is not None:
-                record.update(arrived_mono=exchange.arrived_mono, arrived_wall=exchange.arrived_wall, sent_mono=exchange.sent_mono, sent_wall=exchange.sent_wall)
-                self._records.put(record)
-            if exchange.tracked:
-                with self._settled:
-                    self._inflight.discard(exchange.seq)
-                    self._settled.notify_all()
+            if not deferred:
+                self._complete(exchange)
+
+    def _hold(self, exchange: _Exchange, held: float) -> None:
+        """Returns ``held`` seconds after the question was read, or at once when the server is stopped: the wait is on the event of the server and is repeated until the clock of fine grain says the time has come."""
+        while not self._closing.is_set():
+            remaining = exchange.arrived_fine + held - time.perf_counter()
+            if remaining <= 0:
+                return
+            self._closing.wait(remaining)
+
+    def _send(self, exchange: _Exchange, response: bytes, send: Callable[[bytes], None]) -> None:
+        try:
+            send(response)
+        finally:
+            exchange.sent_mono, exchange.sent_wall, exchange.sent_fine = time.monotonic(), time.time(), time.perf_counter()
+
+    def _complete(self, exchange: _Exchange) -> None:
+        record = exchange.record
+        if record is not None and self.log is not None:
+            record.update(arrived_mono=exchange.arrived_mono, arrived_wall=exchange.arrived_wall, sent_mono=exchange.sent_mono, sent_wall=exchange.sent_wall)
+            if exchange.sent_fine is not None:
+                record["answered_after"] = exchange.sent_fine - exchange.arrived_fine      # on the clock of fine grain: how long the answer was held, for a reader that is not content with a tick of 16 ms
+            self._records.put(record)
+        if exchange.tracked:
+            with self._settled:
+                self._inflight.discard(exchange.seq)
+                self._settled.notify_all()
+
+    def _deliver_later(self, exchange: _Exchange, response: bytes, send: Callable[[bytes], None], held: float) -> None:
+        """Sends ``response`` ``held`` seconds after the question was read (``exchange.arrived_fine``), from a thread of its own; ends early, the answer sent all the same, when the server is stopped."""
+        def deliver() -> None:
+            try:
+                self._hold(exchange, held)
+                self._send(exchange, response, send)
+            finally:
+                self._complete(exchange)
+
+        thread = threading.Thread(target=deliver, name="a held answer of the lab DNS", daemon=True)
+        with self._lock:
+            self._deliveries = [d for d in self._deliveries if d.is_alive()] + [thread]
+        thread.start()
 
     def _tag(self, query: "Query") -> Dict[str, object]:
         """Fields a subclass adds to the record of a query (none here)."""
         return {}
 
-    def _handle(self, packet: bytes, source: str, over_tcp: bool) -> Optional[bytes]:
+    def _handle(self, packet: bytes, source: str, over_tcp: bool, port: int = 0) -> Optional[bytes]:
         query = parse(packet)
         if query is None:
             return None
@@ -309,7 +362,11 @@ class ZoneServer:
         if self.log is not None and exchange is not None:
             mapped = source.split("%", 1)[0].lower().startswith("::ffff:")
             exchange.record = {"name": query.name, "type": query.type_name, "family": 6 if ":" in source and not mapped else 4,
-                               "client": lab.client_of_source(source), "ns": self.namespace, "transport": "tcp" if over_tcp else "udp", **self._tag(query)}
+                               "client": lab.client_of_source(source), "ns": self.namespace, "transport": "tcp" if over_tcp else "udp", "port": port, "id": query.ident, **self._tag(query)}
+            if self.latency is not None:
+                exchange.record["held"] = self.latency.delay_of(query.name, query.type_name)
+        if self.latency is not None:
+            self._local.held = self.latency.delay_of(query.name, query.type_name)
         response = answer(query, self.zone)
         if not over_tcp and len(response) > UDP_LIMIT:
             response = struct.pack(">HHHHHH", query.ident, 0x8200 | 0x0400 | (query.flags & 0x0100), 1, 0, 0, 0) + query.question
@@ -327,7 +384,8 @@ class ZoneServer:
             if self._closing.is_set() or peer is None:      # ``shutdown`` woke the read with nothing in it
                 self._serve_nothing(exchange)
                 return
-            self._serve(exchange, packet, peer[0], False, lambda response: self._send_datagram(sock, response, peer))
+            # the destination is bound now: a held answer is sent by another thread after the loop has read other questions, and ``peer`` is then the source of the last one
+            self._serve(exchange, packet, peer[0], False, lambda response, *, peer=peer: self._send_datagram(sock, response, peer), peer[1])
 
     @staticmethod
     def _send_datagram(sock: socket.socket, response: bytes, peer: Tuple[str, ...]) -> None:
@@ -353,11 +411,11 @@ class ZoneServer:
                 if self._closing.is_set():
                     connection.close()
                     return
-                thread = threading.Thread(target=self._tcp_connection, args=(connection, peer[0]), daemon=True)
+                thread = threading.Thread(target=self._tcp_connection, args=(connection, peer[0], peer[1]), daemon=True)
                 self._connections.append((thread, connection))
             thread.start()
 
-    def _tcp_connection(self, connection: socket.socket, source: str) -> None:
+    def _tcp_connection(self, connection: socket.socket, source: str, port: int = 0) -> None:
         with connection:
             connection.settimeout(30)
             try:
@@ -369,7 +427,7 @@ class ZoneServer:
                     if packet is None:
                         return
                     exchange = self._begin()
-                    if not self._serve(exchange, packet, source, True, lambda response: connection.sendall(struct.pack(">H", len(response)) + response)):
+                    if not self._serve(exchange, packet, source, True, lambda response: connection.sendall(struct.pack(">H", len(response)) + response), port):
                         return
             except OSError:
                 return
@@ -467,8 +525,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     serve.add_argument("--bind", action="append", required=True)
     serve.add_argument("--ports-file", type=Path, help="write the ports the sockets got ({\"ports\": {ADDRESS: {\"udp\": N, \"tcp\": N}}}) here before READY")
     serve.add_argument("--zone", type=Path, help="the complete zone as JSON ({name: {type: [values]}}); without it the zone is that of the lab alone (_dualstack_lab.ZONE_RECORDS)")
+    serve.add_argument("--latency", type=Path, help="the file of the network's latency (``_dualstack_latency.write_profile``): the answers it names are held; without it nothing is held")
     args = parser.parse_args(argv)
-    server = ZoneServer(args.bind, args.port, load_zone(args.zone) if args.zone is not None else build_zone(), lab.JsonLog(args.log), args.ns)
+    server = ZoneServer(args.bind, args.port, load_zone(args.zone) if args.zone is not None else build_zone(), lab.JsonLog(args.log), args.ns, Profile(args.latency))
     server.start()
     if args.ports_file is not None:
         ports: Dict[str, Dict[str, int]] = {}

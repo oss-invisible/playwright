@@ -790,5 +790,16 @@
   "fix": "oss-invisible/playwright@c525b8ade1e72a4999f88c5dac3748c143560625",
   "pr": "oss-invisible/playwright#688",
   "added": "2026-12-16"
+ },
+ {
+  "test": "tests/test_dualstack_matrix_e2e.py::test_the_lab_is_built_and_retail_reads_what_the_lab_promises",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the dual-stack lab gave retail and ours different resolution inputs: the DNS client of Windows sent the questions of retail 37-47 ms after the getaddrinfo call and ours 1 ms after it, the lab answered both types at once, and with Happy Eyeballs on (resolution delay 25 ms) the first answer decided the family of the first visit, so tcp.h3hint read ok/4 for retail and ok/6 for ours in the cell windows.1 of run 49732743388 (wrapper#690); the lab now holds one type of dual.test and h3hint.test for four times the resolution delay on every road, and the matrix is red when the answer held was not the one that reached Happy Eyeballs last",
+  "fix": "oss-invisible/playwright@d4cb7f86fbd7179597320d5caf63c723b154453e",
+  "pr": "oss-invisible/playwright#691",
+  "added": "2026-12-16"
  }
 ]

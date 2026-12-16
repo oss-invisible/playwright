@@ -141,11 +141,11 @@ def test_closed_contexts_with_a_never_stopping_service_worker_leave_no_process(f
                 # the worker is registered (asked of the page, not slept for), so its install loop is running
                 state = {"registered": False}
 
-                async def ask():
+                async def ask(*, state=state, frame=frame):
                     state["registered"] = await client.evaluate(frame, REGISTERED)
                     await asyncio.sleep(0.1)
 
-                known = await awatch(lambda: state["registered"], bool, DEADLINE_S, ask)
+                known = await awatch(lambda *, state=state: state["registered"], bool, DEADLINE_S, ask)
                 assert known.ok, "the service worker of the page was never registered (round %d): %s" % (i, known.render())
 
                 async def look():

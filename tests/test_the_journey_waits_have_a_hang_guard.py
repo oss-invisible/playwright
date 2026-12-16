@@ -142,7 +142,7 @@ def test_the_first_line_of_the_error_changes_with_neither_the_moment_nor_the_tra
         site.record(0, "GET", path, {})
         j = journey(Page(url=A + "/article/2", fail="wait_for_load_state"))
         with pytest.raises(profile_p4.StageTimeout) as caught:
-            j.stage("load state", lambda: j.page.wait_for_load_state("load"))
+            j.stage("load state", lambda *, j=j: j.page.wait_for_load_state("load"))
         lines.add(profile_p4.first_line(caught.value))
     assert lines == {"load state did not finish in 120 s (hang guard) on A/article/2"}
 

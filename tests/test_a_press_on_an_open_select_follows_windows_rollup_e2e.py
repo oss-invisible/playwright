@@ -241,7 +241,7 @@ def test_a_press_on_the_anchor_of_an_open_select_is_not_heard_but_its_release_is
             with _fresh_page(browser, chrome, sites.url("A", "/page")) as page:
                 _open_select(page, chrome)
                 want = {"events": ev(("pointerup", "s"), ("mouseup", "s"), ("click", "s")), "select": "closed", "active": "s", "selectedIndex": 0}
-                problems.append(_press_case(page, chrome, "%s, %s" % (case, name), lambda: page.mouse.click(*point), want))
+                problems.append(_press_case(page, chrome, "%s, %s" % (case, name), lambda *, point=point: page.mouse.click(*point), want))
     assert not [p for p in problems if p], "a press on the anchor of the open dropdown did not roll it up as the platform does:\n  " + "\n  ".join(p for p in problems if p)
 
 
@@ -365,7 +365,7 @@ def test_a_turn_of_the_wheel_with_a_popup_open_reaches_nothing_and_closes_nothin
                     page.evaluate("() => window.__reset()")
                     page.mouse.move(*PAGE_POINT)
                     page.mouse.wheel(0, WHEEL_NOTCH)
-                    scrolled = wait_for(page, lambda: page.evaluate("() => window.scrollY") > before and any(row[0] == "wheel" for row in page.evaluate("() => window.__read()")["events"]), DEADLINE_S)
+                    scrolled = wait_for(page, lambda *, before=before: page.evaluate("() => window.scrollY") > before and any(row[0] == "wheel" for row in page.evaluate("() => window.__read()")["events"]), DEADLINE_S)
                     assert scrolled, "the control wheel turn with no popup open did not scroll the page and reach it: %r" % page.evaluate("() => window.__read()")
     assert not [p for p in problems if p], "a turn of the wheel with a popup open was not swallowed whole by the platform:\n  " + "\n  ".join(p for p in problems if p)
 

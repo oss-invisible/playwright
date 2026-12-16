@@ -424,7 +424,7 @@ def _popups_beside_new_pages(firefox_binary, opener_url):
             await opener.goto(opener_url)
             for _ in range(ROUNDS):
                 popped = asyncio.get_running_loop().create_future()
-                opener.once("popup", lambda p: popped.set_result(p))
+                opener.once("popup", lambda p, *, popped=popped: popped.set_result(p))
                 _, fresh = await asyncio.gather(opener.click("#o"),
                                                 ctx.new_page())
                 popup = await asyncio.wait_for(popped, 15)

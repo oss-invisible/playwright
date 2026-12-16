@@ -32,6 +32,8 @@ exit of the core.
   ``cloudflare-dns.com`` (its answer decides whether the browser asks the HTTPS record of a site, netwerk/protocol/http/nsHttpChannel.cpp ``canUseHTTPSRRonNetwork``), the A and AAAA of ``ipv4only.arpa`` (the NAT64
   check) and ``http://firefox-portal-detection.com/success.txt`` (the IPv4 and IPv6 checks, ``?ipv4`` and ``?ipv6``); the captive-portal service of the desktop browser asks ``/generate_204`` of the same host. The zone
   answers each as the internet does, and the portal server answers HTTP on port 80 at the addresses of ``firefox-portal-detection.com`` (``success\\n`` for ``/success.txt``, 204 for ``/generate_204``).
+* THE MOZILLA OF THE LAB (:class:`MozillaServer`, ``_dualstack_mozilla``): HTTPS on 443 for the two production names Nimbus needs (the server of Remote Settings and the host of the chain that signs its collections), at ``MOZILLA4`` and
+  ``MOZILLA6``, with a leaf of the lab's CA. It answers the pinned record of Nimbus (``_nimbus_record``) at the production paths and 404 for any other path; every other name of Mozilla is NXDOMAIN in the zone.
 * THE ECHOES (:class:`EchoServer`): HTTPS on 443 for each host the installed core asks (``_geo._IP_ECHO_ENDPOINTS``, ``_IPV6_ECHO_ENDPOINTS`` and, when it has it, ``_IPV6_LITERAL_ECHO_ENDPOINTS``,
   read when the services start, never written here), answering the address the request came from as plain text (``ip=`` lines for ``/cdn-cgi/trace``). Which families a host has in DNS is a fact
   of the world, in ``ECHO_DNS_FAMILIES``; a host the core names and the table lacks stops the services (:class:`UnknownEchoHost`) and says which one to add.
@@ -41,7 +43,7 @@ destination itself as its source and the echoes and the STUN would answer their 
 exit of that family (the STUN keeps the real port); without it (Linux, where the namespaces are real) they answer the source address the request really came from. The records hold the family either way.
 
 The port numbers are the system's (port 0, the same number on every address of a service, TCP and UDP together) and are published in ``--ports-file`` (``{"site": N, "hint": 443, "doh": 443,
-"echo": 443, "portal": 80, "plain": N, "plain-page": N, "stun": N, "stun_core_0": P, ...}``, one ``stun_core_<i>`` for each address and port of the core's measurement) before ``READY`` is printed. ``--plan loopback`` is the plan of the unit tests: the same services on 127.0.0.1 and ::1, every port the system's. SIGTERM, SIGINT and
+"echo": 443, "mozilla": 443, "portal": 80, "plain": N, "plain-page": N, "stun": N, "stun_core_0": P, ...}``, one ``stun_core_<i>`` for each address and port of the core's measurement) before ``READY`` is printed. ``--plan loopback`` is the plan of the unit tests: the same services on 127.0.0.1 and ::1, every port the system's. SIGTERM, SIGINT and
 CTRL_BREAK close everything; the exit code is 1 if a thread outlived the close. ``zone --out FILE`` writes the complete zone (the names of the lab and of the services) as JSON, the file the DNS
 server of ``ds-srv`` is given with ``--zone``: this module imports ``_dualstack_dns``, never the other way round.
 
@@ -62,6 +64,7 @@ import ssl
 import struct
 import sys
 import threading
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence, Set, Tuple
@@ -71,6 +74,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import _dualstack_dns as dns  # noqa: E402
 import _dualstack_lab as lab  # noqa: E402
+import _dualstack_mozilla as mozilla  # noqa: E402
+from _dualstack_latency import Profile  # noqa: E402
 from _doh_servers import CONNECTIVITY_ADDRESS_NAME, CONNECTIVITY_CHECK_NAME, DOH_BOOTSTRAP, DOH_HOST, DOH_PORT, FakeDoh  # noqa: E402
 from _dualstack_echo import family_of  # noqa: E402
 from _h3_server import _QuicFirst  # noqa: E402
@@ -110,6 +115,9 @@ HTTPS_CHECK4 = lab.v4(198, 51, 100, 82)
 HTTPS_CHECK6 = lab.v6(0x2001, 0xDB8, 0x651, 0, 0, 0, 0, 0x82)
 PORTAL4 = lab.v4(198, 51, 100, 83)
 PORTAL6 = lab.v6(0x2001, 0xDB8, 0x651, 0, 0, 0, 0, 0x83)
+#: The Mozilla of the lab (``_dualstack_mozilla``): the two production names Nimbus needs (the server of Remote Settings and the host of the chain that signs its collections) lead here, to one HTTPS server on 443.
+MOZILLA4 = lab.v4(198, 51, 100, 84)
+MOZILLA6 = lab.v6(0x2001, 0xDB8, 0x651, 0, 0, 0, 0, 0x84)
 #: RFC 7050 section 2.2: ``ipv4only.arpa`` has two A records, the well-known IPv4-only addresses of that section (the .170 and .171 of the IETF protocol assignments block), and no AAAA on a network with no NAT64: the answer of the internet.
 NAT64_ADDRESSES = (lab.v4(192, 0, 0, 170), lab.v4(192, 0, 0, 171))
 #: The port of the portal server: the URLs of the service are ``http://`` with no port (RFC 9110 section 4.2.1).
@@ -265,6 +273,9 @@ class Plan:
     #: The addresses and the port of the portal server (the connectivity check of Firefox); no address, no portal.
     portal: Tuple[str, ...] = ()
     portal_port: int = 0
+    #: The addresses and the port of the Mozilla of the lab (``MozillaServer``); no address, no Mozilla.
+    mozilla: Tuple[str, ...] = ()
+    mozilla_port: int = 0
     #: The ports of the two plain sites (``PlainSiteServer``) at the addresses of ``site``, the origin of ``pre.test`` and the one of the page: 0 the system's pick, None no plain sites.
     plain_port: Optional[int] = None
     plain_page_port: int = 0
@@ -279,13 +290,13 @@ def default_plan(core: Any = None) -> Plan:
         measured += [(address, port) for family, address in ((4, STUN4), (6, STUN6)) if family in families]
     return Plan(site=(lab.SITE4, lab.SITE6), site_port=0, hint_port=HTTPS_PORT, stun=(STUN4, STUN6, STUN_NAME4, STUN_NAME6), stun_port=0, doh=(DOH_BOOTSTRAP,), doh_port=DOH_PORT,
                 echo=(ECHO4, ECHO6) + tuple(a for _f, a in literals), echo_port=HTTPS_PORT, core_stun=tuple(dict.fromkeys(measured)),
-                portal=(PORTAL4, PORTAL6), portal_port=HTTP_PORT, plain_port=0)
+                portal=(PORTAL4, PORTAL6), portal_port=HTTP_PORT, plain_port=0, mozilla=(MOZILLA4, MOZILLA6), mozilla_port=HTTPS_PORT)
 
 
 def loopback_plan() -> Plan:
     """The plan of the unit tests: every service on the two loopbacks and every port the system's."""
     both = (LOOPBACK4, LOOPBACK6)
-    return Plan(site=both, site_port=0, hint_port=0, stun=both, stun_port=0, doh=(LOOPBACK4,), doh_port=0, echo=both, echo_port=0, portal=both, portal_port=0, plain_port=0)
+    return Plan(site=both, site_port=0, hint_port=0, stun=both, stun_port=0, doh=(LOOPBACK4,), doh_port=0, echo=both, echo_port=0, portal=both, portal_port=0, plain_port=0, mozilla=both, mozilla_port=0)
 
 
 def parse_declared_exits(v4: str, v6: str) -> Dict[int, str]:
@@ -318,7 +329,7 @@ def addresses_to_hold(core: Any = None) -> List[Tuple[int, str]]:
     plan = default_plan(core)
     own = {lab.SITE4, lab.SITE6, lab.DNS4, lab.DNS6}
     out: List[Tuple[int, str]] = []
-    for address in plan.stun + plan.doh + plan.echo + plan.portal + tuple(a for a, _port in plan.core_stun):
+    for address in plan.stun + plan.doh + plan.echo + plan.portal + plan.mozilla + tuple(a for a, _port in plan.core_stun):
         if address not in own and (_family_of_address(address), address) not in out:
             out.append((_family_of_address(address), address))
     return out
@@ -334,6 +345,11 @@ def connectivity_zone() -> Dict[str, Dict[str, List[str]]]:
         PORTAL_HOST: {"A": [PORTAL4], "AAAA": [PORTAL6]},
         NAT64_HOST: {"A": list(NAT64_ADDRESSES)},
     }
+
+
+def mozilla_zone() -> Dict[str, Dict[str, List[str]]]:
+    """The two names of the Mozilla of the lab (``_dualstack_mozilla.hosts``), each with the two addresses of the server: the production names the browser asks for the record of Nimbus, answered with the lab's address."""
+    return {host: {"A": [MOZILLA4], "AAAA": [MOZILLA6]} for host in mozilla.hosts()}
 
 
 def page_zone_records() -> Dict[str, Dict[str, List[str]]]:
@@ -360,6 +376,7 @@ def zone_records(core: Any = None) -> Dict[str, Dict[str, List[str]]]:
         **page_zone_records(),
         DOH_HOST: {"A": [DOH_BOOTSTRAP]},
         **connectivity_zone(),
+        **mozilla_zone(),
     }
     stun_names, _stun_literals = core_stun(core)
     for host, (families, _port) in stun_names.items():
@@ -630,7 +647,7 @@ def _request_of(head: bytes) -> Tuple[str, str, Dict[str, str]]:
     return parts[0], parts[1] if len(parts) > 1 else "/", headers
 
 
-_REASONS = {200: "OK", 204: "No Content", 404: "Not Found"}
+_REASONS = {200: "OK", 204: "No Content", 404: "Not Found", 405: "Method Not Allowed"}
 
 
 def _tls_server(certificate: Path, key: Path, alpn: Sequence[str]) -> ssl.SSLContext:
@@ -926,9 +943,11 @@ class LabDoh(FakeDoh):
     listener (loopback, a port of the system's) is not used and is closed with it; the connections are handed to ``serve`` by the service that listens at the address of the provider, with
     the family of the client as ``via``."""
 
-    def __init__(self, zone: Dict[str, Dict[str, List[str]]], record: Callable[[Dict[str, Any]], None]) -> None:
+    def __init__(self, zone: Dict[str, Dict[str, List[str]]], record: Callable[[Dict[str, Any]], None], latency: Optional[Profile] = None) -> None:
         super().__init__()
         self.lab_zone, self.lab_record = zone, record
+        #: The network of the lab (``_dualstack_latency``): an answer it says to hold is sent that long after its question, as the lab's DNS holds it (``_dualstack_dns.ZoneServer``).
+        self.lab_latency = latency
 
     def _answer(self, via: str, method: str, target: str, content_type: str, body: bytes) -> Any:
         reply = super()._answer(via, method, target, content_type, body)
@@ -937,8 +956,9 @@ class LabDoh(FakeDoh):
         query = dns.parse(_message_of(method, target, body))
         if query is None:
             return reply
-        self.lab_record({"service": "doh", "name": query.name, "type": query.type_name, "family": int(via) if via.isdigit() else 0, "method": method})
-        return reply._replace(body=dns.answer(query, self.lab_zone))
+        held = self.lab_latency.delay_of(query.name, query.type_name) if self.lab_latency is not None else 0.0
+        self.lab_record({"service": "doh", "name": query.name, "type": query.type_name, "family": int(via) if via.isdigit() else 0, "method": method, **({"held": held} if self.lab_latency is not None else {})})
+        return reply._replace(body=dns.answer(query, self.lab_zone), delay=reply.delay + held)
 
     def close(self) -> None:
         try:
@@ -1187,6 +1207,48 @@ class EchoServer:
         return survivors
 
 
+class MozillaServer:
+    """HTTPS for the two production names of Mozilla that Nimbus needs (``_dualstack_mozilla``): the record that is pinned, at the production paths, under the lab's CA. One request on each connection
+    (``Connection: close``); the record holds the family, the host the client asked for, the path, the whole query and the status."""
+
+    def __init__(self, sockets: Dict[Tuple[str, str], socket.socket], certificate: Path, key: Path, record: Callable[[Dict[str, Any]], None],
+                 failed: Callable[[str, BaseException], None]) -> None:
+        self._record = record
+        self._tls = _tls_server(certificate, key, ())
+        listeners = [s for (_a, kind), s in sockets.items() if kind == "tcp"]
+        self.port: int = listeners[0].getsockname()[1]
+        self._services = [_TcpService("mozilla", listener, self._serve, failed) for listener in listeners]
+
+    def _serve(self, connection: socket.socket, peer: Tuple[Any, ...], track: Track, _token: Any) -> None:
+        source = _unmapped(peer[0])
+        tls = self._tls.wrap_socket(connection, server_side=True, do_handshake_on_connect=False)
+        track(tls)
+        try:
+            tls.do_handshake()
+            head = _read_head(tls)
+            if head is None:
+                return
+            method, target, headers = _request_of(head)
+            status, response_headers, body = mozilla.answer(method, headers.get("host", ""), target, time.time())
+            query = "?" + target.split("?", 1)[1] if "?" in target else ""
+            self._record({"service": "mozilla", "family": family_of(source), "host": headers.get("host", ""), "path": target.split("?", 1)[0], "query": query, "status": status,
+                          "client": lab.client_of_source(source)})
+            lines = "".join("%s: %s\r\n" % pair for pair in response_headers)
+            tls.sendall(("HTTP/1.1 %d %s\r\n%s\r\n" % (status, _REASONS.get(status, "Error"), lines)).encode("ascii") + (b"" if method == "HEAD" else body))
+        finally:
+            tls.close()
+
+    def start(self) -> None:
+        for service in self._services:
+            service.start()
+
+    def stop(self) -> List[str]:
+        survivors: List[str] = []
+        for service in self._services:
+            survivors += service.stop()
+        return survivors
+
+
 # ---------------------------------------------------------------------------------------------------------------------------------------------- all of them
 
 class Services:
@@ -1194,8 +1256,9 @@ class Services:
     before the echo hosts of the core are all known (an unknown one raises before the first socket)."""
 
     def __init__(self, plan: Plan, out: Path, namespace: str = "", zone: Optional[Dict[str, Dict[str, List[str]]]] = None, core: Any = None,
-                 quic_idle_timeout: Optional[float] = None, declared_exits: Optional[Dict[int, str]] = None) -> None:
+                 quic_idle_timeout: Optional[float] = None, declared_exits: Optional[Dict[int, str]] = None, latency: Optional[Profile] = None) -> None:
         self.plan, self.out, self.namespace, self.core, self._idle = plan, out, namespace, core, quic_idle_timeout
+        self.latency = latency
         self.declared_exits = declared_exits
         self.zone = zone
         self.ports: Dict[str, int] = {}
@@ -1243,6 +1306,7 @@ class Services:
             site_cert = self.authority.issue("site", site_names, plan.site)
             doh_cert = self.authority.issue("doh", [DOH_HOST], plan.doh)
             echo_cert = self.authority.issue("echo", sorted(named), plan.echo)
+            mozilla_cert = self.authority.issue("mozilla", list(mozilla.hosts()), plan.mozilla) if plan.mozilla else None
             if plan.plain_port is not None:
                 plain = PlainSiteServer("plain", self._open(plan.site, ("tcp",), plan.plain_port), self._record, self._failed)
                 self._parts.append(plain)
@@ -1257,7 +1321,7 @@ class Services:
                 self.sites[name] = site
                 self._parts.append(site)
                 self.ports[name] = site.port
-            self.doh = LabDoh(zone, self._record)
+            self.doh = LabDoh(zone, self._record, self.latency)
             self.doh.use_certificate(*doh_cert)
             doh_listeners = list(self._open(plan.doh, ("tcp",), plan.doh_port).values())
             self.ports["doh"] = doh_listeners[0].getsockname()[1]
@@ -1265,6 +1329,10 @@ class Services:
             echo = EchoServer(self._open(plan.echo, ("tcp",), plan.echo_port), *echo_cert, self._record, self._failed, self.declared_exits)
             self._parts.append(echo)
             self.ports["echo"] = echo.port
+            if mozilla_cert is not None:
+                server = MozillaServer(self._open(plan.mozilla, ("tcp",), plan.mozilla_port), *mozilla_cert, self._record, self._failed)
+                self._parts.append(server)
+                self.ports["mozilla"] = server.port
             if plan.portal:
                 portal = PortalServer(self._open(plan.portal, ("tcp",), plan.portal_port), self._record, self._failed)
                 self._parts.append(portal)
@@ -1323,6 +1391,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     serve.add_argument("--plan", choices=("lab", "loopback"), default="lab", help="lab: the addresses of the lab; loopback: 127.0.0.1 and ::1 (the unit tests)")
     serve.add_argument("--declared-exits", nargs=2, metavar=("V4", "V6"), help="answer the echoes and the STUN with these exits (one IPv4, one IPv6 address) by the family the client arrived "
                        "by, instead of the source address (Windows, where every address of the lab is local)")
+    serve.add_argument("--latency", type=Path, help="the file of the network's latency (``_dualstack_latency.write_profile``): the answers of the DoH it names are held; without it nothing is held")
     zone = sub.add_parser("zone", help="write the complete zone as JSON")
     zone.add_argument("--out", type=Path, required=True)
     args = parser.parse_args(argv)
@@ -1346,7 +1415,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         if hasattr(signal, name):
             signal.signal(getattr(signal, name), on_signal)
     try:
-        services = Services(default_plan() if args.plan == "lab" else loopback_plan(), args.out, args.namespace, declared_exits=exits)
+        services = Services(default_plan() if args.plan == "lab" else loopback_plan(), args.out, args.namespace, declared_exits=exits, latency=Profile(args.latency))
         ports = services.start()
     except UnknownCoreHost as failure:
         print("the services did not start: %s" % failure, file=sys.stderr, flush=True)

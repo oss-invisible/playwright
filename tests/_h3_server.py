@@ -31,7 +31,7 @@ import tempfile
 import threading
 import time
 from pathlib import Path
-from typing import Dict, List, Tuple
+from typing import Dict, List, Optional, Tuple
 
 from _ports import bind_tcp_and_hold_udp
 
@@ -208,8 +208,9 @@ class _TcpHandler(socketserver.BaseRequestHandler):
 class H3Server:
     """TCP+TLS (HTTP/2) and QUIC (HTTP/3) on one port of `address`."""
 
-    def __init__(self, address: str, quic_idle_timeout: float = None):
-        """``quic_idle_timeout`` (seconds) is the QUIC idle timeout of the server; None keeps aioquic's default (60 s)."""
+    def __init__(self, address: str, quic_idle_timeout: float = None, certificate: Optional[Tuple[Path, Path]] = None):
+        """``quic_idle_timeout`` (seconds) is the QUIC idle timeout of the server; None keeps aioquic's default (60 s). ``certificate`` is ``(certificate file, key file)`` in PEM, for TCP and QUIC alike: a server reached
+        by a NAME needs a certificate that names it (a leaf of the lab CA, ``_proxy_lab.Lab.site_certificate``); None, the default, is the self-signed certificate of ``address`` that this module makes."""
         from aioquic.asyncio.protocol import QuicConnectionProtocol
         from aioquic.asyncio.server import QuicServer
         from aioquic.h3.connection import H3_ALPN, H3Connection
@@ -240,7 +241,7 @@ class H3Server:
         self.record: List[dict] = []
         self._ids = itertools.count(1)
         self._dir = tempfile.TemporaryDirectory()
-        cert, key = _certificate(address, Path(self._dir.name))
+        cert, key = (Path(certificate[0]), Path(certificate[1])) if certificate is not None else _certificate(address, Path(self._dir.name))
 
         server = self
 

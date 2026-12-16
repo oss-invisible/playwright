@@ -256,7 +256,7 @@ def scenario(spec):
                 class M:
                     _channel = SimpleNamespace(_object=page)
 
-                    async def move(self, x, y, steps=None):
+                    async def move(self, x, y, steps=None, *, mv=mv):
                         return await mv(self, x, y, steps)
                 w = _cursor._wrap_mouse_click(fake_click)
                 await w(M(), op[1], op[2], **(op[3] if len(op) > 3 else {}))

@@ -49,3 +49,6 @@ tests/data/ab_host_linux/** -text
 
 # The copy of the core's reference script is hashed byte for byte (tests/test_differences_have_a_stock_test.py pins its sha256): no checkout converts its line endings.
 scripts/ci_differences_have_a_stock_test.py -text
+
+# The pinned Remote Settings record of the dual-stack lab (tests/data/nimbus_rs): its bytes are the ones that were signed, and PINNED.json holds their sha256. No conversion of line endings.
+tests/data/nimbus_rs/** -text

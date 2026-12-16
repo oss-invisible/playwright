@@ -239,6 +239,18 @@ jobs:
         run: |
           python -m ruff check --select F821,F811,F601 --no-cache --output-format concise .
 
+      - name: closures made in a loop bind the loop variables they read
+        # B023 only, on tests/ and scripts/. The defect it forbids is a closure
+        # made in a loop that reads a loop variable when it is called later, so
+        # it reads the value of a later turn: the DNS server of the dual-stack
+        # lab held an answer and then sent it to the client of the last
+        # question it had read (tests/_dualstack_dns.py, a lambda over the
+        # loop's `peer` called by a timer).
+        #
+        # Zero violations when this was added, so it is a gate rather than a
+        # cleanup backlog. Keep it that way.
+        run: python -m ruff check --select B023 --no-cache --output-format concise tests scripts
+
       # The security state is a ready directory of the repository (ci/security-state/, a result with no data, the sha256 in ci/security-state.pin.json): with
       # STEALTHFOX_SECURITY_STATE set the core neither downloads nor generates one.
       - name: The security state (a fixed directory of the repository)

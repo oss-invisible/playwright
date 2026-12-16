@@ -313,6 +313,14 @@ LAB_NAME_AFTER_PREFIX = "-(?:%s)" % "|".join(re.escape(l) for l in (SERVER_LABEL
 TEMP_LINK_AFTER_PREFIX = "-t[ab][0-9]+"
 
 
+def resolver_plan() -> Dict[str, Tuple[str, ...]]:
+    """The namespaces that have a ``/etc/netns/<ns>/resolv.conf`` of their own and the nameservers each one names, in order: each client (its resolver: the lab's DNS of each family it has, or the trap for the browser behind a
+    proxy), and each router that forwards nothing (the proxies' namespaces: the lab's DNS). ``LinuxLab.build`` writes the files from this and ``_dualstack_structure`` reads them back against it."""
+    plan: Dict[str, Tuple[str, ...]] = {c.ns: c.nameservers for c in CLIENTS}
+    plan.update({r.ns: (DNS4, DNS6) for r in ROUTERS if not r.forwards})
+    return plan
+
+
 def client(label: str) -> Client:
     for c in CLIENTS:
         if c.label == label:
@@ -547,8 +555,11 @@ class ServerProcess:
             self._stderr = None
 
 
-def dns_argv(namespace: str, log: Path) -> List[str]:
+def dns_argv(namespace: str, log: Path, latency: Optional[Path] = None) -> List[str]:
+    """The lab's DNS server; with ``latency`` it holds the answers the profile in that file names (``_dualstack_latency``)."""
     argv = [sys.executable, str(DNS_SCRIPT), "serve", "--ns", namespace, "--log", str(log), "--port", str(DNS_PORT)]
+    if latency is not None:
+        argv += ["--latency", str(latency)]
     for address in DNS_BINDS:
         argv += ["--bind", address]
     return argv
@@ -569,25 +580,18 @@ def held_addresses() -> List[Tuple[int, str]]:
         raise LabError("the addresses of the services: %s: %s" % (type(failure).__name__, failure)) from failure
 
 
-def echo_host_names() -> List[str]:
-    """The hosts the core asks where it leaves from (``_dualstack_services.echo_hosts``), sorted; ``LabError`` when they cannot be read."""
-    try:
-        import _dualstack_services as services
-
-        return sorted(services.echo_hosts()[0])
-    except (ImportError, AttributeError, ValueError, RuntimeError) as failure:
-        raise LabError("the echo hosts of the core: %s: %s" % (type(failure).__name__, failure)) from failure
-
-
-def connectivity_host_names() -> List[str]:
-    """The names of the connectivity service of Firefox (``_dualstack_services.CONNECTIVITY_HOSTS``: example.org, cloudflare-dns.com, firefox-portal-detection.com, ipv4only.arpa): the zone answers them as the
-    internet does, so on Windows the name-resolution policy sends them to the lab's DNS too; ``LabError`` when they cannot be read."""
-    try:
-        import _dualstack_services as services
-
-        return list(services.CONNECTIVITY_HOSTS)
-    except (ImportError, AttributeError) as failure:
-        raise LabError("the names of the connectivity service: %s: %s" % (type(failure).__name__, failure)) from failure
+#: The comment the lab writes on every name-resolution rule it adds, so that the teardown removes them all whatever happened to the names they hold.
+NRPT_COMMENT = "dualstack-lab"
+#: The names of the runner itself that keep the resolvers of the runner when the rule for "." sends every other name to the lab's DNS (a suffix starts with a dot and stands for the names under it whose labels change from
+#: runner to runner: ``hosted-compute-*-<region>-<n>.githubapp.com``, ``<random>.dx.internal.cloudapp.net``, ``productionresultssa<n>.blob.core.windows.net``). THE RULE, from the diagnostic run 49792315354 of the e2e
+#: workflow (3 Windows jobs, ``tests/data/dualstack_runner_names/run-49792315354.json``, made by ``scripts/dualstack_runner_names.py``): the names asked by a process that is not firefox.exe in at least one job, minus (a) the names
+#: of the lab's zone (``services.build_zone()``), (b) the names firefox.exe also asks (archive.mozilla.org, github.com, release-assets.githubusercontent.com), (c) local names (a single label, ``..localmachine``, ``ip6.arpa``).
+#: ``test_the_runner_names_of_the_closed_lab_are_what_the_diagnostic_run_saw.py`` recomputes the rule from the data and checks the list against it.
+RUNNER_NAMES: Tuple[str, ...] = (
+    ".githubapp.com", ".internal.cloudapp.net", ".blob.core.windows.net",
+    "results-receiver.actions.githubusercontent.com", "time.windows.com", "dns.msftncsi.com", "ipv6.msftconnecttest.com", "crl.microsoft.com", "settings-win.data.microsoft.com", "login.live.com",
+    "mobile.events.data.microsoft.com", "ecs.office.com", "www.microsoft.com", "api.github.com", "pypi.org", "files.pythonhosted.org",
+)
 
 
 def trap_argv(namespace: str, log: Path) -> List[str]:
@@ -719,11 +723,8 @@ class LinuxLab:
         self.permanent_neighbours()
         for r in ROUTERS:
             self._firewall(r)
-        for c in CLIENTS:
-            self._resolver_files(c.ns, c.nameservers)
-        for r in ROUTERS:
-            if not r.forwards:
-                self._resolver_files(r.ns, (DNS4, DNS6))
+        for ns, nameservers in resolver_plan().items():
+            self._resolver_files(ns, nameservers)
         self.forwarding = {ns: {"ipv4": self.sysctl_read(ns, "net.ipv4.ip_forward"), "ipv6": self.sysctl_read(ns, "net.ipv6.conf.all.forwarding")} for ns in self.namespaces()}
         for ns, seen in self.forwarding.items():
             routes = ns in [r.ns for r in ROUTERS if r.forwards]
@@ -1103,13 +1104,14 @@ def port_refusals(addresses: Sequence[str], port: int) -> List[str]:
 
 
 class WindowsLab:
-    """One KM-TEST loopback adapter with the lab's addresses, and a name-resolution policy rule for the zone. ``online`` (optional) is the probe's check that the runner is still on the
+    """One KM-TEST loopback adapter with the lab's addresses, and a name-resolution policy rule for the root of the name space (every name goes to the lab's DNS, but ``RUNNER_NAMES``). ``online`` (optional) is the probe's check that the runner is still on the
     network, returning ``(reachable, detail)``; ``checks`` is the record of it after each step (empty without one)."""
 
     def __init__(self, online: Optional[Callable[[], Tuple[bool, str]]] = None) -> None:
         self.online = online
         self.checks: List[Dict[str, Any]] = []
         self.nrpt_rule: Optional[str] = None
+        self.nrpt_exceptions: Optional[str] = None
         self.adapter_made = False
         #: Each holder of the portal's port the lab stopped (``_free_http_port``): the record of it, in ``state()``.
         self.freed: List[str] = []
@@ -1249,13 +1251,30 @@ class WindowsLab:
             raise LabError("the addresses of the adapter were not all preferred in %.0f s (last: %s)" % (seconds, state[-1] if state else ""))
 
     def _nrpt(self) -> None:
-        # The rule sends the names of the zone (.test), the hosts the core asks where it leaves from and the names of the connectivity service of Firefox (example.org, cloudflare-dns.com, firefox-portal-detection.com,
-        # ipv4only.arpa) to the lab's DNS (IPv4 address): without a name in it the runner would ask the internet for that name. The DNS client cache is cleared so nothing answered before the rule is served after it.
-        namespaces = ",".join("'%s'" % n for n in [ZONE_SUFFIX] + echo_host_names() + connectivity_host_names())
-        out = powershell("(Add-DnsClientNrptRule -Namespace %s -NameServers '%s' -PassThru).Name" % (namespaces, DNS4)).stdout.strip()
+        # One rule for the root of the name space ("."): every name the system asks is sent to the lab's DNS (IPv4 address), which answers the names of the zone (the sites, the echo hosts, the connectivity
+        # hosts of Firefox, the two production names of Mozilla that Nimbus needs) and refuses and logs every other. A name the browser asks that the lab does not know is therefore in the log of the lab's DNS
+        # (the names detector reads it), and no name leaves for the internet by a path the rule did not cover. The only names that keep the resolvers of the runner are ``RUNNER_NAMES`` (the runner's own
+        # services); the resolvers are read BEFORE the rule is added. The DNS client cache is cleared so nothing answered before the rule is served after it.
+        exceptions = list(RUNNER_NAMES)
+        resolvers: List[str] = []
+        if exceptions:
+            seen = powershell("@(Get-DnsClientServerAddress -AddressFamily IPv4 | Where-Object { $_.InterfaceAlias -ne '%s' } | ForEach-Object { $_.ServerAddresses } | Select-Object -Unique) | ConvertTo-Json -Compress"
+                              % ADAPTER_ALIAS).stdout.strip()
+            parsed = json.loads(seen) if seen else []
+            resolvers = [parsed] if isinstance(parsed, str) else list(parsed)
+            if not resolvers:
+                raise LabError("the runner names %s keep the resolvers of the runner, and the machine has none to give them" % ", ".join(exceptions))
+        out = powershell("(Add-DnsClientNrptRule -Namespace '.' -NameServers '%s' -Comment '%s' -PassThru).Name" % (DNS4, NRPT_COMMENT)).stdout.strip()
         if not out:
             raise LabError("Add-DnsClientNrptRule returned no rule name")
         self.nrpt_rule = out.splitlines()[-1].strip()
+        if exceptions:
+            names = ",".join("'%s'" % n for n in exceptions)
+            kept = powershell("(Add-DnsClientNrptRule -Namespace %s -NameServers %s -Comment '%s' -PassThru).Name"
+                              % (names, ",".join("'%s'" % r for r in resolvers), NRPT_COMMENT)).stdout.strip()
+            if not kept:
+                raise LabError("Add-DnsClientNrptRule returned no rule name for the names of the runner")
+            self.nrpt_exceptions = kept.splitlines()[-1].strip()
         powershell("Clear-DnsClientCache")
 
     def diagnose(self, names: Sequence[str]) -> Dict[str, Any]:
@@ -1293,16 +1312,17 @@ class WindowsLab:
         return "\n".join(parts)
 
     def state(self) -> Dict[str, Any]:
-        return {"nrpt_rule": self.nrpt_rule, "adapter_made": self.adapter_made, "freed": list(self.freed), "kept": list(self.kept)}
+        return {"nrpt_rule": self.nrpt_rule, "nrpt_exceptions": self.nrpt_exceptions, "runner_names": list(RUNNER_NAMES), "adapter_made": self.adapter_made, "freed": list(self.freed), "kept": list(self.kept)}
 
     @classmethod
     def teardown(cls, nrpt_rule: Optional[str] = None) -> None:
-        """The policy rule (the named one, and any rule for the zone), then the adapter, removed; safe to call twice."""
+        """The policy rules (the named one, every rule the lab tagged, and any rule for the zone), then the adapter, removed; safe to call twice."""
         if sys.platform != "win32":
             return
         if nrpt_rule:
             powershell("Remove-DnsClientNrptRule -Name '%s' -Force -ErrorAction SilentlyContinue" % nrpt_rule, check=False)
-        powershell("Get-DnsClientNrptRule | Where-Object { $_.Namespace -contains '%s' } | ForEach-Object { Remove-DnsClientNrptRule -Name $_.Name -Force }; Clear-DnsClientCache" % ZONE_SUFFIX, check=False)
+        powershell("Get-DnsClientNrptRule | Where-Object { $_.Comment -eq '%s' -or $_.Namespace -contains '%s' } | ForEach-Object { Remove-DnsClientNrptRule -Name $_.Name -Force }; Clear-DnsClientCache"
+                   % (NRPT_COMMENT, ZONE_SUFFIX), check=False)
         devcon = find_devcon()
         if devcon is not None:
             run([devcon, "remove", LOOPBACK_HARDWARE_ID], check=False, timeout=300)

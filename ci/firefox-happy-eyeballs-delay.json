@@ -1,0 +1,18 @@
+{
+  "about": "The resolution delay of Happy Eyeballs of Firefox 159, and whether Happy Eyeballs is on by default, read from its list of preferences by scripts/extract_happy_eyeballs_delay.py; tests/_dualstack_latency.py holds an answer of the lab for a multiple of the delay, and tests/_dualstack_heorder.py judges a run that has no Happy Eyeballs line by the default. Never edited by hand.",
+  "enabled_by_default": {
+    "line": 17339,
+    "pref": "network.http.happy_eyeballs_enabled",
+    "value": "@IS_NIGHTLY_BUILD@"
+  },
+  "pref": "network.http.happy_eyeballs_resolution_delay",
+  "source": {
+    "commit": "9a2dc53c369c7ae5172018b35988e1d2ffeff402",
+    "file": "modules/libpref/init/StaticPrefList.yaml",
+    "line": 17354,
+    "sha256": "d52399cc74e28bb91ec40cc83b57834ce6127452635a8d2a3e3e60a7af2fe330",
+    "tag": "FIREFOX_159_0_RELEASE"
+  },
+  "type": "RelaxedAtomicUint32",
+  "value_ms": 25
+}

@@ -267,34 +267,62 @@ def test_on_linux_cleanup_tears_down_the_lab_of_its_prefix_and_leaves_the_proces
 
 # ---------------------------------------------------------------------------------------------------------------------------------------------- the name-resolution rule of Windows
 
-def test_the_windows_name_resolution_rule_covers_the_zone_the_echo_hosts_and_each_name_of_the_connectivity_service(monkeypatch: pytest.MonkeyPatch) -> None:
-    """A name the rule does not cover is asked of the internet by the runner: the rule has every name the zone answers, and is removed by its name when the lab is torn down."""
-    import _dualstack_services as services
-
+def _nrpt_machine(monkeypatch: pytest.MonkeyPatch, resolvers: str = '"10.1.0.2"') -> List[str]:
     scripts: List[str] = []
 
     def recorded(script: str, check: bool = True, timeout: float = 180.0) -> "subprocess.CompletedProcess[str]":
         scripts.append(script)
-        return subprocess.CompletedProcess([script], 0, "rule-1\n" if "Add-DnsClientNrptRule" in script else "", "")
+        if "Get-DnsClientServerAddress" in script:
+            return subprocess.CompletedProcess([script], 0, resolvers + "\n", "")
+        names = {"-Namespace '.'": "rule-1\n"}
+        out = next((v for k, v in names.items() if k in script), "rule-2\n" if "Add-DnsClientNrptRule" in script else "")
+        return subprocess.CompletedProcess([script], 0, out, "")
 
     monkeypatch.setattr(lab, "powershell", recorded)
+    return scripts
+
+
+def test_the_windows_name_resolution_rule_sends_every_name_to_the_dns_of_the_lab_and_is_removed_by_its_name_and_its_comment(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The lab of Windows is closed: one rule for the root of the name space ("."), so a name the lab does not know is asked of the lab's DNS (which refuses and logs it) and not of the internet. The rule is
+    tagged, and the teardown removes it by its name and every rule that carries the tag. Made here with no runner name (the lab's own list has them: ``test_the_runner_names_of_the_closed_lab_are_what_the_diagnostic_run_saw.py``)."""
+    monkeypatch.setattr(lab, "RUNNER_NAMES", ())
+    scripts = _nrpt_machine(monkeypatch)
     windows = lab.WindowsLab()
     windows._nrpt()
     add = [s for s in scripts if "Add-DnsClientNrptRule" in s]
-    assert len(add) == 1 and windows.nrpt_rule == "rule-1"
-    namespaces = re.search(r"-Namespace ((?:'[^']+',?)+) ", add[0])
-    assert namespaces is not None, add[0]
-    covered = re.findall(r"'([^']+)'", namespaces.group(1))
-    assert lab.ZONE_SUFFIX in covered
-    for host in list(services.CONNECTIVITY_HOSTS) + sorted(services.echo_hosts()[0]):
-        assert host in covered, "the rule does not send %s to the DNS of the lab: %s" % (host, covered)
-    assert set(services.CONNECTIVITY_HOSTS) == {"example.org", "cloudflare-dns.com", "firefox-portal-detection.com", "ipv4only.arpa"}
-    assert "-NameServers '%s'" % lab.DNS4 in add[0]
+    assert len(add) == 1 and windows.nrpt_rule == "rule-1" and windows.nrpt_exceptions is None, (add, windows.nrpt_rule)
+    assert "-Namespace '.' " in add[0] and "-NameServers '%s'" % lab.DNS4 in add[0] and "-Comment '%s'" % lab.NRPT_COMMENT in add[0], add[0]
+    assert not any("Get-DnsClientServerAddress" in s for s in scripts), "with no runner name the resolvers of the machine are not read"
+    assert scripts[-1] == "Clear-DnsClientCache"
     scripts.clear()
     monkeypatch.setattr(sys, "platform", "win32")
     monkeypatch.setattr(lab, "find_devcon", lambda: None)
     lab.WindowsLab.teardown("rule-1")
-    assert any("Remove-DnsClientNrptRule -Name 'rule-1'" in s for s in scripts) and any("-contains '%s'" % lab.ZONE_SUFFIX in s for s in scripts), "the rule is removed by its name, and any rule that holds the zone suffix with it"
+    assert any("Remove-DnsClientNrptRule -Name 'rule-1'" in s for s in scripts)
+    assert any("$_.Comment -eq '%s'" % lab.NRPT_COMMENT in s and "-contains '%s'" % lab.ZONE_SUFFIX in s for s in scripts), "any rule the lab tagged, and any that holds the zone suffix, goes with it"
+
+
+def test_the_names_of_the_runner_are_the_only_exceptions_and_they_keep_the_resolvers_the_machine_had_before_the_rule(monkeypatch: pytest.MonkeyPatch) -> None:
+    """With names in the list, each is sent to the resolvers read from the machine BEFORE the rule for "." was added. The list the lab has is the one of the diagnostic run (it was an empty placeholder until that run gave it: run
+    49792315354); the names here are made up, so that the test does not depend on it."""
+    assert lab.RUNNER_NAMES, "the list of the runner's names is the one of the diagnostic run, no longer the empty placeholder"
+    monkeypatch.setattr(lab, "RUNNER_NAMES", (".runner.example", "svc.example"))
+    scripts = _nrpt_machine(monkeypatch, '["10.1.0.2","10.1.0.3"]')
+    windows = lab.WindowsLab()
+    windows._nrpt()
+    kinds = ["read" if "Get-DnsClientServerAddress" in s else "root" if "-Namespace '.'" in s else "exception" if "Add-DnsClientNrptRule" in s else "other" for s in scripts]
+    assert kinds == ["read", "root", "exception", "other"], "the resolvers are read before the rule for the root is in: %s" % kinds
+    exception = scripts[2]
+    assert "-Namespace '.runner.example','svc.example'" in exception and "-NameServers '10.1.0.2','10.1.0.3'" in exception and "-Comment '%s'" % lab.NRPT_COMMENT in exception, exception
+    assert windows.nrpt_exceptions == "rule-2" and windows.state()["runner_names"] == [".runner.example", "svc.example"]
+
+
+def test_a_runner_name_with_no_resolver_to_keep_is_a_lab_that_cannot_be_built(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(lab, "RUNNER_NAMES", ("svc.example",))
+    scripts = _nrpt_machine(monkeypatch, "")
+    with pytest.raises(lab.LabError, match="svc.example"):
+        lab.WindowsLab()._nrpt()
+    assert not any("Add-DnsClientNrptRule" in s for s in scripts), "no rule was added"
 
 
 # ---------------------------------------------------------------------------------------------------------------------------------------------- port 80 on Windows: the http.sys registration that holds it

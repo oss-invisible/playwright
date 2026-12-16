@@ -1,0 +1,39 @@
+{
+ "chain": {
+  "bytes": 5303,
+  "certificates": 3,
+  "file": "chain.pem",
+  "leaf_not_after": "2027-01-23",
+  "leaf_subject": "CN=remote-settings.content-signature.mozilla.org,OU=Cloud Services,O=Mozilla Corporation,L=Mountain View,ST=California,C=US",
+  "sha256": "4a06216843a51a9f4b219c958c7cd30a354999f8bd6cb70bb29530073e5ddce0"
+ },
+ "collections": {
+  "nimbus-desktop-experiments": {
+   "bytes": 1183293,
+   "file": "nimbus-desktop-experiments.changeset.json.gz",
+   "records": 321,
+   "records_canonical_sha256": "20538c3455dbf78173181b4a3bea830013a97bcdc46bf2116b02412946b4d9ae",
+   "sha256": "f28b15d48f5b02dce5d1fbeaa8a285c3a573fc516ea07274b0ae7209f158921a",
+   "timestamp": 1797373647691,
+   "x5u": [
+    "https://content-signature-2.cdn.mozilla.net/g/chains/202402/remote-settings.content-signature.mozilla.org-2027-01-23-18-04-37.chain",
+    "https://content-signature-2.cdn.mozilla.net/g/chains/202402/remote-settings.content-signature.mozilla.org-2027-01-23-18-04-37.chain"
+   ]
+  },
+  "nimbus-secure-experiments": {
+   "bytes": 32776,
+   "file": "nimbus-secure-experiments.changeset.json.gz",
+   "records": 19,
+   "records_canonical_sha256": "81edb15c1ef53cfde4a5455ee6eb797c8cd781961637b61ed1261515dafbc04e",
+   "sha256": "0e3f811a3246bd1d6f37046d95324ccbdbfc87125dc4b4c61902b4a30e66e9b3",
+   "timestamp": 1797004294717,
+   "x5u": [
+    "https://content-signature-2.cdn.mozilla.net/g/chains/202402/remote-settings.content-signature.mozilla.org-2027-01-23-18-04-37.chain",
+    "https://content-signature-2.cdn.mozilla.net/g/chains/202402/remote-settings.content-signature.mozilla.org-2027-01-23-18-04-37.chain"
+   ]
+  }
+ },
+ "format": "nimbus-rs-record/1",
+ "read_date": "2026-12-16",
+ "source": "https://firefox.settings.services.mozilla.com/v1/buckets/main/collections/<collection>/changeset?_expected=0"
+}

@@ -1885,7 +1885,7 @@ def test_the_run_writes_how_every_launch_ended_into_the_transcript_and_prints_th
             class Process:
                 pid = 4242
 
-                def poll(self):
+                def poll(self, *, code=code):
                     return code
 
                 def terminate(self):

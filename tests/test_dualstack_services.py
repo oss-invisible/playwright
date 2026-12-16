@@ -451,7 +451,7 @@ def test_the_ca_verifies_its_leaves_and_a_client_without_it_refuses_them(running
 
     ca = x509.load_pem_x509_certificate(running.bundle.read_bytes())
     leaves = sorted((running.services.out / services.LEAVES).glob("*.pem"))
-    assert [p.stem for p in leaves] == ["doh", "echo", "site"], "one leaf per service: %s" % [p.name for p in leaves]
+    assert [p.stem for p in leaves] == ["doh", "echo", "mozilla", "site"], "one leaf per service: %s" % [p.name for p in leaves]
     for path in leaves:
         leaf = x509.load_pem_x509_certificate(path.read_bytes())
         leaf.verify_directly_issued_by(ca)
@@ -726,7 +726,7 @@ def test_the_serve_command_prints_its_ports_and_closes_on_the_signal(tmp_path):
     try:
         assert lab.wait_for_line(process, lab.READY_LINE, DEAD_MAN * 3), "the command did not print %s (exit %r): %s" % (lab.READY_LINE, process.poll(), errors.read_text(encoding="utf-8")[-800:])
         ports = json.loads(ports_file.read_text(encoding="utf-8"))
-        assert sorted(ports) == ["doh", "echo", "hint", "plain", "plain-page", "portal", "site", "stun"] and all(p > 0 for p in ports.values()), "the ports file must name each service with its real port: %s" % ports
+        assert sorted(ports) == ["doh", "echo", "hint", "mozilla", "plain", "plain-page", "portal", "site", "stun"] and all(p > 0 for p in ports.values()), "the ports file must name each service with its real port: %s" % ports
         bundle = out / services.CA_BUNDLE_NAME
         assert bundle.is_file(), "the bundle of the CA must exist when READY is printed: %s" % list(out.glob("*"))
         assert json.loads(h1_get(LOOP6, ports["site"], bundle, "/family")[2]) == {"family": 6, "protocol": "h1"}

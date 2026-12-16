@@ -45,7 +45,7 @@ def step_evidence(keys, steps, client_log, site_records):
         if (rec["round"], rec["n"]) not in keys or not all(isinstance(rec.get(k), (int, float)) for k in ("m_step_start", "m_idle_end")):
             continue
         lo, hi = rec["m_step_start"], rec["m_idle_end"]
-        def within(e):
+        def within(e, *, lo=lo, hi=hi):
             return any(isinstance(v, (int, float)) and lo <= v <= hi for k, v in e.items() if k.startswith("m"))
         out.append({"round": rec["round"], "n": rec["n"], "step": {k: v for k, v in rec.items() if k.startswith(("m_", "t_", "in_flight"))},
                     "client": [e for e in client_log if within(e)], "site": [e for e in site_records if within(e)]})

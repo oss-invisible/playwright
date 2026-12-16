@@ -106,7 +106,7 @@ def test_back_and_forward_across_a_frame_that_went_to_a_third_site(page, sites):
     for expected in ("B/h2", "B/h1"):
         traverse(page, "go_back")
         site, path = expected.split("/")
-        assert wait_for(page, lambda: _frame_url(page) == sites.url(site, "/" + path)), (expected, _frame_url(page))
+        assert wait_for(page, lambda *, site=site, path=path: _frame_url(page) == sites.url(site, "/" + path)), (expected, _frame_url(page))
         assert page.url == sites.url("A", "/h-top")
         assert page.frames[1].evaluate("document.title") == path
     traverse(page, "go_forward")

@@ -44,11 +44,13 @@ import urllib.parse
 from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tuple
 from unittest import mock
 
 import _dualstack_cells as cells
+import _dualstack_heorder as heorder
 import _dualstack_lab as lab
+import _dualstack_names as lab_names
 import _dualstack_proxies as proxies
 import _dualstack_services as services
 from _doh_servers import DOH_PROVIDER_PREFS
@@ -158,6 +160,10 @@ def road(kind: str, policy: str, udp: Optional[str] = None, where: str = WHERE_P
     return Road(kind, policy, (udp or proxies.UDP_BOTH) if kind == proxies.SOCKS5 else proxies.UDP_NONE, where, h2)
 
 
+#: The last part of the id of a ``Reference`` that is started with ``-first-startup``.
+FIRST_STARTUP_ID = "first-startup"
+
+
 @dataclass(frozen=True)
 class Reference:
     """One run of retail 159: the network it runs in (a label of the plan; ``clipx`` with a ``road`` is the retail through that proxy), what it visits and the prefs it is given."""
@@ -166,12 +172,21 @@ class Reference:
     road: Optional[Road] = None
     prefs: Tuple[Tuple[str, Any], ...] = ()
     executor: str = EXECUTOR_CELLS
+    #: The type of answer the network of the run holds back for the names that have both families (``_dualstack_latency``): ``A`` is the network of the lab, ``AAAA`` its twin.
+    held: str = heorder.HELD_A
+    #: Retail started on a NEW profile with the command-line flag ``-first-startup`` (``FirstStartup.sys.mjs``: the first window waits for the first Nimbus update). It is part of the id: it is a run of its own, never shared with
+    #: the reference of the same network and workload that comes back from a model, and it never comes back (``test_dualstack_matrix_e2e.returns_reference``).
+    first_startup: bool = False
 
     @property
     def id(self) -> str:
         parts = [self.net] + ([self.road.name] if self.road is not None else []) + [self.workload]
         if self.prefs:
             parts.append(",".join("%s=%s" % pair for pair in self.prefs))
+        if self.held != heorder.HELD_A:
+            parts.append("held=%s" % self.held)
+        if self.first_startup:
+            parts.append(FIRST_STARTUP_ID)
         return "/".join(parts)
 
 
@@ -206,6 +221,8 @@ class Cell:
     #: On Windows, a cell that sets this is launched with ``udp_stun_servers`` naming the lab's STUN over IPv4 and over IPv6, so that the engine observes the IPv6 of the exit; the retail browser is given nothing. On Linux every cell is (``build_case``).
     #: Today no cell that runs on Windows sets it: e1-permission is Linux only (``windows_key``) and e1e-permission-no-udp has a reference on the network that filters UDP, which Windows does not make.
     exit_stun: bool = False
+    #: The type of answer the network of the cell holds back (``Reference.held``): its references are given the same network.
+    held: str = heorder.HELD_A
 
     @property
     def references(self) -> Tuple[Reference, ...]:
@@ -251,6 +268,8 @@ class RunData:
     stun_log: List[Dict[str, Any]] = field(default_factory=list)
     proxy_log: List[Dict[str, Any]] = field(default_factory=list)
     extra: Dict[str, Any] = field(default_factory=dict)
+    #: The files of the Firefox log the run was observed by (``he_control``): None for a run that was not observed (nothing is judged), an empty list for one that was and left none.
+    mozlog: Optional[List[Path]] = None
 
 
 @dataclass
@@ -425,7 +444,14 @@ def _extra_cells() -> List[Cell]:
              contexts=(Context("dual", CONTEXT_ROAD_DUAL, ("dual",)),), checks=("declaration",)),
         Cell("context-c", "context", "clipx", road=LAUNCH_ROAD, workload="contexts", prefs=_ours_proxy_prefs(), contexts=(Context("own", CONTEXT_ROAD_V6, ("dual",)),),
              checks=("context-zone",), executor=EXECUTOR_CONTEXT, windows_key="browser with a proxy and no direct road"),
-        Cell("remote-cli46", "remote", "cli46", side="ours-remote", ref_family=Reference("cli46", "standard"), expect_v6=True, checks=("declaration", "zone")),
+        #: ``launch_server`` serves no persistent profile, so ours-remote cannot come back from a model and stays on a NEW profile; the pair is coherent (new with new): its retail reference is retail on a new profile started
+        #: with ``-first-startup``, which holds the first window until the first Nimbus update ends (``FirstStartup.sys.mjs``, ``BrowserContentHandler.sys.mjs`` 706-712), and is no run of ``direct-cli46``'s reference.
+        Cell("remote-cli46", "remote", "cli46", side="ours-remote", ref_family=Reference("cli46", "standard", first_startup=True), expect_v6=True, checks=("declaration", "zone")),
+        #: The twin network (``_dualstack_latency``): the lab holds the AAAA of the names that have both families and answers the A at once, so both browsers read the A first and connect over IPv4 where Happy Eyeballs
+        #: waits for the preferred family no longer than its own delay. The same dual-stack home, the same name: the first visit of ``dual`` is read against retail in the network of the A first, as it is read
+        #: in the network of the AAAA first by every other cell.
+        Cell("held-aaaa-cli46", "held", "cli46", workload="dual-only", held=heorder.HELD_AAAA, ref_family=Reference("cli46", "dual-only", held=heorder.HELD_AAAA), expect_v6=True,
+             checks=("declaration",)),
         Cell("e4-sym", "e4", "cli46", workload="hint", prefs=HE_PREFS, declaration=declaration_text("cli46", True), ref_family=Reference("cli46", "hint", prefs=HE_PREFS), checks=(), sync=True),
         Cell("e4-v6off", "e4", "cli46", workload="hint", prefs=HE_PREFS, declaration=declaration_text("cli46", False), ref_family=Reference("cli4", "hint", prefs=HE_PREFS), checks=()),
         Cell("e1-permission", "e1", "cli46", workload="permission", ref_family=Reference("cli46", "permission"), expect_v6=True, checks=("declaration",), exit_stun=True,
@@ -954,6 +980,8 @@ def build_reference_case(ref: Reference, ports: Ports, ca_bundle: str, site_log:
     case["road"] = _road_json(ref.road, ports)
     if ref.prefs:
         case["prefs"] = dict(ref.prefs)
+    if ref.first_startup:
+        case["first_startup"] = True
     case["ca_bundle"] = ca_bundle
     if site_log is not None:
         case["site_log"] = site_log
@@ -1822,6 +1850,82 @@ def zone_reader(mmdb: Path) -> Callable[[str], Optional[str]]:
 
 # ---------------------------------------------------------------------------------------------------------------------------------------------- one cell
 
+#: The destinations whose name has both families and decides its first connection by Happy Eyeballs: the ones the control column reads (``he.control``).
+HE_DESTINATIONS = ("dual", cells.HINT_DESTINATION)
+
+
+def he_hosts(workload: str) -> List[str]:
+    """The names of ``HE_DESTINATIONS`` that ``workload`` reads, as the lab's DNS knows them."""
+    return [destination_host(d) for d in reads_of(workload) if d in HE_DESTINATIONS]
+
+
+def observed_by_the_control(executor: str, road: Optional[Road], workload: str) -> bool:
+    """Whether a run is observed by ``he.control``: its browser resolves the names itself (no road, the executor of the cells) and it reads a name of ``HE_DESTINATIONS``."""
+    return executor == EXECUTOR_CELLS and road is None and bool(he_hosts(workload))
+
+
+def he_control(cell: Cell, ours: RunData, family_run: Optional[RunData]) -> Tuple[List[str], Dict[str, str], Dict[str, str]]:
+    """``(problems, readings of ours, readings of retail)`` of the control column of a cell: each direct run that was observed (``RunData.mozlog``) is judged by ``_dualstack_heorder.control`` with the network of its
+    own (``Cell.held`` for ours, ``Reference.held`` for retail). ``he.control`` reads ``ok``, ``not observed`` (a run that is not direct, or was not logged) or the number of problems, which are listed in ``problems``."""
+    problems: List[str] = []
+    readings: Tuple[Dict[str, str], Dict[str, str]] = ({}, {})
+    if cell.executor != EXECUTOR_CELLS:
+        return problems, readings[0], readings[1]
+    hosts = he_hosts(cell.workload)
+    reference = cell.ref_family
+    sides = (("ours", ours, cell.road, cell.held, cell.prefs),
+             ("retail", family_run, reference.road if reference is not None else None, reference.held if reference is not None else heorder.HELD_A, reference.prefs if reference is not None else ()))
+    found_by_side: Dict[str, List[str]] = {}
+    sourced: Dict[str, Dict[str, Optional[str]]] = {}
+    for side, run, road, held, prefs in sides:
+        if run is None or run.mozlog is None or road is not None or not hosts:
+            continue
+        attempts = heorder.read_files(run.mozlog) if run.mozlog else []
+        found_by_side[side] = heorder.control(side, held, hosts, run.dns_log, run.mozlog, attempts, happy_eyeballs=heorder.happy_eyeballs_on(prefs))
+        sourced[side] = heorder.sources(hosts, run.dns_log, run.mozlog, attempts)
+    if len(sourced) == 2:      # each browser was given the network the lab says; was it given the same facts: the source of the first address is the one of retail
+        found_by_side["ours"] += ["ours %s" % p for p in heorder.same_source_as_retail(hosts, sourced["ours"], sourced["retail"])]
+    for side, found in found_by_side.items():
+        (readings[0] if side == "ours" else readings[1])["he.control"] = "ok" if not found else "red (%d)" % len(found)
+        problems += ["he.control %s" % p for p in found]
+    return problems, readings[0], readings[1]
+
+
+
+def he_control_problems(results: Sequence[CellResult]) -> List[str]:
+    """The problems of ``he.control`` in the results of the cells, each with its cell: a run that was not given the network the lab says (or whose Happy Eyeballs was not measured) is a broken control, the same as a retail run that did not launch."""
+    return ["%s: %s" % (result.cell, problem) for result in results for problem in result.reference_problems if problem.startswith("he.control ")]
+
+
+#: Whether the names column is read by the verdict: ``names_control_problems`` (the runs that have a Firefox log, and the diagnostic runs that must have one) and the structure of the closed lab (``_dualstack_structure``).
+#: ON since the lab of Windows is closed: its rule of the name-resolution policy sends every name ("." of ``_dualstack_lab.WindowsLab._nrpt``) to the lab's DNS, as the ``resolv.conf`` of each namespace does on Linux.
+#: ``test_the_names_a_browser_resolves_are_the_labs_own.py`` says it is on, and goes with the constant.
+NAMES_CONTROL_ON = True
+
+
+def names_asked_outside_the_zone(asked: Iterable[str], zone: Iterable[str]) -> List[str]:
+    """The names, sorted, that the lab's DNS or its trap were asked and that the zone does not have: the lab refused them, so nothing left the lab. A report field (``names_asked_outside_the_zone``), never red: a browser
+    asks for names the lab does not know (measured: 21 to 37 in a part on Linux) and a refused name is not a leak. ``asked`` is the names of both logs of the session."""
+    return lab_names.outside_the_zone(asked, zone)
+
+
+def names_control_problems(runs: Dict[str, RunData], known: Iterable[str], diagnostic: Optional[Dict[str, bool]] = None) -> List[str]:
+    """``names.control`` for each run in ``runs`` (a run id to its ``RunData``): the names its Firefox log shows resolved that the lab never answered (``_dualstack_names.control``). ``known`` is every name the
+    lab answered during the whole session: its DNS log, its trap's log and its zone (a cache of the DNS client of Windows keeps a name from reaching the lab's DNS a second time). A run that was not observed
+    (``RunData.mozlog`` None) is not judged, except a run of ``diagnostic`` (a run id to whether its log must hold the lines of ``nsHostResolver``: ``_dualstack_mozlog.required_logs``, only in a diagnostic run): it must
+    have a log, and one that was to log the resolver and has no line of it is red as well. Never a known difference: a name that leaves the lab is a lab that is not closed. Empty while ``NAMES_CONTROL_ON`` is off."""
+    if not NAMES_CONTROL_ON:
+        return []
+    names = sorted(set(known))
+    required = diagnostic or {}
+    found = ["names.control %s" % problem for run_id, run in sorted(runs.items()) for problem in lab_names.control(run_id, run.mozlog, names)]
+    for run_id in sorted(required):
+        log = runs[run_id].mozlog if run_id in runs else []      # a run this part did not make is not required
+        if log is None or required[run_id]:
+            found += ["names.control %s" % problem for problem in lab_names.resolver_log_problem(run_id, log)]
+    return found
+
+
 def judge_cell(cell: Cell, ours: RunData, references: Dict[str, RunData], ports: Ports, zone_of: Callable[[str], Optional[str]], skip: Sequence[str] = (),
                echo_names: Optional[Sequence[str]] = None) -> CellResult:
     """The differences of ``cell`` against its references (``references`` maps a ``Reference.id`` to its run), and what is wrong with the references themselves."""
@@ -1883,6 +1987,10 @@ def judge_cell(cell: Cell, ours: RunData, references: Dict[str, RunData], ports:
     result.reference_problems += ["the retail reading %s was not measured" % column for column in broken]
     result.readings_ours = dict(mine)
     result.readings_retail = {**{k: v for k, v in udp_ref.items() if slot_of(k.split("/")[-1]) == UDP}, **{k: v for k, v in family_ref.items() if slot_of(k.split("/")[-1]) in (FAMILY, RESOLVER)}}
+    problems, he_ours, he_retail = he_control(cell, ours, family_run)      # the network each browser was given (the control of ``tcp.<dest>``), shown and never compared
+    result.reference_problems += problems
+    result.readings_ours.update(he_ours)
+    result.readings_retail.update(he_retail)
     if cell.executor != EXECUTOR_CONTEXT:      # reported, never compared: the protocol of the first visit to a destination that has an HTTPS record, and where the HTTPS column is not judged, why
         for dest in (d for d in reads_of(cell.workload) if d in HTTPS_DESTINATIONS):
             result.readings_ours["protocol." + dest] = first_protocol(ours.record, dest)
@@ -2203,6 +2311,8 @@ def render_markdown(report: Dict[str, Any]) -> str:
     """The report of a part as Markdown: the verdict, then one line per cell with its references and what differs."""
     lines = ["## Dual-stack matrix: our browser against retail 159 (part %s, %s)" % (report["part"], report["platform"]), "",
              "Verdict: **%s**" % ("same as retail, but for the declared differences" if not report["red"] else "RED (%d)" % len(report["red"])), ""]
+    if report.get("mozilla_unreachable"):
+        lines += ["Mozilla was made unreachable from the runner for this run (the input mozilla_unreachable of the dispatch; the names and addresses blocked: mozilla-unreachable.json).", ""]
     lines += ["The line of issue 651, ours vs retail:", "", "| cell | " + " | ".join(SUMMARY_COLUMNS) + " |", "|---|" + "---|" * len(SUMMARY_COLUMNS)]
     lines += ["| %s | %s |" % (row["cell"], " | ".join(row[c] for c in SUMMARY_COLUMNS)) for row in summary_rows(report)] + [""]
     lines += ["- RED: %s" % text for text in report["red"]] + [""]
@@ -2223,6 +2333,11 @@ def render_markdown(report: Dict[str, Any]) -> str:
     if stun:
         lines += ["", "STUN server of each server-reflexive candidate (reported, never judged):", "", "| cell | ours | retail |", "|---|---|---|"]
         lines += ["| %s | %s | %s |" % (cell_id, both["ours"].replace("|", "\\|"), both["retail"].replace("|", "\\|")) for cell_id, both in stun]
+    if "names_structure" in report:
+        structure = report["names_structure"]
+        outside = report.get("names_asked_outside_the_zone") or []
+        lines += ["", "Names: the structure that closes the lab reads %s (set by %s); %d name%s asked of the lab's DNS or its trap that its zone does not have, refused (reported, never red)." % (
+            "as the plan says" if not structure["problems"] else "RED (%d)" % len(structure["problems"]), structure["set_by"], len(outside), "" if len(outside) == 1 else "s")]
     lines += ["", "Diagnosis (reported, never judged):", "", "```json", json.dumps(report["diagnosis"], indent=2, sort_keys=True), "```", ""]
     return "\n".join(lines)
 

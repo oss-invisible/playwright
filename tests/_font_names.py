@@ -146,7 +146,7 @@ def face_names(path: Path) -> List[dict]:
                     continue
                 strings = _name_strings(name_table)
 
-                def english(name_id: int) -> Optional[str]:
+                def english(name_id: int, *, strings=strings) -> Optional[str]:
                     for is_english, text in strings.get(name_id, []):
                         if is_english:
                             return text

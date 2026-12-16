@@ -40,8 +40,8 @@ class RefusingServer(dns.ZoneServer):
     def _tag(self, query: dns.Query) -> Dict[str, object]:
         return {lab.TRAP_CONNECTIVITY_FIELD: True} if query.name in self.zone else {}
 
-    def _handle(self, packet: bytes, source: str, over_tcp: bool) -> Optional[bytes]:
-        response = super()._handle(packet, source, over_tcp)
+    def _handle(self, packet: bytes, source: str, over_tcp: bool, port: int = 0) -> Optional[bytes]:
+        response = super()._handle(packet, source, over_tcp, port)
         if response is None:
             return None
         query = dns.parse(packet)
