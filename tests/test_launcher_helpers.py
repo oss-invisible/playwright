@@ -215,7 +215,7 @@ def test_build_env_drops_the_variables_the_display_names_absent():
     ``None`` value and, worse, keep ``WAYLAND_DISPLAY``."""
     from invisible_playwright._session import build_env
     base = {"PATH": "/usr/bin", "WAYLAND_DISPLAY": "wayland-0", "DISPLAY": ":0"}
-    env = build_env(network_declared=None, base_env=base,
+    env = build_env(network_declared=None, windows_version_declared=None, base_env=base,
                     display_env={"DISPLAY": ":123", "GDK_BACKEND": "x11",
                                  "WAYLAND_DISPLAY": None, "PULSE_SERVER": None})
     assert env["DISPLAY"] == ":123"

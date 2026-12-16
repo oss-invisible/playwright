@@ -31,7 +31,7 @@ from ._juggler.server import (COMPOSED_PREF, GEO_SEED_PREF, MOTION_BUDGET_PREF, 
                               declared_viewport, merged_context_kwargs)
 from typing import Any, Dict, Optional
 
-from invisible_core import Exit, compose_session_prefs, context_geometry, make_virtual_display
+from invisible_core import Exit, compose_session_prefs, context_geometry, make_virtual_display, windows_version_to_declare
 from invisible_core.launch import (FontManifestMismatch,
                                    build_launch_env,
                                    cached_font_manifest_path,
@@ -95,8 +95,8 @@ def default_session(executable: Optional[str] = None,
                       seed=session.seed)
     apply_session_geo(session, geo)
     prefs = session._build_prefs()
-    env = build_env(network_declared=declared_network(session), profile=session._profile,
-                    executable=executable, base_env={})
+    env = build_env(network_declared=declared_network(session), windows_version_declared=windows_version_to_declare(session.seed),
+                    profile=session._profile, executable=executable, base_env={})
     return prefs, env
 
 
@@ -134,6 +134,11 @@ def build_env(
     #: The host network the engine reads (STEALTHFOX_WEBRTC_NETWORK), drawn from
     #: the session seed (`declared_network`); None declares nothing.
     network_declared: Optional[str],
+    #: The Windows version the session declares to the engine (`windows_version_to_declare(seed)`, ``10.0.<build>.<ubr>``), which
+    #: the core writes into the two variables the engine reads it from. REQUIRED, with no default: a road that composes an
+    #: environment without it would start an engine that takes the version of the host (the old one) or refuses to start (the new
+    #: one on Windows). None declares nothing and takes both variables out; `server.op_launch` hands the core the same value again.
+    windows_version_declared: Optional[str],
     profile: Any = None,
     executable: Optional[str] = None,
     base_env: Optional[Dict[str, str]] = None,
@@ -195,6 +200,7 @@ def build_env(
                     f"would describe fonts that are not there.")
         manifest_path = cached_font_manifest_path(manifest)
     return build_launch_env({}, network_declared=network_declared,
+                            windows_version_declared=windows_version_declared,
                             manifest_path=manifest_path, base_env=base_env,
                             display_env=display_env)
 
@@ -624,6 +630,7 @@ class CommonLaunch:
         vd = self._virtual_display
         return self._session_token.stamp(
             build_env(network_declared=declared_network(self),
+                      windows_version_declared=windows_version_to_declare(self.seed),
                       profile=self._profile,
                       executable=resolve_executable(self._binary_path),
                       display_env=vd.launch_env() if vd is not None else None))

@@ -79,7 +79,7 @@ from invisible_core import GeoTimezoneError, SessionLocale, parse_proxy
 from invisible_core._exit import Exit
 from invisible_core._udp_exit import ExitCache, launch_proxy_command, own_proxy_context, server_text, stun_servers
 
-from invisible_core import write_user_js
+from invisible_core import windows_version_to_declare, write_user_js
 from invisible_core.juggler import (SessionFiles, domain_matches, host_of,
                                     only_set, read_version, remove_profile)
 
@@ -7144,10 +7144,17 @@ class BrowserTypeDispatcher(Dispatcher):
         # had been resolved THROUGH the proxy (2026-08-30). Until
         # 0.34.0 this method sent the command itself, as Selenium's and
         # Puppeteer's launch did, each with the same fixed 10 s.
+        # ⛔ THE WINDOWS VERSION THE SESSION DECLARES is the core's to write into the engine's environment, from the session's seed
+        # (`GEO_SEED_PREF`, which every composed session names): `launch` writes `STEALTHFOX_WINDOWS_VERSION` and
+        # `MOZ_GFX_SPOOF_WINDOWS_VERSION` over whatever `env` carries and, given None, TAKES BOTH OUT. A launch without the seed
+        # declares nothing, and the engine that reads the declaration refuses to start without it (on Windows); it never takes the
+        # host's. The client composed the same value into `env` (`_session.build_env`); a variable it carries never wins.
+        windows_version = None if geo_seed is None else windows_version_to_declare(geo_seed)
         conn = juggler.launch(executable, profile,
                               headless=bool(params.get("headless", True)),
                               env=env, argv_extra=params.get("args") or [],
-                              ready_timeout=ready, proxy=proxy)
+                              ready_timeout=ready, proxy=proxy,
+                              windows_version=windows_version)
         self.server.on_shutdown(lambda: removal.close(conn))
         # ⛔ A LAUNCH THAT FAILS FROM HERE ON CLOSES THE BROWSER IT STARTED.
         # A browser that is running and was never handed to the caller is one

@@ -28,6 +28,7 @@ def test_python_talks_to_juggler_without_node(firefox_binary):
     Uses no Playwright, no Node, no driver: only `connection.py` and the
     profile that `invisible_core` knows how to prepare.
     """
+    from invisible_core import windows_version_to_declare
     from invisible_core.launch import build_launch_plan
 
     profile_dir = tempfile.mkdtemp(prefix="juggler_pipe_")
@@ -35,7 +36,8 @@ def test_python_talks_to_juggler_without_node(firefox_binary):
                               timezone="UTC", locale="en-US")
 
     c = conn.launch(firefox_binary, profile_dir, headless=True,
-                     env=plan.env, ready_timeout=60.0)
+                     env=plan.env, ready_timeout=60.0,
+                     windows_version=windows_version_to_declare(42))
     events: list = []
     # ⛔ THREE arguments, not two. `_deliver` calls the handler with
     # (method, params, sessionId), and a two-argument lambda raised
@@ -85,13 +87,15 @@ def test_an_invented_command_is_REJECTED_not_ignored(firefox_binary):
     silence instead of an error, every protocol drift would turn into a
     mute timeout instead of a line that names the problem.
     """
+    from invisible_core import windows_version_to_declare
     from invisible_core.launch import build_launch_plan
 
     profile_dir = tempfile.mkdtemp(prefix="juggler_male_")
     plan = build_launch_plan(7, profile_dir=profile_dir, binary_path=firefox_binary,
                               timezone="UTC", locale="en-US")
     c = conn.launch(firefox_binary, profile_dir, headless=True,
-                     env=plan.env, ready_timeout=60.0)
+                     env=plan.env, ready_timeout=60.0,
+                     windows_version=windows_version_to_declare(7))
     try:
         c.send("Browser.enable", {"attachToDefaultContext": True},
                timeout=30)

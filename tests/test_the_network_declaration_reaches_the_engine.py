@@ -20,7 +20,7 @@ SRC = pathlib.Path(__file__).resolve().parent.parent / "src" / "invisible_playwr
 @pytest.mark.unit
 @pytest.mark.parametrize("seed", [1, 42, 123456])
 def test_build_env_carries_the_seed_declaration(seed):
-    env = build_env(network_declared=network_to_declare(seed, an_exit()), base_env={})
+    env = build_env(network_declared=network_to_declare(seed, an_exit()), windows_version_declared=None, base_env={})
     assert env[NETWORK] == network_to_declare(seed, an_exit())
 
 
@@ -63,7 +63,7 @@ def test_the_server_default_session_declares_the_network_of_its_seed(monkeypatch
 
 @pytest.mark.unit
 def test_the_library_adds_no_other_webrtc_variable():
-    env = build_env(network_declared=network_to_declare(42, an_exit()), base_env={})
+    env = build_env(network_declared=network_to_declare(42, an_exit()), windows_version_declared=None, base_env={})
     assert "STEALTHFOX_WEBRTC_PUBLIC_IP" not in env
     assert "STEALTHFOX_WEBRTC_DISABLE_IPV6" not in env
 

@@ -249,12 +249,13 @@ def test_shipped_webrtc_baseline_is_the_validated_config():
     assert "media.peerconnection.ice.disableIPv6" not in prefs
     # The single source is the environment (STEALTHFOX_WEBRTC_NETWORK, drawn from
     # the seed and the measured exit), declared with or without a proxy.
-    from invisible_core import network_to_declare
+    from invisible_core import network_to_declare, windows_version_to_declare
     from invisible_core.launch import build_launch_env
     from invisible_playwright._session import build_env
     from _lab_egress import an_exit
     for build_fn in (lambda **k: build_launch_env({}, **k), build_env):
-        env = build_fn(network_declared=network_to_declare(42, an_exit()), base_env={})
+        env = build_fn(network_declared=network_to_declare(42, an_exit()),
+                       windows_version_declared=windows_version_to_declare(42), base_env={})
         assert env["STEALTHFOX_WEBRTC_NETWORK"] == network_to_declare(42, an_exit())
     # peerconnection stays ON (a disabled WebRTC is itself a tell).
     assert prefs["media.peerconnection.enabled"] is True

@@ -243,7 +243,7 @@ def test_no_stun_address_reaches_the_browsers_environment_argv_prefs_or_pipe():
     session._timezone, session._locale = "Asia/Tokyo", decide_session_locale("en-US")
     prefs = session._build_prefs()
     assert session_udp_stun_servers(prefs) == servers        # the server's own key is there...
-    env = _session.build_env(network_declared="v4=198.51.100.7;v6=0", profile=session._profile,
+    env = _session.build_env(network_declared="v4=198.51.100.7;v6=0", windows_version_declared=None, profile=session._profile,
                              executable=None, base_env={})
     # ...and what the engine is given: the prefs after the server took its own keys out, the environment, the pipe.
     browser_prefs, _seed, _budget = take_session_motion(prefs)
