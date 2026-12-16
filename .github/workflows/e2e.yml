@@ -76,6 +76,8 @@ concurrency:
 # anonymous on purpose: it is the user's path.
 env:
   GITHUB_TOKEN: ${{ github.token }}
+  # MEASUREMENT BRANCH ONLY (hunt/e75-net-mozlog, never merged): the runs of the dual-stack matrix logged in addition (tests/_dualstack_mozlog.py, EXTRA_VARIABLE).
+  DUALSTACK_MOZLOG_EXTRA: "ours-proxy-socks5-none-v4,ours-proxy-socks4-v4,ours-proxy-http-v4,ours-proxy-https-v4,ours-preconnect-http-proxy,ours-preconnect-https-proxy,ours-preconnect-socks5-proxy,ours-preconnect-socks4-proxy,retail-cli46_preconnect,retail-cli4_preconnect"
 
 jobs:
   # The install below resolves `invisible-core==N.M.0` from the package index,

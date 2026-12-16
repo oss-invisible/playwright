@@ -16,6 +16,7 @@ The log reaches the browser through the environment: the core keeps ``MOZ_LOG`` 
 from __future__ import annotations
 
 import gzip
+import os
 import shutil
 from pathlib import Path
 from typing import Dict, FrozenSet, List
@@ -39,8 +40,18 @@ LOG_SUFFIX = ".moz.log"
 NO_FILE = "no file"
 
 
+#: MEASUREMENT BRANCH ONLY (hunt/e75-net-mozlog, never merged): more runs logged with `EXTRA_MOZ_LOG`, named in this variable (comma-separated); unset, nothing changes.
+EXTRA_VARIABLE = "DUALSTACK_MOZLOG_EXTRA"
+#: MEASUREMENT BRANCH ONLY: `MOZ_LOG` plus the proxy service (when the channel's proxy answer arrives).
+EXTRA_MOZ_LOG = MOZ_LOG + ",proxy:5"
+
+
+def _extra_runs() -> FrozenSet[str]:
+    return frozenset(name.strip() for name in os.environ.get(EXTRA_VARIABLE, "").split(",") if name.strip())
+
+
 def selected(run_id: str) -> bool:
-    return run_id in SELECTED_RUNS
+    return run_id in SELECTED_RUNS or run_id in _extra_runs()
 
 
 def file_stem(run_id: str) -> str:
@@ -52,7 +63,7 @@ def environment(run_id: str, folder: Path) -> Dict[str, str]:
     """The variables that give a run its log (its own modules, ``RUN_MODULES``): nothing for a run that is not selected."""
     if not selected(run_id):
         return {}
-    return {"MOZ_LOG": RUN_MODULES[run_id], "MOZ_LOG_FILE": str(Path(folder) / (file_stem(run_id) + "%PID" + LOG_SUFFIX))}
+    return {"MOZ_LOG": RUN_MODULES.get(run_id, EXTRA_MOZ_LOG), "MOZ_LOG_FILE": str(Path(folder) / (file_stem(run_id) + "%PID" + LOG_SUFFIX))}
 
 
 def compress(run_id: str, folder: Path) -> List[Path]:
