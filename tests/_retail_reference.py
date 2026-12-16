@@ -271,6 +271,20 @@ class RetailSession:
         out.update({"frame_device": asked["frame"], "asked_outer_device": asked["asked"], "asked_outer": [asked["asked"][i] / asked["scale"] for i in range(2)]})
         return out
 
+    def quit(self, seconds: float = 90.0) -> int:
+        """Ends the browser the way a user's ends: ``Marionette:Quit`` with ``eAttemptQuit`` (the windows are closed, the profile is written and unlocked), then waits for the process to exit. The exit code is returned;
+        a browser still running after ``seconds`` is a ``RuntimeError`` (``__exit__`` then ends its tree, which is the old way). The session is not usable afterwards."""
+        if self._marionette is None or self._process is None:
+            raise RuntimeError("the retail session is not open")
+        try:
+            self._marionette.call("Marionette:Quit", {"flags": ["eAttemptQuit"]})
+        except OSError:      # the browser closed the connection before it answered: it is going
+            pass
+        try:
+            return self._process.wait(seconds)
+        except subprocess.TimeoutExpired as failure:
+            raise RuntimeError("the retail browser did not end in %.0f s after Marionette:Quit" % seconds) from failure
+
     def __exit__(self, *exc) -> None:
         if self._marionette is not None:
             self._marionette.close()

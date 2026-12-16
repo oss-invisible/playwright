@@ -46,6 +46,7 @@ from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 from unittest import mock
 
 import _dualstack_lab as lab
+import _dualstack_nimbus as nimbus
 import _dualstack_phases as phases
 import _dualstack_services as services
 import _retail_reference as retail
@@ -541,25 +542,36 @@ class CellRetailSession(retail.RetailSession):
     database and then calls ``ClearTrustCache`` (``security/manager/ssl/nsNSSCertificateDB.cpp``); a verification that read ``InheritsTrust`` before the change and inserts after the clear leaves the old value in the
     cache for the whole session. ``trust_model`` is the directory ``prepare_trust_model`` made: its files are in the profile before the process starts, as for a user who installed the root earlier. Not both."""
 
-    def __init__(self, executable: str, prefs: Dict[str, Any], capabilities: Dict[str, Any], trusted_ca: Optional[str] = None, trust_model: Optional[Path] = None) -> None:
+    def __init__(self, executable: str, prefs: Dict[str, Any], capabilities: Dict[str, Any], trusted_ca: Optional[str] = None, trust_model: Optional[Path] = None,
+                 profile_model: Optional[Path] = None, environment: Optional[Dict[str, str]] = None) -> None:
         if trusted_ca and trust_model is not None:
             raise ValueError("a retail session trusts the lab CA by trusted_ca (imported after the start) or by trust_model (in the profile before it), not both")
         super().__init__(executable, 1.0)
         self.prefs, self.capabilities, self.trusted_ca, self.trust_model = dict(prefs), dict(capabilities), trusted_ca, trust_model
+        #: ``profile_model``: a profile that has run before (``prepare_nimbus_model``), copied into the new profile before anything else (``_dualstack_nimbus.copy_profile_model``). ``environment``: variables added to the
+        #: environment of the browser (the override of the server of Remote Settings).
+        self.profile_model, self.environment = profile_model, dict(environment or {})
+
+    def profile_prefs(self) -> Dict[str, Any]:
+        """The preferences the ``user.js`` of this session holds: those of the first-run pages and the updater, the scale, and the prefs of the case."""
+        prefs = dict(retail.PROFILE_PREFS)
+        prefs["layout.css.devPixelsPerPx"] = str(self.dpr)
+        prefs.update(self.prefs)
+        return prefs
 
     def __enter__(self) -> "CellRetailSession":
         import webfont_probe
 
         try:
             self._profile = tempfile.mkdtemp(prefix="invpw-retail-")
-            prefs = dict(retail.PROFILE_PREFS)
-            prefs["layout.css.devPixelsPerPx"] = str(self.dpr)
-            prefs.update(self.prefs)
+            if self.profile_model is not None:
+                nimbus.copy_profile_model(self.profile_model, Path(self._profile))
+            prefs = self.profile_prefs()
             Path(self._profile, "user.js").write_text("".join("user_pref(%s, %s);\n" % (json.dumps(k), json.dumps(v)) for k, v in sorted(prefs.items())), encoding="utf-8")
             if self.trust_model is not None:
                 copy_trust_model(self.trust_model, Path(self._profile))
             self._display = OwnDisplay().__enter__()
-            env = self._display.environ(dict(os.environ, MOZ_REMOTE_ALLOW_SYSTEM_ACCESS="1", MOZ_CRASHREPORTER_DISABLE="1"))
+            env = self._display.environ(dict(os.environ, MOZ_REMOTE_ALLOW_SYSTEM_ACCESS="1", MOZ_CRASHREPORTER_DISABLE="1", **self.environment))
             self._process = subprocess.Popen([self.executable, "-no-remote", "-profile", self._profile] + MARIONETTE_ARGS + ["about:blank"], env=env,
                                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             port = webfont_probe.marionette_active_port(Path(self._profile), timeout=120)
@@ -597,6 +609,42 @@ def prepare_trust_model(executable: str, bundle: str, model: Path) -> Path:
                 raise RuntimeError("the retail browser that imported the roots of %s wrote no %s in its profile: there is no database of roots to give ours" % (Path(bundle).name, name))
             shutil.copyfile(source, model / name)
     return model
+
+
+#: How long ``prepare_nimbus_model`` waits for the end of the first update of Nimbus: a bound for a browser that never gets there, never the pace of one that does.
+NIMBUS_UPDATE_SECONDS = 300.0
+UPDATE_DONE_JS = "return Services.prefs.getIntPref(arguments[0], 0);"
+
+
+def prepare_nimbus_model(executable: str, server_url: str, model: Path, prefs: Optional[Dict[str, Any]] = None, seconds: float = NIMBUS_UPDATE_SECONDS) -> Dict[str, List[str]]:
+    """The model of a retail profile that comes back: the browser is started on a new profile that points at ``server_url`` (``services.settings.server``, valid in a release build because the process has
+    ``MOZ_REMOTE_SETTINGS_DEVTOOLS``), waits for the end of the first update of Nimbus (the pref ``UPDATE_DONE_PREF`` that the loader sets when it has gone through every recipe, read from chrome: an event, never a time),
+    ends cleanly (``RetailSession.quit``) and its profile is copied into ``model`` without the files of its process; the preferences its ``user.js`` held are then taken out of the model's ``prefs.js``
+    (``_dualstack_nimbus.strip_prefs``). Returns the active enrollments of the two stores. ``server_url`` has no default: the caller names the server (nothing here points at Mozilla or at a name of the lab).
+    A browser that does not get to the end of the update in ``seconds``, or a model with no enrollment or with two stores that disagree, is a ``RuntimeError``."""
+    if not server_url:
+        raise ValueError("prepare_nimbus_model needs the URL of the server of Remote Settings")
+    wanted = dict(prefs or {})
+    wanted[nimbus.SERVER_PREF] = server_url
+    session = CellRetailSession(executable, {**RETAIL_RESTORED_PREFS, **wanted}, {}, environment={nimbus.SERVER_OVERRIDE_VARIABLE: "1"})
+    model = Path(model)
+    with session:
+        def updated() -> bool:
+            value = session.call("chrome", "WebDriver:ExecuteScript", {"script": UPDATE_DONE_JS, "args": [nimbus.UPDATE_DONE_PREF]}).get("value")
+            return bool(value)
+
+        if not wait_until(updated, seconds, lambda: time.sleep(0.5)):
+            raise RuntimeError("Nimbus did not end its first update (%s is not set) in %.0f s: the server %s was not reached, or its record was refused" % (nimbus.UPDATE_DONE_PREF, seconds, server_url))
+        code = session.quit()
+        if code != 0:
+            raise RuntimeError("the retail browser of the model ended with code %s" % code)
+        nimbus.copy_profile_model(session.profile_directory, model)
+        nimbus.strip_prefs(model / "prefs.js", session.profile_prefs())
+    slugs = nimbus.read_enrolled_slugs(model)
+    problems = nimbus.enrolment_problems(slugs)
+    if problems:
+        raise RuntimeError("; ".join(problems))
+    return slugs
 
 
 def copy_trust_model(model: Path, profile: Path) -> Path:
