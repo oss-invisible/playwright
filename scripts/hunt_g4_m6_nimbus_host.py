@@ -11,7 +11,7 @@ What it does, in order:
   1. downloads the two changesets from Mozilla and checks they are the pinned record (timestamp and sha256 of the canonical records);
   2. serves them, and the changes feed, from http://127.0.0.2:<port>/v1 (services/settings/Utils.sys.mjs:131-149: only `remote-settings.localhost`, `127.0.0.1`
      and `localhost` take the local signing root, so the signature of the real record is verified as in a retail Firefox; the x5u is not rewritten);
-  3. computes the table of the 39 with the CORE's own functions (scripts/retail of the core at --core-dir, the same selection and generator code the
+  3. computes the table of the 39 (34 written, see PREFFLIPS_REASON) with the CORE's own functions (scripts/retail of the core at --core-dir, the same selection and generator code the
      core's tables are made with), and writes the profile with `invisible_core._nimbus_profile.write_nimbus_profile` handed that table;
   4. launches our browser through the wrapper, persistent, on that profile, with the measure prefs and the environment below;
   5. waits for the END of `updateRecipes` (an event, never a time): the line "N recipes matched." (RemoteSettingsExperimentLoader.sys.mjs:585) on the browser's
@@ -66,6 +66,8 @@ PINNED = {
         "pinned_file_sha256": "0e3f811a3246bd1d6f37046d95324ccbdbfc87125dc4b4c61902b4a30e66e9b3",
     },
 }
+PREFFLIPS_REASON = ("the core does not write the prefFlips annotation: scripts/retail/nimbus_firefox.py:99-100 refuses it and src/invisible_core/_nimbus_profile.py:197 stores prefFlips: None; "
+                    "Firefox: ExperimentManager.sys.mjs:868, PrefFlipsFeature.sys.mjs:282-316")
 COLLECTIONS = list(PINNED)  # the order the loader reads them (RemoteSettingsExperimentLoader.sys.mjs:640-643)
 
 # The five rollouts of the 39 that the question is about, by their `os.*` target.
@@ -91,7 +93,7 @@ MEASURE_PREFS: Dict[str, Any] = {
     "browser.dom.window.dump.enabled": True,
     "devtools.console.stdout.chrome": True,
 }
-#: `append` is added to the requested `timestamp,sync,nsHttp:5`: without it a second process of the browser that opens the same MOZ_LOG_FILE (a trial run
+#: `append` is added to the requested `timestamp,sync,nsHttp:5`: without it a second process of the browser that opens the same MOZ_LOG_FILE (a run
 #: showed one, in the last second) truncates it, and the requests of the session are gone (xpcom/base/Logging.cpp:415).
 MOZ_LOG = "append,timestamp,sync,nsHttp:5"
 DEVTOOLS_ENV = "MOZ_REMOTE_SETTINGS_DEVTOOLS"  # services/settings/Utils.sys.mjs:54-79: the override of the server in a release build
@@ -231,7 +233,7 @@ def load_core_scripts(core_dir: Path) -> Dict[str, Any]:
     return {"ff": ff, "loader": loader, "rules": rules, "read_pinned": read_pinned}
 
 
-def selection_of_the_39(core_dir: Path, record: Dict[str, Dict[str, Any]], without_prefflips: bool = False) -> Tuple[Dict[str, Any], Dict[str, Any]]:
+def selection_of_the_39(core_dir: Path, record: Dict[str, Dict[str, Any]]) -> Tuple[Dict[str, Any], Dict[str, Any]]:
     """The table `write_nimbus_profile` reads (the shape of data/retail/nimbus_rollouts.json), made as the core makes it, with the selection of Nimbus's formula for the
     environment of the retail run m1. Nothing typed here: the recipes are Mozilla's, the environment and the expected set are the core's own test data."""
     core = load_core_scripts(core_dir)
@@ -250,12 +252,13 @@ def selection_of_the_39(core_dir: Path, record: Dict[str, Dict[str, Any]], witho
     got = [r["slug"] for r in selected]
     if set(got) != set(expected) or len(got) != len(set(got)):
         raise HuntError(f"the selection of the core on this record is not the 39 of the retail run m1: missing {sorted(set(expected) - set(got))}, extra {sorted(set(got) - set(expected))}")
-    left_out: List[str] = []
-    if without_prefflips:
-        # A TRIAL OF THE HARNESS, never the measure: the core cannot write the annotation of a prefFlips rollout (nimbus_firefox.set_prefs refuses it, and
-        # `enrollment_of` / `_write_datastore` have no `prefFlips`), so the five of the 39 that carry that feature are left out and the report says so.
-        left_out = [r["slug"] for r in selected if "prefFlips" in r["feature_ids"]]
-        selected = [r for r in selected if "prefFlips" not in r["feature_ids"]]
+    # THE 34 THE CORE CAN WRITE. A rollout of the prefFlips feature carries an annotation (`enrollment.prefFlips.originalValues`, ExperimentManager.sys.mjs:868,
+    # PrefFlipsFeature.sys.mjs:282-316) that the core does not write: nimbus_firefox.set_prefs refuses it (scripts/retail/nimbus_firefox.py:99-100) and
+    # `_nimbus_profile` stores `prefFlips: None` (src/invisible_core/_nimbus_profile.py:197). They are left out and named in the report; none of them reads `os.*`.
+    left_out = [{"slug": r["slug"], "features": r["feature_ids"], "targeting_reads_os": bool(re.search(r"\bos\.", r["recipe"].get("targeting") or ""))} for r in selected if "prefFlips" in r["feature_ids"]]
+    selected = [r for r in selected if "prefFlips" not in r["feature_ids"]]
+    if any(x["targeting_reads_os"] for x in left_out):
+        raise HuntError(f"a rollout left out for its prefFlips reads os.*: the question would not be answered: {left_out}")
     for rollout in selected:
         rollout["set_prefs"] = ff.set_prefs(src, rollout["branch"])
     by_pref: Dict[str, List[str]] = {}
@@ -266,7 +269,8 @@ def selection_of_the_39(core_dir: Path, record: Dict[str, Dict[str, Any]], witho
     if shared:
         raise HuntError(f"two selected rollouts set one pref: {shared}")
     table = {"selected": selected, "migrations": ff.migration_prefs(src), "schema": ff.datastore_schema(src), "stores": ff.store_shapes(src)}
-    info = {"firefox_version": version, "candidates": len(candidates), "selected": len(selected), "excluded": len(excluded), "trial_without_prefflips": left_out,
+    info = {"firefox_version": version, "candidates": len(candidates), "selected": len(selected), "excluded": len(excluded), "selected_by_the_formula": len(got), "left_out_prefflips": left_out,
+            "left_out_reason": PREFFLIPS_REASON,
             "environment_sha256": sha256_hex((core_dir / "tests" / "data" / "nimbus_m1" / "environment.json").read_bytes())}
     return table, info
 
@@ -496,7 +500,7 @@ def run(args: argparse.Namespace) -> int:
         report["server"] = {"url": server.url, "changes_path": RemoteSettingsServer.CHANGES_PATH}
 
         say("3. the table of the 39 from the core's selection, and the profile")
-        table, info = selection_of_the_39(core_dir, record, args.trial_without_prefflips)
+        table, info = selection_of_the_39(core_dir, record)
         report["selection"] = info
         write_the_profile(profile, table, args.seed)
         birth = read_enrollments(profile)
@@ -590,7 +594,7 @@ def run(args: argparse.Namespace) -> int:
         if failed:
             problems.append("a signature failure was logged")
     report["problems"] = problems
-    report["verdict"] = ("measure read" if not problems else "a control is broken") + (" (TRIAL of the harness: prefFlips rollouts left out, not the measure)" if args.trial_without_prefflips else "")
+    report["verdict"] = ("measure read" if not problems else "a control is broken") + (" on %d of the %d rollouts" % (report["selection"]["selected"], report["selection"]["selected_by_the_formula"]) if "selection" in report else "")
     (evidence / REPORT_NAME).write_text(json.dumps(report, indent=1, ensure_ascii=False, default=str), encoding="utf-8")
     say("report: %s" % (evidence / REPORT_NAME))
     if "still_enrolled" in report:
@@ -609,7 +613,6 @@ def main() -> int:
     parser.add_argument("--evidence", default="evidence", help="where the report and the logs go")
     parser.add_argument("--work", default="", help="where the profile is made (default: a scratch folder)")
     parser.add_argument("--seed", type=int, default=1)
-    parser.add_argument("--trial-without-prefflips", action="store_true", help="a trial of the harness only: leave out the rollouts the core cannot write (prefFlips)")
     parser.add_argument("--limit", type=float, default=900.0, help="seconds after which no end of updateRecipes is a failure")
     return run(parser.parse_args())
 
