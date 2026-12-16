@@ -15,7 +15,9 @@ What it does, in order:
      core's tables are made with), and writes the profile with `invisible_core._nimbus_profile.write_nimbus_profile` handed that table;
   4. launches our browser through the wrapper, persistent, on that profile, with the measure prefs and the environment below;
   5. waits for the END of `updateRecipes` (an event, never a time): the line "N recipes matched." (RemoteSettingsExperimentLoader.sys.mjs:585) on the browser's
-     stdout, or the pref app.update.lastUpdateTime.rs-experiment-loader-timer (:60, set at :587-590) in prefs.js; the maximum is a failure, not a verdict;
+     stdout, or the pref app.update.lastUpdateTime.rs-experiment-loader-timer (:60, set at :587-590) in prefs.js, but only as an integer above 0: UpdateTimerManager.registerTimer writes the same pref at 0 when the timer is registered
+     (toolkit/components/timermanager/UpdateTimerManager.sys.mjs:404), before the update, and the end writes Math.round(Date.now()/1000) (RemoteSettingsExperimentLoader.sys.mjs:587-590);
+     the maximum is a failure, not a verdict;
   6. closes the browser cleanly and reads the profile: ExperimentStoreData.json and the NimbusEnrollments table of <storeID>.sqlite.
 It writes evidence/hunt_g4_m6_report.json (and the logs beside it).
 """
@@ -424,7 +426,7 @@ def the_browser_class():
 
 
 def wait_for_the_update(profile: Path, output_path: Path, limit_s: float) -> Dict[str, Any]:
-    """Until `updateRecipes` has ended: the 'N recipes matched.' line or the timer pref on disk. The limit is a failure."""
+    """Until `updateRecipes` has ended: the 'N recipes matched.' line or the timer pref on disk, as an integer above 0 (0 is the value of registerTimer, before the update). The limit is a failure."""
     started = time.monotonic()
     while True:
         try:
@@ -436,10 +438,11 @@ def wait_for_the_update(profile: Path, output_path: Path, limit_s: float) -> Dic
             return {"kind": "stdout", "line": next(line for line in text.splitlines() if match.group(0) in line).strip(), "recipes_matched": int(match.group(1)), "at": time.time(),
                     "after_s": round(time.monotonic() - started, 1)}
         prefs = read_prefs_js(profile)
-        if UPDATE_DONE_PREF in prefs:
+        done_at = prefs.get(UPDATE_DONE_PREF)
+        if isinstance(done_at, int) and not isinstance(done_at, bool) and done_at > 0:
             return {"kind": "prefs.js", "line": f"{UPDATE_DONE_PREF} = {prefs[UPDATE_DONE_PREF]}", "recipes_matched": None, "at": time.time(), "after_s": round(time.monotonic() - started, 1)}
         if time.monotonic() - started > limit_s:
-            raise HuntError(f"no end of updateRecipes in {limit_s:.0f} s: no 'N recipes matched.' line on the browser's stdout and no {UPDATE_DONE_PREF} in prefs.js")
+            raise HuntError(f"no end of updateRecipes in {limit_s:.0f} s: no 'N recipes matched.' line on the browser's stdout and no {UPDATE_DONE_PREF} above 0 in prefs.js")
         time.sleep(0.5)
 
 
