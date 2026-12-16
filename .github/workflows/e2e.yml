@@ -48,6 +48,11 @@ on:
         required: false
         default: ""
         type: string
+      runner_names_diagnostic:
+        description: "a diagnostic of the dual-stack lab on Windows: with `only: dualstack`, only the three Windows jobs of the matrix run (no Linux job), each tracing the DNS client of the runner and listing, in the artifact runner-names-windows-<part>-..., every name resolved by a process that is not firefox.exe"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -94,7 +99,7 @@ jobs:
   linux-deps-e2e:
     name: linux-deps-e2e
     needs: core-on-index
-    if: needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a'
+    if: needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a' && !(inputs.runner_names_diagnostic && inputs.only == 'dualstack')
     uses: ./.github/workflows/linux-deps.yml
     with:
       name: e2e
@@ -1687,7 +1692,7 @@ jobs:
   e2e-dualstack-linux:
     name: e2e (dualstack, linux, pair ${{ matrix.pair }})
     needs: [core-on-index, linux-deps-e2e]
-    if: needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a'
+    if: needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a' && !(inputs.runner_names_diagnostic && inputs.only == 'dualstack')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
@@ -1927,6 +1932,20 @@ jobs:
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with: { fetch-depth: 1 }
+      # The diagnostic of the names the runner resolves (the input runner_names_diagnostic; scripts/ci_runner_dns_names.py reads the trace at the end of the job): a trace of the DNS client
+      # (every event: the name and the process id of the asker) and of the creation of processes (the image name of each, for a process gone by the end), started before any other step.
+      - name: The trace of the DNS client of the runner (diagnostic)
+        if: inputs.runner_names_diagnostic
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dir = Join-Path $env:RUNNER_TEMP 'runner-names'
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          $providers = Join-Path $dir 'providers.txt'
+          "{1C95126E-7EEA-49A9-A3FE-A378B03DDB4D} 0xFFFFFFFFFFFFFFFF 0xFF`n{22FB2CD6-0E7B-422B-A0C7-2FAD1FD0E716} 0x10 0xFF" | Set-Content -Encoding ascii -Path $providers
+          logman create trace invpw-runner-names -ets -pf $providers -o (Join-Path $dir 'dns.etl') -max 512 -bs 256 -nb 16 64
+          if ($LASTEXITCODE -ne 0) { throw "logman create trace exited with $LASTEXITCODE" }
+          logman query invpw-runner-names -ets
       # The runner's screen (1024x768 by default) is smaller than the browser window the e2e open (1936x1048 for a 1920x1080 identity), so the
       # OS cursor cannot be parked outside it (tests/_os_cursor.py) and a native move for it reaches the page. 1920x1080 is the largest mode the
       # runner's video device accepts (run 45730213378 of oss-invisible/playwright): it leaves the strip below the window free. Declared here, read back.
@@ -2071,5 +2090,17 @@ jobs:
             ${{ runner.temp }}/dualstack-report
             ${{ runner.temp }}/dualstack-e2e.xml
             ${{ runner.temp }}/invpw-evidence
+          if-no-files-found: warn
+          retention-days: 14
+      # After the upload of the lab's artifacts: the trace stopped, read, and written as a json (name, process, count; the queries of firefox.exe in a list of their own).
+      - name: The trace of the DNS client stopped and read into the names of the runner (diagnostic)
+        if: always() && inputs.runner_names_diagnostic
+        run: python scripts/ci_runner_dns_names.py stop --session invpw-runner-names --etl "$RUNNER_TEMP/runner-names/dns.etl" --out "$RUNNER_TEMP/runner-names/runner-names.json"
+      - name: Upload the names of the runner (diagnostic)
+        if: always() && inputs.runner_names_diagnostic
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: runner-names-windows-${{ matrix.part }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/runner-names
           if-no-files-found: warn
           retention-days: 14
