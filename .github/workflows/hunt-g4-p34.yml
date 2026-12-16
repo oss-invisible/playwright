@@ -6,7 +6,7 @@
 # is reachable from the runner and when it is not? Each launch writes its Firefox log (nsHttp, nsSocketTransport, nsHostResolver), its trace of the commands sent
 # to the browser and a line of hunt-report.json (tests/_dualstack_hunt.py).
 #
-# The jobs, six in all: core-on-index, linux-deps-e2e (the debs), e2e-dualstack-linux (pair 3, part 6, two arms: unreachable-false and unreachable-true),
+# The jobs, six in all: core-on-index, linux-deps-e2e (the debs), e2e-dualstack-linux (pair 1, part 2, two arms: unreachable-false and unreachable-true),
 # e2e-dualstack-windows (part 1, the same two arms). The jobs are copied from e2e.yml of the base of this branch; the differences are the matrix (the arm replaces
 # the dispatch input mozilla_unreachable), DUALSTACK_ONLY_CELLS (and DUALSTACK_ONLY_PART on Linux), the name of the job and of the artifact (they hold the arm), and every other input,
 # which has the value it has in a push of e2e.yml (empty or false).
@@ -67,14 +67,14 @@ jobs:
       DUALSTACK_MOZLOG: ""      # off: the hunt has its own MOZ_LOG
       # Whether the dispatch made Mozilla unreachable from the runner (the input mozilla_unreachable): the report of the matrix says it (tests/_dualstack_mozilla.py unreachable()).
       DUALSTACK_MOZILLA_UNREACHABLE: ${{ matrix.unreachable && '1' || '' }}
-      # THE HUNT: pair 3 only, its part 6 only (the part that holds direct-cli46), and in it only the cell direct-cli46.
+      # THE HUNT: pair 1 only, its part 2 only (the part that holds direct-cli46: `python tests/_dualstack_matrix.py plan --parts 8 --platform linux`), and in it only the cell direct-cli46.
       DUALSTACK_ONLY_CELLS: "direct-cli46"
-      DUALSTACK_ONLY_PART: "6"
+      DUALSTACK_ONLY_PART: "2"
     strategy:
       fail-fast: false
       max-parallel: 2      # the two arms; a hunt caps its matrices (tests/test_ci_runs_once_per_commit.py)
       matrix:
-        pair: [3]
+        pair: [1]
         unreachable: [false, true]
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4

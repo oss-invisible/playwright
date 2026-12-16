@@ -546,7 +546,9 @@ def run_matrix(world: World, part: Tuple[int, int]) -> Measured:
     only = hunt.only_cells()      # the hunt branch: the job measures only these cells and the references they read (DUALSTACK_ONLY_CELLS)
     if only:
         kept = tuple(cell for cell in plan.cells if cell.id in only)
-        plan = matrix.PartPlan(plan.index, kept, tuple(dict.fromkeys(r for cell in kept for r in matrix.needed_references(cell, perimeters[cell.id]))), False)
+        if not kept:
+            raise RuntimeError("the hunt asks for the cells %s and part %d/%d (%s) holds none of them: its cells are %s" % (sorted(only), part[0], part[1], world.platform, [cell.id for cell in plan.cells]))
+        plan =matrix.PartPlan(plan.index, kept, tuple(dict.fromkeys(r for cell in kept for r in matrix.needed_references(cell, perimeters[cell.id]))), False)
     selected = list(plan.cells)
     wanted: List[matrix.Reference] = list(plan.references) + (list(matrix.DIAGNOSTICS) if plan.diagnostics else [])
 
