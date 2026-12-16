@@ -422,6 +422,24 @@ class Outcome:
         return self.controls + self.file_problems + self.verdict.red
 
 
+def names_runs(measured: Measured) -> Dict[str, matrix.RunData]:
+    """Every run of the part by its name (``retail-<reference>``, ``ours-<cell>``), the diagnoses' too: ``matrix.names_control_problems`` judges the ones that were observed."""
+    runs = {_run_name("retail-" + ref_id): run for ref_id, run in measured.references.items()}
+    runs.update({_run_name("ours-" + cell_id): run for cell_id, run in measured.ours.items()})
+    for diagnosis_id, (mine, theirs) in measured.diagnoses.items():
+        runs[_run_name("ours-" + diagnosis_id)], runs[_run_name("retail-" + diagnosis_id)] = mine, theirs
+    return runs
+
+
+def known_names(world: World) -> List[str]:
+    """Every name the lab answered in the whole session: its DNS log, the trap's log and its zone."""
+    names = set(services.build_zone())
+    for path in (world.dns_log, world.trap_log):
+        if path is not None:
+            names |= {str(r["name"]) for r in world.read(path) if r.get("name")}
+    return sorted(names)
+
+
 def judge_all(measured: Measured) -> Outcome:
     world = measured.world
     zone_of = matrix.zone_reader(world.geoip)
@@ -430,6 +448,8 @@ def judge_all(measured: Measured) -> Outcome:
     results += [matrix.judge_diagnosis(d, measured.diagnoses[d.id][0], world.ports) for d in judged]
     controls = matrix.control_problems(measured.references, measured.reference_list, system=world.platform)
     controls += matrix.he_control_problems(results)      # what Happy Eyeballs was given is a control of the lab too
+    if matrix.NAMES_CONTROL_ON:      # a name the lab never answered: the lab is not closed (off until the lab of Windows is)
+        controls += matrix.names_control_problems(names_runs(measured), known_names(world))
     raw = matrix.read_known()
     status, main = matrix.main_known()
     file_problems = matrix.known_problems(raw, matrix.judged_ids(), main, status)

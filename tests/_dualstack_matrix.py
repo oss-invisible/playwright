@@ -44,12 +44,13 @@ import urllib.parse
 from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tuple
 from unittest import mock
 
 import _dualstack_cells as cells
 import _dualstack_heorder as heorder
 import _dualstack_lab as lab
+import _dualstack_names as lab_names
 import _dualstack_proxies as proxies
 import _dualstack_services as services
 from _doh_servers import DOH_PROVIDER_PREFS
@@ -1874,6 +1875,21 @@ def he_control(cell: Cell, ours: RunData, family_run: Optional[RunData]) -> Tupl
 def he_control_problems(results: Sequence[CellResult]) -> List[str]:
     """The problems of ``he.control`` in the results of the cells, each with its cell: a run that was not given the network the lab says (or whose Happy Eyeballs was not measured) is a broken control, the same as a retail run that did not launch."""
     return ["%s: %s" % (result.cell, problem) for result in results for problem in result.reference_problems if problem.startswith("he.control ")]
+
+
+#: Whether ``names_control_problems`` is read by the verdict. OFF until the lab of Windows is closed (the rule of the name-resolution policy covers the zone and a few names, every other name goes to the DNS of the
+#: runner): a column that judged it today would be red in every observed run of Windows. ``test_the_names_a_browser_resolves_are_the_labs_own.py`` says it is off, and goes with the constant.
+NAMES_CONTROL_ON = False
+
+
+def names_control_problems(runs: Dict[str, RunData], known: Iterable[str]) -> List[str]:
+    """``names.control`` for each run in ``runs`` (a run id to its ``RunData``): the names its Firefox log shows resolved that the lab never answered (``_dualstack_names.control``). ``known`` is every name the
+    lab answered during the whole session: its DNS log, its trap's log and its zone (a cache of the DNS client of Windows keeps a name from reaching the lab's DNS a second time). A run that was not observed
+    (``RunData.mozlog`` None) is not judged. Never a known difference: a name that leaves the lab is a lab that is not closed. Empty while ``NAMES_CONTROL_ON`` is off."""
+    if not NAMES_CONTROL_ON:
+        return []
+    names = sorted(set(known))
+    return ["names.control %s" % problem for run_id, run in sorted(runs.items()) for problem in lab_names.control(run_id, run.mozlog, names)]
 
 
 def judge_cell(cell: Cell, ours: RunData, references: Dict[str, RunData], ports: Ports, zone_of: Callable[[str], Optional[str]], skip: Sequence[str] = (),
