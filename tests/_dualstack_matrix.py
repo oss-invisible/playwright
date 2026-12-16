@@ -1865,6 +1865,11 @@ def he_control(cell: Cell, ours: RunData, family_run: Optional[RunData]) -> Tupl
 
 
 
+def he_control_problems(results: Sequence[CellResult]) -> List[str]:
+    """The problems of ``he.control`` in the results of the cells, each with its cell: a run that was not given the network the lab says (or whose Happy Eyeballs was not measured) is a broken control, the same as a retail run that did not launch."""
+    return ["%s: %s" % (result.cell, problem) for result in results for problem in result.reference_problems if problem.startswith("he.control ")]
+
+
 def judge_cell(cell: Cell, ours: RunData, references: Dict[str, RunData], ports: Ports, zone_of: Callable[[str], Optional[str]], skip: Sequence[str] = (),
                echo_names: Optional[Sequence[str]] = None) -> CellResult:
     """The differences of ``cell`` against its references (``references`` maps a ``Reference.id`` to its run), and what is wrong with the references themselves."""

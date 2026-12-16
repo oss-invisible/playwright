@@ -418,6 +418,7 @@ def judge_all(measured: Measured) -> Outcome:
     judged = [d for d in matrix.PROXY_DIAGNOSES if d.id in measured.diagnoses]      # the part that has the diagnoses judges ours there; retail's run is only reported
     results += [matrix.judge_diagnosis(d, measured.diagnoses[d.id][0], world.ports) for d in judged]
     controls = matrix.control_problems(measured.references, measured.reference_list, system=world.platform)
+    controls += matrix.he_control_problems(results)      # what Happy Eyeballs was given is a control of the lab too
     raw = matrix.read_known()
     status, main = matrix.main_known()
     file_problems = matrix.known_problems(raw, matrix.judged_ids(), main, status)
