@@ -606,7 +606,8 @@ class _TcpService:
             returned_ns = time.time_ns()
             with self._lock:
                 self._live.add(connection)
-                job = self._workers.run(self._run, "dsrv-%s-connection" % self.name, connection, peer, returned_ns)
+                handed_ns = time.time_ns()
+                job = self._workers.run(self._run, "dsrv-%s-connection" % self.name, connection, peer, returned_ns, handed_ns)
                 self._threads = [t for t in self._threads if t.is_alive()] + [job]
 
     @staticmethod
@@ -617,7 +618,7 @@ class _TcpService:
             except OSError:
                 pass
 
-    def _run(self, connection: socket.socket, peer: Tuple[Any, ...], returned_ns: Optional[int] = None) -> None:
+    def _run(self, connection: socket.socket, peer: Tuple[Any, ...], returned_ns: Optional[int] = None, handed_ns: Optional[int] = None) -> None:
         started_ns = time.time_ns()
         tracked: List[socket.socket] = [connection]
 
@@ -646,7 +647,7 @@ class _TcpService:
                     pass
             timing = _TIMING
             if timing is not None:
-                timing({"service": "probe", "event": "connection", "of": self.name, "source": _unmapped(peer[0]), "accept_returned_wall_ns": returned_ns, "thread_started_wall_ns": started_ns,
+                timing({"service": "probe", "event": "connection", "of": self.name, "source": _unmapped(peer[0]), "accept_returned_wall_ns": returned_ns, "handed_wall_ns": handed_ns, "thread_started_wall_ns": started_ns,
                         "ended_wall_ns": time.time_ns()})
 
     def stop(self) -> List[str]:
@@ -1459,14 +1460,49 @@ class _Probe:
         self._record = record
         self._stop = threading.Event()
         self._thread = threading.Thread(target=self._loop, name="dsrv-probe", daemon=True)
+        self._birth = threading.Thread(target=self._birth_loop, name="dsrv-probe-birth", daemon=True)
 
     def start(self) -> None:
         self._thread.start()
+        self._birth.start()
 
     def stop(self) -> None:
         self._stop.set()
-        if self._thread.is_alive() and self._thread is not threading.current_thread():
-            self._thread.join(10)
+        for thread in (self._thread, self._birth):
+            if thread.is_alive() and thread is not threading.current_thread():
+                thread.join(10)
+
+    BIRTH_EVERY_S = 0.1
+    BIRTH_SLOW_NS = 5_000_000
+
+    def _birth_loop(self) -> None:
+        """Every 100 ms: how long a thread takes to run its first line after ``start`` was called (the time of the birth of a thread in this process, the cost a connection no longer pays). A birth over 5 ms is a record;
+        once a second the longest and the count are."""
+        failed = False
+        count, longest, second_start = 0, 0, time.perf_counter_ns()
+        while not self._stop.wait(self.BIRTH_EVERY_S):
+            try:
+                first: List[int] = []
+                t0, w0 = time.perf_counter_ns(), time.time_ns()
+                empty = threading.Thread(target=lambda: first.append(time.perf_counter_ns()), name="dsrv-probe-birth-empty", daemon=True)
+                empty.start()
+                empty.join(10)
+                if first:
+                    birth_ns = first[0] - t0
+                    count, longest = count + 1, max(longest, birth_ns)
+                    if birth_ns > self.BIRTH_SLOW_NS:
+                        self._record({"service": "probe", "event": "birth", "wall_ns": w0, "birth_ns": birth_ns})
+                now = time.perf_counter_ns()
+                if now - second_start >= 1_000_000_000:
+                    self._record({"service": "probe", "event": "birth-second", "wall_ns": time.time_ns(), "max_birth_ns": longest, "count": count})
+                    count, longest, second_start = 0, 0, now
+            except Exception as failure:  # noqa: BLE001 - the probe never ends the services
+                if not failed:
+                    failed = True
+                    try:
+                        self._record({"service": "probe", "event": "error", "error": "birth: %s: %s" % (type(failure).__name__, failure)})
+                    except Exception:  # noqa: BLE001
+                        pass
 
     @staticmethod
     def _idle(psutil: Any) -> Optional[List[float]]:

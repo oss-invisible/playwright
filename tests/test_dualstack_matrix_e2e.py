@@ -364,15 +364,18 @@ def execute(world: World, run_id: str, executor: str, side: str, case: Dict[str,
         out_file.write_text(json.dumps(record, indent=2, sort_keys=True) + "\n", encoding="utf-8")      # kept at once: the job may be cancelled after this, and the record of a run that wrote none would be lost
     names = {r.name for r in roads}
     site = world.since(marks, world.services_log)
-    probe = [r for r in site if r.get("service") == "probe"]
+    probe = [r for r in site if r.get("service") in ("probe", "workers")]      # the probe of the services and the births of their pool of workers
     proxy_records: List[Dict[str, Any]] = []
+    proxy_probe: List[Dict[str, Any]] = []
     for path in world.proxy_logs:
-        proxy_records += [r for r in world.since(marks, path) if r.get("proxy") in names]
+        since = world.since(marks, path)
+        proxy_records += [r for r in since if r.get("proxy") in names]
+        proxy_probe += [r for r in since if r.get("probe") == "connection"]
     data = matrix.RunData(record=record, declared=value, site_log=[r for r in site if r.get("service") in ("site", "hint", "plain", "plain-page")], echo_log=[r for r in site if r.get("service") == "echo"],
                           doh_log=[r for r in site if r.get("service") == "doh"], stun_log=[r for r in site if r.get("service") == "stun"], dns_log=world.since(marks, world.dns_log) if world.dns_log is not None else [],
                           trap_log=world.since(marks, world.trap_log) if world.trap_log is not None else None, proxy_log=proxy_records, extra=dict(record.get("extra") or {}), mozlog=carried)
-    if why or not wrote or process.returncode or not (record.get("launch") or {}).get("ok") or record.get("errors") or executor == matrix.EXECUTOR_PRECONNECT or (mozlog.diagnostic() and (observed or mozlog.selected(run_id))):
-        _keep_servers(servers_file, data, probe if mozlog.diagnostic() else None)      # a run that failed or was cut, and every run of the preconnect executor (the site's accepts and its ?v= requests, the proxy's slice, read after the run): the slices of the servers' records are kept with its record, in the folder the workflows upload
+    if why or not wrote or process.returncode or not (record.get("launch") or {}).get("ok") or record.get("errors") or executor == matrix.EXECUTOR_PRECONNECT or mozlog.diagnostic():
+        _keep_servers(servers_file, data, probe if mozlog.diagnostic() else None, proxy_probe if mozlog.diagnostic() else None)      # a run that failed or was cut, and every run of the preconnect executor (the site's accepts and its ?v= requests, the proxy's slice, read after the run): the slices of the servers' records are kept with its record, in the folder the workflows upload
     return data
 
 
@@ -384,11 +387,13 @@ def run_log(world: World, run_id: str, observed: bool) -> Optional[List[Path]]:
     return None
 
 
-def _keep_servers(path: Path, data: matrix.RunData, probe: Optional[List[Dict[str, Any]]] = None) -> None:
+def _keep_servers(path: Path, data: matrix.RunData, probe: Optional[List[Dict[str, Any]]] = None, proxy_probe: Optional[List[Dict[str, Any]]] = None) -> None:
     """What the servers recorded during a run: the site, the echo, the DoH, the STUN, the DNS of the lab, the resolver trap of the machine of the browser and the proxies of its roads, at most ``SERVERS_ROWS_KEPT`` records of each (the last ones)."""
     slices = {"site": data.site_log, "echo": data.echo_log, "doh": data.doh_log, "stun": data.stun_log, "dns": data.dns_log, "trap": data.trap_log or [], "proxy": data.proxy_log}
     if probe is not None:
-        slices["probe"] = probe      # diagnostic run only: the stalls and the timing of the services' process (``_dualstack_services._Probe``)
+        slices["probe"] = probe      # diagnostic run only: the stalls and the timing of the services' process (``_dualstack_services._Probe``) and the births of their pool of workers
+    if proxy_probe is not None:
+        slices["proxy_probe"] = proxy_probe      # diagnostic run only: the timing of each connection of the proxies (``_dualstack_proxies._TIMING``)
     kept = {name: rows[-SERVERS_ROWS_KEPT:] for name, rows in slices.items()}
     dropped = {name: len(rows) - len(kept[name]) for name, rows in slices.items() if len(rows) > len(kept[name])}
     path.write_text(json.dumps({"servers": kept, "earlier_records_dropped": dropped}, indent=2, sort_keys=True, default=list) + "\n", encoding="utf-8")

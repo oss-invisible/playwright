@@ -235,6 +235,8 @@ ALLOWED: Dict[Tuple[str, str], str] = {
     ("_dualstack_services.py", "_TcpService.__init__"): "the accept thread of a service, started with the server",
     ("_dualstack_services.py", "SiteServer.start"): "the QUIC thread of a site, started with the server",
     ("_dualstack_services.py", "StunServer.__init__"): "the STUN threads, one for each socket, started with the server",
+    ("_dualstack_services.py", "_Probe.__init__"): "the diagnostic probe of the services (its ticks and its birth probe), a diagnostic run only",
+    ("_dualstack_services.py", "_Probe._birth_loop"): "the empty thread of the birth probe of the services, a diagnostic run only",
     ("_dualstack_proxies.py", "Proxy._spawn"): "the accept loop of a proxy, started with the server (the connections go to the pool)",
     ("_dualstack_dns.py", "ZoneServer.start"): "the log writer of the DNS, started with the server",
     ("_dualstack_dns.py", "ZoneServer._spawn"): "the UDP and TCP loops of the DNS, started with the server",
