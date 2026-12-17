@@ -1,0 +1,125 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# page-bytes-stock-hunt.yml - a MEASUREMENT, not a gate, HUNT ONLY, never merged: what a page reads, retail Firefox 159.0 against an ENGINE
+# CANDIDATE, on the same Windows runner.
+#
+# The probe tests/page_bytes_probe.js (canvas 2D text and gradient text, WebGL 1 and 2 textures and float targets) is read by the retail Firefox 159.0
+# (the official build, fetched and verified by the core's scripts/retail/firefox_build.py, never installed) and by the engine candidate, one browser at a
+# time, each closed with its tree before the next; with the facts of the host (the Windows build, dwrite.dll, d3d10warp.dll, the fonts the probe draws
+# with, the font smoothing) and the table of the 12 keys that are in question (scripts/hunt_page_bytes_stock.py says which arms run and what each flag is).
+# The verdict is only that every arm ran and every key is in every launch: whether the engine and the retail are equal is the result of the measurement.
+#
+# The candidate is named by two files of this branch, as in candidate-control-a-hunt.yml:
+#   ci/candidate-run.txt        the id of the candidate's run of `release` in oss-invisible/firefox_antidetect_patch
+#   ci/candidate-core-ref.txt   the core_ref that run was gated with
+# Both say TODO until the hunt is launched, and the first step of the job refuses TODO.
+#
+# Nothing of the product is changed. It runs on a push to its own branch only.
+# ─────────────────────────────────────────────────────────────────────────────
+name: page-bytes-stock-hunt
+
+on:
+  push:
+    branches: [hunt/page-bytes-stock-2025]
+
+permissions:
+  contents: read
+  actions: read
+
+# A hunt has a group of its own, unique to the run: a newer push never cancels
+# a measurement that is half done (tests/test_ci_runs_once_per_commit.py).
+concurrency:
+  group: ${{ github.workflow }}-${{ github.run_id }}
+  cancel-in-progress: false
+
+env:
+  # reads the artifacts and the log of the candidate's run (the engine repository is public)
+  GH_TOKEN: ${{ github.token }}
+  GITHUB_TOKEN: ${{ github.token }}
+  # the core of the candidate, not the one the wrapper pins: the pair is mismatched on purpose, as the gate of the candidate runs it
+  INVISIBLE_CORE_PIN: allow
+  INVISIBLE_CORE_AUTOFIX: "off"
+
+jobs:
+  page-bytes-stock-windows:
+    name: page bytes, retail 159.0 against the candidate (windows)
+    # the label of the compositing leg of the gate: the same image the engine is gated on
+    runs-on: windows-latest
+    timeout-minutes: 45
+    # TEMP and TMP on D:\a\_temp, as every Windows job that launches a browser (see e2e.yml): on C: the profiles saturate the disk.
+    env:
+      TEMP: 'D:\a\_temp'
+      TMP: 'D:\a\_temp'
+      PYTHONUNBUFFERED: "1"
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { fetch-depth: 1 }
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with: { python-version: '3.11' }
+      # TODO in either file ends the job here, in seconds, with the reason.
+      - name: The candidate is named (ci/candidate-run.txt, ci/candidate-core-ref.txt)
+        run: python scripts/hunt_candidate_binary.py check
+      - name: The core ref of the candidate
+        id: coreref
+        run: echo "ref=$(python scripts/hunt_candidate_binary.py core-ref)" >> "$GITHUB_OUTPUT"
+      - name: Install the core of the candidate, the wrapper and the test deps
+        run: |
+          set -e
+          CORE_GIT="git+https://github.com/oss-invisible/core@$(python scripts/hunt_candidate_binary.py core-ref)"
+          python -m pip install --upgrade pip
+          python -m pip install --quiet "$CORE_GIT"
+          python -m pip install --quiet ".[dev]"
+          python -m pip install --quiet --force-reinstall "$CORE_GIT"
+          python -m pip install --quiet "playwright==$(cat scripts/playwright_pin.txt)"
+          python scripts/hunt_candidate_binary.py verify-core
+      # The screen of the compositing leg of the gate: the retail window and ours open on the same 1920x1080 screen.
+      - name: The runner's screen is 1920x1080 (read back)
+        shell: pwsh
+        run: |
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force
+          Add-Type -AssemblyName System.Windows.Forms
+          $b = [System.Windows.Forms.SystemInformation]::VirtualScreen
+          "the runner's screen: $($b.Width)x$($b.Height) at $($b.X),$($b.Y)"
+          if ($b.Width -lt 1920 -or $b.Height -lt 1080) { Write-Error "the runner's screen is $($b.Width)x$($b.Height), not 1920x1080"; exit 1 }
+      - name: The core's retail scripts (firefox_build.py and the release key), at the core ref of the candidate
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          repository: oss-invisible/core
+          ref: ${{ steps.coreref.outputs.ref }}
+          path: core-retail
+          fetch-depth: 1
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/retail/
+            captures/runner/
+          sparse-checkout-cone-mode: false
+      - name: The retail Firefox 159.0 (fetched, signature and sha256 verified, never installed)
+        run: |
+          python core-retail/scripts/retail/firefox_build.py fetch --version 159.0 --work "$RUNNER_TEMP/retail"
+          python scripts/dualstack_probe.py retail-env --work "$RUNNER_TEMP/retail" >> "$GITHUB_ENV"
+      - name: The binary of the candidate (asset-win-x86_64), sealed
+        run: python scripts/hunt_candidate_binary.py fetch --leg win-x86_64 --dest "$RUNNER_TEMP/candidate"
+      - name: The GeoIP database (made by the repository, same bytes every run)
+        run: python scripts/ci_lab_geoip.py build --pin ci/geoip.json
+      - name: What a page reads, retail 159.0 and the candidate, 2 launches per arm
+        timeout-minutes: 30
+        run: |
+          python -u scripts/hunt_page_bytes_stock.py --engine "$FF" --retail "$INVPW_RETAIL_FIREFOX" \
+            --retail-build "$RUNNER_TEMP/retail/build.json" --candidate "$RUNNER_TEMP/candidate/candidate.json" \
+            --launches 2 --out "$RUNNER_TEMP/pbstock"
+      - name: Close every Firefox left
+        if: always()
+        shell: pwsh
+        run: |
+          Get-Process firefox -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+          "left: " + @(Get-Process firefox -ErrorAction SilentlyContinue).Count
+      - name: Upload the measurement
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: page-bytes-stock-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/pbstock
+          if-no-files-found: warn
+          retention-days: 14
