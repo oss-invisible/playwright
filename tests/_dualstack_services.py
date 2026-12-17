@@ -66,6 +66,7 @@ import struct
 import sys
 import threading
 import time
+import traceback
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence, Set, Tuple
@@ -76,6 +77,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _dualstack_dns as dns  # noqa: E402
 import _dualstack_lab as lab  # noqa: E402
 import _dualstack_mozilla as mozilla  # noqa: E402
+import _dualstack_mozlog as mozlog  # noqa: E402
 from _dualstack_latency import Profile  # noqa: E402
 from _doh_servers import CONNECTIVITY_ADDRESS_NAME, CONNECTIVITY_CHECK_NAME, DOH_BOOTSTRAP, DOH_HOST, DOH_PORT, FakeDoh  # noqa: E402
 from _dualstack_echo import family_of  # noqa: E402
@@ -562,6 +564,9 @@ def _unmapped(peer: str) -> str:
 
 Track = Callable[[socket.socket], None]
 
+#: Diagnostic run only (``main``): where the timing record of each connection goes (``Services._record``); None otherwise.
+_TIMING: Optional[Callable[[Dict[str, Any]], None]] = None
+
 
 class _TcpService:
     """A listening socket, an accept thread and a worker for each connection (``handle(connection, peer, track, token)``, ``token`` being what ``accepted(peer)`` returned when the connection was accepted): the connection is
@@ -598,9 +603,10 @@ class _TcpService:
             if self._closing.is_set():
                 connection.close()
                 return
+            returned_ns = time.time_ns()
             with self._lock:
                 self._live.add(connection)
-                job = self._workers.run(self._run, "dsrv-%s-connection" % self.name, connection, peer)
+                job = self._workers.run(self._run, "dsrv-%s-connection" % self.name, connection, peer, returned_ns)
                 self._threads = [t for t in self._threads if t.is_alive()] + [job]
 
     @staticmethod
@@ -611,7 +617,8 @@ class _TcpService:
             except OSError:
                 pass
 
-    def _run(self, connection: socket.socket, peer: Tuple[Any, ...]) -> None:
+    def _run(self, connection: socket.socket, peer: Tuple[Any, ...], returned_ns: Optional[int] = None) -> None:
+        started_ns = time.time_ns()
         tracked: List[socket.socket] = [connection]
 
         def track(sock: socket.socket) -> None:
@@ -637,6 +644,10 @@ class _TcpService:
                     sock.close()
                 except OSError:
                     pass
+            timing = _TIMING
+            if timing is not None:
+                timing({"service": "probe", "event": "connection", "of": self.name, "source": _unmapped(peer[0]), "accept_returned_wall_ns": returned_ns, "thread_started_wall_ns": started_ns,
+                        "ended_wall_ns": time.time_ns()})
 
     def stop(self) -> List[str]:
         self._closing.set()
@@ -1322,6 +1333,7 @@ class Services:
         self._workers = lab.Workers("services", self._record)
         self._errors: List[Tuple[str, BaseException]] = []
         self._opened: List[socket.socket] = []
+        self._diagnostic = mozlog.diagnostic()
 
     @property
     def ca_bundle(self) -> Path:
@@ -1334,6 +1346,8 @@ class Services:
 
     def _record(self, record: Dict[str, Any]) -> None:
         if self.log is not None:
+            if self._diagnostic and "wall_ns" not in record:
+                record = dict(record, wall_ns=time.time_ns())
             self.log(dict(record, ns=self.namespace))
 
     def _failed(self, service: str, failure: BaseException) -> None:
@@ -1433,9 +1447,93 @@ class Services:
         return survivors
 
 
+class _Probe:
+    """Diagnostic run only: a thread that ticks every 5 ms and records a tick that took more than 20 ms longer (a stall of this process), with the CPU this process burnt and the idle time of each CPU
+    during it, and the last frames of every thread; and once a second the totals of its ticks. Records go to ``record``."""
+
+    TICK_NS = 5_000_000
+    STALL_NS = 20_000_000
+    FRAMES = 6
+
+    def __init__(self, record: Callable[[Dict[str, Any]], None]) -> None:
+        self._record = record
+        self._stop = threading.Event()
+        self._thread = threading.Thread(target=self._loop, name="dsrv-probe", daemon=True)
+
+    def start(self) -> None:
+        self._thread.start()
+
+    def stop(self) -> None:
+        self._stop.set()
+        if self._thread.is_alive() and self._thread is not threading.current_thread():
+            self._thread.join(10)
+
+    @staticmethod
+    def _idle(psutil: Any) -> Optional[List[float]]:
+        if psutil is None:
+            return None
+        try:
+            return [cpu.idle for cpu in psutil.cpu_times(percpu=True)]
+        except Exception:  # noqa: BLE001 - a diagnostic reading that fails is a None
+            return None
+
+    @staticmethod
+    def _idle_delta(before: Optional[List[float]], after: Optional[List[float]]) -> Optional[List[int]]:
+        if before is None or after is None or len(before) != len(after):
+            return None
+        return [int((b - a) * 1e9) for a, b in zip(before, after)]
+
+    def _threads(self) -> Dict[str, List[str]]:
+        names = {t.ident: t.name for t in threading.enumerate()}
+        found: Dict[str, List[str]] = {}
+        for ident, frame in sys._current_frames().items():
+            name = names.get(ident) or str(ident)
+            if name in found:
+                name = "%s#%s" % (name, ident)
+            found[name] = ["%s:%d %s" % (Path(f.filename).name, f.lineno or 0, f.name) for f in traceback.extract_stack(frame)[-self.FRAMES:]]
+        return found
+
+    def _loop(self) -> None:
+        try:
+            import psutil
+        except Exception:  # noqa: BLE001
+            psutil = None
+        failed = False
+        total: Dict[str, Any] = {}
+        second_start = time.perf_counter_ns()
+        while not self._stop.is_set():
+            try:
+                t0, c0, i0 = time.perf_counter_ns(), time.process_time_ns(), self._idle(psutil)
+                if self._stop.wait(self.TICK_NS / 1e9):
+                    return
+                t1, c1, i1 = time.perf_counter_ns(), time.process_time_ns(), self._idle(psutil)
+                interval, cpu, idle = t1 - t0, c1 - c0, self._idle_delta(i0, i1)
+                if interval - self.TICK_NS > self.STALL_NS:
+                    self._record({"service": "probe", "event": "stall", "wall_ns": time.time_ns(), "interval_ns": interval, "process_cpu_ns": cpu, "cpu_idle_ns": idle, "threads": self._threads()})
+                if not total:
+                    total = {"interval_ns": 0, "process_cpu_ns": 0, "cpu_idle_ns": [0] * len(idle) if idle is not None else None, "ticks": 0, "max_tick_ns": 0}
+                total["interval_ns"] += interval
+                total["process_cpu_ns"] += cpu
+                total["ticks"] += 1
+                total["max_tick_ns"] = max(total["max_tick_ns"], interval)
+                if total["cpu_idle_ns"] is not None:
+                    total["cpu_idle_ns"] = [a + b for a, b in zip(total["cpu_idle_ns"], idle)] if idle is not None and len(idle) == len(total["cpu_idle_ns"]) else None
+                if t1 - second_start >= 1_000_000_000:
+                    self._record(dict(total, service="probe", event="second", wall_ns=time.time_ns()))
+                    total, second_start = {}, t1
+            except Exception as failure:  # noqa: BLE001 - the probe never ends the services
+                if not failed:
+                    failed = True
+                    try:
+                        self._record({"service": "probe", "event": "error", "error": "%s: %s" % (type(failure).__name__, failure)})
+                    except Exception:  # noqa: BLE001
+                        pass
+
+
 # ---------------------------------------------------------------------------------------------------------------------------------------------- the command line
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
+    global _TIMING
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
     serve = sub.add_parser("serve")
@@ -1475,12 +1573,20 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     except UnknownCoreHost as failure:
         print("the services did not start: %s" % failure, file=sys.stderr, flush=True)
         return 2
+    probe: Optional[_Probe] = None
+    if mozlog.diagnostic():
+        _TIMING = services._record
+        probe = _Probe(services._record)
+        probe.start()
     args.ports_file.parent.mkdir(parents=True, exist_ok=True)
     args.ports_file.write_text(json.dumps(ports, sort_keys=True) + "\n", encoding="utf-8")
     print(json.dumps(ports, sort_keys=True), flush=True)
     lab.say_ready()
     while not stopped.wait(1.0):      # a wait on the event, brought back to the interpreter once a second so that Windows delivers CTRL_BREAK to the handler
         pass
+    if probe is not None:
+        probe.stop()
+        _TIMING = None
     survivors = services.stop()
     if survivors:
         print("threads still alive after the close: %s" % ", ".join(survivors), file=sys.stderr, flush=True)
