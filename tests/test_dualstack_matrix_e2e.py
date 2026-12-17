@@ -317,7 +317,7 @@ def execute(world: World, run_id: str, executor: str, side: str, case: Dict[str,
     marks = world.marks()
     env = {k: v for k, v in os.environ.items() if k != cells.core_environment.WEBRTC_NETWORK}
     log_folder = world.work / "mozlog"
-    if mozlog.selected(run_id) or observed:
+    if mozlog.logged(run_id) or observed:
         log_folder.mkdir(parents=True, exist_ok=True)
         env.update(mozlog.environment(run_id, log_folder, observed))
     argv = world.prefix(net) + _command(executor, side, case_file, out_file, world)
@@ -337,7 +337,7 @@ def execute(world: World, run_id: str, executor: str, side: str, case: Dict[str,
         finally:
             if watcher is not None:
                 value = watcher.stop()
-    if mozlog.selected(run_id) or observed:
+    if mozlog.logged(run_id) or observed:
         world.mozlogs[run_id] = mozlog.compress(run_id, log_folder, only=mozlog.observed_cut(run_id))
     carried = run_log(world, run_id, observed)
     wrote = out_file.is_file()

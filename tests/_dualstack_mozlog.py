@@ -49,6 +49,13 @@ RUN_MODULES: Dict[str, str] = {
 }
 #: The runs that are logged: the keys of ``RUN_MODULES``, its one source.
 SELECTED_RUNS: FrozenSet[str] = frozenset(RUN_MODULES)
+#: DIAGNOSTIC ONLY, NEVER MERGED. The modules of the runs that are logged in every run of the gate, with no option (``ALWAYS_RUNS``): ``nsHttp`` alone, no ``nsHostResolver`` and no ``TRR``.
+HTTP_MOZ_LOG = "timestamp,sync,nsHttp:5"
+ALWAYS_RUNS: Dict[str, str] = {
+    "ours-preconnect-https-proxy-plain": HTTP_MOZ_LOG,
+    "ours-preconnect-http-proxy-plain": HTTP_MOZ_LOG,
+    "retail-cli46_preconnect-plain_network.http.happy_eyeballs_enabled_False": HTTP_MOZ_LOG,
+}
 LOG_PREFIX = "mozlog-"
 LOG_SUFFIX = ".moz.log"
 NO_FILE = "no file"
@@ -67,6 +74,16 @@ def diagnostic(environ: Optional[Mapping[str, str]] = None) -> bool:
 def selected(run_id: str, environ: Optional[Mapping[str, str]] = None) -> bool:
     """Whether ``run_id`` is logged for the diagnosis: it is one of ``SELECTED_RUNS`` and the option is on."""
     return run_id in SELECTED_RUNS and diagnostic(environ)
+
+
+def always_logged(run_id: str) -> bool:
+    """Whether ``run_id`` is one of ``ALWAYS_RUNS``: its log is written and kept in every run, and it is NOT carried to the verdict (``selected`` is false for it, so nothing judges it)."""
+    return run_id in ALWAYS_RUNS
+
+
+def logged(run_id: str, environ: Optional[Mapping[str, str]] = None) -> bool:
+    """Whether the browser of ``run_id`` is given a log: ``selected`` (the option on) or ``always_logged``."""
+    return selected(run_id, environ) or always_logged(run_id)
 
 
 def logs_names(run_id: str) -> bool:
@@ -89,9 +106,9 @@ def environment(run_id: str, folder: Path, observed: bool = False, environ: Opti
     """The variables that give a run its log: its own modules (``RUN_MODULES``) for a run that is selected (with the option on, see ``selected``), those of the control (``heorder.MOZ_LOG``) for an observed run that is not (``observed``: the browser
     resolves the names itself, see ``_dualstack_matrix.observed_by_the_control``), nothing for any other."""
     chosen = selected(run_id, environ)
-    if not chosen and not observed:
+    if not chosen and not observed and not always_logged(run_id):
         return {}
-    modules = RUN_MODULES[run_id] if chosen else heorder.MOZ_LOG
+    modules = RUN_MODULES[run_id] if chosen else (ALWAYS_RUNS[run_id] if always_logged(run_id) else heorder.MOZ_LOG)
     return {"MOZ_LOG": modules, "MOZ_LOG_FILE": str(Path(folder) / (file_stem(run_id) + "%PID" + LOG_SUFFIX))}
 
 
@@ -100,7 +117,7 @@ def observed_cut(run_id: str, environ: Optional[Mapping[str, str]] = None) -> Un
     control observes; ``heorder.LOG_MARKS`` (the lines of Happy Eyeballs and the lines of a connection set up without it, the ones the control reads and the artifact stays small with) otherwise. Why whole: the diagnosis measures, cell by cell, the time between
     the DNS prefetch of the channel of ``dual.test`` (``nsHttpChannel::MaybeStartDNSPrefetch``, nsHttpChannel.cpp:8577-8585, with Happy Eyeballs on) and ``BeginConnect`` on one side and the attempt of Happy Eyeballs (``HappyEyeballsConnectionAttempt``
     ctor) on the other; the ``nsHttp`` lines of the channel are not about Happy Eyeballs and a cut log has none of them. The control reads attempts from the lines that hold ``LOG_MARK`` and ignores the rest, so it reads a whole log as it reads a cut one."""
-    return "" if selected(run_id, environ) or diagnostic(environ) else heorder.LOG_MARKS
+    return "" if selected(run_id, environ) or always_logged(run_id) or diagnostic(environ) else heorder.LOG_MARKS
 
 
 def compress(run_id: str, folder: Path, only: Union[str, Sequence[str]] = "") -> List[Path]:
