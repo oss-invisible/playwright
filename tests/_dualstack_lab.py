@@ -1579,6 +1579,163 @@ def write_json(path: Path, value: Any) -> None:
     path.write_text(json.dumps(value, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
 
+#: How many worker threads a server process of the lab starts before it accepts a connection (``Workers``). A thread that is born while the browser under test starts its own processes is slow (33 to 84 ms
+#: after the accept in first visits, up to 313 ms measured) and a thread that is already running is not, so a connection, a request or a held answer is handed to a worker that lives already. The most
+#: connections the services process held at once in the dual-stack runs on Windows was 6 (run 50171945166): the pool is at least twice that, and never fewer than 32 for a process.
+WORKERS = 32
+
+
+def note_to_stderr(record: Dict[str, Any]) -> None:
+    """The ``note`` of a pool that has no log of its own: one JSON line on the standard error of the server process (the file ``ServerProcess`` keeps), never in a log that is read as records of the server."""
+    print(json.dumps(record, sort_keys=True), file=sys.stderr, flush=True)
+
+
+class Job:
+    """What ``Workers.run`` returns: the handle of one job, with the parts of ``threading.Thread`` its owners use. ``name`` is the name the job had as a thread, ``is_alive`` is true until the job has ended and
+    ``join`` waits for its end (a job that joins itself returns at once, as the guards of its owners do not wait for themselves)."""
+
+    def __init__(self, name: str, target: Callable[..., Any], args: Tuple[Any, ...]) -> None:
+        self.name = name
+        self._target, self._args = target, args
+        self._done = threading.Event()
+        self._thread: Optional[threading.Thread] = None
+
+    def is_alive(self) -> bool:
+        return not self._done.is_set()
+
+    def is_current(self) -> bool:
+        """True when the calling thread is the worker that runs this job (the ``thread is threading.current_thread()`` of the owners)."""
+        return self._thread is threading.current_thread()
+
+    def join(self, timeout: Optional[float] = None) -> None:
+        if self.is_current():
+            return
+        self._done.wait(timeout)
+
+
+class _Worker:
+    def __init__(self, pool: "Workers", index: int) -> None:
+        self.wake = threading.Event()
+        self.job: Optional[Job] = None
+        self.thread = threading.Thread(target=pool._work, args=(self,), name="lab-%s-worker-%d" % (pool.name, index), daemon=True)
+        self.idle_name = self.thread.name
+
+
+class Workers:
+    """The threads a server process of the lab serves its connections with, all born before the server says READY.
+
+    ``start`` starts ``size`` daemon threads and returns when they all run. ``run(target, name, *args)`` hands the job to an idle worker at once (a stack of idle workers, each with its own event: no queue, so a job
+    never waits for another). When every worker is busy a new one is created WITH the job, started, and stays in the pool; that birth is reported to ``note`` (``{"service": "workers", "event": "born", "pool", "job",
+    "workers", "wall_ns"}``): it is the one thing that can make a connection late, and it is never silent. While a worker runs a job its thread has the name of the job, and it has its idle name after. A job that
+    raises is reported as an exception in a thread is (``threading.excepthook``) and the worker goes back to idle.
+
+    ``stop(timeout)`` takes no new job and ends every idle worker and every worker whose job ends during the stop, joining them; a worker that is still in its job is not waited for (its owner joins its own jobs
+    with its own deadline) and leaves when the job ends. It returns the names of the workers that did not end within ``timeout``.
+
+    Thread-local state of a job: a worker serves many jobs, so a ``threading.local`` that a job sets must be reset by the job at its start and at its end (``ZoneServer._serve`` does)."""
+
+    def __init__(self, pool: str, note: Callable[[Dict[str, Any]], None], size: int = WORKERS) -> None:
+        self.name, self._note, self._size = pool, note, size
+        self._lock = threading.Lock()
+        self._all: List[_Worker] = []
+        self._idle: List[_Worker] = []
+        self._leaving: List[_Worker] = []
+        self._started = False
+        self._stopping = False
+
+    @property
+    def workers(self) -> int:
+        """How many workers the pool has now (``size`` after ``start``, more after a birth)."""
+        with self._lock:
+            return len(self._all)
+
+    def start(self) -> None:
+        with self._lock:
+            if self._started:
+                raise RuntimeError("the workers %r are started already" % self.name)
+            self._started = True
+            made = [_Worker(self, index) for index in range(self._size)]
+            self._all.extend(made)
+        for worker in made:
+            worker.thread.start()      # returns once the thread runs
+        with self._lock:
+            self._idle.extend(made)
+
+    def run(self, target: Callable[..., Any], name: str, *args: Any) -> Job:
+        job = Job(name, target, args)
+        born: Optional[int] = None
+        with self._lock:
+            if not self._started or self._stopping:
+                raise RuntimeError("the workers %r are %s" % (self.name, "stopped" if self._started else "not started"))
+            worker = self._idle.pop() if self._idle else None
+            if worker is None:
+                worker = _Worker(self, len(self._all))
+                self._all.append(worker)
+                born = len(self._all)
+            worker.job, job._thread = job, worker.thread
+        worker.wake.set()
+        if born is not None:
+            try:
+                worker.thread.start()
+            except BaseException:
+                with self._lock:
+                    self._all.remove(worker)
+                raise
+            try:
+                self._note({"service": "workers", "event": "born", "pool": self.name, "job": name, "workers": born, "wall_ns": time.time_ns()})
+            except Exception as failure:  # noqa: BLE001 - a note that cannot be written must not take the job with it
+                print("the note of a worker born in %r was not written: %r" % (self.name, failure), file=sys.stderr, flush=True)
+        return job
+
+    def _work(self, worker: _Worker) -> None:
+        thread = threading.current_thread()
+        while True:
+            worker.wake.wait()
+            worker.wake.clear()
+            job = worker.job
+            worker.job = None
+            if job is None:
+                return
+            thread.name = job.name
+            try:
+                job._target(*job._args)
+            except BaseException:  # noqa: BLE001 - reported as a thread reports it; the worker lives on
+                try:
+                    threading.excepthook(threading.ExceptHookArgs((*sys.exc_info(), thread)))      # type: ignore[arg-type]
+                except Exception:  # noqa: BLE001
+                    pass
+            finally:
+                thread.name = worker.idle_name
+            with self._lock:
+                leaves = self._stopping
+                if leaves:
+                    self._leaving.append(worker)
+                else:
+                    self._idle.append(worker)      # idle again BEFORE the job counts as ended: whoever saw the job end finds this worker free
+            job._done.set()
+            if leaves:
+                return
+
+    def stop(self, timeout: float) -> List[str]:
+        deadline = time.monotonic() + timeout
+        with self._lock:
+            self._stopping = True
+            ending = list(self._idle)
+            self._idle.clear()
+        for worker in ending:
+            worker.wake.set()      # no job: the worker ends
+        with self._lock:
+            ending += self._leaving
+        survivors: List[str] = []
+        for worker in ending:
+            if worker.thread is threading.current_thread():
+                continue
+            worker.thread.join(max(0.0, deadline - time.monotonic()))
+            if worker.thread.is_alive():
+                survivors.append(worker.thread.name)
+        return survivors
+
+
 class JsonLog:
     """One JSON object per line, written and flushed under a lock (the record of a server read by the probe after the server is closed)."""
 

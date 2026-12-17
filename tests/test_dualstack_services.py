@@ -353,7 +353,10 @@ def test_the_dns_leaves_no_thread_alive_the_moment_stop_returns():
     server = dns.ZoneServer([LOOP4], 0, services.build_zone(), None, "unit")
     server.start()
     started = [t for t in threading.enumerate() if t.ident not in before]
-    assert len(started) == 2, "one loop for UDP and one for TCP were expected: %s" % [t.name for t in started]
+    workers = [t for t in started if t.name.startswith("lab-dns-worker-")]
+    loops = [t for t in started if t not in workers]
+    assert len(workers) == lab.WORKERS, "the %d workers of the pool were expected, named lab-dns-worker-N: %s" % (lab.WORKERS, [t.name for t in started])
+    assert len(loops) == 2, "one loop for UDP and one for TCP were expected besides the workers: %s" % [t.name for t in loops]
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as client:
         client.settimeout(DEAD_MAN)
         client.sendto(encode_query(lab.NAMES["dual"], QTYPE_A), (LOOP4, server.ports[(LOOP4, "udp")]))
@@ -363,7 +366,7 @@ def test_the_dns_leaves_no_thread_alive_the_moment_stop_returns():
         stream.sendall(struct.pack(">H", len(query)) + query)
         size = struct.unpack(">H", _read_stream(stream, 2))[0]
         assert read_message(_read_stream(stream, size))[0] == 0
-        assert len([t for t in threading.enumerate() if t.ident not in before]) == 3, "the connection must have a thread of its own"
+        assert len([t for t in threading.enumerate() if t.ident not in before]) == len(started), "the connection must be served by a worker that was there: it adds no thread"
         server.stop()
         alive = sorted(t.name for t in threading.enumerate() if t.ident not in before)
     assert alive == [], "threads of the DNS still alive the moment stop returned: %s" % alive

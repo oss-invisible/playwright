@@ -569,23 +569,29 @@ _TIMING: Optional[Callable[[Dict[str, Any]], None]] = None
 
 
 class _TcpService:
-    """A listening socket, an accept thread and one thread per connection (``handle(connection, peer, track, token)``, ``token`` being what ``accepted(peer)`` returned when the connection was accepted); ``stop`` closes the listener and every connection and joins every thread, and says
-    which thread outlived the close.
+    """A listening socket, an accept thread and a worker for each connection (``handle(connection, peer, track, token)``, ``token`` being what ``accepted(peer)`` returned when the connection was accepted): the connection is
+    handed to an idle worker of a pool that was started before the accept thread (``lab.Workers``: a thread is never born for a connection, unless every worker is busy, and that is noted). ``workers`` is the pool of the process
+    (its owner starts and stops it); without it the service has a pool of its own, started by ``start`` and stopped by ``stop``. ``stop`` closes the listener and every connection and joins the accept thread and every connection, and says
+    which of them outlived the close.
 
     A connection is closed from ``stop`` by a shutdown (which wakes a blocked ``recv`` on Linux) and a close (which does on Windows, where the shutdown of a receive does not). The raw
     connection is closed that way while the thread waits for the first bytes of the client (a speculative connection of a browser sends none); ``wrap_socket`` detaches the socket it is
     given, so a handler that wraps it hands the TLS socket to ``track``, which is closed the same way."""
 
     def __init__(self, name: str, listener: socket.socket, handle: Callable[[socket.socket, Tuple[Any, ...], Track, Any], None], failed: Callable[[str, BaseException], None],
-                 accepted: Optional[Callable[[Tuple[Any, ...]], Any]] = None) -> None:
+                 accepted: Optional[Callable[[Tuple[Any, ...]], Any]] = None, workers: Optional[lab.Workers] = None) -> None:
         self.name, self._listener, self._handle, self._failed, self._accepted = name, listener, handle, failed, accepted
         self._closing = threading.Event()
         self._lock = threading.Lock()
         self._live: Set[socket.socket] = set()
-        self._threads: List[threading.Thread] = []
+        self._threads: List[lab.Job] = []
+        self._owns_workers = workers is None
+        self._workers = workers if workers is not None else lab.Workers("tcp-%s" % name, lab.note_to_stderr)
         self._accepter = threading.Thread(target=self._accept, name="dsrv-%s-accept" % name, daemon=True)
 
     def start(self) -> None:
+        if self._owns_workers:
+            self._workers.start()      # every worker runs before the first connection is accepted
         self._accepter.start()
 
     def _accept(self) -> None:
@@ -598,11 +604,10 @@ class _TcpService:
                 connection.close()
                 return
             returned_ns = time.time_ns()
-            thread = threading.Thread(target=self._run, args=(connection, peer, returned_ns), name="dsrv-%s-connection" % self.name, daemon=True)
             with self._lock:
                 self._live.add(connection)
-                self._threads = [t for t in self._threads if t.is_alive()] + [thread]
-            thread.start()
+                job = self._workers.run(self._run, "dsrv-%s-connection" % self.name, connection, peer, returned_ns)
+                self._threads = [t for t in self._threads if t.is_alive()] + [job]
 
     @staticmethod
     def _close(sock: socket.socket) -> None:
@@ -653,10 +658,12 @@ class _TcpService:
             self._close(sock)
         survivors: List[str] = []
         for thread in [self._accepter] + threads:
-            if thread.is_alive() and thread is not threading.current_thread():
+            if thread.is_alive() and not (thread.is_current() if isinstance(thread, lab.Job) else thread is threading.current_thread()):
                 thread.join(30)
                 if thread.is_alive():
                     survivors.append(thread.name)
+        if self._owns_workers:
+            survivors += self._workers.stop(30)
         return survivors
 
 
@@ -722,7 +729,7 @@ class SiteServer:
     """HTTPS (TCP: h2 or h1.1 by ALPN) and HTTP/3 (UDP: QUIC) at one port number on every address of the site. ``name`` is what its records say (``site`` or ``hint``)."""
 
     def __init__(self, name: str, sockets: Dict[Tuple[str, str], socket.socket], certificate: Path, key: Path, record: Callable[[Dict[str, Any]], None],
-                 failed: Callable[[str, BaseException], None], quic_idle_timeout: Optional[float] = None) -> None:
+                 failed: Callable[[str, BaseException], None], quic_idle_timeout: Optional[float] = None, workers: Optional[lab.Workers] = None) -> None:
         self.name, self._record, self._failed = name, record, failed
         self._tcp_sockets = [s for (_a, kind), s in sockets.items() if kind == "tcp"]
         self._udp_sockets = [s for (_a, kind), s in sockets.items() if kind == "udp"]
@@ -734,7 +741,7 @@ class SiteServer:
         self._quic_first = _QuicFirst()
         self._connections = itertools.count(1)
         self._tls.sni_callback = self._server_name_seen
-        self._services = [_TcpService(name, listener, self._serve_tcp, failed, self._accepted) for listener in self._tcp_sockets]
+        self._services = [_TcpService(name, listener, self._serve_tcp, failed, self._accepted, workers) for listener in self._tcp_sockets]
         self._loop: Optional[asyncio.AbstractEventLoop] = None
         self._thread: Optional[threading.Thread] = None
 
@@ -1122,11 +1129,12 @@ class PortalServer:
     """Plain HTTP/1.1 at the addresses of ``firefox-portal-detection.com``: the server the connectivity service and the captive-portal detector of Firefox ask. ``/success.txt`` (any query: the service adds ``?ipv4`` and
     ``?ipv6``) answers 200 and ``success\\n``; ``/generate_204`` answers 204 with no body; any other path is a 404. The record holds the family, the host, the path and the whole query."""
 
-    def __init__(self, sockets: Dict[Tuple[str, str], socket.socket], record: Callable[[Dict[str, Any]], None], failed: Callable[[str, BaseException], None]) -> None:
+    def __init__(self, sockets: Dict[Tuple[str, str], socket.socket], record: Callable[[Dict[str, Any]], None], failed: Callable[[str, BaseException], None],
+                 workers: Optional[lab.Workers] = None) -> None:
         self._record = record
         listeners = [s for (_a, kind), s in sockets.items() if kind == "tcp"]
         self.port: int = listeners[0].getsockname()[1]
-        self._services = [_TcpService("portal", listener, self._serve, failed) for listener in listeners]
+        self._services = [_TcpService("portal", listener, self._serve, failed, None, workers) for listener in listeners]
 
     @staticmethod
     def response(target: str) -> Tuple[int, bytes, List[Tuple[str, str]]]:
@@ -1170,12 +1178,13 @@ class PlainSiteServer:
     read from it, an ``accept`` (``service`` its name, ``transport``, ``family``, ``conn``, ``port``, ``client`` and ``source``, as the site's own) and for each request a ``request`` (the same fields, and ``host``,
     ``path`` and the whole ``query``): a connection the browser opens ahead of a request is in the record with no request after it. The port of ``plain`` serves no other name, so every ``accept`` of it is a connection to ``pre.test``."""
 
-    def __init__(self, name: str, sockets: Dict[Tuple[str, str], socket.socket], record: Callable[[Dict[str, Any]], None], failed: Callable[[str, BaseException], None], pre_port: Optional[int] = None) -> None:
+    def __init__(self, name: str, sockets: Dict[Tuple[str, str], socket.socket], record: Callable[[Dict[str, Any]], None], failed: Callable[[str, BaseException], None], pre_port: Optional[int] = None,
+                 workers: Optional[lab.Workers] = None) -> None:
         self.name, self._record, self._pre_port = name, record, pre_port
         listeners = [s for (_a, kind), s in sockets.items() if kind == "tcp"]
         self.port: int = listeners[0].getsockname()[1]
         self._connections = itertools.count(1)
-        self._services = [_TcpService(self.name, listener, self._serve, failed, self._accepted) for listener in listeners]
+        self._services = [_TcpService(self.name, listener, self._serve, failed, self._accepted, workers) for listener in listeners]
 
     def _accepted(self, peer: Tuple[Any, ...]) -> int:
         conn = next(self._connections)
@@ -1221,12 +1230,12 @@ class EchoServer:
     for ``TRACE_PATH``), the record holds the family, the host the client asked for and the path."""
 
     def __init__(self, sockets: Dict[Tuple[str, str], socket.socket], certificate: Path, key: Path, record: Callable[[Dict[str, Any]], None],
-                 failed: Callable[[str, BaseException], None], exits: Optional[Dict[int, str]] = None) -> None:
+                 failed: Callable[[str, BaseException], None], exits: Optional[Dict[int, str]] = None, workers: Optional[lab.Workers] = None) -> None:
         self._record, self._exits = record, exits
         self._tls = _tls_server(certificate, key, ())
         listeners = [s for (_a, kind), s in sockets.items() if kind == "tcp"]
         self.port: int = listeners[0].getsockname()[1]
-        self._services = [_TcpService("echo", listener, self._serve, failed) for listener in listeners]
+        self._services = [_TcpService("echo", listener, self._serve, failed, None, workers) for listener in listeners]
 
     def _serve(self, connection: socket.socket, peer: Tuple[Any, ...], track: Track, _token: Any) -> None:
         source = _unmapped(peer[0])
@@ -1264,12 +1273,12 @@ class MozillaServer:
     (``Connection: close``); the record holds the family, the host the client asked for, the path, the whole query and the status."""
 
     def __init__(self, sockets: Dict[Tuple[str, str], socket.socket], certificate: Path, key: Path, record: Callable[[Dict[str, Any]], None],
-                 failed: Callable[[str, BaseException], None]) -> None:
+                 failed: Callable[[str, BaseException], None], workers: Optional[lab.Workers] = None) -> None:
         self._record = record
         self._tls = _tls_server(certificate, key, ())
         listeners = [s for (_a, kind), s in sockets.items() if kind == "tcp"]
         self.port: int = listeners[0].getsockname()[1]
-        self._services = [_TcpService("mozilla", listener, self._serve, failed) for listener in listeners]
+        self._services = [_TcpService("mozilla", listener, self._serve, failed, None, workers) for listener in listeners]
 
     def _serve(self, connection: socket.socket, peer: Tuple[Any, ...], track: Track, _token: Any) -> None:
         source = _unmapped(peer[0])
@@ -1320,6 +1329,8 @@ class Services:
         self.doh: Optional[LabDoh] = None
         self._parts: List[Any] = []
         self._doh_services: List[_TcpService] = []
+        #: The workers of the whole process, shared by every service: started before the first service starts, stopped after the last has stopped.
+        self._workers = lab.Workers("services", self._record)
         self._errors: List[Tuple[str, BaseException]] = []
         self._opened: List[socket.socket] = []
         self._diagnostic = mozlog.diagnostic()
@@ -1357,22 +1368,23 @@ class Services:
         self.authority = LabAuthority(self.out)
         plan = self.plan
         try:
+            self._workers.start()
             site_names = sorted(lab.NAMES.values()) + [HINT_HOST, PRE_HOST]
             site_cert = self.authority.issue("site", site_names, plan.site)
             doh_cert = self.authority.issue("doh", [DOH_HOST], plan.doh)
             echo_cert = self.authority.issue("echo", sorted(named), plan.echo)
             mozilla_cert = self.authority.issue("mozilla", list(mozilla.hosts()), plan.mozilla) if plan.mozilla else None
             if plan.plain_port is not None:
-                plain = PlainSiteServer("plain", self._open(plan.site, ("tcp",), plan.plain_port), self._record, self._failed)
+                plain = PlainSiteServer("plain", self._open(plan.site, ("tcp",), plan.plain_port), self._record, self._failed, workers=self._workers)
                 self._parts.append(plain)
                 self.ports["plain"] = plain.port
-                page = PlainSiteServer("plain-page", self._open(plan.site, ("tcp",), plan.plain_page_port), self._record, self._failed, plain.port)
+                page = PlainSiteServer("plain-page", self._open(plan.site, ("tcp",), plan.plain_page_port), self._record, self._failed, plain.port, self._workers)
                 self._parts.append(page)
                 self.ports["plain-page"] = page.port
             for name, port in (("site", plan.site_port), ("hint", plan.hint_port)):
                 if port is None:
                     continue
-                site = SiteServer(name, self._open(plan.site, ("tcp", "udp"), port), *site_cert, self._record, self._failed, self._idle)
+                site = SiteServer(name, self._open(plan.site, ("tcp", "udp"), port), *site_cert, self._record, self._failed, self._idle, self._workers)
                 self.sites[name] = site
                 self._parts.append(site)
                 self.ports[name] = site.port
@@ -1380,16 +1392,16 @@ class Services:
             self.doh.use_certificate(*doh_cert)
             doh_listeners = list(self._open(plan.doh, ("tcp",), plan.doh_port).values())
             self.ports["doh"] = doh_listeners[0].getsockname()[1]
-            self._doh_services = [_TcpService("doh", listener, self._serve_doh, self._failed) for listener in doh_listeners]
-            echo = EchoServer(self._open(plan.echo, ("tcp",), plan.echo_port), *echo_cert, self._record, self._failed, self.declared_exits)
+            self._doh_services = [_TcpService("doh", listener, self._serve_doh, self._failed, None, self._workers) for listener in doh_listeners]
+            echo = EchoServer(self._open(plan.echo, ("tcp",), plan.echo_port), *echo_cert, self._record, self._failed, self.declared_exits, self._workers)
             self._parts.append(echo)
             self.ports["echo"] = echo.port
             if mozilla_cert is not None:
-                server = MozillaServer(self._open(plan.mozilla, ("tcp",), plan.mozilla_port), *mozilla_cert, self._record, self._failed)
+                server = MozillaServer(self._open(plan.mozilla, ("tcp",), plan.mozilla_port), *mozilla_cert, self._record, self._failed, self._workers)
                 self._parts.append(server)
                 self.ports["mozilla"] = server.port
             if plan.portal:
-                portal = PortalServer(self._open(plan.portal, ("tcp",), plan.portal_port), self._record, self._failed)
+                portal = PortalServer(self._open(plan.portal, ("tcp",), plan.portal_port), self._record, self._failed, self._workers)
                 self._parts.append(portal)
                 self.ports["portal"] = portal.port
             stun_sockets = self._open(plan.stun, ("udp",), plan.stun_port)
@@ -1422,6 +1434,7 @@ class Services:
         for service in self._doh_services:
             survivors += service.stop()
         self._doh_services = []
+        survivors += self._workers.stop(30)      # after the last service stopped: no connection is handed to it any more
         if self.doh is not None:
             self.doh.close()
             self.doh = None

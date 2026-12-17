@@ -164,17 +164,23 @@ _END = object()
 
 class ZoneServer:
     """UDP and TCP sockets on every address of ``binds`` (port ``port``); ``log`` receives one record per query, from a thread of its own and in the order the answers were sent (the answer path never calls it).
-    ``start`` returns once every socket listens; ``flush`` returns once every query read before it is in the log; ``stop`` closes the sockets, then drains the log."""
+    ``start`` returns once every socket listens; ``flush`` returns once every query read before it is in the log; ``stop`` closes the sockets, then drains the log.
+
+    The loops (one for UDP and one for TCP at each address) and the writer of the log are threads of the server, born when it starts. A TCP connection and a held answer are each a job handed to an idle worker of
+    the pool of the server (``lab.Workers``, started before a socket is served, stopped after the loops, the connections and the held answers have ended): no thread is born for them. The pool reports a worker it had to
+    create to the standard error of the process, never to the log, which is read as queries."""
 
     def __init__(self, binds: Sequence[str], port: int, zone: Dict[str, Dict[str, List[str]]], log: Optional[Callable[[Dict[str, object]], None]], namespace: str,
                  latency: Optional[Profile] = None) -> None:
         self.binds, self.port, self.zone, self.log, self.namespace = list(binds), port, zone, log, namespace
         #: The network of the lab (``_dualstack_latency``): the answers it says to hold are sent that long after their question was read. None: nothing is held.
         self.latency = latency
-        self._deliveries: List[threading.Thread] = []
+        self._deliveries: List[lab.Job] = []
         self._sockets: List[socket.socket] = []
         self._threads: List[threading.Thread] = []
-        self._connections: List[Tuple[threading.Thread, socket.socket]] = []
+        self._connections: List[Tuple[lab.Job, socket.socket]] = []
+        #: The workers a connection and a held answer are handed to; its ``note`` goes to the standard error, which no reader of the log reads as a query (the trap counts any record of its log that is not marked as a leak).
+        self._workers = lab.Workers("dns", lab.note_to_stderr)
         self._lock = threading.Lock()
         self._closing = threading.Event()
         self._local = threading.local()
@@ -193,6 +199,7 @@ class ZoneServer:
         return socket.AF_INET6 if ":" in address else socket.AF_INET
 
     def start(self) -> None:
+        self._workers.start()      # every worker runs before a socket is served
         if self.log is not None:
             self._writer = threading.Thread(target=self._write_records, name="the log writer of the lab DNS", daemon=True)
             self._writer.start()
@@ -220,7 +227,7 @@ class ZoneServer:
 
     def stop(self) -> None:
         """Closes every socket and returns when no thread of the server is alive. On Linux ``close`` does not wake a thread blocked in ``recvfrom`` or ``accept`` on that socket, ``shutdown`` does: it comes first.
-        The loops end, then the threads of the connections they accepted; a thread that does not end within ``STOP_DEADLINE`` is an error naming it."""
+        The loops end, then the connections they accepted; a thread or a connection that does not end within ``STOP_DEADLINE`` is an error naming it."""
         self._closing.set()
         for sock in self._sockets:
             _release(sock)
@@ -233,11 +240,14 @@ class ZoneServer:
         for _thread, connection in connections:
             _release(connection)
         _join_all([thread for thread, _connection in connections], "the connection")
+        stuck = self._workers.stop(STOP_DEADLINE)
         writer = self._writer
         if writer is not None and writer.is_alive():
             self._records.put(_END)      # nothing enqueues any more: the writer logs what is left and ends
             _join_all([writer], "the log writer")
         self._raise_log_failure()
+        if stuck:
+            raise RuntimeError("workers of the lab DNS did not end after stop: %s" % stuck)
 
     def flush(self) -> None:
         """Returns once every record of a query read before the call has been passed to ``log``. A query is in the log when its client has its answer and then asks for this. No-op when there is no log or the server is stopped
@@ -287,7 +297,7 @@ class ZoneServer:
 
     def _serve(self, exchange: _Exchange, packet: bytes, source: str, over_tcp: bool, send: Callable[[bytes], None], port: int = 0) -> bool:
         """Builds the answer to ``packet`` with ``_handle`` and sends it with ``send``; the record (with the four times) goes to the queue of the writer whatever ``send`` does. False when there is no answer.
-        An answer the network of the lab holds (``self.latency``) is sent after its time: over UDP by a thread of its own, so that the loop goes on reading (the other questions are not held up by it), over
+        An answer the network of the lab holds (``self.latency``) is sent after its time: over UDP by a worker of the pool, so that the loop goes on reading (the other questions are not held up by it), over
         TCP by the thread of the connection, which asks nothing else until it has answered. The record is made when the answer has been sent, so its ``sent_*`` times say how long it was held."""
         self._local.exchange = exchange
         self._local.held = 0.0
@@ -337,7 +347,7 @@ class ZoneServer:
                 self._settled.notify_all()
 
     def _deliver_later(self, exchange: _Exchange, response: bytes, send: Callable[[bytes], None], held: float) -> None:
-        """Sends ``response`` ``held`` seconds after the question was read (``exchange.arrived_fine``), from a thread of its own; ends early, the answer sent all the same, when the server is stopped."""
+        """Sends ``response`` ``held`` seconds after the question was read (``exchange.arrived_fine``), from a worker of the pool; ends early, the answer sent all the same, when the server is stopped."""
         def deliver() -> None:
             try:
                 self._hold(exchange, held)
@@ -345,10 +355,9 @@ class ZoneServer:
             finally:
                 self._complete(exchange)
 
-        thread = threading.Thread(target=deliver, name="a held answer of the lab DNS", daemon=True)
         with self._lock:
-            self._deliveries = [d for d in self._deliveries if d.is_alive()] + [thread]
-        thread.start()
+            job = self._workers.run(deliver, "a held answer of the lab DNS")
+            self._deliveries = [d for d in self._deliveries if d.is_alive()] + [job]
 
     def _tag(self, query: "Query") -> Dict[str, object]:
         """Fields a subclass adds to the record of a query (none here)."""
@@ -411,9 +420,8 @@ class ZoneServer:
                 if self._closing.is_set():
                     connection.close()
                     return
-                thread = threading.Thread(target=self._tcp_connection, args=(connection, peer[0], peer[1]), daemon=True)
-                self._connections.append((thread, connection))
-            thread.start()
+                job = self._workers.run(self._tcp_connection, "a connection of the lab DNS", connection, peer[0], peer[1])
+                self._connections.append((job, connection))
 
     def _tcp_connection(self, connection: socket.socket, source: str, port: int = 0) -> None:
         with connection:
@@ -448,7 +456,7 @@ def _release(sock: socket.socket) -> None:
         pass
 
 
-def _join_all(threads: Sequence[threading.Thread], what: str) -> None:
+def _join_all(threads: Sequence[Union[threading.Thread, lab.Job]], what: str) -> None:
     for thread in threads:
         thread.join(STOP_DEADLINE)
     alive = [thread.name for thread in threads if thread.is_alive()]

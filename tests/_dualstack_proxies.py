@@ -630,14 +630,18 @@ class _Association:
 
 class Proxy:
     """One proxy of the lab. ``start`` binds, listens and returns; ``stop`` closes everything it opened and returns the names of the threads that outlived it (an empty list is the
-    clean close). ``resolve`` is the function of the names; ``log`` receives one dict per request."""
+    clean close). ``resolve`` is the function of the names; ``log`` receives one dict per request. The accept loop is a thread of the proxy; each connection it accepts is handed to an idle worker of ``workers``
+    (``lab.Workers``, the pool of the process, started and stopped by its owner), never to a thread born for it. Without ``workers`` the proxy has a pool of its own, started before its listener accepts and stopped by ``stop``."""
 
-    def __init__(self, config: ProxyConfig, resolve: Resolver, log: Optional[Log] = None, allow: Sequence["ipaddress.IPv4Network | ipaddress.IPv6Network"] = ()) -> None:
+    def __init__(self, config: ProxyConfig, resolve: Resolver, log: Optional[Log] = None, allow: Sequence["ipaddress.IPv4Network | ipaddress.IPv6Network"] = (),
+                 workers: Optional[lab.Workers] = None) -> None:
         self.config, self.resolve, self.log = config, resolve, log
+        self._owns_workers = workers is None
+        self._workers = workers if workers is not None else lab.Workers("proxy-%s" % config.name, workers_note(log))
         #: What this proxy may reach: loopback and the documentation ranges always, and the networks of ``allow`` besides (the lab's public addresses).
         self.networks = LAB_NETWORKS + tuple(allow)
         self._lock = threading.Lock()
-        self._threads: List[threading.Thread] = []
+        self._threads: List[Any] = []      # the accept thread and the jobs (``lab.Job``) of the connections
         self._live: set = set()
         #: The (address, port) every upstream connection of this proxy was bound to on its own side: what the site sees as the peer of that connection.
         self._upstream_peers: set = set()
@@ -681,6 +685,8 @@ class Proxy:
             listener.close()
             raise
         self._listener = listener
+        if self._owns_workers:
+            self._workers.start()      # every worker runs before the first connection is accepted
         self._accepting = self._spawn(self._accept_loop)
 
     def stop(self) -> List[str]:
@@ -702,6 +708,8 @@ class Proxy:
             if thread.is_alive():
                 survivors.append(thread.name)
         self._stop_r.close()
+        if self._owns_workers:
+            survivors += self._workers.stop(JOIN_SECONDS)
         return survivors
 
     def _inside(self, address: str) -> bool:
@@ -714,6 +722,12 @@ class Proxy:
             self._threads.append(thread)
         thread.start()
         return thread
+
+    def _hand_over(self, target: Callable[..., None], *args: Any) -> None:
+        """A connection goes to an idle worker of the pool: no thread is born for it (a worker born because every one is busy is noted by the pool)."""
+        with self._lock:
+            job = self._workers.run(target, "proxy-%s-%s" % (self.config.name, target.__name__), *args)
+            self._threads = [t for t in self._threads if t.is_alive()] + [job]
 
     def _track(self, sock: socket.socket) -> None:
         with self._lock:
@@ -738,7 +752,7 @@ class Proxy:
                 conn, _peer = self._listener.accept()
             except OSError:
                 return
-            self._spawn(self._serve, conn)
+            self._hand_over(self._serve, conn)
 
     # ---- the record ------------------------------------------------------------------------------------------------------------------------------
     def _record(self, command: str, outcome: str, *, kind: Optional[str] = None, target: Optional[str] = None, port: Optional[int] = None,
@@ -943,7 +957,7 @@ class Proxy:
             pass       # a stream that is already closed: the window of the connection is given back all the same
 
     def _serve_h2(self, tls: socket.socket) -> None:
-        """One thread per h2 connection: the TLS socket and the socket to the site of each tunnel stream, until the client ends the connection or the proxy stops. Every socket is not blocking and has
+        """One worker (the job of the connection) for each h2 connection: the TLS socket and the socket to the site of each tunnel stream, until the client ends the connection or the proxy stops. Every socket is not blocking and has
         its outbox: an incomplete record of the client, a site that does not read, a client that does not read each stop the one direction that cannot move, and no other stream."""
         tls.setblocking(False)
         link = _H2Link(tls)
@@ -1242,7 +1256,7 @@ class Proxy:
             self._record("UDP_ASSOCIATE", CLOSED, kind=requested, atyp=atyp)
 
     def _udp_loop(self, control: socket.socket, association: _Association) -> None:
-        """One thread per association: the client's datagrams, the replies of the exit sockets, and the control connection, until the control connection ends or the proxy stops."""
+        """One worker (the job of the control connection) for each association: the client's datagrams, the replies of the exit sockets, and the control connection, until the control connection ends or the proxy stops."""
         while True:
             watched = [control, association.relay, self._stop_r] + list(association.exits.values())
             ready, _, _ = select.select(watched, [], [])
@@ -1364,11 +1378,21 @@ class Proxy:
 
 # ---------------------------------------------------------------------------------------------------------------------------------------------- the command line
 
+def workers_note(log: Optional[Log]) -> Callable[[Dict[str, Any]], None]:
+    """Where a pool reports that it had to create a worker: the proxy log when there is one (the record says ``proxy`` None, so a reader that keeps the records of a proxy by name leaves it out), else the standard error."""
+    if log is None:
+        return lab.note_to_stderr
+    return lambda record: log(dict(record, proxy=None))
+
+
 def serve(configs: Sequence[ProxyConfig], resolve: Resolver, log: Optional[Log], stopped: threading.Event, announce: Callable[[Dict[str, Any]], None],
           allow: Sequence["ipaddress.IPv4Network | ipaddress.IPv6Network"] = ()) -> int:
-    """Start every proxy, ``announce`` their ports and READY, wait for ``stopped``, close everything. 0 when every thread ended, 1 when one outlived the close."""
-    proxies = [Proxy(config, resolve, log, allow) for config in configs]
+    """Start every proxy, ``announce`` their ports and READY, wait for ``stopped``, close everything. 0 when every thread ended, 1 when one outlived the close. The proxies of the process share one pool of workers
+    (``lab.Workers``), started before the first proxy accepts and stopped after the last has stopped."""
+    workers = lab.Workers("proxies", workers_note(log))
+    proxies = [Proxy(config, resolve, log, allow, workers) for config in configs]
     started: List[Proxy] = []
+    workers.start()
     try:
         for proxy in proxies:
             proxy.start()
@@ -1376,6 +1400,7 @@ def serve(configs: Sequence[ProxyConfig], resolve: Resolver, log: Optional[Log],
     except BaseException:
         for proxy in started:
             proxy.stop()
+        workers.stop(JOIN_SECONDS)
         raise
     announce({"ports": {p.config.name: {"host": p.config.host, "port": p.port} for p in proxies}})
     while not stopped.wait(1.0):      # a wait on the event, brought back to the interpreter once a second so that Windows delivers CTRL_BREAK to the handler
@@ -1383,6 +1408,7 @@ def serve(configs: Sequence[ProxyConfig], resolve: Resolver, log: Optional[Log],
     survivors: List[str] = []
     for proxy in proxies:
         survivors += proxy.stop()
+    survivors += workers.stop(JOIN_SECONDS)
     if survivors:
         print("threads still alive after the close: %s" % ", ".join(survivors), file=sys.stderr, flush=True)
     return 1 if survivors else 0

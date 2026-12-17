@@ -172,7 +172,7 @@ class LabProxy(dsp.Proxy):
         self._local = threading.local()
         self._next_id = 0
         self._open: Dict[int, Set[int]] = {}
-        #: The accept number of every connection (1, 2, ... in the order the accept loop took them), kept from the spawn of its thread to the start of ``_serve``.
+        #: The accept number of every connection (1, 2, ... in the order the accept loop took them), kept from its hand-over to a worker to the start of ``_serve``.
         self._accepted_as: Dict[Any, int] = {}
         self._accept_count = 0
         self._hold_cv = threading.Condition()
@@ -205,12 +205,12 @@ class LabProxy(dsp.Proxy):
             self._hold = None
             self._hold_cv.notify_all()
 
-    def _spawn(self, target: Callable[..., None], *args: Any) -> threading.Thread:
+    def _hand_over(self, target: Callable[..., None], *args: Any) -> None:
         if target == self._serve:
             with self._guard:
                 self._accept_count += 1
                 self._accepted_as[args[0]] = self._accept_count
-        return super()._spawn(target, *args)
+        super()._hand_over(target, *args)
 
     def _hold_for(self, seconds: float) -> None:
         """The hold itself: the stimulus of the lab (a connection that is slow on purpose)."""
@@ -296,6 +296,7 @@ class LabProxy(dsp.Proxy):
             self.accepted += 1
             self._local.number = self._accepted_as.pop(conn, None)
         self._local.tunnels = []
+        self._local.field = None      # a worker serves many connections: what the last one left in the thread-local state is not this one's
         try:
             super()._serve(conn)
         finally:
