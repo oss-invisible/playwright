@@ -66,10 +66,11 @@ def _read_parents():
                 stat = handle.read().decode("utf-8", "replace")
             close = stat.rfind(")")
             comm = stat[stat.find("(") + 1:close]
-            if comm not in ("firefox", "firefox-bin"):
-                continue
             with open("/proc/%s/cmdline" % name, "rb") as handle:
                 args = handle.read().split(b"\0")
+            # the main thread's comm may be renamed: argv[0] names the program too
+            if comm not in ("firefox", "firefox-bin") and os.path.basename(args[0].decode("utf-8", "replace")) not in ("firefox", "firefox-bin"):
+                continue
             if b"-contentproc" in args:
                 continue
             start_ticks = int(stat[close + 2:].split()[19])

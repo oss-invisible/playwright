@@ -4,8 +4,8 @@
 # What it hunts. The browser's PARENT process dying inside `Browser.newPage` (Linux SIGSEGV, Windows 0xC0000005) on the engine of candidate run
 # 50167282804 (ci/candidate-run.txt) with the core of ci/candidate-core-ref.txt: the bytes of the candidate, not the published ones.
 #
-# What it runs. Two e2e files, each in a loop on GitHub-hosted runners (27 Linux jobs, 11 Windows jobs): every round is one new pytest of the file
-# (`scripts/run_e2e.py <binary> <file> --dist load`: 4 browsers at once, the tests spread one by one), no rerun, no -x, a red round never stops the loop.
+# What it runs. Two e2e files, each in a loop on GitHub-hosted runners (27 Linux jobs, 11 Windows jobs, 8 at a time, the arms interleaved): every round is one new pytest of the file
+# (`scripts/run_e2e.py <binary> <file> --numprocesses=4 --dist load`: 4 browsers at once, the tests spread one by one), no rerun, no -x, a red round never stops the loop.
 # No round starts after 720 s of the loop. A "log" arm turns on MOZ_LOG=ScriptPreloader:5 with a log file per process; the other arm leaves it unset.
 #
 # What it keeps. Linux: a core of every crash, read by gdb into text (tests/_crash_cores.py), and a sampler of the browser parents (procs.tsv: pid, start,
@@ -59,35 +59,37 @@ jobs:
     timeout-minutes: 25
     strategy:
       fail-fast: false
+      # The repository's rule for a hunt (tests/test_ci_runs_once_per_commit.py): at most 8 at once. The lists interleave the arms, so each wave of 8 mixes them.
+      max-parallel: 8
       matrix:
         include:
           - { file: rollup, log: 'on', shard: 1 }
-          - { file: rollup, log: 'on', shard: 2 }
-          - { file: rollup, log: 'on', shard: 3 }
-          - { file: rollup, log: 'on', shard: 4 }
-          - { file: rollup, log: 'on', shard: 5 }
-          - { file: rollup, log: 'on', shard: 6 }
-          - { file: rollup, log: 'on', shard: 7 }
           - { file: rollup, log: 'off', shard: 1 }
-          - { file: rollup, log: 'off', shard: 2 }
-          - { file: rollup, log: 'off', shard: 3 }
-          - { file: rollup, log: 'off', shard: 4 }
-          - { file: rollup, log: 'off', shard: 5 }
-          - { file: rollup, log: 'off', shard: 6 }
-          - { file: rollup, log: 'off', shard: 7 }
           - { file: fission, log: 'on', shard: 1 }
-          - { file: fission, log: 'on', shard: 2 }
-          - { file: fission, log: 'on', shard: 3 }
-          - { file: fission, log: 'on', shard: 4 }
-          - { file: fission, log: 'on', shard: 5 }
-          - { file: fission, log: 'on', shard: 6 }
-          - { file: fission, log: 'on', shard: 7 }
           - { file: fission, log: 'off', shard: 1 }
+          - { file: rollup, log: 'on', shard: 2 }
+          - { file: rollup, log: 'off', shard: 2 }
+          - { file: fission, log: 'on', shard: 2 }
           - { file: fission, log: 'off', shard: 2 }
+          - { file: rollup, log: 'on', shard: 3 }
+          - { file: rollup, log: 'off', shard: 3 }
+          - { file: fission, log: 'on', shard: 3 }
           - { file: fission, log: 'off', shard: 3 }
+          - { file: rollup, log: 'on', shard: 4 }
+          - { file: rollup, log: 'off', shard: 4 }
+          - { file: fission, log: 'on', shard: 4 }
           - { file: fission, log: 'off', shard: 4 }
+          - { file: rollup, log: 'on', shard: 5 }
+          - { file: rollup, log: 'off', shard: 5 }
+          - { file: fission, log: 'on', shard: 5 }
           - { file: fission, log: 'off', shard: 5 }
+          - { file: rollup, log: 'on', shard: 6 }
+          - { file: rollup, log: 'off', shard: 6 }
+          - { file: fission, log: 'on', shard: 6 }
           - { file: fission, log: 'off', shard: 6 }
+          - { file: rollup, log: 'on', shard: 7 }
+          - { file: rollup, log: 'off', shard: 7 }
+          - { file: fission, log: 'on', shard: 7 }
     defaults:
       run:
         shell: bash
@@ -192,7 +194,9 @@ jobs:
               unset MOZ_LOG MOZ_LOG_FILE
             fi
             echo "::group::round $nn"
-            timeout -k 30 300 xvfb-run -a python -u scripts/run_e2e.py "$FF" "$HUNT_TEST_FILE" --dist load 2>&1 | python -u "$hunt/ts.py" "$r/pytest.log"
+            # run_e2e passes the extra arguments to its serial wall_clock pass too, and xdist refuses `--dist load` there without a worker count:
+            # `--numprocesses` (not `-n`, which run_e2e takes for itself) keeps both passes valid.
+            timeout -k 30 300 xvfb-run -a python -u scripts/run_e2e.py "$FF" "$HUNT_TEST_FILE" --numprocesses=4 --dist load 2>&1 | python -u "$hunt/ts.py" "$r/pytest.log"
             code=${PIPESTATUS[0]}
             echo "::endgroup::"
             printf '%s\t%s\t%s\n' "$n" "$code" "$((SECONDS - t0))" >> "$hunt/rounds.tsv"
@@ -237,19 +241,21 @@ jobs:
       TMP: 'D:\a\_temp'
     strategy:
       fail-fast: false
+      # The repository's rule for a hunt (tests/test_ci_runs_once_per_commit.py): at most 8 at once. The lists interleave the arms, so each wave of 8 mixes them.
+      max-parallel: 8
       matrix:
         include:
           - { file: rollup, log: 'on', shard: 1 }
-          - { file: rollup, log: 'on', shard: 2 }
-          - { file: rollup, log: 'on', shard: 3 }
-          - { file: rollup, log: 'on', shard: 4 }
           - { file: rollup, log: 'off', shard: 1 }
-          - { file: rollup, log: 'off', shard: 2 }
-          - { file: rollup, log: 'off', shard: 3 }
           - { file: fission, log: 'on', shard: 1 }
-          - { file: fission, log: 'on', shard: 2 }
           - { file: fission, log: 'off', shard: 1 }
+          - { file: rollup, log: 'on', shard: 2 }
+          - { file: rollup, log: 'off', shard: 2 }
+          - { file: fission, log: 'on', shard: 2 }
           - { file: fission, log: 'off', shard: 2 }
+          - { file: rollup, log: 'on', shard: 3 }
+          - { file: rollup, log: 'off', shard: 3 }
+          - { file: rollup, log: 'on', shard: 4 }
     defaults:
       run:
         shell: bash
@@ -311,7 +317,9 @@ jobs:
           # A step of a hunt that breaks must never end green: the trap below turns a stop before its end into a red step. A red round never stops the loop.
           set -uo pipefail
           finished=0
-          hunt="$RUNNER_TEMP/hunt"
+          # RUNNER_TEMP is a Windows path; bash works on its POSIX form, and cygpath -w gives the Windows form back for what a browser reads.
+          RT=$(cygpath -u "$RUNNER_TEMP")
+          hunt="$RT/hunt"
           mkdir -p "$hunt"
           # A dump being written must not be cut: WerFault.exe is alive while Windows writes it, so wait (at most 180 s) until none runs, THEN close the browsers.
           cleanup() {
@@ -340,7 +348,7 @@ jobs:
             r="$hunt/r$nn"
             mkdir -p "$r/junit"
             t0=$SECONDS
-            export INVPW_E2E_JUNIT_DIR="$r/junit"
+            export INVPW_E2E_JUNIT_DIR="$(cygpath -w "$r/junit")"
             if [ "$HUNT_LOG" = on ]; then
               mkdir -p "$r/mozlog"
               export MOZ_LOG="ScriptPreloader:5,timestamp,sync" MOZ_LOG_FILE="$(cygpath -w "$r/mozlog")\\moz-%PID.log"
@@ -348,7 +356,9 @@ jobs:
               unset MOZ_LOG MOZ_LOG_FILE
             fi
             echo "::group::round $nn"
-            timeout -k 30 300 python -u scripts/run_e2e.py "$FF" "$HUNT_TEST_FILE" --dist load 2>&1 | python -u "$hunt/ts.py" "$r/pytest.log"
+            # run_e2e passes the extra arguments to its serial wall_clock pass too, and xdist refuses `--dist load` there without a worker count:
+            # `--numprocesses` (not `-n`, which run_e2e takes for itself) keeps both passes valid.
+            timeout -k 30 300 python -u scripts/run_e2e.py "$FF" "$HUNT_TEST_FILE" --numprocesses=4 --dist load 2>&1 | python -u "$hunt/ts.py" "$r/pytest.log"
             code=${PIPESTATUS[0]}
             echo "::endgroup::"
             printf '%s\t%s\t%s\n' "$n" "$code" "$((SECONDS - t0))" >> "$hunt/rounds.tsv"
@@ -381,10 +391,11 @@ jobs:
         run: |
           set -u
           shopt -s nullglob
-          dumps=("$RUNNER_TEMP"/hunt-dumps/*.dmp)
+          RT=$(cygpath -u "$RUNNER_TEMP")
+          dumps=("$RT"/hunt-dumps/*.dmp)
           if [ "${#dumps[@]}" -eq 0 ]; then echo "no dump, nothing to walk"; exit 0; fi
-          tool="$RUNNER_TEMP/stackwalk-tool"
-          mkdir -p "$tool" "$RUNNER_TEMP/hunt/stackwalk"
+          tool="$RT/stackwalk-tool"
+          mkdir -p "$tool" "$RT/hunt/stackwalk"
           curl -fsSL --retry 5 -o "$tool/stackwalk.zip" "https://github.com/rust-minidump/rust-minidump/releases/download/v0.28.1/minidump-stackwalk-x86_64-pc-windows-msvc.zip"
           got=$(sha256sum "$tool/stackwalk.zip" | cut -d' ' -f1)
           if [ "$got" != "704e8f464dbb7f7437f1ef254d1b160eacaafca25c91dbe6d0c101409fd72fc3" ]; then echo "::error::minidump-stackwalk sha256 is $got, refused"; exit 1; fi
@@ -392,13 +403,13 @@ jobs:
           exe=$(find "$tool/x" -name 'minidump-stackwalk*.exe' | head -1)
           [ -n "$exe" ] || { echo "::error::no minidump-stackwalk.exe in the archive"; exit 1; }
           "$exe" --help | head -40
-          gh run download 50167282804 -R oss-invisible/firefox_antidetect_patch -n symbols-win-x86_64 -D "$RUNNER_TEMP/sym"
-          mkdir -p "$RUNNER_TEMP/sym/store"
-          python -m zipfile -e "$(ls "$RUNNER_TEMP"/sym/*.zip | head -1)" "$RUNNER_TEMP/sym/store"
+          gh run download 50167282804 -R oss-invisible/firefox_antidetect_patch -n symbols-win-x86_64 -D "$RT/sym"
+          mkdir -p "$RT/sym/store"
+          python -m zipfile -e "$(ls "$RT"/sym/*.zip | head -1)" "$RT/sym/store"
           for d in "${dumps[@]}"; do
-            "$exe" --human --symbols-path "$RUNNER_TEMP/sym/store" "$d" > "$RUNNER_TEMP/hunt/stackwalk/$(basename "$d").txt" 2>&1 || echo "stackwalk of $(basename "$d") exited $?"
+            "$exe" --human --symbols-path "$RT/sym/store" "$d" > "$RT/hunt/stackwalk/$(basename "$d").txt" 2>&1 || echo "stackwalk of $(basename "$d") exited $?"
           done
-          ls -la "$RUNNER_TEMP/hunt/stackwalk"
+          ls -la "$RT/hunt/stackwalk"
       - name: Summary of the job (rounds, crash events, dumps), red when anything was found
         if: always()
         env:
@@ -420,6 +431,7 @@ jobs:
             ${{ runner.temp }}/hunt
             ${{ runner.temp }}/invpw-evidence
             ${{ runner.temp }}/candidate/candidate.json
+            ${{ runner.temp }}/error-mode.log
           if-no-files-found: warn
           retention-days: 14
       - name: Upload the dumps
