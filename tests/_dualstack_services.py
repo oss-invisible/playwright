@@ -1470,6 +1470,23 @@ class _Probe:
             return None
         return [int((b - a) * 1e9) for a, b in zip(before, after)]
 
+    @staticmethod
+    def _priority(psutil: Any) -> Optional[Dict[str, Any]]:
+        """The priority (``psutil`` ``nice``) of the process of the services and of every process named firefox(.exe); a process that goes away or denies the read is skipped."""
+        if psutil is None:
+            return None
+        found: Dict[int, int] = {}
+        try:
+            for process in psutil.process_iter(["name"]):
+                try:
+                    if (process.info.get("name") or "").lower() in ("firefox", "firefox.exe"):
+                        found[process.pid] = process.nice()
+                except Exception:  # noqa: BLE001 - a process that is gone or denied is skipped
+                    pass
+            return {"self": psutil.Process().nice(), "firefox": found}
+        except Exception:  # noqa: BLE001 - a diagnostic reading that fails is a None
+            return None
+
     def _threads(self) -> Dict[str, List[str]]:
         names = {t.ident: t.name for t in threading.enumerate()}
         found: Dict[str, List[str]] = {}
@@ -1506,7 +1523,7 @@ class _Probe:
                 if total["cpu_idle_ns"] is not None:
                     total["cpu_idle_ns"] = [a + b for a, b in zip(total["cpu_idle_ns"], idle)] if idle is not None and len(idle) == len(total["cpu_idle_ns"]) else None
                 if t1 - second_start >= 1_000_000_000:
-                    self._record(dict(total, service="probe", event="second", wall_ns=time.time_ns()))
+                    self._record(dict(total, service="probe", event="second", wall_ns=time.time_ns(), priority=self._priority(psutil)))
                     total, second_start = {}, t1
             except Exception as failure:  # noqa: BLE001 - the probe never ends the services
                 if not failed:
