@@ -58,6 +58,7 @@ import ssl
 import struct
 import sys
 import threading
+import time
 from base64 import b64encode
 from collections import deque
 from dataclasses import dataclass
@@ -69,6 +70,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import _dualstack_dns as dns  # noqa: E402
 import _dualstack_lab as lab  # noqa: E402
+import _dualstack_mozlog as mozlog  # noqa: E402
 from _tcp_nodelay import no_delay  # noqa: E402
 
 try:      # HTTP/2 needs the h2 package, a development dependency of the wrapper: a proxy without ``h2`` does not need it
@@ -117,6 +119,8 @@ HANDSHAKE_SECONDS = 30.0
 CONNECT_SECONDS = 30.0
 DNS_SECONDS = 5.0
 JOIN_SECONDS = 30.0
+#: Diagnostic run only (``main``): where the timing record of each connection goes (the proxy log); None otherwise. The record has ``"proxy": None``, so no reader of the records of a proxy keeps it.
+_TIMING: Optional[Callable[[Dict[str, Any]], None]] = None
 HEAD_LIMIT = 65536
 
 Resolver = Callable[[str], Sequence[Tuple[int, str]]]
@@ -643,6 +647,8 @@ class Proxy:
         self._lock = threading.Lock()
         self._threads: List[Any] = []      # the accept thread and the jobs (``lab.Job``) of the connections
         self._live: set = set()
+        #: Diagnostic run only: ``conn`` -> when its accept returned and when it was handed to a worker, kept from the accept loop to the end of ``_serve``.
+        self._timed: Dict[Any, Dict[str, int]] = {}
         #: The (address, port) every upstream connection of this proxy was bound to on its own side: what the site sees as the peer of that connection.
         self._upstream_peers: set = set()
         self._closing = threading.Event()
@@ -752,6 +758,13 @@ class Proxy:
                 conn, _peer = self._listener.accept()
             except OSError:
                 return
+            if _TIMING is None:
+                self._hand_over(self._serve, conn)
+                continue
+            entry = {"accept_returned_wall_ns": time.time_ns()}
+            with self._lock:
+                self._timed[conn] = entry
+            entry["handed_wall_ns"] = time.time_ns()
             self._hand_over(self._serve, conn)
 
     # ---- the record ------------------------------------------------------------------------------------------------------------------------------
@@ -783,6 +796,7 @@ class Proxy:
 
     # ---- one connection --------------------------------------------------------------------------------------------------------------------------
     def _serve(self, conn: socket.socket) -> None:
+        started_ns = time.time_ns()
         self._track(conn)
         current = conn
         try:
@@ -807,6 +821,14 @@ class Proxy:
                 current.close()
             except OSError:
                 pass
+            with self._lock:
+                entry = self._timed.pop(conn, None)
+            timing = _TIMING
+            if timing is not None and entry is not None:
+                try:
+                    timing({"proxy": None, "probe": "connection", "of": self.config.name, **entry, "thread_started_wall_ns": started_ns, "ended_wall_ns": time.time_ns(), "wall_ns": time.time_ns()})
+                except Exception:  # noqa: BLE001 - a diagnostic record that cannot be written is lost, never a failure of the proxy
+                    pass
 
     # ---- the exit --------------------------------------------------------------------------------------------------------------------------------
     def _resolve_name(self, name: str) -> List[Tuple[int, str]]:
@@ -1443,7 +1465,14 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         print(line, flush=True)
         lab.say_ready()
 
-    return serve(configs, DnsResolver(args.dns, args.dns_port), lab.JsonLog(args.log), stopped, announce, allow)
+    global _TIMING
+    log = lab.JsonLog(args.log)
+    if mozlog.diagnostic():
+        _TIMING = log
+    try:
+        return serve(configs, DnsResolver(args.dns, args.dns_port), log, stopped, announce, allow)
+    finally:
+        _TIMING = None
 
 
 if __name__ == "__main__":
