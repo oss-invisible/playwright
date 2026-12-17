@@ -35,7 +35,7 @@ on:
   workflow_dispatch:
     inputs:
       only:
-        description: "Which job. `windows-control-a` runs only the Windows job of the keyboard shortcut (after the core of a release is on the index and its engine is published); `dualstack` runs only the jobs of the dual-stack network matrix (wrapper.e2e.dualstack.*); `all` runs the whole workflow."
+        description: "Which job. `windows-control-a` runs only the Windows job of the keyboard shortcut (after the core of a release is on the index and its engine is published); `dualstack` runs only the jobs of the dual-stack network matrix (wrapper.e2e.dualstack.*); `dualstack-windows` runs only the Windows jobs of that matrix, each part three times (rounds 1 to 3, up to eight jobs at once); `all` runs the whole workflow."
         required: false
         default: "all"
         type: choice
@@ -43,6 +43,7 @@ on:
           - all
           - windows-control-a
           - dualstack
+          - dualstack-windows
       core_ref:
         description: "a commit of oss-invisible/core to install in the dual-stack jobs instead of the core of the lab (DUALSTACK_CORE_REF, the env of this file), for a proof of the matrix on a core not yet on the index; empty: the core of the lab"
         required: false
@@ -107,7 +108,7 @@ jobs:
   linux-deps-e2e:
     name: linux-deps-e2e
     needs: core-on-index
-    if: needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a'
+    if: needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a' && inputs.only != 'dualstack-windows'
     uses: ./.github/workflows/linux-deps.yml
     with:
       name: e2e
@@ -124,7 +125,7 @@ jobs:
   e2e-linux:
     name: e2e (linux, part ${{ matrix.part }})
     needs: [core-on-index, linux-deps-e2e]
-    if: needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a' && inputs.only != 'dualstack'
+    if: needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a' && inputs.only != 'dualstack' && inputs.only != 'dualstack-windows'
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     strategy:
@@ -408,7 +409,7 @@ jobs:
   e2e:
     name: e2e (linux, xvfb)
     needs: [core-on-index, e2e-linux]
-    if: always() && needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a' && inputs.only != 'dualstack'
+    if: always() && needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a' && inputs.only != 'dualstack' && inputs.only != 'dualstack-windows'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -430,7 +431,7 @@ jobs:
   e2e-windows-control-a:
     name: e2e (windows, Control+A)
     needs: core-on-index
-    if: needs.core-on-index.outputs.available == 'true' && inputs.only != 'dualstack'
+    if: needs.core-on-index.outputs.available == 'true' && inputs.only != 'dualstack' && inputs.only != 'dualstack-windows'
     runs-on: windows-latest
     timeout-minutes: 20
     # TEMP and TMP on D:\a\_temp (the runner's temp folder): the Firefox profiles land in TEMP and on C: they saturate the disk (queue up to 144,
@@ -521,7 +522,7 @@ jobs:
   e2e-windows:
     name: e2e (windows, part ${{ matrix.part }})
     needs: core-on-index
-    if: needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a' && inputs.only != 'dualstack'
+    if: needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a' && inputs.only != 'dualstack' && inputs.only != 'dualstack-windows'
     runs-on: windows-latest
     timeout-minutes: 40
     # TEMP and TMP on D:\a\_temp (the runner's temp folder): the Firefox profiles land in TEMP and on C: they saturate the disk (queue up to 144,
@@ -670,7 +671,7 @@ jobs:
   e2e-network:
     name: e2e (network, linux)
     needs: [core-on-index, linux-deps-e2e]
-    if: needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a' && inputs.only != 'dualstack'
+    if: needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a' && inputs.only != 'dualstack' && inputs.only != 'dualstack-windows'
     runs-on: ubuntu-24.04
     # the network oracle's own guard (2197 s, two engine runs: the measured runs 45121964904 and 45153612447 plus 25%) and the job's own steps, with room for a slow runner. After the oracle, the fetch of
     # the retail build (about 3 minutes) and the test of the channel's HTTPS question (about 5 expected, 15 at the most, its own guard): the measured oracle takes 20-22 minutes, so the job takes
@@ -801,7 +802,7 @@ jobs:
   e2e-network-windows:
     name: e2e (network, windows)
     needs: core-on-index
-    if: needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a' && inputs.only != 'dualstack'
+    if: needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a' && inputs.only != 'dualstack' && inputs.only != 'dualstack-windows'
     runs-on: windows-latest
     # the network oracle's own guard (2197 s, two engine runs: the measured runs 45121964904 and 45153612447 plus 25%) and the job's own steps, with room for a slow runner. After the oracle, the fetch of
     # the retail build (about 3 minutes) and the test of the channel's HTTPS question (about 5 expected, 15 at the most, its own guard): the measured oracle takes 20-22 minutes, so the job takes
@@ -958,7 +959,7 @@ jobs:
   e2e-host:
     name: e2e (host, linux)
     needs: [core-on-index, linux-deps-e2e]
-    if: needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a' && inputs.only != 'dualstack'
+    if: needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a' && inputs.only != 'dualstack' && inputs.only != 'dualstack-windows'
     runs-on: ubuntu-24.04
     timeout-minutes: 65
     steps:
@@ -1068,7 +1069,7 @@ jobs:
   e2e-host-windows:
     name: e2e (host, windows)
     needs: core-on-index
-    if: needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a' && inputs.only != 'dualstack'
+    if: needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a' && inputs.only != 'dualstack' && inputs.only != 'dualstack-windows'
     runs-on: windows-latest
     timeout-minutes: 45
     # TEMP and TMP on D:\a\_temp, as every Windows job that launches a browser (see e2e-windows): on C: the profiles saturate the disk.
@@ -1251,7 +1252,7 @@ jobs:
   e2e-page:
     name: e2e (page oracle, linux)
     needs: [core-on-index, linux-deps-e2e]
-    if: needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a' && inputs.only != 'dualstack'
+    if: needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a' && inputs.only != 'dualstack' && inputs.only != 'dualstack-windows'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -1341,7 +1342,7 @@ jobs:
   e2e-page-windows:
     name: e2e (page oracle, windows)
     needs: core-on-index
-    if: needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a' && inputs.only != 'dualstack'
+    if: needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a' && inputs.only != 'dualstack' && inputs.only != 'dualstack-windows'
     runs-on: windows-latest
     timeout-minutes: 45
     # TEMP and TMP on D:\a\_temp, as every Windows job that launches a browser (see e2e-windows): on C: the profiles saturate the disk.
@@ -1464,7 +1465,7 @@ jobs:
   e2e-page-final-touched:
     name: e2e (page oracle, is it touched)
     needs: core-on-index
-    if: github.event_name == 'pull_request' && needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a' && inputs.only != 'dualstack'
+    if: github.event_name == 'pull_request' && needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a' && inputs.only != 'dualstack' && inputs.only != 'dualstack-windows'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
@@ -1484,7 +1485,7 @@ jobs:
   e2e-page-final:
     name: e2e (page oracle, final seeds ${{ matrix.shard }}/4, linux)
     needs: [core-on-index, e2e-page-final-touched, linux-deps-e2e]
-    if: needs.core-on-index.outputs.available == 'true' && needs.e2e-page-final-touched.outputs.touched == 'true' && inputs.only != 'dualstack'
+    if: needs.core-on-index.outputs.available == 'true' && needs.e2e-page-final-touched.outputs.touched == 'true' && inputs.only != 'dualstack' && inputs.only != 'dualstack-windows'
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     strategy:
@@ -1574,7 +1575,7 @@ jobs:
   e2e-page-final-windows:
     name: e2e (page oracle, final seeds ${{ matrix.shard }}/4, windows)
     needs: [core-on-index, e2e-page-final-touched]
-    if: needs.core-on-index.outputs.available == 'true' && needs.e2e-page-final-touched.outputs.touched == 'true' && inputs.only != 'dualstack'
+    if: needs.core-on-index.outputs.available == 'true' && needs.e2e-page-final-touched.outputs.touched == 'true' && inputs.only != 'dualstack' && inputs.only != 'dualstack-windows'
     runs-on: windows-latest
     timeout-minutes: 40
     # TEMP and TMP on D:\a\_temp, as every Windows job that launches a browser (see e2e-windows): on C: the profiles saturate the disk.
@@ -1716,7 +1717,7 @@ jobs:
   e2e-dualstack-linux:
     name: e2e (dualstack, linux, pair ${{ matrix.pair }})
     needs: [core-on-index, linux-deps-e2e]
-    if: needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a'
+    if: needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a' && inputs.only != 'dualstack-windows'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
@@ -1952,11 +1953,11 @@ jobs:
           retention-days: 14
 
   e2e-dualstack-windows:
-    name: e2e (dualstack, windows, part ${{ matrix.part }})
+    name: e2e (dualstack, windows, part ${{ matrix.part }}, round ${{ matrix.round }})
     needs: core-on-index
     if: needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a'
     runs-on: windows-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     # TEMP and TMP on D:\a\_temp, as every Windows job that launches a browser (see e2e-windows): on C: the profiles saturate the disk.
     env:
       TEMP: 'D:\a\_temp'
@@ -1967,8 +1968,11 @@ jobs:
       DUALSTACK_MOZILLA_UNREACHABLE: ${{ inputs.mozilla_unreachable && '1' || '' }}
     strategy:
       fail-fast: false
+      max-parallel: 8
       matrix:
         part: [1, 2, 3]
+        # One round, except in a dispatch with `only: dualstack-windows`: three, the same part run three times (nine jobs and the core-on-index job: ten).
+        round: ${{ fromJSON(inputs.only == 'dualstack-windows' && '[1,2,3]' || '[1]') }}
     defaults:
       run:
         shell: bash
@@ -2121,7 +2125,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: dualstack-windows-${{ matrix.part }}-${{ github.run_id }}-${{ github.run_attempt }}
+          name: dualstack-windows-${{ matrix.part }}-r${{ matrix.round }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             ${{ runner.temp }}/dualstack-report
             ${{ runner.temp }}/dualstack-e2e.xml
