@@ -1521,18 +1521,45 @@ class _Probe:
 
     @staticmethod
     def _priority(psutil: Any) -> Optional[Dict[str, Any]]:
-        """The priority (``psutil`` ``nice``) of the process of the services and of every process named firefox(.exe); a process that goes away or denies the read is skipped."""
+        """The priority (``psutil`` ``nice``) of the process of the services and of every process named firefox(.exe), and of the parent (the launcher) of the services and of every such process whose parent is not itself one; a process that goes away or denies the read is skipped."""
         if psutil is None:
             return None
+
+        def parent_of(process: Any) -> Optional[Dict[str, Any]]:
+            try:
+                parent = process.parent()
+                if parent is None:
+                    return None
+                return {"ppid": parent.pid, "name": parent.name(), "nice": parent.nice()}
+            except Exception:  # noqa: BLE001 - a parent that is gone or denied is skipped
+                return None
+
         found: Dict[int, int] = {}
+        browsers: Dict[int, Any] = {}
         try:
             for process in psutil.process_iter(["name"]):
                 try:
                     if (process.info.get("name") or "").lower() in ("firefox", "firefox.exe"):
+                        browsers[process.pid] = process
                         found[process.pid] = process.nice()
                 except Exception:  # noqa: BLE001 - a process that is gone or denied is skipped
                     pass
-            return {"self": psutil.Process().nice(), "firefox": found}
+            launchers: Dict[str, Dict[str, Any]] = {}
+            for pid, process in browsers.items():
+                try:
+                    if process.ppid() in browsers:
+                        continue
+                except Exception:  # noqa: BLE001
+                    continue
+                entry = parent_of(process)
+                if entry is not None:
+                    launchers[str(pid)] = entry
+            me = psutil.Process()
+            result: Dict[str, Any] = {"self": me.nice(), "firefox": found, "firefox_parent": launchers}
+            own = parent_of(me)
+            if own is not None:
+                result["self_parent"] = own
+            return result
         except Exception:  # noqa: BLE001 - a diagnostic reading that fails is a None
             return None
 
