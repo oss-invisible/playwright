@@ -356,8 +356,8 @@ def execute(world: World, run_id: str, executor: str, side: str, case: Dict[str,
     data = matrix.RunData(record=record, declared=value, site_log=[r for r in site if r.get("service") in ("site", "hint", "plain", "plain-page")], echo_log=[r for r in site if r.get("service") == "echo"],
                           doh_log=[r for r in site if r.get("service") == "doh"], stun_log=[r for r in site if r.get("service") == "stun"], dns_log=world.since(marks, world.dns_log) if world.dns_log is not None else [],
                           proxy_log=proxy_records, extra=dict(record.get("extra") or {}), mozlog=carried)
-    if why or not wrote or process.returncode or not (record.get("launch") or {}).get("ok") or record.get("errors"):
-        _keep_servers(servers_file, data)      # a run that failed or was cut: the slices of the servers' records are kept with its record, in the folder the workflows upload
+    if why or not wrote or process.returncode or not (record.get("launch") or {}).get("ok") or record.get("errors") or executor == matrix.EXECUTOR_PRECONNECT:
+        _keep_servers(servers_file, data)      # a run that failed or was cut, and every run of the preconnect executor (the site's accepts and its ?v= requests, the proxy's slice, read after the run): the slices of the servers' records are kept with its record, in the folder the workflows upload
     return data
 
 

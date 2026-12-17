@@ -185,6 +185,18 @@ def test_a_run_that_was_measured_cleanly_leaves_no_servers_file(tmp_path, monkey
     assert (report / "runs" / "ours-clean.out.json").is_file() and not (report / "runs" / "ours-clean.servers.json").exists()
 
 
+@pytest.mark.parametrize("side", ["ours", "retail"])
+def test_a_preconnect_run_that_was_measured_cleanly_keeps_its_servers_file(tmp_path, monkeypatch, side):
+    """The preconnect cells are read from the site's accepts (``conn``) and its ``?v=`` requests, and from the proxy's slice: they are kept for every run of the executor, ours and retail, clean or not."""
+    world = _lab(tmp_path)
+    _child_with_phases(monkeypatch, world, "open(sys.argv[1], 'w').write(json.dumps({'side': %r, 'name': 'ok', 'launch': {'ok': True}, 'errors': []}))" % side)
+    report = tmp_path / "report"
+    monkeypatch.setenv(matrix.REPORT_VARIABLE, str(report))
+    e2e.execute(world, "%s-preconnect" % side, matrix.EXECUTOR_PRECONNECT, side, {"name": "ok"}, "cli46", [ROAD], watch=False)
+    servers = json.loads((report / "runs" / ("%s-preconnect.servers.json" % side)).read_text(encoding="utf-8"))
+    assert servers["servers"]["site"] == [{"service": "site", "event": "request"}] and servers["servers"]["proxy"] == [{"proxy": ROAD.name, "target": "dual"}], servers
+
+
 def test_the_servers_file_keeps_the_last_records_and_says_how_many_it_dropped(tmp_path, monkeypatch):
     monkeypatch.setattr(e2e, "SERVERS_ROWS_KEPT", 3)
     data = matrix.RunData(record={}, site_log=[{"n": n} for n in range(5)])
