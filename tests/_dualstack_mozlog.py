@@ -39,6 +39,8 @@ import _dualstack_heorder as heorder
 MOZ_LOG = "timestamp,sync,nsHttp:5,nsHostResolver:5,TRR:5"
 #: The modules of the log of the retail browser of ``proxy-socks4-v6`` (see the docstring of the module).
 SOCKS4_V6_MOZ_LOG = "timestamp,sync,signaling:5,mtransport:5"
+#: The modules a diagnostic run adds to the log of every run the control observes, by side (the side is the first word of the run id, ``ours`` or ``retail``): where the first TLS handshake of a fresh browser waits (``pipnss``: the task that loads the loadable roots and the OS client certificates module; ``certverifier``: the start of each verification, which waits for that task), and for retail the socket transport.
+TLS_GATE_MODULES: Dict[str, str] = {"retail": "pipnss:5,certverifier:5,nsSocketTransport:5", "ours": "pipnss:5,certverifier:5"}
 #: The runs that are logged, by the name of the run (``ours-<cell>``, ``retail-<reference>`` with ``/`` as ``_``), and the modules of each (see the docstring of the module).
 RUN_MODULES: Dict[str, str] = {
     "ours-proxy-socks5-both-v4": MOZ_LOG,
@@ -87,11 +89,15 @@ def file_stem(run_id: str) -> str:
 
 def environment(run_id: str, folder: Path, observed: bool = False, environ: Optional[Mapping[str, str]] = None) -> Dict[str, str]:
     """The variables that give a run its log: its own modules (``RUN_MODULES``) for a run that is selected (with the option on, see ``selected``), those of the control (``heorder.MOZ_LOG``) for an observed run that is not (``observed``: the browser
-    resolves the names itself, see ``_dualstack_matrix.observed_by_the_control``), nothing for any other."""
+    resolves the names itself, see ``_dualstack_matrix.observed_by_the_control``), nothing for any other. With the option on, an observed run also logs the modules of its side in ``TLS_GATE_MODULES``."""
     chosen = selected(run_id, environ)
     if not chosen and not observed:
         return {}
     modules = RUN_MODULES[run_id] if chosen else heorder.MOZ_LOG
+    if observed and diagnostic(environ):
+        extra = TLS_GATE_MODULES.get(run_id.split("-", 1)[0])
+        if extra:
+            modules = modules + "," + extra
     return {"MOZ_LOG": modules, "MOZ_LOG_FILE": str(Path(folder) / (file_stem(run_id) + "%PID" + LOG_SUFFIX))}
 
 

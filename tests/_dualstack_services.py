@@ -759,9 +759,11 @@ class SiteServer:
     # --- TCP: accept, TLS, then h2 or h1.1 -------------------------------------------------------------------------------------------------------
     def _accepted(self, peer: Tuple[Any, ...]) -> int:
         """Called for every TCP connection accepted, before anything is read from it: its number, and a record (the browser's own early connections send no request; ``source`` is the address the connection came from, unmapped)."""
+        mono_ns, wall_ns = time.monotonic_ns(), time.time_ns()     # the monotonic clock of this process on accept and around the server's TLS handshake, and a wall clock next to it, to map these times to the browser's log (diagnosis only, nothing reads it)
         conn = next(self._connections)
         source = _unmapped(peer[0])
-        self._record({"service": self.name, "event": "accept", "transport": "tcp", "family": family_of(source), "conn": conn, "port": self.port, "client": lab.client_of_source(source), "source": source})
+        self._record({"service": self.name, "event": "accept", "transport": "tcp", "family": family_of(source), "conn": conn, "port": self.port, "client": lab.client_of_source(source), "source": source,
+                      "mono_ns": mono_ns, "wall_ns": wall_ns})
         return conn
 
     @staticmethod
@@ -775,10 +777,13 @@ class SiteServer:
         tls = self._tls.wrap_socket(connection, server_side=True, do_handshake_on_connect=False)
         track(tls)
         try:
+            began_ns = time.monotonic_ns()
             tls.do_handshake()
+            ended_ns = time.monotonic_ns()
+            wall_ns = time.time_ns()
             alpn = tls.selected_alpn_protocol() or "http/1.1"
             self._record({"service": self.name, "event": "handshake", "transport": "tcp", "family": family_of(source), "alpn": alpn, "host": getattr(tls, "lab_server_name", ""), "conn": conn,
-                          "port": self.port, "client": lab.client_of_source(source)})
+                          "port": self.port, "client": lab.client_of_source(source), "began_ns": began_ns, "ended_ns": ended_ns, "wall_ns": wall_ns})
             if alpn == "h2":
                 self._h2(tls, source, family_of(source), conn)
             else:
