@@ -7,6 +7,8 @@ twins) and (b) the engine candidate (the wrapper, the launch test 3 of tests/tes
 turn, one browser at a time, each closed with its tree before the next. With the facts of the host (Windows build, the DirectWrite and WARP libraries, the
 fonts the probe draws with, the font smoothing), so that a difference between the two is read with the machine that made it.
 
+Every retail launch has webgl.force-enabled true in its profile (RETAIL_PREFS: the runner's VM blocklists WebGL in retail; without it no WebGL bytes).
+
 Arms, in this order:
   stock_warmup-1   retail Firefox 159.0, one launch like stock, thrown away: on a fresh runner only the first browser draws the Latin of Arial in another state
                    (the cold cache of the system fonts), so stock-1 and stock-2 are both at a warm cache. It is not in `stock`, `equal`, `formula` or the rows;
@@ -59,6 +61,9 @@ PREFS_BRANCHES = ["gfx.font_rendering.", "font.", "layout.css.font-visibility.",
                   "zoom.stealth.fpp.", "gfx.webrender.", "webgl."]
 PERSONA_BRANCHES = ["gfx.font_rendering.", "font.", "layout.css.font-visibility.", "gfx.text."]
 PROJECT_SOURCES = ["stock-1", "ours_raw-1", "ours-1"]
+#: Added to the profile of every retail launch. On the VM of the runners retail 159 with no pref gives no byte from any WebGL road (the blocklist refuses WebGL on Microsoft
+#: Basic Render Driver); with webgl.force-enabled it draws on WARP (RetailCaptures notes/canvas-readback.md, run 48642239202), and without it the 5 gl* keys are missing from the stock.
+RETAIL_PREFS = {"webgl.force-enabled": True}
 PAGE_HTML = "<!doctype html><meta charset=utf-8><title>probe</title><body></body>"
 
 #: chrome scope: every pref of the branches, as [type, value] (type none: the name is known and holds no value).
@@ -268,7 +273,7 @@ def profile_prefs(extra: dict):
 def stock_launch(retail: str, probe: str, persona: dict = None, read_prefs: bool = False):
     """(probe values, prefs or None) of one retail Firefox 159.0 launch."""
     session = RetailSession(retail, 1.0)
-    with profile_prefs(persona or {}):
+    with profile_prefs(dict(RETAIL_PREFS, **(persona or {}))):
         session.__enter__()
     try:
         session._marionette.sock.settimeout(900)   # the probe is one script that ends when its promise does
@@ -346,7 +351,7 @@ def persona_of(stock: dict, ours: dict) -> dict:
     """The prefs of the persona branches that the engine holds with another value than the retail (or that the retail does not have): type none left out, no zoom. name."""
     out = {}
     for name, entry in sorted(ours.items()):
-        if not any(name.startswith(branch) for branch in PERSONA_BRANCHES) or name.startswith("zoom.") or entry[0] == "none":
+        if not any(name.startswith(branch) for branch in PERSONA_BRANCHES) or name.startswith("zoom.") or name in RETAIL_PREFS or entry[0] == "none":
             continue
         if stock.get(name) != entry:
             out[name] = entry[1]
@@ -451,7 +456,7 @@ def source_sentence(host: dict, retail: dict, engine: dict, candidate: dict, lau
         item = libraries.get(name)
         return "%s %s sha256 %s" % (name, item.get("FileVersion"), item.get("sha256")) if isinstance(item, dict) else "%s unreadable" % name
 
-    return ("GitHub Actions run %s (runner image %s %s, Windows build %s.%s), retail Firefox %s build %s (installer sha256 %s, xul.dll sha256 %s), %s, %s, "
+    return ("GitHub Actions run %s (runner image %s %s, Windows build %s.%s), retail Firefox %s build %s (installer sha256 %s, xul.dll sha256 %s) with webgl.force-enabled true in its profile (the runner's VM blocklists WebGL in retail; without it no WebGL bytes), %s, %s, "
             "the engine candidate of run %s (seal %s, binary sha256 %s), wrapper commit %s, core ref %s, %d launches per arm equal to each other; "
             "the four 8-bit WebGL texture keys (gl1.texture.linear, gl1.texture.mip, gl2.texture.linear, gl2.texture.mip readPixels) are the projection of the engine "
             "(gfx::StealthProjectPixels) of the bytes of the retail."
@@ -498,6 +503,7 @@ def main() -> int:
     host = host_facts()
     write_json("host.json", host)
     retail_facts = build_facts(args.retail, args.retail_build, "build")
+    retail_facts["profile_prefs_added"] = RETAIL_PREFS
     write_json("retail.json", retail_facts)
     candidate = json.loads(args.candidate.read_text(encoding="utf-8"))
     engine_facts = build_facts(args.engine, args.candidate, "candidate")
