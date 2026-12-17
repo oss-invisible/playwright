@@ -937,6 +937,23 @@ def _say_in_the_log(request: Any) -> Callable[[str], None]:
     return say
 
 
+#: DIAGNOSTIC BRANCH ONLY (never merged): the runs whose Firefox log (``mozlog.MOZ_LOG``: nsHttp, nsHostResolver and TRR at level 5) a diagnosis of the SOCKS5 cells reads, on Linux. The selection of
+#: ``_dualstack_mozlog`` is replaced by these runs and its option is turned on in the process of the part, because the gate that runs this file has no input for it.
+DIAGNOSED_RUNS = ("ours-proxy-socks5-both-v6first", "ours-proxy-socks5-both-v4first", "ours-proxy-socks5-none-v4first", "ours-proxy-socks5-both-v6", "retail-cli46_standard", "retail-cli6_standard")
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _the_diagnosis_on() -> Any:
+    """Diagnostic branch only: for the part, on Linux, the option of the diagnostic logs on (``mozlog.OPTION``) and ``DIAGNOSED_RUNS`` the selected runs, undone when the part ends; on Windows nothing changes. Autouse and of
+    the module's scope, so it is set before ``measured`` runs the part."""
+    with pytest.MonkeyPatch.context() as patch:
+        if sys.platform.startswith("linux"):
+            patch.setenv(mozlog.OPTION, "1")
+            patch.setattr(mozlog, "RUN_MODULES", {run: mozlog.MOZ_LOG for run in DIAGNOSED_RUNS})
+            patch.setattr(mozlog, "SELECTED_RUNS", frozenset(DIAGNOSED_RUNS))
+        yield
+
+
 @pytest.fixture(scope="module")
 def measured(tmp_path_factory: pytest.TempPathFactory, request: pytest.FixtureRequest) -> Any:
     """Everything of this part, measured once: the lab built, the references run, ours run, the lab closed. Each home of the part has its own lab (``run_matrix``): the first is built here, the others by ``open_lab`` where the
