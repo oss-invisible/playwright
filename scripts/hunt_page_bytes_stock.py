@@ -8,6 +8,9 @@ turn, one browser at a time, each closed with its tree before the next. With the
 fonts the probe draws with, the font smoothing), so that a difference between the two is read with the machine that made it.
 
 Arms, in this order:
+  stock_warmup-1   retail Firefox 159.0, one launch like stock, thrown away: on a fresh runner only the first browser draws the Latin of Arial in another state
+                   (the cold cache of the system fonts), so stock-1 and stock-2 are both at a warm cache. It is not in `stock`, `equal`, `formula` or the rows;
+                   table.json carries it as the arm stock_warmup and the flag warmup_eq_stock
   stock-N          retail Firefox 159.0; the first one also reads the prefs of the branches PREFS_BRANCHES (chrome scope)
   ours-prefs       the engine with Marionette: the same prefs
   stock_persona-N  retail again, with the font and text prefs the engine declares and the retail does not (PERSONA) in its user.js
@@ -396,6 +399,7 @@ def build_table(by_arm: dict, projection: dict) -> dict:
         row["ours_stable"] = stable(entries["ours"])
         row["persona_stable"] = stable(entries["stock_persona"])
         row["ours_eq_stock"] = bool(entries["ours"]) and all(eq(e, (entries["stock"] or [None])[0]) for e in entries["ours"])
+        row["warmup_eq_stock"] = eq((entries["stock_warmup"] or [None])[0], (entries["stock"] or [None])[0])
         row["ours_eq_persona"] = bool(entries["ours"]) and all(eq(e, (entries["stock_persona"] or [None])[0]) for e in entries["ours"])
         stock1 = (by_arm["stock"] or [{}])[0]
         ours1 = (by_arm["ours"] or [{}])[0]
@@ -512,6 +516,10 @@ def main() -> int:
 
     prefs = {"stock": None, "ours": None, "persona": None}
 
+    # 0. retail, a launch thrown away: the cache of the system fonts is cold only for the first browser of the runner
+    result = guarded("stock_warmup-1", lambda: stock_launch(args.retail, probe))
+    if result is not None:
+        save("stock_warmup", 1, result[0])
     # 1. retail
     for n in range(1, args.launches + 1):
         result = guarded("stock-%d" % n, lambda n=n: stock_launch(args.retail, probe, read_prefs=(n == 1)))
@@ -551,7 +559,7 @@ def main() -> int:
     write_json("projection.json", projection)
 
     by_arm = {arm: [launches[k] for k in sorted(launches, key=lambda k: int(k.rsplit("-", 1)[1])) if k.rsplit("-", 1)[0] == arm]
-              for arm in ("stock", "stock_persona", "ours", "ours_raw")}
+              for arm in ("stock_warmup", "stock", "stock_persona", "ours", "ours_raw")}
     table = build_table(by_arm, projection)
     write_json("table.json", table)
     rows = rows_of(table, source_sentence(host, retail_facts, engine_facts, candidate, args.launches))
@@ -567,14 +575,14 @@ def main() -> int:
             short(row["formula"]), row["equal"]))
     for key in KEYS:
         row = table[key]
-        flags = ["stock_stable", "ours_stable", "persona_stable", "ours_eq_stock", "ours_eq_persona"]
+        flags = ["stock_stable", "ours_stable", "persona_stable", "ours_eq_stock", "ours_eq_persona", "warmup_eq_stock"]
         if key in PROJECTED:
             flags += ["raw_eq_stock", "ours_eq_P_stock", "control_P_raw_eq_ours", "P_ours_eq_ours"]
         lines.append("  flags %s: %s" % (key, " ".join("%s=%s" % (f, row[f]) for f in flags)))
     lines += ["  error %s: %s" % (k, v.splitlines()[0] if v else v) for k, v in errors.items()]
 
     # an arm that did not run, or a key that a launch does not hold, is the one result that is not a measurement
-    problems = ["%s: %s" % (k, v.splitlines()[0]) for k, v in errors.items()]
+    problems = ["%s: %s" % (k, v.splitlines()[0]) for k, v in errors.items() if k != "stock_warmup-1"]   # the warm-up is thrown away
     expected = {"stock": args.launches, "stock_persona": args.launches, "ours": args.launches, "ours_raw": 1}
     for arm, count in expected.items():
         if len(by_arm[arm]) != count:
