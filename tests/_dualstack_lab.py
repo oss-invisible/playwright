@@ -471,6 +471,16 @@ def wait_for_line(process: "subprocess.Popen[str]", wanted: str, seconds: float)
     return LineReader(process).wait(wanted, seconds)
 
 
+def server_priority() -> Dict[str, Any]:
+    """The arguments of birth (for ``subprocess.Popen``) of every server of the lab: on Windows the HIGH priority class, elsewhere nothing.
+
+    The servers stand "beyond the wire" for the browser under test, and a real server does not share its cores with the client. Without this, when the content processes start the process of the services is left
+    without CPU for tens of ms, and the family that wins Happy Eyeballs becomes random. Only the servers are raised: the browser is never touched (an affinity would change ``navigator.hardwareConcurrency``, and
+    its priority and its environment stay those of a user's). On Windows a child created without a priority flag is NORMAL even when its parent is HIGH, so a process a server starts is not raised by this and the
+    test of this function reads it. On Linux nothing is declared: a negative nice needs root, and the units that start a ``ServerProcess`` run without privileges."""
+    return {"creationflags": subprocess.HIGH_PRIORITY_CLASS} if sys.platform == "win32" else {}
+
+
 class ServerProcess:
     """A server of the lab (DNS or echo) as a child process: started with a prefix (``ip netns exec ds-srv`` on Linux), ready when it prints ``READY``, closed with its tree. A server of DNS (``flushable``) is given a pipe
     for its standard input: ``flush`` asks it to write its log and waits for ``FLUSHED``, ``stop`` asks first, so that the file holds every query the server answered."""
@@ -485,7 +495,7 @@ class ServerProcess:
     def start(self, seconds: float = 60.0) -> None:
         self.folder.mkdir(parents=True, exist_ok=True)
         self._stderr = open(self.stderr_path, "w", encoding="utf-8")
-        self.process = subprocess.Popen(self.argv, stdin=subprocess.PIPE if self.flushable else None, stdout=subprocess.PIPE, stderr=self._stderr, text=True)
+        self.process = subprocess.Popen(self.argv, stdin=subprocess.PIPE if self.flushable else None, stdout=subprocess.PIPE, stderr=self._stderr, text=True, **server_priority())
         self._lines = LineReader(self.process)
         if not self._lines.wait(READY_LINE, seconds):
             code = self._exit_code()
