@@ -1,0 +1,432 @@
+# -----------------------------------------------------------------------------
+# newpage-crash-75-hunt.yml - TEMPORARY. Deleted, with its branch, when the question is answered. Never merged to main.
+#
+# What it hunts. The browser's PARENT process dying inside `Browser.newPage` (Linux SIGSEGV, Windows 0xC0000005) on the engine of candidate run
+# 50167282804 (ci/candidate-run.txt) with the core of ci/candidate-core-ref.txt: the bytes of the candidate, not the published ones.
+#
+# What it runs. Two e2e files, each in a loop on GitHub-hosted runners (27 Linux jobs, 11 Windows jobs): every round is one new pytest of the file
+# (`scripts/run_e2e.py <binary> <file> --dist load`: 4 browsers at once, the tests spread one by one), no rerun, no -x, a red round never stops the loop.
+# No round starts after 720 s of the loop. A "log" arm turns on MOZ_LOG=ScriptPreloader:5 with a log file per process; the other arm leaves it unset.
+#
+# What it keeps. Linux: a core of every crash, read by gdb into text (tests/_crash_cores.py), and a sampler of the browser parents (procs.tsv: pid, start,
+# first seen) so that the instant of a core says how long its process had lived. Windows: a full WER dump of firefox.exe, a stack walk of it with the symbols
+# of the candidate's run, and the Application log events of the crashes with their times.
+#
+# How to read it. Each job uploads `hunt-<os>-<file>-<log>-<shard>-<run id>`: summary.json and summary.md (rounds, testcases, crash events, cores, dumps,
+# moz log tails of the crashed pids), the log of every round, its junit, and the evidence folder. A job is RED when it found a crash, a core or a dump.
+# Windows dumps are in `dumps-windows-...`.
+#
+# Triggered ONLY by a push to `hunt/newpage-crash-75`: no schedule, no dispatch, no pull request.
+# -----------------------------------------------------------------------------
+name: newpage crash 75 hunt
+
+on:
+  push:
+    branches: [hunt/newpage-crash-75]
+
+permissions:
+  contents: read
+  actions: read
+
+# A hunt has a group of its own, unique to the run: a newer push never cancels a measurement that is half done.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.run_id }}
+  cancel-in-progress: false
+
+# Engine and GeoIP downloads go through the release API with this token.
+env:
+  GITHUB_TOKEN: ${{ github.token }}
+  # reads the artifacts of the candidate's run (the engine repository is public)
+  GH_TOKEN: ${{ github.token }}
+  # the core of the candidate, not the one the wrapper pins: the pair is mismatched on purpose, as the gate of the candidate runs it
+  INVISIBLE_CORE_PIN: allow
+  INVISIBLE_CORE_AUTOFIX: "off"
+
+jobs:
+  # The Ubuntu packages of the Linux jobs, from Ubuntu's archive once per runner image and list (linux-deps.yml).
+  linux-deps-newpage:
+    name: linux-deps-newpage
+    uses: ./.github/workflows/linux-deps.yml
+    with:
+      name: newpage-hunt
+      packages: xvfb strace gdb elfutils
+      playwright_wrapper_ref: ${{ github.sha }}
+
+  hunt-linux:
+    name: linux ${{ matrix.file }} log-${{ matrix.log }} ${{ matrix.shard }}
+    needs: linux-deps-newpage
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { file: rollup, log: 'on', shard: 1 }
+          - { file: rollup, log: 'on', shard: 2 }
+          - { file: rollup, log: 'on', shard: 3 }
+          - { file: rollup, log: 'on', shard: 4 }
+          - { file: rollup, log: 'on', shard: 5 }
+          - { file: rollup, log: 'on', shard: 6 }
+          - { file: rollup, log: 'on', shard: 7 }
+          - { file: rollup, log: 'off', shard: 1 }
+          - { file: rollup, log: 'off', shard: 2 }
+          - { file: rollup, log: 'off', shard: 3 }
+          - { file: rollup, log: 'off', shard: 4 }
+          - { file: rollup, log: 'off', shard: 5 }
+          - { file: rollup, log: 'off', shard: 6 }
+          - { file: rollup, log: 'off', shard: 7 }
+          - { file: fission, log: 'on', shard: 1 }
+          - { file: fission, log: 'on', shard: 2 }
+          - { file: fission, log: 'on', shard: 3 }
+          - { file: fission, log: 'on', shard: 4 }
+          - { file: fission, log: 'on', shard: 5 }
+          - { file: fission, log: 'on', shard: 6 }
+          - { file: fission, log: 'on', shard: 7 }
+          - { file: fission, log: 'off', shard: 1 }
+          - { file: fission, log: 'off', shard: 2 }
+          - { file: fission, log: 'off', shard: 3 }
+          - { file: fission, log: 'off', shard: 4 }
+          - { file: fission, log: 'off', shard: 5 }
+          - { file: fission, log: 'off', shard: 6 }
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { fetch-depth: 1 }
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with: { python-version: '3.11' }
+      # TODO in either file ends the job here, in seconds, with the reason.
+      - name: The candidate is named (ci/candidate-run.txt, ci/candidate-core-ref.txt)
+        run: python scripts/hunt_candidate_binary.py check
+      - name: Install wrapper + test deps (+ Playwright ONLY as a system tool)
+        run: |
+          set -e
+          CORE_GIT="git+https://github.com/oss-invisible/core@$(python scripts/hunt_candidate_binary.py core-ref)"
+          python -m pip install --upgrade pip
+          python -m pip install --quiet "$CORE_GIT"
+          python -m pip install --quiet ".[dev]"
+          python -m pip install --quiet --force-reinstall "$CORE_GIT"
+          python -c "import invisible_core; from invisible_core.testing import e2e; c = e2e.command('4', [], junit='x.xml'); print('core', invisible_core.__version__, c); assert not any(a.startswith('--rerun') for a in c) and 'no:rerunfailures' in c, c"
+          python scripts/hunt_candidate_binary.py verify-core
+          python -m pip install "playwright==$(cat scripts/playwright_pin.txt)"
+      - name: The Linux packages (the run's linux-deps-newpage job, no mirror)
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: ${{ needs.linux-deps-newpage.outputs.artifact }}
+          path: /tmp/linux-deps
+      - name: System deps (xvfb, strace, gdb, elfutils + Firefox runtime libs; the repository of the linux-deps-newpage job)
+        run: |
+          set -euo pipefail
+          # The run's linux-deps repository and nothing else: apt reads only its sources list and lists folder, the files are already in apt's archives,
+          # and the roots are installed by name with --no-download: a package the repository does not hold is named here and red, never fetched.
+          read -r OS VER < /tmp/linux-deps/image.txt
+          echo "the repository was read on $OS $VER; this runner is $ImageOS $ImageVersion"
+          sudo mkdir -p /tmp/linux-deps-apt/lists/partial /tmp/linux-deps-apt/parts
+          echo "deb [trusted=yes] file:/tmp/linux-deps ./" | sudo tee /tmp/linux-deps-apt/sources.list >/dev/null
+          APT="-o Dir::Etc::SourceList=/tmp/linux-deps-apt/sources.list -o Dir::Etc::SourceParts=/tmp/linux-deps-apt/parts -o Dir::State::Lists=/tmp/linux-deps-apt/lists -o Acquire::Languages=none"
+          sudo apt-get $APT update
+          sudo cp /tmp/linux-deps/*.deb /var/cache/apt/archives/
+          sudo apt-get $APT install -y --no-download --no-install-recommends $(cat /tmp/linux-deps/roots.txt)
+      # A core of any crash where kernel.core_pattern says; tests/conftest.py lifts the core limit of the pytest session and tests/_crash_cores.py reads
+      # every core with gdb after a test that fails, into $RUNNER_TEMP/invpw-evidence/cores/<test>/<core>.gdb.txt.
+      - name: Cores of a crash, where the tests read them
+        run: |
+          mkdir -p "$RUNNER_TEMP/cores"; chmod 1777 "$RUNNER_TEMP/cores"
+          sudo sysctl -w kernel.core_pattern="$RUNNER_TEMP/cores/core.%e.%p.%t"
+          echo "INVPW_CORE_DIR=$RUNNER_TEMP/cores" >> "$GITHUB_ENV"
+      - name: The security state (a fixed directory of the repository)
+        run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
+      - name: The binary of the candidate (asset-linux-x86_64), sealed
+        run: python scripts/hunt_candidate_binary.py fetch --leg linux-x86_64 --dest "$RUNNER_TEMP/candidate"
+      - name: The GeoIP database (made by the repository, same bytes every run)
+        run: python scripts/ci_lab_geoip.py build
+      - name: The file in a loop of rounds, with the sampler of the browser parents
+        timeout-minutes: 19
+        env:
+          PYTHONUNBUFFERED: "1"
+          INVPW_TEST_WATCHDOG_FILE: ${{ runner.temp }}/hunt/e2e-watchdog.log
+          HUNT_LOG: ${{ matrix.log }}
+          HUNT_TEST_FILE: ${{ matrix.file == 'rollup' && 'tests/test_a_press_on_an_open_select_follows_windows_rollup_e2e.py' || 'tests/test_fission_frames_dialogs_downloads_popups_e2e.py' }}
+        run: |
+          # A step of a hunt that breaks must never end green: the trap below turns a stop before its end into a red step. A red round never stops the loop.
+          set -uo pipefail
+          finished=0
+          sampler=""
+          hunt="$RUNNER_TEMP/hunt"
+          mkdir -p "$hunt"
+          cleanup() {
+            pkill -9 -f "$(dirname "$FF")/" > /dev/null 2>&1 || true
+            pkill -9 -x firefox > /dev/null 2>&1 || true
+            pkill -9 -x firefox-bin > /dev/null 2>&1 || true
+            pkill -9 Xvfb > /dev/null 2>&1 || true
+          }
+          stop_sampler() { if [ -n "$sampler" ]; then kill "$sampler" > /dev/null 2>&1 || true; wait "$sampler" > /dev/null 2>&1 || true; sampler=""; fi; }
+          trap 'cleanup; stop_sampler; if [ "$finished" != 1 ]; then echo "::error::the hunt step stopped before its end"; exit 1; fi' EXIT
+          if [ -z "${FF:-}" ] || [ ! -e "$FF" ]; then echo "::error::no engine binary (FF='${FF:-}')"; exit 1; fi
+          # The time stamper: every line of a round gets the epoch seconds it was read at, and goes to the log of the round and to the job's log.
+          cat > "$hunt/ts.py" <<'PY'
+          import sys, time
+          out = open(sys.argv[1], "wb")
+          for line in sys.stdin.buffer:
+              out.write(("%.3f " % time.time()).encode() + line)
+              out.flush()
+              sys.stdout.buffer.write(line)
+              sys.stdout.buffer.flush()
+          PY
+          python scripts/hunt_newpage_crash.py sample --out "$hunt/procs.tsv" &
+          sampler=$!
+          start=$SECONDS
+          n=0
+          while [ $((SECONDS - start)) -lt 720 ]; do
+            n=$((n + 1))
+            nn=$(printf '%02d' "$n")
+            r="$hunt/r$nn"
+            mkdir -p "$r/junit"
+            t0=$SECONDS
+            export INVPW_E2E_JUNIT_DIR="$r/junit"
+            if [ "$HUNT_LOG" = on ]; then
+              mkdir -p "$r/mozlog"
+              export MOZ_LOG="ScriptPreloader:5,timestamp,sync" MOZ_LOG_FILE="$r/mozlog/moz-%PID.log"
+            else
+              unset MOZ_LOG MOZ_LOG_FILE
+            fi
+            echo "::group::round $nn"
+            timeout -k 30 300 xvfb-run -a python -u scripts/run_e2e.py "$FF" "$HUNT_TEST_FILE" --dist load 2>&1 | python -u "$hunt/ts.py" "$r/pytest.log"
+            code=${PIPESTATUS[0]}
+            echo "::endgroup::"
+            printf '%s\t%s\t%s\n' "$n" "$code" "$((SECONDS - t0))" >> "$hunt/rounds.tsv"
+            echo "round $nn: pytest exit $code in $((SECONDS - t0)) s"
+            # What the round left (browsers of a cut run, virtual displays) never reaches the next one.
+            cleanup
+            sleep 2
+          done
+          finished=1
+      - name: Summary of the job (rounds, crash events, cores), red when anything was found
+        if: always()
+        env:
+          HUNT_FILE: ${{ matrix.file }}
+          HUNT_LOG: ${{ matrix.log }}
+        run: python scripts/hunt_newpage_crash.py summary --dir "$RUNNER_TEMP/hunt" --os linux --file "$HUNT_FILE" --log "$HUNT_LOG" --evidence "$RUNNER_TEMP/invpw-evidence" --dumps "$RUNNER_TEMP/hunt-dumps"
+      - name: Close every Firefox left
+        if: always()
+        run: |
+          pkill -9 -x firefox > /dev/null 2>&1 || true
+          pkill -9 -x firefox-bin > /dev/null 2>&1 || true
+          pkill -9 Xvfb > /dev/null 2>&1 || true
+          echo "left: $(pgrep -c -x 'firefox|firefox-bin' || true)"
+      - name: Upload the evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: hunt-linux-${{ matrix.file }}-${{ matrix.log }}-${{ matrix.shard }}-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/hunt
+            ${{ runner.temp }}/invpw-evidence
+            ${{ runner.temp }}/candidate/candidate.json
+          if-no-files-found: warn
+          retention-days: 14
+
+  hunt-windows:
+    name: windows ${{ matrix.file }} log-${{ matrix.log }} ${{ matrix.shard }}
+    runs-on: windows-latest
+    timeout-minutes: 25
+    # TEMP and TMP on D:\a\_temp (the runner's temp folder), as e2e-hunt.yml: the Firefox profiles land in TEMP and on C: they saturate the disk.
+    env:
+      TEMP: 'D:\a\_temp'
+      TMP: 'D:\a\_temp'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { file: rollup, log: 'on', shard: 1 }
+          - { file: rollup, log: 'on', shard: 2 }
+          - { file: rollup, log: 'on', shard: 3 }
+          - { file: rollup, log: 'on', shard: 4 }
+          - { file: rollup, log: 'off', shard: 1 }
+          - { file: rollup, log: 'off', shard: 2 }
+          - { file: rollup, log: 'off', shard: 3 }
+          - { file: fission, log: 'on', shard: 1 }
+          - { file: fission, log: 'on', shard: 2 }
+          - { file: fission, log: 'off', shard: 1 }
+          - { file: fission, log: 'off', shard: 2 }
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { fetch-depth: 1 }
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with: { python-version: '3.11' }
+      # W1. Windows Error Reporting keeps a FULL dump of a firefox.exe that crashes (HKLM\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\<image>,
+      # DumpType 2 = full, DumpCount = how many are kept: https://learn.microsoft.com/windows/win32/wer/collecting-user-mode-dumps). BEFORE any test.
+      # INVPW_WER_DUMPS makes every pytest process clear SEM_NOGPFAULTERRORBOX of its error mode (tests/_wer_error_mode.py), which the browsers it starts
+      # inherit: a process with that bit never reaches WER.
+      - name: Windows Error Reporting keeps a full dump of a firefox.exe that crashes
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dumps = Join-Path $env:RUNNER_TEMP 'hunt-dumps'
+          New-Item -ItemType Directory -Force -Path $dumps | Out-Null
+          $wer = 'HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting'
+          New-Item -Force -Path $wer | Out-Null
+          New-ItemProperty -Force -Path $wer -Name Disabled -PropertyType DWord -Value 0 | Out-Null
+          New-ItemProperty -Force -Path $wer -Name DontShowUI -PropertyType DWord -Value 1 | Out-Null
+          $key = "$wer\LocalDumps\firefox.exe"; New-Item -Force -Path $key | Out-Null
+          New-ItemProperty -Force -Path $key -Name DumpFolder -PropertyType ExpandString -Value $dumps | Out-Null
+          New-ItemProperty -Force -Path $key -Name DumpType -PropertyType DWord -Value 2 | Out-Null
+          New-ItemProperty -Force -Path $key -Name DumpCount -PropertyType DWord -Value 4 | Out-Null
+          Get-ItemProperty -Path $key | Format-List DumpFolder, DumpType, DumpCount
+          Get-ItemProperty -Path $wer | Format-List Disabled, DontShowUI
+          "INVPW_WER_DUMPS=$dumps" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "HUNT_START_UTC=" + (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ss.fffZ') | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      # TODO in either file ends the job here, in seconds, with the reason.
+      - name: The candidate is named (ci/candidate-run.txt, ci/candidate-core-ref.txt)
+        run: python scripts/hunt_candidate_binary.py check
+      - name: Install wrapper + test deps (+ Playwright ONLY as a system tool)
+        run: |
+          set -e
+          CORE_GIT="git+https://github.com/oss-invisible/core@$(python scripts/hunt_candidate_binary.py core-ref)"
+          python -m pip install --upgrade pip
+          python -m pip install --quiet "$CORE_GIT"
+          python -m pip install --quiet ".[dev]"
+          python -m pip install --quiet --force-reinstall "$CORE_GIT"
+          python -c "import invisible_core; from invisible_core.testing import e2e; c = e2e.command('4', [], junit='x.xml'); print('core', invisible_core.__version__, c); assert not any(a.startswith('--rerun') for a in c) and 'no:rerunfailures' in c, c"
+          python scripts/hunt_candidate_binary.py verify-core
+          python -m pip install "playwright==$(cat scripts/playwright_pin.txt)"
+      - name: The security state (a fixed directory of the repository)
+        run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
+      - name: The binary of the candidate (asset-win-x86_64), sealed
+        run: python scripts/hunt_candidate_binary.py fetch --leg win-x86_64 --dest "$RUNNER_TEMP/candidate"
+      - name: The GeoIP database (made by the repository, same bytes every run)
+        run: python scripts/ci_lab_geoip.py build
+      - name: The file in a loop of rounds
+        timeout-minutes: 19
+        env:
+          PYTHONUNBUFFERED: "1"
+          INVPW_TEST_WATCHDOG_FILE: ${{ runner.temp }}/hunt/e2e-watchdog.log
+          HUNT_LOG: ${{ matrix.log }}
+          HUNT_TEST_FILE: ${{ matrix.file == 'rollup' && 'tests/test_a_press_on_an_open_select_follows_windows_rollup_e2e.py' || 'tests/test_fission_frames_dialogs_downloads_popups_e2e.py' }}
+        run: |
+          # A step of a hunt that breaks must never end green: the trap below turns a stop before its end into a red step. A red round never stops the loop.
+          set -uo pipefail
+          finished=0
+          hunt="$RUNNER_TEMP/hunt"
+          mkdir -p "$hunt"
+          # A dump being written must not be cut: WerFault.exe is alive while Windows writes it, so wait (at most 180 s) until none runs, THEN close the browsers.
+          cleanup() {
+            for _ in $(seq 1 90); do
+              if tasklist //FI "IMAGENAME eq WerFault.exe" 2>/dev/null | grep -qi WerFault; then sleep 2; else break; fi
+            done
+            taskkill //F //T //IM firefox.exe > /dev/null 2>&1 || true
+          }
+          trap 'cleanup; if [ "$finished" != 1 ]; then echo "::error::the hunt step stopped before its end"; exit 1; fi' EXIT
+          if [ -z "${FF:-}" ] || [ ! -e "$FF" ]; then echo "::error::no engine binary (FF='${FF:-}')"; exit 1; fi
+          # The time stamper: every line of a round gets the epoch seconds it was read at, and goes to the log of the round and to the job's log.
+          cat > "$hunt/ts.py" <<'PY'
+          import sys, time
+          out = open(sys.argv[1], "wb")
+          for line in sys.stdin.buffer:
+              out.write(("%.3f " % time.time()).encode() + line)
+              out.flush()
+              sys.stdout.buffer.write(line)
+              sys.stdout.buffer.flush()
+          PY
+          start=$SECONDS
+          n=0
+          while [ $((SECONDS - start)) -lt 720 ]; do
+            n=$((n + 1))
+            nn=$(printf '%02d' "$n")
+            r="$hunt/r$nn"
+            mkdir -p "$r/junit"
+            t0=$SECONDS
+            export INVPW_E2E_JUNIT_DIR="$r/junit"
+            if [ "$HUNT_LOG" = on ]; then
+              mkdir -p "$r/mozlog"
+              export MOZ_LOG="ScriptPreloader:5,timestamp,sync" MOZ_LOG_FILE="$(cygpath -w "$r/mozlog")\\moz-%PID.log"
+            else
+              unset MOZ_LOG MOZ_LOG_FILE
+            fi
+            echo "::group::round $nn"
+            timeout -k 30 300 python -u scripts/run_e2e.py "$FF" "$HUNT_TEST_FILE" --dist load 2>&1 | python -u "$hunt/ts.py" "$r/pytest.log"
+            code=${PIPESTATUS[0]}
+            echo "::endgroup::"
+            printf '%s\t%s\t%s\n' "$n" "$code" "$((SECONDS - t0))" >> "$hunt/rounds.tsv"
+            echo "round $nn: pytest exit $code in $((SECONDS - t0)) s"
+            # What the round left (browsers of a cut run) never reaches the next one.
+            cleanup
+            sleep 2
+          done
+          finished=1
+      # W3. The Application log events of the crashes, with their times, since the job started.
+      - name: The Application log events of Application Error and Windows Error Reporting
+        if: always()
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $hunt = Join-Path $env:RUNNER_TEMP 'hunt'
+          New-Item -ItemType Directory -Force -Path $hunt | Out-Null
+          $since = [datetime]::Parse($env:HUNT_START_UTC, [cultureinfo]::InvariantCulture, [System.Globalization.DateTimeStyles]::RoundtripKind)
+          $events = @()
+          try {
+            $events = @(Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = @('Application Error', 'Windows Error Reporting'); StartTime = $since } -ErrorAction Stop)
+          } catch { "no events: $($_.Exception.Message)" }
+          $rows = @($events | ForEach-Object { [ordered]@{ TimeCreated = $_.TimeCreated.ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ss.fffZ'); Id = $_.Id; ProviderName = $_.ProviderName; Message = $_.Message } })
+          ConvertTo-Json -InputObject $rows -Depth 3 | Set-Content -Path (Join-Path $hunt 'wer-events.json') -Encoding utf8
+          "events written: $($rows.Count)"
+      # W4. A stack walk of every dump, with the symbols of the candidate's build. The tool is a pinned release asset, refused unless its sha256 matches.
+      - name: A stack walk of every firefox.exe dump (all threads, with the symbols of the candidate)
+        if: always()
+        continue-on-error: true
+        run: |
+          set -u
+          shopt -s nullglob
+          dumps=("$RUNNER_TEMP"/hunt-dumps/*.dmp)
+          if [ "${#dumps[@]}" -eq 0 ]; then echo "no dump, nothing to walk"; exit 0; fi
+          tool="$RUNNER_TEMP/stackwalk-tool"
+          mkdir -p "$tool" "$RUNNER_TEMP/hunt/stackwalk"
+          curl -fsSL --retry 5 -o "$tool/stackwalk.zip" "https://github.com/rust-minidump/rust-minidump/releases/download/v0.28.1/minidump-stackwalk-x86_64-pc-windows-msvc.zip"
+          got=$(sha256sum "$tool/stackwalk.zip" | cut -d' ' -f1)
+          if [ "$got" != "704e8f464dbb7f7437f1ef254d1b160eacaafca25c91dbe6d0c101409fd72fc3" ]; then echo "::error::minidump-stackwalk sha256 is $got, refused"; exit 1; fi
+          python -m zipfile -e "$tool/stackwalk.zip" "$tool/x"
+          exe=$(find "$tool/x" -name 'minidump-stackwalk*.exe' | head -1)
+          [ -n "$exe" ] || { echo "::error::no minidump-stackwalk.exe in the archive"; exit 1; }
+          "$exe" --help | head -40
+          gh run download 50167282804 -R oss-invisible/firefox_antidetect_patch -n symbols-win-x86_64 -D "$RUNNER_TEMP/sym"
+          mkdir -p "$RUNNER_TEMP/sym/store"
+          python -m zipfile -e "$(ls "$RUNNER_TEMP"/sym/*.zip | head -1)" "$RUNNER_TEMP/sym/store"
+          for d in "${dumps[@]}"; do
+            "$exe" --human --symbols-path "$RUNNER_TEMP/sym/store" "$d" > "$RUNNER_TEMP/hunt/stackwalk/$(basename "$d").txt" 2>&1 || echo "stackwalk of $(basename "$d") exited $?"
+          done
+          ls -la "$RUNNER_TEMP/hunt/stackwalk"
+      - name: Summary of the job (rounds, crash events, dumps), red when anything was found
+        if: always()
+        env:
+          HUNT_FILE: ${{ matrix.file }}
+          HUNT_LOG: ${{ matrix.log }}
+        run: python scripts/hunt_newpage_crash.py summary --dir "$RUNNER_TEMP/hunt" --os windows --file "$HUNT_FILE" --log "$HUNT_LOG" --evidence "$RUNNER_TEMP/invpw-evidence" --dumps "$RUNNER_TEMP/hunt-dumps"
+      - name: Close every Firefox left
+        if: always()
+        shell: pwsh
+        run: |
+          Get-Process firefox -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+          "left: " + @(Get-Process firefox -ErrorAction SilentlyContinue).Count
+      - name: Upload the evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: hunt-windows-${{ matrix.file }}-${{ matrix.log }}-${{ matrix.shard }}-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/hunt
+            ${{ runner.temp }}/invpw-evidence
+            ${{ runner.temp }}/candidate/candidate.json
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Upload the dumps
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: dumps-windows-${{ matrix.file }}-${{ matrix.log }}-${{ matrix.shard }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/hunt-dumps
+          if-no-files-found: ignore
+          retention-days: 14
