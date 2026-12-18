@@ -196,11 +196,11 @@ jobs:
             echo "::group::round $nn"
             # run_e2e passes the extra arguments to its serial wall_clock pass too, and xdist refuses `--dist load` there without a worker count:
             # `--numprocesses` (not `-n`, which run_e2e takes for itself) keeps both passes valid.
-            timeout -k 30 300 xvfb-run -a python -u scripts/run_e2e.py "$FF" "$HUNT_TEST_FILE" --numprocesses=4 --dist load 2>&1 | python -u "$hunt/ts.py" "$r/pytest.log"
+            timeout -k 30 300 python scripts/e2e_memory_guard.py --log "$r/memory-guard.log" -- xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" python -u scripts/run_e2e.py "$FF" "$HUNT_TEST_FILE" --numprocesses=4 --dist load 2>&1 | python -u "$hunt/ts.py" "$r/pytest.log"
             code=${PIPESTATUS[0]}
             echo "::endgroup::"
             printf '%s\t%s\t%s\n' "$n" "$code" "$((SECONDS - t0))" >> "$hunt/rounds.tsv"
-            echo "round $nn: pytest exit $code in $((SECONDS - t0)) s"
+            echo "round $nn: exit $code in $((SECONDS - t0)) s"
             # What the round left (browsers of a cut run, virtual displays) never reaches the next one.
             cleanup
             sleep 2
@@ -358,11 +358,11 @@ jobs:
             echo "::group::round $nn"
             # run_e2e passes the extra arguments to its serial wall_clock pass too, and xdist refuses `--dist load` there without a worker count:
             # `--numprocesses` (not `-n`, which run_e2e takes for itself) keeps both passes valid.
-            timeout -k 30 300 python -u scripts/run_e2e.py "$FF" "$HUNT_TEST_FILE" --numprocesses=4 --dist load 2>&1 | python -u "$hunt/ts.py" "$r/pytest.log"
+            timeout -k 30 300 python scripts/e2e_memory_guard.py --log "$r/memory-guard.log" -- python -u scripts/run_e2e.py "$FF" "$HUNT_TEST_FILE" --numprocesses=4 --dist load 2>&1 | python -u "$hunt/ts.py" "$r/pytest.log"
             code=${PIPESTATUS[0]}
             echo "::endgroup::"
             printf '%s\t%s\t%s\n' "$n" "$code" "$((SECONDS - t0))" >> "$hunt/rounds.tsv"
-            echo "round $nn: pytest exit $code in $((SECONDS - t0)) s"
+            echo "round $nn: exit $code in $((SECONDS - t0)) s"
             # What the round left (browsers of a cut run) never reaches the next one.
             cleanup
             sleep 2
