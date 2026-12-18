@@ -1,0 +1,24 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>frame</title>
+</head>
+<body>
+<script>
+"use strict";
+// The cross-site frame of case C: it answers the page that holds it with one reading of the time zone each time it is asked.
+const cached = new Intl.DateTimeFormat();
+function read() {
+  const d = new Date();
+  return { offset: d.getTimezoneOffset(), tz: new Intl.DateTimeFormat().resolvedOptions().timeZone, str: d.toString(), epoch0: new Date(0).toString(),
+           cached_tz: cached.resolvedOptions().timeZone, cached_fmt: cached.format(0) };
+}
+window.addEventListener("message", (e) => {
+  const ask = e.data || {};
+  parent.postMessage(Object.assign({ ev: "tz", ctx: "iframe", t: Date.now(), round: ask.round, why: ask.why }, read()), "*");
+});
+parent.postMessage({ ev: "frame_ready", ctx: "iframe", t: Date.now() }, "*");
+</script>
+</body>
+</html>

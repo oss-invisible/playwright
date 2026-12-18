@@ -1,12 +1,15 @@
 # ─────────────────────────────────────────────────────────────────────────────
-# network-change-retail.yml - step 0 of the network-change measure: which stimulus makes retail Firefox 159 send exactly one network:link-status-changed = changed, and from which source address does a lab server see the browser before and after each stimulus?
+# network-change-retail.yml - what retail Firefox 159 shows a page and the lab's servers when the network changes under an open session (Windows).
 #
-# The measure is one job on windows-2025. scripts/network_change/netlab.py builds the Windows lab of the IPv4-only home (the one Microsoft KM-TEST Loopback adapter of tests/_dualstack_lab.py, its name-resolution rule, the lab's DNS and services, the machine's own address with
-# SkipAsSource on every other address of the adapter) and scripts/network_change/step0.py opens the retail browser on it, with the log of its link service (MOZ_LOG=timestamp,sync,nsNotifyAddr:5), and makes the stimuli one after the other: no command (the control), an address added and
-# removed, a second adapter enabled and disabled, the DNS server and the DNS suffix of the adapter set and reset, the machine's address replaced by another. For each row it records what the link service logged, whether the browser notified `changed` and when, and the source
-# address the lab's plain site saw for one page fetched after it.
-# The retail build is the official Firefox 159.0, fetched and verified by the core's scripts/retail/firefox_build.py (signature and sha256), never installed.
-# It is a measure, not a verdict: the script exits 0 when every row was measured and 2 when it could not be (never 1); the table is in the summary of the run and in the artifact.
+# Three cases, each in two separate jobs (run 1 and run 2): six jobs on windows-2025 in one matrix.
+#   a1  the public address changes behind the same router and the old flows get a reset (scripts/network_change/case_a.py, relay.py, pagesrv.py, peer.py, page.html)
+#   a2  the same, with the old flows dropped in silence at the IP layer: not measured yet (no job runs it)
+#   b   the machine changes network: its address is replaced and a second adapter comes up, in ONE call (scripts/network_change/case_b.py; the stimulus step 0 found, run 50391437408)
+#   c   Windows changes time zone under an open session (scripts/network_change/case_c.py; tzutil, the runner's zone put back in the script and in the cleanup step)
+# scripts/network_change/netlab.py builds the Windows lab (the one Microsoft KM-TEST Loopback adapter of tests/_dualstack_lab.py with the case's extra addresses, its name-resolution rule, the lab's DNS with the case's extra names, the lab's services,
+# the trust model with the case's own authority) and the case opens the retail browser on it. The retail build is the official Firefox 159.0, fetched and verified by the core's scripts/retail/firefox_build.py (signature and sha256), never installed.
+# It is a measure, not a verdict: each script exits 0 when every row was measured and 2 when it could not be (never 1); the table is in the summary of the job and in the artifact (meta.json, record.json, summary.md, the servers' records, the browser's log).
+# No job downloads anything but the pinned packages and the verified retail build, and none has a secret.
 #
 # This branch is never merged. It runs only on a push to it: no pull request, no schedule.
 # ─────────────────────────────────────────────────────────────────────────────
@@ -30,14 +33,25 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  step0:
-    name: step 0 (windows, loopback adapters)
+  measure:
+    name: case ${{ matrix.case }}, run ${{ matrix.run }} (windows)
     runs-on: windows-2025
+    # 40 minutes: the install (about 6), the retail fetch (1), the lab and its trust model (about 4), the set-up of the page (its guards add up to 4 at the most), the observation window (1.5) and the teardown (2) are about 20 minutes;
+    # every wait of the scripts has a declared guard and the sum of them is under 15, so a job that is still running at 40 is hung, and the steps with `if: always()` still collect what there is.
     timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        case: [a1, b, c]
+        run: [1, 2]
     # TEMP and TMP on D:\a\_temp, as every Windows job that launches a browser (see e2e.yml): on C: the profiles saturate the disk.
     env:
       TEMP: 'D:\a\_temp'
       TMP: 'D:\a\_temp'
+      CASE: ${{ matrix.case }}
+      RUN: ${{ matrix.run }}
+      RESULT: result/network-change/${{ matrix.case }}-${{ matrix.run }}
     defaults:
       run:
         shell: bash
@@ -51,10 +65,11 @@ jobs:
           set -euo pipefail
           python -m pip install --upgrade pip
           python -m pip install "invisible-core @ git+https://github.com/oss-invisible/core@${NETWORK_CHANGE_CORE_REF}"
-      - name: The wrapper and its test dependencies, on that core
+      - name: The wrapper and its test dependencies, on that core; the WebRTC peer's library (pinned) in the jobs that use it
         run: |
           set -euo pipefail
           python -m pip install -e ".[dev]"
+          if [ "$CASE" != "c" ]; then python -m pip install "aiortc==1.17.2"; fi
           # Red if pip replaced the core: the installed one must be the commit asked for.
           python - "$NETWORK_CHANGE_CORE_REF" <<'PY'
           import importlib.metadata as md, json, sys
@@ -79,20 +94,29 @@ jobs:
         run: |
           python core/scripts/retail/firefox_build.py fetch --version 159.0 --work "$RUNNER_TEMP/retail"
           python scripts/dualstack_probe.py retail-env --work "$RUNNER_TEMP/retail" >> "$GITHUB_ENV"
-      - name: Step 0, as administrator (the adapters and the policy rule need it)
+      - name: The case, as administrator (the adapters, the policy rule and the time zone need it)
         env:
           PYTHONUNBUFFERED: "1"
         run: |
-          mkdir -p result/network-change/step0
-          python -u scripts/network_change/step0.py run --out result/network-change/step0
-      - name: The policy rule, the adapters and the processes of the lab removed
+          mkdir -p "$RESULT"
+          case "$CASE" in
+            a1) python -u scripts/network_change/case_a.py run --case "$CASE" --run "$RUN" --out "$RESULT" ;;
+            b) python -u scripts/network_change/case_b.py run --run "$RUN" --out "$RESULT" ;;
+            c) python -u scripts/network_change/case_c.py run --run "$RUN" --out "$RESULT" ;;
+          esac
+      - name: Cleanup - the browser tree, the servers, the lab, and the runner's time zone
         if: always()
-        run: python scripts/network_change/step0.py cleanup
-      - name: Upload the results (record, summary, the browser's log, the servers' logs, the adapters' snapshots)
+        run: |
+          case "$CASE" in
+            a1) python scripts/network_change/case_a.py cleanup --out "$RESULT" ;;
+            b) python scripts/network_change/case_b.py cleanup --out "$RESULT" ;;
+            c) python scripts/network_change/case_c.py cleanup --out "$RESULT" ;;
+          esac
+      - name: Upload the results (meta.json, record, summary, the servers' records, the browser's log)
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: network-change-step0-${{ github.run_id }}-${{ github.run_attempt }}
-          path: result/network-change/step0
+          name: network-change-${{ matrix.case }}-${{ matrix.run }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: result/network-change/${{ matrix.case }}-${{ matrix.run }}
           if-no-files-found: warn
           retention-days: 14

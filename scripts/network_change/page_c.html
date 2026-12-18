@@ -1,0 +1,61 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>time zone</title>
+</head>
+<body>
+<p>The page of case C. It reads the time zone in four places (this page, a dedicated worker, a cross-site frame, and the same page opened after the change) and sends each reading to the server.</p>
+<script>
+"use strict";
+// Every reading is {offset: getTimezoneOffset(), tz: Intl resolvedOptions().timeZone, str: new Date().toString(), epoch0: new Date(0).toString(), cached_tz and cached_fmt: a formatter made before any change}.
+// A reading is made when the harness asks, on each page event, and once every SAMPLE_MS (the resolution of the observation, not a wait: nothing ends because time passed).
+const CFG = __CONFIG__;
+const ROLE = new URLSearchParams(location.search).get("role") || "open";
+const SAMPLE_MS = 500;
+const REC = [];
+let round = 0;
+let frameWindow = null;
+const cached = new Intl.DateTimeFormat();
+
+function read() {
+  const d = new Date();
+  return { offset: d.getTimezoneOffset(), tz: new Intl.DateTimeFormat().resolvedOptions().timeZone, str: d.toString(), epoch0: new Date(0).toString(),
+           cached_tz: cached.resolvedOptions().timeZone, cached_fmt: cached.format(0) };
+}
+
+function note(item) {
+  const full = Object.assign({ page: ROLE }, item);
+  REC.push(full);
+  fetch("/log", { method: "POST", body: JSON.stringify(full) }).catch(() => {});
+}
+
+window.__since = (index) => REC.slice(index);
+
+const worker = new Worker("/worker.js");
+worker.onmessage = (e) => note(e.data);
+
+window.addEventListener("message", (e) => { if (e.data && (e.data.ev === "tz" || e.data.ev === "frame_ready")) { note(e.data); } });
+
+const frame = document.createElement("iframe");
+frame.src = CFG.frame;
+frame.onload = () => { frameWindow = frame.contentWindow; note({ ev: "frame_loaded", ctx: "main", t: Date.now() }); };
+document.body.appendChild(frame);
+
+function readAll(why) {
+  const r = ++round;
+  note(Object.assign({ ev: "tz", ctx: "main", t: Date.now(), round: r, why: why }, read()));
+  worker.postMessage({ round: r, why: why });
+  if (frameWindow) { frameWindow.postMessage({ round: r, why: why }, "*"); }
+}
+window.__readAll = readAll;
+
+for (const name of ["timezonechange", "languagechange", "online", "offline", "visibilitychange", "focus", "resize"]) {
+  window.addEventListener(name, () => { note({ ev: "page_event", ctx: "main", t: Date.now(), name: name }); readAll("event:" + name); });
+}
+setInterval(() => readAll("sample"), SAMPLE_MS);
+note({ ev: "loaded", ctx: "main", t: Date.now() });
+readAll("load");
+</script>
+</body>
+</html>

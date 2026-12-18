@@ -166,12 +166,19 @@ def _set_machine_address() -> None:
         raise LabError("the addresses of %s were not all preferred in %.0f s (last: %s)" % (ALIAS, PREFERRED_GUARD_S, last))
 
 
-def _start_servers(work: Path, windows: Any, exit_address: str) -> List[Any]:
-    """The lab's DNS (the complete zone of the services) and the services, as the matrix starts them on Windows (``tests/test_dualstack_matrix_e2e.py``, ``build_world``): the DNS with the lab's own log and the services with
-    ``--declared-exits`` of the home. Each is closed with its whole tree; when one does not start, the ones that did are stopped and the error is raised."""
+def _start_servers(work: Path, windows: Any, exit_address: str, extra_names: Optional[Dict[str, Dict[str, List[str]]]] = None) -> List[Any]:
+    """The lab's DNS (the complete zone of the services, and the names ``extra_names`` adds to it) and the services, as the matrix starts them on Windows (``tests/test_dualstack_matrix_e2e.py``, ``build_world``): the DNS with the
+    lab's own log and the services with ``--declared-exits`` of the home. Each is closed with its whole tree; when one does not start, the ones that did are stopped and the error is raised."""
     script = lab.HERE / "_dualstack_services.py"
     zone = work / ZONE_FILE
     lab.run([sys.executable, str(script), "zone", "--out", str(zone)])
+    if extra_names:
+        table = json.loads(zone.read_text(encoding="utf-8"))
+        taken = sorted(name for name in extra_names if name.lower() in table)
+        if taken:
+            raise LabError("the names %s are in the zone of the lab already: one table, one owner" % ", ".join(taken))
+        table.update({name.lower(): {kind: list(values) for kind, values in records.items()} for name, records in extra_names.items()})
+        zone.write_text(json.dumps(table, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     servers = [lab.ServerProcess("dns", lab.dns_argv(lab.LABEL_ON_WINDOWS, work / DNS_LOG, None, windows.families) + ["--zone", str(zone)], work, flushable=True),
                lab.ServerProcess("services", [sys.executable, str(script), "serve", "--out", str(work / SERVICES_FOLDER), "--ports-file", str(work / PORTS_FILE), "--namespace", lab.LABEL_ON_WINDOWS,
                                               "--declared-exits", exit_address], work)]
@@ -187,12 +194,36 @@ def _start_servers(work: Path, windows: Any, exit_address: str) -> List[Any]:
     return servers
 
 
-def build(work: Path, executable: str) -> Lab:
+def add_addresses(addresses: Sequence[str]) -> None:
+    """Each address of ``addresses`` added to the adapter as a host (/32) with ``SkipAsSource`` on, each read back from the system, and waits for every address of the adapter to be ``Preferred``: the browser still leaves from ``MACHINE``,
+    and a server or a relay binds an address of these by name. ``LabError`` when one is not there or is not skipped as a source."""
+    if not addresses:
+        return
+    lab.powershell("; ".join("New-NetIPAddress -InterfaceAlias '%s' -IPAddress '%s' -PrefixLength 32 -SkipAsSource $true | Out-Null" % (ALIAS, address) for address in addresses))
+    rows = [row for row in snapshot() if row.get("alias") == ALIAS and row.get("address")]
+    held = {row["address"]: row for row in rows}
+    missing = [address for address in addresses if address not in held]
+    wrong = [address for address in addresses if address in held and not held[address].get("skip_as_source")]
+    if missing or wrong:
+        raise LabError("the addresses %s are not on the adapter %s, or are not skipped as a source (%s): %s" % (", ".join(missing), ALIAS, ", ".join(wrong), rows))
+    ready, last = wait_preferred([row["address"] for row in rows], ALIAS)
+    if not ready:
+        raise LabError("the addresses of %s were not all preferred in %.0f s after %s were added (last: %s)" % (ALIAS, PREFERRED_GUARD_S, ", ".join(addresses), last))
+
+
+def trust_bundle(made_bundle: Path, extra: Sequence[Path], target: Path) -> Path:
+    """The PEM file the trust model imports: the CA of the services, then each CA of ``extra`` (the authority of a case's own servers), one certificate after the other."""
+    parts = [made_bundle.read_text(encoding="ascii")] + [path.read_text(encoding="ascii") for path in extra]
+    target.write_text("".join(part if part.endswith("\n") else part + "\n" for part in parts), encoding="ascii")
+    return target
+
+
+def build(work: Path, executable: str, extra_names: Optional[Dict[str, Dict[str, List[str]]]] = None, extra_addresses: Sequence[str] = (), extra_ca: Sequence[Path] = ()) -> Lab:
     """Builds the lab of the IPv4-only home in the folder ``work`` (the servers' files, the zone, the trust model; none of it is for an artifact: keys of the lab's leaves are in it) and returns it.
 
-    The adapter, its addresses, the policy rule and the DNS Client service as ``WindowsLab.build`` makes them; then ``MACHINE`` and ``SkipAsSource`` (``_set_machine_address``); then the DNS and the services; then the
-    trust model (``tests/_dualstack_cells.prepare_trust_model``: a retail Firefox of ``executable`` imports the lab's CA into a new profile and is closed; the model's files are what every retail run is given). ``LabError``
-    (or the error of a server or of the browser) when any of it cannot be made; what was made is torn down first."""
+    The adapter, its addresses, the policy rule and the DNS Client service as ``WindowsLab.build`` makes them; then ``MACHINE`` and ``SkipAsSource`` (``_set_machine_address``); then ``extra_addresses`` (``add_addresses``); then the
+    DNS (its zone with ``extra_names`` in it) and the services; then the trust model (``tests/_dualstack_cells.prepare_trust_model``: a retail Firefox of ``executable`` imports the lab's CA, and each CA of ``extra_ca``, into a
+    new profile and is closed; the model's files are what every retail run is given). ``LabError`` (or the error of a server or of the browser) when any of it cannot be made; what was made is torn down first."""
     work.mkdir(parents=True, exist_ok=True)
     windows = lab.WindowsLab(label=HOME)
     exit_address = lab.client(HOME).exit_address(4)
@@ -202,11 +233,13 @@ def build(work: Path, executable: str) -> Lab:
     try:
         windows.build()
         _set_machine_address()
-        made.servers = _start_servers(work, windows, exit_address)
+        add_addresses(list(extra_addresses))
+        made.servers = _start_servers(work, windows, exit_address, extra_names)
         made.ports = {name: int(value) for name, value in json.loads((work / PORTS_FILE).read_text(encoding="utf-8")).items()}
         import _dualstack_cells as cells
 
-        made.trust_model = cells.prepare_trust_model(executable, str(made.ca_bundle), work / TRUST_FOLDER)
+        bundle = trust_bundle(made.ca_bundle, extra_ca, work / "trust-bundle.pem") if extra_ca else made.ca_bundle
+        made.trust_model = cells.prepare_trust_model(executable, str(bundle), work / TRUST_FOLDER)
     except BaseException:
         teardown(made)
         raise

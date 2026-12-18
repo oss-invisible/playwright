@@ -1,0 +1,158 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>network change</title>
+</head>
+<body>
+<p>The page of the network-change measure. Everything it sees is kept in a list the harness reads; nothing is shown here.</p>
+<script>
+"use strict";
+// The page of cases A and B. The harness starts each stage with one call and reads the list REC (events with their time in epoch milliseconds, the clock of the harness).
+// Nothing in here ends an observation by a timer: a pacing timer only issues the next probe, and every outcome is an event of the page (a response, an error, a close, a state change).
+const CFG = __CONFIG__;
+const REC = [];
+let seq = 0;
+const stamp = () => performance.timeOrigin + performance.now();
+const rec = (ev, data) => { REC.push(Object.assign({ t: stamp(), ev: ev }, data || {})); };
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+window.__since = (index) => REC.slice(index);
+window.__h3 = false;
+window.__state = { stage: "loaded" };
+
+for (const name of ["online", "offline", "visibilitychange", "focus", "blur", "resize", "pageshow"]) {
+  window.addEventListener(name, () => rec("page_event", { name: name, onLine: navigator.onLine }));
+}
+
+const pick = (e) => (e ? { start: e.startTime, dnsStart: e.domainLookupStart, dnsEnd: e.domainLookupEnd, connectStart: e.connectStart, connectEnd: e.connectEnd,
+  secureStart: e.secureConnectionStart, requestStart: e.requestStart, responseStart: e.responseStart, responseEnd: e.responseEnd, protocol: e.nextHopProtocol } : null);
+
+async function entryOf(url) {
+  for (let i = 0; i < 50; i++) {
+    const list = performance.getEntriesByName(url);
+    if (list.length) { return pick(list[list.length - 1]); }
+    await sleep(0);
+  }
+  return null;
+}
+
+// One request with an identifier the server writes down; it is never aborted, so a request that hangs stays pending in the list (req_start without req_done or req_fail).
+async function req(tag, url) {
+  const id = tag + "-" + (++seq);
+  const full = url + (url.indexOf("?") >= 0 ? "&" : "?") + "id=" + id;
+  const t0 = stamp();
+  rec("req_start", { tag: tag, id: id });
+  try {
+    const response = await fetch(full, { cache: "no-store" });
+    const text = await response.text();
+    const timing = await entryOf(full);
+    let body = null;
+    try { body = JSON.parse(text); } catch (e) { body = text.slice(0, 80); }
+    rec("req_done", { tag: tag, id: id, status: response.status, ms: stamp() - t0, body: body, timing: timing });
+    if (tag === "h3" && timing && timing.protocol === "h3") { window.__h3 = true; }
+  } catch (err) {
+    rec("req_fail", { tag: tag, id: id, ms: stamp() - t0, error: String(err && err.name), message: String(err && err.message) });
+  }
+  return id;
+}
+
+async function stream() {
+  rec("stream_start", {});
+  let chunks = 0;
+  try {
+    const response = await fetch(CFG.h1 + "/stream?id=stream", { cache: "no-store" });
+    rec("stream_headers", { status: response.status });
+    const reader = response.body.getReader();
+    for (;;) {
+      const item = await reader.read();
+      if (item.done) { rec("stream_end", { how: "done", chunks: chunks }); return; }
+      chunks++;
+      rec("stream_chunk", { n: chunks, bytes: item.value.length });
+    }
+  } catch (err) {
+    rec("stream_error", { chunks: chunks, error: String(err && err.name), message: String(err && err.message) });
+  }
+}
+
+const SOCKETS = {};
+function openSocket(kind) {
+  return new Promise((resolve) => {
+    const socket = new WebSocket(CFG.ws + "?k=" + kind);
+    SOCKETS[kind] = socket;
+    socket.onopen = () => { rec("ws_open", { kind: kind }); resolve(true); };
+    socket.onmessage = (e) => rec("ws_message", { kind: kind, data: String(e.data).slice(0, 60) });
+    socket.onerror = () => { rec("ws_error", { kind: kind }); resolve(false); };
+    socket.onclose = (e) => { rec("ws_close", { kind: kind, code: e.code, reason: e.reason, clean: e.wasClean }); resolve(false); };
+  });
+}
+
+const CONNECTIONS = {};
+async function startConnection(tag) {
+  try {
+    const pc = new RTCPeerConnection({ iceServers: [{ urls: CFG.stun }] });
+    CONNECTIONS[tag] = pc;
+    pc.addEventListener("icecandidate", (e) => rec("pc_candidate", { tag: tag, cand: e.candidate ? e.candidate.candidate : null }));
+    pc.addEventListener("icegatheringstatechange", () => rec("pc_gather", { tag: tag, state: pc.iceGatheringState }));
+    pc.addEventListener("iceconnectionstatechange", () => rec("pc_ice", { tag: tag, state: pc.iceConnectionState }));
+    pc.addEventListener("connectionstatechange", () => rec("pc_conn", { tag: tag, state: pc.connectionState }));
+    const channel = pc.createDataChannel("lab");
+    channel.onopen = () => rec("dc_open", { tag: tag });
+    channel.onclose = () => rec("dc_close", { tag: tag });
+    await pc.setLocalDescription(await pc.createOffer());
+    // The offer is sent when the gathering says it is complete (an event); a gathering that never completes leaves this pending and the harness says so.
+    await new Promise((resolve) => {
+      if (pc.iceGatheringState === "complete") { resolve(); return; }
+      pc.addEventListener("icegatheringstatechange", () => { if (pc.iceGatheringState === "complete") { resolve(); } });
+    });
+    const response = await fetch(CFG.sig + "/rtc/offer?tag=" + tag, { method: "POST", body: JSON.stringify({ sdp: pc.localDescription.sdp }) });
+    const answer = await response.json();
+    if (!answer.sdp) { throw new Error("no answer: " + JSON.stringify(answer)); }
+    await pc.setRemoteDescription({ type: "answer", sdp: answer.sdp });
+    rec("pc_remote_set", { tag: tag });
+  } catch (err) {
+    rec("pc_error", { tag: tag, error: String(err && err.name), message: String(err && err.message) });
+  }
+}
+
+// Stage 1: the HTTP/3 probes start (one every second, whatever became of the one before), then the harness waits for window.__h3 (a probe whose nextHopProtocol is h3).
+window.__stage1 = function () {
+  window.__state.stage = "stage1";
+  setInterval(() => { req("h3", CFG.h3 + "/ping"); }, 1000);
+  if (CFG.h3b) { setInterval(() => { req("h3b", CFG.h3b + "/ping"); }, 1000); }
+  return true;
+};
+
+// Stage 2: the two WebSockets, the stream, and the peer connection that stays open across the change; the harness waits for dc_open.
+window.__stage2 = async function () {
+  window.__state.stage = "stage2";
+  await openSocket("idle");
+  await openSocket("sender");
+  stream();
+  await startConnection("open");
+  window.__state.stage = "stage2_done";
+};
+
+// Stage 3, right before the command: one request on the connection that stays idle, and the name that is resolved now and asked again after the change (its answer closes the connection).
+window.__stage3 = async function () {
+  window.__state.stage = "stage3";
+  await req("idle_prime", CFG.h1 + "/ping");
+  await req("late_before", CFG.late + "/ping?close=1");
+  rec("onLine_before", { onLine: navigator.onLine });
+  window.__state.stage = "ready";
+};
+
+// After the command: every reading the plan names, all started at once.
+window.__after = function () {
+  rec("after_called", { onLine: navigator.onLine });
+  req("after_idle", CFG.h1 + "/ping");
+  req("after_late", CFG.late + "/ping?close=1");
+  try { SOCKETS.sender.send("after-change"); rec("ws_sent", { kind: "sender" }); } catch (err) { rec("ws_send_error", { message: String(err && err.message) }); }
+  startConnection("new");
+  return true;
+};
+
+window.__final = () => ({ onLine: navigator.onLine, t: stamp() });
+rec("loaded", { onLine: navigator.onLine });
+</script>
+</body>
+</html>
