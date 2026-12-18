@@ -44,6 +44,7 @@ from typing import Dict, Iterable, List, NamedTuple, Optional, Set, Tuple
 from _doh_servers import CONNECTIVITY_ANSWERS, RCODE_OK, RCODE_REFUSED, DohQuery, answer_for, build_response, parse_query
 from _ports import candidates
 from _ports import who_holds as _who_holds
+from _servers import LISTEN_QUEUE
 
 RESOLV_CONF = Path("/etc/resolv.conf")
 
@@ -482,7 +483,7 @@ class ResolverTrap:
                 tcp.bind((host, port))
                 if port == 0:
                     port = tcp.getsockname()[1]
-                tcp.listen(16)
+                tcp.listen(LISTEN_QUEUE)
                 udp = socket.socket(family, socket.SOCK_DGRAM)
                 pair.append(udp)
                 udp.bind((host, port))

@@ -28,7 +28,7 @@ WHAT IS READ, in the same way on both (standard APIs of the page, nothing of the
 
     The size, the phases of zero length and the one request are judged on every one of the 200 hits of each stage.
 
-    Known difference, closes in 75: the work per request of the engine's network observer on the main thread of the parent makes a cache hit longer than retail's by less than one tick of the page's clock.
+    Known difference, closes in 76: the work per request of the engine's network observer on the main thread of the parent makes a cache hit longer than retail's by less than one tick of the page's clock.
     It is the expected outcome of the verdict on the time of a hit: the limit above lets it pass and no more, a hit that is one tick longer or more is red, and the record keeps the two means and
     their difference (``known_difference`` in the record of the run).
     stock-test: tests/test_the_response_bodies_the_client_holds_are_not_read_by_a_page_e2e.py::test_the_bodies_the_client_holds_leave_what_a_page_reads_as_on_retail
@@ -44,11 +44,11 @@ WHAT IS READ, in the same way on both (standard APIs of the page, nothing of the
     Verdict: for each reading that ``JUDGED`` names for the system of the run, the exact one-sided Wilcoxon rank-sum (Mann-Whitney) p that ours is longer than retail, over the
     ``ROUNDS`` values of each browser, ties counted as half (``_rank_sum_p``). A p of at most ``ALPHA`` (1/1000, a probability: no number of this file is a duration) says that ours is
     longer on that reading, as declared below. A p above it is RED with the message "the difference is closed, take its declaration out of this test", which names the reading, the
-    two medians and the p. With 9 rounds each the smallest p is 1/C(18, 9) = 1/48620, so the margin under ``ALPHA`` comes from the rounds of the run. How much longer is not judged:
+    two medians and the p. With 18 rounds each the smallest p is 1/C(36, 18) = 1/9075135300, and the p stays at most ``ALPHA`` with three rounds of retail above every round of ours (with 9 each one such round already gave 0.002), so the margin under ``ALPHA`` comes from the rounds of the run. How much longer is not judged:
     the growth of the cost of a request is guarded by the limit of the hit of the cache in (a). The record keeps the three readings of both browsers, what ours is longer by, the p and
     whether the reading is judged (``known_difference`` in the record of the run). Also each LARGE load has 100 entries of ``encodedBodySize`` 1 MiB and each SMALL one 100 entries, on both.
 
-    WHAT IS JUDGED, AND WHY. The p below are exact one-sided rank-sum p that ours is longer, 9 rounds each, from the published-gate runs 49535381093, 49589094287, 49603772095 and
+    WHAT IS JUDGED, AND WHY. The p below are exact one-sided rank-sum p that ours is longer, 9 rounds each (the rounds of the runs before ``ROUNDS`` was 18), from the published-gate runs 49535381093, 49589094287, 49603772095 and
     49629372938 (the bytes of the published firefox-74; Linux on ubuntu-24.04, Windows on windows-latest), and from retail against retail launched again (an A/A) on a Windows 11
     desktop, 15/12, three runs:
 
@@ -62,7 +62,7 @@ WHAT IS READ, in the same way on both (standard APIs of the page, nothing of the
     * ``x`` is recorded, never judged: it does not tell ours from retail on any machine. Between two launches of the same retail on the desktop its median moves by -40, +59 and -74 ms
       (A/A p 0.92, 0.005 and 0.88); the gate p are 0.24, 0.009, 0.23 and 0.48 on Windows and 0.85, 0.25, 0.39 and 0.05 on Linux.
 
-    Known difference, closes in 75: the engine's network observer works on the main thread of the parent for every request and for every chunk of a response body, so a page of 100
+    Known difference, closes in 76: the engine's network observer works on the main thread of the parent for every request and for every chunk of a response body, so a page of 100
     small scripts loads more slowly than on retail (``load_SMALL``, judged on Linux and Windows) and the body of a script of 1 MiB arrives more slowly (``y``, judged on Linux). It is
     the expected outcome of the verdict on the judged readings.
     stock-test: tests/test_the_response_bodies_the_client_holds_are_not_read_by_a_page_e2e.py::test_the_bodies_the_client_holds_leave_what_a_page_reads_as_on_retail
@@ -136,9 +136,9 @@ HOST = "127.0.0.1"
 MIB = 1 << 20
 #: How many responses of 1 MiB the page takes, and how many ``<script src>`` the two pages of (b) have.
 BODIES = 100
-#: The rounds of (b) on each browser: SMALL then LARGE, each in a page of its own. With the bodies made before the browsers a round is short, and the medians of the readings over 9 rounds are steadier;
-#: the verdict ranks the ``ROUNDS`` values of each browser (``_rank_sum_p``), and with 9 each the smallest p is 1/48620.
-ROUNDS = 9
+#: The rounds of (b) on each browser: SMALL then LARGE, each in a page of its own. With the bodies made before the browsers a round is short, and the medians of the readings over 18 rounds are steadier;
+#: the verdict ranks the ``ROUNDS`` values of each browser (``_rank_sum_p``), and with 18 each the smallest p is 1/C(36, 18) = 1/9075135300, and it stays at most ``ALPHA`` with three rounds of retail above every round of ours.
+ROUNDS = 18
 CACHED = "/cached.bin"
 CACHED_BYTES = 64 * 1024
 #: How many hits of ``/cached.bin`` are read before the bodies and after them (the first fetch fills the cache and is no hit).
@@ -152,11 +152,11 @@ LOW_PERCENT = 90
 TICK_MS = 1.0
 #: The sentence of the module docstring, kept in the record of the run.
 #: stock-test: tests/test_the_response_bodies_the_client_holds_are_not_read_by_a_page_e2e.py::test_the_bodies_the_client_holds_leave_what_a_page_reads_as_on_retail
-KNOWN_DIFFERENCE = ("known difference, closes in 75: the work per request of the engine's network observer on the main thread of the parent makes a cache hit longer than retail's "
+KNOWN_DIFFERENCE = ("known difference, closes in 76: the work per request of the engine's network observer on the main thread of the parent makes a cache hit longer than retail's "
                     "by less than one tick of the page's clock")
 #: The sentence of the module docstring on the time of a load (``load_SMALL``) and of a body (``y``), kept in the record of the run.
 #: stock-test: tests/test_the_response_bodies_the_client_holds_are_not_read_by_a_page_e2e.py::test_the_bodies_the_client_holds_leave_what_a_page_reads_as_on_retail
-KNOWN_LOAD_DIFFERENCE = ("known difference, closes in 75: the engine's network observer works on the main thread of the parent for every request and for every chunk of a response body, so a page of "
+KNOWN_LOAD_DIFFERENCE = ("known difference, closes in 76: the engine's network observer works on the main thread of the parent for every request and for every chunk of a response body, so a page of "
                          "100 small scripts loads more slowly than on retail (load_SMALL, judged on Linux and Windows) and the body of a script of 1 MiB arrives more slowly (y, judged on Linux; "
                          "on the GitHub Windows runner a body's time does not separate two browsers, so there it is recorded only); x, what 100 MiB of bodies add to a load, moves as much between "
                          "two launches of retail and is recorded only; the published firefox-73 has the same difference")
@@ -167,7 +167,7 @@ SYSTEM = "windows" if sys.platform == "win32" else "linux"
 #: A probability, not a duration: a judged reading shows that ours is longer, as declared, when the exact one-sided rank-sum p that ours is longer than retail, over the ``ROUNDS`` values of each
 #: browser, is at most ``ALPHA``. Source: retail against retail launched again (an A/A) on a Windows 11 desktop, 15/12, three runs: the p of load_SMALL, y and x never went below 0.005 (the lowest,
 #: 0.0051, is x); the published-gate runs 49535381093, 49589094287, 49603772095 and 49629372938: the p of the judged readings are 0.00002 to 0.00004 (load_SMALL on Linux and Windows, y on Linux).
-#: With 9 rounds each the smallest p is 1/C(18, 9) = 1/48620: the margin under ``ALPHA`` comes from the rounds of the run.
+#: With 18 rounds each the smallest p is 1/C(36, 18) = 1/9075135300: the margin under ``ALPHA`` comes from the rounds of the run (with 9 each, one slow round of retail above every round of ours gave p = 0.002 and the verdict "closed").
 ALPHA = 1 / 1000
 #: The three readings of (b), per browser and per round, in the order of the record, and what each is.
 READINGS = {"load_SMALL": "the load (loadEventStart) of the SMALL page of 100 scripts of 1 KiB",

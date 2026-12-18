@@ -324,7 +324,7 @@ def test_start_with_the_frame_behind_the_reply_never_stalls_200_times():
                     with lock:
                         stalls.append((seed, cycle, engine.frame_delay, handled, acked))
                 else:
-                    got = _wait_for(lambda: len(_frames(up)) - before >= 3, 10)
+                    got = _wait_for(lambda *, before=before: len(_frames(up)) - before >= 3, 10)
                     if not got:
                         with lock:
                             stalls.append((seed, cycle, engine.frame_delay,
@@ -369,7 +369,7 @@ def test_stop_in_the_middle_of_a_frame_leaves_nothing_behind():
             engine.frame_delay = rng.choice((0.0, 0.0002, 0.001))
             target = engine.frames_sent + rng.choice((0, 1, 1, 2, 3))
             page.op_screencast_start(START)
-            assert _wait_for(lambda: engine.frames_sent >= target, 10), (
+            assert _wait_for(lambda *, target=target: engine.frames_sent >= target, 10), (
                 "cycle %d: the engine never produced frame %d (it produced %d)"
                 % (cycle, target, engine.frames_sent))
             engine.stop_mark = None

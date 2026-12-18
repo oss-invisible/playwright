@@ -19,6 +19,7 @@ import threading
 from typing import Any, Dict, Tuple, Union
 
 import webfont_probe
+from _servers import LocalServer
 
 #: What the launch of a browser whose chrome scope is read through Marionette is given (the env var MOZ_REMOTE_ALLOW_SYSTEM_ACCESS
 #: is set by the test with ``monkeypatch``).
@@ -55,8 +56,7 @@ def serve(routes: Dict[str, Route]):
         def log_message(self, *args):
             pass
 
-    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-    server.daemon_threads = True
+    server = LocalServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     return server, "http://127.0.0.1:%d" % server.server_address[1]
 

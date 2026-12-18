@@ -42,7 +42,9 @@ from pathlib import Path
 from typing import Callable, Dict, List, NamedTuple, Optional, Set, Tuple
 from urllib.parse import parse_qs, urlsplit
 
+from _servers import LISTEN_QUEUE
 from _socks_servers import EXIT, Gateway, WEB_NAME, WHOAMI4, WHOAMI6, _REQUEST
+from _tcp_nodelay import no_delay
 
 try:  # the HTTP/2 side needs it; a test that wants h2 says pytest.importorskip("h2")
     import h2.config
@@ -238,6 +240,7 @@ class FakeDoh:
 
     def __init__(self, names: Optional[Dict[str, str]] = None, *, h2: Optional[bool] = None,
                  delay_s: float = 0.0, delay_names: Optional[Dict[str, float]] = None,
+                 delay_types: Optional[Dict[int, float]] = None,
                  fail_first: Optional[Dict[str, str]] = None):
         self.names: Dict[str, str] = {k.lower(): v for k, v in (names or {}).items()}
         self.offers_h2 = H2_AVAILABLE if h2 is None else (h2 and H2_AVAILABLE)
@@ -247,6 +250,9 @@ class FakeDoh:
         #: back together after the delay, not one after the other.
         self.delay_s = delay_s
         self.delay_names: Dict[str, float] = {k.lower().rstrip("."): v for k, v in (delay_names or {}).items()}
+        #: ``{type: seconds}``: the latency of every answer of that DNS type (65 is the HTTPS record), for every name, instead of the latency ``delay_names`` or ``delay_s`` gives it. A type not in
+        #: it is held as before; empty by default. Can be changed while the server runs. The answers of the other types of the same lookup are not held by it (a record that comes late and an A that does not).
+        self.delay_types: Dict[int, float] = dict(delay_types or {})
         #: ``{name: kind}`` (kind in :data:`FAILURE_KINDS`): the FIRST query of each type (A, AAAA...) for ``name`` is
         #: refused in that way; every later one is served as usual. Can be changed while the server runs.
         self.fail_first: Dict[str, str] = {k.lower().rstrip("."): v for k, v in (fail_first or {}).items()}
@@ -255,6 +261,9 @@ class FakeDoh:
                 raise ValueError("unknown failure kind %r, expected one of %s" % (kind, FAILURE_KINDS))
         #: What was done with every query, in the order it was SENT (see :class:`DohAnswer`).
         self.answers: List[DohAnswer] = []
+        #: ``(name, type, outcome, time)`` of every answer, in the order it was SENT: ``time`` is ``time.perf_counter()`` at the moment the answer (or its refusal) was sent, the one clock the lab proxies and the h2
+        #: site read (``sent_at`` finds one). ``answers`` keeps only the seconds an answer waited.
+        self.sent: List[Tuple[str, int, str, float]] = []
         self._failed: Set[Tuple[str, int]] = set()
         #: Every query, in order.
         self.queries: List[DohQuery] = []
@@ -290,7 +299,7 @@ class FakeDoh:
         self._listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         self._listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         self._listener.bind(("127.0.0.1", 0))
-        self._listener.listen(32)
+        self._listener.listen(LISTEN_QUEUE)
         self.port: int = self._listener.getsockname()[1]
         self._closed = False
         threading.Thread(target=self._accept, daemon=True).start()
@@ -310,6 +319,15 @@ class FakeDoh:
     def vias_of(self, name: str, qtype: Optional[int] = None) -> Set[str]:
         """The set of roads (gateway names) a name was asked by."""
         return {q.via for q in self.queries_for(name, qtype)}
+
+    def sent_at(self, name: str, qtype: int) -> Optional[float]:
+        """The ``time.perf_counter()`` at which the first answer of ``qtype`` for ``name`` was sent (an answer, not a refusal), None when none was sent yet."""
+        name = name.lower().rstrip(".")
+        with self._lock:
+            for asked, kind, outcome, at in self.sent:
+                if asked == name and kind == qtype and outcome == "answered":
+                    return at
+        return None
 
     def answers_for(self, name: str, qtype: Optional[int] = None) -> List[DohAnswer]:
         name = name.lower().rstrip(".")
@@ -351,6 +369,7 @@ class FakeDoh:
         :attr:`question_connections`). Blocks until it ends, and closes ``sock``."""
         self._local.connection = connection
         try:
+            no_delay(sock)      # a DoH server answers small records back to back: no Nagle stall (see _tcp_nodelay)
             sock.settimeout(60)
             tls = self._context.wrap_socket(sock, server_side=True)
         except (ssl.SSLError, OSError) as exc:
@@ -388,14 +407,16 @@ class FakeDoh:
         with self._lock:
             victims = [s for v, s in self._open if via is None or v == via]
         for s in victims:
-            for action in (lambda: s.shutdown(socket.SHUT_RDWR), s.close):
+            for action in (lambda *, s=s: s.shutdown(socket.SHUT_RDWR), s.close):
                 try:
                     action()
                 except OSError:
                     pass
         return len(victims)
 
-    def _delay_of(self, name: str) -> float:
+    def _delay_of(self, name: str, qtype: Optional[int] = None) -> float:
+        if qtype is not None and qtype in self.delay_types:
+            return self.delay_types[qtype]
         for key, seconds in self.delay_names.items():
             if name == key or name.endswith("." + key):
                 return seconds
@@ -404,8 +425,10 @@ class FakeDoh:
     def _record(self, record: Optional[Tuple[str, int, str, str]], received: float) -> None:
         """Log that an answer is being sent now (``received`` is the time its query arrived on ``time.perf_counter``)."""
         if record is not None:
+            now = time.perf_counter()
             with self._lock:
-                self.answers.append(DohAnswer(*record, time.perf_counter() - received))
+                self.answers.append(DohAnswer(*record, now - received))
+                self.sent.append((record[0], record[1], record[3], now))
 
     def _answer(self, via: str, method: str, target: str, content_type: str, body: bytes) -> _Reply:
         """What to send for one HTTP request, recording the DNS query it carries."""
@@ -446,7 +469,7 @@ class FakeDoh:
                 kind = None
             elif kind is not None:
                 self._failed.add((query.name, query.qtype))
-        delay = self._delay_of(query.name)
+        delay = self._delay_of(query.name, query.qtype)
         record = (query.name, query.qtype, via, kind or "answered")
         if kind == "close":
             return _Reply(0, b"", "", delay, True, record)
@@ -765,7 +788,7 @@ class DohGateway(Gateway):
         with self._live_lock:
             sockets, self._live = self._live, []
         for s in sockets:
-            for action in (lambda: s.shutdown(socket.SHUT_RDWR), s.close):
+            for action in (lambda *, s=s: s.shutdown(socket.SHUT_RDWR), s.close):
                 try:
                     action()
                 except OSError:

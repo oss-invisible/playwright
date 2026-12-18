@@ -208,7 +208,7 @@ def _run(events, placement):
                 assert gates.reached[0].wait(3), "the adoption thread never started"
                 for i in range(5):                       # parked at gate i
                     if i > 0:
-                        advance_until(lambda: parked(i) or any(gates.reached[j].is_set() for j in range(i + 1, 6)),
+                        advance_until(lambda *, i=i: parked(i) or any(gates.reached[j].is_set() for j in range(i + 1, 6)),
                                       "the adoption thread never reached %s" % GATES[i])
                     deliver("g%d" % i)
                     gates.release[i].set()

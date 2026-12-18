@@ -1,0 +1,649 @@
+"""The Windows version the engine runs under is the one the session declares, and an engine that is not told it refuses to start (Windows only).
+
+The core draws one ``10.0.<build>.<ubr>`` per seed (``invisible_core.windows_version_to_declare``) and hands it to the engine in ``STEALTHFOX_WINDOWS_VERSION``. The engine reads it at the start
+of ``wmain`` and writes it where Windows keeps the version of a process (the process environment block, the registry answers of the engine), so Mozilla's own code, which asks the system
+(``Services.sysinfo``, ``TelemetryEnvironment``, ``IsWin11OrLater``), reads the declaration and never the host. On Windows, with a seed (``zoom.stealth.fpp.hw_seed`` above 0), an engine that is
+given no version, or one that is not ``10.0.<build>.<ubr>``, refuses to start: a browser that does not know which Windows it is must not take the host's. Linux has no such declaration (the engine
+does not read the variable there), so these tests are for Windows and are not collected in a row of Linux.
+
+* the refusal, through the core's own launch (``build_launch_plan`` and ``connection.launch``, the road of ``tests/test_juggler_connection.py``): with no version the launch or the first page fails
+  and the text says ``STEALTHFOX_WINDOWS_VERSION is not declared``; with a version that has no build and no revision (the core refuses it before the launch, so the test hands it to the binary
+  after the core has composed the environment, as a hand launch does) the text says what it was given; with the version of the seed a page opens
+  (the positive control: the refusals are not a launch that fails for another reason). No crash reporter of the launch is left on the desktop after a refusal: the machine is shared with other
+  browsers, so what counts is a reporter that is IN THE JOB the core made for this launch (or the child of a `WerFault.exe` that names a pid of it), and every reporter born on the machine in the
+  window is printed with the reason it was or was not counted. A forced crash of an engine launched with crash reporting on proves the count sees a reporter of the launch.
+* what Mozilla reads, through the wrapper (the road of a user): ``Services.sysinfo`` says ``10.0`` and the declared build, the registry reading that ``TelemetryEnvironment`` makes of ``CurrentBuild``
+  and ``UBR`` (``TelemetryEnvironment.sys.mjs`` ``_getOSData``) gives the declared build and revision, and the environment's own ``windowsBuildNumber`` is the declared one when Telemetry has built it.
+  The seed is one whose declared build is NOT the build of the machine the test runs on, so a version taken from the host cannot pass.
+
+Known-bad: an engine that starts without the declaration (the refusals open a page); an engine that ignores it (``sysinfo`` and the registry say the host's build).
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+
+import pytest
+
+from _waits import wait_until
+
+pytestmark = [pytest.mark.e2e,
+              pytest.mark.skipif(sys.platform != "win32", reason="the engine declares the version of Windows only on Windows: the process environment block is a Windows structure")]
+
+#: The seed of the refusals: any seed does, the engine's gate is "a seed and no declaration".
+REFUSAL_SEED = 6023
+NAME = "STEALTHFOX_WINDOWS_VERSION"
+#: How long a crash reporter that the refusal started would take to show: the window in which NOTHING must happen (a negative wait, named so).
+NEGATIVE_REPORTER_WINDOW_S = 6.0
+#: How long a crash reporter that a forced crash must start is waited for: the deadline of a wait for an event that is expected (the wait ends when it comes).
+POSITIVE_REPORTER_DEADLINE_S = 60.0
+#: Seconds between two looks at the machine (one pass over its processes) and between two looks at the job.
+LOOK_EVERY_S = 0.25
+
+#: Every process of the crash-reporting family that the test lists, whoever's it is; the first two are the ones that can be the launch's own and are counted, the last one is the
+#: Windows Error Reporting host that `mozwer.dll` hands a crash to, and it is only listed and used to tell whose a reporter is.
+THE_LAUNCHS_CANDIDATES = ("crashreporter.exe", "crashhelper.exe")
+THE_FAMILY = THE_LAUNCHS_CANDIDATES + ("werfault.exe",)
+
+PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+PROCESS_CREATE_THREAD_AND_FRIENDS = 0x2 | 0x400 | 0x8 | 0x20 | 0x10      # CREATE_THREAD, QUERY_INFORMATION, VM_OPERATION, VM_WRITE, VM_READ
+JOB_OBJECT_BASIC_PROCESS_ID_LIST = 3
+
+
+class _KernelOfTheTest:
+    """The few kernel32 calls the count needs, with their argument types (a 64-bit handle is never an `int` for ctypes)."""
+
+    def __init__(self):
+        import ctypes
+        from ctypes import wintypes
+
+        k = ctypes.WinDLL("kernel32", use_last_error=True)
+        k.OpenProcess.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
+        k.OpenProcess.restype = wintypes.HANDLE
+        k.CloseHandle.argtypes = (wintypes.HANDLE,)
+        k.IsProcessInJob.argtypes = (wintypes.HANDLE, wintypes.HANDLE, ctypes.POINTER(wintypes.BOOL))
+        k.QueryInformationJobObject.argtypes = (wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD, ctypes.c_void_p)
+        k.TerminateJobObject.argtypes = (wintypes.HANDLE, ctypes.c_uint)
+        k.CreateRemoteThread.argtypes = (wintypes.HANDLE, ctypes.c_void_p, ctypes.c_size_t, ctypes.c_void_p, ctypes.c_void_p, wintypes.DWORD, ctypes.c_void_p)
+        k.CreateRemoteThread.restype = wintypes.HANDLE
+        self.k = k
+
+
+class _JobOfTheLaunch:
+    """A handle of the test's own to the job object the core made for ONE launch (`invisible_core.process.EngineJob`), duplicated at the spawn.
+
+    The core closes its handle when the launch is over, and a job nobody holds is gone with its membership; this duplicate keeps the job open for the whole observation, so that
+    `IsProcessInJob` can be asked of a crash reporter seen at any time, also after the engine died, and the answer never depends on a parent that is still alive. Closing the core's
+    handle no longer ends the tree (the job ends a tree when its LAST handle closes), so `end` terminates the job explicitly."""
+
+    def __init__(self, core_handle):
+        import _winapi
+
+        me = _winapi.GetCurrentProcess()
+        self.handle = _winapi.DuplicateHandle(me, int(core_handle), me, 0, False, _winapi.DUPLICATE_SAME_ACCESS)
+        self._kernel = _KernelOfTheTest().k
+
+    def pids(self):
+        import ctypes
+        import struct
+
+        slots = 64
+        while self.handle:
+            size = 8 + slots * ctypes.sizeof(ctypes.c_size_t)
+            buffer = ctypes.create_string_buffer(size)
+            ok = self._kernel.QueryInformationJobObject(self.handle, JOB_OBJECT_BASIC_PROCESS_ID_LIST, buffer, size, None)
+            assigned, listed = struct.unpack_from("II", buffer, 0)
+            if ok:
+                return list(struct.unpack_from("@%dN" % listed, buffer, 8))
+            if assigned <= slots:
+                return []
+            slots = assigned + 16
+        return []
+
+    def contains(self, pid):
+        """Whether the process `pid` is in the job right now (False when it cannot be opened: it is gone)."""
+        import ctypes
+        from ctypes import wintypes
+
+        process = self._kernel.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
+        if not process:
+            return False
+        try:
+            inside = wintypes.BOOL(0)
+            return bool(self._kernel.IsProcessInJob(process, self.handle, ctypes.byref(inside))) and bool(inside.value)
+        finally:
+            self._kernel.CloseHandle(process)
+
+    def end(self):
+        """Ends every process still in the job and closes the duplicate."""
+        handle, self.handle = self.handle, None
+        if handle:
+            self._kernel.TerminateJobObject(handle, 1)
+            self._kernel.CloseHandle(handle)
+
+
+class _Observation:
+    """What the crash-reporting processes of the machine were during one launch, and which of them are the launch's own.
+
+    The machine is shared: the suite runs four workers, each with browsers of its own, and a crash reporter that shows up is not necessarily this launch's (candidate run 49951965644,
+    `suite.windows.3`: a `crashreporter.exe` half a second after the refusal; whose it was is not proven). So the test counts only what is the launch's by a fact that does not depend on
+    a parent still being alive:
+
+    * the process is IN THE JOB of the launch (`IsProcessInJob`, asked with the duplicate of the job taken at the spawn): the core creates the engine in a job of its own, with no breakaway,
+      so every process of the engine's tree is in it; or
+    * its parent, recorded when the process was first seen, is a `WerFault.exe` whose command line names with `-p` the pid of a process that was in the job (the tree's pids are recorded
+      from the job while it runs): with `mozwer.dll` a crash can reach a reporter through Windows Error Reporting, which starts it from outside the job.
+
+    Everything of that family born on the machine while the observation runs is listed with its reason (`render`), counted or not, so a red run says whose a reporter was."""
+
+    def __init__(self):
+        self._lock = threading.RLock()
+        self._job = None
+        #: The launch has no job (the core could not make one): nothing can be said to be the launch's.
+        self.no_job = False
+        #: pid -> (name, command line, ppid) of every process the job listed.
+        self.tree = {}
+        #: (pid, creation time) -> what was seen of a process of the family when it was first seen.
+        self.seen = {}
+        self._before = set()
+        self._began = time.time()
+        self.spawned_at = None
+        self.desktop = None
+        self.crash_reporting = False
+        self.errors = []
+        self._stop = threading.Event()
+        self._thread = None
+
+    # -- the launch --------------------------------------------------------
+    def adopt(self, process):
+        """Called by the spawn with the process the core made: takes the duplicate of its job. Never raises (it runs inside the core's launch)."""
+        try:
+            job = getattr(process, "job", None)
+            if job is None or not getattr(job, "handle", None):
+                self.no_job = True
+                return
+            with self._lock:
+                self._job = _JobOfTheLaunch(job.handle)
+                self.spawned_at = time.time()
+                self.tree[int(process.pid)] = ("(the process the spawn returned)", "", None)
+        except Exception as failure:      # noqa: BLE001 - recorded, and the verdict says so
+            self.errors.append("taking the job of the launch: %r" % (failure,))
+            self.no_job = True
+
+    # -- looking -----------------------------------------------------------
+    def _family(self):
+        import psutil
+
+        # The names come from one snapshot of the machine; the creation time (which opens the process, and costs seconds on a cold machine) is asked of the family only.
+        found = []
+        for process in psutil.process_iter(["pid", "ppid", "name"]):
+            try:
+                name = (process.info["name"] or "").lower()
+                if name in THE_FAMILY:
+                    process.info["create_time"] = process.create_time()
+                    found.append((process, name))
+            except psutil.Error:
+                continue
+        return found
+
+    def _sample_the_tree(self):
+        import psutil
+
+        job = self._job
+        if job is None:
+            return
+        for pid in job.pids():
+            if pid in self.tree and self.tree[pid][1]:
+                continue
+            try:
+                process = psutil.Process(pid)
+                self.tree[pid] = (process.name(), " ".join(process.cmdline()), process.ppid())
+            except psutil.Error:
+                self.tree.setdefault(pid, ("(gone before it was read)", "", None))
+
+    def _first_sight(self, process, name):
+        import psutil
+
+        record = {"process": process, "pid": process.pid, "name": name, "ppid": process.info["ppid"], "created": process.info["create_time"],
+                  "at": time.time(), "cmdline": "(unreadable)", "parent": "(gone)", "parent_cmdline": "", "parent_pid_in_wer": None, "reason": None, "not_counted": ""}
+        try:
+            record["cmdline"] = " ".join(process.cmdline())
+        except psutil.Error as failure:
+            record["cmdline"] = "(unreadable: %s)" % type(failure).__name__
+        parent_pid = record["ppid"]
+        earlier = [r for r in self.seen.values() if r["pid"] == parent_pid and r["name"] == "werfault.exe"]
+        if earlier:                                                    # the WerFault was seen before it ended: its command line is known
+            record["parent"], record["parent_cmdline"] = "WerFault.exe", earlier[0]["cmdline"]
+        else:
+            try:
+                parent = psutil.Process(parent_pid)
+                if parent.create_time() <= (record["created"] or 0.0) + 1.0:     # a pid reused after the real parent ended is not a parent
+                    record["parent"], record["parent_cmdline"] = parent.name(), " ".join(parent.cmdline())
+            except psutil.Error:
+                pass
+        return record
+
+    def _why_ours(self, record):
+        """The reason a process is the launch's own, or None. Asked again on every look until it holds: the tree of pids grows while the engine starts."""
+        if record["name"] not in THE_LAUNCHS_CANDIDATES or self._job is None:
+            return None
+        try:
+            alive = record["process"].is_running()
+        except Exception:      # noqa: BLE001
+            alive = False
+        if alive and self._job.contains(record["pid"]):
+            return "in the job of the launch (IsProcessInJob)"
+        if record["parent"].lower() == "werfault.exe":
+            named = re.search(r"(?:^|\s)-p\s+(\d+)", record["parent_cmdline"])
+            if named and int(named.group(1)) in self.tree:
+                return "child of a WerFault.exe whose -p names pid %s, which was in the job of the launch" % named.group(1)
+        return None
+
+    def look(self):
+        """One pass over the machine: records every process of the family born since the observation began, and returns the ones that are the launch's own."""
+        with self._lock:
+            self._sample_the_tree()
+            for process, name in self._family():
+                key = (process.pid, process.info["create_time"])
+                if key in self._before:
+                    continue
+                if key not in self.seen:
+                    self.seen[key] = self._first_sight(process, name)
+                record = self.seen[key]
+                if record["reason"] is None:
+                    record["reason"] = self._why_ours(record)
+            return self.ours()
+
+    def ours(self):
+        with self._lock:
+            return [r for r in self.seen.values() if r["reason"] is not None]
+
+    def _looking(self):
+        while not self._stop.wait(LOOK_EVERY_S):
+            try:
+                self.look()
+            except Exception as failure:      # noqa: BLE001 - recorded; the verdict prints it
+                self.errors.append("a look at the machine: %r" % (failure,))
+
+    # -- the end -----------------------------------------------------------
+    def __enter__(self):
+        self._before = {(p.pid, p.info["create_time"]) for p, _ in self._family()}
+        self._thread = threading.Thread(target=self._looking, name="crash-reporters-observer", daemon=True)
+        self._thread.start()
+        return self
+
+    def kill_ours(self):
+        """Ends the reporters that are the launch's own (never Quit or Restart: that sends a report). A reporter of another launch is left to its owner."""
+        for record in self.ours():
+            try:
+                record["process"].kill()
+            except Exception:      # noqa: BLE001 - gone
+                pass
+
+    def __exit__(self, *_):
+        self._stop.set()
+        if self._thread is not None:
+            self._thread.join(5.0)
+        with self._lock:
+            try:
+                self.look()
+            except Exception as failure:      # noqa: BLE001
+                self.errors.append("the last look: %r" % (failure,))
+            self.kill_ours()
+            if self._job is not None:
+                self._job.end()
+                self._job = None
+
+    # -- the record --------------------------------------------------------
+    def render(self):
+        """Every crash-reporting process born on the machine during the observation, one block each: whose it was taken to be, and why."""
+        stamp = lambda moment: time.strftime("%H:%M:%S", time.localtime(moment)) + (".%03d" % (int(moment * 1000) % 1000))      # noqa: E731
+        lines = ["crash-reporting processes born on the machine during the observation (%d); the launch: spawned %s, hidden desktop %s, crash reporting %s, tree pids seen %s"
+                 % (len(self.seen), stamp(self.spawned_at) if self.spawned_at else "never", self.desktop or "none",
+                    "enabled" if self.crash_reporting else "disabled by the core",
+                    ", ".join("%d=%s" % (pid, info[0]) for pid, info in sorted(self.tree.items())) or "none")]
+        if self.no_job:
+            lines.append("  the launch has NO JOB: nothing can be said to be its own")
+        for error in self.errors:
+            lines.append("  observer error: " + error)
+        for record in sorted(self.seen.values(), key=lambda r: r["at"]):
+            verdict = "COUNTED as the launch's own: " + record["reason"] if record["reason"] else "NOT counted: " + (
+                "a %s is not one a launch can own" % record["name"] if record["name"] not in THE_LAUNCHS_CANDIDATES
+                else "not in the job of the launch and not a child of a WerFault for its tree")
+            created = stamp(record["created"]) if record["created"] else "unknown"
+            lines.append("  pid %d %s, started %s, first seen %+.2fs after the spawn, ppid %s (%s%s), command line: %s -> %s" % (
+                record["pid"], record["name"], created, record["at"] - (self.spawned_at or self._began), record["ppid"], record["parent"],
+                (": " + record["parent_cmdline"]) if record["parent_cmdline"] else "", record["cmdline"], verdict))
+        return "\n".join(lines)
+
+
+def _through_the_core(binary, seed, windows_version, hand_launched_version=None, observation=None, crash_reporting=False, hidden_desktop=None, while_running=None):
+    """Launches the engine as the core does for a plan of `seed`, with `windows_version` handed to `launch` (None hands none), and asks for a page.
+
+    `hand_launched_version` (None: not used) is a value the core would refuse before the launch (`invisible_core/windows_version.py` `gfx_spoof_value` raises ValueError, called by
+    `_engine_env.compose`). The core then composes the environment with the version of the seed, and this value overwrites `STEALTHFOX_WINDOWS_VERSION` in the environment of the process at
+    the last step before it starts (`connection._spawn_windows`), as someone who starts firefox.exe by hand with that environment does. `MOZ_GFX_SPOOF_WINDOWS_VERSION` stays the valid one.
+
+    `observation` (None: none) is given the process the spawn returns, so that it takes the duplicate of its job (the wrapper of the spawn is installed whatever the other arguments are).
+    `crash_reporting` takes `MOZ_CRASHREPORTER_DISABLE` out of the environment of this one launch (the core writes it into every launch) and points the reporter's address at a closed port, so
+    that a crash opens a reporter that can send nothing. `hidden_desktop` (a `make_virtual_display()` object) puts the engine, and so whatever window its reporter shows, on that desktop.
+    `while_running(connection)` runs once the page is open, before the connection is closed.
+
+    -> (the text of the failure, or None when a page opened). The engine's refusal is an abort, so it shows as a failed launch or as the pipe closing on the first command: either is the failure."""
+    from invisible_core.juggler import connection as conn
+    from invisible_core.launch import build_launch_plan
+
+    profile = tempfile.mkdtemp(prefix="windows_version_")
+    connection = None
+    spawn = conn._spawn_windows
+
+    def spawn_and_note(executable, argv, env):
+        env = dict(env)
+        if hand_launched_version is not None:
+            env[NAME] = hand_launched_version
+        if crash_reporting:
+            env.pop("MOZ_CRASHREPORTER_DISABLE", None)
+            env["MOZ_CRASHREPORTER_URL"] = "http://127.0.0.1:9/"
+        if hidden_desktop is not None:
+            env.update(hidden_desktop.launch_env())
+        if observation is not None:
+            observation.crash_reporting = crash_reporting
+            observation.desktop = env.get("INVPW_DESKTOP")
+        started = spawn(executable, argv, env)
+        if observation is not None:
+            observation.adopt(started[2])
+        return started
+
+    try:
+        plan = build_launch_plan(seed, profile_dir=profile, binary_path=binary, timezone="UTC", locale="en-US")
+        try:
+            with pytest.MonkeyPatch.context() as patch:
+                patch.setattr(conn, "_spawn_windows", spawn_and_note)
+                connection = conn.launch(binary, profile, headless=True, env=plan.env, ready_timeout=60.0, windows_version=windows_version)
+            connection.send("Browser.enable", {"attachToDefaultContext": True})
+            connection.send("Browser.newPage", {})
+            if while_running is not None:
+                while_running(connection)
+            return None
+        except Exception as failure:      # noqa: BLE001 - the refusal is the answer; what it says is asserted by the caller
+            return str(failure)
+    finally:
+        if connection is not None:
+            connection.close()
+        shutil.rmtree(profile, ignore_errors=True)
+
+
+def _the_launchs_reporters(observation, window_s):
+    """Looks at the machine until a crash reporter that is the launch's own shows or `window_s` passes, and returns the ones that are. The record is printed whatever the answer."""
+    def pause():
+        time.sleep(0.25)
+
+    wait_until(observation.look, window_s, pause)
+    found = observation.look()
+    print(observation.render())
+    return found
+
+
+def _a_refusal_leaves_no_reporter(binary, windows_version, hand_launched_version=None):
+    """The refusal through the core's own launch -> (the text of the failure, the crash reporters of this launch, the record of what the machine had)."""
+    with _Observation() as seen:
+        refusal = _through_the_core(binary, REFUSAL_SEED, windows_version, hand_launched_version=hand_launched_version, observation=seen)
+        reporters = _the_launchs_reporters(seen, NEGATIVE_REPORTER_WINDOW_S)
+        record = seen.render()
+        assert not seen.no_job, "the launch has no job object, so the crash reporters cannot be told apart by it. " + record
+    return refusal, reporters, record
+
+
+def test_the_engine_refuses_to_start_with_no_windows_version_and_leaves_no_crash_reporter(firefox_binary):
+    refusal, reporters, record = _a_refusal_leaves_no_reporter(firefox_binary, None)
+    assert refusal is not None, "the engine started and opened a page with %s not declared: it takes the Windows version of the host" % NAME
+    assert "STEALTHFOX_WINDOWS_VERSION is not declared" in refusal, "the refusal does not name the missing declaration: %s" % refusal
+    assert not reporters, "the refusal opened %d crash reporter process(es) of its own (the machine is shared: the others are listed, not counted)\n%s" % (len(reporters), record)
+
+
+def test_the_engine_refuses_to_start_with_a_windows_version_that_has_no_build_and_no_revision(firefox_binary):
+    # Not through the core's `windows_version` argument: the core refuses a malformed value before the launch (`invisible_core/windows_version.py` `gfx_spoof_value`, called by
+    # `_engine_env.compose`), so the engine would never be reached. The core composes with the version of the seed and the binary is handed the malformed one after that, as a hand launch is.
+    from invisible_core import windows_version_to_declare
+
+    refusal, reporters, record = _a_refusal_leaves_no_reporter(firefox_binary, windows_version_to_declare(REFUSAL_SEED), hand_launched_version="10.0.26200")
+    assert refusal is not None, "the engine started and opened a page with %s=10.0.26200: it accepts a version it cannot declare whole" % NAME
+    assert 'STEALTHFOX_WINDOWS_VERSION is "10.0.26200", not 10.0.<build>.<ubr>' in refusal, "the refusal does not say what it was given: %s" % refusal
+    assert not reporters, "the refusal opened %d crash reporter process(es) of its own (the machine is shared: the others are listed, not counted)\n%s" % (len(reporters), record)
+
+
+def _the_main_process_of(observation):
+    """The pid of the engine's main process: a `firefox.exe` of the launch's tree that is not a `-contentproc` and has one, else the newest one that is none (the launcher stub exits)."""
+    import psutil
+
+    mains = []
+    for pid in list(observation.tree):
+        try:
+            process = psutil.Process(pid)
+            if process.name().lower() == "firefox.exe" and "-contentproc" not in process.cmdline() and process.is_running():
+                mains.append(process)
+        except psutil.Error:
+            continue
+    parents = {int(info[2]) for info in observation.tree.values() if info[2] is not None and "-contentproc" in info[1]}
+    mains.sort(key=lambda p: (p.pid in parents, p.create_time()))
+    assert mains, "no main process of the engine in its tree: %r" % observation.tree
+    return mains[-1].pid
+
+
+def _crash(pid):
+    """Starts a thread of process `pid` at `kernel32!DebugBreak`: an int3 with no debugger attached, which Firefox's crash handler takes as a crash of its own (a thread started at an
+    address nobody mapped did NOT crash the engine, measured: it stayed up). kernel32 is mapped at one address in every process of a boot, so the address here is the one there."""
+    import ctypes
+
+    kernel = _KernelOfTheTest().k
+    process = kernel.OpenProcess(PROCESS_CREATE_THREAD_AND_FRIENDS, False, pid)
+    assert process, "OpenProcess(%d) failed: %s" % (pid, ctypes.WinError(ctypes.get_last_error()))
+    try:
+        thread = kernel.CreateRemoteThread(process, None, 0, ctypes.cast(kernel.DebugBreak, ctypes.c_void_p), None, 0, None)
+        assert thread, "CreateRemoteThread in %d failed: %s" % (pid, ctypes.WinError(ctypes.get_last_error()))
+        kernel.CloseHandle(thread)
+    finally:
+        kernel.CloseHandle(process)
+
+
+def _a_crash_report(record):
+    """Whether a counted process is the reporter of a CRASH: `crashreporter.exe <minidump>.dmp`. The engine also runs `crashreporter.exe --ping-cleanup` at a shutdown when reporting is on."""
+    return record["name"] == "crashreporter.exe" and ".dmp" in record["cmdline"].lower()
+
+
+def _forget_the_reports_of(records):
+    """Removes the minidumps that the forced crash left in the pending reports of the user's profile of the crash reporter (the engine copies them there; the profile of the launch is removed by the
+    test, these are not): the files named by the id on the command line of the reporters that were counted, and nothing else."""
+    pending = os.path.join(os.environ.get("APPDATA", ""), "Mozilla", "Firefox", "Crash Reports", "pending")
+    for record in records:
+        found = re.search(r"([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.dmp", record["cmdline"], re.IGNORECASE)
+        for extension in ("dmp", "extra"):
+            if found:
+                try:
+                    os.remove(os.path.join(pending, "%s.%s" % (found.group(1), extension)))
+                except OSError:
+                    pass
+
+
+def test_a_crash_inside_the_launched_tree_is_counted_as_the_launchs_own_crash_reporter(firefox_binary):
+    """The positive control of the two refusals above: the count is not blind. The engine is launched through the core with the version of the seed and crash reporting on for this launch
+    only, on a hidden desktop (a reporter's window never reaches the desktop of the one who runs the test), and its main process is crashed from here. A reporter must then be the launch's own."""
+    from invisible_core import make_virtual_display, windows_version_to_declare
+
+    desktop = make_virtual_display()
+    desktop.start()
+    try:
+        with _Observation() as seen:
+            def crash_the_engine(connection):
+                _crash(_the_main_process_of(seen))
+                ok = wait_until(lambda: [r for r in seen.look() if _a_crash_report(r)], POSITIVE_REPORTER_DEADLINE_S, lambda: time.sleep(0.25))
+                print(seen.render())
+                assert ok, "a forced crash of the engine's main process started no reporter of a crash (a minidump on its command line) in the job of the launch within %.0f s\n%s" % (POSITIVE_REPORTER_DEADLINE_S, seen.render())
+                seen.kill_ours()           # never Quit or Restart: that sends a report
+
+            refusal = _through_the_core(firefox_binary, REFUSAL_SEED, windows_version_to_declare(REFUSAL_SEED), observation=seen, crash_reporting=True,
+                                        hidden_desktop=desktop, while_running=crash_the_engine)
+            print(seen.render())
+            assert not seen.no_job, "the launch has no job object. " + seen.render()
+            reporters = [r for r in seen.ours() if _a_crash_report(r)]
+            _forget_the_reports_of(reporters)
+            assert reporters, "the count did not see the crash reporter of a forced crash (the launch said: %s)\n%s" % (refusal, seen.render())
+    finally:
+        desktop.stop()
+
+
+def _a_stand_in(directory, name, command):
+    """A long-lived process that the machine sees under `name`: a copy of `cmd.exe`, in a directory of its own, that runs `command`. Started from here: nothing of the engine."""
+    folder = tempfile.mkdtemp(dir=directory)
+    target = os.path.join(folder, name)
+    shutil.copy(os.path.join(os.environ.get("SystemRoot", "C:\\Windows"), "System32", "cmd.exe"), target)
+    return target, subprocess.Popen('"%s" /s /c "%s"' % (target, command), creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                                    stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+class _TheSpawnsProcess:
+    """What `_Observation.adopt` reads of the process the core's spawn returns: a pid and the job."""
+
+    def __init__(self, job):
+        self.pid = 0
+        self.job = job
+
+
+def _put_in_the_job(job, process):
+    """Puts a process that is already running into `job` (a stand-in, which creates nothing the job would have to catch)."""
+    import ctypes
+    from ctypes import wintypes
+
+    k = _KernelOfTheTest().k
+    k.AssignProcessToJobObject.argtypes = (wintypes.HANDLE, wintypes.HANDLE)
+    if not k.AssignProcessToJobObject(job.handle, int(process._handle)):          # Popen's handle has every right
+        raise ctypes.WinError(ctypes.get_last_error())
+
+
+def test_a_crash_reporter_of_another_launch_on_the_machine_is_listed_and_not_counted(tmp_path):
+    """The count is the launch's, not the machine's. Born while the observation runs: a stand-in `crashreporter.exe` OUTSIDE the job of the launch (another worker's browser), one put
+    INSIDE it (this launch's), and two that a stand-in `WerFault.exe` starts, one whose `-p` names a pid of the job and one whose `-p` names a pid outside it. The two that belong to the
+    launch are counted, the two that do not are listed and not counted. The count this file had before took every `crashreporter` of the machine, so it counted the outside ones."""
+    import psutil
+    from invisible_core.process import EngineJob
+
+    job = EngineJob.create()
+    assert job is not None, "the core could not make a job object"
+    started = []
+    try:
+        with _Observation() as seen:
+            seen.adopt(_TheSpawnsProcess(job))
+            sleep = "ping -n 40 127.0.0.1"
+            _, outside = _a_stand_in(str(tmp_path), "crashreporter.exe", sleep)
+            _, inside = _a_stand_in(str(tmp_path), "crashreporter.exe", sleep)
+            started += [outside, inside]
+            _put_in_the_job(job, inside)
+            wers = []
+            for named in (inside, outside):
+                folder = tempfile.mkdtemp(dir=str(tmp_path))
+                child = os.path.join(folder, "crashreporter.exe")
+                shutil.copy(os.path.join(os.environ.get("SystemRoot", "C:\\Windows"), "System32", "cmd.exe"), child)
+                _, wer = _a_stand_in(str(tmp_path), "WerFault.exe", '"%s" /c %s & rem -p %d' % (child, sleep, named.pid))
+                wers.append(wer)
+                started.append(wer)
+            wer_for_the_launch, wer_for_another = wers
+            children = {}
+
+            def both_have_a_child():
+                for wer in wers:
+                    kids = [k for k in psutil.Process(wer.pid).children() if k.name().lower() == "crashreporter.exe"]
+                    if kids:
+                        children[wer.pid] = kids[0].pid
+                return len(children) == 2
+
+            assert wait_until(both_have_a_child, 20.0, lambda: time.sleep(0.25)), "the stand-in WerFault.exe started no child"
+            expected = [outside.pid, inside.pid, children[wer_for_the_launch.pid], children[wer_for_another.pid], wer_for_the_launch.pid, wer_for_another.pid]
+            wait_until(lambda: seen.look() is not None and set(expected) <= {r["pid"] for r in seen.seen.values()}, 20.0, lambda: time.sleep(0.25))
+            record = seen.render()
+            counted = {r["pid"] for r in seen.ours()}
+            listed = {r["pid"] for r in seen.seen.values()}
+            print(record)
+            assert set(expected) <= listed, "a stand-in is not listed\n" + record
+            assert {inside.pid, children[wer_for_the_launch.pid]} <= counted, "a crash reporter of the launch is not counted\n" + record
+            assert not counted & {outside.pid, children[wer_for_another.pid], wer_for_the_launch.pid, wer_for_another.pid}, "a process that is not the launch's is counted\n" + record
+    finally:
+        for process in started:
+            process.kill()
+        job.close()
+
+
+def test_the_engine_starts_and_opens_a_page_with_the_windows_version_of_the_seed(firefox_binary):
+    from invisible_core import windows_version_to_declare
+
+    refusal = _through_the_core(firefox_binary, REFUSAL_SEED, windows_version_to_declare(REFUSAL_SEED))
+    assert refusal is None, "the engine refused the version the core declares for seed %d (%s): %s" % (REFUSAL_SEED, windows_version_to_declare(REFUSAL_SEED), refusal)
+
+
+#: Chrome scope, run as an asynchronous script: what Mozilla's own code reads of the system's version. The registry values are read as `TelemetryEnvironment._getOSData` reads them
+#: (`WindowsRegistry.readRegKey`, ROOT_KEY_LOCAL_MACHINE, the 64-bit view); the environment's `windowsBuildNumber` is what Telemetry built from them, null when it has not built one.
+READ_THE_VERSION_JS = """
+const done = arguments[arguments.length - 1];
+(async () => {
+  const { WindowsRegistry } = ChromeUtils.importESModule("resource://gre/modules/WindowsRegistry.sys.mjs");
+  const { TelemetryEnvironment } = ChromeUtils.importESModule("resource://gre/modules/TelemetryEnvironment.sys.mjs");
+  const key = Ci.nsIWindowsRegKey;
+  const path = "SOFTWARE\\\\Microsoft\\\\Windows NT\\\\CurrentVersion";
+  const registry = (name) => WindowsRegistry.readRegKey(key.ROOT_KEY_LOCAL_MACHINE, path, name, key.WOW64_64);
+  await TelemetryEnvironment.onInitialized();
+  const os = (TelemetryEnvironment.currentEnvironment.system || {}).os || null;
+  return JSON.stringify({
+    version: String(Services.sysinfo.getProperty("version")),
+    build: String(Services.sysinfo.getProperty("build")),
+    currentBuild: String(registry("CurrentBuild")),
+    ubr: registry("UBR"),
+    telemetryBuild: os ? os.windowsBuildNumber : null,
+  });
+})().then(done, (error) => done(JSON.stringify({error: String(error)})));
+"""
+
+
+def _a_seed_declaring_another_build_than_the_host():
+    """The first seed whose declared build is not the build of this machine, so that a version taken from the host cannot pass. A seed is chosen, never a test skipped."""
+    from invisible_core import windows_version_to_declare
+
+    host_build = sys.getwindowsversion().build
+    for seed in range(1, 1000):
+        declared = windows_version_to_declare(seed)
+        if int(declared.split(".")[2]) != host_build:
+            return seed, declared
+    raise AssertionError("no seed of 1..999 declares a build other than the host's %d: the data of the core has one build?" % host_build)
+
+
+def test_mozilla_reads_the_windows_version_the_session_declares(firefox_binary, monkeypatch):
+    import _locale_probe as probe
+    import webfont_probe
+    from invisible_playwright import InvisiblePlaywright
+
+    seed, declared = _a_seed_declaring_another_build_than_the_host()
+    _major, _minor, build, ubr = declared.split(".")
+    assert build != str(sys.getwindowsversion().build), "the precondition: the declared build is not the host's"
+    monkeypatch.setenv("MOZ_REMOTE_ALLOW_SYSTEM_ACCESS", "1")      # the chrome scope below
+    marionette = None
+    try:
+        with InvisiblePlaywright(seed=seed, binary_path=firefox_binary, headless=True, extra_args=probe.MARIONETTE_ARGS, extra_prefs={"marionette.port": 0}) as browser:
+            browser.new_page()                                     # Marionette is asked once the first window exists
+            marionette = probe.open_chrome(webfont_probe.marionette_active_port())
+            answer = json.loads(marionette.call("WebDriver:ExecuteAsyncScript", {"script": READ_THE_VERSION_JS, "args": []})["value"])
+    finally:
+        if marionette is not None:
+            marionette.close()
+    assert "error" not in answer, "the chrome script failed: %s" % answer
+    where = "seed %d declares %s, the host is build %d: %r" % (seed, declared, sys.getwindowsversion().build, answer)
+    assert answer["version"] == "10.0", "Services.sysinfo version. " + where
+    assert answer["build"] == build, "Services.sysinfo build. " + where
+    assert answer["currentBuild"] == build, "the registry CurrentBuild Telemetry reads. " + where
+    assert int(answer["ubr"]) == int(ubr), "the registry UBR Telemetry reads. " + where
+    if answer["telemetryBuild"] is not None:
+        assert int(answer["telemetryBuild"]) == int(build), "TelemetryEnvironment windowsBuildNumber. " + where

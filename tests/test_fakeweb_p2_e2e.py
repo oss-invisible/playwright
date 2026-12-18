@@ -41,7 +41,7 @@ class P2Evidence(FailureEvidence):
             return
         try:
             cells = self.cells or []
-            not_idle = [{key: cell.get(key) for key in ("round", "pattern", "canary", "after", "err", "seconds", "expired_at", "in_flight", "lifecycle_open")}
+            not_idle = [{key: cell.get(key) for key in ("round", "pattern", "canary", "after", "err", "hung", "unsettled", "seconds", "expired_at", "in_flight", "lifecycle_open")}
                         for cell in cells if not cell.get("idle")]
             (target / "p2-not-idle.json").write_text(json.dumps(not_idle, indent=1, default=str), encoding="utf-8")
             wire = target / "juggler-wire.jsonl"

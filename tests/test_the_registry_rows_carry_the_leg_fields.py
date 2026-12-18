@@ -29,7 +29,6 @@ EXPECTED = {
     "wrapper.e2e.udp.sandbox": {"needs_userns": True},
     "wrapper.e2e.web": {"moz_log": "nsHttp:5,neqo_http3:5"},
     "wrapper.e2e.page": {"moz_log": "DocumentChannel:5,ProcessIsolation:5,nsDocShell:4,DocLoader:4", "juggler_trace": True},
-    "wrapper.e2e.compositing": {"runner_image": WIN2022},
     "wrapper.e2e.fakeweb": {"stock_firefox": True, "extra_steps": ["fakeweb_profiles"]},
     "wrapper.e2e.securitystate": {"core_dumps": "invpw-cores"},
     "wrapper.e2e.stock_twin.dnd": {"stock_firefox": True},
@@ -39,21 +38,22 @@ EXPECTED = {
     "wrapper.e2e.suite.linux.1": {"run": "suite_run"},
     "wrapper.e2e.suite.linux.2": {"run": "suite_run"},
     "wrapper.e2e.suite.linux.3": {"run": "suite_run"},
-    "wrapper.e2e.suite.windows.1": {"runner_image": WIN2022, "run": "suite_run"},
-    "wrapper.e2e.suite.windows.2": {"runner_image": WIN2022, "run": "suite_run"},
-    "wrapper.e2e.suite.windows.3": {"runner_image": WIN2022, "run": "suite_run"},
-    "wrapper.e2e.suite.windows.4": {"runner_image": WIN2022, "run": "suite_run"},
+    "wrapper.e2e.suite.windows.1": {"run": "suite_run"},
+    "wrapper.e2e.suite.windows.2": {"run": "suite_run"},
+    "wrapper.e2e.suite.windows.3": {"run": "suite_run"},
+    "wrapper.e2e.suite.windows.4": {"run": "suite_run"},
     "wrapper.e2e.suite.windows.control_a": {"run": "suite_run"},
+    "wrapper.e2e.host_floor": {"runner_image": WIN2022},
     "wrapper.e2e.dualstack.linux.1": {"timeout_minutes": 15},
     "wrapper.e2e.dualstack.linux.2": {"timeout_minutes": 15},
     "wrapper.e2e.dualstack.linux.3": {"timeout_minutes": 15},
     "wrapper.e2e.dualstack.linux.4": {"timeout_minutes": 15},
-    "wrapper.e2e.dualstack.windows.1": {"runner_image": WIN2022, "timeout_minutes": 15},
-    "wrapper.e2e.dualstack.windows.2": {"runner_image": WIN2022, "timeout_minutes": 15},
-    "wrapper.e2e.dualstack.windows.3": {"runner_image": WIN2022, "timeout_minutes": 15},
+    "wrapper.e2e.dualstack.windows.1": {"timeout_minutes": 15},
+    "wrapper.e2e.dualstack.windows.2": {"timeout_minutes": 15},
+    "wrapper.e2e.dualstack.windows.3": {"timeout_minutes": 15},
     "wrapper.e2e.ab_oracle": {"timeout_minutes": 50, "core_dumps": "cores", "extra_steps": ["keep_oracle_files"], "artifact": "ab-oracle"},
     "wrapper.e2e.ab_network": {"timeout_minutes": 75, "core_dumps": "cores", "extra_steps": ["keep_oracle_files"]},
-    "wrapper.e2e.ab_host": {"runner_image": WIN2022, "timeout_minutes": 50, "core_dumps": "cores", "stock_firefox": ["windows"],
+    "wrapper.e2e.ab_host": {"timeout_minutes": 50, "core_dumps": "cores", "stock_firefox": ["windows"],
                             "location_service": ["windows"], "extra_steps": ["keep_oracle_files"]},
     "wrapper.e2e.ab_host_crash": {"timeout_minutes": 35, "core_dumps": "cores", "extra_steps": ["keep_oracle_files"]},
 }
@@ -159,3 +159,10 @@ def test_the_registry_as_committed_is_well_formed_and_carries_exactly_the_fields
     found = {r["id"]: {f: r[f] for f in FIELDS if f in r} for r in rows}
     found = {sid: fields for sid, fields in found.items() if fields}
     assert found == EXPECTED
+
+
+def test_the_row_of_the_host_floor_is_the_only_row_on_windows_2022():
+    """A Windows host below build 26100 is refused at the launch, so only the row that tests that refusal runs below it: every other Windows row runs on the default image."""
+    rows = json.loads(REQUIRED.read_text(encoding="utf-8"))
+    on_2022 = sorted(r["id"] for r in rows if (r.get("runner_image") or {}).get("windows") == "windows-2022")
+    assert on_2022 == ["wrapper.e2e.host_floor"], on_2022

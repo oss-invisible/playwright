@@ -4,6 +4,41 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.65.0] - 2026-12-18
+
+### Changed
+- Pins invisible-core 75.90.0 on the engine firefox-75 (Firefox 159.0).
+- On Windows the browser starts only on a host of build 26100 (Windows 11 24H2) or later, the oldest version a seed declares. On an older
+  host the launch is refused.
+- The version of Windows comes from the seed, not from the host. Each seed declares one (`10.0.<build>.<revision>`), and every process of
+  the browser reads it where Firefox asks Windows for its version: the version calls and the registry values of the version. Every way
+  this package starts the browser hands that version to the engine.
+- On a new profile the browser starts as the Firefox installer starts it the first time (`-first-startup`), and the first page loads after
+  Firefox has finished its first startup and has put back the prefs of the rollouts it is enrolled in, as in a Firefox a user starts.
+  Before, the first page could load with the prefs of a Firefox that had not reached that point yet (for example
+  `network.http.happy_eyeballs_enabled`). The first page of a new profile opens about one second later for this (measured on Windows:
+  1.6 s against 0.5 s); when the network does not answer Firefox's first-startup requests the wait ends after 30 s. A profile that
+  already exists does not wait.
+- Behind an HTTP or HTTPS proxy every request goes through a tunnel, a plain `http://` one too: the browser resolves the name and the
+  proxy receives a CONNECT to the address. Before, a plain `http://` request carried the name to the proxy.
+- Behind an HTTP or HTTPS proxy a `<link rel=preconnect>` reaches the site before the first request: the CONNECT is sent ahead of time,
+  as Firefox connects ahead with no proxy. This was a known limit of 0.64.0.
+- Inside a tunnel of the proxy the browser asks for the HTTPS record of a name and follows it, as Firefox does with no proxy.
+- Behind a SOCKS5 proxy a name with both families is connected to as Firefox connects on a dual-stack network: the two families race
+  (Happy Eyeballs).
+- When the exit has no IPv6, a lookup asks for both families (A and AAAA), as Firefox does on a host with no IPv6, and the connection
+  uses the family the exit has. This was a known limit of 0.64.0.
+- When the exit has no IPv6, an IPv6 address behind a SOCKS proxy fails as it fails on a host with no IPv6 route.
+- The requests to the DNS-over-HTTPS server of the session time out as Firefox's do: `network.trr.request_timeout_ms` is 1500 ms
+  again, and a request in TRR-only mode takes the TRR-only timeout. Before, the timeout was 30000 ms.
+- When the exit has no IPv4, the DNS-over-HTTPS server of the session is reached by
+  its name, which the exit resolves. With an IPv4 exit nothing changes.
+
+### Fixed
+- On a new profile the engine re-pointed the entries of its startup script cache from the thread that writes the cache file, while the
+  main thread reads those entries without a lock: a data race, in 0.64.1 too. The main thread now re-points them, and the writing thread
+  only maps the file.
+
 ## [0.64.1] - 2026-12-16
 
 ### Fixed

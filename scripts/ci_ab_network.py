@@ -39,6 +39,14 @@ A third kind of entry has ``phases`` and ``candidate_channel_https_questions`` (
 type 65 alone, and whose ``<name>`` has the same types on both sides (both without it, or the same list): the HTTPS record that the channel of a page asks for its origin. Another type, another
 question, a question the published set asks, a name whose types differ and any phase the entry does not name stay red, and the entry is stale when it explains nothing in a phase it was judged in.
 
+A fourth kind of entry has ``published`` (the label of side A), ``candidate_added_type`` (28, the AAAA) and ``stock_test`` (``<path>::<name>`` of the test that compares this behaviour with stock). It
+explains, on its os and ONLY when side A's label is ``published``: (a) in every ``dns/types`` of a seed, at any depth under ``seeds/<s>/`` (journey, webrtc, https/h1/v1, h3/v1, ...), a name whose published
+types have the A (1) and not the AAAA (28) and whose candidate types are exactly the published ones and the 28 (a lookup asks the family Mozilla gives it, A and AAAA, as retail does); (b) in every
+``connectivity`` list of a seed (``lab/connectivity``, ``idle/<c>/connectivity``), the published list plus exactly one ``[name, 28]`` for each ``[name, 1]`` that had none. Red, each line with where, what
+and how to fix: side A is not the ``published`` set (the entry is about that set, and it goes when the published set asks the AAAA); a candidate lookup with the A and without the 28 (the declaration
+does not cover the 28 missing); an entry that explains nothing in a run it was judged in (stale). Any other change (another type, a 28 on a name the published set did not ask the A of, a name or a pair that
+appears or vanishes otherwise) is not explained and stays a difference.
+
 THE DNS QUESTIONS. ``types`` keeps every question of a name, ``_<role>._https.<name>`` included. ``order`` is the order of the names by their first ADDRESS question (A or AAAA): the HTTPS
 question of a lookup leaves together with the address one and which of the two arrives first is a race of the resolver.
 
@@ -151,11 +159,19 @@ DECLARED_KEYS = ("id", "os", "steps", "published_trailing_headers", "reason", "s
 DECLARED_HTTPS_KEYS = ("id", "os", "candidate_https_questions", "reason", "source")
 #: What an entry of the declared file that explains the HTTPS question of the channel of a phase has, and nothing else.
 DECLARED_CHANNEL_KEYS = ("id", "os", "phases", "candidate_channel_https_questions", "reason", "source")
+#: What an entry of the declared file that explains the AAAA the candidate asks as well as the A has, and nothing else.
+DECLARED_ADDED_KEYS = ("id", "os", "published", "candidate_added_type", "reason", "source", "stock_test")
+#: The only type such an entry declares: the AAAA.
+ADDED_TYPE = 28
+#: ``<path>::<name>``: the test of an entry that compares its behaviour with stock; the path is a file of this repo and the name a ``def`` in it.
+_STOCK_TEST = re.compile(r"^(?P<path>[^\s:]+)::(?P<name>[A-Za-z_][A-Za-z0-9_]*)$")
 #: The phases of a seed that have one ``dns/types`` each (``seeds/<seed>/<phase>/dns/types``): the phases an entry of the channel kind may name.
 DECLARED_PHASES = ("journey", "webrtc")
 #: The DNS type of the HTTPS record, and the two of an address.
 HTTPS_TYPE = 65
 ADDRESS_TYPES = (1, 28)
+#: The type of the A record.
+A_TYPE = 1
 #: The os an entry names, and the ``platform`` of a transcript (``sys.platform`` of the run) that is each.
 DECLARED_OS = ("linux", "windows")
 SEEDS_FILE = ROOT / "ci" / "persona-seeds.json"
@@ -257,12 +273,26 @@ def load_volatile(path: Path = VOLATILE_FILE) -> List[Dict[str, str]]:
     return entries
 
 
+def _stock_test_problem(reference: Any) -> Optional[str]:
+    """Why ``reference`` is not a ``stock_test`` (``<path>::<name>``: a file of this repo and a ``def <name>`` in it); None when it is one."""
+    found = _STOCK_TEST.match(reference) if isinstance(reference, str) else None
+    if not found:
+        return "it is not written <path>::<name> (a path of this repo, then the name of the test)"
+    target = (ROOT / found.group("path")).resolve()
+    if ROOT.resolve() not in target.parents or not target.is_file():
+        return "%s is not a file of this repo" % found.group("path")
+    if not re.search(r"^[ \t]*(?:async[ \t]+)?def[ \t]+%s\b" % re.escape(found.group("name")), target.read_text(encoding="utf-8", errors="replace"), re.MULTILINE):
+        return "%s has no def %s" % (found.group("path"), found.group("name"))
+    return None
+
+
 def load_declared(path: Path = DECLARED_FILE) -> List[Dict[str, Any]]:
     """The entries of ci/ab-network-expected.json (DECLARED_FILE when no path is given). Refused, with the file and the entry: another format or other keys in the file, an entry that
-    does not have exactly DECLARED_KEYS, exactly DECLARED_HTTPS_KEYS or exactly DECLARED_CHANNEL_KEYS (two kinds mixed included), an empty id, reason or source, an os that is not linux or
+    does not have exactly DECLARED_KEYS, exactly DECLARED_HTTPS_KEYS, exactly DECLARED_CHANNEL_KEYS or exactly DECLARED_ADDED_KEYS (two kinds mixed included), an empty id, reason or source, an os that is not linux or
     windows, steps that are not two-digit journey steps, trailing headers that are not a non-empty list of [name, value] pairs, candidate_https_questions that are not a non-empty list of names
     (each once, none of them a ``_<role>._https.`` name), phases that are not a non-empty list of DECLARED_PHASES (each once), candidate_channel_https_questions that are not a non-empty list of
-    exact questions ``_<role>._https.<name>`` (each once, the port written as its role, never a plain name or a port in digits), two entries with one id."""
+    exact questions ``_<role>._https.<name>`` (each once, the port written as its role, never a plain name or a port in digits), a ``published`` that is not a non-empty label, a
+    ``candidate_added_type`` that is not 28, a ``stock_test`` that is not ``<path>::<name>`` of a file of this repo with a ``def <name>`` in it, two entries with one id."""
     path = Path(path)
     document = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(document, dict) or document.get("format") != DECLARED_FORMAT:
@@ -272,9 +302,10 @@ def load_declared(path: Path = DECLARED_FILE) -> List[Dict[str, Any]]:
     ids = set()
     for entry in document["declared"]:
         name = entry.get("id") if isinstance(entry, dict) else entry
-        if not isinstance(entry, dict) or sorted(entry) not in (sorted(DECLARED_KEYS), sorted(DECLARED_HTTPS_KEYS), sorted(DECLARED_CHANNEL_KEYS)):
-            raise SystemExit("%s: the entry %r has the keys %s, it must have exactly %s, or exactly %s, or exactly %s"
-                             % (path, name, sorted(entry) if isinstance(entry, dict) else "none", sorted(DECLARED_KEYS), sorted(DECLARED_HTTPS_KEYS), sorted(DECLARED_CHANNEL_KEYS)))
+        if not isinstance(entry, dict) or sorted(entry) not in (sorted(DECLARED_KEYS), sorted(DECLARED_HTTPS_KEYS), sorted(DECLARED_CHANNEL_KEYS), sorted(DECLARED_ADDED_KEYS)):
+            raise SystemExit("%s: the entry %r has the keys %s, it must have exactly %s, or exactly %s, or exactly %s, or exactly %s"
+                             % (path, name, sorted(entry) if isinstance(entry, dict) else "none", sorted(DECLARED_KEYS), sorted(DECLARED_HTTPS_KEYS), sorted(DECLARED_CHANNEL_KEYS),
+                                sorted(DECLARED_ADDED_KEYS)))
         for field in ("id", "reason", "source"):
             if not isinstance(entry[field], str) or not entry[field].strip():
                 raise SystemExit("%s: the entry %r has no %s" % (path, name, field))
@@ -284,6 +315,16 @@ def load_declared(path: Path = DECLARED_FILE) -> List[Dict[str, Any]]:
         systems = entry["os"]
         if not isinstance(systems, list) or not systems or len(set(systems)) != len(systems) or any(o not in DECLARED_OS for o in systems):
             raise SystemExit("%s: the entry %r names the os %r, it is a list of linux and windows, each once" % (path, name, systems))
+        if "candidate_added_type" in entry:
+            label, added = entry["published"], entry["candidate_added_type"]
+            if not isinstance(label, str) or not label.strip() or label != label.strip():
+                raise SystemExit("%s: the entry %r has published %r, it is the non-empty label of side A the entry is valid against (\"firefox-74\")" % (path, name, label))
+            if type(added) is not int or added != ADDED_TYPE:
+                raise SystemExit("%s: the entry %r has candidate_added_type %r, it is %d (the AAAA that a lookup with the family of Mozilla adds to the A) and nothing else" % (path, name, added, ADDED_TYPE))
+            wrong = _stock_test_problem(entry["stock_test"])
+            if wrong:
+                raise SystemExit("%s: the entry %r has the stock_test %r: %s" % (path, name, entry["stock_test"], wrong))
+            continue
         if "candidate_https_questions" in entry:
             names = entry["candidate_https_questions"]
             if (not isinstance(names, list) or not names or len(set(map(str, names))) != len(names)
@@ -380,6 +421,64 @@ def _channel_keys(entry: Dict[str, Any], published: Dict[str, Any], candidate: D
     return explained
 
 
+def _address_lookups(body: Any) -> Tuple[Dict[str, Dict[str, Any]], Dict[str, List[Any]]]:
+    """Where one seed holds the lookups the AAAA entry judges, at any depth: ``({"<where>/dns/types": types}, {"<where>/connectivity": pairs})``, the path as ``flatten`` writes it
+    below ``seeds/<seed>/`` (``journey/dns/types``, ``https/h1/v1/dns/types``, ``lab/connectivity``, ``idle/c1/connectivity``)."""
+    types: Dict[str, Dict[str, Any]] = {}
+    connectivity: Dict[str, List[Any]] = {}
+
+    def walk(path: str, node: Any) -> None:
+        if not isinstance(node, dict):
+            return
+        for k, v in node.items():
+            here = "%s/%s" % (path, _key(k)) if path else _key(k)
+            if k == "dns" and isinstance(v, dict) and isinstance(v.get("types"), dict):
+                types[here + "/types"] = v["types"]
+            elif k == "connectivity" and isinstance(v, list):
+                connectivity[here] = v
+            else:
+                walk(here, v)
+
+    walk("", body)
+    return types, connectivity
+
+
+def _is_pair(x: Any) -> bool:
+    return isinstance(x, list) and len(x) == 2 and isinstance(x[0], str) and type(x[1]) is int
+
+
+def _aaaa_scan(entry: Dict[str, Any], a: Dict[str, Any], b: Dict[str, Any], seed: str) -> Tuple[bool, List[Tuple[str, int]], List[str]]:
+    """What the AAAA entry says of one seed: (whether both transcripts hold lookups it judges, the leaves it explains as ``(path prefix, lookups)``, the lookups of the candidate that have the A and not the 28,
+    each as a line). A name is explained when its published types have the 1 and not the 28 and the candidate's are exactly ``sorted(published + [28])``; a connectivity list when it is the published
+    one plus a ``[name, 28]`` for each ``[name, 1]`` that had none, in the order the transcript writes (sorted)."""
+    types_a, conn_a = _address_lookups((a.get("seeds") or {}).get(seed))
+    types_b, conn_b = _address_lookups((b.get("seeds") or {}).get(seed))
+    explained: List[Tuple[str, int]] = []
+    missing: List[str] = []
+    for where, after in sorted(types_b.items()):
+        before = types_a.get(where) or {}
+        for name, candidate in sorted(after.items()):
+            if isinstance(candidate, list) and A_TYPE in candidate and ADDED_TYPE not in candidate:
+                missing.append("seed %s, seeds/%s/%s/%s: the candidate asks the types %s, the A without the AAAA" % (seed, seed, where, _key(name), json.dumps(candidate)))
+            published = before.get(name)
+            if (isinstance(published, list) and isinstance(candidate, list) and all(type(x) is int for x in published) and A_TYPE in published and ADDED_TYPE not in published
+                    and candidate == sorted(published + [ADDED_TYPE])):
+                explained.append(("seeds/%s/%s/%s/" % (seed, where, _key(name)), 1))
+    for where, after in sorted(conn_b.items()):
+        if all(_is_pair(x) for x in after):
+            have = {tuple(x) for x in after}
+            for name, qtype in sorted(have):
+                if qtype == A_TYPE and (name, ADDED_TYPE) not in have:
+                    missing.append("seed %s, seeds/%s/%s: the candidate list has [%s, %d] and no [%s, %d]" % (seed, seed, where, json.dumps(name), A_TYPE, json.dumps(name), ADDED_TYPE))
+        before = conn_a.get(where)
+        if isinstance(before, list) and before and all(_is_pair(x) for x in before) and isinstance(after, list) and all(_is_pair(x) for x in after):
+            have = {tuple(x) for x in before}
+            added = [[name, ADDED_TYPE] for name, qtype in sorted(have) if qtype == A_TYPE and (name, ADDED_TYPE) not in have]
+            if added and after == sorted(before + added):
+                explained.append(("seeds/%s/%s/" % (seed, where), len(added)))
+    return bool(set(types_a) & set(types_b) or set(conn_a) & set(conn_b)), explained, missing
+
+
 def apply_declared(differences: List[Dict[str, Any]], a: Dict[str, Any], b: Dict[str, Any], declared: Optional[List[Dict[str, Any]]],
                    label_a: str = "A", label_b: str = "B") -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]], List[Dict[str, Any]], List[str]]:
     """(the differences no entry explains, what the entries explain as ``{"id", "requests", "leaves"}``, the stale entries, the problems of a request an entry nearly explains).
@@ -389,7 +488,9 @@ def apply_declared(differences: List[Dict[str, Any]], a: Dict[str, Any], b: Dict
     (the count and the body length of that request stay compared). An entry with ``candidate_https_questions`` is judged when one seed has the DNS types of its journey in both
     transcripts and explains only the leaves of ``_https_keys`` (reported as ``{"id", "questions", "leaves"}``). An entry with ``candidate_channel_https_questions`` is judged in each of its
     phases that has the DNS types in both transcripts of a seed, and explains only the leaves of ``_channel_keys`` in ``seeds/<seed>/<phase>/dns/types`` (reported as ``{"id", "questions",
-    "leaves"}``). An entry that explains nothing in a run it was judged in is stale."""
+    "leaves"}``). An entry with ``candidate_added_type`` is judged when one seed has a ``dns/types`` or a ``connectivity`` in both transcripts and, when side A is its ``published`` label, explains
+    only the leaves of ``_aaaa_scan`` (reported as ``{"id", "lookups", "leaves"}``); side A with another label, and a candidate lookup with the A and without the 28, are problems in the fourth value,
+    the leaves staying differences. An entry that explains nothing in a run it was judged in is stale."""
     left = list(differences)
     os_name = os_of_transcript(b)
     if not declared or os_name is None:
@@ -417,6 +518,32 @@ def apply_declared(differences: List[Dict[str, Any]], a: Dict[str, Any], b: Dict
                 stale.append(entry)
             elif leaves:
                 covered.append({"id": entry["id"], "questions": questions, "leaves": leaves})
+            continue
+        if "candidate_added_type" in entry:
+            judged, lookups, leaves, missing = False, 0, 0, []
+            for seed in sorted(set(a.get("seeds") or {}) & set(b.get("seeds") or {})):
+                seen, explained, lines = _aaaa_scan(entry, a, b, seed)
+                judged = judged or seen
+                if label_a != entry["published"]:
+                    continue
+                missing += lines
+                for prefix, count in explained:
+                    paths = {p for p in differing if p.startswith(prefix)}
+                    gone |= paths
+                    lookups, leaves = lookups + count, leaves + len(paths)
+            if not judged:
+                continue
+            if label_a != entry["published"]:
+                near.append("the declared difference %r (%s) is about the published set %s and side A is %s: the published set changed, so it is not applied and the leaves it explained stay differences. "
+                            "Remove it from ci/ab-network-expected.json if %s asks the AAAA as the candidate does; if not, declare the difference of this pair on its own"
+                            % (entry["id"], entry["reason"][:120], entry["published"], label_a, label_a))
+                continue
+            near += ["%s: the declared difference %r says a lookup of the candidate asks the AAAA with the A, as retail does, and this one does not (%s). Fix the engine so that the candidate asks the 28; "
+                     "the entry covers the AAAA that is added, never one that is missing" % (line, entry["id"], label_b) for line in missing]
+            if not leaves:
+                stale.append(entry)
+            else:
+                covered.append({"id": entry["id"], "lookups": lookups, "leaves": leaves})
             continue
         if "candidate_channel_https_questions" in entry:
             judged, questions, leaves = False, 0, 0
@@ -653,6 +780,8 @@ def exit_lines(transcript: Dict[str, Any], label: str, side: str) -> List[str]:
 
 def _walked(entry: Dict[str, Any]) -> str:
     """What a declared entry says the run walked, for the problem of a stale entry."""
+    if "candidate_added_type" in entry:
+        return "the DNS types and the connectivity lists of its seeds"
     if "candidate_channel_https_questions" in entry:
         return "the DNS questions of its phases " + "/".join(entry["phases"])
     return "the DNS questions of its journey" if "candidate_https_questions" in entry else "its steps " + "/".join(entry["steps"])
@@ -667,8 +796,8 @@ def compare_transcripts(a: Dict[str, Any], b: Dict[str, Any], volatile: List[Dic
 
     ``declared`` is the entries of ci/ab-network-expected.json and is the A/B's: ``a`` is the published set and ``b`` the candidate, the A/A passes none. The leaves an entry explains
     are not differences and are in ``report["declared"]`` by id (the leaves still count in ``leaves``: they were compared); an entry that explains nothing in a run it applies to is
-    red and its id is in ``report["stale_declared"]``. The three kinds of entry are the headers of a request (``steps``), the HTTPS questions of the journey (``candidate_https_questions``)
-    and the HTTPS question of the channel of a page in the phases it names (``candidate_channel_https_questions``)."""
+    red and its id is in ``report["stale_declared"]``. The four kinds of entry are the headers of a request (``steps``), the HTTPS questions of the journey (``candidate_https_questions``),
+    the HTTPS question of the channel of a page in the phases it names (``candidate_channel_https_questions``) and the AAAA that the candidate asks with the A (``candidate_added_type``)."""
     la, lb = flatten(a.get("seeds") or {}), flatten(b.get("seeds") or {})
     attribution, attribution_differences, unattributed = _udp_attribution(la, lb)
     overrun_paths, overruns = _udp_overruns(la, lb, label_a, label_b)
@@ -747,7 +876,8 @@ def print_report(report: Dict[str, Any], control: bool) -> None:
     print("compared %d leaves (%s); %d leaves excused as volatile" % (report["leaves"], ", ".join("%s %d" % kv for kv in report["by_category"].items()) or "none",
                                                                        report["excused"]))
     for e in report.get("declared") or []:
-        print("DECLARED %s: %d leaves of %d %s, each as ci/ab-network-expected.json says (the A/B only)" % (e["id"], e["leaves"], e.get("requests", e.get("questions")), "requests" if "requests" in e else "names"))
+        count, unit = ((e["lookups"], "lookups") if "lookups" in e else (e.get("requests", e.get("questions")), "requests" if "requests" in e else "names"))
+        print("DECLARED %s: %d leaves of %d %s, each as ci/ab-network-expected.json says (the A/B only)" % (e["id"], e["leaves"], count, unit))
     for d in report["differences"][:PRINT_LIMIT]:
         print("DIFF %s: %s %s | %s %s" % (d["path"], report["a"], json.dumps(d["a"], sort_keys=True)[:160], report["b"], json.dumps(d["b"], sort_keys=True)[:160]))
     if n > PRINT_LIMIT:
@@ -2052,7 +2182,7 @@ def walk_journey(browser: Any, lab: Lab) -> Dict[str, Any]:
     from fakeweb import profile_p4
 
     lab.rec.set_phase("journey.00")
-    records = profile_p4.drive(Trusting(browser), lab.origin_a, lab.origin_o, 1, 15000)
+    records = profile_p4.drive(Trusting(browser), lab.origin_a, lab.origin_o, 1)
     lab.rec.set_phase("journey.end")
     steps: Dict[str, Any] = {}
     stage = {"%02d" % r["n"]: r for r in records}
@@ -2063,7 +2193,10 @@ def walk_journey(browser: Any, lab: Lab) -> Dict[str, Any]:
             step.update(name=record["name"], ok=record["ok"], idle=record["idle"], url=record["url"], title=record.get("title"), marker=record.get("marker"),
                         cookies=record.get("cookies"), history_length=record.get("history_length"), pages=record.get("pages"),
                         extra=lab.norm.walk(record.get("extra") or {}))
-            if not record["ok"]:
+            hung = record.get("hung")      # a hung step has ok=True and idle=None: its message (many lines) is the error, in the form of ``guarded``: first line, digits as N
+            if hung:
+                step["error"] = re.sub(r"\d+", "N", str(hung).splitlines()[0])[:200]
+            elif not record["ok"]:
                 step["error"] = re.sub(r"\d+", "N", record["error"] or "")[:200]
         steps[key] = step
     return dict(journey_data(lab), steps=steps)
@@ -2082,6 +2215,53 @@ def visit_name(which: str, visit: int) -> str:
 class VisitNotSettled(Exception):
     """A visit of the HTTPS or HTTP/3 walk reached its guard before it could be left (``settle_visit``). The first line names the visit and the wait that did not end, and nothing
     that changes from run to run, so that two runs that stop at the same place say the same words."""
+
+
+class QuicNotOpened(Exception):
+    """The HTTP/3 walk cannot go on because QUIC does not open (``await_quic``): the gateway dropped the datagrams the browser sent to the HTTP/3 site (a destination the lab does not carry over
+    UDP), or the guard ran out with no connection at the lab's QUIC server. The first line says which, in words with no digit (``guarded`` keeps that line, every digit as ``N``)."""
+
+
+def _datagrams_to_the_site(lab: Lab) -> List[Dict[str, Any]]:
+    """The datagrams of the HTTP/3 stages whose destination is the port of the HTTP/3 site: what the gateway was asked to carry to it."""
+    return [e for e in lab.rec.of("h3", "udp") if str(e.get("target", "")).rpartition(":")[2] == str(lab.h3.port)]
+
+
+def _dropped_on_the_way_to_the_site(lab: Lab) -> List[Dict[str, Any]]:
+    """The datagrams to the HTTP/3 site that the gateway dropped: ``_route`` carries only what is in ``udp_allowed`` and drops the rest in silence."""
+    gateway = getattr(lab, "gateway", None)
+    if gateway is None:
+        return []
+    allowed = gateway.udp_allowed
+    return [e for e in _datagrams_to_the_site(lab) if (e["target"].rpartition(":")[0], lab.h3.port) not in allowed]
+
+
+def await_quic(lab: Lab, protocols: List[str], pump: Callable[[], Any], guard_ms: int) -> None:
+    """Returns when the QUIC server of the lab has seen a connection. ``protocols`` are the visits of the walk so far with the one being waited for last (the ``nextHopProtocol`` of each).
+
+    The end of the wait is decided by events: (a) a connection at the QUIC server, the walk goes on; (b) a datagram of the HTTP/3 stages that the gateway dropped on its way to the HTTP/3 site,
+    :class:`QuicNotOpened` at once (waiting longer cannot change what the gateway does). The guard (``guard_ms``) is only the net under a hang: when it runs out the walk is red as blocked,
+    and the message says whether the browser sent nothing or the gateway carried datagrams the server did not take. The whole message is written to stderr before it is raised, so the log of the job keeps the lines
+    ``guarded`` leaves out."""
+    from _waits import wait_until
+
+    guard_s = guard_ms / 1000
+    wait_until(lambda: bool(lab.h3.quic) or bool(_dropped_on_the_way_to_the_site(lab)), guard_s, pump)
+    if lab.h3.quic:
+        return
+    sent: Dict[str, int] = collections.Counter(e["target"] for e in lab.rec.of("h3", "udp"))
+    detail = "visits done (nextHopProtocol): %s\ndatagrams of the gateway in the HTTP/3 stages, by target: %s\nTLS connections at the HTTP/3 server: %d; QUIC connections: %d" % (
+        ", ".join("%d %s" % (i, p) for i, p in enumerate(protocols, 1)), dict(sorted(sent.items())) or "none",
+        len(getattr(lab.h3, "connections", [])), len(lab.h3.quic))
+    if _dropped_on_the_way_to_the_site(lab):
+        head = "%s: the gateway dropped its datagrams to the HTTP three site, which is not a destination the lab carries over UDP" % visit_name("h3", len(protocols))
+    elif not _datagrams_to_the_site(lab):
+        head = "the HTTP three walk is blocked: the browser sent no datagram to the HTTP three site and the lab saw no QUIC connection within %g s (guard)" % guard_s
+    else:
+        head = "the HTTP three walk is blocked: the gateway carried datagrams to the HTTP three site and its QUIC server saw no connection within %g s (guard)" % guard_s
+    message = "%s\n%s" % (head, detail)
+    print("QuicNotOpened: " + message, file=sys.stderr)
+    raise QuicNotOpened(message)
 
 
 def settle_visit(page: Any, server: Any, visit: str, pump: Callable[[], Any], guard_ms: int = LEAVE_GUARD_MS) -> None:
@@ -2132,8 +2312,10 @@ def walk_https(browser: Any, lab: Lab, which: str, server: Any, name: str, guard
 
 
 def walk_h3(browser: Any, lab: Lab, guard_ms: int = LEAVE_GUARD_MS) -> Dict[str, Any]:
-    from _waits import wait_until
-
+    """The HTTP/3 walk: visits of the HTTP/3 page until one is read over HTTP/3 (or ``H3_VISITS`` are done). Each visit waits for the QUIC server of the lab to see a connection (``await_quic``): the
+    Alt-Svc of the answer makes the browser open it. How the wait ends is decided by events, never by a clock: a connection lets the walk go on, a datagram the gateway dropped on the way to
+    the site is an ``error`` at once, and the guard (``guard_ms``) gives only a red "blocked", declared as such: never a walk that ends shorter because QUIC did not come, and never "no QUIC"
+    as an outcome of the transcript."""
     context = browser.new_context(ignore_https_errors=True)
     try:
         page = context.new_page()
@@ -2143,14 +2325,13 @@ def walk_h3(browser: Any, lab: Lab, guard_ms: int = LEAVE_GUARD_MS) -> Dict[str,
             phase = "h3.v%d" % visit
             lab.rec.set_phase(phase)
             page.goto("https://%s:%d/?v=%d" % (H3_NAME, lab.h3.port, visit), wait_until="load", timeout=60000)
-            if not lab.h3.quic:      # the Alt-Svc of the answer makes the browser open QUIC: wait for the server to see it, with a deadline that is a safety net
-                wait_until(lambda: bool(lab.h3.quic), WAIT_S, pump)
-            out["quic_seen"] = bool(lab.h3.quic)
             protocol = page.evaluate(NAV_JS)
+            await_quic(lab, out["visits"] + [protocol], pump, guard_ms)
+            out["quic_seen"] = True
             settle_visit(page, lab.h3, visit_name("h3", visit), pump, guard_ms)      # the favicon rides h2 or QUIC: the server reads it on both
             out["visits"].append(protocol)
             out["v%d" % visit] = {"dns": phase_data(lab, phase)["dns"]}
-            if protocol == "h3" or not out["quic_seen"]:
+            if protocol == "h3":
                 break
         out["wire"] = fold_wire(wire_summary(lab.h3, "h3", lab.norm), transport_race=True)
         # The datagrams of the whole walk, not of each visit (the packets a visit leaves in flight arrive in the next visit's stage), and not their NUMBER: how many datagrams

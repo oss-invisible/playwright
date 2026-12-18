@@ -221,10 +221,13 @@ def _own_cache(monkeypatch):
     monkeypatch.setattr(ab, "own_cache_env", lambda env, folder, platform=None: dict(env))
 
 
-def _check_set_side(cmd, env, python, seal):
+def _check_set_side(cmd, env, python, seal, moz_log=None):
+    """`moz_log` is the log the oracle itself asks of its engine (the page oracle's dump: exactly MEDIA_MOZ_LOG); the other oracles run with none."""
     assert cmd[0] == python, "the control runs in the venv of the published set, not in the python of the job"
-    for name in ("PYTHONPATH", "PYTHONHOME", "VIRTUAL_ENV", "MOZ_LOG"):
+    for name in ("PYTHONPATH", "PYTHONHOME", "VIRTUAL_ENV") + (("MOZ_LOG",) if moz_log is None else ()):
         assert name not in env, "%s of the candidate's job reaches the published set's process and can make it import another core" % name
+    if moz_log is not None:
+        assert env["MOZ_LOG"] == moz_log != JOB_ENV["MOZ_LOG"], "the page oracle's own log, not the job's"
     assert env["INVISIBLE_CORE_AUTOFIX"] == "off" and "INVISIBLE_CORE_PIN" not in env, "the pin of the set's wrapper on its core stays checked, as on a user's machine"
     assert env.get("INVISIBLE_SEAL_FILE") == seal and env["STEALTHFOX_GEOIP_MMDB"] == "/lab/geoip.mmdb", "the lab's files still reach it"
 
@@ -233,7 +236,7 @@ def test_the_page_oracle_runs_the_control_dump_in_the_set_s_python(tmp_path, mon
     calls = _recorded(monkeypatch, ab)
     _own_cache(monkeypatch)
     assert ab.run_dump("pub", None, "linux-x86_64", tmp_path / "o", [(1.0, 11)], python="/set/bin/python") == 0
-    _check_set_side(*calls[0], "/set/bin/python", None)
+    _check_set_side(*calls[0], "/set/bin/python", None, moz_log=ab.MEDIA_MOZ_LOG)
     assert calls[0][0][1] == str(Path(gate.__file__))
     assert ab.run_dump("cand", tmp_path / "s.json", "linux-x86_64", tmp_path / "o", [(1.0, 11)]) == 0
     cmd, env = calls[1]

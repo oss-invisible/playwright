@@ -115,7 +115,7 @@ def _intersection(sites, page, chrome: Chrome, tag: str) -> Dict[str, Any]:
     steps: Dict[str, Any] = {}
     for name, step_top in _steps_of(vh):
         page.evaluate("(y) => window.scrollTo(0, y)", IO_TOP - step_top)
-        wait_for(page, lambda: abs(page.evaluate(TOP_BOX)["top"] - step_top) <= TOLERANCE_PX)
+        wait_for(page, lambda *, step_top=step_top: abs(page.evaluate(TOP_BOX)["top"] - step_top) <= TOLERANCE_PX)
         reading = settled(page, lambda: frame.evaluate(LOOK))
         inter = reading["inter"] or {"y": 0, "h": 0}
         steps[name] = {"top": round(page.evaluate(TOP_BOX)["top"]), "isIntersecting": reading["isIntersecting"], "ratio": round(reading["ratio"], 4),

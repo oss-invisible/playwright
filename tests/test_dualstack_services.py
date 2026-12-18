@@ -6,7 +6,7 @@ What is held:
   ipv4hint and the ipv6hint in it; the DNS answers A, AAAA and HTTPS of the new names over UDP, NODATA for the HTTPS of a name with no such record and NXDOMAIN for an unknown name;
 * the sites answer ``GET /family`` over h2, h1.1 and HTTP/3 (QUIC) with the family the client arrived by and the protocol, CORS and Alt-Svc, on the port of the site and on the port of the hint
   site, and record each request;
-* the DoH answers GET and POST over h2 from the zone and records the name, the type and the family of the client; the STUN answers a Binding request over IPv4 and IPv6 with the address and the
+* the DoH answers GET and POST over h2 from the zone and records the name, the type and the family of the client, and it listens at both families (the name of the provider has an A and an AAAA); the STUN answers a Binding request over IPv4 and IPv6 with the address and the
   port the request came from; the echoes answer the source address for every host the installed core asks, and ``/cdn-cgi/trace`` as ``ip=`` lines;
 * the CA of the lab verifies its leaves (and a client that does not have it refuses them, as does one that asks for another name);
 * the families of the echo hosts are the facts of the table, a host the core names and the table lacks stops the services before anything is bound, and no address is written as text;
@@ -42,14 +42,14 @@ import time
 import dataclasses
 import types
 from pathlib import Path
-from typing import Any, Dict, List, NamedTuple, Optional, Tuple
+from typing import Any, Callable, Dict, List, NamedTuple, Optional, Tuple
 
 import pytest
 
 import _dualstack_dns as dns
 import _dualstack_lab as lab
 import _dualstack_services as services
-from _doh_servers import DOH_HOST, DOH_BOOTSTRAP, DOH_PATH, QTYPE_A, QTYPE_AAAA, QTYPE_HTTPS, encode_query
+from _doh_servers import DOH_HOST, FakeDoh, DOH_BOOTSTRAP, DOH_PATH, QTYPE_A, QTYPE_AAAA, QTYPE_HTTPS, encode_query
 from _waits import wait_until
 
 pytestmark = pytest.mark.unit
@@ -299,6 +299,14 @@ def test_an_https_record_with_a_parameter_it_does_not_know_is_refused_with_the_w
         assert word in str(caught.value), "the refusal of %r must name %r: %s" % (text, word, caught.value)
 
 
+def _the_ipv6_of_the_doh() -> str:
+    """The IPv6 address the zone gives the name of the DoH of the tests: exactly one, of the documentation range of the lab (RFC 3849), read from the zone and written nowhere else."""
+    answers = services.build_zone().get(DOH_HOST, {}).get("AAAA", [])
+    assert len(answers) == 1 and ipaddress.ip_address(answers[0]).version == 6 and ipaddress.ip_address(answers[0]) in ipaddress.ip_network(lab.v6(0x2001, 0xDB8, 0, 0, 0, 0, 0, 0) + "/32"), \
+        "the name of the DoH (%s) has no IPv6 address of the documentation range in the zone of the lab: its AAAA records are %s" % (DOH_HOST, answers)
+    return answers[0]
+
+
 def test_the_zone_names_of_the_services_carry_the_records_the_matrix_needs():
     zone = services.build_zone()
     assert set(zone[services.STUN_HOST]) == {"A", "AAAA"} and zone[services.STUN_HOST]["A"] == [services.STUN_NAME4] and zone[services.STUN_HOST]["AAAA"] == [services.STUN_NAME6]
@@ -309,7 +317,8 @@ def test_the_zone_names_of_the_services_carry_the_records_the_matrix_needs():
     assert (priority, target, alpn_ids(by_key[1])) == (1, ".", ["h3", "h2"]), "the HTTPS record of h3hint.test must say priority 1, target the owner, alpn h3 and h2"
     assert 3 not in by_key, "the record names no port: a client uses 443, which is where the hint site is served"
     assert addresses_of(by_key[4], socket.AF_INET) == [lab.SITE4] and addresses_of(by_key[6], socket.AF_INET6) == [lab.SITE6]
-    assert zone[DOH_HOST] == {"A": [DOH_BOOTSTRAP]}, "the provider of the tests is found at its address of bootstrap"
+    assert zone[DOH_HOST]["A"] == [DOH_BOOTSTRAP] and set(zone[DOH_HOST]) == {"A", "AAAA"}, "the provider of the tests is found by its name at both families: its address of bootstrap (A) and an IPv6 address (AAAA): %s" % zone[DOH_HOST]
+    assert _the_ipv6_of_the_doh() in zone[DOH_HOST]["AAAA"]
     assert set(lab.ZONE_RECORDS) <= set(zone) and all(zone[name] == lab.ZONE_RECORDS[name] for name in lab.ZONE_RECORDS), "the names of the lab stay as they are"
 
 
@@ -344,7 +353,10 @@ def test_the_dns_leaves_no_thread_alive_the_moment_stop_returns():
     server = dns.ZoneServer([LOOP4], 0, services.build_zone(), None, "unit")
     server.start()
     started = [t for t in threading.enumerate() if t.ident not in before]
-    assert len(started) == 2, "one loop for UDP and one for TCP were expected: %s" % [t.name for t in started]
+    workers = [t for t in started if t.name.startswith("lab-dns-worker-")]
+    loops = [t for t in started if t not in workers]
+    assert len(workers) == lab.WORKERS, "the %d workers of the pool were expected, named lab-dns-worker-N: %s" % (lab.WORKERS, [t.name for t in started])
+    assert len(loops) == 2, "one loop for UDP and one for TCP were expected besides the workers: %s" % [t.name for t in loops]
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as client:
         client.settimeout(DEAD_MAN)
         client.sendto(encode_query(lab.NAMES["dual"], QTYPE_A), (LOOP4, server.ports[(LOOP4, "udp")]))
@@ -354,7 +366,7 @@ def test_the_dns_leaves_no_thread_alive_the_moment_stop_returns():
         stream.sendall(struct.pack(">H", len(query)) + query)
         size = struct.unpack(">H", _read_stream(stream, 2))[0]
         assert read_message(_read_stream(stream, size))[0] == 0
-        assert len([t for t in threading.enumerate() if t.ident not in before]) == 3, "the connection must have a thread of its own"
+        assert len([t for t in threading.enumerate() if t.ident not in before]) == len(started), "the connection must be served by a worker that was there: it adds no thread"
         server.stop()
         alive = sorted(t.name for t in threading.enumerate() if t.ident not in before)
     assert alive == [], "threads of the DNS still alive the moment stop returned: %s" % alive
@@ -409,7 +421,7 @@ def test_the_site_answers_family_over_h2_with_cors_and_alt_svc(running, address)
     seen = requests_since(running, before)
     assert [{k: v for k, v in r.items() if k != "conn"} for r in seen] == [
         {"service": "site", "event": "request", "transport": "tcp", "family": FAMILY_OF[address], "alpn": "h2", "host": lab.NAMES["dual"], "path": "/family", "query": "", "port": port,
-         "client": "unknown", "ns": "unit"}], \
+         "client": "unknown", "ns": "unit", "accept_encoding": None, "available_dictionary": None}], \
         "the record of the site must hold the family, the ALPN, the host and the path of the request: %s" % new_records(running, before)
     assert h2_request(address, port, running.bundle, "GET", "/other")[0] == 404, "any other path is a 404"
 
@@ -451,7 +463,7 @@ def test_the_ca_verifies_its_leaves_and_a_client_without_it_refuses_them(running
 
     ca = x509.load_pem_x509_certificate(running.bundle.read_bytes())
     leaves = sorted((running.services.out / services.LEAVES).glob("*.pem"))
-    assert [p.stem for p in leaves] == ["doh", "echo", "site"], "one leaf per service: %s" % [p.name for p in leaves]
+    assert [p.stem for p in leaves] == ["doh", "echo", "mozilla", "site"], "one leaf per service: %s" % [p.name for p in leaves]
     for path in leaves:
         leaf = x509.load_pem_x509_certificate(path.read_bytes())
         leaf.verify_directly_issued_by(ca)
@@ -496,6 +508,55 @@ def test_the_doh_answers_post_and_get_from_the_zone_and_records_the_query(runnin
         "the record of the DoH must hold the name, the type and the family of each query: %s" % new_records(running, before)
 
 
+def test_the_dns_of_the_exit_answers_the_a_and_the_aaaa_of_the_name_of_the_doh():
+    """An exit with only IPv6 reaches the DoH of the tests by its name: the lab's DNS, which the fake proxies ask to resolve a name (``DnsResolver``: SOCKS5 DOMAINNAME, CONNECT by name), gives
+    both the IPv4 address of bootstrap and the IPv6 address of the provider."""
+    from _dualstack_proxies import DnsResolver
+
+    doh6 = _the_ipv6_of_the_doh()
+    server = dns.ZoneServer([LOOP4], 0, services.build_zone(), None, "unit")
+    server.start()
+    try:
+        port = server.ports[(LOOP4, "udp")]
+
+        def ask(qtype: int) -> Tuple[int, List[Tuple[int, bytes]]]:
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as client:
+                client.settimeout(DEAD_MAN)
+                client.sendto(encode_query(DOH_HOST, qtype), (LOOP4, port))
+                return read_message(client.recvfrom(4096)[0])
+
+        assert ask(QTYPE_A) == (0, [(QTYPE_A, socket.inet_pton(socket.AF_INET, DOH_BOOTSTRAP))]), "the A of the name of the DoH"
+        assert ask(QTYPE_AAAA) == (0, [(QTYPE_AAAA, socket.inet_pton(socket.AF_INET6, doh6))]), "the AAAA of the name of the DoH"
+        assert DnsResolver(LOOP4, port)(DOH_HOST) == [(4, DOH_BOOTSTRAP), (6, doh6)], "the resolver of a fake proxy finds both families of the name of the DoH"
+    finally:
+        server.stop()
+
+
+def test_the_doh_of_the_lab_listens_at_both_families_with_one_certificate(running):
+    """The plan of the lab holds and serves the DoH at its IPv4 address of bootstrap and at its IPv6 address (each family only for a home that has it), and one service answers at both with the
+    same certificate; a query that arrives by IPv6 is recorded with family 6."""
+    assert [ipaddress.ip_address(a).version for a in services.default_plan().doh] == [4, 6] and [ipaddress.ip_address(a).version for a in services.loopback_plan().doh] == [4, 6], \
+        "the DoH listens at the families %s of the lab (%s of the unit tests)" % (services.default_plan().doh, services.loopback_plan().doh)
+    doh6 = _the_ipv6_of_the_doh()
+    assert services.default_plan().doh == (DOH_BOOTSTRAP, doh6) and services.default_plan(families=(4,)).doh == (DOH_BOOTSTRAP,) and services.default_plan(families=(6,)).doh == (doh6,), \
+        "the DoH listens at %s, at %s for a home with IPv4 only and at %s for one with IPv6 only" % (services.default_plan().doh, services.default_plan(families=(4,)).doh, services.default_plan(families=(6,)).doh)
+    assert {(4, DOH_BOOTSTRAP), (6, doh6)} <= set(services.addresses_to_hold()), "the lab holds both addresses of the DoH"
+    assert services.loopback_plan().doh == (LOOP4, LOOP6)
+    before = len(running.records())
+    port = running.ports["doh"]
+    certificates = []
+    for address in (LOOP4, LOOP6):
+        client = _held_tls(address, port, DOH_HOST, _context(running.bundle))
+        try:
+            certificates.append(client.getpeercert(binary_form=True))
+        finally:
+            client.close()
+    assert certificates[0] == certificates[1], "the DoH presents one certificate at both of its addresses"
+    status, _headers, body = h2_request(LOOP6, port, running.bundle, "POST", DOH_PATH, _dns_wire(DOH_HOST, QTYPE_AAAA), headers=(("content-type", "application/dns-message"),), server_name=DOH_HOST)
+    assert status == 200 and read_message(body) == (0, [(QTYPE_AAAA, socket.inet_pton(socket.AF_INET6, doh6))]), "the DoH answers the AAAA of its own name at its IPv6 address: %s %r" % (status, body)
+    assert [(r["name"], r["type"], r["family"]) for r in new_records(running, before) if r["service"] == "doh"] == [(DOH_HOST, "AAAA", 6)], "the query by IPv6 is recorded with family 6"
+
+
 # ---------------------------------------------------------------------------------------------------------------------------------------------- the STUN
 
 @pytest.mark.parametrize("address", [LOOP4, LOOP6])
@@ -517,7 +578,7 @@ def test_the_stun_does_not_answer_what_is_not_a_binding_request():
 def test_stun_test_has_addresses_of_its_own_that_the_lab_holds_and_the_stun_listens_on_at_the_port_of_the_literals():
     named = (services.STUN_NAME4, services.STUN_NAME6)
     others = {services.STUN4, services.STUN6, services.ECHO4, services.ECHO6, services.EXAMPLE4, services.EXAMPLE6, services.HTTPS_CHECK4, services.HTTPS_CHECK6, services.PORTAL4, services.PORTAL6,
-              lab.SITE4, lab.SITE6, lab.DNS4, lab.DNS6, DOH_BOOTSTRAP}
+              lab.SITE4, lab.SITE6, lab.DNS4, lab.DNS6, DOH_BOOTSTRAP, _the_ipv6_of_the_doh()}
     assert not set(named) & others and len(set(named)) == 2, "the addresses of the name are the name's alone"
     assert [ipaddress.ip_address(a).version for a in named] == [4, 6]
     zone = services.build_zone()
@@ -599,6 +660,88 @@ def _echo_ask(running: Running, address: str, host: str, path: str) -> Tuple[str
             return body.decode("utf-8"), tls.getsockname()[0]
 
 
+def _nodelay_of_the_server_end(client: socket.socket, ends: Callable[[], List[socket.socket]]) -> Tuple[int, str]:
+    """(the TCP_NODELAY the SERVER end of ``client`` has, the name of that end): the end is found by its peer, the address the client is bound to, among ``ends()`` as the server holds them. The wait is on the
+    condition that the server has taken the connection (``DEAD_MAN`` only bounds a server that never does)."""
+    wanted = tuple(client.getsockname()[:2])
+
+    def found() -> Optional[socket.socket]:
+        for end in ends():
+            try:
+                if tuple(end.getpeername()[:2]) == wanted:
+                    return end
+            except OSError:
+                continue                  # a socket the server closed, or one a TLS socket detached
+        return None
+
+    assert wait_until(lambda: found() is not None, DEAD_MAN, lambda: time.sleep(0.05)), "the server did not take the connection from %s in %.0f s" % (wanted, DEAD_MAN)
+    end = found()
+    assert end is not None
+    return end.getsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY), "the server end %s of the connection from %s" % (end.getsockname()[:2], wanted)
+
+
+def _held_tls(address: str, port: int, server_name: str, context: ssl.SSLContext) -> socket.socket:
+    """A TLS client connected to ``address``:``port`` whose handshake is done and that sends nothing, so the server keeps the connection open while it is read."""
+    raw = socket.create_connection((address, port), timeout=DEAD_MAN)
+    try:
+        return context.wrap_socket(raw, server_hostname=server_name)
+    except BaseException:
+        raw.close()
+        raise
+
+
+@pytest.mark.parametrize("road", ["lab-service", "its-own-listener"])
+def test_a_connection_the_doh_accepts_has_tcp_nodelay_on_the_socket_that_serves_it(running, road):
+    """The DoH is ours only (retail in the matrix resolves by the system resolver, the lab's DNS, never by a DoH): its server end must not keep Nagle's algorithm, as the Go and nginx servers it imitates do not (see ``_tcp_nodelay``).
+    The lab's DoH takes the connections its service hands over (``_serve_doh``), a ``FakeDoh`` also those of its own listener; both go through ``serve``."""
+    own = FakeDoh() if road == "its-own-listener" else None
+    server = own if own is not None else running.services.doh
+    assert server is not None
+    if own is not None:
+        context = ssl.create_default_context()
+        context.check_hostname, context.verify_mode = False, ssl.CERT_NONE
+        address, port = LOOP4, own.port
+    else:
+        context = _context(running.bundle)
+        address, port = LOOP4, running.ports["doh"]
+
+    def ends() -> List[socket.socket]:
+        with server._lock:
+            return [tls for _via, tls in server._open]
+
+    try:
+        client = _held_tls(address, port, DOH_HOST, context)
+        try:
+            value, what = _nodelay_of_the_server_end(client, ends)
+        finally:
+            client.close()
+    finally:
+        if own is not None:
+            own.close()
+    assert value != 0, "the DoH (%s) serves on %s with TCP_NODELAY %d (0 is Nagle's algorithm on)" % (road, what, value)
+
+
+@pytest.mark.parametrize("address", [LOOP4, LOOP6])
+def test_a_connection_the_echo_accepts_has_tcp_nodelay_on_the_socket_that_serves_it(running, address):
+    """The echo the core asks for its exit is ours only: its server end must not keep Nagle's algorithm (see ``_tcp_nodelay``). The client has done the handshake and sent nothing, so the server holds the connection."""
+    echoes = [part for part in running.services._parts if isinstance(part, services.EchoServer)]
+    assert len(echoes) == 1, "the services run %d echoes" % len(echoes)
+
+    def ends() -> List[socket.socket]:
+        live: List[socket.socket] = []
+        for service in echoes[0]._services:
+            with service._lock:
+                live += list(service._live)
+        return live
+
+    client = _held_tls(address, running.ports["echo"], sorted(services.echo_hosts()[0])[0], _context(running.bundle))
+    try:
+        value, what = _nodelay_of_the_server_end(client, ends)
+    finally:
+        client.close()
+    assert value != 0, "the echo serves on %s with TCP_NODELAY %d (0 is Nagle's algorithm on)" % (what, value)
+
+
 def test_every_host_the_core_asks_is_answered_with_the_address_of_the_asker(running):
     named, _literals = services.echo_hosts()
     assert named, "the installed core names no echo host: the lab would serve nothing"
@@ -661,7 +804,7 @@ def test_the_addresses_to_hold_are_documentation_addresses_apart_from_those_of_t
     mine = {address for _family, address in held}
     for family, address in held:
         assert ipaddress.ip_address(address).version == family, "%s is listed as IPv%d" % (address, family)
-    assert {services.STUN4, services.STUN6, services.ECHO4, services.ECHO6, DOH_BOOTSTRAP} <= mine
+    assert {services.STUN4, services.STUN6, services.ECHO4, services.ECHO6, DOH_BOOTSTRAP, _the_ipv6_of_the_doh()} <= mine
     core_owned = {a for _f, a in services.echo_hosts()[1]} | {a for _f, a, _p in services.core_stun()[1]}      # the core's own literals are not ours to place in a range
     mine -= core_owned
     documentation = [ipaddress.ip_network(n) for n in (lab.v4(198, 51, 100, 0) + "/24", lab.v6(0x2001, 0xDB8, 0x651, 0, 0, 0, 0, 0) + "/48", lab.v4(192, 0, 2, 0) + "/24")]
@@ -726,7 +869,7 @@ def test_the_serve_command_prints_its_ports_and_closes_on_the_signal(tmp_path):
     try:
         assert lab.wait_for_line(process, lab.READY_LINE, DEAD_MAN * 3), "the command did not print %s (exit %r): %s" % (lab.READY_LINE, process.poll(), errors.read_text(encoding="utf-8")[-800:])
         ports = json.loads(ports_file.read_text(encoding="utf-8"))
-        assert sorted(ports) == ["doh", "echo", "hint", "plain", "plain-page", "portal", "site", "stun"] and all(p > 0 for p in ports.values()), "the ports file must name each service with its real port: %s" % ports
+        assert sorted(ports) == ["doh", "echo", "hint", "mozilla", "plain", "plain-page", "portal", "site", "stun"] and all(p > 0 for p in ports.values()), "the ports file must name each service with its real port: %s" % ports
         bundle = out / services.CA_BUNDLE_NAME
         assert bundle.is_file(), "the bundle of the CA must exist when READY is printed: %s" % list(out.glob("*"))
         assert json.loads(h1_get(LOOP6, ports["site"], bundle, "/family")[2]) == {"family": 6, "protocol": "h1"}

@@ -682,7 +682,9 @@ def socks5_tcp_only():
 def local_https_page():
     """A trivial localhost page (used by the no-proxy srflx test)."""
     import threading
-    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    from http.server import BaseHTTPRequestHandler
+
+    from _servers import LocalServer
 
     class H(BaseHTTPRequestHandler):
         #: A silent socket no longer pins a thread down: after five seconds it drops.
@@ -697,8 +699,7 @@ def local_https_page():
         def log_message(self, *a):
             pass
 
-    httpd = ThreadingHTTPServer(("127.0.0.1", 0), H)
-    httpd.daemon_threads = True
+    httpd = LocalServer(("127.0.0.1", 0), H)
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     yield f"http://127.0.0.1:{httpd.server_address[1]}/"
     httpd.shutdown()

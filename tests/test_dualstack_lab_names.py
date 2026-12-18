@@ -13,7 +13,10 @@ namespace, at most 15 characters), of ``/etc/netns/<ns>`` and of the folders a p
 """
 from __future__ import annotations
 
+import glob
+import ipaddress
 import json
+import os
 import re
 import subprocess
 import sys
@@ -267,34 +270,61 @@ def test_on_linux_cleanup_tears_down_the_lab_of_its_prefix_and_leaves_the_proces
 
 # ---------------------------------------------------------------------------------------------------------------------------------------------- the name-resolution rule of Windows
 
-def test_the_windows_name_resolution_rule_covers_the_zone_the_echo_hosts_and_each_name_of_the_connectivity_service(monkeypatch: pytest.MonkeyPatch) -> None:
-    """A name the rule does not cover is asked of the internet by the runner: the rule has every name the zone answers, and is removed by its name when the lab is torn down."""
-    import _dualstack_services as services
-
+def _nrpt_machine(monkeypatch: pytest.MonkeyPatch, resolvers: str = '"10.1.0.2"') -> List[str]:
     scripts: List[str] = []
 
     def recorded(script: str, check: bool = True, timeout: float = 180.0) -> "subprocess.CompletedProcess[str]":
         scripts.append(script)
-        return subprocess.CompletedProcess([script], 0, "rule-1\n" if "Add-DnsClientNrptRule" in script else "", "")
+        if "Get-DnsClientServerAddress" in script:
+            return subprocess.CompletedProcess([script], 0, resolvers + "\n", "")
+        names = {"-Namespace '.'": "rule-1\n"}
+        out = next((v for k, v in names.items() if k in script), "rule-2\n" if "Add-DnsClientNrptRule" in script else "")
+        return subprocess.CompletedProcess([script], 0, out, "")
 
     monkeypatch.setattr(lab, "powershell", recorded)
+    return scripts
+
+
+def test_the_windows_name_resolution_rule_sends_every_name_to_the_dns_of_the_lab_and_is_removed_by_its_name_and_its_comment(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The lab of Windows is closed: one rule for the root of the name space ("."), so a name the lab does not know is asked of the lab's DNS (which refuses and logs it) and not of the internet. The rule is
+    tagged, and the teardown removes it by its name and every rule that carries the tag. Made here with no runner name (the lab's own list has them: ``test_the_runner_names_of_the_closed_lab_are_what_the_diagnostic_run_saw.py``)."""
+    monkeypatch.setattr(lab, "RUNNER_NAMES", ())
+    scripts = _nrpt_machine(monkeypatch)
     windows = lab.WindowsLab()
     windows._nrpt()
     add = [s for s in scripts if "Add-DnsClientNrptRule" in s]
-    assert len(add) == 1 and windows.nrpt_rule == "rule-1"
-    namespaces = re.search(r"-Namespace ((?:'[^']+',?)+) ", add[0])
-    assert namespaces is not None, add[0]
-    covered = re.findall(r"'([^']+)'", namespaces.group(1))
-    assert lab.ZONE_SUFFIX in covered
-    for host in list(services.CONNECTIVITY_HOSTS) + sorted(services.echo_hosts()[0]):
-        assert host in covered, "the rule does not send %s to the DNS of the lab: %s" % (host, covered)
-    assert set(services.CONNECTIVITY_HOSTS) == {"example.org", "cloudflare-dns.com", "firefox-portal-detection.com", "ipv4only.arpa"}
-    assert "-NameServers '%s'" % lab.DNS4 in add[0]
+    assert len(add) == 1 and windows.nrpt_rule == "rule-1" and windows.nrpt_exceptions is None, (add, windows.nrpt_rule)
+    assert "-Namespace '.' " in add[0] and "-NameServers '%s'" % lab.DNS4 in add[0] and "-Comment '%s'" % lab.NRPT_COMMENT in add[0], add[0]
+    assert not any("Get-DnsClientServerAddress" in s for s in scripts), "with no runner name the resolvers of the machine are not read"
+    assert scripts[-1] == "Clear-DnsClientCache"
     scripts.clear()
     monkeypatch.setattr(sys, "platform", "win32")
-    monkeypatch.setattr(lab, "find_devcon", lambda: None)
     lab.WindowsLab.teardown("rule-1")
-    assert any("Remove-DnsClientNrptRule -Name 'rule-1'" in s for s in scripts) and any("-contains '%s'" % lab.ZONE_SUFFIX in s for s in scripts), "the rule is removed by its name, and any rule that holds the zone suffix with it"
+    assert any("Remove-DnsClientNrptRule -Name 'rule-1'" in s for s in scripts)
+    assert any("$_.Comment -eq '%s'" % lab.NRPT_COMMENT in s and "-contains '%s'" % lab.ZONE_SUFFIX in s for s in scripts), "any rule the lab tagged, and any that holds the zone suffix, goes with it"
+
+
+def test_the_names_of_the_runner_are_the_only_exceptions_and_they_keep_the_resolvers_the_machine_had_before_the_rule(monkeypatch: pytest.MonkeyPatch) -> None:
+    """With names in the list, each is sent to the resolvers read from the machine BEFORE the rule for "." was added. The list the lab has is the one of the diagnostic run (it was an empty placeholder until that run gave it: run
+    49792315354); the names here are made up, so that the test does not depend on it."""
+    assert lab.RUNNER_NAMES, "the list of the runner's names is the one of the diagnostic run, no longer the empty placeholder"
+    monkeypatch.setattr(lab, "RUNNER_NAMES", (".runner.example", "svc.example"))
+    scripts = _nrpt_machine(monkeypatch, '["10.1.0.2","10.1.0.3"]')
+    windows = lab.WindowsLab()
+    windows._nrpt()
+    kinds = ["read" if "Get-DnsClientServerAddress" in s else "root" if "-Namespace '.'" in s else "exception" if "Add-DnsClientNrptRule" in s else "other" for s in scripts]
+    assert kinds == ["read", "root", "exception", "other"], "the resolvers are read before the rule for the root is in: %s" % kinds
+    exception = scripts[2]
+    assert "-Namespace '.runner.example','svc.example'" in exception and "-NameServers '10.1.0.2','10.1.0.3'" in exception and "-Comment '%s'" % lab.NRPT_COMMENT in exception, exception
+    assert windows.nrpt_exceptions == "rule-2" and windows.state()["runner_names"] == [".runner.example", "svc.example"]
+
+
+def test_a_runner_name_with_no_resolver_to_keep_is_a_lab_that_cannot_be_built(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(lab, "RUNNER_NAMES", ("svc.example",))
+    scripts = _nrpt_machine(monkeypatch, "")
+    with pytest.raises(lab.LabError, match="svc.example"):
+        lab.WindowsLab()._nrpt()
+    assert not any("Add-DnsClientNrptRule" in s for s in scripts), "no rule was added"
 
 
 # ---------------------------------------------------------------------------------------------------------------------------------------------- port 80 on Windows: the http.sys registration that holds it
@@ -397,7 +427,7 @@ class _Machine:
         monkeypatch.setattr(lab, "stop_service", lambda name: self.stopped.append(("service", name)))
         monkeypatch.setattr(lab, "stop_process", lambda pid: self.stopped.append(("process", pid)))
         monkeypatch.setattr(lab, "port_refusals", self.bind)
-        monkeypatch.setattr(lab, "http_port_target", lambda: ([lab.SITE4, lab.SITE6], 80))
+        monkeypatch.setattr(lab, "http_port_target", lambda families: ([lab.SITE4, lab.SITE6], 80))
         monkeypatch.setattr(lab, "ancestor_pids", lambda: {999001, 999002, 999003})
         monkeypatch.setattr(lab, "process_name", lambda pid: names.get(int(pid), "svchost.exe"))
         monkeypatch.setattr(lab, "who_holds", lambda port: "; held by: TCP 0.0.0.0:%d LISTENING 4 (System)" % port)
@@ -465,16 +495,84 @@ def test_the_message_of_the_refusal_prints_the_queue_that_holds_the_port_when_st
 def test_the_windows_build_frees_port_80_after_the_addresses_and_before_it_reports_the_lab_built(monkeypatch: pytest.MonkeyPatch) -> None:
     order: List[str] = []
     monkeypatch.setattr(lab.sys, "platform", "win32")
-    monkeypatch.setattr(lab, "find_devcon", lambda: "devcon.exe")
     monkeypatch.setattr(lab, "run", lambda argv, check=True, timeout=120.0: subprocess.CompletedProcess(list(argv), 0, "", ""))
     monkeypatch.setattr(lab.WindowsLab, "teardown", classmethod(lambda cls, nrpt_rule=None: order.append("teardown")))
-    for step in ("_wait_for_adapter", "_addresses", "_nrpt", "_free_http_port"):
+    for step in ("_wait_for_adapter", "_addresses", "_nrpt", "_raise_dns_client", "_free_http_port"):
         monkeypatch.setattr(lab.WindowsLab, step, lambda self, *a, _s=step, **k: order.append(_s))
     import ctypes
 
     monkeypatch.setattr(ctypes, "windll", type("W", (), {"shell32": type("S", (), {"IsUserAnAdmin": staticmethod(lambda: 1)})}), raising=False)
     lab.WindowsLab().build()
-    assert order == ["teardown", "_wait_for_adapter", "_addresses", "_free_http_port", "_nrpt"], order
+    assert order == ["teardown", "_wait_for_adapter", "_addresses", "_free_http_port", "_nrpt", "_raise_dns_client"], order
+
+
+# ---------------------------------------------------------------------------------------------------------------------------------------------- the loopback adapter, made with no devcon
+
+def _windows_with_no_devcon(monkeypatch: pytest.MonkeyPatch, fail_install: bool = False) -> List[str]:
+    """A Windows machine, an administrator, with no devcon.exe anywhere (the windows-2025 image: run 49951965644, ``devcon.exe not found``); every command the lab runs is recorded, the scripts of
+    PowerShell are returned. With ``fail_install`` the script that installs the device exits 1 and says why."""
+    scripts: List[str] = []
+
+    def recorded(argv: Sequence[str], check: bool = True, timeout: float = 120.0) -> "subprocess.CompletedProcess[str]":
+        argv = list(argv)
+        scripts.append(argv[-1])
+        failed = fail_install and "[LabLoopback]::Install(" in argv[-1]
+        return subprocess.CompletedProcess(argv, 1 if failed else 0, "ran the install" if failed else "", "SetupDiCallClassInstaller(DIF_REGISTERDEVICE) failed: Win32 error 5 (Access is denied)" if failed else "")
+
+    monkeypatch.setattr(lab.sys, "platform", "win32")
+    monkeypatch.setattr(glob, "glob", lambda pattern, *a, **k: [])
+    monkeypatch.setattr(lab, "run", recorded)
+    import ctypes
+
+    monkeypatch.setattr(ctypes, "windll", type("W", (), {"shell32": type("S", (), {"IsUserAnAdmin": staticmethod(lambda: 1)})}), raising=False)
+    return scripts
+
+
+def test_the_windows_lab_makes_its_loopback_adapter_through_setupapi_when_the_machine_has_no_devcon(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Run 49951965644: the windows-2025 image has no devcon.exe, and the three Windows parts failed at the set-up with ``devcon.exe not found``. The device is made by the PowerShell the lab already runs:
+    the calls of ``devcon install %windir%\\inf\\netloop.inf *MSLOOP``, from C# compiled by ``Add-Type``."""
+    scripts = _windows_with_no_devcon(monkeypatch)
+    monkeypatch.setattr(lab.WindowsLab, "teardown", classmethod(lambda cls, nrpt_rule=None: None))
+    for step in ("_wait_for_adapter", "_addresses", "_nrpt", "_raise_dns_client", "_free_http_port"):
+        monkeypatch.setattr(lab.WindowsLab, step, lambda self, *a, **k: None)
+    windows = lab.WindowsLab()
+    windows.build()
+    install = [s for s in scripts if "[LabLoopback]::Install(" in s]
+    assert len(install) == 1 and windows.adapter_made, scripts
+    script = install[0]
+    for call in ("Add-Type -TypeDefinition", "SetupDiGetINFClassW", "SetupDiCreateDeviceInfoW", "DICD_GENERATE_ID", "SPDRP_HARDWAREID", "DIF_REGISTERDEVICE", "UpdateDriverForPlugAndPlayDevicesW", "INSTALLFLAG_FORCE", "newdev.dll", "*MSLOOP"):
+        assert call in script, call
+    assert script.splitlines()[-1].startswith("[LabLoopback]::Install(") and os.path.join("inf", "netloop.inf") in script.splitlines()[-1], script.splitlines()[-1]
+    assert not any("devcon.exe" in s for s in scripts), "no program is looked for or run"
+
+
+def test_the_loopback_device_made_by_the_script_is_removed_when_a_call_after_its_registration_fails() -> None:
+    """Nothing is left on the machine: the device registered by DIF_REGISTERDEVICE is removed (DIF_REMOVE) before the error goes out, and the error carries the Win32 code of the call that failed."""
+    source = lab.LOOPBACK_CSHARP
+    install = source[source.index("public static void Install"):source.index("static bool HasHardwareId")]
+    assert install.index("registered = true") > install.index("DIF_REGISTERDEVICE") and "if (registered) { SetupDiCallClassInstaller(DIF_REMOVE" in install and "throw;" in install, install
+    assert "GetLastWin32Error" in source and all("SetLastError = true" in line for line in source.splitlines() if "[DllImport" in line)
+    assert "'" not in source, "the source is passed in a literal here-string"
+
+
+def test_the_windows_teardown_removes_the_loopback_devices_through_setupapi_and_looks_for_no_devcon(monkeypatch: pytest.MonkeyPatch) -> None:
+    scripts = _windows_with_no_devcon(monkeypatch)
+    lab.WindowsLab.teardown()
+    lab.WindowsLab.teardown()      # safe to call twice
+    removes = [s for s in scripts if "[LabLoopback]::Remove()" in s]
+    assert len(removes) == 2, scripts
+    assert "DIF_REMOVE" in removes[0] and "*MSLOOP" in removes[0] and "SetupDiGetClassDevsW" in removes[0], removes[0]
+
+
+def test_a_failed_install_of_the_loopback_adapter_is_a_lab_error_with_what_the_script_printed(monkeypatch: pytest.MonkeyPatch) -> None:
+    _windows_with_no_devcon(monkeypatch, fail_install=True)
+    monkeypatch.setattr(lab.WindowsLab, "teardown", classmethod(lambda cls, nrpt_rule=None: None))
+    windows = lab.WindowsLab()
+    with pytest.raises(lab.LabError) as raised:
+        windows.build()
+    text = str(raised.value)
+    assert "*MSLOOP" in text and "netloop.inf" in text and "exited 1" in text and "ran the install" in text and "Win32 error 5 (Access is denied)" in text, text
+    assert not windows.adapter_made
 
 
 def test_an_ancestor_of_the_lab_and_a_runner_agent_are_not_stopped_and_the_refusal_names_them(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -671,3 +769,166 @@ def test_a_reading_of_the_dns_proof_that_fails_is_said_in_its_text_and_the_other
     assert len(scripts) == 4 and scripts[-1] == "Clear-DnsClientCache", scripts
     assert "dual.test A: error: OSError: the shell is gone" in text, text
     assert "Clear-DnsClientCache: error: RuntimeError: no cache" in text, text
+
+
+# ---------------------------------------------------------------------------------------------------------------------------------------------- the Windows lab of a home with IPv4 only (the cell direct-cli4)
+
+#: The adapters of a machine as ``lab.ipv6_adapters`` reads them (the documentation range stands for a global address; the name of the adapter is the runner's).
+GLOBAL_V6 = "2001:db8:abcd:1234:5678:9abc:def0:1"
+
+
+def _adapter(name: str, addresses: Sequence[str], status: str = "Up", kind: str = "Ethernet") -> Dict[str, Any]:
+    return {"name": name, "type": kind, "status": status, "addresses": list(addresses)}
+
+
+def _machine_with(monkeypatch: pytest.MonkeyPatch, adapters: Sequence[Dict[str, Any]], as_one_object: bool = False) -> List[str]:
+    """A machine whose adapters are ``adapters``: the PowerShell the lab runs to read them answers the JSON that ConvertTo-Json writes; the scripts are returned."""
+    scripts: List[str] = []
+
+    def recorded(script: str, check: bool = True, timeout: float = 180.0) -> "subprocess.CompletedProcess[str]":
+        scripts.append(script)
+        shown = adapters[0] if as_one_object else list(adapters)
+        return subprocess.CompletedProcess([script], 0, json.dumps(shown), "")
+
+    monkeypatch.setattr(lab, "powershell", recorded)
+    return scripts
+
+
+def test_the_windows_lab_of_the_home_with_ipv4_only_holds_no_ipv6_address_and_the_dual_stack_one_still_holds_them() -> None:
+    v4_only = lab.windows_addresses("cli4")
+    home = lab.client("cli4")
+    assert all(ipaddress.ip_address(address).version == 4 for address, _prefix in v4_only), v4_only
+    assert (lab.SITE4, 32) in v4_only and (lab.DNS4, 32) in v4_only and (home.v4.client, home.v4.prefix) in v4_only, "the sites, the DNS and the home's own leg stay"
+    assert (lab.router(home.router).wan4.client, 32) in v4_only, "the exit its router would show stays"
+    assert all((address, 32) in v4_only for family, address in lab.held_addresses() if family == 4), "every IPv4 address of the services stays"
+    dual = lab.windows_addresses()
+    assert dual == lab.windows_addresses(lab.DUAL_STACK) and (lab.SITE6, 128) in dual and (lab.DNS6, 128) in dual and any(ipaddress.ip_address(a).version == 6 and p in (64, 128) for a, p in dual)
+    assert set(lab.windows_addresses("cli4")) != set(dual) and (lab.client(lab.DUAL_STACK).v4.client, lab.client(lab.DUAL_STACK).v4.prefix) not in v4_only, "the home of the lab is the one named"
+
+
+def test_the_windows_lab_takes_its_families_from_its_home_and_says_them_in_its_state() -> None:
+    assert lab.WindowsLab().families == (4, 6) and lab.WindowsLab(label="cli4").families == (4,)
+    state = lab.WindowsLab(label="cli4").state()
+    assert state["label"] == "cli4" and state["families"] == [4], state
+    assert lab.WindowsLab().state()["label"] == lab.DUAL_STACK and lab.WindowsLab().state()["families"] == [4, 6]
+
+
+def test_the_lab_is_not_ipv4_only_when_an_adapter_that_is_up_holds_an_ipv6_address_that_is_not_link_local_and_the_address_is_masked(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The criterion is Firefox's (``netwerk/system/win32/nsNotifyAddrListener.cpp``): an adapter that is up, is not the loopback, and holds an address that is neither link-local nor loopback. The text says where, what, how to correct it
+    and the rule, and never carries the address whole."""
+    scripts = _machine_with(monkeypatch, [_adapter("Ethernet 2", ["fe80::1%12", GLOBAL_V6]), _adapter("Loopback Pseudo-Interface 1", ["::1"], kind="Loopback")])
+    with pytest.raises(lab.LabError) as raised:
+        lab.WindowsLab(label="cli4").check_ipv4_only()
+    text = str(raised.value)
+    assert "the lab is not IPv4-only" in text and "tests/_dualstack_lab.py, WindowsLab.check_ipv4_only" in text, "the words of the red, and where"
+    assert "'Ethernet 2'" in text and "2001:db8:x:x:x:x:x:x" in text, "what: the adapter and the address, masked"
+    assert GLOBAL_V6 not in text and "abcd" not in text and "1234" not in text and "def0" not in text, "the address is never whole: %s" % text
+    assert "to fix:" in text and "the rule:" in text and "nsNotifyAddrListener.cpp" in text, "how to correct it, and the rule"
+    assert len(scripts) == 1 and "GetAllNetworkInterfaces" in scripts[0] and "OperationalStatus" in scripts[0], "the adapters are read from the system, once"
+
+
+@pytest.mark.parametrize("adapters, as_one_object", [
+    ([_adapter("Ethernet", ["fe80::1%5"]), _adapter("Loopback Pseudo-Interface 1", ["::1"], kind="Loopback")], False),
+    ([_adapter("Ethernet", [])], True),
+    ([_adapter("Ethernet", ["fe80::1%5"])], True),
+    ([_adapter("Ethernet", [])], False),
+    ([], False),
+    ([_adapter("Wi-Fi", [GLOBAL_V6], status="Down")], False),
+    ([_adapter("Loopback Pseudo-Interface 1", [GLOBAL_V6, "::1"], kind="Loopback")], False),
+])
+def test_the_lab_is_ipv4_only_with_no_ipv6_or_with_only_link_local_ones_on_the_adapters_that_are_up(monkeypatch: pytest.MonkeyPatch, adapters, as_one_object) -> None:
+    _machine_with(monkeypatch, adapters, as_one_object)
+    lab.WindowsLab(label="cli4").check_ipv4_only()      # no LabError
+    assert lab.ipv4_only_problem(lab.ipv6_adapters()) is None
+
+
+def test_an_adapter_with_a_single_address_that_powershell_writes_as_a_text_is_read(monkeypatch: pytest.MonkeyPatch) -> None:
+    """ConvertTo-Json writes a one-element array as its element on some versions: the address is read all the same, and judged."""
+    _machine_with(monkeypatch, [{"name": "Ethernet", "type": "Ethernet", "status": "Up", "addresses": GLOBAL_V6}], as_one_object=True)
+    assert lab.non_local_ipv6(lab.ipv6_adapters()) == [("Ethernet", GLOBAL_V6)]
+    _machine_with(monkeypatch, [{"name": "Ethernet", "type": "Ethernet", "status": "Up", "addresses": None}], as_one_object=True)
+    assert lab.non_local_ipv6(lab.ipv6_adapters()) == []
+
+
+def test_the_build_of_the_lab_of_the_home_with_ipv4_only_reads_the_adapters_last_and_the_dual_stack_build_reads_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
+    order: List[str] = []
+    monkeypatch.setattr(lab.sys, "platform", "win32")
+    monkeypatch.setattr(lab, "run", lambda argv, check=True, timeout=120.0: subprocess.CompletedProcess(list(argv), 0, "", ""))
+    monkeypatch.setattr(lab.WindowsLab, "teardown", classmethod(lambda cls, nrpt_rule=None: order.append("teardown")))
+    for step in ("_wait_for_adapter", "_addresses", "_nrpt", "_raise_dns_client", "_free_http_port"):
+        monkeypatch.setattr(lab.WindowsLab, step, lambda self, *a, _s=step, **k: order.append(_s))
+    monkeypatch.setattr(lab, "ipv6_adapters", lambda: order.append("ipv6_adapters") or [])
+    import ctypes
+
+    monkeypatch.setattr(ctypes, "windll", type("W", (), {"shell32": type("S", (), {"IsUserAnAdmin": staticmethod(lambda: 1)})}), raising=False)
+    lab.WindowsLab(label="cli4").build()
+    assert order == ["teardown", "_wait_for_adapter", "_addresses", "_free_http_port", "_nrpt", "_raise_dns_client", "ipv6_adapters"], order
+    order.clear()
+    lab.WindowsLab().build()
+    assert "ipv6_adapters" not in order, order
+
+
+def test_the_build_of_the_lab_of_the_home_with_ipv4_only_is_red_on_a_machine_that_has_an_ipv6_address(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(lab.sys, "platform", "win32")
+    monkeypatch.setattr(lab, "run", lambda argv, check=True, timeout=120.0: subprocess.CompletedProcess(list(argv), 0, "", ""))
+    monkeypatch.setattr(lab.WindowsLab, "teardown", classmethod(lambda cls, nrpt_rule=None: None))
+    for step in ("_wait_for_adapter", "_addresses", "_nrpt", "_raise_dns_client", "_free_http_port"):
+        monkeypatch.setattr(lab.WindowsLab, step, lambda self, *a, **k: None)
+    _machine_with(monkeypatch, [_adapter("Ethernet", [GLOBAL_V6])])
+    import ctypes
+
+    monkeypatch.setattr(ctypes, "windll", type("W", (), {"shell32": type("S", (), {"IsUserAnAdmin": staticmethod(lambda: 1)})}), raising=False)
+    with pytest.raises(lab.LabError, match="the lab is not IPv4-only"):
+        lab.WindowsLab(label="cli4").build()
+
+
+@pytest.mark.parametrize("address, masked", [(GLOBAL_V6, "2001:db8:x:x:x:x:x:x"), ("3000:651:c::1", "3000:651:x:x:x:x:x:x"), ("2a00:1450:4001:81b::200e", "2a00:1450:x:x:x:x:x:x")])
+def test_an_ipv6_address_is_masked_to_its_first_two_groups(address: str, masked: str) -> None:
+    assert lab.mask_ipv6(address) == masked
+
+
+# ------------------------------------------------------------------------------------------------------------- an event that never comes is a red "blocked", never a classification
+
+def test_a_case_whose_link_service_never_read_the_network_is_red_on_every_destination_and_says_it_is_blocked() -> None:
+    blocked = "the link service of the browser never said it had read the network (no 'has IPv6' line) within the guard of 30 s"
+    record = {"client": "cli46", "families": [4, 6], "results": {}, "link_service_line_seen": False, "blocked": blocked, "log_files": ["moz-cli46.log"], "has_ipv6_lines": []}
+    rows = probe.judge({"cli46": record})
+    assert [r["destination"] for r in rows] == list(lab.DESTINATIONS)
+    assert [r["ok"] for r in rows] == [False] * len(lab.DESTINATIONS)
+    assert all(r["read"].startswith("blocked:") and blocked in r["read"] and "0 lines with 'has IPv6' in 1 log files" in r["read"] for r in rows)
+    assert all(r["expected"] == lab.expected([4, 6], r["destination"]) for r in rows)
+    assert probe.exit_code(rows, []) == probe.EXIT_DIFFERS
+    text = probe.render(rows, {}, [], probe.EXIT_DIFFERS)
+    assert "blocked:" in text and "DIFFERS" in text
+
+
+def test_a_case_with_no_log_file_says_what_the_probe_saw_and_a_record_without_the_field_is_judged_by_its_readings() -> None:
+    rows = probe.judge({"cli46": {"client": "cli46", "families": [4, 6], "results": {}, "blocked": "never"}})
+    assert all(r["ok"] is False and r["read"].startswith("blocked: never") and "no log file of the browser" in r["read"] for r in rows)
+    old = {"client": "cli46", "families": [4, 6], "results": {}, "link_service_line_seen": False}
+    assert [r["ok"] for r in probe.judge({"cli46": old})] == [None] * len(lab.DESTINATIONS)
+
+
+def _silent_listener(monkeypatch: pytest.MonkeyPatch, deadline: float) -> list:
+    monkeypatch.setattr(probe, "UDP_DEADLINE_S", deadline)
+    monkeypatch.setattr(lab, "run", lambda argv, check=True, timeout=120.0: subprocess.CompletedProcess(argv, 0, "", ""))
+    monkeypatch.setattr(lab, "read_jsonl", lambda path: [])
+    monkeypatch.setattr(probe.time, "sleep", lambda seconds: None)
+    return probe.udp_rows(lambda label: [], 9, Path("udp-log.jsonl"))
+
+
+def test_control_datagrams_that_never_reach_the_listener_make_both_udp_rows_red_and_blocked(monkeypatch: pytest.MonkeyPatch) -> None:
+    rows, problems = _silent_listener(monkeypatch, 0)
+    assert problems == []
+    assert [(r["case"], r["ok"]) for r in rows] == [("cli46", False), ("cli46u", False)]
+    assert all(r["read"].startswith("blocked:") and "did not reach the listener within the guard of 0 s" in r["read"] and "(it read: [])" in r["read"] for r in rows)
+    assert "without the control" in rows[1]["read"]
+    assert probe.exit_code(rows, problems) == probe.EXIT_DIFFERS
+
+
+def test_control_datagrams_that_arrive_leave_the_udp_rows_as_they_were(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(lab, "run", lambda argv, check=True, timeout=120.0: subprocess.CompletedProcess(argv, 0, "", ""))
+    control = ["c-%d" % f for f in lab.client("cli46").reach]
+    monkeypatch.setattr(lab, "read_jsonl", lambda path: [{"token": t} for t in control])
+    rows, problems = probe.udp_rows(lambda label: [], 9, Path("udp-log.jsonl"))
+    assert problems == [] and [(r["read"], r["ok"]) for r in rows] == [("delivered", True), ("dropped", True)]

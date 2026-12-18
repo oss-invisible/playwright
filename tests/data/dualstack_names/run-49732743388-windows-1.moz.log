@@ -1,0 +1,11 @@
+2026-12-16 06:28:51.297000 UTC - [Parent 6852: Main Thread]: D/nsHostResolver Resolving host [dual.test]<^partitionKey=%28https%2Cdual.test%29> type 0. [this=2000a0ad830]
+2026-12-16 06:28:52.901000 UTC - [Parent 6852: Main Thread]: D/nsHostResolver Resolving host [h3hint.test]<^partitionKey=%28https%2Ch3hint.test%29> type 65. [this=2000a0ad830]
+2026-12-16 06:28:49.601000 UTC - [Parent 6852: Main Thread]: D/nsHostResolver Resolving host [firefox.settings.services.mozilla.com]<> type 0. [this=2000a0ad830]
+2026-12-16 06:28:50.231000 UTC - [Parent 6852: Main Thread]: D/nsHostResolver Resolving host [content-signature-2.cdn.mozilla.net]<> type 0. [this=2000a0ad830]
+2026-12-16 06:28:49.818000 UTC - [Parent 6852: Main Thread]: D/nsHostResolver Resolving host [firefox-settings-attachments.cdn.mozilla.net]<> type 65. [this=2000a0ad830]
+2026-12-16 06:28:52.659000 UTC - [Parent 6852: Main Thread]: D/nsHostResolver Resolving host [198.51.100.65]<^partitionKey=%28https%2C198.51.100.65%29> type 65. [this=2000a0ad830]
+2026-12-16 06:29:03.837000 UTC - [Parent 1548: Main Thread]: D/nsHostResolver Resolving host [incoming.telemetry.mozilla.org]<> type 0. [this=230d75b15c0]
+2026-12-16 06:28:50.231000 UTC - [Parent 6852: Main Thread]: E/nsHttp uri=https://content-signature-2.cdn.mozilla.net/g/chains/202402/remote-settings.content-signature.mozilla.org-2027-01-23-18-04-37.chain
+2026-12-16 06:28:51.742000 UTC - [Parent 6852: Main Thread]: V/nsHttp uri=https://v6only.test:62564/family?v=1
+2026-12-16 06:28:53.173000 UTC - [Parent 6852: Socket Thread]: V/nsHttp HappyEyeballsEvent::Tag::SendDnsQuery id=2 hostname=dual.test
+2026-12-16 06:28:52.906000 UTC - [Parent 6852: Socket Thread]: V/nsHttp HappyEyeballsEvent::Tag::SendDnsQuery id=0 hostname=h3hint.test

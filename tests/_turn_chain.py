@@ -37,11 +37,12 @@ import struct
 import subprocess
 import threading
 import time
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 from typing import Dict, List, Optional, Tuple
 
 from _doh_servers import DohGateway, FakeDoh
 from _host_address import this_host_address
+from _servers import LocalServer
 from _socks_servers import WHOAMI4, Gateway
 
 TURN_NAME = "turn.relay-only.test"
@@ -429,8 +430,7 @@ class Page:
                 self.end_headers()
                 self.wfile.write(body)
 
-        self.httpd = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-        self.httpd.daemon_threads = True
+        self.httpd = LocalServer(("127.0.0.1", 0), Handler)
         self.port: int = self.httpd.server_address[1]
         threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
 

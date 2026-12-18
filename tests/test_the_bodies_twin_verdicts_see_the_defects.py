@@ -34,6 +34,7 @@ import itertools
 import json
 import random
 import re
+from math import comb
 from pathlib import Path
 
 import pytest
@@ -45,13 +46,15 @@ pytestmark = pytest.mark.unit
 
 CASE = "1920x1080-dpr1.0"
 PHASES = ["redirect", "domainLookup", "connect", "requestToResponse"]
-#: Retail's own values: the hits of each stage last 1 ms; ``ROUNDS`` (9) rounds of the load of the SMALL page (100 to 108, median 104), of ``load_LARGE - load_SMALL`` (10 to 90, median 50) and of
-#: ``y`` (1 to 9, median 5), all different. Ours is longer than every round of retail on ``load_SMALL`` and on ``y`` (``SMALL_OVER`` and ``Y_OVER``: more than the range of retail's rounds), and
+#: Retail's own values: the hits of each stage last 1 ms; ``ROUNDS`` (18) rounds, the nine values of each reading twice, of the load of the SMALL page (100 to 108, median 104), of ``load_LARGE - load_SMALL`` (10 to 90, median 50) and of
+#: ``y`` (1 to 9, median 5). Ours is longer than every round of retail on ``load_SMALL`` and on ``y`` (``SMALL_OVER`` and ``Y_OVER``: more than the range of retail's rounds), and
 #: ``x`` of ours is ``DECLARED`` (1 ms) over retail's in each round.
 RETAIL_HITS = [1.0] * twin.CACHE_HITS
-RETAIL_SMALLS = [100.0 + n for n in range(twin.ROUNDS)]
-RETAIL_DIFFS = [10.0 * (n + 1) for n in range(twin.ROUNDS)]
-RETAIL_YS = [1.0 * (n + 1) for n in range(twin.ROUNDS)]
+assert twin.ROUNDS % 9 == 0, "the nine values below are repeated to make the rounds"
+RETAIL_SMALLS = [100.0 + n for n in range(9)] * (twin.ROUNDS // 9)
+RETAIL_DIFFS = [10.0 * (n + 1) for n in range(9)] * (twin.ROUNDS // 9)
+RETAIL_YS = [1.0 * (n + 1) for n in range(9)] * (twin.ROUNDS // 9)
+ALL_OVER_P = 1 / comb(2 * twin.ROUNDS, twin.ROUNDS)         # every round of ours above every round of retail's: one split in C(2 * ROUNDS, ROUNDS)
 MEDIAN_SMALL, MEDIAN_X, MEDIAN_Y = 104.0, 50.0, 5.0
 SMALL_OVER = 10.0
 Y_OVER = 10.0
@@ -260,7 +263,7 @@ def test_the_record_keeps_the_three_readings_the_difference_the_p_and_what_is_ju
     assert {name: (load[name]["retail_ms"], load[name]["ours_ms"]) for name in load} == {"load_SMALL": (MEDIAN_SMALL, MEDIAN_SMALL + SMALL_OVER), "y": (MEDIAN_Y, MEDIAN_Y + Y_OVER),
                                                                                          "x": (MEDIAN_X, MEDIAN_X + DECLARED)}, load
     assert [load[name]["difference_ms"] for name in load] == [SMALL_OVER, Y_OVER, DECLARED], load
-    assert load["load_SMALL"]["p"] == 1 / 48620 and load["y"]["p"] == 1 / 48620, load       # every one of the 9 values of ours above every one of retail's
+    assert load["load_SMALL"]["p"] == ALL_OVER_P and load["y"]["p"] == ALL_OVER_P, load       # every one of the ROUNDS values of ours above every one of retail's
     assert load["x"]["p"] > twin.ALPHA, load        # x of ours is 1 ms over retail's, inside the spread of the rounds: the p does not separate them
     assert known["cache_hit_mean"] == {stage: {"retail_ms": 1.0, "ours_ms": 1.0, "difference_ms": 0.0} for stage in STAGES}
 
@@ -269,7 +272,7 @@ def test_the_record_keeps_every_reading_when_only_one_shows_the_difference(monke
     monkeypatch.setattr(twin, "SYSTEM", "linux", raising=False)
     known = twin._known_difference(_record(), _ours(ys=RETAIL_YS, diffs=RETAIL_DIFFS))        # load_SMALL longer; y and x as retail's
     load = known["load_median"]
-    assert load["load_SMALL"]["difference_ms"] == SMALL_OVER and load["load_SMALL"]["p"] == 1 / 48620 and load["load_SMALL"]["judged"], load
+    assert load["load_SMALL"]["difference_ms"] == SMALL_OVER and load["load_SMALL"]["p"] == ALL_OVER_P and load["load_SMALL"]["judged"], load
     assert load["y"] == {"retail_ms": MEDIAN_Y, "ours_ms": MEDIAN_Y, "difference_ms": 0.0, "p": load["y"]["p"], "judged": True} and load["y"]["p"] > twin.ALPHA, load
     assert load["x"] == {"retail_ms": MEDIAN_X, "ours_ms": MEDIAN_X, "difference_ms": 0.0, "p": load["x"]["p"], "judged": False} and load["x"]["p"] > twin.ALPHA, load
 
@@ -388,7 +391,7 @@ def test_load_small_not_longer_than_retails_is_red_and_names_it(system, monkeypa
     monkeypatch.setattr(twin, "SYSTEM", system, raising=False)
     message = _problems(_record(), _ours(smalls=RETAIL_SMALLS))
     assert _closed(message) == ["load_SMALL"], message
-    assert "load_SMALL, the load (loadEventStart) of the SMALL page of 100 scripts of 1 KiB, the median of 9 rounds: ours 104.0 ms, retail 104.0 ms, ours less retail 0.0 ms" in message, message
+    assert "load_SMALL, the load (loadEventStart) of the SMALL page of 100 scripts of 1 KiB, the median of %d rounds: ours 104.0 ms, retail 104.0 ms, ours less retail 0.0 ms" % twin.ROUNDS in message, message
 
 
 def test_y_not_longer_than_retails_is_red_on_linux_and_recorded_on_windows(monkeypatch):
@@ -396,7 +399,7 @@ def test_y_not_longer_than_retails_is_red_on_linux_and_recorded_on_windows(monke
     monkeypatch.setattr(twin, "SYSTEM", "linux", raising=False)
     message = _problems(_record(), ours)
     assert _closed(message) == ["y"], message
-    assert "y, the median of responseEnd - responseStart of the 100 scripts of 1 MiB of the LARGE page, the median of 9 rounds: ours 5.0 ms, retail 5.0 ms" in message, message
+    assert "y, the median of responseEnd - responseStart of the 100 scripts of 1 MiB of the LARGE page, the median of %d rounds: ours 5.0 ms, retail 5.0 ms" % twin.ROUNDS in message, message
     monkeypatch.setattr(twin, "SYSTEM", "windows", raising=False)
     message = _problems(_record(), ours)
     assert message == "", message

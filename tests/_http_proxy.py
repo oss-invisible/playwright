@@ -7,11 +7,13 @@ The counterpart of :class:`_doh_servers.DohGateway` for the ``http`` scheme:
 * ``CONNECT`` to the DoH address (``192.0.2.53:443`` or ``doh.gateway.test:443``) is answered ``200``
   and handed to the FakeDoh with ``via=name``; ``CONNECT`` to a loopback address is relayed for real; any other
   CONNECT is refused (``403``) and recorded;
-* a plain ``GET http://host:port/path`` (the form a browser sends to an HTTP proxy for an ``http`` page: the NAME
-  travels to the proxy, the proxy is the one that resolves it) is forwarded for real to a loopback address. The
-  proxy "resolves" the name with the zone of the FakeDoh (``doh.names``) and never asks any other resolver; a name
-  that is not in the zone answers ``502``. That is the exit's own resolution, and it is why a page behind an HTTP
-  proxy does NOT make the browser ask DoH for its name: something else must (an ICE server name does);
+* a plain ``GET http://host:port/path`` (the form of a proxy that resolves the name itself: the NAME travels to the
+  proxy) is forwarded for real to a loopback address. The proxy "resolves" the name with the zone of the FakeDoh
+  (``doh.names``) and never asks any other resolver; a name that is not in the zone answers ``502``. The browser of
+  engine 75 does NOT send that form: behind an http or https proxy of the session it tunnels every request, an ``http``
+  page too (``ALWAYS_TUNNEL_VIA_PROXY``), resolves the name itself with the DoH THROUGH the proxy and names the
+  ADDRESS the DoH answered in the CONNECT. The GET stays for the clients that do send it (a unit test), and it is what
+  :func:`page_road_problems` reports as the name reaching the proxy;
 * every request is recorded in :attr:`seen` with the ``Proxy-Authorization`` header it carried and the status given.
 
 Hermetic: nothing leaves the loopback and no name is resolved by the operating system.
@@ -24,7 +26,8 @@ import threading
 from typing import Dict, List, NamedTuple, Optional, Tuple
 from urllib.parse import urlsplit
 
-from _doh_servers import DOH_TARGETS, FakeDoh, is_loopback, relay
+from _doh_servers import DOH_TARGETS, QTYPE_A, FakeDoh, is_loopback, relay
+from _servers import LISTEN_QUEUE
 
 _REASONS = {200: "Connection Established", 403: "Forbidden", 405: "Method Not Allowed",
             407: "Proxy Authentication Required", 502: "Bad Gateway"}
@@ -57,7 +60,7 @@ class HttpProxy:
         self._listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         self._listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         self._listener.bind(("127.0.0.1", 0))
-        self._listener.listen(32)
+        self._listener.listen(LISTEN_QUEUE)
         self.port: int = self._listener.getsockname()[1]
         self._closed = False
         threading.Thread(target=self._accept, daemon=True).start()
@@ -231,4 +234,63 @@ class HttpProxy:
             upstream.close()
 
 
-__all__ = ["HttpProxy", "Seen", "basic"]
+def road_evidence(proxy: HttpProxy, doh: FakeDoh) -> str:
+    """What the FakeDoh was asked and every request the proxy saw with its status, for the message of an assertion.
+
+    The credentials are shown as what they are for the proxy (the configured ones, none, other), never as the header.
+    """
+    def offered(s: Seen) -> str:
+        if s.authorization is None:
+            return "no credentials"
+        return "the configured credentials" if s.authorization == proxy.expected_authorization else "other credentials"
+
+    with proxy._lock:
+        requests = [(s.method, s.host, s.port, s.status, offered(s)) for s in proxy.seen]
+    return "FakeDoh queries: %s; %s requests: %s" % ([tuple(q) for q in list(doh.queries)], proxy.name, requests)
+
+
+def page_road_problems(proxy: HttpProxy, doh: FakeDoh, host: str, port: int, text: str) -> List[str]:
+    """One sentence per missing proof that the page of ``host:port`` went through ``proxy``; ``[]`` when all hold.
+
+    Behind an http or https proxy of the session the browser tunnels every request (``ALWAYS_TUNNEL_VIA_PROXY``), plain
+    ``http://`` pages too, resolves the name itself with the DoH THROUGH the proxy, and names the ADDRESS the DoH answered
+    in the CONNECT. So the proof is five facts:
+
+    * the page the browser displays is the one served at ``host:port`` (``HOST=host:port`` in ``text``, the answer of
+      ``_doh_support.Pages``);
+    * the FakeDoh was asked the A record of ``host`` by this proxy and by no other road;
+    * a DoH CONNECT reached the proxy;
+    * the proxy was asked a CONNECT to the ADDRESS of the page (``127.0.0.1``, what the DoH answered) and ``port``;
+    * the NAME never reached the proxy, as a CONNECT target or as the host of a GET: the proxy resolves nothing.
+
+    With credentials on the proxy, besides: every accepted CONNECT to the page carries them, and they were offered.
+    """
+    problems: List[str] = []
+    marker = "HOST=%s:%d" % (host, port)
+    if marker not in text:
+        problems.append("the page did not load through the proxy: %r not in %r" % (marker, text[:200]))
+    vias = doh.vias_of(host, QTYPE_A)
+    if vias != {proxy.name}:
+        problems.append("the name was not asked to the DoH through this proxy: asked by %s, expected only %r"
+                        % (sorted(vias), proxy.name))
+    if not proxy.doh_connects():
+        problems.append("no DoH CONNECT reached the proxy")
+    if ("127.0.0.1", port) not in proxy.connects:
+        problems.append("the page was not reached by address through the proxy: no accepted CONNECT to 127.0.0.1:%d" % port)
+    with proxy._lock:
+        seen = list(proxy.seen)
+    named = [s for s in seen if s.host.lower() == host.lower()]
+    if named:
+        problems.append("the NAME reached the proxy instead of the DoH answer: %s"
+                        % [(s.method, s.host, s.port, s.status) for s in named])
+    if proxy.user is not None:
+        accepted = [s for s in seen if s.method == "CONNECT" and (s.host, s.port) == ("127.0.0.1", port) and s.status == 200]
+        if not accepted or any(s.authorization != proxy.expected_authorization for s in accepted):
+            problems.append("the CONNECT to the page was not accepted with the configured credentials: %s"
+                            % [(s.status, s.authorization == proxy.expected_authorization) for s in accepted])
+        if proxy.expected_authorization not in {s.authorization for s in seen}:
+            problems.append("the configured credentials were never offered to the proxy")
+    return problems
+
+
+__all__ = ["HttpProxy", "Seen", "basic", "page_road_problems", "road_evidence"]

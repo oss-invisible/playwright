@@ -583,6 +583,17 @@
   "added": "2026-12-14"
  },
  {
+  "test": "tests/test_a_refused_first_doh_connect_is_retried_e2e.py::test_a_burst_of_refused_doh_connects_on_a_slow_proxy_is_retried[socks5]",
+  "os": [
+   "windows"
+  ],
+  "why_os": "red on the old engine measured on Windows only: the engine of candidate 49174639260 (Firefox 159.0 build 20261213225126) was run with this test on a Windows machine and the page failed; no run of the old engine on Linux was read",
+  "defect": "behind a SOCKS5 proxy of the page's context that answers a DoH CONNECT 2.42 s after it arrives when it serves it and 2.66 s after when it refuses it, and refuses every DoH CONNECT that arrives before its first DoH answer, the lookup of the page's https navigation was appended to the record of the DNS prefetch still in flight; the A request failed with NS_ERROR_CONNECTION_REFUSED, the AAAA check found no record, the record went negative and the engine did not retry the lookup, so the navigation failed with NS_ERROR_UNKNOWN_HOST, where retail Firefox 159 connected directly loads the page; engine of candidate 49174639260, in a run on a Windows machine (MOZ_LOG nsHostResolver:5: \"is being resolved. Appending callback\", then \"has NO address\" and no new TRR request of the name)",
+  "fix": "oss-invisible/firefox_antidetect_patch@1152c1c678174be52f76b161e6c19d9c511e1ceb",
+  "pr": "oss-invisible/firefox_antidetect_patch#119",
+  "added": "2026-12-16"
+ },
+ {
   "test": "tests/test_the_fake_doh_holds_an_answer_for_the_whole_delay.py::test_an_answer_held_over_h2_is_never_released_before_its_delay",
   "os": [
    "windows"
@@ -792,6 +803,17 @@
   "added": "2026-12-16"
  },
  {
+  "test": "tests/test_the_lab_network_holds_one_answer_of_a_name.py::test_the_held_type_is_answered_after_the_other_one_though_it_was_asked_first",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the dual-stack lab gave retail and ours different resolution inputs: the DNS client of Windows sent the questions of retail 37-47 ms after the getaddrinfo call and ours 1 ms after it, the lab answered both types at once, and with Happy Eyeballs on (resolution delay 25 ms) the first answer decided the family of the first visit, so tcp.h3hint read ok/4 for retail and ok/6 for ours in the cell windows.1 of run 49732743388 (wrapper#690); the lab now holds one type of dual.test and h3hint.test for four times the resolution delay on every road, and the matrix is red when the answer held was not the one that reached Happy Eyeballs last; the lab before the fix had no held answer at all (its DNS took no profile of one), and on that code the test is red by the assertion of its presence",
+  "fix": "oss-invisible/playwright@d4cb7f86fbd7179597320d5caf63c723b154453e",
+  "pr": "oss-invisible/playwright#691",
+  "added": "2026-12-16"
+ },
+ {
   "test": "tests/test_nothing_is_announced_under_a_parent_that_is_gone.py::test_a_child_under_a_disposed_parent_is_refused_and_leaves_nothing",
   "os": [
    "linux",
@@ -977,6 +999,652 @@
   "fix": "oss-invisible/playwright@a18ce0aa6d2127c41ab790d31834ca3f8954e569",
   "pr": "oss-invisible/playwright#689",
   "added": "2026-12-16"
+ },
+ {
+  "test": "tests/test_dualstack_matrix_verdict.py::test_a_retail_whose_real_request_went_over_quic_is_read_against_the_plain_reference",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the preconnect cells towards https://pre.test read preconnect.reuse and preconnect.openings of ours against retail run directly, whose real request goes over QUIC: retail's count was the TCP connection of the preconnect plus, when it started, the TCP connection HTTP/3 keeps in reserve, 2 in run 49982872018 and 1 in run 49986541761 of the same lab (preconnect-socks4-proxy: preconnect.reuse ours=1 retail=2 in 49982872018), so the expectation came from one run; where retail's real request went over QUIC the two readings are now read against the retail run of the plain preconnect of the same network",
+  "fix": "oss-invisible/playwright@f107945977b4658baa9f3931404aaf67258a0e60",
+  "pr": "oss-invisible/playwright#694",
+  "added": "2026-12-17"
+ },
+ {
+  "test": "tests/test_dualstack_matrix_verdict.py::test_every_part_that_runs_a_cell_towards_https_pre_test_runs_its_plain_reference",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a cell is judged with the runs of the references of its part only, and the plain preconnect reference was not a reference of the cells towards https://pre.test: the Linux division in 8 parts ran cli4/preconnect-plain and cli46/preconnect-plain only in part 6, away from preconnect-socks4-proxy (part 3) and preconnect-http-proxy, -https-proxy and -socks5-proxy (part 7)",
+  "fix": "oss-invisible/playwright@f107945977b4658baa9f3931404aaf67258a0e60",
+  "pr": "oss-invisible/playwright#694",
+  "added": "2026-12-17"
+ },
+ {
+  "test": "tests/test_dualstack_matrix_verdict.py::test_the_page_of_a_connect_refused_with_no_body_fails_as_an_empty_response_as_in_mozilla",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the cell e2-plain-http-connect-refused expected the error of a 403 (proxyConnectFailure, NS_ERROR_PROXY_FORBIDDEN) whatever the refusal the lab's proxy writes, and the proxy writes it with Content-Length: 0, which Firefox 159 turns into NS_ERROR_NET_EMPTY_RESPONSE (uriloader/base/nsURILoader.cpp:121-152, browser.http.blank_page_with_error_response.enabled false on desktop) as stock 159 does: red with connect.error ours=NS_ERROR_NET_EMPTY_RESPONSE expected=proxy-forbidden in gate-only 49986541761 (Linux part 8, Windows part 2); the expected outcome now follows the body the proxy writes (REFUSAL_BODY)",
+  "fix": "oss-invisible/playwright@1c76f3a704df3bf82801c3f8818bccd3d1087e58",
+  "pr": "oss-invisible/playwright#694",
+  "added": "2026-12-17"
+ },
+ {
+  "test": "tests/test_the_oracle_excuses_d45_only_with_the_log_lines_of_the_launch.py::test_the_a_a_of_a_run_is_green_and_names_d45_and_counts_the_case",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the A/A of the page oracle (run 49951965644, Windows, seed 11 dpr 1.5) was red for surface.media.capabilities.audio.opus, [true, true, true] against [false, false, false]: Firefox 159 asks the Utility WMF decoder for audio/opus before its support report arrived and again after it (no Opus), and the oracle had no way to tell that Mozilla defect from a difference of ours; its dumps logged nothing of the engine and every difference of value was red",
+  "fix": "oss-invisible/playwright@1fa3ef3eeccc01100155c4f681016505fb3229d5",
+  "pr": "oss-invisible/playwright#694",
+  "added": "2026-12-17"
+ },
+ {
+  "test": "tests/test_the_host_keys_of_the_page_bytes_are_stock_or_declared.py::test_stock_of_the_host_key_test_reads_the_settled_font_fallback_and_no_other_profile_of_stock_has_the_pref",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "compositing-win of gate-only 50002929348 (job 154134215400) red with \"stock is not stable\" on c2d.measure and dom.span_boxes: the two counted launches of stock 159 differed, because stock defers the cmap loading of a font family on its first fallback search (gfx.font_rendering.fallback.async true) and the probe read before the parent finished; ours never defers under bundle-only",
+  "fix": "oss-invisible/playwright@37113abc786b3c0d954477b69e2838d88ffa30e2",
+  "pr": "oss-invisible/playwright#694",
+  "added": "2026-12-17"
+ },
+ {
+  "test": "tests/test_direct_cli4_runs_in_a_lab_with_ipv4_only_on_windows.py::test_direct_cli4_runs_on_windows_in_a_lab_with_ipv4_only_and_reads_all_it_reads_on_linux",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "on Windows no cell was a client on a network with IPv4 only: direct-cli4 was off the system (the key \"home with NAT44\"), so the #651 case (IPv4 only declared, IPv6 on the real network) had no Windows cell; it runs there now, as the same cell as on Linux, in a lab whose adapter holds IPv4 addresses only (Perimeter.lab_home == cli4)",
+  "fix": "oss-invisible/playwright@9efca00bcf8b385a3ddc49e2e2dc2d375b59228e",
+  "pr": "oss-invisible/playwright#694",
+  "added": "2026-12-17"
+ },
+ {
+  "test": "tests/test_the_lab_of_each_home_keeps_its_own_netsh_text.py::test_the_netsh_text_of_the_lab_of_cli4_does_not_replace_the_one_of_the_dual_stack_lab",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the matrix had one lab for a part: every cell and every reference ran in the dual-stack lab, so on Windows direct-cli4 and the retail run of cli4 would have run on an adapter that holds IPv6; with a lab for each home, the lab of cli4 wrote its netsh text (netsh-requestq-<when>.txt) over the one of the dual-stack lab of the same part: red on 9efca00b with the file holding the text of cli4 where the dual-stack lab's was expected",
+  "fix": "oss-invisible/playwright@bf4568c5fe30bb7c82a18eca5c60337961982fbe",
+  "pr": "oss-invisible/playwright#694",
+  "added": "2026-12-17"
+ },
+ {
+  "test": "tests/test_dualstack_matrix_homes.py::test_the_lab_of_cli4_binds_and_checks_no_ipv6_address",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "on Windows the lab of the home cli4 (its adapter holds IPv4 addresses only) still bound and checked IPv6 addresses: the portal port was checked on 198.51.100.83 and 2001:db8:651::83 (gate-only run 50025374930, job 154210035253: WinError 10049, the lab was not built and direct-cli4 and the retail run of cli4 were not launched), the DNS was told to bind 2001:db8:651::53, the services were given --declared-exits with the one IPv4 exit of cli4 twice (refused) and their plan held six IPv6 addresses; red on a53434c7 with the IPv6 addresses 2001:db8:651::83 and 2001:db8:651::53 named in the assertion",
+  "fix": "oss-invisible/playwright@3bdba3e2e627c5c86f59d47b5f36c0f2f1376957",
+  "pr": "oss-invisible/playwright#694",
+  "added": "2026-12-17"
+ },
+ {
+  "test": "tests/test_dualstack_proxies.py::test_the_relay_of_a_proxy_has_tcp_nodelay_on_the_socket_it_accepted_and_on_the_one_it_opened[http]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the lab's relay of the proxies and its DoH took and opened sockets without TCP_NODELAY, so on Linux the answers of the session DoH behind the SOCKS5 proxy arrived 40 ms apart (Nagle and delayed ACK), the Happy Eyeballs resolution delay of 25 ms expired and the first connection went over IPv4 where retail went over IPv6 (candidate run 50015559083, diagnostic run 50041935278); red on bbd9f08c with TCP_NODELAY 0 on the socket the HTTP proxy accepted from the client and on the one it opened to the site",
+  "fix": "oss-invisible/playwright@3f3517d92054744772f19885fd9b3fad49c333a1",
+  "pr": "oss-invisible/playwright#694",
+  "added": "2026-12-17"
+ },
+ {
+  "test": "tests/test_dualstack_proxies.py::test_the_relay_of_a_proxy_has_tcp_nodelay_on_the_socket_it_accepted_and_on_the_one_it_opened[socks5]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the lab's relay of the proxies and its DoH took and opened sockets without TCP_NODELAY, so on Linux the answers of the session DoH behind the SOCKS5 proxy arrived 40 ms apart (Nagle and delayed ACK), the Happy Eyeballs resolution delay of 25 ms expired and the first connection went over IPv4 where retail went over IPv6 (candidate run 50015559083, diagnostic run 50041935278); red on bbd9f08c with TCP_NODELAY 0 on the socket the SOCKS5 proxy accepted from the client and on the one it opened to the site",
+  "fix": "oss-invisible/playwright@3f3517d92054744772f19885fd9b3fad49c333a1",
+  "pr": "oss-invisible/playwright#694",
+  "added": "2026-12-17"
+ },
+ {
+  "test": "tests/test_dualstack_services.py::test_a_connection_the_doh_accepts_has_tcp_nodelay_on_the_socket_that_serves_it[lab-service]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the lab's relay of the proxies and its DoH took and opened sockets without TCP_NODELAY, so on Linux the answers of the session DoH behind the SOCKS5 proxy arrived 40 ms apart (Nagle and delayed ACK), the Happy Eyeballs resolution delay of 25 ms expired and the first connection went over IPv4 where retail went over IPv6 (candidate run 50015559083, diagnostic run 50041935278); red on bbd9f08c with TCP_NODELAY 0 on the server end of a connection the lab's DoH was handed",
+  "fix": "oss-invisible/playwright@3f3517d92054744772f19885fd9b3fad49c333a1",
+  "pr": "oss-invisible/playwright#694",
+  "added": "2026-12-17"
+ },
+ {
+  "test": "tests/test_dualstack_services.py::test_a_connection_the_doh_accepts_has_tcp_nodelay_on_the_socket_that_serves_it[its-own-listener]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the lab's relay of the proxies and its DoH took and opened sockets without TCP_NODELAY, so on Linux the answers of the session DoH behind the SOCKS5 proxy arrived 40 ms apart (Nagle and delayed ACK), the Happy Eyeballs resolution delay of 25 ms expired and the first connection went over IPv4 where retail went over IPv6 (candidate run 50015559083, diagnostic run 50041935278); red on bbd9f08c with TCP_NODELAY 0 on the server end of a connection a FakeDoh accepted on its own listener",
+  "fix": "oss-invisible/playwright@3f3517d92054744772f19885fd9b3fad49c333a1",
+  "pr": "oss-invisible/playwright#694",
+  "added": "2026-12-17"
+ },
+ {
+  "test": "tests/test_dualstack_services.py::test_a_connection_the_echo_accepts_has_tcp_nodelay_on_the_socket_that_serves_it[127.0.0.1]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the lab's relay of the proxies and its DoH took and opened sockets without TCP_NODELAY, so on Linux the answers of the session DoH behind the SOCKS5 proxy arrived 40 ms apart (Nagle and delayed ACK), the Happy Eyeballs resolution delay of 25 ms expired and the first connection went over IPv4 where retail went over IPv6 (candidate run 50015559083, diagnostic run 50041935278); red on bbd9f08c with TCP_NODELAY 0 on the server end of an IPv4 connection to the echo of the exit",
+  "fix": "oss-invisible/playwright@3f3517d92054744772f19885fd9b3fad49c333a1",
+  "pr": "oss-invisible/playwright#694",
+  "added": "2026-12-17"
+ },
+ {
+  "test": "tests/test_dualstack_services.py::test_a_connection_the_echo_accepts_has_tcp_nodelay_on_the_socket_that_serves_it[::1]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the lab's relay of the proxies and its DoH took and opened sockets without TCP_NODELAY, so on Linux the answers of the session DoH behind the SOCKS5 proxy arrived 40 ms apart (Nagle and delayed ACK), the Happy Eyeballs resolution delay of 25 ms expired and the first connection went over IPv4 where retail went over IPv6 (candidate run 50015559083, diagnostic run 50041935278); red on bbd9f08c with TCP_NODELAY 0 on the server end of an IPv6 connection to the echo of the exit",
+  "fix": "oss-invisible/playwright@3f3517d92054744772f19885fd9b3fad49c333a1",
+  "pr": "oss-invisible/playwright#694",
+  "added": "2026-12-17"
+ },
+ {
+  "test": "tests/test_dualstack_services.py::test_the_dns_of_the_exit_answers_the_a_and_the_aaaa_of_the_name_of_the_doh",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the lab's DNS, which the fake proxies ask to resolve a name, gave the name of the session DoH an A and no AAAA, so an exit with only IPv6 could not reach the provider by its name; red on 81c1fe97 with no AAAA record in the zone for the name of the DoH",
+  "fix": "oss-invisible/playwright@783b8432f51ab8ccef712e3f0be3f24a88239c6d",
+  "pr": "oss-invisible/playwright#694",
+  "added": "2026-12-17"
+ },
+ {
+  "test": "tests/test_dualstack_services.py::test_the_doh_of_the_lab_listens_at_both_families_with_one_certificate",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the DoH of the lab listened at its IPv4 address of bootstrap only, so an exit with only IPv6 had no address of the provider to reach; red on 81c1fe97 with the DoH listening at the families (IPv4 only) of the lab",
+  "fix": "oss-invisible/playwright@783b8432f51ab8ccef712e3f0be3f24a88239c6d",
+  "pr": "oss-invisible/playwright#694",
+  "added": "2026-12-17"
+ },
+ {
+  "test": "tests/test_dualstack_matrix_verdict.py::test_the_name_of_the_doh_never_reaches_the_resolver_of_the_machine_of_an_exit_with_only_ipv6",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "no cell read the resolver of the browser's machine (the trap of the lab) for the name of the session DoH, so a browser that asked its own resolver for it, where the exit has no IPv4, passed; red on 783b8432 with no cell carrying the doh.home check",
+  "fix": "oss-invisible/playwright@cfcf36613bd4121da3e8d54b4896c28b13f257a5",
+  "pr": "oss-invisible/playwright#694",
+  "added": "2026-12-17"
+ },
+ {
+  "test": "tests/test_the_declared_network_follows_the_exit_the_session_measured.py::test_a_session_whose_exit_has_only_ipv6_tells_the_engine_the_exit_has_no_ipv4",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the wrapper composed the environment of the engine without telling it the exit has no IPv4 (the core's STEALTHFOX_EXIT_HAS_NO_IPV4, born from the exit of the session), so an engine on an exit with only IPv6 could not know an IPv4 literal is unreachable from it; red on fdc92e8d with no such variable in the environment, direct or behind a proxy",
+  "fix": "oss-invisible/playwright@687ae692772f0bcba94bc592ddec92340d601987",
+  "pr": "oss-invisible/playwright#694",
+  "added": "2026-12-17"
+ },
+ {
+  "test": "tests/test_the_session_hands_the_engine_the_windows_version_of_its_seed.py::test_a_session_gives_launch_the_windows_version_of_its_seed_in_the_environment_and_as_the_version",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the wrapper did not hand the engine the Windows version of the seed: build_env did not carry it and juggler.launch did not receive it, so the core wrote no STEALTHFOX_WINDOWS_VERSION and the engine took the build of the host (windows-2022, build 20348, a Windows 10 line) where the declared persona is Windows 11; every road of src that composes the engine's environment or starts the engine now asks the core for windows_version_to_declare(seed) and passes it, and build_env needs it named",
+  "fix": "oss-invisible/playwright@f317789e107f1dd6d948cbd6cdc1321d8099ee80",
+  "pr": "oss-invisible/playwright#694",
+  "added": "2026-12-17"
+ },
+ {
+  "test": "tests/test_the_session_hands_the_engine_the_windows_version_of_its_seed.py::test_two_seeds_that_declare_two_versions_each_get_their_own",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the wrapper did not hand the engine the Windows version of the seed: build_env did not carry it and juggler.launch did not receive it, so the core wrote no STEALTHFOX_WINDOWS_VERSION and the engine took the build of the host (windows-2022, build 20348, a Windows 10 line) where the declared persona is Windows 11; every road of src that composes the engine's environment or starts the engine now asks the core for windows_version_to_declare(seed) and passes it, and build_env needs it named",
+  "fix": "oss-invisible/playwright@f317789e107f1dd6d948cbd6cdc1321d8099ee80",
+  "pr": "oss-invisible/playwright#694",
+  "added": "2026-12-17"
+ },
+ {
+  "test": "tests/test_the_session_hands_the_engine_the_windows_version_of_its_seed.py::test_a_version_in_the_environment_of_the_caller_does_not_win",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the wrapper did not hand the engine the Windows version of the seed: build_env did not carry it and juggler.launch did not receive it, so the core wrote no STEALTHFOX_WINDOWS_VERSION and the engine took the build of the host (windows-2022, build 20348, a Windows 10 line) where the declared persona is Windows 11; every road of src that composes the engine's environment or starts the engine now asks the core for windows_version_to_declare(seed) and passes it, and build_env needs it named",
+  "fix": "oss-invisible/playwright@f317789e107f1dd6d948cbd6cdc1321d8099ee80",
+  "pr": "oss-invisible/playwright#694",
+  "added": "2026-12-17"
+ },
+ {
+  "test": "tests/test_the_session_hands_the_engine_the_windows_version_of_its_seed.py::test_a_launch_that_names_no_session_declares_the_version_of_the_seed_of_the_session_it_gets",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the wrapper did not hand the engine the Windows version of the seed: build_env did not carry it and juggler.launch did not receive it, so the core wrote no STEALTHFOX_WINDOWS_VERSION and the engine took the build of the host (windows-2022, build 20348, a Windows 10 line) where the declared persona is Windows 11; every road of src that composes the engine's environment or starts the engine now asks the core for windows_version_to_declare(seed) and passes it, and build_env needs it named",
+  "fix": "oss-invisible/playwright@f317789e107f1dd6d948cbd6cdc1321d8099ee80",
+  "pr": "oss-invisible/playwright#694",
+  "added": "2026-12-17"
+ },
+ {
+  "test": "tests/test_the_session_hands_the_engine_the_windows_version_of_its_seed.py::test_every_road_of_src_that_composes_the_engine_environment_or_starts_the_engine_names_the_windows_version",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the wrapper did not hand the engine the Windows version of the seed: build_env did not carry it and juggler.launch did not receive it, so the core wrote no STEALTHFOX_WINDOWS_VERSION and the engine took the build of the host (windows-2022, build 20348, a Windows 10 line) where the declared persona is Windows 11; every road of src that composes the engine's environment or starts the engine now asks the core for windows_version_to_declare(seed) and passes it, and build_env needs it named",
+  "fix": "oss-invisible/playwright@f317789e107f1dd6d948cbd6cdc1321d8099ee80",
+  "pr": "oss-invisible/playwright#694",
+  "added": "2026-12-17"
+ },
+ {
+  "test": "tests/test_dualstack_lab_names.py::test_the_windows_teardown_removes_the_loopback_devices_through_setupapi_and_looks_for_no_devcon",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the Windows dual-stack lab made its loopback adapter with devcon.exe, which the windows-2025 runner image does not have, so the three Windows parts of the matrix failed at the set-up with \"LabError: devcon.exe not found\" in candidate run 49951965644 and no cell was measured; the lab now makes and removes the KM-TEST Loopback adapter through SetupAPI from the PowerShell it already runs, and removes a device it registered when a later call fails",
+  "fix": "oss-invisible/playwright@e5477829d6087157a7feaad8f2d9d95a5750fad5",
+  "pr": "oss-invisible/playwright#694",
+  "added": "2026-12-17"
+ },
+ {
+  "test": "tests/test_dualstack_lab_names.py::test_a_failed_install_of_the_loopback_adapter_is_a_lab_error_with_what_the_script_printed",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the Windows dual-stack lab made its loopback adapter with devcon.exe, which the windows-2025 runner image does not have, so the three Windows parts of the matrix failed at the set-up with \"LabError: devcon.exe not found\" in candidate run 49951965644 and no cell was measured; the lab now makes and removes the KM-TEST Loopback adapter through SetupAPI from the PowerShell it already runs, and removes a device it registered when a later call fails",
+  "fix": "oss-invisible/playwright@e5477829d6087157a7feaad8f2d9d95a5750fad5",
+  "pr": "oss-invisible/playwright#694",
+  "added": "2026-12-17"
+ },
+ {
+  "test": "tests/test_the_names_a_browser_resolves_are_the_labs_own.py::test_the_refusal_of_the_core_declared_by_its_cell_and_no_firefox_is_not_a_problem",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the names column read the core's refusal of a direct launch on an exit with only IPv6 (GeoTimezoneError, before Firefox starts), which the cell direct-cli6 declares, as a run that was observed and left no Firefox log, so the cell was red in candidate run 49951965644 (dualstack.linux part 8); the run of a cell that declares the refusal is now judged against it (the error class, the core's own sentence, no browser born), and the same refusal in a cell that does not declare it is red",
+  "fix": "oss-invisible/playwright@72fb3c77a43e02d9b46727e0a2baccd71544ccc1",
+  "pr": "oss-invisible/playwright#694",
+  "added": "2026-12-17"
+ },
+ {
+  "test": "tests/test_the_names_a_browser_resolves_are_the_labs_own.py::test_the_same_refusal_in_a_cell_that_does_not_declare_it_is_red_and_names_the_cell",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the names column read the core's refusal of a direct launch on an exit with only IPv6 (GeoTimezoneError, before Firefox starts), which the cell direct-cli6 declares, as a run that was observed and left no Firefox log, so the cell was red in candidate run 49951965644 (dualstack.linux part 8); the run of a cell that declares the refusal is now judged against it (the error class, the core's own sentence, no browser born), and the same refusal in a cell that does not declare it is red",
+  "fix": "oss-invisible/playwright@72fb3c77a43e02d9b46727e0a2baccd71544ccc1",
+  "pr": "oss-invisible/playwright#694",
+  "added": "2026-12-17"
+ },
+ {
+  "test": "tests/test_the_names_a_browser_resolves_are_the_labs_own.py::test_a_run_that_started_and_left_no_log_file_is_red_in_the_cell_that_declares_the_refusal_and_in_any_other",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the names column read the core's refusal of a direct launch on an exit with only IPv6 (GeoTimezoneError, before Firefox starts), which the cell direct-cli6 declares, as a run that was observed and left no Firefox log, so the cell was red in candidate run 49951965644 (dualstack.linux part 8); the run of a cell that declares the refusal is now judged against it (the error class, the core's own sentence, no browser born), and the same refusal in a cell that does not declare it is red",
+  "fix": "oss-invisible/playwright@72fb3c77a43e02d9b46727e0a2baccd71544ccc1",
+  "pr": "oss-invisible/playwright#694",
+  "added": "2026-12-17"
+ },
+ {
+  "test": "tests/test_the_names_a_browser_resolves_are_the_labs_own.py::test_another_error_in_the_cell_that_declares_the_refusal_is_red",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the names column read the core's refusal of a direct launch on an exit with only IPv6 (GeoTimezoneError, before Firefox starts), which the cell direct-cli6 declares, as a run that was observed and left no Firefox log, so the cell was red in candidate run 49951965644 (dualstack.linux part 8); the run of a cell that declares the refusal is now judged against it (the error class, the core's own sentence, no browser born), and the same refusal in a cell that does not declare it is red",
+  "fix": "oss-invisible/playwright@72fb3c77a43e02d9b46727e0a2baccd71544ccc1",
+  "pr": "oss-invisible/playwright#694",
+  "added": "2026-12-17"
+ },
+ {
+  "test": "tests/test_the_names_a_browser_resolves_are_the_labs_own.py::test_the_refusal_that_is_missing_because_firefox_started_with_its_logs_is_red",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the names column read the core's refusal of a direct launch on an exit with only IPv6 (GeoTimezoneError, before Firefox starts), which the cell direct-cli6 declares, as a run that was observed and left no Firefox log, so the cell was red in candidate run 49951965644 (dualstack.linux part 8); the run of a cell that declares the refusal is now judged against it (the error class, the core's own sentence, no browser born), and the same refusal in a cell that does not declare it is red",
+  "fix": "oss-invisible/playwright@72fb3c77a43e02d9b46727e0a2baccd71544ccc1",
+  "pr": "oss-invisible/playwright#694",
+  "added": "2026-12-17"
+ },
+ {
+  "test": "tests/test_ab_host.py::test_the_host_only_row_of_windows_is_what_the_script_writes_from_the_diff_of_the_run_not_typed",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the A/B of the host footprint on Windows was red in candidate run 49951965644 (seeds 0, 2, 6, 11): the published firefox-74 reads the update service's state file updates/0/update.version under ProgramData and the candidate does not; only the host reads that file, so it is a host only row, written by scripts/ci_ab_retail.py host-only from the diff of the run, and the A/B stays red when the difference goes away or another file differs",
+  "fix": "oss-invisible/playwright@5881cf8e11ac9636d24dd04cf45eb15e1b9b8e40",
+  "pr": "oss-invisible/playwright#694",
+  "added": "2026-12-17"
+ },
+ {
+  "test": "tests/test_ab_host.py::test_the_run_of_the_diff_is_red_without_the_row_and_green_with_it",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the A/B of the host footprint on Windows was red in candidate run 49951965644 (seeds 0, 2, 6, 11): the published firefox-74 reads the update service's state file updates/0/update.version under ProgramData and the candidate does not; only the host reads that file, so it is a host only row, written by scripts/ci_ab_retail.py host-only from the diff of the run, and the A/B stays red when the difference goes away or another file differs",
+  "fix": "oss-invisible/playwright@5881cf8e11ac9636d24dd04cf45eb15e1b9b8e40",
+  "pr": "oss-invisible/playwright#694",
+  "added": "2026-12-17"
+ },
+ {
+  "test": "tests/test_ab_host.py::test_the_row_of_windows_is_red_as_stale_when_the_candidate_reads_the_file_again",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the A/B of the host footprint on Windows was red in candidate run 49951965644 (seeds 0, 2, 6, 11): the published firefox-74 reads the update service's state file updates/0/update.version under ProgramData and the candidate does not; only the host reads that file, so it is a host only row, written by scripts/ci_ab_retail.py host-only from the diff of the run, and the A/B stays red when the difference goes away or another file differs",
+  "fix": "oss-invisible/playwright@5881cf8e11ac9636d24dd04cf45eb15e1b9b8e40",
+  "pr": "oss-invisible/playwright#694",
+  "added": "2026-12-17"
+ },
+ {
+  "test": "tests/test_ab_host.py::test_another_file_next_to_the_declared_one_is_still_red_and_the_row_is_not_applied_on_linux",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the A/B of the host footprint on Windows was red in candidate run 49951965644 (seeds 0, 2, 6, 11): the published firefox-74 reads the update service's state file updates/0/update.version under ProgramData and the candidate does not; only the host reads that file, so it is a host only row, written by scripts/ci_ab_retail.py host-only from the diff of the run, and the A/B stays red when the difference goes away or another file differs",
+  "fix": "oss-invisible/playwright@5881cf8e11ac9636d24dd04cf45eb15e1b9b8e40",
+  "pr": "oss-invisible/playwright#694",
+  "added": "2026-12-17"
+ },
+ {
+  "test": "tests/test_every_exact_row_collects_its_minimum.py::test_every_exact_row_collects_its_minimum",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a file named by three exact rows of the required suites (tests/test_nothing_of_a_context_leaves_but_through_its_proxy_e2e.py: wrapper.e2e.context.sink, wrapper.e2e.suite.linux.3, wrapper.e2e.suite.windows.2) gained four cases and the fragment of 8dd16cc9 raised only the two suite rows, so gate-only run 49986541761 was red with \"wrapper.e2e.context.sink: collected 40 test(s), but the suite is exact: 36\", after a full round and never before the push; a unit test now collects the files of every exact row of its system and compares them with the effective minimum: red on 47185f6f, the parent of the fix, with context.sink collected 40 against 36",
+  "fix": "oss-invisible/playwright@755198ec94179ae0f61557ed589a1d052cd87688",
+  "pr": "oss-invisible/playwright#694",
+  "added": "2026-12-17"
+ },
+ {
+  "test": "tests/test_the_bodies_twin_rounds_tell_a_slow_round_of_retail_from_a_closed_difference.py::test_one_slow_round_of_retail_leaves_the_p_at_most_alpha",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the twin of the response bodies took 9 rounds on each browser, and with 9 against 9 one slow round of retail above every round of ours is U = 9 and an exact one-sided rank-sum p of 0.00200, above ALPHA (1/1000), so the verdict said \"the difference is closed, take its declaration out of this test\" with the medians of load_SMALL 350 ms of ours against 192 ms of retail: seen in 2 of 19 Windows runs (50132130413, job 154621352808, retail [192, 219, 474, 208, 143, 143, 148, 145, 234] against ours [409, 396, 353, 336, 350, 349, 353, 336, 342], p 0.00179; 49982872018, job 154068533076, p 0.00189), each time by one slow round of retail; ROUNDS is 18 and the statistic, ALPHA and the rule are unchanged; a unit test computes the p of ROUNDS rounds of ours (350 ms and up) against ROUNDS of retail (190 ms and up) of which one is at 470 ms: red on f675b3c7, the parent of the fix, by the assertion that p <= ALPHA (0.002 with 9 rounds)",
+  "fix": "oss-invisible/playwright@30c58815d5a94b1c371e83db7b0555f744e84037",
+  "pr": "oss-invisible/playwright#694",
+  "added": "2026-12-17"
+ },
+ {
+  "test": "tests/test_fakeweb_p4_keeps_who_started_each_navigation.py::test_the_site_keeps_the_referer_and_the_sec_fetch_headers_of_each_request",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the fake web journey left no evidence of who starts a navigation: in candidate run 50132130413 (Windows) the stock leg, at step 14 of walk 1, reached /signin and 1.2 s later was back on /article/27 by a navigation without a referer and with a new history entry, and the broken control could not be classified, because the site's record of a request kept no Sec-Fetch-* header and neither the stock client nor the stock browser kept a log; the site now keeps, for each request, its Referer and its four Sec-Fetch-* headers as it saw them (None when absent), and each leg of the journey keeps the client's driver log (pw:api, pw:protocol) and the engine's navigation log (SessionHistory, DocumentChannel), one file per round, beside the report",
+  "fix": "oss-invisible/playwright@4ada3f5293978298b122829c3c6ac07fa5993b86",
+  "pr": "oss-invisible/playwright#694",
+  "added": "2026-12-17"
+ },
+ {
+  "test": "tests/test_the_servers_of_the_dualstack_lab_are_born_above_the_browser.py::test_the_process_that_runs_a_server_of_the_lab_is_high_on_windows_and_as_the_test_on_linux",
+  "os": [
+   "windows"
+  ],
+  "why_os": "on Linux the lab declares no priority (a negative nice needs root and the units run without privileges), so the old code already gives what the test expects there; the old code is red on Windows only",
+  "defect": "every server of the dual-stack lab (DNS, services, echo, proxy, trap) was started with no priority class, so on Windows it ran at NORMAL like the browser under test; when the content processes of the browser start, the process of the services is left without CPU for tens of ms and the family that wins Happy Eyeballs becomes random, where a real server beyond the wire does not share its cores with the client; the process that runs a server now takes the HIGH priority class on Windows when it says READY (lab.say_ready, never the browser: an affinity would change navigator.hardwareConcurrency), also behind the launcher of a venv, whose child (the interpreter that runs the server) is born NORMAL and would be missed by a creationflags argument of Popen; a unit test starts the real echo server by ServerProcess.start, finds the process that holds its listening socket and reads its class with psutil: red on 20b9a26b, the parent of the fix, by the assertion that the process that runs the echo server has NORMAL_PRIORITY_CLASS (32) where the lab declares HIGH_PRIORITY_CLASS (128)",
+  "fix": "oss-invisible/playwright@e851682765f6ba1e9a04872ea006ce5534f8967f",
+  "pr": "oss-invisible/playwright#694",
+  "added": "2026-12-17"
+ },
+ {
+  "test": "tests/test_the_servers_of_the_dualstack_lab_serve_each_connection_on_a_thread_that_was_already_there.py::test_a_connection_of_a_lab_service_is_served_by_a_thread_that_lived_before_it",
+  "defect": "every server of the dual-stack lab (the TCP services, the proxies, the DNS and its trap, the echo server) started a thread for each connection, request or held answer, and creating a thread is slow while the browser starts its own processes (33 to 84 ms after the accept in first visits, up to 313 ms), where a thread that already runs is not delayed, so the first connection of a visit could reach the server late; each server process now starts a pool of workers before it accepts (lab.Workers, at least 32) and hands each connection to an idle one, creating one only when every worker is busy and noting that birth; a unit test starts a real TCP service of the lab, takes the threads that exist, connects a client and records the thread that runs the handler: red on 5364f44a, the parent of the fix, by the assertion: a connection of a service was served by the thread 'dsrv-unit-connection', which was born after the server had started and the client had not yet connected: a worker that was there was expected (2 threads before)",
+  "fix": "oss-invisible/playwright@4ce5952e6862274817f52b59d9f47b9bad6c645b",
+  "pr": "oss-invisible/playwright#694",
+  "added": "2026-12-18"
+ },
+ {
+  "test": "tests/test_no_unit_test_reads_the_core_pattern_of_its_machine.py::test_no_unit_test_lets_the_core_pattern_of_its_machine_decide_its_verdict",
+  "defect": "tests/test_ab_host.py::test_a_core_of_an_earlier_launch_is_not_this_one_s asserted core_dirs({}, pattern=None) == [], and with no pattern core_dirs reads /proc/sys/kernel/core_pattern of the machine that runs the test, so the verdict was the kernel of the runner: on a Linux runner whose core pattern is an absolute path it got the folder of that pattern and was red; the test now gives the kernel's answer with monkeypatch.setattr(crash, \"kernel_core_pattern\", ...) (None, a pipe, a relative name, an absolute path), and a static check of every tests/test_*.py allows a call of core_dirs without a pattern, or of kernel_core_pattern, only in a function that replaced kernel_core_pattern with monkeypatch.setattr on an earlier line: red on 5364f44a, the parent of the fix, by the assertion that names tests/test_ab_host.py:2656",
+  "fix": "oss-invisible/playwright@402b13c81f6f9fdca91672a8d66c4145d18d9d98",
+  "pr": "oss-invisible/playwright#694",
+  "added": "2026-12-18"
+ },
+ {
+  "test": "tests/test_the_process_tests_of_the_dualstack_lab_hold_in_a_python_below_normal.py::test_the_process_tests_of_the_lab_pass_in_a_python_that_lowered_itself_below_normal",
+  "os": [
+   "windows"
+  ],
+  "why_os": "on Linux a plain child keeps the niceness of its creator, which is what the old tests expected there, so the old code is green under a python that lowered itself with os.nice(1); the old code is red on Windows only, where a creator below NORMAL gives its class to a plain child and the old third test required the test process to be NORMAL",
+  "defect": "the priority tests of the dual-stack lab expected a plain child of the test to be NORMAL on Windows, and the third one required as a precondition that the process of the test be NORMAL; the GitHub-hosted Windows runner runs the test at BELOW_NORMAL_PRIORITY_CLASS (16384), and with no priority-class flag CreateProcess gives a child NORMAL unless its creator is IDLE or BELOW_NORMAL, when the child takes the class of its creator (Microsoft documentation of CreateProcess, dwCreationFlags); the expected class is now that formula of the class of the creator, measured on a creator at each class; a unit test runs the three process tests of the module in a python that lowered itself to BELOW_NORMAL: red on 402b13c8, the parent of the fix, by the assertion that the inner python exits 0, where the old third test fails its precondition that the test is NORMAL (BELOW_NORMAL_PRIORITY_CLASS (16384), not NORMAL)",
+  "fix": "oss-invisible/playwright@63ed5db844c40118bb5b78d1e936db330cbce774",
+  "pr": "oss-invisible/playwright#694",
+  "added": "2026-12-18"
+ },
+ {
+  "test": "tests/test_every_fake_server_listens_with_the_queue_of_a_real_server.py::test_every_fake_server_listens_with_the_queue_of_a_real_server",
+  "defect": "the fake servers that the e2e tests run inside the pytest process listened with a queue of their own (Socks5TcpOnly 16; the gateway, the DoH server and the HTTP proxy 32; the resolver trap and the witness 16; the TCP side of the HTTP/3 server, the wire capture and the page servers of the locale probe, the TURN chain and the local_https_page fixture the 5 of socketserver), not the 128 of a real server; on Windows a SYN that finds the queue full for about two seconds (two retries) gets a RST where Linux drops it, so when the accept thread of Socks5TcpOnly fell behind during a burst of refused CONNECTs the browser got NS_ERROR_PROXY_CONNECTION_REFUSED on a navigation (job 154739828252 of run 50176809013); every fake server now listens with _servers.LISTEN_QUEUE, the queue of LocalServer; a unit test records the backlog each server passes to socket.listen for the port it owns: red on 9e557a3a, the parent of the fix, by the assertion that each listens with a backlog of 16, 32 or 5, not 128",
+  "fix": "oss-invisible/playwright@b9545fcf23cfe4554e2d44212f364a80dcf83c66",
+  "pr": "oss-invisible/playwright#694",
+  "added": "2026-12-18"
+ },
+ {
+  "test": "tests/test_realness_behind_a_declared_exit_e2e.py::test_the_whole_browser_trusts_the_certificate_of_the_lab_doh",
+  "defect": "the realness fixture gave its lab DoH a self-signed certificate that only the context of the test accepted (ignore_https_errors) while the proxy and the DoH of the launch held for the whole browser: every lookup of the default context (the browser's own services: portal detection, remote settings, telemetry, Normandy...) failed its handshake (MOZILLA_PKIX_ERROR_SELF_SIGNED_CERT) and was retried, about 200 connections a launch through the in-process gateway, which then answered a page's own lookup late and the page got NS_ERROR_UNKNOWN_HOST (jobs 154806741797 and 154806741573 of run 50196491251); the DoH now serves a leaf of a lab CA that the profile of the launch trusts (the engine's xpcshell trusts the CA in a model made once per module, each non-persistent launch starts on a copy of its cert9.db and key4.db) and the context has no ignore_https_errors; the test reads the certificate refusals of the DoH as the last step of the session, before the browser closes (the background tasks of the pings that start at the close run on ephemeral profiles of their own and are recorded, not judged): red on c501bb4b, the parent of the fix, run with the test and its record over the parent's self-signed certificate, by the assertion that the session refused none (170 refusals on Windows); green on the fix (0 in 5 launches and in the 6 exits of the module)",
+  "fix": "oss-invisible/playwright@f32b3ab9f4f47c7d02dc5325c958b418d388cb3a",
+  "pr": "oss-invisible/playwright#694",
+  "added": "2026-12-18"
+ },
+ {
+  "test": "tests/test_the_dns_client_of_the_windows_lab_stands_above_the_browser.py::test_the_structure_of_the_windows_lab_is_red_when_the_dns_client_is_not_high_or_was_not_read_and_green_when_it_is",
+  "defect": "on the Windows legs of the dual-stack lab every name the browser asks goes through the DNS Client service of Windows (Dnscache, an svchost process at the class NORMAL) before it reaches the lab's DNS, which answers in under a millisecond and whose servers are HIGH; in the startup burst of the browser all 4 vCPUs of the runner are busy with browser threads at priority 9 and 10, the ready threads of Dnscache did not run for 13 to 35 ms, and the AAAA answer reached Happy Eyeballs after its timer, so the family that won was the machine's (run 50238666671: Dnscache ready threads not running with 4/4 CPUs busy); WindowsLab._raise_dns_client now gives the process of the service the class High right after the name-resolution rule, reads the class back from a new object and refuses to build the lab when there is no process, the set failed or the class read back is not High, the teardown puts the class back when the process is the same, the structure of the lab reads the class again before the teardown and is red when it is not High or was not read, and he.control names the DNS path of the client machine and when the lab's DNS sent each answer and when each reached Happy Eyeballs (every condition of the control is unchanged); the test is the structure's: red on 7eea9bca, the parent of the fix, by its assertions (windows_problems returns no problem for a reading whose DNS Client process is at Normal, for a reading with no DNS Client and for one that could not be read: the test is written with names that exist on the parent, so it is not red by an import or an attribute error); green on the fix",
+  "fix": "oss-invisible/playwright@92629698f6286a80a8f5523ff3ee24bcc7d99b19",
+  "pr": "oss-invisible/playwright#694",
+  "added": "2026-12-18"
+ },
+ {
+  "test": "tests/test_the_journey_decides_idle_and_busy_on_events.py::test_a_stock_whose_networkidle_arrives_16000_ms_after_load_is_idle",
+  "defect": "a slow round of stock does not turn the verdict red for a reason of time: the step of the fake web journey waited for networkidle with a limit of 15 s counted from load, and in run 50251737475 the client's networkidle of step 13 came 0.15 s after it, so the step was recorded busy, stock was not as pages.json declares and the gate went red because of the speed of a machine; the step is now idle, busy or hung by what the client hears and its only time is the hang guard of the walk (120 s), a step that is neither within the guard is hung and red with what the client saw; the test gives the client a networkidle 16000 virtual ms after load and reads the step as idle with one wait of the client bounded by the guard: red on 5c99da9b, the parent of the fix, by the assertion that the step is idle (it is False), green on the fix",
+  "fix": "oss-invisible/playwright@b2c83cd3bdc4d3cb82a914ba911250ad498b132e",
+  "pr": "oss-invisible/playwright#694",
+  "added": "2026-12-18"
+ },
+ {
+  "test": "tests/test_the_journey_press_waits_for_the_clients_answer.py::test_a_press_whose_answer_takes_longer_than_3_s_is_one_press_that_commits_and_is_not_pressed_again",
+  "defect": "a back or forward press of the fake web journey waited 3000 ms for the client's answer, swallowed the timeout and pressed again, so a client that answered after 5 s was pressed four times and the step failed with 'did not change the URL after 4 presses' (a press repeated into a history that had already moved); the press now waits for the client's own answer with the hang guard as its only time, swallows nothing, and is pressed again only when the client answered and the URL did not change (capped); the test gives the client an answer after 5 s of virtual time and requires one press that commits: red on b2c83cd3, the parent of the fix, by the assertion that the step did not fail (it failed with 'back did not change the URL after 4 presses'), green on the fix",
+  "fix": "oss-invisible/playwright@5fc8356f46c39e39b82179be41ac548c04aedb9b",
+  "pr": "oss-invisible/playwright#694",
+  "added": "2026-12-18"
+ },
+ {
+  "test": "tests/test_the_p2_load_is_decided_on_events.py::test_a_load_whose_commit_and_networkidle_come_after_the_old_limits_is_idle",
+  "defect": "a load of the fake web profile P2 had times of its own, a commit of 15 s and an idle wait of 10 s (--idle-timeout-ms), and a slow round of stock or of ours was a failed cell for the speed of a machine; the load now commits with the hang guard, races idle against unsettled (the only open request is one pages.json says stock may lose, the site saw the browser close its connection, and the client heard the end of every other request the site closed) decided on events, and ends hung and red with what was seen when neither comes within the guard; the option and its time are gone; the test gives a commit and a networkidle after the old limits and requires an idle load: red on b2c83cd3, the parent of the fix, by the assertion that the load is idle (it was False: Page.goto timeout 15000 ms exceeded), green on the fix",
+  "fix": "oss-invisible/playwright@5fc8356f46c39e39b82179be41ac548c04aedb9b",
+  "pr": "oss-invisible/playwright#694",
+  "added": "2026-12-18"
+ },
+ {
+  "test": "tests/test_the_p2_load_is_decided_on_events.py::test_a_load_whose_connection_the_site_did_not_see_the_browser_close_is_hung_and_the_message_says_so",
+  "defect": "a P2 load that is not idle was judged 'unsettled' or failed by a time, with no proof that the browser had closed the connection of the request it lost; a load is now unsettled only when the site recorded that the browser closed the connection of that request (m_peer_closed_seen) and the client heard the end of every other request the site closed, and a load where the site did not see the close ends hung, red, with the requests the client has open, the pages.json entry and what the site saw; the test is red on b2c83cd3, the parent of the fix, by the assertion that the load is hung (it is {'idle': False, 'err': 'Page.wait_for_load_state: Timeout 10000ms exceeded.'}), green on the fix",
+  "fix": "oss-invisible/playwright@5fc8356f46c39e39b82179be41ac548c04aedb9b",
+  "pr": "oss-invisible/playwright#694",
+  "added": "2026-12-18"
+ },
+ {
+  "test": "tests/test_the_journey_waits_for_the_events_of_the_site.py::test_a_wait_whose_requests_never_all_come_is_red_and_says_how_many_came_out_of_how_many",
+  "defect": "the walk of the fake web journey read the site's record of the pagehide requests of a page it had left after a sleep of 0.5 s and a poll every 0.05 s with a failsafe of 15 s that went on silently, so a request that was late went missing from the record in a slow run and a missing one was not red; the walk now waits on the condition of the site's state (notified by each record) for the requests the pages it left must send, its only time is the hang guard, and the guard reached is red and says how many came out of how many; the test is red on b2c83cd3, the parent of the fix, by the assertion that the guard reached ended the wait with an error (it ended as None, a silent go-on), green on the fix",
+  "fix": "oss-invisible/playwright@5fc8356f46c39e39b82179be41ac548c04aedb9b",
+  "pr": "oss-invisible/playwright#694",
+  "added": "2026-12-18"
+ },
+ {
+  "test": "tests/test_the_journey_waits_for_the_events_of_the_site.py::test_the_wait_for_the_pagehide_requests_is_a_wait_on_the_site_and_not_a_poll",
+  "defect": "the wait of the journey for the pagehide requests of a closed tab was a poll with a sleep between reads of the site, so the walk read the record at the pace of the sleep and not when the requests arrived; the wait is now a wait on the condition of the state of the site, woken by each record; the test is red on b2c83cd3, the parent of the fix, by the assertion that the walk did not poll the site (it slept 0.05), green on the fix",
+  "fix": "oss-invisible/playwright@5fc8356f46c39e39b82179be41ac548c04aedb9b",
+  "pr": "oss-invisible/playwright#694",
+  "added": "2026-12-18"
+ },
+ {
+  "test": "tests/test_ab_network.py::test_a_hung_step_of_the_journey_writes_its_error_leaf_and_the_run_is_failed",
+  "defect": "a step of the fake web journey that ends hung (neither networkidle nor a held request within the hang guard) has ok true and idle null, and walk_journey of the network A/B oracle wrote it with no error leaf, so transcript_errors did not see that the run failed and the hung message was lost from the transcript; the step now writes its error leaf with the first line of the hung message, digits as N, cut to 200, in the form of guarded(); the test drives walk_journey with a hung step: red on 464bad41, the parent of the fix, by the assertion that the step's error is that line (it is None), green on the fix",
+  "fix": "oss-invisible/playwright@d26ec3dbb0e2d78c0b17d6ef068e112801e5a6b3",
+  "pr": "oss-invisible/playwright#694",
+  "added": "2026-12-18"
+ },
+ {
+  "test": "tests/test_the_journey_decides_idle_and_busy_on_events.py::test_a_step_whose_action_failed_is_not_decided_and_nothing_is_waited_for",
+  "defect": "a step of the fake web journey whose action had already failed still waited for window.__noiseDone and then raced networkidle against busy up to the hang guard, on a page the action never reached, so a failed step could add a long wait and a hung or idle outcome that says nothing; the step is now not measured (idle null, 'not measured: the action failed: <error>'), nothing is waited for, and it stays red by its error; the test makes the action raise: red on d26ec3db, the parent of the fix, by the assertion that decide was not called (it was), green on the fix",
+  "fix": "oss-invisible/playwright@3b015cd409d4f8e242c7b3186b97cdd29014bdc7",
+  "pr": "oss-invisible/playwright#694",
+  "added": "2026-12-18"
+ },
+ {
+  "test": "tests/test_dualstack_lab_names.py::test_a_case_whose_link_service_never_read_the_network_is_red_on_every_destination_and_says_it_is_blocked",
+  "defect": "on the dual-stack lab a probe case whose guard had expired started its visits before the link service had read the network, and when the control datagrams of the UDP rows never reached the listener the rows read NOT MEASURED (exit 2) instead of red; the fix makes a case whose link service never read the network red on every destination with a reading that says it is blocked, and makes control datagrams that never reach the listener turn both UDP rows red and blocked; the test is red on 5c99da9b, the parent of the fix, by its assertions (the case with no network reading has ok None instead of False; the UDP rows read [('cli46', None), ('cli46u', None)] instead of False); green on the fix",
+  "fix": "oss-invisible/playwright@70a1221e5ac30d7ab04ba9397429cdee23f81035",
+  "pr": "oss-invisible/playwright#694",
+  "added": "2026-12-18"
+ },
+ {
+  "test": "tests/test_dualstack_lab_names.py::test_control_datagrams_that_never_reach_the_listener_make_both_udp_rows_red_and_blocked",
+  "defect": "on the dual-stack lab a probe case whose guard had expired started its visits before the link service had read the network, and when the control datagrams of the UDP rows never reached the listener the rows read NOT MEASURED (exit 2) instead of red; the fix makes a case whose link service never read the network red on every destination with a reading that says it is blocked, and makes control datagrams that never reach the listener turn both UDP rows red and blocked; the test is red on 5c99da9b, the parent of the fix, by its assertions (the case with no network reading has ok None instead of False; the UDP rows read [('cli46', None), ('cli46u', None)] instead of False); green on the fix",
+  "fix": "oss-invisible/playwright@70a1221e5ac30d7ab04ba9397429cdee23f81035",
+  "pr": "oss-invisible/playwright#694",
+  "added": "2026-12-18"
+ },
+ {
+  "test": "tests/test_dualstack_matrix_verdict.py::test_the_visits_that_the_guard_ended_with_no_request_over_quic_read_blocked_and_not_no_h3",
+  "defect": "on the dual-stack matrix the guard QUIC_DEADLINE_S of visit_until_quic ended the visits that waited for a request over QUIC and classified them as no-h3 (reading h3/6 or no-h3 instead of blocked), a request of the preconnect that never reached the record left an error without the word blocked, and the deadline left no error in the record, so a blocked reading of ours could be declared as a difference; the fix reads those visits as blocked, leaves a blocked error in the record when the deadline ends the visit, makes a request of the preconnect that never arrives a blocked error, and makes a blocked reading of ours a difference that cannot be declared even when retail is blocked too; the test is red on 5c99da9b, the parent of the fix, by its assertions (the visits read h3/6 or no-h3 and not blocked:, the record has no error after the deadline, the preconnect request that never arrives is not a blocked error); green on the fix",
+  "fix": "oss-invisible/playwright@2177787fc641ac8161a77ce81873d4ac9be9f8c0",
+  "pr": "oss-invisible/playwright#694",
+  "added": "2026-12-18"
+ },
+ {
+  "test": "tests/test_dualstack_matrix_verdict.py::test_a_blocked_reading_of_ours_is_a_difference_that_cannot_be_declared_even_when_retail_is_blocked_too",
+  "defect": "on the dual-stack matrix the guard QUIC_DEADLINE_S of visit_until_quic ended the visits that waited for a request over QUIC and classified them as no-h3 (reading h3/6 or no-h3 instead of blocked), a request of the preconnect that never reached the record left an error without the word blocked, and the deadline left no error in the record, so a blocked reading of ours could be declared as a difference; the fix reads those visits as blocked, leaves a blocked error in the record when the deadline ends the visit, makes a request of the preconnect that never arrives a blocked error, and makes a blocked reading of ours a difference that cannot be declared even when retail is blocked too; the test is red on 5c99da9b, the parent of the fix, by its assertions (the visits read h3/6 or no-h3 and not blocked:, the record has no error after the deadline, the preconnect request that never arrives is not a blocked error); green on the fix",
+  "fix": "oss-invisible/playwright@2177787fc641ac8161a77ce81873d4ac9be9f8c0",
+  "pr": "oss-invisible/playwright#694",
+  "added": "2026-12-18"
+ },
+ {
+  "test": "tests/test_dualstack_cells.py::test_the_deadline_of_the_visits_that_wait_for_quic_leaves_a_blocked_error_in_the_record",
+  "defect": "on the dual-stack matrix the guard QUIC_DEADLINE_S of visit_until_quic ended the visits that waited for a request over QUIC and classified them as no-h3 (reading h3/6 or no-h3 instead of blocked), a request of the preconnect that never reached the record left an error without the word blocked, and the deadline left no error in the record, so a blocked reading of ours could be declared as a difference; the fix reads those visits as blocked, leaves a blocked error in the record when the deadline ends the visit, makes a request of the preconnect that never arrives a blocked error, and makes a blocked reading of ours a difference that cannot be declared even when retail is blocked too; the test is red on 5c99da9b, the parent of the fix, by its assertions (the visits read h3/6 or no-h3 and not blocked:, the record has no error after the deadline, the preconnect request that never arrives is not a blocked error); green on the fix",
+  "fix": "oss-invisible/playwright@2177787fc641ac8161a77ce81873d4ac9be9f8c0",
+  "pr": "oss-invisible/playwright#694",
+  "added": "2026-12-18"
+ },
+ {
+  "test": "tests/test_dualstack_matrix_verdict.py::test_a_request_of_the_preconnect_that_never_reaches_the_record_is_a_blocked_error[fence]",
+  "defect": "on the dual-stack matrix the guard QUIC_DEADLINE_S of visit_until_quic ended the visits that waited for a request over QUIC and classified them as no-h3 (reading h3/6 or no-h3 instead of blocked), a request of the preconnect that never reached the record left an error without the word blocked, and the deadline left no error in the record, so a blocked reading of ours could be declared as a difference; the fix reads those visits as blocked, leaves a blocked error in the record when the deadline ends the visit, makes a request of the preconnect that never arrives a blocked error, and makes a blocked reading of ours a difference that cannot be declared even when retail is blocked too; the test is red on 5c99da9b, the parent of the fix, by its assertions (the visits read h3/6 or no-h3 and not blocked:, the record has no error after the deadline, the preconnect request that never arrives is not a blocked error); green on the fix",
+  "fix": "oss-invisible/playwright@2177787fc641ac8161a77ce81873d4ac9be9f8c0",
+  "pr": "oss-invisible/playwright#694",
+  "added": "2026-12-18"
+ },
+ {
+  "test": "tests/test_dualstack_matrix_verdict.py::test_a_request_of_the_preconnect_that_never_reaches_the_record_is_a_blocked_error[real]",
+  "defect": "on the dual-stack matrix the guard QUIC_DEADLINE_S of visit_until_quic ended the visits that waited for a request over QUIC and classified them as no-h3 (reading h3/6 or no-h3 instead of blocked), a request of the preconnect that never reached the record left an error without the word blocked, and the deadline left no error in the record, so a blocked reading of ours could be declared as a difference; the fix reads those visits as blocked, leaves a blocked error in the record when the deadline ends the visit, makes a request of the preconnect that never arrives a blocked error, and makes a blocked reading of ours a difference that cannot be declared even when retail is blocked too; the test is red on 5c99da9b, the parent of the fix, by its assertions (the visits read h3/6 or no-h3 and not blocked:, the record has no error after the deadline, the preconnect request that never arrives is not a blocked error); green on the fix",
+  "fix": "oss-invisible/playwright@2177787fc641ac8161a77ce81873d4ac9be9f8c0",
+  "pr": "oss-invisible/playwright#694",
+  "added": "2026-12-18"
+ },
+ {
+  "test": "tests/test_the_dns_timing_lab_holds.py::test_a_visit_in_series_behind_a_proxy_of_the_session_is_the_declared_third_outcome_and_the_report_says_so[http]",
+  "defect": "the third outcome of a visit in series behind a proxy of the session was written as 'known difference, closes in 76' with no test that turns red if the difference disappears, which the rule on declared differences forbids; the fix writes it as an open defect ('the serialized times (open defect, closes in 76)') in the declared third outcome and in the report; the test is red on 5c99da9b, the parent of the fix, by its assertions (the label of the third outcome in the report is 'declared difference, closes in 76' and not the open defect text); green on the fix",
+  "fix": "oss-invisible/playwright@5750d0e4c5e9211719186a79e8656bc3ca877dec",
+  "pr": "oss-invisible/playwright#694",
+  "added": "2026-12-18"
+ },
+ {
+  "test": "tests/test_the_dns_timing_lab_holds.py::test_a_visit_in_series_behind_a_proxy_of_the_session_is_the_declared_third_outcome_and_the_report_says_so[https]",
+  "defect": "the third outcome of a visit in series behind a proxy of the session was written as 'known difference, closes in 76' with no test that turns red if the difference disappears, which the rule on declared differences forbids; the fix writes it as an open defect ('the serialized times (open defect, closes in 76)') in the declared third outcome and in the report; the test is red on 5c99da9b, the parent of the fix, by its assertions (the label of the third outcome in the report is 'declared difference, closes in 76' and not the open defect text); green on the fix",
+  "fix": "oss-invisible/playwright@5750d0e4c5e9211719186a79e8656bc3ca877dec",
+  "pr": "oss-invisible/playwright#694",
+  "added": "2026-12-18"
+ },
+ {
+  "test": "tests/test_the_dns_timing_lab_holds.py::test_a_visit_in_series_behind_a_proxy_of_the_session_is_the_declared_third_outcome_and_the_report_says_so[socks5]",
+  "defect": "the third outcome of a visit in series behind a proxy of the session was written as 'known difference, closes in 76' with no test that turns red if the difference disappears, which the rule on declared differences forbids; the fix writes it as an open defect ('the serialized times (open defect, closes in 76)') in the declared third outcome and in the report; the test is red on 5c99da9b, the parent of the fix, by its assertions (the label of the third outcome in the report is 'declared difference, closes in 76' and not the open defect text); green on the fix",
+  "fix": "oss-invisible/playwright@5750d0e4c5e9211719186a79e8656bc3ca877dec",
+  "pr": "oss-invisible/playwright#694",
+  "added": "2026-12-18"
+ },
+ {
+  "test": "tests/test_ci_drive_gate_classifies_its_error_and_never_retries.py::test_a_timeout_is_not_retried_into_a_green",
+  "defect": "the drive gate ran the drive up to three times when the error text held 'timeout', 'target closed' and the like (_TRANSIENT), so a timeout under load became a green on a later attempt and the gate's outcome depended on the runner; it now drives once, the waits are events (load, the selector, the click's own events), the only limit is the anti-block guard of the context (GUARD_MS), and the error is classified: Playwright's TimeoutError is DRIVE GATE BLOCKED, anything else DRIVE GATE FAILED, with the step, both exit 1; the test is red on 5c99da9b, the parent of the fix, by its assertion (main returns 0 after a retry of a timeout), with a sibling red the same way (an expired guard prints BLOCKED)",
+  "fix": "oss-invisible/playwright@baf1986d415fc0e686aef49ca8738e2bbd08fe37",
+  "pr": "oss-invisible/playwright#694",
+  "added": "2026-12-18"
+ },
+ {
+  "test": "tests/test_ab_network.py::test_the_http3_walk_waits_for_the_quic_connection_however_long_it_takes_and_its_length_does_not_depend_on_a_clock",
+  "defect": "the HTTP/3 walk of the network oracle (scripts/ci_ab_network.py, walk_h3) waited WAIT_S (30 s) for the lab's QUIC server to see a connection and, when the time ran out, wrote quic_seen false and stopped after one visit in silence: the length and the shape of the walk were decided by a clock, and a slow QUIC was a difference of the transcript instead of a declared red; no red of the history is attributed to it (the 7 reds of tests/test_ab_network_e2e.py in the series' candidates, runs 45025164169, 45060573559, 45077433049, 45691494388 and 46711856312, and the 4 of the wrapper of 21/11 have other causes read in their logs: journey steps 14 to 16, resumed_connections, the WebRTC datagram count, the birth volatility of the oracle), so the defect is closed by construction; await_quic now ends the wait on events (a connection at the QUIC server, or a datagram the gateway drops on the way to the HTTP/3 site, which is an error at once) and the guard LEAVE_GUARD_MS gives only a QuicNotOpened red that says blocked and whether the browser sent no datagram or the gateway carried datagrams the server did not take; the tests are red on 5c99da9b, the parent of the fix, by their assertions (with WAIT_S at 0 the old walk returns one visit and quic_seen false with no error), and green on the fix",
+  "fix": "oss-invisible/playwright@52bb000356ad20442a3421cd4dc88f7198944099",
+  "pr": "oss-invisible/playwright#694",
+  "added": "2026-12-18"
+ },
+ {
+  "test": "tests/test_ab_network.py::test_an_http3_walk_whose_quic_never_opens_is_a_declared_blocked_error_that_says_whether_the_browser_sent_a_datagram",
+  "defect": "the HTTP/3 walk of the network oracle (scripts/ci_ab_network.py, walk_h3) waited WAIT_S (30 s) for the lab's QUIC server to see a connection and, when the time ran out, wrote quic_seen false and stopped after one visit in silence: the length and the shape of the walk were decided by a clock, and a slow QUIC was a difference of the transcript instead of a declared red; no red of the history is attributed to it (the 7 reds of tests/test_ab_network_e2e.py in the series' candidates, runs 45025164169, 45060573559, 45077433049, 45691494388 and 46711856312, and the 4 of the wrapper of 21/11 have other causes read in their logs: journey steps 14 to 16, resumed_connections, the WebRTC datagram count, the birth volatility of the oracle), so the defect is closed by construction; await_quic now ends the wait on events (a connection at the QUIC server, or a datagram the gateway drops on the way to the HTTP/3 site, which is an error at once) and the guard LEAVE_GUARD_MS gives only a QuicNotOpened red that says blocked and whether the browser sent no datagram or the gateway carried datagrams the server did not take; the tests are red on 5c99da9b, the parent of the fix, by their assertions (with WAIT_S at 0 the old walk returns one visit and quic_seen false with no error), and green on the fix",
+  "fix": "oss-invisible/playwright@52bb000356ad20442a3421cd4dc88f7198944099",
+  "pr": "oss-invisible/playwright#694",
+  "added": "2026-12-18"
+ },
+ {
+  "test": "tests/test_ab_network.py::test_datagrams_the_gateway_drops_on_the_way_to_the_http3_site_end_the_wait_at_once_as_an_error",
+  "defect": "the HTTP/3 walk of the network oracle (scripts/ci_ab_network.py, walk_h3) waited WAIT_S (30 s) for the lab's QUIC server to see a connection and, when the time ran out, wrote quic_seen false and stopped after one visit in silence: the length and the shape of the walk were decided by a clock, and a slow QUIC was a difference of the transcript instead of a declared red; no red of the history is attributed to it (the 7 reds of tests/test_ab_network_e2e.py in the series' candidates, runs 45025164169, 45060573559, 45077433049, 45691494388 and 46711856312, and the 4 of the wrapper of 21/11 have other causes read in their logs: journey steps 14 to 16, resumed_connections, the WebRTC datagram count, the birth volatility of the oracle), so the defect is closed by construction; await_quic now ends the wait on events (a connection at the QUIC server, or a datagram the gateway drops on the way to the HTTP/3 site, which is an error at once) and the guard LEAVE_GUARD_MS gives only a QuicNotOpened red that says blocked and whether the browser sent no datagram or the gateway carried datagrams the server did not take; the tests are red on 5c99da9b, the parent of the fix, by their assertions (with WAIT_S at 0 the old walk returns one visit and quic_seen false with no error), and green on the fix",
+  "fix": "oss-invisible/playwright@52bb000356ad20442a3421cd4dc88f7198944099",
+  "pr": "oss-invisible/playwright#694",
+  "added": "2026-12-18"
+ },
+ {
+  "test": "tests/test_the_dns_timing_lab_holds.py::test_the_visit_of_published_gate_50315334890_gap_74_dns_60_is_the_lookup_that_started_late_and_the_control_holds[retail]",
+  "defect": "the control of the DNS-time e2e (_other_outcome of tests/test_a_new_name_costs_dns_time_behind_a_proxy_e2e.py) gave None for dns >= DELAY_MS - 1 with gap >= DELAY_MS in every arm outside SERIAL_KINDS, and its text said retail never gives those numbers; retail gave them in published-gate 50315334890, job 155205635419 (wrapper.e2e.doh_native-linux-x86_64): retail connected directly, visit 5 of 8, gap 74.0 ms, dns 60.0 ms, the lookup started late and ran whole, the other seven the prefetch's times, so the control raised BrokenControl on a visit of retail and the arm of ours with no proxy was never judged; the fix names those numbers LATE_TIMES ('the lookup started late and ran whole') for retail, retail_direct and direct, keeps SERIAL_TIMES and SERIAL_DIFFERENCE for http, https and socks5, and keeps the held time that is nowhere red and the rule of at least one visit with the prefetch's times for every arm; the test is red on 31b91c22, the parent of the fix, by its first assertion (_other_outcome of gap 74 dns 60 is None, not 'the lookup started late and ran whole'), and green on the fix",
+  "fix": "oss-invisible/playwright@ef951a015b6b8bcc3b7dc8b64fa1a25bbe083c28",
+  "pr": "oss-invisible/playwright#694",
+  "added": "2026-12-18"
+ },
+ {
+  "test": "tests/test_the_dns_timing_lab_holds.py::test_the_visit_of_published_gate_50315334890_gap_74_dns_60_is_the_lookup_that_started_late_and_the_control_holds[retail_direct]",
+  "defect": "the control of the DNS-time e2e (_other_outcome of tests/test_a_new_name_costs_dns_time_behind_a_proxy_e2e.py) gave None for dns >= DELAY_MS - 1 with gap >= DELAY_MS in every arm outside SERIAL_KINDS, and its text said retail never gives those numbers; retail gave them in published-gate 50315334890, job 155205635419 (wrapper.e2e.doh_native-linux-x86_64): retail connected directly, visit 5 of 8, gap 74.0 ms, dns 60.0 ms, the lookup started late and ran whole, the other seven the prefetch's times, so the control raised BrokenControl on a visit of retail and the arm of ours with no proxy was never judged; the fix names those numbers LATE_TIMES ('the lookup started late and ran whole') for retail, retail_direct and direct, keeps SERIAL_TIMES and SERIAL_DIFFERENCE for http, https and socks5, and keeps the held time that is nowhere red and the rule of at least one visit with the prefetch's times for every arm; the test is red on 31b91c22, the parent of the fix, by its first assertion (_other_outcome of gap 74 dns 60 is None, not 'the lookup started late and ran whole'), and green on the fix",
+  "fix": "oss-invisible/playwright@ef951a015b6b8bcc3b7dc8b64fa1a25bbe083c28",
+  "pr": "oss-invisible/playwright#694",
+  "added": "2026-12-18"
+ },
+ {
+  "test": "tests/test_the_dns_timing_lab_holds.py::test_the_visit_of_published_gate_50315334890_gap_74_dns_60_is_the_lookup_that_started_late_and_the_control_holds[direct]",
+  "defect": "the control of the DNS-time e2e (_other_outcome of tests/test_a_new_name_costs_dns_time_behind_a_proxy_e2e.py) gave None for dns >= DELAY_MS - 1 with gap >= DELAY_MS in every arm outside SERIAL_KINDS, and its text said retail never gives those numbers; retail gave them in published-gate 50315334890, job 155205635419 (wrapper.e2e.doh_native-linux-x86_64): retail connected directly, visit 5 of 8, gap 74.0 ms, dns 60.0 ms, the lookup started late and ran whole, the other seven the prefetch's times, so the control raised BrokenControl on a visit of retail and the arm of ours with no proxy was never judged; the fix names those numbers LATE_TIMES ('the lookup started late and ran whole') for retail, retail_direct and direct, keeps SERIAL_TIMES and SERIAL_DIFFERENCE for http, https and socks5, and keeps the held time that is nowhere red and the rule of at least one visit with the prefetch's times for every arm; the test is red on 31b91c22, the parent of the fix, by its first assertion (_other_outcome of gap 74 dns 60 is None, not 'the lookup started late and ran whole'), and green on the fix",
+  "fix": "oss-invisible/playwright@ef951a015b6b8bcc3b7dc8b64fa1a25bbe083c28",
+  "pr": "oss-invisible/playwright#694",
+  "added": "2026-12-18"
+ },
+ {
+  "test": "tests/test_ab_host_aa_stable.py::test_the_a_a_of_run_50315334890_differs_only_in_the_files_windows_resource_manager_chose_and_is_green",
+  "defect": "the host oracle judged every file Windows' resource manager (MRT) opens in the parent by its exact path, and which index files it opens is the state of the image's per-user cache: in published-gate 50315334890 (job 155205636086) the per-user merged index of Microsoft.WindowsFeedbackHub appeared between the two runs of the A/A, written outside the tree, so the scale-125 pack, the metadata index and mrmdeploy.dll were in every launch of one run and in none of the other, the merged index the other way round, and the control of the published engine against itself was broken; the leaf is now the package family (<windowsapps>\\<Name>_<PublisherId>\\<mrt>), the exact index files and mrmdeploy.dll are listed, never red; the test is red on the parent of the fix by its first assertion (four red paths in every seed), green on the fix",
+  "fix": "oss-invisible/playwright@cdcf9c22d48a504af0e21de235da42dde85dfa55",
+  "pr": "oss-invisible/playwright#694",
+  "added": "2026-12-18"
  },
  {
   "test": "tests/test_ci_runs_once_per_commit.py::test_the_branch_round_calls_both_rounds_when_no_pull_request_covers_the_commit",

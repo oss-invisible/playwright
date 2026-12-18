@@ -22,7 +22,10 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import os
 import struct
+import subprocess
+import sys
 import zlib
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
@@ -32,6 +35,7 @@ DATA_PREFIX = "data:image/png;base64,"
 #: the end of a key that is a PNG file (the jpeg and webp encodings are stable and are compared as they are)
 PNG_KEY_ENDS = (".png", ".toBlob", ".convertToBlob", ".toDataURL")
 DATA_DIR = Path(__file__).resolve().parent / "data"
+ROOT = Path(__file__).resolve().parent.parent
 
 
 # ------------------------------------------------------------------------------------------------------------------ PNG
@@ -271,3 +275,224 @@ def message(os_name: str, problems: List[str], record: Dict[str, Dict[str, Any]]
         text += ("\nTO RECORD (merge into tests/data/page_bytes_%s.json, from a run on the engine whose bytes are the reference):\n"
                  "RECORD-BEGIN %s\n%s\nRECORD-END" % (os_name, os_name, json.dumps({"keys": keys, "pngs": pngs}, sort_keys=True)))
     return text
+
+
+# ------------------------------------------------------------------------------------------------------- the keys of the host
+
+#: The keys of the probe that the HOST draws, so that on Windows they are compared with stock Firefox launched in the same job and not with a
+#: committed file. The text keys are drawn by the dwrite.dll of the host (the face, the hinting and the fallback of its fonts); the WebGL keys by
+#: the WARP of the host (d3d10warp.dll). A committed file would hold the bytes of one build of the system: any other build draws other bytes.
+HOST_TEXT_KEYS = (
+    "c2d.text.getImageData", "c2d.text.png", "c2d.text.jpeg", "c2d.text.webp", "c2d.text.toBlob",
+    "c2d.gradtext.getImageData", "c2d.gradtext.png", "c2d.measure", "dom.span_boxes",
+    "c2d.offscreen.getImageData", "c2d.offscreen.convertToBlob",
+)
+#: RGBA / UNSIGNED_BYTE readPixels of a texture: the engine projects them with its seed (gfx::StealthProjectPixels), so what a page reads from ours is
+#: the projection of the bytes of stock, never the bytes of stock.
+HOST_WEBGL_PROJECTED_KEYS = (
+    "gl1.texture.linear.readPixels", "gl1.texture.mip.readPixels", "gl2.texture.linear.readPixels", "gl2.texture.mip.readPixels",
+)
+#: FLOAT readPixels of a float render target: returned raw by the engine, so it is stock's value.
+HOST_WEBGL_RAW_KEYS = ("gl2.float_target.readPixels",)
+HOST_KEYS = tuple(sorted(HOST_TEXT_KEYS + HOST_WEBGL_PROJECTED_KEYS + HOST_WEBGL_RAW_KEYS))
+#: How many launches of stock Firefox the comparison reads (after the warm-up that is thrown away): two that differ make stock unstable.
+STOCK_LAUNCHES = 2
+#: Windows libraries whose build is printed with every problem: what draws the host keys.
+HOST_LIBRARIES = ("dwrite.dll", "d3d10warp.dll")
+
+DECLARED_RELATIVE = "tests/data/page_bytes_windows_declared.json"
+DECLARED_FIELDS = ("why", "closes")
+#: The ref the declaration is compared with: it may only shorten against it.
+MAIN_REF = "origin/main"
+FETCH_HINT = "git fetch --no-tags --depth=1 origin main:refs/remotes/origin/main"
+MAIN_FILE_VARIABLE = "PAGE_BYTES_MAIN_DECLARED"
+
+
+def without_keys(mapping: Dict[str, Any], keys: Any) -> Dict[str, Any]:
+    """`mapping` (the probe values of a launch) without `keys`."""
+    gone = set(keys)
+    return {k: v for k, v in mapping.items() if k not in gone}
+
+
+def reference_without(reference: Dict[str, Any], keys: Any) -> Dict[str, Any]:
+    """The reference of an operating system without `keys`: what remains is compared with a committed file, the keys are compared with stock."""
+    return dict(reference, keys=without_keys(reference.get("keys", {}), keys), pngs=without_keys(reference.get("pngs", {}), keys))
+
+
+def comparable(key: str, value: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    """What two launches are compared on for `key`: the string, or the hash and the length of the bytes; for a PNG the pixels it decodes to (its
+    length is not compared: the `deBG` chunk and the file are another size in another browser). None when there is no value; {"unreadable": why}
+    for a PNG that the probe did not keep or that does not decode."""
+    if value is None:
+        return None
+    if not is_png_key(key):
+        return ident(value)
+    entry = png_entry(value)
+    if "sha256" not in entry:
+        return {"unreadable": entry.get("undecodable") or "the probe did not keep the bytes of this PNG"}
+    return {k: entry[k] for k in ("w", "h", "ct", "sha256")}
+
+
+def _show(entry: Optional[Dict[str, Any]]) -> str:
+    return "missing" if entry is None else _short(entry, 160)
+
+
+def load_declared() -> Dict[str, Any]:
+    return json.loads((ROOT / DECLARED_RELATIVE).read_text(encoding="utf-8"))
+
+
+def declared_shape_problems(raw: Any) -> List[str]:
+    """What is wrong with the declaration file itself: its fields, and for every key the measured reason and the work that closes it."""
+    if not isinstance(raw, dict):
+        return ["%s must be an object" % DECLARED_RELATIVE]
+    problems = ["%s: the field %r is missing or empty" % (DECLARED_RELATIVE, name)
+                for name in ("exposes", "capture", "rule", "stock_test") if not isinstance(raw.get(name), str) or not raw[name].strip()]
+    keys = raw.get("keys")
+    if not isinstance(keys, dict):
+        return problems + ["%s: `keys` must be an object, one entry per declared key" % DECLARED_RELATIVE]
+    for key, entry in sorted(keys.items()):
+        if not isinstance(entry, dict) or set(entry) != set(DECLARED_FIELDS):
+            problems.append("%s: the entry of %s must have exactly the fields %s" % (DECLARED_RELATIVE, key, ", ".join(DECLARED_FIELDS)))
+            continue
+        problems += ["%s: the entry of %s has an empty %s" % (DECLARED_RELATIVE, key, name)
+                     for name in DECLARED_FIELDS if not isinstance(entry[name], str) or not entry[name].strip()]
+    return problems
+
+
+def host_verdict(declared: Dict[str, Any], stock: List[Dict[str, Any]], ours: Dict[str, Any],
+                 projected_stock: Dict[str, Any], projected_raw: Dict[str, Any], host: str = "") -> List[str]:
+    """The problems of the host keys, empty when the verdict is green.
+
+    `declared` is the `keys` of the declaration file; `stock` the probe values of the launches of stock Firefox (STOCK_LAUNCHES of them, the warm-up
+    not among them); `ours` the probe values of our engine; `projected_stock` and `projected_raw` {key: value} of the bytes of stock and of our
+    engine without the projection, drawn as a texture in our browser and read back (the projection of the engine applied to those bytes), for the
+    keys of HOST_WEBGL_PROJECTED_KEYS. What is expected of each key is stock's value, or for those keys the projection of stock's bytes.
+
+    RED when: (a) a host key that is not declared differs from what is expected; (b) a declared key equals what is expected (the declaration must
+    shorten); (c) stock is not stable: its launches differ on a host key; (d) stock, or a host key in stock or in ours, is missing; (e) a declared
+    key is not a host key; (f) the control fails: the projection of the bytes of our engine without the projection is not what our engine returns,
+    so the formula is not the engine's. Every problem carries the value of ours, the expected one and the host (`host`)."""
+    problems: List[str] = []
+
+    def say(text: str) -> None:
+        problems.append("%s | host: %s" % (text, host) if host else text)
+
+    for key in sorted(set(declared) - set(HOST_KEYS)):
+        say("%s: declared in %s and it is not a host key (the host keys are drawn by dwrite.dll or by WARP: %s): drop it from the declaration"
+            % (key, DECLARED_RELATIVE, ", ".join(HOST_KEYS)))
+    if len(stock) != STOCK_LAUNCHES:
+        say("stock Firefox: %d launch(es) of the %d read, so there is nothing to compare the host keys with" % (len(stock), STOCK_LAUNCHES))
+    for key in HOST_KEYS:
+        projected = key in HOST_WEBGL_PROJECTED_KEYS
+        mine = comparable(key, ours.get(key))
+        theirs = [comparable(key, launch.get(key)) for launch in stock]
+        if mine is None:
+            say("%s: our engine did not return it (ours missing, expected: stock%s)" % (key, "'s bytes projected" if projected else ""))
+        if any(t is None for t in theirs):
+            say("%s: stock Firefox did not return it in launch(es) %s of %d (ours %s)"
+                % (key, ", ".join(str(i + 1) for i, t in enumerate(theirs) if t is None), STOCK_LAUNCHES, _show(mine)))
+            continue
+        if not theirs:
+            continue
+        if any(t != theirs[0] for t in theirs):
+            say("%s: stock is not stable, its launches differ: %s (ours %s)"
+                % (key, " / ".join(_show(t) for t in theirs), _show(mine)))
+            continue
+        if any("unreadable" in (t or {}) for t in theirs + [mine]):
+            say("%s: a PNG cannot be compared (ours %s, stock %s)" % (key, _show(mine), _show(theirs[0])))
+            continue
+        expected, expected_what = theirs[0], "stock"
+        if projected:
+            expected_what = "the projection of the bytes of stock"
+            expected = comparable(key, projected_stock.get(key)) if isinstance(projected_stock.get(key), dict) and "h" in projected_stock[key] else None
+            if expected is None:
+                say("%s: the bytes of stock could not be projected in our browser (%s): ours %s"
+                    % (key, _show(projected_stock.get(key)), _show(mine)))
+                continue
+            control = comparable(key, projected_raw.get(key)) if isinstance(projected_raw.get(key), dict) and "h" in projected_raw[key] else None
+            if control is None:
+                say("%s: the bytes of our engine without the projection could not be projected (%s): ours %s"
+                    % (key, _show(projected_raw.get(key)), _show(mine)))
+            elif mine is not None and control != mine:
+                say("%s: the control fails: the projection of the bytes of our engine with the projection off is %s and ours is %s: the formula is not the engine's, "
+                    "so what is expected here (%s) is not known" % (key, _show(control), _show(mine), _show(expected)))
+                continue
+        if mine is None:
+            continue
+        equal = mine == expected
+        if key in declared and equal:
+            say("%s: declared as different and equal: ours %s is %s (%s): the declaration must shorten, drop %s from %s"
+                % (key, _show(mine), _show(expected), expected_what, key, DECLARED_RELATIVE))
+        elif key not in declared and not equal:
+            say("%s: ours %s, expected %s (%s): this host key is not declared and it differs; the declaration may only shorten, so this is a defect of the product to fix"
+                % (key, _show(mine), _show(expected), expected_what))
+    return problems
+
+
+def describe_host(build: str, hashes: Dict[str, str]) -> str:
+    """The text that every problem of the host keys ends with: the build of Windows and the sha256 of the libraries that draw them."""
+    return "Windows build %s; %s" % (build, "; ".join("%s sha256 %s" % (name, hashes.get(name, "unreadable")) for name in HOST_LIBRARIES))
+
+
+def host_facts() -> str:
+    """`describe_host` of this machine: CurrentBuild.UBR of the registry and the sha256 of dwrite.dll and d3d10warp.dll in System32."""
+    if sys.platform != "win32":
+        return "not Windows"
+    import winreg
+
+    try:
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Windows NT\CurrentVersion") as key:
+            build = "%s.%s" % (winreg.QueryValueEx(key, "CurrentBuild")[0], winreg.QueryValueEx(key, "UBR")[0])
+    except OSError as exc:
+        build = "unreadable (%r)" % (exc,)
+    hashes = {}
+    for name in HOST_LIBRARIES:
+        try:
+            digest = hashlib.sha256()
+            with open(Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32" / name, "rb") as handle:
+                for block in iter(lambda: handle.read(1 << 20), b""):
+                    digest.update(block)
+            hashes[name] = digest.hexdigest()
+        except OSError as exc:
+            hashes[name] = "unreadable (%r)" % (exc,)
+    return describe_host(build, hashes)
+
+
+# ------------------------------------------------------------------------------------------------ the declaration only shortens
+
+def shrink_problems(raw: Any, main: Optional[Dict[str, Any]], main_status: str = "present") -> List[str]:
+    """What is wrong with the declaration `raw` against the file of origin/main (`main`, None when main has none; `main_status` is `present`, `absent` or
+    `unknown`, as `main_declared` says): a key that main does not declare, or an entry with a field that main's entry does not have. The file may only
+    shorten, and the first version (main has no file) is free. `unknown` (origin/main is not in this checkout) is red, with the command that fetches it."""
+    if main_status == "unknown":
+        return ["the declaration of main cannot be read (%s is not in this checkout): fetch it with `%s`" % (MAIN_REF, FETCH_HINT)]
+    if main_status == "absent" or main is None:
+        return []
+    mine, theirs = (raw.get("keys") or {}), (main.get("keys") or {})
+    problems = []
+    for key in sorted(mine):
+        if key not in theirs:
+            problems.append("%s: %s is not in the file of %s: this file may only shorten, a difference that is not declared there is fixed in the product, not declared"
+                            % (DECLARED_RELATIVE, key, MAIN_REF))
+        else:
+            added = sorted(set(mine[key]) - set(theirs[key])) if isinstance(mine[key], dict) and isinstance(theirs[key], dict) else []
+            if added:
+                problems.append("%s: the entry of %s adds %s to the entry of %s: this file may only shorten"
+                                % (DECLARED_RELATIVE, key, ", ".join(added), MAIN_REF))
+    return problems
+
+
+def main_declared(run: Any = subprocess.run, root: Path = ROOT, environ: Optional[Dict[str, str]] = None) -> Tuple[str, Optional[Dict[str, Any]]]:
+    """``(status, the file of main)``: ``present``, ``absent`` (main has no such file: the change that introduces it is free) or ``unknown`` (``origin/main``
+    is not in this checkout). The variable ``PAGE_BYTES_MAIN_DECLARED`` names a copy of main's file, or ``absent``, for a job that has no git history."""
+    env = os.environ if environ is None else environ
+    given = env.get(MAIN_FILE_VARIABLE)
+    if given:
+        return ("absent", None) if given == "absent" else ("present", json.loads(Path(given).read_text(encoding="utf-8")))
+    have = run(["git", "-C", str(root), "rev-parse", "--verify", "--quiet", MAIN_REF], capture_output=True, text=True)
+    if have.returncode != 0:
+        return "unknown", None
+    shown = run(["git", "-C", str(root), "show", "%s:%s" % (MAIN_REF, DECLARED_RELATIVE)], capture_output=True, text=True)
+    if shown.returncode != 0:
+        return "absent", None
+    return "present", json.loads(shown.stdout)

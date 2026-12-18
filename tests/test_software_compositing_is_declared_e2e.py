@@ -11,7 +11,11 @@ blocklisted with FEATURE_FAILURE_VM_VENDOR, and on Windows the core sets `gfx.we
 3. no byte a page reads of canvas 2D, WebGL, WebGPU, text and the declared values changes: the keys of the probe (the 86 of the first
    hunt, WebGPU features and limits read by name, and the canvas 2D scenes added for the canvas blocklist: drawImage scaled up and down
    with imageSmoothing off and on at three qualities, text filled and stroked with gradients of three kinds) equal the reference of the
-   operating system, tests/data/page_bytes_<os>.json.
+   operating system, tests/data/page_bytes_<os>.json. On Windows 16 keys are the exception (tests/_page_bytes.py, HOST_KEYS): the 11 text keys
+   are drawn by the dwrite.dll of the host and the 5 WebGL keys by its WARP, so they are compared with stock Firefox 159.0 launched in the same
+   job (tests/_page_bytes_stock.py): the 4 RGBA/UNSIGNED_BYTE texture keys with the projection that the engine applies to the bytes of stock, the
+   float target and the text with stock's value. The text keys that ours draws with other bytes than stock are declared one by one, with the
+   measured reason and the work that closes them, in tests/data/page_bytes_windows_declared.json (it may only shorten against origin/main).
 
 Known-bad input: the engine with the core of firefox-64 before this declaration (64.71.0). On the Windows runner `gfx.webrender.software`
 is false there (the effective prefs of run 43652292533, arm ours) and the GPU process uses 2.7 to 4.2 s on the scene of test 2 (GitHub
@@ -264,14 +268,36 @@ def test_the_bytes_a_page_reads_are_the_reference_of_the_system(firefox_binary):
     from invisible_playwright import InvisiblePlaywright
 
     expression = (Path(__file__).resolve().parent / "page_bytes_probe.js").read_text(encoding="utf-8")
+    host_problems = []
     server, url = _a_page_server("<!doctype html><meta charset=utf-8><title>probe</title><body></body>")
     try:
-        with InvisiblePlaywright(binary_path=firefox_binary, **LAUNCH) as browser:
-            page = browser.new_page()
-            page.goto(url, wait_until="load", timeout=60000)
-            measured = page.evaluate(expression)
+        if OS_NAME == "windows":
+            import _page_bytes_stock
+            import _retail_reference
+
+            retail = _retail_reference.retail_executable()      # no retail Firefox 159: red (MissingReference), never a skip
+            stock = _page_bytes_stock.stock_launches(retail, expression, url)
+            raw = _page_bytes_stock.ours_launch(firefox_binary, expression, url, LAUNCH, _page_bytes_stock.OURS_RAW_PREFS)
+            measured, projected = _page_bytes_stock.ours_and_projections(firefox_binary, expression, url, LAUNCH,
+                                                                         {"stock": stock[0], "raw": raw})
+            host_problems = _page_bytes.host_verdict(_page_bytes.load_declared().get("keys", {}), stock, measured,
+                                                     projected["stock"], projected["raw"], _page_bytes.host_facts())
+        else:
+            with InvisiblePlaywright(binary_path=firefox_binary, **LAUNCH) as browser:
+                page = browser.new_page()
+                page.goto(url, wait_until="load", timeout=60000)
+                measured = page.evaluate(expression)
     finally:
         server.shutdown()
 
-    problems, record = _page_bytes.compare(_page_bytes.load_reference(OS_NAME), measured)
-    assert not problems, _page_bytes.message(OS_NAME, problems, record)
+    reference = _page_bytes.load_reference(OS_NAME)
+    if OS_NAME == "windows":      # the host keys were compared with stock above
+        reference = _page_bytes.reference_without(reference, _page_bytes.HOST_KEYS)
+        measured = _page_bytes.without_keys(measured, _page_bytes.HOST_KEYS)
+    problems, record = _page_bytes.compare(reference, measured)
+    text = []
+    if host_problems:
+        text.append("%d problem(s) in the host keys, against stock Firefox 159.0 launched in this job:\n  %s" % (len(host_problems), "\n  ".join(host_problems)))
+    if problems:
+        text.append(_page_bytes.message(OS_NAME, problems, record))
+    assert not text, "\n".join(text)

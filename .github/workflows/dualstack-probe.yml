@@ -3,7 +3,7 @@
 #
 # The lab is built by scripts/dualstack_probe.py from tests/_dualstack_lab.py (the one plan of its addresses, names and ports; no address is written in this file):
 #   Linux:   network namespaces (ds-srv with the sites and the DNS, ds-cli4 / ds-cli6 / ds-cli46 as the clients), run as root.
-#   Windows: one Microsoft KM-TEST Loopback adapter made with devcon, a name-resolution policy rule for the zone, run as administrator.
+#   Windows: one Microsoft KM-TEST Loopback adapter made through SetupAPI (tests/_dualstack_lab.py), a name-resolution policy rule for the zone, run as administrator.
 # The retail build is the official Firefox 159.0, fetched and verified by the core's scripts/retail/firefox_build.py (signature and sha256), never installed.
 # The probe exits 0 when every case reads as expected, 1 when a case differs, 2 when it could not measure; the table is in the summary of the run.
 #
@@ -118,7 +118,7 @@ jobs:
 
   probe-windows:
     name: probe (windows, loopback adapter)
-    runs-on: windows-2022
+    runs-on: windows-latest
     timeout-minutes: 25
     # TEMP and TMP on D:\a\_temp, as every Windows job that launches a browser (see e2e.yml): on C: the profiles saturate the disk.
     env:

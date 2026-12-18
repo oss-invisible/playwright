@@ -345,6 +345,8 @@ NOTE_GTK_SETTINGS = "a real window initialises GtkSettings; every page-visible k
 NOTE_FONTCONFIG = "the published engine reads the host's fontconfig tree and the candidate never does: cause commit bddc7de757 (engine, the empty fontconfig)"
 NOTE_XDG = "cause core #384 (the GTK environment)"
 NOTE_NOT_TRACED = "not traced"
+NOTE_UPDATE_VERSION = ("only the host reads it (the update state files under ProgramData), no page can read it; stock 159 and firefox-74 read update.status and update.version on windows-2025, "
+                       "the candidate reads only update.status; first seen in run 49951965644")
 #: (pattern of the normalised name of the leaf (`host.normalise_leaf`: a backslash for each `/`, `<profile>` for the home folder of the run), (published, candidate) the row is declared in, the note naming the cause).
 #: The first rule that matches names the leaf; a leaf that none matches is refused.
 HOST_ONLY_RULES = (
@@ -358,6 +360,8 @@ HOST_ONLY_RULES = (
     (re.compile(r"^<profile>\\\.config\\mozilla\\firefox\\(Crash Reports|Pending Pings)(\\.*)?$"), ("present", "absent"), NOTE_NOT_TRACED),
     (re.compile(r"^<profile>\\\.config\\mozilla\\firefox\\profiles\.ini$"), ("present", "absent"), NOTE_NOT_TRACED),
     (re.compile(r"^\\proc(\\(N|self))?$"), ("absent", "present"), NOTE_NOT_TRACED),
+    # Windows: the update service's state of the staged engine folder (the folder is the same for both sides, so is the hash of its path).
+    (re.compile(r"^c:\\programdata\\mozilla-1de4eec8-1241-4177-a864-e594e8d1fb38\\updates\\[0-9a-f]{16}\\updates\\0\\update\.version$"), ("present", "absent"), NOTE_UPDATE_VERSION),
 )
 
 

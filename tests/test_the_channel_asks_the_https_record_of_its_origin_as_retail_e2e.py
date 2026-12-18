@@ -87,7 +87,7 @@ def _retail_prefs(lab) -> dict:
 
 
 def _retail_run(executable: str, model: Path, lab) -> List[int]:
-    with cells.CellRetailSession(executable, _retail_prefs(lab), {}, trust_model=model) as session:
+    with cells.CellRetailSession(executable, _retail_prefs(lab), {}, trust_model=model, marionette_recommended=True) as session:
         driver = retail.RetailDriver(session)
         mark = len(lab.doh.queries)
         driver.goto(_url(lab))

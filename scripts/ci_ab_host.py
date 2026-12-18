@@ -27,7 +27,8 @@ Three things are compared, over the whole trace:
     share of the launches of both engines is LISTED, not judged: the log and the file `not-judged-a-a.json` / `not-judged.json` of the artifact give, per path and per kind, in how many launches
     of how many each engine has it (measured and long) and the processes that touched the path or spawned the kind, and mark `watch` the ones in at least half of the launches of one engine and
     in none of the other's. `ours` leaves the comparison as a class (OURS
-    below: reading its own package is not touching the host);
+    below: reading its own package is not touching the host). The index files (`*.pri`) of a package installed in WindowsApps are judged by the package family (MRT below), the exact files
+    MRT chose and its merge module are listed;
   * the network, per kind (Linux): every NETLINK socket the tree opens, by protocol (NETLINK_ROUTE, NETLINK_KOBJECT_UEVENT, ...), with the requests
     it sends on it (RTM_GETLINK, RTM_GETADDR, ...) and the multicast groups it binds to, and every connect or send towards a PUBLIC address, with
     the transport, the family, the address and the port. The SET per kind must be identical, no exception, like the host paths. A destination that
@@ -54,6 +55,7 @@ Only a separate `pingsender[.exe]` there is red. Behind a session proxy a direct
 ACCEPTED LOSSES (the rule of the host paths trades them for a verdict that does not follow the machine's timing; for the 69):
   * a path that one engine has in every measured launch and the other in only some of them is not red: always against sometimes is listed, never judged;
   * a reading tied to one seed is not judged: no path is compared seed by seed;
+  * which index files (`*.pri`) of a package installed in WindowsApps the resource manager opens, and whether it loads `mrmdeploy.dll`, are listed, never red (the image's per-user cache decides them, outside the tree); a package that one engine reads in every measured launch and the other in none is red on its family leaf;
   * what happens only in the long launch (idle) is only listed: judging it would take two idle launches per engine;
   * the cause of the variable start of the pingsender is not known: whether a launch has it, how many, and what it spawns are listed, never red (a candidate whose pingsender starts in every launch where the 68's never does is not seen by the kinds; its paths and destinations are); no type of the pings is held, no preference for it;
   * how many processes of a kind a launch has is not compared (a candidate that spawns two gpu processes where the 68 spawns one is not seen): only that a kind is there in every launch of one
@@ -202,6 +204,42 @@ OURS = {
     "cache": "the cache folder the oracle gives every run is the run's own",
     "ipc": "the shared memory and pipes it opens between its own processes are named after its own pids",
 }
+#: Windows' resource manager (MRT), which runs inside the parent process and reads the resource index files (`*.pri`) of the Windows packages. Evidence: runs 50293697206 and
+#: 50298039661 (green) and 50315334890 (red A/A, job 155205636086). In the 54 launches of the three runs (3 runs x 3 footprints x 6 launches) `mrmcorer.dll` is in all of them;
+#: `mrmdeploy.dll` (whose exports are GetOrCreatePriFileForApplicablePackages, MergeRelatedPriFiles and GetCanonicalMergedPriFileName) is in all the 42 launches that read no merged
+#: index and in none of the 12 that read `<sid>-mergedresources-0.pri`. In 50315334890 the merged index of Microsoft.WindowsFeedbackHub appeared between the idle launch of the first
+#: run and the warm-up of the second, written outside the tree, while TiWorker and TrustedInstaller (Windows servicing) ran outside the tree in that idle launch (501 and 10 paths).
+#: The Kernel-File trace has no stack, so the oracle cannot tell which code inside the parent opened a file, only its path and its format. The same switch from the pack and metadata
+#: index files to the merged index happened inside one run in the candidate footprints of runs 45060573559 and 45077433049 (tests/data/ab_host_aa).
+MRT = {
+    "judged": "the package family `<windowsapps>\\<Name>_<PublisherId>\\<mrt>` of every .pri read in a WindowsApps package folder, and mrmcorer.dll as any path",
+    "listed": "the exact .pri files of the packages and mrmdeploy.dll, never red, always in the not-judged list with watch",
+    "why": "which index files MRT opens, and whether it loads its merge module, is the state of the image's per-user cache, which is written outside the tree",
+}
+MRT_LEAF = "<mrt>"
+MRT_MERGE_MODULE = "mrmdeploy.dll"
+#: A `.pri` file inside a package folder of WindowsApps, on a lower-case Windows path as the footprints spell it: the root (`\program files\windowsapps`), ONE folder name, then anything.
+MRT_PRI = re.compile(r"^(?P<root>.*\\program files\\windowsapps)\\(?P<package>[^\\]+)\\.*\.pri$")
+
+
+def mrt_package_leaf(path: str) -> str | None:
+    """The family leaf `<root>\\<family>\\<mrt>` of a `.pri` file read in a package folder of WindowsApps, else None. The per-user merged index and the resource packs belong to the
+    packages installed in WindowsApps; the SystemApps packages read in the runs (microsoftwindows.client.cbs, microsoft.windows.sechealthui) have neither, so their `.pri` files stay
+    paths like any other. The family is the first and the last `_`-separated field of the folder name (`Name_Version_Arch_ResourceId_PublisherId`, so the resource and architecture
+    packs of one package are one family); a folder with no `_` is its own family. A Linux path never matches."""
+    match = MRT_PRI.match(path)
+    if not match:
+        return None
+    fields = match.group("package").split("_")
+    family = fields[0] if len(fields) == 1 else fields[0] + "_" + fields[-1]
+    return match.group("root") + "\\" + family + "\\" + MRT_LEAF
+
+
+def mrt_chosen(path: str) -> bool:
+    """True for a path MRT chose to open: a `.pri` file of a WindowsApps package (judged by its family leaf) or the merge module `mrmdeploy.dll`. These exact paths are listed, never red."""
+    return mrt_package_leaf(path) is not None or path.endswith("\\windows\\system32\\" + MRT_MERGE_MODULE)
+
+
 #: The content processes of type `tab`: `-contentproc ... tab` on Windows and, where they fork from the forkserver and name themselves
 #: (prctl PR_SET_NAME, 15 characters), the names of the remote types. Only the PRESENCE of one of these kinds counts, not how many.
 TAB_NAMES = frozenset({"web content", "isolated web co", "privileged cont", "webextensions", "file content", "isolated servic"})
@@ -615,8 +653,17 @@ def judged_kinds(launch: dict) -> set:
 
 
 def path_table(fps: list) -> dict:
-    """The `presence_table` of the host paths of the launches of ONE engine, `"paths"` being what is `"seen"`."""
-    table = presence_table(fps, lambda launch: set(launch.get("files", [])), lambda launch, path: (launch.get("touched_by") or {}).get(path, []))
+    """The `presence_table` of the host paths of the launches of ONE engine, `"paths"` being what is `"seen"`. A launch has its files and, for each `.pri` file of a WindowsApps
+    package, the family leaf of the package (`mrt_package_leaf`), which is blamed on whoever read any file of the family."""
+    def items_of(launch: dict) -> set:
+        files = set(launch.get("files", []))
+        return files | {leaf for leaf in map(mrt_package_leaf, files) if leaf}
+
+    def by_of(launch: dict, thing: str) -> list:
+        touched = launch.get("touched_by") or {}
+        return touched[thing] if thing in touched else sorted({who for path, names in touched.items() if mrt_package_leaf(path) == thing for who in names})
+
+    table = presence_table(fps, items_of, by_of)
     return dict(table, paths=table["seen"])
 
 
@@ -633,7 +680,7 @@ def file_rule(a: dict, b: dict, a_a: bool, also_68=()) -> tuple:
     fa, fb = [a, *also_68], [b]
     ta, tb = path_table(fa), path_table(fb)
     ka, kb = kind_table(fa), kind_table(fb)
-    red_files, paths = presence_rule(ta, tb, "path", "touched_by")
+    red_files, paths = presence_rule(ta, tb, "path", "touched_by", listed_only=mrt_chosen)
     red_kinds, kinds = presence_rule(ka, kb, "kind", "spawned_by", listed_only=listed_not_judged_kind)
     return ({"files": red_files, "kinds": red_kinds},
             {"format": NOT_JUDGED_FORMAT, "mode": "a-a" if a_a else "a-b", "reason": NOT_JUDGED_REASON, "launches": {"A": ta["launches"], "B": tb["launches"]},
@@ -1993,7 +2040,10 @@ def _by(seed_footprint: dict, leaf: str) -> list:
     category, _dot, name = leaf.partition(".")
     if category == "net":
         return []
-    return list(seed_footprint.get("touched_by" if category == "file" else "spawned_by", {}).get(name, []))
+    table = seed_footprint.get("touched_by" if category == "file" else "spawned_by", {})
+    if category == "file" and name not in table:
+        return sorted({who for path, names in table.items() if mrt_package_leaf(path) == name for who in names})
+    return list(table.get(name, []))
 
 
 def _windows() -> bool:
@@ -2156,7 +2206,7 @@ def judge(a: dict, b: dict, expected: list | None = None, a_a: bool = False, pla
                 "files": sorted({f["path"] for f in warm["A"]["files"]} & {f["path"] for f in warm["B"]["files"]}),
                 "net": sorted(set(warm["A"].get("net", [])) & set(warm["B"].get("net", [])))}
     return {"format": FORMAT, "mode": "a-a" if a_a else "a-b", "verdict": "red" if problems else "green", "problems": problems,
-            "differences": differences, "declared": declared, "ours": OURS, "tab": {"reason": TAB_REASON, "counts": tab},
+            "differences": differences, "declared": declared, "ours": OURS, "mrt": MRT, "tab": {"reason": TAB_REASON, "counts": tab},
             "outside_tree": outside, "warmup": dict(warm, both=both), "idle": {side: _idle_summary(fp.get("idle")) for side, fp in (("A", a), ("B", b))}, "not_judged": not_judged,
             "shortcuts": {side: _shortcuts_summary(((fp.get("idle") or {}).get("idle") or {}).get("shortcut_changes")) for side, fp in (("A", a), ("B", b))},
             "stale": [e.get("id") for e in stale], "leaves": counts, "net": net, "user_root": user_root}
@@ -2217,6 +2267,7 @@ def print_report(report: dict, a_name: str, b_name: str) -> None:
     for d in report["declared"]:
         print("DECLARED seed %s %s (%s)" % (d["seed"], d["leaf"], d["id"]))
     print("OURS (not compared): " + "; ".join("%s: %s" % kv for kv in sorted(report.get("ours", OURS).items())))
+    print("MRT (Windows' resource manager): " + "; ".join("%s: %s" % kv for kv in sorted(report.get("mrt", MRT).items())))
     net = report.get("net") or {}
     if net and not net.get("covered"):
         print("NET NOT COVERED: " + net["reason"])

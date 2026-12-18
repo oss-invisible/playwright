@@ -109,13 +109,13 @@ def test_a_frame_reads_only_declared_origins_while_it_loads(firefox_binary, case
                     page.evaluate(ADD, [sites.url(site, path), top, transform])
                     try:
                         frame = wait_frame(page, sites.origin[site], path, seconds=DEADLINE_S)
-                        wait_for(page, lambda: {r["m"] for r in _recorded(frame)} >= set(MOMENTS))
+                        wait_for(page, lambda *, frame=frame: {r["m"] for r in _recorded(frame)} >= set(MOMENTS))
                         records = {r["m"]: r for r in _recorded(frame)}
                         missing = [m for m in MOMENTS if m not in records]
                         if missing:
                             problems.append("%s, %s, load %d: the frame never recorded %s (recorded %r)" % (case, kind, load, missing, _recorded(frame)))
                             continue
-                        final = settled(page, lambda: tuple(frame.evaluate("() => [mozInnerScreenX, mozInnerScreenY]")))
+                        final = settled(page, lambda *, frame=frame: tuple(frame.evaluate("() => [mozInnerScreenX, mozInnerScreenY]")))
                         allowed = [(0.0, 0.0), CLIENT_ORIGIN, final]
                         for moment in MOMENTS:
                             reading = (records[moment]["x"], records[moment]["y"])

@@ -62,9 +62,11 @@ gate. All checks here are headless, no screenshot (GPU-free), loopback-only
 (no external network / proxy / secrets) → safe in public CI.
 
 Robustness: a real loopback HTTP page (NOT data: / about:blank - those get
-re-normalized / carry an eval-blocking CSP), arrow-function evaluates (never
-eval'd), and up to 2 retries on transient context-destroyed/detached/timeout.
-A genuinely broken binary fails ALL attempts → the gate fails.
+re-normalized / carry an eval-blocking CSP) and arrow-function evaluates (never
+eval'd). There is no retry: the waits are events (the page's load, the selector,
+the click's own events), and a time limit is only the anti-block guard
+(GUARD_MS). An error is classified: a guard that expires is BLOCKED, anything
+else FAILED, both exit 1. A retry turned a timeout under load into a green.
 
 Usage:  python ci_drive_gate.py <firefox-binary> [--click | --full]
 Exit 0 + "DRIVE GATE OK ..." on success; non-zero with a reason on failure.
@@ -95,8 +97,12 @@ CANVAS_DRAW = (
     "g.fillStyle='#f40';g.fillText('s',2,12);return c.toDataURL();}"
 )
 
-_TRANSIENT = ("context was destroyed", "frame was detached", "target closed",
-              "because of a navigation", "timeout", "blocked by csp")
+#: Anti-block guard: the same budget as the host gate's goto. When it expires Playwright raises TimeoutError and the
+#: gate prints BLOCKED; it never retries.
+GUARD_MS = 180_000
+
+#: The phase _drive is in, for the BLOCKED / FAILED line.
+_STEP = ["launch"]
 
 
 class _Handler(http.server.BaseHTTPRequestHandler):
@@ -143,6 +149,7 @@ def _start_server():
 
 def _drive(exe: str, url: str, level: str) -> str:
     """One run. `level` is "smoke", "click" or "full". Returns the UA."""
+    _STEP[0] = "launch"
     interacts = level in ("click", "full")
     full = level == "full"
     from invisible_playwright import InvisiblePlaywright
@@ -151,10 +158,15 @@ def _drive(exe: str, url: str, level: str) -> str:
     # INVISIBLE_SEAL_FILE (the job sets it), and `binary_path` is the binary under test.
     with InvisiblePlaywright(seed=42, binary_path=exe, headless=True, humanize=False) as browser:
         ctx = browser.new_context()
+        ctx.set_default_timeout(GUARD_MS)
+        ctx.set_default_navigation_timeout(GUARD_MS)
         try:
+            _STEP[0] = "new page"
             page = ctx.new_page()
+            _STEP[0] = "goto"
             resp = page.goto(url, wait_until="load")
             assert resp and resp.ok, f"navigation to {url} failed: {resp.status if resp else 'no response'}"
+            _STEP[0] = "read the page"
             ua = page.evaluate("() => navigator.userAgent")
             webdriver = page.evaluate("() => navigator.webdriver")
             text = page.evaluate("() => document.getElementById('x').textContent")
@@ -162,6 +174,7 @@ def _drive(exe: str, url: str, level: str) -> str:
             inter = {}
             if interacts:
                 # firefox-2 / issue-#9 catcher: real mouse over juggler.
+                _STEP[0] = "mouse"
                 page.wait_for_selector("#b")
                 page.mouse.move(20, 20)
                 page.mouse.move(120, 90)          # synthesizeMouseEvent path
@@ -169,6 +182,7 @@ def _drive(exe: str, url: str, level: str) -> str:
                 inter["clicked"] = page.evaluate("() => window.__clicked")
                 inter["moves"] = page.evaluate("() => window.__moves")
             if full:
+                _STEP[0] = "keyboard and canvas"
                 page.click("#inp")
                 page.keyboard.type("ok")
                 inter["typed"] = page.evaluate("() => document.getElementById('inp').value")
@@ -201,26 +215,17 @@ def main(exe: str, level: str) -> int:
     extras = {"full": "http+click+mousemove+keyboard+canvas-determinism+navsurface",
               "click": "http+ua+webdriver+dom+click+mousemove",
               "smoke": "http+ua+webdriver+dom"}[level]
-    last = None
     try:
-        for attempt in (1, 2, 3):
-            try:
-                ua = _drive(exe, url, level)
-                if attempt > 1:
-                    print(f"(note: drive succeeded on attempt {attempt} after a transient error)")
-                print(f"DRIVE GATE OK [{level}] | UA={ua} | {extras}=ok")
-                return 0
-            except Exception as e:  # noqa: BLE001 - gate: any failure must surface
-                last = e
-                msg = str(e).lower()
-                if attempt < 3 and any(t in msg for t in _TRANSIENT):
-                    print(f"(transient error on attempt {attempt}, retrying): {e}", file=sys.stderr)
-                    continue
-                break
+        ua = _drive(exe, url, level)
+    except Exception as e:  # noqa: BLE001 - gate: any failure must surface
+        # Playwright's playwright._impl._errors.TimeoutError, by name: the gate imports no playwright client.
+        verdict = "BLOCKED" if type(e).__name__ == "TimeoutError" else "FAILED"
+        print(f"DRIVE GATE {verdict} [{level}] at {_STEP[0]}: {e}", file=sys.stderr)
+        return 1
     finally:
         srv.shutdown()
-    print(f"DRIVE GATE FAILED [{level}]: {last}", file=sys.stderr)
-    return 1
+    print(f"DRIVE GATE OK [{level}] | UA={ua} | {extras}=ok")
+    return 0
 
 
 if __name__ == "__main__":

@@ -10,7 +10,7 @@ What is held:
 * THE CHECKS beside the columns, each with its negative and its positive: the v6 the core wrote, the ATYP against the family the core's own requests arrived by, the A and AAAA of the DoH, the order of the
   refusal and the grant at the proxy, the leak of the home's address, the zone of the GeoIP of the lab, the zone of a context;
 * THE CONTROLS: retail not reaching IPv6 on cli46 and cli6, or reaching it on cli4, or a run that did not launch or read something, is red whatever ours does;
-* THE FILE of known differences: its shape, a reason and a line for every entry, only cells of the catalogue, no duplicate, no difference that was not measured, only a shortening against ``origin/main`` (and a
+* THE FILE of known differences: its shape, a reason and a line for every entry, only cells of the catalogue, no duplicate, no difference that was not measured, only a shortening against ``origin/main`` (except an entry on a column main did not judge on that cell, computed from main's code; a
   pull request that introduces the file is free); and the verdict: undeclared is red, declared is not, a declared difference no longer seen is red, a slot a system cannot read is not judged;
 * Each known difference is measured against retail in the same run: stock-test: tests/test_dualstack_matrix_e2e.py::test_every_cell_reads_what_retail_reads_or_its_difference_is_declared.
 * WINDOWS' PERIMETER: each cell that does not run there says which configuration of ``lab.WINDOWS_WHY_OS`` it lacks.
@@ -21,11 +21,12 @@ import copy
 import json
 import os
 import re
+import socket
 import subprocess
 import sys
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any, Dict, List, Optional, Sequence
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import pytest
 
@@ -33,7 +34,9 @@ import _dualstack_cells as cells
 import _dualstack_lab as lab
 import _dualstack_matrix as m
 import _dualstack_proxies as proxies
+import _dualstack_proxydns as proxydns
 import _dualstack_services as services
+from _doh_servers import DOH_HOST
 from _engine_tag import engine_number_of_tag
 
 pytestmark = pytest.mark.unit
@@ -179,14 +182,14 @@ def test_the_workloads_that_need_webrtc_ask_for_the_permission_or_not_as_their_n
 
 
 def test_the_configs_make_every_road_of_the_catalogue_once_and_what_each_kind_needs():
-    configs = m.proxy_configs(m.WHERE_PX, FAKE_HOST, ("cert.pem", "key.pem")) + m.proxy_configs(m.WHERE_CTX, FAKE_HOST, ("cert.pem", "key.pem"))
+    configs = m.proxy_configs(m.WHERE_PX, FAKE_HOST, ("cert.pem", "key.pem"), SITE_PORT) + m.proxy_configs(m.WHERE_CTX, FAKE_HOST, ("cert.pem", "key.pem"), SITE_PORT)
     assert sorted(c["name"] for c in configs) == sorted(r.name for r in m.all_roads())
     for config in configs:
         parsed = proxies.ProxyConfig.from_dict(config)
         assert parsed.port == 0 and (parsed.kind == "https") == (parsed.cert is not None)
         assert (parsed.kind == "socks5") == ("udp" in config)
     with pytest.raises(ValueError, match="certificate"):
-        m.proxy_configs(m.WHERE_PX, FAKE_HOST, None)
+        m.proxy_configs(m.WHERE_PX, FAKE_HOST, None, SITE_PORT)
     assert {r.where for r in m.all_roads()} == {m.WHERE_PX, m.WHERE_CTX}
 
 
@@ -260,7 +263,8 @@ def test_a_part_runs_each_reference_its_cells_need_once_and_no_other(platform):
 def test_windows_does_not_count_the_cells_it_does_not_run_nor_the_udp_references_it_does_not_read():
     everything = m.cells_catalogue()
     (only,) = m.plan_parts(everything, 1, "windows")
-    assert [c.id for c in only.cells] == runs_on("windows") and "direct-cli4" not in [c.id for c in only.cells]
+    assert [c.id for c in only.cells] == runs_on("windows") and "direct-cli4" in [c.id for c in only.cells], "direct-cli4 runs on Windows, in a lab of its own home (Perimeter.lab_home)"
+    assert "proxy-http-v4" not in [c.id for c in only.cells], "a cell that is not direct-cli4 and has a reference in cli4 is still the home with NAT44, which Windows does not make"
     assert m.Reference("cli46u", "standard") not in only.references, "proxy-http-v6first runs on Windows without its UDP slot: its reference of the UDP is not run"
     (linux,) = m.plan_parts(everything, 1, "linux")
     assert len(linux.cells) == len(everything) and m.Reference("cli46u", "standard") in linux.references
@@ -404,7 +408,7 @@ def test_linux_runs_everything_and_windows_says_why_for_what_it_does_not():
 
 @pytest.mark.parametrize("cell_id, runs, skip, keys", [
     ("direct-cli46", True, (), ()),
-    ("direct-cli4", False, (), ("home with NAT44",)),
+    ("direct-cli4", True, (), ()),
     ("direct-cli6", False, (), ("direct IPv6 only",)),
     ("direct-cli46u", False, (), ("dual-stack network that filters UDP",)),
     ("proxy-socks5-both-v6first", True, (), ()),
@@ -662,7 +666,7 @@ def test_the_exit_of_a_context_with_one_family_is_known_when_its_visit_failed():
     assert m.check_context_zone({"timezone": "Asia/Seoul", "family": None}, zones.get, road) is None
     assert m.check_context_zone({"timezone": m.UNMEASURED, "family": None}, zones.get, road).unmeasured
     cell = m.cell_by_id("context-c")
-    result = m.judge_cell(cell, run(record(), extra=failed), {}, fake_ports(), zones.get)
+    result = m.judge_cell(cell, run(record(), extra=failed, trap_log=[]), {}, fake_ports(), zones.get)
     assert [d.signature for d in result.differences] == ["zone.context ours=America/Sao_Paulo expected=Asia/Seoul"]
 
 
@@ -908,15 +912,66 @@ def test_a_log_with_no_question_for_a_name_the_first_visit_reached_is_https_rr_n
     assert [d.column for d in failed.differences if d.column.startswith("https_rr.")] == [], "a destination that did not load is n/a, not not measured"
 
 
-def test_the_https_record_is_not_judged_behind_an_http_or_an_https_proxy_where_the_name_goes_to_the_proxy():
+def test_the_https_record_is_judged_behind_an_http_or_an_https_proxy_as_everywhere_else():
+    """The engine 75 asks the HTTPS record inside the tunnel of a CONNECT as retail does without a proxy (the engines before it do not: ``nsHttpChannel.cpp:8334-8344``, ``httpsRRAllowed`` needs ``!UsingConnect()``), so the
+    column is compared with retail's in the cells of an HTTP or an HTTPS proxy, whatever the engine. Ours asks it by the DoH of the core there (Juggler's ALWAYS_TUNNEL_VIA_PROXY, ``network/doh/FEATURE.md`` of the series),
+    retail by the lab's DNS."""
     for cell_id in ("proxy-http-v4", "proxy-https-v6first"):
         cell = m.cell_by_id(cell_id)
-        assert m.unjudged_slots(cell) == (m.RESOLVER,)
-        retail = {ref.id: run(h3hint_record(4 if "v4" in cell_id else 6, "h3"), dns_log=asked("A", "AAAA", "HTTPS")) for ref in cell.references}
-        result = m.judge_cell(cell, run(h3hint_record(4 if "v4" in cell_id else 6), declared(1), dns_log=asked("A", "AAAA")), retail, fake_ports(), lambda a: None)
-        assert [d for d in result.differences if d.column.startswith("https_rr.")] == [] and "https_rr.h3hint" not in result.readings_retail
-        assert result.readings_ours["https_rr.h3hint"] == m.NAME_AT_PROXY_WHY and "8340" in m.NAME_AT_PROXY_WHY
-    assert m.unjudged_slots(m.cell_by_id("direct-cli46")) == () and m.unjudged_slots(m.cell_by_id("proxy-socks5-both-v4")) == ()
+        family = 4 if "v4" in cell_id else 6
+        retail = {ref.id: run(h3hint_record(family, "h3"), dns_log=asked("A", "AAAA", "HTTPS")) for ref in cell.references}
+        silent = m.judge_cell(cell, run(h3hint_record(family), declared(1), doh_log=asked("A", "AAAA")), retail, fake_ports(), lambda a: None)
+        assert [d.signature for d in silent.differences if d.column.startswith("https_rr.")] == ["https_rr.h3hint ours=no retail=yes"], cell_id
+        assert silent.readings_retail["https_rr.h3hint"] == "yes" and silent.readings_ours["https_rr.h3hint"] == "no", "both sides are read: %s" % cell_id
+        asks = m.judge_cell(cell, run(h3hint_record(family), declared(1), doh_log=asked("A", "AAAA", "HTTPS")), retail, fake_ports(), lambda a: None)
+        assert [d for d in asks.differences if d.column.startswith("https_rr.")] == [], cell_id
+        assert asks.readings_ours["https_rr.h3hint"] == "yes"
+    assert not hasattr(m, "unjudged_slots") and not hasattr(m, "NAME_AT_PROXY_WHY"), "no cell is left out of the HTTPS question"
+
+
+def test_ours_is_read_from_the_doh_of_the_core_behind_every_kind_of_proxy_and_from_the_lab_dns_everywhere_else():
+    """Behind an http or an https proxy Juggler sets ALWAYS_TUNNEL_VIA_PROXY on the proxy of the session: the browser resolves every name itself by the DoH of the core through the proxy and the CONNECT names the address
+    (``network/doh/FEATURE.md`` of the series), so the lab's DNS never sees the names of ours there, as behind a SOCKS proxy; ours direct and every retail run are read from the lab's DNS."""
+    doh, dns = asked("A", "AAAA", "HTTPS"), asked("A")
+    through = m.RunData(h3hint_record(4), None, dns_log=dns, doh_log=doh)
+    assert sorted(m.proxies.KINDS) == ["http", "https", "socks4", "socks5"], "the four kinds of proxy road are the four this test covers"
+    for cell_id in ("proxy-http-v4first", "proxy-https-v4first", "proxy-socks5-both-v4first", "proxy-socks4-v4first"):
+        cell = m.cell_by_id(cell_id)
+        assert m.resolver_log(cell, through, True) is doh, cell_id
+        assert m.resolver_log(cell, through, False) is dns, "retail is read from the lab's DNS whatever the road of the cell: %s" % cell_id
+    direct = m.cell_by_id("direct-cli46")
+    assert m.resolver_log(direct, through, True) is dns and m.resolver_log(direct, through, False) is dns
+
+
+def test_behind_an_http_or_an_https_proxy_ours_https_rr_is_read_from_the_doh_of_the_core_whatever_the_lab_dns_holds():
+    """Questions of ours in the DoH of the core: measured (``yes``, ``no`` without the HTTPS one) and compared with retail's, which are in the lab's DNS. Questions only in the lab's DNS and none in the DoH: not measured, red."""
+    for cell_id in ("proxy-http-v4first", "proxy-https-v6first"):
+        cell = m.cell_by_id(cell_id)
+        family = 4 if "v4" in cell_id else 6
+        retail = {ref.id: run(h3hint_record(family, "h3"), dns_log=asked("A", "AAAA", "HTTPS")) for ref in cell.references}
+        columns = lambda result: [(d.signature, d.unmeasured) for d in result.differences if d.column.startswith("https_rr.")]      # noqa: E731
+        asks = m.judge_cell(cell, run(h3hint_record(family), declared(1), dns_log=[], doh_log=asked("A", "AAAA", "HTTPS")), retail, fake_ports(), lambda a: None)
+        assert columns(asks) == [] and asks.readings_ours["https_rr.h3hint"] == "yes", "a question in the DoH of the core is measured, whatever the lab's DNS holds: %s" % cell_id
+        silent = m.judge_cell(cell, run(h3hint_record(family), declared(1), dns_log=asked("A", "AAAA", "HTTPS"), doh_log=asked("A", "AAAA")), retail, fake_ports(), lambda a: None)
+        assert columns(silent) == [("https_rr.h3hint ours=no retail=yes", False)], "no HTTPS question in the DoH is a no, whatever the lab's DNS holds: %s" % cell_id
+        lab_only = m.judge_cell(cell, run(h3hint_record(family), declared(1), dns_log=asked("A", "AAAA", "HTTPS"), doh_log=[]), retail, fake_ports(), lambda a: None)
+        assert columns(lab_only) == [("https_rr.h3hint ours=unmeasured retail=yes", True)], "questions only in the lab's DNS are not ours: the cell is not measured and stays red: %s" % cell_id
+        assert lab_only.readings_ours["https_rr.h3hint"] == m.UNMEASURED, cell_id
+
+
+def test_behind_an_http_proxy_ours_https_rr_pre_is_read_from_the_doh_of_the_core_whatever_the_lab_dns_holds():
+    """The same for the question of ``pre.test`` of the preconnect cell: ours in the DoH of the core is measured, ours only in the lab's DNS is not measured (``https_rr.pre``)."""
+    cell_id = "preconnect-http-proxy-plain"
+    cell = m.cell_by_id(cell_id)
+    asks, silent = real_questions(PLAIN_PORT), real_questions(PLAIN_PORT, asked_for=())
+    ours = ours_preconnect(cell_id, questions=asks)
+    assert ours.doh_log == asks and ours.dns_log == [], "the fixture puts the questions of ours in the DoH of the core"
+    assert judged(cell_id, ours, retail_preconnect(True, questions=asks)) == []
+    assert judged(cell_id, ours_preconnect(cell_id, questions=silent), retail_preconnect(True, questions=asks)) == ["https_rr.pre ours=no retail=yes"]
+    lab_only = m.RunData(record(), site_log=ours.site_log, proxy_log=ours.proxy_log, dns_log=asks, doh_log=[])
+    result = m.judge_cell(cell, lab_only, {cell.ref_family.id: retail_preconnect(True, questions=asks)}, fake_ports(), lambda a: None)
+    assert [(d.signature, d.unmeasured) for d in result.differences if d.column == m.PRE_HTTPS_COLUMN] == [("https_rr.pre ours=unmeasured expected=yes", True)], "the lab's DNS holds the question but it is not ours: not measured, red"
+    assert m.pre_https_question(cell, lab_only, True, PLAIN_PORT) == m.UNMEASURED and m.pre_https_question(cell, lab_only, False, PLAIN_PORT) == "yes", "retail is read from the lab's DNS"
 
 
 def test_a_destination_with_no_https_record_keeps_the_protocol_of_its_first_visit_in_the_comparison():
@@ -989,9 +1044,9 @@ def test_the_context_c_reads_the_session_of_the_context_from_the_record_of_its_e
     cell = m.cell_by_id("context-c")
     assert cell.executor == m.EXECUTOR_CONTEXT and cell.references == ()
     zone_of = {m.proxy_exit_address(6): "Asia/Seoul"}.get
-    bad = m.judge_cell(cell, run(record(), extra={"timezone": "America/Sao_Paulo", "family": 6}), {}, fake_ports(), zone_of)
+    bad = m.judge_cell(cell, run(record(), extra={"timezone": "America/Sao_Paulo", "family": 6}, trap_log=[]), {}, fake_ports(), zone_of)
     assert [d.signature for d in bad.differences] == ["zone.context ours=America/Sao_Paulo expected=Asia/Seoul"]
-    assert m.judge_cell(cell, run(record(), extra={"timezone": "Asia/Seoul", "family": 6}), {}, fake_ports(), zone_of).differences == []
+    assert m.judge_cell(cell, run(record(), extra={"timezone": "Asia/Seoul", "family": 6}, trap_log=[]), {}, fake_ports(), zone_of).differences == []
 
 
 def test_a_socks5_cell_judges_the_atyp_and_the_doh_beside_its_columns():
@@ -1007,6 +1062,34 @@ def test_a_socks5_cell_judges_the_atyp_and_the_doh_beside_its_columns():
     assert sorted(d.column for d in today) == ["declaration.v6", "doh.types"], "A only at the DoH is a difference whatever the declaration: retail asks A and AAAA"
     both = m.judge_cell(cell, run(rec, declared(0), proxy_log=connect, echo_log=echo, doh_log=doh), refs, fake_ports(), lambda a: None).differences
     assert [d.column for d in both] == ["declaration.v6"], "A and AAAA at the DoH with v6=0: only the declaration differs"
+
+
+def test_the_name_of_the_doh_never_reaches_the_resolver_of_the_machine_of_an_exit_with_only_ipv6():
+    """With no IPv4 at the exit the session's DoH is reached by its NAME, which the browser sends to the exit (SOCKS5 DOMAINNAME, the CONNECT of an HTTP or an HTTPS proxy): the resolver of the machine of the
+    browser, the trap of the lab that records every question, is never asked it. The check reads the trap of the run, in the cells of the proxies whose exit has only IPv6 and in the context cell of such an exit."""
+    carrying = sorted(c.id for c in m.cells_catalogue() if "doh-home" in c.checks)
+    assert carrying == ["context-c", "proxy-http-v6", "proxy-https-v6", "proxy-socks5-both-v6", "proxy-socks5-none-v6", "proxy-socks5-v4-v6"], "the cells that read the trap for the name of the DoH: %s" % carrying
+    assert not [c for c in carrying if m.perimeter(m.cell_by_id(c), "windows").runs], "the trap is the resolver of the Linux lab: a cell that has the check does not run where there is none"
+    for cell_id in carrying:
+        cell = m.cell_by_id(cell_id)
+        assert cell.net == "clipx" and (cell_id == "context-c" or cell.road.policy == proxies.V6), "the check is of the exits with no IPv4 only: %s" % cell_id
+    host = DOH_HOST
+    asked = [{"name": host, "type": "A", "family": 4}, {"name": host, "type": "AAAA", "family": 4}]
+    others = [{"name": "dual.test", "type": "A"}, {"name": "example.org", "type": "A", lab.TRAP_CONNECTIVITY_FIELD: True}]
+    assert m.check_doh_home([]) is None and m.check_doh_home(others) is None, "no question, or questions for other names, is no leak of the name of the DoH"
+    assert m.check_doh_home(asked + others).signature == "doh.home ours=2 expected=0", "each question for the name counts, whatever its type"
+    assert m.check_doh_home([{"name": host, "type": "A", lab.TRAP_CONNECTIVITY_FIELD: True}]) is None, "an answer to the connectivity service is not a leak (the field marks the names the trap answers)"
+    unmeasured = m.check_doh_home(None)
+    assert unmeasured.unmeasured and unmeasured.signature == "doh.home ours=%s expected=0" % m.UNMEASURED, "a resolver that was not read is not an agreement"
+    cell = m.cell_by_id("proxy-http-v6")
+    refs = refs_for(cell, standard_record())
+
+    def read(trap: Optional[List[Dict[str, Any]]]) -> List[str]:
+        return [d.signature for d in m.judge_cell(cell, run(record(), declared(1), trap_log=trap), refs, fake_ports(), lambda a: None).differences if d.column == "doh.home"]
+
+    assert read([]) == [] and read(others) == []
+    assert read(asked) == ["doh.home ours=2 expected=0"], "the cell is red when the name of the DoH reached the resolver of the machine"
+    assert read(None) == ["doh.home ours=%s expected=0" % m.UNMEASURED]
 
 
 # ---------------------------------------------------------------------------------------------------------------------------------------------- the controls
@@ -1081,11 +1164,11 @@ def test_every_difference_the_file_declares_is_one_the_comparison_can_write():
         column = e["signature"].split(" ", 1)[0]
         base = column.split("/")[-1]
         names = {"tcp", "h3", "webrtc"}
-        assert base.split(".")[0] in names | {"declaration", "atyp", "doh", "zone", "order", "leak", "connect", "h2", "preconnect", "https_rr"}, e
+        assert base.split(".")[0] in names | {"declaration", "atyp", "doh", "zone", "order", "leak", "connect", "h2", "preconnect", "https_rr", "model"}, e
         if base.startswith("https_rr."):
             dest = base.split(".", 1)[1]
             read = "preconnect" in cell.checks if base == m.PRE_HTTPS_COLUMN else dest in m.HTTPS_DESTINATIONS and dest in m.reads_of(cell.workload)
-            assert m.RESOLVER not in m.unjudged_slots(cell) and read, "a cell that is not judged on the HTTPS record, or that does not read the destination, cannot see it: %s" % e
+            assert read, "a cell that does not read the destination cannot see it: %s" % e
         if base.startswith("declaration"):
             assert "declaration" in cell.checks, e
         if base == "webrtc.ports":
@@ -1096,6 +1179,8 @@ def test_every_difference_the_file_declares_is_one_the_comparison_can_write():
             assert "preconnect" in cell.checks, e
         if base.startswith("connect."):
             assert "connect-target" in cell.checks, e
+        if base.startswith("model."):
+            assert "model" in cell.checks, e
         if base.startswith("h2."):
             assert diagnosis, e
 
@@ -1138,6 +1223,162 @@ def test_the_file_of_main_is_read_from_git_or_from_the_copy_a_job_without_histor
     copy_of_main.write_text(body, encoding="utf-8")
     assert m.main_known(environ={m.MAIN_FILE_VARIABLE: str(copy_of_main)}) == ("present", file_of(entry()))
     assert m.main_known(environ={m.MAIN_FILE_VARIABLE: "absent"}) == ("absent", None)
+
+
+HTTPS_RR = "https_rr.dual ours=no retail=yes"
+UNJUDGED = {"proxy-http-v4first": ("resolver",), "proxy-http-v6first": ("resolver",), "proxy-socks5-both-v4first": ()}
+
+
+def test_a_new_entry_on_a_column_main_judged_on_that_cell_is_red_and_one_on_a_column_main_did_not_judge_there_is_free():
+    """The rule: main's file may only shorten, unless main did not judge the column of the entry on that cell (the slot of the column is in what main does not judge there)."""
+    main = file_of(entry())
+    free = entry(signature=HTTPS_RR)
+    assert m.known_problems(file_of(entry(), free), IDS, main, "present", UNJUDGED) == []
+    assert any("may only shorten" in p for p in m.known_problems(file_of(entry(), free), IDS, main, "present", None)), "no table, nothing is admitted"
+    judged_there = entry(cell="proxy-socks5-both-v4first", signature=HTTPS_RR)      # main judged https_rr there: the slot is not in its tuple
+    problems = m.known_problems(file_of(entry(), judged_there), IDS, main, "present", UNJUDGED)
+    assert len(problems) == 1 and "proxy-socks5-both-v4first" in problems[0] and "may only shorten" in problems[0]
+    other_column = entry(signature="tcp.dual ours=ok/6/h2 retail=ok/4/h2")      # the slot of tcp.* is the families', which main judged on the cell of the table
+    problems = m.known_problems(file_of(entry(), other_column), IDS, main, "present", UNJUDGED)
+    assert len(problems) == 1 and "tcp.dual" in problems[0]
+    assert m.known_problems(file_of(entry(), entry(signature="https_rr.pre ours=no retail=yes", os="windows")), IDS, main, "present", UNJUDGED) == [], "the os of an entry does not decide it"
+
+
+def test_a_new_entry_on_a_cell_main_has_no_catalogue_entry_for_is_free_and_a_prefix_of_the_column_does_not_hide_its_slot():
+    main = file_of(entry())
+    on_new_cell = entry(cell="e2-https-connect-allowed", signature="tcp.dual ours=ok/6/h2 retail=ok/4/h2")
+    assert "e2-https-connect-allowed" not in UNJUDGED
+    assert m.known_problems(file_of(entry(), on_new_cell), IDS, main, "present", UNJUDGED) == []
+    prefixed = entry(signature="ctx/" + HTTPS_RR)      # the slot is read from the column after the last slash, as ``judge`` reads it
+    assert m.known_problems(file_of(entry(), prefixed), IDS, main, "present", UNJUDGED) == []
+    assert m.known_problems(file_of(entry(), on_new_cell), IDS, None, "absent", UNJUDGED) == []
+
+
+def test_the_slots_main_does_not_judge_are_read_from_the_copy_a_job_without_history_names(tmp_path):
+    copy = tmp_path / "unjudged.json"
+    copy.write_text(json.dumps({"proxy-http-v4": ["resolver"], "proxy-socks5-both-v4first": []}), encoding="utf-8")
+    assert m.main_unjudged_slots(environ={m.MAIN_UNJUDGED_VARIABLE: str(copy)}) == ("present", {"proxy-http-v4": ("resolver",), "proxy-socks5-both-v4first": ()})
+    assert m.main_unjudged_slots(environ={m.MAIN_UNJUDGED_VARIABLE: "absent"}) == ("absent", {})
+
+
+def _toy_main(root: Path, matrix_source: Optional[str]) -> None:
+    """A repository whose ``origin/main`` has (when ``matrix_source``) a ``tests/_dualstack_matrix.py`` of that text."""
+    def git(*argv: str) -> None:
+        subprocess.run(["git", "-C", str(root), "-c", "user.name=t", "-c", "user.email=t@example.com", *argv], check=True, capture_output=True)
+    git("init", "-q")
+    (root / "scripts").mkdir()
+    (root / "scripts" / "keep.txt").write_text("x", encoding="utf-8")
+    (root / "tests").mkdir()
+    (root / "tests" / "other.py").write_text("", encoding="utf-8")
+    if matrix_source is not None:
+        (root / "tests" / "_dualstack_matrix.py").write_text(matrix_source, encoding="utf-8")
+    git("add", "-A")
+    git("commit", "-q", "-m", "main")
+    git("update-ref", "refs/remotes/origin/main", "HEAD")
+
+
+TOY_MATRIX = """
+class _Cell:
+    def __init__(self, id): self.id = id
+def cells_catalogue(): return [_Cell("a"), _Cell("b")]
+def unjudged_slots(cell): return ("resolver",) if cell.id == "a" else ()
+def judged_ids(): return ["a", "b", "diagnosis"]
+"""
+TOY_OLD_MATRIX = """
+class _Cell:
+    def __init__(self, id): self.id = id
+def cells_catalogue(): return [_Cell("a")]
+"""
+
+
+@pytest.mark.parametrize("source, expected", [
+    (TOY_MATRIX, ("present", {"a": ("resolver",), "b": (), "diagnosis": ()})),      # computed by the code of main, a diagnosis judges everything
+    (TOY_OLD_MATRIX, ("present", {"a": ()})),      # a main that has no such function judges everything
+    (None, ("absent", {})),      # a main with no matrix: every cell is new
+])
+def test_the_slots_main_does_not_judge_are_computed_from_the_code_of_origin_main_never_from_a_list(tmp_path, monkeypatch, source, expected):
+    for name in [n for n in os.environ if n.startswith("GIT_")]:
+        monkeypatch.delenv(name)
+    _toy_main(tmp_path, source)
+    assert m.main_unjudged_slots(root=tmp_path, environ={}) == expected
+
+
+def test_the_slots_main_does_not_judge_are_unknown_where_origin_main_is_not_in_the_checkout(tmp_path, monkeypatch):
+    for name in [n for n in os.environ if n.startswith("GIT_")]:
+        monkeypatch.delenv(name)
+    subprocess.run(["git", "-C", str(tmp_path), "init", "-q"], check=True, capture_output=True)
+    assert m.main_unjudged_slots(root=tmp_path, environ={}) == ("unknown", None)
+
+
+# ---------------------------------------------------------------------------------------------------------------------------------------------- the entries with a reference (a difference of the retail of the lab)
+
+LAB_REFERENCE = "windows-below-22000"
+
+
+def of_the_lab(**changes: str) -> Dict[str, str]:
+    """An entry of Windows that is a difference of the lab's retail (Windows Server 2022, build 20348): it carries ``reference``."""
+    return entry(os="windows", reference=LAB_REFERENCE, **changes)
+
+
+def test_a_new_entry_with_the_reference_of_the_lab_is_admitted_against_a_main_that_lacks_it_and_the_same_entry_without_it_is_red():
+    main = file_of(entry(cell="proxy-https-v4first"))
+    assert m.known_problems(file_of(entry(cell="proxy-https-v4first"), of_the_lab()), IDS, main, "present") == []
+    bare = entry(os="windows")
+    problems = m.known_problems(file_of(entry(cell="proxy-https-v4first"), bare), IDS, main, "present")
+    assert len(problems) == 1 and "may only shorten" in problems[0] and "os windows" in problems[0], problems
+
+
+def test_the_reference_is_not_part_of_the_identity_of_an_entry():
+    main = file_of(entry(os="windows"))
+    assert m.known_problems(file_of(of_the_lab()), IDS, main, "present") == [], "the same (cell, signature, os) with the key is main's entry"
+    assert m.known_problems(file_of(of_the_lab(), of_the_lab()), IDS, None, "absent") != [], "and it is declared twice"
+
+
+@pytest.mark.parametrize("changes", [{"os": "linux"}, {"os": None}, {"reference": "windows-below-20000"}])
+def test_the_reference_is_only_the_one_value_and_only_on_an_entry_of_windows_and_says_where_what_and_how(changes):
+    wrong = {**of_the_lab(), **changes}
+    wrong = {k: v for k, v in wrong.items() if v is not None}
+    problems = m.known_problems(file_of(wrong), IDS, None, "absent")
+    assert len(problems) == 1, problems
+    for word in (m.KNOWN_RELATIVE, "entry 0", "reference must be one of", LAB_REFERENCE, "os windows", "or take the key out"):
+        assert word in problems[0], (word, problems)
+    assert m.known_problems(file_of(wrong), IDS, file_of(), "present") != [], "and a wrong reference admits nothing against main"
+
+
+def test_an_entry_with_the_reference_is_red_on_a_host_of_build_22000_or_more_seen_or_not_and_declared_below_it():
+    known = [of_the_lab()]
+    cell = "proxy-http-v4first"
+    seen = [result(cell, SIG)]
+    below = m.judge(seen, known, {}, [cell], engine=75, system="windows", host_build=20348)
+    assert below.red == [] and below.rows[0]["status"] == "declared", below
+    for build in (22000, 26100):
+        above = m.judge(seen, known, {}, [cell], engine=75, system="windows", host_build=build)
+        assert len(above.red) == 1 and cell in above.red[0] and SIG in above.red[0] and str(build) in above.red[0] and "22000" in above.red[0] and "Where:" in above.red[0] and "How: delete the entry" in above.red[0], above.red
+        assert above.rows[0]["status"] == "declared", "the difference is declared; the entry is what is red"
+    gone = m.judge([result(cell)], known, {}, [cell], engine=75, system="windows", host_build=26100).red
+    assert len(gone) == 2 and any("22000" in r for r in gone) and any("no longer seen" in r for r in gone), gone
+    below_gone = m.judge([result(cell)], known, {}, [cell], engine=75, system="windows", host_build=20348).red
+    assert len(below_gone) == 1 and "no longer seen" in below_gone[0], "below 22000 the entry is the ordinary one"
+    assert m.judge(seen, known, {}, [cell], engine=75, system="windows").red == [], "no build in the result of the leg: nothing is read from this process"
+    assert m.judge([result(cell)], known, {}, [cell], engine=75, system="linux", host_build=26100).red == [], "an entry of Windows declares nothing on Linux"
+    bare = [entry(os="windows")]
+    assert m.judge(seen, bare, {}, [cell], engine=75, system="windows", host_build=26100).red == [], "an entry without the reference does not depend on the build"
+
+
+@pytest.mark.parametrize("platform, build, red", [("windows", None, True), ("windows", 20348, False), ("linux", None, False)])
+def test_a_windows_leg_that_did_not_record_its_build_is_a_problem_of_the_lab(platform, build, red):
+    problems = m.leg_problems(platform, build)
+    assert bool(problems) is red, problems
+    if red:
+        assert "windows_build" in problems[0] and "tests/test_dualstack_matrix_e2e.py" in problems[0] and "correct the lab" in problems[0]
+
+
+def test_the_build_of_the_host_is_the_real_build_on_windows_and_none_elsewhere(monkeypatch):
+    monkeypatch.setattr(sys, "platform", "linux")
+    assert m.host_windows_build() is None
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setattr(sys, "getwindowsversion", lambda: SimpleNamespace(build=26100, platform_version=(10, 0, 20348)), raising=False)
+    assert m.host_windows_build() == 26100, "the build of the system, never platform_version (which a manifest can change)"
 
 
 # ---------------------------------------------------------------------------------------------------------------------------------------------- the verdict
@@ -1260,21 +1501,52 @@ def test_an_entry_that_adds_drops_or_changes_its_os_against_main_is_a_new_entry_
     assert "os windows" in m.known_problems(windows, IDS, plain, "present")[0]
 
 
+HTTPS_QUESTION_PROXY_CELLS = tuple("proxy-%s-%s" % (kind, policy) for kind in ("http", "https") for policy in ("v4", "v4first", "v6first"))
+HTTPS_QUESTION_PROXY_CELLS_ON_WINDOWS = ("proxy-http-v4first", "proxy-http-v6first", "proxy-https-v4first", "proxy-https-v6first")      # the cells that run on Windows (proxy-http-v4, proxy-http-v6 and the https ones need the NAT44 home or the IPv6-only network, which the one adapter of Windows lacks)
+PRE_HTTPS_QUESTION_PROXY_CELLS = ("preconnect-http-proxy", "preconnect-https-proxy", "preconnect-http-proxy-plain", "preconnect-https-proxy-plain")
+HTTPS_QUESTION_DIRECT_CELLS_ON_WINDOWS = ("direct-cli46", "remote-cli46", "e4-sym")      # the direct cells where the declared Windows 11 asks the HTTPS question and the retail of Windows Server 2022 (build 20348) does not
+HTTPS_QUESTION_SOCKS5_CELLS_ON_WINDOWS = (("proxy-socks5-none-v4first", "proxy-socks5-none-v6first", "proxy-socks5-both-v4first", "proxy-socks5-both-v6first", "proxy-socks5-v4-v4first", "proxy-socks5-v4-v6first")
+                                          + ("preconnect-socks5-proxy", "preconnect-socks5-proxy-plain"))
+CLOSES_76_WINDOWS = "76: the Windows reference of the matrix runs on a host of build 26100"      # the entries of the HTTPS question that exist because the reference of the matrix runs on a Windows below 22000 close when it runs on build 26100
+
+
 def test_the_entries_of_the_file_that_name_an_os_are_ones_the_system_runs_and_write_the_difference_the_comparison_writes():
-    named = [e for e in m.read_known()["differences"] if "os" in e]
+    known = m.read_known()["differences"]
+    named = [e for e in known if "os" in e]
+    assert not [e for e in known if "reference" in e], "no entry has a reference of the lab: the Windows reference of the matrix runs on Windows 11 (build 26100), and the judge makes such an entry red there"
+    assert not [e for e in named if e["os"] == "windows" and e["signature"].startswith("https_rr.")], "retail on Windows 11 asks the HTTPS question ours asks: no entry of Windows declares it"
+    assert not [e for e in named if e["os"] == "windows" and e["cell"] in set(HTTPS_QUESTION_DIRECT_CELLS_ON_WINDOWS) | set(HTTPS_QUESTION_SOCKS5_CELLS_ON_WINDOWS) | set(HTTPS_QUESTION_PROXY_CELLS_ON_WINDOWS) | set(PRE_HTTPS_QUESTION_PROXY_CELLS)], "no entry of Windows is left for the cells of the HTTPS question"
     assert {(e["cell"], e["signature"], e["os"]) for e in named} == (
-        {(c, m.difference_of("https_rr.h3hint", "yes", "no").signature, "windows")
-         for c in ("proxy-socks5-none-v4first", "proxy-socks5-none-v6first", "proxy-socks5-both-v4first", "proxy-socks5-both-v6first", "proxy-socks5-v4-v4first", "proxy-socks5-v4-v6first")}
-        | {(c, m.difference_of("h3.lit6", "no-h3", "h3/6").signature, "windows") for c in ("proxy-socks5-both-v4first", "proxy-socks5-both-v6first")}
-        | {("preconnect-socks5-proxy", "https_rr.pre ours=yes retail=no", "windows")}
-        | {("preconnect-socks5-proxy-plain", "https_rr.pre ours=yes retail=no", "windows")}      # Windows retail (Server 2022) does not ask the HTTPS question, ours does (the DNS prefetch of the channel is on behind a proxy): the same fact as the cell without -plain
-        | {("direct-cli46", "webrtc.ports ours=consecutive retail=apart", "linux"), ("e1-permission", "webrtc.host -rel:ports_consecutive=False +rel:ports_consecutive=True", "linux")})
+        {("direct-cli46", "webrtc.ports ours=consecutive retail=apart", "linux"), ("e1-permission", "webrtc.host -rel:ports_consecutive=False +rel:ports_consecutive=True", "linux")}
+        | {(c, m.difference_of("https_rr.h3hint", "no", "yes").signature, "linux") for c in HTTPS_QUESTION_PROXY_CELLS}      # behind an HTTP or an HTTPS proxy ours asks no HTTPS question until the engine 75 (the entries have until_engine 75)
+        | {(c, m.difference_of("https_rr.pre", "no", "yes").signature, "linux") for c in PRE_HTTPS_QUESTION_PROXY_CELLS})
     for e in named:
         assert m.perimeter(m.cell_by_id(e["cell"]), e["os"]).runs, e
-        assert e["closes"].startswith("75: " if e["os"] == "windows" else "74: E1, intended difference") and e["why"].strip(), e
-    assert [e for e in named if e["signature"].startswith("h3.lit6")][0]["closes"] == "75: Happy Eyeballs through our proxy"
-    assert all("IsWin11OrLater" in e["why"] for e in named if e["signature"].startswith("https_rr.") and e["os"] == "windows")
-    assert all("nsHttpChannel.cpp:8359-8361" in e["why"] for e in named if e["signature"].startswith("h3.lit6"))
+        until_75 = e.get("until_engine") == 75 and e["os"] == "linux"
+        assert e["closes"].startswith("75: " if e["os"] == "windows" or until_75 else "74: E1, intended difference") and e["why"].strip(), e
+        assert until_75 == (e["signature"].startswith(("https_rr.h3hint ours=no", "https_rr.pre ours=no"))), e
+    assert not [e for e in named if e["closes"] == CLOSES_76_WINDOWS], "no entry closes with the 76: the entries that did are gone"
+    assert not [e for e in known if e["signature"].startswith("h3.lit6")], "from the engine 75 Happy Eyeballs goes through the SOCKS5 proxy of the session, so the HTTP/3 of the IPv6 literal is the same as retail's and that difference is no longer declared"
+
+
+@pytest.mark.parametrize("cell_id, signature", [(c, "https_rr.h3hint ours=no retail=yes") for c in HTTPS_QUESTION_PROXY_CELLS] + [(c, "https_rr.pre ours=no retail=yes") for c in PRE_HTTPS_QUESTION_PROXY_CELLS])
+def test_the_https_question_behind_an_http_or_an_https_proxy_is_declared_on_linux_until_the_75_and_red_when_it_goes_changes_or_the_engine_is_the_75(cell_id, signature):
+    """The record is off inside a tunnel of CONNECT until the engine 75 asks it (nsHttpChannel.cpp:8334-8344): ours asks no HTTPS question where retail run directly asks it. The entry holds on Linux (the retail of a
+    Windows Server 2022 does not ask either) and declares nothing from the engine 75."""
+    known = [e for e in m.read_known()["differences"] if (e["cell"], e["signature"]) == (cell_id, signature)]
+    assert len(known) == 1
+    declared = known[0]
+    assert (declared["until_engine"], declared["os"]) == (75, "linux") and declared["closes"] == "75: the HTTPS record is asked inside the tunnel of a CONNECT behind an HTTP or an HTTPS proxy (part C)", declared
+    assert "UsingConnect" in declared["why"] and "test_every_cell_reads_what_retail_reads_or_its_difference_is_declared" in declared["why"], declared
+    seen = [result(cell_id, signature)]
+    assert m.judge(seen, known, {}, [cell_id], engine=74, system="linux").red == [], "declared and seen"
+    gone = m.judge([result(cell_id)], known, {}, [cell_id], engine=74, system="linux").red
+    assert len(gone) == 1 and "no longer seen" in gone[0] and signature in gone[0], gone
+    after = m.judge(seen, known, {}, [cell_id], engine=75, system="linux").red
+    assert len(after) == 1 and signature in after[0] and "[differs]" in after[0], "from the 75 the entry declares nothing and the cell that still shows it is red"
+    windows = m.judge(seen, known, {}, [cell_id], engine=74, system="windows").red
+    assert len(windows) == 1 and "[differs]" in windows[0], "the entry is of Linux: the same difference on Windows is red"
+    assert m.judge([result(cell_id)], known, {}, [cell_id], engine=74, system="windows").red == [], "and an entry of Linux is not 'no longer seen' on Windows"
 
 
 def test_the_engine_under_test_is_the_one_the_core_is_sealed_to_unless_the_call_names_one(monkeypatch):
@@ -1359,7 +1631,7 @@ def test_the_file_check_accepts_until_engine_and_an_entry_without_it_and_the_fil
     for e in m.read_known()["differences"]:
         assert (e.get("until_engine") == 74) == ((e["cell"], e["signature"].split(" ", 1)[0]) in marked), e
         assert "until_engine" not in e or e["closes"].startswith("%d: " % e["until_engine"]), e
-    assert {e["until_engine"] for e in m.read_known()["differences"] if e["cell"] in PRE_PROXY_CELLS and e["signature"].startswith("preconnect.")} == {75}
+    assert not [e for e in m.read_known()["differences"] if e["cell"] in PRE_PROXY_CELLS and e["signature"].startswith("preconnect.")], "the engine 75 closes the connection ahead of the request behind an HTTP or an HTTPS proxy: nothing declares it"
 
 
 def test_another_difference_in_a_cell_that_has_a_declared_one_is_red_and_the_declared_one_is_not():
@@ -1416,7 +1688,7 @@ def test_the_socks5_relay_that_carries_a_family_the_exit_lacks_expects_no_udp_an
     assert cell.udp_reference == m.Reference("cli46u", "standard")
     assert cell.checks == ("declaration", "atyp", "doh")
     assert m.quic_road(cell.udp_reference) is False and m.build_case(cell, fake_ports(), "ca.pem", "geoip.mmdb")["quic_road"] is False
-    config = [c for c in m.proxy_configs(m.WHERE_PX, FAKE_HOST, ("c", "k")) if c["name"] == "socks5-extra-v4"]
+    config = [c for c in m.proxy_configs(m.WHERE_PX, FAKE_HOST, ("c", "k"), SITE_PORT) if c["name"] == "socks5-extra-v4"]
     assert len(config) == 1 and config[0]["policy"] == "v4" and proxies.ProxyConfig.from_dict(config[0]).udp == proxies.UDP_EXTRA
 
 
@@ -1441,7 +1713,7 @@ def test_the_strict_socks5_relay_is_read_like_socks5_both_and_its_ice_must_succe
     assert cell.road.udp == proxies.UDP_STRICT and cell.road.name == "socks5-strict-v4" and cell.expect_v6 is False
     assert (cell.ref_family, cell.ref_udp) == (m.Reference("cli4", "standard"), None) and cell.workload == "standard"
     assert m.road_references(m.road("socks5", "v6first", "strict")) == (m.Reference("cli46", "standard"), None)
-    config = [c for c in m.proxy_configs(m.WHERE_PX, FAKE_HOST, ("c", "k")) if c["name"] == "socks5-strict-v4"]
+    config = [c for c in m.proxy_configs(m.WHERE_PX, FAKE_HOST, ("c", "k"), SITE_PORT) if c["name"] == "socks5-strict-v4"]
     assert len(config) == 1 and config[0]["udp"] == "strict" and proxies.ProxyConfig.from_dict(config[0]).udp == proxies.UDP_STRICT
     # a srflx born through the relay is the column that says the ICE succeeded: when it is lost, the comparison on cli4 finds the column missing on ours
     retail = record(rtc=webrtc([candidate("host", None, "mdns"), candidate("srflx", 4, "rt4.wan4")], [{"family": 4, "protocol": "udp", "matches_host": False}]))
@@ -1514,7 +1786,7 @@ def retail_preconnect(plain: bool = False, ahead: int = 1, late: int = 0, dns: S
 def ours_preconnect(cell_id: str, ahead: int = 1, late: int = 0, dns: Sequence[str] = ("A", "AAAA", "HTTPS"), source: Optional[str] = None, openings: Optional[int] = None,
                     absolute_late: bool = False, questions: Optional[List[Dict[str, Any]]] = None, **log: Any) -> m.RunData:
     """Our run through the proxy of the cell: the connections come from the exit of the proxy, the proxy carried the page and each connection of ``pre.test`` (``openings`` of them when the test says so, a
-    request in absolute form for the late ones when ``absolute_late``), and the questions went to the resolver of its road (``resolver_log``: the DoH behind a SOCKS proxy, the lab's DNS behind the others)."""
+    request in absolute form for the late ones when ``absolute_late``), and the questions went to the resolver of its road (``resolver_log``: the DoH of the core behind every proxy, http, https and socks, as Juggler's ALWAYS_TUNNEL_VIA_PROXY makes the browser resolve by it)."""
     cell = m.cell_by_id(cell_id)
     plain = m.plain_scheme(cell.workload)
     exit_source = m.exit_sources(cell.road)[0] if source is None else source
@@ -1522,7 +1794,7 @@ def ours_preconnect(cell_id: str, ahead: int = 1, late: int = 0, dns: Sequence[s
     carried = ahead + late if openings is None else openings
     proxy_log = [http_connect("lit4", SITE_PORT)] + [http_connect("lit4", port) for _ in range(carried - (late if absolute_late else 0))]
     proxy_log += [http_connect("name", port, "absolute", "GET") for _ in range(late if absolute_late else 0)]
-    return m.RunData(record(), site_log=pre_site_log(plain, exit_source, ahead, late, **log), proxy_log=proxy_log, **{"doh_log" if cell.road.kind in ("socks4", "socks5") else "dns_log": pre_dns(*dns) if questions is None else questions})
+    return m.RunData(record(), site_log=pre_site_log(plain, exit_source, ahead, late, **log), proxy_log=proxy_log, doh_log=pre_dns(*dns) if questions is None else questions)
 
 
 def judged(cell_id: str, ours: m.RunData, retail: m.RunData, skip: Sequence[str] = ()) -> List[str]:
@@ -1585,13 +1857,12 @@ def test_each_reading_of_the_preconnect_is_the_same_as_retail_or_a_difference_th
         # a connection that the proxy opened and the site never accepted, or the other way: one CONNECT more or less than retail's connections
         assert judged(cell_id, ours_preconnect(cell_id, openings=2), retail_preconnect(plain)) == ["preconnect.openings ours=2 expected=1"], cell_id
         assert judged(cell_id, ours_preconnect(cell_id, openings=0), retail_preconnect(plain)) == ["preconnect.openings ours=0 expected=1"], cell_id
-        # the questions asked about pre.test are not retail's: the addresses, and the HTTPS record where the browser is the one that asks (behind an HTTP or an HTTPS proxy the column is judged for no destination)
-        asks = m.RESOLVER not in m.unjudged_slots(m.cell_by_id(cell_id))
+        # the questions asked about pre.test are not retail's: the addresses, and the HTTPS record
         resolves = m.cell_by_id(cell_id).road.kind in (proxies.SOCKS4, proxies.SOCKS5)      # the browser resolves the names: the expectation is the types of the resolution, not retail's
         assert judged(cell_id, ours_preconnect(cell_id, dns=("A", "HTTPS")), retail_preconnect(plain)) == ["preconnect.dns ours=A %s=A+AAAA" % ("expected" if resolves else "retail")], cell_id
-        assert judged(cell_id, ours_preconnect(cell_id, dns=("A", "AAAA")), retail_preconnect(plain)) == (["https_rr.pre ours=no retail=yes"] if asks else []), cell_id
-        assert judged(cell_id, ours_preconnect(cell_id), retail_preconnect(plain, dns=("A", "AAAA"))) == (["https_rr.pre ours=yes retail=no"] if asks else []), cell_id
-        assert judged(cell_id, ours_preconnect(cell_id, dns=()), retail_preconnect(plain)) == ["preconnect.dns ours=unmeasured expected=A+AAAA"] + (["https_rr.pre ours=unmeasured expected=yes"] if asks else []), "no question in the log is not an agreement"
+        assert judged(cell_id, ours_preconnect(cell_id, dns=("A", "AAAA")), retail_preconnect(plain)) == ["https_rr.pre ours=no retail=yes"], cell_id
+        assert judged(cell_id, ours_preconnect(cell_id), retail_preconnect(plain, dns=("A", "AAAA"))) == ["https_rr.pre ours=yes retail=no"], cell_id
+        assert judged(cell_id, ours_preconnect(cell_id, dns=()), retail_preconnect(plain)) == ["preconnect.dns ours=unmeasured expected=A+AAAA"] + ["https_rr.pre ours=unmeasured expected=yes"], "no question in the log is not an agreement"
         # a connection that came from the machine of the browser, not from the exit of the proxy
         assert judged(cell_id, ours_preconnect(cell_id, source=lab.client("clipx").seen[0]), retail_preconnect(plain)) == ["preconnect.peer ours=host expected=exit"], cell_id
         assert judged(cell_id, ours_preconnect(cell_id, source=lab.client("clipx").seen[0]), retail_preconnect(plain), skip=(m.PEER,)) == [], "a system that cannot read the peer does not judge it"
@@ -1611,8 +1882,6 @@ def test_the_question_for_the_https_record_of_pre_test_is_read_at_the_name_with_
     site of the run (the site's for https, the plain site's for http), which is not the same number in the two kinds of cell."""
     for cell_id in PRECONNECT_CELLS:
         plain = cell_id.endswith("-plain")
-        if m.RESOLVER in m.unjudged_slots(m.cell_by_id(cell_id)):
-            continue
         port = PLAIN_PORT if plain else SITE_PORT
         asks, silent = real_questions(port), real_questions(port, asked_for=())
         assert judged(cell_id, ours_preconnect(cell_id, questions=silent), retail_preconnect(plain, questions=asks)) == ["https_rr.pre ours=no retail=yes"], cell_id
@@ -1651,6 +1920,118 @@ def test_a_preconnect_reading_that_the_record_cannot_give_is_not_measured_and_ne
     cell = m.cell_by_id(PRECONNECT_CELLS[0])
     unmeasured = [d for d in m.judge_cell(cell, ours_preconnect(cell.id, fence=False, real=False), {cell.ref_family.id: retail_preconnect()}, fake_ports(), lambda a: None).differences if d.column.startswith("preconnect.")]
     assert unmeasured and all(d.unmeasured for d in unmeasured if "ours=unmeasured" in d.signature), "what ours did not measure cannot be declared"
+
+
+#: The cells whose page names ``https://pre.test``: each has a twin towards ``http://pre.test`` (``<id>-plain``).
+HTTPS_PRECONNECT_CELLS = [c for c in PRECONNECT_CELLS if not c.endswith("-plain")]
+
+
+def plain_reference_of(cell: m.Cell) -> m.Reference:
+    """The retail run of the plain preconnect in the network of the cell's reference, built as the matrix builds the reference of a plain cell (``preconnect_reference``), not read from the cell."""
+    return m.preconnect_reference(cell.ref_family.net, "preconnect-plain")
+
+
+def over_quic(run: m.RunData) -> m.RunData:
+    """``run`` with its real request come over HTTP/3, as the record of the site writes it (``_dualstack_services``: the QUIC handshake that names ``pre.test``, then the request with the transport ``quic``):
+    the retail of runs 49982872018 and 49986541761, whose real request ``?v=98`` went over QUIC in every preconnect cell towards ``https://pre.test``."""
+    log = list(run.site_log)
+    place = next(i for i, r in enumerate(log) if r.get("event") == "request" and r.get("query") == "?v=%d" % m.REAL_VISIT)
+    handshake = {"service": "site", "event": "handshake", "transport": "quic", "family": 4, "alpn": "h3", "host": PRE, "port": SITE_PORT}
+    log[place:place + 1] = [handshake, dict(log[place], transport="quic", alpn="h3")]
+    out = copy.copy(run)
+    out.site_log = log
+    return out
+
+
+def references_of_the_part(cell: m.Cell, retail: m.RunData) -> Dict[str, m.RunData]:
+    """The runs the part of a preconnect cell gives it: ``retail`` for its reference of the families and, for a cell towards ``https://pre.test``, a run of its plain reference (``Cell.ref_plain``) that reuses
+    the connection of its preconnect. A test of another reading gives both: a reference of the cell that was not made is a broken control."""
+    refs = {cell.ref_family.id: retail}
+    if cell.ref_plain is not None:
+        refs[cell.ref_plain.id] = retail_preconnect(plain=True)
+    return refs
+
+
+def judged_with_plain(cell_id: str, ours: m.RunData, retail: m.RunData, plain: Optional[m.RunData]) -> m.CellResult:
+    """The cell judged against its retail run and, when ``plain`` is given, the retail run of the plain preconnect of its network: the references the part of the cell runs."""
+    cell = m.cell_by_id(cell_id)
+    refs = {cell.ref_family.id: retail}
+    if plain is not None:
+        refs[plain_reference_of(cell).id] = plain
+    return m.judge_cell(cell, ours, refs, fake_ports(), lambda a: None)
+
+
+def test_the_cells_towards_https_pre_test_and_only_they_have_the_reference_of_their_plain_twin():
+    for cell in m.cells_catalogue():
+        if cell.id in HTTPS_PRECONNECT_CELLS:
+            twin = m.cell_by_id(cell.id + "-plain")
+            assert cell.ref_plain == plain_reference_of(cell) == twin.ref_family, cell.id
+            assert cell.ref_plain in cell.references, cell.id
+            for platform in ("linux", "windows"):
+                perimeter = m.perimeter(cell, platform)
+                if perimeter.runs:
+                    assert cell.ref_plain in m.needed_references(cell, perimeter), (cell.id, platform)
+        else:
+            assert cell.ref_plain is None, "%s: only a cell towards https://pre.test is read against a plain preconnect" % cell.id
+
+
+def test_every_part_that_runs_a_cell_towards_https_pre_test_runs_its_plain_reference():
+    """The cell is judged with the runs of the references of its part only (``test_dualstack_matrix_e2e.run_matrix``): its plain reference is run in its part, on Linux and on Windows, whatever the number of parts.
+    With the plain reference out of the references of the cell, the Linux division in 8 parts ran ``cli4/preconnect`` in part 3 and ``cli46/preconnect`` in part 7, and both plain references only in part 6."""
+    missing = []
+    for platform in ("linux", "windows"):
+        for total in range(1, 13):
+            for part in m.plan_parts(m.cells_catalogue(), total, platform):
+                for cell in part.cells:
+                    if "preconnect" in cell.checks and not m.plain_scheme(cell.workload) and plain_reference_of(cell) not in part.references:
+                        missing.append("%s, %d parts, part %d: %s runs without %s" % (platform, total, part.index, cell.id, plain_reference_of(cell).id))
+    assert missing == [], missing
+
+
+def test_a_retail_whose_real_request_went_over_quic_is_read_against_the_plain_reference():
+    """Retail towards ``https://pre.test`` sent the real request over QUIC, and its record holds two TCP connections of ``pre.test`` before it: the one of the preconnect and the one HTTP/3 keeps in reserve
+    (run 49982872018; one in run 49986541761, the same lab). Ours made one and the real request used it, as retail's plain preconnect does (one): green. Read against that retail run it was
+    ``preconnect.reuse ours=1 retail=2``."""
+    for cell_id in HTTPS_PRECONNECT_CELLS:
+        retail = over_quic(retail_preconnect(ahead=1, late=1))
+        assert [r["transport"] for r in retail.site_log if r.get("query") == "?v=%d" % m.REAL_VISIT] == ["quic"] and len(m.accepts_before(retail.site_log, False, m.REAL_VISIT)) == 2
+        result = judged_with_plain(cell_id, ours_preconnect(cell_id), retail, retail_preconnect(plain=True))
+        assert [d.signature for d in result.differences] == [], (cell_id, [d.signature for d in result.differences])
+
+
+def test_two_openings_of_ours_against_a_plain_reference_that_made_one_are_red():
+    """The other side: ours made a second connection and the proxy opened it, where retail's plain preconnect reuses its one. Against retail over QUIC (two) it would agree."""
+    for cell_id in HTTPS_PRECONNECT_CELLS:
+        cell = m.cell_by_id(cell_id)
+        why = " (read against the retail run %s: the real request of the retail run %s went over QUIC)" % (plain_reference_of(cell).id, cell.ref_family.id)
+        result = judged_with_plain(cell_id, ours_preconnect(cell_id, ahead=1, late=1), over_quic(retail_preconnect(ahead=1, late=1)), retail_preconnect(plain=True))
+        assert [d.signature for d in result.differences] == ["preconnect.reuse ours=2 retail=1" + why, "preconnect.openings ours=2 expected=1" + why], cell_id
+        assert not any(d.unmeasured for d in result.differences)
+
+
+def test_a_plain_reference_not_made_or_not_measured_is_not_measured_and_never_an_agreement():
+    for cell_id in HTTPS_PRECONNECT_CELLS:
+        cell = m.cell_by_id(cell_id)
+        why = " (read against the retail run %s: the real request of the retail run %s went over QUIC)" % (plain_reference_of(cell).id, cell.ref_family.id)
+        retail = over_quic(retail_preconnect(ahead=1, late=1))
+        for plain in (None, retail_preconnect(plain=True, real=False)):
+            result = judged_with_plain(cell_id, ours_preconnect(cell_id), retail, plain)
+            found = [d for d in result.differences if d.column in ("preconnect.reuse", "preconnect.openings")]
+            assert [d.signature for d in found] == ["preconnect.reuse ours=1 retail=unmeasured, not measured" + why, "preconnect.openings ours=1 expected=unmeasured, not measured" + why], (cell_id, plain)
+            assert all(d.unmeasured for d in found), "a reading with no reference cannot be declared"
+        missing = judged_with_plain(cell_id, ours_preconnect(cell_id), retail, None)
+        assert "the retail run %s was not made" % plain_reference_of(cell).id in missing.reference_problems, missing.reference_problems
+
+
+def test_a_retail_whose_real_request_went_over_tcp_is_read_against_itself_as_before():
+    for cell_id in HTTPS_PRECONNECT_CELLS:
+        retail = retail_preconnect(ahead=1, late=1)
+        assert m.real_request_transport(retail.site_log) == "tcp"
+        for plain in (retail_preconnect(plain=True), None):
+            two = judged_with_plain(cell_id, ours_preconnect(cell_id), retail, plain)
+            assert [d.signature for d in two.differences] == ["preconnect.reuse ours=1 retail=2", "preconnect.openings ours=1 expected=2"], (cell_id, plain)
+            same = judged_with_plain(cell_id, ours_preconnect(cell_id, ahead=1, late=1), retail, plain)
+            assert [d.signature for d in same.differences] == [], (cell_id, plain)
 
 
 @pytest.mark.parametrize("plain", [False, True], ids=["https", "http"])
@@ -1786,97 +2167,254 @@ def test_the_retail_run_of_the_preconnect_is_a_broken_control_when_its_own_preco
         ref = m.Reference("cli46", workload, executor=m.EXECUTOR_PRECONNECT)
         trusted = record([visit("dual")])
         trusted["tls"] = cells.TLS_RETAIL_CA
-        control = lambda data: m.control_problems({ref.id: data}, [ref])      # noqa: E731
+        control = lambda data, *, ref=ref: m.control_problems({ref.id: data}, [ref])      # noqa: E731
         assert control(m.RunData(trusted, site_log=pre_site_log(plain, HOME_SOURCE), dns_log=pre_dns("A"))) == []
         assert any("no connection to pre.test before the fence" in p for p in control(m.RunData(trusted, site_log=pre_site_log(plain, HOME_SOURCE, ahead=0), dns_log=pre_dns("A"))))
         assert any("real request is not in the record" in p for p in control(m.RunData(trusted, site_log=pre_site_log(plain, HOME_SOURCE, real=False), dns_log=pre_dns("A"))))
         assert any("no question about pre.test" in p for p in control(m.RunData(trusted, site_log=pre_site_log(plain, HOME_SOURCE), dns_log=[])))
 
 
-def test_the_class_b_of_the_75_behind_an_http_or_an_https_proxy_the_plain_preconnect_is_one_difference_the_file_declares():
-    """Behind an HTTP or an HTTPS proxy a plain ``http`` preconnect would go to the proxy and the site would see nothing: ours makes no connection ahead of the fence, retail makes one. The real request opens its own
-    connection (an absolute-form request at the proxy for the HTTP one) and everything else reads as retail's: the one difference is the number of connections accepted before the fence."""
-    entries = {(e["cell"], e["signature"]): e for e in m.read_known()["differences"]}
+PRE_HTTPS_COLUMN_SIGNATURE = "https_rr.pre "
+
+
+def without_the_https_question(red: Sequence[str]) -> List[str]:
+    """The red lines that are not about the HTTPS question of the preconnect: the part C declares ``https_rr.pre`` on these cells until the engine 75, for a reason of its own (a line about that entry is not a line about the connection ahead)."""
+    return [line for line in red if PRE_HTTPS_COLUMN_SIGNATURE not in line]
+
+
+def test_the_class_b_of_the_75_behind_an_http_or_an_https_proxy_nothing_declares_the_plain_preconnect_and_the_cell_that_still_shows_it_is_red_at_every_engine():
+    """Behind an HTTP or an HTTPS proxy every request, a plain ``http`` one too, is a CONNECT from the engine 75, so the browser makes the connection ahead of the fence and the site accepts it as it does for retail: the
+    entries that declared ``preconnect.accepts ours=0 retail=1`` for the plain cells are gone. A cell of the plain preconnect that still reads no connection ahead of the fence is a difference nobody declares."""
+    known = m.read_known()["differences"]
+    assert not [e for e in known if e["cell"] in CLASS_B and not e["signature"].startswith(PRE_HTTPS_COLUMN_SIGNATURE)], "nothing but the HTTPS question of the part C is declared for the plain preconnect behind an HTTP or an HTTPS proxy"
+    assert not [e for e in known if e["closes"].endswith("(class b)")], "no entry of the class b is left"
     for cell_id in CLASS_B:
         signatures = judged(cell_id, ours_preconnect(cell_id, ahead=0, late=1, absolute_late=cell_id.startswith("preconnect-http-proxy")), retail_preconnect(True))
         assert signatures == ["preconnect.accepts ours=0 retail=1"], (cell_id, signatures)
-        declared = entries[(cell_id, signatures[0])]
-        assert declared["closes"] == "75: plain http preconnect behind an HTTP or an HTTPS proxy (class b)" and "until_engine" not in declared and "os" not in declared
-        assert "plain" in declared["why"] and "proxy" in declared["why"] and "test_every_cell_reads_what_retail_reads_or_its_difference_is_declared" in declared["why"]
-    assert {(c, s) for c, s in entries if c in PRECONNECT_CELLS and c not in ("preconnect-http-proxy", "preconnect-https-proxy", *CLASS_B)} == {
-        ("preconnect-socks4-proxy", "https_rr.pre ours=no retail=yes"), ("preconnect-socks5-proxy", "https_rr.pre ours=yes retail=no"),
-        ("preconnect-socks4-proxy", "preconnect.dns ours=A expected=A+AAAA"), ("preconnect-socks4-proxy-plain", "preconnect.dns ours=A expected=A+AAAA"),
-        ("preconnect-socks4-proxy-plain", "https_rr.pre ours=no retail=yes"), ("preconnect-socks5-proxy-plain", "https_rr.pre ours=yes retail=no")}, "of the others only the question for the HTTPS record, as for h3hint on the same roads, and the address types behind SOCKS4"
-    for pre, same in (("preconnect-socks4-proxy", "proxy-socks4-v4first"), ("preconnect-socks5-proxy", "proxy-socks5-both-v4first")):
+        for engine in (74, 75):
+            red = without_the_https_question(m.judge([result(cell_id, "preconnect.accepts ours=0 retail=1")], known, {}, [cell_id], engine=engine, system="linux").red)
+            assert len(red) == 1 and "preconnect.accepts ours=0 retail=1" in red[0] and "[differs]" in red[0], (cell_id, engine, red)
+            assert without_the_https_question(m.judge([result(cell_id)], known, {}, [cell_id], engine=engine, system="linux").red) == [], "a cell that reads what retail reads is green"
+    assert {(c, s) for c, s in {(e["cell"], e["signature"]) for e in known} if c in PRECONNECT_CELLS and c not in ("preconnect-http-proxy", "preconnect-https-proxy", *CLASS_B)} == set(), "of the others nothing is declared: the Windows reference of the matrix is Windows 11 (build 26100) and asks the HTTPS record behind SOCKS5 as ours does, and behind SOCKS4 ours asks the HTTPS record and the address types as retail does"
+    for pre, same in (("preconnect-socks5-proxy", "proxy-socks5-both-v4first"),):
         assert m.cell_by_id(pre).road == m.cell_by_id(same).road
-        mine, theirs = ([e for e in m.read_known()["differences"] if e["cell"] == cell and e["signature"].startswith(column + " ")][0] for cell, column in ((pre, m.PRE_HTTPS_COLUMN), (same, "https_rr.h3hint")))
-        assert (mine["signature"].split(" ", 1)[1], mine["closes"], mine.get("os")) == (theirs["signature"].split(" ", 1)[1], theirs["closes"], theirs.get("os"))
-    verdict = m.judge([result(cell_id, "preconnect.accepts ours=0 retail=1") for cell_id in CLASS_B], m.read_known()["differences"], {}, list(CLASS_B), engine=74, system="linux")
-    assert verdict.red == [], verdict.red
-    assert m.judge([result(cell_id) for cell_id in CLASS_B], m.read_known()["differences"], {}, list(CLASS_B), engine=74, system="linux").red, "a declared difference that is not seen is red"
+        assert not [e for e in known if (e["cell"], e["signature"].split(" ", 1)[0]) in ((pre, m.PRE_HTTPS_COLUMN), (same, "https_rr.h3hint"))], "neither the question of the preconnect nor the one of the channel is declared on the road of SOCKS5"
 
 
-def test_the_plain_http_difference_of_e2_is_the_one_of_75_that_the_fix_of_the_engine_does_not_close():
-    entries = {(e["cell"], e["signature"]): e for e in m.read_known()["differences"]}
-    e2 = entries[("e2-plain-http", "tcp.dual ours=ok/4/h1 retail=ok/6/h1")]
-    assert e2["closes"] == "75: plain http behind an HTTP or an HTTPS proxy (class b)" and "until_engine" not in e2
+def test_the_plain_http_difference_of_e2_is_no_longer_declared_and_the_cell_that_still_shows_it_is_red_at_every_engine():
+    """A plain http request behind an HTTP proxy is a CONNECT from the engine 75: the browser resolves the name and prefers IPv6 as retail does, so the entry of ``e2-plain-http`` is gone."""
+    known = m.read_known()["differences"]
+    assert not [e for e in known if e["cell"] == "e2-plain-http"]
+    signature = "tcp.dual ours=ok/4/h1 retail=ok/6/h1"
+    for engine in (74, 75):
+        red = m.judge([result("e2-plain-http", signature)], known, {}, ["e2-plain-http"], engine=engine, system="linux").red
+        assert len(red) == 1 and signature in red[0] and "[differs]" in red[0], (engine, red)
+        assert m.judge([result("e2-plain-http")], known, {}, ["e2-plain-http"], engine=engine, system="linux").red == []
 
 
 PRE_PROXY_CELLS = ("preconnect-http-proxy", "preconnect-https-proxy")
 PRE_PROXY_SIGNATURES = ("preconnect.pre ours=none retail=handshake", "preconnect.accepts ours=0 retail=1")
 
 
-def test_the_connection_ahead_of_the_request_behind_an_http_or_an_https_proxy_is_declared_until_the_75_and_the_target_of_the_connect_stays():
-    """Behind an HTTP or an HTTPS proxy Firefox makes no CONNECT for a speculative connection that would use one (DnsAndConnectSocket.cpp:690-697), so ours makes no connection ahead of the request and retail makes one:
-    the 75 closes it, and from the engine 75 on the entries declare nothing."""
+def test_the_connection_ahead_of_the_request_behind_an_http_or_an_https_proxy_is_no_longer_declared_and_the_target_of_the_connect_stays_for_the_engines_before_the_74():
+    """From the engine 75 the speculative connection behind an HTTP or an HTTPS proxy sends its CONNECT as retail's request does, so the browser makes the connection ahead of the request and the site accepts it:
+    the entries of ``preconnect.pre`` and ``preconnect.accepts`` for the two proxies are gone. The target of the CONNECT (the engine 73) stays declared."""
     known = m.read_known()["differences"]
     entries = {(e["cell"], e["signature"]): e for e in known}
-    for cell_id in PRE_PROXY_CELLS:
-        for signature in PRE_PROXY_SIGNATURES:
-            declared = entries[(cell_id, signature)]
-            assert declared["until_engine"] == 75 and declared["closes"].startswith("75: ") and "os" not in declared, declared
-            assert "DnsAndConnectSocket.cpp:690-697" in declared["why"] and "test_every_cell_reads_what_retail_reads_or_its_difference_is_declared" in declared["why"], declared
-    why = entries[("preconnect-https-proxy", PRE_PROXY_SIGNATURES[0])]["why"]
-    assert "read from the source, first measured by this cell in the candidate of the 74" in why and "Measured against retail" not in why, "the HTTPS cell says it is read from the source and first measured by itself"
+    assert not [e for e in known if e["cell"] in PRE_PROXY_CELLS and e["signature"].startswith(("preconnect.pre ", "preconnect.accepts "))]
     assert ("preconnect-http-proxy", "connect.target ours=name expected=literal") in entries, "the target of the CONNECT stays declared for the engines before the 74"
-    others = {(c, s) for c, s in entries if s.startswith(("preconnect.pre ", "preconnect.accepts ")) and c not in PRE_PROXY_CELLS}
-    assert {c for c, _s in others} == {"preconnect-http-proxy-plain", "preconnect-https-proxy-plain"}, "nothing is declared for SOCKS5, SOCKS4 or a direct cell"
+    others = {(c, s) for c, s in entries if s.startswith(("preconnect.pre ", "preconnect.accepts "))}
+    assert not others, "nothing is declared for the connection ahead of the request in any cell"
 
 
-
+@pytest.mark.parametrize("engine", [74, 75])
 @pytest.mark.parametrize("cell_id", PRE_PROXY_CELLS)
-def test_the_preconnect_behind_a_proxy_that_makes_no_connection_ahead_is_declared_and_red_when_it_changes_moves_or_goes(cell_id):
+def test_the_preconnect_behind_a_proxy_that_makes_no_connection_ahead_is_red_at_every_engine_and_one_that_reads_what_retail_reads_is_green(cell_id, engine):
     known = m.read_known()["differences"]
-    once = m.judge([m.judge_cell(m.cell_by_id(cell_id), ours_preconnect(cell_id, ahead=0, late=1), {m.cell_by_id(cell_id).ref_family.id: retail_preconnect()}, fake_ports(), lambda a: None)], known, {}, [cell_id], engine=74, system="linux")
-    assert [(r["column"], r["status"]) for r in once.rows if r["column"].startswith("preconnect.")] == [("preconnect.pre", "declared"), ("preconnect.accepts", "declared")], once.rows
-    assert once.red == [], "the two exact signatures are declared: %s" % once.red
-    # a) the difference goes: ours reads what retail reads, and the entries are red as no longer seen
-    gone = m.judge([result(cell_id)], known, {}, [cell_id], engine=74, system="linux")
-    assert len(gone.red) == 2 and all("no longer seen" in line for line in gone.red), gone.red
-    # b) it changes value
-    changed = m.judge([result(cell_id, PRE_PROXY_SIGNATURES[0], "preconnect.accepts ours=2 retail=1")], known, {}, [cell_id], engine=74, system="linux")
+    once = m.judge([m.judge_cell(m.cell_by_id(cell_id), ours_preconnect(cell_id, ahead=0, late=1), references_of_the_part(m.cell_by_id(cell_id), retail_preconnect()), fake_ports(), lambda a: None)], known, {}, [cell_id], engine=engine, system="linux")
+    assert [(r["column"], r["status"]) for r in once.rows if r["column"].startswith("preconnect.")] == [("preconnect.pre", "differs"), ("preconnect.accepts", "differs")], once.rows
+    red = without_the_https_question(once.red)
+    assert len(red) == 2 and all("[differs]" in line for line in red), once.red
+    changed = m.judge([result(cell_id, PRE_PROXY_SIGNATURES[0], "preconnect.accepts ours=2 retail=1")], known, {}, [cell_id], engine=engine, system="linux")
     assert any("preconnect.accepts ours=2 retail=1 [differs]" in line for line in changed.red), changed.red
-    assert any("no longer seen" in line and "preconnect.accepts ours=0 retail=1" in line for line in changed.red), changed.red
-    # the engine 75 closes it: the entries declare nothing, the cell that still shows it is red and one that does not is green
-    still = m.judge([result(cell_id, *PRE_PROXY_SIGNATURES)], known, {}, [cell_id], engine=75, system="linux")
-    assert len(still.red) == 2 and all("[differs]" in line for line in still.red), still.red
-    assert m.judge([result(cell_id)], known, {}, [cell_id], engine=75, system="linux").red == []
+    assert without_the_https_question(m.judge([result(cell_id)], known, {}, [cell_id], engine=engine, system="linux").red) == []
 
 
 @pytest.mark.parametrize("other", ["preconnect-socks5-proxy", "preconnect-socks4-proxy", "direct-cli46", "preconnect-http-proxy-plain"])
 def test_the_same_difference_in_another_cell_than_the_two_proxies_is_red(other):
-    # c) the entries belong to their cells: the same signatures in a cell nobody declared them for are differences
     verdict = m.judge([result(other, *PRE_PROXY_SIGNATURES[:1] if other.endswith("plain") else PRE_PROXY_SIGNATURES)], m.read_known()["differences"], {}, [other], engine=74, system="linux")
     assert any("preconnect.pre ours=none retail=handshake [differs]" in line and "cell %s:" % other in line for line in verdict.red), verdict.red
 
 
 def test_four_more_entries_than_main_has_are_red_where_the_file_is_checked_against_main_and_free_where_the_pull_request_introduces_the_file():
     raw = m.read_known()
-    ours = {(e["cell"], e["signature"]) for e in raw["differences"] if e["cell"] in PRE_PROXY_CELLS and e["signature"].startswith("preconnect.")}
+    ours = {(e["cell"], e["signature"]) for e in raw["differences"] if e["cell"] in ("proxy-http-v4first", "proxy-https-v4first") and e["signature"].startswith("tcp.")}
+    assert len(ours) == 4
     main = {"differences": [e for e in raw["differences"] if (e["cell"], e["signature"]) not in ours]}
     problems = m.known_problems(raw, m.judged_ids(), main, "present")
     assert len(problems) == 4 and all("may only shorten" in p for p in problems), problems
     assert m.known_problems(raw, m.judged_ids(), None, "absent") == [], "the pull request that introduces the file is free"
+
+
+# ---------------------------------------------------------------------------------------------------------------------------------------------- the CONNECT to a port the proxy does not allow
+
+REFUSED_CELL, ALLOWED_CELL = "e2-plain-http-connect-refused", "e2-https-connect-allowed"
+REFUSED_ROW = {**http_connect("name", ECHO_PORT), "outcome": "connect_port_not_allowed", "status": 403, "target": "dual.test"}
+REFUSED_PLAIN_ENTRIES = {"tcp.dual ours=error retail=ok/6/h1", "h3.dual ours=n/a retail=no-h3"}
+
+
+#: What the page of the refused CONNECT shows in Firefox 159 when the 403 has no body, as the lab's proxy writes it (``m.EMPTY_RESPONSE_OUTCOMES``).
+EMPTY_RESPONSE = "error:NS_ERROR_NET_EMPTY_RESPONSE"
+
+
+def refused_run(proxy_log: Sequence[Dict[str, Any]] = (REFUSED_ROW,), outcome: str = EMPTY_RESPONSE) -> m.RunData:
+    return m.RunData(record([visit("dual", 4, "h1", outcome=outcome)]), proxy_log=list(proxy_log))
+
+
+#: The port the launch of the core sends its CONNECT to behind an http or https proxy, to the echo endpoints of its measurement of the exit: ``invisible_core._geo._LITERAL_ECHOES`` (core 74.88.0, src/invisible_core/_geo.py:281-284: ``https://1.1.1.1/cdn-cgi/trace``,
+#: ``https://[2606:4700:4700::1111]/cdn-cgi/trace``, ... no port, so 443; the comment of :277-279 says ``CONNECT 1.1.1.1:443``), and the lab answers them at ``services.HTTPS_PORT`` (tests/_dualstack_services.py:299 ``echo_port=HTTPS_PORT``).
+CORE_LAUNCH_CONNECT_PORT = 443
+
+
+def test_the_two_cells_of_the_connect_to_a_port_the_proxy_does_not_allow_share_a_road_that_lists_the_port_of_the_site_and_the_443_of_the_echoes_of_the_core():
+    """A proxy that serves a CONNECT to 443 only (the default rule of Squid) is, in the lab, one that serves the port of the https site (the sites are at ports the system picks, so the site's port stands for the 443 of the page)
+    and the 443 itself, where the launch of the core reaches its echo endpoints."""
+    refused, allowed = m.cell_by_id(REFUSED_CELL), m.cell_by_id(ALLOWED_CELL)
+    assert refused.road == allowed.road == m.SSL_PORTS_ROAD and m.SSL_PORTS_ROAD.kind == proxies.HTTP and m.SSL_PORTS_ROAD.ssl_ports_only and m.SSL_PORTS_ROAD.name == "http-v6first-ssl-ports"
+    assert (refused.workload, refused.executor, refused.ref_family, refused.checks) == ("plain", m.EXECUTOR_PLAIN, m.cell_by_id("e2-plain-http").ref_family, ("connect-refused",))
+    assert (allowed.workload, allowed.executor, allowed.ref_family, allowed.checks) == ("dual-only", m.EXECUTOR_CELLS, m.Reference("cli46", "dual-only"), ("connect-allowed",))
+    assert [r.name for r in m.all_roads() if r.ssl_ports_only] == [m.SSL_PORTS_ROAD.name]
+    configs = {c["name"]: c for c in m.proxy_configs(m.WHERE_PX, FAKE_HOST, ("c", "k"), SITE_PORT)}
+    assert proxies.ProxyConfig.from_dict(configs[m.SSL_PORTS_ROAD.name]).connect_ports == (SITE_PORT, CORE_LAUNCH_CONNECT_PORT)      # the 443 is the core's, see CORE_LAUNCH_CONNECT_PORT
+    assert [name for name, config in configs.items() if "connect_ports" in config] == [m.SSL_PORTS_ROAD.name], "no other road limits the ports of a CONNECT"
+    with pytest.raises(ValueError, match="needs that port"):
+        m.proxy_configs(m.WHERE_PX, FAKE_HOST, ("c", "k"))
+
+
+def test_the_road_of_the_connect_to_a_port_the_proxy_does_not_allow_serves_the_connect_of_the_launch_of_the_core_to_443_and_refuses_the_port_of_the_plain_echo_and_port_80():
+    """Red when the road lists the port of the site only: the launch of the core is refused 403 on its CONNECT to the echo endpoints (443), the egress address is never read and the launch fails with GeoTimezoneError
+    (candidate run 49904706997: both cells ``launch ours=failed:GeoTimezoneError retail=ok``, on Linux and Windows)."""
+    assert services.default_plan().echo_port == services.HTTPS_PORT == CORE_LAUNCH_CONNECT_PORT, "the lab answers the echo endpoints of the core at the port the core's CONNECT names"
+    config = proxies.ProxyConfig.from_dict({c["name"]: c for c in m.proxy_configs(m.WHERE_PX, FAKE_HOST, ("c", "k"), SITE_PORT)}[m.SSL_PORTS_ROAD.name])
+    served = [port for port in (CORE_LAUNCH_CONNECT_PORT, SITE_PORT, ECHO_PORT, 80) if port in config.connect_ports]
+    assert served == [CORE_LAUNCH_CONNECT_PORT, SITE_PORT], "the CONNECT of the launch (443) and the one to the site are served; the plain echo's port (what the refused cell sends) and 80 are refused: %s" % served
+
+
+def test_the_plain_echo_of_the_cell_of_the_refused_connect_is_never_at_a_port_the_road_serves():
+    for echo in (CORE_LAUNCH_CONNECT_PORT, SITE_PORT):
+        with pytest.raises(ValueError, match="could not prove a refusal"):
+            m.Ports(site=SITE_PORT, hint=HINT_PORT, stun=STUN_PORT, echo=echo, proxies={})
+    assert m.Ports(site=SITE_PORT, hint=HINT_PORT, stun=STUN_PORT, echo=ECHO_PORT, proxies={}).echo == ECHO_PORT
+
+
+@pytest.mark.parametrize("log, outcome, columns", [
+    ([REFUSED_ROW], EMPTY_RESPONSE, []),
+    ([REFUSED_ROW], "error:NS_ERROR_PROXY_FORBIDDEN", ["connect.error ours=NS_ERROR_PROXY_FORBIDDEN expected=empty-response"]),
+    ([http_connect("name", ECHO_PORT)], EMPTY_RESPONSE, ["connect.refused ours=none expected=refused"]),
+    ([REFUSED_ROW, http_connect(None, ECHO_PORT, form="absolute", command="GET")], EMPTY_RESPONSE, ["connect.absolute ours=absolute expected=none"]),
+    ([REFUSED_ROW], "ok", ["connect.error ours=loaded expected=empty-response"]),
+    ([REFUSED_ROW], "error:dnsNotFound", ["connect.error ours=dnsNotFound expected=empty-response"]),
+    ([{**REFUSED_ROW, "port": 80}], EMPTY_RESPONSE, ["connect.refused ours=none expected=refused"]),
+    ([], EMPTY_RESPONSE, ["connect.refused ours=%s expected=refused" % m.UNMEASURED]),
+])
+def test_the_refused_connect_is_read_from_the_proxy_and_the_page_and_a_fallback_to_the_absolute_form_is_a_difference(log, outcome, columns):
+    found = m.check_connect_refused(refused_run(log, outcome), fake_ports())
+    assert [d.signature for d in found] == columns, found
+    assert [d.unmeasured for d in found] == [log == []] * len(found), "only the record that holds no row of the proxy is not measured"
+
+
+def test_a_page_that_has_no_visit_is_not_measured_and_never_an_agreement_for_the_error_of_the_refused_connect():
+    found = m.check_connect_refused(m.RunData(record(), proxy_log=[REFUSED_ROW]), fake_ports())
+    assert [(d.signature, d.unmeasured) for d in found] == [("connect.error ours=%s expected=empty-response" % m.UNMEASURED, True)]
+
+
+
+def the_refusal_the_lab_proxy_writes() -> Tuple[Dict[str, str], bytes]:
+    """``(the headers, the body)`` of the 403 the lab's HTTP proxy sends for a CONNECT to a port it does not serve, as it writes them on a socket (``proxies.Proxy._status``)."""
+    sender, receiver = socket.socketpair()
+    try:
+        proxies.Proxy._status(sender, 403, "Forbidden")
+        sender.close()
+        data = b""
+        while True:
+            chunk = receiver.recv(65536)
+            if not chunk:
+                break
+            data += chunk
+    finally:
+        receiver.close()
+    head, _, body = data.partition(b"\r\n\r\n")
+    lines = head.decode("latin-1").split("\r\n")
+    assert lines[0] == "HTTP/1.1 403 Forbidden", lines[0]
+    return {k.strip().lower(): v.strip() for k, v in (line.split(":", 1) for line in lines[1:])}, body
+
+
+#: Every outcome of the page that is not the error of Mozilla for the refusal: loaded, another error page, another error, and the outcome of the other kind of refusal.
+OTHER_OUTCOMES = ("ok", "error:dnsNotFound", "error:NS_ERROR_CONNECTION_REFUSED", "error:NS_ERROR_UNKNOWN_HOST")
+
+
+def test_the_page_of_a_connect_refused_with_no_body_fails_as_an_empty_response_as_in_mozilla():
+    """The lab's proxy answers the refused CONNECT with a 403 and ``Content-Length: 0``; Firefox 159 turns an error status with no content into NS_ERROR_NET_EMPTY_RESPONSE (uriloader/base/nsURILoader.cpp:121-152,
+    browser.http.blank_page_with_error_response.enabled false on desktop), and so does stock 159 behind the same proxy (run s19). The cell read NS_ERROR_PROXY_FORBIDDEN as the only right outcome: red with
+    ``connect.error ours=NS_ERROR_NET_EMPTY_RESPONSE expected=proxy-forbidden`` (gate-only 49986541761, Linux part 8 and Windows part 2)."""
+    headers, body = the_refusal_the_lab_proxy_writes()
+    assert headers.get("content-length") == "0" and body == b"", (headers, body)
+    assert [d.signature for d in m.check_connect_refused(refused_run(outcome="error:NS_ERROR_NET_EMPTY_RESPONSE"), fake_ports())] == []
+    for outcome in ("error:proxyConnectFailure", "error:NS_ERROR_PROXY_FORBIDDEN") + OTHER_OUTCOMES:
+        found = [d.signature for d in m.check_connect_refused(refused_run(outcome=outcome), fake_ports())]
+        shown = "loaded" if outcome == "ok" else outcome.split(":", 1)[1]
+        assert found == ["connect.error ours=%s expected=empty-response" % shown], (outcome, found)
+
+
+def test_the_page_of_a_connect_refused_with_a_body_fails_only_as_proxy_forbidden(monkeypatch):
+    """The other side of the rule of Mozilla, with the same proxy writing a body (the constant it writes it from): only the error of the 403, as stock 159 shows it (run s20)."""
+    page = b"<html><body>Forbidden</body></html>"
+    monkeypatch.setattr(proxies, "REFUSAL_BODY", page)
+    headers, body = the_refusal_the_lab_proxy_writes()
+    assert headers.get("content-length") == str(len(page)) and body == page, (headers, body)
+    for outcome in ("error:proxyConnectFailure", "error:NS_ERROR_PROXY_FORBIDDEN"):
+        assert [d.signature for d in m.check_connect_refused(refused_run(outcome=outcome), fake_ports())] == [], outcome
+    for outcome in ("error:NS_ERROR_NET_EMPTY_RESPONSE",) + OTHER_OUTCOMES:
+        found = [d.signature for d in m.check_connect_refused(refused_run(outcome=outcome), fake_ports())]
+        shown = "loaded" if outcome == "ok" else outcome.split(":", 1)[1]
+        assert found == ["connect.error ours=%s expected=proxy-forbidden" % shown], (outcome, found)
+
+
+@pytest.mark.parametrize("engine", [74, 75])
+def test_the_plain_page_behind_a_proxy_that_refuses_the_connect_to_its_port_is_declared_for_every_engine_and_red_when_it_changes_or_goes(engine):
+    known = m.read_known()["differences"]
+    mine = [e for e in known if e["cell"] == REFUSED_CELL]
+    assert {e["signature"] for e in mine} == REFUSED_PLAIN_ENTRIES, "the failure of the page and the reading of HTTP/3 that goes with it"
+    for e in mine:
+        assert "until_engine" not in e and "os" not in e and e["closes"].startswith("75: intended difference"), e
+    tcp = [e for e in mine if e["signature"].startswith("tcp.dual")][0]
+    for word in ("CONNECT, also to port 80", "SSL_ports", "NS_ERROR_PROXY_FORBIDDEN", "proxyConnectFailure", "nsHttp.cpp:866-872", "absolute form", "never a fallback", "connect.refused", "e2-https-connect-allowed",
+                 "test_every_cell_reads_what_retail_reads_or_its_difference_is_declared"):
+        assert word in tcp["why"], word
+    seen = [result(REFUSED_CELL, *sorted(REFUSED_PLAIN_ENTRIES))]
+    assert m.judge(seen, known, {}, [REFUSED_CELL], engine=engine, system="linux").red == []
+    gone = m.judge([result(REFUSED_CELL)], known, {}, [REFUSED_CELL], engine=engine, system="linux").red
+    assert len(gone) == 2 and all("no longer seen" in line for line in gone), gone
+    changed = m.judge([result(REFUSED_CELL, "tcp.dual ours=ok/4/h1 retail=ok/6/h1", "h3.dual ours=n/a retail=no-h3")], known, {}, [REFUSED_CELL], engine=engine, system="windows").red
+    assert any("tcp.dual ours=ok/4/h1 retail=ok/6/h1 [differs]" in line for line in changed) and any("no longer seen" in line and "tcp.dual ours=error" in line for line in changed), changed
+
+
+def test_the_cell_of_the_refused_connect_reads_the_failure_of_the_page_against_retail_and_the_cell_beside_it_reads_that_https_goes_through_the_same_proxy():
+    cell = m.cell_by_id(REFUSED_CELL)
+    retail = {cell.ref_family.id: m.RunData(record([visit("dual", 6, "h1")]))}
+    found = m.judge_cell(cell, refused_run(), retail, fake_ports(), lambda a: None)
+    assert sorted(d.signature for d in found.differences) == sorted(REFUSED_PLAIN_ENTRIES) and found.reference_problems == []
+    assert m.judge([found], m.read_known()["differences"], {}, [REFUSED_CELL], engine=75, system="linux").red == []
+    beside = m.cell_by_id(ALLOWED_CELL)
+    both = {beside.ref_family.id: m.RunData(record([visit("dual", 6, "h2")]))}
+    served = m.RunData(record([visit("dual", 6, "h2")]), proxy_log=[http_connect("lit6", SITE_PORT)])
+    assert m.judge_cell(beside, served, both, fake_ports(), lambda a: None).differences == []
+    refused = m.RunData(record([visit("dual", outcome="error:proxyConnectFailure")]), proxy_log=[{**http_connect("lit6", SITE_PORT), "outcome": "connect_port_not_allowed"}])
+    got = m.judge_cell(beside, refused, both, fake_ports(), lambda a: None).differences
+    assert "connect.allowed ours=connect_port_not_allowed expected=ok" in [d.signature for d in got], got
+    silent = m.judge_cell(beside, m.RunData(record([visit("dual", 6, "h2")])), both, fake_ports(), lambda a: None).differences
+    assert [(d.signature, d.unmeasured) for d in silent] == [("connect.allowed ours=%s expected=ok" % m.UNMEASURED, True)]
+    assert m.known_problems(m.read_known(), m.judged_ids(), None, "absent") == [], "the entries of the cell name cells of the catalogue"
 
 
 def test_the_case_of_the_preconnect_and_of_the_diagnosis_are_ones_the_executor_reads():
@@ -1896,9 +2434,9 @@ def test_the_case_of_the_preconnect_and_of_the_diagnosis_are_ones_the_executor_r
 def test_the_https_proxy_of_the_diagnosis_offers_http2_and_its_raw_authority_is_reported_as_the_proxy_recorded_it():
     road_h2 = m.H2_ROAD
     assert road_h2.h2 and road_h2.name == "https-h2-v6first" and road_h2 in m.all_roads()
-    config = [c for c in m.proxy_configs(m.WHERE_PX, FAKE_HOST, ("c", "k")) if c["name"] == road_h2.name]
+    config = [c for c in m.proxy_configs(m.WHERE_PX, FAKE_HOST, ("c", "k"), SITE_PORT) if c["name"] == road_h2.name]
     assert len(config) == 1 and config[0]["h2"] is True and proxies.ProxyConfig.from_dict(config[0]).h2
-    assert all("h2" not in c for c in m.proxy_configs(m.WHERE_PX, FAKE_HOST, ("c", "k")) if c["name"] != road_h2.name)
+    assert all("h2" not in c for c in m.proxy_configs(m.WHERE_PX, FAKE_HOST, ("c", "k"), SITE_PORT) if c["name"] != road_h2.name)
     data = m.RunData(record(), proxy_log=[{"form": "h2", "authority": "[2001:db8::1]:443", "outcome": "ok", "status": 200, "target_kind": "lit6"},
                                           {"form": "h2", "authority": "2001:db8::1:443", "outcome": "bad_authority", "status": 400, "target_kind": None},
                                           {"form": "connect", "authority": None, "outcome": "ok"}])
@@ -2073,7 +2611,7 @@ def test_the_target_of_the_connect_of_the_preconnect_is_an_address_and_an_absent
     assert found is None or found.unmeasured == signature.endswith("ours=unmeasured expected=literal")
     cell = m.cell_by_id("preconnect-http-proxy")
     ours = ours_preconnect(cell.id)
-    differences = m.judge_cell(cell, m.RunData(record(), site_log=ours.site_log, proxy_log=log, dns_log=ours.dns_log), {cell.ref_family.id: retail_preconnect()}, fake_ports(), lambda a: None).differences
+    differences = m.judge_cell(cell, m.RunData(record(), site_log=ours.site_log, proxy_log=log, dns_log=ours.dns_log, doh_log=ours.doh_log), {cell.ref_family.id: retail_preconnect()}, fake_ports(), lambda a: None).differences
     assert [d.signature for d in differences if d.column == m.CONNECT_COLUMN] == ([signature] if signature else []), "the cell judges the target of the CONNECT with this check, beside the readings of the preconnect"
 
 
@@ -2109,7 +2647,7 @@ def test_the_declared_differences_of_e1_are_the_ones_the_columns_write_and_say_t
         assert sorted(entries[cell_id]) == sorted(written), "%s: the file declares what the columns write for the measured shape: %s" % (cell_id, written)
         for entry in entries[cell_id].values():
             if cell_id != "e1-permission":
-                assert entry["closes"] == "75: the IPv6 address of the exit is observed without UDP too (STUN over TCP)" and entry["why"].startswith("An open defect of ours.") and "until_engine" not in entry
+                assert entry["closes"] == "76: the IPv6 address of the exit is observed without UDP too (STUN over TCP)" and entry["why"].startswith("An open defect of ours.") and "until_engine" not in entry
             elif "ports_consecutive" in entry["signature"]:
                 assert entry["os"] == "linux" and "until_engine" not in entry and "direct-cli46" in entry["why"] and "not yet found" not in entry["why"]
             else:
@@ -2132,7 +2670,8 @@ def test_the_host_ports_are_compared_on_both_systems_and_only_linux_declares_tha
     signature = "webrtc.ports ours=consecutive retail=apart"
     found = lambda mine, theirs: [d.signature for d in m.judge_cell(cell, m.RunData(record(rtc=mine)), {cell.ref_family.id: m.RunData(record(rtc=theirs))}, fake_ports(), lambda a: None).differences if d.column == "webrtc.ports"]      # noqa: E731
     assert found(rtc(1000, 1001), rtc(7, 8)) == [] and found(rtc(1000, 1001), rtc(7, 900)) == [signature] and found(rtc(1000, 1100), rtc(7, 8)) == ["webrtc.ports ours=apart retail=consecutive"]
-    red = {system: m.judge([result(cell.id, signature)], m.read_known()["differences"], {}, [cell.id], engine=74, system=system).red for system in ("linux", "windows")}
+    reads = {"linux": [signature], "windows": [signature]}      # the retail of the Windows leg is Windows 11 (build 26100): it asks the HTTPS question as ours does, so there is no second difference on Windows
+    red = {system: m.judge([result(cell.id, *reads[system])], m.read_known()["differences"], {}, [cell.id], engine=74, system=system).red for system in ("linux", "windows")}
     assert red["linux"] == [] and len(red["windows"]) == 1 and "webrtc.ports" in red["windows"][0], red
 
 
@@ -2328,37 +2867,26 @@ def test_the_host_relation_is_read_against_the_reference_of_the_families_and_the
 
 
 def test_the_exits_with_only_ipv6_declare_what_run_48654348789_read_and_name_the_line_that_closes_them():
-    """Behind a SOCKS5 proxy whose exit has only IPv6 the DoH bootstrap of the core (one IPv4 address, prefs.py) is out of reach: nothing resolves, whatever the UDP mode. From the engine 74 the browser resolves
-    the name itself behind an HTTP or an HTTPS proxy too, so the same bootstrap leaves nothing resolved there (run 49061443448, part 5 of 8). A machine declared with a private IPv4 address has two host
-    candidates more than a retail home that has only IPv6 where the road carries the UDP of the exit (an IPv4 host and an IPv6 one); on a road with no UDP ours has the IPv4 host alone, and retail the IPv6 host
-    alone: the same two mDNS names, which carry no family (run 49106034642, parts 5 and 8 of 8 on Linux, the only system that runs these cells)."""
-    bootstrap = "75: the bootstrap of the DoH follows the families of the exit (today IPv4 only, core prefs.py:468)"
-    host = "75: a machine declared with a private IPv4 address on an exit that has only IPv6"
+    """Behind a proxy whose exit has only IPv6 the DoH is reached by its name, which the exit resolves (the engine 75; before it the one IPv4 address of the bootstrap was out of reach and nothing resolved,
+    whatever the UDP mode, behind SOCKS5, HTTP and HTTPS alike): the cells of those exits declare nothing of it, and the proof that it is closed is the candidate with the engine 75, where those cells read what retail reads.
+    The five cells use the proxy of the launch: when the exit of the launch has no IPv4 the core declares the network of the machine with ``v4=none``, so the machine has no private IPv4 address and its host candidates
+    are the ones of a retail home that has only IPv6: no entry is left in any of them. A proxy of a context on an exit with only IPv6 (the private IPv4 address of the seed stays) is measured by no cell today and belongs to the engine 76."""
+    closes_host = "a machine declared with a private IPv4 address on an exit that has only IPv6"
     declared: Dict[str, Dict[str, str]] = {}
     for e in m.read_known()["differences"]:
         if "os" not in e:      # the entries that hold on both systems; those of one system (os) are the exact set of test_the_entries_of_the_file_that_name_an_os_are_ones_the_system_runs_and_write_the_difference_the_comparison_writes
             declared.setdefault(e["cell"], {})[e["signature"]] = e["closes"]
-    for cell, h3 in (("proxy-socks5-both-v6", "h3/6"), ("proxy-socks5-none-v6", "no-h3"), ("proxy-socks5-v4-v6", "no-h3")):      # the protocol of the first visit to h3hint (a destination with an HTTPS record) is no longer in the signature
-        wanted = {"tcp.dual ours=error retail=ok/6/h2": bootstrap, "tcp.h3hint ours=error retail=ok/6": bootstrap, "tcp.v6only ours=error retail=ok/6/h2": bootstrap,
-                  "doh.types ours=none expected=A+AAAA": bootstrap}
-        wanted.update({"h3.%s ours=n/a retail=%s" % (dest, h3): bootstrap for dest in ("dual", "h3hint", "v6only")})
-        if cell == "proxy-socks5-both-v6":      # run 48691380194, part 8 (webrtc.stun): ours does not resolve the STUN name, so its one srflx6 is answered by the literal only, retail's two by the literal and the name
-            wanted["webrtc.reflexive -rel:srflx/6/udp/matches_host=False -srflx/udp/6/public"] = bootstrap
-            wanted["webrtc.host +host/tcp/-/mdns +host/udp/-/mdns"] = host
-        assert declared[cell] == wanted, cell
-    for cell in ("proxy-http-v6", "proxy-https-v6"):      # an HTTP or an HTTPS proxy carries no datagram: retail reads no destination over HTTP/3 there
-        wanted = {"tcp.dual ours=error retail=ok/6/h2": bootstrap, "tcp.h3hint ours=error retail=ok/6": bootstrap, "tcp.v6only ours=error retail=ok/6/h2": bootstrap}
-        wanted.update({"h3.%s ours=n/a retail=no-h3" % dest: bootstrap for dest in ("dual", "h3hint", "v6only")})
-        assert declared[cell] == wanted, cell
-    alt_svc = "75: E5 (the HTTPS record behind SOCKS4)"
-    lookup = "75: the lookup of the engine is not limited to IPv4 when the exit has no IPv6 (StealthLookupFamily, StealthSessionResolver.cpp)"
-    assert declared["proxy-socks5-extra-v4"] == {"doh.types ours=A expected=A+AAAA": lookup}      # run 48726788097: the HTTPS record is asked behind every SOCKS5 road, so only the SOCKS4 cells keep the difference
+    v6_cells = ("proxy-socks5-both-v6", "proxy-socks5-none-v6", "proxy-socks5-v4-v6", "proxy-http-v6", "proxy-https-v6")
+    for cell in v6_cells:      # the DoH is reached by its name, which the exit resolves (the engine 75), and the launch declares v4=none on an exit with no IPv4: nothing is declared, so every column of these cells is the retail's
+        assert declared.get(cell, {}) == {}, (cell, declared.get(cell))
+    assert not [(e["cell"], e["signature"]) for e in m.read_known()["differences"] if closes_host in e["closes"]], "no entry of any cell names a machine declared with a private IPv4 address on an exit that has only IPv6 as the line that closes it"
+    assert not [(e["cell"], e["signature"]) for e in m.read_known()["differences"] if "bootstrap" in e["closes"] or "DoH" in e["closes"]], "no entry of any cell names the bootstrap of the DoH as the line that closes it"
+    assert "proxy-socks5-extra-v4" not in declared      # the lookup of the engine is not limited to IPv4 (the engine 75): the cell of an exit with only IPv4 asks A and AAAA, and nothing is declared there
     for cell, sigs in declared.items():
         for sig, closes in sigs.items():
             assert not (sig.startswith("tcp.h3hint") and re.search(r"/h\d", sig)), (cell, sig, "the protocol of the first visit to a destination with an HTTPS record is a reading, never in a signature")
-            if sig.startswith("https_rr."):
-                assert cell.startswith(("proxy-socks4-", "preconnect-socks4-")) and sig.split(" ", 1)[1] == "ours=no retail=yes" and closes == alt_svc, (cell, sig, "the HTTPS record ours never asks behind a SOCKS4 proxy; an HTTP or an HTTPS proxy is not judged on it")
-    assert not [cell for cell, sigs in declared.items() if cell.startswith(("proxy-http-", "proxy-https-")) and any(sig.startswith("https_rr.") for sig in sigs)]
+            assert not sig.startswith("https_rr."), (cell, sig, "the HTTPS record is asked behind every SOCKS road as retail asks it; where only one system differs (os) the entry is named for that system, and so is the one of an HTTP or an HTTPS proxy before the engine 75")
+    assert not [cell for cell, sigs in declared.items() if cell.startswith(("proxy-http-", "proxy-https-")) and any(sig.startswith("https_rr.") for sig in sigs)], "the entries of the HTTPS question behind an HTTP or an HTTPS proxy name their system"
 
 
 # ---------------------------------------------------------------------------------------------------------------------------------------------- the address types asked of the names of the page
@@ -2391,38 +2919,30 @@ def test_a_socks_cell_expects_a_and_aaaa_of_each_name_whatever_the_exit_declares
     assert columns(1, ("A",)) == [DOH_ENTRY]
 
 
-def test_the_lookup_limited_to_ipv4_is_declared_in_the_cells_of_an_exit_with_only_ipv4_where_the_browser_resolves_and_nowhere_else():
+DOH_CELLS_OF_AN_EXIT_WITH_ONLY_IPV4 = ["proxy-socks4-v4", "proxy-socks4-v4first", "proxy-socks4-v6first", "proxy-socks5-both-v4", "proxy-socks5-extra-v4", "proxy-socks5-none-v4", "proxy-socks5-strict-v4", "proxy-socks5-v4-v4"]
+PRE_CELLS_OF_AN_EXIT_WITH_ONLY_IPV4 = ["preconnect-socks4-proxy", "preconnect-socks4-proxy-plain"]
+
+
+def test_the_lookup_limited_to_ipv4_is_declared_nowhere_since_the_engine_asks_a_and_aaaa_whatever_the_exit():
+    """The engine 75 does not limit the lookup of a context to IPv4 when its exit has no IPv6 (it asks A and AAAA, and refuses the IPv6 address when it connects): the entries that declared the A-only lookup in the
+    cells of an exit with only IPv4 are gone, and those cells are the ones that would still show it."""
     known = m.read_known()["differences"]
-    by_signature: Dict[str, List[Dict[str, Any]]] = {}
-    for e in known:
-        by_signature.setdefault(e["signature"], []).append(e)
-    doh_cells = ["proxy-socks4-v4", "proxy-socks4-v4first", "proxy-socks4-v6first", "proxy-socks5-both-v4", "proxy-socks5-extra-v4", "proxy-socks5-none-v4", "proxy-socks5-strict-v4", "proxy-socks5-v4-v4"]
-    pre_cells = ["preconnect-socks4-proxy", "preconnect-socks4-proxy-plain"]
-    assert sorted(e["cell"] for e in by_signature[DOH_ENTRY]) == doh_cells == socks_cells_of_an_exit_with_only_ipv4("doh")
-    assert sorted(e["cell"] for e in by_signature[PRE_DNS_ENTRY]) == pre_cells == socks_cells_of_an_exit_with_only_ipv4("preconnect")
-    for e in by_signature[DOH_ENTRY] + by_signature[PRE_DNS_ENTRY]:
-        assert e["closes"] == LOOKUP_CLOSES and e["until_engine"] == 75 and "os" not in e, e
-        assert not m.perimeter(m.cell_by_id(e["cell"]), "windows").runs, "these cells run on Linux only, where the exit has no IPv6 and no Windows retail stands against them: %s" % e["cell"]
-        for word in ("Our engine limits the lookup to IPv4 when the exit has no IPv6 (StealthLookupFamily, StealthSessionResolver.cpp)", "49156100056", "TRRQuery.cpp:129", "test_every_cell_reads_what_retail_reads_or_its_difference_is_declared"):
-            assert word in e["why"], (e["cell"], word)
-    assert not [e for e in known if e["signature"].startswith("doh.types ours=A+AAAA expected=A")], "the entries that said retail asks A only are gone: it asks A and AAAA"
-    assert {e["cell"] for e in known if e["signature"].startswith("doh.types")} == set(doh_cells) | {"proxy-socks5-both-v6", "proxy-socks5-none-v6", "proxy-socks5-v4-v6"}, "the three exits with only IPv6 keep their own entry (nothing resolves)"
-    assert {e["cell"] for e in known if e["signature"].startswith("preconnect.dns")} == set(pre_cells), "behind an HTTP or an HTTPS proxy the proxy resolves: no entry"
+    assert sorted(DOH_CELLS_OF_AN_EXIT_WITH_ONLY_IPV4) == socks_cells_of_an_exit_with_only_ipv4("doh"), "the cells that were declared are still the cells of an exit with only IPv4 that read the types of the DoH"
+    assert sorted(PRE_CELLS_OF_AN_EXIT_WITH_ONLY_IPV4) == socks_cells_of_an_exit_with_only_ipv4("preconnect")
+    assert not [e for e in known if e["signature"] in (DOH_ENTRY, PRE_DNS_ENTRY)], "nothing declares an A-only lookup"
+    assert not [e for e in known if e["signature"].startswith("doh.types ours=A+AAAA expected=A")], "nor one that said retail asks A only: it asks A and AAAA"
+    assert not [e for e in known if e["signature"].startswith("doh.types")], "the three exits with only IPv6 declare nothing either: the DoH is reached by its name, which the exit resolves, and the types are asked as retail asks them"
+    assert not [e for e in known if e["signature"].startswith("preconnect.dns")], "behind an HTTP or an HTTPS proxy the proxy resolves, and behind SOCKS the lookup asks both: no entry"
 
 
 @pytest.mark.parametrize("cell_id, signature", [(c, DOH_ENTRY) for c in ("proxy-socks5-both-v4", "proxy-socks4-v4first")] + [(c, PRE_DNS_ENTRY) for c in ("preconnect-socks4-proxy", "preconnect-socks4-proxy-plain")])
-def test_the_declared_lookup_is_green_until_the_74_and_red_when_it_goes_changes_or_the_engine_is_the_75(cell_id, signature):
-    known = [e for e in m.read_known()["differences"] if (e["cell"], e["signature"]) == (cell_id, signature)]      # the other entries of the cell are judged by their own tests
-    assert len(known) == 1
-    seen = [result(cell_id, signature)]
-    assert m.judge(seen, known, {}, [cell_id], engine=74, system="linux").red == [], "declared and seen"
-    gone = m.judge([result(cell_id)], known, {}, [cell_id], engine=74, system="linux").red
-    assert len(gone) == 1 and "no longer seen" in gone[0] and signature in gone[0] and "75" in gone[0], gone
-    changed = signature.replace("ours=A ", "ours=AAAA ")
-    red = m.judge([result(cell_id, changed)], known, {}, [cell_id], engine=74, system="linux").red
-    assert any("[differs]" in r and changed in r for r in red) and any("no longer seen" in r for r in red), red
-    after = m.judge(seen, known, {}, [cell_id], engine=75, system="linux").red
-    assert len(after) == 1 and signature in after[0] and "[differs]" in after[0], "from the 75 the entry declares nothing and the cell still showing the lookup is red"
+@pytest.mark.parametrize("engine", [74, 75])
+def test_a_cell_of_an_exit_with_only_ipv4_that_still_asks_a_only_is_red_at_every_engine_and_one_that_asks_both_is_green(cell_id, signature, engine):
+    known = m.read_known()["differences"]
+    assert not [e for e in known if (e["cell"], e["signature"]) == (cell_id, signature)]
+    red = m.judge([result(cell_id, signature)], known, {}, [cell_id], engine=engine, system="linux").red
+    assert len(red) == 1 and signature in red[0] and "[differs]" in red[0], red
+    assert m.judge([result(cell_id)], known, {}, [cell_id], engine=engine, system="linux").red == [], "A and AAAA is what retail asks: nothing is red"
 
 
 @pytest.mark.parametrize("cell_id", ["proxy-socks5-both-v6first", "proxy-socks5-both-v4first", "proxy-socks5-v4-v6first", "proxy-socks5-none-v6first"])
@@ -2461,11 +2981,11 @@ def test_the_windows_control_of_the_preconnect_that_asks_only_a_is_red_behind_so
             plain = cell_id.endswith("-plain")
             cell = m.cell_by_id(cell_id)
             for dns, bad in ((("A", "AAAA", "HTTPS"), False), (("A", "HTTPS"), True)):
-                found = m.judge_cell(cell, ours_preconnect(cell_id), {cell.ref_family.id: retail_preconnect(plain, dns=dns)}, fake_ports(), lambda a: None).reference_problems
+                found = m.judge_cell(cell, ours_preconnect(cell_id), references_of_the_part(cell, retail_preconnect(plain, dns=dns)), fake_ports(), lambda a: None).reference_problems
                 assert bool(found) is bad and (not bad or ("pre.test" in found[0] and "A+AAAA" in found[0])), (cell_id, dns, found)
         for cell_id in ("preconnect-http-proxy", "preconnect-https-proxy"):
             cell = m.cell_by_id(cell_id)
-            found = m.judge_cell(cell, ours_preconnect(cell_id), {cell.ref_family.id: retail_preconnect(dns=("A", "HTTPS"))}, fake_ports(), lambda a: None).reference_problems
+            found = m.judge_cell(cell, ours_preconnect(cell_id), references_of_the_part(cell, retail_preconnect(dns=("A", "HTTPS"))), fake_ports(), lambda a: None).reference_problems
             assert found == [], "behind an HTTP or an HTTPS proxy the proxy resolves: the browser's own lookup is not read"
 
 
@@ -2482,45 +3002,36 @@ HTTPS_PRE = "https_rr.pre ours=no retail=yes"
 HTTPS_PRE_WINDOWS = "https_rr.pre ours=yes retail=no"
 
 
-def test_the_https_question_of_the_plain_preconnect_behind_socks_is_declared_with_its_cause_ours_asks_it_on_windows_behind_socks5_and_never_behind_socks4():
-    """SOCKS5: the core turns the DNS prefetch of the channel on behind a proxy, ours asks the HTTPS record and the retail of a Windows Server 2022 does not (``IsWin11OrLater``); SOCKS4: the proxy resolves, ours never asks."""
+def test_the_https_question_of_the_plain_preconnect_behind_socks_is_declared_with_its_cause_ours_asks_it_on_windows_behind_socks5_and_nowhere_behind_socks4():
+    """SOCKS5: the core turns the DNS prefetch of the channel on behind a proxy, ours asks the HTTPS record and the retail of the Windows leg (Windows 11, build 26100, ``IsWin11OrLater``) asks it too: nothing is declared; SOCKS4:
+    the strategy of the channel is the one of the origin from the engine 75 (the browser resolves), ours asks the record as retail does, and the cells run on Linux only: nothing is declared."""
     entries = {(e["cell"], e["signature"]): e for e in m.read_known()["differences"]}
     assert ("preconnect-socks5-proxy-plain", HTTPS_PRE) not in entries, "ours asks the question behind SOCKS5 now: the Linux entry is gone, nobody declares ours=no there"
-    five, four = entries[("preconnect-socks5-proxy-plain", HTTPS_PRE_WINDOWS)], entries[("preconnect-socks4-proxy-plain", HTTPS_PRE)]
-    assert ("until_engine" in five, five["os"], four["until_engine"], "os" in four) == (False, "windows", 75, False)
-    assert five["closes"] == entries[("preconnect-socks5-proxy", HTTPS_PRE_WINDOWS)]["closes"] == "75: the seed declares the build of Windows where it is born and IsWin*OrLater derives from it"
-    for word in ("IsWin11OrLater", "netwerk/dns/nsHostResolver.cpp:171-177", "retail does not ask", "MaybeStartDNSPrefetch", "netwerk/protocol/http/nsHttpChannel.cpp", "oss-invisible/core#407",
-                 "test_every_cell_reads_what_retail_reads_or_its_difference_is_declared"):
-        assert word in five["why"], word
-    assert four["closes"] == "75: E5 (the HTTPS record behind SOCKS4)"
-    for word in ("GetProxyDNSStrategyHelper", "nsHttpChannel.cpp:8342"):
-        assert word in four["why"] and word in entries[("preconnect-socks4-proxy", HTTPS_PRE)]["why"], word
-    assert "not proven" not in entries[("preconnect-socks4-proxy", HTTPS_PRE)]["why"], "the cause of the SOCKS4 cell is the one of the source"
-    assert m.perimeter(m.cell_by_id("preconnect-socks5-proxy-plain"), "windows").runs, "the cell runs on Windows, where the reading is the retail's: that is why the entry names its system"
+    for cell_id in ("preconnect-socks5-proxy", "preconnect-socks5-proxy-plain"):
+        assert (cell_id, HTTPS_PRE_WINDOWS) not in entries, "the retail of the Windows leg (Windows 11, build 26100) asks the HTTPS question ours asks: nobody declares ours=yes retail=no on Windows"
+    assert not [e for e in entries.values() if e["cell"].startswith("preconnect-socks4-") and e["signature"].startswith("https_rr.")], "behind SOCKS4 ours asks the HTTPS record as retail does: nothing is declared"
+    assert m.perimeter(m.cell_by_id("preconnect-socks5-proxy-plain"), "windows").runs, "the cell runs on Windows, where the reading is the retail's: no entry names that system"
+    assert not any(m.perimeter(m.cell_by_id(c), "windows").runs for c in ("preconnect-socks4-proxy", "preconnect-socks4-proxy-plain")), "the SOCKS4 cells run on Linux only: no entry of Windows is needed or possible for them"
 
 
-@pytest.mark.parametrize("cell_id", ["preconnect-socks5-proxy-plain", "preconnect-socks4-proxy-plain"])
-def test_the_plain_https_question_is_red_when_it_goes_and_the_cell_of_a_system_without_the_entry_is_red_when_it_shows_it_and_the_75_ends_the_entry_of_socks4(cell_id):
-    five = cell_id == "preconnect-socks5-proxy-plain"
-    signature = HTTPS_PRE_WINDOWS if five else HTTPS_PRE
-    known = [e for e in m.read_known()["differences"] if (e["cell"], e["signature"]) == (cell_id, signature)]
-    assert len(known) == 1
-    if five:
-        assert m.judge([result(cell_id, signature)], known, {}, [cell_id], engine=74, system="windows").red == []
-        gone = m.judge([result(cell_id)], known, {}, [cell_id], engine=74, system="windows").red
-        assert len(gone) == 1 and "no longer seen" in gone[0] and "75" in gone[0], gone
-        assert m.judge([result(cell_id, signature)], known, {}, [cell_id], engine=75, system="windows").red == [], "the entry has no engine that closes it: it holds from the 75 on, as long as Windows retail does not ask"
-        on_linux = m.judge([result(cell_id, signature)], known, {}, [cell_id], engine=74, system="linux").red
-        assert len(on_linux) == 1 and "[differs]" in on_linux[0], "the entry holds on Windows only; on Linux the same reading is a difference nobody declared"
-        assert m.judge([result(cell_id)], known, {}, [cell_id], engine=74, system="linux").red == [], "on Linux the reading is the retail's and the entry of Windows declares nothing there"
-        return
-    assert m.judge([result(cell_id, signature)], known, {}, [cell_id], engine=74, system="linux").red == []
-    gone = m.judge([result(cell_id)], known, {}, [cell_id], engine=74, system="linux").red
-    assert len(gone) == 1 and "no longer seen" in gone[0] and "75" in gone[0], gone
-    after = m.judge([result(cell_id, signature)], known, {}, [cell_id], engine=75, system="linux").red
-    assert len(after) == 1 and "[differs]" in after[0], after
-    on_windows = m.judge([result(cell_id, signature)], known, {}, [cell_id], engine=74, system="windows").red
-    assert not (len(on_windows) == 1 and "[differs]" in on_windows[0]), "the SOCKS4 entry names no system: it holds on Windows too"
+def test_the_plain_https_question_of_socks5_is_red_when_it_goes_and_the_cell_of_a_system_without_the_entry_is_red_when_it_shows_it():
+    cell_id, signature = "preconnect-socks5-proxy-plain", HTTPS_PRE_WINDOWS
+    known = m.read_known()["differences"]
+    assert not [e for e in known if e["cell"] == cell_id], "nothing is declared for the plain preconnect behind SOCKS5 on either system"
+    for system in ("windows", "linux"):
+        for engine in (74, 75):
+            shown = m.judge([result(cell_id, signature)], known, {}, [cell_id], engine=engine, system=system).red
+            assert len(shown) == 1 and signature in shown[0] and "[differs]" in shown[0], (system, engine, shown)
+            assert m.judge([result(cell_id)], known, {}, [cell_id], engine=engine, system=system).red == [], "a cell that reads what retail reads is green"
+
+
+@pytest.mark.parametrize("cell_id", ["preconnect-socks4-proxy", "preconnect-socks4-proxy-plain"])
+@pytest.mark.parametrize("engine", [74, 75])
+def test_the_https_question_the_plain_or_the_tls_preconnect_does_not_ask_behind_socks4_is_red_at_every_engine(cell_id, engine):
+    known = m.read_known()["differences"]
+    red = m.judge([result(cell_id, HTTPS_PRE)], known, {}, [cell_id], engine=engine, system="linux").red
+    assert len(red) == 1 and HTTPS_PRE in red[0] and "[differs]" in red[0], red
+    assert m.judge([result(cell_id)], known, {}, [cell_id], engine=engine, system="linux").red == []
 
 
 # ---------------------------------------------------------------------------------------------------------------------------------------------- the STUN server of each server-reflexive candidate
@@ -2587,7 +3098,9 @@ def test_the_stun_servers_are_a_table_of_the_report_and_wired_in_the_executor_of
     quiet = m.render_markdown({"part": "1/1", "platform": "linux", "red": [], "diagnosis": {}, "os_perimeter": {}, "cells": {"direct-cli46": {**entry, "webrtc.stun": None}}})
     assert "STUN server of each" not in quiet
     source = (HERE / "test_dualstack_matrix_e2e.py").read_text(encoding="utf-8")
-    assert 'stun_log=[r for r in site if r.get("service") == "stun"]' in source, "the executor hands the records of the STUN of the run's slice to RunData"
+    assert "slices = matrix.slices_of(" in source and "**slices)" in source, "the executor hands the slices of the servers' records of the run (the STUN's included) to RunData"
+    stun = {"service": "stun", "family": 4, "via": "name", "port": 50000, "mapped": "rt6.wan6"}
+    assert m.slices_of([{"service": "site"}, stun, {"service": "echo"}], [], set())["stun_log"] == [stun], "the slice of the STUN is the records of the service stun"
     assert '"webrtc.stun": matrix.stun_report(' in source, "the cell entry of the JSON report carries webrtc.stun"
 
 
@@ -2677,7 +3190,7 @@ def test_the_router_of_the_udp_reference_drops_every_datagram_but_the_dns_of_the
     router = lab.router("rt46u")
     for tool in ("nft", "iptables"):
         calls: List[Any] = []
-        lab.LinuxLab._firewall(SimpleNamespace(firewall=tool, fast_reject=False, _tool=lambda ns, *argv: calls.append(argv)), router)
+        lab.LinuxLab._firewall(SimpleNamespace(firewall=tool, fast_reject=False, _tool=lambda ns, *argv, calls=calls: calls.append(argv)), router)
         if tool == "nft":
             bodies = [argv[6:] for argv in calls if argv[:3] == ("nft", "add", "rule") and "dsfilter" in argv]
             assert any(argv[:5] == ("nft", "add", "chain", "inet", "dsfilter") and "policy accept" in argv[-1] for argv in calls)
@@ -2786,3 +3299,256 @@ def test_the_only_name_visited_at_the_port_of_the_hint_site_is_the_hint_name():
     case = {"hint_port": m.services.HTTPS_PORT, "site_port": SITE_PORT}
     at_443 = [d for d in cells.DESTINATIONS if cells.destination_netloc(case, d).rpartition(":")[2] == str(m.services.HTTPS_PORT) or ":" not in cells.destination_netloc(case, d)]
     assert at_443 == [cells.HINT_DESTINATION]
+
+
+# ---------------------------------------------------------------------------------------------------------------------------------------------- what a proxy road asks of the DNS, read from the Firefox log (``_dualstack_proxydns``)
+
+def moz_line(stamp: str, thread: str, module: str, text: str, level: str = "D", pid: int = 8178) -> str:
+    """A line of a log written with ``timestamp,sync``, as Firefox writes it."""
+    return "2026-12-16 %s UTC - [Parent %d: %s]: %s/%s %s" % (stamp, pid, thread, level, module, text)
+
+
+#: The lines of three real logs of the preconnect cell (matrix run 49759982406, part 3 and 5 of the Linux legs), cut to what the column reads, in the order of their files. Retail run directly asks the HTTPS record
+#: of ``pre.test`` when it makes the speculative connection (``mFetchHTTPSRR=1``), before the fence; ours behind SOCKS5 asked it after the real request, and behind SOCKS4 never.
+RETAIL_PRE_BEFORE = [
+    moz_line("09:08:21.632052", "Main Thread", "nsHttp", "nsHttpConnectionMgr::SpeculativeConnect [ci=.S.........[tlsflags0x00000000]pre.test:38823^partitionKey=%28https%2Cdual.test%29]", "V"),
+    moz_line("09:08:21.632101", "Socket Thread", "nsHttp", "nsHttpConnectionMgr::OnMsgSpeculativeConnect [ci=.S.........[tlsflags0x00000000]pre.test:38823^partitionKey=%28https%2Cdual.test%29, mFetchHTTPSRR=1]", "V"),
+    moz_line("09:08:21.632141", "Socket Thread", "nsHostResolver", "Resolving host [pre.test]<^partitionKey=%28https%2Cdual.test%29> type 65. [this=7f54da127d00]"),
+    moz_line("09:08:21.632147", "Socket Thread", "nsHostResolver", "  Using port prefixed host name [_38823._https.pre.test]"),
+    moz_line("09:08:21.705036", "Main Thread", "nsHttp", "HttpChannelParent RecvAsyncOpen [this=7f54c75b0b00 uri=https://dual.test:38823/family?v=99, gid=17179869187 browserid=9]"),
+    moz_line("09:08:21.925572", "Main Thread", "nsHttp", "HttpChannelParent RecvAsyncOpen [this=7f54c75b0b00 uri=https://pre.test:38823/family?v=98, gid=17179869188 browserid=9]"),
+]
+OURS_SOCKS5_PRE_AFTER = [
+    moz_line("09:12:44.968985", "Main Thread", "nsHttp", "nsHttpConnectionMgr::SpeculativeConnect [ci=.S.........[tlsflags0x00000000]pre.test:38823 (socks:192.168.200.1:45841)[:]^userContextId=6]", "V", 18217),
+    moz_line("09:12:44.969032", "Socket Thread", "nsHttp", "nsHttpConnectionMgr::OnMsgSpeculativeConnect [ci=.S.........[tlsflags0x00000000]pre.test:38823 (socks:192.168.200.1:45841)[:]^userContextId=6, mFetchHTTPSRR=0]", "V", 18217),
+    moz_line("09:12:44.969151", "Socket Thread", "nsHostResolver", "Resolving host [pre.test]<^userContextId=6&partitionKey=%28https%2Cdual.test%29> type 0. [this=7f2ab7526560]", pid=18217),
+    moz_line("09:12:45.360948", "Main Thread", "nsHttp", "HttpChannelParent RecvAsyncOpen [this=7f2aa2520f80 uri=https://dual.test:38823/family?v=99, gid=12884901891 browserid=9]", pid=18217),
+    moz_line("09:12:45.583549", "Main Thread", "nsHttp", "HttpChannelParent RecvAsyncOpen [this=7f2aa7ab5940 uri=https://pre.test:38823/family?v=98, gid=12884901892 browserid=9]", pid=18217),
+    moz_line("09:12:45.585302", "Main Thread", "nsHostResolver", "Resolving host [pre.test]<^userContextId=6&partitionKey=%28https%2Cdual.test%29> type 65. [this=7f2ab7526560]", pid=18217),
+]
+OURS_SOCKS4_PRE_NEVER = [
+    moz_line("09:12:00.073548", "Main Thread", "nsHttp", "nsHttpConnectionMgr::SpeculativeConnect [ci=.S.........[tlsflags0x00000000]pre.test:40559 (socks4:192.168.200.1:38721)[:][!h3]^userContextId=6]", "V", 14527),
+    moz_line("09:12:00.073813", "Socket Thread", "nsHostResolver", "Resolving host [pre.test]<^userContextId=6&partitionKey=%28https%2Cdual.test%29> type 0. [this=7fbd0416ca00]", pid=14527),
+    moz_line("09:12:00.392329", "Main Thread", "nsHttp", "HttpChannelParent RecvAsyncOpen [this=7fbd0416ca80 uri=https://dual.test:40559/family?v=99, gid=12884901891 browserid=9]", pid=14527),
+    moz_line("09:12:00.606684", "Main Thread", "nsHttp", "HttpChannelParent RecvAsyncOpen [this=7fbd119a77c0 uri=https://pre.test:40559/family?v=98, gid=12884901892 browserid=9]", pid=14527),
+]
+FENCE = 99      # ``_dualstack_matrix.FENCE_VISIT``
+
+
+def entries_of(lines: Sequence[str]) -> List[proxydns.Entry]:
+    return proxydns.parse_log(lines)
+
+
+def test_the_lines_of_a_log_are_read_with_their_place_their_module_and_their_text_and_a_line_that_is_not_one_is_dropped():
+    lines = RETAIL_PRE_BEFORE[:3] + ["a continuation line of a message that holds a line break", ""]
+    found = entries_of(lines)
+    assert [e.number for e in found] == [1, 2, 3] and [(e.process, e.thread, e.module) for e in found][2] == ("Parent", "Socket Thread", "nsHostResolver")
+    assert found[2].text.startswith("Resolving host [pre.test]") and found[0].stamp == "2026-12-16 09:08:21.632052"
+    assert proxydns.main_logs([Path("mozlog-ours-x.-child.12.moz.log.child-1.moz_log.gz")]) == [], "the content processes hold no network: only the files of the main process are read"
+
+
+@pytest.mark.parametrize("lines, reading", [(RETAIL_PRE_BEFORE, "before"), (OURS_SOCKS5_PRE_AFTER, "after"), (OURS_SOCKS4_PRE_NEVER, "never")])
+def test_the_question_for_the_https_record_of_the_preconnect_is_read_against_the_fence(lines, reading):
+    assert proxydns.pre_https_order(entries_of(lines), services.PRE_HOST, FENCE) == reading
+
+
+def test_a_log_without_the_fence_says_nothing_of_the_order_and_a_question_for_another_name_is_not_the_one_asked():
+    assert proxydns.pre_https_order(entries_of(RETAIL_PRE_BEFORE[:4]), services.PRE_HOST, FENCE) == proxydns.UNMEASURED, "the fence request is not in the log: not measured, never `before`"
+    other = [line.replace("[pre.test]", "[dual.test]") for line in RETAIL_PRE_BEFORE]
+    assert proxydns.pre_https_order(entries_of(other), services.PRE_HOST, FENCE) == "never", "a question of type 65 for another name is not the question of pre.test"
+    only_a = [line.replace("type 65", "type 0") for line in RETAIL_PRE_BEFORE]
+    assert proxydns.pre_https_order(entries_of(only_a), services.PRE_HOST, FENCE) == "never", "the question for the addresses is not the question for the HTTPS record"
+    assert proxydns.pre_https_order(entries_of(RETAIL_PRE_BEFORE), services.PRE_HOST, 98) == "before", "the fence is the visit the caller names"
+
+
+def test_the_column_pre_https_first_is_red_where_ours_asks_after_the_fence_or_never_and_green_where_it_asks_before():
+    retail = [entries_of(RETAIL_PRE_BEFORE)]
+    for lines, reading in ((OURS_SOCKS5_PRE_AFTER, "after"), (OURS_SOCKS4_PRE_NEVER, "never")):      # the old engine: the speculative connection is made without the question (mFetchHTTPSRR=0)
+        findings, broken = proxydns.check_pre_https_first([entries_of(lines)], retail, services.PRE_HOST, FENCE)
+        assert [(f.column, f.signature, f.unmeasured) for f in findings] == [("pre.https_first", "pre.https_first ours=%s retail=before" % reading, False)] and broken == []
+    assert proxydns.check_pre_https_first(retail, retail, services.PRE_HOST, FENCE) == ([], []), "ours asks it before the fence as retail does: nothing is red"
+    both_never = [entries_of(OURS_SOCKS4_PRE_NEVER)]
+    assert proxydns.check_pre_https_first(both_never, both_never, services.PRE_HOST, FENCE) == ([], []), "retail that never asks it (the question is not asked with Happy Eyeballs on) is the reference, whatever it reads"
+
+
+def test_a_preconnect_run_that_was_not_logged_or_that_never_reached_the_fence_is_not_measured_and_a_retail_that_was_not_is_a_broken_control():
+    retail = [entries_of(RETAIL_PRE_BEFORE)]
+    findings, broken = proxydns.check_pre_https_first(None, retail, services.PRE_HOST, FENCE)
+    assert [(f.signature, f.unmeasured) for f in findings] == [("pre.https_first ours=%s retail=before" % proxydns.UNMEASURED, True)] and broken == []
+    findings, broken = proxydns.check_pre_https_first([entries_of(RETAIL_PRE_BEFORE[:4])], retail, services.PRE_HOST, FENCE)
+    assert [f.unmeasured for f in findings] == [True] and broken == []
+    findings, broken = proxydns.check_pre_https_first([entries_of(OURS_SOCKS5_PRE_AFTER)], None, services.PRE_HOST, FENCE)
+    assert findings == [] and broken == ["pre.https_first"], "no reading of retail: the control is broken, nothing is said about ours"
+
+
+def test_the_process_of_the_run_that_holds_the_page_is_the_one_read_among_the_launches_of_a_run():
+    """A run logs the launch of the browser more than once (a probe, the page): the first process whose log has the reading gives it."""
+    probe = entries_of([moz_line("09:12:00.000001", "Main Thread", "nsHttp", "nsHttpHandler::NewProxiedChannel [proxyInfo=0]")])
+    assert proxydns.run_reading([probe, entries_of(OURS_SOCKS5_PRE_AFTER)], lambda e: proxydns.pre_https_order(e, services.PRE_HOST, FENCE)) == "after"
+    assert proxydns.run_reading([probe], lambda e: proxydns.pre_https_order(e, services.PRE_HOST, FENCE)) == proxydns.UNMEASURED
+
+
+# the first page of ``dual.test`` as the log of a real run writes it (matrix run 49759982406, part 5 of the Linux legs): the channel is told by its Init and its uri, the prefetch line names it
+def channel_lines(channel: str, host: str, port: int, strategy: Optional[int], lookups: Sequence[str], before: Sequence[str] = ()) -> List[str]:
+    lines = [moz_line("09:07:18.900000", "Main Thread", "nsHttp", "HttpBaseChannel::Init [this=%s]" % channel, "E"),
+             moz_line("09:07:18.900001", "Main Thread", "nsHttp", "host=%s port=%d" % (host, port), "E"),
+             moz_line("09:07:18.900002", "Main Thread", "nsHttp", "uri=https://%s:%d/family?v=1" % (host, port), "E")]
+    lines += list(before)
+    if strategy is not None:
+        lines.append(moz_line("09:07:18.937026", "Main Thread", "nsHttp", "nsHttpChannel::MaybeStartDNSPrefetch [this=%s, strategy=%d] prefetching" % (channel, strategy)))
+    lines += list(lookups)
+    return lines
+
+
+def resolving(host: str, kind: int, thread: str = "Main Thread") -> str:
+    return moz_line("09:07:18.937036", thread, "nsHostResolver", "Resolving host [%s]<^partitionKey=%%28https%%2Cdual.test%%29> type %d. [this=7fd5eb528be0]" % (host, kind))
+
+
+RETAIL_FIRST_PAGE = channel_lines("7fd5cf1bcf00", "dual.test", 35723, 1, [resolving("dual.test", 65), resolving("dual.test", 0)])
+OURS_HTTP_PROXY_OLD = channel_lines("7fdc749d6600", "dual.test", 40559, 2, [resolving("dual.test", 0, "Socket Thread")])      # strategy 2: the proxy resolves; the lookup that follows is not the channel's prefetch
+
+
+@pytest.mark.parametrize("lines, reading", [
+    (RETAIL_FIRST_PAGE, "origin"),
+    (OURS_HTTP_PROXY_OLD, "proxy"),
+    (channel_lines("7fd5cf1bcf00", "dual.test", 35723, 1, [resolving("dual.test", 0)], before=[resolving("dual.test", 0, "Socket Thread")]), "late"),
+    (channel_lines("7fd5cf1bcf00", "dual.test", 35723, 1, []), "unresolved"),
+    (channel_lines("7fd5cf1bcf00", "dual.test", 35723, None, [resolving("dual.test", 0)]), "none"),
+    (channel_lines("7fd5cf1bcf00", "v4only.test", 35723, 1, [resolving("v4only.test", 65)]), proxydns.UNMEASURED),
+])
+def test_the_dns_strategy_of_the_first_channel_of_a_name_is_read_with_the_lookup_that_follows_its_prefetch(lines, reading):
+    assert proxydns.prefetch_reading(entries_of(lines), "dual.test") == reading
+
+
+def test_the_prefetch_of_another_channel_is_not_the_prefetch_of_the_channel_of_the_name():
+    other = [moz_line("09:07:18.800000", "Main Thread", "nsHttp", "nsHttpChannel::MaybeStartDNSPrefetch [this=7fffffffffff, strategy=1] prefetching")]
+    lines = channel_lines("7fdc749d6600", "dual.test", 40559, None, [resolving("dual.test", 0)], before=other)
+    assert proxydns.prefetch_reading(entries_of(lines), "dual.test") == "none"
+    assert proxydns.prefetch_reading(entries_of(lines + channel_lines("7fdc749d7000", "dual.test", 40559, 1, [resolving("dual.test", 65)])), "dual.test") == "none", "the first channel of the name is the one read"
+
+
+def test_the_column_dns_prefetch_is_red_behind_a_proxy_whose_channel_does_not_prefetch_the_origin_and_green_where_it_does():
+    retail = [entries_of(RETAIL_FIRST_PAGE)]
+    findings, broken = proxydns.check_prefetch([entries_of(OURS_HTTP_PROXY_OLD)], retail, {"dual": "dual.test"})
+    assert [(f.column, f.signature) for f in findings] == [("dns.prefetch.dual", "dns.prefetch.dual ours=proxy retail=origin")] and broken == []
+    assert proxydns.check_prefetch(retail, retail, {"dual": "dual.test"}) == ([], []), "the strategy of the origin, a lookup after the prefetch line: as retail"
+    findings, broken = proxydns.check_prefetch(None, retail, {"dual": "dual.test"})
+    assert [(f.signature, f.unmeasured) for f in findings] == [("dns.prefetch.dual ours=%s retail=origin" % proxydns.UNMEASURED, True)]
+    findings, broken = proxydns.check_prefetch([entries_of(OURS_HTTP_PROXY_OLD)], [entries_of(OURS_HTTP_PROXY_OLD[:2])], {"dual": "dual.test"})
+    assert findings == [] and broken == ["dns.prefetch.dual"], "a retail log that holds no channel of the name is a broken control"
+    both = {"dual": "dual.test", "v4only": "v4only.test"}
+    findings, _ = proxydns.check_prefetch([entries_of(OURS_HTTP_PROXY_OLD)], [entries_of(RETAIL_FIRST_PAGE + channel_lines("7fd5cf1bd000", "v4only.test", 35723, 1, [resolving("v4only.test", 65)]))], both)
+    assert [f.column for f in findings] == ["dns.prefetch.dual", "dns.prefetch.v4only"], "one finding per name, in the order of the destinations"
+
+
+TIMING = {"fetchStart": 100.0, "domainLookupStart": 104.25, "domainLookupEnd": 105.5, "connectStart": 105.5, "requestStart": 110.0}
+
+
+def visits(*rows: Dict[str, Any]) -> Dict[str, Any]:
+    return {"visits": [dict({"context": "default", "dest": "dual", "n": 1, "outcome": "ok"}, **row) for row in rows]}
+
+
+def test_the_lookup_time_the_page_read_is_reported_in_milliseconds_with_no_threshold_and_a_visit_that_read_none_is_not_measured():
+    reported = proxydns.timing_readings(visits({"timing": {"navigation": TIMING, "resources": []}}), ["dual", "v4only"])
+    assert reported == {"timing.dual": "domainLookupStart 4.2 ms after fetchStart, domainLookup 1.2 ms long; no resource"}, "a name with no visit has no reading"
+    with_resource = proxydns.timing_readings(visits({"timing": {"navigation": TIMING, "resources": [{**TIMING, "name": "u", "domainLookupStart": 100.0, "domainLookupEnd": 100.0}]}}), ["dual"])
+    assert with_resource["timing.dual"].endswith("; first resource: domainLookupStart 0.0 ms after fetchStart, domainLookup 0.0 ms long")
+    for row in ({}, {"timing": None}, {"timing": {"navigation": None, "resources": []}}, {"timing": {"navigation": {"fetchStart": 1.0}, "resources": []}}):
+        assert proxydns.timing_readings(visits(row), ["dual"]) == {"timing.dual": proxydns.UNMEASURED}, row
+    slower = {**TIMING, "domainLookupStart": 180.0, "domainLookupEnd": 190.0}
+    ours = proxydns.timing_reading(visits({"timing": {"navigation": slower, "resources": []}})["visits"][0])
+    retail = proxydns.timing_reading(visits({"timing": {"navigation": TIMING, "resources": []}})["visits"][0])
+    assert ours != retail and not [name for name in dir(proxydns) if name.startswith("check_timing")], "the milliseconds are shown beside the other reading of each side and nothing judges them"
+
+
+def test_the_first_visit_of_a_name_is_the_one_whose_timing_is_read():
+    record = visits({"n": 2, "timing": {"navigation": {**TIMING, "domainLookupStart": 150.0}, "resources": []}}, {"n": 1, "timing": {"navigation": TIMING, "resources": []}})
+    assert proxydns.timing_readings(record, ["dual"])["timing.dual"].startswith("domainLookupStart 4.2 ms after fetchStart")
+    assert proxydns.timing_readings(record, ["dual"], "other") == {}
+
+
+# ---------------------------------------------------------------------------------------------------------------------------------------------- direct-cli4 on Windows: a client on a network with IPv4 only
+
+def test_direct_cli4_is_in_one_part_of_windows_with_the_retail_run_of_its_network():
+    for total in (1, 3):
+        holders = [p for p in m.plan_parts(m.cells_catalogue(), total, "windows") if "direct-cli4" in [c.id for c in p.cells]]
+        assert len(holders) == 1, "the cell is in exactly one part of %d" % total
+        assert m.Reference("cli4", "standard") in holders[0].references, "the part runs retail in the network with IPv4 only that the cell is read against"
+    windows_cells = [c.id for p in m.plan_parts(m.cells_catalogue(), 3, "windows") for c in p.cells]
+    assert sorted(windows_cells) == sorted(runs_on("windows")) and len(windows_cells) == len(set(windows_cells))
+
+
+def test_retail_that_reaches_the_ipv6_literal_in_the_ipv4_only_network_is_a_broken_control_on_windows_as_on_linux():
+    ref = m.Reference("cli4", "standard")
+    leaking = m.control_problems({ref.id: control_record("6", "4")}, [ref], system="windows")
+    assert any("reaches the IPv6 literal from the IPv4-only network cli4" in p and "the lab leaks IPv6 into it" in p for p in leaking), leaking
+    assert m.control_problems({ref.id: control_record("error", "4")}, [ref], system="windows") == []
+
+
+# ---------------------------------------------------------------------------------------------------------------------------------------------- a guard that ended a wait reads blocked, and blocked is never a reading that agrees
+
+GUARD = "blocked: no request over QUIC within the guard of 30 s"
+
+
+def quic_visit(dest: str, n: int, request: bool, deadline: bool = False, protocol: str = "h2") -> Dict[str, Any]:
+    return {**visit(dest, 6, protocol, n=n), "quic": {"request": request, "family": 6 if request else None, "handshake": False, "deadline": deadline}}
+
+
+def test_the_visits_that_the_guard_ended_with_no_request_over_quic_read_blocked_and_not_no_h3():
+    """RED on the code that read ``no-h3`` there: a destination where nothing was waited for to the end read as a browser that never used QUIC."""
+    ended = record([quic_visit("dual", 1, False), quic_visit("dual", 2, False), quic_visit("dual", 3, False, deadline=True)])
+    got = m.readings(ended, sync=True)
+    assert got["tcp.dual"] == "ok/6/h2"
+    assert got["h3.dual"].startswith("blocked:") and "no request over QUIC within the guard of %d s" % cells.QUIC_DEADLINE_S in got["h3.dual"]
+    assert got["h3.sync.dual"] == got["h3.dual"]
+    served = record([quic_visit("dual", 1, False), quic_visit("dual", 2, True, protocol="h3"), quic_visit("dual", 3, True, protocol="h3")])
+    assert m.readings(served, sync=True)["h3.dual"] == "h3/6" and not any(v.startswith("blocked:") for v in m.readings(served, sync=True).values())
+    assert m.readings(record([visit("dual", 6, "h2")]), sync=True)["h3.dual"] == "no-h3", "a visit with no reading of the log (a network with no UDP) still reads no-h3"
+
+
+def test_a_blocked_reading_of_ours_is_a_difference_that_cannot_be_declared_even_when_retail_is_blocked_too():
+    blocked = "blocked: no request over QUIC within the guard of 30 s"
+    for theirs in ("h3/6", "no-h3", blocked):
+        differences, broken = m.compare({"h3.dual": blocked}, {"h3.dual": theirs}, {"h3.dual": theirs})
+        assert [(d.column, d.unmeasured) for d in differences] == [("h3.dual", True)] and broken == [], theirs
+    assert m.judge([result("proxy-http-v4", "h3.dual ours=%s retail=%s" % (blocked, blocked), unmeasured=True)],
+                   [entry(cell="proxy-http-v4", signature="h3.dual ours=%s retail=%s" % (blocked, blocked))], {}, ["proxy-http-v4"]).red
+
+
+def test_a_blocked_reading_of_retail_is_a_broken_control_and_never_an_agreement():
+    blocked = "blocked: no request over QUIC within the guard of 30 s"
+    differences, broken = m.compare({"h3.dual": "h3/6"}, {"h3.dual": blocked}, {"h3.dual": blocked})
+    assert differences == [] and broken == ["h3.dual"]
+    ref = m.Reference("cli46", "standard")
+    data = control_record("6", "6")
+    data.record["visits"] = [v for v in data.record["visits"] if v["n"] == 1] + [quic_visit("dual", 2, False, deadline=True)]
+    problems = m.control_problems({ref.id: data}, [ref], system="linux")
+    assert any("the retail run %s: h3.dual is blocked:" % ref.id in p for p in problems), problems
+
+
+@pytest.mark.parametrize("fence", [True, False], ids=["fence", "real"])
+def test_a_request_of_the_preconnect_that_never_reaches_the_record_is_a_blocked_error(fence, tmp_path, monkeypatch):
+    """RED on the code that said ``did not reach the site's record before the deadline``: the error is a blocked one, with what the record saw."""
+    log = tmp_path / "site.jsonl"
+    log.write_text(json.dumps(_handshake(1, PRE)) + "\n", encoding="utf-8")
+    monkeypatch.setattr(cells, "SETTLE_DEADLINE_S", 0.0)
+
+    class Tab(cells.Tab):
+        def goto(self, url: str) -> None:
+            return None
+
+        def pause(self) -> None:
+            pass
+
+        def page_eval(self, code: str) -> Any:
+            url = re.search(r'fetch\("([^"]+)"', code).group(1)
+            if fence != (url.endswith("v=%d" % m.FENCE_VISIT)):      # the request of the other visit reaches the record, the one of this test does not
+                with open(log, "a", encoding="utf-8") as out:
+                    out.write(json.dumps({"event": "request", "query": "?" + url.split("?")[1]}) + "\n")
+            return True
+
+    monkeypatch.setattr(m, "_launch", lambda side, case, record, stack: type("Opened", (), {"default": Tab()})())
+    cell = m.cell_by_id("preconnect-socks5-proxy")
+    record_of_run = m.run_preconnect("ours", m.build_case(cell, fake_ports(), "ca.pem", "g.mmdb"), log)
+    blocked = [e for e in record_of_run["errors"] if e.startswith("blocked:")]
+    assert len(blocked) == 1 and ("fence" if fence else "real") in blocked[0] and "within the guard of 0 s" in blocked[0], record_of_run["errors"]

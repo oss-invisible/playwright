@@ -763,7 +763,7 @@ def test_the_action_is_told_to_click_off_the_geometric_centre(stub_motion):
         page, pointer = make_pointer(seed=seed, max_seconds=1.0)
         captured = {}
         pointer.act("main", "#buy", None, 30.0,
-                    lambda position, timeout: captured.update(
+                    lambda position, timeout, *, captured=captured: captured.update(
                         position=position, timeout=timeout))
         assert captured["position"] is not None, "the action still aims at the centre"
         # the first attempt is bounded, so the caller's own call is reachable
@@ -784,7 +784,7 @@ def test_two_actions_of_one_session_do_not_land_on_the_same_pixel(stub_motion):
     for _ in range(8):
         captured = {}
         pointer.act("main", "#buy", None, 30.0,
-                    lambda position, timeout: captured.update(position=position))
+                    lambda position, timeout, *, captured=captured: captured.update(position=position))
         seen.append(_landing_of(captured["position"]))
     assert len(set(seen)) >= 7, seen
 

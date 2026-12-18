@@ -1,4 +1,17 @@
 {
   "format": "ab-network-expected/1",
-  "declared": []
+  "declared": [
+    {
+      "id": "the-candidate-asks-the-aaaa-as-retail",
+      "os": [
+        "linux",
+        "windows"
+      ],
+      "published": "firefox-74",
+      "candidate_added_type": 28,
+      "reason": "The engine source commit 12417cac76 removes StealthLookupFamily: a lookup now asks the family Mozilla gives it, the A and the AAAA, as retail does (netwerk/dns/TRRQuery.cpp:128-134). firefox-74 asked the A only.",
+      "source": "engine source 12417cac764d55ef7a8beb8993d1430522d72834, netwerk/dns/TRRQuery.cpp:128-134",
+      "stock_test": "tests/test_dualstack_matrix_e2e.py::test_every_cell_reads_what_retail_reads_or_its_difference_is_declared"
+    }
+  ]
 }

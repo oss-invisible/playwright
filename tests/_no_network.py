@@ -213,9 +213,9 @@ def _install_asyncio(monkeypatch: Any, guard: Guard, mine: Any) -> None:
                 return await sock_sendto(self, sock, data, address)
             return guarded_sock_connect, guarded_sock_sendto
 
-        guarded_sock_connect, guarded_sock_sendto = make()
-        monkeypatch.setattr(loop, "sock_connect", guarded_sock_connect)
-        monkeypatch.setattr(loop, "sock_sendto", guarded_sock_sendto)
+        connect, sendto = make()
+        monkeypatch.setattr(loop, "sock_connect", connect)
+        monkeypatch.setattr(loop, "sock_sendto", sendto)
 
     for transport in datagram_transports:
         def make_sendto(sendto=transport.sendto):

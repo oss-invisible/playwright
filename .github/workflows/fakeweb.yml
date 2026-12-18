@@ -80,9 +80,9 @@ jobs:
       matrix:
         include:
           - { profile: p2, os: linux, runner: ubuntu-24.04 }
-          - { profile: p2, os: windows, runner: windows-2022 }
+          - { profile: p2, os: windows, runner: windows-latest }
           - { profile: p4, os: linux, runner: ubuntu-24.04 }
-          - { profile: p4, os: windows, runner: windows-2022 }
+          - { profile: p4, os: windows, runner: windows-latest }
     defaults:
       run:
         shell: bash
@@ -178,6 +178,7 @@ jobs:
             fakeweb-*.log
             fakeweb-*.md
             fakeweb-p4-moz-log/
+            fakeweb-p4-trace-evidence/
           if-no-files-found: warn
           retention-days: 14
 

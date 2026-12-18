@@ -17,5 +17,32 @@
     },
     "seen": "oss-invisible/firefox_antidetect_patch/actions/runs/46539190316/job/142310624770",
     "why": "at the exit of a -backgroundtask process the FSBroker thread unregisters from the profiler after the static destructors ran and locks a destroyed mutex; the background task ends by itself, so the oracle, which dates a core against the browser's close, sees it in run as well as in exit (run 47700941455)"
+  },
+  {
+    "id": "D45",
+    "bug": "",
+    "firefox": {
+      "from": "159.0",
+      "to": "159.0"
+    },
+    "reading": {
+      "leaf": "surface.media.capabilities.audio.opus",
+      "read": [
+        false,
+        false,
+        false
+      ],
+      "instead_of": [
+        true,
+        true,
+        true
+      ],
+      "thread_lines": [
+        "D/PlatformDecoderModule Sandbox Utility WMF decoder supports requested type audio/opus",
+        "D/PlatformDecoderModule Sandbox Utility WMF decoder rejects requested type audio/opus"
+      ]
+    },
+    "seen": "oss-invisible/firefox_antidetect_patch/actions/runs/49951965644/job/153991615660",
+    "why": "PDMFactory::Supports (dom/media/platforms/PDMFactory.cpp) picks the Utility WMF module before its support report arrived and asks it again after the report (no Opus) arrived, so decodingInfo of audio/opus reads unsupported; reproduced on stock 159.0"
   }
 ]

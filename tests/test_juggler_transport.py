@@ -964,6 +964,7 @@ def test_the_launch_handler_hands_the_named_environment_to_the_engine(monkeypatc
     server = JugglerServer()
     server.attach(type("R", (), {"emit_message": lambda self, m: None})())
     seen: list = []
+    windows_versions: list = []
 
     class FakeConnection(EventListeners):
         def __init__(self):
@@ -981,6 +982,7 @@ def test_the_launch_handler_hands_the_named_environment_to_the_engine(monkeypatc
 
     def fake_launch(executable, profile_dir, **kwargs):
         seen.append(kwargs["env"])
+        windows_versions.append(kwargs.get("windows_version"))
         return FakeConnection()
 
     monkeypatch.setattr(module.juggler, "launch", fake_launch)
@@ -1002,6 +1004,18 @@ def test_the_launch_handler_hands_the_named_environment_to_the_engine(monkeypatc
         # launch is a new session: it is there.
         assert env.pop("STEALTHFOX_WEBRTC_NETWORK").startswith("v4=")
         session_env.pop("STEALTHFOX_WEBRTC_NETWORK")
+        # The Windows version is chosen per seed, like the network: it is checked on the launch's own
+        # env (shape, the engine's second variable rendered from it, the same value handed to the core's
+        # `launch`), then left out of the whole-env comparison with a session of another seed.
+        from invisible_core.windows_version import gfx_spoof_value
+        version = env.pop("STEALTHFOX_WINDOWS_VERSION")
+        parts = version.split(".")
+        assert len(parts) == 4 and all(p.isascii() and p.isdigit() for p in parts)
+        assert parts[0] == "10" and parts[1] == "0"
+        assert env.pop("MOZ_GFX_SPOOF_WINDOWS_VERSION") == gfx_spoof_value(version)
+        assert windows_versions == [version]
+        session_env.pop("STEALTHFOX_WINDOWS_VERSION")
+        session_env.pop("MOZ_GFX_SPOOF_WINDOWS_VERSION")
         assert env == dict(session_env, DISPLAY=":123")
         assert "WAYLAND_DISPLAY" not in env
     finally:

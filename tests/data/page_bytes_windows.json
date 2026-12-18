@@ -1,6 +1,6 @@
 {
  "os": "windows",
- "source": "GitHub Actions run 43661728392 (workflow page-bytes-reference-hunt, runner image win22 20261112.366.7), wrapper commit 455d5619e5, invisible-core 64.71.0, engine firefox-64_159.0_20261114003728, seed 42, locale en-US, timezone Europe/Rome, headless=True; 2 launches, every key below is equal in all of them. `pngs`: the PNG keys, compared on their length and decoded pixels because every PNG carries a per-launch chunk.",
+ "source": "GitHub Actions run 43661728392 (workflow page-bytes-reference-hunt, runner image win22 20261112.366.7), wrapper commit 455d5619e5, invisible-core 64.71.0, engine firefox-64_159.0_20261114003728, seed 42, locale en-US, timezone Europe/Rome, headless=True; 2 launches, every key below is equal in all of them. `pngs`: the PNG keys, compared on their length and decoded pixels because every PNG carries a per-launch chunk. The keys listed in host_keys are not from that run: their entries and their source are in host_keys.",
  "keys": {
   "c2d.composite.getImageData": {
    "h": "df65ebe03bf31",
@@ -168,11 +168,11 @@
    "s": "[[\"VERTEX_SHADER\",\"LOW_FLOAT\",127,127,23],[\"VERTEX_SHADER\",\"MEDIUM_FLOAT\",127,127,23],[\"VERTEX_SHADER\",\"HIGH_FLOAT\",127,127,23],[\"VERTEX_SHADER\",\"LOW_INT\",31,30,0],[\"VERTEX_SHADER\",\"MEDIUM_INT\",31,30,0],[\"VERTEX_SHADER\",\"HIGH_INT\",31,30,0],[\"FRAGMENT_SHADER\",\"LOW_FLOAT\",127,127,23],[\"FRAGMENT_SHADER\",\"MEDIUM_FLOAT\",127,127,23],[\"FRAGMENT_SHADER\",\"HIGH_FLOAT\",127,127,23],[\"FRAGMENT_SHADER\",\"LOW_INT\",31,30,0],[\"FRAGMENT_SHADER\",\"MEDIUM_INT\",31,30,0],[\"FRAGMENT_SHADER\",\"HIGH_INT\",31,30,0]]"
   },
   "gl1.texture.linear.readPixels": {
-   "h": "12a052fdb7d89f",
+   "h": "11f76a44ce89d3",
    "n": 16384
   },
   "gl1.texture.mip.readPixels": {
-   "h": "12a052fdb7d89f",
+   "h": "11f76a44ce89d3",
    "n": 16384
   },
   "gl1.texture.nearest.readPixels": {
@@ -228,7 +228,7 @@
    "s": "[\"EXT_clip_control\",\"EXT_color_buffer_float\",\"EXT_depth_clamp\",\"EXT_float_blend\",\"EXT_polygon_offset_clamp\",\"EXT_texture_compression_bptc\",\"EXT_texture_compression_rgtc\",\"EXT_texture_filter_anisotropic\",\"EXT_texture_mirror_clamp_to_edge\",\"EXT_texture_norm16\",\"OES_draw_buffers_indexed\",\"OES_texture_float_linear\",\"OVR_multiview2\",\"WEBGL_compressed_texture_s3tc\",\"WEBGL_compressed_texture_s3tc_srgb\",\"WEBGL_debug_renderer_info\",\"WEBGL_debug_shaders\",\"WEBGL_lose_context\",\"WEBGL_provoking_vertex\"]"
   },
   "gl2.float_target.readPixels": {
-   "h": "4036e3357974d",
+   "h": "e0501acf9bf57",
    "n": 16384
   },
   "gl2.lines_points.readPixels": {
@@ -254,11 +254,11 @@
    "s": "[[\"VERTEX_SHADER\",\"LOW_FLOAT\",127,127,23],[\"VERTEX_SHADER\",\"MEDIUM_FLOAT\",127,127,23],[\"VERTEX_SHADER\",\"HIGH_FLOAT\",127,127,23],[\"VERTEX_SHADER\",\"LOW_INT\",31,30,0],[\"VERTEX_SHADER\",\"MEDIUM_INT\",31,30,0],[\"VERTEX_SHADER\",\"HIGH_INT\",31,30,0],[\"FRAGMENT_SHADER\",\"LOW_FLOAT\",127,127,23],[\"FRAGMENT_SHADER\",\"MEDIUM_FLOAT\",127,127,23],[\"FRAGMENT_SHADER\",\"HIGH_FLOAT\",127,127,23],[\"FRAGMENT_SHADER\",\"LOW_INT\",31,30,0],[\"FRAGMENT_SHADER\",\"MEDIUM_INT\",31,30,0],[\"FRAGMENT_SHADER\",\"HIGH_INT\",31,30,0]]"
   },
   "gl2.texture.linear.readPixels": {
-   "h": "12a052fdb7d89f",
+   "h": "11f76a44ce89d3",
    "n": 16384
   },
   "gl2.texture.mip.readPixels": {
-   "h": "12a052fdb7d89f",
+   "h": "11f76a44ce89d3",
    "n": 16384
   },
   "gl2.texture.nearest.readPixels": {
@@ -405,5 +405,15 @@
    "ct": 6,
    "sha256": "9989d00c92e8ae035dede9b81b1c9942223799c0ccc4d4875c8eca9efaca776c"
   }
+ },
+ "host_keys": {
+  "keys": [
+   "gl1.texture.linear.readPixels",
+   "gl1.texture.mip.readPixels",
+   "gl2.float_target.readPixels",
+   "gl2.texture.linear.readPixels",
+   "gl2.texture.mip.readPixels"
+  ],
+  "source": "GitHub Actions run 49978635320 (runner image win25-vs2026 20261207.335.1, Windows build 26100.33828), retail Firefox 159.0 build 20261022150525 (installer sha256 8776887b79925abbdd407fcdfe257d8382b54e24be52a6466426b95a804d6790, xul.dll sha256 fec21f3e7c281c836ff4fb9658bf321857e101750bc4a6280d1b419996ce7e29) with webgl.force-enabled true in its profile (the runner's VM blocklists WebGL in retail; without it no WebGL bytes), dwrite.dll 10.0.26100.1 (WinBuild.160101.0800) sha256 09a724366a5e25286e7a3480afeefe7eb0808fd04cbefe4efa052a2d652f2bac, d3d10warp.dll 10.0.26100.33648 (WinBuild.160101.0800) sha256 c23e2c3b518fd1a610e7ed40e3e3ed830afdc6e4d99fcec7dbcccab402246010, the engine candidate of run 49951965644 (seal firefox-75-candidate, binary sha256 636b10d92e9f9f09e5f5a56f787b78f59d9abc37b0abb9bdba3c88fc8b7eddd9), wrapper commit b13e177d4f, core ref 0a52927fbdee6f0d6a80b0836dbc1ac699e548a2, 2 launches per arm equal to each other; the four 8-bit WebGL texture keys (gl1.texture.linear, gl1.texture.mip, gl2.texture.linear, gl2.texture.mip readPixels) are the projection of the engine (gfx::StealthProjectPixels) of the bytes of the retail. Capture: workflow page-bytes-stock-hunt of the branch hunt/page-bytes-stock-2025 (never merged), artifact page-bytes-stock-49978635320-1, file page_bytes_rows.json, merged as it is."
  }
 }

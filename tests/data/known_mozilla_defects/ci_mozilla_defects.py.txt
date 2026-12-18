@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""CI known Mozilla defects - the list of crashes a test may meet and the matcher that reads it (stdlib only, Python >= 3.11).
+"""CI known Mozilla defects - the list of crashes and readings a test may meet and the matcher that reads it (stdlib only, Python >= 3.11).
 
 A crash that comes from a defect of Mozilla's own Firefox (one the stock browser has too) is not fixed by a patch of ours (see the
 engine's rule on Mozilla defects); the tests that meet it still have to say so by name and not by a threshold, a skip or a rerun.
@@ -20,6 +20,36 @@ A row:
                    "thread": "<thread name, optional>", "frames": ["<top frame>", "..."], "reason": "<optional>"},
      "seen": "<owner>/<repo>/actions/runs/<digits>[/job/<digits>]", "why": "<one line>"}
 
+A row is a crash (`signature`, above) or a reading (`reading`, below), never both and never neither; every other field and every rule of the
+file (unique ids, the bug, `seen`, `why`, the range, a range that must contain the engine) holds for both forms.
+
+THE RULE OF THE READINGS, as a question every verdict asks of every difference a page can read:
+
+    Does the difference match exactly a reading of ci/mozilla-defects.json (D<n>, bug, leaf, the value read and the other side's value, the
+    log lines consecutive on one thread of that launch), and does the entry hold for the Firefox version of the engine under test?
+
+A reading is a difference of VALUE that a page reads (not a crash), excused only when the browser log of that same launch carries the
+Mozilla code path that makes it. The `reading` of a row:
+
+    {"leaf": "<the thing read, one line>", "read": <any JSON: the value read when the defect hits>,
+     "instead_of": <any JSON: the value the other side reads, different from `read` in canonical JSON>,
+     "thread_lines": ["<log line>", "..."]}
+
+`thread_lines` is a non-empty list of log lines that must appear CONSECUTIVE, in this order, on one thread of the launch. The reading
+record `R` is the one record a judge builds from its evidence:
+
+    {"leaf": "...", "read": <JSON>, "other": <JSON>, "threads": {"<thread>": ["<log line>", "..."]}}
+
+The thread is the text between the brackets of an MOZ_LOG line (for example `Child 76384: MediaPDecoder #3`) and a log line is the text after
+`]: `. EXACT means exactly that: the leaf is equal, `read` equals R's `read` and `instead_of` equals R's `other` (canonical JSON, sort_keys:
+1 is not true), and the row's `thread_lines` is a contiguous run, string for string, of the lines of at least ONE thread of R. No regular
+expression, no substring, no case folding. A reading excuses ONLY that difference: the same value of another leaf, or the same leaf
+without the lines (or with another line between them), stays red. A crash row never matches a reading and a reading row never matches a crash.
+
+    ci_mozilla_defects.py match-reading --file F --engine-version V --reading R.json
+        the reading record R against the reading rows of F that hold for V. Exit 0 and one line `MATCHED D<n> (<bug or 'not filed'>): <why>`.
+        Exit 1 and `no known defect matches: the difference stays red` with the record printed.
+
 `frames` is optional: an ordered prefix of the top frames of the crashing thread. `reason` is optional: the MOZ_CRASH text, the signal or
 the NTSTATUS. A signature must declare `process`, `phase` and at least one of `thread` or `frames`. Ids are unique. `firefox` is the range
 of Firefox releases the row was seen on and still holds for, both ends included: `from` is a major.minor, `to` is a major.minor or
@@ -34,7 +64,7 @@ len(row frames) frames of the crash, in order, so a crash with fewer frames than
 case folding, no substring. A field the row does not declare is not compared. A row whose range does not contain the engine cannot match.
 
     ci_mozilla_defects.py check --file F --engine-version V
-        the schema of every row, every id once, and every row's range contains V. A row whose range does not contain V is RED: the port
+        the schema of every row (a crash or a reading), every id once, and every row's range contains V. A row whose range does not contain V is RED: the port
         that moved the engine to V re-justifies the row for this version (a new range and a new `seen`) or drops it.
     ci_mozilla_defects.py match --file F --engine-version V --crash C.json
         the crash record C against the rows of F that hold for V. Exit 0 and one line `MATCHED D<n> (<bug or 'not filed'>): <why>`, which
@@ -46,9 +76,15 @@ not JSON, a version that is not major.minor[.patch], a crash record that is not 
 
     FAIL <where>: <what>. Fix: <how>. Rule: <the rule, short>
 
+where the line is about a reading (a problem of a row's `reading` field, a reading record that is not a record or has no match, a cannot-run of
+`match-reading`) the rule is READING_RULE, and for a crash and for what both forms share (id, bug, range, missing fields, mixed or formless row) it is
+SHORT_RULE.
+
 A Python API for the callers in other repositories (they import this file by path, from the core's main): `load(path)`,
 `problems(rows, version, name=...)`, `match(rows, version, crash) -> row | None` and
-`verdict(rows, version, crashes, measurements_complete) -> (red, lines)`. `load` and the version parsing raise `CannotRun`.
+`verdict(rows, version, crashes, measurements_complete) -> (red, lines)`, and for the readings `match_reading(rows, version, reading) ->
+row | None` and `verdict_readings(rows, version, readings, name=...) -> (red, lines)`. `load`, the version parsing and a record that is not a
+record raise `CannotRun`.
 
 THE VERDICT RULE (`verdict`). A match excuses ONLY the crash itself. The test's own assertions still have to pass, and every measurement
 must be present, compared and equal; a crash that cost a measurement (a visit that has no result, a dump that was not written) stays red
@@ -56,6 +92,10 @@ as a missing result, even when the defect matched. So the verdict is RED when an
 is False (even if every crash matched: the line names the defect that matched and says what is missing is the caller's to print); RED
 when the file has any problem (including a range that does not contain the engine). Otherwise it is not red and has one line per matched
 crash, naming its D<n>. Never a skip, never a threshold, never a rerun.
+
+THE VERDICT OF THE READINGS (`verdict_readings`). Red when the file has any problem, and red when any reading has no match (or is not a
+record); never a skip, a threshold or a rerun. A matched reading has one MATCHED line, and at the end one line per matched id, `COUNT D<n>:
+<k> case(s)`: several cases of one defect are counted, not red.
 """
 from __future__ import annotations
 
@@ -71,7 +111,13 @@ SHORT_RULE = "known Mozilla defect, exact match and range (ci/mozilla-defects.js
 DEFAULT_NAME = "ci/mozilla-defects.json"
 
 PHASES = ("startup", "run", "exit")
-ROW_KEYS = {"id", "bug", "firefox", "signature", "seen", "why"}
+READING_RULE = ("Does the difference match exactly a reading of ci/mozilla-defects.json (D<n>, bug, leaf, the value read and the other "
+                "side's value, the log lines consecutive on one thread of that launch), and does the entry hold for the Firefox version of "
+                "the engine under test?")
+ROW_KEYS = {"id", "bug", "firefox", "seen", "why"}
+FORM_KEYS = ("signature", "reading")
+READING_KEYS = {"leaf", "read", "instead_of", "thread_lines"}
+READING_RECORD_KEYS = {"leaf", "read", "other", "threads"}
 SIGNATURE_KEYS = {"process", "phase", "thread", "frames", "reason"}
 CRASH_KEYS = {"process", "phase", "thread", "frames", "reason"}
 _ID = re.compile(r"^D\d+$")
@@ -87,8 +133,8 @@ class CannotRun(Exception):
     """The checker cannot run (exit 2): unreadable file, not JSON, a bad version string or a bad crash record."""
 
 
-def _line(where: str, what: str, fix: str) -> str:
-    return "FAIL %s: %s. Fix: %s. Rule: %s" % (where, what, fix, SHORT_RULE)
+def _line(where: str, what: str, fix: str, rule: str = SHORT_RULE) -> str:
+    return "FAIL %s: %s. Fix: %s. Rule: %s" % (where, what, fix, rule)
 
 
 def _text(value: object) -> bool:
@@ -141,10 +187,17 @@ def _row_problems(row: object, where: str) -> list[str]:
     if not isinstance(row, dict):
         return [_line(where, "the row is not an object", "write the row as a JSON object with the fields of the format")]
     out: list[str] = []
-    for key in sorted(set(row) - ROW_KEYS):
-        out.append(_line(where, "unknown field %r" % key, "remove it; the format has only %s" % ", ".join(sorted(ROW_KEYS))))
+    for key in sorted(set(row) - ROW_KEYS - set(FORM_KEYS)):
+        out.append(_line(where, "unknown field %r" % key,
+                         "remove it; the format has only %s" % ", ".join(sorted(ROW_KEYS) + list(FORM_KEYS))))
     for key in sorted(ROW_KEYS - set(row)):
         out.append(_line(where, "field %r is missing" % key, "add it (`bug` may be an empty string until the bug is filed)"))
+    if "signature" in row and "reading" in row:
+        out.append(_line(where, "a row is a crash (signature) or a reading (reading), never both",
+                         "split it in two rows, one with its own D<n> for the crash and one for the reading"))
+    elif "signature" not in row and "reading" not in row:
+        out.append(_line(where, "field 'signature' is missing: a row is a crash (signature) or a reading (reading)",
+                         "add the signature of the crash or the reading of the difference"))
     if "id" in row and not (isinstance(row["id"], str) and _ID.match(row["id"])):
         out.append(_line(where, "field 'id' is not D<n> (%r)" % (row["id"],), "write it as D followed by digits, such as D31"))
     if "bug" in row and not (row["bug"] == "" or (isinstance(row["bug"], str) and _BUG.match(row["bug"]))):
@@ -160,6 +213,44 @@ def _row_problems(row: object, where: str) -> list[str]:
                          % (row["firefox"],), "write the range of Firefox releases, both ends included, such as 159.0 to 159.*"))
     if "signature" in row:
         out.extend(_signature_problems(row["signature"], where))
+    if "reading" in row:
+        out.extend(_reading_problems(row["reading"], where))
+    return out
+
+
+def _canon(value: object) -> "str | None":
+    """The canonical JSON of a value (sorted keys, so 1 is not true and 1 is not 1.0); None when it is not JSON."""
+    try:
+        return json.dumps(value, sort_keys=True)
+    except (TypeError, ValueError):
+        return None
+
+
+def _lines_ok(value: object) -> bool:
+    return isinstance(value, list) and bool(value) and all(_text(v) for v in value)
+
+
+def _reading_problems(rd: object, where: str) -> list[str]:
+    if not isinstance(rd, dict):
+        return [_line(where, "field 'reading' is not an object",
+                      "write {\"leaf\": ..., \"read\": ..., \"instead_of\": ..., \"thread_lines\": [...]}", READING_RULE)]
+    out: list[str] = []
+    for key in sorted(set(rd) - READING_KEYS):
+        out.append(_line(where, "unknown reading field %r" % key, "remove it; a reading has only %s" % ", ".join(sorted(READING_KEYS)), READING_RULE))
+    for key in sorted(READING_KEYS - set(rd)):
+        out.append(_line(where, "reading field %r is missing" % key, "declare it: a reading names the leaf, both values and the log lines", READING_RULE))
+    if "leaf" in rd and not _text(rd["leaf"]):
+        out.append(_line(where, "reading field 'leaf' is empty or not one line", "write the thing a page reads, such as a preference or a property", READING_RULE))
+    if "thread_lines" in rd and not _lines_ok(rd["thread_lines"]):
+        out.append(_line(where, "reading field 'thread_lines' is not a non-empty list of one-line texts",
+                         "write the log lines that must be consecutive on one thread, in order, one string each", READING_RULE))
+    canon = {key: _canon(rd[key]) for key in ("read", "instead_of") if key in rd}
+    for key, text in canon.items():
+        if text is None:
+            out.append(_line(where, "reading field %r is not a JSON value" % key, "write the value as JSON", READING_RULE))
+    if len(canon) == 2 and None not in canon.values() and canon["read"] == canon["instead_of"]:
+        out.append(_line(where, "reading fields 'read' and 'instead_of' are the same JSON value",
+                         "a reading is a difference: write the two different values the two sides read", READING_RULE))
     return out
 
 
@@ -265,12 +356,63 @@ def match(rows: object, version: str, crash: object) -> "dict | None":
     if not isinstance(rows, list):
         return None
     for row in rows:
-        if not isinstance(row, dict) or _row_problems(row, "x"):
-            continue  # a malformed row never matches; `problems` is what says so
+        if not isinstance(row, dict) or _row_problems(row, "x") or "signature" not in row:
+            continue  # a malformed row never matches (`problems` is what says so), and a reading row is never a crash
         rng = _range(row)
         if rng is None or not rng[0] <= ver <= rng[1]:
             continue
         if _equal(row, crash):
+            return row
+    return None
+
+
+def _reading_record_problem(reading: object) -> "str | None":
+    if not isinstance(reading, dict):
+        return "the reading record is not an object"
+    for key in sorted(set(reading) - READING_RECORD_KEYS):
+        return "the reading record has unknown field %r" % key
+    for key in sorted(READING_RECORD_KEYS - set(reading)):
+        return "the reading record has no field %r" % key
+    if not isinstance(reading["leaf"], str):
+        return "the reading record field 'leaf' is not a string"
+    for key in ("read", "other"):
+        if _canon(reading[key]) is None:
+            return "the reading record field %r is not a JSON value" % key
+    threads = reading["threads"]
+    if not isinstance(threads, dict):
+        return "the reading record field 'threads' is not an object"
+    for thread, lines in threads.items():
+        if not (isinstance(thread, str) and thread):
+            return "the reading record has a thread whose name is not a non-empty string"
+        if not (isinstance(lines, list) and all(isinstance(line, str) for line in lines)):
+            return "the reading record thread %r is not a list of strings" % thread
+    return None
+
+
+def _contiguous(lines: list, wanted: list) -> bool:
+    size = len(wanted)
+    return any(lines[i:i + size] == wanted for i in range(len(lines) - size + 1))
+
+
+def match_reading(rows: object, version: str, reading: object) -> "dict | None":
+    """The first reading row that holds for `version` and equals the record: same leaf, same `read` and `instead_of` (canonical JSON), and its
+    `thread_lines` a contiguous run, string for string, of the lines of at least one thread. None otherwise. CannotRun on a bad record."""
+    ver = parse_version(version)
+    bad = _reading_record_problem(reading)
+    if bad:
+        raise CannotRun(bad)
+    if not isinstance(rows, list):
+        return None
+    for row in rows:
+        if not isinstance(row, dict) or _row_problems(row, "x") or "reading" not in row:
+            continue  # a malformed row never matches, and a crash row is never a reading
+        rng = _range(row)
+        if rng is None or not rng[0] <= ver <= rng[1]:
+            continue
+        rd = row["reading"]
+        if rd["leaf"] != reading["leaf"] or _canon(rd["read"]) != _canon(reading["read"]) or _canon(rd["instead_of"]) != _canon(reading["other"]):
+            continue
+        if any(_contiguous(lines, rd["thread_lines"]) for lines in reading["threads"].values()):
             return row
     return None
 
@@ -314,6 +456,42 @@ def verdict(rows: object, version: str, crashes: list, measurements_complete: bo
     return red, lines
 
 
+def _reading_summary(reading: dict) -> str:
+    """The record without the log, plus how many lines each thread has."""
+    kept = {key: reading[key] for key in ("leaf", "read", "other")}
+    kept["thread_line_counts"] = {thread: len(lines) for thread, lines in reading["threads"].items()}
+    return json.dumps(kept, sort_keys=True)
+
+
+def verdict_readings(rows: object, version: str, readings: list, name: str = DEFAULT_NAME) -> "tuple[bool, list[str]]":
+    """(red, lines) of a test that met `readings` (the reading records it measured, possibly none).
+
+    Red when the file has any problem and red when any reading has no match (a reading that is not a record included). A matched reading has
+    one MATCHED line; at the end one `COUNT D<n>: <k> case(s)` line per matched id. No skip, no threshold, no rerun."""
+    lines = problems(rows, version, name)
+    red = bool(lines)
+    counts: dict[str, int] = {}
+    for index, reading in enumerate(readings):
+        where = "reading #%d" % index
+        try:
+            row = match_reading(rows, version, reading)
+        except CannotRun as exc:
+            lines.append(_line(where, "%s" % exc, "build the record {leaf, read, other, threads} from the measurement and the browser log", READING_RULE))
+            red = True
+            continue
+        if row is None:
+            lines.append(_line(where, "no known defect matches: the difference stays red (%s)" % _reading_summary(reading),
+                               "fix the product, or declare the difference as a Mozilla defect with its bug, its values and its log lines in %s" % name,
+                               READING_RULE))
+            red = True
+        else:
+            counts[row["id"]] = counts.get(row["id"], 0) + 1
+            lines.append(_matched_line(row))
+    for rid, count in counts.items():
+        lines.append("COUNT %s: %d case(s)" % (rid, count))
+    return red, lines
+
+
 class _Parser(argparse.ArgumentParser):
     def error(self, message: str) -> None:  # usage is exit 3, as the rule of exit codes says
         self.print_usage(sys.stderr)
@@ -324,12 +502,14 @@ class _Parser(argparse.ArgumentParser):
 def _build_parser() -> argparse.ArgumentParser:
     ap = _Parser(prog="ci_mozilla_defects.py", description=__doc__.split("\n", 1)[0])
     sub = ap.add_subparsers(dest="mode", required=True, parser_class=_Parser)
-    for mode in ("check", "match"):
+    for mode in ("check", "match", "match-reading"):
         p = sub.add_parser(mode)
         p.add_argument("--file", required=True)
         p.add_argument("--engine-version", required=True)
         if mode == "match":
             p.add_argument("--crash", required=True)
+        if mode == "match-reading":
+            p.add_argument("--reading", required=True)
     return ap
 
 
@@ -347,22 +527,26 @@ def main(argv: "list[str] | None" = None) -> int:
                 return 1
             print("OK ci_mozilla_defects check: %d known defect(s), every range contains the engine %s" % (len(rows), version))
             return 0
+        what = "reading" if args.mode == "match-reading" else "crash"
+        path = args.reading if args.mode == "match-reading" else args.crash
         try:
-            crash = json.loads(Path(args.crash).read_text(encoding="utf-8"))
+            record = json.loads(Path(path).read_text(encoding="utf-8"))
         except (OSError, ValueError) as exc:
-            raise CannotRun("the crash record %s cannot be read as JSON (%s)" % (args.crash, exc)) from exc
-        row = match(rows, version, crash) if not found else None
+            raise CannotRun("the %s record %s cannot be read as JSON (%s)" % (what, path, exc)) from exc
+        matcher = match_reading if what == "reading" else match
+        row = matcher(rows, version, record) if not found else None
         for line in found:
             print(line)
         if row is None:
-            print("no known defect matches: the crash stays red")
-            print(json.dumps(crash, sort_keys=True))
+            print("no known defect matches: the %s stays red" % ("difference" if what == "reading" else "crash"))
+            print(json.dumps(record, sort_keys=True))
             return 1
         print(_matched_line(row))
         return 0
     except CannotRun as exc:
         print(_line("ci_mozilla_defects", "cannot run: %s" % exc,
-                    "give a readable JSON file, an engine version such as 159.0 and a crash record"))
+                    "give a readable JSON file, an engine version such as 159.0 and a crash or reading record",
+                    READING_RULE if getattr(args, "mode", "") == "match-reading" else SHORT_RULE))
         return 2
 
 

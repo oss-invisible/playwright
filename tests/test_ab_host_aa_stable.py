@@ -218,6 +218,63 @@ def test_the_pingsender_has_no_treatment_of_its_own_a_path_only_it_touches_is_li
 
 
 # -
+# Windows' resource manager (MRT): the package is judged, the files it chose are listed.
+
+WA = BS.join(("c:", "program files", "windowsapps"))
+FH_MAIN = WA + BS + "microsoft.windowsfeedbackhub_1.2512.16303.0_x64__8wekyb3d8bbwe"
+FH_RES = FH_MAIN + BS + "resources.pri"
+FH_PACK_100 = WA + BS + "microsoft.windowsfeedbackhub_1.2512.16303.0_neutral_split.scale-100_8wekyb3d8bbwe" + BS + "resources.pri"
+FH_PACK_125 = WA + BS + "microsoft.windowsfeedbackhub_1.2512.16303.0_neutral_split.scale-125_8wekyb3d8bbwe" + BS + "resources.pri"
+FH_META = FH_MAIN + BS + "microsoft.system.package.metadata" + BS + "resources.0ff121e3.pri"
+FH_MERGED = FH_MAIN + BS + "microsoft.system.package.metadata" + BS + "s-1-5-21-1326781838-1725453237-3268527573-500-mergedresources-0.pri"
+SYS32 = BS.join(("c:", "windows", "system32"))
+MRMCORER = SYS32 + BS + "mrmcorer.dll"
+MRMDEPLOY = SYS32 + BS + "mrmdeploy.dll"
+UNMERGED = (FH_RES, FH_PACK_100, FH_PACK_125, FH_META, MRMCORER, MRMDEPLOY)
+MERGED = (FH_RES, FH_PACK_100, FH_MERGED, MRMCORER)
+FH_LEAF = "file." + WA + BS + "microsoft.windowsfeedbackhub_8wekyb3d8bbwe" + BS + "<mrt>"
+
+
+@pytest.mark.parametrize("swap", (False, True))
+def test_the_a_a_of_run_50315334890_differs_only_in_the_files_windows_resource_manager_chose_and_is_green(swap):
+    """Run 50315334890 (published-gate of oss-invisible/firefox_antidetect_patch, job 155205636086, `wrapper.e2e.ab_host-win-x86_64`): the A/A of the published engine was red on 4 paths
+    in every seed (the second scale pack, the package metadata index and mrmdeploy.dll in every launch of the first run and in none of the second, the merged index the other way round),
+    because the per-user merged index appeared between the two runs, outside the tree. The package is read by both, so only the exact files differ: they are listed, never red."""
+    unmerged = built("firefox-74", only_in(MEASURED + LONG, UNMERGED), platform="win32")
+    merged = built("firefox-74 again", only_in(MEASURED + LONG, MERGED), platform="win32")
+    a, b = (merged, unmerged) if swap else (unmerged, merged)
+    report = judge(a, b, a_a=True)
+    assert report["verdict"] == "green", report["problems"][:6]
+    assert report["problems"] == [] and report["differences"] == [], sorted(file_leaves(report))
+    assert set(listed(report)) == {FH_PACK_125, FH_META, FH_MERGED, MRMDEPLOY}, sorted(listed(report))
+    assert all(listed(report)[path]["watch"] is True for path in (FH_PACK_125, FH_META, FH_MERGED, MRMDEPLOY)), {p: e["watch"] for p, e in listed(report).items()}
+    assert report["mrt"] == host.MRT
+
+
+@pytest.mark.parametrize("a_a", (True, False))
+def test_a_windows_package_whose_resources_only_one_engine_reads_in_every_launch_is_red_on_the_package(a_a):
+    """A package whose index files one engine reads in every measured launch and the other never reads is red on the leaf of its family, not on its exact files, and the
+    leaf names the process that read it."""
+    report = judge(built("A", only_in(MEASURED, UNMERGED), platform="win32"), built("B", only_in(MEASURED, (MRMCORER,)), platform="win32"), a_a=a_a, expected=[])
+    assert report["verdict"] == "red" and file_leaves(report) == {FH_LEAF}, sorted(file_leaves(report))
+    ours = [d for d in report["differences"] if d["leaf"] == FH_LEAF]
+    assert ours and all(d["by"]["A"] == ["parent"] for d in ours), [d["by"] for d in ours]
+
+
+def test_a_file_of_a_windows_package_that_is_not_a_resource_index_is_judged_by_its_own_path():
+    """Only the `.pri` files of a package are folded into its family: any other file of the package folder is a path like any other."""
+    exe = FH_MAIN + BS + "feedbackhub.exe"
+    report = judge(built("A", only_in(MEASURED, (exe,)), platform="win32"), built("B", platform="win32"), a_a=True)
+    assert report["verdict"] == "red" and file_leaves(report) == {"file." + exe}, sorted(file_leaves(report))
+
+
+def test_windows_resource_manager_loaded_by_one_engine_only_is_red_on_its_module():
+    """`mrmcorer.dll` is in every launch of every engine on Windows: one engine that loads it in every launch where the other never does is red on the module itself."""
+    report = judge(built("A", only_in(MEASURED, (MRMCORER,)), platform="win32"), built("B", platform="win32"), a_a=True)
+    assert report["verdict"] == "red" and file_leaves(report) == {"file." + MRMCORER}, sorted(file_leaves(report))
+
+
+# -
 # What the rule does not touch.
 
 GFX = "/var/lib/probe/gfxtest-only"

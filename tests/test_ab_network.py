@@ -333,7 +333,7 @@ def _journey_run(monkeypatch, connects_by_step, queries_by_step=None):
     with ab.Lab(journey=True, host="127.0.0.1") as lab:
         port_a = int(lab.origin_a.rsplit(":", 1)[1])
 
-        def drive(browser, origin_a, origin_o, workers, timeout):
+        def drive(browser, origin_a, origin_o, workers):
             records = []
             for n in (1, 2, 3):
                 journey_site.STATE.set_step(n)
@@ -348,6 +348,25 @@ def _journey_run(monkeypatch, connects_by_step, queries_by_step=None):
 
         monkeypatch.setattr(profile_p4, "drive", drive)
         return ab.walk_journey(object(), lab)
+
+
+def test_a_hung_step_of_the_journey_writes_its_error_leaf_and_the_run_is_failed(monkeypatch):
+    """A step that is hung (neither idle nor busy within the guard: ``hung`` is the multi-line message of ``profile_p4.run_round``) has ok=True and idle=None, as its action worked. It
+    used to be written with no ``error`` leaf, so ``transcript_errors`` did not see that the run failed. Its error is the first line of the message, in the form of ``guarded``."""
+    from fakeweb import profile_p4
+
+    hung = ("neither networkidle nor a held request after 120 s (hang guard) on A/page2\nwindow.__noiseDone seen true: yes\n"
+            "the wait that ended it: Page.wait_for_load_state: Timeout 120000ms exceeded.\nrequests open per the client: none")
+    with ab.Lab(journey=True, host="127.0.0.1") as lab:
+        def drive(browser, origin_a, origin_o, workers):
+            return [{"n": 2, "name": "step 2", "ok": True, "idle": None, "hung": hung, "url": "A/page2", "title": "t", "marker": "m", "cookies": [], "history_length": 2, "pages": 1,
+                     "extra": {}}]
+
+        monkeypatch.setattr(profile_p4, "drive", drive)
+        result = ab.walk_journey(object(), lab)
+    assert result["steps"]["02"].get("error") == "neither networkidle nor a held request after N s (hang guard) on A/pageN"
+    assert "error" not in result["steps"]["00"] and "error" not in result["steps"]["end"]
+    assert ab.transcript_errors({"0": {"journey": result}}) == ["seeds/0/journey/steps/02/error"]
 
 
 def test_a_connection_or_a_name_that_lands_in_another_step_of_the_journey_is_the_same_journey_and_a_new_destination_is_not(monkeypatch):
@@ -377,7 +396,7 @@ def test_a_connection_or_a_name_that_lands_in_another_step_of_the_journey_is_the
 def test_the_walk_waits_for_what_a_closed_tab_sends_as_it_leaves_so_the_requests_belong_to_the_step_that_closed_it(monkeypatch):
     """A/A run 44982522362, Windows seed 6: the tab of step 10 is closed by the walk; its two pagehide requests reached the site after the walk had moved to step 11 in 19 launches
     of 20, and before it in one (n=2 in step 10, n=1 in step 11). In every launch both were sent. The walk now goes on when the site has both."""
-    import time
+    import threading
     from types import SimpleNamespace
 
     from fakeweb import journey_site, profile_p4
@@ -387,13 +406,19 @@ def test_the_walk_waits_for_what_a_closed_tab_sends_as_it_leaves_so_the_requests
     arrivals = [lambda: state.record(1, "POST", "/beacon", {"t": ["pagehide"], "n": ["1"]}), lambda: state.record(1, "POST", "/beacon", {"t": ["pagehide"], "n": ["2"]})]
     polls = []
 
-    def sleep(period):
-        """The losing interleaving, built on purpose: the walk is already waiting when the requests reach the site, one at each look of its wait: nothing is timed."""
-        polls.append(period)
-        if arrivals:
-            arrivals.pop(0)()
+    class Looking(threading.Condition):
+        """The wait of the walk on the site's own events, with the losing interleaving built on purpose: the walk is already waiting when the requests reach the site, one at each
+        look of its wait. Nothing is timed: a look is an event (an arrival), and the hang guard is `False` returned when nothing more is coming."""
 
-    monkeypatch.setattr(profile_p4, "time", SimpleNamespace(monotonic=time.monotonic, time=time.time, sleep=sleep))
+        def wait_for(self, predicate, timeout=None):
+            while not predicate():
+                if not arrivals:
+                    return False
+                polls.append(timeout)
+                arrivals.pop(0)()
+            return True
+
+    state.cond = Looking()
 
     class Tab:
         url = "http://journey-o.test:1/partner/8"
@@ -441,10 +466,11 @@ def test_the_walk_waits_for_what_a_closed_tab_sends_as_it_leaves_so_the_requests
     polls.clear()
     cleanup()
     assert polls == [], "no wait at all"
-    # a request that never comes does not block the walk for ever, and the site shows it missing
-    monkeypatch.setattr(profile_p4, "LEAVING_FAILSAFE_S", 0.2)
+    # a request that never comes does not block the walk for ever: the guard is red, with how many came out of how many, and the site shows it missing
     state.events.clear()
-    assert profile_p4.wait_for_pagehide_requests(2, failsafe=0.2) is False and profile_p4.pagehide_requests() == 0
+    with pytest.raises(profile_p4.StageTimeout) as caught:
+        profile_p4.wait_for_pagehide_requests(2)
+    assert "0 of 2 expected" in str(caught.value) and profile_p4.pagehide_requests() == 0
 
 
 def test_no_two_servers_of_a_lab_share_a_port_number_and_a_lab_that_has_two_is_made_again():
@@ -737,6 +763,88 @@ def test_a_network_that_never_goes_idle_is_an_error_of_the_transcript_that_names
     assert "favicon served" in log, "the favicon was there: it is the second wait that did not end"
     assert not any(e.startswith(("phase_data", "goto ?v=2")) for e in log) and "wire_summary" not in log, log
     assert ab.transcript_errors({"0": {kind: outcome}}) == ["seeds/0/%s/error" % kind]
+
+
+def _quic_walk(monkeypatch, quic_at_pump=None, on_goto=None, guard_ms=60000, allowed=(("10.0.0.9", 5),)):
+    """``ab.walk_h3`` against a fake page, a recorder and a QUIC server that has seen no connection: ``(outcome, state)``, the outcome being what ``guarded`` makes of the walk and ``state`` the
+    ``pumps`` the walk made and the ``urls`` it went to. The QUIC connection arrives at pump number ``quic_at_pump`` (never when None): the stimulus is a count of calls, not a clock. ``on_goto``
+    gets ``(visit, recorder)`` and may write the datagrams that the gateway saw in that visit. The page is read over HTTP/3 at its second visit."""
+    from types import SimpleNamespace
+
+    rec = ab.Recorder()
+    rec.attach("doh", [])
+    h3 = SimpleNamespace(port=5, quic=[], connections=[], answered_at=lambda path: 0.5)
+    lab = SimpleNamespace(rec=rec, norm=ab.Normalizer({}), host="10.0.0.9", h3=h3, gateway=SimpleNamespace(udp_allowed=set(allowed)))
+    monkeypatch.setattr(ab, "WAIT_S", 0)
+    monkeypatch.setattr(ab, "phase_data", lambda lab_, phase: {"dns": {}, "udp": {"counts": {}}})
+    monkeypatch.setattr(ab, "wire_summary", lambda *a, **k: {"connections": [], "quic": []})
+    state = {"pumps": 0, "urls": []}
+
+    class Page:
+        def goto(self, url, **options):
+            state["urls"].append(url.split("/")[-1])
+            if on_goto is not None:
+                on_goto(len(state["urls"]), rec)
+
+        def evaluate(self, script):
+            return "h3" if len(state["urls"]) == 2 else "h2"
+
+        def wait_for_timeout(self, ms):
+            state["pumps"] += 1
+            time.sleep(0.01)
+            if quic_at_pump is not None and state["pumps"] == quic_at_pump:
+                h3.quic.append(object())
+
+        def wait_for_load_state(self, load_state, timeout=None):
+            pass
+
+    class Context:
+        def new_page(self):
+            return Page()
+
+        def close(self):
+            pass
+
+    browser = SimpleNamespace(new_context=lambda **kw: Context())
+    return ab.guarded(lambda: ab.walk_h3(browser, lab, guard_ms=guard_ms)), state
+
+
+def test_the_http3_walk_waits_for_the_quic_connection_however_long_it_takes_and_its_length_does_not_depend_on_a_clock(monkeypatch):
+    """The wait for QUIC ended after ``WAIT_S`` and the walk stopped after one visit in silence, shorter than the other side's. It ends on the connection."""
+    outcome, state = _quic_walk(monkeypatch, quic_at_pump=3)
+    assert "error" not in outcome, outcome
+    assert outcome["visits"] == ["h2", "h3"] and "v2" in outcome and outcome["quic_seen"] is True, outcome
+    assert state["pumps"] >= 3 and state["urls"] == ["?v=1", "?v=2"]
+
+
+@pytest.mark.parametrize("carried,says,not_says", [(False, "sent no datagram", "carried datagrams"), (True, "carried datagrams", "sent no datagram")])
+def test_an_http3_walk_whose_quic_never_opens_is_a_declared_blocked_error_that_says_whether_the_browser_sent_a_datagram(monkeypatch, capsys, carried, says, not_says):
+    def on_goto(visit, rec):
+        if carried and visit == 1:
+            rec.event("udp", target="10.0.0.9:5", message="quic-long")
+
+    outcome, state = _quic_walk(monkeypatch, on_goto=on_goto, guard_ms=300)
+    assert list(outcome) == ["error"], outcome
+    assert "QuicNotOpened" in outcome["error"] and "blocked" in outcome["error"] and says in outcome["error"] and not_says not in outcome["error"], outcome
+    assert "networkidle" not in outcome["error"] and "dropped" not in outcome["error"]
+    assert ab.transcript_errors({"0": {"h3": outcome}}) == ["seeds/0/h3/error"], "the red is a leaf the run itself reports"
+    assert state["urls"] == ["?v=1"], "the walk does not go on to a second visit"
+    err = capsys.readouterr().err
+    assert "1 h2" in err and "TLS connections at the HTTP/3 server: 0; QUIC connections: 0" in err, err
+    assert ("10.0.0.9:5" in err) is carried and ("'10.0.0.9:5': 1" in err) is carried, err
+
+
+def test_datagrams_the_gateway_drops_on_the_way_to_the_http3_site_end_the_wait_at_once_as_an_error(monkeypatch, capsys):
+    def on_goto(visit, rec):
+        rec.event("udp", target="h3.lab.test:5", message="quic-long")
+
+    outcome, state = _quic_walk(monkeypatch, on_goto=on_goto, guard_ms=60000)
+    assert list(outcome) == ["error"], outcome
+    assert "QuicNotOpened" in outcome["error"] and "dropped" in outcome["error"] and "the first visit of the HTTP three walk" in outcome["error"], outcome
+    assert "blocked" not in outcome["error"]
+    assert state["pumps"] == 0, "the wait ended on the event, not on the guard"
+    assert ab.transcript_errors({"0": {"h3": outcome}}) == ["seeds/0/h3/error"]
+    assert "h3.lab.test:5" in capsys.readouterr().err
 
 
 def test_the_evidence_of_a_seed_keeps_the_moment_the_http3_requests_arrived_and_the_moment_their_answers_were_written():
@@ -1885,7 +1993,7 @@ def test_the_run_writes_how_every_launch_ended_into_the_transcript_and_prints_th
             class Process:
                 pid = 4242
 
-                def poll(self):
+                def poll(self, *, code=code):
                     return code
 
                 def terminate(self):
@@ -2689,3 +2797,242 @@ def test_an_entry_with_the_keys_of_two_kinds_or_without_the_phases_is_refused_na
     assert "exactly" in message and str(path) in message and CHANNEL_ENTRY["id"] in message
     assert CHANNEL_KEYS_LITERAL in message, "the message names the keys of the channel kind next to the two others"
     assert _channel_loads(path, CHANNEL_ENTRY) == [CHANNEL_ENTRY], "the entry as it is shipped loads"
+
+
+# ------------------------------------------------------------------------------------------------------------ the AAAA that the candidate asks with the A
+# The engine source dropped StealthLookupFamily (commit 12417cac76): a lookup asks the family Mozilla gives it, the A and the AAAA, as retail does (netwerk/dns/TRRQuery.cpp:128-134); firefox-74
+# asked the A only. The A/B of the candidate 75 differed on 44 leaves (seeds 0, 2, 6, 11, Linux): the types of every ``dns/types`` and the connectivity lists.
+AAAA_STOCK_TEST = "tests/test_dualstack_matrix_e2e.py::test_every_cell_reads_what_retail_reads_or_its_difference_is_declared"
+AAAA_ENTRY = {"id": "the-candidate-asks-the-aaaa-as-retail", "os": ["linux", "windows"], "published": "firefox-74", "candidate_added_type": 28,
+              "reason": "a lookup asks the A and the AAAA as retail does; firefox-74 asked the A only", "source": "engine source 12417cac76, netwerk/dns/TRRQuery.cpp:128-134",
+              "stock_test": AAAA_STOCK_TEST}
+AAAA_ID = AAAA_ENTRY["id"]
+AAAA_SEEDS = (0, 2)
+#: The leaves and the lookups of AAAA_SEEDS: per seed 3 names of the https and h3 walks, the 2 of the journey (2 leaves each), the page of webrtc and the lab connectivity (2 leaves); seed 0 has 2 idle lists (2 leaves each).
+AAAA_LEAVES, AAAA_LOOKUPS = 14 + 10, 7 + 2 + 7
+CONNECTIVITY = [["cloudflare-dns.com", 65], ["example.org", 1]]
+
+
+def _aaaa_transcript(label, candidate, seeds=AAAA_SEEDS, os_name="linux"):
+    """A transcript whose seeds hold the lookups of the 44 leaves: the journey, the webrtc page, the https h1 and h2 sites and the h3 site, ``lab/connectivity`` and, for seed 0, the idle lists. ``candidate`` adds the AAAA."""
+    t = transcript(label, seeds)
+    t["platform"] = {"linux": "linux", "windows": "win32"}[os_name]
+    more = [28] if candidate else []
+    for seed, body in t["seeds"].items():
+        body["journey"]["dns"] = {"order": ["journey-a.test", "journey-o.test"], "types": {
+            "_A._https.journey-a.test": [65], "journey-a.test": sorted([1, 65] + more), "journey-o.test": sorted([1, 65] + more)}}
+        body["webrtc"]["dns"] = {"order": ["page.lab.test"], "types": {"_page._https.page.lab.test": [65], "page.lab.test": sorted([1] + more)}}
+        body["https"]["h1"] = {"v1": {"dns": {"order": ["h1.lab.test"], "types": {"h1.lab.test": sorted([1] + more)}}}}
+        body["https"]["h2"]["v1"]["dns"] = {"order": ["h2.lab.test"], "types": {"h2.lab.test": sorted([1] + more)}}
+        body["h3"] = {"v1": {"dns": {"order": ["h3.lab.test"], "types": {"h3.lab.test": sorted([1] + more)}}}}
+        listing = CONNECTIVITY + ([["example.org", 28]] if candidate else [])
+        body["lab"]["connectivity"] = copy.deepcopy(listing)
+        if seed == "0":
+            body["idle"]["c1"]["connectivity"] = copy.deepcopy(listing)
+            body["idle"]["c2"] = {"connectivity": copy.deepcopy(listing)}
+    return t
+
+
+def _aaaa_pair(os_name="linux", seeds=AAAA_SEEDS):
+    return _aaaa_transcript("firefox-74", False, seeds, os_name), _aaaa_transcript("candidate", True, seeds, os_name)
+
+
+def _aaaa_judge(a, b, declared=(AAAA_ENTRY,), label_a="firefox-74"):
+    return ab.compare_transcripts(a, b, [], 0, label_a, "candidate", declared=list(declared) if declared is not None else None)
+
+
+@pytest.mark.parametrize("os_name", ["linux", "windows"])
+def test_the_aaaa_entry_explains_the_28_that_the_candidate_adds_to_the_a_in_every_dns_types_and_connectivity_list(os_name):
+    a, b = _aaaa_pair(os_name)
+    without = _aaaa_judge(a, b, declared=None)
+    assert without["verdict"] == "red" and len(without["differences"]) == AAAA_LEAVES
+    paths = [d["path"] for d in without["differences"]]
+    for expected in ("seeds/0/journey/dns/types/journey-a.test/1", "seeds/0/journey/dns/types/journey-a.test/2", "seeds/2/webrtc/dns/types/page.lab.test/1", "seeds/2/https/h1/v1/dns/types/h1.lab.test/1",
+                     "seeds/2/https/h2/v1/dns/types/h2.lab.test/1", "seeds/2/h3/v1/dns/types/h3.lab.test/1", "seeds/2/lab/connectivity/2/1", "seeds/0/idle/c1/connectivity/2/1", "seeds/0/idle/c2/connectivity/2/0"):
+        assert expected in paths
+    report = _aaaa_judge(a, b)
+    assert report["verdict"] == "green", report["problems"]
+    assert report["differences"] == [] and report["stale_declared"] == [] and report["problems"] == []
+    assert report["declared"] == [{"id": AAAA_ID, "lookups": AAAA_LOOKUPS, "leaves": AAAA_LEAVES}]
+    assert report["leaves"] == without["leaves"], "the leaves the entry explains were compared"
+
+
+def _journey_types(t, seed="0"):
+    return t["seeds"][seed]["journey"]["dns"]["types"]
+
+
+def _drop_the_28_of_the_journey(a, b):
+    _journey_types(b)["journey-o.test"] = [1, 65]
+    _journey_types(a)["journey-o.test"] = [1, 65]
+
+
+@pytest.mark.parametrize("mutate,stays,problem", [
+    pytest.param(lambda a, b: _journey_types(b).update({"journey-o.test": [1, 28, 65, 99]}), ["seeds/0/journey/dns/types/journey-o.test/3"], None, id="another-type-added-with-the-28"),
+    pytest.param(lambda a, b: b["seeds"]["0"]["https"]["h1"]["v1"]["dns"]["types"].update({"h1.lab.test": [1, 28, 65]}), ["seeds/0/https/h1/v1/dns/types/h1.lab.test/2"], None, id="the-65-added-too-in-a-nested-phase"),
+    pytest.param(lambda a, b: b["seeds"]["0"]["https"]["h1"]["v1"]["dns"]["types"].update({"h1.lab.test": [1, 65]}), ["seeds/0/https/h1/v1/dns/types/h1.lab.test/1"], None, id="the-65-instead-of-the-28"),
+    pytest.param(lambda a, b: (_journey_types(a).update({"x.test": [65]}), _journey_types(b).update({"x.test": [28, 65]})), ["seeds/0/journey/dns/types/x.test/0", "seeds/0/journey/dns/types/x.test/1"], None,
+                 id="the-28-on-a-name-the-published-set-did-not-ask-the-a-of"),
+    pytest.param(lambda a, b: _journey_types(b).update({"new.test": [1, 28]}), ["seeds/0/journey/dns/types/new.test/0"], None, id="a-name-that-appears"),
+    pytest.param(lambda a, b: _journey_types(a).update({"gone.test": [1]}), ["seeds/0/journey/dns/types/gone.test/0"], "gone.test", id="a-name-that-vanishes"),
+    pytest.param(lambda a, b: b["seeds"]["0"]["lab"].update({"connectivity": [["cloudflare-dns.com", 65], ["example.org", 1], ["example.org", 28], ["example.org", 65]]}), ["seeds/0/lab/connectivity/3/1"], None,
+                 id="a-connectivity-pair-that-is-not-the-28-of-an-a"),
+    pytest.param(lambda a, b: b["seeds"]["0"]["lab"].update({"connectivity": [["cloudflare-dns.com", 28], ["cloudflare-dns.com", 65], ["example.org", 1], ["example.org", 28]]}), ["seeds/0/lab/connectivity/0/1"], None,
+                 id="the-28-of-a-name-that-had-no-a-in-the-connectivity-list"),
+    pytest.param(lambda a, b: b["seeds"]["0"]["lab"].update({"connectivity": [["example.org", 1], ["example.org", 28]]}), ["seeds/0/lab/connectivity/0/0"], None, id="a-connectivity-pair-that-vanishes"),
+])
+def test_what_the_aaaa_entry_does_not_explain_stays_a_difference(mutate, stays, problem):
+    a, b = _aaaa_pair()
+    mutate(a, b)
+    report = _aaaa_judge(a, b)
+    assert report["verdict"] == "red"
+    paths = [d["path"] for d in report["differences"]]
+    for path in stays:
+        assert path in paths, "%s stays red, the others are %s" % (path, paths[:5])
+    assert not any(p.startswith("seeds/2/") for p in paths), "the other seed is explained as before"
+    assert report["declared"] and report["declared"][0]["id"] == AAAA_ID and report["stale_declared"] == [], "what it does explain is still explained"
+
+
+def test_a_published_set_that_is_not_the_one_of_the_entry_leaves_every_leaf_red_and_says_which_entry_goes():
+    a, b = _aaaa_pair()
+    report = _aaaa_judge(a, b, label_a="firefox-75")
+    assert report["verdict"] == "red" and len(report["differences"]) == AAAA_LEAVES and report["declared"] == [] and report["stale_declared"] == []
+    (line,) = [p for p in report["problems"] if p.startswith("the declared difference")]
+    assert "'%s'" % AAAA_ID in line and "published set firefox-74" in line and "side A is firefox-75" in line and "Remove it from ci/ab-network-expected.json" in line
+    assert _aaaa_judge(a, b, label_a="firefox-74")["verdict"] == "green"
+
+
+def test_a_candidate_lookup_with_the_a_and_without_the_28_is_red_with_where_what_and_how_to_fix_it():
+    a, b = _aaaa_pair()
+    _drop_the_28_of_the_journey(a, b)
+    report = _aaaa_judge(a, b)
+    assert report["verdict"] == "red" and report["stale_declared"] == []
+    (line,) = [p for p in report["problems"] if "journey-o.test" in p and "the A without the AAAA" in p]
+    assert line.startswith("seed 0, seeds/0/journey/dns/types/journey-o.test: ") and "[1, 65]" in line and "Fix the engine so that the candidate asks the 28" in line and "'%s'" % AAAA_ID in line
+    assert not any(d["path"].startswith("seeds/0/journey/dns/types/journey-o.test/") for d in report["differences"]), "the lookup is equal on both sides: the 28 missing is the problem, not a leaf"
+    assert report["declared"][0]["leaves"] == AAAA_LEAVES - 2
+    b2 = _aaaa_pair()[1]
+    b2["seeds"]["2"]["idle"] = {"c1": {"connectivity": [["cloudflare-dns.com", 65], ["example.org", 1]]}}
+    a2 = _aaaa_pair()[0]
+    a2["seeds"]["2"]["idle"] = {"c1": {"connectivity": [["cloudflare-dns.com", 65], ["example.org", 1]]}}
+    report = _aaaa_judge(a2, b2)
+    (line,) = [p for p in report["problems"] if "idle/c1/connectivity" in p]
+    assert line.startswith("seed 2, seeds/2/idle/c1/connectivity: the candidate list has [\"example.org\", 1] and no [\"example.org\", 28]")
+
+
+def test_the_aaaa_entry_of_an_os_the_run_does_not_have_explains_nothing_and_is_not_judged():
+    a, b = _aaaa_pair("linux")
+    report = _aaaa_judge(a, b, declared=[dict(AAAA_ENTRY, os=["windows"])])
+    assert report["verdict"] == "red" and len(report["differences"]) == AAAA_LEAVES and report["declared"] == [] and report["stale_declared"] == []
+    assert len(report["problems"]) == AAAA_LEAVES, "no line but the leaves: the entry of another os says nothing"
+    a, b = _aaaa_pair("windows")
+    assert _aaaa_judge(a, b, declared=[dict(AAAA_ENTRY, os=["linux"])])["declared"] == []
+
+
+def test_the_aaaa_entry_that_explains_nothing_in_a_run_it_was_judged_in_is_stale_and_one_that_was_not_judged_is_not():
+    a, b = _aaaa_pair()
+    same = _aaaa_judge(a, a)
+    assert same["verdict"] == "red" and same["differences"] == [] and same["declared"] == [] and same["stale_declared"] == [AAAA_ID]
+    (problem,) = [p for p in same["problems"] if "stale" in p]
+    assert "'%s'" % AAAA_ID in problem and "stale, remove it from ci/ab-network-expected.json" in problem and "DNS types" in problem
+    assert all("the A without the AAAA" in p or "the candidate list has" in p for p in same["problems"] if p is not problem), "a candidate that asks the A alone is also said, lookup by lookup"
+    assert _aaaa_judge(a, a, declared=None)["verdict"] == "green", "without the entry the same run is green"
+    for t in (a, b):
+        for seed in t["seeds"].values():
+            for phase in (seed["journey"], seed["webrtc"], seed["https"]["h1"]["v1"], seed["https"]["h2"]["v1"], seed["h3"]["v1"]):
+                phase.pop("dns", None)
+            seed["lab"].pop("connectivity", None)
+            seed["idle"].pop("c2", None)
+            seed["idle"]["c1"].pop("connectivity", None)
+    unwalked = _aaaa_judge(a, b)
+    assert unwalked["verdict"] == "green" and unwalked["stale_declared"] == [] and unwalked["declared"] == [], "a run with no DNS types and no connectivity does not judge the entry"
+
+
+def test_the_a_a_never_reads_the_aaaa_entry(tmp_path):
+    a, b = _aaaa_pair()
+    b["label"] = "firefox-74-again"
+    pa, pb, declared = tmp_path / "a.json", tmp_path / "b.json", tmp_path / "expected.json"
+    ab.write_json(pa, a)
+    ab.write_json(pb, b)
+    declared.write_text(json.dumps({"format": ab.DECLARED_FORMAT, "declared": [AAAA_ENTRY]}), encoding="utf-8")
+    volatile = tmp_path / "volatile.json"
+    volatile.write_text(json.dumps({"format": ab.VOLATILE_FORMAT, "entries": []}), encoding="utf-8")
+    control = ab.compare_files(pa, pb, None, 0, volatile, control=True, declared_path=declared)
+    assert control["verdict"] == "red" and len(control["differences"]) == AAAA_LEAVES and control["declared"] == [] and control["stale_declared"] == []
+    b["label"] = "candidate"
+    ab.write_json(pb, b)
+    a["label"] = "firefox-74"
+    ab.write_json(pa, a)
+    report = ab.compare_files(pa, pb, None, 0, volatile, control=False, declared_path=declared)
+    assert report["verdict"] == "green" and report["declared"] == [{"id": AAAA_ID, "lookups": AAAA_LOOKUPS, "leaves": AAAA_LEAVES}]
+
+
+@pytest.mark.parametrize("change,word", [
+    pytest.param({"published": ""}, "published", id="empty-published"),
+    pytest.param({"published": " "}, "published", id="blank-published"),
+    pytest.param({"published": " firefox-74"}, "published", id="published-with-spaces"),
+    pytest.param({"published": 74}, "published", id="published-that-is-not-a-string"),
+    pytest.param({"candidate_added_type": 1}, "candidate_added_type", id="the-a-instead-of-the-28"),
+    pytest.param({"candidate_added_type": 65}, "candidate_added_type", id="the-65-instead-of-the-28"),
+    pytest.param({"candidate_added_type": "28"}, "candidate_added_type", id="the-28-as-a-string"),
+    pytest.param({"candidate_added_type": [28]}, "candidate_added_type", id="the-28-in-a-list"),
+    pytest.param({"candidate_added_type": True}, "candidate_added_type", id="a-boolean"),
+    pytest.param({"stock_test": "tests/test_dualstack_matrix_e2e.py"}, "<path>::<name>", id="stock-test-without-a-name"),
+    pytest.param({"stock_test": "::test_x"}, "<path>::<name>", id="stock-test-without-a-path"),
+    pytest.param({"stock_test": "tests/a.py::b::c"}, "<path>::<name>", id="stock-test-with-two-separators"),
+    pytest.param({"stock_test": 5}, "<path>::<name>", id="stock-test-that-is-not-a-string"),
+    pytest.param({"stock_test": "tests/no_such_file_e2e.py::test_x"}, "is not a file of this repo", id="stock-test-in-a-file-that-does-not-exist"),
+    pytest.param({"stock_test": "../outside.py::test_x"}, "is not a file of this repo", id="stock-test-outside-the-repo"),
+    pytest.param({"stock_test": "tests/test_dualstack_matrix_e2e.py::test_no_such_test"}, "has no def test_no_such_test", id="stock-test-with-a-name-that-is-no-def"),
+    pytest.param({"reason": " "}, "no reason", id="blank-reason"),
+    pytest.param({"source": ""}, "no source", id="empty-source"),
+    pytest.param({"os": ["macos"]}, "os", id="unknown-os"),
+    pytest.param({"who": "me"}, "exactly", id="another-key"),
+    pytest.param({"steps": ["10"]}, "exactly", id="the-keys-of-two-kinds"),
+])
+def test_an_aaaa_entry_with_a_wrong_shape_is_refused_with_the_file_the_entry_and_what_to_fix(tmp_path, change, word):
+    path = tmp_path / "expected.json"
+    path.write_text(json.dumps({"format": ab.DECLARED_FORMAT, "declared": [dict(AAAA_ENTRY, **change)]}), encoding="utf-8")
+    with pytest.raises(SystemExit) as refused:
+        ab.load_declared(path)
+    message = str(refused.value)
+    assert word in message and str(path) in message and AAAA_ID in message
+    for key in ("published", "candidate_added_type", "stock_test"):
+        missing = {k: v for k, v in AAAA_ENTRY.items() if k != key}
+        path.write_text(json.dumps({"format": ab.DECLARED_FORMAT, "declared": [missing]}), encoding="utf-8")
+        with pytest.raises(SystemExit) as refused:
+            ab.load_declared(path)
+        assert "exactly" in str(refused.value) and str(sorted(ab.DECLARED_ADDED_KEYS)) in str(refused.value)
+    path.write_text(json.dumps({"format": ab.DECLARED_FORMAT, "declared": [AAAA_ENTRY]}), encoding="utf-8")
+    assert ab.load_declared(path) == [AAAA_ENTRY], "the entry as it is shipped loads"
+
+
+def test_the_shipped_file_declares_the_aaaa_of_the_candidate_and_its_stock_test_is_a_test_of_this_repo():
+    entries = ab.load_declared()
+    (entry,) = [e for e in entries if e["id"] == AAAA_ID]
+    assert entry["os"] == ["linux", "windows"] and entry["published"] == "firefox-74" and entry["candidate_added_type"] == 28
+    assert sorted(entry) == sorted(ab.DECLARED_ADDED_KEYS)
+    path, name = entry["stock_test"].split("::")
+    assert path == "tests/test_dualstack_matrix_e2e.py" and name == "test_every_cell_reads_what_retail_reads_or_its_difference_is_declared"
+    assert "def %s(" % name in (ROOT / path).read_text(encoding="utf-8")
+    assert entry["stock_test"] == AAAA_STOCK_TEST
+
+
+def test_the_44_leaves_of_the_candidate_75_are_the_shipped_entry_and_nothing_is_left():
+    """The A/B of the candidate 75 against firefox-74 (Linux, seeds 0, 2, 6, 11): the same shape, built leaf by leaf from the list the run showed."""
+    seeds = (0, 2, 6, 11)
+    a, b = _aaaa_transcript("firefox-74", False, seeds), _aaaa_transcript("candidate", True, seeds)
+    for t in (a, b):
+        for seed, body in t["seeds"].items():
+            body["lab"]["connectivity"] = copy.deepcopy(CONNECTIVITY) + ([["example.org", 28]] if t is b else [])
+    without = _aaaa_judge(a, b, declared=None)
+    assert len(without["differences"]) == 44
+    assert sorted(d["path"] for d in without["differences"] if d["path"].startswith("seeds/0/")) == sorted([
+        "seeds/0/h3/v1/dns/types/h3.lab.test/1", "seeds/0/https/h1/v1/dns/types/h1.lab.test/1", "seeds/0/https/h2/v1/dns/types/h2.lab.test/1",
+        "seeds/0/idle/c1/connectivity/2/0", "seeds/0/idle/c1/connectivity/2/1", "seeds/0/idle/c2/connectivity/2/0", "seeds/0/idle/c2/connectivity/2/1",
+        "seeds/0/journey/dns/types/journey-a.test/1", "seeds/0/journey/dns/types/journey-a.test/2", "seeds/0/journey/dns/types/journey-o.test/1", "seeds/0/journey/dns/types/journey-o.test/2",
+        "seeds/0/lab/connectivity/2/0", "seeds/0/lab/connectivity/2/1", "seeds/0/webrtc/dns/types/page.lab.test/1"])
+    assert all(_journey_types(t, "6")["_A._https.journey-a.test"] == [65] for t in (a, b)), "the HTTPS names of the logs are [65] on both sides"
+    report = _aaaa_judge(a, b, declared=ab.load_declared())
+    assert report["verdict"] == "green", report["problems"]
+    assert report["differences"] == [] and report["problems"] == [] and report["stale_declared"] == []
+    assert report["declared"] == [{"id": AAAA_ID, "lookups": 30, "leaves": 44}]

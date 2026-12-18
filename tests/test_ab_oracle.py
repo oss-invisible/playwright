@@ -314,7 +314,7 @@ def _fake_run(tmp_path, monkeypatch, candidate, published=None, code=None):
     return rc
 
 
-def test_each_dump_runs_under_its_own_seal_and_without_the_engine_log(tmp_path, monkeypatch):
+def test_each_dump_runs_under_its_own_seal_and_logs_only_the_media_module_to_stderr(tmp_path, monkeypatch):
     calls = []
 
     class Done:
@@ -327,7 +327,7 @@ def test_each_dump_runs_under_its_own_seal_and_without_the_engine_log(tmp_path, 
     assert ab.run_dump("ff", tmp_path / "s.json", "linux-x86_64", tmp_path / "o") == 0
     cmd, env, _ = calls[0]
     assert cmd[1:] == [str(Path(gate.__file__)), "dump", "ff", "--leg", "linux-x86_64", "--out", str(tmp_path / "o")]
-    assert env["INVISIBLE_SEAL_FILE"] == str(tmp_path / "s.json") and "MOZ_LOG" not in env and "MOZ_LOG_FILE" not in env
+    assert env["INVISIBLE_SEAL_FILE"] == str(tmp_path / "s.json") and env["MOZ_LOG"] == "PlatformDecoderModule:4" and "MOZ_LOG_FILE" not in env
     assert env["INVISIBLE_CORE_AUTOFIX"] == "off" and env["INVISIBLE_CORE_PIN"] == "allow"
 
 
@@ -677,7 +677,7 @@ def test_the_network_oracle_has_a_job_of_its_own_on_each_system_and_the_shared_j
     text = (root / ".github" / "workflows" / "e2e.yml").read_text(encoding="utf-8")
     network = "tests/test_ab_network_e2e.py"
     linux, windows = _job(text, "e2e-network"), _job(text, "e2e-network-windows")
-    assert "runs-on: ubuntu-24.04" in linux and "runs-on: windows-2022" in windows
+    assert "runs-on: ubuntu-24.04" in linux and "runs-on: windows-latest" in windows
     for body in (linux, windows):
         assert body.count(network) == 1 and "scripts/run_e2e.py" not in body and "timeout-minutes: 50" in body and _needs_core_on_index(body, body is linux)
         assert "      - name: Run the network oracle's A/A\n" in body and "skipped\": 0" in body, "the job refuses a skipped test: one test, passed"
@@ -707,7 +707,7 @@ def test_the_host_oracle_has_a_job_of_its_own_on_each_system_with_the_tools_it_t
     root = Path(__file__).resolve().parents[1]
     text = (root / ".github" / "workflows" / "e2e.yml").read_text(encoding="utf-8")
     linux, windows = _job(text, "e2e-host"), _job(text, "e2e-host-windows")
-    assert "runs-on: ubuntu-24.04" in linux and "runs-on: windows-2022" in windows
+    assert "runs-on: ubuntu-24.04" in linux and "runs-on: windows-latest" in windows
     for body, minutes in ((linux, 65), (windows, 45)):
         assert body.count("tests/test_ab_host_e2e.py") == 1 and "scripts/run_e2e.py" not in body and "timeout-minutes: %d" % minutes in body and _needs_core_on_index(body, body is linux)
         assert "      - name: Run the host oracle's A/A\n" in body and "skipped\": 0" in body
@@ -795,7 +795,7 @@ def test_the_page_oracle_has_a_job_of_its_own_on_each_system_and_the_shared_jobs
     code = lambda job: "\n".join(line for line in job.splitlines() if not line.lstrip().startswith("#"))  # the comment that follows the last job is the next one's
     linux, windows = code(_job(text, "e2e-page")), code(_job(text, "e2e-page-windows"))
     assert "name: e2e (page oracle, linux)" in linux and "name: e2e (page oracle, windows)" in windows
-    assert "runs-on: ubuntu-24.04" in linux and "runs-on: windows-2022" in windows
+    assert "runs-on: ubuntu-24.04" in linux and "runs-on: windows-latest" in windows
     for body in (linux, windows):
         assert body.count(page) == 1 and "scripts/run_e2e.py" not in body and "timeout-minutes: 45" in body and _needs_core_on_index(body, body is linux)
         assert "AB_ORACLE_SEED_SET" not in body, "the A/A of a pull request, not a shard of the final seeds (those have their own jobs)"
@@ -1106,7 +1106,7 @@ def test_the_final_set_has_jobs_of_its_own_in_four_shards_on_each_system_and_the
     text = (root / ".github" / "workflows" / "e2e.yml").read_text(encoding="utf-8")
     page = "tests/test_ab_oracle_e2e.py"
     linux, windows, touched = _job(text, "e2e-page-final"), _job(text, "e2e-page-final-windows"), _job(text, "e2e-page-final-touched")
-    assert "runs-on: ubuntu-24.04" in linux and "runs-on: windows-2022" in windows and "xvfb-run -a" in linux
+    assert "runs-on: ubuntu-24.04" in linux and "runs-on: windows-latest" in windows and "xvfb-run -a" in linux
     for body in (linux, windows):
         assert "shard: [1, 2, 3, 4]" in body and "AB_ORACLE_SEED_SET: final" in body and "AB_ORACLE_SHARD: ${{ matrix.shard }}/4" in body
         assert body.count(page) == 1 and "scripts/run_e2e.py" not in body and "timeout-minutes: 40" in body and "fail-fast: false" in body

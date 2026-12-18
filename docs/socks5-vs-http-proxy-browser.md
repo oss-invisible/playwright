@@ -206,6 +206,25 @@ with InvisiblePlaywright(seed=42, proxy=proxy, udp_stun_servers=["192.0.2.10:347
 For what a page then sees, and how to check it, see
 [how to check if a proxy leaks your real IP](how-to-check-proxy-ip-leak.md).
 
+## Plain http:// pages behind an HTTP or an HTTPS proxy
+
+Behind an HTTP or an HTTPS proxy every request goes through a tunnel, an `http://` page
+too: the browser resolves the name itself and the proxy receives `CONNECT host:80`
+before the request is sent inside the tunnel. It does not send the request to the proxy
+in absolute form (`GET http://host/path`).
+
+That matters when the proxy limits the ports a tunnel may reach. Many proxies accept
+`CONNECT` to port 443 only and answer anything else with `403 Forbidden`. A page at
+`http://` (port 80) then fails to load, with the Firefox error code for that status:
+`NS_ERROR_PROXY_FORBIDDEN` for a 403 (the error page is `proxyConnectFailure`) and
+`NS_ERROR_PROXY_METHOD_NOT_ALLOWED` for a 405. The browser never falls back to the
+absolute form: a request that would leave the tunnel is not made. `https://` pages on
+the same proxy load as before, because they ask for port 443.
+
+If your exit refuses `CONNECT` to port 80, open `https://` addresses, or use a proxy
+that allows the port. You can tell the two cases apart from the error: a `403` or a
+`405` to a `CONNECT` is the proxy's rule, not a problem of the page.
+
 ## Which one to choose
 
 For browser automation that has to look like a real user, prefer **SOCKS5** when the

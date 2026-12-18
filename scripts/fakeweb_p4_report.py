@@ -34,7 +34,7 @@ from fakeweb import profile_p4  # noqa: E402
 def _mark(rec):
     if rec is None:
         return "missing"
-    return "%s / %s" % ("ok" if rec.get("ok") else "FAIL", "idle" if rec.get("idle") else "busy")
+    return "%s / %s" % ("ok" if rec.get("ok") else "FAIL", profile_p4.outcome_word(rec))
 
 
 def _verdict_rows(report):

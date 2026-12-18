@@ -16,15 +16,17 @@ import json
 import socket
 import sys
 import threading
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
-from typing import Optional, Sequence
+from typing import Any, Optional, Sequence, Tuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import _dualstack_lab as lab  # noqa: E402
 
 FAMILY_PATH = "/family"
+#: How long ``server_close`` waits for an idle worker to end: a bound for a worker that is stuck, never the pace of one that works.
+STOP_SECONDS = 30.0
 
 
 def family_of(peer: str) -> int:
@@ -63,14 +65,38 @@ class _Handler(BaseHTTPRequestHandler):
         return
 
 
-class EchoServer(ThreadingHTTPServer):
+class EchoServer(HTTPServer):
+    """The server of ``GET /family``. Each request is handed to an idle worker of the pool of the server (``lab.Workers``, started in the constructor, so before ``main`` says READY, and stopped by ``server_close``):
+    no thread is born for a request. The pool reports a worker it had to create to the standard error, never to the log, which is read as requests."""
+
     address_family = socket.AF_INET6
-    daemon_threads = True
     allow_reuse_address = True
 
     def __init__(self, port: int, log: Optional[lab.JsonLog]) -> None:
         self._log = log
-        super().__init__((lab.ANY6, port), _Handler)
+        self._workers = lab.Workers("echo", lab.note_to_stderr)
+        self._workers.start()
+        try:
+            super().__init__((lab.ANY6, port), _Handler)
+        except BaseException:
+            self._workers.stop(STOP_SECONDS)
+            raise
+
+    def process_request(self, request: Any, client_address: Tuple[Any, ...]) -> None:
+        self._workers.run(self._process_request_in_worker, "echo-request", request, client_address)
+
+    def _process_request_in_worker(self, request: Any, client_address: Tuple[Any, ...]) -> None:
+        """What ``socketserver.ThreadingMixIn.process_request_thread`` does."""
+        try:
+            self.finish_request(request, client_address)
+        except Exception:  # noqa: BLE001 - as the mixin: reported by ``handle_error``, never the end of the worker
+            self.handle_error(request, client_address)
+        finally:
+            self.shutdown_request(request)
+
+    def server_close(self) -> None:
+        super().server_close()
+        self._workers.stop(STOP_SECONDS)
 
     def server_bind(self) -> None:
         self.socket.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0)
@@ -94,7 +120,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     if args.ports_file is not None:
         args.ports_file.write_text(json.dumps({"port": port}) + "\n", encoding="utf-8")
     print(json.dumps({"port": port}), flush=True)
-    print(lab.READY_LINE, flush=True)
+    lab.say_ready()
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:

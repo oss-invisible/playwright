@@ -123,7 +123,7 @@ def cross_site_loop():
                                          '<iframe id="s" src="%s" width="300" height="100"></iframe>' % at("a.test", "/leaf"))
     # an iframe nested past the depth Firefox allows (nsFrameLoader::DepthTooGreat, 10), all of one origin
     for n in range(0, 14):
-        routes["/deep%d" % n] = (lambda n: lambda host: "<!doctype html><title>deep%d</title><iframe id=\"f\" src=\"%s\"></iframe>" % (n, at(host, "/deep%d" % (n + 1))))(n)
+        routes["/deep%d" % n] = (lambda k: lambda host: "<!doctype html><title>deep%d</title><iframe id=\"f\" src=\"%s\"></iframe>" % (k, at(host, "/deep%d" % (k + 1))))(n)
     # a page that reports each time it is shown, and whether it came out of the back-forward cache
     # (`window.__sent` is the report's own request: it settles when the response has been read, so a test can wait for the
     # request to be over; a page left with a request in flight is not put in the back-forward cache)

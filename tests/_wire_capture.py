@@ -34,6 +34,8 @@ import time
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
+from _servers import LISTEN_QUEUE
+
 #: The longest ClientHello record a peek waits for. A hello with a post-quantum key share and an ECH payload is about 2 KB; 16 KB is the limit of a record.
 MAX_HELLO_RECORD = 16384 + 5
 #: The deadline of a peek, in seconds. A safety net: a client that sent half a hello and stopped, not a measure of anything.
@@ -638,6 +640,7 @@ class _Handler(socketserver.BaseRequestHandler):
 class _Server(socketserver.ThreadingTCPServer):
     allow_reuse_address = sys.platform != "win32"
     daemon_threads = True
+    request_queue_size = LISTEN_QUEUE
 
 
 class WireServer:

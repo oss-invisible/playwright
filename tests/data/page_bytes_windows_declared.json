@@ -1,0 +1,52 @@
+{
+ "exposes": "This first version is the exposure of a defect that was already published: engine 74 drew the same text, and a reference recorded from our own output hid it. It is not a new difference.",
+ "capture": "https://github.com/oss-invisible/playwright/actions/runs/49978635320: retail 159.0 against the release 75 candidate on windows-latest, Server 2025 build 26100",
+ "rule": "This file may only shorten against origin/main: a key that main does not declare, or an entry with a field that main's entry does not have, is red.",
+ "stock_test": "tests/test_software_compositing_is_declared_e2e.py::test_the_bytes_a_page_reads_are_the_reference_of_the_system",
+ "keys": {
+  "c2d.text.getImageData": {
+   "why": "Measured on the decoded c2d.text PNG, ours and stock, row by row (rows at y = 22 + 28 i): row 3, bold 16px Arial with Japanese (a fallback font, bold), 1287 px are not the same (ink 920 ours, 975 stock); row 4, italic 15px 'Segoe UI' with emoji, 102 px; row 10, 17px Georgia with emoji, 132 px; row 13, 16px 'Yu Gothic' latin, 1038 px (ink 1387 ours, 1265 stock: another face); the 0.6px strokeText(\"Ag\") of every row, 130 to 209 px; the other rows are identical (Japanese in Tahoma, Arabic).",
+   "closes": "phase 4: text from idwr (DWrite 26100) on every OS (fingerprint/fonts/idwr of the series)"
+  },
+  "c2d.text.png": {
+   "why": "Measured on the decoded c2d.text PNG, ours and stock, row by row (rows at y = 22 + 28 i): row 3, bold 16px Arial with Japanese (a fallback font, bold), 1287 px are not the same (ink 920 ours, 975 stock); row 4, italic 15px 'Segoe UI' with emoji, 102 px; row 10, 17px Georgia with emoji, 132 px; row 13, 16px 'Yu Gothic' latin, 1038 px (ink 1387 ours, 1265 stock: another face); the 0.6px strokeText(\"Ag\") of every row, 130 to 209 px; the other rows are identical (Japanese in Tahoma, Arabic).",
+   "closes": "phase 4: text from idwr (DWrite 26100) on every OS (fingerprint/fonts/idwr of the series)"
+  },
+  "c2d.text.jpeg": {
+   "why": "Measured on the decoded c2d.text PNG, ours and stock, row by row (rows at y = 22 + 28 i): row 3, bold 16px Arial with Japanese (a fallback font, bold), 1287 px are not the same (ink 920 ours, 975 stock); row 4, italic 15px 'Segoe UI' with emoji, 102 px; row 10, 17px Georgia with emoji, 132 px; row 13, 16px 'Yu Gothic' latin, 1038 px (ink 1387 ours, 1265 stock: another face); the 0.6px strokeText(\"Ag\") of every row, 130 to 209 px; the other rows are identical (Japanese in Tahoma, Arabic).",
+   "closes": "phase 4: text from idwr (DWrite 26100) on every OS (fingerprint/fonts/idwr of the series)"
+  },
+  "c2d.text.webp": {
+   "why": "Measured on the decoded c2d.text PNG, ours and stock, row by row (rows at y = 22 + 28 i): row 3, bold 16px Arial with Japanese (a fallback font, bold), 1287 px are not the same (ink 920 ours, 975 stock); row 4, italic 15px 'Segoe UI' with emoji, 102 px; row 10, 17px Georgia with emoji, 132 px; row 13, 16px 'Yu Gothic' latin, 1038 px (ink 1387 ours, 1265 stock: another face); the 0.6px strokeText(\"Ag\") of every row, 130 to 209 px; the other rows are identical (Japanese in Tahoma, Arabic).",
+   "closes": "phase 4: text from idwr (DWrite 26100) on every OS (fingerprint/fonts/idwr of the series)"
+  },
+  "c2d.text.toBlob": {
+   "why": "Measured on the decoded c2d.text PNG, ours and stock, row by row (rows at y = 22 + 28 i): row 3, bold 16px Arial with Japanese (a fallback font, bold), 1287 px are not the same (ink 920 ours, 975 stock); row 4, italic 15px 'Segoe UI' with emoji, 102 px; row 10, 17px Georgia with emoji, 132 px; row 13, 16px 'Yu Gothic' latin, 1038 px (ink 1387 ours, 1265 stock: another face); the 0.6px strokeText(\"Ag\") of every row, 130 to 209 px; the other rows are identical (Japanese in Tahoma, Arabic).",
+   "closes": "phase 4: text from idwr (DWrite 26100) on every OS (fingerprint/fonts/idwr of the series)"
+  },
+  "c2d.gradtext.getImageData": {
+   "why": "The same text drawing with gradients, strokes and shadow (bold sans-serif, italic serif, monospace, bold Arial stroke, Times New Roman, Segoe UI) is drawn with other bytes by ours than by stock.",
+   "closes": "phase 4: text from idwr (DWrite 26100) on every OS (fingerprint/fonts/idwr of the series)"
+  },
+  "c2d.gradtext.png": {
+   "why": "The same text drawing with gradients, strokes and shadow (bold sans-serif, italic serif, monospace, bold Arial stroke, Times New Roman, Segoe UI) is drawn with other bytes by ours than by stock.",
+   "closes": "phase 4: text from idwr (DWrite 26100) on every OS (fingerprint/fonts/idwr of the series)"
+  },
+  "c2d.measure": {
+   "why": "The measures of the same FONTS x TEXTS are not the same (hash only in the capture: ours a731f7d3287e2, stock 1173a7019f363c).",
+   "closes": "phase 4: text from idwr (DWrite 26100) on every OS (fingerprint/fonts/idwr of the series)"
+  },
+  "dom.span_boxes": {
+   "why": "The span boxes of the same FONTS x TEXTS are not the same (hash only in the capture: ours 157207c863aeec, stock 1f5ac736066c06).",
+   "closes": "phase 4: text from idwr (DWrite 26100) on every OS (fingerprint/fonts/idwr of the series)"
+  },
+  "c2d.offscreen.getImageData": {
+   "why": "Bold 18px sans-serif on an OffscreenCanvas 2D is drawn with other bytes by ours than by stock (ours 1d9666b372acb1, stock 970eabfed469).",
+   "closes": "phase 4: text from idwr (DWrite 26100) on every OS (fingerprint/fonts/idwr of the series)"
+  },
+  "c2d.offscreen.convertToBlob": {
+   "why": "Bold 18px sans-serif on an OffscreenCanvas 2D is drawn with other bytes by ours than by stock (ours 1d9666b372acb1, stock 970eabfed469).",
+   "closes": "phase 4: text from idwr (DWrite 26100) on every OS (fingerprint/fonts/idwr of the series)"
+  }
+ }
+}

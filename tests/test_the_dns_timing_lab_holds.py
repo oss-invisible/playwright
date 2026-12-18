@@ -948,12 +948,15 @@ def test_the_report_puts_each_arm_next_to_the_reference_it_names():
 
 
 # ------------------------------------------------------------------------------------------------------------------------------------ the outcomes of the fetch that opened the connection
+LATE_TEXT = "the lookup started late and ran whole"      # the third outcome of retail and of the arms with no proxy (dns_timing.LATE_TIMES), written as text so that a tree without it is red by assertion
+
+
 @pytest.mark.parametrize("gap, dns, outcome", [
     (83.0, 15.0, dns_timing.CONNECTION_TIMES),     # the connection asked for the name when 15 ms of the lookup were left: they are the DNS phase, the rest is in the gap
     (96.0, 4.0, dns_timing.CONNECTION_TIMES),
     (60.0, 0.0, dns_timing.CONNECTION_TIMES),      # none of the lookup was left: all of it is in the gap
     (1.0, 61.0, dns_timing.PREFETCH_TIMES),        # the prefetch's times: the whole lookup is the DNS phase
-    (70.0, 70.0, None),                            # time lost before the phase: the DNS phase is as long as the lookup and the gap is as long as it too
+    (70.0, 70.0, LATE_TEXT),                       # the lookup started late and ran whole: the DNS phase is as long as the lookup and the gap is as long as it too (behind a proxy of the session the serialized times, below)
     (30.0, 15.0, None),                            # the held time is nowhere: gap + dns is shorter than the delay
 ])
 def test_the_times_of_a_fetch_that_opened_the_connection_are_one_of_the_two_outcomes_or_a_third(gap, dns, outcome):
@@ -966,6 +969,7 @@ def test_the_message_of_a_third_outcome_prints_the_new_conditions():
     text = dns_timing._outcome_conditions({"gap": 30.0, "dns": 15.0}, "retail")
     assert "the connection's times need gap + dns >= %d and dns < %d" % (dns_timing.DELAY_MS - 1, dns_timing.DELAY_MS - 1) in text and "dns < 1" not in text and "serialized" not in text, text
     assert "the serialized times need dns >= %d and gap >= %d" % (dns_timing.DELAY_MS - 1, dns_timing.DELAY_MS) in dns_timing._outcome_conditions({"gap": 30.0, "dns": 15.0}, "https")
+    assert "the times of a lookup that started late need dns >= %d and gap >= %d" % (dns_timing.DELAY_MS - 1, dns_timing.DELAY_MS) in text, text
 
 
 # ------------------------------------------------------------------------------------------------------------------------------------ the serialized times behind a proxy of the session
@@ -973,8 +977,8 @@ SERIAL = {"gap": 90.0, "dns": 139.0}        # the first visit of the arm [https]
 PREFETCH = {"gap": 1.0, "dns": 61.0}
 NOWHERE = {"gap": 10.0, "dns": 20.0}        # gap + dns shorter than the delay: the held time is nowhere
 BEHIND = ("http", "https", "socks5")
-NOT_ADMITTED = ("retail", "retail_direct", "direct")
-SERIAL_TEXT = "the serialized times (declared difference, closes in 75)"
+RETAIL_AND_NO_PROXY = ("retail", "retail_direct", "direct")
+SERIAL_TEXT = "the serialized times (open defect, closes in 76)"
 
 
 def a_timed_visit(timing: dict) -> dict:
@@ -992,33 +996,51 @@ def test_a_visit_in_series_behind_a_proxy_of_the_session_is_the_declared_third_o
     report = dns_timing._report(made, kind)
     lines = [line.strip() for line in report.splitlines() if "the serialized times" in line]
     assert len(lines) == 1 and lines[0].startswith("visit 1:") and "ok, %s" % SERIAL_TEXT in lines[0] and "RED" not in lines[0], "only the visit that gives them says it: %s" % report
-    assert dns_timing.SERIAL_DIFFERENCE.startswith("known" + " " + "difference, closes in 75: behind a proxy of the session the lookup of the origin starts after the proxy of the request is resolved (for http and https when the transaction reaches the connection manager)")
+    assert dns_timing.SERIAL_DIFFERENCE.startswith("open defect, not a declared" + " " + "difference: no stimulus in the lab makes ResolveProxy slow without changing the product path; the test of 76 closes it, red on the old code. What happens: behind a proxy of the session the lookup of the origin starts in BeginConnect, after the proxy of the request is resolved (ResolveProxy, OnProxyAvailable), for http, https and socks5")
     assert dns_timing.SERIAL_KINDS == BEHIND
 
 
-@pytest.mark.parametrize("kind", NOT_ADMITTED)
-def test_the_same_visit_in_series_is_red_for_retail_and_the_arms_with_no_proxy(kind):
+@pytest.mark.parametrize("kind", RETAIL_AND_NO_PROXY)
+def test_the_same_visit_in_series_is_the_lookup_that_started_late_for_retail_and_the_arms_with_no_proxy(kind):
     visits = [a_timed_visit(SERIAL)] + [a_timed_visit(PREFETCH)] * 7
     arm = dns_timing._arm(visits, kind)
-    assert arm["outcomes"][0] is None and arm["ok"] is False and len(arm["whys"][0]) == 1 and arm["whys"][1:] == [[]] * 7, arm["outcomes"]
-    assert "neither the prefetch's times nor the connection's times (" in arm["whys"][0][0] and "serialized" not in arm["whys"][0][0], arm["whys"][0]
-    assert "visit 1" in "; ".join(dns_timing._problems(arm)), "the finding names the visit"
+    assert arm["outcomes"] == [LATE_TEXT] + [dns_timing.PREFETCH_TIMES] * 7 and arm["whys"] == [[]] * 8 and arm["ok"] is True, arm["outcomes"]
+    assert (arm["prefetch"], arm["connection"]) == (7, 0) and dns_timing._problems(arm) == [], "the lookup that started late is counted by neither of the two outcomes"
 
 
 CANDIDATE_49438008736 = {"gap": 133.0, "dns": 62.0, "connect": 9.0}     # visit 1 of 8 of [socks5], job 152206751852 of candidate 49438008736 (wrapper.e2e.doh-win); visits 2-8 gave the prefetch's times as retail
 
 
-@pytest.mark.parametrize("kind, admitted", [("socks5", True), ("http", True), ("https", True), ("retail", False), ("retail_direct", False), ("direct", False)])
-def test_the_visit_of_candidate_49438008736_gap_133_dns_62_is_the_serialized_times_behind_a_proxy_and_red_on_retail(kind, admitted):
+@pytest.mark.parametrize("kind, outcome", [("socks5", SERIAL_TEXT), ("http", SERIAL_TEXT), ("https", SERIAL_TEXT), ("retail", LATE_TEXT), ("retail_direct", LATE_TEXT), ("direct", LATE_TEXT)])
+def test_the_visit_of_candidate_49438008736_gap_133_dns_62_is_the_serialized_times_behind_a_proxy_and_the_lookup_that_started_late_elsewhere(kind, outcome):
     # nsHttpChannel.cpp:8059-8068 and :8488 (74): a proxy of the session resolves the proxy of the request before the prefetch starts, retail connected directly takes the fast path at :8066
     visits = [a_timed_visit(CANDIDATE_49438008736)] + [a_timed_visit(PREFETCH)] * 7
     arm = dns_timing._arm(visits, kind)
-    assert dns_timing._other_outcome(CANDIDATE_49438008736, kind) == (SERIAL_TEXT if admitted else None)
-    assert (arm["outcomes"][0] == SERIAL_TEXT) is admitted and arm["ok"] is admitted and (arm["whys"][0] == []) is admitted, arm["outcomes"]
-    assert arm["whys"][1:] == [[]] * 7 and arm["prefetch"] == 7 and (not admitted) is any("visit 1" in problem for problem in dns_timing._problems(arm))
+    assert dns_timing._other_outcome(CANDIDATE_49438008736, kind) == outcome
+    assert arm["outcomes"][0] == outcome and arm["ok"] is True and arm["whys"][0] == [], arm["outcomes"]
+    assert arm["whys"][1:] == [[]] * 7 and arm["prefetch"] == 7 and dns_timing._problems(arm) == []
 
 
-@pytest.mark.parametrize("kind", BEHIND + NOT_ADMITTED)
+#: The eight visits (gap, dns, connect) of retail connected directly in job 155205635419 of published-gate 50315334890 (wrapper.e2e.doh_native-linux-x86_64): visit 5 started its lookup late and ran it whole.
+PUBLISHED_GATE_50315334890 = [(4.0, 130.0, 8.0), (0.0, 120.0, 4.0), (1.0, 90.0, 4.0), (1.0, 100.0, 2.0), (74.0, 60.0, 5.0), (1.0, 97.0, 3.0), (0.0, 146.0, 3.0), (1.0, 100.0, 5.0)]
+
+
+@pytest.mark.parametrize("kind", RETAIL_AND_NO_PROXY)
+def test_the_visit_of_published_gate_50315334890_gap_74_dns_60_is_the_lookup_that_started_late_and_the_control_holds(kind):
+    # retail connected directly gave it in visit 5 of 8, the other seven the prefetch's times: the control raised BrokenControl on a visit that retail gives
+    visits = [dict(a_visit(True), gap=gap, dns=dns, connect=connect) for gap, dns, connect in PUBLISHED_GATE_50315334890]
+    assert dns_timing._other_outcome(visits[4], kind) == LATE_TEXT, "gap 74 dns 60 with a delay of %d ms is the lookup that started late and ran whole, as retail gave it" % dns_timing.DELAY_MS
+    arm = dns_timing._arm(visits, kind, https_required=None if kind == "retail" else [False] * len(visits))
+    assert arm["outcomes"] == [dns_timing.PREFETCH_TIMES] * 4 + [LATE_TEXT] + [dns_timing.PREFETCH_TIMES] * 3 and arm["whys"] == [[]] * 8, arm["whys"]
+    assert arm["ok"] is True and arm["lab_ok"] is True and dns_timing._problems(arm) == [], "the control of the run is not broken: %s" % dns_timing._problems(arm)
+    assert (arm["prefetch"], arm["connection"]) == (7, 0), "the lookup that started late is counted by neither of the two outcomes"
+    report = dns_timing._report(SimpleNamespace(arms={kind: arm}), reference=kind)
+    line = [text.strip() for text in report.splitlines() if text.strip().startswith("visit 5:")]
+    assert len(line) == 1 and "ok, %s" % LATE_TEXT in line[0] and "RED" not in line[0], report
+    assert dns_timing.LATE_TIMES == LATE_TEXT
+
+
+@pytest.mark.parametrize("kind", BEHIND + RETAIL_AND_NO_PROXY)
 def test_the_time_the_lab_held_that_is_nowhere_is_red_for_every_arm(kind):
     arm = dns_timing._arm([a_timed_visit(NOWHERE)] + [a_timed_visit(PREFETCH)] * 7, kind)
     assert arm["outcomes"][0] is None and arm["ok"] is False and len(arm["whys"][0]) == 1, arm["outcomes"]
@@ -1029,16 +1051,16 @@ def test_the_time_the_lab_held_that_is_nowhere_is_red_for_every_arm(kind):
 def test_the_serialized_times_begin_at_the_delay_and_a_millisecond_before_it_for_the_dns(kind):
     delay = dns_timing.DELAY_MS
     assert dns_timing._other_outcome({"gap": delay, "dns": delay - 1}, kind) == SERIAL_TEXT == dns_timing.SERIAL_TIMES
-    assert dns_timing._other_outcome({"gap": delay, "dns": delay - 1}, "retail") is None
+    assert dns_timing._other_outcome({"gap": delay, "dns": delay - 1}, "retail") == LATE_TEXT, "retail gives the same numbers as the lookup that started late"
     assert dns_timing._other_outcome({"gap": delay - 1, "dns": delay - 1}, kind) == dns_timing.PREFETCH_TIMES, "a gap under the delay is the prefetch's times"
     assert dns_timing._other_outcome({"gap": delay + 40, "dns": delay - 2}, kind) == dns_timing.CONNECTION_TIMES, "a dns under the delay less one is the connection's times"
 
 
-@pytest.mark.parametrize("kind", BEHIND + NOT_ADMITTED)
+@pytest.mark.parametrize("kind", BEHIND + RETAIL_AND_NO_PROXY)
 def test_an_arm_with_no_visit_that_gives_the_prefetch_times_is_red_by_the_rule_of_the_arm_whatever_its_kind(kind):
     arm = dns_timing._arm([a_timed_visit(SERIAL)] * 8, kind)
     assert arm["prefetch"] == 0 and arm["ok"] is False and len(arm["arm_why"]) == 1 and "no visit gave the prefetch's times (0 of 8)" in arm["arm_why"][0], arm["arm_why"]
-    assert (arm["whys"] == [[]] * 8) is (kind in BEHIND), "the visits in series are red one by one where they are not admitted, and the rule of the arm is red where they are"
+    assert arm["whys"] == [[]] * 8, "every visit in series is an outcome of its arm (the serialized times or the lookup that started late), and the rule of the arm is red: neither counts as the prefetch's times"
     assert dns_timing._problems(arm)[-1] == arm["arm_why"][0]
 
 
@@ -1048,21 +1070,21 @@ def a_pair_of(opening: dict) -> dict:
     return dns_timing._read_pair(raw)
 
 
-@pytest.mark.parametrize("kind, finding", [("http", False), ("https", False), ("socks5", False), ("retail", True), ("retail_direct", True), ("direct", True)])
-def test_the_report_of_a_pair_names_the_outcome_of_the_fetch_that_opened_the_connection_by_kind(kind, finding):
+@pytest.mark.parametrize("kind, outcome", [("http", SERIAL_TEXT), ("https", SERIAL_TEXT), ("socks5", SERIAL_TEXT), ("retail", LATE_TEXT), ("retail_direct", LATE_TEXT), ("direct", LATE_TEXT)])
+def test_the_report_of_a_pair_names_the_outcome_of_the_fetch_that_opened_the_connection_by_kind(kind, outcome):
     report = dns_timing._pairs_report(kind, [a_pair_of(SERIAL)])
-    assert ("outcome: %s" % SERIAL_TEXT in report) is (not finding) and ("NEITHER the prefetch's times" in report) is finding, report
+    assert "outcome: %s" % outcome in report and "NEITHER the prefetch's times" not in report, report
+    assert "NEITHER the prefetch's times" in dns_timing._pairs_report(kind, [a_pair_of(NOWHERE)]), "the held time that is nowhere is a finding in the report of every kind"
 
 
-@pytest.mark.parametrize("kind, finding", [("http", False), ("https", False), ("socks5", False), ("retail", True), ("retail_direct", True), ("direct", True)])
-def test_the_fetch_that_opens_the_connection_of_a_pair_follows_the_same_rules_by_kind(kind, finding):
+@pytest.mark.parametrize("kind", BEHIND + RETAIL_AND_NO_PROXY)
+def test_the_fetch_that_opens_the_connection_of_a_pair_follows_the_same_rules_by_kind(kind):
     pair = a_pair_of(SERIAL)
     assert pair["problems"] == [] and pair["other"]["path"] == "/x?1"
-    message = dns_timing._opening_finding(0, pair["other"], kind)
-    assert (message is not None) is finding, message
-    if finding:
-        assert message.startswith("pair 1: the fetch that opened the connection gives neither the prefetch's times nor the connection's times (gap 90.0 dns 139.0;") and "serialized" not in message, message
-    assert "pair 2:" in dns_timing._opening_finding(1, a_pair_of(NOWHERE)["other"], kind), "the held time that is nowhere is red for every kind"
+    assert dns_timing._opening_finding(0, pair["other"], kind) is None, "the numbers in series are an outcome of every arm"
+    third = "the serialized times" if kind in BEHIND else "the times of a lookup that started late"
+    message = dns_timing._opening_finding(1, a_pair_of(NOWHERE)["other"], kind)
+    assert message.startswith("pair 2: the fetch that opened the connection gives neither the prefetch's times nor the connection's times nor %s (gap 10.0 dns 20.0;" % third), message
     for kept in (PREFETCH, {"gap": 83.0, "dns": 15.0}):
         assert dns_timing._opening_finding(0, a_pair_of(kept)["other"], kind) is None
 
@@ -1199,8 +1221,8 @@ class RecordingRetailSession:
 
     made: List[dict] = []
 
-    def __init__(self, executable: str, prefs: dict, capabilities: dict, trusted_ca: Any = None, trust_model: Any = None) -> None:
-        self.made.append({"executable": executable, "prefs": prefs, "capabilities": capabilities, "trusted_ca": trusted_ca, "trust_model": trust_model})
+    def __init__(self, executable: str, prefs: dict, capabilities: dict, trusted_ca: Any = None, trust_model: Any = None, marionette_recommended: bool = False) -> None:
+        self.made.append({"executable": executable, "prefs": prefs, "capabilities": capabilities, "trusted_ca": trusted_ca, "trust_model": trust_model, "marionette_recommended": marionette_recommended})
 
     def __enter__(self) -> "RecordingRetailSession":
         return self
@@ -1252,3 +1274,239 @@ def test_the_model_of_a_profile_that_trusts_the_ca_is_made_once_for_a_lab(the_la
     assert the_lab.trust_model() == first
     assert model_made == [("firefox", str(the_lab.ca.ca_pem), the_lab.directory / "trust-model")], "the model was made more than once, or from something else than the CA of this lab"
     assert [made["trust_model"] for made in RecordingRetailSession.made] == [first] * 3
+
+
+# ------------------------------------------------------------------------------------------------------------------------------------ the lab of the three TRR-mode-3 columns
+def test_the_h2_site_says_when_it_accepted_each_connection_and_records_nothing_more_in_its_connections(ca, site):
+    name = new_name(site, "accepted")
+    assert site.accepted_at == {} and site.first_accepted_after(0) is None
+    clients = [H2Client(ca, site, name) for _ in range(2)]
+    try:
+        before = time.perf_counter()
+        clients[0].connect()
+        wait_for_connection(site, 1)
+        middle = time.perf_counter()
+        clients[1].connect()
+        wait_for_connection(site, 2)
+        after = time.perf_counter()
+        assert sorted(site.accepted_at) == [1, 2], site.accepted_at
+        assert before <= site.accepted_at[1] <= middle <= site.accepted_at[2] <= after, "the times are the perf_counter of the accepts, in the order of the connections: %s" % site.accepted_at
+        assert site.first_accepted_after(0) == site.accepted_at[1] and site.first_accepted_after(1) == site.accepted_at[2]
+        assert site.first_accepted_after(2) is None, "no connection above the mark: nothing"
+        assert all(set(r) == {"conn", "waited"} for r in site.connections), "the records of the connections are what they were: %s" % site.connections
+    finally:
+        for client in clients:
+            client.close()
+
+
+def test_the_lab_logs_every_request_its_plain_page_and_its_tls_site_answer(the_lab):
+    import http.client
+
+    assert the_lab.requests == []
+    plain = http.client.HTTPConnection("127.0.0.1", the_lab.page_port, timeout=DEADLINE)
+    plain.request("GET", "/", headers={"Host": "one.test:%d" % the_lab.page_port})
+    assert plain.getresponse().status == 200
+    plain.close()
+    context = ssl.create_default_context(cafile=str(the_lab.ca.ca_pem))
+    secure = http.client.HTTPSConnection("127.0.0.1", the_lab.site_port, timeout=DEADLINE, context=context)
+    secure.request("GET", "/x")
+    response = secure.getresponse()
+    assert (response.status, response.read()) == (200, b"x")
+    secure.close()
+    assert the_lab.requests == [{"scheme": "http", "port": the_lab.page_port, "host": "one.test:%d" % the_lab.page_port, "path": "/"},
+                                {"scheme": "https", "port": the_lab.site_port, "host": "127.0.0.1:%d" % the_lab.site_port, "path": "/x"}], the_lab.requests
+
+
+def test_the_provider_prefs_are_the_lab_s_and_a_test_may_put_prefs_on_top(the_lab):
+    base = the_lab.provider_prefs()
+    assert base == {"network.trr.uri": "https://%s:%d/dns-query" % (doh.DOH_HOST, the_lab.doh.port), "network.trr.bootstrapAddr": "127.0.0.1", "network.trr.allow-rfc1918": True}
+    given = {"network.trr.request_timeout_mode_trronly_ms": 1000, "network.trr.allow-rfc1918": False}
+    assert the_lab.provider_prefs(given) == dict(base, **given) and the_lab.provider_prefs() == base and given == {"network.trr.request_timeout_mode_trronly_ms": 1000, "network.trr.allow-rfc1918": False}
+
+
+def test_the_retail_browser_of_the_lab_is_given_the_prefs_of_the_test_on_top_of_its_own_and_none_by_default(the_lab, model_made):
+    with lab._retail_driver(the_lab):
+        pass
+    with lab._retail_driver(the_lab, prefs={"network.trr.request_timeout_mode_trronly_ms": 1000, "dom.security.https_first": True}):
+        pass
+    with lab.retail_tab(the_lab, {"network.http.happy_eyeballs_enabled": True}):
+        pass
+    plain, given, tab = (made["prefs"] for made in RecordingRetailSession.made)
+    assert "network.trr.request_timeout_mode_trronly_ms" not in plain and plain["dom.security.https_first"] is False and plain["network.trr.mode"] == 3
+    assert given == dict(plain, **{"network.trr.request_timeout_mode_trronly_ms": 1000, "dom.security.https_first": True}), "the prefs of the test are put on top of every other"
+    assert tab == dict(plain, **{"network.http.happy_eyeballs_enabled": True}), "retail_tab gives them too"
+
+
+def test_ours_is_given_the_provider_of_the_lab_and_the_prefs_of_the_test_after_it_and_none_by_default(the_lab, tmp_path, monkeypatch):
+    made: List[dict] = []
+
+    class FakePage:
+        def goto(self, *args: Any, **kwargs: Any) -> None:
+            return None
+
+        def evaluate(self, *args: Any, **kwargs: Any) -> None:
+            return None
+
+        def wait_for_timeout(self, *args: Any, **kwargs: Any) -> None:
+            return None
+
+    class FakeSession:
+        def __init__(self, *args: Any, **kwargs: Any) -> None:
+            made.append(kwargs)
+
+        def __enter__(self) -> Any:
+            return SimpleNamespace(browser=SimpleNamespace(new_page=lambda **kw: FakePage()))
+
+        def __exit__(self, *exc: Any) -> None:
+            return None
+
+        def _patch_new_context_defaults(self, root: Any) -> None:
+            return None
+
+    monkeypatch.setattr(lab, "EndingPlaywright", FakeSession)
+    monkeypatch.setattr(lab.cells, "copy_trust_model", lambda model, directory: directory)
+    with lab.ours_page(the_lab, "socks5", tmp_path, tmp_path):
+        pass
+    with lab.ours_page(the_lab, "socks5", tmp_path, tmp_path, extra_prefs={"network.trr.request_timeout_mode_trronly_ms": 1000}):
+        pass
+    plain, given = (kwargs["extra_prefs"] for kwargs in made)
+    assert plain == the_lab.provider_prefs(), "by default ours is given the provider of the lab and nothing else"
+    assert given == the_lab.provider_prefs({"network.trr.request_timeout_mode_trronly_ms": 1000}), given
+
+
+def test_the_name_of_a_new_host_of_the_zone_has_its_a_record_and_its_https_name_exists_with_no_record(the_lab):
+    import _trr_columns as shared
+
+    name = shared.new_name(the_lab)
+    assert name.endswith("." + lab.ZONE) and shared.new_name(the_lab) != name
+    assert answer_of(the_lab, name, doh.QTYPE_A) == (0, [b""]), "the A record answers"
+    question = shared.https_question(the_lab.page_port, name)
+    assert question == "_%d._https.%s" % (the_lab.page_port, name)
+    assert answer_of(the_lab, question, doh.QTYPE_HTTPS)[0] != 0, "before the name exists in the zone it is NXDOMAIN"
+    shared.name_without_https_record(the_lab, the_lab.page_port, name)
+    assert answer_of(the_lab, question, doh.QTYPE_HTTPS) == (0, []), "the name exists and has no HTTPS record: NOERROR with no answer"
+
+
+def test_the_certificate_of_the_tls_site_covers_the_names_of_the_zone_one_label_deep_and_no_other(the_lab):
+    import _trr_columns as shared
+
+    certificate = the_lab.site_certificate[0]
+    assert shared.certificate_covers(certificate, "n0123.%s" % lab.ZONE)
+    assert not shared.certificate_covers(certificate, "a.b.%s" % lab.ZONE), "a wildcard covers one label"
+    assert not shared.certificate_covers(certificate, lab.ZONE), "a wildcard does not cover the zone itself"
+    assert not shared.certificate_covers(certificate, "n0123.other.test")
+
+
+@pytest.mark.parametrize("connected, answered, expected", [(1.0, 2.5, "before"), (3.0, 2.5, "after"), (1.0, None, "before"), (None, 2.5, "no connection"), (None, None, "no connection"), (2.5, 2.5, "after")])
+def test_the_order_of_the_first_connection_and_the_answer_of_the_record_is_before_after_or_no_connection(connected, answered, expected):
+    import _trr_columns as shared
+
+    assert shared.order_of(connected, answered) == expected
+
+
+def test_the_tls_site_selects_no_alpn_by_default_and_the_one_it_is_told_when_made_with_site_alpn(the_lab, tmp_path):
+    def selected(made: lab.Lab) -> Any:
+        context = ssl.create_default_context(cafile=str(made.ca.ca_pem))
+        context.set_alpn_protocols(["h2", "http/1.1"])
+        with socket.create_connection((LOOP, made.site_port), timeout=DEADLINE) as raw, context.wrap_socket(raw, server_hostname="127.0.0.1") as tls:
+            return tls.selected_alpn_protocol()
+
+    assert selected(the_lab) is None, "by default the site selects no protocol, as it always did"
+    (tmp_path / "alpn").mkdir()
+    with_alpn = lab.Lab(tmp_path / "alpn", site_alpn=["http/1.1"])
+    try:
+        assert selected(with_alpn) == "http/1.1"
+    finally:
+        with_alpn.close()
+
+
+# ------------------------------------------------------------------------------------------------------------------------------------ the lab of the first visit to an h3 site
+def _quic_handshake(server: Any, ca: Any, name: str) -> Tuple[bool, str]:
+    """A QUIC client by hand that verifies the certificate of the server against the CA of the lab for ``name``: ``(handshake completed, why not)``."""
+    from aioquic.h3.connection import H3_ALPN
+    from aioquic.quic.configuration import QuicConfiguration
+    from aioquic.quic.connection import QuicConnection
+    from aioquic.quic.events import ConnectionTerminated, HandshakeCompleted
+
+    quic = QuicConnection(configuration=QuicConfiguration(is_client=True, alpn_protocols=H3_ALPN, cafile=str(ca.ca_pem), server_name=name))
+    address = (server.address, server.port)
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    sock.settimeout(DEADLINE)
+    try:
+        quic.connect(address, now=time.monotonic())
+        while True:
+            for data, peer in quic.datagrams_to_send(now=time.monotonic()):
+                sock.sendto(data, peer)
+            try:
+                quic.receive_datagram(sock.recv(65536), address, now=time.monotonic())
+            except socket.timeout:
+                return False, "no answer of the server within %s s" % DEADLINE
+            while True:
+                event = quic.next_event()
+                if event is None:
+                    break
+                if isinstance(event, HandshakeCompleted):
+                    return True, ""
+                if isinstance(event, ConnectionTerminated):
+                    return False, event.reason_phrase
+    finally:
+        sock.close()
+
+
+def _tcp_handshake(server: Any, ca: Any, name: str) -> Tuple[bool, str]:
+    """A TLS client that verifies the certificate of the server against the CA of the lab for ``name``: ``(handshake completed, why not)``."""
+    context = ssl.create_default_context(cafile=str(ca.ca_pem))
+    try:
+        with socket.create_connection((server.address, server.port), timeout=DEADLINE) as raw, context.wrap_socket(raw, server_hostname=name):
+            return True, ""
+    except (ssl.SSLError, OSError) as exc:
+        return False, str(exc)
+
+
+def test_the_h3_server_is_given_the_certificate_of_a_name_for_tcp_and_for_quic_and_keeps_its_self_signed_one_by_default(the_lab):
+    import _h3_server
+
+    name = "n0123.%s" % lab.ZONE
+    named = _h3_server.H3Server(LOOP, certificate=the_lab.site_certificate)
+    default = _h3_server.H3Server(LOOP)
+    try:
+        assert _tcp_handshake(named, the_lab.ca, name) == (True, ""), "TCP: the certificate of the lab covers the name and its CA is the one the client trusts"
+        assert _quic_handshake(named, the_lab.ca, name) == (True, ""), "QUIC: the same certificate"
+        tcp, why = _tcp_handshake(default, the_lab.ca, name)
+        assert not tcp and "certificate" in why.lower(), "by default the server has the self-signed certificate of its address, which names no zone name and no CA of the lab signed: %s" % why
+        quic, why = _quic_handshake(default, the_lab.ca, name)
+        assert not quic, "by default QUIC has the self-signed certificate too: %s" % why
+    finally:
+        named.close()
+        default.close()
+
+
+def test_ours_on_no_page_is_given_the_provider_of_the_lab_and_the_prefs_of_the_test_after_it_and_none_by_default(the_lab, tmp_path, monkeypatch):
+    made: List[dict] = []
+
+    class FakePage:
+        def goto(self, *args: Any, **kwargs: Any) -> None:
+            return None
+
+    class FakeSession:
+        def __init__(self, *args: Any, **kwargs: Any) -> None:
+            made.append(kwargs)
+
+        def __enter__(self) -> Any:
+            return SimpleNamespace(browser=SimpleNamespace(new_page=lambda **kw: FakePage()))
+
+        def __exit__(self, *exc: Any) -> None:
+            return None
+
+        def _patch_new_context_defaults(self, root: Any) -> None:
+            return None
+
+    monkeypatch.setattr(lab, "EndingPlaywright", FakeSession)
+    monkeypatch.setattr(lab.cells, "copy_trust_model", lambda model, directory: directory)
+    with lab.ours_tab(the_lab, "socks5", tmp_path, tmp_path):
+        pass
+    with lab.ours_tab(the_lab, "socks5", tmp_path, tmp_path, extra_prefs={"network.http.http3.disable_when_third_party_roots_found": False}):
+        pass
+    plain, given = (kwargs["extra_prefs"] for kwargs in made)
+    assert plain == the_lab.provider_prefs(), "by default ours is given the provider of the lab and nothing else"
+    assert given == the_lab.provider_prefs({"network.http.http3.disable_when_third_party_roots_found": False}), given

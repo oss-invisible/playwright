@@ -23,8 +23,9 @@ window a page can make (--ab; ci_host_gate.ab_visit). They are compared like eve
 
 Then every leaf of every visit is compared. Everything must be equal. The only
 differences allowed are the `noise` entries of host_gate/exceptions.json (values that
-differ between two launches of one engine) and keys under the diag. prefix (what the
-page records about the host). Any other difference is red and is printed with the leaf,
+differ between two launches of one engine), keys under the diag. prefix (what the
+page records about the host) and, in the A/A and the A/B alike, a known Mozilla defect of the
+kind `reading` (KNOWN MOZILLA DEFECTS, below). Any other difference is red and is printed with the leaf,
 the two values and the seed. It is also red when a visit is missing on one side, or when a
 visit compares fewer leaves than MIN_LEAVES says: a page that dumped less than the host gate's
 own reference would pass anything.
@@ -70,6 +71,13 @@ die and the parent still end with 0, and then the launch is red and names the co
 during a visit (the core's `cannot find session`, a closed target), is the leaf `crash.tab.<launch>` of that visit, with the error and the step (`.error`, `.step`), and the comparison puts it FIRST:
 `TAB CRASH side B seed 12 dpr 1.5 launch visit at step ...`. That leaf alone makes the verdict red; the leaves the dead tab could not read (or that only the other side has) are not listed as a
 cascade of `<missing>`: they are counted in that line.
+
+KNOWN MOZILLA DEFECTS OF THE KIND `reading`. A difference of value is excused in ONE case: it is a reading that ci/mozilla-defects.json names (today D45: the audio/opus capability of
+Firefox 159 reads [false, false, false] on a launch that the Utility WMF decoder answered twice, before and after its support report) AND the browser log of THAT launch, on the side that
+read the value, holds the log lines of the row consecutive on one thread. Every dump of this oracle runs with MOZ_LOG=PlatformDecoderModule:4 (MEDIA_MOZ_LOG, `process_env(media_log=True)`) and no MOZ_LOG_FILE: the probe already saves what
+the browser writes (`<out>/crash/<run>/stderr/<launch>.txt`, the children write on the same pipe), and the judge is the matcher of the core's main (`match_reading`, `verdict_readings`). The
+difference leaves `differences` and `problems`, is in report["mozilla_defects"] and is printed as `MOZILLA DEFECT D<n> (<bug or not filed>) ...`, with a `COUNT D<n>: <k> case(s)` line;
+a missing value, a tab crash, a missing visit, a threshold and every other leaf stay red, and so does every difference when the matcher is not there or does not know readings.
 
     python ci_ab_oracle.py touched BASE_SHA     (prints touched=true|false: does a pull request change a file of this oracle; e2e.yml's final-set job reads it)
 
@@ -129,6 +137,9 @@ MISSING = "<missing>"
 #: How the verdict names a tab that died (or a session that was lost) during a visit, first of all the lines: the dump records it as the leaf `crash.tab.<launch>`
 #: (scripts/ci_crash_evidence.py), and the leaves the dead tab could not read are consequences, not differences.
 TAB_CRASH = "TAB CRASH"
+#: What every dump of this oracle logs (the engine's own MOZ_LOG module): the line that tells which decoder answered the audio/opus capability is at level Debug
+#: (dom/media/ipc/RemoteDecoderModule.cpp:81 of Firefox 159). With no MOZ_LOG_FILE the log goes to stderr, where the launch probe saves it.
+MEDIA_MOZ_LOG = "PlatformDecoderModule:4"
 #: Said by the run when no visit is dumped within this time (the host gate's own budget is 180 s per page).
 DUMP_TIMEOUT_S = 40 * 60
 
@@ -270,6 +281,11 @@ def apply_declared(differences: list, declared: list, os_name: str, seen: set, e
     return left, covered, stale
 
 
+def difference_problem(d: dict) -> str:
+    """The line of the verdict for one difference of `compare_visits`."""
+    return "seed %d dpr %s %s: %s" % (d["seed"], d["dpr"], d["leaf"], d["what"])
+
+
 def compare_visits(a: dict, b: dict, noise: list, min_leaves: dict | None = None,
                    expected: tuple | None = None, relaunch: tuple | None = None,
                    declared: list | None = None, os_name: str | None = None) -> dict:
@@ -351,7 +367,7 @@ def compare_visits(a: dict, b: dict, noise: list, min_leaves: dict | None = None
         differences, covered, stale = apply_declared(differences, declared, os_name, {k for k in a if k in b}, expected)
         problems += ["the declared difference %r (%s) does not show in this run: it is stale, remove it" % (e["id"], e["reason"]) for e in stale]
     for d in differences:
-        problems.append("seed %d dpr %s %s: %s" % (d["seed"], d["dpr"], d["leaf"], d["what"]))
+        problems.append(difference_problem(d))
     return {"verdict": "red" if problems else "green", "problems": problems, "differences": differences, "tab_crashes": crashes,
             "compared": compared, "relaunch": relaunched, "excused": excused, "declared": covered, "stale": [e["id"] for e in stale]}
 
@@ -390,6 +406,150 @@ def judge(published: dict, candidate: dict, noise: list, extra_problems=(), expe
     return report
 
 
+# -
+# The readings of known Mozilla defects: a difference of VALUE that ci/mozilla-defects.json names, excused only by the log lines of the launch that read it.
+
+#: What the core's matcher must offer to judge a reading (an older matcher knows only crashes: nothing is excused, and a line says so).
+READINGS_API = ("match_reading", "verdict_readings")
+#: The launch of the dump that reads a leaf: the second launch of the pair on one profile (`relaunch.`), the extra visit (`ab.`), or the visit itself.
+LAUNCH_OF_RELAUNCH, LAUNCH_OF_AB, LAUNCH_OF_VISIT = "relaunch-second", "ab-visit", "visit"
+#: The mark of a line of an MOZ_LOG log on stderr: `[<thread>]: <line>` (no timestamp: the flag is not set).
+LOG_MARK = "]: "
+
+
+def log_threads(text: str) -> dict:
+    """{thread: [line, ...]} of an MOZ_LOG log. A line that begins with `[` and holds `]: ` belongs to the thread between the `[` and the first `]: `, and its text is what follows;
+    the order of the lines of a thread is kept. Every other line (the `#` head the probe writes, an `[ERROR ...] ...` line with no `]: `, a line of the page) is not a log line."""
+    threads: dict = {}
+    for raw in text.split("\n"):
+        line = raw.rstrip("\r")
+        if not line.startswith("["):
+            continue
+        end = line.find(LOG_MARK)
+        if end < 0:
+            continue
+        threads.setdefault(line[1:end], []).append(line[end + len(LOG_MARK):])
+    return threads
+
+
+def launch_of(leaf: str) -> tuple:
+    """(the launch that read `leaf`, the leaf as a known defect names it): `relaunch.<leaf>` is read by the second launch on a reused profile and is named bare, `ab.<leaf>` by the extra
+    visit and keeps its name, every other leaf by the visit."""
+    if leaf.startswith(RELAUNCH):
+        return LAUNCH_OF_RELAUNCH, leaf[len(RELAUNCH):]
+    if gate.is_ab(leaf):
+        return LAUNCH_OF_AB, leaf
+    return LAUNCH_OF_VISIT, leaf
+
+
+def launch_threads(crash_dir, run_name: str, seed, dpr, launch: str) -> dict:
+    """The threads of the log of ONE launch: `<crash_dir>/<run_name>/exits.json` names the launch by its label (seed, dpr, launch) and the file its probe saved (`stderr`, relative to
+    `crash_dir`). {} when there is no such file, the launch is not exactly one, or the file cannot be read: a difference with no log is not excused."""
+    document = crash.read_exits(Path(crash_dir) / run_name / "exits.json")
+    if document is None:
+        return {}
+    wanted = {"seed": seed, "dpr": dpr, "launch": launch}
+    found = [x for x in document.get("launches") or [] if isinstance(x, dict) and isinstance(x.get("label"), dict)
+             and all(x["label"].get(k) == v for k, v in wanted.items())]
+    if len(found) != 1 or not isinstance(found[0].get("stderr"), str):
+        return {}
+    root = Path(crash_dir).resolve()
+    path = (root / found[0]["stderr"]).resolve()
+    if not path.is_relative_to(root):
+        return {}
+    try:
+        return log_threads(path.read_text(encoding="utf-8", errors="replace"))
+    except OSError:
+        return {}
+
+
+def reading_records(d: dict, a: dict, b: dict, crash_dir, runs: tuple) -> list:
+    """[(side, record)] of a difference of VALUE, one for each side that read a value: `{"leaf": the leaf as a defect names it, "read": that side's value, "other": the other side's value,
+    "threads": the threads of the log of that side's launch}`, the values whole (`_clip` is for diff.json), only for a side whose launch has a log with lines. [] for a value that one side did not read (MISSING), a tab crash
+    or a visit that one side has not: those are not readings."""
+    key = (d["dpr"], d["seed"])
+    if key not in a or key not in b:
+        return []
+    la, lb = comparable(a[key]), comparable(b[key])
+    leaf = d["leaf"]
+    if leaf not in la or leaf not in lb or _bare(leaf).startswith(crash.TAB_PREFIX):
+        return []
+    launch, name = launch_of(leaf)
+    out = []
+    for side, mine, other, run_name in (("A", la, lb, runs[0]), ("B", lb, la, runs[1])):
+        threads = launch_threads(crash_dir, run_name, d["seed"], d["dpr"], launch)
+        if threads:  # a side with no log lines cannot match a row (a row has lines), so it never asks the matcher
+            out.append((side, {"leaf": name, "read": mine[leaf], "other": other[leaf], "threads": threads}))
+    return out
+
+
+def _shown(value) -> str:
+    return json.dumps(value, sort_keys=True)[:160]
+
+
+def excuse_known_readings(report: dict, a: dict, b: dict, crash_dir, runs: tuple, binaries: tuple) -> dict:
+    """The report with the differences that are a known Mozilla defect of the kind `reading` taken out of `differences` and `problems` and put in report["mozilla_defects"].
+
+    `a` and `b` are the two sides' visits; `crash_dir` is `<out>/crash`; `runs` the names of the two sides' runs there (`<crash_dir>/<run>/exits.json`); `binaries` the browser binary of each
+    side, whose `application.ini` says the engine version. A difference is excused when the record of ONE side (what it read, what the other read, the threads of the log of its launch)
+    is matched by the core's matcher (`match_reading`) and `verdict_readings` is not red for the matched records. The matcher not being there, or not knowing readings, or a list that cannot be read,
+    excuses nothing, and a line of report["mozilla_defects_said"] says it. The verdict is green only when no problem is left."""
+    report.setdefault("mozilla_defects", [])
+    report.setdefault("mozilla_defect_lines", [])
+    cases = []
+    for d in report.get("differences", []):
+        found = reading_records(d, a, b, crash_dir, runs)
+        if found:
+            cases.append((d, found))
+    if not cases:
+        return report
+    said = report.setdefault("mozilla_defects_said", [])
+    try:
+        module = crash.load_matcher(crash.matcher_path())
+        lacking = [name for name in READINGS_API if not callable(getattr(module, name, None))]
+        if lacking:
+            raise crash.DefectsUnavailable("the matcher has no %s: it is not the matcher that knows readings" % ", ".join(lacking))
+        try:
+            rows = module.load(crash.DEFECTS_LIST)
+        except Exception as exc:  # noqa: BLE001 - whatever the list does, the judge is not available
+            raise crash.DefectsUnavailable("the list of known defects %s cannot be read (%s)" % (crash.DEFECTS_LIST, exc)) from exc
+    except crash.DefectsUnavailable as exc:
+        said.append("known Mozilla defects: not judged, every difference stays red: %s" % exc)
+        return report
+    matched: dict = {}  # engine version -> [(difference, side, record, row)]
+    for d, found in cases:
+        for side, record in found:
+            try:
+                version = crash.engine_version(binaries[0] if side == "A" else binaries[1])
+                row = module.match_reading(rows, version, record)
+            except Exception as exc:  # noqa: BLE001 - a difference that cannot be judged stays red
+                said.append("known Mozilla defects: seed %s dpr %s leaf %s side %s cannot be judged (%s: %s): it stays red" % (d["seed"], d["dpr"], d["leaf"], side, type(exc).__name__, exc))
+                continue
+            if row is not None:
+                matched.setdefault(version, []).append((d, side, record, row))
+                break
+    for version, group in matched.items():
+        try:
+            red, lines = module.verdict_readings(rows, version, [record for _, _, record, _ in group])
+        except Exception as exc:  # noqa: BLE001
+            red, lines = True, ["the matcher cannot rule (%s: %s)" % (type(exc).__name__, exc)]
+        if red:
+            said.append("known Mozilla defects: the verdict on the readings of engine %s is red, nothing is excused: %s" % (version, "; ".join(str(x) for x in lines)))
+            continue
+        for d, side, record, row in group:
+            report["differences"].remove(d)
+            problem = difference_problem(d)
+            if problem in report["problems"]:
+                report["problems"].remove(problem)
+            report["mozilla_defects"].append({"id": row["id"], "seed": d["seed"], "dpr": d["dpr"], "leaf": d["leaf"], "side": side, "launch": launch_of(d["leaf"])[0],
+                                              "read": record["read"], "other": record["other"]})
+            report["mozilla_defect_lines"].append("MOZILLA DEFECT %s (%s) seed %s dpr %s leaf %s side %s launch %s: %s instead of %s" % (
+                row["id"], row["bug"] or "not filed", d["seed"], d["dpr"], d["leaf"], side, launch_of(d["leaf"])[0], _shown(record["read"]), _shown(record["other"])))
+        report["mozilla_defect_lines"] += [str(x) for x in lines if str(x).startswith("COUNT ")]
+    report["verdict"] = "red" if report["problems"] else "green"
+    return report
+
+
 def write_json(path: Path, document) -> None:
     path.write_text(json.dumps(document, sort_keys=True), encoding="utf-8")
 
@@ -406,6 +566,10 @@ def print_report(report: dict, published: str, other: str = CANDIDATE, title: st
         for d in report["declared"]:
             print("DECLARED %s seed %d dpr %s leaf %s: %s | %s" % (d["id"], d["seed"], d["dpr"], d["leaf"],
                                                                  json.dumps(d["a"], sort_keys=True)[:80], json.dumps(d["b"], sort_keys=True)[:80]))
+    for line in report.get("mozilla_defect_lines", []):
+        print(line)
+    for line in report.get("mozilla_defects_said", []):
+        print(line)
     for d in report["differences"][:PRINT_LIMIT]:
         print("DIFF seed %d dpr %s leaf %s: %s %s | %s %s" % (d["seed"], d["dpr"], d["leaf"], published,
                                                               json.dumps(d["a"], sort_keys=True)[:160],
@@ -465,8 +629,8 @@ def fetch_published(tag: str | None, work: Path) -> tuple:
     return fetched["binary"], None, python
 
 
-def process_env(seal, python: str | None = None, pin_allow: bool = False) -> dict:
-    """The environment of a process that runs ONE engine: no autofix, no browser logging, and the seal of that engine. With `python` (the published set's venv) the process is the
+def process_env(seal, python: str | None = None, pin_allow: bool = False, media_log: bool = False) -> dict:
+    """The environment of a process that runs ONE engine: no autofix, no browser logging (MOZ_LOG and MOZ_LOG_FILE are taken off; with `media_log` MOZ_LOG is MEDIA_MOZ_LOG), and the seal of that engine. With `python` (the published set's venv) the process is the
     set's: nothing of the candidate's job that could make it import another core or run another seal reaches it, and the core's pin check stays ON (a set whose wrapper and
     core do not agree is refused, as it is on a user's machine). Without it (a pull request's published engine, or a candidate with no wheelhouse) it is as it always was.
     The candidate's own venv (`published_set.install_candidate`) is a `python` too, with `pin_allow`: its core is core_ref's, which the wrapper of wrapper_ref may not pin."""
@@ -478,6 +642,8 @@ def process_env(seal, python: str | None = None, pin_allow: bool = False) -> dic
         env["INVISIBLE_SEAL_FILE"] = str(seal)
     for name in ("MOZ_LOG", "MOZ_LOG_FILE"):  # the e2e legs log the engine; a run is as the host gate's
         env.pop(name, None)
+    if media_log:
+        env["MOZ_LOG"] = MEDIA_MOZ_LOG
     return env
 
 
@@ -545,7 +711,13 @@ def dump_with_exits(name: str, exe: str, seal_file, leg: str, visits, target: Pa
 def run_dump(binary: str, seal: Path | None, leg: str, out: Path, visits: list | None = None, python: str | None = None) -> int:
     """The host gate's dump of `visits` ([(dpr, seed)], each seed at its own DPR) as a subprocess; None is the host gate's own grid. `python` is the published set's: the
     dump of the control side runs in the venv that holds the published core and wrapper, never in the candidate's."""
-    env = process_env(seal, python)
+    # The dumps of the page oracle log the same module for every engine and every side, to the browser's stderr (`media_log`; the host oracle's runs are not logged):
+    #  * the line that makes a known reading (ci/mozilla-defects.json, D45) is Debug level (dom/media/ipc/RemoteDecoderModule.cpp:81 of Firefox 159);
+    #  * with no MOZ_LOG_FILE the log goes to stderr, which the launch probe saves for every launch (crash/<run>/stderr/<NN>-<seed>-<dpr>-<launch>.txt);
+    #  * the children write on the same pipe (Windows: security/sandbox/win/src/sandboxbroker/sandboxBroker.cpp:459-460);
+    #  * stderr has no buffer, so a line is not lost when a child exits at once;
+    #  * no timestamp and no sync: the signature is the order of the lines of one thread, not a time.
+    env = process_env(seal, python, media_log=True)
     cmd = [python or sys.executable, str(Path(gate.__file__)), "dump", binary, "--leg", leg, "--out", str(out)]
     if visits is not None:
         if relaunch_visits(visits):
@@ -562,7 +734,7 @@ def run(candidate: str, candidate_seal: Path, leg: str, out: Path, engine_tag: s
     out.mkdir(parents=True, exist_ok=True)
     work = Path(tempfile.mkdtemp(prefix="ab-oracle-"))
     started = time.time()
-    problems, dumps = [], {}
+    problems, dumps, binary = [], {}, None
     try:
         binary, seal, python = split_published(published or fetch_published(engine_tag, work))
         for name, exe, seal_file, side_python in ((engine_tag, binary, seal, python), (CANDIDATE, candidate, candidate_seal, None)):
@@ -587,6 +759,7 @@ def run(candidate: str, candidate_seal: Path, leg: str, out: Path, engine_tag: s
         shutil.rmtree(work, ignore_errors=True)
     noise = gate.load_exceptions().get("noise", [])
     report = judge(dumps[engine_tag], dumps[CANDIDATE], noise, problems, expected=tuple(visits), declared=load_expected(), os_name=os_of_leg(leg))
+    excuse_known_readings(report, dumps[engine_tag], dumps[CANDIDATE], out / "crash", (engine_tag, CANDIDATE), (binary, candidate))
     report.update(format=FORMAT, engine=engine_tag, leg=leg, seconds=round(time.time() - started),
                   visits=["%d@%s" % (seed, dpr) for dpr, seed in visits])
     write_json(out / "diff.json", report)
@@ -628,6 +801,7 @@ def run_ab(leg: str, out: Path, engine_tag: str, published: tuple | None = None,
     noise = gate.load_exceptions().get("noise", [])
     asked = ["%d@%s" % (seed, dpr) for dpr, seed in visits]
     notes: list = []  # the cores of the A/A that the list of known Mozilla defects names: said, not red
+    binary = None
     try:
         try:
             binary, seal, python = split_published(published or fetch_published(engine_tag, work))
@@ -640,6 +814,7 @@ def run_ab(leg: str, out: Path, engine_tag: str, published: tuple | None = None,
         except Exception as e:  # noqa: BLE001 - a run that could not get its engine is red and says why
             first, again, problems = {}, {}, ["%s: %s" % (type(e).__name__, str(e)[:500])]
         control = judge(first, again, noise, problems, expected=expected)
+        excuse_known_readings(control, first, again, out / "crash", (engine_tag, engine_tag + "-again"), (binary, binary))
         control.update(format=FORMAT, engine=engine_tag, leg=leg, control=True, seconds=round(time.time() - started), visits=asked, known_defects=notes)
         write_json(out / "diff-a-a.json", control)
         print_report(control, engine_tag, engine_tag + "-again", "AB ORACLE A/A")
@@ -653,6 +828,7 @@ def run_ab(leg: str, out: Path, engine_tag: str, published: tuple | None = None,
             return 0
         cand, pc = _dump_visits(CANDIDATE, candidate, candidate_seal, leg, visits, work, out, "dump-%s.json" % CANDIDATE)
         report = judge(first, cand, noise, pc, expected=expected, declared=load_expected(), os_name=os_of_leg(leg))
+        excuse_known_readings(report, first, cand, out / "crash", (engine_tag, CANDIDATE), (binary, candidate))
         report.update(format=FORMAT, engine=engine_tag, leg=leg, seconds=round(time.time() - started), visits=asked)
         write_json(out / "diff.json", report)
         print_report(report, engine_tag)
@@ -685,13 +861,19 @@ def run_clean(leg: str, out: Path, engine_tag: str, visits: list, published: tup
     return 1 if problems else 0
 
 
-def recompare(directory: Path, engine_tag: str, visits: list | None = None, a_a: bool = False, leg: str | None = None) -> int:
-    """`leg` (default: the os this runs on) says which rows of the declared differences apply to the A/B; the A/A takes none."""
+def recompare(directory: Path, engine_tag: str, visits: list | None = None, a_a: bool = False, leg: str | None = None,
+              published_binary=None, candidate_binary=None) -> int:
+    """`leg` (default: the os this runs on) says which rows of the declared differences apply to the A/B; the A/A takes none.
+
+    With the folder `<directory>/crash` of the run the known Mozilla defects of the kind `reading` are judged as the run does (`excuse_known_readings`); the engine version is the one of
+    `published_binary` (and `candidate_binary` for the A/B). Without a binary the version is not known and nothing is excused."""
     visits = select_visits() if visits is None else visits
     published = unpack(json.loads((directory / dump_name(engine_tag)).read_text(encoding="utf-8")))
     if a_a:
         again = unpack(json.loads((directory / again_name(engine_tag)).read_text(encoding="utf-8")))
         report = judge(published, again, gate.load_exceptions().get("noise", []), expected=tuple(visits))
+        if (directory / "crash").is_dir():
+            excuse_known_readings(report, published, again, directory / "crash", (engine_tag, engine_tag + "-again"), (published_binary, published_binary))
         report.update(format=FORMAT, engine=engine_tag, control=True, visits=["%d@%s" % (seed, dpr) for dpr, seed in visits])
         write_json(directory / "diff-a-a.json", report)
         print_report(report, engine_tag, engine_tag + "-again", "AB ORACLE A/A")
@@ -699,6 +881,8 @@ def recompare(directory: Path, engine_tag: str, visits: list | None = None, a_a:
     candidate = unpack(json.loads((directory / ("dump-%s.json" % CANDIDATE)).read_text(encoding="utf-8")))
     leg = leg or ("win-x86_64" if sys.platform == "win32" else "linux-x86_64")
     report = judge(published, candidate, gate.load_exceptions().get("noise", []), expected=tuple(visits), declared=load_expected(), os_name=os_of_leg(leg))
+    if (directory / "crash").is_dir():
+        excuse_known_readings(report, published, candidate, directory / "crash", (engine_tag, CANDIDATE), (published_binary, candidate_binary))
     report.update(format=FORMAT, engine=engine_tag, visits=["%d@%s" % (seed, dpr) for dpr, seed in visits])
     write_json(directory / "diff.json", report)
     print_report(report, engine_tag)
@@ -745,6 +929,8 @@ def main(argv=None) -> int:
     c.add_argument("--limit", type=int)
     c.add_argument("--a-a", action="store_true", help="compare the two dumps of the published engine (the control)")
     c.add_argument("--leg", help="the leg the dumps are of, which says the os of the declared differences (default: this machine's)")
+    c.add_argument("--published-binary", type=Path, help="the published engine's browser: its application.ini says the engine version the known Mozilla defects are judged for")
+    c.add_argument("--candidate-binary", type=Path, help="the candidate's browser, for the same")
     args = ap.parse_args(argv)
     if args.cmd == "touched":
         import ci_ab_pr_seeds as pr
@@ -756,7 +942,8 @@ def main(argv=None) -> int:
     if args.cmd == "clean":
         return run_clean(args.leg, args.out, args.engine_tag, select_visits(args.seed_set, args.shard, limit=args.limit))
     if args.cmd == "compare":
-        return recompare(args.directory, args.engine_tag, select_visits(args.seed_set, args.shard, limit=args.limit), args.a_a, args.leg)
+        return recompare(args.directory, args.engine_tag, select_visits(args.seed_set, args.shard, limit=args.limit), args.a_a, args.leg,
+                         args.published_binary, args.candidate_binary)
     if args.published_seal and not args.published_binary:
         ap.error("--published-seal goes with --published-binary")
     if args.candidate:

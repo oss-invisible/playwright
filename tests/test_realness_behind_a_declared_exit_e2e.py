@@ -2,7 +2,8 @@
 
 This replaces a check that was made by hand through a paid proxy against pages on the internet. No test here needs a real proxy
 or a site on the internet: the proxy is a local SOCKS5 gateway (``ExitGateway``, a ``coherent`` UDP road) that answers "what is my
-address" with the exit it declares, the names of the pages are resolved by a FakeDoh through that gateway, and the pages are a
+address" with the exit it declares, the names of the pages are resolved by a FakeDoh through that gateway (its certificate is one of
+a lab CA that the profile of the launch trusts, so the whole browser accepts it, as a real DoH), and the pages are a
 local site that reads the same values a page on the internet reads. The truth for the zone and the country of an exit is the
 core's own offline geo database (``ip_to_timezone`` and ``ip_to_country``, asked at test time), not a second service: the tests
 ask whether the pages say what the path ``prepare_session_geo`` takes says, for six exits in six countries. The session geo is
@@ -15,7 +16,9 @@ One launch per exit (``observed``, six of them) is read by the tests below; each
 * WebRTC: the candidates and the SDP carry nothing of this machine;
 * DNS: the names of the pages reach the gateway (as DoH) and are not asked of the system resolver;
 * the time zone of the page, of its offsets read two ways, and of a worker;
-* the language of the page, of a worker and of the Accept-Language the site receives, and that it fits the exit's country.
+* the language of the page, of a worker and of the Accept-Language the site receives, and that it fits the exit's country;
+* while the session is open, the whole browser, its own services too and not only the context of the test, accepts the certificate of
+  the lab DoH.
 
 The four states of the gateway (coherent, TCP only, mismatched, silent) are tested by ``test_webrtc_realness.py``; here only the
 "nothing of the host" part of a coherent gather is added.
@@ -26,7 +29,13 @@ Watcher still sees a connection to a DNS port.
 """
 from __future__ import annotations
 
+import contextlib
 import ipaddress
+import os
+import shutil
+import sys
+import tempfile
+import time
 from pathlib import Path
 
 import pytest
@@ -35,11 +44,14 @@ from _session_end import EndingPlaywright
 
 import _realness_support as rs
 import _trap_policy
-from _doh_servers import DOH_PROVIDER_PREFS, QTYPE_A, FakeDoh
+from _doh_servers import DOH_HOST, DOH_PROVIDER_PREFS, QTYPE_A, FakeDoh
+from _dualstack_cells import copy_trust_model
 from _host_address import this_host_address
+from _lab_pki import LabCa, add_ca_to_profile, launch_on_profile
 from _leaks import ResolverTrap, Watcher
 from _socks_servers import STUN_NUMBER, STUN_PORT
 from _udp_line import egress_by_proxy, measure_servers
+from _waits import wait_until
 from test_webrtc_realness import _RELAY_PROBE_JS
 
 pytestmark = [pytest.mark.e2e, pytest.mark.usefixtures("the_udp_line")]
@@ -83,11 +95,72 @@ def _launch(binary, gateway, **extra):
                             udp_stun_servers=measure_servers(gateway), extra_prefs=dict(PREFS), **extra)
 
 
+@contextlib.contextmanager
+def _launch_on(binary, gateway, profile):
+    """``_launch`` (a NON-persistent session) that starts on ``profile``: the patch of ``launch_on_profile`` is open only around the start of the
+    session, and the exit of the session still gets what the body raised."""
+    with contextlib.ExitStack() as stack:
+        with launch_on_profile(profile):
+            browser = stack.enter_context(_launch(binary, gateway))
+        yield browser
+
+
+def _request_event(events, perf0, kind):
+    """A handler of the context that writes down what a request or a response did, on the clock of the launch. It never raises."""
+    def handler(subject):
+        try:
+            request = subject.request if kind == "response" else subject
+            failure = None
+            if kind == "requestfailed":
+                failure = request.failure
+                failure = failure() if callable(failure) else failure
+            events.append({"t": round(time.perf_counter() - perf0, 4), "event": kind, "url": request.url, "method": request.method,
+                           "resource_type": request.resource_type, "status": subject.status if kind == "response" else None,
+                           "failure": failure})
+        except Exception as exc:  # noqa: BLE001 - a record must never change the run
+            try:
+                events.append({"t": round(time.perf_counter() - perf0, 4), "event": kind, "url": None, "method": None,
+                               "resource_type": None, "status": None, "failure": "handler error: %r" % (exc,)})
+            except Exception:  # noqa: BLE001
+                pass
+    return handler
+
+
+@pytest.fixture(scope="module")
+def lab_ca(firefox_binary):
+    """A lab CA, a leaf of it for the lab DoH, and a model of a profile whose NSS database trusts the CA (made once, with the engine's own
+    xpcshell): ``(leaf, model)``, ``leaf`` being the (certificate, key) of the DoH. Each launch of ``observed`` starts on a copy of the model."""
+    directory = Path(tempfile.mkdtemp(prefix="invpw-realness-ca-"))
+    try:
+        ca = LabCa(directory)
+        leaf = ca.leaf("doh", [DOH_HOST], ["127.0.0.1"], None)
+        model = directory / "trust-model"
+        for line in add_ca_to_profile(firefox_binary, model, ca.ca_b64, directory / "xpcshell"):
+            print("LAB-CA %s" % line)
+        yield leaf, model
+    finally:
+        shutil.rmtree(directory, ignore_errors=True)
+
+
 @pytest.fixture(scope="module", params=list(rs.EXITS), ids=list(rs.EXITS))
-def observed(request, firefox_binary):
+def observed(request, firefox_binary, lab_ca):
     """One launch behind the exit ``request.param``, read once: the plain data of everything it showed (the browser and the
-    servers are closed before this returns)."""
+    servers are closed before this returns).
+
+    When the launch fails (or ``INVPW_REALNESS_EVIDENCE=always``) one JSON record of it is written under ``$RUNNER_TEMP`` (see
+    ``rs.launch_evidence``): the instants of each step, the requests the context saw, and what the gateway, the DoH and the site recorded."""
     from invisible_core import _geo
+
+    perf0, mono0, wall0 = time.perf_counter(), time.monotonic(), time.time()
+    instants = {}
+    events = []
+    step = "launch"
+    failure = None
+    failed_step = None
+    cut = None
+
+    def mark(name):
+        instants[name] = round(time.perf_counter() - perf0, 4)
 
     label = request.param
     exit_ip = rs.EXITS[label]
@@ -95,7 +168,11 @@ def observed(request, firefox_binary):
     relay_host = this_host_address()          # before any server: a host with no route skips with nothing left listening
     seen = rs.Observation(label=label, exit_ip=exit_ip, zone=zone, country=country, host=rs.host_addresses() | {relay_host})
     patch = pytest.MonkeyPatch()
+    leaf, model = lab_ca
     doh = FakeDoh(rs.ZONE_NAMES)
+    doh.use_certificate(*leaf)
+    profile = Path(tempfile.mkdtemp(prefix="invpw-realness-profile-"))
+    copy_trust_model(model, profile)
     gateway = rs.ExitGateway("exit", doh, udp="relay", tcp_exit=exit_ip, udp_exit=exit_ip, relay_host=relay_host)
     site = rs.Site(gateway)
     trap = None
@@ -104,13 +181,47 @@ def observed(request, firefox_binary):
         patch.setattr(_geo, "_http_get", egress_by_proxy(gateway))
         trap = _start_trap()
         watcher.start()
-        with _launch(firefox_binary, gateway) as browser:
-            context = browser.new_context(ignore_https_errors=True)
-            page = context.new_page()
-            page.goto(site.url(), wait_until="load", timeout=60000)
-            result = page.evaluate(rs.PAGE_JS)
-            seen.probe = page.evaluate(_RELAY_PROBE_JS, STUN)
-            context.close()
+        mark("launch_start")
+        with _launch_on(firefox_binary, gateway, profile) as browser:
+            mark("launch_ready")
+            page = None
+            try:
+                step = "new_context"
+                context = browser.new_context()
+                for kind in ("request", "response", "requestfinished", "requestfailed"):
+                    context.on(kind, _request_event(events, perf0, kind))
+                mark("context_ready")
+                step = "new_page"
+                page = context.new_page()
+                step = "goto"
+                mark("goto_start")
+                page.goto(site.url(), wait_until="load", timeout=60000)
+                mark("goto_end")
+                step = "evaluate_page"
+                mark("evaluate_start")
+                result = page.evaluate(rs.PAGE_JS)
+                mark("evaluate_end")
+                step = "evaluate_probe"
+                seen.probe = page.evaluate(_RELAY_PROBE_JS, STUN)
+                mark("probe_end")
+                step = "close"
+                context.close()
+            except BaseException as exc:
+                failure, failed_step = exc, step
+                mark("failure")
+                if page is not None:
+                    try:
+                        # only on the failure path: lets a pending ``requestfailed`` arrive (returns at once when it is recorded)
+                        wait_until(lambda: any(e.get("event") == "requestfailed" for e in events), 2,
+                                   lambda: page.wait_for_timeout(100))
+                    except Exception:  # noqa: BLE001
+                        pass
+                raise
+            # The last step of the session, before the browser closes: from its close on, the background tasks of its pings run on
+            # profiles of their own that do not know the lab CA (test 6).
+            cut = len(doh.tls_failures)
+            seen.certificate_refusals = list(doh.certificate_refusals())
+        mark("browser_closed")
         watcher.stop()
         seen.ip_seen, seen.reads = result["ip"], {"page": result["page"], "worker": result["worker"]}
         seen.arrivals = list(site.arrivals)
@@ -122,11 +233,27 @@ def observed(request, firefox_binary):
         seen.watched = len(watcher.watched_pids)
         seen.doh_vias = {name: set(doh.vias_of(name, QTYPE_A)) for name in rs.ZONE_NAMES}
         seen.doh_connects = list(gateway.doh_connects())
+        seen.doh_handshakes = len(doh.connections)
         seen.gateway_name = gateway.name
         seen.trap_ran = trap is not None
         seen.trap_queries = [q.name for q in trap.queries] if trap is not None else []
         seen.datagrams = [(h, p) for h, p, _payload in gateway.datagrams]
+    except BaseException as exc:
+        if failure is None:
+            failure, failed_step = exc, step
+            mark("failure")
+        raise
     finally:
+        if failure is not None or os.environ.get("INVPW_REALNESS_EVIDENCE") == "always":
+            try:
+                written = rs.write_launch_evidence(rs.launch_evidence(
+                    label=label, exit_ip=exit_ip, outcome="failed" if failure is not None else "passed", failed_step=failed_step,
+                    error=None if failure is None else rs.describe_error(failure), perf0=perf0, mono0=mono0, wall0=wall0,
+                    instants=instants, requests=events, gateway=gateway, doh=doh, site=site, cut=cut))
+                if written is not None:
+                    print("realness launch evidence: %s" % written, file=sys.stderr)
+            except Exception as problem:  # noqa: BLE001 - the record never masks the outcome of the launch
+                print("realness launch evidence not written: %r" % (problem,), file=sys.stderr)
         watcher.stop()
         if trap is not None:
             trap.__exit__(None, None, None)
@@ -134,6 +261,7 @@ def observed(request, firefox_binary):
         site.close()
         gateway.close()
         doh.close()
+        shutil.rmtree(profile, ignore_errors=True)
     return seen
 
 
@@ -191,6 +319,21 @@ def test_the_language_of_the_page_its_worker_and_the_header_agree_and_fit_the_co
     that is not in it is checked for agreement only)."""
     problems = rs.language_problems(observed.reads, observed.headers, observed.country)
     assert problems == [], "exit %s (%s, %s): %s" % (observed.exit_ip, observed.label, observed.country, problems)
+
+
+def test_the_whole_browser_trusts_the_certificate_of_the_lab_doh(observed):
+    """6. While the session is open, every TLS connection to the lab DoH, of the context of the test and of the browser's own services in
+    its default context, is accepted: the DoH serves a leaf of the lab CA and the profile of the launch trusts it, as a real profile trusts a
+    real DoH. The fixture used to serve a self-signed certificate that only the context of the test accepted, so every lookup of the default
+    context failed its handshake and was retried, about 200 connections a launch through the in-process gateway, which then answered a
+    page's own lookup late (NS_ERROR_UNKNOWN_HOST). The refusals are read when the session ends, as its last step, before the browser
+    closes: at its close the browser starts the background tasks that send its pings, which run on profiles of their own and do not know
+    the lab CA; what they refuse arrives after the page is gone, is written in the record of the launch (``from_close``) and is not judged
+    here. Refusals are read by their TLS alert (``certificate_refusals``): a backup connection the browser drops is not one."""
+    assert observed.doh_handshakes, "exit %s (%s): no TLS connection to the lab DoH completed: this test proves nothing" % (
+        observed.exit_ip, observed.label)
+    assert observed.certificate_refusals == [], "exit %s (%s): while the session was open the browser refused the certificate of the lab DoH %d times (first: %s)" % (
+        observed.exit_ip, observed.label, len(observed.certificate_refusals), observed.certificate_refusals[:3])
 
 
 def test_the_exits_are_distinct_places():

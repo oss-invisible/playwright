@@ -24,10 +24,14 @@ combination that was broken is the one nothing exercised.
 something" would have been GREEN on the leak: a browser that connects directly
 leaves no trace on the proxy, so an empty recorder and a healthy proxy are the
 same observation, and the negative form cannot tell them apart. What is
-asserted instead is that this proxy ROUTED the page's own request, and that the
-bytes the page displays are bytes only this proxy instance could have produced
-- the target host is reserved by RFC 2606 and resolves nowhere, and the body
-carries this proxy's own listening port.
+asserted instead is that this proxy ROUTED the page's own request, with the
+configured credentials, and that the page the browser displays is one only this
+road can load: the name exists only in the lab's DoH, which the browser reaches
+only through the proxy (its bootstrap address 192.0.2.53 is TEST-NET, unreachable
+directly). Behind an http proxy the browser of engine 75 tunnels every request,
+a plain `http://` page too: the DoH CONNECT and the CONNECT to the ADDRESS the
+DoH answered both carry the credentials, and the name itself never reaches the
+proxy, which resolves nothing of its own.
 
 Hermetic, like the SOCKS file beside it: a local HTTP proxy that refuses with
 407 until it is shown the right `Proxy-Authorization`. No network, no external
@@ -35,146 +39,20 @@ site, nobody's real credentials.
 """
 from __future__ import annotations
 
-import base64
-import socket
-import threading
-
 import pytest
 
+from _http_proxy import HttpProxy, page_road_problems, road_evidence
 from _socks_servers import EXIT, declare_exit, forget_exit
+from test_proxy_reaches_the_browser import _geo_declared  # noqa: F401  (a fixture: used through usefixtures only)
 
 _USER = "ferd_http_user"
 _PASS = "ferd_http_pw_42"
 
-#: Reserved by RFC 2606 to resolve nowhere, so a 200 for it can only have come
-#: from the proxy. The same device as the neighbouring file, and the reason
-#: both of them are written in the positive form.
-_ONLY_VIA_PROXY = "only-via-proxy.invalid"
-_MARKER = "ANSWER-FROM-THE-AUTHENTICATED-PROXY"
-
-
-def _decode_basic(header: str) -> tuple[str, str]:
-    """`Basic <base64>` back into the pair it carries.
-
-    Anything that is not a decodable Basic credential is returned as a pair
-    that cannot match the expected one, so a malformed header is recorded
-    rather than swallowed: the test's failure message is the only place the
-    reader learns what the browser actually offered.
-    """
-    scheme, _, blob = header.partition(" ")
-    if scheme.lower() != "basic":
-        return (header, "")
-    try:
-        decoded = base64.b64decode(blob).decode("utf-8", "replace")
-    except Exception:
-        return (header, "")
-    user, _, password = decoded.partition(":")
-    return (user, password)
-
-
-class _AuthenticatingProxy:
-    """An HTTP proxy that answers 407 until it is shown the right credentials.
-
-    It records the two things a direct connection cannot produce: the
-    credentials it was given, and the request lines it routed AFTER accepting
-    them. It answers each request itself instead of forwarding it - what is in
-    question is whether the browser talks to it at all, and for a host that
-    exists in no DNS this object is the only possible source of a 200.
-    """
-
-    def __init__(self) -> None:
-        self.credentials: list[tuple[str, str]] = []
-        self.routed: list[str] = []
-        self.refused: list[str] = []
-        self._expected = "Basic " + base64.b64encode(
-            ("%s:%s" % (_USER, _PASS)).encode()).decode()
-        self._sock = socket.socket()
-        self._sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        # Port 0, read back off the listening socket: run_e2e.py runs four
-        # workers at once, and a port chosen in advance is one that two workers
-        # can be handed in the same moment.
-        self._sock.bind(("127.0.0.1", 0))
-        self.port = self._sock.getsockname()[1]
-        self._sock.listen(32)
-        threading.Thread(target=self._serve, daemon=True).start()
-
-    @property
-    def url(self) -> str:
-        return "http://127.0.0.1:%d" % self.port
-
-    @property
-    def body(self) -> str:
-        """What only THIS proxy instance can put on a page.
-
-        The port is in it deliberately. A bare marker would also be served by a
-        second copy of this fixture running in a parallel worker, and the point
-        of the assertion is the road the page took, not the string.
-        """
-        return "%s:%d" % (_MARKER, self.port)
-
-    def _serve(self) -> None:
-        while True:
-            try:
-                conn, _ = self._sock.accept()
-            except OSError:
-                return
-            threading.Thread(target=self._answer, args=(conn,),
-                             daemon=True).start()
-
-    def _answer(self, conn: socket.socket) -> None:
-        try:
-            conn.settimeout(10)
-            data = b""
-            while b"\r\n\r\n" not in data:
-                chunk = conn.recv(65536)
-                if not chunk:
-                    return
-                data += chunk
-            lines = data.split(b"\r\n\r\n", 1)[0].decode("latin-1").split("\r\n")
-            request_line = lines[0]
-            offered = None
-            for line in lines[1:]:
-                name, _, value = line.partition(":")
-                if name.strip().lower() == "proxy-authorization":
-                    offered = value.strip()
-            if offered is not None:
-                self.credentials.append(_decode_basic(offered))
-            if offered != self._expected:
-                self.refused.append(request_line)
-                self._send(conn, "407 Proxy Authentication Required",
-                           "proxy authentication required",
-                           challenge='Basic realm="invisible-playwright"')
-                return
-            self.routed.append(request_line)
-            self._send(conn, "200 OK", self.body)
-        except Exception:
-            pass
-        finally:
-            try:
-                conn.close()
-            except Exception:
-                pass
-
-    @staticmethod
-    def _send(conn: socket.socket, status: str, text: str,
-              challenge: str | None = None) -> None:
-        body = text.encode()
-        head = "HTTP/1.1 %s\r\nContent-Type: text/plain\r\n" % status
-        if challenge is not None:
-            head += "Proxy-Authenticate: %s\r\n" % challenge
-        head += "Content-Length: %d\r\nConnection: close\r\n\r\n" % len(body)
-        conn.sendall(head.encode() + body)
-
-    def close(self) -> None:
-        try:
-            self._sock.close()
-        except Exception:
-            pass
-
 
 @pytest.fixture
-def authenticating_proxy():
-    proxy = _AuthenticatingProxy()
+def authenticating_proxy(doh):
+    """The lab's HTTP proxy with credentials: 407 until it is shown them, then the DoH to the FakeDoh and a CONNECT to the loopback."""
+    proxy = HttpProxy("http1", doh, user=_USER, password=_PASS)
     try:
         yield proxy
     finally:
@@ -185,73 +63,65 @@ def authenticating_proxy():
 def the_exit_of_the_authenticating_proxy_is_declared(authenticating_proxy):
     """The exit the proxy leaves from, declared for the length of the test: a context proxy is measured by the wrapper (its exit is asked
     through it, with its credentials), and the lab answers that question for a proxy that declared its exit, with no request to the internet."""
-    declare_exit(authenticating_proxy.url, EXIT)
+    declare_exit(authenticating_proxy.server, EXIT)
     try:
         yield
     finally:
-        forget_exit(authenticating_proxy.url)
+        forget_exit(authenticating_proxy.server)
 
 
 @pytest.mark.e2e
-def test_the_page_goes_out_through_an_authenticated_http_proxy(
-        firefox_binary, authenticating_proxy):
+@pytest.mark.usefixtures("the_udp_line", "_geo_declared")
+def test_the_page_goes_out_through_an_authenticated_http_proxy(firefox_binary, doh, pages, authenticating_proxy):
     """The gate issue #206 needed and this repository did not have.
 
     The navigation error is caught rather than left to propagate, and that is
     not leniency - it is the whole diagnosis. Both known-bad engines fail
     INSIDE `goto`, so an uncaught error puts a bare Gecko code in the report
     and none of the assertions below ever print. The two codes mean opposite
-    things and the message names them: NS_ERROR_UNKNOWN_HOST is the browser
-    resolving the name itself, i.e. no proxy at all, which is issue #206;
+    things and the message names them: NS_ERROR_UNKNOWN_HOST is the name not
+    being resolved by the DoH THROUGH the proxy, i.e. the browser went around
+    the proxy (issue #206) or the proxy never carried the DoH;
     NS_ERROR_PROXY_CONNECTION_REFUSED is the browser reaching the proxy and
     being turned away, i.e. the credentials did not arrive. Nothing is
-    swallowed: a caught error fails the first assertion, and `shown` stays
+    swallowed: a caught error fails the first assertion, and `text` stays
     empty so it would fail the second one too.
+
+    The session geo is declared (`_geo_declared`): the lab proxy refuses the exit lookups a launch makes through it.
     """
     from invisible_playwright import InvisiblePlaywright
 
-    navigation_error = None
-    shown = ""
-    with InvisiblePlaywright(seed=42, binary_path=firefox_binary,
-                             humanize=False, timezone="UTC",
-                             proxy={"server": authenticating_proxy.url,
-                                    "username": _USER,
-                                    "password": _PASS}) as browser:
-        page = browser.new_page()
-        try:
-            page.goto("http://%s/" % _ONLY_VIA_PROXY,
-                      wait_until="domcontentloaded", timeout=30_000)
-            shown = page.locator("body").inner_text()
-        except Exception as exc:                # noqa: BLE001 - re-raised below
-            navigation_error = exc
+    from _doh_servers import DOH_PROVIDER_PREFS
 
+    prefs = {"network.proxy.allow_hijacking_localhost": True, "network.proxy.no_proxies_on": "", **DOH_PROVIDER_PREFS}
+    navigation_error = None
+    text = ""
+    with InvisiblePlaywright(seed=42, binary_path=firefox_binary, humanize=False, timezone="UTC",
+                             proxy=authenticating_proxy.proxy, extra_prefs=prefs) as browser:
+        context = browser.new_context(ignore_https_errors=True)
+        page = context.new_page()
+        try:
+            page.goto(pages.url("page-a.test"), wait_until="domcontentloaded", timeout=30_000)
+            text = page.evaluate("() => document.body.innerText")
+        except Exception as exc:                # noqa: BLE001 - reported below
+            navigation_error = exc
+        context.close()
+
+    evidence = road_evidence(authenticating_proxy, doh)
     assert navigation_error is None, (
         "the navigation never completed through the authenticated proxy: %s. "
-        "NS_ERROR_UNKNOWN_HOST means the browser resolved the name itself and "
-        "went out with no proxy at all, which is issue #206; "
+        "NS_ERROR_UNKNOWN_HOST means the name was not resolved by the DoH through the proxy: the browser went around it "
+        "(issue #206) or the proxy never carried the DoH; "
         "NS_ERROR_PROXY_CONNECTION_REFUSED means it reached the proxy and was "
-        "refused, i.e. the credentials never arrived. The proxy refused %r and "
-        "was offered the credentials %r"
-        % (navigation_error, authenticating_proxy.refused[:5],
-           authenticating_proxy.credentials[:5]))
-    assert authenticating_proxy.body in shown, (
-        "the page did not receive the authenticated proxy's own body. It read "
-        "%r, and only this proxy can serve %r for a host that resolves "
-        "nowhere. Credentials the proxy was offered: %r"
-        % (shown[:200], authenticating_proxy.body,
-           authenticating_proxy.credentials[:5]))
-    assert any(_ONLY_VIA_PROXY in line for line in authenticating_proxy.routed), (
-        "the proxy never routed the navigation after authenticating it. "
-        "Routed: %r, refused with 407: %r"
-        % (authenticating_proxy.routed[:5], authenticating_proxy.refused[:5]))
-    assert (_USER, _PASS) in authenticating_proxy.credentials, (
-        "the browser never offered the configured proxy credentials; the proxy "
-        "saw: %r" % (authenticating_proxy.credentials[:5],))
+        "refused, i.e. the credentials never arrived. %s" % (navigation_error, evidence))
+    problems = page_road_problems(authenticating_proxy, doh, "page-a.test", pages.port, text)
+    assert problems == [], "the page did not go out through the authenticated proxy: %s. %s" % (problems, evidence)
 
 
 @pytest.mark.e2e
+@pytest.mark.usefixtures("the_udp_line")
 def test_a_context_proxy_with_credentials_is_the_road_that_context_goes_out_on(
-        authenticating_proxy, firefox_binary, the_exit_of_the_authenticating_proxy_is_declared):
+        doh, pages, authenticating_proxy, firefox_binary, the_exit_of_the_authenticating_proxy_is_declared):
     """The same question one level down, because the report measured both.
 
     Issue #206 listed the launch proxy and the context proxy as two separate
@@ -268,37 +138,33 @@ def test_a_context_proxy_with_credentials_is_the_road_that_context_goes_out_on(
     context would go out in the clear while every launch stayed proxied - the
     exact shape of the original bug, on the road nothing was watching.
 
-    Same assertions as above and for the same reason: what the PAGE read, not
-    what the proxy logged. A browser that ignores the proxy leaves no trace on
-    it, so a count of zero reads as "not yet" rather than as a leak.
+    Same assertions as above and for the same reason: what the PAGE read, and
+    what the proxy was shown. A browser that ignores the proxy leaves no trace
+    on it, so a count of zero reads as "not yet" rather than as a leak.
     """
     from invisible_playwright import InvisiblePlaywright
 
+    from _doh_servers import DOH_PROVIDER_PREFS
+
+    prefs = {"network.proxy.allow_hijacking_localhost": True, "network.proxy.no_proxies_on": "", **DOH_PROVIDER_PREFS}
     navigation_error = None
-    shown = ""
-    with InvisiblePlaywright(seed=42, binary_path=firefox_binary,
-                             humanize=False, timezone="UTC") as browser:
-        context = browser.new_context(proxy={"server": authenticating_proxy.url,
-                                             "username": _USER,
-                                             "password": _PASS})
+    text = ""
+    with InvisiblePlaywright(seed=42, binary_path=firefox_binary, humanize=False, timezone="UTC",
+                             extra_prefs=prefs) as browser:
+        context = browser.new_context(proxy=authenticating_proxy.proxy, ignore_https_errors=True)
         page = context.new_page()
         try:
-            page.goto("http://%s/" % _ONLY_VIA_PROXY,
-                      wait_until="domcontentloaded", timeout=30_000)
-            shown = page.locator("body").inner_text()
-        except Exception as exc:                # noqa: BLE001 - re-raised below
+            page.goto(pages.url("page-a.test"), wait_until="domcontentloaded", timeout=30_000)
+            text = page.evaluate("() => document.body.innerText")
+        except Exception as exc:                # noqa: BLE001 - reported below
             navigation_error = exc
+        context.close()
 
+    evidence = road_evidence(authenticating_proxy, doh)
     assert navigation_error is None, (
         "the context never navigated through its own authenticated proxy: %s. "
-        "The browser was launched with NO proxy, so going out in the clear here "
+        "The browser was launched with NO proxy, so going out around it here "
         "is the context proxy being dropped rather than a launch-level "
-        "problem. Routed: %r, refused with 407: %r"
-        % (navigation_error, authenticating_proxy.routed[:5],
-           authenticating_proxy.refused[:5]))
-    assert authenticating_proxy.body in shown, (
-        "the page did not receive the proxy's own body, so the context did not "
-        "go out through it. It read %r" % (shown[:200],))
-    assert (_USER, _PASS) in authenticating_proxy.credentials, (
-        "the context never offered its proxy credentials; the proxy saw: %r"
-        % (authenticating_proxy.credentials[:5],))
+        "problem. %s" % (navigation_error, evidence))
+    problems = page_road_problems(authenticating_proxy, doh, "page-a.test", pages.port, text)
+    assert problems == [], "the context did not go out through its authenticated proxy: %s. %s" % (problems, evidence)

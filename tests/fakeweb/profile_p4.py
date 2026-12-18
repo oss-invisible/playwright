@@ -2,7 +2,9 @@
 
 One context, one page, 17 steps a person would make: click, hover, scroll, back, forward, a popstate filter, a
 `target=_blank` tab, a download, a keyboard search, a sign-in with a wrong then the right password, sign out, "load more".
-After every step the natural wait of the action runs and then `networkidle` is recorded as a boolean (never a failure).
+After every step the natural wait of the action runs, then the page declares its noise done, and then the step is decided by what the client hears,
+never by a time: idle when the client reports `networkidle`; busy when a request held until a later step has started and not ended and every request
+the site closed in the step has ended for the client too (`busy_now`); hung, and red, when neither comes within the hang guard (`decide`).
 Every page also runs a deterministic ad noise (tests/fakeweb/journey_site.py), on timers after `load`. The walk leaves a page
 (a click or a key that navigates, back or forward, closing a tab, the end of the walk) from one point, `Journey.leave`, and only
 once the page has declared its noise done (`window.__noiseDone`): a page left halfway sends a different set of requests in every
@@ -15,12 +17,16 @@ must count every request that stock counts. Which steps those are is declared in
 """
 from __future__ import annotations
 
+import asyncio
 import os
 import pathlib
 import re
 import tempfile
+import calendar
+import collections
 import contextlib
 import time
+from urllib.parse import parse_qs, urlsplit
 
 from fakeweb import journey_site
 
@@ -32,27 +38,51 @@ BLOCKED = ("image", "media")
 #: 15.7, 18.9 and 22.1 s in that launch (4.5 to 10.2 s on 480 pages in 6 runs), more than the 15 s this guard had: steps 2 and 3 of the
 #: second round ended with "Timeout 15000ms exceeded", and a deadline meant for a hang became a leaf of the comparison (`steps/NN/ok`
 #: and `error`). 120 s is far above anything a slow runner takes and far below the time the job has, so only a browser that has stopped reaches it.
-#: The waits that are part of the behaviour keep their own times: the back and forward keys (3000 ms, `_press`), `idle_timeout_ms` of networkidle, the pauses of the scroll.
+#: The only wait of the walk that keeps its own time is the pause of the scroll (`s3_scroll_next`). The outcome of a step (idle, busy or hung) has no time of its own: it is decided
+#: by events (`decide`), and a step that is neither is hung when this guard is reached. A press of back or forward waits for the client's answer (`_press`) and the requests a
+#: page sends as it is left are waited for on the site's own events (`wait_for_pagehide_requests`), and each of them is red when this guard is reached, never gone past.
 HANG_GUARD_MS = 120000
 #: What a page of the site says once its noise is done (journey_site.DET_JS; at once on a page without noise).
 NOISE_DONE = "window.__noiseDone === true"
 FIELDS = ["ok", "url", "title", "marker", "cookies", "history_length", "pages", "idle"]
-#: Seconds the walk waits for the requests a closed tab sends as it leaves: a safety net so that a request that never comes does not block it (the lab then sees it missing).
-LEAVING_FAILSAFE_S = 15.0
 
 
-def pagehide_requests():
-    """How many requests fired from a `pagehide` handler (`/beacon?t=pagehide`) the site has logged so far."""
+def pagehide_requests(walk=None):
+    """How many requests fired from a `pagehide` handler (`/beacon?t=pagehide`) the site has logged so far, in every walk or, with `walk`, in that walk."""
     with journey_site.STATE.lock:
-        return sum(1 for e in journey_site.STATE.events if e["path"] == "/beacon" and e["id"] == "pagehide")
+        return sum(1 for e in journey_site.STATE.events
+                   if e["path"] == "/beacon" and e["id"] == "pagehide" and (walk is None or e["walk"] == walk))
 
 
-def wait_for_pagehide_requests(at_least, failsafe=LEAVING_FAILSAFE_S):
-    """Returns when the site has logged `at_least` of them (the event the walk waits for), or after the failsafe. True when they came."""
-    end = time.monotonic() + failsafe
-    while pagehide_requests() < at_least and time.monotonic() < end:
-        time.sleep(0.05)
-    return pagehide_requests() >= at_least
+def wait_for_site(predicate, guard_ms):
+    """True when `predicate()`, which reads the site's own record, is true; it waits on the site's condition (`State.cond`), which every event the site logs wakes, so the
+    wait ends at the event. The only time is `guard_ms`, the hang guard: False if it was reached with the predicate still false."""
+    state = journey_site.STATE
+    with state.cond:
+        return bool(state.cond.wait_for(predicate, timeout=guard_ms / 1000.0))
+
+
+def wait_for_pagehide_requests(at_least, guard_ms=HANG_GUARD_MS, what="the pages the walk left", walk=None):
+    """Returns when the site has logged `at_least` requests fired from a `pagehide` handler (in `walk`, or in every walk), the event the walk waits for. When the hang guard is
+    reached first it raises a StageTimeout that says how many came out of how many were expected, and red is what the walk makes of it, never going on."""
+    if not wait_for_site(lambda: pagehide_requests(walk) >= at_least, guard_ms):
+        raise StageTimeout("the pagehide requests of %s: %d of %d expected reached the site in %g s (hang guard)" % (
+            what, pagehide_requests(walk), at_least, guard_ms / 1000))
+
+
+def noisy_documents_left(j, walk):
+    """How many documents with the noise the walk has left (each sends two requests from its `pagehide`), from the site's own record of `walk`: the HTML answers to a
+    navigation (`journey_site.NAVIGATION`, status 200, `text/html`, no `noise=0`) minus the pages of the context that are still open on the site."""
+    state = journey_site.STATE
+    with state.lock:
+        records = list(state.records)
+    served = sum(1 for r in records if r.get("ev") == "request" and r.get("walk") == walk and journey_site.NAVIGATION.match(r["path"])
+                 and r.get("status") == 200 and (r.get("ctype") or "").startswith("text/html") and "noise=0" not in r["path"])
+    try:
+        still_open = sum(1 for p in j.ctx.pages if p.url.startswith((j.a, j.o)) and "noise=0" not in p.url)
+    except Exception:
+        still_open = 0
+    return max(0, served - still_open)
 
 
 def install_route(context):
@@ -64,10 +94,17 @@ class Tracer:
     `events` (the runner's --trace) it also keeps every request event the client reports, per step, for the request-type check.
     With `log` (a list; a test that saves evidence when it fails gives it) it keeps, apart from that, one entry per event the client
     hears (request, response, requestfinished, requestfailed, and the page's own framenavigated / domcontentloaded / load), each with
-    the step the walk is in (`self.step`, set by the walk), its wall time `t` and `time.perf_counter()` as `m`; it only listens."""
+    the step the walk is in (`self.step`, set by the walk), its wall time `t` and `time.perf_counter()` as `m`; it only listens.
+    What the decision of a step reads (`busy_now`, `decide`): `heard`, the full URL of each request started and not ended; `ended`, how many ends of
+    each URL were heard in each step (`(step, url)`); `last`, the last request event heard (kind, method, URL); `listeners`, zero-argument functions
+    called after every request, requestfinished and requestfailed, once the state above is updated."""
 
     def __init__(self, context, events=False, log=None):
         self.open = {}
+        self.heard = {}
+        self.ended = collections.Counter()
+        self.last = None
+        self.listeners = []
         self.events = [] if events else None
         self.t0 = time.monotonic()
         self.log = log
@@ -86,11 +123,21 @@ class Tracer:
         entry = self._logged(r, "request")
         if entry is not None:
             self.detail[r] = {k: entry[k] for k in ("step", "m", "type", "method", "url", "frame")}
+        self.heard[r] = r.url
+        self.last = ("request", r.method, r.url)
+        self._notify()
+
+    def _notify(self):
+        for listener in list(self.listeners):
+            listener()
 
     def _ended(self, r, kind):
         self.open.pop(r, None)
         self.detail.pop(r, None)
         self._event(r, kind)
+        url = self.heard.pop(r, None) or r.url
+        self.ended[(self.step, url)] += 1
+        self.last = ("requestfinished" if kind == "finished" else "requestfailed", r.method, url)
         more = {}
         if kind == "failed" and self.log is not None:
             try:
@@ -98,6 +145,7 @@ class Tracer:
             except Exception:
                 more["failure"] = None
         self._logged(r, "requestfinished" if kind == "finished" else "requestfailed", **more)
+        self._notify()
 
     def _event(self, r, kind):
         if self.events is not None:
@@ -254,7 +302,8 @@ class Journey:
             raise AssertionError("the page navigated but should not have")
 
     def history_step(self, direction, max_presses=4, required=True):
-        """Press back or forward like a person; if the URL did not change, press again (up to 4 times)."""
+        """Press back or forward like a person; if the client answered and the URL did not change, press again (up to `max_presses` times, a count and not a time). A press
+        has no time of its own: it ends with the client's answer (`_press`), and one that never comes is a StageTimeout at the hang guard, which is the error of the step."""
         p = self.page
         before = p.url
         presses = 0
@@ -272,10 +321,10 @@ class Journey:
         return True
 
     def _press(self, direction):
-        try:
-            (self.page.go_back if direction == "back" else self.page.go_forward)(wait_until="commit", timeout=3000)
-        except Exception:
-            pass  # nothing committed in the main frame
+        """One press of back or forward. It waits for the client's own answer, a navigation that committed or None (no history entry in that direction), and its only time is the
+        hang guard: a client that does not answer is a StageTimeout (a step that fails), never a press that is given up and repeated, which would move the history again."""
+        go = self.page.go_back if direction == "back" else self.page.go_forward
+        return self.stage("%s press" % direction, lambda: go(wait_until="commit", timeout=self.hang_guard_ms))
 
     def type_in(self, selector, text):
         self.page.locator(selector).click()
@@ -366,8 +415,8 @@ class Journey:
             if noisy:
                 # The closed tab's pagehide sends two requests (a beacon and a keep-alive POST) that reach the server after close() has returned. The walk goes on to the
                 # next step when the server has both, so they are the requests of THIS step: with no wait they landed in the next step in most walks and in this one in
-                # some (A/A run 44982522362, Windows seed 6). An event, not a delay.
-                wait_for_pagehide_requests(before + 2)
+                # some (A/A run 44982522362, Windows seed 6). An event of the site, not a delay; the guard reached is a red step ("cleanup: ...").
+                wait_for_pagehide_requests(before + 2, self.hang_guard_ms, "the closed tab")
             self.extra["pages_after_close"] = len(self.ctx.pages)
 
         return tab, cleanup
@@ -498,10 +547,134 @@ def snapshot(j, pg, rec):
     rec["url"] = j.norm(pg.url)
 
 
-def run_round(j, tracer, round_no, idle_timeout_ms, step_log=None):
+def _hold_until(url):
+    """K of a request whose URL path is `/hold` with the query `until=K` (the site holds it until the walk reaches step K); None for any other URL."""
+    try:
+        parts = urlsplit(url)
+        if parts.path != "/hold":
+            return None
+        return int(parse_qs(parts.query).get("until", [""])[0])
+    except ValueError:
+        return None
+
+
+def busy_now(tracer, n, walk, state):
+    """Whether step `n` of `walk` is busy by what the client has heard so far. Returns `(busy, detail)`. Busy is both of:
+
+    (a) the client has heard the start of a request held until a later step (`/hold?...&until=K`, K > n) and has not heard its end;
+    (b) every request the site CLOSED during this step of this walk (`state.records`, `ev == "request"`, `m_done` set, the same `walk` and `step`) has had its end heard by the
+        client during this step, URL by URL as a multiset: for each URL, the closed count is at most the ends heard (`tracer.ended[(n, url)]`).
+
+    A URL that ends with `/favicon.ico` is left out of (b): Playwright never counts a favicon request (driver 1.61.0, `coreBundle.js`: `_isFavicon = url.endsWith("/favicon.ico") ||
+    redirectedFrom?._isFavicon`), so its end is never part of what the client's `networkidle` waits for, and the site's record of it must not be either.
+    `detail` is `{"holds": URLs of (a), "unheard": [(URL, closed, ends heard)] of (b)}`; it is what a hung step reports."""
+    holds = sorted(url for url in tracer.heard.values() if (_hold_until(url) or 0) > n)
+    with state.lock:
+        records = list(state.records)
+    closed = collections.Counter()
+    for rec in records:
+        if rec.get("ev") == "request" and rec.get("walk") == walk and rec.get("step") == n and rec.get("m_done") is not None:
+            url = state.origins[rec["site"]] + rec["path"]
+            if not url.endswith("/favicon.ico"):
+                closed[url] += 1
+    unheard = sorted((url, count, tracer.ended[(n, url)]) for url, count in closed.items() if count > tracer.ended[(n, url)])
+    return bool(holds) and not unheard, {"holds": holds, "unheard": unheard}
+
+
+async def _race(page_impl, tracer, n, walk, state, guard_ms):
+    """Idle or busy, whichever becomes true first: `"idle"` when `networkidle` arrives, `"busy"` when `busy_now`. `page_impl` is the impl object of the client page
+    (`page._impl_obj`, the way tests/_goto_progress.py reaches it). The busy arm is evaluated at the start and then after every request event the Tracer hears, and the idle arm is
+    the client's own wait, whose only time is the hang guard. An error of the idle wait (the guard included) is raised unless busy was first."""
+    loop = asyncio.get_running_loop()
+    busy = loop.create_future()
+    order = []
+
+    def check():
+        if busy.done():
+            return
+        try:
+            yes, _detail = busy_now(tracer, n, walk, state)
+        except Exception as exc:
+            busy.set_exception(exc)
+            return
+        if yes:
+            busy.set_result(True)
+
+    idle = asyncio.ensure_future(page_impl.wait_for_load_state(state="networkidle", timeout=guard_ms))
+    idle.add_done_callback(lambda _f: order.append("idle"))
+    busy.add_done_callback(lambda _f: order.append("busy"))
+    tracer.listeners.append(check)
+    try:
+        check()
+        await asyncio.wait({idle, busy}, return_when=asyncio.FIRST_COMPLETED)
+        first = order[0] if order else ("busy" if busy.done() else "idle")
+        if first == "busy":
+            busy.result()
+            return "busy"
+        idle.result()
+        return "idle"
+    finally:
+        tracer.listeners.remove(check)
+        if not idle.done():
+            idle.cancel()
+            await asyncio.wait({idle})
+        if not idle.cancelled():
+            idle.exception()                # read, so that it is never reported as lost
+        if busy.done() and not busy.cancelled():
+            busy.exception()
+        else:
+            busy.cancel()
+
+
+def hung_message(j, pg, n, tracer, walk, state, noise_seen, exc):
+    """The report of a hung step. The first line names the step's page and the guard and nothing that changes between runs; the others say what the client saw."""
+    try:
+        url = pg.url
+    except Exception:
+        url = None
+    lines = ["neither networkidle nor a held request after %g s (hang guard) on %s" % (j.hang_guard_ms / 1000, j.norm(url) or "a page that is gone")]
+    try:
+        _busy, detail = busy_now(tracer, n, walk, state)
+    except Exception as problem:
+        detail = {"holds": ["not readable: %s" % first_line(problem)], "unheard": []}
+    last = tracer.last
+    lines += [
+        "window.__noiseDone seen true: %s" % ("yes" if noise_seen else "no"),
+        "the wait that ended it: %s" % first_line(exc),
+        "requests open per the client: %s" % ("; ".join(tracer.snapshot()) or "none"),
+        "holds open until a later step: %s" % ("; ".join(j.norm(u) for u in detail["holds"]) or "none"),
+        "closed by the site in this step, end not heard by the client: %s" % (
+            "; ".join("%s (closed %d, ends heard %d)" % (j.norm(u), c, e) for u, c, e in detail["unheard"]) or "none"),
+        "last request event the client heard: %s" % ("none" if last is None else "%s %s %s" % (last[0], last[1], j.norm(last[2]))),
+    ]
+    return "\n".join(lines)
+
+
+def decide(j, tracer, pg, n, walk, state):
+    """The outcome of step `n`: `("idle" | "busy", None)`, or `(None, message)` when the step is hung. It waits for the page's noise to be declared done (as `Journey.leave`
+    does), then races idle against busy (`_race`); a failure of either wait, or of the race, is a hung step with the message of `hung_message`."""
+    noise_seen = False
+    try:
+        j.stage("noise done", lambda: pg.wait_for_function(NOISE_DONE, timeout=j.hang_guard_ms), page=pg)
+        noise_seen = True
+        return pg._sync(_race(pg._impl_obj, tracer, n, walk, state, j.hang_guard_ms)), None
+    except Exception as exc:
+        return None, hung_message(j, pg, n, tracer, walk, state, noise_seen, exc)
+
+
+def outcome_word(rec):
+    """`idle`, `busy`, `hung` or `not measured` (the action failed, nothing was decided): how a step's record is printed."""
+    if rec.get("hung"):
+        return "hung"
+    if rec.get("idle") is None:
+        return "not measured"
+    return "idle" if rec["idle"] else "busy"
+
+
+def run_round(j, tracer, round_no, step_log=None):
     """`step_log`, a list (default None: nothing kept), receives each step's record as soon as it is done, with the moments of the step
     (`m_*`: time.perf_counter(), the scale of the client log and of the site's record) and what the client counted as in flight when
-    `networkidle` returned or gave up: for a test that saves evidence when it fails. Never compared."""
+    the step was decided: for a test that saves evidence when it fails. Never compared."""
     out = []
     walk = journey_site.STATE.begin_walk()      # the site tags what it sees with the walk, stock and ours both use steps 1..N
     for n, (name, method) in enumerate(STEPS, 1):
@@ -526,13 +699,18 @@ def run_round(j, tracer, round_no, idle_timeout_ms, step_log=None):
                 rec["error_detail"] = str(exc)
         if step_log is not None:
             rec["m_action_end"] = round(time.perf_counter(), 6)
-        try:
-            pg.wait_for_load_state("networkidle", timeout=idle_timeout_ms)
-            rec["idle"] = True
-        except Exception as exc:
-            rec["idle"] = False
+        if not rec["ok"]:       # the action failed: there is no page to wait on, so nothing is decided and nothing is waited for (not a hang either: the row is red by its `error`)
+            rec["idle"], rec["not_measured"] = None, "not measured: the action failed: " + rec["error"]
             if step_log is not None:
-                rec["idle_error"] = first_line(exc)
+                rec["idle_error"] = rec["not_measured"]
+        else:
+            outcome, message = decide(j, tracer, pg, n, walk, journey_site.STATE)
+            if outcome is None:       # neither idle nor busy: never one of them, and red (`verdict`)
+                rec["idle"], rec["hung"] = None, message
+                if step_log is not None:
+                    rec["idle_error"] = message.splitlines()[0]
+            else:
+                rec["idle"] = outcome == "idle"
         rec["open_at_idle_end"] = tracer.snapshot()      # for the report, not compared
         if step_log is not None:
             rec["m_idle_end"], rec["t_idle_end"] = round(time.perf_counter(), 6), round(time.time(), 4)
@@ -560,14 +738,20 @@ def run_round(j, tracer, round_no, idle_timeout_ms, step_log=None):
             out[-1]["ok"] = False
             out[-1]["error"] = "end of the walk: " + first_line(exc)
     if tracer.events is not None:
-        # read once, at the end: a request fired on pagehide reaches the server after its step's own work is done
-        time.sleep(0.5)
+        # read once, at the end: a request fired on pagehide reaches the server after its step's own work is done. The walk waits for the event: the site has the two requests
+        # that each document it left sends (`noisy_documents_left`, from the site's own record). The guard reached is red, with how many came out of how many.
+        try:
+            wait_for_pagehide_requests(2 * noisy_documents_left(j, walk), j.hang_guard_ms, "the documents the walk left", walk=walk)
+        except StageTimeout as exc:
+            if out:
+                out[-1]["ok"] = False
+                out[-1]["error"] = out[-1]["error"] or ("end of the walk: " + first_line(exc))
         for rec in out:
             rec["server_events"] = journey_site.STATE.events_of(walk, rec["n"])
     return out
 
 
-def drive(browser, origin_a, origin_o, rounds=1, idle_timeout_ms=15000, trace=False, client_log=None, step_log=None, hang_guard_ms=HANG_GUARD_MS):
+def drive(browser, origin_a, origin_o, rounds=1, trace=False, client_log=None, step_log=None, hang_guard_ms=HANG_GUARD_MS):
     """`rounds` walks, each in a fresh context and a fresh page. Returns the step records. `trace`: keep, per step, the request
     events the client reported and the hits the server saw (for the report; never compared). `client_log` and `step_log`, two lists
     (default None: nothing kept), are filled as the walk goes with what the client heard (`Tracer`) and with each step's record
@@ -581,7 +765,7 @@ def drive(browser, origin_a, origin_o, rounds=1, idle_timeout_ms=15000, trace=Fa
             install_route(context)
             tracer = Tracer(context, events=trace, log=client_log)
             page = context.new_page()
-            records += run_round(Journey(context, page, origin_a, origin_o, hang_guard_ms), tracer, r, idle_timeout_ms, step_log)
+            records += run_round(Journey(context, page, origin_a, origin_o, hang_guard_ms), tracer, r, step_log)
         finally:
             # Every page of the site still open with its noise sends two requests from its pagehide as the context closes it (a beacon and a keep-alive
             # POST), and they reach the server after close() has returned. The walk returns when the server has them, so they are the requests of the
@@ -595,8 +779,15 @@ def drive(browser, origin_a, origin_o, rounds=1, idle_timeout_ms=15000, trace=Fa
                 context.close()
             except Exception:
                 leaving = 0
+            late = None
             if leaving:
-                wait_for_pagehide_requests(before + leaving)
+                try:
+                    wait_for_pagehide_requests(before + leaving, hang_guard_ms, "the pages of the context that closed")
+                except StageTimeout as exc:
+                    late = exc
+        if late is not None and records:        # the guard reached: red, with how many came out of how many (the records are the walk's, in hand only here)
+            records[-1]["ok"] = False
+            records[-1]["error"] = records[-1]["error"] or ("end of the walk: " + first_line(late))
     return records
 
 
@@ -607,18 +798,33 @@ def drive(browser, origin_a, origin_o, rounds=1, idle_timeout_ms=15000, trace=Fa
 #: from the two logs side by side. A diagnostic no page reads.
 INPUT_LOG = "timestamp,apz.inputqueue:4,apz.child:4,MouseBoundaryEvents:4"
 
+#: The engine's log of each document load the parent opens (`DocumentChannel`, netwerk/ipc/DocumentLoadListener.cpp) and of what session
+#: history does with it (`SessionHistory`, docshell/base/nsDocShell.cpp), the same for stock Firefox and for ours, one file per process. A
+#: diagnostic no page reads (MOZ_LOG only changes what the engine writes). `nsDocShell` is not used because Firefox logs its loads only in
+#: debug builds.
+NAVIGATION_LOG = "timestamp,SessionHistory:5,DocumentChannel:5"
+
+#: What the client's driver logs: every call of the client and every protocol message to and from the browser, written by the driver itself
+#: to the file named by DEBUG_FILE (playwright 1.61.0 driver, DebugLogger). `DEBUG_COLORS=0` keeps the ISO UTC time at the head of each
+#: line, which `split_by_round` reads. A log of the client process, outside the browser.
+CLIENT_LOG = "pw:api,pw:protocol"
+
 
 @contextlib.contextmanager
-def _input_log(moz_log_dir, leg):
-    """While the browser of `leg` is launched: MOZ_LOG = INPUT_LOG into `<moz_log_dir>/<leg>/engine%PID` (Firefox writes one file per process);
-    nothing when `moz_log_dir` is None. The environment is put back as it was."""
-    if moz_log_dir is None:
+def _engine_log(leg, moz_log_dir=None, evidence_dir=None):
+    """While the browser of `leg` is launched: MOZ_LOG = the modules of INPUT_LOG when `moz_log_dir` is given, plus those of NAVIGATION_LOG
+    when `evidence_dir` is given (`timestamp` once), into `<evidence_dir or moz_log_dir>/<leg>/engine%PID` (Firefox writes one file per
+    process); nothing when both are None. The environment is put back as it was. Yields the folder, or None."""
+    if moz_log_dir is None and evidence_dir is None:
         yield None
         return
-    folder = os.path.join(str(moz_log_dir), leg)
+    modules = []
+    for log in ([INPUT_LOG] if moz_log_dir is not None else []) + ([NAVIGATION_LOG] if evidence_dir is not None else []):
+        modules += [m for m in log.split(",") if m not in modules]
+    folder = os.path.join(str(evidence_dir if evidence_dir is not None else moz_log_dir), leg)
     os.makedirs(folder, exist_ok=True)
     saved = {name: os.environ.get(name) for name in ("MOZ_LOG", "MOZ_LOG_FILE")}
-    os.environ["MOZ_LOG"], os.environ["MOZ_LOG_FILE"] = INPUT_LOG, os.path.join(folder, "engine%PID")
+    os.environ["MOZ_LOG"], os.environ["MOZ_LOG_FILE"] = ",".join(modules), os.path.join(folder, "engine%PID")
     try:
         yield folder
     finally:
@@ -629,32 +835,122 @@ def _input_log(moz_log_dir, leg):
                 os.environ[name] = value
 
 
-def run_on_candidate(sync_playwright, binary, origin_a, origin_o, rounds=1, moz_log_dir=None, **kw):
+@contextlib.contextmanager
+def _client_log(evidence_dir, leg):
+    """While the driver of the client starts (it copies `os.environ` when it starts): DEBUG = CLIENT_LOG, DEBUG_FILE =
+    `<evidence_dir>/<leg>/client.log` and DEBUG_COLORS = 0. Nothing when `evidence_dir` is None. The three names are put back exactly as
+    they were, so the browsers launched afterwards never get them."""
+    if evidence_dir is None:
+        yield None
+        return
+    folder = os.path.join(str(evidence_dir), leg)
+    os.makedirs(folder, exist_ok=True)
+    names = ("DEBUG", "DEBUG_FILE", "DEBUG_COLORS")
+    saved = {name: os.environ.get(name) for name in names}
+    os.environ["DEBUG"], os.environ["DEBUG_FILE"], os.environ["DEBUG_COLORS"] = CLIENT_LOG, os.path.join(folder, "client.log"), "0"
+    try:
+        yield folder
+    finally:
+        for name, value in saved.items():
+            if value is None:
+                os.environ.pop(name, None)
+            else:
+                os.environ[name] = value
+
+
+def run_on_candidate(sync_playwright, binary, origin_a, origin_o, rounds=1, moz_log_dir=None, evidence_dir=None, **kw):
     """Our engine, served over the Playwright WebSocket and driven by the stock client. `moz_log_dir`: the input log of the engine goes to
-    `<moz_log_dir>/candidate/` (INPUT_LOG)."""
+    `<moz_log_dir>/candidate/` (INPUT_LOG). `evidence_dir`: the navigation log of the engine (NAVIGATION_LOG) and the log of the client's
+    driver (CLIENT_LOG) go to `<evidence_dir>/candidate/` (the folder of `moz_log_dir` when `evidence_dir` is the same)."""
     from invisible_playwright._juggler.remote import launch_server
 
-    with _input_log(moz_log_dir, "candidate"):
+    with _engine_log("candidate", moz_log_dir, evidence_dir):
         server = launch_server(headless=True, binary_path=binary, locale="en-US", timezone="Europe/Rome")
     try:
-        with sync_playwright() as p:
-            browser = p.firefox.connect(server.ws_endpoint)
+        with _client_log(evidence_dir, "candidate"):
+            pw = sync_playwright().start()
+        try:
+            browser = pw.firefox.connect(server.ws_endpoint)
             try:
                 return drive(browser, origin_a, origin_o, rounds, **kw)
             finally:
                 browser.close()
+        finally:
+            pw.stop()
     finally:
         server.close()
 
 
-def run_on_stock(sync_playwright, origin_a, origin_o, rounds=1, moz_log_dir=None, **kw):
-    """Stock Firefox (the client's own build) driven by the stock client. `moz_log_dir`: its input log goes to `<moz_log_dir>/stock/` (INPUT_LOG)."""
-    with sync_playwright() as p, _input_log(moz_log_dir, "stock") as folder:
-        browser = p.firefox.launch(env=dict(os.environ)) if folder else p.firefox.launch()
+def run_on_stock(sync_playwright, origin_a, origin_o, rounds=1, moz_log_dir=None, evidence_dir=None, **kw):
+    """Stock Firefox (the client's own build) driven by the stock client. `moz_log_dir`: its input log goes to `<moz_log_dir>/stock/`
+    (INPUT_LOG). `evidence_dir`: its navigation log (NAVIGATION_LOG) and the log of the client's driver (CLIENT_LOG) go to
+    `<evidence_dir>/stock/`."""
+    with _client_log(evidence_dir, "stock"):
+        pw = sync_playwright().start()
+    try:
+        with _engine_log("stock", moz_log_dir, evidence_dir) as folder:
+            # The explicit env carries MOZ_LOG and never DEBUG* (`_client_log` has already put the environment back); without `env` the
+            # driver would give the browser the environment it started with, and MOZ_LOG set after that would not reach it.
+            browser = pw.firefox.launch(env=dict(os.environ)) if folder else pw.firefox.launch()
         try:
             return drive(browser, origin_a, origin_o, rounds, **kw)
         finally:
             browser.close()
+    finally:
+        pw.stop()
+
+
+_LOG_TIME = re.compile(rb"^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):(\d{2})(\.\d+)?")
+
+
+def split_by_round(folder, step_records):
+    """Cut each log of one leg (every regular file directly in `folder`: the client's `client.log` and the engine's `engine<PID>` files)
+    into `<folder>/round<N>/<same name>`. A line goes to the round whose step 1 had started at the line's time (`t_step_start`, epoch
+    seconds, of the record with `n == 1` of each `round` in `step_records`), `round0` for the lines before the first round (the launch); a
+    line with no time at its head (a continuation) goes with the line before it. The time at the head is read as UTC, either the client's
+    `2026-12-17T21:33:02.123Z ...` or the engine's `2026-12-17 21:33:02.123456 UTC - ...`. The files are read and written by line, in bytes. A
+    whole file is removed once its pieces are written; a file that cannot be cut stays whole. Never raises. Returns `{name: sorted list
+    of the rounds written}`."""
+    starts = sorted((rec["t_step_start"], rec["round"]) for rec in step_records
+                    if rec.get("n") == 1 and isinstance(rec.get("t_step_start"), (int, float)) and isinstance(rec.get("round"), int))
+    out = {}
+    if not starts:
+        return out
+    try:
+        names = sorted(e.name for e in os.scandir(folder) if e.is_file(follow_symlinks=False))
+    except OSError:
+        return out
+    for name in names:
+        path = os.path.join(folder, name)
+        pieces = {}
+        try:
+            current = 0
+            with open(path, "rb") as src:
+                for line in src:
+                    m = _LOG_TIME.match(line)
+                    if m:
+                        t = calendar.timegm(tuple(int(g) for g in m.groups()[:6])) + float(m.group(7) or 0)
+                        current = 0
+                        for began, rnd in starts:
+                            if t >= began:
+                                current = rnd
+                    if current not in pieces:
+                        os.makedirs(os.path.join(folder, "round%d" % current), exist_ok=True)
+                        pieces[current] = open(os.path.join(folder, "round%d" % current, name), "wb")
+                    pieces[current].write(line)
+            for piece in pieces.values():
+                piece.close()
+            os.remove(path)
+            out[name] = sorted(pieces)
+        except OSError:
+            continue
+        finally:
+            for piece in pieces.values():
+                try:
+                    piece.close()
+                except OSError:
+                    pass
+    return out
 
 
 def _flat(rec):
@@ -666,8 +962,8 @@ def _flat(rec):
 
 def synthesize_stock(candidate, not_idle_steps):
     """Stock as pages.json declares it: every step ok, idle everywhere except the declared steps. Only these two fields
-    are then compared (the other fields are copied from the candidate)."""
-    return [dict(c, ok=True, idle=c["n"] not in not_idle_steps) for c in candidate]
+    are then compared (the other fields are copied from the candidate, `hung` not: a step that hung on ours says nothing about stock)."""
+    return [{k: v for k, v in dict(c, ok=True, idle=c["n"] not in not_idle_steps).items() if k != "hung"} for c in candidate]
 
 
 def verdict(candidate, stock, not_idle_steps):
@@ -678,16 +974,24 @@ def verdict(candidate, stock, not_idle_steps):
     fails, broken = [], []
     for c in candidate:
         s = stock_by.get((c["round"], c["n"]))
+        if c.get("hung"):
+            fails.append((c["round"], c["n"], "hung", None, c["hung"]))
         if s is None:
             fails.append((c["round"], c["n"], "step", "missing in stock", None))
             continue
         cf, sf = _flat(c), _flat(s)
+        if c.get("hung") or s.get("hung"):
+            cf.pop("idle", None), sf.pop("idle", None)      # a step that hung has no idle or busy: its `hung` row says it, and there is no outcome to compare
         for k in sorted(set(cf) | set(sf)):
             if cf.get(k) != sf.get(k):
                 fails.append((c["round"], c["n"], k, sf.get(k), cf.get(k)))
     for s in stock:
+        if s.get("hung"):       # its own row, never an `idle` row: that one goes to `_lost_networkidle` and could be excused
+            broken.append((s["round"], s["n"], "hung", s["hung"]))
         if not s["ok"]:
             broken.append((s["round"], s["n"], "ok", s["error"]))
+        elif s.get("hung"):
+            continue
         elif s["idle"] != (s["n"] not in not_idle_steps):
             broken.append((s["round"], s["n"], "idle", "idle=%s, declared %s" % (
                 s["idle"], "not idle" if s["n"] in not_idle_steps else "idle")))

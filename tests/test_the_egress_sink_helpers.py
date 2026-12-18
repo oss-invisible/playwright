@@ -11,7 +11,9 @@ from __future__ import annotations
 
 import pytest
 
+import _doh_servers as ds
 import _egress_sink as sink_mod
+import _http_proxy as hp
 import test_nothing_of_a_context_leaves_but_through_its_proxy_e2e as e2e
 
 pytestmark = pytest.mark.unit
@@ -234,3 +236,106 @@ def test_a_process_that_reads_no_filter_while_it_starts_is_read_again_and_one_th
 def test_the_filter_wait_of_the_sandbox_test_is_bounded():
     import test_the_socket_process_is_sandboxed_e2e as sandbox
     assert 0 < sandbox.STARTUP_SECONDS <= 30
+
+
+# ------------------------------------------------------------------------------------- how an HTTP proxy shows it was handed a probe
+class _Doh:
+    """The two things ``_connect_target`` reads of the FakeDoh: the answers it gave (with the road they came by) and the zone."""
+
+    def __init__(self, answers=(), names=None):
+        self.answers = list(answers)
+        self.names = dict(names or {})
+
+    def answers_for(self, name, qtype=None):
+        name = name.lower().rstrip(".")
+        return [a for a in self.answers if a.name == name and (qtype is None or a.qtype == qtype)]
+
+
+class _Proxy:
+    def __init__(self, name="http1", seen=()):
+        self.name, self.seen = name, list(seen)
+
+    @property
+    def connects(self):
+        return [(s.host, s.port) for s in self.seen if s.method == "CONNECT" and s.status == 200]
+
+
+def _answer(name, via, outcome="answered"):
+    return ds.DohAnswer(name, ds.QTYPE_A, via, outcome, 0.0)
+
+
+def _request(method, host, port, status):
+    return hp.Seen(method, host, port, None, status)
+
+
+WITNESS_PORT = 40000
+FETCH_HOST = "fetch-local-%s.local" % NONCE
+TURN_HOST = "turn_tcp-name-%s.test" % NONCE
+ADDRESS = _Witness.address
+FETCH_HTTP = e2e.Case("fetch", "local", "http")
+TURN_HTTP = e2e.Case("turn_tcp", "name", "http")
+
+
+def _doh_for(host, via="http1", outcome="answered"):
+    return _Doh([_answer(host, via, outcome)], {host: ADDRESS})
+
+
+def test_a_fetch_behind_an_http_proxy_is_handed_when_the_proxy_got_a_connect_to_the_address_the_doh_answered():
+    """Engine 75: behind an http proxy of the session a plain-text ``http://`` fetch is a CONNECT to the address the browser resolved. The proxy of the
+    lab refuses a non-loopback target (403), and ``seen`` lists it: the road was the proxy's whatever the status."""
+    proxy = _Proxy(seen=[_request("CONNECT", ADDRESS, WITNESS_PORT, 403)])
+    assert e2e._was_handed(FETCH_HTTP, proxy, _doh_for(FETCH_HOST), FETCH_HOST, WITNESS_PORT) is True
+    assert proxy.connects == []        # the accepted 200s are not what says it: the message must not print only those
+
+
+def test_a_fetch_that_left_without_the_http_proxy_is_not_handed():
+    """The defect the test guards: the fetch went direct, the proxy saw nothing of it (or only other targets, or another port of the address)."""
+    doh = _doh_for(FETCH_HOST)
+    assert e2e._was_handed(FETCH_HTTP, _Proxy(), doh, FETCH_HOST, WITNESS_PORT) is False
+    other = _Proxy(seen=[_request("CONNECT", "198.51.100.1", WITNESS_PORT, 403), _request("CONNECT", ADDRESS, WITNESS_PORT + 1, 403),
+                         _request("CONNECT", "doh.lab.test", 443, 200)])
+    assert e2e._was_handed(FETCH_HTTP, other, doh, FETCH_HOST, WITNESS_PORT) is False
+
+
+def test_a_fetch_whose_name_the_doh_answered_by_another_road_is_not_handed():
+    """The CONNECT to the address is no proof when the DoH answered the name through another proxy, direct, not at all, or failed."""
+    proxy = _Proxy(seen=[_request("CONNECT", ADDRESS, WITNESS_PORT, 403)])
+    for doh in (_doh_for(FETCH_HOST, via="http2"), _doh_for(FETCH_HOST, via="direct"), _doh_for(FETCH_HOST, outcome="servfail"), _Doh()):
+        assert e2e._was_handed(FETCH_HTTP, proxy, doh, FETCH_HOST, WITNESS_PORT) is False
+
+
+def test_the_74_form_of_a_plain_text_fetch_is_not_the_road_of_the_75_engine():
+    """An absolute-URI GET that carries the NAME is the engine-74 road; engine 75 tunnels it, so a proxy that only saw that form was not handed it."""
+    proxy = _Proxy(seen=[_request("GET", FETCH_HOST, WITNESS_PORT, 502)])
+    assert e2e._was_handed(FETCH_HTTP, proxy, _doh_for(FETCH_HOST), FETCH_HOST, WITNESS_PORT) is False
+    assert e2e._was_handed(FETCH_HTTP, proxy, _Doh(), FETCH_HOST, WITNESS_PORT) is False
+
+
+def test_a_probe_by_address_behind_an_http_proxy_needs_no_doh():
+    proxy = _Proxy(seen=[_request("CONNECT", ADDRESS, WITNESS_PORT, 403)])
+    assert e2e._was_handed(e2e.Case("turn_tcp", "ip", "http"), proxy, _Doh(), ADDRESS, WITNESS_PORT) is True
+    assert e2e._was_handed(e2e.Case("turn_tcp", "ip", "http"), _Proxy(), _Doh(), ADDRESS, WITNESS_PORT) is False
+
+
+def test_the_turn_twin_keeps_its_way_of_being_handed():
+    doh = _doh_for(TURN_HOST)
+    assert e2e._was_handed(TURN_HTTP, _Proxy(seen=[_request("CONNECT", ADDRESS, WITNESS_PORT, 403)]), doh, TURN_HOST, WITNESS_PORT) is True
+    assert e2e._was_handed(TURN_HTTP, _Proxy(), doh, TURN_HOST, WITNESS_PORT) is False
+    assert e2e._was_handed(TURN_HTTP, _Proxy(seen=[_request("CONNECT", ADDRESS, WITNESS_PORT, 403)]), _doh_for(TURN_HOST, via="direct"),
+                           TURN_HOST, WITNESS_PORT) is False
+
+
+def test_a_socks5_gateway_is_judged_by_its_connects_by_address():
+    gateway = _Proxy(name="gw-context", seen=[_request("CONNECT", ADDRESS, WITNESS_PORT, 200)])
+    assert e2e._was_handed(e2e.Case("fetch", "name", "socks5"), gateway, _Doh(), FETCH_HOST, WITNESS_PORT) is False
+    assert e2e._was_handed(e2e.Case("fetch", "ip", "socks5"), gateway, _Doh(), ADDRESS, WITNESS_PORT) is True
+
+
+def test_the_evidence_of_a_failed_handed_check_names_the_refused_connect_and_what_the_doh_answered():
+    proxy = _Proxy(seen=[_request("CONNECT", ADDRESS, WITNESS_PORT, 403), _request("CONNECT", "doh.lab.test", 443, 200)])
+    text = e2e._handed_evidence(proxy, _doh_for(FETCH_HOST), FETCH_HOST)
+    assert "('CONNECT', '%s:%d', 403)" % (ADDRESS, WITNESS_PORT) in text
+    assert "('CONNECT', 'doh.lab.test:443', 200)" in text
+    assert "the DoH answered %s through http1 with %s" % (FETCH_HOST, ADDRESS) in text
+    assert "the DoH never answered %s through http1" % FETCH_HOST in e2e._handed_evidence(proxy, _Doh(), FETCH_HOST)
+    assert "the DoH never answered" in e2e._handed_evidence(proxy, _doh_for(FETCH_HOST, via="direct"), FETCH_HOST)

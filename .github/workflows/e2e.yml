@@ -44,10 +44,20 @@ on:
           - windows-control-a
           - dualstack
       core_ref:
-        description: "a commit of oss-invisible/core to install instead of the pinned core, for a proof of the matrix on a core not yet on the index; the dual-stack jobs only"
+        description: "a commit of oss-invisible/core to install in the dual-stack jobs instead of the core of the lab (DUALSTACK_CORE_REF, the env of this file), for a proof of the matrix on a core not yet on the index; empty: the core of the lab"
         required: false
         default: ""
         type: string
+      dualstack_mozlog:
+        description: "write the Firefox log (nsHttp, nsHostResolver, TRR; signaling and mtransport for one retail run) of the five runs that a diagnosis of the dual-stack matrix reads (tests/_dualstack_mozlog.py); the dual-stack jobs only. Off in every other run: a normal run has no MOZ_LOG."
+        required: false
+        default: false
+        type: boolean
+      mozilla_unreachable:
+        description: "make Mozilla unreachable from the runner (a step before the lab blocks, in the firewall of the runner, the addresses its production names resolve to, IPv4 and IPv6: scripts/dualstack_mozilla_unreachable.py), the dual-stack jobs only. The proof (a) of the closed lab is two dispatches with `-f only=dualstack`, one with this off and one on, that read the same outcome, see the comment of the job e2e-dualstack-linux. Off: nothing is blocked."
+        required: false
+        default: false
+        type: boolean
   # branch.yml runs this file on the push of a branch that has no pull request;
   # the inputs of the dispatch read as empty there, as on a push.
   workflow_call:
@@ -82,6 +92,9 @@ concurrency:
 # anonymous on purpose: it is the user's path.
 env:
   GITHUB_TOKEN: ${{ github.token }}
+  # The core of the "ours" leg of the dual-stack lab: the commit of oss-invisible/core (75.90.0) that the two dual-stack jobs install in every run, whatever the event. The input core_ref of a dispatch
+  # replaces it. tests/test_the_dualstack_jobs_take_their_options_from_the_dispatch.py holds both jobs to it.
+  DUALSTACK_CORE_REF: 6d44bc97f5df437cf993e4c7ce1746b2f4135b82
 
 jobs:
   # The install below resolves `invisible-core==N.M.0` from the package index,
@@ -515,7 +528,7 @@ jobs:
     name: e2e (windows, part ${{ matrix.part }})
     needs: core-on-index
     if: needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a' && inputs.only != 'dualstack'
-    runs-on: windows-2022
+    runs-on: windows-latest
     timeout-minutes: 40
     # TEMP and TMP on D:\a\_temp (the runner's temp folder): the Firefox profiles land in TEMP and on C: they saturate the disk (queue up to 144,
     # latencies up to 4 s, parent main thread still 40-60 s). On the job, not in a step: `runner.temp` is not readable in a job's `env`.
@@ -795,7 +808,7 @@ jobs:
     name: e2e (network, windows)
     needs: core-on-index
     if: needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a' && inputs.only != 'dualstack'
-    runs-on: windows-2022
+    runs-on: windows-latest
     # the network oracle's own guard (2197 s, two engine runs: the measured runs 45121964904 and 45153612447 plus 25%) and the job's own steps, with room for a slow runner. After the oracle, the fetch of
     # the retail build (about 3 minutes) and the test of the channel's HTTPS question (about 5 expected, 15 at the most, its own guard): the measured oracle takes 20-22 minutes, so the job takes
     # about 8 + 22 + 3 + 5 = 38 minutes; the guard of the oracle is for a launch that hangs, and a job that hangs there is ended by this limit with its evidence uploaded (if: always()).
@@ -1062,7 +1075,7 @@ jobs:
     name: e2e (host, windows)
     needs: core-on-index
     if: needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a' && inputs.only != 'dualstack'
-    runs-on: windows-2022
+    runs-on: windows-latest
     timeout-minutes: 45
     # TEMP and TMP on D:\a\_temp, as every Windows job that launches a browser (see e2e-windows): on C: the profiles saturate the disk.
     env:
@@ -1335,7 +1348,7 @@ jobs:
     name: e2e (page oracle, windows)
     needs: core-on-index
     if: needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a' && inputs.only != 'dualstack'
-    runs-on: windows-2022
+    runs-on: windows-latest
     timeout-minutes: 45
     # TEMP and TMP on D:\a\_temp, as every Windows job that launches a browser (see e2e-windows): on C: the profiles saturate the disk.
     env:
@@ -1568,7 +1581,7 @@ jobs:
     name: e2e (page oracle, final seeds ${{ matrix.shard }}/4, windows)
     needs: [core-on-index, e2e-page-final-touched]
     if: needs.core-on-index.outputs.available == 'true' && needs.e2e-page-final-touched.outputs.touched == 'true' && inputs.only != 'dualstack'
-    runs-on: windows-2022
+    runs-on: windows-latest
     timeout-minutes: 40
     # TEMP and TMP on D:\a\_temp, as every Windows job that launches a browser (see e2e-windows): on C: the profiles saturate the disk.
     env:
@@ -1685,11 +1698,27 @@ jobs:
   # name of the namespace space of the machine carries the prefix, nothing of a lab is in the root namespace). The step waits for both, and is red when either is.
   # The retail build is the official Firefox 159.0, fetched and verified by the core's scripts/retail/firefox_build.py (signature and sha256), never installed;
   # scripts/dualstack_probe.py retail-env writes where it is. The file of known differences may only shorten against main: origin/main is fetched, and a copy of main's file named by
-  # DUALSTACK_MAIN_KNOWN (a root run has no business reading the runner's checkout through git). The report of each part (JSON and Markdown, DUALSTACK_REPORT_DIR) is uploaded.
+  # DUALSTACK_MAIN_KNOWN, and the slots main does not judge on each cell (computed from main's own code, a new entry on such a column is allowed) in a copy named by DUALSTACK_MAIN_UNJUDGED (a root run has no business reading the runner's checkout through git). The report of each part (JSON and Markdown, DUALSTACK_REPORT_DIR) is uploaded.
   # The number of parts is written in no job: a step counts the rows of its system in ci/required-suites.json (DUALSTACK_PARTS: the rows, times the parts a job runs), and
-  # tests/test_the_e2e_suite_is_accounted_for.py holds the `part` (Windows) or `pair` (Linux) list of each job to the numbers of those rows. The input `core_ref` (a dispatch only) installs a commit
-  # of oss-invisible/core in place of the pinned core, for a proof of the matrix on a core that is not on the index yet.
+  # tests/test_the_e2e_suite_is_accounted_for.py holds the `part` (Windows) or `pair` (Linux) list of each job to the numbers of those rows. Both jobs install in every run the commit
+  # of oss-invisible/core named by DUALSTACK_CORE_REF (top of the file) in place of the pinned core; the input `core_ref` (a dispatch only) names another, for a proof of the matrix on a core that is not on the index yet.
   # Each known difference is measured against retail in the same run: stock-test: tests/test_dualstack_matrix_e2e.py::test_every_cell_reads_what_retail_reads_or_its_difference_is_declared
+  # THE PROOF (a) OF THE CLOSED LAB: the result of the matrix does not depend on Mozilla being reachable from the runner. Two dispatches of this workflow, the same ref, one with Mozilla reachable and one without:
+  #
+  #     gh workflow run e2e.yml --repo oss-invisible/playwright --ref <branch> -f only=dualstack -f mozilla_unreachable=false
+  #     gh workflow run e2e.yml --repo oss-invisible/playwright --ref <branch> -f only=dualstack -f mozilla_unreachable=true
+  #
+  # With the input on, the step "Mozilla unreachable from the runner" of each dual-stack job (before the lab, after every download of the job) resolves the production names of Mozilla with the runner's resolver,
+  # blocks their IPv4 and IPv6 addresses in the firewall of the runner (Windows: New-NetFirewallRule; Linux: iptables and ip6tables, OUTPUT; no FORWARD, the namespaces of the lab do not leave the host), writes
+  # names -> addresses to mozilla-unreachable.json in the report folder and is red if a connection to firefox.settings.services.mozilla.com still goes through; the step "Mozilla reachable again" removes the rules
+  # at the end of the job, whatever happened. Each report of the matrix says which run it is (the field `mozilla_unreachable`). Download the reports of the two runs and compare them, reading by reading:
+  #
+  #     gh run download <id of the run with the input off> --repo oss-invisible/playwright --pattern 'dualstack-*' --dir reachable
+  #     gh run download <id of the run with the input on>  --repo oss-invisible/playwright --pattern 'dualstack-*' --dir unreachable
+  #     python scripts/compare_dualstack_reports.py reachable unreachable
+  #
+  # The proof holds when the comparator prints nothing but the line that names the two runs and exits 0: no reading of any cell, no verdict row and no name that left the lab differs.
+  # tests/test_the_dualstack_jobs_take_their_options_from_the_dispatch.py holds the input and the steps of both jobs.
   e2e-dualstack-linux:
     name: e2e (dualstack, linux, pair ${{ matrix.pair }})
     needs: [core-on-index, linux-deps-e2e]
@@ -1699,6 +1728,10 @@ jobs:
     env:
       # The prefixes of the labs a job runs at the same time, one per part (the number of them is the number of parts of a job): [a-z0-9]{1,4}, tests/_dualstack_lab.py PREFIX_PATTERN.
       DUALSTACK_PREFIXES: "d1 d2"
+      # The Firefox log of the diagnostic runs, only when the dispatch asks for it (the input dualstack_mozlog): tests/_dualstack_mozlog.py diagnostic().
+      DUALSTACK_MOZLOG: ${{ inputs.dualstack_mozlog && '1' || '' }}
+      # Whether the dispatch made Mozilla unreachable from the runner (the input mozilla_unreachable): the report of the matrix says it (tests/_dualstack_mozilla.py unreachable()).
+      DUALSTACK_MOZILLA_UNREACHABLE: ${{ inputs.mozilla_unreachable && '1' || '' }}
     strategy:
       fail-fast: false
       matrix:
@@ -1712,11 +1745,10 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install ".[dev]"
-      - name: The core of the commit given as core_ref, instead of the pinned core (dispatch only)
-        if: inputs.core_ref != ''
+      - name: The core of the lab, the commit of DUALSTACK_CORE_REF or the one given as core_ref (dispatch), instead of the pinned core
         shell: bash
         env:
-          CORE_REF: ${{ inputs.core_ref }}
+          CORE_REF: ${{ inputs.core_ref || env.DUALSTACK_CORE_REF }}
         run: |
           set -euo pipefail
           if ! printf '%s' "$CORE_REF" | grep -Eq '^[0-9a-f]{7,40}$'; then
@@ -1774,7 +1806,7 @@ jobs:
       - name: The GeoIP database (made by the repository, same bytes every run)
         shell: bash
         run: python scripts/ci_lab_geoip.py build
-      - name: origin/main of the wrapper, for tests/gates/dualstack_known_differences.json (DUALSTACK_MAIN_KNOWN)
+      - name: origin/main of the wrapper, for tests/gates/dualstack_known_differences.json and the slots it does not judge (DUALSTACK_MAIN_KNOWN, DUALSTACK_MAIN_UNJUDGED)
         shell: bash
         run: |
           git fetch --no-tags --depth=1 origin main:refs/remotes/origin/main
@@ -1783,6 +1815,8 @@ jobs:
           else
             echo "DUALSTACK_MAIN_KNOWN=absent" >> "$GITHUB_ENV"
           fi
+          (cd tests && python -c "import json, sys, _dualstack_matrix as m; status, table = m.main_unjudged_slots(); assert status != 'unknown', 'origin/main cannot be read'; json.dump(table, open(sys.argv[1], 'w'))" "$RUNNER_TEMP/unjudged-main.json")
+          echo "DUALSTACK_MAIN_UNJUDGED=$RUNNER_TEMP/unjudged-main.json" >> "$GITHUB_ENV"
       - name: The core's retail scripts (firefox_build.py and the release key)
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
@@ -1802,6 +1836,12 @@ jobs:
           python core/scripts/retail/firefox_build.py fetch --version 159.0 --work /opt/retail
           chmod -R go+rX /opt/retail
           python scripts/dualstack_probe.py retail-env --work /opt/retail >> "$GITHUB_ENV"
+      - name: Mozilla unreachable from the runner (the dispatch asked for it, its addresses blocked before the lab is built and the block proved by a connection that fails)
+        if: inputs.mozilla_unreachable
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/dualstack-report"
+          sudo -H -E env -u XDG_RUNTIME_DIR "PATH=$PATH" python scripts/dualstack_mozilla_unreachable.py block --report "$RUNNER_TEMP/dualstack-report/mozilla-unreachable.json"
       # Two parts, parts 2*pair-1 and 2*pair of DUALSTACK_PARTS, two root processes at the same time on this machine. Each one has a lab of its own and shares nothing with the other: the prefix
       # of its namespaces (DUALSTACK_NS_PREFIX), its folder of work (--basetemp), its report folder, its junit and its GeoIP record (GEOIP_USED_OUT). What both read and neither writes is the engine
       # in /opt/ff, the retail build in /opt/retail, the GeoIP database and the security state. The step waits for both: it is red when either is, with the outcome of each in the log.
@@ -1876,6 +1916,10 @@ jobs:
           sys.exit(1 if bad else 0)
           PY
           exit "$STATUS"
+      - name: Mozilla reachable again (the rules of the block removed, whatever happened)
+        if: always() && inputs.mozilla_unreachable
+        shell: bash
+        run: sudo -H -E env -u XDG_RUNTIME_DIR "PATH=$PATH" python scripts/dualstack_mozilla_unreachable.py unblock
       - name: Each part ran with the pinned GeoIP database
         if: always()
         shell: bash
@@ -1917,12 +1961,16 @@ jobs:
     name: e2e (dualstack, windows, part ${{ matrix.part }})
     needs: core-on-index
     if: needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a'
-    runs-on: windows-2022
+    runs-on: windows-latest
     timeout-minutes: 15
     # TEMP and TMP on D:\a\_temp, as every Windows job that launches a browser (see e2e-windows): on C: the profiles saturate the disk.
     env:
       TEMP: 'D:\a\_temp'
       TMP: 'D:\a\_temp'
+      # The Firefox log of the diagnostic runs, only when the dispatch asks for it (the input dualstack_mozlog): tests/_dualstack_mozlog.py diagnostic().
+      DUALSTACK_MOZLOG: ${{ inputs.dualstack_mozlog && '1' || '' }}
+      # Whether the dispatch made Mozilla unreachable from the runner (the input mozilla_unreachable): the report of the matrix says it (tests/_dualstack_mozilla.py unreachable()).
+      DUALSTACK_MOZILLA_UNREACHABLE: ${{ inputs.mozilla_unreachable && '1' || '' }}
     strategy:
       fail-fast: false
       matrix:
@@ -1971,11 +2019,10 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install ".[dev]"
-      - name: The core of the commit given as core_ref, instead of the pinned core (dispatch only)
-        if: inputs.core_ref != ''
+      - name: The core of the lab, the commit of DUALSTACK_CORE_REF or the one given as core_ref (dispatch), instead of the pinned core
         shell: bash
         env:
-          CORE_REF: ${{ inputs.core_ref }}
+          CORE_REF: ${{ inputs.core_ref || env.DUALSTACK_CORE_REF }}
         run: |
           set -euo pipefail
           if ! printf '%s' "$CORE_REF" | grep -Eq '^[0-9a-f]{7,40}$'; then
@@ -2012,7 +2059,7 @@ jobs:
         run: echo "FF=$(cd "$RUNNER_TEMP" && python -m invisible_playwright fetch | tail -1)" >> "$GITHUB_ENV"
       - name: The GeoIP database (made by the repository, same bytes every run)
         run: python scripts/ci_lab_geoip.py build
-      - name: origin/main of the wrapper, for tests/gates/dualstack_known_differences.json (DUALSTACK_MAIN_KNOWN)
+      - name: origin/main of the wrapper, for tests/gates/dualstack_known_differences.json and the slots it does not judge (DUALSTACK_MAIN_KNOWN, DUALSTACK_MAIN_UNJUDGED)
         run: |
           git fetch --no-tags --depth=1 origin main:refs/remotes/origin/main
           if git show origin/main:tests/gates/dualstack_known_differences.json > "$RUNNER_TEMP/known-main.json" 2>/dev/null; then
@@ -2020,6 +2067,8 @@ jobs:
           else
             echo "DUALSTACK_MAIN_KNOWN=absent" >> "$GITHUB_ENV"
           fi
+          (cd tests && python -c "import json, sys, _dualstack_matrix as m; status, table = m.main_unjudged_slots(); assert status != 'unknown', 'origin/main cannot be read'; json.dump(table, open(sys.argv[1], 'w'))" "$RUNNER_TEMP/unjudged-main.json")
+          echo "DUALSTACK_MAIN_UNJUDGED=$RUNNER_TEMP/unjudged-main.json" >> "$GITHUB_ENV"
       - name: The core's retail scripts (firefox_build.py and the release key)
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
@@ -2036,6 +2085,9 @@ jobs:
         run: |
           python core/scripts/retail/firefox_build.py fetch --version 159.0 --work "$RUNNER_TEMP/retail"
           python scripts/dualstack_probe.py retail-env --work "$RUNNER_TEMP/retail" >> "$GITHUB_ENV"
+      - name: Mozilla unreachable from the runner (the dispatch asked for it, its addresses blocked before the lab is built and the block proved by a connection that fails)
+        if: inputs.mozilla_unreachable
+        run: python scripts/dualstack_mozilla_unreachable.py block --report "$RUNNER_TEMP/dualstack-report/mozilla-unreachable.json"
       - name: The matrix, part ${{ matrix.part }}, as administrator (a loopback adapter), alone on the machine
         env:
           PYTHONUNBUFFERED: "1"
@@ -2050,6 +2102,9 @@ jobs:
           print(counts)
           sys.exit(0 if counts == {"tests": 3, "failures": 0, "errors": 0, "skipped": 0} else 1)
           PY
+      - name: Mozilla reachable again (the rules of the block removed, whatever happened)
+        if: always() && inputs.mozilla_unreachable
+        run: python scripts/dualstack_mozilla_unreachable.py unblock
       - name: The leg ran with the pinned GeoIP database
         if: always()
         run: |

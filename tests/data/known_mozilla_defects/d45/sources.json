@@ -1,0 +1,14 @@
+{
+  "diff-a-a.json": {
+    "source": "diff-a-a.json of the Windows A/A of the page oracle (artifact ab-oracle-windows of run 49951965644 of oss-invisible/firefox_antidetect_patch): seed 11 dpr 1.5, surface.media.capabilities.audio.opus [true, true, true] against [false, false, false]",
+    "sha256": "78ec6f5a9f0da464cfd29d468f4ad9d70583b64a5faa446d016f159acfd86a2f"
+  },
+  "ours-burst-8-race.txt": {
+    "source": "the MOZ_LOG PlatformDecoderModule:4 and MediaCapabilities lines of a reproduction of that visit with the same engine (firefox-74, Firefox 159.0), a burst of 8 launches on 2 CPUs: the Utility WMF decoder answers audio/opus twice, then the capability reads false",
+    "sha256": "90932dc5628090f4a7b5f8eebc9aa46347bd741f44dd990ae301cd04cbfb1ded"
+  },
+  "ci_mozilla_defects_without_readings.py.txt": {
+    "source": "oss-invisible/core scripts/ci_mozilla_defects.py at main 713b2ffd24da9ad8259920a7c0a4632b7df1bd00, the matcher before the core learned readings (no match_reading, no verdict_readings)",
+    "sha256": "d2063345d1fd2dd1a210d85c56ffb92d184e44a3cc66851c442a2cf40d7b8c2d"
+  }
+}

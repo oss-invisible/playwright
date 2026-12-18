@@ -1,0 +1,5 @@
+# firefox-74 (159.0 20261214185540, xul sha256 82C117FF...1F97), seed 11 dpr 1.5, run ours-burst-8, --cpus 2; page: first_false main 706-761 ms
+87234:2026-12-17 04:31:40.553000 UTC - [Child 76384: MediaPDecoder #3]: D/PlatformDecoderModule Sandbox Utility WMF decoder supports requested type audio/opus
+87239:2026-12-17 04:31:40.563000 UTC - [Child 76384: MediaPDecoder #3]: D/PlatformDecoderModule Sandbox Utility WMF decoder rejects requested type audio/opus
+87241:2026-12-17 04:31:40.563000 UTC - [Child 76384: MediaPDecoder #3]: D/PlatformDecoderModule Sandbox GPU decoder rejects requested type audio/opus
+93624:2026-12-17 04:31:40.607000 UTC - [Child 76384: Main Thread]: D/MediaCapabilities [MediaCapabilities] operator(): [audio:[contentType:audio/webm; codecs="opus" channels:2 bitrate:128000 samplerate:48000]] -> [supported:false smooth:false powerEfficient:false keySystemAccess:null]

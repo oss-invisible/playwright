@@ -27,6 +27,20 @@ class Page:
     def __init__(self, url=A + "/article/2", fail=None):
         self.url, self.fail, self.calls = url, fail, []
 
+    def _sync(self, coro):
+        """What the sync client does with a coroutine over the impl object: run it to its end."""
+        import asyncio
+
+        return asyncio.run(coro)
+
+    @property
+    def _impl_obj(self):
+        class Impl:
+            async def wait_for_load_state(self, state=None, timeout=None):
+                return None         # networkidle has already come
+
+        return Impl()
+
     def _wait(self, name, *args, **kw):
         self.calls.append((name, args, kw))
         if self.fail == name:
@@ -142,7 +156,7 @@ def test_the_first_line_of_the_error_changes_with_neither_the_moment_nor_the_tra
         site.record(0, "GET", path, {})
         j = journey(Page(url=A + "/article/2", fail="wait_for_load_state"))
         with pytest.raises(profile_p4.StageTimeout) as caught:
-            j.stage("load state", lambda: j.page.wait_for_load_state("load"))
+            j.stage("load state", lambda *, j=j: j.page.wait_for_load_state("load"))
         lines.add(profile_p4.first_line(caught.value))
     assert lines == {"load state did not finish in 120 s (hang guard) on A/article/2"}
 
@@ -195,7 +209,7 @@ def test_a_wait_of_a_step_that_has_no_stage_is_named_by_the_call_of_the_client(s
 
     class Walk:
         """Steps that succeed, but the second, which waits on a selector the client gives up on."""
-        explain, norm, hang_guard_ms, a, o = profile_p4.Journey.explain, profile_p4.Journey.norm, 120000, A, O
+        explain, norm, stage, hang_guard_ms, a, o = profile_p4.Journey.explain, profile_p4.Journey.norm, profile_p4.Journey.stage, 120000, A, O
 
         def __init__(self):
             self.page, self.ctx, self.extra = page, SimpleNamespace(pages=[page]), {}
@@ -209,8 +223,8 @@ def test_a_wait_of_a_step_that_has_no_stage_is_named_by_the_call_of_the_client(s
 
     walk = Walk()
     monkeypatch.setattr(profile_p4, "STEPS", profile_p4.STEPS[:3])
-    tracer = SimpleNamespace(step=0, events=None, snapshot=lambda: [], take_events=lambda: [])
-    records = profile_p4.run_round(walk, tracer, 1, 1000)
+    tracer = profile_p4.Tracer(SimpleNamespace(on=lambda *a: None))
+    records = profile_p4.run_round(walk, tracer, 1)
     assert [r["ok"] for r in records] == [True, False, True]
     assert records[1]["error"] == "Page.wait_for_selector did not finish in 120 s (hang guard) on A/article/2"
     assert records[1]["error_detail"].splitlines()[1] == "last request the site saw: none"
@@ -254,7 +268,7 @@ def test_no_page_of_the_walk_links_to_the_pages_that_hold_load():
 
 class ClosingContext:
     """A context whose pages send their pagehide requests (a beacon and a keep-alive POST each) after close() has returned: they reach the site
-    when the walk first waits (`time.sleep` of profile_p4), the moment a real server gets them is after close() and before the walk's next stage."""
+    when the walk first waits on the site's events (`State.cond`), the moment a real server gets them is after close() and before the walk's next stage."""
 
     def __init__(self, site, urls):
         self.site, self.pages, self.closed = site, [Page(url=u) for u in urls], False
@@ -282,22 +296,25 @@ class ClosingContext:
 def test_the_walk_returns_once_the_site_has_the_requests_its_last_pages_send_as_the_context_closes_them(site, monkeypatch, urls, sent):
     """Run 47209890618 (Windows, network oracle, seed 2): the pagehide beacon of the last page reached the lab after the walk had returned, in "end" and not
     in step 17. The walk waits for the event (the requests at the site), never for a time: a page without noise sends none and is not waited for."""
-    import time as real_time
+    import threading
 
     context = ClosingContext(site, urls)
-    waits = []
+    looks = []
 
-    def sleep(seconds):
-        if not waits:
+    class Looking(threading.Condition):
+        """The wait on the site's own events, with the requests reaching the site as the walk first looks: nothing is timed."""
+
+        def wait_for(self, predicate, timeout=None):
+            looks.append(timeout)
             context.arrive()
-        waits.append(seconds)
-        real_time.sleep(0)
+            return super().wait_for(predicate, timeout)
 
-    monkeypatch.setattr(profile_p4, "time", SimpleNamespace(sleep=sleep, monotonic=real_time.monotonic))
+    site.cond = Looking()
     monkeypatch.setattr(profile_p4, "install_route", lambda context: None)
     monkeypatch.setattr(profile_p4, "Tracer", lambda *a, **k: None)
     monkeypatch.setattr(profile_p4, "run_round", lambda *a, **k: [])
     profile_p4.drive(SimpleNamespace(new_context=lambda: context), A, O)
     assert context.closed
     assert profile_p4.pagehide_requests() == sent, "the walk returned with %d of the %d pagehide requests of its last pages at the site" % (profile_p4.pagehide_requests(), sent)
-    assert bool(waits) == bool(sent), "a walk whose last pages send nothing waited %d time(s)" % len(waits)
+    assert bool(looks) == bool(sent), "a walk whose last pages send nothing waited %d time(s)" % len(looks)
+    assert looks in ([], [profile_p4.HANG_GUARD_MS / 1000]), "the wait's only time is the hang guard: %r" % looks

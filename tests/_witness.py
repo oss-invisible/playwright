@@ -28,6 +28,7 @@ _IP_FAMILIES = (socket.AF_INET, socket.AF_INET6)
 #: ranges are reserved in blocks of a hundred, and below Linux's ephemeral range (32768): a number drawn there is not the next of a sequence the
 #: system hands out.
 from _ports import DRAW_FROM, TRIES, candidates  # noqa: E402
+from _servers import LISTEN_QUEUE  # noqa: E402
 
 
 def _normal(ip: str) -> str:
@@ -140,7 +141,7 @@ class Witness:
                 chosen = tcp.getsockname()[1]
                 udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
                 udp.bind((address, chosen))
-                tcp.listen(16)
+                tcp.listen(LISTEN_QUEUE)
                 return udp, tcp, chosen
             except OSError as exc:
                 if port:

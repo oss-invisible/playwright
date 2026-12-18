@@ -27,6 +27,17 @@ stays in flight for ever and holds `networkidle` back. Our client closes such a 
 it is (the correction of a standard API); the noise avoids the case (its aborts cannot race: the server has sent the headers
 before the page aborts), so the verdict does not depend on it.
 
+## No outcome is decided by a time
+
+The only time of the journey (profile P4) and of the hard pages (profile P2) is the hang guard (`profile_p4.HANG_GUARD_MS`, 120 s), and a wait that reaches it is red and
+says what was seen. A step ends idle (the client reports `networkidle`), busy (a request held until a later step is open for the client and the client has heard the end of every
+request the site closed in the step) or hung (neither within the guard, the noise never declared done, or a wait failed). A press of back or forward waits for the client's
+own answer, one press, and is pressed again only when the client answered and the URL did not change (a count, `max_presses`). The requests a page sends as it is left are
+waited for on the events of the site (`journey_site.State.cond`): the two of a closed tab, the two of each page of the context as it closes, and, in a traced walk, the two of
+each document the walk left before the site's events are read; the guard reached is red with how many came out of how many. A P2 load ends idle, unsettled (the only open request
+is one pages.json `stock_firefox_may_lose` names, the fake server saw the browser close its connection, and the client has heard the end of every other request the server closed) or hung. A
+stock step or load that hung is a broken control, one of ours is a fail.
+
 ## A stock client that loses its networkidle event
 
 On a step declared idle the stock client sometimes does not report `networkidle` although nothing is open and nothing happens (a fault
@@ -37,6 +48,14 @@ round: the step is declared idle; stock was busy; no request of the stock client
 seconds before the limit, N being how long the stock client itself waits for networkidle (`read_stock_idle_quiet_s`, read from its driver);
 stock has at least one other round on the step and every other round idled. Two such rounds on a step, a run of a single round, or evidence
 that is missing or not whole, stay a broken control.
+
+## The evidence of who starts a navigation
+
+For both legs and every round the run keeps what tells who started each navigation: the Referer and the four `Sec-Fetch-*` headers of every
+request as the site saw them (`State.records`), the log of the client's driver (`pw:api` and `pw:protocol`, every call of the client and every
+protocol message), and the engine's log of the document loads the parent opens and of what session history does with them (`DocumentChannel`,
+`SessionHistory`). The logs are one file per process, cut by round into `<out>-evidence/<leg>/round<N>/` (`round0` holds the launch), or into
+`<DIR>/<leg>/round<N>/` with `--moz-log-dir DIR`, which also adds the engine's input log. It is never compared: it is there to be read.
 
 ## The workflow
 

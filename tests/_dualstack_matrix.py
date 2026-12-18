@@ -10,23 +10,23 @@ THE CASES (``cells_catalogue``). Each cell is run by OURS in a network of the la
   policies ``v4``, ``v6``, ``v6first``, ``v4first``. TCP and the families are read against the network that has the exit's families (``v4``: cli4, ``v6``: cli6, both: cli46); what travels over UDP (HTTP/3, the
   reflexive WebRTC candidates) against the network that has the road's UDP (a road that carries no UDP, or none over IPv6 where the exit has it: cli46u, whose router drops every datagram). SOCKS4 sends only IPv4
   literals: an exit with IPv4 reads as cli4; an exit with IPv6 only reads as the retail through the same SOCKS4 proxy (the protocol has no IPv6: both fail);
-* the extra cells: the contexts A, B and C, the remote client, E1 and E1-e (WebRTC with the permission), E2 (plain HTTP through an HTTP proxy), E4 (Happy Eyeballs with a forced declaration), the preconnect through each kind of proxy (``preconnect-<kind>-proxy`` towards ``https://pre.test``, ``preconnect-<kind>-proxy-plain`` towards ``http://pre.test``, each against retail run directly in the network that has the families of the exit), and one diagnosis
+* the extra cells: the contexts A, B and C, the remote client, E1 and E1-e (WebRTC with the permission), E2 (plain HTTP through an HTTP proxy), E4 (Happy Eyeballs with a forced declaration), the preconnect through each kind of proxy (``preconnect-<kind>-proxy`` towards ``https://pre.test``, ``preconnect-<kind>-proxy-plain`` towards ``http://pre.test``, each against retail run directly in the network that has the families of the exit; a cell towards ``https://pre.test`` reads ``preconnect.reuse`` and ``preconnect.openings`` against the plain one of that network where that retail run sent the real request over QUIC: ``Cell.ref_plain``), and one diagnosis
   (the ``:authority`` an HTTP/2 proxy is sent for an IPv6 literal): ours is judged against RFC 3986, retail's is only reported (``PROXY_DIAGNOSES``).
 
 WHAT IS COMPARED (columns; the slot says which reference a column is read against): ``tcp.<dest>`` (outcome class, family, protocol of the first visit: the outcome and the family against the reference of the families, the protocol, which is HTTP/3 only where UDP reaches the site, against the reference of the UDP when a cell has one apart; for a destination that has an HTTPS record in the zone of the lab, ``HTTPS_DESTINATIONS``, ``h3hint``
 today, only the outcome and the family: Firefox 159 without TRR and without Happy Eyeballs does not wait for the record, so the first visit is h2 or h3 by a race, the same retail reference was h2 in one part and h3 in three of run 48691380194, nsHttpChannel.cpp:8343-8348 sets NS_HTTP_FORCE_WAIT_HTTP_RR only with the TRR, nsHttpConnectionMgr.cpp:1759-1764 holds a transaction only with that flag,
-nsHttpTransaction.cpp:3816 ``if (mActivated)`` discards a record that arrives later; its protocol is the reading ``protocol.<dest>``, reported on both sides and never judged), ``https_rr.<dest>`` (``yes``: an HTTPS question for the name; ``no``: the name is in the log with A or AAAA and no HTTPS; not measured, never an agreement: the name is nowhere in the log although the first visit is ok; read from the lab's DNS where the browser resolves, from the DoH of the core
-behind a SOCKS proxy, against the reference of the families; ``n/a`` on both sides where either first visit failed; not judged behind an HTTP or an HTTPS proxy, where the name goes to the proxy and the channel asks no record for a CONNECT, nsHttpChannel.cpp:8335-8341, ``NAME_AT_PROXY_WHY``), ``h3.<dest>`` (the family QUIC arrived by, or none), and, for the cell of the question of HTTP/3 by the families (``Cell.sync``), reported and never judged: ``won.<dest>`` and ``sync.<dest>`` (the family that won the first visit, a race between the families), ``attempt.first.<dest>`` and ``attempt.families.<dest>`` (the family of the first connection attempt that reached the site for the name and the families attempted, read from the order of the server's record; see ``ATTEMPT_FIRST``), ``webrtc.host``
+nsHttpTransaction.cpp:3816 ``if (mActivated)`` discards a record that arrives later; its protocol is the reading ``protocol.<dest>``, reported on both sides and never judged), ``https_rr.<dest>`` (``yes``: an HTTPS question for the name; ``no``: the name is in the log with A or AAAA and no HTTPS; not measured, never an agreement: the name is nowhere in the log although the first visit is ok; read from the lab's DNS where the browser resolves (ours direct, and every retail run), from the DoH of the core
+of ours behind any proxy (http, https, socks: Juggler sets ALWAYS_TUNNEL_VIA_PROXY on the http and https proxy of the session, the browser resolves every name by the DoH of the core and the CONNECT names the address, ``network/doh/FEATURE.md`` of the series), against the reference of the families; ``n/a`` on both sides where either first visit failed; judged behind an HTTP or an HTTPS proxy too: the channel asks no record for a CONNECT in the engines before the 75 (nsHttpChannel.cpp:8334-8344, ``httpsRRAllowed`` needs ``!UsingConnect()``), declared there with ``until_engine``, and the engine 75 asks it inside the tunnel as retail does without a proxy), ``h3.<dest>`` (the family QUIC arrived by, or none), and, for the cell of the question of HTTP/3 by the families (``Cell.sync``), reported and never judged: ``won.<dest>`` and ``sync.<dest>`` (the family that won the first visit, a race between the families), ``attempt.first.<dest>`` and ``attempt.families.<dest>`` (the family of the first connection attempt that reached the site for the name and the families attempted, read from the order of the server's record; see ``ATTEMPT_FIRST``), ``webrtc.host``
 and ``webrtc.reflexive`` (candidate tokens ``type/protocol/family/role``; the role is what a page can tell: ``mdns``, ``private``, ``public``), ``webrtc.relation.host`` (the host address against the public address
-of each family, read against the reference of the families) and ``webrtc.relation.srflx`` (whether a server-reflexive candidate exists, read against the reference of the UDP), and the checks beside them: ``declaration.v6``, ``atyp.family``, ``doh.types`` (each name of the page that has an A record asked for A and AAAA, ``RESOLVED_TYPES``, whatever the exit),
+of each family, read against the reference of the families) and ``webrtc.relation.srflx`` (whether a server-reflexive candidate exists, read against the reference of the UDP), and the checks beside them: ``declaration.v6``, ``atyp.family``, ``doh.types`` (each name of the page that has an A record asked for A and AAAA, ``RESOLVED_TYPES``, whatever the exit), ``doh.home`` (where the exit has no IPv4, the resolver of the machine of the browser is never asked the name of the DoH: the trap of the lab, Linux),
 ``zone.timezone``, ``order.atyp``, ``leak.site`` (a direct IPv6 connection of the home), ``zone.context``, ``connect.target`` (the preconnect cell: the target of the CONNECT is an address, not a name), ``h2.authority.<dest>`` (the diagnosis: the raw ``:authority`` is ``[address]:port`` for the IPv6 literal and for a name that resolves only to IPv6). An outcome is a class (``ok`` with its family, or ``error``: Firefox's own error page codes differ between a refused proxy and a missing
 address, a page cannot tell and neither does this). A value that was not measured is a failure, never an agreement.
 
 THE VISITS. A destination gets the extra visits that look for HTTP/3 (``H3_VISITS``, and one QUIC wait after the first visit) only where UDP reaches the site (``quic_road``: the network of the UDP reference carries UDP and has
 no proxy road). On cli46u and behind a proxy without a UDP relay HTTP/3 cannot arrive and ``tcp.<dest>`` reads the first visit, so a case there visits each destination once (``extra_visits``).
 
-THE KNOWN DIFFERENCES (``tests/gates/dualstack_known_differences.json``): one entry per difference, ``cell``, ``signature`` (the text ``judge`` recomputes from the records), ``why``, ``closes``, ``until_engine`` where an engine closes it (the entry declares nothing from that engine on) and ``os`` (``linux`` or ``windows``) where only one system has the difference (the entry declares nothing on the other). A difference no entry declares
-is red; an entry whose difference is no longer seen is red; the file may only shorten against ``origin/main`` (``known_problems``).
+THE KNOWN DIFFERENCES (``tests/gates/dualstack_known_differences.json``): one entry per difference, ``cell``, ``signature`` (the text ``judge`` recomputes from the records), ``why``, ``closes``, ``until_engine`` where an engine closes it (the entry declares nothing from that engine on) and ``os`` (``linux`` or ``windows``) where only one system has the difference (the entry declares nothing on the other) and, on an entry of Windows that is a difference of the lab's retail only, ``reference`` (``windows-below-22000``: the retail of the lab is Windows Server 2022, build 20348, and the machine declared is Windows 11; the entry is red on a host of build 22000 or more). A difference no entry declares
+is red; an entry whose difference is no longer seen is red; the file may only shorten against ``origin/main``, except for an entry on a column that main did not judge on that cell and an entry with a ``reference`` (``known_problems``, ``main_unjudged_slots``).
 Each known difference is measured against retail in the same run: stock-test: tests/test_dualstack_matrix_e2e.py::test_every_cell_reads_what_retail_reads_or_its_difference_is_declared.
 """
 from __future__ import annotations
@@ -44,14 +44,16 @@ import urllib.parse
 from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Callable, Collection, Dict, Iterable, List, Optional, Sequence, Tuple
 from unittest import mock
 
 import _dualstack_cells as cells
+import _dualstack_heorder as heorder
 import _dualstack_lab as lab
+import _dualstack_names as lab_names
 import _dualstack_proxies as proxies
 import _dualstack_services as services
-from _doh_servers import DOH_PROVIDER_PREFS
+from _doh_servers import DOH_HOST, DOH_PROVIDER_PREFS
 from _engine_tag import engine_number_of_tag
 from invisible_core import seal as core_seal
 from _waits import wait_until
@@ -62,13 +64,13 @@ KNOWN_PATH = ROOT / KNOWN_RELATIVE
 PART_VARIABLE = "DUALSTACK_PART"
 REPORT_VARIABLE = "DUALSTACK_REPORT_DIR"
 MAIN_FILE_VARIABLE = "DUALSTACK_MAIN_KNOWN"
+MAIN_UNJUDGED_VARIABLE = "DUALSTACK_MAIN_UNJUDGED"
 MAIN_REF = "origin/main"
 
 UNMEASURED = cells.UNMEASURED
 ABSENT = "absent"
 FAMILY, UDP = "family", "udp"
-#: The slot of the columns ``https_rr.<dest>``: who asks the lab's DNS for the names of the page. The browser does (directly, and behind a SOCKS proxy through the DoH of the core); behind an HTTP or an HTTPS proxy it does not
-#: (``NAME_AT_PROXY_WHY``), so the slot is not judged there (``unjudged_slots``).
+#: The slot of the columns ``https_rr.<dest>``: who asks for the names of the page (ours direct and every retail run: the browser, to the lab's DNS; ours behind any proxy, http, https or socks: the core, through its DoH).
 RESOLVER = "resolver"
 #: The WebRTC columns that are read against the reference of the UDP: the server-reflexive candidates and whether one exists need a road that carries UDP, so a road with none is read against the network that
 #: has none; the host candidates and where they stand (``webrtc.relation.host``) are the machine's and are read against the reference of the families.
@@ -113,10 +115,6 @@ IPV6_LITERAL_DESTINATIONS = ("lit6",)
 HAPPY_EYEBALLS = (("network.http.happy_eyeballs_enabled", True),)
 FIRST_COMPARED = ("tcp", "h3")
 HTTPS_COLUMN = "https_rr."
-#: Why ``https_rr.<dest>`` is not judged behind an HTTP or an HTTPS proxy. The browser does not resolve the name there: the proxy does, and the channel does not ask for the HTTPS record of a request that goes through CONNECT (Firefox 159,
-#: FIREFOX_159_0_RELEASE 9a2dc53c369c7ae5172018b35988e1d2ffeff402, netwerk/protocol/http/nsHttpChannel.cpp:8334-8344: ``httpsRRAllowed`` needs ``!mConnectionInfo->UsingConnect()`` and a proxy DNS strategy of ORIGIN, nsHttp.cpp:1169-1181), so the lab's
-#: DNS sees no HTTPS question from retail or from ours on such a road.
-NAME_AT_PROXY_WHY = "not judged: the name goes to the proxy (nsHttpChannel.cpp:8335-8341, UsingConnect at 8340)"
 
 
 def destination_host(dest: str) -> str:
@@ -142,10 +140,14 @@ class Road:
     where: str = WHERE_PX
     #: An ``https`` proxy that offers HTTP/2 and takes CONNECT inside a stream.
     h2: bool = False
+    #: An ``http`` or ``https`` proxy that serves a CONNECT to 443 and to the port of the lab's https site, and refuses any other port with 403 (``connect_ports`` of ``_dualstack_proxies``): the rule of Squid that
+    #: many real proxies keep (``http_access deny CONNECT !SSL_ports``: 443 only). The sites of the lab are at ports the system picks, so the site's port stands for the 443 of the page (``proxy_configs``); the 443 itself is
+    #: served too, because the core's launch reaches its echo endpoints there (``https://<address>/cdn-cgi/trace``, ``CONNECT <address>:443``), as a real Squid with ``SSL_ports`` 443 does.
+    ssl_ports_only: bool = False
 
     @property
     def name(self) -> str:
-        parts = ([] if self.where == WHERE_PX else [self.where]) + [self.kind] + (["h2"] if self.h2 else []) + ([self.udp] if self.kind == proxies.SOCKS5 else []) + [self.policy]
+        parts = ([] if self.where == WHERE_PX else [self.where]) + [self.kind] + (["h2"] if self.h2 else []) + ([self.udp] if self.kind == proxies.SOCKS5 else []) + [self.policy] + (["ssl-ports"] if self.ssl_ports_only else [])
         return "-".join(parts)
 
     @property
@@ -154,8 +156,12 @@ class Road:
         return self.kind != proxies.SOCKS4
 
 
-def road(kind: str, policy: str, udp: Optional[str] = None, where: str = WHERE_PX, h2: bool = False) -> Road:
-    return Road(kind, policy, (udp or proxies.UDP_BOTH) if kind == proxies.SOCKS5 else proxies.UDP_NONE, where, h2)
+def road(kind: str, policy: str, udp: Optional[str] = None, where: str = WHERE_PX, h2: bool = False, ssl_ports_only: bool = False) -> Road:
+    return Road(kind, policy, (udp or proxies.UDP_BOTH) if kind == proxies.SOCKS5 else proxies.UDP_NONE, where, h2, ssl_ports_only)
+
+
+#: The last part of the id of a ``Reference`` that is started with ``-first-startup``.
+FIRST_STARTUP_ID = "first-startup"
 
 
 @dataclass(frozen=True)
@@ -166,12 +172,21 @@ class Reference:
     road: Optional[Road] = None
     prefs: Tuple[Tuple[str, Any], ...] = ()
     executor: str = EXECUTOR_CELLS
+    #: The type of answer the network of the run holds back for the names that have both families (``_dualstack_latency``): None is the network of the lab (nothing is held), ``AAAA`` its twin.
+    held: Optional[str] = None
+    #: Retail started on a NEW profile with the command-line flag ``-first-startup`` (``FirstStartup.sys.mjs``: the first window waits for the first Nimbus update). It is part of the id: it is a run of its own, never shared with
+    #: the reference of the same network and workload that comes back from a model, and it never comes back (``test_dualstack_matrix_e2e.returns_reference``).
+    first_startup: bool = False
 
     @property
     def id(self) -> str:
         parts = [self.net] + ([self.road.name] if self.road is not None else []) + [self.workload]
         if self.prefs:
             parts.append(",".join("%s=%s" % pair for pair in self.prefs))
+        if self.held is not None:
+            parts.append("held=%s" % self.held)
+        if self.first_startup:
+            parts.append(FIRST_STARTUP_ID)
         return "/".join(parts)
 
 
@@ -200,16 +215,24 @@ class Cell:
     executor: str = EXECUTOR_CELLS
     #: A Windows config key (``lab.WINDOWS_WHY_OS``) that keeps this cell off Windows, whatever its references.
     windows_key: Optional[str] = None
+    #: The home of the plan (``lab.CLIENTS``) whose families the Windows lab holds while this cell runs there, when it is not the dual-stack one: ``direct-cli4`` runs on a lab with IPv4 only (``lab.WindowsLab(label="cli4")``),
+    #: the same client as on Linux, so the network of this cell and of its references is not read as the home with NAT44 that Windows cannot make.
+    windows_home: Optional[str] = None
     sync: bool = False
     #: The product promises to refuse this launch (direct, on an exit with no IPv4): the cell asserts the refusal, nothing is compared.
     refusal: bool = False
     #: On Windows, a cell that sets this is launched with ``udp_stun_servers`` naming the lab's STUN over IPv4 and over IPv6, so that the engine observes the IPv6 of the exit; the retail browser is given nothing. On Linux every cell is (``build_case``).
     #: Today no cell that runs on Windows sets it: e1-permission is Linux only (``windows_key``) and e1e-permission-no-udp has a reference on the network that filters UDP, which Windows does not make.
     exit_stun: bool = False
+    #: The type of answer the network of the cell holds back (``Reference.held``): its references are given the same network. None: nothing is held.
+    held: Optional[str] = None
+    #: A preconnect cell towards ``https://pre.test`` only: retail run directly in the same network towards ``http://pre.test`` (its twin cell's reference). Where the real request of the retail run of the
+    #: families went over QUIC, ``preconnect.reuse`` and ``preconnect.openings`` are read against this one (``check_preconnect_readings``). None in every other cell.
+    ref_plain: Optional[Reference] = None
 
     @property
     def references(self) -> Tuple[Reference, ...]:
-        found = [r for r in (self.ref_family, self.ref_udp) if r is not None]
+        found = [r for r in (self.ref_family, self.ref_udp, self.ref_plain) if r is not None]
         return tuple(dict.fromkeys(found))
 
     @property
@@ -228,6 +251,12 @@ class Ports:
     #: The ports of the two plain sites (``services.PlainSiteServer``): where ``http://pre.test`` is served, and where the page that names it is.
     plain: int = 0
     plain_page: int = 0
+
+    def __post_init__(self) -> None:
+        # The plain echo (``_dualstack_echo.EchoServer``: the wildcard, port 0, the system's pick) is the port the cell ``e2-plain-http-connect-refused`` sends its CONNECT to and the road of that cell must refuse: it must be neither
+        # the 443 of the echo endpoints of the core's launch nor the port of the site, the two the road serves (``proxy_configs``).
+        if self.echo in (services.HTTPS_PORT, self.site):
+            raise ValueError("the plain echo is at port %d, which the proxy of the CONNECT to a port it does not allow serves (443 and the port of the site %d): the cell could not prove a refusal" % (self.echo, self.site))
 
 
 @dataclass(frozen=True)
@@ -250,7 +279,27 @@ class RunData:
     #: The records of the lab's STUN written during the run (``service`` ``stun``: ``via``, ``port``, ``mapped``). Shown in the report (``stun_sources``), never compared.
     stun_log: List[Dict[str, Any]] = field(default_factory=list)
     proxy_log: List[Dict[str, Any]] = field(default_factory=list)
+    #: The questions the resolver of the browser's own machine (the trap of the lab: ``_dualstack_trap``) received during the run, the answers to the connectivity service of Firefox included (``lab.trap_queries`` tells them
+    #: apart). None where the lab has no such resolver (Windows has one resolver, the lab's DNS): a check that reads it then has not measured.
+    trap_log: Optional[List[Dict[str, Any]]] = None
     extra: Dict[str, Any] = field(default_factory=dict)
+    #: The files of the Firefox log the run was observed by (``he_control``): None for a run that was not observed (nothing is judged), an empty list for one that was and left none.
+    mozlog: Optional[List[Path]] = None
+    #: The DNS path of the browser's machine, as the lab that built it says (``_dualstack_lab.dns_path_of``): ``he.control`` names it in a problem of the browser part. None where the caller did not name it.
+    dns_path: Optional[str] = None
+
+
+#: The services of the lab whose records are the record of the sites of a run (``RunData.site_log``).
+SITE_SERVICES = ("site", "hint", "plain", "plain-page")
+
+
+def slices_of(site_records: Sequence[Dict[str, Any]], proxy_records_by_log: Sequence[Sequence[Dict[str, Any]]], names: Collection[str]) -> Dict[str, List[Dict[str, Any]]]:
+    """The slices of the servers' records a run reads, from what its servers wrote during it (``RunData`` takes them as its keywords): ``site_log`` (the records of ``SITE_SERVICES``), ``echo_log``, ``doh_log`` and
+    ``stun_log`` (the records of that ``service``) of the services' log, and ``proxy_log`` (the records of the proxies named ``names``, of every proxy log in turn). A record of another service, such as the note of a worker
+    the pool of a process had to create (``service`` ``workers``; ``proxy`` None in a proxy log), is in none of them."""
+    return {"site_log": [r for r in site_records if r.get("service") in SITE_SERVICES], "echo_log": [r for r in site_records if r.get("service") == "echo"],
+            "doh_log": [r for r in site_records if r.get("service") == "doh"], "stun_log": [r for r in site_records if r.get("service") == "stun"],
+            "proxy_log": [r for records in proxy_records_by_log for r in records if r.get("proxy") in names]}
 
 
 @dataclass
@@ -268,6 +317,8 @@ class Perimeter:
     runs: bool = True
     skip_slots: Tuple[str, ...] = ()
     why_os: Tuple[Tuple[str, str, str], ...] = ()
+    #: The home the lab of this system is made for while the cell runs (``lab.WindowsLab(label=...)``): the families of that home are the families of the lab's adapter. ``lab.DUAL_STACK`` unless the cell says otherwise (``Cell.windows_home``).
+    lab_home: str = lab.DUAL_STACK
 
 
 # ---------------------------------------------------------------------------------------------------------------------------------------------- the workloads
@@ -379,9 +430,16 @@ HOME_HTTP_V4 = road(proxies.HTTP, proxies.V4, where=WHERE_CTX)
 STRICT_ROAD = road(proxies.SOCKS5, proxies.V4, proxies.UDP_STRICT)
 H2_ROAD = road(proxies.HTTPS, proxies.V6FIRST, h2=True)
 PLAIN_ROAD = road(proxies.HTTP, proxies.V4FIRST)
+#: An HTTP proxy that refuses a CONNECT to any port but the one of the https site (which stands for the lab's 443 of the page) and the 443 of the echo endpoints of the core's launch: the road of the two cells of the CONNECT to a
+#: port the proxy does not allow (the one refused is the port of the plain echo, ``Ports.echo``, a port the system picks that is neither of the two).
+SSL_PORTS_ROAD = road(proxies.HTTP, proxies.V6FIRST, ssl_ports_only=True)
 #: A SOCKS5 relay that carries IPv6 although the exit has only IPv4 (the core's rule: coherent only when the relay carries none of the families the exit lacks): no UDP is expected.
 EXTRA_ROAD = road(proxies.SOCKS5, proxies.V4, proxies.UDP_EXTRA)
 NO_UDP_V6_ROAD = road(proxies.SOCKS5, proxies.V6FIRST, proxies.UDP_NONE)
+
+
+#: The home with IPv4 only that the Windows lab can be (``lab.WindowsLab(label=...)``: its adapter holds IPv4 addresses only, and ``lab.WindowsLab.check_ipv4_only`` reads from the system that no adapter has an IPv6 address that is not link-local).
+WINDOWS_IPV4_ONLY_HOME = "cli4"
 
 
 def _direct_cells() -> List[Cell]:
@@ -390,7 +448,8 @@ def _direct_cells() -> List[Cell]:
         if label == "cli6":      # the product promises to refuse a direct launch on an exit with no IPv4: the cell asserts the refusal (retail is still run there: the control that IPv6 works)
             out.append(Cell("direct-cli6", "direct", label, ref_family=Reference(label, "standard"), checks=("refusal",), refusal=True))
             continue
-        out.append(Cell("direct-" + label, "direct", label, ref_family=Reference(label, "standard"), expect_v6=6 in lab.client(label).families, checks=("declaration", "zone") + (("host-ports",) if label == "cli46" else ())))
+        out.append(Cell("direct-" + label, "direct", label, ref_family=Reference(label, "standard"), expect_v6=6 in lab.client(label).families, checks=("declaration", "zone") + (("host-ports",) if label == "cli46" else ()),
+                        windows_home=label if label == WINDOWS_IPV4_ONLY_HOME else None))
     return out
 
 
@@ -410,6 +469,8 @@ def _proxy_cells() -> List[Cell]:
                                 checks=("refusal",), refusal=True))
                 continue
             checks = ["declaration"] + (["atyp", "doh"] if kind == proxies.SOCKS5 else ["doh"] if kind == proxies.SOCKS4 else [])
+            if policy == proxies.V6:      # an exit with no IPv4: the name of the DoH goes to the exit, never to the resolver of the machine of the browser
+                checks.append(DOH_HOME_CHECK)
             out.append(Cell("proxy-" + r.name, "proxy", "clipx", road=r, ref_family=family, ref_udp=udp_ref, prefs=_ours_proxy_prefs(), expect_v6=road_expects_v6(r, family),
                             checks=tuple(checks)))
     return out
@@ -424,8 +485,15 @@ def _extra_cells() -> List[Cell]:
         Cell("context-b", "context", "clipx", road=LAUNCH_ROAD, workload="contexts", prefs=_ours_proxy_prefs(), ref_family=cli46_dual, expect_v6=False,
              contexts=(Context("dual", CONTEXT_ROAD_DUAL, ("dual",)),), checks=("declaration",)),
         Cell("context-c", "context", "clipx", road=LAUNCH_ROAD, workload="contexts", prefs=_ours_proxy_prefs(), contexts=(Context("own", CONTEXT_ROAD_V6, ("dual",)),),
-             checks=("context-zone",), executor=EXECUTOR_CONTEXT, windows_key="browser with a proxy and no direct road"),
-        Cell("remote-cli46", "remote", "cli46", side="ours-remote", ref_family=Reference("cli46", "standard"), expect_v6=True, checks=("declaration", "zone")),
+             checks=("context-zone", DOH_HOME_CHECK), executor=EXECUTOR_CONTEXT, windows_key="browser with a proxy and no direct road"),
+        #: ``launch_server`` serves no persistent profile, so ours-remote cannot come back from a model and stays on a NEW profile; the pair is coherent (new with new): its retail reference is retail on a new profile started
+        #: with ``-first-startup``, which holds the first window until the first Nimbus update ends (``FirstStartup.sys.mjs``, ``BrowserContentHandler.sys.mjs`` 706-712), and is no run of ``direct-cli46``'s reference.
+        Cell("remote-cli46", "remote", "cli46", side="ours-remote", ref_family=Reference("cli46", "standard", first_startup=True), expect_v6=True, checks=("declaration", "zone", "model")),
+        #: The twin network (``_dualstack_latency``): the lab holds the AAAA of the names that have both families ``heorder.held_seconds()`` and answers the A at once, so both browsers read the A first and connect over IPv4 where Happy Eyeballs
+        #: waits for the preferred family no longer than its own delay. The same dual-stack home, the same name: the first visit of ``dual`` is read against retail in the network of the A first, as it is read
+        #: in the network that holds nothing (the AAAA within the wait of Happy Eyeballs after the A or before it) by every other cell.
+        Cell("held-aaaa-cli46", "held", "cli46", workload="dual-only", held=heorder.HELD_AAAA, ref_family=Reference("cli46", "dual-only", held=heorder.HELD_AAAA), expect_v6=True,
+             checks=("declaration",)),
         Cell("e4-sym", "e4", "cli46", workload="hint", prefs=HE_PREFS, declaration=declaration_text("cli46", True), ref_family=Reference("cli46", "hint", prefs=HE_PREFS), checks=(), sync=True),
         Cell("e4-v6off", "e4", "cli46", workload="hint", prefs=HE_PREFS, declaration=declaration_text("cli46", False), ref_family=Reference("cli4", "hint", prefs=HE_PREFS), checks=()),
         Cell("e1-permission", "e1", "cli46", workload="permission", ref_family=Reference("cli46", "permission"), expect_v6=True, checks=("declaration",), exit_stun=True,
@@ -434,12 +502,16 @@ def _extra_cells() -> List[Cell]:
              checks=("declaration",), exit_stun=True),
         Cell("e2-plain-http", "e2", "clipx", road=PLAIN_ROAD, workload="plain", prefs=_ours_proxy_prefs(), ref_family=Reference("cli46", "plain", executor=EXECUTOR_PLAIN),
              executor=EXECUTOR_PLAIN),
+        Cell("e2-plain-http-connect-refused", "e2", "clipx", road=SSL_PORTS_ROAD, workload="plain", prefs=_ours_proxy_prefs(), ref_family=Reference("cli46", "plain", executor=EXECUTOR_PLAIN),
+             checks=("connect-refused",), executor=EXECUTOR_PLAIN),
+        Cell("e2-https-connect-allowed", "e2", "clipx", road=SSL_PORTS_ROAD, workload="dual-only", prefs=_ours_proxy_prefs(), ref_family=Reference("cli46", "dual-only"), checks=("connect-allowed",)),
         Cell("proxy-socks5-strict-v4", "strict", "clipx", road=STRICT_ROAD, ref_family=road_references(STRICT_ROAD)[0], prefs=_ours_proxy_prefs(), expect_v6=False,
              checks=("declaration", "atyp", "doh")),
         Cell("proxy-socks5-extra-v4", "extra", "clipx", road=EXTRA_ROAD, ref_family=road_references(EXTRA_ROAD)[0], ref_udp=road_references(EXTRA_ROAD)[1], prefs=_ours_proxy_prefs(),
              expect_v6=False, checks=("declaration", "atyp", "doh")),
         Cell("preconnect-http-proxy", "preconnect", "clipx", road=PLAIN_ROAD, workload="preconnect", prefs=_ours_proxy_prefs(),
-             ref_family=Reference("cli46", "preconnect", executor=EXECUTOR_PRECONNECT), checks=("preconnect", "connect-target"), executor=EXECUTOR_PRECONNECT),
+             ref_family=Reference("cli46", "preconnect", executor=EXECUTOR_PRECONNECT), checks=("preconnect", "connect-target"), executor=EXECUTOR_PRECONNECT,
+             ref_plain=preconnect_reference("cli46", "preconnect-plain")),
     ] + _preconnect_cells()
 
 
@@ -467,7 +539,8 @@ PRECONNECT_ROADS = (("http", PLAIN_ROAD), ("https", road(proxies.HTTPS, proxies.
 
 
 def _preconnect_cells() -> List[Cell]:
-    """The preconnect cells besides the first: ``preconnect-<kind>-proxy`` (the page names ``https://pre.test``) for the other three kinds, and ``preconnect-<kind>-proxy-plain`` (``http://pre.test``) for all four."""
+    """The preconnect cells besides the first: ``preconnect-<kind>-proxy`` (the page names ``https://pre.test``) for the other three kinds, and ``preconnect-<kind>-proxy-plain`` (``http://pre.test``) for all four.
+    A cell towards ``https://pre.test`` has the reference of its plain twin too (``Cell.ref_plain``)."""
     out: List[Cell] = []
     for scheme, workload in (("https", "preconnect"), ("http", "preconnect-plain")):
         for kind, r in PRECONNECT_ROADS:
@@ -475,7 +548,8 @@ def _preconnect_cells() -> List[Cell]:
                 continue      # the cell above, with the check of the CONNECT target
             net = road_references(r)[0].net
             out.append(Cell("preconnect-%s-proxy%s" % (kind, "" if scheme == "https" else "-plain"), "preconnect", "clipx", road=r, workload=workload, prefs=_ours_proxy_prefs(),
-                            ref_family=preconnect_reference(net, workload), checks=("preconnect",), executor=EXECUTOR_PRECONNECT))
+                            ref_family=preconnect_reference(net, workload), checks=("preconnect",), executor=EXECUTOR_PRECONNECT,
+                            ref_plain=preconnect_reference(net, "preconnect-plain") if scheme == "https" else None))
     return out
 
 
@@ -567,10 +641,10 @@ def exit_families(cell: Cell) -> Tuple[int, ...]:
 
 
 def reference_deviations(cell: Cell) -> List[Tuple[str, str]]:
-    """``(slot, what differs)`` for each reference of the cell (``ref_family``, ``ref_udp``) that is not retail run directly in a network with the families of the exit the cell declares (``exit_families``)."""
+    """``(slot, what differs)`` for each reference of the cell (``ref_family``, ``ref_udp``, ``ref_plain``) that is not retail run directly in a network with the families of the exit the cell declares (``exit_families``)."""
     found: List[Tuple[str, str]] = []
     want = exit_families(cell)
-    for slot in ("ref_family", "ref_udp"):
+    for slot in ("ref_family", "ref_udp", "ref_plain"):
         ref = getattr(cell, slot)
         if ref is None:
             continue
@@ -649,10 +723,11 @@ def parse_part(text: Optional[str]) -> Tuple[int, int]:
 
 def perimeter(cell: Cell, platform: str) -> Perimeter:
     """What ``platform`` (``linux`` or ``windows``) runs of ``cell``. Windows has the one dual-stack adapter: a cell whose family reference is another network does not run, a cell whose UDP reference is
-    another runs without its UDP columns, a preconnect cell runs without the column of the peer (``PEER``), and each missing configuration says why with the words of ``lab.WINDOWS_WHY_OS``."""
+    another runs without its UDP columns, a preconnect cell runs without the column of the peer (``PEER``), and each missing configuration says why with the words of ``lab.WINDOWS_WHY_OS``. A cell that names its
+    home (``Cell.windows_home``: ``direct-cli4``) runs there on a lab of that home, with its network read as it is on Linux, and ``Perimeter.lab_home`` says which."""
     if platform != "windows":
         return Perimeter()
-    keys_of_net = {"cli4": "home with NAT44", "cli6": "direct IPv6 only", "cli46u": "dual-stack network that filters UDP"}
+    keys_of_net = {net: key for net, key in (("cli4", "home with NAT44"), ("cli6", "direct IPv6 only"), ("cli46u", "dual-stack network that filters UDP")) if net != cell.windows_home}
     why: List[str] = []
     runs = True
     if cell.windows_key is not None:
@@ -669,12 +744,12 @@ def perimeter(cell: Cell, platform: str) -> Perimeter:
     if runs and "preconnect" in cell.checks:      # the source of a connection is the adapter's own, whoever opened it: the peer of the preconnect is not read
         skip += (PEER,)
         why.append(PEER_WHY)
-    return Perimeter(runs, skip, tuple((key, lab.WINDOWS_WHY_OS[key][0], lab.WINDOWS_WHY_OS[key][1]) for key in dict.fromkeys(why)))
+    return Perimeter(runs, skip, tuple((key, lab.WINDOWS_WHY_OS[key][0], lab.WINDOWS_WHY_OS[key][1]) for key in dict.fromkeys(why)), cell.windows_home or lab.DUAL_STACK)
 
 
 def needed_references(cell: Cell, perimeter: Perimeter) -> List[Reference]:
-    """The references ``cell`` is read against on a system whose perimeter is ``perimeter``: the family reference, and the UDP one unless the system cannot read the UDP slot."""
-    return [r for r in cell.references if r == cell.ref_family or UDP not in perimeter.skip_slots]
+    """The references ``cell`` is read against on a system whose perimeter is ``perimeter``: the family reference and the plain one (``Cell.ref_plain``), and the UDP one unless the system cannot read the UDP slot."""
+    return [r for r in cell.references if r in (cell.ref_family, cell.ref_plain) or UDP not in perimeter.skip_slots]
 
 
 def quic_road(reference: Optional[Reference]) -> bool:
@@ -882,6 +957,35 @@ def part_plan(all_cells: Sequence[Cell], part: Tuple[int, int], platform: str = 
     return plan_parts(all_cells, total, platform)[index - 1]
 
 
+@dataclass(frozen=True)
+class HomeGroup:
+    """What a part runs in the lab of one home (``Perimeter.lab_home``): its cells (catalogue order), the retail references they read themselves against (once each) and whether the diagnoses are run there."""
+    home: str
+    cells: Tuple[Cell, ...]
+    references: Tuple[Reference, ...]
+    diagnostics: bool = False
+
+
+def homes_of_part(plan: PartPlan, platform: str = "linux") -> List[HomeGroup]:
+    """The part divided by the home whose lab it runs in, in the order the labs are built: the dual-stack home first, then each other home in the order of its first cell. The dual-stack group is always there, even with no cell
+    (the models are made in the lab of ``cli46``, and so are the diagnoses). A reference runs in the lab of the cells that need it (``needed_references``); one that cells of two homes ask is a ``ValueError`` that names the reference and the
+    cells: it would run in the lab of the wrong home for one of them, and this is never decided silently. On Linux (``Perimeter.lab_home`` is always the dual-stack home) a part is one group, with the cells and references of the part in their order."""
+    perimeters = {cell.id: perimeter(cell, platform) for cell in plan.cells}
+    homes = list(dict.fromkeys([lab.DUAL_STACK] + [perimeters[cell.id].lab_home for cell in plan.cells]))
+    asked_by: Dict[Reference, List[Cell]] = {}
+    for cell in plan.cells:
+        for reference in needed_references(cell, perimeters[cell.id]):
+            asked_by.setdefault(reference, []).append(cell)
+    home_of: Dict[Reference, str] = {}
+    for reference, askers in asked_by.items():
+        asking = list(dict.fromkeys(perimeters[cell.id].lab_home for cell in askers))
+        if len(asking) > 1:
+            raise ValueError("the reference %s is asked by cells of %d homes: %s: it can run in the lab of one home only (Perimeter.lab_home), and in the other it would be read in the wrong lab"
+                             % (reference.id, len(asking), "; ".join("%s: %s" % (home, ", ".join(c.id for c in askers if perimeters[c.id].lab_home == home)) for home in asking)))
+        home_of[reference] = asking[0]
+    return [HomeGroup(home, tuple(c for c in plan.cells if perimeters[c.id].lab_home == home), tuple(r for r in plan.references if home_of.get(r, lab.DUAL_STACK) == home), plan.diagnostics and home == lab.DUAL_STACK) for home in homes]
+
+
 def select_cells(all_cells: Sequence[Cell], part: Tuple[int, int], platform: str = "linux") -> List[Cell]:
     """The cells of part ``i`` of ``n`` that run on ``platform`` (``plan_parts``: disjoint, and together all of them)."""
     return list(part_plan(all_cells, part, platform).cells)
@@ -942,6 +1046,8 @@ def build_case(cell: Cell, ports: Ports, ca_bundle: str, geoip_mmdb: str, site_l
     elif cell.exit_stun and number >= ENGINE_WITH_STUN6:
         case["udp_stun"] = cells.exit_stun_servers(ports.stun)
     case.update({"ca_bundle": ca_bundle, "geoip_mmdb": geoip_mmdb, "seed": SEED})
+    if MODEL_CHECK in cell.checks:
+        case["model_reads"] = True
     if site_log is not None:
         case["site_log"] = site_log
     return case
@@ -954,14 +1060,18 @@ def build_reference_case(ref: Reference, ports: Ports, ca_bundle: str, site_log:
     case["road"] = _road_json(ref.road, ports)
     if ref.prefs:
         case["prefs"] = dict(ref.prefs)
+    if ref.first_startup:
+        case["first_startup"] = True
+        case["model_reads"] = True      # the run a cell with the check ``model`` is read against (``MODEL_CHECK``): the same reads, on the same visit
     case["ca_bundle"] = ca_bundle
     if site_log is not None:
         case["site_log"] = site_log
     return case
 
 
-def proxy_configs(where: str, host: str, certificate: Optional[Tuple[str, str]]) -> List[Dict[str, Any]]:
-    """The ``--config`` of the proxies hosted at ``where``: one object per road, listening on ``host`` at a port of the system's pick (``certificate``: ``(cert, key)`` for the ``https`` roads)."""
+def proxy_configs(where: str, host: str, certificate: Optional[Tuple[str, str]], site_port: Optional[int] = None) -> List[Dict[str, Any]]:
+    """The ``--config`` of the proxies hosted at ``where``: one object per road, listening on ``host`` at a port of the system's pick (``certificate``: ``(cert, key)`` for the ``https`` roads; ``site_port``: the port
+    of the lab's https site, which a road with ``ssl_ports_only`` serves a CONNECT to besides the 443 of the echo endpoints the core's launch reaches: ``services.HTTPS_PORT``, where the lab answers them)."""
     out: List[Dict[str, Any]] = []
     for r in all_roads():
         if r.where != where:
@@ -971,6 +1081,10 @@ def proxy_configs(where: str, host: str, certificate: Optional[Tuple[str, str]])
             item["udp"] = r.udp
         if r.h2:
             item["h2"] = True
+        if r.ssl_ports_only:
+            if site_port is None:
+                raise ValueError("a road that serves a CONNECT to 443 and to the port of the site needs that port")
+            item["connect_ports"] = [site_port, services.HTTPS_PORT]
         if r.kind == proxies.HTTPS:
             if certificate is None:
                 raise ValueError("an https proxy needs a certificate and its key")
@@ -1016,11 +1130,20 @@ def _tcp_reading(rows: Sequence[Dict[str, Any]], protocol: bool = True) -> str:
     return UNMEASURED
 
 
+def _quic_guard_ended(rows: Sequence[Dict[str, Any]]) -> bool:
+    """Whether a visit of the destination says that the guard of ``visit_until_quic`` ended the visits with no request over QUIC in the log of the sites (``quic.deadline``)."""
+    return any(isinstance(r.get("quic"), dict) and r["quic"].get("deadline") for r in rows)
+
+
 def _h3_reading(rows: Sequence[Dict[str, Any]]) -> str:
+    """``h3/<family>`` for the first ok visit that read HTTP/3, ``no-h3`` when the visits ended and none did, ``n/a`` for a destination no visit reached, and ``blocked: ...`` (``cells.blocked_quic_reading``) when the
+    guard ended the visits with no request over QUIC: the event that decides it did not come, so nothing is said of HTTP/3."""
     if not rows or _tcp_reading(rows) == UNMEASURED:
         return UNMEASURED
     if _tcp_reading(rows) == "error":
         return "n/a"
+    if _quic_guard_ended(rows):
+        return cells.blocked_quic_reading()
     quic = [r for r in rows if r.get("outcome") == cells.OUTCOME_OK and r.get("protocol") == cells.H3]
     return "h3/%s" % quic[0].get("family") if quic else "no-h3"
 
@@ -1050,9 +1173,11 @@ def with_udp_protocol(family_ref: Dict[str, str], udp_tcp: Dict[str, str]) -> Di
 
 
 def _sync_reading(rows: Sequence[Dict[str, Any]]) -> str:
-    """Whether TCP and QUIC used one family: ``same``, ``tcp=<f>,quic=<f>``, ``no-h3`` (nothing came over QUIC), or unmeasured."""
+    """Whether TCP and QUIC used one family: ``same``, ``tcp=<f>,quic=<f>``, ``no-h3`` (nothing came over QUIC), ``blocked: ...`` (the guard ended the visits, see ``_h3_reading``), or unmeasured."""
     if not rows or _tcp_reading(rows) == UNMEASURED:
         return UNMEASURED
+    if _quic_guard_ended(rows):
+        return cells.blocked_quic_reading()
     quic = [r for r in rows if r.get("outcome") == cells.OUTCOME_OK and r.get("protocol") == cells.H3]
     if not quic:
         return "no-h3"
@@ -1194,7 +1319,8 @@ def difference_of(column: str, ours: str, retail: str) -> Difference:
 
 def compare(ours: Dict[str, str], family_ref: Dict[str, str], udp_ref: Dict[str, str], skip: Sequence[str] = ()) -> Tuple[List[Difference], List[str]]:
     """``(the differences, the columns the reference did not measure)``. A column is read against the reference of its slot; a value ours did not measure is a difference that cannot be declared, a value that
-    is missing on one side only is a difference (an absence is not an agreement), a value the reference did not measure is a broken control."""
+    is missing on one side only is a difference (an absence is not an agreement), a value the reference did not measure is a broken control. A reading that says a guard ended a wait (``cells.BLOCKED``) is not measured:
+    on ours it is a difference that cannot be declared, on the reference a broken control, whatever the other side reads (two ``blocked`` readings are no agreement)."""
     differences: List[Difference] = []
     broken: List[str] = []
     for column in sorted(set(ours) | set(family_ref) | set(udp_ref)):
@@ -1205,9 +1331,9 @@ def compare(ours: Dict[str, str], family_ref: Dict[str, str], udp_ref: Dict[str,
         if column not in ours and column not in reference:
             continue
         mine, theirs = ours.get(column, ABSENT), reference.get(column, ABSENT)
-        if mine == UNMEASURED:
-            differences.append(Difference(column, "%s ours=%s retail=%s" % (column, UNMEASURED, theirs), unmeasured=True))
-        elif theirs == UNMEASURED:
+        if mine == UNMEASURED or cells.is_blocked(mine):      # a wait that a guard ended says nothing of the page: never equal to retail's reading, never declarable
+            differences.append(Difference(column, "%s ours=%s retail=%s" % (column, mine, theirs), unmeasured=True))
+        elif theirs == UNMEASURED or cells.is_blocked(theirs):
             broken.append(column)
         elif mine != theirs:
             differences.append(difference_of(column, mine, theirs))
@@ -1227,6 +1353,66 @@ def declared_v6(value: Optional[str]) -> Optional[int]:
 
 def _unmeasured(column: str, what: str) -> Difference:
     return Difference(column, "%s ours=%s expected=%s" % (column, UNMEASURED, what), unmeasured=True)
+
+
+#: The check of the reads of what the rollouts of Nimbus change for a page, in a cell whose retail reference starts on a new profile with ``-first-startup`` (``Reference.first_startup``): its browser and ours are both enrolled after they start.
+MODEL_CHECK = "model"
+MODEL_COLUMNS = ("model.accept_encoding.first", "model.dictionary", "model.upload")
+
+
+def _site_requests(site_log: Sequence[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    return [r for r in site_log if r.get("service") == "site" and r.get("event") == "request"]
+
+
+def _offered(value: Any) -> str:
+    return "none" if value is None else str(value)
+
+
+def model_accept_encoding_first(site_log: Sequence[Dict[str, Any]]) -> str:
+    """The ``Accept-Encoding`` of the first request the site of the run answered (the document of the first visit), as the server saw it; ``unmeasured`` when the log has no request or the record carries no such key."""
+    requests = _site_requests(site_log)
+    if not requests or "accept_encoding" not in requests[0]:
+        return UNMEASURED
+    return _offered(requests[0]["accept_encoding"])
+
+
+def model_dictionary(site_log: Sequence[Dict[str, Any]]) -> str:
+    """What the browser offered the path the dictionary is for (``services.MODEL_USE_PATH``), the first time it asked: ``accept-encoding=<value>; available-dictionary=<value or none>``; ``unmeasured`` when it never asked."""
+    asked = [r for r in _site_requests(site_log) if r.get("path") == services.MODEL_USE_PATH and "accept_encoding" in r and "available_dictionary" in r]
+    if not asked:
+        return UNMEASURED
+    return "accept-encoding=%s; available-dictionary=%s" % (_offered(asked[0]["accept_encoding"]), _offered(asked[0]["available_dictionary"]))
+
+
+def model_upload(record: Dict[str, Any]) -> str:
+    """What the page read of a ``ReadableStream`` body (``cells.measure_model``) as one stable text: whether ``duplex`` was read, the ``Content-Type`` the request says (``none`` for no header), whether the interface has ``duplex``, and the
+    name of the error where the constructor threw; ``unmeasured`` when the reads were not made."""
+    model = record.get("model")
+    upload = model.get("upload") if isinstance(model, dict) else None
+    if not isinstance(upload, dict):
+        return UNMEASURED
+    text = "duplex_read=%s; content_type=%s; duplex_in_prototype=%s" % ("yes" if upload.get("duplex_read") else "no", _offered(upload.get("content_type")), "yes" if upload.get("duplex_in_prototype") else "no")
+    return text + ("; error=%s" % upload["error"] if upload.get("error") else "")
+
+
+def model_readings(run: RunData) -> Dict[str, str]:
+    return {"model.accept_encoding.first": model_accept_encoding_first(run.site_log), "model.dictionary": model_dictionary(run.site_log), "model.upload": model_upload(run.record)}
+
+
+def check_model(ours: RunData, retail: RunData) -> Tuple[List[Difference], List[str], Dict[str, str], Dict[str, str]]:
+    """``(the differences, the problems of the reference, the readings of ours, the readings of retail)`` of the three columns of ``MODEL_COLUMNS``: each is equal to the retail reading or a difference. A reading of ours that is absent
+    or ``unmeasured`` is a difference that cannot be declared (never a pass); one of retail that is, a problem of the reference."""
+    mine, theirs = model_readings(ours), model_readings(retail)
+    differences: List[Difference] = []
+    problems: List[str] = []
+    for column in MODEL_COLUMNS:
+        if theirs[column] == UNMEASURED:
+            problems.append("the retail reading %s was not measured" % column)
+        if mine[column] == UNMEASURED:
+            differences.append(_unmeasured(column, "a reading equal to retail's" if theirs[column] == UNMEASURED else theirs[column]))
+        elif theirs[column] != UNMEASURED and mine[column] != theirs[column]:
+            differences.append(difference_of(column, mine[column], theirs[column]))
+    return differences, problems, mine, theirs
 
 
 def check_declaration(expected: Optional[bool], value: Optional[str]) -> Optional[Difference]:
@@ -1287,7 +1473,7 @@ def dns_names(dns_log: Sequence[Dict[str, Any]]) -> str:
 
 def https_rr_readings(log: Sequence[Dict[str, Any]], dests: Sequence[str], tcp: Dict[str, str]) -> Dict[str, str]:
     """``https_rr.<dest>`` for each destination of ``dests`` that has an HTTPS record in the zone: whether the browser asked for the HTTPS record of its name. ``log`` is the lab's DNS where the browser resolves the names
-    (direct), the DoH of the core where a SOCKS proxy carries the session (``resolver_log``). ``yes``: the log has an HTTPS question for the name; ``no``: the name is in the log with A or AAAA and no HTTPS; not measured:
+    (ours direct, retail), the DoH of the core where a proxy of any kind carries the session of ours (``resolver_log``). ``yes``: the log has an HTTPS question for the name; ``no``: the name is in the log with A or AAAA and no HTTPS; not measured:
     the name is nowhere in the log although the first visit (``tcp``, the ``tcp.<dest>`` readings of the same side) is ok, a log that lost the run is a failure and never an agreement (as ``with_udp_protocol`` for a protocol not measured)."""
     out: Dict[str, str] = {}
     for dest in (d for d in dests if d in HTTPS_DESTINATIONS):
@@ -1298,13 +1484,10 @@ def https_rr_readings(log: Sequence[Dict[str, Any]], dests: Sequence[str], tcp: 
 
 
 def resolver_log(cell: "Cell", run: "RunData", ours: bool) -> List[Dict[str, Any]]:
-    """The questions about names of the run the ``https_rr`` columns are read from: the DoH of the core for ours behind a SOCKS proxy (the core resolves, the browser does not), the lab's DNS everywhere else."""
-    return run.doh_log if ours and cell.road is not None and cell.road.kind in (proxies.SOCKS4, proxies.SOCKS5) else run.dns_log
-
-
-def unjudged_slots(cell: "Cell") -> Tuple[str, ...]:
-    """The slots no system judges for ``cell``: ``RESOLVER`` behind an HTTP or an HTTPS proxy (``NAME_AT_PROXY_WHY``), where the proxy resolves the name and the lab's DNS never sees the HTTPS question of either side."""
-    return (RESOLVER,) if cell.road is not None and cell.road.kind in (proxies.HTTP, proxies.HTTPS) else ()
+    """The questions about names of the run the ``https_rr`` columns are read from: the DoH of the core for ours behind ANY proxy road (``proxies.KINDS``: http, https, socks5, socks4), the lab's DNS for ours direct and for every
+    retail run. Behind a SOCKS proxy the core resolves; behind an http or an https proxy Juggler sets ALWAYS_TUNNEL_VIA_PROXY on the proxy of the session, so the browser resolves every name itself by the DoH of the core
+    through the proxy and the CONNECT names the address (``network/doh/FEATURE.md`` of the series: the proxy resolves nothing of its own): the lab's DNS never sees the names of ours there."""
+    return run.doh_log if ours and cell.road is not None and cell.road.kind in proxies.KINDS else run.dns_log
 
 
 def first_protocol(record: Dict[str, Any], dest: str, context: str = cells.DEFAULT_CONTEXT) -> str:
@@ -1389,6 +1572,20 @@ def check_doh(doh_log: Sequence[Dict[str, Any]]) -> Optional[Difference]:
     if asked and not wrong:
         return None
     return Difference("doh.types", "doh.types ours=%s expected=%s" % ("|".join(wrong) or "none", RESOLVED_TYPES))
+
+
+#: The check of the name of the DoH of a session whose exit has no IPv4: the browser sends the NAME to the exit (the proxy resolves it with the DNS of the exit) and never asks the resolver of its own machine for it.
+DOH_HOME_CHECK = "doh-home"
+
+
+def check_doh_home(trap_log: Optional[Sequence[Dict[str, Any]]], name: str = DOH_HOST) -> Optional[Difference]:
+    """The resolver of the machine of the browser (the trap of the lab, which records every question and refuses it) was never asked the name of the DoH of the session: where the exit has no IPv4 the literal of the
+    bootstrap is out of reach, the name goes to the exit (SOCKS5 DOMAINNAME, SOCKS4a, the name of the CONNECT behind an HTTP or an HTTPS proxy) and the proxy resolves it with the DNS of the exit. ``ours`` is the number of
+    questions for that name, whatever their type; the answers to Firefox's own connectivity service are not counted (they are other names). A log that was not read (None) is not an agreement: not measured."""
+    if trap_log is None:
+        return _unmeasured("doh.home", "0")
+    asked = [r for r in lab.trap_queries(trap_log)[0] if r.get("name") == name]
+    return None if not asked else Difference("doh.home", "doh.home ours=%d expected=0" % len(asked))
 
 
 def reference_resolution_problems(cell: "Cell", retail: Optional["RunData"]) -> List[str]:
@@ -1599,14 +1796,47 @@ def check_preconnect(ours: RunData, retail: RunData) -> Optional[Difference]:
     return None if mine == theirs else Difference("preconnect.pre", "preconnect.pre ours=%s retail=%s" % (mine, theirs))
 
 
-def check_preconnect_readings(cell: "Cell", ours: RunData, retail: RunData, ports: Ports, skip: Sequence[str] = ()) -> List[Difference]:
+#: The ``transport`` the record of the site writes for a request that came over HTTP/3 (``_dualstack_services``: ``tcp`` for HTTP/1.1 and HTTP/2).
+QUIC_TRANSPORT = "quic"
+
+
+def real_request_transport(site_log: Sequence[Dict[str, Any]]) -> str:
+    """The transport the real request of the preconnect (``REAL_VISIT``) came over, as the record of the site of the run wrote it (``tcp`` or ``QUIC_TRANSPORT``); unmeasured when the record does not hold it."""
+    place = _index_of_visit(site_log, REAL_VISIT)
+    return UNMEASURED if place is None else str(site_log[place].get("transport") or UNMEASURED)
+
+
+def plain_reference_readings(cell: "Cell", plain_retail: Optional[RunData], reused: str, opened: str) -> List[Optional[Difference]]:
+    """``preconnect.reuse`` and ``preconnect.openings`` of a cell towards ``https://pre.test`` whose retail run sent the real request over QUIC. There the real request of retail used no TCP connection of
+    ``pre.test``: what its record counts up to that request is the connection of the preconnect and, when it started, the TCP connection HTTP/3 keeps in reserve when QUIC is not ready in time (Firefox 159:
+    network.http.http3.backup_timer_delay, StaticPrefList.yaml:17111-17113; nsHttpTransaction.cpp:3881-3885 and 4060-4099), one or two from run to run of the same lab (2 in run 49982872018, 1 in run
+    49986541761). The fact the two readings stand for, the real request using the connection the preconnect made, is read where retail's real request goes over TCP: the retail run of the plain preconnect of
+    the same network (``Cell.ref_plain``), so both are read against its ``preconnect.reuse``. A plain reference that was not made or whose record lacks the real request is not measured: a failure, never an agreement."""
+    ref = cell.ref_plain
+    named = ref.id if ref is not None else "of the plain preconnect (the cell has none)"
+    family = cell.ref_family.id if cell.ref_family is not None else "of the families"
+    why = " (read against the retail run %s: the real request of the retail run %s went over QUIC)" % (named, family)
+    expected = UNMEASURED
+    if ref is not None and plain_retail is not None:
+        expected = _count(accepts_before(plain_retail.site_log, plain_scheme(ref.workload), REAL_VISIT))
+    out: List[Optional[Difference]] = []
+    for column, mine, word in (("preconnect.reuse", reused, "retail"), ("preconnect.openings", opened, "expected")):
+        if UNMEASURED in (mine, expected):
+            out.append(Difference(column, "%s ours=%s %s=%s, not measured%s" % (column, mine, word, expected, why), unmeasured=True))
+        elif mine != expected:
+            out.append(Difference(column, "%s ours=%s %s=%s%s" % (column, mine, word, expected, why)))
+    return out
+
+
+def check_preconnect_readings(cell: "Cell", ours: RunData, retail: RunData, ports: Ports, skip: Sequence[str] = (), plain_retail: Optional[RunData] = None) -> List[Difference]:
     """What the page's preconnect did, in ours and in retail run directly (r0), read from the record of the site (and of the plain site), the proxy and the resolver:
     ``preconnect.pre`` (https only: the connection ahead of the fence is named ``pre.test`` by its handshake), ``preconnect.accepts`` (the connections of ``pre.test`` accepted before the fence: as many as r0's),
     ``preconnect.peer`` (every connection of ``pre.test`` came from the exit of the proxy of the cell, never from the machine of the browser; not judged where the system cannot read it), ``preconnect.reuse`` (the
     connections of ``pre.test`` accepted up to the real request: as many as r0's, so the request used the one the preconnect made), ``preconnect.openings`` (the proxy opened as many connections for ``pre.test`` as r0 made:
     no CONNECT, or SOCKS opening, in addition), ``preconnect.dns`` (the address types of the questions asked about ``pre.test``: ``RESOLVED_TYPES`` where the browser resolves (a SOCKS road), r0's where the proxy does) and ``https_rr.pre`` (whether the browser asked for its HTTPS record: r0's, where the slot
     ``RESOLVER`` is judged, as for every ``https_rr.<dest>``). A reading not measured (the record lacks the fence or the real request) is not
-    measured, a failure and never an agreement."""
+    measured, a failure and never an agreement. In a cell towards ``https://pre.test`` whose r0 sent the real request over QUIC (read from r0's record of the site, ``real_request_transport``),
+    ``preconnect.reuse`` and ``preconnect.openings`` are read against ``plain_retail``, the run of ``Cell.ref_plain`` (``plain_reference_readings``); over TCP, against r0."""
     plain = plain_scheme(cell.workload)
     out: List[Optional[Difference]] = [] if plain else [check_preconnect(ours, retail)]
     before_ours, before_retail = accepts_before(ours.site_log, plain, FENCE_VISIT), accepts_before(retail.site_log, plain, FENCE_VISIT)
@@ -1618,11 +1848,14 @@ def check_preconnect_readings(cell: "Cell", ours: RunData, retail: RunData, port
         else:
             peer = peer_reading(reused_ours, cell.road, cell.net)
             out.append(None if peer in ("exit", "none") else Difference(PEER_COLUMN, "%s ours=%s expected=exit" % (PEER_COLUMN, peer)))
-    out.append(_same_as_retail("preconnect.reuse", _count(reused_ours), _count(reused_retail)))
     opened = UNMEASURED if reused_ours is None else str(pre_openings(ours.proxy_log, ours.site_log, plain, ports))
-    expected = _count(reused_retail)
-    out.append(_unmeasured("preconnect.openings", expected) if opened == UNMEASURED else None if opened == expected
-               else Difference("preconnect.openings", "preconnect.openings ours=%s expected=%s" % (opened, expected)))
+    if not plain and real_request_transport(retail.site_log) == QUIC_TRANSPORT:
+        out += plain_reference_readings(cell, plain_retail, _count(reused_ours), opened)
+    else:
+        out.append(_same_as_retail("preconnect.reuse", _count(reused_ours), _count(reused_retail)))
+        expected = _count(reused_retail)
+        out.append(_unmeasured("preconnect.openings", expected) if opened == UNMEASURED else None if opened == expected
+                   else Difference("preconnect.openings", "preconnect.openings ours=%s expected=%s" % (opened, expected)))
     if cell.road is not None and cell.road.kind in (proxies.SOCKS4, proxies.SOCKS5):      # the browser resolves: it asks the types of ``RESOLVED_TYPES`` whatever the exit (the retail of Linux is not what it is read against)
         asked = pre_dns_types(ours)
         out.append(_unmeasured("preconnect.dns", RESOLVED_TYPES) if asked == UNMEASURED else None if asked == RESOLVED_TYPES else Difference("preconnect.dns", "preconnect.dns ours=%s expected=%s" % (asked, RESOLVED_TYPES)))
@@ -1744,6 +1977,57 @@ def check_connect_target(proxy_log: Sequence[Dict[str, Any]], site_port: int) ->
     return Difference(CONNECT_COLUMN, "%s ours=%s expected=%s" % (CONNECT_COLUMN, reading, TARGET_LITERAL))
 
 
+CONNECT_REFUSED_COLUMN, CONNECT_ABSOLUTE_COLUMN, CONNECT_ERROR_COLUMN, CONNECT_ALLOWED_COLUMN = "connect.refused", "connect.absolute", "connect.error", "connect.allowed"
+#: What the page of an http:// address that went through a CONNECT the proxy refused with 403 shows: the error page ``proxyConnectFailure`` (``NS_ERROR_PROXY_FORBIDDEN``, netwerk/protocol/http/nsHttp.cpp:866-872 maps the
+#: status 403 to it; 405 is ``NS_ERROR_PROXY_METHOD_NOT_ALLOWED``, 404, 400 and 500 are ``NS_ERROR_UNKNOWN_HOST``), or the name of the error when the navigation has no page.
+PROXY_FORBIDDEN_OUTCOMES = ("error:proxyConnectFailure", "error:NS_ERROR_PROXY_FORBIDDEN")
+#: What the page shows when that 403 has no body. The channel fails with NS_ERROR_PROXY_FORBIDDEN, and the loader of the document turns an error status with no content into NS_ERROR_NET_EMPTY_RESPONSE
+#: (Firefox 159: uriloader/base/nsURILoader.cpp:121-152) unless browser.http.blank_page_with_error_response.enabled is true (false on desktop: modules/libpref/init/StaticPrefList.yaml:1810-1816). Measured on
+#: stock 159 behind the lab's proxy with the tunnel forced: the 403 with no body showed the page httpErrorPage with the error 0x804B0024 (run s19), the same 403 with a body proxyConnectFailure (run s20).
+EMPTY_RESPONSE_OUTCOMES = ("error:NS_ERROR_NET_EMPTY_RESPONSE",)
+
+
+def refused_connect_outcomes() -> Tuple[Tuple[str, ...], str]:
+    """``(the outcomes, their name in a signature)`` the page of a CONNECT the lab's proxy refused with 403 is expected to fail with, by the rule of Mozilla on the refusal the proxy actually writes: its body is
+    ``proxies.REFUSAL_BODY``, the bytes ``Proxy._status`` sends. With a body ``PROXY_FORBIDDEN_OUTCOMES``; with none ``EMPTY_RESPONSE_OUTCOMES``."""
+    return (PROXY_FORBIDDEN_OUTCOMES, "proxy-forbidden") if proxies.REFUSAL_BODY else (EMPTY_RESPONSE_OUTCOMES, "empty-response")
+
+
+def check_connect_refused(ours: RunData, ports: Ports) -> List[Difference]:
+    """The http:// page behind a proxy that serves a CONNECT to 443 and to the port of the https site only (``Road.ssl_ports_only``), as ours does it: the browser sent a CONNECT to the port of the page (the plain echo's, ``ports.echo``) and the proxy refused it
+    (``connect.refused``: the record of the proxy holds it, outcome ``connect_port_not_allowed``), it sent no request in absolute form (``connect.absolute``: never a fallback to the form that needs no tunnel), and the
+    page failed with the error of Mozilla for the 403 the proxy sent (``connect.error``, ``refused_connect_outcomes``). A reading the record does not hold is not measured, never an agreement."""
+    log = ours.proxy_log
+    out: List[Optional[Difference]] = []
+    if not log:
+        out.append(_unmeasured(CONNECT_REFUSED_COLUMN, "refused"))
+    else:
+        refused = any(r.get("command") == "CONNECT" and r.get("form") == "connect" and r.get("outcome") == proxies.PORT_NOT_ALLOWED and r.get("port") == ports.echo and r.get("status") == 403 for r in log)
+        out.append(None if refused else Difference(CONNECT_REFUSED_COLUMN, "%s ours=none expected=refused" % CONNECT_REFUSED_COLUMN))
+        absolute = any(r.get("form") == "absolute" for r in log)
+        out.append(Difference(CONNECT_ABSOLUTE_COLUMN, "%s ours=absolute expected=none" % CONNECT_ABSOLUTE_COLUMN) if absolute else None)
+    visits = [r for r in ours.record.get("visits") or [] if r.get("dest") == "dual"]
+    outcome = visits[0].get("outcome") if visits else None
+    expected, name = refused_connect_outcomes()
+    if outcome in expected:
+        out.append(None)
+    elif not isinstance(outcome, str) or outcome == UNMEASURED:
+        out.append(_unmeasured(CONNECT_ERROR_COLUMN, name))
+    else:
+        out.append(Difference(CONNECT_ERROR_COLUMN, "%s ours=%s expected=%s" % (CONNECT_ERROR_COLUMN, "loaded" if outcome == cells.OUTCOME_OK else outcome.split(":", 1)[-1], name)))
+    return [d for d in out if d is not None]
+
+
+def check_connect_allowed(proxy_log: Sequence[Dict[str, Any]], site_port: int) -> Optional[Difference]:
+    """The control of the cell of the refused CONNECT: the https page behind the same proxy goes through a CONNECT to the port of the site, and the proxy served it (no CONNECT of it was refused)."""
+    connects = [r for r in proxy_log if r.get("command") == "CONNECT" and r.get("port") == site_port]
+    if not connects:
+        return _unmeasured(CONNECT_ALLOWED_COLUMN, "ok")
+    if all(r.get("outcome") == proxies.OK for r in connects):
+        return None
+    return Difference(CONNECT_ALLOWED_COLUMN, "%s ours=%s expected=ok" % (CONNECT_ALLOWED_COLUMN, sorted({str(r.get("outcome")) for r in connects} - {proxies.OK})[0]))
+
+
 def address_seen(label: str, family: int) -> str:
     """The address a server of the lab sees of the client ``label`` over ``family`` (its router's exit when the router translates IPv4)."""
     home = lab.client(label)
@@ -1822,13 +2106,105 @@ def zone_reader(mmdb: Path) -> Callable[[str], Optional[str]]:
 
 # ---------------------------------------------------------------------------------------------------------------------------------------------- one cell
 
+#: The destinations whose name has both families and decides its first connection by Happy Eyeballs: the ones the control column reads (``he.control``).
+HE_DESTINATIONS = ("dual", cells.HINT_DESTINATION)
+
+
+def he_hosts(workload: str) -> List[str]:
+    """The names of ``HE_DESTINATIONS`` that ``workload`` reads, as the lab's DNS knows them."""
+    return [destination_host(d) for d in reads_of(workload) if d in HE_DESTINATIONS]
+
+
+def observed_by_the_control(executor: str, road: Optional[Road], workload: str) -> bool:
+    """Whether a run is observed by ``he.control``: its browser resolves the names itself (no road, the executor of the cells) and it reads a name of ``HE_DESTINATIONS``."""
+    return executor == EXECUTOR_CELLS and road is None and bool(he_hosts(workload))
+
+
+def he_control(cell: Cell, ours: RunData, family_run: Optional[RunData]) -> Tuple[List[str], Dict[str, str], Dict[str, str]]:
+    """``(problems, readings of ours, readings of retail)`` of the control column of a cell: each direct run that was observed (``RunData.mozlog``) is judged by ``_dualstack_heorder.control`` with the network of its
+    own (``Cell.held`` for ours, ``Reference.held`` for retail). ``he.control`` reads ``ok``, ``not observed`` (a run that is not direct, or was not logged) or the number of problems, which are listed in ``problems``."""
+    problems: List[str] = []
+    readings: Tuple[Dict[str, str], Dict[str, str]] = ({}, {})
+    if cell.executor != EXECUTOR_CELLS:
+        return problems, readings[0], readings[1]
+    hosts = he_hosts(cell.workload)
+    reference = cell.ref_family
+    sides = (("ours", ours, cell.road, cell.held, cell.prefs),
+             ("retail", family_run, reference.road if reference is not None else None, reference.held if reference is not None else None, reference.prefs if reference is not None else ()))
+    found_by_side: Dict[str, List[str]] = {}
+    sourced: Dict[str, Dict[str, Optional[str]]] = {}
+    for side, run, road, held, prefs in sides:
+        if run is None or run.mozlog is None or road is not None or not hosts:
+            continue
+        attempts = heorder.read_files(run.mozlog) if run.mozlog else []
+        found_by_side[side] = heorder.control(side, held, hosts, run.dns_log, run.mozlog, attempts, happy_eyeballs=heorder.happy_eyeballs_on(prefs), dns_path=run.dns_path)
+        sourced[side] = heorder.sources(hosts, run.dns_log, run.mozlog, attempts, held)
+    if len(sourced) == 2:      # each browser was given the network the lab says; was it given the same facts: the source of the first address is the one of retail
+        found_by_side["ours"] += ["ours %s" % p for p in heorder.same_source_as_retail(hosts, sourced["ours"], sourced["retail"])]
+    for side, found in found_by_side.items():
+        (readings[0] if side == "ours" else readings[1])["he.control"] = "ok" if not found else "red (%d)" % len(found)
+        problems += ["he.control %s" % p for p in found]
+    return problems, readings[0], readings[1]
+
+
+
+def he_control_problems(results: Sequence[CellResult]) -> List[str]:
+    """The problems of ``he.control`` in the results of the cells, each with its cell: a run that was not given the network the lab says (or whose Happy Eyeballs was not measured) is a broken control, the same as a retail run that did not launch."""
+    return ["%s: %s" % (result.cell, problem) for result in results for problem in result.reference_problems if problem.startswith("he.control ")]
+
+
+#: Whether the names column is read by the verdict: ``names_control_problems`` (the runs that have a Firefox log, and the diagnostic runs that must have one) and the structure of the closed lab (``_dualstack_structure``).
+#: ON since the lab of Windows is closed: its rule of the name-resolution policy sends every name ("." of ``_dualstack_lab.WindowsLab._nrpt``) to the lab's DNS, as the ``resolv.conf`` of each namespace does on Linux.
+#: ``test_the_names_a_browser_resolves_are_the_labs_own.py`` says it is on, and goes with the constant.
+NAMES_CONTROL_ON = True
+
+
+def names_asked_outside_the_zone(asked: Iterable[str], zone: Iterable[str]) -> List[str]:
+    """The names, sorted, that the lab's DNS or its trap were asked and that the zone does not have: the lab refused them, so nothing left the lab. A report field (``names_asked_outside_the_zone``), never red: a browser
+    asks for names the lab does not know (measured: 21 to 37 in a part on Linux) and a refused name is not a leak. ``asked`` is the names of both logs of the session."""
+    return lab_names.outside_the_zone(asked, zone)
+
+
+def core_refused_runs() -> List[str]:
+    """The names of the runs whose cell DECLARES that the core refuses the launch (``ours-<cell id>`` as ``run_name`` writes it): the direct cells whose expected outcome is ``refusal`` (``direct-cli6``, a launch on an
+    exit that has IPv6 and no IPv4). It is a declared difference from retail, which starts on that network (the retail run of the same cell, ``retail-cli6_standard``, is the control that IPv6 works there: ``control_problems``,
+    ``tcp.lit6`` and ``tcp.dual`` must be ``ok/6`` on ``cli6``): the core refuses it by decision page-15 of the core, ``docs/decisions/page-15-the-network-of-the-machine-is-declared-by-the-core.md`` (the machine a
+    session declares always has an IPv4 adapter; commits d4b0422, 61bc6c4 and 3175254 of the core). The same run of the matrix measures both sides, the refusal of ours on
+    ``direct-cli6`` and retail on ``cli6``: stock-test: tests/test_dualstack_matrix_e2e.py::test_every_cell_reads_what_retail_reads_or_its_difference_is_declared. The run is judged against that outcome by ``_dualstack_names.declared_refusal_control``: it has no Firefox log and is not a run observed by the names column."""
+    return [run_name("ours-" + cell.id) for cell in cells_catalogue() if cell.refusal and cell.road is None]
+
+
+def names_control_problems(runs: Dict[str, RunData], known: Iterable[str], diagnostic: Optional[Dict[str, bool]] = None) -> List[str]:
+    """``names.control`` for each run in ``runs`` (a run id to its ``RunData``): the names its Firefox log shows resolved that the lab never answered (``_dualstack_names.control``). ``known`` is every name the
+    lab answered during the whole session: its DNS log, its trap's log and its zone (a cache of the DNS client of Windows keeps a name from reaching the lab's DNS a second time). A run that was not observed
+    (``RunData.mozlog`` None) is not judged, except a run of ``diagnostic`` (a run id to whether its log must hold the lines of ``nsHostResolver``: ``_dualstack_mozlog.required_logs``, only in a diagnostic run): it must
+    have a log, and one that was to log the resolver and has no line of it is red as well. A run of a cell that declares the refusal of the core (``core_refused_runs``) is judged by that refusal and has no log to read; the same refusal anywhere else is red. Never a known difference: a name that leaves the lab is a lab that is not closed. Empty while ``NAMES_CONTROL_ON`` is off."""
+    if not NAMES_CONTROL_ON:
+        return []
+    names = sorted(set(known))
+    required = diagnostic or {}
+    refused = set(core_refused_runs())
+    found: List[str] = []
+    for run_id, run in sorted(runs.items()):
+        if run_id in refused:      # the cell declares the refusal of the core: no browser is born, so there is no log to read; the refusal is the outcome judged
+            found += ["names.control %s" % problem for problem in lab_names.declared_refusal_control(run_id, run.record, run.mozlog)]
+            continue
+        undeclared = lab_names.undeclared_refusal_control(run_id, run.record)      # the same refusal in a cell that does not declare it
+        found += ["names.control %s" % problem for problem in (undeclared or lab_names.control(run_id, run.mozlog, names))]
+    for run_id in sorted(required):
+        log = runs[run_id].mozlog if run_id in runs else []      # a run this part did not make is not required
+        if log is None or required[run_id]:
+            found += ["names.control %s" % problem for problem in lab_names.resolver_log_problem(run_id, log)]
+    return found
+
+
 def judge_cell(cell: Cell, ours: RunData, references: Dict[str, RunData], ports: Ports, zone_of: Callable[[str], Optional[str]], skip: Sequence[str] = (),
                echo_names: Optional[Sequence[str]] = None) -> CellResult:
     """The differences of ``cell`` against its references (``references`` maps a ``Reference.id`` to its run), and what is wrong with the references themselves."""
     result = CellResult(cell.id, [])
-    skip = tuple(skip) + unjudged_slots(cell)
+    skip = tuple(skip)
     for ref in cell.references:
-        if ref == cell.ref_family or UDP not in skip:      # a system that cannot read the UDP slot does not need its reference
+        if ref in (cell.ref_family, cell.ref_plain) or UDP not in skip:      # a system that cannot read the UDP slot does not need its reference
             if references.get(ref.id) is None:
                 result.reference_problems.append("the retail run %s was not made" % ref.id)
     launch = ours.record.get("launch") or {}
@@ -1883,13 +2259,15 @@ def judge_cell(cell: Cell, ours: RunData, references: Dict[str, RunData], ports:
     result.reference_problems += ["the retail reading %s was not measured" % column for column in broken]
     result.readings_ours = dict(mine)
     result.readings_retail = {**{k: v for k, v in udp_ref.items() if slot_of(k.split("/")[-1]) == UDP}, **{k: v for k, v in family_ref.items() if slot_of(k.split("/")[-1]) in (FAMILY, RESOLVER)}}
-    if cell.executor != EXECUTOR_CONTEXT:      # reported, never compared: the protocol of the first visit to a destination that has an HTTPS record, and where the HTTPS column is not judged, why
+    problems, he_ours, he_retail = he_control(cell, ours, family_run)      # the network each browser was given (the control of ``tcp.<dest>``), shown and never compared
+    result.reference_problems += problems
+    result.readings_ours.update(he_ours)
+    result.readings_retail.update(he_retail)
+    if cell.executor != EXECUTOR_CONTEXT:      # reported, never compared: the protocol of the first visit to a destination that has an HTTPS record
         for dest in (d for d in reads_of(cell.workload) if d in HTTPS_DESTINATIONS):
             result.readings_ours["protocol." + dest] = first_protocol(ours.record, dest)
             if family_run is not None:
                 result.readings_retail["protocol." + dest] = first_protocol(family_run.record, dest)
-            if RESOLVER in unjudged_slots(cell):
-                result.readings_ours[HTTPS_COLUMN + dest] = NAME_AT_PROXY_WHY
     result.readings_ours.update(raced["ours"])      # reported, never judged (``without_the_race``)
     result.readings_retail.update(raced["retail"])
     result.readings_ours["doh.names"] = doh_names(ours.doh_log)      # shown in the report, never compared
@@ -1900,6 +2278,8 @@ def judge_cell(cell: Cell, ours: RunData, references: Dict[str, RunData], ports:
             found = [check_declaration(cell.expect_v6, ours.declared)]
         elif check == "atyp":
             found = [check_atyp(ours.proxy_log, ports.site, ours.echo_log)]
+        elif check == DOH_HOME_CHECK:
+            found = [check_doh_home(ours.trap_log)]
         elif check == "doh":
             found = [check_doh(ours.doh_log)]
             result.reference_problems += reference_resolution_problems(cell, family_run)
@@ -1912,12 +2292,22 @@ def judge_cell(cell: Cell, ours: RunData, references: Dict[str, RunData], ports:
         elif check == "leak":
             found = [check_leak(ours.site_log, cell.net)]
         elif check == "preconnect" and family_run is not None:
-            found = list(check_preconnect_readings(cell, ours, family_run, ports, skip))
+            plain_run = references.get(cell.ref_plain.id) if cell.ref_plain is not None else None
+            found = list(check_preconnect_readings(cell, ours, family_run, ports, skip, plain_run))
             result.reference_problems += reference_resolution_problems(cell, family_run)
         elif check == "connect-target":
             found = [check_connect_target(ours.proxy_log, ports.site)]
+        elif check == "connect-refused":
+            found = check_connect_refused(ours, ports)
+        elif check == "connect-allowed":
+            found = [check_connect_allowed(ours.proxy_log, ports.site)]
         elif check == "context-zone":
             found = [check_context_zone(ours.extra, zone_of, cell.contexts[0].road)]
+        elif check == MODEL_CHECK and family_run is not None:
+            found, problems, read_ours, read_retail = check_model(ours, family_run)
+            result.reference_problems += problems
+            result.readings_ours.update(read_ours)
+            result.readings_retail.update(read_retail)
         result.differences += [d for d in found if d is not None]
     return result
 
@@ -1984,6 +2374,7 @@ def control_problems(runs: Dict[str, RunData], references: Sequence[Reference], 
             problems += no_gathering_problems(ref, data.record)
         values = readings(data.record, webrtc=gathers)
         problems += ["the retail run %s: %s was not measured" % (ref.id, column) for column, value in sorted(values.items()) if value == UNMEASURED]
+        problems += ["the retail run %s: %s is %s" % (ref.id, column, value) for column, value in sorted(values.items()) if cells.is_blocked(value)]
         if ref.road is None and ref.net in UDP_NETWORKS and WORKLOADS[ref.workload]["h3_visits"] > 0:
             for column, value in sorted(values.items()):
                 if column.startswith("tcp.") and column[4:] not in IPV6_LITERAL_DESTINATIONS and value.startswith("ok/") and not values.get("h3." + column[4:], "").startswith("h3/"):
@@ -2008,8 +2399,13 @@ KNOWN_KEYS = ("cell", "signature", "why", "closes")
 #: the entry is not "no longer seen"); an entry without it holds for every engine. It is explicit, never read from the text of ``closes``.
 #: ``os`` is the one system the entry holds on, ``linux`` or ``windows`` (``OS_VALUES``): on the other system the entry declares nothing (the difference is red there if it is seen, and the entry is not "no
 #: longer seen"); an entry without it holds on every system. It is explicit, and a difference that one system has and the other does not is declared with it.
-OPTIONAL_KEYS = ("until_engine", "os")
+#: ``reference`` marks a difference that exists only because the retail of the lab is not the machine declared: its one value is ``windows-below-22000`` (the retail runs on Windows Server 2022, build 20348, ``IsWin11OrLater``
+#: false; the machine declared is Windows 11), and it needs ``os`` ``windows``. ``known_problems`` admits such an entry although main lacks it, and ``judge`` makes it red on a host of build ``WINDOWS_11_BUILD`` or more
+#: (the reference moved to a newer Windows: delete the entry). It is not part of the identity (cell, signature, os).
+OPTIONAL_KEYS = ("until_engine", "os", "reference")
 OS_VALUES = ("linux", "windows")
+REFERENCE_VALUES = ("windows-below-22000",)
+WINDOWS_11_BUILD = 22000
 FIRST_UNTIL_ENGINE = 74
 #: The form of ``closes``: the number of the engine that closes the difference, a colon, one space, the line.
 CLOSES_FORM = re.compile(r"([0-9]+): (.*\S.*)", re.DOTALL)
@@ -2024,6 +2420,20 @@ def system_name() -> str:
     return "windows" if sys.platform == "win32" else "linux"
 
 
+def host_windows_build() -> Optional[int]:
+    """The build of the Windows this process runs on (``sys.getwindowsversion().build``, the real one), None on another system. Only the leg that launches the retail asks it (``World.windows_build``): the judge
+    reads the build from the result of the leg, never from its own process."""
+    return sys.getwindowsversion().build if sys.platform == "win32" else None
+
+
+def leg_problems(platform: str, windows_build: Optional[int]) -> List[str]:
+    """What is wrong with the result of a leg itself: a Windows leg that did not record the build of its host cannot say whether the entries with a ``reference`` still hold, which is a fault of the lab."""
+    if platform == "windows" and windows_build is None:
+        return ["the Windows leg did not record the build of its host (World.windows_build, tests/test_dualstack_matrix_e2e.py): the entries with a reference cannot be judged; "
+                "correct the lab so that the leg reads it with host_windows_build"]
+    return []
+
+
 def entry_applies(entry: Dict[str, Any], engine: Optional[int] = None, system: Optional[str] = None) -> bool:
     """Whether ``entry`` declares its difference for ``engine`` (the one the installed core is sealed to when None, ``engine_number``) on ``system`` (this one when None, ``system_name``): an entry with
     ``until_engine`` does not, from that engine on, and an entry with ``os`` does not on the other system."""
@@ -2034,10 +2444,13 @@ def entry_applies(entry: Dict[str, Any], engine: Optional[int] = None, system: O
     return only is None or only == (system_name() if system is None else system)
 
 
-def known_problems(raw: Any, cell_ids: Sequence[str], main: Optional[Dict[str, Any]], main_status: str = "present") -> List[str]:
+def known_problems(raw: Any, cell_ids: Sequence[str], main: Optional[Dict[str, Any]], main_status: str = "present",
+                   main_unjudged: Optional[Dict[str, Tuple[str, ...]]] = None) -> List[str]:
     """What is wrong with the file of known differences ``raw``: its shape, an entry without a reason, a cell the catalogue lacks, a difference nobody can declare (one that was not measured), a duplicate,
     and (``main`` is the file of ``origin/main``, None when main has none) an entry main does not have: the file may only shorten, and the pull request that introduces it is free. An entry is
-    (cell, signature, os): one that adds, drops or changes ``os`` against main's is not main's, so it is a new entry, never a shortening.
+    (cell, signature, os): one that adds, drops or changes ``os`` against main's is not main's, so it is a new entry, never a shortening. Two exceptions: an entry on a column that main did not judge on
+    that cell (``main_unjudged``, from ``main_unjudged_slots``: the slots main does not judge for each cell or diagnosis of its catalogue; a cell it lacks has none judged; None admits nothing), and an entry with
+    a valid ``reference`` (a difference of the lab's retail, closed by ``judge`` when the host is Windows 11).
     stock-test: tests/test_dualstack_matrix_e2e.py::test_every_cell_reads_what_retail_reads_or_its_difference_is_declared
     """
     if main_status == "unknown":
@@ -2047,6 +2460,7 @@ def known_problems(raw: Any, cell_ids: Sequence[str], main: Optional[Dict[str, A
     if not isinstance(entries, list):
         return ["%s must be {\"differences\": [...]}, one entry (%s) per difference" % (KNOWN_RELATIVE, ", ".join(KNOWN_KEYS))]
     seen: List[Tuple[str, str, Optional[str]]] = []
+    of_the_lab: set = set()      # (cell, signature, os) of the entries with a valid ``reference``
     for index, entry in enumerate(entries):
         where = "%s entry %d" % (KNOWN_RELATIVE, index)
         if not isinstance(entry, dict) or not set(KNOWN_KEYS) <= set(entry) <= set(KNOWN_KEYS + OPTIONAL_KEYS):
@@ -2056,6 +2470,12 @@ def known_problems(raw: Any, cell_ids: Sequence[str], main: Optional[Dict[str, A
             problems.append("%s: until_engine must be an integer of at least %d (the number of the engine that closes the difference), not %r" % (where, FIRST_UNTIL_ENGINE, entry["until_engine"]))
         if "os" in entry and entry["os"] not in OS_VALUES:
             problems.append("%s: os must be one of %s (the one system the entry holds on; without it the entry holds on both), not %r" % (where, " or ".join(OS_VALUES), entry["os"]))
+        if "reference" in entry:
+            if entry["reference"] not in REFERENCE_VALUES or entry.get("os") != "windows":
+                problems.append("%s: reference must be one of %s and only on an entry with os windows (a difference of the retail of the lab, Windows Server 2022, that Windows 11 does not have), not %r with os %r: "
+                                "write one of them with os windows, or take the key out" % (where, " or ".join(REFERENCE_VALUES), entry["reference"], entry.get("os")))
+            else:
+                of_the_lab.add((entry["cell"], entry["signature"], "windows"))
         for key in KNOWN_KEYS:
             if not isinstance(entry[key], str) or not entry[key].strip():
                 problems.append("%s: %s is empty: say why the difference is known and which line of the list of 74 closes it" % (where, key))
@@ -2078,6 +2498,10 @@ def known_problems(raw: Any, cell_ids: Sequence[str], main: Optional[Dict[str, A
         theirs = {(e.get("cell"), e.get("signature"), e.get("os")) for e in main.get("differences", []) if isinstance(e, dict)}
         for cell_id, signature, only in seen:
             if (cell_id, signature, only) not in theirs:
+                if (cell_id, signature, only) in of_the_lab:
+                    continue      # a difference of the retail of the lab: ``judge`` closes it when the host is Windows 11
+                if main_unjudged is not None and (cell_id not in main_unjudged or slot_of(signature.split(" ", 1)[0].split("/")[-1]) in main_unjudged[cell_id]):
+                    continue      # main did not judge this column on this cell: the entry shortens nothing
                 problems.append("%s: (%s, %s%s) is not in the file of main: this file may only shorten, a new difference (or one that adds, drops or changes its os) is fixed in the product, not declared"
                                 % (KNOWN_RELATIVE, cell_id, signature, "" if only is None else ", os %s" % only))
     return problems
@@ -2099,6 +2523,45 @@ def main_known(run: Callable[..., "subprocess.CompletedProcess[str]"] = subproce
     return "present", json.loads(shown.stdout)
 
 
+#: Run in a process of its own, in the tree of main's tests: the slots main does not judge for each id of its catalogue (``unjudged_slots``; none where main has no such function: it judges everything).
+_MAIN_UNJUDGED_SCRIPT = """
+import json, sys
+sys.path.insert(0, sys.argv[1])
+import _dualstack_matrix as main
+cells = main.cells_catalogue()
+slots = {c.id: list(main.unjudged_slots(c)) if hasattr(main, "unjudged_slots") else [] for c in cells}
+ids = main.judged_ids() if hasattr(main, "judged_ids") else [c.id for c in cells]
+print(json.dumps({i: slots.get(i, []) for i in ids}))
+"""
+
+
+def main_unjudged_slots(run: Callable[..., "subprocess.CompletedProcess"] = subprocess.run, root: Path = ROOT, environ: Optional[Dict[str, str]] = None) -> Tuple[str, Optional[Dict[str, Tuple[str, ...]]]]:
+    """``(status, {id: the slots main does not judge there})``, computed from the code of ``origin/main`` (its tests and scripts are extracted to a temporary folder and its ``_dualstack_matrix`` is asked in a process of its own),
+    never from a list: ``present``, ``absent`` (main has no matrix: every cell is new, the table is empty) or ``unknown`` (``origin/main`` is not in this checkout, or its matrix cannot be read). The variable
+    ``DUALSTACK_MAIN_UNJUDGED`` names a copy of the table as JSON, or ``absent``, for a job that has no git history."""
+    env = os.environ if environ is None else environ
+    given = env.get(MAIN_UNJUDGED_VARIABLE)
+    if given:
+        return ("absent", {}) if given == "absent" else ("present", {k: tuple(v) for k, v in json.loads(Path(given).read_text(encoding="utf-8")).items()})
+    if run(["git", "-C", str(root), "rev-parse", "--verify", "--quiet", MAIN_REF], capture_output=True).returncode != 0:
+        return "unknown", None
+    if run(["git", "-C", str(root), "cat-file", "-e", "%s:tests/_dualstack_matrix.py" % MAIN_REF], capture_output=True).returncode != 0:
+        return "absent", {}
+    archive = run(["git", "-C", str(root), "archive", "--format=tar", MAIN_REF, "tests", "scripts"], capture_output=True)
+    if archive.returncode != 0:
+        return "unknown", None
+    import io
+    import tarfile
+    import tempfile
+    with tempfile.TemporaryDirectory() as folder:
+        with tarfile.open(fileobj=io.BytesIO(archive.stdout)) as tree:
+            tree.extractall(folder, filter="data")
+        asked = run([sys.executable, "-c", _MAIN_UNJUDGED_SCRIPT, str(Path(folder) / "tests")], capture_output=True, text=True, env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"})
+    if asked.returncode != 0 or not asked.stdout.strip():
+        return "unknown", None
+    return "present", {k: tuple(v) for k, v in json.loads(asked.stdout.strip().splitlines()[-1]).items()}
+
+
 @dataclass
 class Verdict:
     rows: List[Dict[str, Any]] = field(default_factory=list)
@@ -2107,19 +2570,30 @@ class Verdict:
     known: List[Dict[str, Any]] = field(default_factory=list)
 
 
-def judge(results: Sequence[CellResult], known: Sequence[Dict[str, Any]], perimeters: Dict[str, Perimeter], executed: Sequence[str], engine: Optional[int] = None, system: Optional[str] = None) -> Verdict:
+def judge(results: Sequence[CellResult], known: Sequence[Dict[str, Any]], perimeters: Dict[str, Perimeter], executed: Sequence[str], engine: Optional[int] = None, system: Optional[str] = None,
+          host_build: Optional[int] = None) -> Verdict:
     """The one verdict "same outcome as retail": red for a difference no entry declares, a difference that cannot be declared (not measured), a reference that was not measured, and an entry of a cell
     that ran whose difference is no longer seen. ``perimeters`` says which slots a system could not read (an entry of such a column is not judged there). An entry the engine under test has closed
-    (``until_engine``, see ``entry_applies``; ``engine`` is ``engine_number`` when None) and an entry of the other system (``os``; ``system`` is ``system_name`` when None) declare nothing."""
+    (``until_engine``, see ``entry_applies``; ``engine`` is ``engine_number`` when None) and an entry of the other system (``os``; ``system`` is ``system_name`` when None) declare nothing. An entry that applies and has a ``reference`` is red, seen or not, on a host of Windows build ``WINDOWS_11_BUILD`` or more (``host_build``, the build of the Windows of the leg that
+    ran, None where there is none: nothing is read from this process): the retail of the lab is no longer below it, so the entry goes."""
     verdict = Verdict()
     known = [e for e in known if entry_applies(e, engine, system)]
+    for entry in known:
+        if "reference" in entry and host_build is not None and host_build >= WINDOWS_11_BUILD:
+            verdict.red.append("cell %s: the entry %r has the reference %s, and the build of Windows of this host is %d, at or above %d. Where: %s. How: delete the entry, the reference of the lab is not below %d anymore"
+                               % (entry["cell"], entry["signature"], entry["reference"], host_build, WINDOWS_11_BUILD, KNOWN_RELATIVE, WINDOWS_11_BUILD))
     index = {(e["cell"], e["signature"]): e for e in known}
     used: set = set()
     seen: set = set()
     not_launched = {r.cell for r in results if any(d.column == "launch" for d in r.differences)}      # nothing else was read there: nothing is "no longer seen"
     for result in results:
         for problem in result.reference_problems:
-            verdict.red.append("cell %s: %s (control broken: no finding about ours; correct the lab or the retail build)" % (result.cell, problem))
+            if problem.startswith("he.control ") and "answers go through" in problem:      # the browser-part problems of ``heorder.control`` name the DNS path (``answers_by_path``); the lab-side ones do not
+                suffix = ("control broken: no finding about ours; the answers of the lab's DNS reach the browser through the DNS path of the client machine named in the line, which the lab sets at its build "
+                          "(tests/_dualstack_lab.py, WindowsLab); correct that path")
+            else:
+                suffix = "control broken: no finding about ours; correct the lab or the retail build"
+            verdict.red.append("cell %s: %s (%s)" % (result.cell, problem, suffix))
         for difference in result.differences:
             entry = index.get((result.cell, difference.signature))
             if entry is not None:
@@ -2203,6 +2677,8 @@ def render_markdown(report: Dict[str, Any]) -> str:
     """The report of a part as Markdown: the verdict, then one line per cell with its references and what differs."""
     lines = ["## Dual-stack matrix: our browser against retail 159 (part %s, %s)" % (report["part"], report["platform"]), "",
              "Verdict: **%s**" % ("same as retail, but for the declared differences" if not report["red"] else "RED (%d)" % len(report["red"])), ""]
+    if report.get("mozilla_unreachable"):
+        lines += ["Mozilla was made unreachable from the runner for this run (the input mozilla_unreachable of the dispatch; the names and addresses blocked: mozilla-unreachable.json).", ""]
     lines += ["The line of issue 651, ours vs retail:", "", "| cell | " + " | ".join(SUMMARY_COLUMNS) + " |", "|---|" + "---|" * len(SUMMARY_COLUMNS)]
     lines += ["| %s | %s |" % (row["cell"], " | ".join(row[c] for c in SUMMARY_COLUMNS)) for row in summary_rows(report)] + [""]
     lines += ["- RED: %s" % text for text in report["red"]] + [""]
@@ -2223,6 +2699,11 @@ def render_markdown(report: Dict[str, Any]) -> str:
     if stun:
         lines += ["", "STUN server of each server-reflexive candidate (reported, never judged):", "", "| cell | ours | retail |", "|---|---|---|"]
         lines += ["| %s | %s | %s |" % (cell_id, both["ours"].replace("|", "\\|"), both["retail"].replace("|", "\\|")) for cell_id, both in stun]
+    if "names_structure" in report:
+        structure = report["names_structure"]
+        outside = report.get("names_asked_outside_the_zone") or []
+        lines += ["", "Names: the structure that closes the lab reads %s (set by %s); %d name%s asked of the lab's DNS or its trap that its zone does not have, refused (reported, never red)." % (
+            "as the plan says" if not structure["problems"] else "RED (%d)" % len(structure["problems"]), structure["set_by"], len(outside), "" if len(outside) == 1 else "s")]
     lines += ["", "Diagnosis (reported, never judged):", "", "```json", json.dumps(report["diagnosis"], indent=2, sort_keys=True), "```", ""]
     return "\n".join(lines)
 
@@ -2235,7 +2716,7 @@ def _launch(side: str, case: Dict[str, Any], record: Dict[str, Any], stack: cont
     record["road"] = cells.road_record(case["road"])
     record["declaration"] = case["declaration"]
     if case["ca_bundle"]:
-        record["tls"] = {"retail": cells.TLS_RETAIL_CA, "ours": cells.TLS_OURS_CA}.get(side, record["tls"])
+        record["tls"] = cells.TLS_WITH_CA.get(side, record["tls"])
     stack.enter_context(mock.patch.dict(os.environ, cells.cell_environment(case, side), clear=True))
     try:
         opened = cells.OPENERS[side](stack, case)
@@ -2303,7 +2784,8 @@ def run_preconnect(side: str, raw: Dict[str, Any], site_log: Path) -> Dict[str, 
             if failure is not None:
                 record["errors"].append("the %s request was not made: %s" % (what, failure))
             elif not wait_until(lambda: requests(visit) > before, cells.SETTLE_DEADLINE_S, tab.pause):
-                record["errors"].append("the %s request did not reach the site's record before the deadline" % what)
+                record["errors"].append("%s the %s request (?v=%d) did not reach the site's record within the guard of %d s (the connections of the preconnect seen since the page: %d)"
+                                        % (cells.BLOCKED, what, visit, cells.SETTLE_DEADLINE_S, ahead() - opened_before))
 
         ask_and_wait(FENCE_REQUEST_JS, url(dual, page_port, services.FAMILY_PATH, FENCE_VISIT), FENCE_VISIT, "fence")
         ask_and_wait(REAL_REQUEST_JS, url(services.PRE_HOST, pre_port, services.FAMILY_PATH, REAL_VISIT), REAL_VISIT, "real")

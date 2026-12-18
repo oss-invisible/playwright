@@ -31,25 +31,21 @@ retail itself loses it in some visits: measured on retail Firefox 159, the copy 
 (the browser clamps these timings to one millisecond) and ``gap < DELAY_MS``, or (2) the connection's times, ``gap + dns >= DELAY_MS - 1`` and ``dns < DELAY_MS - 1``: the DNS phase of the connection is the part of the
 lookup that was left when the socket asked for the name, from none of it to all of it but a millisecond, and the rest is in the gap (the socket stamps RESOLVING_HOST and RESOLVED_HOST, ``netwerk/base/nsSocketTransport2.cpp:1084``
 and ``:2159``; ``nsHttpTransaction::OnTransportStatus`` writes them as ``domainLookupStart`` and ``domainLookupEnd`` only while ``requestStart`` is null, ``netwerk/protocol/http/nsHttpTransaction.cpp:691-695``; and a lookup of a name
-that is already being resolved is appended to the record in flight, ``netwerk/dns/nsHostResolver.cpp:669-675``). A third outcome is ``dns >= DELAY_MS - 1`` with ``gap >= DELAY_MS`` (time lost before the phase) or
-``gap + dns < DELAY_MS - 1`` (the held time is nowhere): a finding, printed with the numbers of the visit and both conditions. A visit behind a proxy must also show a tunnel of its own to the site (the record of the
+that is already being resolved is appended to the record in flight, ``netwerk/dns/nsHostResolver.cpp:669-675``). A third outcome has a name of its own, (3) the lookup started late and ran whole: ``dns >= DELAY_MS - 1`` with ``gap >= DELAY_MS``. Retail gives it when something delays the start of its lookup (published-gate 50315334890, job 155205635419, retail connected directly, visit 5 of 8: gap 74 ms, dns 60 ms, the other seven the prefetch's times), so it is an outcome of every retail arm and of ours with no proxy (``LATE_TIMES``); behind a proxy of the session the same numbers are the serialized times (below). What is left, ``gap + dns < DELAY_MS - 1`` (the held time is nowhere), is a finding in every arm, printed with the numbers of the visit and the conditions. A visit behind a proxy must also show a tunnel of its own to the site (the record of the
 proxy says whether it came on a new connection to the proxy or on the one that was open). At least one of the ``VISITS`` visits of an arm must give the prefetch's times, else it is a finding that names the count
 (0 of 8). The code that held the transaction behind a proxy while it resolved the name never gives them, because the prefetch is refused behind a proxy, and that is what keeps the test red on it. No
 median decides anything (it is printed), no wait is made for the startup cache of the profile, and no visit is skipped: the second name of a browser, fetched with the page open and the first connections to the proxy
-already made, is a visit like the others. Retail follows the same criterion as the control of the lab: every visit gives one of the two outcomes and at least one gives the prefetch's times, or the lab is broken and
+already made, is a visit like the others. Retail follows the same criterion as the control of the lab: every visit gives one of the two outcomes or the lookup that started late, and at least one gives the prefetch's times, or the lab is broken and
 nothing is said about ours (``BrokenControl``, a lab failure, with every retail visit in the message); the report prints, for retail and for ours, how many visits gave each outcome and the outcome of each visit.
 
-The third outcome behind a proxy. Behind an HTTP or an HTTPS proxy of the session the times of the DNS phase that a page reads are stamps of ours: ``domainLookupStart`` is the moment the transaction
-reaches the connection manager on the thread of the sockets (``netwerk/protocol/http/StealthConnectTarget.cpp:199-203`` and ``:283-309``, hook ``nsHttpConnectionMgr.cpp:2022``), after the steps of the channel on the main thread (the IPC
-from the content, ``ResolveProxy`` with the filter of Juggler, ``OnProxyAvailable``, ``BeginConnect``), and with the PROXY strategy the channel starts no prefetch (``netwerk/protocol/http/nsHttp.cpp:1169-1182``,
-``nsHttpChannel.cpp:8549-8556``). Retail connected directly starts the prefetch when the channel opens, and it runs beside those steps: a delay of the steps lands in the gap with ``dns`` 0 (an outcome allowed above). Ours puts the delay
-and then the whole lookup one after the other, a third outcome that retail never gives: ``dns >= DELAY_MS - 1`` and ``gap >= DELAY_MS``, and it is admitted for the ``http``, the ``https`` and the ``socks5`` arms only, as the serialized times. known difference, closes in 75: behind a proxy of the session the lookup of the origin starts after the proxy of the request is resolved (for http and https when the transaction reaches the connection manager), where retail connected directly starts it at once, so a slow resolution of the proxy comes before the whole lookup.
-Behind SOCKS5 the order is the same by another line: if the proxy service is effectively direct (``IsEffectivelyDirect``) the channel starts the prefetch at once (``nsHttpChannel.cpp:8059-8068``, the fast path at ``:8066``), otherwise it resolves the proxy of the request first (``ResolveProxy``, with the hook ``StealthChannelProxyLookup``) and the prefetch starts only in ``BeginConnect`` (``nsHttpChannel.cpp:8488``, of the 74), so a slow resolution of the proxy (the first request, the filter of the proxy on the principal of the parent) comes before the whole lookup. Retail connected directly takes the fast path.
-stock-test: tests/test_a_new_name_costs_dns_time_behind_a_proxy_e2e.py::test_a_new_name_costs_dns_time_behind_a_proxy.
-For ``retail``, the arm with no proxy and the retail arm with no proxy that third outcome is not admitted: the visit is red, as before. The held time that is nowhere (``gap + dns < DELAY_MS - 1``)
-is red for every arm, and so is the rule of the arm (at least one of the ``VISITS`` visits gives the prefetch's times: the serialized times do not count for it). The report prints "the serialized times (declared difference, closes in 75)"
-for each visit that gives them. The limit of this declaration: the third outcome appears only when the steps of the channel are slow, so this test cannot turn red when the difference goes away; the declaration is taken out with the correction of
-the engine of 75 (the lookup of the origin behind such a proxy starts in the channel, at ``MaybeStartDNSPrefetch``, ``nsHttpChannel.cpp:8527``), which brings its own test, red on the old code (a delay imposed before the transaction).
+The third outcome behind a proxy. Behind a proxy of the session (``http``, ``https`` or ``socks5``) the channel starts the lookup of the origin in ``BeginConnect`` (``nsHttpChannel.cpp:8491``, which calls ``MaybeStartDNSPrefetch``, :8530), with the ORIGIN
+strategy that the hook of ``ComputeProxyDNSStrategy`` gives (``nsHttpChannel.cpp:8107-8108``), and ``BeginConnect`` runs after the steps of the channel on the main thread (the IPC from the content, ``ResolveProxy`` with the filter of Juggler,
+``OnProxyAvailable``); the transaction held in the connection manager writes no DNS time of its own (``netwerk/test/gtest/TestStealthConnectTarget.cpp:1565``). Retail connected directly takes the fast path when the proxy service is effectively direct
+(``IsEffectivelyDirect``): the channel starts the prefetch when it opens (``nsHttpChannel.cpp:8065-8067``), and it runs beside those steps, so a delay of the steps lands in the gap with ``dns`` 0 (an outcome allowed above); retail starts its lookup late, and then runs it whole, only when something delays the start of the lookup itself (the lookup that started late, above). Ours puts the delay and then the whole lookup one after the other by construction, whenever those steps are slow, because ``BeginConnect``, where the lookup starts, runs after ``ResolveProxy``: ``dns >= DELAY_MS - 1`` and ``gap >= DELAY_MS``, named the serialized times in the ``http``, the ``https`` and the ``socks5`` arms. open defect, not a declared difference: no stimulus in the lab makes ``ResolveProxy`` slow without changing the product path; the test of 76 closes it, red on the old code. What happens: behind a proxy of the session the lookup of the origin starts in ``BeginConnect``, after the proxy of the request is resolved (``ResolveProxy``, ``OnProxyAvailable``), for http, https and socks5, where retail connected directly starts it when the channel opens, so a slow resolution of the proxy (the first request, the filter of the proxy on the principal of the parent) comes before the whole lookup.
+For ``retail``, the retail arm with no proxy and the arm of ours with no proxy the same numbers are the lookup that started late. The held time that is nowhere (``gap + dns < DELAY_MS - 1``)
+is red for every arm, and so is the rule of the arm (at least one of the ``VISITS`` visits gives the prefetch's times: neither the serialized times nor the lookup that started late count for it). The report prints "the serialized times (open defect, closes in 76)"
+for each visit that gives them. Why this is an open defect and not a declared difference: the serialized times appear only when the steps of the channel are slow, and no stimulus in the lab makes them slow without changing the product path, so no test of this file turns red when the defect goes away; the serialized times are taken out with the correction of
+the engine of 76 (the lookup of the origin behind such a proxy starts when the channel opens, beside the resolution of the proxy, as ``MaybeStartDNSPrefetch`` does on the fast path, ``nsHttpChannel.cpp:8067``), which brings its own test, red on the old code (a delay imposed before the transaction).
 
 The SOCKS5 hold. A visit behind a SOCKS5 proxy must make at least two tunnels to the site (the second is the connection the channel opens speculatively while it waits for the HTTPS record). The lab proxy
 holds the connection it accepted FIRST by ``HOLD_MS`` before its SOCKS5 reply, bound to an event: the hold begins when the second CONNECT to the site has arrived (``LabProxy.hold_first_accepted``, armed
@@ -71,17 +67,17 @@ with one certificate per name (so no connection of an earlier name can be coales
 a stream (``used``) and finds the name resolved and the connection open; the first is the one that opened the connection (``other``). The source is ``nsHttpChannel::OnStopRequest`` (``netwerk/protocol/http/nsHttpChannel.cpp:10426-10434``):
 the channel copies the start and the end of its DNS prefetch into the timings of the transaction only when the timings of the prefetch are valid, ``requestStart`` and ``connectStart`` are set, and the prefetch
 ended no later than ``connectStart``. So the ``used`` fetch, which reuses a connection and gets no ``connectStart``, is never given the times of the prefetch: on retail it reads ``dns`` 0 and ``connect`` 0 in
-every pair, which is deterministic, and ours is compared with retail pair by pair (same index) on the zero and non-zero pattern of both. The ``other`` fetch has exactly two possible outcomes: (1) the times
+every pair, which is deterministic, and ours is compared with retail pair by pair (same index) on the zero and non-zero pattern of both. The ``other`` fetch has the outcomes of a visit: (1) the times
 of the prefetch (it ended by ``connectStart``): ``dns >= DELAY_MS - 1`` and ``gap < DELAY_MS``; (2) the times of the connection: ``gap + dns >= DELAY_MS - 1`` and ``dns < DELAY_MS - 1`` (the part of the lookup that was left when the socket asked
-is the DNS phase and the rest is in the gap, see "The verdict").
-Which of the two it gets is a race between threads in Firefox (the prefetch against the connection that starts at the same time), so retail itself changes from pair to pair (measured on retail, one run, three
+is the DNS phase and the rest is in the gap, see "The verdict"); (3) the lookup that started late, ``dns >= DELAY_MS - 1`` and ``gap >= DELAY_MS`` (the serialized times behind a proxy of the session).
+Which of the first two it gets is a race between threads in Firefox (the prefetch against the connection that starts at the same time), so retail itself changes from pair to pair (measured on retail, one run, three
 pairs: ``dns`` of the other fetch 0, 65, 0, with a gap of 77, 1, 118 ms): the ``other`` fetch is never compared index by index with retail. Rules: (1) the control (``BrokenControl`` otherwise): on retail the
-``used`` fetch never reads ``dns > 0`` with ``connect == 0``, and the ``other`` fetch gives one of the two outcomes in every pair (a third outcome on retail means the lab or the rule is wrong, so nothing is said
+``used`` fetch never reads ``dns > 0`` with ``connect == 0``, and the ``other`` fetch gives one of the outcomes of retail in every pair (the held time that is nowhere, on retail, means the lab or the rule is wrong, so nothing is said
 about ours); (2) the verdict on ours: the ``used`` fetch has, pair by pair, the same zero and non-zero pattern as retail for ``dns`` and for ``connect`` (``(ours > 0) == (retail > 0)``), and the ``other`` fetch
-gives one of the two outcomes in every pair; a third outcome (``dns`` and ``gap`` that are neither the one nor the other) is a finding. No value is asked of retail that retail was not measured to read.
+gives one of the outcomes of its arm in every pair; the held time that is nowhere is a finding. No value is asked of retail that retail was not measured to read.
 
 Two fetches started together. One round per arm of two fetches of one new name started in one task (``_proxy_lab.pair``, the second connection of the site held until the first has answered) says on how many connections of the site
-the two came (the distinct ``conn`` of their two streams). Retail connected directly: one. Ours behind an HTTP or an HTTPS proxy: two, in every pair of every run so far. known difference, closes in 75: two fetches started together behind an HTTP or an HTTPS proxy come on two connections. stock-test: tests/test_a_new_name_costs_dns_time_behind_a_proxy_e2e.py::test_a_fetch_on_a_connection_already_used_reads_no_dns_time_behind_a_proxy.
+the two came (the distinct ``conn`` of their two streams). Retail connected directly: one. Ours behind an HTTP or an HTTPS proxy: two, in every pair of every run so far. known difference, closes in 76: two fetches started together behind an HTTP or an HTTPS proxy come on two connections. stock-test: tests/test_a_new_name_costs_dns_time_behind_a_proxy_e2e.py::test_a_fetch_on_a_connection_already_used_reads_no_dns_time_behind_a_proxy.
 Retail must show 1, else it is a ``BrokenControl``; ours must show 2, and any other number of ours is red with the connections used in the message: when it is 1 the point is closed and its declaration is taken out of the test.
 A round in which the site did not record one stream for each of the two fetches is a failure of the lab.
 """
@@ -115,11 +111,10 @@ HOLD_MS = 40
 PAIRS = 3
 #: What the round of two fetches started together says of the connections of the site, by arm: retail connected directly came on one, ours behind an HTTP or an HTTPS proxy on two. It is the sentence of the module docstring.
 #: stock-test: tests/test_a_new_name_costs_dns_time_behind_a_proxy_e2e.py::test_a_fetch_on_a_connection_already_used_reads_no_dns_time_behind_a_proxy
-PARALLEL_DIFFERENCE = "known difference, closes in 75: two fetches started together behind an HTTP or an HTTPS proxy come on two connections"
+PARALLEL_DIFFERENCE = "known difference, closes in 76: two fetches started together behind an HTTP or an HTTPS proxy come on two connections"
 PARALLEL_CONNECTIONS = {"retail": 1, "ours": 2}
-#: The third outcome of a visit behind a proxy of the session (http, https, socks5), which no other arm is allowed (it is the sentence of the module docstring, "The third outcome behind a proxy").
-#: stock-test: tests/test_a_new_name_costs_dns_time_behind_a_proxy_e2e.py::test_a_new_name_costs_dns_time_behind_a_proxy
-SERIAL_DIFFERENCE = "known difference, closes in 75: behind a proxy of the session the lookup of the origin starts after the proxy of the request is resolved (for http and https when the transaction reaches the connection manager), where retail connected directly starts it at once, so a slow resolution of the proxy comes before the whole lookup"
+#: The serialized times, the name of the third outcome (``dns >= DELAY_MS - 1`` and ``gap >= DELAY_MS``) behind a proxy of the session (http, https, socks5), where ours gives it by construction; every other arm gives the same numbers as ``LATE_TIMES`` (it is the sentence of the module docstring, "The third outcome behind a proxy"). It is an open defect, not a declared difference: no test turns red when it goes away.
+SERIAL_DIFFERENCE = "open defect, not a declared difference: no stimulus in the lab makes ResolveProxy slow without changing the product path; the test of 76 closes it, red on the old code. What happens: behind a proxy of the session the lookup of the origin starts in BeginConnect, after the proxy of the request is resolved (ResolveProxy, OnProxyAvailable), for http, https and socks5, where retail connected directly starts it when the channel opens, so a slow resolution of the proxy comes before the whole lookup. Retail gives the same numbers only when something delays the start of its lookup (published-gate 50315334890, retail_direct, visit 5: gap 74 ms, dns 60 ms, the lookup that started late); ours behind a proxy gives them by construction, because BeginConnect, where the lookup starts, runs after ResolveProxy"
 SERIAL_KINDS = ("http", "https", "socks5")
 GEO = SessionGeo("America/New_York", _lab_egress.an_exit(), latitude=40.7128, longitude=-74.0060, locale=decide_session_locale("en-US"))
 
@@ -178,16 +173,19 @@ def _visits(lab: Lab, evaluate: Any, pause: Any, proxy: Optional[lab_of.LabProxy
 #: The two outcomes of a fetch that opens a connection, which every visit is judged by and the fetch that opened the connection of a pair too (``nsHttpChannel.cpp:10426-10434``, ``nsHttpChannel::OnStopRequest``).
 PREFETCH_TIMES = "the prefetch's times"
 CONNECTION_TIMES = "the connection's times"
-#: The third outcome, admitted only for the arms of ``SERIAL_KINDS`` (``SERIAL_DIFFERENCE``): a delay before the lookup, then the whole lookup.
-#: stock-test: tests/test_a_new_name_costs_dns_time_behind_a_proxy_e2e.py::test_a_new_name_costs_dns_time_behind_a_proxy
-SERIAL_TIMES = "the serialized times (declared difference, closes in 75)"
+#: The third outcome in the arms of ``SERIAL_KINDS`` (``SERIAL_DIFFERENCE``): a delay before the lookup by construction (``BeginConnect`` after ``ResolveProxy``), then the whole lookup.
+SERIAL_TIMES = "the serialized times (open defect, closes in 76)"
+#: The third outcome in every other arm (``retail``, ``retail_direct``, ``direct``): the lookup started late (``gap >= DELAY_MS``) and ran whole (``dns >= DELAY_MS - 1``). Its source is retail: published-gate 50315334890, job 155205635419 (wrapper.e2e.doh_native-linux-x86_64), retail connected directly, visit 5 of 8, gap 74 ms, dns 60 ms, connect 5 ms, the other seven the prefetch's times.
+LATE_TIMES = "the lookup started late and ran whole"
+
+
+def _third_name(kind: str) -> str:
+    """The name of the third outcome in a message of the arm ``kind``: the serialized times behind a proxy of the session (``SERIAL_KINDS``), the times of a lookup that started late in every other arm."""
+    return "the serialized times" if kind in SERIAL_KINDS else "the times of a lookup that started late"
 
 
 def _other_outcome(fetch: Dict[str, Any], kind: str) -> Optional[str]:
-    """The outcome of the fetch that opened the connection in the arm ``kind`` (``retail``, ``retail_direct``, ``http``, ``https``, ``socks5`` or ``direct``): the times of the DNS prefetch (``dns >= DELAY_MS - 1`` and
-    ``gap < DELAY_MS``), the times of the connection (``gap + dns >= DELAY_MS - 1`` and ``dns < DELAY_MS - 1``), or None for any third outcome: ``dns >= DELAY_MS - 1`` with ``gap >= DELAY_MS`` (time lost before the
-    phase) or ``gap + dns < DELAY_MS - 1`` (the held time is nowhere). Only for ``http``, ``https`` and ``socks5`` (``SERIAL_KINDS``) the first of those two is an outcome, the serialized times (``SERIAL_DIFFERENCE``); the second is
-    None for every arm.
+    """The outcome of the fetch that opened the connection in the arm ``kind`` (``retail``, ``retail_direct``, ``http``, ``https``, ``socks5`` or ``direct``): the times of the DNS prefetch (``dns >= DELAY_MS - 1`` and ``gap < DELAY_MS``), the times of the connection (``gap + dns >= DELAY_MS - 1`` and ``dns < DELAY_MS - 1``), the third outcome, ``dns >= DELAY_MS - 1`` with ``gap >= DELAY_MS`` (``SERIAL_TIMES`` in the arms of ``SERIAL_KINDS``, ``SERIAL_DIFFERENCE``; ``LATE_TIMES``, the lookup that started late and ran whole, in every other arm, as retail gave it in published-gate 50315334890), or None when the held time is nowhere (``gap + dns < DELAY_MS - 1``), for every arm.
 
     The DNS phase of the connection is the part of the lookup that was left when the socket asked for the name, from none of it to all of it but a millisecond, and the rest is in the gap: the socket stamps RESOLVING_HOST
     and RESOLVED_HOST (``netwerk/base/nsSocketTransport2.cpp:1084`` and ``:2159``), ``nsHttpTransaction::OnTransportStatus`` writes them as ``domainLookupStart`` and ``domainLookupEnd`` while ``requestStart`` is
@@ -197,18 +195,16 @@ def _other_outcome(fetch: Dict[str, Any], kind: str) -> Optional[str]:
         return PREFETCH_TIMES
     if fetch["gap"] + fetch["dns"] >= DELAY_MS - 1 and fetch["dns"] < DELAY_MS - 1:
         return CONNECTION_TIMES
-    if kind in SERIAL_KINDS and fetch["dns"] >= DELAY_MS - 1 and fetch["gap"] >= DELAY_MS:
-        return SERIAL_TIMES
+    if fetch["dns"] >= DELAY_MS - 1 and fetch["gap"] >= DELAY_MS:
+        return SERIAL_TIMES if kind in SERIAL_KINDS else LATE_TIMES
     return None
 
 
 def _outcome_conditions(fetch: Dict[str, Any], kind: str) -> str:
-    """The numbers of a fetch that opened the connection in the arm ``kind`` and the conditions it failed, for a message (the serialized times are a condition of ``SERIAL_KINDS`` only)."""
+    """The numbers of a fetch that opened the connection in the arm ``kind`` and the conditions of the three outcomes of that arm, for a message (the third is named by ``_third_name``)."""
     text = ("gap %.1f dns %.1f; the prefetch's times need dns >= %d and gap < %d, the connection's times need gap + dns >= %d and dns < %d"
             % (fetch["gap"], fetch["dns"], DELAY_MS - 1, DELAY_MS, DELAY_MS - 1, DELAY_MS - 1))
-    if kind in SERIAL_KINDS:
-        text += ", the serialized times need dns >= %d and gap >= %d" % (DELAY_MS - 1, DELAY_MS)
-    return text
+    return text + ", %s need dns >= %d and gap >= %d" % (_third_name(kind), DELAY_MS - 1, DELAY_MS)
 
 
 def _case(visit_: Dict[str, Any]) -> str:
@@ -226,10 +222,10 @@ def _case(visit_: Dict[str, Any]) -> str:
 
 
 def _why(visit_: Dict[str, Any], kind: str) -> List[str]:
-    """Why a visit of the arm ``kind`` is red: it gives neither the prefetch's times nor the connection's times (nor, in ``SERIAL_KINDS``, the serialized times) (the numbers and the conditions), and the tunnel of its own that a visit behind a proxy must show."""
+    """Why a visit of the arm ``kind`` is red: it gives none of the three outcomes of its arm, the held time is nowhere (the numbers and the conditions), and the tunnel of its own that a visit behind a proxy must show."""
     why = []
     if _other_outcome(visit_, kind) is None:
-        why.append("neither the prefetch's times nor the connection's times%s (%s)" % (" nor the serialized times" if kind in SERIAL_KINDS else "", _outcome_conditions(visit_, kind)))
+        why.append("neither the prefetch's times nor the connection's times nor %s (%s)" % (_third_name(kind), _outcome_conditions(visit_, kind)))
     if visit_["connections"] is not None and visit_["tunnels"] < 1:
         why.append("it opened no tunnel of its own through the proxy, so the lab cannot say what the browser did for it")
     return why
@@ -258,8 +254,7 @@ def _missing(visit_: Dict[str, Any], https_required: Optional[bool] = None) -> L
 
 def _arm(visits: List[Dict[str, Any]], name: str, https_required: Optional[List[bool]] = None) -> Dict[str, Any]:
     """The arm: its visits, the outcome of each (``outcomes``), the reason each is red (``why``), what the lab did not see in each (``missing``), how many visits gave the prefetch's times and the connection's
-    times (``prefetch``, ``connection``), the finding of the arm when no visit gave the prefetch's times (``arm_why``), and the median of each number, which is only printed. ``ok`` needs every visit to give one
-    of the two outcomes and at least one to give the prefetch's times. ``https_required`` is the list, one per visit, of whether the type 65 question is required of it (see :func:`_missing`); None keeps the rule
+    times (``prefetch``, ``connection``), the finding of the arm when no visit gave the prefetch's times (``arm_why``), and the median of each number, which is only printed. ``ok`` needs every visit to give one of the three outcomes of its arm (``_other_outcome``) and at least one to give the prefetch's times. ``https_required`` is the list, one per visit, of whether the type 65 question is required of it (see :func:`_missing`); None keeps the rule
     of the arms that ask the FakeDoh."""
     median = {key: statistics.median(v[key] for v in visits) for key in ("gap", "dns", "connect")}
     outcomes = [_other_outcome(v, name) for v in visits]
@@ -314,15 +309,14 @@ def test_a_new_name_costs_dns_time_behind_a_proxy(kind, lab, retail_arm, trust_m
 
     The source is ``netwerk/protocol/http/nsHttpChannel.cpp:10426-10434``: the channel copies the times of its DNS prefetch into the timings of the transaction only when the prefetch ended no later than ``connectStart``,
     a race between threads of Firefox that retail itself loses in some visits (measured on retail Firefox 159: the copy in 7 of 8 visits, one visit stalled by its own main thread). So each of the ``VISITS`` visits
-    gives the prefetch's times (``dns >= DELAY_MS - 1`` and ``gap < DELAY_MS``) or the connection's times (``gap + dns >= DELAY_MS - 1`` and ``dns < DELAY_MS - 1``); a third outcome is a finding with the numbers and both
-    conditions, except the serialized times of a proxy of the session (``dns >= DELAY_MS - 1`` and ``gap >= DELAY_MS``, ``SERIAL_DIFFERENCE``, closes in 75, its limit is in the module docstring). A visit shows a tunnel of its own, and behind SOCKS5 has two tunnels of which the proxy held the one accepted first. At least one visit must give the prefetch's times, else it is a finding that
+    gives the prefetch's times (``dns >= DELAY_MS - 1`` and ``gap < DELAY_MS``) or the connection's times (``gap + dns >= DELAY_MS - 1`` and ``dns < DELAY_MS - 1``); the numbers that retail gives as the lookup that started late (``dns >= DELAY_MS - 1`` and ``gap >= DELAY_MS``) are, behind a proxy of the session, the serialized times (``SERIAL_DIFFERENCE``, an open defect that closes in 76, why it is not a declared difference is in the module docstring); the held time that is nowhere is a finding with the numbers and the conditions. A visit shows a tunnel of its own, and behind SOCKS5 has two tunnels of which the proxy held the one accepted first. At least one visit must give the prefetch's times, else it is a finding that
     names the count (0 of 8): the code that held the transaction behind a proxy while the name resolved never gives them, because the prefetch is refused behind a proxy, and the test is red on it. The control
-    first: retail follows the same criterion (every visit one of the two outcomes, at least one the prefetch's times) and the FakeDoh must have received its type 65 question, else it is a lab failure and nothing
+    first: retail follows the same criterion (every visit one of the two outcomes or the lookup that started late, at least one the prefetch's times) and the FakeDoh must have received its type 65 question, else it is a lab failure and nothing
     is said about ours. A visit that lacks what the lab needs is a failure of the lab, not a finding."""
     engine_at_least("firefox-74")
     if not retail_arm["ok"] or not retail_arm["lab_ok"]:
-        raise BrokenControl("BROKEN CONTROL, no finding about ours, lab failure: retail Firefox 159, connected directly with DNS over HTTPS to the FakeDoh that holds each answer %d ms, does not give in every visit one of the two outcomes "
-                            "of nsHttpChannel.cpp:10426-10434 (the prefetch's times or the connection's times) with at least one visit that gives the prefetch's times, or the lab did not see what it needs in one: %s%s"
+        raise BrokenControl("BROKEN CONTROL, no finding about ours, lab failure: retail Firefox 159, connected directly with DNS over HTTPS to the FakeDoh that holds each answer %d ms, does not give in every visit "
+                            "the prefetch's times or the connection's times of nsHttpChannel.cpp:10426-10434 or the times of a lookup that started late, with at least one visit that gives the prefetch's times, or the lab did not see what it needs in one: %s%s"
                             % (DELAY_MS, " | ".join(_problems(retail_arm)), _report(lab)))
     with ours_page(lab, kind, trust_model, tmp_path) as (evaluate, pause, proxy):
         lab.arms[kind] = _arm(_visits(lab, evaluate, pause, proxy=proxy, hold=kind == "socks5"), kind)
@@ -375,7 +369,7 @@ def _opening_finding(number: int, fetch: Dict[str, Any], kind: str) -> Optional[
     """What is wrong with the fetch that opened the connection in pair ``number`` (from 0) of the arm ``kind``, or None: it gives none of the outcomes of ``_other_outcome`` for that arm."""
     if _other_outcome(fetch, kind) is not None:
         return None
-    return "pair %d: the fetch that opened the connection gives neither the prefetch's times nor the connection's times%s (%s)" % (number + 1, " nor the serialized times" if kind in SERIAL_KINDS else "", _outcome_conditions(fetch, kind))
+    return "pair %d: the fetch that opened the connection gives neither the prefetch's times nor the connection's times nor %s (%s)" % (number + 1, _third_name(kind), _outcome_conditions(fetch, kind))
 
 
 def _pairs(lab: Lab, evaluate: Any, pause: Any) -> List[Dict[str, Any]]:
@@ -453,11 +447,11 @@ def test_a_fetch_on_a_connection_already_used_reads_no_dns_time_behind_a_proxy(k
     opened) reuses a connection and gets no ``connectStart``, so on retail it reads ``dns`` 0 and ``connect`` 0 in every pair: deterministic, and ours is compared with retail pair by pair (same index),
     ``(ours > 0) == (retail > 0)`` for ``dns`` and for ``connect``. The ``other`` fetch (the first, which opened the connection) is a race between threads in Firefox and retail itself changes from pair to pair, so it is never
     compared index by index: in every pair it must give one of two outcomes, the times of the prefetch (``dns >= DELAY_MS - 1`` and ``gap < DELAY_MS``) or the times of the connection (``gap + dns >= DELAY_MS - 1`` and
-    ``dns < DELAY_MS - 1``); any third outcome is a finding, with the numbers and the conditions (the serialized times, ``dns >= DELAY_MS - 1`` and ``gap >= DELAY_MS``, are an outcome of the ``http``, ``https`` and ``socks5`` arms only, ``SERIAL_DIFFERENCE``). The control (``BrokenControl`` otherwise): on retail the ``used`` fetch never reads ``dns > 0`` with ``connect == 0`` and
-    the ``other`` fetch gives one of the two outcomes in every pair (a third outcome on retail means the lab or the rule is wrong, so nothing is said about ours). The h2 site gives every name its own certificate, so no name can
+    ``dns < DELAY_MS - 1``), or the numbers ``dns >= DELAY_MS - 1`` and ``gap >= DELAY_MS``, which are the lookup that started late on retail and the serialized times behind the ``http``, ``https`` and ``socks5`` proxies (``SERIAL_DIFFERENCE``); the held time that is nowhere is a finding, with the numbers and the conditions. The control (``BrokenControl`` otherwise): on retail the ``used`` fetch never reads ``dns > 0`` with ``connect == 0`` and
+    the ``other`` fetch gives one of the outcomes of retail in every pair (the held time that is nowhere, on retail, means the lab or the rule is wrong, so nothing is said about ours). The h2 site gives every name its own certificate, so no name can
     be coalesced onto an earlier connection. A pair in which the site did not record exactly one fetch on a used connection is a failure of the lab.
 
-    One round of two fetches started together, the second connection of the site held until the first has answered, says on how many connections of the site they came. known difference, closes in 75: two fetches started together behind an HTTP or an HTTPS proxy come on two connections. stock-test: tests/test_a_new_name_costs_dns_time_behind_a_proxy_e2e.py::test_a_fetch_on_a_connection_already_used_reads_no_dns_time_behind_a_proxy.
+    One round of two fetches started together, the second connection of the site held until the first has answered, says on how many connections of the site they came. known difference, closes in 76: two fetches started together behind an HTTP or an HTTPS proxy come on two connections. stock-test: tests/test_a_new_name_costs_dns_time_behind_a_proxy_e2e.py::test_a_fetch_on_a_connection_already_used_reads_no_dns_time_behind_a_proxy.
     Retail must show one connection (else it is a ``BrokenControl``) and ours two; any other number of ours is red, with the connections used in the message, and when it is one the point is closed and its declaration is taken
     out of this test. A round in which the site did not record one stream for each fetch is a failure of the lab. The report prints the pairs and the round of both arms."""
     engine_at_least("firefox-74")
@@ -476,7 +470,7 @@ def test_a_fetch_on_a_connection_already_used_reads_no_dns_time_behind_a_proxy(k
         broken.append(_judge_round("retail", retail_runs["round"]))
     if broken:
         raise BrokenControl("BROKEN CONTROL, no finding about ours: retail Firefox 159, connected directly, reads DNS time with no connect on a fetch on a connection already used, or the fetch that opened the connection gives "
-                            "neither of the two outcomes of nsHttpChannel.cpp:10426-10434, or the two fetches started together do not come on one connection (or the lab did not see the case): %s%s"
+                            "none of the outcomes of retail (the two of nsHttpChannel.cpp:10426-10434 or the times of a lookup that started late), or the two fetches started together do not come on one connection (or the lab did not see the case): %s%s"
                             % (" | ".join(broken), _pairs_report("retail", retail_runs["pairs"], retail_runs["round"])))
     with ours_page(lab, kind, trust_model, tmp_path) as (evaluate, pause, _proxy):
         ours = _pairs(lab, evaluate, pause)

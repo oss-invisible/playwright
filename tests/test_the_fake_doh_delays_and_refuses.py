@@ -232,3 +232,64 @@ def test_a_gateway_hands_the_knobs_over_with_the_connection():
         assert status == 200 and took >= DELAY - 0.05
         assert doh.answers[0].via == "gw1"
 
+
+
+# ------------------------------------------------------------------------------------------------ latency of a type, and when an answer was sent
+def test_a_type_delay_and_the_log_of_the_sent_answers_are_empty_by_default_and_change_nothing():
+    with FakeDoh(NAMES, h2=False) as doh:
+        assert doh.delay_types == {} and doh.sent == [] and doh.sent_at("page-a.test", QTYPE_A) is None
+        before = time.perf_counter()
+        tls = _tls(("127.0.0.1", doh.port), alpn=["http/1.1"])
+        try:
+            status, body, took = _h1_post(tls, "page-a.test")
+        finally:
+            tls.close()
+        after = time.perf_counter()
+        assert status == 200 and read_response(body)[4] and took < DELAY
+        (name, qtype, outcome, at), = doh.sent
+        assert (name, qtype, outcome) == ("page-a.test", QTYPE_A, "answered") and before <= at <= after, "the time is the perf_counter of the moment the answer was sent"
+        assert doh.sent_at("PAGE-A.test.", QTYPE_A) == at, "the name is read as the server reads it"
+        assert doh.sent_at("page-a.test", QTYPE_AAAA) is None and doh.sent_at("other.test", QTYPE_A) is None
+        assert [round(a.delay, 1) for a in doh.answers] == [0.0], "what answers keeps is unchanged: the seconds the answer waited"
+
+
+def test_the_delay_of_a_type_holds_every_answer_of_that_type_and_no_other_and_says_when_each_was_sent():
+    with FakeDoh(NAMES, delay_types={QTYPE_AAAA: DELAY}) as doh:
+        a, aaaa = _h2_exchange(doh, [encode_query("page-a.test", QTYPE_A), encode_query("page-a.test", QTYPE_AAAA)])
+        sent_a, sent_aaaa = doh.sent_at("page-a.test", QTYPE_A), doh.sent_at("page-a.test", QTYPE_AAAA)
+    assert a[0] == "200" and a[2] < DELAY, "the type that is not delayed is answered at once: %.2f s" % a[2]
+    assert aaaa[0] == "200" and aaaa[2] >= DELAY - 0.05, "the delayed type waits: %.2f s" % aaaa[2]
+    assert sent_aaaa - sent_a >= DELAY - 0.1, "the log says the AAAA was sent a delay after the A of the same lookup: %.2f s" % (sent_aaaa - sent_a)
+
+
+def test_the_delay_of_a_type_replaces_the_delay_of_the_name_for_that_type_only():
+    with FakeDoh(NAMES, delay_names={"page-a.test": DELAY}, delay_types={QTYPE_AAAA: 0.0}) as doh:
+        a, aaaa = _h2_exchange(doh, [encode_query("page-a.test", QTYPE_A), encode_query("page-a.test", QTYPE_AAAA)])
+    assert a[2] >= DELAY - 0.05, "a type with no delay of its own keeps the delay of its name: %.2f s" % a[2]
+    assert aaaa[2] < DELAY, "the delay of the type replaces the delay of the name: %.2f s" % aaaa[2]
+
+
+def test_the_delay_of_a_type_can_be_changed_while_the_server_runs():
+    with FakeDoh(NAMES, h2=False) as doh:
+        tls = _tls(("127.0.0.1", doh.port), alpn=["http/1.1"])
+        try:
+            assert _h1_post(tls, "page-a.test", QTYPE_A)[2] < DELAY
+            doh.delay_types[QTYPE_A] = DELAY
+            assert _h1_post(tls, "page-a.test", QTYPE_A)[2] >= DELAY - 0.05
+            doh.delay_types.clear()
+            assert _h1_post(tls, "page-a.test", QTYPE_A)[2] < DELAY
+        finally:
+            tls.close()
+
+
+def test_a_refusal_is_in_the_log_but_is_no_answer_for_sent_at():
+    with FakeDoh(NAMES, h2=False, fail_first={"page-a.test": "servfail"}) as doh:
+        tls = _tls(("127.0.0.1", doh.port), alpn=["http/1.1"])
+        try:
+            _h1_post(tls, "page-a.test")
+            assert [(n, t, o) for n, t, o, _at in doh.sent] == [("page-a.test", QTYPE_A, "servfail")]
+            assert doh.sent_at("page-a.test", QTYPE_A) is None, "a refused first query is not an answer"
+            _h1_post(tls, "page-a.test")
+        finally:
+            tls.close()
+        assert doh.sent_at("page-a.test", QTYPE_A) is not None and [o for _n, _t, o, _at in doh.sent] == ["servfail", "answered"]

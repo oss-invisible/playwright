@@ -18,6 +18,7 @@ It changes nothing: the verdict is the result file the script writes after ``add
 from __future__ import annotations
 
 import base64
+import contextlib
 import datetime
 import ipaddress
 import json
@@ -27,6 +28,7 @@ import subprocess
 import threading
 from pathlib import Path
 from typing import Dict, List, NamedTuple, Optional, Sequence, Tuple
+from unittest import mock
 
 from _servers import LocalServer
 
@@ -319,3 +321,26 @@ def add_ca_to_profile(binary: str, profile: Path, ca_b64: str, work: Path, timeo
         if trusted_by_the_script(body):
             return evidence
     raise RuntimeError("the engine's xpcshell could not trust the lab CA in %s:\n  %s" % (profile, "\n  ".join(evidence)))
+
+
+@contextlib.contextmanager
+def launch_on_profile(profile: Path):
+    """While open, a NON-persistent launch of the wrapper in this process starts on ``profile``: a directory of the caller, which the core does not remove
+    (``SessionFiles(params.get("userDataDir"))`` in ``server.py`` ``op_launch``), so the caller makes it, puts the NSS database of a lab CA in it
+    (``add_ca_to_profile``, ``copy_trust_model``) and removes it after the session ended.
+
+    It is the form of ``_dualstack_cells.open_ours_remote``, which adds ``userDataDir`` to ``remote._launch_params`` at the other end of the same
+    call: a launch in this process has no ``_launch_params``, so ``BrowserTypeDispatcher.op_launch`` is wrapped and the original gets the params
+    with ``userDataDir`` added, nothing else changed. A launch that already has a ``userDataDir`` (a persistent one) must not pass through here:
+    ``RuntimeError``. Open it around the start of ONE session (``__enter__``), not around its body: the patch is for the whole process."""
+    from invisible_playwright._juggler.server import BrowserTypeDispatcher
+
+    original = BrowserTypeDispatcher.op_launch
+
+    def op_launch(self, params, *args, **kwargs):
+        if params.get("userDataDir"):
+            raise RuntimeError("launch_on_profile is for a launch with no userDataDir, this one has %r" % (params["userDataDir"],))
+        return original(self, dict(params, userDataDir=str(profile)), *args, **kwargs)
+
+    with mock.patch.object(BrowserTypeDispatcher, "op_launch", op_launch):
+        yield

@@ -12,6 +12,8 @@ import argparse
 import base64
 import json
 import os
+import select
+import socket
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -304,6 +306,18 @@ def frame_html(kind, own, other, params):
 
 #: Most records kept per start(): a long run of the fake web is not a memory leak.
 MAX_RECORDS = 50000
+STATE = None   # the State of the running site (set by start): the P2 driver reads what the server saw from it
+
+
+def peer_closed(connection):
+    """Whether the browser has closed its end of this connection (a peek: nothing is read from it)."""
+    try:
+        readable, _w, _x = select.select([connection], [], [], 0)
+        return bool(readable) and connection.recv(1, socket.MSG_PEEK) == b""
+    except (BlockingIOError, InterruptedError):
+        return False
+    except (OSError, ValueError):
+        return True
 
 
 class State:
@@ -315,8 +329,17 @@ class State:
         #: wall times (time.time(): arrival of the request, answer written, handler done; the Windows wall clock ticks every 15 ms, so
         #: the same moments are also kept as `m_*`, time.perf_counter() of this process, the scale of the client's log) and, if the
         #: client went away, the error.
-        #: Read by a test that saves it as evidence when it fails (`start(...)[2].state.records`); nothing else reads it.
+        #: A request also keeps `m_peer_closed_seen` (and `t_peer_closed_seen`): when the server first saw the browser's end of the connection closed
+        #: while the server was still holding the request (None if it never did). Read by a test that saves it as evidence when it fails
+        #: (`start(...)[2].state.records`) and by the P2 driver (`profile_p2`), which decides a page on what the server saw.
         self.records = []
+        #: Zero-argument functions called from a server thread each time a request's record changes in a way a reader decides on: the browser's close seen
+        #: while a request is held, and the end of a request's handler (`m_done`). The P2 driver waits on these, never on a time.
+        self.listeners = []
+
+    def notify(self):
+        for listener in list(self.listeners):
+            listener()
 
     def note(self, record):
         with self.lock:
@@ -377,7 +400,8 @@ class Handler(BaseHTTPRequestHandler):
             "ev": "request", "t_arrive": round(time.time(), 4), "m_arrive": round(time.perf_counter(), 6), "site": self.server.idx, "peer": self.client_address[1],
             "method": self.command, "path": self.path,
             "headers": {k: self.headers.get(k) for k in wanted if self.headers.get(k) is not None},
-            "status": None, "t_body": None, "t_answer": None, "t_done": None, "error": None})
+            "status": None, "t_body": None, "t_answer": None, "t_done": None, "m_done": None, "error": None,
+            "t_peer_closed_seen": None, "m_peer_closed_seen": None})
         try:
             fn()
         except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, TimeoutError) as exc:
@@ -389,6 +413,27 @@ class Handler(BaseHTTPRequestHandler):
         finally:
             rec["t_done"] = round(time.time(), 4)
             rec["m_done"] = round(time.perf_counter(), 6)
+            self.server.state.notify()
+
+    def _watch_peer(self):
+        """Notes, once, the moment the server first sees that the browser closed its end of the connection of the request it holds."""
+        rec = self._rec
+        if rec["m_peer_closed_seen"] is None and peer_closed(self.connection):
+            rec["t_peer_closed_seen"], rec["m_peer_closed_seen"] = round(time.time(), 4), round(time.perf_counter(), 6)
+            self.server.state.notify()
+
+    def _hold(self, seconds):
+        """Holds the request for `seconds`, the `delay` of the page (how long the fake ad server takes to answer), and notes the browser's close the moment
+        the server sees it: the wait is the socket becoming readable, not a poll. The answer then goes out after the whole delay, as before."""
+        end = time.monotonic() + seconds
+        try:
+            readable, _w, _x = select.select([self.connection], [], [], seconds)
+        except (OSError, ValueError):
+            readable = True
+        if readable:
+            self._watch_peer()
+            time.sleep(max(0.0, end - time.monotonic()))
+        self._watch_peer()
 
     def do_GET(self):
         self._guard(self._get)
@@ -449,7 +494,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(302, None, b"", {"Location": other + "/r?" + urlencode(nq)})
         delay = min(int(q.get("delay", ["0"])[0] or 0), MAX_DELAY_MS)
         if delay > 0:
-            time.sleep(delay / 1000.0)
+            self._hold(delay / 1000.0)
         kind = q.get("kind", ["json"])[0]
         rid = q.get("id", [""])[0]
         if kind == "js":
@@ -495,6 +540,8 @@ def start(ports=(8311, 8312), bind="127.0.0.1", public_host=("127.0.0.1", "local
             s.server_close()
 
     stop.state = state      # the server's own record (`state.records`), kept after stop()
+    global STATE
+    STATE = state
     return state.origins[0], state.origins[1], stop
 
 

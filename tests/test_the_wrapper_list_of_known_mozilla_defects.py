@@ -45,11 +45,27 @@ def test_the_list_is_a_list_the_matchers_check_accepts_for_the_engine_it_was_see
 
 def test_the_list_holds_d31_and_names_no_frame_because_the_top_frames_depend_on_the_runner(matcher):
     rows = matcher.load(ROOT / "ci" / "mozilla-defects.json")
-    assert [row["id"] for row in rows] == ["D31"]
+    assert [row["id"] for row in rows] == ["D31", "D45"]
     signature = rows[0]["signature"]
     assert signature == {"process": "backgroundtask", "phase": ["run", "exit"], "thread": "FSBroker",
                          "reason": "MOZ_CRASH(mozilla::detail::MutexImpl::mutexLock: pthread_mutex_lock failed)"}
     assert rows[0]["firefox"] == {"from": "159.0", "to": "159.*"} and rows[0]["seen"].endswith("/actions/runs/46539190316/job/142310624770")
+
+
+def test_the_list_holds_d45_as_a_reading_with_the_two_log_lines_of_the_utility_decoder(matcher):
+    """D45 is a reading, not a crash: the audio/opus capability of Firefox 159 reads [false, false, false] instead of [true, true, true] on a launch whose log holds the two lines
+    (run 49951965644). The matcher's `check` is green for 159.0 and red for 160.0, where the row has to be justified again or dropped."""
+    rows = matcher.load(ROOT / "ci" / "mozilla-defects.json")
+    assert rows[1] == {
+        "id": "D45", "bug": "", "firefox": {"from": "159.0", "to": "159.0"},
+        "reading": {"leaf": "surface.media.capabilities.audio.opus", "read": [False, False, False], "instead_of": [True, True, True],
+                    "thread_lines": ["D/PlatformDecoderModule Sandbox Utility WMF decoder supports requested type audio/opus",
+                                     "D/PlatformDecoderModule Sandbox Utility WMF decoder rejects requested type audio/opus"]},
+        "seen": "oss-invisible/firefox_antidetect_patch/actions/runs/49951965644/job/153991615660",
+        "why": rows[1]["why"]}
+    assert "PDMFactory::Supports (dom/media/platforms/PDMFactory.cpp)" in rows[1]["why"] and "\n" not in rows[1]["why"]
+    assert matcher.problems(rows, "159.0") == [] and matcher.problems(rows, "159.0.1") == []
+    assert matcher.problems(rows, "160.0"), "the port that moves the engine justifies D45 again or drops it"
 
 
 def test_the_crash_of_the_real_core_matches_d31_and_no_other_core_does(matcher):
