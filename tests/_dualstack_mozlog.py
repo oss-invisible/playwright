@@ -1,6 +1,6 @@
 """The Firefox log (``MOZ_LOG``) of the few runs of the dual-stack matrix that a diagnosis reads. Diagnosis only: a run with no log file is never red, and nothing here judges.
 
-The log of the selected runs is written ONLY when the option ``DUALSTACK_MOZLOG`` is on (``diagnostic``; the ``dualstack_mozlog`` input of the e2e workflow sets it). A normal run has no log of ``nsHostResolver``
+The log of the selected runs is written ONLY when the option ``DUALSTACK_MOZLOG`` is on (``diagnostic``; the ``dualstack_mozlog`` input of the e2e workflow sets it) or ``DUALSTACK`` is (the series gate sets it and does not pass the other). A normal run has no log of ``nsHostResolver``
 or ``TRR``: the names it asked are in the lab's DNS and its trap (``_dualstack_names.outside_the_zone``), and a browser that writes a log at level 5 is slower than one that does not. The runs observed by the
 control of Happy Eyeballs (``nsHttp`` only) are not diagnostic and keep their log: cut to the lines of the control (``HappyEyeballs``, and ``Creating DnsAndConnectSocket``: a connection set up without it) in a normal run, whole in a diagnostic one (``observed_cut``).
 
@@ -75,12 +75,15 @@ NO_FILE = "no file"
 
 #: The variable that turns the diagnostic logs on, and the values that mean on.
 OPTION = "DUALSTACK_MOZLOG"
+#: The variable the series gate sets for a run of the dual-stack matrix (it does not pass ``DUALSTACK_MOZLOG``): the same values turn the diagnostic logs on.
+GATE_OPTION = "DUALSTACK"
 _ON = ("1", "true", "yes", "on")
 
 
 def diagnostic(environ: Optional[Mapping[str, str]] = None) -> bool:
-    """Whether the diagnostic logs are on: ``DUALSTACK_MOZLOG`` is ``1``, ``true``, ``yes`` or ``on`` (the environment of the process when ``environ`` is None). Anything else, or nothing, is off."""
-    return (os.environ if environ is None else environ).get(OPTION, "").strip().lower() in _ON
+    """Whether the diagnostic logs are on: ``DUALSTACK_MOZLOG`` or ``DUALSTACK`` (the variable the series gate sets) is ``1``, ``true``, ``yes`` or ``on`` (the environment of the process when ``environ`` is None). Anything else, or nothing, is off."""
+    values = os.environ if environ is None else environ
+    return any(values.get(name, "").strip().lower() in _ON for name in (OPTION, GATE_OPTION))
 
 
 def selected(run_id: str, environ: Optional[Mapping[str, str]] = None) -> bool:

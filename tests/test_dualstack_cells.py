@@ -1666,6 +1666,7 @@ def test_with_the_option_off_no_selected_run_has_a_log_and_the_run_the_control_o
     import _dualstack_mozlog as mozlog
 
     monkeypatch.delenv(mozlog.OPTION, raising=False)
+    monkeypatch.delenv(mozlog.GATE_OPTION, raising=False)      # the series gate sets it: the process is off only when neither variable is there
     assert mozlog.diagnostic() is False and mozlog.diagnostic({}) is False and mozlog.diagnostic({mozlog.OPTION: ""}) is False and mozlog.diagnostic({mozlog.OPTION: "0"}) is False
     assert {mozlog.diagnostic({mozlog.OPTION: v}) for v in ("1", "true", "True", "yes", "on")} == {True}
     for run in sorted(mozlog.SELECTED_RUNS):
@@ -1675,6 +1676,22 @@ def test_with_the_option_off_no_selected_run_has_a_log_and_the_run_the_control_o
     assert observed["MOZ_LOG"] == heorder.MOZ_LOG and "nsHostResolver" not in observed["MOZ_LOG"] and "TRR" not in observed["MOZ_LOG"], "the control of Happy Eyeballs logs nsHttp only"
     monkeypatch.setenv(mozlog.OPTION, "1")
     assert mozlog.selected("ours-direct-cli46") is True and mozlog.environment("ours-direct-cli46", tmp_path)["MOZ_LOG"] == mozlog.MOZ_LOG, "the process environment is the option's default source"
+
+
+def test_the_variable_the_series_gate_sets_turns_the_diagnostic_logs_on_as_the_option_does(tmp_path, monkeypatch):
+    import _dualstack_mozlog as mozlog
+
+    assert mozlog.GATE_OPTION == "DUALSTACK"
+    for value in ("1", "true", "True", "yes", "on"):
+        assert mozlog.diagnostic({mozlog.GATE_OPTION: value}) is True, value
+    assert {mozlog.diagnostic({mozlog.GATE_OPTION: v}) for v in ("", "0", "no", "off")} == {False} and mozlog.diagnostic({mozlog.GATE_OPTION: "0", mozlog.OPTION: "1"}) is True, "either variable turns it on, neither value turns the other off"
+    gate = {mozlog.GATE_OPTION: "1"}
+    assert mozlog.selected("ours-direct-cli46", gate) is True and mozlog.selected("ours-direct-cli4", gate) is False
+    assert mozlog.environment("ours-direct-cli46", tmp_path, environ=gate)["MOZ_LOG"] == mozlog.MOZ_LOG and mozlog.observed_cut("retail-cli46_hint", gate) == ""
+    assert mozlog.required_logs(["ours-direct-cli46", "ours-direct-cli4"], gate) == {"ours-direct-cli46": True}
+    monkeypatch.delenv(mozlog.OPTION, raising=False)
+    monkeypatch.setenv(mozlog.GATE_OPTION, "1")
+    assert mozlog.diagnostic() is True, "the environment of the process is the default source"
 
 
 def test_the_core_lets_the_log_variables_through_to_the_engine():

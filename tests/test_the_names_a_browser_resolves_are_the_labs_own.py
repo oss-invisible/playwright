@@ -218,6 +218,7 @@ def test_a_selected_run_carries_its_files_to_the_verdict_only_in_a_diagnostic_ru
     made = [tmp_path / "a.moz.log.gz"]
     world.mozlogs = {"ours-proxy-socks5-both-v4": made, "ours-some-other-cell": made}
     monkeypatch.delenv(mozlog.OPTION, raising=False)
+    monkeypatch.delenv(mozlog.GATE_OPTION, raising=False)      # the series gate sets it: this run is off only when neither variable is there
     assert e2e.run_log(world, "ours-proxy-socks5-both-v4", observed=False) is None
     assert e2e.run_log(world, "ours-some-other-cell", observed=True) == made
     monkeypatch.setenv(mozlog.OPTION, "1")
