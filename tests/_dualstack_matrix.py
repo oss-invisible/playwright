@@ -292,7 +292,7 @@ class RunData:
 
 
 #: The services of the lab whose records are the record of the sites of a run (``RunData.site_log``).
-SITE_SERVICES = ("site", "hint", "alt", "plain", "plain-page")
+SITE_SERVICES = ("site", "hint", "alt", "ech", "plain", "plain-page")
 
 
 def slices_of(site_records: Sequence[Dict[str, Any]], proxy_records_by_log: Sequence[Sequence[Dict[str, Any]]], names: Collection[str]) -> Dict[str, List[Dict[str, Any]]]:
@@ -810,7 +810,7 @@ def diagnosis_runs() -> List[int]:
 #: The login of the proxies of the lab that ask for one (``Road.credentials``): a pair of the lab, written here and nowhere secret; the proxy answers 407 to a request without it (``Basic realm="lab"``, ``proxies.PROXY_REALM``).
 PROXY_LOGIN = ("lab-user", "lab-pass")
 #: The kinds of a ``MeasureRun``, the word the executor reads from its measure file.
-KIND_PRECONNECT, KIND_AUTH, KIND_SVCB, KIND_WEBSOCKET = "preconnect", "auth", "svcb", "websocket"
+KIND_PRECONNECT, KIND_AUTH, KIND_SVCB, KIND_WEBSOCKET, KIND_ECH = "preconnect", "auth", "svcb", "websocket", "ech"
 #: The visit numbers of the second preconnect of a session (``KIND_AUTH``): each visit has its own page, fence and real request, in tens (``AUTH_VISIT_STEP``), so the record of the site tells them apart: page ``+1``, real request ``+8``, fence ``+9``.
 AUTH_VISIT_STEP = 10
 #: What a run that the lab cannot make says in the report in place of its readings.
@@ -898,6 +898,9 @@ def _measures() -> Tuple[Measure, ...]:
     out.append(Measure("d-m131-websocket", (MeasureRun("d-m131-websocket-direct", "retail", KIND_WEBSOCKET, MEASURE_DIRECT_NET, None, 2),
                                             MeasureRun("d-m131-websocket-http", "ours", KIND_WEBSOCKET, "clipx", PLAIN_ROAD, 2),
                                             MeasureRun("d-m131-websocket-https", "ours", KIND_WEBSOCKET, "clipx", HTTPS_V4FIRST_ROAD, 2))))
+    out.append(Measure("d-m131-ech", (MeasureRun("d-m131-ech-direct", "retail", KIND_ECH, MEASURE_DIRECT_NET, None, 1),
+                                      MeasureRun("d-m131-ech-socks5", "ours", KIND_ECH, "clipx", SOCKS5_V4FIRST_ROAD, 1),
+                                      MeasureRun("d-m131-ech-http", "ours", KIND_ECH, "clipx", PLAIN_ROAD, 1))))
     return tuple(out)
 
 
@@ -2070,6 +2073,13 @@ def site_connections(site_log: Sequence[Dict[str, Any]]) -> Dict[str, List[Dict[
             "websockets": [{"service": r.get("service"), "port": r.get("port"), "host": r.get("host"), "origin": r.get("origin")} for r in site_log if r.get("event") == "websocket"]}
 
 
+def client_hellos(site_log: Sequence[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """The ClientHellos the recorder of the lab (service ``ech``) read, in the order they came: the address and port reached (``dst``), the server name, the ALPN, the ECH extension (None, or its fields) and what the reader says of it (``ech_kind``:
+    ``none``, ``grease`` or ``real``); a record that is not a ClientHello says why (``error``)."""
+    return [{"n": n, "dst": r.get("dst"), "sni": r.get("sni"), "alpn": r.get("alpn"), "ech": r.get("ech"), "ech_kind": r.get("ech_kind"), **({"error": r["error"]} if "error" in r else {})}
+            for n, r in enumerate((r for r in site_log if r.get("service") == "ech" and r.get("event") == "client_hello"), 1)]
+
+
 def _auth_visits(run: MeasureRun, data: RunData) -> List[Dict[str, Any]]:
     """For each visit of a ``KIND_AUTH`` run the connections of its host the site had accepted before the fence and up to the real request (the preconnect, and what the real request found), and what the page saw."""
     seen = {item.get("visit"): item for item in ((data.record.get("measure") or {}).get("visits") or []) if isinstance(item, dict)}
@@ -2097,8 +2107,10 @@ def measure_run_report(run: MeasureRun, data: RunData, ports: Ports) -> Dict[str
         connects = connect_records(data.proxy_log, on_road)
         report["auth"] = {"visits": _auth_visits(run, data), "connects": connects, "summary": connect_summary(connects)}
     else:
-        names = [services.M131_SVCB_NAME, services.M131_SVCB_TARGET] if run.kind == KIND_SVCB else [services.M131_WSS_NAME, services.M131_WS_NAME]
+        names = {KIND_SVCB: [services.M131_SVCB_NAME, services.M131_SVCB_TARGET], KIND_ECH: [services.M131_ECH_NAME]}.get(run.kind, [services.M131_WSS_NAME, services.M131_WS_NAME])
         report["sites"] = site_connections(data.site_log)
+        if run.kind == KIND_ECH:      # what the recorder at the address of the name read of each ClientHello
+            report["client_hellos"] = client_hellos(data.site_log)
         report["connects"] = connect_records(data.proxy_log)
         report["questions"] = {"dns": question_counts(data.dns_log, names), "doh": question_counts(data.doh_log, names)}
     return report
@@ -3141,7 +3153,15 @@ def measure_websocket(opened: cells.Opened, side: str, case: Dict[str, Any], par
         sockets[label] = {"url": url, "ended_before_deadline": ended, **({"events": found.get("events"), "done": found.get("done")} if isinstance(found, dict) else {"not_read": problem})}
 
 
-MEASURE_EXECUTORS = {KIND_AUTH: measure_auth, KIND_SVCB: measure_svcb, KIND_WEBSOCKET: measure_websocket}
+def measure_ech(opened: cells.Opened, side: str, case: Dict[str, Any], params: Dict[str, Any], record: Dict[str, Any], site_log: Path) -> None:
+    """``KIND_ECH``: the page navigates to ``https://m131-ech.test/``, a name whose HTTPS record carries the ``ech`` parameter (and no port) and whose addresses are those of the recorder of the first TLS record (``services.M131_ECH_NAME``): the recorder
+    closes each connection, so the navigation ends in an error on both sides, and that is the outcome. What the report reads is the ClientHello of each connection, in the record of the lab's services."""
+    url = urllib.parse.urlunsplit(("https", services.M131_ECH_NAME, "/", "", ""))
+    record["measure"] = {"kind": KIND_ECH, "url": url}
+    record["visits"].append(cells.read_visit(opened.default, cells.DEFAULT_CONTEXT, "ech", 1, url, record["errors"]))
+
+
+MEASURE_EXECUTORS = {KIND_AUTH: measure_auth, KIND_SVCB: measure_svcb, KIND_WEBSOCKET: measure_websocket, KIND_ECH: measure_ech}
 
 
 def run_measure(side: str, raw: Dict[str, Any], params: Dict[str, Any], site_log: Path) -> Dict[str, Any]:

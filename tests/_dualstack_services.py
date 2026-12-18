@@ -164,6 +164,9 @@ M131_SVCB_TARGET = "alt." + M131_SVCB_NAME
 M131_WSS_NAME = "m131-wss.test"
 M131_WS_NAME = "m131-ws.test"
 M131_NAMES = (M131_AUTH_NAME, M131_SVCB_NAME, M131_SVCB_TARGET, M131_WSS_NAME, M131_WS_NAME)
+#: The name of the ECH measure: its HTTPS record carries the ``ech`` parameter (and no ``port``); its A and AAAA are the addresses of ``STUN4`` and ``STUN6``, where a ``_dualstack_ech.ClientHelloRecorder`` listens at 443 and closes
+#: each connection after its first record. Not a name of the site (the certificate of the site does not name it): nothing answers TLS there.
+M131_ECH_NAME = "m131-ech.test"
 #: The port of the second site that serves the names of the lab (the ``alt`` site, the same addresses and certificate as ``site``): the one the HTTPS record of ``M131_SVCB_NAME`` names. A number the zone has to say before any
 #: service has started (the zone is written first), so it is not the system's pick; the hint site is at 443 for the same reason.
 SVCB_ALT_PORT = 8443
@@ -317,6 +320,9 @@ class Plan:
     plain_page_port: int = 0
     #: The port of the ``alt`` site (``SVCB_ALT_PORT``), at the addresses of ``site``: None, no alt site (the plan of the unit tests, unless a test asks for one).
     alt_port: Optional[int] = None
+    #: The addresses and the port of the recorders of the first record of a TLS connection (``_dualstack_ech.ClientHelloRecorder``, service ``ech``): the destination of ``M131_ECH_NAME``. No address, no recorder.
+    ech: Tuple[str, ...] = ()
+    ech_port: int = 0
 
 
 def default_plan(core: Any = None, families: Sequence[int] = lab.ALL_FAMILIES) -> Plan:
@@ -335,7 +341,7 @@ def default_plan(core: Any = None, families: Sequence[int] = lab.ALL_FAMILIES) -
         measured += [(address, port) for family, address in ((4, STUN4), (6, STUN6)) if family in named_families and family in families]
     return Plan(site=of_families((lab.SITE4, lab.SITE6)), site_port=0, hint_port=HTTPS_PORT, stun=of_families((STUN4, STUN6, STUN_NAME4, STUN_NAME6)), stun_port=0, doh=of_families((DOH_BOOTSTRAP, DOH6)), doh_port=DOH_PORT,
                 echo=of_families((ECHO4, ECHO6) + tuple(a for _f, a in literals)), echo_port=HTTPS_PORT, core_stun=tuple(dict.fromkeys(measured)),
-                portal=of_families((PORTAL4, PORTAL6)), portal_port=HTTP_PORT, plain_port=0, mozilla=of_families((MOZILLA4, MOZILLA6)), mozilla_port=HTTPS_PORT, alt_port=SVCB_ALT_PORT)
+                portal=of_families((PORTAL4, PORTAL6)), portal_port=HTTP_PORT, plain_port=0, mozilla=of_families((MOZILLA4, MOZILLA6)), mozilla_port=HTTPS_PORT, alt_port=SVCB_ALT_PORT, ech=of_families((STUN4, STUN6)), ech_port=HTTPS_PORT)
 
 
 def loopback_plan() -> Plan:
@@ -417,6 +423,8 @@ def m131_zone_records() -> Dict[str, Dict[str, List[str]]]:
     that is not the owner and a port that is not 443. Apart from ``page_zone_records``: no destination of a cell is one of them, and ``https_record_hosts`` is the table the destinations of a cell are read from."""
     zone = {name: {"A": [lab.SITE4], "AAAA": [lab.SITE6]} for name in M131_NAMES}
     zone[M131_SVCB_NAME]["HTTPS"] = ["1 %s. alpn=h2 port=%d" % (M131_SVCB_TARGET, SVCB_ALT_PORT)]
+    import _dualstack_ech as ech      # at the call: ``_dualstack_ech`` imports this module
+    zone[M131_ECH_NAME] = {"A": [STUN4], "AAAA": [STUN6], "HTTPS": ["1 . alpn=h2 ech=%s" % ech.ech_param_text()]}      # the ECHConfigList of the lab, and no ``port``: a client that connects to 443 here is reading ECH, not a port
     return zone
 
 
@@ -1469,6 +1477,12 @@ class Services:
                 portal = PortalServer(self._open(plan.portal, ("tcp",), plan.portal_port), self._record, self._failed, self._workers)
                 self._parts.append(portal)
                 self.ports["portal"] = portal.port
+            if plan.ech:
+                import _dualstack_ech as ech      # at the call: ``_dualstack_ech`` imports this module
+                for address in plan.ech:
+                    recorder = ech.ClientHelloRecorder(address, plan.ech_port, record=lambda hello: self._record(dict(hello, service="ech", event="client_hello")))
+                    self._parts.append(recorder)
+                    self.ports["ech"] = recorder.port
             stun_sockets = self._open(plan.stun, ("udp",), plan.stun_port)
             sockets = list(stun_sockets.values())
             for index, (address, number) in enumerate(plan.core_stun):

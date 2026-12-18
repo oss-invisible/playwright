@@ -24,7 +24,7 @@ import struct
 import sys
 import threading
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -184,7 +184,8 @@ class ClientHelloRecorder:
     """A server at ``address``:``port`` (port 0: the system's) that reads the first TLS record of every connection, records ``{"dst": (address, port), "source": (address, port), **parse_client_hello(...)}`` (or
     ``{"dst", "source", "error": text}`` when the bytes are not a ClientHello) and closes the connection. ``hellos()`` is the list so far in the order of arrival; ``wait_for(n, timeout)`` waits until it has ``n``."""
 
-    def __init__(self, address: str, port: int = 0) -> None:
+    def __init__(self, address: str, port: int = 0, record: Optional[Callable[[Dict[str, Any]], None]] = None) -> None:
+        self._on_record = record      # called with each record as it is made (the services of the lab write it in their log); None: kept in memory only
         self.address = str(ipaddress.ip_address(address))
         family = socket.AF_INET6 if ":" in self.address else socket.AF_INET
         listener = socket.socket(family, socket.SOCK_STREAM)
@@ -228,6 +229,8 @@ class ClientHelloRecorder:
         with self._condition:
             self._hellos.append(result)
             self._condition.notify_all()
+        if self._on_record is not None:
+            self._on_record(result)
 
     def start(self) -> "ClientHelloRecorder":
         self._service.start()

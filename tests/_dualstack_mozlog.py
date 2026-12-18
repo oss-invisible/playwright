@@ -48,6 +48,7 @@ M131_RUNS: Tuple[str, ...] = (
     "retail-d-m131-preconnect-auth-http", "ours-d-m131-preconnect-auth-http", "retail-d-m131-preconnect-auth-https", "ours-d-m131-preconnect-auth-https",
     "retail-d-m131-svcb-target-direct", "ours-d-m131-svcb-target-http", "ours-d-m131-svcb-target-https", "ours-d-m131-svcb-target-socks5",
     "retail-d-m131-websocket-direct", "ours-d-m131-websocket-http", "ours-d-m131-websocket-https",
+    "retail-d-m131-ech-direct", "ours-d-m131-ech-socks5", "ours-d-m131-ech-http",
 )
 #: The runs that are logged, by the name of the run (``ours-<cell>``, ``retail-<reference>`` with ``/`` as ``_``), and the modules of each (see the docstring of the module).
 RUN_MODULES: Dict[str, str] = {

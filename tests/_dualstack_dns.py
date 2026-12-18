@@ -23,6 +23,7 @@ a response.
 from __future__ import annotations
 
 import argparse
+import base64
 import json
 import queue
 import socket
@@ -43,7 +44,7 @@ CLASS_IN = 1
 NOERROR, FORMERR, NXDOMAIN = 0, 1, 3
 TTL = 1
 #: The SvcParamKeys of RFC 9460 section 14.3.2 that a record of the zone can carry, by their presentation name. The wire form lists them in increasing order of the number.
-SVC_PARAM_NAMES = {1: "alpn", 2: "no-default-alpn", 3: "port", 4: "ipv4hint", 6: "ipv6hint"}
+SVC_PARAM_NAMES = {1: "alpn", 2: "no-default-alpn", 3: "port", 4: "ipv4hint", 5: "ech", 6: "ipv6hint"}
 #: A UDP answer longer than this is truncated (TC) and the client retries over TCP; the zone's answers are far shorter.
 UDP_LIMIT = 512
 
@@ -97,7 +98,7 @@ def _wire_name(name: str) -> bytes:
 def encode_https(text: str) -> bytes:
     """The RDATA of an HTTPS record (RFC 9460) from its presentation form ``PRIORITY TARGET [key=value ...]``: the priority, the target name (``.`` for the owner itself) and the parameters
     in INCREASING order of their key whatever the order they are written in (a client may refuse a record whose keys are not ascending). Keys: ``alpn=h3,h2`` (each id with its length byte),
-    ``no-default-alpn``, ``port=N``, ``ipv4hint=A,B`` and ``ipv6hint=A,B`` (the addresses, 4 and 16 bytes each). Raises ValueError, naming the word, on anything else."""
+    ``no-default-alpn``, ``port=N``, ``ipv4hint=A,B`` and ``ipv6hint=A,B`` (the addresses, 4 and 16 bytes each) and ``ech=<base64>`` (the ECHConfigList as it is, key 5). Raises ValueError, naming the word, on anything else."""
     words = text.split()
     if len(words) < 2 or not words[0].isdigit():
         raise ValueError("an HTTPS record is 'PRIORITY TARGET [key=value ...]', got %r" % text)
@@ -116,6 +117,8 @@ def encode_https(text: str) -> bytes:
             params[number] = b""
         elif key == "port":
             params[number] = struct.pack(">H", int(value))
+        elif key == "ech":
+            params[number] = base64.b64decode(value, validate=True)
         else:
             family = socket.AF_INET if key == "ipv4hint" else socket.AF_INET6
             params[number] = b"".join(socket.inet_pton(family, a) for a in value.split(","))

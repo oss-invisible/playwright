@@ -28,8 +28,8 @@ RUNS = [run for measure in m.MEASURES for run in measure.runs]
 
 
 def test_every_measure_is_named_d_m131_and_has_a_retail_run_and_a_run_of_ours_and_is_not_a_cell():
-    assert [measure.id for measure in m.MEASURES] == ["d-m131-preconnect-h2", "d-m131-preconnect-auth-http", "d-m131-preconnect-auth-https", "d-m131-svcb-target", "d-m131-websocket"]
-    assert all(run.id.startswith("d-m131-") for run in RUNS) and len({run.name for run in RUNS}) == len(RUNS) == 13
+    assert [measure.id for measure in m.MEASURES] == ["d-m131-preconnect-h2", "d-m131-preconnect-auth-http", "d-m131-preconnect-auth-https", "d-m131-svcb-target", "d-m131-websocket", "d-m131-ech"]
+    assert all(run.id.startswith("d-m131-") for run in RUNS) and len({run.name for run in RUNS}) == len(RUNS) == 16
     assert {run.side for run in RUNS} == {"retail", "ours"} and all({r.side for r in measure.runs} == {"retail", "ours"} for measure in m.MEASURES)
     assert not [c.id for c in m.cells_catalogue() if c.id.startswith("d-m131")] and not [r.id for c in m.cells_catalogue() for r in c.references if "m131" in r.id], "a measure is no cell and no reference of a cell: nothing of it is judged"
     assert set(mozlog.M131_RUNS) == {run.name for run in RUNS}, "each run of a measure is logged (MOZ_LOG)"
@@ -44,7 +44,7 @@ def test_no_known_difference_and_no_exception_names_a_measure():
 def test_the_kinds_the_runs_read_and_the_executor_each_has():
     by_id = {measure.id: measure for measure in m.MEASURES}
     assert {run.kind for run in by_id["d-m131-preconnect-h2"].runs} == {m.KIND_PRECONNECT} and all(run.executor == m.EXECUTOR_PRECONNECT for run in by_id["d-m131-preconnect-h2"].runs)
-    assert {run.kind for measure in m.MEASURES for run in measure.runs if run.kind != m.KIND_PRECONNECT} == {m.KIND_AUTH, m.KIND_SVCB, m.KIND_WEBSOCKET}
+    assert {run.kind for measure in m.MEASURES for run in measure.runs if run.kind != m.KIND_PRECONNECT} == {m.KIND_AUTH, m.KIND_SVCB, m.KIND_WEBSOCKET, m.KIND_ECH}
     assert all(run.executor == m.EXECUTOR_MEASURE for run in RUNS if run.kind != m.KIND_PRECONNECT)
     h2 = {run.side: run for run in by_id["d-m131-preconnect-h2"].runs}
     assert h2["ours"].road == m.H2_ROAD and h2["retail"].road == m.H2_ROAD, "the preconnect behind the h2 proxy: ours by the session road, retail through the same proxy"
@@ -273,7 +273,7 @@ def test_the_report_of_each_measure_is_made_from_the_records_of_its_runs_and_say
             {"service": "site", "event": "request", "transport": "tcp", "host": services.PRE_HOST, "port": 9000, "conn": 1, "path": "/family", "query": "?v=99", "alpn": "h2", "seq": 3},
             {"service": "site", "event": "request", "transport": "tcp", "host": services.PRE_HOST, "port": 9000, "conn": 1, "path": "/family", "query": "?v=98", "alpn": "h2", "seq": 4}]
     proxy = [{"command": "CONNECT", "proxy": r.name, "form": "h2", "outcome": "ok", "status": 200, "proxy_authorization": True, "target_kind": "name", "target": services.PRE_HOST, "port": 9000} for r in m.all_roads() if r.name == m.H2_ROAD.name]
-    dns = [{"name": services.M131_SVCB_NAME, "type": "HTTPS"}, {"name": services.M131_WSS_NAME, "type": "A"}]
+    dns = [{"name": services.M131_SVCB_NAME, "type": "HTTPS"}, {"name": services.M131_WSS_NAME, "type": "A"}, {"name": services.M131_ECH_NAME, "type": "HTTPS"}]
     for measure in m.MEASURES:
         runs = {run.name: m.RunData(record={"launch": {"ok": True}, "errors": [], "visits": [], "measure": {"kind": run.kind, "visits": [{"visit": 1, "host": services.PRE_HOST}]}, "timing_after_request": {"navigation": None, "resources": []}},
                                     site_log=site, proxy_log=proxy, dns_log=dns, doh_log=[]) for run in measure.runs}
@@ -287,4 +287,35 @@ def test_the_report_of_each_measure_is_made_from_the_records_of_its_runs_and_say
             elif run.kind == m.KIND_AUTH:
                 assert [v["host"] for v in item["auth"]["visits"]] == [services.PRE_HOST, services.M131_AUTH_NAME] and "summary" in item["auth"] and "connects" in item["auth"]
             else:
-                assert {"sites", "connects", "questions"} <= set(item) and item["questions"]["dns"][services.M131_SVCB_NAME if run.kind == m.KIND_SVCB else services.M131_WSS_NAME]
+                asked = {m.KIND_SVCB: services.M131_SVCB_NAME, m.KIND_ECH: services.M131_ECH_NAME}.get(run.kind, services.M131_WSS_NAME)
+                assert {"sites", "connects", "questions"} <= set(item) and item["questions"]["dns"][asked] and ("client_hellos" in item) == (run.kind == m.KIND_ECH)
+
+
+# ---------------------------------------------------------------------------------------------------------------------------------------------- the ECH measure
+
+def test_the_ech_measure_is_a_retail_run_direct_and_two_runs_of_ours_behind_socks5_and_http_and_its_name_has_the_record_with_ech_and_no_port():
+    (measure,) = [x for x in m.MEASURES if x.id == "d-m131-ech"]
+    assert {run.name: (run.side, run.road.kind if run.road else None) for run in measure.runs} == {"retail-d-m131-ech-direct": ("retail", None), "ours-d-m131-ech-socks5": ("ours", proxies.SOCKS5), "ours-d-m131-ech-http": ("ours", proxies.HTTP)}
+    zone = services.build_zone()
+    record = zone[services.M131_ECH_NAME]
+    assert record["A"] == [services.STUN4] and record["AAAA"] == [services.STUN6], "the addresses of the recorder of the first record, not those of the site"
+    (text,) = record["HTTPS"]
+    import _dualstack_ech as ech
+    assert text == "1 . alpn=h2 ech=%s" % ech.ech_param_text() and "port=" not in text, "an ech parameter and no port: a client that connects to 443 is reading ECH"
+    assert services.M131_ECH_NAME not in services.M131_NAMES, "the certificate of the site does not name it: nothing answers TLS there"
+    assert services.default_plan().ech == (services.STUN4, services.STUN6) and services.default_plan().ech_port == services.HTTPS_PORT and services.loopback_plan().ech == ()
+
+
+def test_the_report_of_the_ech_runs_lists_each_client_hello_with_its_name_its_alpn_and_its_ech_and_says_when_the_bytes_were_no_hello():
+    log = [{"service": "ech", "event": "client_hello", "dst": ["198.51.100.131", 443], "sni": "ech-public.test", "alpn": ["h2", "http/1.1"], "ech": {"type": 0, "config_id": 90}, "ech_kind": "real"},
+           {"service": "site", "event": "request"},
+           {"service": "ech", "event": "client_hello", "dst": ["198.51.100.131", 443], "error": "TLS record: too short"}]
+    seen = m.client_hellos(log)
+    assert [(h["n"], h["sni"], h["alpn"], h["ech_kind"]) for h in seen] == [(1, "ech-public.test", ["h2", "http/1.1"], "real"), (2, None, None, None)] and seen[1]["error"] == "TLS record: too short" and "ech" in m.SITE_SERVICES
+
+
+def test_the_ech_run_navigates_to_the_name_and_an_error_of_the_network_is_its_outcome(monkeypatch, tmp_path):
+    run = next(r for r in RUNS if r.id == "d-m131-ech-socks5")
+    tab = AnswerTab()
+    record = _run_executor(monkeypatch, tmp_path, run, tab)
+    assert tab.visited == ["https://%s/" % services.M131_ECH_NAME] and record["measure"]["kind"] == m.KIND_ECH and len(record["visits"]) == 1

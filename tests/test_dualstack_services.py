@@ -293,7 +293,7 @@ def test_an_https_record_is_encoded_with_its_parameters_in_ascending_key_order()
 
 
 def test_an_https_record_with_a_parameter_it_does_not_know_is_refused_with_the_word():
-    for text, word in (("1 . ech=AAAA", "ech"), ("x .", "x ."), ("1 . alpn=h3 alpn=h2", "alpn")):
+    for text, word in (("1 . dohpath=AAAA", "dohpath"), ("x .", "x ."), ("1 . alpn=h3 alpn=h2", "alpn")):
         with pytest.raises(ValueError) as caught:
             dns.encode_https(text)
         assert word in str(caught.value), "the refusal of %r must name %r: %s" % (text, word, caught.value)
@@ -1529,3 +1529,38 @@ def test_only_the_real_request_of_a_preconnect_is_readable_by_its_timing_across_
     status, headers, _body = h1_get(LOOP4, running.ports["site"], running.bundle, services.FAMILY_PATH + services.REAL_REQUEST_QUERY)
     assert status == 200 and headers.get("timing-allow-origin") == "*", "the timing of the request ?v=98 is shown to the page of another origin: %s" % headers
     assert "timing-allow-origin" not in h1_get(LOOP4, running.ports["site"], running.bundle, services.FAMILY_PATH + "?v=1")[1], "no other answer of the site has the header"
+
+
+# ---------------------------------------------------------------------------------------------------------------------------------------------- the ech parameter of an HTTPS record, and the recorder of the services
+
+def test_an_https_record_with_the_ech_parameter_is_encoded_as_key_5_between_the_hint_of_ipv4_and_that_of_ipv6_and_read_back():
+    import _dualstack_ech as ech
+
+    text = "1 . alpn=h2 ipv6hint=%s ech=%s ipv4hint=%s" % (lab.SITE6, ech.ech_param_text(), lab.SITE4)
+    priority, target, params = read_https(dns.encode_https(text))
+    assert (priority, target) == (1, ".") and [key for key, _value in params] == [1, 4, 5, 6], "the keys are in ascending order whatever the order they were written in"
+    assert dict(params)[5] == ech.ech_param_value() and dns.SVC_PARAM_NAMES[5] == "ech"
+    with pytest.raises(ValueError):
+        dns.encode_https("1 . ech=not*base64")
+
+
+def test_the_recorder_of_the_services_writes_the_client_hello_it_read_in_the_log_of_the_services(tmp_path):
+    _need_ipv6_loopback()
+    plan = dataclasses.replace(services.loopback_plan(), ech=(LOOP4,), ech_port=0)
+    group = services.Services(plan, tmp_path / "services", namespace="ech")
+    ports = group.start()
+    try:
+        assert "ech" in ports
+        with socket.create_connection((LOOP4, ports["ech"]), timeout=DEAD_MAN) as raw:
+            context = ssl.create_default_context()
+            context.check_hostname, context.verify_mode = False, ssl.CERT_NONE
+            with pytest.raises((ssl.SSLError, OSError)):      # the recorder closes after the first record
+                context.wrap_socket(raw, server_hostname=services.M131_ECH_NAME)
+        deadline = time.monotonic() + DEAD_MAN
+        found: List[Dict[str, Any]] = []
+        while not found and time.monotonic() < deadline:
+            found = [r for r in lab.read_jsonl(group.out / services.LOG_NAME) if r.get("service") == "ech"]
+            time.sleep(0.05)
+        assert [(r["event"], r["sni"], r["ech_kind"]) for r in found] == [("client_hello", services.M131_ECH_NAME, "none")], found
+    finally:
+        assert group.stop() == []
