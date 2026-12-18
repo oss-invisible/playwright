@@ -157,7 +157,7 @@ PRECONNECT_PLAIN_PATH = "/preconnect-plain"
 
 #: The names of the diagnostic runs ``d-m131-*`` of the matrix (``_dualstack_matrix.MEASURES``), each in the zone with an address of the site and a name in the certificate of the sites. They are no destination of a cell: nothing but a
 #: diagnostic run asks for them, so no judged column reads them. ``M131_AUTH_NAME`` is the name a second preconnect of the same session names (the first is ``pre.test``), ``M131_SVCB_NAME`` the name that has an HTTPS record whose
-#: TargetName is ``M131_SVCB_TARGET`` and whose port is ``SVCB_ALT_PORT``, ``M131_WSS_NAME`` and ``M131_WS_NAME`` the names a page opens a WebSocket to (``wss`` at the site's port, ``ws`` at the plain site's).
+#: TargetName is ``M131_SVCB_TARGET`` and whose port is the one of the ``alt`` site (the system's pick, read after its bind), ``M131_WSS_NAME`` and ``M131_WS_NAME`` the names a page opens a WebSocket to (``wss`` at the site's port, ``ws`` at the plain site's).
 M131_AUTH_NAME = "m131-auth.test"
 M131_SVCB_NAME = "m131-svcb.test"
 M131_SVCB_TARGET = "alt." + M131_SVCB_NAME
@@ -167,9 +167,8 @@ M131_NAMES = (M131_AUTH_NAME, M131_SVCB_NAME, M131_SVCB_TARGET, M131_WSS_NAME, M
 #: The name of the ECH measure: its HTTPS record carries the ``ech`` parameter (and no ``port``); its A and AAAA are the addresses of ``STUN4`` and ``STUN6``, where a ``_dualstack_ech.ClientHelloRecorder`` listens at 443 and closes
 #: each connection after its first record. Not a name of the site (the certificate of the site does not name it): nothing answers TLS there.
 M131_ECH_NAME = "m131-ech.test"
-#: The port of the second site that serves the names of the lab (the ``alt`` site, the same addresses and certificate as ``site``): the one the HTTPS record of ``M131_SVCB_NAME`` names. A number the zone has to say before any
-#: service has started (the zone is written first), so it is not the system's pick; the hint site is at 443 for the same reason.
-SVCB_ALT_PORT = 8443
+# The second site that serves the names of the lab (the ``alt`` site, the same addresses and certificate as ``site``, at the system's pick: ``Plan.alt_port`` 0) is the one the HTTPS record of ``M131_SVCB_NAME`` names: the zone
+# says the port the site was bound to, so the services start first and the zone is written with ``Services.ports["alt"]``.
 #: The page that names, in a ``<link rel="preconnect">``, the name of the query ``?name=`` (only one of ``M131_NAMES``) at the port of the site that served the page: the second preconnect of a session.
 PRECONNECT_NAME_PATH = "/preconnect-name"
 #: The path a WebSocket is opened at (``wss`` at a site, ``ws`` at the plain site): the answer to the upgrade is 101 with the ``Sec-WebSocket-Accept`` of RFC 6455 section 4.2.2, one text frame (``WS_MESSAGE``) and a close frame
@@ -318,7 +317,7 @@ class Plan:
     #: The ports of the two plain sites (``PlainSiteServer``) at the addresses of ``site``, the origin of ``pre.test`` and the one of the page: 0 the system's pick, None no plain sites.
     plain_port: Optional[int] = None
     plain_page_port: int = 0
-    #: The port of the ``alt`` site (``SVCB_ALT_PORT``), at the addresses of ``site``: None, no alt site (the plan of the unit tests, unless a test asks for one).
+    #: The port of the ``alt`` site, at the addresses of ``site``: 0 the system's pick, None no alt site (the plan of the unit tests, unless a test asks for one).
     alt_port: Optional[int] = None
     #: The addresses and the port of the recorders of the first record of a TLS connection (``_dualstack_ech.ClientHelloRecorder``, service ``ech``): the destination of ``M131_ECH_NAME``. No address, no recorder.
     ech: Tuple[str, ...] = ()
@@ -341,7 +340,7 @@ def default_plan(core: Any = None, families: Sequence[int] = lab.ALL_FAMILIES) -
         measured += [(address, port) for family, address in ((4, STUN4), (6, STUN6)) if family in named_families and family in families]
     return Plan(site=of_families((lab.SITE4, lab.SITE6)), site_port=0, hint_port=HTTPS_PORT, stun=of_families((STUN4, STUN6, STUN_NAME4, STUN_NAME6)), stun_port=0, doh=of_families((DOH_BOOTSTRAP, DOH6)), doh_port=DOH_PORT,
                 echo=of_families((ECHO4, ECHO6) + tuple(a for _f, a in literals)), echo_port=HTTPS_PORT, core_stun=tuple(dict.fromkeys(measured)),
-                portal=of_families((PORTAL4, PORTAL6)), portal_port=HTTP_PORT, plain_port=0, mozilla=of_families((MOZILLA4, MOZILLA6)), mozilla_port=HTTPS_PORT, alt_port=SVCB_ALT_PORT, ech=of_families((STUN4, STUN6)), ech_port=HTTPS_PORT)
+                portal=of_families((PORTAL4, PORTAL6)), portal_port=HTTP_PORT, plain_port=0, mozilla=of_families((MOZILLA4, MOZILLA6)), mozilla_port=HTTPS_PORT, alt_port=0, ech=of_families((STUN4, STUN6)), ech_port=HTTPS_PORT)
 
 
 def loopback_plan() -> Plan:
@@ -418,11 +417,12 @@ def page_zone_records() -> Dict[str, Dict[str, List[str]]]:
     }
 
 
-def m131_zone_records() -> Dict[str, Dict[str, List[str]]]:
-    """The names of the diagnostic runs ``d-m131-*`` (``M131_NAMES``), each with the A and AAAA of the site; ``M131_SVCB_NAME`` also has the HTTPS record ``1 <M131_SVCB_TARGET>. alpn=h2 port=<SVCB_ALT_PORT>``: a TargetName
-    that is not the owner and a port that is not 443. Apart from ``page_zone_records``: no destination of a cell is one of them, and ``https_record_hosts`` is the table the destinations of a cell are read from."""
+def m131_zone_records(alt_port: Optional[int] = None) -> Dict[str, Dict[str, List[str]]]:
+    """The names of the diagnostic runs ``d-m131-*`` (``M131_NAMES``), each with the A and AAAA of the site; ``M131_SVCB_NAME`` also has the HTTPS record ``1 <M131_SVCB_TARGET>. alpn=h2 port=<alt_port>``: a TargetName
+    that is not the owner and the port the ``alt`` site is bound to. Without ``alt_port`` (no alt site started: a caller that reads the names alone) the name has no HTTPS record: no port is made up. Apart from ``page_zone_records``: no destination of a cell is one of them, and ``https_record_hosts`` is the table the destinations of a cell are read from."""
     zone = {name: {"A": [lab.SITE4], "AAAA": [lab.SITE6]} for name in M131_NAMES}
-    zone[M131_SVCB_NAME]["HTTPS"] = ["1 %s. alpn=h2 port=%d" % (M131_SVCB_TARGET, SVCB_ALT_PORT)]
+    if alt_port is not None:
+        zone[M131_SVCB_NAME]["HTTPS"] = ["1 %s. alpn=h2 port=%d" % (M131_SVCB_TARGET, alt_port)]
     import _dualstack_ech as ech      # at the call: ``_dualstack_ech`` imports this module
     zone[M131_ECH_NAME] = {"A": [STUN4], "AAAA": [STUN6], "HTTPS": ["1 . alpn=h2 ech=%s" % ech.ech_param_text()]}      # the ECHConfigList of the lab, and no ``port``: a client that connects to 443 here is reading ECH, not a port
     return zone
@@ -433,15 +433,15 @@ def https_record_hosts() -> frozenset:
     return frozenset(host for host, records in {**lab.ZONE_RECORDS, **page_zone_records()}.items() if records.get("HTTPS"))
 
 
-def zone_records(core: Any = None) -> Dict[str, Dict[str, List[str]]]:
+def zone_records(core: Any = None, alt_port: Optional[int] = None) -> Dict[str, Dict[str, List[str]]]:
     """The names of the services, for ``_dualstack_dns.build_zone``: stun.test (A, AAAA: its own addresses, ``STUN_NAME4`` and ``STUN_NAME6``, not those of the literals), h3hint.test (A, AAAA and the HTTPS record that says h3 and h2 with the hints of the site), pre.test (A, AAAA: the name of the site that only a preconnect names), the names of the diagnostic runs (``m131_zone_records``), the DoH
     provider of the tests (A: its address of bootstrap, AAAA: ``DOH6``), the echo hosts of the core, each with the families ``ECHO_DNS_FAMILIES`` says, and the names among the STUN servers of its UDP measurement
-    (``STUN_DNS_FAMILIES``), which are answered with the STUN addresses of the lab. Also the four names of the connectivity service of Firefox, answered as the internet answers them: example.org (A, AAAA), cloudflare-dns.com (A,
+    (``STUN_DNS_FAMILIES``), which are answered with the STUN addresses of the lab. ``alt_port``: the port of the ``alt`` site, for the HTTPS record of ``M131_SVCB_NAME`` (``m131_zone_records``). Also the four names of the connectivity service of Firefox, answered as the internet answers them: example.org (A, AAAA), cloudflare-dns.com (A,
     AAAA and an HTTPS record with h3 and h2), firefox-portal-detection.com (A, AAAA: the portal server) and ipv4only.arpa (the two A records of RFC 7050 and no AAAA: no NAT64)."""
     zone: Dict[str, Dict[str, List[str]]] = {
         STUN_HOST: {"A": [STUN_NAME4], "AAAA": [STUN_NAME6]},
         **page_zone_records(),
-        **m131_zone_records(),
+        **m131_zone_records(alt_port),
         DOH_HOST: {"A": [DOH_BOOTSTRAP], "AAAA": [DOH6]},
         **connectivity_zone(),
         **mozilla_zone(),
@@ -463,15 +463,15 @@ def zone_records(core: Any = None) -> Dict[str, Dict[str, List[str]]]:
     return zone
 
 
-def build_zone(core: Any = None) -> Dict[str, Dict[str, List[str]]]:
+def build_zone(core: Any = None, alt_port: Optional[int] = None) -> Dict[str, Dict[str, List[str]]]:
     """The complete zone: the names of the lab and those of the services (``dns.build_zone`` with ``zone_records`` handed in)."""
-    return dns.build_zone(zone_records(core))
+    return dns.build_zone(zone_records(core, alt_port))
 
 
-def write_zone(path: Path, core: Any = None) -> None:
+def write_zone(path: Path, core: Any = None, alt_port: Optional[int] = None) -> None:
     """The complete zone as JSON at ``path``: what the DNS server of ``ds-srv`` reads with ``--zone``."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(build_zone(core), indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    path.write_text(json.dumps(build_zone(core, alt_port), indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
 
 # ---------------------------------------------------------------------------------------------------------------------------------------------- the authority
@@ -1435,7 +1435,6 @@ class Services:
     def start(self) -> Dict[str, int]:
         named, _literals = echo_hosts(self.core)
         core_stun(self.core)
-        zone = self.zone if self.zone is not None else build_zone(self.core)
         self.out.mkdir(parents=True, exist_ok=True)
         self.log = _Log(self.out / LOG_NAME)
         self.authority = LabAuthority(self.out)
@@ -1461,6 +1460,7 @@ class Services:
                 self.sites[name] = site
                 self._parts.append(site)
                 self.ports[name] = site.port
+            zone = self.zone if self.zone is not None else build_zone(self.core, self.ports.get("alt"))      # after the bind of the alt site: the HTTPS record of ``M131_SVCB_NAME`` names its port
             self.doh = LabDoh(zone, self._record, self.latency)
             self.doh.use_certificate(*doh_cert)
             doh_listeners = list(self._open(plan.doh, ("tcp",), plan.doh_port).values())
@@ -1541,10 +1541,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     serve.add_argument("--latency", type=Path, help="the file of the network's latency (``_dualstack_latency.write_profile``): the answers of the DoH it names are held; without it nothing is held")
     zone = sub.add_parser("zone", help="write the complete zone as JSON")
     zone.add_argument("--out", type=Path, required=True)
+    zone.add_argument("--alt-port", type=int, help="the port the alt site is bound to (``serve`` writes it as \"alt\" in its ports file): the HTTPS record of %s names it; without it the name has no HTTPS record" % M131_SVCB_NAME)
     args = parser.parse_args(argv)
     if args.command == "zone":
         try:
-            write_zone(args.out)
+            write_zone(args.out, alt_port=args.alt_port)
         except UnknownCoreHost as failure:
             print("the zone was not written: %s" % failure, file=sys.stderr, flush=True)
             return 2

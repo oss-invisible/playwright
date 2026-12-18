@@ -1470,17 +1470,29 @@ def test_the_accept_of_a_websocket_is_the_one_of_rfc_6455_and_the_frames_are_a_t
     assert services.websocket_upgrade("/other", {"upgrade": "websocket", "sec-websocket-key": "k"}) is None and services.websocket_upgrade(services.WS_PATH, {"sec-websocket-key": "k"}) is None, "any other request is no upgrade"
 
 
-def test_the_names_of_the_measures_have_addresses_and_only_the_svcb_name_has_an_https_record_that_names_its_target_and_the_port_of_the_alt_site():
-    zone = services.build_zone()
-    assert all(set(zone[name]) >= {"A", "AAAA"} for name in services.M131_NAMES), "each name of the measures is answered at both families"
-    holders = [name for name in services.M131_NAMES if "HTTPS" in zone[name]]
-    assert holders == [services.M131_SVCB_NAME], "only the name the page navigates to carries the record: %s" % holders
-    priority, target, params = read_https(dns.encode_https(zone[services.M131_SVCB_NAME]["HTTPS"][0]))
-    by_key = dict(params)
-    assert (priority, target, alpn_ids(by_key[1]), struct.unpack(">H", by_key[3])[0]) == (1, services.M131_SVCB_TARGET, ["h2"], services.SVCB_ALT_PORT), "the record says priority 1, the target name, alpn h2 and the port of the alt site"
-    assert services.M131_SVCB_TARGET.endswith("." + services.M131_SVCB_NAME) and zone[services.M131_SVCB_TARGET]["A"] and zone[services.M131_SVCB_TARGET]["AAAA"]
+def test_the_names_of_the_measures_have_addresses_and_only_the_svcb_name_has_an_https_record_that_names_its_target_and_the_port_of_the_alt_site(tmp_path):
+    _need_ipv6_loopback()
+    assert services.default_plan().alt_port == 0 and services.loopback_plan().alt_port is None, "the lab has the alt site at the system's pick, the loopback plan of the unit tests has none unless a test asks for it"
+    assert all("HTTPS" not in records for name, records in services.build_zone().items() if name in services.M131_NAMES), "no alt site, no port: the zone makes none up and the name has no HTTPS record"
+    group = services.Services(dataclasses.replace(services.loopback_plan(), alt_port=0), tmp_path / "services", namespace="alt")
+    ports = group.start()
+    try:
+        assert group.doh is not None
+        written = tmp_path / "zone.json"
+        services.write_zone(written, alt_port=ports["alt"])
+        for source, zone in (("the zone of the DoH of the services", group.doh.lab_zone), ("the zone written for the DNS", dns.load_zone(written))):
+            assert all(set(zone[name]) >= {"A", "AAAA"} for name in services.M131_NAMES), "each name of the measures is answered at both families"
+            holders = [name for name in services.M131_NAMES if "HTTPS" in zone[name]]
+            assert holders == [services.M131_SVCB_NAME], "only the name the page navigates to carries the record: %s" % holders
+            priority, target, params = read_https(dns.encode_https(zone[services.M131_SVCB_NAME]["HTTPS"][0]))
+            by_key = dict(params)
+            assert (priority, target, alpn_ids(by_key[1]), struct.unpack(">H", by_key[3])[0]) == (1, services.M131_SVCB_TARGET, ["h2"], ports["alt"]), "%s: the record says priority 1, the target name, alpn h2 and the port the alt site was bound to" % source
+            assert services.M131_SVCB_TARGET.endswith("." + services.M131_SVCB_NAME) and zone[services.M131_SVCB_TARGET]["A"] and zone[services.M131_SVCB_TARGET]["AAAA"]
+        command = subprocess.run([sys.executable, str(Path(services.__file__)), "zone", "--out", str(tmp_path / "from-command.json"), "--alt-port", str(ports["alt"])], capture_output=True, text=True, timeout=DEAD_MAN * 3)
+        assert command.returncode == 0 and dns.load_zone(tmp_path / "from-command.json") == dns.load_zone(written), "the zone command writes the same zone with the port of the alt site: %s" % command.stderr[-400:]
+    finally:
+        assert group.stop() == []
     assert services.https_record_hosts() == frozenset({services.HINT_HOST}) and services.HINT_HOST not in services.M131_NAMES, "the records of the page's zone are as they were"
-    assert services.default_plan().alt_port == services.SVCB_ALT_PORT and services.loopback_plan().alt_port is None, "the lab has the alt site at its fixed port, the loopback plan of the unit tests has none unless a test asks for it"
 
 
 def test_the_alt_site_answers_with_the_certificate_of_the_name_and_records_its_port_the_sni_and_the_address_reached(tmp_path):

@@ -249,7 +249,7 @@ def test_the_run_of_a_first_startup_reference_has_no_model_and_a_part_with_no_ot
         events.append(("model", side))
         return e2e.Model(side, tmp_path / ("model-" + side), {"name": PREF, "branch": "default", "value": True})
 
-    def execute(world: e2e.World, run_id: str, executor: str, side: str, case: Dict[str, Any], net: str, roads: Any, watch: bool, observed: bool = False, held: str = "A") -> matrix.RunData:
+    def execute(world: e2e.World, run_id: str, executor: str, side: str, case: Dict[str, Any], net: str, roads: Any, watch: bool, observed: bool = False, held: str = "A", params: Any = None) -> matrix.RunData:
         runs[run_id] = {"case": case, "observed": observed}
         return matrix.RunData(record={"launch": {"ok": True}, "errors": []})
 

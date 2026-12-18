@@ -132,7 +132,7 @@ def windows_build(monkeypatch: pytest.MonkeyPatch) -> Dict[str, Any]:
             out = after("--out")
             out.mkdir(parents=True, exist_ok=True)
             (out / services.CA_BUNDLE_NAME).write_text("-----CA-----\n", encoding="utf-8")
-            after("--ports-file").write_text(json.dumps({"site": 1, "hint": 2, "stun": 3, "plain": 4, "plain-page": 5}), encoding="utf-8")
+            after("--ports-file").write_text(json.dumps({"site": 1, "hint": 2, "stun": 3, "plain": 4, "plain-page": 5, "alt": 6}), encoding="utf-8")
         elif name == "echo":
             after("--ports-file").write_text(json.dumps({"port": 7}), encoding="utf-8")
         elif name.startswith("proxies"):

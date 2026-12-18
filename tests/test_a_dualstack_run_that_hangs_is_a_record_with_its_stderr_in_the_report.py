@@ -55,7 +55,7 @@ def _world(tmp_path: Path) -> e2e.World:
 
 
 def _child(monkeypatch: pytest.MonkeyPatch, code: str) -> None:
-    monkeypatch.setattr(e2e, "_command", lambda executor, side, case, out, world: [sys.executable, "-c", code, str(out)])
+    monkeypatch.setattr(e2e, "_command", lambda executor, side, case, out, world, measure=None: [sys.executable, "-c", code, str(out)])
 
 
 def test_a_run_that_hangs_is_a_record_that_names_it_and_its_stderr_is_in_the_report_folder(tmp_path, monkeypatch):

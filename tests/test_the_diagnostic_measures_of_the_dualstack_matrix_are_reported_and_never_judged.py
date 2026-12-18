@@ -146,19 +146,21 @@ def test_the_connects_of_a_proxy_are_listed_with_the_header_yes_or_no_and_the_st
 
 
 def test_the_connections_of_the_site_are_listed_with_port_name_and_address_reached():
-    log = [{"service": "alt", "event": "handshake", "transport": "tcp", "port": 8443, "host": "alt.m131-svcb.test", "destination": "10.0.0.5", "alpn": "h2", "family": 4},
+    alt = PORTS.plain_page      # any port: the record carries the one the alt site was bound to
+    log = [{"service": "alt", "event": "handshake", "transport": "tcp", "port": alt, "host": "alt.m131-svcb.test", "destination": "10.0.0.5", "alpn": "h2", "family": 4},
            {"service": "site", "event": "handshake", "transport": "tcp", "port": 443, "host": "m131-svcb.test", "destination": "10.0.0.5", "alpn": "h2", "family": 4},
-           {"service": "alt", "event": "request", "port": 8443, "host": "m131-svcb.test", "path": "/family", "query": "v=1", "alpn": "h2"},
+           {"service": "alt", "event": "request", "port": alt, "host": "m131-svcb.test", "path": "/family", "query": "v=1", "alpn": "h2"},
            {"service": "site", "event": "websocket", "port": 443, "host": "m131-wss.test", "origin": "https://dual.test"}]
     seen = m.site_connections(log)
-    assert [(h["service"], h["port"], h["sni"], h["destination"]) for h in seen["handshakes"]] == [("alt", 8443, "alt.m131-svcb.test", "10.0.0.5"), ("site", 443, "m131-svcb.test", "10.0.0.5")]
-    assert [(r["service"], r["port"], r["host"]) for r in seen["requests"]] == [("alt", 8443, "m131-svcb.test")] and [(w["host"], w["origin"]) for w in seen["websockets"]] == [("m131-wss.test", "https://dual.test")]
+    assert [(h["service"], h["port"], h["sni"], h["destination"]) for h in seen["handshakes"]] == [("alt", alt, "alt.m131-svcb.test", "10.0.0.5"), ("site", 443, "m131-svcb.test", "10.0.0.5")]
+    assert [(r["service"], r["port"], r["host"]) for r in seen["requests"]] == [("alt", alt, "m131-svcb.test")] and [(w["host"], w["origin"]) for w in seen["websockets"]] == [("m131-wss.test", "https://dual.test")]
     assert "alt" in m.SITE_SERVICES, "the records of the alt site reach the slice of the site's log of a run"
 
 
 def test_the_names_of_the_measures_are_in_the_zone_and_the_alt_site_is_where_the_record_says():
-    zone = services.build_zone()
-    assert all(name in zone for name in services.M131_NAMES) and "port=%d" % services.SVCB_ALT_PORT in zone[services.M131_SVCB_NAME]["HTTPS"][0]
+    alt = PORTS.plain_page      # any port: the zone says the one it is given, the one the alt site was bound to
+    zone = services.build_zone(alt_port=alt)
+    assert all(name in zone for name in services.M131_NAMES) and "port=%d" % alt in zone[services.M131_SVCB_NAME]["HTTPS"][0]
     assert services.M131_SVCB_NAME in services.M131_NAMES and services.M131_SVCB_TARGET in services.M131_NAMES
 
 
