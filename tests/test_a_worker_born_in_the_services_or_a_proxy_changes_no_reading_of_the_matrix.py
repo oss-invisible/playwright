@@ -119,7 +119,7 @@ class Logs:
         folder.mkdir(parents=True, exist_ok=True)
         self.services_path, self.proxy_path = folder / services.LOG_NAME, folder / "proxies-log.jsonl"
         self.services_log, self.proxy_log = services._Log(self.services_path), lab.JsonLog(self.proxy_path)
-        self.services_host = SimpleNamespace(log=self.services_log, namespace=NAMESPACE)
+        self.services_host = SimpleNamespace(log=self.services_log, namespace=NAMESPACE, _diagnostic=False)
         self.proxy_hosts = {name: SimpleNamespace(log=self.proxy_log, config=SimpleNamespace(name=name, kind=kind, policy="v6first", udp="both" if kind == proxies.SOCKS5 else None)) for name, kind in KINDS.items()}
 
     def service(self, record: Dict[str, Any]) -> None:

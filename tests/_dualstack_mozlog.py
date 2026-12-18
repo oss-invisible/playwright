@@ -41,6 +41,8 @@ MOZ_LOG = "timestamp,sync,nsHttp:5,nsHostResolver:5,TRR:5"
 SOCKS4_V6_MOZ_LOG = "timestamp,sync,signaling:5,mtransport:5"
 #: The modules a diagnostic run adds to the log of every run the control observes, by side (the side is the first word of the run id, ``ours`` or ``retail``): where the first TLS handshake of a fresh browser waits (``pipnss``: the task that loads the loadable roots and the OS client certificates module; ``certverifier``: the start of each verification, which waits for that task), and for retail the socket transport.
 TLS_GATE_MODULES: Dict[str, str] = {"retail": "pipnss:5,certverifier:5,nsSocketTransport:5", "ours": "pipnss:5,certverifier:5"}
+#: The modules a diagnostic run gives EVERY retail run, observed by the control or not (``retail_logged``), at least: the log of the retail browser of each cell, whole, with the names its resolver asked and the system calls it made for them (``GetAddrInfo``).
+RETAIL_DIAGNOSTIC_MODULES = "timestamp,sync,nsHttp:5,nsHostResolver:5,GetAddrInfo:5"
 #: The runs that are logged, by the name of the run (``ours-<cell>``, ``retail-<reference>`` with ``/`` as ``_``), and the modules of each (see the docstring of the module).
 RUN_MODULES: Dict[str, str] = {
     "ours-proxy-socks5-both-v4": MOZ_LOG,
@@ -71,6 +73,22 @@ def selected(run_id: str, environ: Optional[Mapping[str, str]] = None) -> bool:
     return run_id in SELECTED_RUNS and diagnostic(environ)
 
 
+def retail_logged(run_id: str, environ: Optional[Mapping[str, str]] = None) -> bool:
+    """Whether ``run_id`` is a retail run (its id starts with ``retail-``) of a diagnostic run: each of them is logged, whether the control observes it or not, and its log goes to the report. Off with the option off."""
+    return run_id.startswith("retail-") and diagnostic(environ)
+
+
+def logged(run_id: str, observed: bool = False, environ: Optional[Mapping[str, str]] = None) -> bool:
+    """Whether the browser of ``run_id`` writes a log that is kept: the run is observed by the control, selected (``selected``) or a retail run of a diagnostic run (``retail_logged``)."""
+    return observed or selected(run_id, environ) or retail_logged(run_id, environ)
+
+
+def _joined(first: str, second: str) -> str:
+    """The modules of ``first`` then those of ``second`` that ``first`` does not have (by name, without the level), as one ``MOZ_LOG`` value."""
+    names = {part.split(":", 1)[0] for part in first.split(",") if part}
+    return ",".join([part for part in first.split(",") if part] + [part for part in second.split(",") if part and part.split(":", 1)[0] not in names])
+
+
 def logs_names(run_id: str) -> bool:
     """Whether the modules of ``run_id`` include the resolver's (``nsHostResolver``): its log is the one that says which names the browser resolved."""
     return "nsHostResolver" in RUN_MODULES.get(run_id, "")
@@ -89,15 +107,18 @@ def file_stem(run_id: str) -> str:
 
 def environment(run_id: str, folder: Path, observed: bool = False, environ: Optional[Mapping[str, str]] = None) -> Dict[str, str]:
     """The variables that give a run its log: its own modules (``RUN_MODULES``) for a run that is selected (with the option on, see ``selected``), those of the control (``heorder.MOZ_LOG``) for an observed run that is not (``observed``: the browser
-    resolves the names itself, see ``_dualstack_matrix.observed_by_the_control``), nothing for any other. With the option on, an observed run also logs the modules of its side in ``TLS_GATE_MODULES``."""
+    resolves the names itself, see ``_dualstack_matrix.observed_by_the_control``), nothing for any other. With the option on, an observed run also logs the modules of its side in ``TLS_GATE_MODULES``, and every retail run (``retail_logged``) logs at
+    least ``RETAIL_DIAGNOSTIC_MODULES`` besides the modules it has."""
     chosen = selected(run_id, environ)
-    if not chosen and not observed:
+    if not logged(run_id, observed, environ):
         return {}
-    modules = RUN_MODULES[run_id] if chosen else heorder.MOZ_LOG
+    modules = RUN_MODULES[run_id] if chosen else heorder.MOZ_LOG if observed else ""
     if observed and diagnostic(environ):
         extra = TLS_GATE_MODULES.get(run_id.split("-", 1)[0])
         if extra:
             modules = modules + "," + extra
+    if retail_logged(run_id, environ):
+        modules = _joined(modules, RETAIL_DIAGNOSTIC_MODULES)
     return {"MOZ_LOG": modules, "MOZ_LOG_FILE": str(Path(folder) / (file_stem(run_id) + "%PID" + LOG_SUFFIX))}
 
 

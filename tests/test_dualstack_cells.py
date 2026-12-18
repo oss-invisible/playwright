@@ -1639,19 +1639,39 @@ def test_a_run_that_is_not_selected_gets_no_log_variable_and_a_selected_one_a_fi
 
     on = {mozlog.OPTION: "1"}
 
-    assert mozlog.environment("ours-direct-cli4", tmp_path, environ=on) == {} and mozlog.environment("retail-cli46_hint", tmp_path, environ=on) == {}
+    assert mozlog.environment("ours-direct-cli4", tmp_path, environ=on) == {}
+    assert mozlog.environment("retail-cli46_hint", tmp_path, environ=on)["MOZ_LOG"] == mozlog.RETAIL_DIAGNOSTIC_MODULES, "a retail run that is neither selected nor observed has the modules every retail run has"
     env = mozlog.environment("ours-direct-cli46", tmp_path, environ=on)
     assert env["MOZ_LOG"] == mozlog.MOZ_LOG
     name = Path(env["MOZ_LOG_FILE"]).name
     assert name == "mozlog-ours-direct-cli46.%PID.moz.log", "the side and the cell are in the name, and Firefox puts the id of each process where %PID is"
     assert Path(env["MOZ_LOG_FILE"]).parent == tmp_path
     assert mozlog.environment("retail-cli46_standard", tmp_path, environ=on)["MOZ_LOG_FILE"].endswith("mozlog-retail-cli46_standard.%PID.moz.log")
-    for run in ("ours-proxy-socks5-both-v4", "ours-direct-cli46", "ours-remote-cli46", "retail-cli46_standard"):
+    for run in ("ours-proxy-socks5-both-v4", "ours-direct-cli46", "ours-remote-cli46"):
         assert mozlog.environment(run, tmp_path, environ=on)["MOZ_LOG"] == mozlog.MOZ_LOG, run
+    assert mozlog.environment("retail-cli46_standard", tmp_path, environ=on)["MOZ_LOG"] == mozlog.MOZ_LOG + ",GetAddrInfo:5", "the modules it has, and the one a retail run adds, once each"
     socks4 = mozlog.environment("retail-clipx_socks4-v6_standard", tmp_path, environ=on)
     modules = socks4["MOZ_LOG"].split(",")
-    assert "signaling:5" in modules and "mtransport:5" in modules and socks4["MOZ_LOG"] == mozlog.SOCKS4_V6_MOZ_LOG
+    assert "signaling:5" in modules and "mtransport:5" in modules and socks4["MOZ_LOG"] == mozlog.SOCKS4_V6_MOZ_LOG + ",nsHttp:5,nsHostResolver:5,GetAddrInfo:5"
     assert Path(socks4["MOZ_LOG_FILE"]).name == "mozlog-retail-clipx_socks4-v6_standard.%PID.moz.log"
+
+
+def test_with_the_option_on_every_retail_run_has_a_whole_log_with_the_names_and_the_option_off_changes_nothing(tmp_path):
+    import _dualstack_heorder as heorder
+    import _dualstack_mozlog as mozlog
+
+    on, off = {mozlog.OPTION: "1"}, {}
+    needed = {"timestamp", "sync", "nsHttp:5", "nsHostResolver:5", "GetAddrInfo:5"}
+    for run in ("retail-cli46_hint", "retail-cli46_standard", "retail-clipx_socks4-v6_standard"):
+        for observed in (False, True):
+            modules = mozlog.environment(run, tmp_path, observed=observed, environ=on)["MOZ_LOG"].split(",")
+            assert needed <= set(modules) and len(modules) == len(set(modules)), (run, observed, modules)
+            assert mozlog.observed_cut(run, on) == "", "never cut"
+            assert mozlog.logged(run, observed, on)
+    assert "pipnss:5" in mozlog.environment("retail-cli46_hint", tmp_path, observed=True, environ=on)["MOZ_LOG"], "what an observed retail run has now stays"
+    assert mozlog.environment("retail-cli46_hint", tmp_path, environ=off) == {} and mozlog.logged("retail-cli46_hint", False, off) is False
+    assert mozlog.environment("retail-cli46_hint", tmp_path, observed=True, environ=off)["MOZ_LOG"] == heorder.MOZ_LOG
+    assert mozlog.environment("ours-direct-cli4", tmp_path, observed=True, environ=on)["MOZ_LOG"] == heorder.MOZ_LOG + ",pipnss:5,certverifier:5", "the runs of ours are as they were"
 
 
 def test_with_the_option_off_no_selected_run_has_a_log_and_the_run_the_control_observes_keeps_its_own(tmp_path, monkeypatch):

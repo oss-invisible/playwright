@@ -56,9 +56,12 @@ import argparse
 import asyncio
 import base64
 import datetime
+import gzip
+import heapq
 import ipaddress
 import itertools
 import json
+import os
 import signal
 import socket
 import ssl
@@ -1610,6 +1613,338 @@ class _Probe:
                         pass
 
 
+class _ThreadSampler:
+    """Diagnostic run, Windows only: one reading of the machine's processes and threads (``NtQuerySystemInformation``, ``SystemProcessInformation``, x64 layouts) and of the time each CPU was busy (``SystemProcessorPerformanceInformation``),
+    and the row of JSON-able values the thread probe writes for it (``sample``). Nothing here reads a thread by a call for each one except its name (``GetThreadDescription``, once for each thread, cached) and the priority class of the
+    browser processes and of Dnscache (``classes``). The deltas are against the previous call, so the first call has none (a process born since the previous call has all its CPU as delta)."""
+
+    PROCESS_INFORMATION = 5
+    PROCESSOR_PERFORMANCE = 8
+    STATUS_INFO_LENGTH_MISMATCH = 0xC0000004
+    FILETIME_UNIX_EPOCH = 116444736000000000      # the 100 ns ticks from 1601-01-01 to 1970-01-01
+    TOP = 10
+    BROWSER = "firefox.exe"
+    #: ``SYSTEM_PROCESS_INFORMATION`` (x64): NextEntryOffset, NumberOfThreads, CycleTime, CreateTime, UserTime, KernelTime, ImageName (Length, MaximumLength, Buffer), BasePriority, UniqueProcessId, InheritedFromUniqueProcessId. The threads follow at ``PROCESS_SIZE``.
+    _PROCESS = struct.Struct("<II16xQqqqHH4xQi4xQQ")
+    PROCESS_SIZE = 256
+    #: ``SYSTEM_THREAD_INFORMATION`` (x64, 80 bytes): KernelTime, UserTime, CreateTime, WaitTime, StartAddress, UniqueProcess, UniqueThread, Priority, BasePriority, ContextSwitches, ThreadState, WaitReason.
+    _THREAD = struct.Struct("<qqqI4xQQQiiIII")
+    THREAD_SIZE = 80
+    #: The three first fields (IdleTime, KernelTime, which holds the idle time, UserTime) of ``SYSTEM_PROCESSOR_PERFORMANCE_INFORMATION`` (48 bytes).
+    _CPU = struct.Struct("<qqq")
+    CPU_SIZE = 48
+    ALWAYS_LISTED = ("DNS Resolver", "Socket Thread")
+    READY_STATES = (1, 2, 3)      # Ready, Running, Standby
+    PRIORITY_CLASSES = {0x20: "normal", 0x40: "idle", 0x80: "high", 0x100: "realtime", 0x4000: "below_normal", 0x8000: "above_normal"}
+    NAME_TRIES = 3
+
+    def __init__(self, image: str = "firefox.exe", dns_pid: Optional[Callable[[], Optional[int]]] = None, detail_all: bool = False) -> None:
+        import ctypes
+        from ctypes import wintypes
+        self._ctypes = ctypes
+        self.BROWSER = image.lower()
+        self._detail_all = detail_all      # the unit test of the probe: every process of the image, as the launcher and the main process are
+        self._dns_pid = dns_pid
+        ntdll, kernel32 = ctypes.WinDLL("ntdll"), ctypes.WinDLL("kernel32", use_last_error=True)
+        self._query = ntdll.NtQuerySystemInformation
+        self._query.argtypes = [ctypes.c_ulong, ctypes.c_void_p, ctypes.c_ulong, ctypes.POINTER(ctypes.c_ulong)]
+        self._query.restype = ctypes.c_long
+        kernel32.OpenProcess.argtypes, kernel32.OpenProcess.restype = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD], ctypes.c_void_p
+        kernel32.OpenThread.argtypes, kernel32.OpenThread.restype = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD], ctypes.c_void_p
+        kernel32.GetPriorityClass.argtypes, kernel32.GetPriorityClass.restype = [ctypes.c_void_p], wintypes.DWORD
+        kernel32.CloseHandle.argtypes, kernel32.CloseHandle.restype = [ctypes.c_void_p], wintypes.BOOL
+        kernel32.LocalFree.argtypes, kernel32.LocalFree.restype = [ctypes.c_void_p], ctypes.c_void_p
+        self._kernel32 = kernel32
+        self._describe = getattr(kernel32, "GetThreadDescription", None)
+        if self._describe is not None:
+            self._describe.argtypes, self._describe.restype = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_void_p)], ctypes.c_long
+        self._buffer = ctypes.create_string_buffer(1 << 20)
+        self._cpu_buffer = ctypes.create_string_buffer(self.CPU_SIZE * 512)
+        self._length = ctypes.c_ulong(0)
+        self._previous_cpu: Dict[int, int] = {}      # pid to the 100 ns ticks (kernel + user) of the previous reading
+        self._previous_threads: Dict[int, Tuple[int, int]] = {}      # tid to (ticks, context switches)
+        self._previous_busy: Optional[List[int]] = None
+        self._previous_filetime = 0
+        self._previous_cycles: Dict[int, int] = {}      # pid to the cycle count of the previous reading (the CPU times of the system are counted in ticks of 15.6 ms; the cycles are not)
+        self._previous_self = time.process_time_ns()
+        self._previous_qpc: Optional[int] = None
+        self._names: Dict[int, Tuple[int, str]] = {}      # pid to (create time, image name)
+        self._thread_names: Dict[int, Tuple[str, int]] = {}      # tid to (name, reads)
+        self._reported: Set[Tuple[int, int]] = set()
+        self._dns = None
+        self._dns_read = 0.0
+        self.watched: List[Tuple[int, int]] = []      # (pid, ppid) of every browser process and of Dnscache in the last reading
+
+    def _dnscache(self, found: Dict[int, Any]) -> Optional[int]:
+        """The pid of Dnscache: asked of ``dns_pid`` at the start, and again (at most once a second) when it is not among the processes read."""
+        if self._dns_pid is None:
+            return None
+        if (self._dns is None or self._dns not in found) and time.monotonic() - self._dns_read > 1.0:
+            self._dns_read = time.monotonic()
+            try:
+                self._dns = self._dns_pid()
+            except Exception:  # noqa: BLE001 - a service that cannot be asked is not there
+                self._dns = None
+        return self._dns
+
+    def _read_processes(self) -> Any:
+        ctypes = self._ctypes
+        while True:
+            status = self._query(self.PROCESS_INFORMATION, self._buffer, len(self._buffer), ctypes.byref(self._length)) & 0xFFFFFFFF
+            if status == 0:
+                return self._buffer
+            if status != self.STATUS_INFO_LENGTH_MISMATCH:
+                raise OSError("NtQuerySystemInformation(SystemProcessInformation) returned 0x%08X" % status)
+            self._buffer = ctypes.create_string_buffer(max(self._length.value, len(self._buffer)) + (1 << 16))
+
+    def _busy(self) -> Optional[List[int]]:
+        """The ns each CPU was not idle since the previous reading (None for the first)."""
+        status = self._query(self.PROCESSOR_PERFORMANCE, self._cpu_buffer, len(self._cpu_buffer), self._ctypes.byref(self._length)) & 0xFFFFFFFF
+        if status != 0:
+            raise OSError("NtQuerySystemInformation(SystemProcessorPerformanceInformation) returned 0x%08X" % status)
+        now = []
+        for index in range(self._length.value // self.CPU_SIZE):
+            idle, kernel, user = self._CPU.unpack_from(self._cpu_buffer, index * self.CPU_SIZE)
+            now.append(kernel + user - idle)
+        before, self._previous_busy = self._previous_busy, now
+        if before is None or len(before) != len(now):
+            return None
+        return [(b - a) * 100 for a, b in zip(before, now)]
+
+    def _thread_name(self, tid: int) -> str:
+        cached = self._thread_names.get(tid)
+        if cached is not None and (cached[0] or cached[1] >= self.NAME_TRIES):
+            return cached[0]
+        name = ""
+        if self._describe is not None:
+            handle = self._kernel32.OpenThread(0x0800, False, tid)      # THREAD_QUERY_LIMITED_INFORMATION
+            if handle:
+                try:
+                    text = self._ctypes.c_void_p()
+                    if self._describe(handle, self._ctypes.byref(text)) >= 0 and text.value:
+                        name = self._ctypes.wstring_at(text.value)
+                        self._kernel32.LocalFree(text)
+                finally:
+                    self._kernel32.CloseHandle(handle)
+        self._thread_names[tid] = (name, (cached[1] if cached else 0) + 1)
+        return name
+
+    def classes(self) -> List[Dict[str, Any]]:
+        """The priority class of every process of ``watched`` (the browser's and Dnscache's of the last reading), one ``{"event": "class"}`` row each."""
+        rows = []
+        for pid, ppid in self.watched:
+            value, error = None, None
+            handle = self._kernel32.OpenProcess(0x1000, False, pid)      # PROCESS_QUERY_LIMITED_INFORMATION
+            if handle:
+                try:
+                    value = self._kernel32.GetPriorityClass(handle) or None
+                finally:
+                    self._kernel32.CloseHandle(handle)
+            else:
+                error = self._ctypes.get_last_error()
+            rows.append({"event": "class", "wall_ns": time.time_ns(), "pid": pid, "ppid": ppid, "class": value, "class_name": self.PRIORITY_CLASSES.get(value or 0), "error": error})
+        return rows
+
+    def sample(self, detail: bool = True) -> Dict[str, Any]:
+        """One reading and its row: ``launchers`` (the browser processes whose parent is not one), and with ``detail`` the whole row of a tick (``wall_ns``, ``qpc_ns``, ``dt_ns``, ``read_ns``: the time of the system call, ``cpu_busy_ns``, ``self_cpu_ns``, ``procs``, ``top``, ``threads``)."""
+        read_began = time.perf_counter_ns()
+        buffer = self._read_processes()
+        wall, qpc = time.time_ns(), time.perf_counter_ns()
+        read_ns = qpc - read_began
+        view, base = memoryview(buffer), self._ctypes.addressof(buffer)
+        filetime_now = wall // 100 + self.FILETIME_UNIX_EPOCH
+        unpack, names, previous = self._PROCESS.unpack_from, self._names, self._previous_cpu
+        table: Dict[int, Tuple[Any, ...]] = {}
+        deltas: List[Tuple[int, int]] = []
+        browsers: List[int] = []
+        offset = 0
+        while True:
+            following, thread_count, cycles, created, user, kernel, name_length, _max, name_pointer, base_priority, pid, ppid = unpack(view, offset)
+            cached = names.get(pid)
+            if cached is None or cached[0] != created:
+                start = name_pointer - base
+                cached = names[pid] = (created, bytes(view[start:start + name_length]).decode("utf-16-le", "replace") if name_length and 0 <= start < len(view) else "")
+            total = user + kernel
+            before = previous.get(pid)
+            delta = total - before if before is not None else (total if created > self._previous_filetime else 0)
+            table[pid] = (ppid, base_priority, thread_count, delta * 100, created, offset, cached[1], total, cycles)
+            if cached[1].lower() == self.BROWSER:
+                browsers.append(pid)
+            if detail:
+                deltas.append((delta, pid))
+            if not following:
+                break
+            offset += following
+        previous_cycles = self._previous_cycles
+        self._previous_cpu = {pid: entry[7] for pid, entry in table.items()}
+        self._previous_cycles = {pid: entry[8] for pid, entry in table.items()}
+        if len(names) > 4 * len(table) + 64:
+            self._names = {pid: names[pid] for pid in table if pid in names}
+        self._previous_filetime = filetime_now
+        dns = self._dnscache(table)
+        in_browser = set(browsers)
+        launchers = [pid for pid in browsers if table[pid][0] not in in_browser]
+        self.watched = [(pid, table[pid][0]) for pid in browsers] + ([(dns, table[dns][0])] if dns in table else [])
+        row: Dict[str, Any] = {"launchers": [(pid, table[pid][4]) for pid in launchers]}
+        if not detail:
+            self._previous_self = time.process_time_ns()
+            return row
+        detailed = [pid for pid in browsers if self._detail_all or (table[table[pid][0]][0] if table[pid][0] in table else None) not in in_browser]
+        if dns in table:
+            detailed.append(dns)
+        watched = [pid for pid, _ppid in self.watched]
+        first = [pid for pid in watched if (pid, table[pid][4]) not in self._reported]
+        processes = []
+        for pid in watched:
+            ppid, base_priority, thread_count, delta_ns, created, _o, name, _t, cycles = table[pid]
+            entry: Dict[str, Any] = {"pid": pid, "ppid": ppid, "base_priority": base_priority, "cpu_ns": delta_ns, "cycles": cycles - previous_cycles[pid] if pid in previous_cycles else None, "threads": thread_count}
+            if pid in first:
+                entry.update(create_wall_ns=(created - self.FILETIME_UNIX_EPOCH) * 100, image=name)
+                self._reported.add((pid, created))
+            processes.append(entry)
+        threads: Dict[str, List[Dict[str, Any]]] = {}
+        seen_threads: Dict[int, Tuple[int, int]] = {}
+        for pid in detailed:
+            _p, _b, thread_count, _d, _c, process_offset, _n, _t, _y = table[pid]
+            listed = []
+            for index in range(thread_count):
+                (kernel_time, user_time, _created, _wait_time, _start, _cpid, tid, priority, base_priority, switches, state, reason) = self._THREAD.unpack_from(view, process_offset + self.PROCESS_SIZE + index * self.THREAD_SIZE)
+                ticks = kernel_time + user_time
+                seen_threads[tid] = (ticks, switches)
+                known = self._previous_threads.get(tid)
+                cpu_delta, switch_delta = ((ticks - known[0]) * 100, switches - known[1]) if known is not None else (0, 0)
+                name = self._thread_name(tid)
+                if state in self.READY_STATES or cpu_delta > 0 or name.startswith(self.ALWAYS_LISTED[0]) or name == self.ALWAYS_LISTED[1]:
+                    item = {"tid": tid, "state": state, "wait_reason": reason, "priority": priority, "base_priority": base_priority, "cpu_ns": cpu_delta, "context_switches": switch_delta, "name": name}
+                    if known is None:
+                        item["new"] = True
+                    listed.append(item)
+            threads[str(pid)] = listed
+        self._previous_threads = seen_threads
+        top = [[pid, table[pid][6], delta * 100, table[pid][1]] for delta, pid in heapq.nlargest(self.TOP, deltas)]
+        busy = self._busy()
+        interval = None if self._previous_qpc is None else qpc - self._previous_qpc
+        self._previous_qpc = qpc
+        own = time.process_time_ns()
+        row.update({"event": "tick", "wall_ns": wall, "qpc_ns": qpc, "dt_ns": interval, "read_ns": read_ns, "cpu_busy_ns": busy, "self_cpu_ns": own - self._previous_self if self._previous_self is not None else None,
+                    "procs": processes, "top": top, "threads": threads, "first_seen": first})
+        self._previous_self = own
+        return row
+
+
+class _ThreadProbe:
+    """Diagnostic run, Windows only: the thread of the probe that watches the machine while a browser starts, to say what the CPUs and the threads of the browser and of Dnscache did (see ``_ThreadSampler`` for the reading and the row).
+    At rest it reads the processes every 100 ms and waits for a ``firefox.exe`` that is new and whose parent is not one (a launcher). Then, for 8 s (more when another one comes), it reads every 5 ms and writes one JSON row for each reading
+    to ``threads-<part>-<namespace>-<pid>.jsonl.gz`` in the folder of the report of the part (``DUALSTACK_REPORT_DIR``, which the workflows upload), the priority class of the browser's processes and of Dnscache every 100 ms as
+    ``{"event": "class"}`` rows. A failure writes ``{"event": "failed"}`` and ends the probe; the services go on."""
+
+    REST_S = 0.1
+    TICK_S = 0.005
+    WINDOW_S = 8.0
+    CLASS_EVERY_NS = 100_000_000
+    FLUSH_EVERY_NS = 1_000_000_000
+
+    def __init__(self, path: Path, sampler: Optional[_ThreadSampler] = None) -> None:
+        self.path = path
+        self._sampler = sampler
+        self._stop = threading.Event()
+        self._thread = threading.Thread(target=self._loop, name="dsrv-thread-probe", daemon=True)
+        self.costs_ns: List[int] = []      # the time of each reading with its row written, of the last window (what the probe costs)
+
+    @staticmethod
+    def file_name(namespace: str, environ: Optional[Dict[str, str]] = None, pid: Optional[int] = None) -> str:
+        source = os.environ if environ is None else environ
+        part = "".join(c if c.isalnum() else "-" for c in source.get("DUALSTACK_PART", "") or "0")
+        space = "".join(c if c.isalnum() else "-" for c in namespace or "services")
+        return "threads-part%s-%s-%d.jsonl.gz" % (part, space, os.getpid() if pid is None else pid)
+
+    @staticmethod
+    def folder(fallback: Path, environ: Optional[Dict[str, str]] = None) -> Path:
+        given = (os.environ if environ is None else environ).get("DUALSTACK_REPORT_DIR")
+        return Path(given) if given else fallback
+
+    def start(self) -> None:
+        self._thread.start()
+
+    def stop(self) -> None:
+        self._stop.set()
+        if self._thread.is_alive() and self._thread is not threading.current_thread():
+            self._thread.join(10)
+
+    def _loop(self) -> None:
+        sink = None
+        try:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            sink = gzip.open(self.path, "wb", compresslevel=1)
+            if self._sampler is None:
+                try:
+                    import psutil
+                    dns = lambda: psutil.win_service_get("dnscache").pid() or None  # noqa: E731
+                except Exception:  # noqa: BLE001
+                    dns = None
+                self._sampler = _ThreadSampler(dns_pid=dns)
+            self._windows(sink, self._sampler)
+        except BaseException as failure:  # noqa: BLE001 - the probe never ends the services; what failed is its last row
+            try:
+                if sink is not None:
+                    self._write(sink, {"event": "failed", "wall_ns": time.time_ns(), "error": "%s: %s" % (type(failure).__name__, failure), "trace": traceback.format_exc()[-1500:]})
+            except Exception:  # noqa: BLE001
+                pass
+        finally:
+            if sink is not None:
+                try:
+                    sink.close()
+                except Exception:  # noqa: BLE001
+                    pass
+
+    @staticmethod
+    def _write(sink: Any, row: Dict[str, Any]) -> None:
+        sink.write((json.dumps(row, separators=(",", ":"), default=list) + "\n").encode("utf-8"))
+
+    def _windows(self, sink: Any, sampler: _ThreadSampler) -> None:
+        seen: Set[Tuple[int, int]] = set()
+        deadline: Optional[int] = None
+        window_ticks = 0
+        next_class = last_flush = 0
+        while not self._stop.is_set():
+            if deadline is None:
+                if self._stop.wait(self.REST_S):
+                    return
+                row = sampler.sample(detail=False)
+                fresh = [launcher for launcher in row["launchers"] if tuple(launcher) not in seen]
+                seen.update(tuple(launcher) for launcher in row["launchers"])
+                if not fresh:
+                    continue
+                now = time.perf_counter_ns()
+                deadline, next_class, last_flush, window_ticks, self.costs_ns = now + int(self.WINDOW_S * 1e9), 0, now, 0, []
+                self._write(sink, {"event": "window", "wall_ns": time.time_ns(), "launchers": fresh})
+                continue
+            time.sleep(self.TICK_S)
+            began = time.perf_counter_ns()
+            row = sampler.sample(detail=True)
+            fresh = [launcher for launcher in row["launchers"] if tuple(launcher) not in seen]
+            if fresh:
+                seen.update(tuple(launcher) for launcher in fresh)
+                deadline = max(deadline, began + int(self.WINDOW_S * 1e9))
+                row["new_launchers"] = fresh
+            row["probe_cost_ns"] = self.costs_ns[-1] if self.costs_ns else None      # of the reading before this one
+            self._write(sink, row)
+            if began >= next_class or row.get("first_seen"):
+                next_class = began + self.CLASS_EVERY_NS
+                for item in sampler.classes():
+                    self._write(sink, item)
+            window_ticks += 1
+            ended = time.perf_counter_ns()
+            self.costs_ns.append(ended - began)
+            if ended - last_flush >= self.FLUSH_EVERY_NS:
+                sink.flush()      # what is written survives a job that is cancelled
+                last_flush = ended
+            if ended >= deadline:
+                self._write(sink, {"event": "window_end", "wall_ns": time.time_ns(), "ticks": window_ticks, "mean_cost_ns": sum(self.costs_ns) // max(1, len(self.costs_ns)), "max_cost_ns": max(self.costs_ns)})
+                sink.flush()
+                deadline = None
+
+
 # ---------------------------------------------------------------------------------------------------------------------------------------------- the command line
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
@@ -1658,12 +1993,18 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         _TIMING = services._record
         probe = _Probe(services._record)
         probe.start()
+    thread_probe: Optional[_ThreadProbe] = None
+    if mozlog.diagnostic() and sys.platform == "win32":
+        thread_probe = _ThreadProbe(_ThreadProbe.folder(args.out) / _ThreadProbe.file_name(args.namespace))
+        thread_probe.start()
     args.ports_file.parent.mkdir(parents=True, exist_ok=True)
     args.ports_file.write_text(json.dumps(ports, sort_keys=True) + "\n", encoding="utf-8")
     print(json.dumps(ports, sort_keys=True), flush=True)
     lab.say_ready()
     while not stopped.wait(1.0):      # a wait on the event, brought back to the interpreter once a second so that Windows delivers CTRL_BREAK to the handler
         pass
+    if thread_probe is not None:
+        thread_probe.stop()      # closes its file, whatever the part did
     if probe is not None:
         probe.stop()
         _TIMING = None
