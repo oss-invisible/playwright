@@ -20,9 +20,14 @@ from __future__ import annotations
 
 import http.server
 import ipaddress
+import json
+import os
+import pathlib
 import re
 import socket
+import sys
 import threading
+import time
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Set, Tuple
@@ -30,7 +35,7 @@ from zoneinfo import ZoneInfo
 
 from _doh_servers import DOH_TARGETS, DohGateway, is_loopback, relay
 from _servers import LocalServer
-from _socks_servers import WEB_NAME, WHOAMI4, WHOAMI6
+from _socks_servers import EVIDENCE_FOLDER, WEB_NAME, WHOAMI4, WHOAMI6
 from test_webrtc_realness import candidates, host_candidates, is_mdns, srflx_candidates
 
 
@@ -94,7 +99,19 @@ class ExitGateway(DohGateway):
     def __init__(self, *args: Any, **kwargs: Any):
         self.upstream_ports: Set[int] = set()
         self._ports_lock = threading.Lock()
+        #: One record per CONNECT relayed to a loopback server (see ``launch_evidence``): only a record, it changes neither an answer nor when it goes.
+        self.loopback: List[Dict[str, Any]] = []
+        self._loopback_lock = threading.Lock()
         super().__init__(*args, **kwargs)
+
+    def loopback_records(self) -> List[Dict[str, Any]]:
+        """A copy of ``loopback`` (the relays still open have no ``t_end``)."""
+        with self._loopback_lock:
+            return [dict(r) for r in self.loopback]
+
+    def _note(self, record: Dict[str, Any], **fields: Any) -> None:
+        with self._loopback_lock:
+            record.update(fields)
 
     def came_through(self, source_port: int) -> bool:
         with self._ports_lock:
@@ -106,11 +123,18 @@ class ExitGateway(DohGateway):
             super()._connect(c, host, port)
             return
         self.connects.append((host, port))
+        record: Dict[str, Any] = {"index": getattr(self._local, "index", -1), "host": host, "port": port,
+                                  "t_start": time.perf_counter(), "t_upstream": None, "upstream_port": None,
+                                  "outcome": None, "error": None, "t_end": None}
+        with self._loopback_lock:
+            self.loopback.append(record)
         try:
             upstream = socket.create_connection((host, port), timeout=30)
-        except OSError:
+        except OSError as exc:
             self._send(c, self._reply(5))
+            self._note(record, outcome="upstream_error", error=repr(exc), t_end=time.perf_counter())
             return
+        self._note(record, t_upstream=time.perf_counter(), upstream_port=upstream.getsockname()[1], outcome="relayed")
         with self._live_lock:
             self._live.append(upstream)
         with self._ports_lock:
@@ -118,7 +142,11 @@ class ExitGateway(DohGateway):
         self._send(c, self._reply(0))
         try:
             relay(c, upstream, self.rtt / 2 if self.tcp_data_delay else 0.0)
+        except Exception as exc:
+            self._note(record, error=repr(exc))
+            raise
         finally:
+            self._note(record, t_end=time.perf_counter())
             upstream.close()
 
 
@@ -184,6 +212,8 @@ class Site:
         outer = self
         self.gateway = gateway
         self.arrivals: List[Arrival] = []
+        #: The same requests with the instant each arrived: (``time.perf_counter()``, path, ``host:port``, came through the gateway). Only a record.
+        self.arrival_times: List[Tuple[float, str, str, bool]] = []
         self._lock = threading.Lock()
 
         class Handler(http.server.BaseHTTPRequestHandler):
@@ -193,6 +223,7 @@ class Site:
                 through = outer.gateway.came_through(port)
                 with outer._lock:
                     outer.arrivals.append(Arrival(path, "%s:%d" % (host, port), through, self.headers.get("Accept-Language")))
+                    outer.arrival_times.append((time.perf_counter(), path, "%s:%d" % (host, port), through))
                 if path == "/ip":
                     body, kind = (outer.gateway.tcp_exit if through else "DIRECT %s" % host).encode(), "text/plain"
                 elif path == "/worker.js":
@@ -224,9 +255,74 @@ class Site:
             seen = list(self.arrivals)
         return {path: next((a.accept_language for a in reversed(seen) if a.path == path), None) for path in paths}
 
+    def arrival_records(self) -> List[Tuple[float, str, str, bool]]:
+        with self._lock:
+            return list(self.arrival_times)
+
     def close(self) -> None:
         self._server.shutdown()
         self._server.server_close()
+
+
+# ------------------------------------------------------------------------------------------------- the record of one launch
+def describe_error(exc: BaseException) -> str:
+    """``TypeName: message``, at most 2000 characters."""
+    return ("%s: %s" % (type(exc).__name__, exc))[:2000]
+
+
+def launch_evidence(*, label: str, exit_ip: str, outcome: str, failed_step: Optional[str], error: Optional[str], perf0: float,
+                    mono0: float, wall0: float, instants: Dict[str, float], requests: Sequence[Dict[str, Any]],
+                    gateway: ExitGateway, doh: Any, site: Site) -> Dict[str, Any]:
+    """Everything one launch behind an exit did, on one clock (seconds since ``perf0``): the instants of the test, the requests the
+    context saw, and what the gateway, the DoH and the site recorded. ``gateway.t0`` and ``mono0`` are ``time.monotonic`` values, the
+    FakeDoh's and the site's instants are ``time.perf_counter`` values (the arguments ``perf0``/``mono0`` are read together at the start)."""
+    def mono(x: float) -> float:
+        return round(gateway.t0 + x - mono0, 4)
+
+    def perf(x: float) -> float:
+        return round(x - perf0, 4)
+
+    with gateway.guard._lock:
+        refused = [dict(r) for r in gateway.guard.records]
+    for record in refused:
+        record["t"] = mono(record["t"])
+    loopback = []
+    for r in gateway.loopback_records():
+        r = dict(r)
+        for key in ("t_start", "t_upstream", "t_end"):
+            r[key] = None if r[key] is None else perf(r[key])
+        loopback.append(r)
+    with doh._lock:
+        sent = [[n, q, o, perf(t)] for n, q, o, t in doh.sent]
+        answers = [[a.name, a.qtype, a.via, a.outcome, round(a.delay, 4)] for a in doh.answers]
+    return {
+        "schema": 1, "label": label, "exit_ip": exit_ip, "outcome": outcome, "failed_step": failed_step,
+        "error": None if error is None else error[:2000],
+        "pid": os.getpid(), "worker": os.environ.get("PYTEST_XDIST_WORKER"), "platform": sys.platform, "wall_t0": wall0,
+        "instants": dict(instants),
+        "requests": [dict(r) for r in list(requests)],
+        "gateway": {"port": gateway.port, "t0": gateway.t0,
+                    "accepted": [mono(x) for x in list(gateway.accepted)],
+                    "requests": [[mono(t), i, kind, detail] for t, i, kind, detail in list(gateway.requests)],
+                    "connects": [[h, p] for h, p in list(gateway.connects)],
+                    "guard_refused": refused, "loopback": loopback},
+        "doh": {"sent": sent, "answers": answers},
+        "site": {"port": site.port,
+                 "arrivals": [{"t": perf(t), "path": path, "source": source, "via_gateway": through}
+                              for t, path, source, through in site.arrival_records()]},
+    }
+
+
+def write_launch_evidence(evidence: Dict[str, Any]) -> Optional[pathlib.Path]:
+    """Write ``evidence`` to ``$RUNNER_TEMP/invpw-evidence/realness-launch/<label>-<pid>-<ms>.json``: the file, or None (nothing written) off a runner."""
+    runner_temp = os.environ.get("RUNNER_TEMP")
+    if not runner_temp:
+        return None
+    folder = pathlib.Path(runner_temp) / EVIDENCE_FOLDER / "realness-launch"
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / ("%s-%d-%d.json" % (evidence["label"], os.getpid(), int(time.time() * 1000)))
+    path.write_text(json.dumps(evidence, indent=1, default=str), encoding="utf-8")
+    return path
 
 
 # ------------------------------------------------------------------------------------------------------- the host's own

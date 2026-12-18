@@ -27,6 +27,9 @@ Watcher still sees a connection to a DNS port.
 from __future__ import annotations
 
 import ipaddress
+import os
+import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -40,6 +43,7 @@ from _host_address import this_host_address
 from _leaks import ResolverTrap, Watcher
 from _socks_servers import STUN_NUMBER, STUN_PORT
 from _udp_line import egress_by_proxy, measure_servers
+from _waits import wait_until
 from test_webrtc_realness import _RELAY_PROBE_JS
 
 pytestmark = [pytest.mark.e2e, pytest.mark.usefixtures("the_udp_line")]
@@ -83,11 +87,45 @@ def _launch(binary, gateway, **extra):
                             udp_stun_servers=measure_servers(gateway), extra_prefs=dict(PREFS), **extra)
 
 
+def _request_event(events, perf0, kind):
+    """A handler of the context that writes down what a request or a response did, on the clock of the launch. It never raises."""
+    def handler(subject):
+        try:
+            request = subject.request if kind == "response" else subject
+            failure = None
+            if kind == "requestfailed":
+                failure = request.failure
+                failure = failure() if callable(failure) else failure
+            events.append({"t": round(time.perf_counter() - perf0, 4), "event": kind, "url": request.url, "method": request.method,
+                           "resource_type": request.resource_type, "status": subject.status if kind == "response" else None,
+                           "failure": failure})
+        except Exception as exc:  # noqa: BLE001 - a record must never change the run
+            try:
+                events.append({"t": round(time.perf_counter() - perf0, 4), "event": kind, "url": None, "method": None,
+                               "resource_type": None, "status": None, "failure": "handler error: %r" % (exc,)})
+            except Exception:  # noqa: BLE001
+                pass
+    return handler
+
+
 @pytest.fixture(scope="module", params=list(rs.EXITS), ids=list(rs.EXITS))
 def observed(request, firefox_binary):
     """One launch behind the exit ``request.param``, read once: the plain data of everything it showed (the browser and the
-    servers are closed before this returns)."""
+    servers are closed before this returns).
+
+    When the launch fails (or ``INVPW_REALNESS_EVIDENCE=always``) one JSON record of it is written under ``$RUNNER_TEMP`` (see
+    ``rs.launch_evidence``): the instants of each step, the requests the context saw, and what the gateway, the DoH and the site recorded."""
     from invisible_core import _geo
+
+    perf0, mono0, wall0 = time.perf_counter(), time.monotonic(), time.time()
+    instants = {}
+    events = []
+    step = "launch"
+    failure = None
+    failed_step = None
+
+    def mark(name):
+        instants[name] = round(time.perf_counter() - perf0, 4)
 
     label = request.param
     exit_ip = rs.EXITS[label]
@@ -104,13 +142,43 @@ def observed(request, firefox_binary):
         patch.setattr(_geo, "_http_get", egress_by_proxy(gateway))
         trap = _start_trap()
         watcher.start()
+        mark("launch_start")
         with _launch(firefox_binary, gateway) as browser:
-            context = browser.new_context(ignore_https_errors=True)
-            page = context.new_page()
-            page.goto(site.url(), wait_until="load", timeout=60000)
-            result = page.evaluate(rs.PAGE_JS)
-            seen.probe = page.evaluate(_RELAY_PROBE_JS, STUN)
-            context.close()
+            mark("launch_ready")
+            page = None
+            try:
+                step = "new_context"
+                context = browser.new_context(ignore_https_errors=True)
+                for kind in ("request", "response", "requestfinished", "requestfailed"):
+                    context.on(kind, _request_event(events, perf0, kind))
+                mark("context_ready")
+                step = "new_page"
+                page = context.new_page()
+                step = "goto"
+                mark("goto_start")
+                page.goto(site.url(), wait_until="load", timeout=60000)
+                mark("goto_end")
+                step = "evaluate_page"
+                mark("evaluate_start")
+                result = page.evaluate(rs.PAGE_JS)
+                mark("evaluate_end")
+                step = "evaluate_probe"
+                seen.probe = page.evaluate(_RELAY_PROBE_JS, STUN)
+                mark("probe_end")
+                step = "close"
+                context.close()
+            except BaseException as exc:
+                failure, failed_step = exc, step
+                mark("failure")
+                if page is not None:
+                    try:
+                        # only on the failure path: lets a pending ``requestfailed`` arrive (returns at once when it is recorded)
+                        wait_until(lambda: any(e.get("event") == "requestfailed" for e in events), 2,
+                                   lambda: page.wait_for_timeout(100))
+                    except Exception:  # noqa: BLE001
+                        pass
+                raise
+        mark("browser_closed")
         watcher.stop()
         seen.ip_seen, seen.reads = result["ip"], {"page": result["page"], "worker": result["worker"]}
         seen.arrivals = list(site.arrivals)
@@ -126,7 +194,22 @@ def observed(request, firefox_binary):
         seen.trap_ran = trap is not None
         seen.trap_queries = [q.name for q in trap.queries] if trap is not None else []
         seen.datagrams = [(h, p) for h, p, _payload in gateway.datagrams]
+    except BaseException as exc:
+        if failure is None:
+            failure, failed_step = exc, step
+            mark("failure")
+        raise
     finally:
+        if failure is not None or os.environ.get("INVPW_REALNESS_EVIDENCE") == "always":
+            try:
+                written = rs.write_launch_evidence(rs.launch_evidence(
+                    label=label, exit_ip=exit_ip, outcome="failed" if failure is not None else "passed", failed_step=failed_step,
+                    error=None if failure is None else rs.describe_error(failure), perf0=perf0, mono0=mono0, wall0=wall0,
+                    instants=instants, requests=events, gateway=gateway, doh=doh, site=site))
+                if written is not None:
+                    print("realness launch evidence: %s" % written, file=sys.stderr)
+            except Exception as problem:  # noqa: BLE001 - the record never masks the outcome of the launch
+                print("realness launch evidence not written: %r" % (problem,), file=sys.stderr)
         watcher.stop()
         if trap is not None:
             trap.__exit__(None, None, None)
