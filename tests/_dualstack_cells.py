@@ -551,14 +551,19 @@ document.documentElement.removeAttribute(attribute);
 return out;
 """
 
-#: What a visit reads: the body of the document (the echo answers JSON as text/plain), the address of the document, the protocol the browser says it used for the navigation, and the time of its lookup as the page
-#: reads it (Navigation Timing of the document and Resource Timing of the subresources it loaded: ``fetchStart``, ``domainLookupStart``, ``domainLookupEnd``, ``connectStart``, ``requestStart``). The timing is
-#: reported and never judged (``_dualstack_proxydns.timing_reading``): the same two reads, in the same page, for ours and for retail.
+#: The numeric fields of Resource Timing and Navigation Timing that a reading takes (M4: the whole of both, not five of them). ``name`` and ``nextHopProtocol`` are taken with them, and ``type`` for the navigation.
+TIMING_FIELDS = ("startTime", "duration", "redirectStart", "redirectEnd", "workerStart", "fetchStart", "domainLookupStart", "domainLookupEnd", "connectStart", "secureConnectionStart", "connectEnd", "requestStart",
+                 "responseStart", "responseEnd", "transferSize", "encodedBodySize", "decodedBodySize")
+#: The expression that gives the Navigation Timing of the document (``navigation``: one object or null) and the Resource Timing of what it loaded (``resources``: a list, each with its ``name``), as the page reads them: the
+#: same read, in the same page, for ours and for retail. Reported and never judged (``_dualstack_proxydns.timing_reading`` reads five of the fields of ``navigation`` and of the first resource, and ignores the rest).
+TIMING_JS = ("(function () { var pick = function (e, navigation) { var read = {name: e.name, nextHopProtocol: e.nextHopProtocol}; " + json.dumps(list(TIMING_FIELDS)) + ".forEach(function (field) { read[field] = e[field]; }); "
+             "if (navigation) { read.type = e.type; } return read; }; "
+             "var navigation = performance.getEntriesByType('navigation')[0]; "
+             "return {navigation: navigation ? pick(navigation, true) : null, resources: performance.getEntriesByType('resource').map(function (e) { return pick(e, false); })}; })()")
+#: What a visit reads: the body of the document (the echo answers JSON as text/plain), the address of the document, the protocol the browser says it used for the navigation, and the timing the page reads (``TIMING_JS``).
 READ_JS = ("({uri: document.documentURI, text: document.body ? document.body.innerText : '', "
            "hop: (function () { var entry = performance.getEntriesByType('navigation')[0]; return entry ? entry.nextHopProtocol : null; })(), "
-           "timing: (function () { var pick = function (e) { return {fetchStart: e.fetchStart, domainLookupStart: e.domainLookupStart, domainLookupEnd: e.domainLookupEnd, connectStart: e.connectStart, requestStart: e.requestStart}; }; "
-           "var navigation = performance.getEntriesByType('navigation')[0]; "
-           "return {navigation: navigation ? pick(navigation) : null, resources: performance.getEntriesByType('resource').map(function (e) { var read = pick(e); read.name = e.name; return read; })}; })()})")
+           "timing: " + TIMING_JS + "})")
 SESSION_JS = "({timezone: Intl.DateTimeFormat().resolvedOptions().timeZone, language: navigator.language, languages: Array.from(navigator.languages)})"
 WEBRTC_READ_JS = "window.__cellRtc || null"
 
@@ -697,6 +702,37 @@ const database = Cc["@mozilla.org/security/x509certdb;1"].getService(Ci.nsIX509C
 database.addCertFromBase64(base64, "C,,");
 return JSON.stringify({ok: true});
 """
+
+
+#: The chrome script that gives the authentication manager of the browser the identity of a proxy (``nsIHttpAuthManager.setAuthIdentity``, the call a test of Mozilla makes to put a login in the cache of the session). ``arguments``:
+#: the scheme, the host, the port, the type of authentication, the realm, the path, the user and the password. It stores the entry with no credentials and no challenge (nsHttpAuthManager.cpp:85-105), so the browser sends no
+#: ``Proxy-Authorization`` before the first 407 and, on the 407, finds the entry by its realm and takes the identity from it with no dialog (nsHttpChannelAuthProvider.cpp:828-829 finds it, :892-917 takes the identity from it, and the dialog, :954, is not reached): the browser of a user whose proxy login
+#: is already in the cache of the session.
+PROXY_AUTH_JS = """
+const [scheme, host, port, authType, realm, path, user, password] = arguments;
+const manager = Cc["@mozilla.org/network/http-auth-manager;1"].getService(Ci.nsIHttpAuthManager);
+manager.setAuthIdentity(scheme, host, port, authType, realm, path, "", user, password, false, null);
+return JSON.stringify({ok: true});
+"""
+
+
+def proxy_auth_key(host: str, port: int, realm: str) -> Dict[str, Any]:
+    """The key under which the browser looks for the identity of a proxy in its authentication cache, as Firefox 159 builds it for proxy authentication: the scheme is always ``http``, whatever the type of the proxy
+    (``GetAuthorizationMembers``, nsHttpChannelAuthProvider.cpp:724-727); the host and the port are the proxy's own (``ProxyHost()``, ``ProxyPort()``, :724-725); the path is empty, a proxy has none (:216, and ``path`` is left
+    unset on the proxy branch of ``GetAuthorizationMembers``); the origin attributes are empty, proxy credentials are not isolated by them (:795-796); the realm is the one of the challenge of the 407 (``ParseRealm``, :764),
+    found by ``GetAuthEntryForDomain(scheme, host, port, realm, suffix)`` (:828). ``setAuthIdentity`` with a null principal writes an entry with that empty suffix (nsHttpAuthManager.cpp:93-100)."""
+    return {"scheme": "http", "host": host, "port": int(port), "realm": realm, "path": "", "origin_attributes": ""}
+
+
+def set_proxy_auth_identity(session: Any, host: str, port: int, realm: str, user: str, password: str, auth_type: str = "basic") -> Dict[str, Any]:
+    """Puts the identity of a proxy (``user``, ``password``) into the authentication cache of the retail browser of ``session`` under the key of ``proxy_auth_key``, through Marionette in chrome scope: ``nsIHttpAuthManager.setAuthIdentity``
+    (``PROXY_AUTH_JS``). Returns the key written (never the credentials). A script that did not run raises (the cell reads that as a run that did not measure). Importable by a script outside the lab: it needs only a session that has
+    ``call(context, command, params)`` (``retail.RetailSession``)."""
+    key = proxy_auth_key(host, port, realm)
+    answer = session.call("chrome", "WebDriver:ExecuteScript", {"script": PROXY_AUTH_JS, "args": [key["scheme"], key["host"], key["port"], auth_type, key["realm"], key["path"], user, password]})
+    if not json.loads(answer["value"]).get("ok"):
+        raise RuntimeError("the identity of the proxy was not stored: the script did not answer ok")
+    return key
 
 
 def pem_bodies(text: str) -> List[str]:

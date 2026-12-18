@@ -302,19 +302,23 @@ def _failed_record(side: str, name: str, why: str) -> Dict[str, Any]:
     return record
 
 
-def _command(executor: str, side: str, case: Path, out: Path, world: World) -> List[str]:
+def _command(executor: str, side: str, case: Path, out: Path, world: World, measure: Optional[Path] = None) -> List[str]:
     if executor == matrix.EXECUTOR_CELLS:
         return [sys.executable, str(CELLS_SCRIPT), "run", "--side", side, "--case", str(case), "--out", str(out)]
     if executor == matrix.EXECUTOR_PLAIN:
         return [sys.executable, str(MATRIX_SCRIPT), matrix.EXECUTOR_PLAIN, "--side", side, "--echo-port", str(world.ports.echo), "--case", str(case), "--out", str(out)]
     if executor == matrix.EXECUTOR_PRECONNECT:
         return [sys.executable, str(MATRIX_SCRIPT), matrix.EXECUTOR_PRECONNECT, "--side", side, "--site-log", str(world.services_log), "--case", str(case), "--out", str(out)]
+    if executor == matrix.EXECUTOR_MEASURE:
+        assert measure is not None
+        return [sys.executable, str(MATRIX_SCRIPT), matrix.EXECUTOR_MEASURE, "--side", side, "--site-log", str(world.services_log), "--measure", str(measure), "--case", str(case), "--out", str(out)]
     return [sys.executable, str(MATRIX_SCRIPT), matrix.EXECUTOR_CONTEXT, "--case", str(case), "--out", str(out)]
 
 
-def execute(world: World, run_id: str, executor: str, side: str, case: Dict[str, Any], net: str, roads: Sequence[matrix.Road], watch: bool, observed: bool = False, held: Optional[str] = None) -> matrix.RunData:
+def execute(world: World, run_id: str, executor: str, side: str, case: Dict[str, Any], net: str, roads: Sequence[matrix.Road], watch: bool, observed: bool = False, held: Optional[str] = None,
+            params: Optional[Dict[str, Any]] = None) -> matrix.RunData:
     """One run, in the network ``net``: the executor as a child process (closed with its tree at the deadline), its record, the declaration its browser carried, and the slices of the servers' records
-    written during it. ``observed`` (``matrix.observed_by_the_control``): the run's Firefox log is the one of the control column, and the files it left are in ``RunData.mozlog``. ``held`` is the type of answer the network of the run holds back (``World.set_network``, written before the run starts). Never raises: a run that produced nothing is
+    written during it. ``observed`` (``matrix.observed_by_the_control``): the run's Firefox log is the one of the control column, and the files it left are in ``RunData.mozlog``. ``held`` is the type of answer the network of the run holds back (``World.set_network``, written before the run starts). ``params``: the file of the measure of a run of ``EXECUTOR_MEASURE`` (``matrix.measure_params``). Never raises: a run that produced nothing is
     a record that says so."""
     folder = world.work / "runs"
     folder.mkdir(parents=True, exist_ok=True)
@@ -324,6 +328,10 @@ def execute(world: World, run_id: str, executor: str, side: str, case: Dict[str,
     case_file, out_file, stderr_file = folder / (run_id + ".case.json"), kept / (run_id + ".out.json"), kept / (run_id + ".stderr.txt")
     phase_file, servers_file = phases.phase_path(out_file), kept / (run_id + ".servers.json")      # next to the record: the executor derives the same path from its --out
     case_file.write_text(json.dumps(case, indent=2, sort_keys=True), encoding="utf-8")
+    measure_file: Optional[Path] = None
+    if params is not None:
+        measure_file = folder / (run_id + ".measure.json")
+        measure_file.write_text(json.dumps(params, indent=2, sort_keys=True), encoding="utf-8")      # the login of a retail run of the auth measures is in it: kept in the work folder, never in the report folder
     out_file.unlink(missing_ok=True)
     phase_file.unlink(missing_ok=True)
     servers_file.unlink(missing_ok=True)
@@ -334,7 +342,7 @@ def execute(world: World, run_id: str, executor: str, side: str, case: Dict[str,
     if mozlog.selected(run_id) or observed:
         log_folder.mkdir(parents=True, exist_ok=True)
         env.update(mozlog.environment(run_id, log_folder, observed))
-    argv = world.prefix(net) + _command(executor, side, case_file, out_file, world)
+    argv = world.prefix(net) + _command(executor, side, case_file, out_file, world, measure_file)
     value: Optional[str] = None
     why = ""
     with open(stderr_file, "w", encoding="utf-8") as stderr:
@@ -366,8 +374,8 @@ def execute(world: World, run_id: str, executor: str, side: str, case: Dict[str,
     slices = matrix.slices_of(world.since(marks, world.services_log), [world.since(marks, path) for path in world.proxy_logs], names)
     data = matrix.RunData(record=record, declared=value, dns_log=world.since(marks, world.dns_log) if world.dns_log is not None else [],
                           trap_log=world.since(marks, world.trap_log) if world.trap_log is not None else None, extra=dict(record.get("extra") or {}), mozlog=carried, **slices)
-    if why or not wrote or process.returncode or not (record.get("launch") or {}).get("ok") or record.get("errors") or executor == matrix.EXECUTOR_PRECONNECT:
-        _keep_servers(servers_file, data)      # a run that failed or was cut, and every run of the preconnect executor (the site's accepts and its ?v= requests, the proxy's slice, read after the run): the slices of the servers' records are kept with its record, in the folder the workflows upload
+    if why or not wrote or process.returncode or not (record.get("launch") or {}).get("ok") or record.get("errors") or executor in (matrix.EXECUTOR_PRECONNECT, matrix.EXECUTOR_MEASURE):
+        _keep_servers(servers_file, data)      # a run that failed or was cut, and every run of the preconnect and measure executors (the site's accepts and its ?v= requests, the proxy's slice, read after the run): the slices of the servers' records are kept with its record, in the folder the workflows upload
     return data
 
 
@@ -403,6 +411,8 @@ class Measured:
     world: World
     #: D<n>: for each proxy diagnosis, the run of ours and the run of retail (reported, never judged).
     diagnoses: Dict[str, Tuple[matrix.RunData, matrix.RunData]]
+    #: The runs of the diagnostic measures (``matrix.MEASURES``, ``d-m131-*``) by ``MeasureRun.name``: reported, never judged.
+    measures: Dict[str, matrix.RunData] = field(default_factory=dict)
     #: The model profiles of the part by side (``make_model``), the observed runs' browsers that come back start from; empty where the part has no observed run. The ones of the dual-stack lab; those of the lab of another home are in ``models_of_homes``.
     models: Dict[str, "Model"] = field(default_factory=dict)
     #: The labs the part ran in, by home, in the order they were built (the dual-stack one first, ``world``): each run was made in the lab of its home and is read there. Empty is the one ``world``.
@@ -585,7 +595,7 @@ def run_matrix(world: World, part: Tuple[int, int], open_lab: Optional[Callable[
     the next home, which runs its references and cells (and makes its own models: a model profile trusts the CA of the lab it was made in); the last lab is left up for the caller. A lab that is not built is a line of the controls
     (``Measured.lab_problems``: ``the lab was not built, no finding about ours``) and the runs of its home are records of runs that were not launched."""
     perimeters = {cell.id: matrix.perimeter(cell, world.platform) for cell in matrix.cells_catalogue()}
-    plan = matrix.part_plan(matrix.cells_catalogue(), part, world.platform)
+    plan = matrix.part_plan(matrix.cells_catalogue(), part, world.platform, measures=matrix.MEASURES)
     groups = matrix.homes_of_part(plan, world.platform)
     if len(groups) > 1 and open_lab is None:
         raise ValueError("the part has cells of the homes %s: the lab of each is built by ``open_lab``, and a cell is never run in the lab of another home" % ", ".join(g.home for g in groups[1:]))
@@ -670,6 +680,10 @@ def _run_group(world: World, group: matrix.HomeGroup, measured: Measured) -> Non
         mine = execute(world, _run_name("ours-" + diagnosis.id), matrix.EXECUTOR_CELLS, "ours", matrix.build_case(diagnosis.cell, world.ports, str(world.ca_bundle), str(world.geoip), platform=world.platform),
                        _net(world, diagnosis.net), [diagnosis.road], watch=False)
         measured.diagnoses[diagnosis.id] = (mine, theirs)
+    for measure in group.measures:      # made once, by the part of the division that has them: the runs of each, retail first, never judged
+        for run in sorted(measure.runs, key=lambda item: item.side != "retail"):
+            case = matrix.measure_case(run, world.ports, str(world.ca_bundle), str(world.geoip), str(world.services_log), platform=world.platform)
+            measured.measures[run.name] = execute(world, _run_name(run.name), run.executor, run.side, case, _net(world, run.net), run.roads, watch=False, params=matrix.measure_params(run, world.ports))
 
 
 def _report_folder() -> Path:
@@ -704,6 +718,8 @@ def names_runs(measured: Measured, home: Optional[str] = None) -> Dict[str, matr
     for diagnosis_id, (mine, theirs) in measured.diagnoses.items():
         if home in (None, lab.DUAL_STACK):
             runs[_run_name("ours-" + diagnosis_id)], runs[_run_name("retail-" + diagnosis_id)] = mine, theirs
+    if home in (None, lab.DUAL_STACK):
+        runs.update({_run_name(name): data for name, data in measured.measures.items()})
     return runs
 
 
@@ -729,7 +745,8 @@ def judge_names(world: World, runs: Dict[str, matrix.RunData], environ: Optional
     """``(the red problems, the fields of the report)`` of the names of one part. Red: a name a Firefox log shows resolved that the lab never answered (only the runs that have a log), in a diagnostic run (``mozlog.diagnostic``)
     each selected run that was made must have a log with the lines of ``nsHostResolver``, and the structure that closes the lab must read back as the plan says (``_dualstack_structure``, in every run). Not red: the names the lab's DNS
     and its trap were asked that the zone does not have (``names_asked_outside_the_zone``): the lab refused them, so none left the lab."""
-    problems = matrix.names_control_problems(runs, known_names(world), mozlog.required_logs(runs, environ))
+    required = {run_id: needs for run_id, needs in mozlog.required_logs(runs, environ).items() if run_id not in mozlog.M131_RUNS}      # the diagnostic measures are never judged: their log is read for names that left the lab, and no line of the resolver is asked of a browser behind a proxy
+    problems = matrix.names_control_problems(runs, known_names(world), required)
     rule = (world.description.get("windows") or {}).get("nrpt_rule")
     closed = structure.judge(world.structure, rule)
     report = {"names_asked_outside_the_zone": matrix.names_asked_outside_the_zone(asked_names(world), services.build_zone()), "names_structure": structure.report(world.structure, closed)}
@@ -779,6 +796,7 @@ def write_records(measured: Measured, folder: Path) -> None:
     runs = [("ours-" + cell_id, data) for cell_id, data in measured.ours.items()] + [("ref-" + ref_id, data) for ref_id, data in measured.references.items()]
     for name, (mine, theirs) in measured.diagnoses.items():
         runs += [("ours-" + name, mine), ("ref-" + name, theirs)]
+    runs += [("measure-" + name, data) for name, data in measured.measures.items()]
     for name, data in runs:
         (folder / (_file_name(name) + ".json")).write_text(json.dumps(data.record, indent=2, sort_keys=True, default=list) + "\n", encoding="utf-8")
 
@@ -882,6 +900,10 @@ def write_report(outcome: Outcome, part: Tuple[int, int]) -> Path:
                                            "judged": {"ours": [row for row in outcome.verdict.rows if row["cell"] == name], "retail": "reported, never judged"},
                                            "dns.names": {"ours": matrix.dns_names(mine.dns_log), "retail": matrix.dns_names(theirs.dns_log)}}
                                     for name, (mine, theirs) in measured.diagnoses.items()}
+    if measured.measures:      # the diagnostic measures: each run reports what its kind reads; nothing of it is compared, judged or declared
+        by_name = {run.name: run for measure in matrix.MEASURES for run in measure.runs}
+        diagnosis["m131"] = {measure.id: matrix.measure_report(measure, {name: data for name, data in measured.measures.items() if name in by_name and by_name[name] in measure.runs}, measured.world.ports)
+                             for measure in matrix.MEASURES if any(run.name in measured.measures for run in measure.runs)}
     if measured.world.trap_log is not None:
         leaks, service = lab.trap_queries(measured.world.read(measured.world.trap_log))
         diagnosis["queries_at_the_dns_trap"] = len(leaks)

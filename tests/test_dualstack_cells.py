@@ -1179,9 +1179,10 @@ def test_the_report_folder_keeps_the_raw_record_of_every_run_and_the_lab_has_one
             self.record = record
 
     measured = type("M", (), {"ours": {"proxy-https/direct": Run({"case": "a"})}, "references": {"cli46:plain": Run({"case": "b"})},
-                              "diagnoses": {"authority": (Run({"case": "c"}), Run({"case": "d"}))}})()
+                              "diagnoses": {"authority": (Run({"case": "c"}), Run({"case": "d"}))},
+                              "measures": {"ours-d-m131-websocket-http": Run({"case": "e"})}})()
     e2e.write_records(measured, tmp_path / "records")
-    assert sorted(p.name for p in (tmp_path / "records").iterdir()) == ["ours-authority.json", "ours-proxy-https_direct.json", "ref-authority.json", "ref-cli46_plain.json"]
+    assert sorted(p.name for p in (tmp_path / "records").iterdir()) == ["measure-ours-d-m131-websocket-http.json", "ours-authority.json", "ours-proxy-https_direct.json", "ref-authority.json", "ref-cli46_plain.json"]
     assert json.loads((tmp_path / "records" / "ref-authority.json").read_text(encoding="utf-8")) == {"case": "d"}, "a diagnosis keeps both of its records"
     assert json.loads((tmp_path / "records" / "ref-cli46_plain.json").read_text(encoding="utf-8")) == {"case": "b"}
     first, second = tmp_path / "sites.pem", tmp_path / "proxies.pem"
@@ -1616,21 +1617,27 @@ def test_a_pref_of_the_case_is_in_the_profile_of_the_retail_browser():
 
 # ---------------------------------------------------------------------------------------------------------------------------------------------- the Firefox log of the selected runs (diagnosis)
 
-def test_the_selected_runs_of_the_firefox_log_are_five_and_named_as_the_runs_are(tmp_path):
+def test_the_selected_runs_of_the_firefox_log_are_five_and_the_runs_of_the_diagnostic_measures_and_named_as_the_runs_are(tmp_path):
     import _dualstack_mozlog as mozlog
     import _dualstack_matrix as matrix
     import test_dualstack_matrix_e2e as e2e
 
-    assert mozlog.SELECTED_RUNS == {"ours-proxy-socks5-both-v4", "ours-direct-cli46", "ours-remote-cli46", "retail-cli46_standard", "retail-clipx_socks4-v6_standard"}
+    first_five = {"ours-proxy-socks5-both-v4", "ours-direct-cli46", "ours-remote-cli46", "retail-cli46_standard", "retail-clipx_socks4-v6_standard"}
+    preconnect_and_socks4 = {"ours-preconnect-http-proxy", "ours-preconnect-https-proxy", "ours-preconnect-socks5-proxy", "ours-proxy-socks4-v4", "retail-cli46_preconnect", "retail-cli4_standard"}
+    assert mozlog.SELECTED_RUNS == first_five | preconnect_and_socks4 | {run.name for measure in matrix.MEASURES for run in measure.runs}, "the five of the first diagnosis, the cells of the proxies' preconnect and of the SOCKS4 road with their references, and every run of the measures d-m131-*"
+    assert set(mozlog.M131_RUNS) == {run.name for measure in matrix.MEASURES for run in measure.runs} and all(run.startswith(("ours-d-m131-", "retail-d-m131-")) for run in mozlog.M131_RUNS)
+    socks4 = matrix.cell_by_id("proxy-socks4-v4")
+    assert e2e._run_name("retail-" + socks4.ref_family.id) == "retail-cli4_standard" in mozlog.SELECTED_RUNS, "the family reference of the SOCKS4 road, as road_references gives it"
+    assert "retail-cli46_preconnect" in {e2e._run_name("retail-" + r.id) for r in matrix.cell_by_id("preconnect-http-proxy").references} and "retail-cli46_preconnect" in mozlog.SELECTED_RUNS
     assert mozlog.SELECTED_RUNS == set(mozlog.RUN_MODULES), "the runs are the keys of the map of modules: one source"
-    cell_ids = {c.id for c in matrix.cells_catalogue()}
+    cell_ids = {c.id for c in matrix.cells_catalogue()} | {m.id for m in matrix.MEASURES} | {run.name[len("ours-"):] for m in matrix.MEASURES for run in m.runs if run.side == "ours"}      # a measure is not a cell: its runs are named as the cells' are
     assert {r[len("ours-"):] for r in mozlog.SELECTED_RUNS if r.startswith("ours-")} <= cell_ids, "a selected cell that is not in the catalogue is never logged"
     assert e2e._run_name("retail-" + matrix.Reference("cli46", "standard").id) in mozlog.SELECTED_RUNS
     socks4_v6 = matrix.cell_by_id("proxy-socks4-v6")
     assert e2e._run_name("retail-" + socks4_v6.ref_family.id) == "retail-clipx_socks4-v6_standard" in mozlog.SELECTED_RUNS, "the retail browser through the SOCKS4 road whose exit has only IPv6"
     assert mozlog.MOZ_LOG.split(",") == ["timestamp", "sync", "nsHttp:5", "nsHostResolver:5", "TRR:5"] and "rotate" not in mozlog.MOZ_LOG
     assert mozlog.SOCKS4_V6_MOZ_LOG.split(",") == ["timestamp", "sync", "signaling:5", "mtransport:5"]
-    assert {run: modules for run, modules in mozlog.RUN_MODULES.items() if run != "retail-clipx_socks4-v6_standard"} == {run: mozlog.MOZ_LOG for run in mozlog.SELECTED_RUNS - {"retail-clipx_socks4-v6_standard"}}, "the other four runs keep MOZ_LOG"
+    assert {run: modules for run, modules in mozlog.RUN_MODULES.items() if run != "retail-clipx_socks4-v6_standard"} == {run: mozlog.MOZ_LOG for run in mozlog.SELECTED_RUNS - {"retail-clipx_socks4-v6_standard"}}, "every other run keeps MOZ_LOG"
     assert mozlog.RUN_MODULES["retail-clipx_socks4-v6_standard"] == mozlog.SOCKS4_V6_MOZ_LOG
 
 
@@ -1951,3 +1958,42 @@ def test_the_lab_starts_the_capture_of_the_home_client_when_it_is_up_and_closes_
     source = inspect.getsource(e2e.build_world)
     assert "lab.client(lab.DUAL_STACK).ns" in source, "the namespace comes from the plan of the lab"
     assert source.index("linux.teardown") < source.index("capture.stop") < source.index("capture.start()") < source.index("geoip"), "the close of the capture is registered after the lab's, so it runs before it; it starts before the runs"
+
+
+# ---------------------------------------------------------------------------------------------------------------------------------------------- the diagnostic measures d-m131-*: the timing the page reads, and the identity of a proxy in the cache of the browser
+
+def test_the_timing_a_page_reads_holds_every_numeric_field_of_resource_and_navigation_timing_and_the_names_and_the_type_of_the_navigation():
+    assert {"redirectStart", "workerStart", "fetchStart", "domainLookupStart", "domainLookupEnd", "connectStart", "secureConnectionStart", "connectEnd", "requestStart", "responseStart", "responseEnd",
+            "transferSize", "encodedBodySize", "decodedBodySize", "startTime", "duration"} <= set(cells.TIMING_FIELDS)
+    assert "getEntriesByType('navigation')" in cells.TIMING_JS and "getEntriesByType('resource')" in cells.TIMING_JS and "nextHopProtocol" in cells.TIMING_JS and "read.type = e.type" in cells.TIMING_JS
+    assert cells.TIMING_JS in cells.READ_JS and "timing: " in cells.READ_JS and "hop:" in cells.READ_JS and "uri: document.documentURI" in cells.READ_JS, "the visit keeps the fields it read: the address, the text, the hop and the timing"
+    import _dualstack_proxydns as proxydns
+    row = {"timing": {"navigation": {**{field: 1.5 for field in cells.TIMING_FIELDS}, "domainLookupStart": 2.0, "domainLookupEnd": 5.0, "fetchStart": 1.0, "name": "x", "nextHopProtocol": "h2", "type": "navigate"}, "resources": []}}
+    assert proxydns.timing_reading(row) == proxydns.timing_reading({"timing": {"navigation": {"domainLookupStart": 2.0, "domainLookupEnd": 5.0, "fetchStart": 1.0}, "resources": []}}), "the reading of the lookup of a visit does not change with the fields added to it"
+
+
+def test_the_key_of_the_identity_of_a_proxy_is_the_one_firefox_looks_it_up_by():
+    assert cells.proxy_auth_key("proxy.test", 3128, "lab") == {"scheme": "http", "host": "proxy.test", "port": 3128, "realm": "lab", "path": "", "origin_attributes": ""}, "scheme http whatever the proxy, its own host and port, no path, no origin attributes"
+    source = Path(cells.__file__).read_text(encoding="utf-8")
+    assert "nsHttpChannelAuthProvider.cpp:724-727" in source and "nsHttpAuthManager.cpp" in source, "the key says where it comes from"
+
+
+class MarionetteSession:
+    def __init__(self, answer: str = '{"ok": true}') -> None:
+        self.calls: List[Any] = []
+        self.answer = answer
+
+    def call(self, context: str, command: str, params: Dict[str, Any]) -> Dict[str, Any]:
+        self.calls.append((context, command, params))
+        return {"value": self.answer}
+
+
+def test_the_identity_of_the_proxy_is_put_in_the_cache_by_marionette_in_chrome_with_the_key_and_the_login_and_the_key_comes_back_without_it():
+    session = MarionetteSession()
+    key = cells.set_proxy_auth_identity(session, "proxy.test", 3128, "lab", "someone", "a-secret")
+    (context, command, params), = session.calls
+    assert (context, command) == ("chrome", "WebDriver:ExecuteScript") and params["args"] == ["http", "proxy.test", 3128, "basic", "lab", "", "someone", "a-secret"]
+    assert "setAuthIdentity" in params["script"] and "http-auth-manager" in params["script"]
+    assert "a-secret" not in json.dumps(key) and key == cells.proxy_auth_key("proxy.test", 3128, "lab"), "what comes back is the key, never the login"
+    with pytest.raises(RuntimeError):
+        cells.set_proxy_auth_identity(MarionetteSession('{"ok": false}'), "proxy.test", 3128, "lab", "someone", "a-secret")

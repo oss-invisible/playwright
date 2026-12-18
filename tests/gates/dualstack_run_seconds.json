@@ -1,5 +1,5 @@
 {
- "source": "The Linux legs of run 49763501227 of the dual-stack matrix (8 parts): the seconds each browser run took, read from the report artifacts of the legs. The file stderr.txt of a run is made when it starts and its out.json when it ends, so the seconds are the difference of the two times as the zip of the artifact keeps them (a step of 2 s); a run that two legs both made keeps the longer of the two. The names are those of the report files (``run_name``).",
+ "source": "The Linux legs of run 49763501227 of the dual-stack matrix (8 parts): the seconds each browser run took, read from the report artifacts of the legs. The file stderr.txt of a run is made when it starts and its out.json when it ends, so the seconds are the difference of the two times as the zip of the artifact keeps them (a step of 2 s); a run that two legs both made keeps the longer of the two. The names are those of the report files (``run_name``). The runs whose name begins with ``ours-d-m131-`` or ``retail-d-m131-`` (the diagnostic runs of the measures, ``_dualstack_matrix.MEASURES``) are ESTIMATES, not read from a run: 36 s for the h2 preconnect, 44 s for the ones with a login, 16 s for the SVCB target and 20 s for the WebSocket; the first run of the workflow that makes them replaces them with the measured seconds (``scripts/dualstack_run_seconds.py``).",
  "run": "49763501227",
  "platform": "linux",
  "step_seconds": 2,
@@ -8,6 +8,14 @@
   "ours-context-b": 4.0,
   "ours-context-c": 36.0,
   "ours-d-h2-authority-of-an-ipv6-literal": 34.0,
+  "ours-d-m131-preconnect-auth-http": 44.0,
+  "ours-d-m131-preconnect-auth-https": 44.0,
+  "ours-d-m131-preconnect-h2": 36.0,
+  "ours-d-m131-svcb-target-http": 16.0,
+  "ours-d-m131-svcb-target-https": 16.0,
+  "ours-d-m131-svcb-target-socks5": 16.0,
+  "ours-d-m131-websocket-http": 20.0,
+  "ours-d-m131-websocket-https": 20.0,
   "ours-direct-cli4": 70.0,
   "ours-direct-cli46": 40.0,
   "ours-direct-cli46u": 24.0,
@@ -71,6 +79,11 @@
   "retail-cli4_standard": 16.0,
   "retail-cli6_standard": 38.0,
   "retail-clipx_socks4-v6_standard": 10.0,
-  "retail-d-h2-authority-of-an-ipv6-literal": 2.0
+  "retail-d-h2-authority-of-an-ipv6-literal": 2.0,
+  "retail-d-m131-preconnect-auth-http": 44.0,
+  "retail-d-m131-preconnect-auth-https": 44.0,
+  "retail-d-m131-preconnect-h2": 36.0,
+  "retail-d-m131-svcb-target-direct": 16.0,
+  "retail-d-m131-websocket-direct": 20.0
  }
 }

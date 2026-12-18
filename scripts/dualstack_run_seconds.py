@@ -107,7 +107,7 @@ def unmeasured(seconds: Dict[str, float]) -> List[str]:
     """The names of the browser runs the matrix makes on Linux (every part of the division in 8) that ``seconds`` does not hold."""
     sys.path.insert(0, str(ROOT / "tests"))
     import _dualstack_matrix as matrix
-    names = dict.fromkeys(name for part in matrix.plan_parts(matrix.cells_catalogue(), 8, PLATFORM) for name, _visits in part.named_runs)
+    names = dict.fromkeys(name for part in matrix.plan_parts(matrix.cells_catalogue(), 8, PLATFORM, measures=matrix.MEASURES) for name, _visits in part.named_runs)
     return [name for name in names if name not in seconds]
 
 

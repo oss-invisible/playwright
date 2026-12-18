@@ -10,8 +10,11 @@ Why these runs: two hypotheses of the report of run 48691380194 are open and the
   ``nsHostResolver`` and ``TRR`` show the questions and ``nsHttp`` shows what the channel did with them.
 * The race of the first visit to the HTTP/3 hint site (``direct-cli46``, ``remote-cli46`` and the retail reference they share, ``cli46/standard``): what the connection manager had when the first request was made
   (``nsHttp``), and when the answers of the resolver arrived (``nsHostResolver``).
+* The preconnect of the proxies and the diagnostic runs ``d-m131-*`` (``_dualstack_matrix.MEASURES``): the cells ``preconnect-{http,https,socks5}-proxy`` and ``proxy-socks4-v4`` and the reference each is read against
+  (``retail-cli46_preconnect``; ``retail-cli4_standard``, the family reference of ``proxy-socks4-v4`` that ``road_references`` gives; the other, ``retail-cli46u_standard``, is the one of its UDP and is not logged), and every run of those measures.
+  They are never judged: ``names.control`` reads their log for names that left the lab, but does not ask it for ``nsHostResolver`` lines (a browser behind a proxy may resolve nothing itself).
 * The retail browser of ``proxy-socks4-v6`` (``retail-clipx_socks4-v6_standard``): on Windows it does not start the ICE gathering in that cell (state ``new``, no candidate, the lab's STUN never asked), on Linux it does
-  (``complete``). ``signaling:5`` (the PeerConnection and its ICE state) and ``mtransport:5`` (the transport and its gathering) of that run, on both systems, say where the gathering stops. The other four runs keep ``MOZ_LOG``.
+  (``complete``). ``signaling:5`` (the PeerConnection and its ICE state) and ``mtransport:5`` (the transport and its gathering) of that run, on both systems, say where the gathering stops. The other runs keep ``MOZ_LOG``.
 
 The packets of the DNS in the namespace of the home client (``cli46``, ``DnsCapture``): on Linux, with the option on, ``tcpdump`` writes every packet to port 53 that the namespace sends or receives (UDP and TCP, IPv4 and IPv6) from the time the lab is up until the
 part has run, and the file goes to the report as ``dns-cli46.pcap.gz`` next to ``dns-log.jsonl.gz``. It tells whether the answers the lab's DNS logged reached the client's namespace, and from which socket each question left. A capture that
@@ -39,6 +42,13 @@ import _dualstack_heorder as heorder
 MOZ_LOG = "timestamp,sync,nsHttp:5,nsHostResolver:5,TRR:5"
 #: The modules of the log of the retail browser of ``proxy-socks4-v6`` (see the docstring of the module).
 SOCKS4_V6_MOZ_LOG = "timestamp,sync,signaling:5,mtransport:5"
+#: The diagnostic runs ``d-m131-*`` (``_dualstack_matrix.MEASURES``: ``MeasureRun.name``; a test keeps the two lists the same). Reported, never judged.
+M131_RUNS: Tuple[str, ...] = (
+    "retail-d-m131-preconnect-h2", "ours-d-m131-preconnect-h2",
+    "retail-d-m131-preconnect-auth-http", "ours-d-m131-preconnect-auth-http", "retail-d-m131-preconnect-auth-https", "ours-d-m131-preconnect-auth-https",
+    "retail-d-m131-svcb-target-direct", "ours-d-m131-svcb-target-http", "ours-d-m131-svcb-target-https", "ours-d-m131-svcb-target-socks5",
+    "retail-d-m131-websocket-direct", "ours-d-m131-websocket-http", "ours-d-m131-websocket-https",
+)
 #: The runs that are logged, by the name of the run (``ours-<cell>``, ``retail-<reference>`` with ``/`` as ``_``), and the modules of each (see the docstring of the module).
 RUN_MODULES: Dict[str, str] = {
     "ours-proxy-socks5-both-v4": MOZ_LOG,
@@ -46,6 +56,14 @@ RUN_MODULES: Dict[str, str] = {
     "ours-remote-cli46": MOZ_LOG,
     "retail-cli46_standard": MOZ_LOG,
     "retail-clipx_socks4-v6_standard": SOCKS4_V6_MOZ_LOG,
+    # the proxies' preconnect and the SOCKS4 name resolution (diagnosis of the measures M1, M4 and M5): the cells and the references they are read against
+    "ours-preconnect-http-proxy": MOZ_LOG,
+    "ours-preconnect-https-proxy": MOZ_LOG,
+    "ours-preconnect-socks5-proxy": MOZ_LOG,
+    "ours-proxy-socks4-v4": MOZ_LOG,
+    "retail-cli46_preconnect": MOZ_LOG,
+    "retail-cli4_standard": MOZ_LOG,
+    **{name: MOZ_LOG for name in M131_RUNS},
 }
 #: The runs that are logged: the keys of ``RUN_MODULES``, its one source.
 SELECTED_RUNS: FrozenSet[str] = frozenset(RUN_MODULES)

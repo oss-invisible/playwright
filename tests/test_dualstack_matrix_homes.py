@@ -285,7 +285,7 @@ class Session:
         self.events.append(("model", world.home, side))
         return e2e.Model(side, self.tmp_path / ("model-%s-%s" % (side, world.home)), {"name": "pref", "branch": "default", "value": True})
 
-    def execute(self, world: e2e.World, run_id: str, executor: str, side: str, case: Dict[str, Any], net: str, roads: Any, watch: bool, observed: bool = False, held: Optional[str] = None) -> matrix.RunData:
+    def execute(self, world: e2e.World, run_id: str, executor: str, side: str, case: Dict[str, Any], net: str, roads: Any, watch: bool, observed: bool = False, held: Optional[str] = None, params: Optional[Dict[str, Any]] = None) -> matrix.RunData:
         self.events.append(("run", world.home, run_id))
         self.runs[run_id] = {"home": world.home, "case": case, "side": side}
         return matrix.RunData(record={"launch": {"ok": True}, "errors": []})

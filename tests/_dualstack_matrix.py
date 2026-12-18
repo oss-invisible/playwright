@@ -89,6 +89,8 @@ SEED = cells.DEFAULT_SEED
 WHERE_PX, WHERE_CTX = "px", lab.CONTEXT_PROXY
 #: The executors a case may be run by: the one of the cells, and the three of this module.
 EXECUTOR_CELLS, EXECUTOR_PLAIN, EXECUTOR_CONTEXT, EXECUTOR_PRECONNECT = "cells", "plain", "context-session", "preconnect"
+#: The executor of the diagnostic runs ``d-m131-*`` that are not a preconnect of the cells (``MeasureRun``: the second preconnect of a session behind a proxy that asks for a login, the HTTPS record with a TargetName, the WebSocket).
+EXECUTOR_MEASURE = "measure"
 #: The visit that ends the preconnect cell (the fence), a number no visit of the cells has: the executor waits for its request in the site's record, an event, never a time.
 FENCE_VISIT = 99
 #: The request the preconnect was made for, after the fence: a subresource the SAME document asks ``pre.test`` for. Firefox keeps the connections of one top-level site apart from those of another (the preconnect takes the
@@ -144,10 +146,12 @@ class Road:
     #: many real proxies keep (``http_access deny CONNECT !SSL_ports``: 443 only). The sites of the lab are at ports the system picks, so the site's port stands for the 443 of the page (``proxy_configs``); the 443 itself is
     #: served too, because the core's launch reaches its echo endpoints there (``https://<address>/cdn-cgi/trace``, ``CONNECT <address>:443``), as a real Squid with ``SSL_ports`` 443 does.
     ssl_ports_only: bool = False
+    #: A proxy that asks for a login (HTTP Basic, ``PROXY_LOGIN``): it answers 407 to a request that has none and serves one that has it. Only the ``http`` and ``https`` kinds are used so (``MeasureRun``).
+    credentials: bool = False
 
     @property
     def name(self) -> str:
-        parts = ([] if self.where == WHERE_PX else [self.where]) + [self.kind] + (["h2"] if self.h2 else []) + ([self.udp] if self.kind == proxies.SOCKS5 else []) + [self.policy] + (["ssl-ports"] if self.ssl_ports_only else [])
+        parts = ([] if self.where == WHERE_PX else [self.where]) + [self.kind] + (["h2"] if self.h2 else []) + ([self.udp] if self.kind == proxies.SOCKS5 else []) + [self.policy] + (["ssl-ports"] if self.ssl_ports_only else []) + (["auth"] if self.credentials else [])
         return "-".join(parts)
 
     @property
@@ -156,8 +160,8 @@ class Road:
         return self.kind != proxies.SOCKS4
 
 
-def road(kind: str, policy: str, udp: Optional[str] = None, where: str = WHERE_PX, h2: bool = False, ssl_ports_only: bool = False) -> Road:
-    return Road(kind, policy, (udp or proxies.UDP_BOTH) if kind == proxies.SOCKS5 else proxies.UDP_NONE, where, h2, ssl_ports_only)
+def road(kind: str, policy: str, udp: Optional[str] = None, where: str = WHERE_PX, h2: bool = False, ssl_ports_only: bool = False, credentials: bool = False) -> Road:
+    return Road(kind, policy, (udp or proxies.UDP_BOTH) if kind == proxies.SOCKS5 else proxies.UDP_NONE, where, h2, ssl_ports_only, credentials)
 
 
 #: The last part of the id of a ``Reference`` that is started with ``-first-startup``.
@@ -288,7 +292,7 @@ class RunData:
 
 
 #: The services of the lab whose records are the record of the sites of a run (``RunData.site_log``).
-SITE_SERVICES = ("site", "hint", "plain", "plain-page")
+SITE_SERVICES = ("site", "hint", "alt", "plain", "plain-page")
 
 
 def slices_of(site_records: Sequence[Dict[str, Any]], proxy_records_by_log: Sequence[Sequence[Dict[str, Any]]], names: Collection[str]) -> Dict[str, List[Dict[str, Any]]]:
@@ -339,6 +343,8 @@ WORKLOADS: Dict[str, Dict[str, Any]] = {
     "plain": {"destinations": [], "reads": ["dual"], "h3_visits": 0, "session": False, "webrtc": None},
     #: The contexts A, B and C: the default context visits nothing, each context its own destinations.
     "contexts": {"destinations": [], "h3_visits": 0, "session": False, "webrtc": None},
+    #: The diagnostic runs ``d-m131-*`` that the executor ``EXECUTOR_MEASURE`` makes: it makes its own visits (``MeasureRun``), so the case names none.
+    "measure": {"destinations": [], "reads": [], "h3_visits": 0, "session": False, "webrtc": None},
 }
 
 
@@ -614,6 +620,10 @@ def all_roads() -> List[Road]:
     for diagnosis in PROXY_DIAGNOSES:
         if diagnosis.road not in found:
             found.append(diagnosis.road)
+    for measure in MEASURES:
+        for r in (road_of for run in measure.runs for road_of in run.roads):
+            if r not in found:
+                found.append(r)
     return found
 
 
@@ -795,6 +805,114 @@ def diagnosis_runs() -> List[int]:
     return [visits for _, visits in named_diagnosis_runs()]
 
 
+# ---------------------------------------------------------------------------------------------------------------------------------------------- the diagnostic runs d-m131-*
+
+#: The login of the proxies of the lab that ask for one (``Road.credentials``): a pair of the lab, written here and nowhere secret; the proxy answers 407 to a request without it (``Basic realm="lab"``, ``proxies.PROXY_REALM``).
+PROXY_LOGIN = ("lab-user", "lab-pass")
+#: The kinds of a ``MeasureRun``, the word the executor reads from its measure file.
+KIND_PRECONNECT, KIND_AUTH, KIND_SVCB, KIND_WEBSOCKET = "preconnect", "auth", "svcb", "websocket"
+#: The visit numbers of the second preconnect of a session (``KIND_AUTH``): each visit has its own page, fence and real request, in tens (``AUTH_VISIT_STEP``), so the record of the site tells them apart: page ``+1``, real request ``+8``, fence ``+9``.
+AUTH_VISIT_STEP = 10
+#: What a run that the lab cannot make says in the report in place of its readings.
+NOT_RUN = "not_run"
+#: The retail run of the same login BEFORE the cache has it (the dialog of the browser asks the user for it) is not made: nobody can answer the dialog from a run of the lab.
+AUTH_BEFORE_CACHE_WHY = ("the retail browser that has no identity for the proxy in its cache asks the user for the login in a dialog of its own (nsHttpChannelAuthProvider.cpp:954, PromptForIdentity): a run of the lab has nobody to answer it, "
+                         "so the run would wait for it until its deadline and read nothing")
+
+
+@dataclass(frozen=True)
+class MeasureRun:
+    """One run of a browser of a diagnostic measure ``d-m131-*``: ``id`` (the name of the leg, ``d-m131-...``; the run is ``<side>-<id>``), ``side`` (``retail`` or ``ours``), the ``kind`` it reads (``KIND_*``), the network, the road
+    of the page (the proxy of the session, or of the context of ours that has a login: ``launch_road`` is then the road of the launch) and the visits it makes. Reported, never judged: nothing of it reaches the verdict."""
+    id: str
+    side: str
+    kind: str
+    net: str
+    road: Optional[Road]
+    visits: int
+    launch_road: Optional[Road] = None
+
+    @property
+    def name(self) -> str:
+        """The name of the run in the report files, in ``tests/gates/dualstack_run_seconds.json`` and in ``_dualstack_mozlog.RUN_MODULES``."""
+        return run_name(self.side + "-" + self.id)
+
+    @property
+    def executor(self) -> str:
+        return EXECUTOR_PRECONNECT if self.kind == KIND_PRECONNECT else EXECUTOR_MEASURE
+
+    @property
+    def workload(self) -> str:
+        return "preconnect" if self.kind == KIND_PRECONNECT else "measure"
+
+    @property
+    def roads(self) -> Tuple[Road, ...]:
+        """Every road of the run, for the slice of the proxies' records it reads."""
+        return tuple(r for r in (self.launch_road, self.road) if r is not None)
+
+    @property
+    def cell(self) -> Cell:
+        """The cell ours is launched from (``build_case``): the launch road, and for a road that has a login a context of its own that carries it, as a user of Playwright gives it (``new_context(proxy={...})``)."""
+        contexts = (Context("login", self.road, ()),) if self.launch_road is not None and self.road is not None else ()
+        return Cell(self.id, "measure", self.net, road=self.launch_road or self.road, workload=self.workload, prefs=_ours_proxy_prefs(), contexts=contexts, executor=self.executor)
+
+    @property
+    def reference(self) -> Reference:
+        """The retail run's own: direct, or through the same proxy as ours (the road of the page; its login is put in the cache of the browser, ``cells.set_proxy_auth_identity``)."""
+        return Reference(self.net, self.workload, road=self.road, executor=self.executor)
+
+
+@dataclass(frozen=True)
+class Measure:
+    """A diagnostic measure: the runs of retail (first) and of ours that one question of the diagnosis reads, in the order the lab is shared in. Whole in one part of the division (``plan_parts``), so its report is in one file."""
+    id: str
+    runs: Tuple[MeasureRun, ...]
+
+    @property
+    def named_runs(self) -> List[Tuple[str, int]]:
+        return [(run.name, run.visits) for run in self.runs]
+
+
+#: The roads of the measures. ``AUTH_*``: the proxy of the lab that asks for a login, HTTP and HTTPS (HTTP/1.1); the HTTPS one of the preconnect cells is the same one without it.
+AUTH_HTTP_ROAD = road(proxies.HTTP, proxies.V4FIRST, credentials=True)
+AUTH_HTTPS_ROAD = road(proxies.HTTPS, proxies.V4FIRST, credentials=True)
+HTTPS_V4FIRST_ROAD = road(proxies.HTTPS, proxies.V4FIRST)
+SOCKS5_V4FIRST_ROAD = road(proxies.SOCKS5, proxies.V4FIRST, proxies.UDP_BOTH)
+#: The network of the retail runs that go direct in a measure: the one that has both families.
+MEASURE_DIRECT_NET = "cli46"
+
+
+def _measures() -> Tuple[Measure, ...]:
+    """The measures M5 of the diagnosis of the connection of the preconnect and of the names (``d-m131-*``). Each one reads what a page sees and what the lab's servers record; nothing is compared, nothing is declared."""
+    out: List[Measure] = []
+    out.append(Measure("d-m131-preconnect-h2", (MeasureRun("d-m131-preconnect-h2", "retail", KIND_PRECONNECT, "clipx", H2_ROAD, EXECUTOR_VISITS[EXECUTOR_PRECONNECT]),
+                                                 MeasureRun("d-m131-preconnect-h2", "ours", KIND_PRECONNECT, "clipx", H2_ROAD, EXECUTOR_VISITS[EXECUTOR_PRECONNECT]))))
+    for tag, auth in (("http", AUTH_HTTP_ROAD), ("https", AUTH_HTTPS_ROAD)):
+        run_id = "d-m131-preconnect-auth-" + tag
+        visits = 3 * len(AUTH_VISIT_HOSTS)
+        out.append(Measure(run_id, (MeasureRun(run_id, "retail", KIND_AUTH, "clipx", auth, visits), MeasureRun(run_id, "ours", KIND_AUTH, "clipx", auth, visits, launch_road=LAUNCH_ROAD))))
+    out.append(Measure("d-m131-svcb-target", (MeasureRun("d-m131-svcb-target-direct", "retail", KIND_SVCB, MEASURE_DIRECT_NET, None, 1),
+                                              MeasureRun("d-m131-svcb-target-http", "ours", KIND_SVCB, "clipx", PLAIN_ROAD, 1),
+                                              MeasureRun("d-m131-svcb-target-https", "ours", KIND_SVCB, "clipx", HTTPS_V4FIRST_ROAD, 1),
+                                              MeasureRun("d-m131-svcb-target-socks5", "ours", KIND_SVCB, "clipx", SOCKS5_V4FIRST_ROAD, 1))))
+    out.append(Measure("d-m131-websocket", (MeasureRun("d-m131-websocket-direct", "retail", KIND_WEBSOCKET, MEASURE_DIRECT_NET, None, 2),
+                                            MeasureRun("d-m131-websocket-http", "ours", KIND_WEBSOCKET, "clipx", PLAIN_ROAD, 2),
+                                            MeasureRun("d-m131-websocket-https", "ours", KIND_WEBSOCKET, "clipx", HTTPS_V4FIRST_ROAD, 2))))
+    return tuple(out)
+
+
+#: The names the second preconnect of a session visits, in order: the name of the first preconnect of the cells and a new one of the lab (``services.M131_AUTH_NAME``).
+AUTH_VISIT_HOSTS = (services.PRE_HOST, services.M131_AUTH_NAME)
+MEASURES: Tuple[Measure, ...] = _measures()
+#: The ids that a measure's legs are named by: every one starts with this, whatever the side.
+MEASURE_PREFIX = "d-m131-"
+
+
+def measure_runs() -> List[MeasureRun]:
+    """Every run of every measure, in the order of the measures."""
+    return [run for measure in MEASURES for run in measure.runs]
+
+
 SECONDS_RELATIVE = "tests/gates/dualstack_run_seconds.json"
 
 
@@ -815,18 +933,21 @@ def longest_measured_run() -> float:
 
 @dataclass(frozen=True)
 class PartPlan:
-    """One part of the division: its cells (catalogue order), the DISTINCT references they need (retail, run once each), and whether it also runs the diagnoses (``DIAGNOSTICS``, ``PROXY_DIAGNOSES``)."""
+    """One part of the division: its cells (catalogue order), the DISTINCT references they need (retail, run once each), whether it also runs the diagnoses (``DIAGNOSTICS``, ``PROXY_DIAGNOSES``) and the diagnostic measures
+    ``d-m131-*`` the division gave it (``MEASURES``: each in one part, never judged)."""
     index: int
     cells: Tuple[Cell, ...]
     references: Tuple[Reference, ...]
     diagnostics: bool = False
+    measures: Tuple[Measure, ...] = ()
 
     @property
     def named_runs(self) -> List[Tuple[str, int]]:
-        """The name (``run_name``) and the visits of each browser run of the part: ours for each cell, retail for each reference, the diagnoses."""
+        """The name (``run_name``) and the visits of each browser run of the part: ours for each cell, retail for each reference, the diagnoses, the runs of its measures."""
         return ([(run_name("ours-" + c.id), run_visits(c.workload, c.udp_reference, c.executor, c.contexts)) for c in self.cells]
                 + [(run_name("retail-" + r.id), run_visits(r.workload, r, r.executor)) for r in self.references]
-                + (named_diagnosis_runs() if self.diagnostics else []))
+                + (named_diagnosis_runs() if self.diagnostics else [])
+                + [named for measure in self.measures for named in measure.named_runs])
 
     @property
     def runs(self) -> List[int]:
@@ -863,7 +984,7 @@ def weigh_seconds(part: PartPlan) -> float:
     return part.seconds
 
 
-def plan_parts(all_cells: Sequence[Cell], total: int, platform: str = "linux", weigh: Optional[Callable[[PartPlan], float]] = None) -> List[PartPlan]:
+def plan_parts(all_cells: Sequence[Cell], total: int, platform: str = "linux", weigh: Optional[Callable[[PartPlan], float]] = None, measures: Sequence[Measure] = ()) -> List[PartPlan]:
     """The division of the cells of ``platform`` in ``total`` parts: disjoint, together every cell that runs there, the same on every call (no hash, no order of a set).
 
     A part runs its cells (ours) and, once each, the retail references they ask (``needed_references``: on Windows a cell that does not run there and a reference it does not read there do not count), so
@@ -878,6 +999,9 @@ def plan_parts(all_cells: Sequence[Cell], total: int, platform: str = "linux", w
        ties go to the lowest part;
     5. then, while the costliest part has a cell whose move to another part lowers the larger of the two costs, the best such move is made (ties: the lowest cell, the lowest part).
 
+    6. each of ``measures`` (the diagnostic runs ``d-m131-*``, the most costly first, ties: the order given), whole, goes to the part that weighs the least with it (ties: the lowest part): they are placed after the cells, so the
+       division of the cells is the same with or without them.
+
     The diagnoses are in exactly one part, the one the division gave them.
     """
     if total < 1:
@@ -886,9 +1010,9 @@ def plan_parts(all_cells: Sequence[Cell], total: int, platform: str = "linux", w
     place = {cell.id: n for n, cell in enumerate(all_cells)}
     perimeters = {cell.id: perimeter(cell, platform) for cell in all_cells}
 
-    def make(index: int, members: Sequence[Cell], diagnostics: bool) -> PartPlan:
+    def make(index: int, members: Sequence[Cell], diagnostics: bool, measured: Tuple[Measure, ...] = ()) -> PartPlan:
         ordered = sorted(members, key=lambda c: place[c.id])
-        return PartPlan(index, tuple(ordered), tuple(dict.fromkeys(r for c in ordered for r in needed_references(c, perimeters[c.id]))), diagnostics)
+        return PartPlan(index, tuple(ordered), tuple(dict.fromkeys(r for c in ordered for r in needed_references(c, perimeters[c.id]))), diagnostics, measured)
 
     by_references: Dict[Tuple[Reference, ...], List[Cell]] = {}
     for cell in all_cells:
@@ -946,13 +1070,17 @@ def plan_parts(all_cells: Sequence[Cell], total: int, platform: str = "linux", w
         moved = all_cells[best[1]]
         parts[source] = ([c for c in parts[source][0] if c is not moved], parts[source][1])
         parts[best[2]] = (parts[best[2]][0] + [moved], parts[best[2]][1])
-    return [make(index, members, has) for index, (members, has) in enumerate(parts, 1)]
+    given: List[List[Measure]] = [[] for _ in range(total)]
+    for measure in sorted(measures, key=lambda each: (-weigh(PartPlan(0, (), (), False, (each,))), list(measures).index(each))):
+        where = min((weigh(make(0, members, has, tuple(given[index]) + (measure,))), index) for index, (members, has) in enumerate(parts))[1]
+        given[where].append(measure)
+    return [make(index, members, has, tuple(given[index - 1])) for index, (members, has) in enumerate(parts, 1)]
 
 
-def part_plan(all_cells: Sequence[Cell], part: Tuple[int, int], platform: str = "linux") -> PartPlan:
-    """Part ``i`` of ``n`` (``parse_part``) of the division ``plan_parts`` makes for ``platform``."""
+def part_plan(all_cells: Sequence[Cell], part: Tuple[int, int], platform: str = "linux", measures: Sequence[Measure] = ()) -> PartPlan:
+    """Part ``i`` of ``n`` (``parse_part``) of the division ``plan_parts`` makes for ``platform``, with the diagnostic ``measures`` it is given."""
     index, total = part
-    return plan_parts(all_cells, total, platform)[index - 1]
+    return plan_parts(all_cells, total, platform, measures=measures)[index - 1]
 
 
 @dataclass(frozen=True)
@@ -962,6 +1090,8 @@ class HomeGroup:
     cells: Tuple[Cell, ...]
     references: Tuple[Reference, ...]
     diagnostics: bool = False
+    #: The diagnostic measures of the part, run in the lab of the dual-stack home (the one that has the models and the diagnoses).
+    measures: Tuple[Measure, ...] = ()
 
 
 def homes_of_part(plan: PartPlan, platform: str = "linux") -> List[HomeGroup]:
@@ -981,7 +1111,8 @@ def homes_of_part(plan: PartPlan, platform: str = "linux") -> List[HomeGroup]:
             raise ValueError("the reference %s is asked by cells of %d homes: %s: it can run in the lab of one home only (Perimeter.lab_home), and in the other it would be read in the wrong lab"
                              % (reference.id, len(asking), "; ".join("%s: %s" % (home, ", ".join(c.id for c in askers if perimeters[c.id].lab_home == home)) for home in asking)))
         home_of[reference] = asking[0]
-    return [HomeGroup(home, tuple(c for c in plan.cells if perimeters[c.id].lab_home == home), tuple(r for r in plan.references if home_of.get(r, lab.DUAL_STACK) == home), plan.diagnostics and home == lab.DUAL_STACK) for home in homes]
+    return [HomeGroup(home, tuple(c for c in plan.cells if perimeters[c.id].lab_home == home), tuple(r for r in plan.references if home_of.get(r, lab.DUAL_STACK) == home), plan.diagnostics and home == lab.DUAL_STACK,
+                      plan.measures if home == lab.DUAL_STACK else ()) for home in homes]
 
 
 def select_cells(all_cells: Sequence[Cell], part: Tuple[int, int], platform: str = "linux") -> List[Cell]:
@@ -996,6 +1127,8 @@ def render_plan(parts: Sequence[PartPlan], platform: str) -> str:
         lines.append("part %d/%d (%s): cells=%d references=%d browser_runs=%d max_visits=%d cost=%d seconds=%.0f%s" % (p.index, len(parts), platform, len(p.cells), len(p.references), p.browser_runs, p.visits, p.cost,
                                                                                                                       p.seconds, " diagnoses" if p.diagnostics else ""))
         lines.append("    cells: " + (", ".join(c.id for c in p.cells) or "none"))
+        if p.measures:
+            lines.append("    measures: " + ", ".join(m.id for m in p.measures))
         lines.append("    references: " + (", ".join(r.id for r in p.references) or "none"))
     lines.append("total (%s, %d parts): cells=%d references=%d browser_runs=%d max_visits=%d cost=%d, the most costly part %d, the cheapest %d; seconds: the longest part %.0f, the shortest %.0f"
                  % (platform, len(parts), sum(len(p.cells) for p in parts), sum(len(p.references) for p in parts), sum(p.browser_runs for p in parts), sum(p.visits for p in parts),
@@ -1005,11 +1138,15 @@ def render_plan(parts: Sequence[PartPlan], platform: str) -> str:
 
 # ---------------------------------------------------------------------------------------------------------------------------------------------- the cases the executors read
 
-def _road_json(r: Optional[Road], ports: Ports) -> Dict[str, Any]:
+def _road_json(r: Optional[Road], ports: Ports, credentials: bool = True) -> Dict[str, Any]:
+    """The road of a case file. ``credentials`` False leaves the login of a proxy that asks for one out: the retail browser cannot be given it by its prefs (``cells.retail_road_prefs``), and a run of retail puts it in the cache of the browser."""
     if r is None:
         return {"kind": cells.ROAD_DIRECT}
     host, port = ports.proxies[r.name]
-    return {"kind": r.kind, "host": host, "port": port}
+    item: Dict[str, Any] = {"kind": r.kind, "host": host, "port": port}
+    if r.credentials and credentials:
+        item["user"], item["password"] = PROXY_LOGIN
+    return item
 
 
 def _body(name: str, workload: str, ports: Ports, udp: Optional[Reference]) -> Dict[str, Any]:
@@ -1055,7 +1192,7 @@ def build_reference_case(ref: Reference, ports: Ports, ca_bundle: str, site_log:
     """The case file of the retail run of ``ref``: whether UDP reaches the site (``quic_road``), no declaration, no contexts, the same prefs ours was given where the cell says so, and the authority of the lab (the executor imports it into the retail profile)."""
     case = _body("retail-" + ref.id, ref.workload, ports, ref)
     case["quic_road"] = quic_road(ref)
-    case["road"] = _road_json(ref.road, ports)
+    case["road"] = _road_json(ref.road, ports, credentials=False)
     if ref.prefs:
         case["prefs"] = dict(ref.prefs)
     if ref.first_startup:
@@ -1083,6 +1220,8 @@ def proxy_configs(where: str, host: str, certificate: Optional[Tuple[str, str]],
             if site_port is None:
                 raise ValueError("a road that serves a CONNECT to 443 and to the port of the site needs that port")
             item["connect_ports"] = [site_port, services.HTTPS_PORT]
+        if r.credentials:
+            item["user"], item["password"] = PROXY_LOGIN
         if r.kind == proxies.HTTPS:
             if certificate is None:
                 raise ValueError("an https proxy needs a certificate and its key")
@@ -1683,13 +1822,13 @@ def plain_scheme(workload: str) -> bool:
     return WORKLOADS[workload].get("scheme") == "http"
 
 
-def pre_accepts(site_log: Sequence[Dict[str, Any]], plain: bool, end: Optional[int] = None) -> List[Dict[str, Any]]:
-    """The ``accept`` records of the connections made to ``pre.test`` in ``site_log[:end]`` (the whole record when None). ``plain``: every accept of the plain site, which serves no other name. Otherwise the accepts
+def pre_accepts(site_log: Sequence[Dict[str, Any]], plain: bool, end: Optional[int] = None, host: str = services.PRE_HOST) -> List[Dict[str, Any]]:
+    """The ``accept`` records of the connections made to ``pre.test`` (or to ``host``: the other names a diagnostic run preconnects to) in ``site_log[:end]`` (the whole record when None). ``plain``: every accept of the plain site, which serves no other name. Otherwise the accepts
     of the site's TCP connections whose handshake (anywhere in the record) names ``pre.test``: an accept has no name yet, only the handshake of its connection (same port and ``conn``) does."""
     window = site_log if end is None else site_log[:end]
     if plain:
         return [r for r in window if r.get("service") == "plain" and r.get("event") == "accept"]
-    named = {(r.get("port"), r.get("conn")) for r in site_log if r.get("service") == "site" and r.get("event") == "handshake" and r.get("transport") == "tcp" and r.get("host") == services.PRE_HOST}
+    named = {(r.get("port"), r.get("conn")) for r in site_log if r.get("service") == "site" and r.get("event") == "handshake" and r.get("transport") == "tcp" and r.get("host") == host}
     return [r for r in window if r.get("service") == "site" and r.get("event") == "accept" and (r.get("port"), r.get("conn")) in named]
 
 
@@ -1856,6 +1995,122 @@ def check_preconnect_readings(cell: "Cell", ours: RunData, retail: RunData, port
 def authority_records(run: RunData) -> List[Dict[str, Any]]:
     """What an HTTP/2 proxy recorded of each CONNECT it was sent: the raw ``:authority`` as it arrived, the outcome and the status it answered (the diagnosis D<n>)."""
     return [{"authority": r.get("authority"), "outcome": r.get("outcome"), "status": r.get("status"), "target_kind": r.get("target_kind")} for r in run.proxy_log if r.get("form") == "h2"]
+
+
+# ---------------------------------------------------------------------------------------------------------------------------------------------- the diagnostic runs d-m131-*: the case, and what the report says of them
+
+def measure_case(run: MeasureRun, ports: Ports, ca_bundle: str, geoip_mmdb: str, site_log: Optional[str] = None, platform: Optional[str] = None) -> Dict[str, Any]:
+    """The case file of ``run``: ours as a cell (``MeasureRun.cell``: the launch road, the context with the login), retail as a reference (``MeasureRun.reference``: its road has no login, the login goes into its cache)."""
+    if run.side == "ours":
+        case = build_case(run.cell, ports, ca_bundle, geoip_mmdb, site_log, platform=platform)
+    else:
+        case = build_reference_case(run.reference, ports, ca_bundle, site_log)
+    case["name"] = run.name
+    return case
+
+
+def measure_params(run: MeasureRun, ports: Ports) -> Dict[str, Any]:
+    """The measure file of ``run`` (``--measure`` of ``EXECUTOR_MEASURE``): what its kind reads that a case file cannot say: the ports of the sites, and for ``KIND_AUTH`` the hosts of its visits, the realm and the proxy of the identity, and the login of the retail run (the one the
+    proxy of the lab asks for, ``PROXY_LOGIN``). Nothing of it reaches the report."""
+    params: Dict[str, Any] = {"kind": run.kind, "site_port": ports.site, "plain_port": ports.plain, "plain_page_port": ports.plain_page}
+    if run.kind == KIND_AUTH:
+        assert run.road is not None
+        host, port = ports.proxies[run.road.name]
+        params.update({"hosts": list(AUTH_VISIT_HOSTS), "realm": proxies.PROXY_REALM, "proxy": {"host": host, "port": port}})
+        if run.side == "retail":
+            params["login"] = {"user": PROXY_LOGIN[0], "password": PROXY_LOGIN[1]}
+    return params
+
+
+#: The numbers of the types of the questions the report counts (RFC 1035 and RFC 9460): the lab's DNS writes the mnemonic.
+QUESTION_TYPES = {"A": 1, "AAAA": 28, "HTTPS": 65}
+#: Where the key of the identity of a proxy comes from (``cells.proxy_auth_key``), for the report.
+AUTH_KEY_SOURCE = ("Firefox 159 netwerk/protocol/http/nsHttpChannelAuthProvider.cpp: GetAuthorizationMembers 724-727 (scheme http, ProxyHost(), ProxyPort()), 216 (no path), 795-796 (no origin attributes), 764 (the realm of the challenge), "
+                   "828-829 (GetAuthEntryForDomain), 892-917 (the identity taken from the entry), 954 (the dialog); nsHttpAuthManager.cpp:85-105 (setAuthIdentity)")
+
+
+def question_counts(log: Sequence[Dict[str, Any]], names: Sequence[str]) -> Dict[str, Dict[str, int]]:
+    """How many questions of each type (1, 28, 65, any other as its mnemonic) ``log`` holds for each of ``names``, a name asked none of: ``{}``."""
+    out: Dict[str, Dict[str, int]] = {name: {} for name in names}
+    for r in log:
+        name = r.get("name")
+        if name in out:
+            key = str(QUESTION_TYPES.get(str(r.get("type")), r.get("type")))
+            out[name][key] = out[name].get(key, 0) + 1
+    return out
+
+
+def connect_records(proxy_log: Sequence[Dict[str, Any]], proxy: Optional[str] = None) -> List[Dict[str, Any]]:
+    """Each CONNECT of the proxy's record, in the order it was served: the form, the outcome, the status it answered (a proxy with a login: 407 or 200), whether it came with a ``Proxy-Authorization`` (yes or no, never its value) and
+    where it went (the kind of the target and the port). ``proxy`` limits it to one proxy of the slice."""
+    out: List[Dict[str, Any]] = []
+    for r in proxy_log:
+        if r.get("command") != "CONNECT" or (proxy is not None and r.get("proxy") != proxy):
+            continue
+        out.append({"n": len(out) + 1, "proxy": r.get("proxy"), "form": r.get("form"), "outcome": r.get("outcome"), "status": r.get("status"), "proxy_authorization": r.get("proxy_authorization"),
+                    "target_kind": r.get("target_kind"), "port": r.get("port")})
+    return out
+
+
+def connect_summary(connects: Sequence[Dict[str, Any]]) -> Dict[str, Any]:
+    """The count of ``connect_records``: with and without ``Proxy-Authorization``, and by status."""
+    statuses: Dict[str, int] = {}
+    for c in connects:
+        statuses[str(c.get("status"))] = statuses.get(str(c.get("status")), 0) + 1
+    return {"connects": len(connects), "with_proxy_authorization": sum(1 for c in connects if c.get("proxy_authorization") is True),
+            "without_proxy_authorization": sum(1 for c in connects if c.get("proxy_authorization") is False), "statuses": dict(sorted(statuses.items()))}
+
+
+def site_connections(site_log: Sequence[Dict[str, Any]]) -> Dict[str, List[Dict[str, Any]]]:
+    """What the sites' record says of the connections of a run: for each handshake its service, port, server name (``sni``), the address the client reached (``destination``, TCP) and the protocol; for each request its service, port, host and path;
+    for each WebSocket upgrade its service, port, host and origin."""
+    return {"handshakes": [{"service": r.get("service"), "transport": r.get("transport"), "port": r.get("port"), "sni": r.get("host"), "destination": r.get("destination"), "alpn": r.get("alpn"), "family": r.get("family")}
+                           for r in site_log if r.get("event") == "handshake"],
+            "requests": [{"service": r.get("service"), "port": r.get("port"), "host": r.get("host"), "path": r.get("path"), "query": r.get("query"), "alpn": r.get("alpn")} for r in site_log if r.get("event") == "request"],
+            "websockets": [{"service": r.get("service"), "port": r.get("port"), "host": r.get("host"), "origin": r.get("origin")} for r in site_log if r.get("event") == "websocket"]}
+
+
+def _auth_visits(run: MeasureRun, data: RunData) -> List[Dict[str, Any]]:
+    """For each visit of a ``KIND_AUTH`` run the connections of its host the site had accepted before the fence and up to the real request (the preconnect, and what the real request found), and what the page saw."""
+    seen = {item.get("visit"): item for item in ((data.record.get("measure") or {}).get("visits") or []) if isinstance(item, dict)}
+    out: List[Dict[str, Any]] = []
+    for index, host in enumerate(AUTH_VISIT_HOSTS, 1):
+        base = AUTH_VISIT_STEP * index
+        fence, real = _index_of_visit(data.site_log, base + 9), _index_of_visit(data.site_log, base + 8)
+        out.append({"visit": index, "host": host, "accepts_before_fence": UNMEASURED if fence is None else str(len(pre_accepts(data.site_log, False, fence, host))),
+                    "accepts_up_to_real_request": UNMEASURED if real is None else str(len(pre_accepts(data.site_log, False, real + 1, host))), "page": seen.get(index, {})})
+    return out
+
+
+def measure_run_report(run: MeasureRun, data: RunData, ports: Ports) -> Dict[str, Any]:
+    """What the report says of one run of a measure: its launch and errors, what its page read (the record), what the lab's servers recorded of it, by kind. Reported; nothing here compares or judges."""
+    record = data.record
+    report: Dict[str, Any] = {"run": run.name, "side": run.side, "road": run.road.name if run.road is not None else "direct", "launch_road": run.launch_road.name if run.launch_road is not None else None,
+                              "launch": record.get("launch"), "errors": record.get("errors"), "visits": record.get("visits"), "measure": record.get("measure"), "timing_after_request": record.get("timing_after_request")}
+    on_road = run.road.name if run.road is not None else None
+    if run.kind == KIND_PRECONNECT:
+        reused = accepts_before(data.site_log, False, REAL_VISIT)
+        report["preconnect"] = {"pre": preconnect_reading(data.site_log), "accepts_before_fence": _count(accepts_before(data.site_log, False, FENCE_VISIT)), "accepts_up_to_real_request": _count(reused),
+                                "openings": UNMEASURED if reused is None else str(pre_openings(data.proxy_log, data.site_log, False, ports)), "real_request_transport": real_request_transport(data.site_log),
+                                "h2": [{**item, "port": r.get("port")} for item, r in zip(authority_records(data), [r for r in data.proxy_log if r.get("form") == "h2"])]}
+    elif run.kind == KIND_AUTH:
+        connects = connect_records(data.proxy_log, on_road)
+        report["auth"] = {"visits": _auth_visits(run, data), "connects": connects, "summary": connect_summary(connects)}
+    else:
+        names = [services.M131_SVCB_NAME, services.M131_SVCB_TARGET] if run.kind == KIND_SVCB else [services.M131_WSS_NAME, services.M131_WS_NAME]
+        report["sites"] = site_connections(data.site_log)
+        report["connects"] = connect_records(data.proxy_log)
+        report["questions"] = {"dns": question_counts(data.dns_log, names), "doh": question_counts(data.doh_log, names)}
+    return report
+
+
+def measure_report(measure: Measure, runs: Dict[str, RunData], ports: Ports) -> Dict[str, Any]:
+    """The report of one measure: each of its runs that was made (``runs`` by ``MeasureRun.name``), and for the login measures what was not made and why (``AUTH_BEFORE_CACHE_WHY``) and where the key of the identity comes from."""
+    report: Dict[str, Any] = {"runs": {run.name: (measure_run_report(run, runs[run.name], ports) if run.name in runs else {"status": NOT_RUN, "why": "the run was not made"}) for run in measure.runs}}
+    if any(run.kind == KIND_AUTH for run in measure.runs):
+        report["retail_before_cache"] = {"status": NOT_RUN, "why": AUTH_BEFORE_CACHE_WHY}
+        report["identity_key_source"] = AUTH_KEY_SOURCE
+    return report
 
 
 H2_COLUMN = "h2.authority"
@@ -2768,6 +3023,136 @@ def run_preconnect(side: str, raw: Dict[str, Any], site_log: Path) -> Dict[str, 
 
         ask_and_wait(FENCE_REQUEST_JS, url(dual, page_port, services.FAMILY_PATH, FENCE_VISIT), FENCE_VISIT, "fence")
         ask_and_wait(REAL_REQUEST_JS, url(services.PRE_HOST, pre_port, services.FAMILY_PATH, REAL_VISIT), REAL_VISIT, "real")
+        # the Resource Timing entry of the real request exists only once it was made: no reading at the visit can hold it (this executor reads none there), so it is read here, after it
+        timing, problem = cells.safe_eval(tab, cells.TIMING_JS)
+        record["timing_after_request"] = timing if problem is None else {"unmeasured": problem}
+    return record
+
+
+#: What the page runs for the real request of ``KIND_AUTH``: the request of ``REAL_REQUEST_JS`` that also keeps its end in ``window.__m131[<key>]`` (``ok``, or ``error:<name of the failure>``), so the report says what the page saw and the
+#: executor does not wait for the record of a site that will never hold the request (a proxy that refuses the login).
+REAL_REQUEST_RESULT_JS = ("(window.__m131 = window.__m131 || {}, window.__m131[%(key)s] = 'pending', fetch(%(url)s, {mode: 'no-cors', credentials: 'include', cache: 'no-store'})"
+                          ".then(function () { window.__m131[%(key)s] = 'ok'; }, function (e) { window.__m131[%(key)s] = 'error:' + e.name; }), true)")
+RESULT_READ_JS = "window.__m131 || {}"
+#: What the page runs for a WebSocket (``KIND_WEBSOCKET``): it opens the one at ``%s``, keeps each event with the milliseconds since its start (``performance.now`` from the call to the event) and says when it ended.
+WEBSOCKET_JS = """(function (url) {
+  var state = {url: url, events: [], done: false, started: performance.now()};
+  window.__m131ws = window.__m131ws || {};
+  window.__m131ws[url] = state;
+  var note = function (type, extra) { var item = {type: type, at_ms: performance.now() - state.started}; for (var key in extra) { item[key] = extra[key]; } state.events.push(item); };
+  var socket;
+  try { socket = new WebSocket(url); } catch (failure) { note('throw', {name: failure.name}); state.done = true; return true; }
+  socket.addEventListener('open', function () { note('open', {protocol: socket.protocol}); });
+  socket.addEventListener('message', function (event) { note('message', {data: String(event.data)}); });
+  socket.addEventListener('error', function () { note('error', {}); });
+  socket.addEventListener('close', function (event) { note('close', {code: event.code, was_clean: event.wasClean, reason: event.reason}); state.done = true; });
+  return true;
+})(%s)"""
+WEBSOCKET_READ_JS = "window.__m131ws || {}"
+
+
+def _visit_requests(site_log: Path, visit: int) -> int:
+    """How many requests ``?v=<visit>`` the record of the site holds."""
+    return sum(1 for r in lab.read_jsonl(site_log) if r.get("event") == "request" and r.get("query") == "?v=%d" % visit)
+
+
+def _handshakes(site_log: Path, host: str) -> int:
+    return sum(1 for r in lab.read_jsonl(site_log) if r.get("service") == "site" and r.get("event") == "handshake" and r.get("transport") == "tcp" and r.get("host") == host)
+
+
+def measure_visit_url(host: str, port: int, path: str, query: str) -> str:
+    return urllib.parse.urlunsplit(("https", "%s:%d" % (host, port), path, query, ""))
+
+
+def measure_auth(opened: cells.Opened, side: str, case: Dict[str, Any], params: Dict[str, Any], record: Dict[str, Any], site_log: Path) -> None:
+    """``KIND_AUTH``: the second preconnect of a session behind a proxy that asks for a login. The tab is the page of ``KIND_AUTH``'s context with the proxy and its login (ours: ``new_context(proxy={...})``, as a user of Playwright gives it), or
+    the default tab of the retail browser after ``cells.set_proxy_auth_identity`` put the login in its cache (the run of retail AFTER the cache: the run before it waits for the dialog, ``AUTH_BEFORE_CACHE_WHY``). Then, in this one session,
+    for each of ``AUTH_VISIT_HOSTS``: the page that names the host in a ``<link rel="preconnect">``, the wait for the connection to the host to be in the record of the site, the fence (a request of the page to its own origin) and the
+    real request to the host, each with the visit number of its own (``AUTH_VISIT_STEP``); and, after the real request, the Resource Timing of the page. The record says what the page saw (``measure``)."""
+    visits: List[Dict[str, Any]] = []
+    measure: Dict[str, Any] = {"kind": KIND_AUTH, "visits": visits}
+    record["measure"] = measure
+    if side == "ours":
+        tab = opened.new_tab(case["contexts"][0]["road"])
+    else:
+        tab = opened.default
+        login = params["login"]
+        measure["identity"] = cells.set_proxy_auth_identity(tab.session, params["proxy"]["host"], params["proxy"]["port"], params["realm"], login["user"], login["password"])      # type: ignore[attr-defined]
+    port, dual = int(params["site_port"]), lab.destination_host("dual")
+    for index, host in enumerate(params["hosts"], 1):
+        base = AUTH_VISIT_STEP * index
+        page_path, page_query = (services.PRECONNECT_PATH, "v=%d" % (base + 1)) if host == services.PRE_HOST else (services.PRECONNECT_NAME_PATH, "name=%s&v=%d" % (host, base + 1))
+        seen: Dict[str, Any] = {"visit": index, "host": host}
+        visits.append(seen)
+        before = _handshakes(site_log, host)
+        problem = tab.goto(measure_visit_url(dual, port, page_path, page_query))
+        seen["page"] = "ok" if problem is None else "error: %s" % cells.redact(problem)
+        if problem is not None:
+            record["errors"].append("visit %d (%s): the preconnect page did not load: %s" % (index, host, cells.redact(problem)))
+        seen["connection_before_fence"] = wait_until(lambda: _handshakes(site_log, host) > before, cells.SETTLE_DEADLINE_S, tab.pause)      # the event, or the deadline: a browser that makes none is what the report reads
+        fence_before = _visit_requests(site_log, base + 9)
+        _value, failure = cells.safe_eval(tab, FENCE_REQUEST_JS % json.dumps(measure_visit_url(dual, port, services.FAMILY_PATH, "v=%d" % (base + 9))))
+        seen["fence"] = "ok" if failure is None and wait_until(lambda: _visit_requests(site_log, base + 9) > fence_before, cells.SETTLE_DEADLINE_S, tab.pause) else "not in the record of the site: %s" % (failure or "deadline")
+        real_before = _visit_requests(site_log, base + 8)
+        key = "visit-%d" % index
+        _value, failure = cells.safe_eval(tab, REAL_REQUEST_RESULT_JS % {"key": json.dumps(key), "url": json.dumps(measure_visit_url(host, port, services.FAMILY_PATH, "v=%d" % (base + 8)))})
+
+        def ended() -> bool:
+            value, _problem = cells.safe_eval(tab, RESULT_READ_JS)
+            return _visit_requests(site_log, base + 8) > real_before or (isinstance(value, dict) and value.get(key) not in (None, "pending"))
+
+        if failure is None:
+            wait_until(ended, cells.SETTLE_DEADLINE_S, tab.pause)
+        results, _problem = cells.safe_eval(tab, RESULT_READ_JS)
+        seen["real_request"] = (results or {}).get(key, "not made: %s" % failure) if isinstance(results, dict) else "not read"
+        timing, problem = cells.safe_eval(tab, cells.TIMING_JS)
+        seen["timing_after_request"] = timing if problem is None else {"unmeasured": problem}
+
+
+def measure_svcb(opened: cells.Opened, side: str, case: Dict[str, Any], params: Dict[str, Any], record: Dict[str, Any], site_log: Path) -> None:
+    """``KIND_SVCB``: the page navigates to a name that has an HTTPS record with a TargetName and a port that are not its own (``services.m131_zone_records``). The visit is read as every visit is (``cells.read_visit``: the outcome,
+    the family, the protocol, the timing); the connections it made are in the record of the sites (the port, the address reached and the server name of each)."""
+    url = urllib.parse.urlunsplit(("https", services.M131_SVCB_NAME, services.FAMILY_PATH, "v=1", ""))
+    record["measure"] = {"kind": KIND_SVCB, "url": url}
+    record["visits"].append(cells.read_visit(opened.default, cells.DEFAULT_CONTEXT, "svcb", 1, url, record["errors"]))
+
+
+def measure_websocket(opened: cells.Opened, side: str, case: Dict[str, Any], params: Dict[str, Any], record: Dict[str, Any], site_log: Path) -> None:
+    """``KIND_WEBSOCKET``: a page of ``https`` opens ``wss://`` to its own name at the site's port, a page of ``http`` opens ``ws://`` to its own name at the plain site's port, each from a name that only this run names
+    (``services.M131_WSS_NAME``, ``services.M131_WS_NAME``). The page keeps open, message, error and close (the code) with the milliseconds of each; the report has them with the questions the lab's DNS was asked."""
+    tab = opened.default
+    sockets: Dict[str, Any] = {}
+    record["measure"] = {"kind": KIND_WEBSOCKET, "sockets": sockets}
+    dual = lab.destination_host("dual")
+    plain = urllib.parse.urlunsplit(("http", "%s:%d" % (dual, int(params["plain_page_port"])), services.FAMILY_PATH, "v=2", ""))
+    secure = urllib.parse.urlunsplit(("https", "%s:%d" % (dual, int(params["site_port"])), services.FAMILY_PATH, "v=1", ""))
+    for number, (label, page, scheme, host, port) in enumerate((("wss", secure, "wss", services.M131_WSS_NAME, params["site_port"]), ("ws", plain, "ws", services.M131_WS_NAME, params["plain_port"])), 1):
+        row = cells.read_visit(tab, cells.DEFAULT_CONTEXT, label, number, page, record["errors"])
+        record["visits"].append(row)
+        url = "%s://%s:%d%s" % (scheme, host, int(port), services.WS_PATH)
+        _value, failure = cells.safe_eval(tab, WEBSOCKET_JS % json.dumps(url))
+        if failure is not None:
+            sockets[label] = {"url": url, "not_opened": failure}
+            record["errors"].append("%s: the page did not open the WebSocket: %s" % (label, failure))
+            continue
+        ended = wait_until(lambda: bool((cells.safe_eval(tab, WEBSOCKET_READ_JS)[0] or {}).get(url, {}).get("done")), cells.SETTLE_DEADLINE_S, tab.pause)
+        state, problem = cells.safe_eval(tab, WEBSOCKET_READ_JS)
+        found = (state or {}).get(url) if isinstance(state, dict) else None
+        sockets[label] = {"url": url, "ended_before_deadline": ended, **({"events": found.get("events"), "done": found.get("done")} if isinstance(found, dict) else {"not_read": problem})}
+
+
+MEASURE_EXECUTORS = {KIND_AUTH: measure_auth, KIND_SVCB: measure_svcb, KIND_WEBSOCKET: measure_websocket}
+
+
+def run_measure(side: str, raw: Dict[str, Any], params: Dict[str, Any], site_log: Path) -> Dict[str, Any]:
+    """The run of a ``MeasureRun`` that is not a preconnect of the cells (``EXECUTOR_MEASURE``): the launch of ``run_preconnect``, then what its kind reads (``MEASURE_EXECUTORS``). The record is written whatever happened."""
+    record = cells.new_record(side, str(raw.get("name")))
+    case = cells.parse_case(raw, side)
+    with contextlib.ExitStack() as stack:
+        opened = _launch(side, case, record, stack)
+        if opened is None:
+            return record
+        MEASURE_EXECUTORS[params["kind"]](opened, side, case, params, record, site_log)
     return record
 
 
@@ -2792,7 +3177,7 @@ def run_context_session(raw: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
-    """``plan --parts N --platform linux|windows`` prints the division in N parts (``plan_parts``) and exits; ``plain --side S --case FILE --echo-port N --out FILE``, ``context-session --case FILE --out FILE`` and ``preconnect --side S --case FILE --site-log FILE --out FILE``: written whatever happened (a crash is in
+    """``plan --parts N --platform linux|windows`` prints the division in N parts (``plan_parts``) and exits; ``plain --side S --case FILE --echo-port N --out FILE``, ``context-session --case FILE --out FILE`` and ``preconnect --side S --case FILE --site-log FILE --out FILE`` and ``measure --side S --case FILE --measure FILE --site-log FILE --out FILE``: written whatever happened (a crash is in
     ``errors``); exit 1 on a crash."""
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -2806,15 +3191,19 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     preconnect = sub.add_parser(EXECUTOR_PRECONNECT)
     preconnect.add_argument("--side", choices=cells.SIDES, required=True)
     preconnect.add_argument("--site-log", type=Path, required=True)
-    for command in (plain, context, preconnect):
+    measure = sub.add_parser(EXECUTOR_MEASURE)
+    measure.add_argument("--side", choices=cells.SIDES, required=True)
+    measure.add_argument("--site-log", type=Path, required=True)
+    measure.add_argument("--measure", type=Path, required=True)
+    for command in (plain, context, preconnect, measure):
         command.add_argument("--case", type=Path, required=True)
         command.add_argument("--out", type=Path, required=True)
     args = parser.parse_args(argv)
     if args.command == "plan":
-        print(render_plan(plan_parts(cells_catalogue(), args.parts, args.platform), args.platform))
+        print(render_plan(plan_parts(cells_catalogue(), args.parts, args.platform, measures=MEASURES), args.platform))
         return 0
     raw = json.loads(args.case.read_text(encoding="utf-8"))
-    side = args.side if args.command in (EXECUTOR_PLAIN, EXECUTOR_PRECONNECT) else "ours"
+    side = args.side if args.command in (EXECUTOR_PLAIN, EXECUTOR_PRECONNECT, EXECUTOR_MEASURE) else "ours"
     record = cells.new_record(side, str(raw.get("name")))
     code = 0
     try:
@@ -2822,6 +3211,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             record = run_plain(side, raw, args.echo_port)
         elif args.command == EXECUTOR_PRECONNECT:
             record = run_preconnect(side, raw, args.site_log)
+        elif args.command == EXECUTOR_MEASURE:
+            record = run_measure(side, raw, json.loads(args.measure.read_text(encoding="utf-8")), args.site_log)
         else:
             record = run_context_session(raw)
     except BaseException as failure:      # noqa: BLE001  the record is written whatever happened; the browser was closed by the stack

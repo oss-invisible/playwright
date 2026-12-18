@@ -309,3 +309,19 @@ def test_a_refusal_with_a_visit_or_a_session_is_not_a_launch_that_ended_before_t
 def test_an_empty_log_stays_red_in_every_other_run() -> None:
     problems = _judge(OTHER, _record(_core_refusal(**{"class": "RuntimeError"})), [])
     assert len(problems) == 1 and "no file" in problems[0], problems
+
+
+def test_the_runs_of_the_diagnostic_measures_are_read_for_names_that_left_the_lab_and_asked_for_no_resolver_line(tmp_path: Path) -> None:
+    """A browser of a measure ``d-m131-*`` behind a proxy may resolve nothing itself: its log has no ``nsHostResolver`` line, and that is no red (the measures are never judged); a name it resolved that the lab never answered is."""
+    import test_dualstack_matrix_e2e as e2e
+
+    world = _world(tmp_path, ["dual.test"])
+    run_id = "retail-d-m131-preconnect-auth-http"
+    assert run_id in mozlog.RUN_MODULES and mozlog.logs_names(run_id) and run_id in mozlog.required_logs([run_id], DIAGNOSTIC)
+    silent = matrix.RunData(record={}, declared=None, mozlog=_log(tmp_path / "silent-m131.moz.log", HTTP_ONLY))
+    assert e2e.judge_names(world, {run_id: silent}, DIAGNOSTIC)[0] == []
+    assert e2e.judge_names(world, {run_id: matrix.RunData(record={}, declared=None, mozlog=None)}, DIAGNOSTIC)[0] == [], "a measure that carried no log is not red either"
+    leak = RESOLVING.replace("dual.test", "incoming.telemetry.mozilla.org")
+    leaked = matrix.RunData(record={}, declared=None, mozlog=_log(tmp_path / "leak-m131.moz.log", RESOLVING + leak))
+    problems = e2e.judge_names(world, {run_id: leaked}, DIAGNOSTIC)[0]
+    assert len(problems) == 1 and "incoming.telemetry.mozilla.org" in problems[0] and run_id in problems[0], problems

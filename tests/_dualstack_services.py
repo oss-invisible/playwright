@@ -56,6 +56,7 @@ import argparse
 import asyncio
 import base64
 import datetime
+import hashlib
 import ipaddress
 import itertools
 import json
@@ -153,6 +154,29 @@ MODEL_USE_PATH = "/model/use"
 MODEL_DICTIONARY_BODY = ("dictionary of the lab, the same bytes in every answer. " * 8).encode("ascii")
 #: The page of the plain-HTTP preconnect, served over ``http`` by the plain site ``plain-page``: the same page, whose link names ``pre.test`` over ``http`` at the port of the plain site ``plain`` (``PlainSiteServer``).
 PRECONNECT_PLAIN_PATH = "/preconnect-plain"
+
+#: The names of the diagnostic runs ``d-m131-*`` of the matrix (``_dualstack_matrix.MEASURES``), each in the zone with an address of the site and a name in the certificate of the sites. They are no destination of a cell: nothing but a
+#: diagnostic run asks for them, so no judged column reads them. ``M131_AUTH_NAME`` is the name a second preconnect of the same session names (the first is ``pre.test``), ``M131_SVCB_NAME`` the name that has an HTTPS record whose
+#: TargetName is ``M131_SVCB_TARGET`` and whose port is ``SVCB_ALT_PORT``, ``M131_WSS_NAME`` and ``M131_WS_NAME`` the names a page opens a WebSocket to (``wss`` at the site's port, ``ws`` at the plain site's).
+M131_AUTH_NAME = "m131-auth.test"
+M131_SVCB_NAME = "m131-svcb.test"
+M131_SVCB_TARGET = "alt." + M131_SVCB_NAME
+M131_WSS_NAME = "m131-wss.test"
+M131_WS_NAME = "m131-ws.test"
+M131_NAMES = (M131_AUTH_NAME, M131_SVCB_NAME, M131_SVCB_TARGET, M131_WSS_NAME, M131_WS_NAME)
+#: The port of the second site that serves the names of the lab (the ``alt`` site, the same addresses and certificate as ``site``): the one the HTTPS record of ``M131_SVCB_NAME`` names. A number the zone has to say before any
+#: service has started (the zone is written first), so it is not the system's pick; the hint site is at 443 for the same reason.
+SVCB_ALT_PORT = 8443
+#: The page that names, in a ``<link rel="preconnect">``, the name of the query ``?name=`` (only one of ``M131_NAMES``) at the port of the site that served the page: the second preconnect of a session.
+PRECONNECT_NAME_PATH = "/preconnect-name"
+#: The path a WebSocket is opened at (``wss`` at a site, ``ws`` at the plain site): the answer to the upgrade is 101 with the ``Sec-WebSocket-Accept`` of RFC 6455 section 4.2.2, one text frame (``WS_MESSAGE``) and a close frame
+#: with the code 1000, then the connection ends.
+WS_PATH = "/ws"
+WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
+WS_MESSAGE = "m131 message"
+#: The query of the real request of the preconnect cells (``_dualstack_matrix.REAL_VISIT``): its answer carries ``Timing-Allow-Origin: *``, because the request goes to another origin than the page's and a Resource Timing entry of a
+#: cross-origin request holds only its start and its end without that header (Resource Timing: the timing allow check): the timing of the connection the preconnect made is the reading.
+REAL_REQUEST_QUERY = "?v=98"
 
 #: Which record types each host the core asks has in the real DNS, as families (4 = A, 6 = AAAA). A FACT OF THE WORLD, one line per host, never a guess: the zone of the lab copies it so that a
 #: client resolving the host reaches the lab over the families the real service has. Measured on 10/12/2026 by the coordinator of the correction: icanhazip.com has A and AAAA; api.ipify.org and
@@ -291,6 +315,8 @@ class Plan:
     #: The ports of the two plain sites (``PlainSiteServer``) at the addresses of ``site``, the origin of ``pre.test`` and the one of the page: 0 the system's pick, None no plain sites.
     plain_port: Optional[int] = None
     plain_page_port: int = 0
+    #: The port of the ``alt`` site (``SVCB_ALT_PORT``), at the addresses of ``site``: None, no alt site (the plan of the unit tests, unless a test asks for one).
+    alt_port: Optional[int] = None
 
 
 def default_plan(core: Any = None, families: Sequence[int] = lab.ALL_FAMILIES) -> Plan:
@@ -309,7 +335,7 @@ def default_plan(core: Any = None, families: Sequence[int] = lab.ALL_FAMILIES) -
         measured += [(address, port) for family, address in ((4, STUN4), (6, STUN6)) if family in named_families and family in families]
     return Plan(site=of_families((lab.SITE4, lab.SITE6)), site_port=0, hint_port=HTTPS_PORT, stun=of_families((STUN4, STUN6, STUN_NAME4, STUN_NAME6)), stun_port=0, doh=of_families((DOH_BOOTSTRAP, DOH6)), doh_port=DOH_PORT,
                 echo=of_families((ECHO4, ECHO6) + tuple(a for _f, a in literals)), echo_port=HTTPS_PORT, core_stun=tuple(dict.fromkeys(measured)),
-                portal=of_families((PORTAL4, PORTAL6)), portal_port=HTTP_PORT, plain_port=0, mozilla=of_families((MOZILLA4, MOZILLA6)), mozilla_port=HTTPS_PORT)
+                portal=of_families((PORTAL4, PORTAL6)), portal_port=HTTP_PORT, plain_port=0, mozilla=of_families((MOZILLA4, MOZILLA6)), mozilla_port=HTTPS_PORT, alt_port=SVCB_ALT_PORT)
 
 
 def loopback_plan() -> Plan:
@@ -386,19 +412,28 @@ def page_zone_records() -> Dict[str, Dict[str, List[str]]]:
     }
 
 
+def m131_zone_records() -> Dict[str, Dict[str, List[str]]]:
+    """The names of the diagnostic runs ``d-m131-*`` (``M131_NAMES``), each with the A and AAAA of the site; ``M131_SVCB_NAME`` also has the HTTPS record ``1 <M131_SVCB_TARGET>. alpn=h2 port=<SVCB_ALT_PORT>``: a TargetName
+    that is not the owner and a port that is not 443. Apart from ``page_zone_records``: no destination of a cell is one of them, and ``https_record_hosts`` is the table the destinations of a cell are read from."""
+    zone = {name: {"A": [lab.SITE4], "AAAA": [lab.SITE6]} for name in M131_NAMES}
+    zone[M131_SVCB_NAME]["HTTPS"] = ["1 %s. alpn=h2 port=%d" % (M131_SVCB_TARGET, SVCB_ALT_PORT)]
+    return zone
+
+
 def https_record_hosts() -> frozenset:
     """The names of the sites of a page whose zone has an HTTPS record (``lab.ZONE_RECORDS`` and ``page_zone_records``): the zone the lab's DNS answers from is the one source of which destinations carry one."""
     return frozenset(host for host, records in {**lab.ZONE_RECORDS, **page_zone_records()}.items() if records.get("HTTPS"))
 
 
 def zone_records(core: Any = None) -> Dict[str, Dict[str, List[str]]]:
-    """The names of the services, for ``_dualstack_dns.build_zone``: stun.test (A, AAAA: its own addresses, ``STUN_NAME4`` and ``STUN_NAME6``, not those of the literals), h3hint.test (A, AAAA and the HTTPS record that says h3 and h2 with the hints of the site), pre.test (A, AAAA: the name of the site that only a preconnect names), the DoH
+    """The names of the services, for ``_dualstack_dns.build_zone``: stun.test (A, AAAA: its own addresses, ``STUN_NAME4`` and ``STUN_NAME6``, not those of the literals), h3hint.test (A, AAAA and the HTTPS record that says h3 and h2 with the hints of the site), pre.test (A, AAAA: the name of the site that only a preconnect names), the names of the diagnostic runs (``m131_zone_records``), the DoH
     provider of the tests (A: its address of bootstrap, AAAA: ``DOH6``), the echo hosts of the core, each with the families ``ECHO_DNS_FAMILIES`` says, and the names among the STUN servers of its UDP measurement
     (``STUN_DNS_FAMILIES``), which are answered with the STUN addresses of the lab. Also the four names of the connectivity service of Firefox, answered as the internet answers them: example.org (A, AAAA), cloudflare-dns.com (A,
     AAAA and an HTTPS record with h3 and h2), firefox-portal-detection.com (A, AAAA: the portal server) and ipv4only.arpa (the two A records of RFC 7050 and no AAAA: no NAT64)."""
     zone: Dict[str, Dict[str, List[str]]] = {
         STUN_HOST: {"A": [STUN_NAME4], "AAAA": [STUN_NAME6]},
         **page_zone_records(),
+        **m131_zone_records(),
         DOH_HOST: {"A": [DOH_BOOTSTRAP], "AAAA": [DOH6]},
         **connectivity_zone(),
         **mozilla_zone(),
@@ -714,6 +749,34 @@ def _tap_client_hello() -> None:
     tls.pull_client_hello = tapped
 
 
+def websocket_accept(key: str) -> str:
+    """The ``Sec-WebSocket-Accept`` of RFC 6455 section 4.2.2 for the ``Sec-WebSocket-Key`` ``key``: the base64 of the SHA-1 of the key and the GUID of the protocol."""
+    return base64.b64encode(hashlib.sha1((key + WS_GUID).encode("ascii")).digest()).decode("ascii")
+
+
+def websocket_frames() -> bytes:
+    """What the server sends after the 101, as RFC 6455 section 5.2 writes the frames of a server (never masked): one text frame, ``WS_MESSAGE``, and a close frame with the status 1000."""
+    message = WS_MESSAGE.encode("ascii")
+    return b"\x81" + bytes([len(message)]) + message + b"\x88\x02" + struct.pack(">H", 1000)
+
+
+def websocket_upgrade(path: str, headers: Dict[str, str]) -> Optional[bytes]:
+    """The answer to the opening handshake of a WebSocket (``GET`` ``WS_PATH`` with ``Upgrade: websocket`` and a ``Sec-WebSocket-Key``): the 101 with its accept, then the frames of ``websocket_frames``; None for any other request."""
+    key = headers.get("sec-websocket-key", "")
+    if path != WS_PATH or headers.get("upgrade", "").lower() != "websocket" or not key:
+        return None
+    return ("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: %s\r\n\r\n" % websocket_accept(key)).encode("ascii") + websocket_frames()
+
+
+def websocket_close(sock: Any) -> None:
+    """After the close frame of the server: the close frame of the client, or the end of the connection, whichever comes first (a bound, never a pace)."""
+    try:
+        sock.settimeout(5)
+        sock.recv(4096)
+    except (OSError, ssl.SSLError):
+        pass
+
+
 class SiteServer:
     """HTTPS (TCP: h2 or h1.1 by ALPN) and HTTP/3 (UDP: QUIC) at one port number on every address of the site. ``name`` is what its records say (``site`` or ``hint``)."""
 
@@ -745,6 +808,12 @@ class SiteServer:
         if path == PRECONNECT_PATH:
             body = ('<!doctype html><meta charset="utf-8"><title>preconnect</title><link rel="preconnect" href="https://%s:%d"><p>preconnect</p>' % (PRE_HOST, self.port)).encode("utf-8")
             return 200, body, [("content-type", "text/html; charset=utf-8"), ("content-length", str(len(body))), ("alt-svc", self.alt_svc), ("cache-control", "no-store")]
+        if path == PRECONNECT_NAME_PATH:
+            name = (parse_qs(query).get("name") or [""])[0]
+            if name not in M131_NAMES:
+                return 404, b"", [("content-length", "0")]
+            body = ('<!doctype html><meta charset="utf-8"><title>preconnect</title><link rel="preconnect" href="https://%s:%d"><p>preconnect</p>' % (name, self.port)).encode("utf-8")
+            return 200, body, [("content-type", "text/html; charset=utf-8"), ("content-length", str(len(body))), ("alt-svc", self.alt_svc), ("cache-control", "no-store")]
         if path == MODEL_DICTIONARY_PATH:
             return 200, MODEL_DICTIONARY_BODY, [("content-type", "text/plain; charset=utf-8"), ("content-length", str(len(MODEL_DICTIONARY_BODY))), ("use-as-dictionary", 'match="%s"' % MODEL_USE_PATH),
                                                 ("cache-control", "max-age=86400"), ("alt-svc", self.alt_svc)]
@@ -753,8 +822,8 @@ class SiteServer:
         if path != FAMILY_PATH:
             return 404, b"", [("content-length", "0")]
         body = json.dumps({"family": family, "protocol": protocol}).encode("utf-8")
-        return 200, body, [("content-type", "text/plain; charset=utf-8"), ("content-length", str(len(body))), ("access-control-allow-origin", "*"), ("alt-svc", self.alt_svc),
-                           ("cache-control", "no-store")]
+        answer = [("content-type", "text/plain; charset=utf-8"), ("content-length", str(len(body))), ("access-control-allow-origin", "*"), ("alt-svc", self.alt_svc), ("cache-control", "no-store")]
+        return 200, body, answer + ([("timing-allow-origin", "*")] if mark + query == REAL_REQUEST_QUERY else [])
 
     # --- TCP: accept, TLS, then h2 or h1.1 -------------------------------------------------------------------------------------------------------
     def _accepted(self, peer: Tuple[Any, ...]) -> int:
@@ -771,6 +840,7 @@ class SiteServer:
 
     def _serve_tcp(self, connection: socket.socket, peer: Tuple[Any, ...], track: Track, conn: int) -> None:
         source = _unmapped(peer[0])
+        destination = _unmapped(connection.getsockname()[0])      # the address the client reached: read before the socket is wrapped
         self._quic_first.hold(source, [])        # a QUIC handshake of this client in progress is served first, as on a real network (see ``_QuicFirst``)
         tls = self._tls.wrap_socket(connection, server_side=True, do_handshake_on_connect=False)
         track(tls)
@@ -778,7 +848,7 @@ class SiteServer:
             tls.do_handshake()
             alpn = tls.selected_alpn_protocol() or "http/1.1"
             self._record({"service": self.name, "event": "handshake", "transport": "tcp", "family": family_of(source), "alpn": alpn, "host": getattr(tls, "lab_server_name", ""), "conn": conn,
-                          "port": self.port, "client": lab.client_of_source(source)})
+                          "port": self.port, "client": lab.client_of_source(source), "destination": destination})
             if alpn == "h2":
                 self._h2(tls, source, family_of(source), conn)
             else:
@@ -791,6 +861,13 @@ class SiteServer:
         if head is None:
             return
         _method, target, request_headers = _request_of(head)
+        upgrade = websocket_upgrade(target.partition("?")[0], request_headers)
+        if upgrade is not None:
+            self._record({"service": self.name, "event": "websocket", "transport": "tcp", "family": family, "alpn": "http/1.1", "host": request_headers.get("host", ""), "path": WS_PATH, "conn": conn,
+                          "port": self.port, "client": lab.client_of_source(source), "origin": request_headers.get("origin")})
+            tls.sendall(upgrade)
+            websocket_close(tls)
+            return
         status, body, headers = self._answer(target, family, "h1", source, "tcp", "http/1.1", request_headers.get("host", ""), conn, request_headers)
         lines = "".join("%s: %s\r\n" % (k, v) for k, v in headers)
         tls.sendall(("HTTP/1.1 %d %s\r\n%sConnection: close\r\n\r\n" % (status, _REASONS[status], lines)).encode("latin-1") + body)
@@ -1184,6 +1261,13 @@ class PlainSiteServer:
         _method, target, headers = _request_of(head)
         path, mark, query = target.partition("?")
         family = family_of(source)
+        upgrade = websocket_upgrade(path, headers)
+        if upgrade is not None:
+            self._record({"service": self.name, "event": "websocket", "transport": "tcp", "family": family, "alpn": "http/1.1", "host": headers.get("host", ""), "path": WS_PATH, "conn": conn,
+                          "port": self.port, "client": lab.client_of_source(source), "source": source, "origin": headers.get("origin")})
+            connection.sendall(upgrade)
+            websocket_close(connection)
+            return
         self._record({"service": self.name, "event": "request", "transport": "tcp", "family": family, "alpn": "http/1.1", "host": headers.get("host", ""), "path": path, "query": mark + query,
                       "conn": conn, "port": self.port, "client": lab.client_of_source(source), "source": source})
         if path == PRECONNECT_PLAIN_PATH and self._pre_port is not None:
@@ -1350,7 +1434,7 @@ class Services:
         plan = self.plan
         try:
             self._workers.start()
-            site_names = sorted(lab.NAMES.values()) + [HINT_HOST, PRE_HOST]
+            site_names = sorted(lab.NAMES.values()) + [HINT_HOST, PRE_HOST] + list(M131_NAMES)
             site_cert = self.authority.issue("site", site_names, plan.site)
             doh_cert = self.authority.issue("doh", [DOH_HOST], plan.doh)
             echo_cert = self.authority.issue("echo", sorted(named), plan.echo)
@@ -1362,7 +1446,7 @@ class Services:
                 page = PlainSiteServer("plain-page", self._open(plan.site, ("tcp",), plan.plain_page_port), self._record, self._failed, plain.port, self._workers)
                 self._parts.append(page)
                 self.ports["plain-page"] = page.port
-            for name, port in (("site", plan.site_port), ("hint", plan.hint_port)):
+            for name, port in (("site", plan.site_port), ("hint", plan.hint_port), ("alt", plan.alt_port)):
                 if port is None:
                     continue
                 site = SiteServer(name, self._open(plan.site, ("tcp", "udp"), port), *site_cert, self._record, self._failed, self._idle, self._workers)

@@ -470,7 +470,7 @@ def test_the_ca_verifies_its_leaves_and_a_client_without_it_refuses_them(running
         assert leaf.issuer == ca.subject and leaf.issuer != leaf.subject, "%s must be signed by the CA of the lab, not by itself" % path.name
     site = x509.load_pem_x509_certificate((running.services.out / services.LEAVES / "site.pem").read_bytes())
     san = site.extensions.get_extension_for_class(x509.SubjectAlternativeName).value
-    assert set(san.get_values_for_type(x509.DNSName)) == set(lab.NAMES.values()) | {services.HINT_HOST, services.PRE_HOST}
+    assert set(san.get_values_for_type(x509.DNSName)) == set(lab.NAMES.values()) | {services.HINT_HOST, services.PRE_HOST} | set(services.M131_NAMES)      # the names of the diagnostic runs d-m131-* are the site's too
     assert {str(a) for a in san.get_values_for_type(x509.IPAddress)} == {LOOP4, LOOP6}
     with socket.create_connection((LOOP4, running.ports["site"]), timeout=DEAD_MAN) as raw:
         with pytest.raises(ssl.SSLCertVerificationError):
@@ -1443,3 +1443,89 @@ def test_the_zone_and_the_trap_serve_the_same_table_of_the_connectivity_names():
     table = services.connectivity_zone()
     assert tuple(table) == services.CONNECTIVITY_HOSTS, "one entry for each name of the service, in the order of CONNECTIVITY_HOSTS"
     assert all(services.zone_records()[name] == records for name, records in table.items()) and set(table) <= set(services.build_zone())
+
+
+# ---------------------------------------------------------------------------------------------------------------------------------------------- the names of the diagnostic measures d-m131-*
+
+def _ws_open(address: str, port: int, bundle: Path, server_name: str, path: str = services.WS_PATH, key: str = "dGhlIHNhbXBsZSBub25jZQ==") -> bytes:
+    """The opening handshake of a WebSocket as a client writes it, over TLS with ``server_name`` as the name: all that the server sends until it closes."""
+    with socket.create_connection((address, port), timeout=DEAD_MAN) as raw:
+        with _context(bundle, ("http/1.1",)).wrap_socket(raw, server_hostname=server_name) as tls:
+            tls.sendall(("GET %s HTTP/1.1\r\nHost: %s\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: %s\r\nSec-WebSocket-Version: 13\r\nOrigin: https://dual.test\r\n\r\n" % (path, server_name, key)).encode())
+            data = b""
+            while b"\x88\x02\x03\xe8" not in data:
+                more = tls.recv(4096)
+                if not more:
+                    break
+                data += more
+            tls.sendall(b"\x88\x82\x00\x00\x00\x00\x03\xe8")
+            return data
+
+
+def test_the_accept_of_a_websocket_is_the_one_of_rfc_6455_and_the_frames_are_a_text_and_a_close_with_1000():
+    assert services.websocket_accept("dGhlIHNhbXBsZSBub25jZQ==") == "s3pPLMBiTxaQ9kYGzzhZRbK+xOo=", "the example of RFC 6455 section 1.3"
+    assert services.websocket_frames() == b"\x81" + bytes([len(services.WS_MESSAGE)]) + services.WS_MESSAGE.encode() + b"\x88\x02\x03\xe8"
+    answer = services.websocket_upgrade(services.WS_PATH, {"upgrade": "websocket", "sec-websocket-key": "dGhlIHNhbXBsZSBub25jZQ=="})
+    assert answer is not None and answer.startswith(b"HTTP/1.1 101 ") and b"Sec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=\r\n" in answer and answer.endswith(services.websocket_frames())
+    assert services.websocket_upgrade("/other", {"upgrade": "websocket", "sec-websocket-key": "k"}) is None and services.websocket_upgrade(services.WS_PATH, {"sec-websocket-key": "k"}) is None, "any other request is no upgrade"
+
+
+def test_the_names_of_the_measures_have_addresses_and_only_the_svcb_name_has_an_https_record_that_names_its_target_and_the_port_of_the_alt_site():
+    zone = services.build_zone()
+    assert all(set(zone[name]) >= {"A", "AAAA"} for name in services.M131_NAMES), "each name of the measures is answered at both families"
+    holders = [name for name in services.M131_NAMES if "HTTPS" in zone[name]]
+    assert holders == [services.M131_SVCB_NAME], "only the name the page navigates to carries the record: %s" % holders
+    priority, target, params = read_https(dns.encode_https(zone[services.M131_SVCB_NAME]["HTTPS"][0]))
+    by_key = dict(params)
+    assert (priority, target, alpn_ids(by_key[1]), struct.unpack(">H", by_key[3])[0]) == (1, services.M131_SVCB_TARGET, ["h2"], services.SVCB_ALT_PORT), "the record says priority 1, the target name, alpn h2 and the port of the alt site"
+    assert services.M131_SVCB_TARGET.endswith("." + services.M131_SVCB_NAME) and zone[services.M131_SVCB_TARGET]["A"] and zone[services.M131_SVCB_TARGET]["AAAA"]
+    assert services.https_record_hosts() == frozenset({services.HINT_HOST}) and services.HINT_HOST not in services.M131_NAMES, "the records of the page's zone are as they were"
+    assert services.default_plan().alt_port == services.SVCB_ALT_PORT and services.loopback_plan().alt_port is None, "the lab has the alt site at its fixed port, the loopback plan of the unit tests has none unless a test asks for it"
+
+
+def test_the_alt_site_answers_with_the_certificate_of_the_name_and_records_its_port_the_sni_and_the_address_reached(tmp_path):
+    _need_ipv6_loopback()
+    plan = dataclasses.replace(services.loopback_plan(), alt_port=0)
+    group = services.Services(plan, tmp_path / "services", namespace="alt")
+    ports = group.start()
+    try:
+        assert "alt" in ports and ports["alt"] != ports["site"]
+        with socket.create_connection((LOOP4, ports["alt"]), timeout=DEAD_MAN) as raw:
+            with _context(group.ca_bundle, ("http/1.1",)).wrap_socket(raw, server_hostname=services.M131_SVCB_NAME) as tls:      # the certificate must be valid for the name, or the handshake fails here
+                tls.sendall(("GET /family?v=1 HTTP/1.1\r\nHost: %s\r\nConnection: close\r\n\r\n" % services.M131_SVCB_NAME).encode())
+                answer = b""
+                while True:
+                    more = tls.recv(4096)
+                    if not more:
+                        break
+                    answer += more
+        assert answer.startswith(b"HTTP/1.1 200")
+        rows = lab.read_jsonl(group.out / services.LOG_NAME)
+        handshake = [r for r in rows if r["service"] == "alt" and r.get("event") == "handshake"]
+        assert len(handshake) == 1 and (handshake[0]["host"], handshake[0]["port"], handshake[0]["destination"]) == (services.M131_SVCB_NAME, ports["alt"], LOOP4), "the record of the connection: the name, the port and the address the client reached: %s" % handshake
+        assert [r["port"] for r in rows if r["service"] == "alt" and r.get("event") == "request"] == [ports["alt"]]
+    finally:
+        leftovers = group.stop()
+        assert leftovers == []
+
+
+@pytest.mark.parametrize("name", [services.M131_WSS_NAME, services.M131_WS_NAME])
+def test_the_site_upgrades_a_websocket_to_101_sends_one_message_and_closes_and_records_the_upgrade(running, name):
+    before = len(running.records())
+    data = _ws_open(LOOP4, running.ports["site"], running.bundle, name)
+    assert data.startswith(b"HTTP/1.1 101 ") and b"Sec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=\r\n" in data and data.endswith(services.websocket_frames()), "the answer: %r" % data
+    upgrades = [r for r in new_records(running, before) if r.get("event") == "websocket"]
+    assert [(r["service"], r["host"], r["origin"], r["port"]) for r in upgrades] == [("site", name, "https://dual.test", running.ports["site"])], "the record of the upgrade: %s" % upgrades
+
+
+def test_the_page_that_names_a_measure_name_is_answered_for_the_names_of_the_measures_only(running):
+    for name in (services.M131_AUTH_NAME,):
+        status, _headers, body = h1_get(LOOP4, running.ports["site"], running.bundle, "%s?name=%s" % (services.PRECONNECT_NAME_PATH, name))
+        assert status == 200 and name.encode() in body, "the page of %s: %s %r" % (name, status, body)
+    assert h1_get(LOOP4, running.ports["site"], running.bundle, "%s?name=elsewhere.test" % services.PRECONNECT_NAME_PATH)[0] == 404, "a name that is not one of the measures is no page"
+
+
+def test_only_the_real_request_of_a_preconnect_is_readable_by_its_timing_across_origins(running):
+    status, headers, _body = h1_get(LOOP4, running.ports["site"], running.bundle, services.FAMILY_PATH + services.REAL_REQUEST_QUERY)
+    assert status == 200 and headers.get("timing-allow-origin") == "*", "the timing of the request ?v=98 is shown to the page of another origin: %s" % headers
+    assert "timing-allow-origin" not in h1_get(LOOP4, running.ports["site"], running.bundle, services.FAMILY_PATH + "?v=1")[1], "no other answer of the site has the header"

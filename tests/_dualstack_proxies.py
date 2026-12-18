@@ -96,6 +96,8 @@ CONNECT_FAILED = "connect_failed"
 OUTSIDE_LAB = "refused_outside_lab"
 PORT_NOT_ALLOWED = "connect_port_not_allowed"
 AUTH_FAILED = "auth_failed"
+#: The realm of the ``Proxy-Authenticate`` challenge of a proxy that has credentials (HTTP Basic, RFC 7617): the 407 of the lab is ``Basic realm="lab"``, in HTTP/1.1 and in HTTP/2.
+PROXY_REALM = "lab"
 NO_METHOD = "no_method"
 BAD_REQUEST = "bad_request"
 NOT_SUPPORTED = "command_not_supported"
@@ -906,11 +908,17 @@ class Proxy:
             expected = "Basic " + b64encode(("%s:%s" % (self.config.user, self.config.password)).encode("utf-8")).decode("ascii")
             if by_name.get("proxy-authorization") != expected:
                 literal = address_of(host)
-                self._record(method, AUTH_FAILED, kind=kind_of(literal[0]) if literal else KIND_NAME, target=host if literal is None or self._inside(host) else None, port=port, form=form)
-                self._status(conn, 407, "Proxy Authentication Required", 'Proxy-Authenticate: Basic realm="lab"\r\n')
+                self._record(method, AUTH_FAILED, kind=kind_of(literal[0]) if literal else KIND_NAME, target=host if literal is None or self._inside(host) else None, port=port, form=form,
+                             proxy_authorization="proxy-authorization" in by_name, status=407)      # whether the header was sent, never its value
+                self._status(conn, 407, "Proxy Authentication Required", 'Proxy-Authenticate: Basic realm="%s"\r\n' % PROXY_REALM)
                 return
         dial = self._dial(host, port)
-        self._record_dial(method, dial, port, form=form)
+        sent: Dict[str, Any] = {}
+        if self.config.user is not None:      # a proxy with credentials: whether the header was sent (its value never is) and, of a CONNECT, the status the proxy answers
+            sent["proxy_authorization"] = "proxy-authorization" in by_name
+            if method == "CONNECT":
+                sent["status"] = 200 if dial.outcome == OK else 403 if dial.outcome == OUTSIDE_LAB else 502
+        self._record_dial(method, dial, port, form=form, **sent)
         if dial.outcome != OK:
             code = 403 if dial.outcome == OUTSIDE_LAB else 502
             self._status(conn, code, "Forbidden" if code == 403 else "Bad Gateway")
@@ -1111,7 +1119,7 @@ class Proxy:
             expected = "Basic " + b64encode(("%s:%s" % (self.config.user, self.config.password)).encode("utf-8")).decode("ascii")
             if first.get("proxy-authorization") != expected:
                 self._record("CONNECT", AUTH_FAILED, form="h2", authority=authority, status=407)
-                conn.send_headers(stream_id, [(":status", "407"), ("proxy-authenticate", 'Basic realm="lab"')], end_stream=True)
+                conn.send_headers(stream_id, [(":status", "407"), ("proxy-authenticate", 'Basic realm="%s"' % PROXY_REALM)], end_stream=True)
                 return
         if parsed is None:
             self._record("CONNECT", BAD_AUTHORITY, form="h2", authority=authority, status=400)

@@ -540,6 +540,23 @@ def test_an_http_proxy_asks_for_basic_credentials_when_configured(env, sites):
     assert (status, body) == (200, "4"), "the Basic credentials u:p must serve: status %s, body %r" % (status, body)
 
 
+def test_a_proxy_with_credentials_records_whether_each_connect_came_with_them_and_its_status_and_never_the_value(env, sites):
+    proxy = env.proxy(px.HTTP, user="u", password="p")
+    target = "%s:%d" % (LOOP4, sites.tcp_port)
+    assert http_connect(proxy, target)[0] == 407
+    assert http_connect(proxy, target, "Proxy-Authorization: Basic dTpw\r\n")[0] == 200
+    connects = [r for r in env.records.of(proxy) if r.get("command") == "CONNECT"]
+    assert [(r["proxy_authorization"], r["status"]) for r in connects] == [(False, 407), (True, 200)], "each CONNECT: the header present or not, and the status the proxy answered: %s" % connects
+    assert "dTpw" not in json.dumps(env.records.of(proxy)) and '"p"' not in json.dumps(env.records.of(proxy)), "the value of the header, and the password, are never written"
+    assert px.PROXY_REALM == "lab"
+
+
+def test_a_proxy_without_credentials_adds_nothing_to_its_records(env, sites):
+    proxy = env.proxy(px.HTTP)
+    assert http_connect(proxy, "%s:%d" % (LOOP4, sites.tcp_port))[0] == 200
+    assert all("proxy_authorization" not in r and "status" not in r for r in env.records.of(proxy)), "the records of a proxy with no login are as they were: %s" % env.records.of(proxy)
+
+
 # ---------------------------------------------------------------------------------------------------------------------------------------------- SOCKS5 UDP
 
 def udp_request(atyp: int, host: str, port: int, payload: bytes = b"ping") -> bytes:
