@@ -1636,7 +1636,7 @@ class _ThreadSampler:
     ALWAYS_LISTED = ("DNS Resolver", "Socket Thread")
     READY_STATES = (1, 2, 3)      # Ready, Running, Standby
     PRIORITY_CLASSES = {0x20: "normal", 0x40: "idle", 0x80: "high", 0x100: "realtime", 0x4000: "below_normal", 0x8000: "above_normal"}
-    NAME_TRIES = 3
+    NAME_WAIT_S = 2.0      # a thread without a name is asked again at every reading until it has one, up to this long after it was first seen
 
     def __init__(self, image: str = "firefox.exe", dns_pid: Optional[Callable[[], Optional[int]]] = None, detail_all: bool = False) -> None:
         import ctypes
@@ -1660,6 +1660,10 @@ class _ThreadSampler:
             self._describe.argtypes, self._describe.restype = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_void_p)], ctypes.c_long
         self._buffer = ctypes.create_string_buffer(1 << 20)
         self._cpu_buffer = ctypes.create_string_buffer(self.CPU_SIZE * 512)
+        self._idle_cycles = (ctypes.c_ulonglong * 256)()
+        self._idle_length = ctypes.c_ulong(0)
+        kernel32.QueryIdleProcessorCycleTime.argtypes, kernel32.QueryIdleProcessorCycleTime.restype = [ctypes.POINTER(ctypes.c_ulong), ctypes.c_void_p], wintypes.BOOL
+        self._previous_idle_cycles: Optional[List[int]] = None
         self._length = ctypes.c_ulong(0)
         self._previous_cpu: Dict[int, int] = {}      # pid to the 100 ns ticks (kernel + user) of the previous reading
         self._previous_threads: Dict[int, Tuple[int, int]] = {}      # tid to (ticks, context switches)
@@ -1669,7 +1673,7 @@ class _ThreadSampler:
         self._previous_self = time.process_time_ns()
         self._previous_qpc: Optional[int] = None
         self._names: Dict[int, Tuple[int, str]] = {}      # pid to (create time, image name)
-        self._thread_names: Dict[int, Tuple[str, int]] = {}      # tid to (name, reads)
+        self._thread_names: Dict[int, Tuple[str, float]] = {}      # tid to (name, the monotonic time it was first seen)
         self._reported: Set[Tuple[int, int]] = set()
         self._dns = None
         self._dns_read = 0.0
@@ -1711,9 +1715,21 @@ class _ThreadSampler:
             return None
         return [(b - a) * 100 for a, b in zip(before, now)]
 
+    def _idle_cycles_delta(self) -> Optional[List[int]]:
+        """The cycles each CPU (of the first processor group) spent idle since the previous reading (``QueryIdleProcessorCycleTime``); None for the first."""
+        self._idle_length.value = self._ctypes.sizeof(self._idle_cycles)
+        if not self._kernel32.QueryIdleProcessorCycleTime(self._ctypes.byref(self._idle_length), self._ctypes.byref(self._idle_cycles)):
+            raise OSError("QueryIdleProcessorCycleTime failed: %d" % self._ctypes.get_last_error())
+        now = list(self._idle_cycles[:self._idle_length.value // 8])
+        before, self._previous_idle_cycles = self._previous_idle_cycles, now
+        if before is None or len(before) != len(now):
+            return None
+        return [b - a for a, b in zip(before, now)]
+
     def _thread_name(self, tid: int) -> str:
         cached = self._thread_names.get(tid)
-        if cached is not None and (cached[0] or cached[1] >= self.NAME_TRIES):
+        now = time.monotonic()
+        if cached is not None and (cached[0] or now - cached[1] > self.NAME_WAIT_S):
             return cached[0]
         name = ""
         if self._describe is not None:
@@ -1726,7 +1742,7 @@ class _ThreadSampler:
                         self._kernel32.LocalFree(text)
                 finally:
                     self._kernel32.CloseHandle(handle)
-        self._thread_names[tid] = (name, (cached[1] if cached else 0) + 1)
+        self._thread_names[tid] = (name, cached[1] if cached else now)
         return name
 
     def classes(self) -> List[Dict[str, Any]]:
@@ -1746,7 +1762,7 @@ class _ThreadSampler:
         return rows
 
     def sample(self, detail: bool = True) -> Dict[str, Any]:
-        """One reading and its row: ``launchers`` (the browser processes whose parent is not one), and with ``detail`` the whole row of a tick (``wall_ns``, ``qpc_ns``, ``dt_ns``, ``read_ns``: the time of the system call, ``cpu_busy_ns``, ``self_cpu_ns``, ``procs``, ``top``, ``threads``)."""
+        """One reading and its row: ``launchers`` (the browser processes whose parent is not one), and with ``detail`` the whole row of a tick (``wall_ns``, ``qpc_ns``, ``dt_ns``, ``read_ns``: the time of the system call, ``cpu_busy_ns``, ``idle_cycles`` and ``busy_cycles`` (the cycles of each CPU idle, and of every process but the idle one, since the previous reading), ``self_cpu_ns``, ``procs``, ``top``, ``threads``)."""
         read_began = time.perf_counter_ns()
         buffer = self._read_processes()
         wall, qpc = time.time_ns(), time.perf_counter_ns()
@@ -1755,6 +1771,9 @@ class _ThreadSampler:
         filetime_now = wall // 100 + self.FILETIME_UNIX_EPOCH
         unpack, names, previous = self._PROCESS.unpack_from, self._names, self._previous_cpu
         table: Dict[int, Tuple[Any, ...]] = {}
+        previous_cycles = self._previous_cycles
+        have_cycles = bool(previous_cycles)
+        busy_cycles = 0
         deltas: List[Tuple[int, int]] = []
         browsers: List[int] = []
         offset = 0
@@ -1767,15 +1786,19 @@ class _ThreadSampler:
             total = user + kernel
             before = previous.get(pid)
             delta = total - before if before is not None else (total if created > self._previous_filetime else 0)
-            table[pid] = (ppid, base_priority, thread_count, delta * 100, created, offset, cached[1], total, cycles)
+            earlier = previous_cycles.get(pid)
+            cycle_delta = cycles - earlier if earlier is not None else (cycles if have_cycles else 0)      # a process born since the previous reading has all its cycles as delta
+            if pid:
+                busy_cycles += cycle_delta
+            table[pid] = (ppid, base_priority, thread_count, delta * 100, created, offset, cached[1], total, cycles, cycle_delta)
             if cached[1].lower() == self.BROWSER:
                 browsers.append(pid)
             if detail:
-                deltas.append((delta, pid))
+                if pid:
+                    deltas.append((cycle_delta, pid))
             if not following:
                 break
             offset += following
-        previous_cycles = self._previous_cycles
         self._previous_cpu = {pid: entry[7] for pid, entry in table.items()}
         self._previous_cycles = {pid: entry[8] for pid, entry in table.items()}
         if len(names) > 4 * len(table) + 64:
@@ -1796,8 +1819,8 @@ class _ThreadSampler:
         first = [pid for pid in watched if (pid, table[pid][4]) not in self._reported]
         processes = []
         for pid in watched:
-            ppid, base_priority, thread_count, delta_ns, created, _o, name, _t, cycles = table[pid]
-            entry: Dict[str, Any] = {"pid": pid, "ppid": ppid, "base_priority": base_priority, "cpu_ns": delta_ns, "cycles": cycles - previous_cycles[pid] if pid in previous_cycles else None, "threads": thread_count}
+            ppid, base_priority, thread_count, delta_ns, created, _o, name, _t, _cy, cycle_delta = table[pid]
+            entry: Dict[str, Any] = {"pid": pid, "ppid": ppid, "base_priority": base_priority, "cpu_ns": delta_ns, "cycles": cycle_delta if have_cycles else None, "threads": thread_count}
             if pid in first:
                 entry.update(create_wall_ns=(created - self.FILETIME_UNIX_EPOCH) * 100, image=name)
                 self._reported.add((pid, created))
@@ -1805,7 +1828,7 @@ class _ThreadSampler:
         threads: Dict[str, List[Dict[str, Any]]] = {}
         seen_threads: Dict[int, Tuple[int, int]] = {}
         for pid in detailed:
-            _p, _b, thread_count, _d, _c, process_offset, _n, _t, _y = table[pid]
+            _p, _b, thread_count, _d, _c, process_offset, _n, _t, _y, _z = table[pid]
             listed = []
             for index in range(thread_count):
                 (kernel_time, user_time, _created, _wait_time, _start, _cpid, tid, priority, base_priority, switches, state, reason) = self._THREAD.unpack_from(view, process_offset + self.PROCESS_SIZE + index * self.THREAD_SIZE)
@@ -1821,12 +1844,12 @@ class _ThreadSampler:
                     listed.append(item)
             threads[str(pid)] = listed
         self._previous_threads = seen_threads
-        top = [[pid, table[pid][6], delta * 100, table[pid][1]] for delta, pid in heapq.nlargest(self.TOP, deltas)]
-        busy = self._busy()
+        top = [[pid, table[pid][6], table[pid][3], table[pid][1], table[pid][9] if have_cycles else None] for _cycles, pid in heapq.nlargest(self.TOP, deltas)]      # by cycles; ``cpu_ns`` is the ticks of the system
+        busy, idle_cycles = self._busy(), self._idle_cycles_delta()
         interval = None if self._previous_qpc is None else qpc - self._previous_qpc
         self._previous_qpc = qpc
         own = time.process_time_ns()
-        row.update({"event": "tick", "wall_ns": wall, "qpc_ns": qpc, "dt_ns": interval, "read_ns": read_ns, "cpu_busy_ns": busy, "self_cpu_ns": own - self._previous_self if self._previous_self is not None else None,
+        row.update({"event": "tick", "wall_ns": wall, "qpc_ns": qpc, "dt_ns": interval, "read_ns": read_ns, "cpu_busy_ns": busy, "idle_cycles": idle_cycles, "busy_cycles": busy_cycles if have_cycles else None, "self_cpu_ns": own - self._previous_self if self._previous_self is not None else None,
                     "procs": processes, "top": top, "threads": threads, "first_seen": first})
         self._previous_self = own
         return row
