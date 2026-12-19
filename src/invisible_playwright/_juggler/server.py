@@ -38,6 +38,7 @@ import sys
 import tempfile
 import secrets
 import threading
+from urllib.parse import urlsplit
 import collections
 import time
 import warnings
@@ -2785,6 +2786,18 @@ class RequestDispatcher(Dispatcher):
         #: URL's, as Playwright's server has it.
         self.url = params.get("url") or ""
         self._headers = _pack_headers(_headers_array(params.get("headers")))
+        #: The method of the request line, and its body in decoded bytes, kept
+        #: for `sizes()`: Firefox wires neither again, and the initializer
+        #: lets both go once the client is told about the request.
+        self.method = params.get("method") or "GET"
+        post_data = params.get("postData")
+        try:
+            self.post_data_size = len(base64.b64decode(post_data)) if post_data else 0
+        except (ValueError, TypeError):
+            #: The engine sends valid base64; a body the client could not
+            #: decode has no size to answer with, and 0 is what it would
+            #: read the body's size as anyway (`post_data` decodes to None).
+            self.post_data_size = 0
         self.response: Optional["ResponseDispatcher"] = None
         #: Filled by `Network.requestFailed`. ⛔ None until it fails: an
         #: empty string would say "failed for no reason", which is a different
@@ -2878,6 +2891,12 @@ class ResponseDispatcher(Dispatcher):
         self.request = request
         self._headers = _pack_headers(_headers_array(params.get("headers")))
         self.protocol_version = params.get("protocolVersion") or ""
+        self.status_text = params.get("statusText") or ""
+        #: The sizes the engine measured, recorded on `Network.requestFinished`
+        #: and None until then. Firefox does not count header bytes at all,
+        #: so those are computed when `sizes()` is asked for, never kept.
+        self.transfer_size: Optional[int] = None
+        self.encoded_body_size: Optional[int] = None
         self._remote = (sys.intern(params.get("remoteIPAddress") or ""),
                         params.get("remotePort") or 0)
         # The certificate the engine read off the channel, or None for a
@@ -3005,8 +3024,45 @@ class ResponseDispatcher(Dispatcher):
         return {"value": self.remote if self.remote["ipAddress"] else None}
 
     def op_sizes(self, params: Dict) -> Any:
-        return {"sizes": {"requestBodySize": 0, "requestHeadersSize": 0,
-                          "responseBodySize": 0, "responseHeadersSize": 0}}
+        """⛔ THIS ANSWERED FOUR ZEROS, which a caller reading a bandwidth or
+        a cost budget cannot tell from an empty exchange (#387): a plausible
+        value, not an answer, the failure mode `wrapper-01` forbids.
+
+        Firefox does not count header bytes, so they are computed here with
+        Playwright's own arithmetic (`network.ts`): the request line is 4
+        bytes of separators plus the method, the URL pathname and 8 for the
+        HTTP version; every header adds `len(name) + len(value) + 4`; the
+        response line adds 8 for the version, 3 for the status code, the
+        status text and a closing 2. The body sizes are the ones the engine
+        measured on `requestFinished`; before it arrives, or without them,
+        the body falls back to Content-Length, and the transfer falls back to
+        headers plus body, as upstream does."""
+        request = self.request
+        headers_bytes = sum(len(name) + len(value) + 4
+                            for name, value in request._headers)
+        request_headers_size = 4 + len(request.method) \
+                               + len(urlsplit(request.url).path) + 8 \
+                               + headers_bytes
+        response_headers_bytes = sum(len(name) + len(value) + 4
+                                     for name, value in self._headers)
+        response_headers_size = 4 + 8 + 3 + len(self.status_text) \
+                                + response_headers_bytes + 2
+        encoded_body_size = self.encoded_body_size
+        if encoded_body_size is None:
+            content_length = next((value for name, value in self._headers
+                                   if name.lower() == "content-length"), None)
+            try:
+                encoded_body_size = int(content_length) if content_length else 0
+            except ValueError:
+                encoded_body_size = 0
+        transfer_size = self.transfer_size
+        if transfer_size is None:
+            transfer_size = response_headers_size + encoded_body_size
+        return {"sizes": {"requestBodySize": request.post_data_size,
+                          "requestHeadersSize": request_headers_size,
+                          "responseBodySize": encoded_body_size,
+                          "responseHeadersSize": response_headers_size,
+                          "transferSize": transfer_size}}
 
 
 class RouteDispatcher(Dispatcher):
@@ -4182,6 +4238,8 @@ class PageDispatcher(Dispatcher):
                 if request.response is not None:
                     request.response.protocol_version = (
                         params.get("protocolVersion") or "")
+                    request.response.transfer_size = params.get("transferSize")
+                    request.response.encoded_body_size = params.get("encodedBodySize")
                 self.context.emit("requestFinished", {
                     "request": request.channel,
                     "response": request.response.channel
