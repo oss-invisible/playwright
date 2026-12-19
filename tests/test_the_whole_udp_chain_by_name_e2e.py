@@ -10,8 +10,8 @@ The only road to anything is a gateway at 130 ms of round trip (every step of it
 chunk of a tunnel): the TURN server is at an unroutable documentation address that only the gateway maps to it; the names (the
 TURN's and the page's) are known only to a DoH server (a `FakeDoh`, with a certificate for `mozilla.cloudflare-dns.com`) that
 only the gateway reaches, by a CONNECT; and the gateway's datagrams leave from 127.0.0.2 so that a TURN server hearing 127.0.0.1
-proves the browser went around the gateway. The gateway resolves nothing: it answers no DNS query and no name sent as SOCKS5
-address type 3, on the relay or in a CONNECT.
+proves the browser went around the gateway. The gateway answers no DNS query; a name sent as SOCKS5 address type 3, on the relay
+or in a CONNECT, it resolves as a real proxy does, with the zone of that DoH and nothing else.
 
 What the product must do, to be what a retail Firefox is with no proxy at all (the same candidates, in the same time):
   * the name of the ICE server is resolved by the DoH of Firefox (`network.trr.mode` 3, found with no DNS at 162.159.61.4),
@@ -162,7 +162,7 @@ def _walk(gateway, firefox_binary, engine_at_least, prefs):
         held_starts = [a[0] for a in associations if a[0] >= held_from]
         auth = gateway.user is not None
     declared = declared_udp(gateway.proxy)
-    assert declared == "coherent", "the core did not measure the chain's UDP coherent (%s): the engine would not use the relay" % declared + gateway.explain(result)
+    assert declared == "whole", "the core did not declare the chain's UDP road whole (%s): the engine would not use the relay" % declared + gateway.explain(result)
     ok = result.get("status") == "DONE" and gateway.page.verdicts and gateway.page.verdicts[-1]["ok"]
     assert ok, "the page did not get a server-reflexive candidate that the TURN server saw (the page was waited for 30 s):" + gateway.explain(result)
     problem = turn_chain_problem(born, allocated_at, released_at, held_starts, requests, doh_questions, allocates, associations, via,

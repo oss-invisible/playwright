@@ -71,7 +71,7 @@ dependencies = [
     # metadata; nothing in src/ hardcodes a second copy (tests/test_core_pin.py
     # fails if one appears). What stays invisible to install-time machinery is the
     # --no-deps / lockfile residue, and _pin.py is the only layer that sees it.
-    "invisible_core==75.90.0",
+    "invisible_core==76.90.0",
     # ⛔ playwright is NO LONGER a dependency: since the full fork, the Python
     # client lives in src/invisible_playwright/_pw/ and its server in
     # src/invisible_playwright/_juggler/ (no Node driver). Reintroducing it would not visibly
@@ -221,12 +221,24 @@ exclude = ["tests/playwright-upstream"]
 # of it. Declared rather than defaulted on purpose: the wrong default silently
 # skips a gate, and a skipped gate reads exactly like a passed one.
 #
-# `pin = true`: the invisible-core== specifier below must name the version the
-# core checkout actually builds. No test here can see a stale pin - it only
-# shows up at install time, on someone else's machine.
+# The rule: the pre-push runs no test. The unit suite, the pin check and the
+# language gate run on GitHub, in `.github/workflows/tests.yml`, and a push does
+# not wait for a local run of any of them:
+#   pytest   = false  the unit suite: the pytest (`unit`) job of tests.yml;
+#   pin      = false  the `invisible-core==` specifier below must name a core
+#                     the index serves: the `core-on-index` job of tests.yml
+#                     (a stale pin only shows up at install time, on someone
+#                     else's machine, so it is checked where the install is);
+#   english  = false  the language gate: the `english` job of tests.yml.
+# What the hook keeps: the forbidden-name scan, the disclosure scan, the
+# identity check (not declared here, so it is on by default), and the version
+# gate on a release tag (`release_tags`, which the core's own wiring test needs).
+# `lint` is not declared: it stays off. tests/test_the_pre_push_runs_no_test.py
+# drives the hook and reads tests.yml for the three jobs.
 [tool.invisible.hooks]
-pytest = true
-pin = true
+pytest = false
+pin = false
+english = false
 release_tags = ["v"]
 
 # What this repository declares about ITSELF to the shared language gate

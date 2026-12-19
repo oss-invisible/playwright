@@ -2,7 +2,7 @@
 
 Since firefox-63 the engine holds every channel that asks the proxy service until the client has said how the session
 leaves the host (`Browser.setBrowserProxy`, or `Browser.setNoBrowserProxy` for a session without a proxy). The core's launch
-sends that decision first; stock Playwright sends it only when it is given a proxy. A drive gate that launches with
+sends that decision first, with the road of the exit (`road`) in it; stock Playwright sends it only when it is given a proxy. A drive gate that launches with
 `p.firefox.launch_persistent_context(executable_path=...)` therefore waits for a decision nobody takes: run 43134774602,
 `Page.goto: Timeout 30000ms` on every leg, three attempts.
 

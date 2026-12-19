@@ -73,11 +73,11 @@ def _gather(page_launcher, w: Witness):
         return page.evaluate(_PROBE_JS, w.target)
 
 
-# (id, how the gateway is made, what the core must have declared for its UDP)
+# (id, how the gateway is made, the `road.exit.udp` the core must have told the engine: `none` for a relay measured `no` or `unmeasured`)
 SOCKS_SCENARIOS = [
-    ("the_proxy_refuses_udp", lambda: _gateway(udp="refuse"), "no"),
-    ("the_udp_of_the_proxy_leaves_from_another_address", lambda: _gateway(udp="relay", udp_exit=OTHER_EXIT), "no"),
-    ("the_relay_never_answers", lambda: _gateway(udp="relay", stun_answers=False), "unmeasured"),
+    ("the_proxy_refuses_udp", lambda: _gateway(udp="refuse"), "none"),
+    ("the_udp_of_the_proxy_leaves_from_another_address", lambda: _gateway(udp="relay", udp_exit=OTHER_EXIT), "none"),
+    ("the_relay_never_answers", lambda: _gateway(udp="relay", stun_answers=False), "none"),
 ]
 
 
@@ -144,7 +144,7 @@ def test_the_control_behind_a_coherent_gateway_the_witness_hears_the_exit_only(m
     try:
         monkeypatch.setattr(_geo, "_http_get", egress_by_proxy(gateway))
         _gather(lambda: _launch_behind(gateway, binary_path=binary), witness)
-        assert declared_udp(gateway.proxy) == "coherent"
+        assert declared_udp(gateway.proxy) == "whole"
     finally:
         gateway.close()
     heard = witness.heard()

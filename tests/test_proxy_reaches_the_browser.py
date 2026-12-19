@@ -29,8 +29,11 @@ the lab's DoH, which the browser reaches only through the proxy (its bootstrap
 address 192.0.2.53 is TEST-NET and unreachable directly), so only a request that
 went through the proxy can load the page. Behind an http or https proxy the
 browser of engine 75 tunnels every request, a plain `http://` page too: it asks
-the DoH for the name THROUGH the proxy and the proxy is shown a CONNECT to the
-ADDRESS the DoH answered, never the name. The proxy resolves nothing of its own.
+the DoH for the name THROUGH the proxy and the proxy is shown a CONNECT in the form
+of its road: the ADDRESS the DoH answered where the lab answered the exit echoes of
+the proxy (a context proxy whose exit is declared), the NAME, and only after the DoH
+answered it, where the road is not measured (the proxy of the launch, whose exit is
+the declared one), as a retail Firefox names the origin.
 """
 from __future__ import annotations
 
@@ -53,7 +56,7 @@ def _endpoint(proxy):
 
 @pytest.fixture
 def http_proxy(doh):
-    """The lab's HTTP proxy: it carries the DoH to the FakeDoh and relays a CONNECT to the loopback, and resolves nothing."""
+    """The lab's HTTP proxy: it carries the DoH to the FakeDoh and relays a CONNECT to the loopback, and resolves a name with the zone of the FakeDoh and nothing else."""
     proxy = HttpProxy("http1", doh)
     try:
         yield proxy
@@ -143,7 +146,7 @@ def test_a_proxy_that_cannot_be_expressed_raises_rather_than_returning_nothing(s
 @pytest.mark.e2e
 @pytest.mark.usefixtures("the_udp_line", "_geo_declared")
 def test_what_the_page_receives_came_through_the_proxy(firefox_binary, doh, pages, http_proxy):
-    """The positive form: the page loaded, and the proxy carried the DoH and was shown the ADDRESS of the page.
+    """The positive form: the page loaded, and the proxy carried the DoH and was shown the page in the form of its road (the NAME, after the DoH answered it).
 
     The name exists only in the lab's DoH, which the browser reaches only through the proxy of the launch. Before the fix this
     failed with NS_ERROR_UNKNOWN_HOST: the browser resolved the name itself, which is the proof that the proxy never reached it.
@@ -232,15 +235,16 @@ def _geo_declared(monkeypatch):
 def test_socks_still_goes_out_through_the_proxy_after_the_roads_were_merged(firefox_binary, doh, pages, gateway):
     """The branch that already worked, on the road that replaced its own: a page behind a SOCKS5 proxy is loaded THROUGH it.
 
-    Since the DoH road (docs decision core-19) the browser behind a proxy no longer hands the proxy the NAME (`socks_remote_dns`):
-    it asks the name to a DNS-over-HTTPS server THROUGH the proxy and connects to the ADDRESS it gets. So this asserts the new
-    form of "the name is the proxy's business": the DoH request and the page both travelled the gateway, the page by address,
-    and the name itself never reached it. The gateway is the suite's one SOCKS5 gateway that carries the DoH (the old fake of
-    this file accepted every CONNECT and answered nothing to the DoH, so the name never resolved).
+    Since the DoH road (docs decision core-19) the browser behind a proxy asks the name to a DNS-over-HTTPS server THROUGH the
+    proxy first. So this asserts that the DoH request and the page both travelled the gateway, the page in the form of the road
+    of this launch proxy (not measured: the NAME, and only after the DoH answered it, as a retail Firefox names the origin).
+    The DoH server is reached in the form of that road too: by name here, as the road is not measured.
+    The gateway is the suite's one SOCKS5 gateway that carries the DoH (the old fake of this file accepted every CONNECT and
+    answered nothing to the DoH, so the name never resolved).
     """
     from invisible_playwright import InvisiblePlaywright
 
-    from _doh_servers import DOH_BOOTSTRAP, DOH_PORT, DOH_PROVIDER_PREFS, QTYPE_A
+    from _doh_servers import DOH_PROVIDER_PREFS, QTYPE_A, doh_server_problems, page_target, road_form_problems
 
     gw = gateway("gw1")
     prefs = {"network.proxy.allow_hijacking_localhost": True, "network.proxy.no_proxies_on": "", **DOH_PROVIDER_PREFS}
@@ -255,6 +259,6 @@ def test_socks_still_goes_out_through_the_proxy_after_the_roads_were_merged(fire
     seen = "gateway CONNECTs: %s; DoH queries: %s" % (gw.connects, [tuple(q) for q in doh.queries])
     assert "HOST=page-a.test:%d" % pages.port in text, "the page did not load through the proxy: %r" % text + " " + seen
     assert doh.vias_of("page-a.test", QTYPE_A) == {"gw1"}, "the name was not asked to the DoH through the proxy: " + seen
-    assert (DOH_BOOTSTRAP, DOH_PORT) in gw.connects, "no DoH CONNECT reached the proxy: " + seen
-    assert ("127.0.0.1", pages.port) in gw.connects, "the page was not reached by address through the proxy: " + seen
-    assert ("page-a.test", pages.port) not in gw.connects, "the NAME reached the proxy instead of the DoH answer: " + seen
+    assert doh_server_problems(gw) == [], "the DoH did not reach the proxy in the form of its road: %s: %s" % (doh_server_problems(gw), seen)
+    assert page_target(gw, doh, "page-a.test", pages.port) in gw.connects, "the page was not reached, in the form of the road, through the proxy: " + seen
+    assert road_form_problems(gw, doh) == [], "the form in which the proxy was shown the page is not the one of its road: %s: %s" % (road_form_problems(gw, doh), seen)

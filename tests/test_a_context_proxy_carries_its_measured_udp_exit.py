@@ -2,9 +2,10 @@
 
 The core measures the UDP exit of a SOCKS5 proxy (`invisible_core._udp_exit`: UDP ASSOCIATE, then a STUN Binding request
 with ICE's retransmissions, compared with the exit it measures through the same proxy: ``measure_exit``) and the answer is the
-optional field ``udp`` of ``Browser.setContextProxy``: ``coherent``, ``no`` or ``unmeasured``. Without it the engine
-drops the UDP of every SOCKS5 proxy, so a context that is given its own proxy would never get a server-reflexive
-candidate. The caller never declares it: a ``udp`` key in the dict of a proxy is not read.
+``udp`` of the ``road`` of ``Browser.setContextProxy`` (``road.exit.udp``): ``whole`` for a relay measured ``coherent``, ``none`` for a
+relay that is ``no`` or ``unmeasured`` and for every proxy that is not SOCKS5 (the core's rule, ``Exit.to_road``). With ``none`` the engine
+drops the UDP of the proxy, so a context that is given its own proxy would never get a server-reflexive candidate. The caller never declares it:
+a ``udp`` key in the dict of a proxy is not read, and no ``udp`` travels beside the ``road``.
 
 ``new_context(proxy=...)`` of the sync client, of the async client and of a remote one all end in
 ``BrowserDispatcher._apply_context_options``: one place, tested here with a recorder in place of the engine. The
@@ -88,7 +89,8 @@ def test_a_coherent_socks5_context_proxy_declares_coherent_after_it_was_measured
     with coherent() as gw:
         conn = _apply({"proxy": gw.proxy}, [gw])
         index, params = _context_proxy(conn)
-        assert params["udp"] == "coherent"
+        assert params["road"]["exit"]["udp"] == "whole"
+        assert "udp" not in params
         assert params["type"] == "socks" and params["browserContextId"] == "CTX"
         assert conn.datagrams_before[index] >= 1, "the Binding request was sent before the command"
         assert gw.associates == 1
@@ -96,12 +98,12 @@ def test_a_coherent_socks5_context_proxy_declares_coherent_after_it_was_measured
 
 def test_a_udp_that_leaves_from_another_address_declares_no():
     with mismatched() as gw:
-        assert _context_proxy(_apply({"proxy": gw.proxy}, [gw]))[1]["udp"] == "no"
+        assert _context_proxy(_apply({"proxy": gw.proxy}, [gw]))[1]["road"]["exit"]["udp"] == "none"
 
 
 def test_a_proxy_that_refuses_udp_declares_no():
     with tcp_only() as gw:
-        assert _context_proxy(_apply({"proxy": gw.proxy}, [gw]))[1]["udp"] == "no"
+        assert _context_proxy(_apply({"proxy": gw.proxy}, [gw]))[1]["road"]["exit"]["udp"] == "none"
 
 
 @pytest.mark.parametrize("scheme", ["http", "https", "socks4"])
@@ -110,6 +112,7 @@ def test_a_proxy_that_is_not_socks5_declares_no_field_and_opens_no_connection(sc
         proxy = {"server": "%s://127.0.0.1:%d" % (scheme, gw.port)}
         params = _context_proxy(_apply({"proxy": proxy}, [gw]))[1]
         assert "udp" not in params
+        assert params["road"]["exit"]["udp"] == "none"
         assert gw.associates == 0 and not gw.connects
 
 
@@ -117,9 +120,11 @@ def test_the_caller_never_declares_udp_on_a_context_proxy():
     """Red on the code that read the key: a caller-written `coherent` for a proxy whose UDP exits elsewhere (or
     is refused) must come out as what was MEASURED."""
     with tcp_only() as gw:
-        assert _context_proxy(_apply({"proxy": dict(gw.proxy, udp="coherent")}, [gw]))[1]["udp"] == "no"
+        params = _context_proxy(_apply({"proxy": dict(gw.proxy, udp="coherent")}, [gw]))[1]
+        assert params["road"]["exit"]["udp"] == "none" and "udp" not in params
     with mismatched() as gw:
-        assert _context_proxy(_apply({"proxy": dict(gw.proxy, udp="coherent")}, [gw]))[1]["udp"] == "no"
+        params = _context_proxy(_apply({"proxy": dict(gw.proxy, udp="coherent")}, [gw]))[1]
+        assert params["road"]["exit"]["udp"] == "none" and "udp" not in params
 
 
 def test_the_credentials_are_used_on_the_socket_and_nowhere_else(caplog):
@@ -128,7 +133,7 @@ def test_the_credentials_are_used_on_the_socket_and_nowhere_else(caplog):
     with coherent(user=user, password=password) as gw:
         with caplog.at_level(logging.DEBUG):
             params = _context_proxy(_apply({"proxy": gw.proxy}, [gw]))[1]
-        assert params["udp"] == "coherent"
+        assert params["road"]["exit"]["udp"] == "whole"
     text = "\n".join(r.getMessage() + repr(r.args) + str(r.exc_info) for r in caplog.records)
     assert user not in text and password not in text
     assert dict(os.environ) == env_before
@@ -210,7 +215,7 @@ def test_op_launch_reads_the_list_before_the_prefs_are_cleaned_and_writes_a_prof
     assert source.index("session_udp_stun_servers(launch_prefs)") < source.index("take_session_motion(launch_prefs)")
     assert source.index("take_session_motion(launch_prefs)") < source.index("write_user_js(")
     assert source.index("session_exit(launch_prefs)") < source.index("take_session_motion(launch_prefs)")
-    assert "udp_exit=launch_exit.udp_verdict if launch_exit is not None else None" in source
+    assert "proxy_command = launch_proxy_command(params.get(\"proxy\"), exit=launch_exit)" in source
     assert "parse_proxy(params[\"proxy\"]).as_engine_command()" not in source
 
 
@@ -250,7 +255,7 @@ def test_no_stun_address_reaches_the_browsers_environment_argv_prefs_or_pipe():
     # The ONE carrier of the list to the engine is the pref it observes the exit from (`stealthfox.network.exit_stun_servers`, composed by the
     # core from this very list: core 74); the environment, the argv and the pipe never carry it.
     assert browser_prefs.pop(EXIT_STUN_SERVERS_PREF) == ",".join(servers)
-    pipe = repr(_udp_exit.launch_proxy_command({"server": "socks5://10.0.0.1:1080"}, udp_exit="coherent"))
+    pipe = repr(_udp_exit.launch_proxy_command({"server": "socks5://10.0.0.1:1080"}, exit=_lab_egress.an_exit(verdict="coherent")))
     given = repr(browser_prefs) + repr(env) + pipe
     for needle in servers + ["198.51.100.5", "203.0.113.9"]:
         assert needle not in given, needle
@@ -259,13 +264,18 @@ def test_no_stun_address_reaches_the_browsers_environment_argv_prefs_or_pipe():
 
 # the launch of a client that composed no session ----------------------------------------------------------
 def test_a_hand_made_launch_proxy_cannot_claim_a_coherent_udp():
-    """`launch(proxy={..., "udp": "coherent"})` through a bare client: nothing was measured, so `unmeasured`."""
+    """`launch(proxy={..., "udp": "coherent"})` through a bare client: nothing was measured (`exit=None` is the core's `Exit.unmeasured`), so the
+    road is `none`, and no `udp` travels beside it."""
     with mismatched() as gw:
-        command = _udp_exit.launch_proxy_command(dict(gw.proxy, udp="coherent"))
-    assert command["udp"] == "unmeasured"
+        method, params = _udp_exit.launch_proxy_command(dict(gw.proxy, udp="coherent"), exit=None)
+    assert method == "Browser.setBrowserProxy"
+    assert params["road"]["exit"]["udp"] == "none" and "udp" not in params
     with mismatched() as gw:
-        command = _udp_exit.launch_proxy_command(dict(gw.proxy, udp="coherent"), udp_exit="no")
-    assert command["udp"] == "no", "the verdict handed over is what is declared, not what the proxy dict claims"
+        method, params = _udp_exit.launch_proxy_command(dict(gw.proxy, udp="coherent"), exit=_lab_egress.an_exit(verdict="no"))
+    assert params["road"]["exit"]["udp"] == "none" and "udp" not in params, "the exit handed over is what is declared, not what the proxy dict claims"
+    with mismatched() as gw:
+        method, params = _udp_exit.launch_proxy_command(dict(gw.proxy, udp="no"), exit=_lab_egress.an_exit(verdict="coherent"))
+    assert params["road"]["exit"]["udp"] == "whole", "the exit decides in both directions: a proxy dict that claims `no` does not close the road"
 
 
 # the exit travels in the prefs, whole: the core keeps none ---------------------------------------------------------
@@ -282,7 +292,9 @@ def test_the_verdict_of_the_geo_step_reaches_the_server_in_the_prefs_and_is_decl
         prefs = session._build_prefs()
         carried = session_exit(prefs)
         assert carried == session._exit and carried.udp_verdict == verdict
-        assert _udp_exit.launch_proxy_command(proxy, udp_exit=carried.udp_verdict)["udp"] == verdict
+        method, params = _udp_exit.launch_proxy_command(proxy, exit=carried)
+        assert method == "Browser.setBrowserProxy"
+        assert params["road"]["exit"]["udp"] == ("whole" if verdict == "coherent" else "none") and "udp" not in params
         rest, _seed, _budget = take_session_motion(prefs)
         assert EXIT_PREF not in rest, "the exit must not be written into the profile"
 
@@ -295,7 +307,9 @@ def test_a_session_that_measured_nothing_writes_no_verdict_and_the_proxy_is_unme
     session._timezone, session._locale = "Asia/Tokyo", decide_session_locale("en-US")
     prefs = session._build_prefs()
     assert EXIT_PREF not in prefs and session_exit(prefs) is None
-    assert _udp_exit.launch_proxy_command({"server": "socks5://10.0.0.1:1080"}, udp_exit=None)["udp"] == "unmeasured"
+    method, params = _udp_exit.launch_proxy_command({"server": "socks5://10.0.0.1:1080"}, exit=None)
+    assert method == "Browser.setBrowserProxy" and params["road"]["exit"]["udp"] == "none" and "udp" not in params
+    assert params["road"]["forms"] == {"name": "unmeasured", "address": "unmeasured", "port_80": "unmeasured"}
 
 
 def test_a_caller_cannot_claim_a_verdict_among_its_own_prefs():

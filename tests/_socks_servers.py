@@ -246,6 +246,21 @@ def lab_refusal(host: str, own: Optional[Set[str]] = None) -> Optional[str]:
             % (address.compressed, len(own), read_at))
 
 
+#: What the guard writes for a name the resolver of the lab does not know (a real proxy answers "host unreachable", SOCKS5 reply 4, when its resolver has no answer).
+UNKNOWN_NAME_REASON = "a name the resolver of the lab does not know"
+
+
+def is_name(host: str) -> bool:
+    """True when ``host`` (as a SOCKS5 client sent it) is a NAME a proxy has to resolve: not an IP literal and not ``localhost`` (the system's own name, which
+    the lab carries as it is)."""
+    text = host.strip().strip("[]").split("%", 1)[0].rstrip(".").lower()
+    try:
+        ipaddress.ip_address(text)
+    except ValueError:
+        return not (text == "localhost" or text.endswith(".localhost"))
+    return False
+
+
 def is_lab_destination(host: str) -> bool:
     """Whether ``host`` is the lab's (:func:`lab_refusal` has no reason to refuse it)."""
     return lab_refusal(host) is None
@@ -423,9 +438,14 @@ class Gateway:
                  user: Optional[str] = None, password: Optional[str] = None,
                  relay_host: str = "127.0.0.1", rtt_ms: int = 0,
                  exit_host: str = "127.0.0.1", tcp_data_delay: bool = False, stun_answers: bool = True,
-                 tcp_from_exit: bool = False, exit_ip6: Optional[str] = None):
+                 tcp_from_exit: bool = False, exit_ip6: Optional[str] = None,
+                 resolver: Optional[Callable[[str], Optional[str]]] = None):
         assert udp in ("relay", "refuse")
         self.udp = udp
+        #: How this gateway resolves a NAME it is asked to reach, as a real proxy does with its resolver: ``resolver(name)`` is the address of the name, or None
+        #: when it does not know it. The lab has ONE table of names, the zone of the FakeDoh (``FakeDoh.address_of``): a test gives that, never another table
+        #: and never the system's resolver. None, the default: a resolver that knows no name (every name but ``localhost`` is host unreachable).
+        self.resolver = resolver
         #: False: the relay carries the datagrams but the fake STUN server is mute (its requests are dropped).
         self.stun_answers = stun_answers
         #: The round trip to this gateway, in seconds: every answer on the control connection waits for it, and each
@@ -714,6 +734,10 @@ class Gateway:
         """Where a CONNECT that is not a special one really goes. A subclass maps a name to a local server."""
         return host, port
 
+    def _resolve(self, name: str) -> Optional[str]:
+        """The address ``name`` has for this gateway (its ``resolver``), or None."""
+        return self.resolver(name) if self.resolver is not None else None
+
     def _admits(self, host: str, port: int, atyp: int, protocol: str, target: Optional[Tuple[str, int]] = None) -> bool:
         """Whether the gateway carries a CONNECT (``protocol`` ``"tcp"``) or a datagram (``"udp"``) to ``host``:``port`` (as received; ``atyp`` is its SOCKS5
         address type), or to ``target`` (host, port) when it is mapped elsewhere: only the lab's, and the rest is refused and recorded (``guard``). A subclass may narrow
@@ -756,8 +780,16 @@ class Gateway:
         if self.forwards_for_real and asks_the_world(self.server, host, port):
             self._send(c, self._reply(2))      # not allowed: the exit of this gateway is declared, it is not asked of the internet
             return
+        atyp = getattr(_REQUEST, "atyp", 3)
         target = self._target(host, port)
-        if not self._admits(host, port, getattr(_REQUEST, "atyp", 3), "tcp", target):
+        if target == (host, port) and is_name(host):
+            address = self._resolve(host)      # a name is resolved as a real proxy does, with the one table of the lab, and judged as its address
+            if address is None:
+                self.guard.refuse(host, port, atyp, "tcp", reason=UNKNOWN_NAME_REASON)
+                self._send(c, self._reply(4))  # host unreachable: the resolver of the lab has no answer
+                return
+            target = (address, port)
+        if not self._admits(host, port, atyp, "tcp", target):
             self._send(c, self._reply(2))      # not allowed: the gateway carries nothing outside the lab
             return
         try:
@@ -833,11 +865,18 @@ class Gateway:
             # A real server answers from the address it was asked at; the fake STUN server is mapped, so its reply is
             # reported as from the asked address (only when that was a literal: a name has no address to report).
             return self.stun.address, ((host, dport) if atyp == 1 else None)
-        if not self._admits(host, dport, atyp, "udp"):
+        target = (host, dport)
+        if atyp == 3 and is_name(host):
+            address = self._resolve(host)      # a name is resolved with the one table of the lab, and judged as its address
+            if address is None:
+                self.guard.refuse(host, dport, atyp, "udp", reason=UNKNOWN_NAME_REASON)
+                return None                    # no answer of the resolver: dropped, and recorded
+            target = (address, dport)
+        if not self._admits(host, dport, atyp, "udp", target if target != (host, dport) else None):
             return None                        # not the lab's: dropped, and recorded
-        if self.forward_only_to is not None and host not in self.forward_only_to:
+        if self.forward_only_to is not None and host not in self.forward_only_to and target[0] not in self.forward_only_to:
             return None
-        return (host, dport), None
+        return target, None
 
     def _associate(self, c: socket.socket) -> None:
         self.associates += 1
@@ -995,7 +1034,9 @@ class Socks5TcpOnly:
     accepted: :attr:`accepted`, as ``accepted`` and ``wall0`` of that record, on the clock of the refusals).
     """
 
-    def __init__(self, exit_ip: Optional[str] = None):
+    def __init__(self, exit_ip: Optional[str] = None, resolver: Optional[Callable[[str], Optional[str]]] = None):
+        #: How it resolves a NAME it is asked to reach (see :attr:`Gateway.resolver`): the zone of the FakeDoh, the one table of names of the lab. None: it knows no name.
+        self.resolver = resolver
         #: When the server started (monotonic): the origin of the times of :attr:`accepted` and of the refusals of :attr:`guard`.
         self.t0 = time.monotonic()
         #: The same instant on the wall clock (seconds since the epoch).
@@ -1073,12 +1114,21 @@ class Socks5TcpOnly:
                 conn.sendall(b"\x05\x02\x00\x01\x00\x00\x00\x00\x00\x00")  # not allowed: the exit is declared, not asked of the internet
                 conn.close()
                 return
-            if not self.guard.admits(addr, port, atyp, "tcp"):
+            target = (addr, port)
+            if is_name(addr):
+                address = self.resolver(addr) if self.resolver is not None else None
+                if address is None:
+                    self.guard.refuse(addr, port, atyp, "tcp", reason=UNKNOWN_NAME_REASON)
+                    conn.sendall(b"\x05\x04\x00\x01\x00\x00\x00\x00\x00\x00")  # host unreachable: the resolver of the lab has no answer
+                    conn.close()
+                    return
+                target = (address, port)
+            if not self.guard.admits(addr, port, atyp, "tcp", target if target != (addr, port) else None):
                 conn.sendall(b"\x05\x02\x00\x01\x00\x00\x00\x00\x00\x00")  # not allowed: nothing outside the lab is carried
                 conn.close()
                 return
             try:
-                upstream = socket.create_connection((addr, port), timeout=30)
+                upstream = socket.create_connection(target, timeout=30)
             except OSError:
                 conn.sendall(b"\x05\x04\x00\x01\x00\x00\x00\x00\x00\x00")  # host unreachable
                 conn.close()

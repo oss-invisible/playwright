@@ -2,8 +2,8 @@
 (no browser), the way a browser behind a proxy must: SOCKS5 UDP ASSOCIATE, the NAME of the TURN server asked of the DoH
 through a SOCKS5 CONNECT (the answer is an address), then an Allocate sent to that ADDRESS through the relay, answered 401
 and, with the credentials, with an answer signed as a real TURN server signs it, and the source the TURN server saw is the
-gateway's exit and not the client. A name sent along the relay (address type 3) or a DNS query to port 53 gets no answer, and
-a CONNECT that carries the page's name is refused. If this helper were wrong, the e2e could never go green; this says it can."""
+gateway's exit and not the client. A name sent along the relay (address type 3) or in a CONNECT is resolved as a real proxy resolves it, with the zone of the
+lab (a name the zone lacks gets no answer, and a CONNECT by it is host unreachable); a DNS query to port 53 gets no answer. If this helper were wrong, the e2e could never go green; this says it can."""
 import hashlib
 import hmac
 import socket
@@ -152,33 +152,42 @@ def test_the_page_name_is_asked_of_the_doh_and_the_page_is_reached_by_its_addres
         assert chain.doh.vias_of(c.PAGE_NAME) == {"chain"}
 
 
-def test_the_gateway_resolves_nothing_a_name_on_the_relay_a_query_to_port_53_and_a_connect_by_name_get_no_answer():
+def test_the_gateway_resolves_a_name_with_the_zone_of_the_lab_and_answers_no_dns_query():
     with c.Chain(rtt_ms=0, relay_host="127.0.0.1") as chain:
         t, relay = _socks_associate(chain)
         u = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        u.settimeout(0.6)
+        u.settimeout(5)
         alloc = struct.pack("!HHI", 0x0003, 8, c.MAGIC) + b"\x03" * 12 + struct.pack("!HH", 0x0019, 4) + b"\x11\x00\x00\x00"
         name = c.TURN_NAME.encode()
-        # the TURN server written as a NAME (address type 3) is not resolved by the gateway
+        # the TURN server written as a NAME (address type 3) is resolved as a real proxy resolves it, with the zone of the lab: it is the TURN server, which answers
         u.sendto(b"\x00\x00\x00\x03" + bytes([len(name)]) + name + struct.pack("!H", c.TURN_PORT) + alloc, relay)
-        # nor a DNS query to port 53, by address
+        answer, _ = u.recvfrom(65536)
+        assert struct.unpack("!H", answer[10:12])[0] == 0x0113, "the TURN server answered the Allocate by name with the 401 of a server that wants credentials"
+        # a name the zone does not map to the TURN server is dropped, and so is a DNS query to port 53, by address
+        other = b"unknown.test"
+        u.sendto(b"\x00\x00\x00\x03" + bytes([len(other)]) + other + struct.pack("!H", c.TURN_PORT) + alloc, relay)
         question = b"\x12\x34\x01\x00\x00\x01\x00\x00\x00\x00\x00\x00" + b"".join(
             bytes([len(p)]) + p.encode() for p in c.TURN_NAME.split(".")) + b"\x00\x00\x01\x00\x01"
         u.sendto(b"\x00\x00\x00\x01" + socket.inet_aton("192.0.2.53") + struct.pack("!H", 53) + question, relay)
+        u.settimeout(0.6)
         with pytest.raises(socket.timeout):
             u.recvfrom(65536)
-        # a CONNECT that carries the page's name is refused, not resolved, and listed
+        # a CONNECT that carries the page's name is resolved with the same zone and relayed to the page; one that carries a name the zone lacks is host unreachable, and listed
         s, code = _socks_connect(chain, c.PAGE_NAME, chain.page.port, by_name=True)
+        s.close()
+        assert code == 0
+        s, code = _socks_connect(chain, "unknown.test", chain.page.port, by_name=True)
         s.close()
         assert code == 4
         u.close()
         t.close()
-        # What the gateway recorded is written by its own threads: wait for it as a condition; the pause after it is the window in which a TURN or DoH server would hear something.
-        assert wait_until(lambda: len(chain.datagram_log) >= 2 and chain.refused, 30, lambda: time.sleep(0.01)), (chain.datagram_log, chain.refused)
+        # What the gateway recorded is written by its own threads: wait for it as a condition; the pause after it is the window in which a DoH server would hear something.
+        assert wait_until(lambda: len(chain.datagram_log) >= 3 and chain.refused, 30, lambda: time.sleep(0.01)), (chain.datagram_log, chain.refused)
         time.sleep(0.1)
-        assert chain.turn.seen == [] and chain.doh.queries == []
-        assert [(h, p, a) for h, p, a, _t in chain.datagram_log] == [(c.TURN_NAME, c.TURN_PORT, 3), ("192.0.2.53", 53, 1)]
-        assert chain.refused == [(c.PAGE_NAME, chain.page.port)]
+        assert len(chain.turn.seen) == 1 and chain.doh.queries == []
+        assert [(h, p, a) for h, p, a, _t in chain.datagram_log] == [(c.TURN_NAME, c.TURN_PORT, 3), ("unknown.test", c.TURN_PORT, 3), ("192.0.2.53", 53, 1)]
+        assert chain.refused == [("unknown.test", chain.page.port)]
+        assert (c.PAGE_NAME, chain.page.port) in chain.connects
         # and the explanation says why the allocation could not have been asked for
         why = chain.explain({"status": "TIMEOUT"}).splitlines()[-1]
         assert "went along the UDP relay" in why and c.TURN_NAME in why

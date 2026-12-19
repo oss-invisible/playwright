@@ -24,6 +24,7 @@ def test_the_four_states_are_reached_on_a_real_page(firefox_binary):
 
     from invisible_core import windows_version_to_declare
     from invisible_core.launch import build_launch_plan
+    from invisible_core._udp_exit import launch_proxy_command
     from invisible_core.juggler import connection as conn
 
     PAGE = (b"<!doctype html><html><head><title>t</title></head><body>"
@@ -50,7 +51,8 @@ def test_the_four_states_are_reached_on_a_real_page(firefox_binary):
         port = srv.server_address[1]
         threading.Thread(target=srv.serve_forever, daemon=True).start()
         c = conn.launch(firefox_binary, profile_dir, headless=True,
-                         env=plan.env, windows_version=windows_version_to_declare(11))
+                         env=plan.env, proxy_command=launch_proxy_command(None, exit=None),
+                         windows_version=windows_version_to_declare(11))
         try:
             # ⛔ THE PAGE'S LISTENERS ARE BORN ON THE ATTACH, on the reader thread, before the next event of the session is delivered:
             # the connection hands each event to the listeners of that moment (dispatch_event copies the list), so a Lifecycle built

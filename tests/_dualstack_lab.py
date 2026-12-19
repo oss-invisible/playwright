@@ -1857,7 +1857,7 @@ class Workers:
 
 
 class JsonLog:
-    """One JSON object per line, written and flushed under a lock (the record of a server read by the probe after the server is closed)."""
+    """One JSON object per line, written and flushed under a lock that holds for the threads of this process only (the record of a server, read by ``read_jsonl`` from the process of the probe, while the server is open or after it is closed). A record exists in the log once its newline is written: a reader of another process can see the end of the file between the text of a record and its newline, and ``read_jsonl`` leaves that last, unfinished line out."""
 
     def __init__(self, path: Path) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -1871,10 +1871,15 @@ class JsonLog:
 
 
 def read_jsonl(path: Path) -> List[Dict[str, Any]]:
-    """The records of a server's log (one JSON object per line); no file is no record."""
+    """The whole records of a server's log (one JSON object per line); no file is no record.
+
+    A record exists once its newline is written, and the server writes while the probe reads (the log of the lab's sites is read at every visit, while the server runs, from another process): what follows the
+    last newline is a record still being written, which the next reading will see whole, and it is left out. A whole line that is not JSON is an error."""
     if not path.is_file():
         return []
-    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    text = path.read_text(encoding="utf-8")
+    whole = text[: text.rfind("\n") + 1]
+    return [json.loads(line) for line in whole.splitlines() if line.strip()]
 
 
 #: The field the DNS trap writes (true) in the record of a question of Firefox's connectivity service, which the trap answers: a question the browser asks of the system's resolver at any road, which a retail

@@ -19,8 +19,8 @@ THE NAMES. The proxy never uses the resolver of the system: a name goes to the f
 is the one that asks the lab's DNS server (A and AAAA, ``_dualstack_dns`` codec) at the address and port it is given. A name that is an IP literal (a SOCKS5 DOMAINNAME carrying digits,
 as getaddrinfo takes it) is its own address and is not asked.
 
-THE NAMES ONLY (``names_only``: true). A proxy that resolves every name itself, with its own resolver, and refuses an address a client has resolved: SOCKS5 answers a CONNECT with ATYP 1 or 4 with reply 0x02 (connection not
-allowed by ruleset) and one with ATYP 3 is served, the name resolved by the lab's DNS and never by the system; an HTTP proxy answers a CONNECT to an IPv4 literal or to ``[IPv6]`` with 403 and serves a CONNECT to a name.
+THE NAMES ONLY (``names_only``: true). A proxy that resolves every name itself, with its own resolver, and refuses an address a client has resolved: SOCKS5 answers a CONNECT to an address in every form (ATYP 1, ATYP 4, and ATYP 3 that carries an IP literal, which is what retail Firefox with remote DNS sends for a literal destination) with reply 0x02 (connection not
+allowed by ruleset) and a CONNECT to a name (ATYP 3 that is not a literal) is served, the name resolved by the lab's DNS and never by the system; an HTTP proxy answers a CONNECT to an IPv4 literal or to ``[IPv6]`` with 403 and serves a CONNECT to a name.
 Everything else is as it is without the option (an absolute-form request, the exit policy, UDP), except one answer: a SOCKS5 proxy with ``udp`` ``none`` refuses UDP ASSOCIATE with reply 0x02 (connection not allowed by ruleset) and
 not with 0x07, the answer a residential provider that takes names only gives on its endpoint that carries no UDP (census of 18/12/2026, a private study repository). The record of a refused request has the outcome ``literal_refused`` (``target_kind`` ``lit4`` or ``lit6``, ``atyp`` for SOCKS5,
 ``status`` 403 for HTTP), and the same record fields as every other request: what the proxy saw is what a test reads.
@@ -792,9 +792,11 @@ class Proxy:
         return True
 
     def _literal_refused(self, command: str, host: str, port: int, atyp: Optional[int] = None, **extra: Any) -> bool:
-        """True (and the refusal recorded, with the address only when it is in the lab) when this proxy takes names only and the request names ``host`` by an address: an ATYP 1 or 4 of SOCKS5, a CONNECT to a literal of HTTP."""
+        """True (and the refusal recorded, with the address only when it is in the lab) when this proxy takes names only and the request names ``host`` by an address, in every form: an ATYP 1 or 4 of SOCKS5, an ATYP 3
+        that carries an IP literal (what retail Firefox with remote DNS sends for a literal destination: nsSOCKSIOLayer.cpp, ``nsSOCKSSocketInfo::WriteV5ConnectRequest``, writes address type 3 with the destination host
+        whatever it is), a CONNECT to a literal of HTTP. A name (ATYP 3 that is not a literal) is not refused here. ``atyp`` is recorded as received."""
         literal = address_of(host)
-        if not self.config.names_only or literal is None or atyp == ATYP_NAME:
+        if not self.config.names_only or literal is None:
             return False
         self._record(command, LITERAL_REFUSED, kind=kind_of(literal[0]), target=host if self._inside(host) else None, port=port, atyp=atyp, **extra)
         return True

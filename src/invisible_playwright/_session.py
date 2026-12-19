@@ -72,7 +72,7 @@ def apply_session_geo(session: Any, geo: Any) -> None:
     and `default_session`: four copies of five assignments is how a field gets added to three of them.
 
     The exit travels as the core's `Exit`, whole (`session._exit`), never as the pieces of it: the declared network
-    (`declared_network`), the UDP verdict of the proxy (`SessionGeo.exit.udp_verdict`, `_build_prefs`) and the check that the exit
+    (`declared_network`), the road the first command tells the engine (`Exit.to_road`, read by the server from `SessionGeo.exit`) and the check that the exit
     holds (`egress_ancora_valido`) all read it from there."""
     session._timezone = geo.timezone
     session._locale = geo.locale
@@ -505,8 +505,8 @@ class CommonLaunch:
     #: The exit of the session as the core measured it ONCE at launch (`SessionGeo.exit`, an `invisible_core.Exit`: the address a
     #: site sees, the IPv4 and IPv6 exits, what the UDP relay of a SOCKS5 proxy carried), or None before the geo step. Set by
     #: `apply_session_geo`, and every fact the session derives from the exit reads it here: the declared network
-    #: (`declared_network`, which has no answer without it), the UDP verdict that travels to the server in the prefs
-    #: (`EXIT_PREF`, the whole `_exit`) and the check that the exit holds (`egress_ancora_valido`).
+    #: (`declared_network`, which has no answer without it), the exit that travels to the server in the prefs
+    #: (`EXIT_PREF`, the whole `_exit`), from which the server builds the road of the first command and the check that the exit holds (`egress_ancora_valido`).
     _exit: Optional[Exit] = None
 
     def _resolve_headless(self) -> bool:

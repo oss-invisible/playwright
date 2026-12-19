@@ -22,9 +22,10 @@ gate that cannot see its own subject change is not a gate on that subject.
 
 This one compares two files in the tree and asks the network nothing, which is
 what lets it live in the default selection: it runs in `pytest -q`, so it runs
-in the `unit` job that `gate` requires, and it runs in the pre-push hook on the
-machine of whoever writes the bump. The defect is refused where it is made
-instead of being reported where it has already shipped.
+in the `unit` job that `gate` requires. The pre-push runs no test (the unit
+suite runs on GitHub, in the `unit` job of tests.yml), so the defect is refused
+in the pull request round, before the merge, instead of being reported where it
+has already shipped.
 
 WHAT IT DOES NOT DO, said plainly so nobody trusts it wider than it is. It does
 not check the DATE against the upload, because at bump time there is no upload

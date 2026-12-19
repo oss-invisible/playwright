@@ -15,6 +15,7 @@ import tempfile
 
 import pytest
 
+from invisible_core._udp_exit import launch_proxy_command
 from invisible_core.juggler import connection as conn
 
 
@@ -35,8 +36,10 @@ def test_python_talks_to_juggler_without_node(firefox_binary):
     plan = build_launch_plan(42, profile_dir=profile_dir, binary_path=firefox_binary,
                               timezone="UTC", locale="en-US")
 
+    # The first command of the launch is the core's: no proxy and no measured exit (`launch_proxy_command(None, exit=None)`).
     c = conn.launch(firefox_binary, profile_dir, headless=True,
                      env=plan.env, ready_timeout=60.0,
+                     proxy_command=launch_proxy_command(None, exit=None),
                      windows_version=windows_version_to_declare(42))
     events: list = []
     # ⛔ THREE arguments, not two. `_deliver` calls the handler with
@@ -95,6 +98,7 @@ def test_an_invented_command_is_REJECTED_not_ignored(firefox_binary):
                               timezone="UTC", locale="en-US")
     c = conn.launch(firefox_binary, profile_dir, headless=True,
                      env=plan.env, ready_timeout=60.0,
+                     proxy_command=launch_proxy_command(None, exit=None),
                      windows_version=windows_version_to_declare(7))
     try:
         c.send("Browser.enable", {"attachToDefaultContext": True},

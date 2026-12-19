@@ -1122,6 +1122,20 @@ def test_a_names_only_socks5_proxy_refuses_an_address_with_reply_2_and_serves_a_
         ("CONNECT", 1, "lit4", LOOP4, px.LITERAL_REFUSED), ("CONNECT", 4, "lit6", LOOP6, px.LITERAL_REFUSED), ("CONNECT", 3, "name", DUAL, px.OK)], env.records.of(proxy)
 
 
+def test_a_names_only_socks5_proxy_refuses_an_address_written_as_a_name_with_reply_2(env, sites):
+    """Retail Firefox with remote DNS sends a literal destination as a name: nsSOCKSIOLayer.cpp, ``nsSOCKSSocketInfo::WriteV5ConnectRequest``, writes address type 3 (ATYP 3) with the destination host whatever it is, an IP
+    literal too. A proxy that takes names only refuses an address in every form, so an ATYP 3 that carries a literal gets reply 2 and no site is reached (the cell ``names-only-literal`` found retail loading the IPv4 literal
+    through the proxy of the lab: the proxy tunnelled an address). A real name in ATYP 3 is still served."""
+    proxy = env.proxy(px.SOCKS5, policy=px.V4, udp=px.UDP_NONE, names_only=True)
+    mark = len(sites.heads)
+    assert socks5_get(proxy, 3, LOOP4, sites.tcp_port) == (2, None), "an IPv4 literal written as a name (ATYP 3) must get reply 2 (connection not allowed by ruleset)"
+    assert socks5_get(proxy, 3, LOOP6, sites.tcp_port) == (2, None), "an IPv6 literal written as a name (ATYP 3) must get reply 2"
+    assert len(sites.heads) == mark, "a refused CONNECT must not reach a site"
+    assert socks5_get(proxy, 3, DUAL, sites.tcp_port) == (0, "4"), "a real name (ATYP 3) is still resolved by the resolver of the lab and served"
+    assert [(r["command"], r["atyp"], r["target_kind"], r["target"], r["outcome"]) for r in env.records.of(proxy)] == [
+        ("CONNECT", 3, "lit4", LOOP4, px.LITERAL_REFUSED), ("CONNECT", 3, "lit6", LOOP6, px.LITERAL_REFUSED), ("CONNECT", 3, "name", DUAL, px.OK)], env.records.of(proxy)
+
+
 def test_a_names_only_socks5_proxy_carries_no_udp_and_refuses_it_with_reply_2_where_one_that_does_not_take_names_only_says_7_and_an_address_outside_the_lab_is_not_written(env):
     proxy = env.proxy(px.SOCKS5, udp=px.UDP_NONE, names_only=True)
     reply = socks5_request(proxy, 3, 1, LOOP4, 0)

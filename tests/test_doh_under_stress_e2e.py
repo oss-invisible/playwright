@@ -42,7 +42,7 @@ from test_doh_through_the_proxy_e2e import (  # noqa: F401  (the hermetic sessio
     _hermetic_session, _is_address, _launch, _page_in, _text, _why)
 
 import _doh_servers as ds
-from _doh_servers import DOH_BOOTSTRAP, DOH_HOST, DOH_PORT, QTYPE_A, QTYPE_AAAA
+from _doh_servers import QTYPE_A, QTYPE_AAAA
 
 pytestmark = pytest.mark.e2e
 
@@ -92,12 +92,13 @@ def _navigate(context, url, timeout_ms):
 
 
 def _only_the_doh_road_was_used(doh, gw, watcher):
-    """The layout assertions of the context-only e2e: the DoH was reached by the gateway of the context, by address,
+    """The layout assertions of the context-only e2e: the DoH was reached by the gateway of the context, the page was named to it in the
+    form of its road (by address where the lab answered its exit echoes, by name after the DoH answer where the road is not measured),
     and nothing went past it."""
     why = _why(doh, gw)
-    assert (DOH_BOOTSTRAP, DOH_PORT) in gw.connects, "no DoH CONNECT to the bootstrap address reached the gateway" + why
-    assert [h for h, _p in gw.connects if not _is_address(h) and h != DOH_HOST] == [], (
-        "a CONNECT carried a name: the browser must resolve with the DoH and connect by address" + why)
+    assert ds.doh_server_problems(gw) == [], "the DoH did not reach the gateway in the form of its road: %s" % ds.doh_server_problems(gw) + why
+    assert ds.road_form_problems(gw, doh) == [], (
+        "the form in which the browser named the page to the gateway is not the one of its road: %s" % ds.road_form_problems(gw, doh) + why)
     assert "direct" not in {q.via for q in doh.queries}, "something reached the DoH without the proxy of the context" + why
     _assert_every_connection_went_through_the_gateway(doh, gw)
     # Context-only layout: the default context resolves natively and never uses the DoH, so a refused certificate (the lookup
@@ -116,7 +117,7 @@ def _only_the_doh_road_was_used(doh, gw, watcher):
 def test_a_slow_doh_still_resolves_the_name_of_a_proxied_context(firefox_binary, doh, pages, gateway, watcher,
                                                                  record_property):
     """`slow-a.test` is known only to the FakeDoh, which answers it 2 s after the query. The page of a context with a
-    proxy of its own must load within 30 s, reached by address through that proxy."""
+    proxy of its own must load within 30 s, reached through that proxy in the form of its road."""
     doh.names["slow-a.test"] = "127.0.0.1"
     doh.delay_names["slow-a.test"] = DOH_LATENCY_S
     gw = gateway("gw")
@@ -152,8 +153,10 @@ def test_a_slow_doh_still_resolves_the_name_of_a_proxied_context(firefox_binary,
         "a query was answered after only %.2f s: the FakeDoh did not hold it (A and AAAA: %s)"
         % (min(a.delay for a in answers), [(a.qtype, round(a.delay, 2)) for a in answers]) + why)
     assert doh.vias_of("slow-a.test", QTYPE_A) == {"gw"}, "slow-a.test (A) was not asked by gw (the proxy of the context)" + why
-    assert not [h for h, _p in gw.connects if h == "slow-a.test"], "the browser sent the NAME to the gateway" + why
-    assert ("127.0.0.1", pages.port) in gw.connects, "the page was not reached by address through the gateway" + why
+    assert ds.road_form_problems(gw, doh) == [], (
+        "the form in which the browser named the page to the gateway is not the one of its road: %s" % ds.road_form_problems(gw, doh) + why)
+    assert ds.page_target(gw, doh, "slow-a.test", pages.port) in gw.connects, (
+        "the page was not reached, in the form of the road, through the gateway" + why)
     assert _asked_outside(doh, "slow-a.test") == [], (
         "the DoH was asked for a name that is not the proxied context's: %s" % _asked_outside(doh, "slow-a.test") + why)
     _only_the_doh_road_was_used(doh, gw, watcher)
@@ -212,7 +215,8 @@ def test_a_name_the_doh_refused_once_resolves_on_the_next_request(firefox_binary
     assert [a for a in doh.answers_for("flaky-a.test", QTYPE_A) if a.outcome == "answered"], (
         "the DoH never answered the name after the refusal" + why)
     assert doh.vias_of("flaky-a.test", QTYPE_A) == {"gw"}, "flaky-a.test (A) was not asked by gw only" + why
-    assert not [h for h, _p in gw.connects if h == "flaky-a.test"], "the browser sent the NAME to the gateway" + why
+    assert ds.road_form_problems(gw, doh) == [], (
+        "the form in which the browser named the page to the gateway is not the one of its road: %s" % ds.road_form_problems(gw, doh) + why)
     assert _asked_outside(doh, "flaky-a.test") == [], (
         "the DoH was asked for a name that is not the proxied context's: %s" % _asked_outside(doh, "flaky-a.test") + why)
     _only_the_doh_road_was_used(doh, gw, watcher)

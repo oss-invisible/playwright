@@ -46,6 +46,24 @@
 #       -> this is not the window. The core has been published, so the pin
 #          names a version that was never uploaded. Hard failure, red.
 #
+# A BRANCH ROUND CALLS THIS WITH `from-branch: true` (tests.yml: a pull request,
+# or a push or a manual run of any branch but main). There, a pin that the index
+# does not have - the project is not on it at all, or it is but not at the pinned
+# version - is not red and not a skip: the version is the one the core's branch of
+# the same name builds, and the unit suite has to run against it. The job
+# `from-branch` below builds the core from that branch (the branch of the same
+# name as this one, or the one a pull request declares with a `core-ref: <branch>`
+# line of its body, scripts/ci_core_branch.py) and refuses a wheel whose version is
+# not EXACTLY the pin: that is the check the `==` specifier makes at install time,
+# made here against the commit that is built. The wheel goes out as an artifact
+# (`artifact`), and the jobs that install this package install it first
+# (.github/actions/core-from-branch), so the pin is satisfied without the index.
+# This is the "git fallback" the paragraph above refuses, with the content
+# compared: the version is checked against the pin, and a core branch that does
+# not exist or does not build the pin is red, never a skip. A push to main, a
+# release (publish.yml asks the index itself) and every caller that does not pass
+# `from-branch` keep the three outcomes above, unchanged.
+#
 # Anything ambiguous (index unreachable, malformed answer, no `==` pin in
 # pyproject.toml, two of them) is also a hard failure. A gate that answers
 # "skip" when it does not know would silently disable this repo's whole CI the
@@ -59,16 +77,40 @@ name: core-on-index
 
 on:
   workflow_call:
+    inputs:
+      from-branch:
+        description: >-
+          A branch round: a pin that the index does not have is satisfied by the
+          core built from the core's branch (see the header). Never for main.
+        type: boolean
+        default: false
+      caller:
+        description: >-
+          Who asks, when more than one workflow of the same run calls this one (tests.yml and e2e.yml both do, from branch.yml): it is in the name of the
+          artifact of the wheel, because upload-artifact v4 answers 409 for a name the run already holds.
+        type: string
+        default: ''
     outputs:
       available:
         description: >-
           "true" when the invisible-core version pinned in pyproject.toml can
-          be resolved from the package index. Any other value means the caller
-          must not attempt an install.
+          be resolved from the package index, or (a branch round) from the wheel
+          of `artifact`. Any other value means the caller must not attempt an
+          install.
         value: ${{ jobs.probe.outputs.available }}
       pin:
         description: The invisible-core version this repo pins.
         value: ${{ jobs.probe.outputs.pin }}
+      source:
+        description: >-
+          "index" when the pin is resolved from the package index, "branch" when
+          the core is built from the core's branch and installed from `artifact`.
+        value: ${{ jobs.probe.outputs.source }}
+      artifact:
+        description: >-
+          The name of the artifact that holds the wheel of the core when `source`
+          is "branch", empty otherwise.
+        value: ${{ jobs.probe.outputs.artifact }}
 
 permissions:
   contents: read
@@ -81,6 +123,8 @@ jobs:
     outputs:
       available: ${{ steps.probe.outputs.available }}
       pin: ${{ steps.probe.outputs.pin }}
+      source: ${{ steps.probe.outputs.source }}
+      artifact: ${{ steps.probe.outputs.artifact }}
     steps:
       # SHA-pinned like e2e.yml: this job decides whether the rest of the repo's
       # CI runs at all, so it is the last place to want a moving tag.
@@ -92,6 +136,9 @@ jobs:
 
       - id: probe
         shell: bash
+        env:
+          FROM_BRANCH: ${{ inputs.from-branch }}
+          CALLER: ${{ inputs.caller }}
         run: |
           python - <<'PY'
           import json, os, re, sys, time, tomllib, urllib.error, urllib.request
@@ -138,7 +185,24 @@ jobs:
                   f"Declared: {deps}")
           pin = pins[0]
           print(f"pyproject.toml pins {DIST}=={pin}")
-          write("GITHUB_OUTPUT", f"pin={pin}")
+          # `source` and `artifact` are answered on every path: the index and no artifact, unless the branch round below says otherwise
+          # (a later line of GITHUB_OUTPUT with the same name replaces an earlier one).
+          write("GITHUB_OUTPUT", f"pin={pin}\nsource=index\nartifact=")
+
+          def build_from_branch(why):
+            # A branch round only (the caller passes `from-branch`): the pin is satisfied by the core built from the core's branch, in the job
+            # `from-branch` of this workflow, which refuses a core that does not build exactly the pin and which every caller job waits for.
+            print(f"::notice title={DIST}=={pin} is not on the index::{why} This is a branch round: the core is built from the core's "
+                  f"branch and the jobs install that wheel, never the index.")
+            write("GITHUB_STEP_SUMMARY",
+                  f"{DIST}=={pin} is not on the index ({why}): this branch round builds the core from the core's branch "
+                  f"(job `from-branch`).\n")
+            # The attempt is in the name: upload-artifact v4 answers 409 for a name the run already holds, which a re-run of the jobs would hit.
+            caller = os.environ.get("CALLER", "")
+            write("GITHUB_OUTPUT", f"available=true\nsource=branch\nartifact=core-wheel-{caller + '-' if caller else ''}{os.environ.get('GITHUB_RUN_ATTEMPT', '1')}")
+            sys.exit(0)
+
+          from_branch = os.environ.get("FROM_BRANCH") == "true"
 
           # ---- is it on the index? --------------------------------------------
           url = f"https://pypi.org/simple/{DIST}/"
@@ -166,6 +230,8 @@ jobs:
               die(f"could not read {url} after 3 attempts ({last}). That is not a "
                   f"verdict, so this job fails instead of guessing. Re-run it.")
 
+          if unpublished and from_branch:
+              build_from_branch(f"{DIST} has never been published to the index")
           if unpublished:
               msg = (f"{DIST} has never been published to the index. This is the "
                      f"expected publish window: the core is uploaded first, this "
@@ -187,6 +253,8 @@ jobs:
           if not versions:
               die(f"{url} answered but listed no versions. The index API changed shape "
                   f"or served something unexpected; refusing to turn that into a skip.")
+          if pin not in versions and from_branch:
+              build_from_branch(f"the index publishes {len(versions)} version(s), up to {sorted(versions)[-1]}, and not {pin}")
           if pin not in versions:
               shown = sorted(versions)[-10:]   # diagnostics only, so a plain sort
               die(f"pyproject.toml pins {DIST}=={pin}, but the index publishes "
@@ -201,7 +269,64 @@ jobs:
           PY
 
       - name: Say so in the run summary
-        if: steps.probe.outputs.available == 'true'
+        if: steps.probe.outputs.available == 'true' && steps.probe.outputs.source == 'index'
         run: |
           echo "invisible-core==${{ steps.probe.outputs.pin }} is on the index; jobs run normally." \
             >> "$GITHUB_STEP_SUMMARY"
+
+  # A branch round only (`source` is "branch"): the core of the branch is built into a wheel, which is the core the pin is
+  # satisfied with. The core's repository is public, and the job reads nothing of it but the commit it resolved. A failure here
+  # fails this workflow, so every job of the caller that needs it is skipped and the caller's gate is red: a pin the index lacks
+  # and no core to put in its place is never a skip.
+  from-branch:
+    name: the core of the branch, built
+    needs: probe
+    if: needs.probe.outputs.source == 'branch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { fetch-depth: 1 }
+
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with: { python-version: '3.12' }
+
+      - id: which
+        name: which branch and commit of the core this round builds
+        env:
+          EVENT: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          HEAD_REF: ${{ github.head_ref }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+          PIN: ${{ needs.probe.outputs.pin }}
+        # The body is untrusted: it reaches the script through `env:` and a file, never through an interpolation in `run:`.
+        run: |
+          printf '%s' "$PR_BODY" > "$RUNNER_TEMP/pr_body.txt"
+          python scripts/ci_core_branch.py resolve --event "$EVENT" --ref-name "$REF_NAME" --head-ref "$HEAD_REF" --body-file "$RUNNER_TEMP/pr_body.txt" --pin "$PIN"
+
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          repository: oss-invisible/core
+          ref: ${{ steps.which.outputs.sha }}
+          path: core-checkout
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: build the wheel of the core (`pip wheel --no-deps`)
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip wheel --no-deps --wheel-dir "$RUNNER_TEMP/core-wheel" ./core-checkout
+
+      - name: the wheel is pure Python and its version is exactly the pin
+        env:
+          PIN: ${{ needs.probe.outputs.pin }}
+          BRANCH: ${{ steps.which.outputs.branch }}
+          SHA: ${{ steps.which.outputs.sha }}
+        run: python scripts/ci_core_branch.py check-wheel --dir "$RUNNER_TEMP/core-wheel" --pin "$PIN" --branch "$BRANCH" --sha "$SHA"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ${{ needs.probe.outputs.artifact }}
+          path: ${{ runner.temp }}/core-wheel/invisible_core-*.whl
+          if-no-files-found: error
+          retention-days: 1

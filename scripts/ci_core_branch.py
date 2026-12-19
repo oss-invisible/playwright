@@ -1,0 +1,206 @@
+"""The core a branch round tries when the version this repository pins is not on the package index.
+
+`core-on-index.yml` answers "is the pinned `invisible_core==N` on the index?". On a branch round (any round but a push to main) a
+pin that the index does not have yet is not red: the core is built from the branch of oss-invisible/core that goes with this
+one, and the unit suite and the checks that install this package run against that wheel. Two commands, both run by the job
+`from-branch` of core-on-index.yml:
+
+    ci_core_branch.py resolve --event NAME --ref-name NAME [--head-ref NAME] [--body-file PATH] [--pin VERSION]
+        The core branch and its commit. On a push or a manual run it is the branch of the same name as this one
+        (`--ref-name`); on a pull request it is its head branch (`--head-ref`), unless the body declares another with ONE
+        line, `core-ref: <branch>`. The grammar and the checks are those of the `wrapper-ref:` line of the core's own job
+        (scripts/wrapper_on_this_core.py of the core): the line starts with `core-ref:` (nothing before it, lower case),
+        ONE space, then the branch and nothing else (a trailing CR is ignored); the branch is made of letters, digits and
+        `. _ - /`, does not start with `-`, `.` or `/`, does not end with `/`, `.` or `.lock`, and has no `..` and no `//`.
+        A line that starts with `core-ref` and optional blanks and `:` in any case but does not fit is an ERROR, not an
+        ignored line; so are two such lines. The branch must exist in the core's repository: one that does not is red, and
+        the message names it. The commit is asked once, here, and the job checks out that sha: a branch that moves in the
+        middle of the round is not read twice. Writes `branch` and `sha` to $GITHUB_OUTPUT.
+
+    ci_core_branch.py check-wheel --dir DIR --pin VERSION --branch NAME --sha SHA
+        The wheel the build left in DIR: exactly one `invisible_core-*.whl`, pure Python (`py3-none-any`: one wheel serves
+        both systems the unit suite runs on), and its version EXACTLY the pin. Another version is red, with the core branch, its
+        sha, the version it built and the pin in the message: the branch is not the core this repository is made for.
+
+Nothing here is read by a release: publish.yml asks the index itself and does not call this.
+"""
+from __future__ import annotations
+
+import argparse
+import os
+import pathlib
+import re
+import subprocess
+import sys
+
+CORE_REPO_URL = "https://github.com/oss-invisible/core"
+
+#: One question to the core's repository is asked up to LS_REMOTE_ATTEMPTS times, each bounded by LS_REMOTE_TIMEOUT_SECONDS; an
+#: exit 0 is an answer (an empty one too: the branch does not exist), and a call that gave none is red, never "no such branch".
+LS_REMOTE_ATTEMPTS = 3
+LS_REMOTE_TIMEOUT_SECONDS = 30
+
+_DECLARATION = re.compile(r"^core-ref[ \t]*:", re.IGNORECASE)
+_DECLARATION_OK = re.compile(r"^core-ref: ([A-Za-z0-9._/-]+)$")
+_NAME_OK = re.compile(r"[A-Za-z0-9._/-]+")
+_SHA40 = re.compile(r"[0-9a-f]{40}")
+_WHEEL = re.compile(r"^(?P<name>[A-Za-z0-9_.]+)-(?P<version>[^-]+)-(?P<tag>[^-]+-[^-]+-[^-]+)\.whl$")
+
+
+class CoreBranchError(Exception):
+    """The core branch of this round cannot be chosen, found or used."""
+
+
+def declared_core_refs(body: str) -> list[str]:
+    """The lines of ``body`` that try to declare a core ref (right or wrong), CR cut."""
+    return [line.rstrip("\r") for line in (body or "").split("\n") if _DECLARATION.match(line)]
+
+
+def _branch_name_problem(name: str) -> str | None:
+    if not name or not _NAME_OK.fullmatch(name):
+        return "it is made of letters, digits and . _ - / and nothing else"
+    if name[0] in "-./" or name[-1] in "/." or name.endswith(".lock") or ".." in name or "//" in name:
+        return "it is not a valid branch name (no leading `-`, `.` or `/`, no trailing `/` or `.` or `.lock`, no `..`, no `//`)"
+    return None
+
+
+def _ls_remote_heads(branch: str) -> str:
+    """What `git ls-remote --heads` of the core's repository says about ``branch``."""
+    cmd = ["git", "ls-remote", "--heads", CORE_REPO_URL, f"refs/heads/{branch}"]
+    failed = []
+    for attempt in range(1, LS_REMOTE_ATTEMPTS + 1):
+        try:
+            done = subprocess.run(cmd, capture_output=True, text=True, timeout=LS_REMOTE_TIMEOUT_SECONDS)
+        except subprocess.TimeoutExpired:
+            failed.append(f"attempt {attempt}: did not answer within {LS_REMOTE_TIMEOUT_SECONDS} s")
+            continue
+        if done.returncode == 0:
+            return done.stdout
+        failed.append(f"attempt {attempt}: git ls-remote exit {done.returncode}: {done.stderr.strip()}")
+    raise CoreBranchError(f"blocked: cannot ask {CORE_REPO_URL} for its branches (refs/heads/{branch}): no answer in "
+                          f"{LS_REMOTE_ATTEMPTS} attempts ({'; '.join(failed)}). The core of this round is not known, and no job "
+                          "runs on a guess")
+
+
+def _head_sha(text: str, branch: str, pin: str | None) -> str:
+    """The commit of ``branch`` in the output ``text`` of `git ls-remote --heads`: the line whose ref is EXACTLY
+    `refs/heads/<branch>`, once, with a sha of 40 lower-case hex characters."""
+    shas = []
+    for row in (text or "").splitlines():
+        sha, _, ref = row.partition("\t")
+        if row.strip() and ref.strip() == f"refs/heads/{branch}":
+            shas.append(sha.strip())
+    if not shas:
+        needs = f"invisible_core=={pin} is not on the index, so" if pin else "so"
+        raise CoreBranchError(f"the core has no branch `{branch}` (looked for refs/heads/{branch} in {CORE_REPO_URL}), "
+                              f"{needs} this round has no core to run against. Push that branch of the core, or declare "
+                              "another with one line of the pull request's body, `core-ref: <branch>`")
+    if len(shas) > 1:
+        raise CoreBranchError(f"{CORE_REPO_URL} answered {len(shas)} lines for refs/heads/{branch}, one is expected: " + " | ".join(shas))
+    if not _SHA40.fullmatch(shas[0]):
+        raise CoreBranchError(f"the commit {shas[0]!r} that {CORE_REPO_URL} gives for refs/heads/{branch} is not 40 lower-case hex characters")
+    return shas[0]
+
+
+def choose_core_branch(event: str, ref_name: str, head_ref: str | None = None, body: str | None = None) -> tuple[str, str]:
+    """(branch, why): the branch of the core this round builds. Raises ``CoreBranchError``."""
+    if event == "pull_request":
+        lines = declared_core_refs(body or "")
+        if len(lines) > 1:
+            raise CoreBranchError(f"the body of the pull request has {len(lines)} `core-ref:` lines, one is allowed: "
+                                  + " | ".join(repr(x) for x in lines))
+        if lines:
+            m = _DECLARATION_OK.match(lines[0])
+            if not m:
+                raise CoreBranchError(f"malformed line {lines[0]!r}: it is `core-ref: <branch>`, one space, the branch made of "
+                                      "letters, digits and . _ - / and nothing else")
+            problem = _branch_name_problem(m.group(1))
+            if problem:
+                raise CoreBranchError(f"malformed line {lines[0]!r}: {problem}")
+            return m.group(1), f"declared by the pull request (`core-ref: {m.group(1)}`)"
+        problem = _branch_name_problem(head_ref or "")
+        if problem:
+            raise CoreBranchError(f"the head branch of the pull request, {head_ref!r}, cannot name a core branch: {problem}")
+        return head_ref, "the branch of the same name as the head branch of the pull request"
+    if event in ("push", "workflow_dispatch"):
+        if ref_name == "main":
+            raise CoreBranchError("a push to main is not a branch round: the core this repository pins must be on the index there")
+        problem = _branch_name_problem(ref_name)
+        if problem:
+            raise CoreBranchError(f"the branch {ref_name!r} cannot name a core branch: {problem}")
+        return ref_name, "the branch of the same name as this one"
+    raise CoreBranchError(f"event `{event}` is not one the core of a branch round is chosen for (a push, a manual run, a pull request)")
+
+
+def resolve(event: str, ref_name: str, head_ref: str | None, body: str | None, pin: str | None, ls_remote=None) -> tuple[str, str, str]:
+    """(branch, sha, why). ``ls_remote(branch)`` returns the text of `git ls-remote --heads` (injected by the tests)."""
+    branch, why = choose_core_branch(event, ref_name, head_ref, body)
+    return branch, _head_sha((ls_remote or _ls_remote_heads)(branch), branch, pin), why
+
+
+def check_wheel(directory, pin: str, branch: str, sha: str) -> str:
+    """The path of the one wheel of ``directory`` when it is pure Python and of exactly the pin. Raises ``CoreBranchError``."""
+    wheels = sorted(pathlib.Path(directory).glob("invisible_core-*.whl"))
+    if len(wheels) != 1:
+        raise CoreBranchError(f"the build of the core branch `{branch}` ({sha}) left {len(wheels)} wheel(s) named invisible_core-*.whl "
+                              f"in {directory}, one is expected: {[w.name for w in wheels]}")
+    m = _WHEEL.match(wheels[0].name)
+    if not m:
+        raise CoreBranchError(f"the wheel {wheels[0].name!r} of the core branch `{branch}` ({sha}) has no name this check can read")
+    if m.group("tag") != "py3-none-any":
+        raise CoreBranchError(f"the wheel {wheels[0].name!r} of the core branch `{branch}` ({sha}) is not pure Python (tag "
+                              f"{m.group('tag')}): this build is made on one system and the suite installs it on two, so a wheel for "
+                              "each system must be built")
+    if m.group("version") != pin:
+        raise CoreBranchError(f"the core branch `{branch}` at {sha} builds invisible_core {m.group('version')}, and this repository pins "
+                              f"invisible_core=={pin}, which is not on the index. The pin must name the version of the core branch it "
+                              "goes with (python scripts/sync_core_pin.py), or the branch must build the pinned version")
+    return str(wheels[0])
+
+
+def _out(path_var: str, text: str) -> None:
+    path = os.environ.get(path_var)
+    if path:
+        with open(path, "a", encoding="utf-8") as fh:
+            fh.write(text + "\n")
+
+
+def _fail(message: str) -> int:
+    print(f"::error title=core of the branch::{message}")
+    _out("GITHUB_STEP_SUMMARY", f"### CI stopped: the core of this branch round cannot be used\n\n{message}\n")
+    return 1
+
+
+def _main(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    sub = parser.add_subparsers(dest="command", required=True)
+    one = sub.add_parser("resolve")
+    one.add_argument("--event", required=True)
+    one.add_argument("--ref-name", required=True)
+    one.add_argument("--head-ref", default="")
+    one.add_argument("--body-file")
+    one.add_argument("--pin")
+    two = sub.add_parser("check-wheel")
+    two.add_argument("--dir", required=True)
+    two.add_argument("--pin", required=True)
+    two.add_argument("--branch", required=True)
+    two.add_argument("--sha", required=True)
+    args = parser.parse_args(argv)
+    try:
+        if args.command == "resolve":
+            body = pathlib.Path(args.body_file).read_text(encoding="utf-8") if args.body_file else ""
+            branch, sha, why = resolve(args.event, args.ref_name, args.head_ref, body, args.pin)
+            print(f"core branch `{branch}` at {sha}: {why}")
+            _out("GITHUB_OUTPUT", f"branch={branch}\nsha={sha}")
+            _out("GITHUB_STEP_SUMMARY", f"invisible_core=={args.pin} is not on the index: this round builds the core branch `{branch}` "
+                                        f"({sha}), {why}.\n")
+        else:
+            wheel = check_wheel(args.dir, args.pin, args.branch, args.sha)
+            print(f"{pathlib.Path(wheel).name}: the core branch `{args.branch}` at {args.sha} builds exactly the pin {args.pin}")
+    except CoreBranchError as exc:
+        return _fail(str(exc))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(_main(sys.argv[1:]))

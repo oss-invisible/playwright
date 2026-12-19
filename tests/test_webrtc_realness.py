@@ -1198,7 +1198,7 @@ def _gather_where_the_udp_is_dropped(gateway, monkeypatch, measured):
     """Launch behind ``gateway`` (a SOCKS5 proxy whose UDP is not coherent), gather with a STUN server only its relay could
     reach, and say what the target must look like: a retail Windows at home on a network that blocks UDP.
 
-    The core measured the proxy before the launch declared it, and it is ``measured`` (``no`` or ``unmeasured``): the engine
+    The core measured the proxy before the launch declared it, and it is ``measured`` (``no`` or ``unmeasured``), so its road is ``none``: the engine
     sends the page's UDP nowhere, not to the relay and not direct, so the STUN request retransmits and ends in 701 in nICEr's
     own time. The page gets host candidates and no srflx: the session does not invent one (a candidate with the exit of TCP and
     no allocation behind it, raddr 0.0.0.0, is a value no browser makes)."""
@@ -1217,7 +1217,7 @@ def _gather_where_the_udp_is_dropped(gateway, monkeypatch, measured):
         res = page.evaluate(_RELAY_PROBE_JS, stun)
     carried = [(host, port) for host, port, _payload in gateway.datagrams]
     declared = declared_udp(gateway.proxy)
-    assert declared == measured, f"the core declared udp={declared} for this proxy, the measurement is {measured}"
+    assert declared == "none", f"the core declared road.exit.udp={declared} for this proxy, the measurement is {measured}: a road that is not whole is none"
     assert (STUN_NUMBER, STUN_PORT) not in carried, (
         f"the engine sent the page's UDP to a relay that was not measured coherent: {carried}")
     typ = [c["typ"] for c in candidates(res["candidates"])]

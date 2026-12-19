@@ -62,10 +62,14 @@ behavior anyone reaching for SOCKS5 specifically usually wants. `curl`'s equival
 distinction is the `socks5` versus `socks5h` scheme, the `h` meaning exactly this:
 resolve at the proxy, not locally.
 
-`invisible_playwright`'s own proxy wiring sets this preference to `true`
-automatically whenever a `socks5://` server is passed through the documented `proxy=`
-argument, [covered in full on the SOCKS5 authentication page](playwright-socks5-proxy-authentication.md#the-dns-half-which-almost-nobody-mentions).
-That path is not where this error tends to originate. It shows up when a SOCKS5
+`invisible_playwright` does not declare this preference: it stays at its stock, off
+default. Behind a proxy passed through the documented `proxy=` argument, no name reaches
+your machine's resolver anyway. The browser resolves each name itself, with
+DNS-over-HTTPS that leaves through the proxy, so the answer comes from the exit's side
+([how that works](does-a-proxy-leak-dns-doh-explained.md)). What a SOCKS5 proxy is then
+sent depends on what it accepts: the address the browser resolved where the proxy accepts
+addresses, the name of the site where it accepts only names or its exit has not been
+measured. That path is not where this error tends to originate. It shows up when a SOCKS5
 proxy is configured by hand through raw `firefox_user_prefs`, bypassing that wiring,
 with `network.proxy.socks_remote_dns` left at its stock, off default: the hostname
 resolves against your own local or restricted network instead of the proxy's, and
@@ -84,7 +88,8 @@ describes.
    resolve the name.
 3. **Confirm `network.proxy.socks_remote_dns` if you configured SOCKS5 by hand.** If
    you are not going through this project's documented `proxy=` argument, check the
-   preference was actually set; its stock default is off.
+   preference was actually set; its stock default is off, and this project does not set
+   it.
 4. **In a container or CI runner, test DNS from inside that exact environment.**
    [microsoft/playwright#6771](https://github.com/microsoft/playwright/issues/6771)
    shows this class of failure being environment-specific and intermittent rather
@@ -96,8 +101,8 @@ describes.
 
 DNS resolution is a network-layer question, answered identically regardless of how
 real the browser's fingerprint looks to a remote site. `invisible_playwright` passes
-proxy configuration to the patched engine and, for SOCKS5 specifically, forces
-remote resolution through the documented path; it does not retry a failed lookup,
+proxy configuration to the patched engine, which resolves names through the proxy by
+DNS-over-HTTPS on the documented path; it does not retry a failed lookup,
 guess at an address, or make an unreachable resolver reachable. A stock Playwright
 browser and this project's build fail an unresolvable hostname identically, because
 neither one is answering the failure at the identity layer.
@@ -113,9 +118,10 @@ destination hostname locally instead of at the exit is the classic case: the loc
 resolver cannot see a hostname the proxy's own network could have resolved fine.
 
 **What controls whether Firefox resolves locally or at the proxy?**
-`network.proxy.socks_remote_dns`. Off by default in stock Firefox; this project sets
-it to `true` automatically when a `socks5://` server goes through its documented
-`proxy=` argument.
+`network.proxy.socks_remote_dns`. Off by default in stock Firefox, and this project
+leaves it off. Behind a proxy passed through its documented `proxy=` argument, the browser
+resolves names itself with DNS-over-HTTPS through the proxy, so no name reaches the local
+resolver.
 
 **How do I confirm which side is failing to resolve?** Compare `curl --socks5`
 (local resolution) against `curl --socks5-hostname` (remote resolution) through the
@@ -126,8 +132,8 @@ the proxy is configured by hostname and that name fails to resolve. See
 [ERR_PROXY_CONNECTION_FAILED](err-proxy-connection-failed-playwright.md) for that
 adjacent case.
 
-**Can invisible_playwright fix a DNS resolution failure?** No. It forces correct
-remote resolution for SOCKS5 proxies configured through its own documented path, but
+**Can invisible_playwright fix a DNS resolution failure?** No. It resolves names
+through the proxy for proxies configured through its own documented path, but
 a genuinely dead domain, a broken local resolver, or a restricted CI network's DNS
 egress are outside anything a browser's identity layer touches.
 
@@ -157,5 +163,5 @@ for when it is the proxy's own name, not the destination's, that will not resolv
 
 *From the notes of [invisible_playwright](https://github.com/oss-invisible/playwright),
 a Firefox patched at the C++ level. DNS resolution happens below any fingerprint
-this project touches; when a SOCKS5 proxy is involved, `network.proxy.socks_remote_dns`
+this project touches; when a SOCKS5 proxy is configured by hand, `network.proxy.socks_remote_dns`
 decides which network's resolver actually gets asked.*

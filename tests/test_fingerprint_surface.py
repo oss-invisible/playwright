@@ -18,8 +18,8 @@ Detector libraries studied (all FOSS, MIT-licensed):
   - a public classic-harness test page        - the classic Puppeteer harness
 
 Everything runs against `about:blank` with NO network and NO proxy. The
-suite is intended to be part of the release-gate: pre-push hook runs
-`pytest -m e2e` and these tests must be green on every release.
+suite is intended to be part of the release-gate: the e2e round on GitHub runs
+`pytest -m e2e` (the pre-push runs no test) and these tests must be green on every release.
 
 Run only this file:
     pytest tests/test_fingerprint_surface.py -m e2e -v

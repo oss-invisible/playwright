@@ -77,6 +77,11 @@ counts requests per address, contexts are fine and cheaper. If a target compares
 sessions to each other, one process per identity is the pattern above, not contexts in
 one process.
 
+A proxy that hands out another exit to each connection still launches, but a site sees
+each connection from a different address; what the browser does behind it, and when it
+refuses a session whose fixed exit changed, is in [what the browser does when the exit
+rotates or changes](sticky-vs-rotating-proxy-sessions.md#what-the-browser-does-when-the-exit-rotates-or-changes).
+
 ## When per-request rotation is the right call
 
 There is a narrow case where rotating more often than per-session is correct: plain

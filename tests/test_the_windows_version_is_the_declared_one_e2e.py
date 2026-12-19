@@ -337,6 +337,7 @@ def _through_the_core(binary, seed, windows_version, hand_launched_version=None,
     `while_running(connection)` runs once the page is open, before the connection is closed.
 
     -> (the text of the failure, or None when a page opened). The engine's refusal is an abort, so it shows as a failed launch or as the pipe closing on the first command: either is the failure."""
+    from invisible_core._udp_exit import launch_proxy_command
     from invisible_core.juggler import connection as conn
     from invisible_core.launch import build_launch_plan
 
@@ -366,7 +367,7 @@ def _through_the_core(binary, seed, windows_version, hand_launched_version=None,
         try:
             with pytest.MonkeyPatch.context() as patch:
                 patch.setattr(conn, "_spawn_windows", spawn_and_note)
-                connection = conn.launch(binary, profile, headless=True, env=plan.env, ready_timeout=60.0, windows_version=windows_version)
+                connection = conn.launch(binary, profile, headless=True, env=plan.env, ready_timeout=60.0, proxy_command=launch_proxy_command(None, exit=None), windows_version=windows_version)
             connection.send("Browser.enable", {"attachToDefaultContext": True})
             connection.send("Browser.newPage", {})
             if while_running is not None:

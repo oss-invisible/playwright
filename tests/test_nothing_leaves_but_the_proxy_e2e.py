@@ -21,7 +21,9 @@ What each case proves (the page work is in ``_page_work.py``; every name points 
   question at all);
 * no direct connection: the watcher sees none to a DoH address, to port 53 or to a documentation address (with a launch gateway, none at all);
 * every name the page work needs is asked of the DoH, and only by the gateway of the context;
-* every CONNECT a gateway got carries an ADDRESS, never a name;
+* every CONNECT a gateway got names the destination in the form of its road: an ADDRESS where the lab answered the exit echoes of the gateway, a NAME
+  of the zone, and only after the DoH answered it through that gateway, where the road is not measured (the gateway of the LAUNCH: its exit is the declared
+  one, never measured; the proxy of a context is measured through the echoes the lab answers, see `_page_in`);
 * the work was done (the page opened, and the names the case must have asked were asked): a leak test that measures nothing is not green.
 
 The TURN server given by NAME over TCP is not here: it is the reproducer of an engine defect and has its own file
@@ -42,7 +44,7 @@ from test_doh_through_the_proxy_e2e import (  # noqa: F401  (the hermetic sessio
     _page_in, _why)
 
 import _doh_servers as ds
-from _doh_servers import DOH_HOST, QTYPE_A, FakeDoh
+from _doh_servers import QTYPE_A, FakeDoh
 from _page_work import ASKED, CASES, SETTLE_SECONDS, ZONE, CaseSite, is_documentation_address, site_name
 
 pytestmark = [pytest.mark.e2e, pytest.mark.usefixtures("the_udp_line")]
@@ -129,10 +131,10 @@ def test_a_kind_of_page_work_leaves_only_through_the_proxy_of_its_context(case, 
         assert asked_by_launch == [], (
             "a name of the page work left by the gateway of the LAUNCH, not by the one of the context: %s" % (asked_by_launch,) + why)
 
-    # Every CONNECT is an address: the browser resolves with the DoH and connects to what it answered.
+    # Every CONNECT names the destination in the form of its road: the browser resolves with the DoH, and a name goes to a gateway only after the answer.
     for gw in gateways:
-        named = [h for h, _p in gw.connects if not _is_address(h) and h != DOH_HOST]
-        assert named == [], "%s was sent a NAME in a CONNECT: %s (the browser must resolve with the DoH)" % (gw.name, named) + why
+        problems = ds.road_form_problems(gw, doh)
+        assert problems == [], "%s was sent a CONNECT that does not fit the form of its road: %s" % (gw.name, problems) + why
     _assert_every_connection_went_through_the_gateway(doh, *gateways)
 
     # Nothing direct.

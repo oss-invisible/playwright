@@ -167,15 +167,15 @@ class _Gateway:
 
 
 def test_the_report_of_a_bench_says_what_the_gateway_saw():
-    text = bench_report(_Gateway, 900, "coherent")
+    text = bench_report(_Gateway, 900, "whole")
     for piece in ("WinError 10051", "api.ipify.org", "TCP connections it accepted: 3", "[0.4, 1.0]", "[2.0, None]",
                   "%s:%d atyp=1 t=0.500s" % (MEASURE_NUMBER, STUN_PORT), "198.51.100.5:%d atyp=1 t=1.250s" % STUN_PORT,
-                  "declared for this proxy: coherent"):
+                  "declared for this proxy: whole"):
         assert piece in text, (piece, text)
     assert "did not finish" not in text
 
 
-@pytest.mark.parametrize("declared", [None, "unmeasured", "no"])
+@pytest.mark.parametrize("declared", [None, "unmeasured", "no", "none"])
 def test_a_core_measure_that_is_not_coherent_is_said_outright_with_the_round_trip(declared):
     sentence = udp_measure_sentence(declared, 900)
     assert "did not finish" in sentence and "rtt 900 ms" in sentence, sentence

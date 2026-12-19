@@ -82,10 +82,10 @@ from invisible_playwright import InvisiblePlaywright
 import _doh_servers as ds
 import _lab_egress
 import _trap_policy
-from _doh_servers import DOH_BOOTSTRAP, DOH_HOST, DOH_PORT, DOH_PROVIDER_PREFS, QTYPE_A, DohGateway, FakeDoh
+from _doh_servers import DOH_BOOTSTRAP, DOH_PROVIDER_PREFS, QTYPE_A, DohGateway, FakeDoh
 from _http_proxy import HttpProxy, basic
 from _leaks import ResolverTrap, Watcher
-from _socks_servers import EXIT
+from _socks_servers import declare_exit, forget_exit
 from _doh_support import ZONE, Pages  # noqa: F401  (Pages and ZONE are imported by name by the sibling tests)
 from _servers import LocalServer  # noqa: F401
 
@@ -118,12 +118,29 @@ def _hermetic_session(monkeypatch):
     # checkip.amazonaws.com BY NAME through the gateway of the context, which the tests below read as "a CONNECT carried a name"
     # (run 43164943499, Windows). The answer is declared here too.
     monkeypatch.setattr("invisible_core._geo._http_get", _lab_egress.echoes_of(GEO.exit.v4))
+    yield
+    for server in _CONTEXT_PROXIES_DECLARED:
+        forget_exit(server)
+    del _CONTEXT_PROXIES_DECLARED[:]
 
 
 # --------------------------------------------------------------------------------------------------------- helpers
+#: The proxies of the contexts of the running test whose exit the lab declared (see `_page_in`), forgotten when the test ends.
+_CONTEXT_PROXIES_DECLARED = []
+
+
 def _launch(binary, proxy, **kwargs):
     # headless=True: a headed browser on a virtual display the wrapper starts itself, as in every other e2e (a runner has no screen).
     return EndingPlaywright(seed=42, binary_path=binary, proxy=proxy, extra_prefs=dict(PREFS), **{"headless": True, **kwargs})
+
+
+def declare_context_proxy(proxy):
+    """Say what the lab knows of the proxy of a context made with ``browser.new_context(proxy=...)``: the core measures its exit through the echo seam, which
+    `_hermetic_session` answers for every proxy, so the road of this proxy is measured (it accepts addresses) and the lab declares it (`expected_form`), so that
+    what it expects and what the core puts on the wire agree. Forgotten when the test ends. The proxy of the LAUNCH is not measured here (its exit is the declared
+    `GEO`, forms not measured), and the lab says nothing of it. `_page_in` does this; a test that makes its context by `new_context(proxy=...)` calls it."""
+    declare_exit(proxy["server"], GEO.exit.v4)
+    _CONTEXT_PROXIES_DECLARED.append(proxy["server"])
 
 
 def _page_in(browser, proxy=None):
@@ -131,6 +148,7 @@ def _page_in(browser, proxy=None):
     options = {"ignore_https_errors": True}
     if proxy is not None:
         options["proxy"] = proxy
+        declare_context_proxy(proxy)
     context = browser.new_context(**options)
     return context, context.new_page()
 
@@ -189,9 +207,12 @@ def _assert_every_connection_went_through_the_gateway(doh, *proxies):
     * per gateway, the connections the FakeDoh served (completed + failed handshakes) are all tunnels of a DoH CONNECT
       that the gateway itself recorded (it records the CONNECT before it hands the socket over), so none is
       unaccounted for: served <= recorded DoH CONNECTs;
-    * no CONNECT of any gateway carries the name of the test's own zone (the browser resolves those with the DoH and
-      connects by address); a CONNECT to some other non-loopback target is listed by the gateway in `refused`, i.e. it
-      was attempted THROUGH the gateway and went no further, which is the point.
+    * the form in which the browser names the page to a gateway is the form of the road (`_doh_servers.expected_form`): BY ADDRESS
+      where the lab answered the exit echoes of that gateway (no CONNECT carries a name of the test's own zone), BY NAME where it
+      answered none and the road is not measured, as a retail Firefox names the origin, and then only after the FakeDoh's A answer for
+      that name through this gateway (the events of the lab, `zone_name_problems`); and the road the core put on the wire for the gateway
+      says the same (`declared_forms_problems`). A CONNECT to some other non-loopback target is listed by the gateway in `refused`,
+      i.e. it was attempted THROUGH the gateway and went no further, which is the point.
     """
     why = _why(doh, *proxies)
     names = {p.name for p in proxies}
@@ -205,8 +226,8 @@ def _assert_every_connection_went_through_the_gateway(doh, *proxies):
         assert len(mine) <= recorded, (
             "%s: the FakeDoh served %d connection(s) (%d failed handshakes) but the gateway recorded only %d DoH "
             "CONNECT(s)" % (proxy.name, len(mine), mine.count("tls-failed"), recorded) + why)
-        zone_names = [h for h, _p in proxy.connects if h.lower() in ZONE]
-        assert zone_names == [], "%s was sent the NAME %s instead of an address" % (proxy.name, zone_names) + why
+        problems = ds.zone_name_problems(proxy, doh, ZONE) + ds.declared_forms_problems(proxy)
+        assert problems == [], "%s: the form of the road is not the one of its declaration: %s" % (proxy.name, problems) + why
 
 
 def _assert_stayed_home(watcher, trap=None, doh=None, *proxies):
@@ -233,7 +254,9 @@ def _create_a_peer_connection_for(page, name):
 
 # ============================================================================================================ tests
 def test_names_resolve_through_doh_by_the_proxy(firefox_binary, doh, pages, gateway, trap, watcher):
-    """A page name is asked to the DoH, by the proxy, and the page is then reached by ADDRESS."""
+    """A page name is asked to the DoH, by the proxy, and the page is then reached in the form of the road: by ADDRESS where the lab
+    answered the exit echoes of the proxy, by NAME (after the DoH answered it) where the road is not measured. The DoH server itself is
+    reached in the same way: at the bootstrap address where the road accepts addresses and its exit has IPv4, by name otherwise."""
     gw1 = gateway("gw1")
     with _launch(firefox_binary, gw1.proxy) as browser:
         context, page = _page_in(browser)
@@ -245,12 +268,15 @@ def test_names_resolve_through_doh_by_the_proxy(firefox_binary, doh, pages, gate
     assert "HOST=page-a.test:%d" % pages.port in text, "the page did not load through the proxy: %r" % text
     why = _why(doh, gw1)
     assert doh.vias_of("page-a.test", QTYPE_A) == {"gw1"}, "page-a.test (A) was not asked by gw1 only" + why
-    assert (DOH_BOOTSTRAP, DOH_PORT) in gw1.connects, "no DoH CONNECT to the bootstrap address" + why
-    assert not [h for h, _p in gw1.connects if h == "page-a.test"], (
-        "the browser sent the NAME page-a.test to the proxy instead of resolving it" + why)
-    assert [h for h, _p in gw1.connects if not _is_address(h) and h != DOH_HOST] == [], (
-        "a CONNECT carried a name: the browser must resolve with the DoH and connect by address" + why)
-    assert ("127.0.0.1", pages.port) in gw1.connects, "the page was not reached by address through gw1" + why
+    assert ds.doh_server_problems(gw1) == [], "the DoH did not reach gw1 in the form of its road: %s" % ds.doh_server_problems(gw1) + why
+    problems = ds.zone_name_problems(gw1, doh, ZONE) + ds.declared_forms_problems(gw1)
+    assert problems == [], "the form of the road of gw1 is not the one of its declaration: %s" % problems + why
+    if ds.expected_form(gw1) == "address":
+        assert [h for h, _p in gw1.connects if not _is_address(h) and h != ds.doh_server_target(gw1)[0]] == [], (
+            "a CONNECT carried a name: on a road that accepts addresses the browser must connect by address" + why)
+        assert ("127.0.0.1", pages.port) in gw1.connects, "the page was not reached by address through gw1" + why
+    else:
+        assert ("page-a.test", pages.port) in gw1.connects, "the page was not reached by name through gw1, after the DoH answer" + why
     assert "direct" not in {q.via for q in doh.queries}, "something reached the DoH without the proxy" + why
     _assert_stayed_home(watcher, trap, doh, gw1)
 
@@ -293,8 +319,8 @@ def test_two_contexts_two_doh_exits(firefox_binary, doh, pages, gateway, trap, w
     assert doh.vias_of("page-a.test", QTYPE_A) == {"gw1"}, "page-a.test must be resolved by gw1 only" + why
     assert doh.vias_of("page-b.test", QTYPE_A) == {"gw2"}, "page-b.test must be resolved by gw2 only" + why
     assert gw1.doh_connects() and gw2.doh_connects(), "each gateway must have carried a DoH CONNECT" + why
-    assert ("127.0.0.1", pages.port) in gw1.connects and ("127.0.0.1", pages.port) in gw2.connects, (
-        "each page must be reached by address through the gateway of its context" + why)
+    assert ds.page_target(gw1, doh, "page-a.test", pages.port) in gw1.connects and ds.page_target(gw2, doh, "page-b.test", pages.port) in gw2.connects, (
+        "each page must be reached, in the form of its road, through the gateway of its context" + why)
     assert gw1.credentials_seen and set(gw1.credentials_seen) == {("gw1-user", "gw1-pass")}, (
         "gw1 saw: %s" % gw1.credentials_seen)
     assert gw2.credentials_seen and set(gw2.credentials_seen) == {("gw2-user", "gw2-pass")}, (

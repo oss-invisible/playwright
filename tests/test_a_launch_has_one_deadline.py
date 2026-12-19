@@ -88,10 +88,26 @@ def test_the_caller_s_timeout_and_proxy_reach_the_core(monkeypatch):
     assert seen["ready_timeout"] == 60.0
     wanted = {"type": "socks", "host": "127.0.0.1", "port": 1080,
               "username": "u", "password": "p"}
-    assert {k: seen["proxy"].get(k) for k in wanted} == wanted, seen["proxy"]
+    method, command = seen["proxy_command"]
+    assert method == "Browser.setBrowserProxy"
+    assert {k: command.get(k) for k in wanted} == wanted, command
+    assert "road" in command, "the first command of the session carries the road of the exit"
     assert "Browser.setBrowserProxy" not in engine.bounds, (
         "the proxy was sent here too, with a bound of its own")
     assert engine.startup == ["Browser.enable"]
+
+
+@pytest.mark.unit
+def test_a_launch_without_a_proxy_gives_the_core_the_explicit_no_proxy_with_the_road_of_an_exit_nobody_measured(monkeypatch):
+    """The first command is built with or without a proxy: the explicit "no proxy" carries the road of the core's unmeasured exit
+    (`Exit.unmeasured`: every form accepted, IPv4 and no IPv6, the UDP whole). The test takes away the exit of the composed session (the
+    conftest's declared one) to be in the case "nobody measured it"."""
+    monkeypatch.setattr(module, "session_exit", lambda prefs: None)
+    seen = _launch(monkeypatch, _Engine())
+    seen["server"].shutdown()
+    accepted = {"name": "accepted", "address": "accepted", "port_80": "accepted"}
+    assert seen["proxy_command"] == ("Browser.setNoBrowserProxy", {"road": {
+        "forms": accepted, "exit": {"v4": True, "v6": False, "udp": "whole"}}})
 
 
 @pytest.mark.unit

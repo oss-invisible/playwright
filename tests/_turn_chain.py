@@ -5,7 +5,8 @@ Nothing here is a real server of anybody: everything is on loopback, and the onl
 The design this road keeps: a browser behind a proxy resolves every name with the DoH of Firefox, THROUGH the proxy
 (``network.trr.mode`` 3, ``https://mozilla.cloudflare-dns.com/dns-query``, found with no DNS at 162.159.61.4). So the name of the
 TURN server is a DoH question, carried by a SOCKS5 CONNECT; the answer is an ADDRESS, and the datagrams of the allocation go to
-that address, by SOCKS5 address type 1, through the UDP relay. The gateway resolves nothing and answers no DNS query.
+that address, by SOCKS5 address type 1, through the UDP relay. The gateway answers no DNS query; a name it is sent it resolves as a real proxy does,
+with the zone of the lab (the FakeDoh), and carries it only to what the zone maps it to.
 
 * :class:`TurnServer` - a TURN server (RFC 5766, the part a browser uses): Allocate answered 401 with a realm and a nonce, then
   answered with the relayed and the mapped address under a long-term credential, checked and signed (MESSAGE-INTEGRITY), so
@@ -240,14 +241,13 @@ class Chain(DohGateway):
     """The one SOCKS5 gateway of the tests (``_socks_servers.Gateway`` through ``_doh_servers.DohGateway``), with UDP, the
     DoH, the TURN server and the page behind it. A context manager.
 
-    What it does, and nothing else (it never resolves a name and never answers a DNS query):
+    What it does, and nothing else (it never answers a DNS query, and it resolves a name only with the zone of its DoH, as a real proxy does with its resolver):
 
     * a CONNECT to the DoH (``162.159.61.4:443`` or ``mozilla.cloudflare-dns.com:443``) is handed to :attr:`doh`, whose zone
-      is the TURN name and the page name; a CONNECT to a loopback ADDRESS (the page, once its name is resolved) is relayed;
-      a CONNECT that carries any other name or address is refused and listed in :attr:`refused`;
+      is the TURN name and the page name; a CONNECT to a loopback ADDRESS (the page, once its name is resolved), or to a name of that zone that maps
+      to one, is relayed; a CONNECT that carries any other address, or a name the zone does not know, is refused and listed in :attr:`refused`;
     * a datagram to ``TURN_IP:3478`` (address type 1) goes to the TURN server, which hears it from ``exit_ip`` (``EXIT_HOST``
-      unless given); a STUN binding request to anyone else is answered with the declared exit (``declared_exit``, the exit when not given); everything else is dropped. A datagram that carries a NAME
-      (address type 3) or goes to port 53 is dropped and recorded: those are roads the product must not use.
+      unless given); a STUN binding request to anyone else is answered with the declared exit (``declared_exit``, the exit when not given); everything else is dropped. A datagram that carries the TURN NAME (address type 3) is resolved with the zone and goes to the TURN server too; one that carries any other name, or goes to port 53, is dropped and recorded.
     """
 
     #: What the product asks "what is my address" of: answered with the exit.
@@ -285,11 +285,13 @@ class Chain(DohGateway):
     def _route(self, host, dport, atyp, payload, out_port, answer):
         if atyp == 1 and host == TURN_IP and dport == TURN_PORT:
             return self.turn.address, (host, dport)      # the TURN server answers as from the address it was asked at
+        if atyp == 3 and dport == TURN_PORT and self.doh.address_of(host) == TURN_IP:
+            return self.turn.address, None               # the NAME of the TURN server, resolved with the zone of the lab as a real proxy resolves it: the same server (a name has no address to report)
         if (atyp == 1 and dport != 53 and len(payload) >= 20 and payload[:2] == b"\x00\x01"
                 and struct.unpack("!I", payload[4:8])[0] == MAGIC):
             # a STUN binding request to anyone else: answered by the gateway, with the declared exit as the mapped address
             answer(host, dport, _message(0x0101, payload[8:20], _attr(0x0020, _xor_addr(self.declared_exit, out_port))))
-        return None                                      # a name, port 53, anything else: dropped (and in datagram_log)
+        return None                                      # a name the zone does not map to the TURN server, port 53, anything else: dropped (and in datagram_log)
 
     # --- what a failed test says ----------------------------------------------
     def explain(self, result: dict) -> str:
@@ -307,7 +309,7 @@ class Chain(DohGateway):
         lines.append("  gateway: CONNECTs %s; refused %s; the DoH ones: %d" % (self.connects[:12], self.refused[:6], len(doh_connects)))
         lines.append("  gateway: %d UDP ASSOCIATE (start -> answered, seconds): %s" % (
             len(self.associations), ", ".join("%.2f->%s" % (a, "%.2f" % b if b is not None else "-") for a, b in self.associations) or "none"))
-        lines.append("  gateway: datagrams carried: %d (to %s:%d by address: %d; carrying a NAME, dropped: %s; to port 53, dropped: %s)" % (
+        lines.append("  gateway: datagrams carried: %d (to %s:%d by address: %d; carrying a NAME: %s; to port 53, dropped: %s)" % (
             len(self.datagram_log), TURN_IP, TURN_PORT, len(to_turn), names_on_relay[:4] or "none", dns_on_relay[:4] or "none"))
         lines.append("  TURN server heard %d datagram(s) %s; allocations: %s" % (
             len(turn_heard), [("%s:%d" % (s[0], s[1]), hex(s[2])) for s in turn_heard][:6],
@@ -317,8 +319,8 @@ class Chain(DohGateway):
         lines.append("  page: %s" % json.dumps({k: result.get(k) for k in ("status", "timeline", "errors", "srflx", "candidates")}, default=str)[:900])
         if not turn_asked:
             if names_on_relay or dns_on_relay:
-                why = ("the name %r went along the UDP relay (%s) instead of being asked to the DoH: the gateway resolves nothing, so "
-                       "no allocation could be asked for" % (TURN_NAME, names_on_relay or dns_on_relay))
+                why = ("the name %r went along the UDP relay (%s) instead of being asked to the DoH: the browser did not resolve it itself, "
+                       "and the gateway carries a name only to the server the zone of the lab maps it to" % (TURN_NAME, names_on_relay or dns_on_relay))
             elif self.doh.tls_failures:
                 why = "the browser reached the DoH but refused its certificate (%s): the context must accept it (ignore_https_errors)" % (self.doh.tls_failures[:1],)
             elif not doh_connects:

@@ -7,7 +7,8 @@ carried no ``v6``, which the engine reads as an exit without IPv6. Two truths ab
 
 The rule now (core 74, ``invisible_core._udp_exit.own_proxy_context``, called by ``BrowserDispatcher._apply_context_options``):
 
-* ``Browser.setContextProxy`` always carries ``v6``: true when the exit of THAT proxy has IPv6, false when it has none;
+* ``Browser.setContextProxy`` always carries ``v6`` in the ``road`` of its exit (``road.exit.v6``): true when the exit of THAT proxy has IPv6,
+  false when it has none;
 * the zone, the language and the position of the context come from that exit when the caller wrote none, and the launch's are never borrowed:
   the declared defaults of the launch (``locale``, ``timezoneId``, ``geolocation``) are not merged into a context that has a proxy
   (``context_defaults_for``, the in-process launchers and the remote server alike); what the caller wrote for the context wins;
@@ -109,7 +110,7 @@ def test_a_context_declares_whether_the_exit_of_its_proxy_has_ipv6(monkeypatch, 
     # The zone and the language are written: with an IPv6 address a site sees, the lab database has no record to read them from.
     _new_context(browser, conn, proxy=proxy, timezone_id="Asia/Tokyo", locale="ja-JP")
     (command,) = conn.of("Browser.setContextProxy")
-    assert command.get("v6") is (exit_v6 is not None), "v6 of the context is not the exit of its proxy's: %r" % (command,)
+    assert command["road"]["exit"]["v6"] is (exit_v6 is not None), "v6 of the context is not the exit of its proxy's: %r" % (command,)
 
 
 def test_two_contexts_behind_two_exits_declare_each_its_own_ipv6(monkeypatch):
@@ -117,9 +118,9 @@ def test_two_contexts_behind_two_exits_declare_each_its_own_ipv6(monkeypatch):
                          HTTP_GERMANY["server"]: _lab_egress.an_exit(v4=GERMANY)})
     conn, browser = _browser()
     _new_context(browser, conn, proxy=HTTP_JAPAN, timezone_id="Asia/Tokyo", locale="ja-JP")
-    assert conn.of("Browser.setContextProxy")[0]["v6"] is True
+    assert conn.of("Browser.setContextProxy")[0]["road"]["exit"]["v6"] is True
     _new_context(browser, conn, proxy=HTTP_GERMANY)
-    assert conn.of("Browser.setContextProxy")[0]["v6"] is False
+    assert conn.of("Browser.setContextProxy")[0]["road"]["exit"]["v6"] is False
 
 
 # (b) the zone, the language and the position are the exit's -----------------------------------------------------------

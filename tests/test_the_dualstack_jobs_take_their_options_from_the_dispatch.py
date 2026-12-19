@@ -2,7 +2,7 @@
 
 * ``dualstack_mozlog`` (boolean, off): the Firefox log of the five diagnostic runs (``tests/_dualstack_mozlog.py``). Both jobs, Linux and Windows, hand it to the tests as ``DUALSTACK_MOZLOG``, the variable the
   module reads; a run that nobody dispatched with the option on is a normal run, with no ``MOZ_LOG``.
-* the core of the "ours" leg: both jobs install, in every run and not only in a dispatch, the commit ``DUALSTACK_CORE_REF`` of ``oss-invisible/core`` (75.90.0); the input ``core_ref`` of a dispatch replaces it.
+* the core of the "ours" leg: both jobs run the core of the round, the one every job of the workflow installs (the wheel built from the branch of the core, or the pinned core of the index); no second pin names a core commit, and a step is red when the core the matrix imports is not the pin. The input ``core_ref`` of a dispatch installs a commit instead.
 * ``mozilla_unreachable`` (boolean, off): a step before the lab, in both jobs, blocks in the firewall of the runner the addresses of the production names of Mozilla and proves the block
   (``scripts/dualstack_mozilla_unreachable.py``); a step that always runs takes the rules away at the end of the job; the report of the matrix says whether the input was on (``mozilla_unreachable``).
 
@@ -42,8 +42,6 @@ import dualstack_mozilla_unreachable as unreachable  # noqa: E402
 
 pytestmark = pytest.mark.unit
 
-#: The core of the lab: the commit of oss-invisible/core that is 75.90.0 (the version ``pyproject.toml`` pins), the "ours" leg of the matrix.
-CORE_COMMIT = "6d44bc97f5df437cf993e4c7ce1746b2f4135b82"
 WORKFLOW = Path(__file__).resolve().parent.parent / ".github" / "workflows" / "e2e.yml"
 JOBS = ("e2e-dualstack-linux", "e2e-dualstack-windows")
 
@@ -81,26 +79,26 @@ def test_no_other_job_sets_the_option_so_no_normal_run_logs() -> None:
     assert [name for name, body in found.items() if mozlog.OPTION in body and name not in JOBS] == [], "only the dual-stack jobs read the option"
 
 
-def test_the_core_of_the_lab_is_one_commit_of_the_workflow_and_both_jobs_install_it_in_every_run() -> None:
+def test_the_core_of_the_lab_is_the_core_of_the_round_and_a_dispatch_may_name_a_commit_instead() -> None:
     text = WORKFLOW.read_text(encoding="utf-8")
-    top = text[:text.index("\njobs:\n")]
-    assert re.findall(r"(?m)^  DUALSTACK_CORE_REF: ([0-9a-f]+)$", top) == [CORE_COMMIT], "the one place that names the core of the lab is the env of the workflow"
-    assert len(CORE_COMMIT) == 40
+    assert "DUALSTACK_CORE_REF" not in text, "no second pin: the core of the lab is the core of the round (the wheel of the branch, or the pinned core of the index)"
     found = jobs()
     for name in JOBS:
         body = found[name]
-        step = body[body.index("      - name: The core of the lab"):]
+        step = body[body.index("      - name: The core of the lab is the core of the round"):]
         step = step[:step.index("      - name: The number of parts")]
-        assert "if:" not in step, "%s installs the core of the lab only in a dispatch" % name
-        assert "CORE_REF: ${{ inputs.core_ref || env.DUALSTACK_CORE_REF }}" in step, name
-        assert "pip install --no-deps --force-reinstall \"invisible-core @ git+https://github.com/oss-invisible/core@${CORE_REF}\"" in step, name
+        assert "if:" not in step, "%s: the proof of the core runs in every run, only the install of a commit is for a dispatch" % name
+        assert "CORE_REF: ${{ inputs.core_ref }}" in step and "PIN: ${{ needs.core-on-index.outputs.pin }}" in step, name
+        install = step[step.index('if [ -n "$CORE_REF" ]; then'):step.index("\n          fi\n") ]
+        assert "pip install --no-deps --force-reinstall \"invisible-core @ git+https://github.com/oss-invisible/core@${CORE_REF}\"" in install, name
+        assert "ok = dist.version == pin" in step and "sys.exit(0 if ok else 1)" in step, "%s is red when the core the matrix imports is not the pin" % name
+        wheel = body.index("uses: ./.github/actions/core-from-branch")
+        assert wheel < body.index('pip install ".[dev]"') < body.index("      - name: The core of the lab is the core of the round"), "%s: the wheel of the branch comes first, then the package, then the proof" % name
 
 
-def test_the_commit_of_the_lab_is_the_core_the_wrapper_pins_and_no_other_place_of_the_workflow_names_a_core_commit() -> None:
-    pin = re.search(r'"invisible_core==([0-9.]+)"', (WORKFLOW.parent.parent.parent / "pyproject.toml").read_text(encoding="utf-8"))
-    assert pin is not None and pin.group(1) == "75.90.0", "the commit of the lab is the 75.90.0 of the pin: change both together"
+def test_no_place_of_the_workflow_names_a_core_commit() -> None:
     text = WORKFLOW.read_text(encoding="utf-8")
-    assert re.findall(r"\b[0-9a-f]{40}\b(?=\s*$)", text, flags=re.M).count(CORE_COMMIT) == 1
+    assert re.findall(r"\b[0-9a-f]{40}\b(?=\s*$)", text, flags=re.M) == [], "a 40-hex commit alone on its line would be a second pin of a core"
 
 
 # ---------------------------------------------------------------------------------------------------------------- mozilla_unreachable

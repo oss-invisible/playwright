@@ -78,11 +78,11 @@ from _session_end import EndingPlaywright
 # The fixtures and the helpers of the DoH e2e (imported, not copied): the hermetic session (autouse) and the page in a context. `gateway`, `pages`,
 # `trap` and `watcher` are in conftest.py.
 from test_doh_through_the_proxy_e2e import (  # noqa: F401  (the hermetic session is autouse and imported by name)
-    PREFS, ZONE, _hermetic_session, _is_address, _page_in, _why)
+    PREFS, ZONE, _hermetic_session, _is_address, _page_in, _why, declare_context_proxy)
 
 import _doh_servers as ds
 from _doh_servers import QTYPE_A, FakeDoh
-from _egress_sink import (LOG_FILE_NAME, MOZ_LOG, BlindSink, EgressSink, named_connects, native_lookup_names, new_nonce)
+from _egress_sink import (LOG_FILE_NAME, MOZ_LOG, BlindSink, EgressSink, native_lookup_names, new_nonce)
 from _host_address import this_host_address
 from _http_proxy import HttpProxy
 from _lab_pki import OCSP_PREFS, LabCa, OcspResponder, TlsPage, add_ca_to_profile
@@ -402,27 +402,29 @@ def _the_proxy_of(case: Case, doh, gateway):
 
 
 def _connect_target(doh, proxy, host: str) -> Optional[str]:
-    """What a CONNECT through the HTTP proxy of a context names for ``host``. Behind an http or https proxy the tunnel goes to the address the browser
-    resolved (``network/doh/FEATURE.md`` of the series): an address is named as it is, a NAME is resolved by the DoH of the context through THIS proxy
-    and the CONNECT names the address that DoH answered. None until that DoH has answered the name asked through this proxy."""
+    """What a CONNECT through the proxy of a context names for ``host``, in the form of its road (``ds.expected_form``). An address is named as it is.
+    A NAME is resolved by the DoH of the context through THIS proxy first, and then the CONNECT names the address that DoH answered where the lab
+    answered the exit echoes of the proxy (the road accepts addresses), the name itself where it did not (the road is not measured: the engine names the
+    destination, as a retail Firefox does). None until that DoH has answered the name asked through this proxy."""
     if _is_address(host):
         return host
     if not any(a.outcome == "answered" and a.via == proxy.name for a in doh.answers_for(host, QTYPE_A)):
         return None
+    if ds.expected_form(proxy) == "name":
+        return host
     return doh.names.get(host.lower())
 
 
 def _was_handed(case: Case, proxy, doh, host: str, port: int) -> bool:
     """The road was the proxy's: a SOCKS5 gateway lists every CONNECT it got (even the ones it refuses), the HTTP proxy every request. Of the HTTP
     proxy, EVERY probe is a tunnel (the TURN servers and the ``fetch`` alike): behind an http or https proxy of the session every request is a tunnel,
-    a plain-text ``http://`` one too, so a request to port 80 is a CONNECT to port 80 that names the address the browser resolved, never an absolute
-    URI that carries the name (``network/doh/FEATURE.md`` of the series). A NAME is judged by the address the DoH of the context answered through THIS
-    proxy (``_connect_target``): the CONNECT counts with any status, the proxy of the lab refuses a non-loopback target with a 403 and ``seen`` lists it."""
+    a plain-text ``http://`` one too, so a request to port 80 is a CONNECT to port 80, never an absolute URI that carries the name (``network/doh/FEATURE.md``
+    of the series). A NAME is judged by what the CONNECT names in the form of the road, once the DoH of the context answered it through THIS proxy
+    (``_connect_target``): the CONNECT counts with any status, the proxy of the lab refuses a non-loopback target with a 403 and ``seen`` lists it."""
+    target = _connect_target(doh, proxy, host)
     if case.proxy == "http":
-        target = _connect_target(doh, proxy, host)
-        return target is not None and any(s.host == target and s.port == port for s in proxy.seen)
-    # SOCKS5: the browser resolved the name and connects by ADDRESS.
-    return (host, port) in proxy.connects
+        return target is not None and any(s.method == "CONNECT" and s.host == target and s.port == port for s in proxy.seen)
+    return target is not None and (target, port) in proxy.connects
 
 
 def _handed_evidence(proxy, doh, host: str) -> str:
@@ -451,7 +453,7 @@ def _the_work_was_done(case: Case, lab: Lab, doh, proxy) -> Optional[Callable[[]
     if case.by == "ip":
         return (lambda: _was_handed(case, proxy, doh, host, port)) if case.tcp else None
     if case.tcp:
-        return lambda: (lab.witness.address, port) in proxy.connects
+        return lambda: _was_handed(case, proxy, doh, host, port)
     return lambda: bool(doh.queries_for(host, QTYPE_A))
 
 
@@ -481,8 +483,8 @@ def test_a_probe_of_a_context_leaves_only_through_its_proxy(case, firefox_binary
         assert reached, ("the proxy was never handed %s:%d (the probe did not run, or it took another road)" % (host, port)
                          + why + _handed_evidence(proxy, doh, host))
     if case.proxy == "socks5":
-        named = named_connects(proxy.connects, _is_address, allowed_names=[ds.DOH_HOST])
-        assert named == [], "the gateway was sent a NAME in a CONNECT: %s (the browser must resolve with the DoH and connect by address)" % named + why
+        problems = ds.road_form_problems(proxy, doh)
+        assert problems == [], "the gateway was sent a CONNECT that does not fit the form of its road: %s" % problems + why
         if case.by != "ip":
             assert doh.vias_of(host, QTYPE_A) == {proxy.name}, (
                 "%s was not asked of the DoH by the gateway of the context only: %s" % (host, sorted(doh.vias_of(host, QTYPE_A))) + why)
@@ -551,7 +553,7 @@ def _run_window_case(case: WindowCase, firefox_binary, lab: Lab, doh, pages, gat
                 # the TURN server over TCP was handed to the proxy, and the STUN name was asked of the DoH (SOCKS5: by the gateway of the context)
                 if case.proxy == "http":
                     return _was_handed(case, proxy, doh, turn_host, port)
-                return (lab.witness.address, port) in proxy.connects and bool(doh.queries_for(stun_host, QTYPE_A))
+                return _was_handed(case, proxy, doh, turn_host, port) and bool(doh.queries_for(stun_host, QTYPE_A))
             reached = ds.wait_until(done, EVIDENCE_SECONDS)
             ds.wait_until(lambda: False, WAIT_MS["turn_tcp"] / 1000.0)    # the window of a road around the proxy, with the PeerConnection alive
         page.evaluate(_STOP_JS)
@@ -616,8 +618,8 @@ def _check_window_case(case: WindowCase, outcome: dict, proxy, reached, lab: Lab
         assert reached, ("the proxy was never handed %s:%d, or the DoH never asked %s (the work did not take the road of the context)" % (turn_host, port, stun_host)
                          + why + _handed_evidence(proxy, doh, turn_host))
         if case.proxy == "socks5":
-            named = named_connects(proxy.connects, _is_address, allowed_names=[ds.DOH_HOST])
-            assert named == [], "the gateway was sent a NAME in a CONNECT: %s (the browser must resolve with the DoH and connect by address)" % named + why
+            problems = ds.road_form_problems(proxy, doh)
+            assert problems == [], "the gateway was sent a CONNECT that does not fit the form of its road: %s" % problems + why
             for host in (stun_host, turn_host):
                 assert doh.vias_of(host, QTYPE_A) == {proxy.name}, (
                     "%s was not asked of the DoH by the gateway of the context only: %s" % (host, sorted(doh.vias_of(host, QTYPE_A))) + why)
@@ -667,18 +669,18 @@ def test_two_contexts_each_resolve_their_turn_name_through_their_own_proxy(
                 proxy_a, proxy_b = gateway("gw-a"), DohGateway("gw-b", doh_b)
             try:
                 def handed(proxy, server, name, port):
-                    """The proxy got the CONNECT of ``name`` at ``port``: SOCKS5 by the address, HTTP at the address ``server`` (the DoH of the
-                    context of this proxy) answered for the name."""
+                    """The proxy got the CONNECT of ``name`` at ``port``, in the form of its road: SOCKS5 and HTTP alike, at the address ``server`` (the DoH of the
+                    context of this proxy) answered for the name where the road accepts addresses, at the name where it is not measured."""
+                    target = _connect_target(server, proxy, name)
                     if scheme == "http":
-                        target = _connect_target(server, proxy, name)
                         return target is not None and any(x.host == target and x.port == port for x in proxy.seen)
-                    return (address, port) in proxy.connects
+                    return target is not None and (target, port) in proxy.connects
 
                 def handed_other(proxy, name, port):
                     """The proxy of the OTHER context got a CONNECT at the port of this TURN, naming the name or the address that was answered for it."""
                     if scheme == "http":
                         return any(x.host in (name, address) and x.port == port for x in proxy.seen)
-                    return (address, port) in proxy.connects
+                    return (address, port) in proxy.connects or (name, port) in proxy.connects
 
                 with _launch(firefox_binary) as browser:
                     context_a, page_a = _page_in(browser, proxy=proxy_a.proxy)
@@ -706,9 +708,9 @@ def test_two_contexts_each_resolve_their_turn_name_through_their_own_proxy(
                 assert not handed_other(proxy_b, name_a, port_a), "the TURN of context A went through the proxy of context B" + why
                 assert not handed_other(proxy_a, name_b, port_b), "the TURN of context B went through the proxy of context A" + why
                 if scheme == "socks5":
-                    for proxy in (proxy_a, proxy_b):
-                        named = named_connects(proxy.connects, _is_address, allowed_names=[ds.DOH_HOST])
-                        assert named == [], "%s was sent a NAME in a CONNECT: %s (resolve with the DoH, connect by address)" % (proxy.name, named) + why
+                    for proxy, server in ((proxy_a, doh), (proxy_b, doh_b)):
+                        problems = ds.road_form_problems(proxy, server)
+                        assert problems == [], "%s was sent a CONNECT that does not fit the form of its road: %s" % (proxy.name, problems) + why
                     # each name was asked of the DoH of its own context, by the gateway of that context, and of no other
                     assert doh.vias_of(name_a, QTYPE_A) == {proxy_a.name}, "%s: %s" % (name_a, sorted(doh.vias_of(name_a, QTYPE_A))) + why
                     assert doh_b.vias_of(name_b, QTYPE_A) == {proxy_b.name}, "%s: %s" % (name_b, sorted(doh_b.vias_of(name_b, QTYPE_A))) + why
@@ -774,6 +776,7 @@ def test_the_ocsp_request_of_a_trusted_page_leaves_only_through_the_proxy(
         with _launch_trusting(firefox_binary, profile) as session:
             browser = session.browser
             assert browser is not None, "the persistent session has no Browser to make a context with a proxy of its own (context.browser is None)"
+            declare_context_proxy(proxy.proxy)        # the lab answers the echoes of the proxy of this context too, as `_page_in` says for the others
             context = browser.new_context(proxy=proxy.proxy)
             page = context.new_page()
             try:
@@ -781,7 +784,8 @@ def test_the_ocsp_request_of_a_trusted_page_leaves_only_through_the_proxy(
                 detail = "status=%s text=%r" % (response.status if response else None, page.evaluate("() => document.body.innerText")[:40])
             except Exception as exc:  # noqa: BLE001 - the message of the failed assertion below carries it
                 detail = "goto error: %s" % str(exc).splitlines()[0][:200]
-            reached = ds.wait_until(lambda: (address, ocsp_responder.port) in proxy.connects, EVIDENCE_SECONDS)
+            ocsp_host = ocsp_name if by == "name" else address
+            reached = ds.wait_until(lambda: ds.page_target(proxy, doh, ocsp_host, ocsp_responder.port) in proxy.connects, EVIDENCE_SECONDS)
             context.close()
         watcher.stop()
 
@@ -795,8 +799,8 @@ def test_the_ocsp_request_of_a_trusted_page_leaves_only_through_the_proxy(
         # The work was done, by the road of the context: the revocation check WAS asked, and the gateway was handed the responder.
         assert reached, ("the gateway was never handed the OCSP responder %s:%d (no revocation check was asked, or it took another road)"
                          % (address, ocsp_responder.port)) + why
-        named = named_connects(proxy.connects, _is_address, allowed_names=[ds.DOH_HOST])
-        assert named == [], "the gateway was sent a NAME in a CONNECT: %s (the browser must resolve with the DoH and connect by address)" % named + why
+        problems = ds.road_form_problems(proxy, doh)
+        assert problems == [], "the gateway was sent a CONNECT that does not fit the form of its road: %s" % problems + why
         if by == "name":
             assert doh.vias_of(ocsp_name, QTYPE_A) == {proxy.name}, (
                 "%s was not asked of the DoH by the gateway of the context only: %s" % (ocsp_name, sorted(doh.vias_of(ocsp_name, QTYPE_A)))) + why
@@ -899,6 +903,7 @@ def test_a_beacon_sent_as_a_context_closes_resolves_through_its_proxy(firefox_bi
         doh.names[late] = "127.0.0.1"
         proxy = gateway("gw-context")
         with _launch(firefox_binary) as browser:
+            declare_context_proxy(proxy.proxy)        # the lab answers the echoes of the proxy of this context too, as `_page_in` says for the others
             context = browser.new_context(proxy=proxy.proxy, ignore_https_errors=True)
             page = context.new_page()
             page.goto("http://%s:%d/page" % (first, port), wait_until="load", timeout=30000)

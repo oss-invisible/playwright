@@ -441,16 +441,48 @@ def test_a_connect_to_a_loopback_address_is_relayed_for_real_and_recorded(doh):
     assert doh.queries == []
 
 
-def test_a_connect_that_would_leave_the_loopback_is_refused_and_never_resolved(doh):
+def test_a_connect_that_would_leave_the_loopback_is_refused_and_so_is_a_name_the_zone_does_not_know(doh):
     with DohGateway("gw1", doh) as gw:
         s, code = _socks_connect(gw.port, "198.51.100.77", 80)
         assert code == 2
         s.close()
-        s, code = _socks_connect(gw.port, "page-a.test", 80, by_name=True)
-        assert code == 4, "a name is refused, not looked up"
+        s, code = _socks_connect(gw.port, "unknown.test", 80, by_name=True)
+        assert code == 4, "a name the zone does not know is host unreachable, as a real proxy answers when its resolver has no answer"
         s.close()
-        assert gw.refused == [("198.51.100.77", 80), ("page-a.test", 80)]
-        assert ("page-a.test", 80) in gw.connects, "a CONNECT by name is visible to a test that forbids it"
+        assert gw.refused == [("198.51.100.77", 80), ("unknown.test", 80)]
+        assert ("unknown.test", 80) in gw.connects, "a CONNECT by name is visible to a test that forbids it"
+        assert [h for _event, h, _p in gw.connect_events] == ["198.51.100.77", "unknown.test"]
+        assert [r["reason"] for r in gw.guard.records][1] == "a name the resolver of the lab does not know"
+
+
+def test_a_connect_by_name_is_resolved_with_the_zone_and_relayed_when_it_maps_to_loopback_and_refused_when_it_maps_past_it(doh):
+    doh.names["far.test"] = "198.51.100.5"
+    echo = socket.socket()
+    echo.bind(("127.0.0.1", 0))
+    echo.listen(1)
+
+    def serve():
+        c, _ = echo.accept()
+        c.sendall(c.recv(100).upper())
+        c.close()
+
+    threading.Thread(target=serve, daemon=True).start()
+    with DohGateway("gw1", doh) as gw:
+        port = echo.getsockname()[1]
+        s, code = _socks_connect(gw.port, "page-a.test", port, by_name=True)
+        assert code == 0
+        s.sendall(b"ping")
+        assert s.recv(10) == b"PING"
+        s.close()
+        assert gw.connects == [("page-a.test", port)], "the name is kept as it was received"
+        assert gw.refused == []
+        s, code = _socks_connect(gw.port, "far.test", 80, by_name=True)
+        assert code == 2
+        s.close()
+        assert gw.refused == [("far.test", 80)]
+        assert "far.test" in gw.guard.records[0]["reason"] and "198.51.100.5" in gw.guard.records[0]["reason"]
+    echo.close()
+    assert doh.queries == [], "the gateway resolves with the zone, it never asks the DoH"
 
 
 def test_the_first_connection_can_be_answered_late(doh):

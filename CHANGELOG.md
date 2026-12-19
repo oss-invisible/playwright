@@ -4,10 +4,10 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.65.0] - 2026-12-18
+## [0.65.0] - 2026-12-19
 
 ### Changed
-- Pins invisible-core 75.90.0 on the engine firefox-75 (Firefox 159.0).
+- Pins invisible-core 76.90.0 on the engine firefox-76 (Firefox 159.0).
 - On Windows the browser starts only on a host of build 26100 (Windows 11 24H2) or later, the oldest version a seed declares. On an older
   host the launch is refused.
 - The version of Windows comes from the seed, not from the host. Each seed declares one (`10.0.<build>.<revision>`), and every process of
@@ -19,28 +19,86 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   `network.http.happy_eyeballs_enabled`). The first page of a new profile opens about one second later for this (measured on Windows:
   1.6 s against 0.5 s); when the network does not answer Firefox's first-startup requests the wait ends after 30 s. A profile that
   already exists does not wait.
-- Behind an HTTP or HTTPS proxy every request goes through a tunnel, a plain `http://` one too: the browser resolves the name and the
-  proxy receives a CONNECT to the address. Before, a plain `http://` request carried the name to the proxy.
+- The exit behind a proxy is measured with every form of destination the proxy may accept: by address (IPv4 and IPv6) and by name, each
+  once and side by side, with a twin on port 80. From the answers the core reads which forms the proxy accepts, the address of each
+  family, and whether the exit is the same network from one connection to the next.
+- A proxy that takes only names now works. Before, the launch measured the exit by address, the browser sent the proxy addresses, and
+  such a proxy refused them: the browser did not start, or no page loaded. Now, behind a proxy that does not accept addresses, or whose
+  road is not measured, the browser sends the proxy the name of the site, as Firefox does: a SOCKS5 connect to a name, or a
+  `CONNECT name:port`. SOCKS4 never receives a name. The name is sent after the browser has done its own lookup of it, so the DNS
+  record, the HTTPS record and the timings of that lookup stay the browser's.
+- Behind an HTTP or HTTPS proxy every request goes through a tunnel, a plain `http://` one too (a tunnel to port 80). Where the proxy
+  accepts addresses the proxy receives a CONNECT to the address the browser resolved; where it accepts only names, or the road is not
+  measured, it receives a CONNECT to the name (`CONNECT name:443`, and `CONNECT name:80` for a plain `http://` request), as a retail
+  Firefox names the host. Before, a plain `http://` request carried the name to the proxy.
 - Behind an HTTP or HTTPS proxy a `<link rel=preconnect>` reaches the site before the first request: the CONNECT is sent ahead of time,
   as Firefox connects ahead with no proxy. This was a known limit of 0.64.0.
 - Inside a tunnel of the proxy the browser asks for the HTTPS record of a name and follows it, as Firefox does with no proxy.
-- Behind a SOCKS5 proxy a name with both families is connected to as Firefox connects on a dual-stack network: the two families race
-  (Happy Eyeballs).
+- Behind a SOCKS5 proxy that accepts addresses, a name with both families is connected to as Firefox connects on a dual-stack network:
+  the two families race (Happy Eyeballs).
 - When the exit has no IPv6, a lookup asks for both families (A and AAAA), as Firefox does on a host with no IPv6, and the connection
   uses the family the exit has. This was a known limit of 0.64.0.
 - When the exit has no IPv6, an IPv6 address behind a SOCKS proxy fails as it fails on a host with no IPv6 route.
 - The requests to the DNS-over-HTTPS server of the session time out as Firefox's do: `network.trr.request_timeout_ms` is 1500 ms
   again, and a request in TRR-only mode takes the TRR-only timeout. Before, the timeout was 30000 ms.
-- When the exit has no IPv4, the DNS-over-HTTPS server of the session is reached by
-  its name, which the exit resolves. With an IPv4 exit nothing changes.
-- Behind a proxy whose exit changes at every connection (measured at launch), the periodic check of the exit no longer refuses the session
-  because the exit is different. The periodic check asks the exit with the form of destination the proxy accepted at launch (an address
-  or a name).
+- The DNS-over-HTTPS server of the session is reached by its name, which the exit resolves, wherever its address cannot be sent: when
+  the exit has no IPv4, and behind a proxy that does not accept addresses or whose road is not measured. A SOCKS4 proxy never receives
+  a name and gets the IPv4 address. Behind a proxy that accepts addresses, with an IPv4 exit, nothing changes.
+- A proxy that answers every probe without opening a tunnel to the echoes (one that opens tunnels only to an allowlist of sites, for
+  example) no longer stops the launch when a time zone is written: the launch goes on and the exit stays unmeasured, and the browser sends
+  such a proxy names. Only the time zone `auto`, which needs the exit, is refused, and its message says that a written zone goes on.
+  A 502 to every probe follows the same rule.
+- An exit nobody measured declares IPv4 only, forms unmeasured, and no UDP behind a proxy; on the direct line, every form accepted and UDP
+  whole.
+- The periodic check of the exit asks again only by the form the proxy accepted.
+- **Engine protocol:** the three proxy commands of the engine (`Browser.setBrowserProxy`, `Browser.setContextProxy`,
+  `Browser.setNoBrowserProxy`) now carry a required field `road` in place of `udp`, `v4` and `v6`, with no default: `forms` (`name`,
+  `address`, `port_80`, each `accepted`, `refused` or `unmeasured`) and `exit` (`v4`, `v6`, `udp` as `whole` or `none`). A command
+  without it is refused by the engine. The client of this package sends it on every launch and for every context with a proxy; this
+  breaks only code that sends these commands itself.
+- **For code that uses invisible-core directly (breaking):** `Exit` takes two new keyword-only fields with no default, `forms` and
+  `stable` (a construction that forgets them is a `TypeError`); `Exit.to_road(road)` builds the `road` of the wire, and
+  `Exit.unmeasured(proxied=...)` builds the exit of a launch nobody measured. `launch_proxy_command(proxy, *, exit)` returns the first
+  command as `(method, params)`; `connection.launch(..., proxy_command=...)` and `instance.launch(..., exit=...)` take it with no default,
+  and a first command without `road`, or with another method, is a `ValueError` before any process starts. A launch that has no exit
+  says so with `exit=None`; nothing is refused for it. This core speaks only to an engine that declares `road`.
 
 ### Fixed
 - On a new profile the engine re-pointed the entries of its startup script cache from the thread that writes the cache file, while the
   main thread reads those entries without a lock: a data race, in 0.64.1 too. The main thread now re-points them, and the writing thread
   only maps the file.
+- The pingsender, the helper that sends the browser's own pings, builds the proxy of the session before it registers its filter. If the
+  proxy cannot be built the ping is not sent; before, it could leave directly.
+
+### Known limits
+- **Open defect.** Behind an HTTP or HTTPS proxy, and behind a SOCKS5 proxy on a road that takes names only or was not measured, a connection waits for the session's own DNS lookup; when Firefox does not copy the timings of its DNS prefetch, a page reads a DNS phase of almost zero right before `connectStart`. The fix is in the next version.
+- Behind an HTTP or HTTPS proxy that does not open a tunnel to port 80, a plain `http://` request does not load: it always goes in a
+  tunnel, and the browser does not fall back to the absolute form a retail Firefox sends to such a proxy.
+- Happy Eyeballs, HTTP/3 and ICE (WebRTC) do not ask the road of the session yet: they read the proxy and the families of the exit.
+  Behind an HTTP or HTTPS proxy there is no Happy Eyeballs, even where the proxy accepts addresses; behind a SOCKS5 proxy that carries
+  UDP, HTTP/3 sends its datagrams to an address the browser resolved, also on a road that takes names only.
+- The DNS-over-HTTPS resolver of a context behind a proxy is not warm when the road is born: each context opens its own tunnel to the
+  DNS server, and its first lookup waits for it. A driver that opens a new context for every page meets it on every page.
+- **Open defect.** Behind a proxy that takes names only, a resource written as an IP address does not load, where a user at home loads
+  it; a retail Firefox through the same proxy does not load it either (cell `names-only-literal` of `tests/test_dualstack_matrix_e2e.py`).
+- **Open defect, not measured.** Behind a proxy that receives names, the proxy chooses the family of a name with both families, where a
+  user at home on a dual-stack line races the two; and two resolvers answer for one name (the browser's and the proxy's), the proxy's
+  answer chooses the server reached, and the connect time holds the proxy's lookup. No test measures these yet: the cells of a proxy
+  that takes names only have an exit with IPv4 only and no UDP.
+- **Open defect.** Behind a proxy, a page loads only if the session's own DNS-over-HTTPS lookup of its name gets an answer through the
+  proxy. Where the proxy does not open a tunnel to the DNS server, or the name is one only the proxy resolves, the page does not load,
+  also on a road that carries the name to the proxy, where a retail Firefox does no lookup of its own and loads it. A proxy that opens
+  tunnels only to an allowlist of sites starts the browser, and then loads no page unless the DNS server is on its list.
+- **Open defect, not measured.** Behind a proxy that gives another exit to each connection (a proxy with no fixed session), the launch
+  goes on: the core marks the exit as not stable (`Exit.stable` is `False`) and the check of the exit during the session does not end
+  the session for a different address. A site then sees each connection come from a different address, which a home line does not do.
+  To be one home line, use the fixed (sticky) session of the proxy provider. The measurement and the check have their tests (core
+  `tests/test_an_exit_that_rotates_is_measured_once_and_is_not_refused.py`, wrapper
+  `tests/test_the_exit_check_compares_the_exit_the_core_measures.py`); no cell compares a retail Firefox behind the same rotating
+  proxy yet.
+- Behind a proxy whose exit was one at launch (`Exit.stable` is `True`, or was not measured), when the exit changes while the session
+  is open, as when a sticky session expires, the next call that opens a context or a page raises `ProxyEgressDrifted` and nothing new
+  opens from the other exit; the pages already open stay, and the time zone and the locale stay those of the first exit.
 
 ## [0.64.1] - 2026-12-16
 

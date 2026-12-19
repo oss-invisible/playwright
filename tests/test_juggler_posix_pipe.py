@@ -73,6 +73,7 @@ def served():
 
 @pytest.mark.e2e
 def test_the_posix_pipe_carries_messages_both_ways(firefox_binary, served, first_run_prefs):
+    from invisible_core._udp_exit import launch_proxy_command
     from invisible_core.juggler import connection as conn
     from invisible_core.juggler.injected import InjectedScript
     from invisible_core.juggler.lifecycle import Lifecycle
@@ -80,7 +81,7 @@ def test_the_posix_pipe_carries_messages_both_ways(firefox_binary, served, first
     profile = tempfile.mkdtemp(prefix="posix_pipe_")
     with open(os.path.join(profile, "user.js"), "w", encoding="utf-8") as f:
         f.writelines("user_pref(%s, %s);\n" % (json.dumps(k), json.dumps(v)) for k, v in first_run_prefs.items())
-    c = conn.launch(str(firefox_binary), profile, headless=True)
+    c = conn.launch(str(firefox_binary), profile, headless=True, proxy_command=launch_proxy_command(None, exit=None))
     sessions: dict = {}
     c.add_listener(lambda m, p, s: (
         sessions.__setitem__(p["targetInfo"]["targetId"], p["sessionId"])

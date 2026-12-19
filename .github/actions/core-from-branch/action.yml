@@ -1,0 +1,28 @@
+name: the core built from the branch
+description: >-
+  On a branch round whose pinned invisible-core is not on the package index, installs the wheel
+  that core-on-index.yml built from the core's branch, so the `invisible_core==N` the package
+  declares is already satisfied when it is installed. With no artifact (the pin is on the index)
+  it does nothing. Use it after setup-python and BEFORE the step that installs this package.
+inputs:
+  artifact:
+    description: The `artifact` output of core-on-index.yml (empty when the core comes from the index).
+    required: false
+    default: ''
+runs:
+  using: composite
+  steps:
+    - if: inputs.artifact != ''
+      uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+      with:
+        name: ${{ inputs.artifact }}
+        path: ${{ runner.temp }}/core-wheel
+    - if: inputs.artifact != ''
+      shell: bash
+      run: |
+        set -- "$RUNNER_TEMP"/core-wheel/invisible_core-*.whl
+        if [ "$#" -ne 1 ] || [ ! -f "$1" ]; then
+          echo "FAIL the artifact holds $# wheel(s) named invisible_core-*.whl, one is expected"
+          exit 1
+        fi
+        python -m pip install "$1"

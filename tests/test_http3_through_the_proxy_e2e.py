@@ -64,8 +64,8 @@ pytestmark = [pytest.mark.e2e, pytest.mark.usefixtures("the_udp_line")]
 
 #: What the product's own probe of the egress is told when there is no proxy: the exit of the fake proxy (RFC 5737 TEST-NET-1).
 EXIT_DIRECT = EXIT
-#: What the core is expected to have measured, by road.
-_DECLARED = {"socks5_coherent": "coherent", "socks5_no_udp": "no", "socks5_mismatched": "no", "socks5_unmeasured": "unmeasured"}
+#: The `road.exit.udp` the core is expected to have told the engine, by road (a relay measured `no` or `unmeasured` is `none`).
+_DECLARED = {"socks5_coherent": "whole", "socks5_no_udp": "none", "socks5_mismatched": "none", "socks5_unmeasured": "none"}
 #: The pause after each load (the retail method), and the nextHopProtocol of the document.
 PAUSE_MS = 2000
 #: The roads where QUIC can reach the server, so a QUIC connection of the browser is what its Alt-Svc turns into.
@@ -202,7 +202,7 @@ def test_a_page_behind_a_gateway_that_relays_udp_starts_on_h2_reaches_h3_within_
         carried = [(h, p) for h, p, _data in gateway.datagrams if (h, p) == (host, server.port)]
         declared = declared_udp(gateway.proxy)
         said = _report("socks5_coherent", protocols, server, gateway)
-    assert declared == "coherent", "the core measured the gateway %s, not coherent: the engine would not use its relay. %s" % (declared, said)
+    assert declared == "whole", "the core told the engine the road of the gateway is %s, not whole: the engine would not use its relay. %s" % (declared, said)
     problems = judge_visits("socks5_coherent", protocols)
     assert not problems, "; ".join(problems) + ". " + said
     assert carried, "the QUIC datagrams did not go by the relay of the gateway. " + said
@@ -230,7 +230,7 @@ def test_a_page_behind_a_socks5_proxy_that_is_not_coherent_reads_h2_on_every_vis
         to_the_server = [(h, p) for h, p, _data in gateway.datagrams if (h, p) == (host, server.port)]
         declared = declared_udp(gateway.proxy)
         said = _report(road, protocols, server, gateway)
-    assert declared == _DECLARED[road], "the core declared udp=%s, the road is %s. %s" % (declared, _DECLARED[road], said)
+    assert declared == _DECLARED[road], "the core declared road.exit.udp=%s, the road is %s. %s" % (declared, _DECLARED[road], said)
     problems = judge_visits(road, protocols)
     assert not problems, "; ".join(problems) + ". " + said
     assert not attempts, "; ".join(attempts) + ". " + said

@@ -16,7 +16,10 @@ it was called and answers like gdb), so it is proved on every system, no browser
   passing test deleted every core it saw unread: in run 47733526136 (playwright PR 626, Linux part 1) gdb found the failing bare launch's `core.pool.87315`
   gone while it opened it (gdb: "No such file or directory"), deleted by a passing test of another worker (`after-passing-tests.txt`, "deleted, not read");
 * the controls: without `$INVPW_CORE_DIR` nothing is written and the core is left; a failure with no core says so; on Linux the session's soft core limit is the
-  hard one, elsewhere lifting it is a no-op that does not raise.
+  hard one, elsewhere lifting it is a no-op that does not raise;
+* a core named with a character the upload of an artifact refuses has its text under a name the upload accepts, with the core's own name as its first line.
+  In run 50440682521 (gate, wrapper.e2e.ab_host_crash-linux-x86_64) the suite was green and the upload failed on
+  `core.sqldb:d~lite #1.4029.1797655899.gdb.txt`: the kernel names a core after the thread that fell, and a thread names itself with any character.
 """
 from __future__ import annotations
 
@@ -34,6 +37,11 @@ pytestmark = pytest.mark.unit
 
 NODEID = "tests/test_some_engine_e2e.py::test_it[in-process]"
 CORE = "core.Socket Thread.4242"
+#: Every character the upload of an artifact refuses in a path ("The path for one of the files in artifact is not valid ... Contains the following character:
+#: Colon :"), and the two path separators.
+REFUSED = '":<>|*?\r\n/\\'
+#: The core of run 50440682521: the kernel's `core.%e.%p.%t`, `%e` the thread that fell, `sqldb:d~lite #1`.
+THE_RUN_S_CORE = "core.sqldb:d~lite #1.4029.1797655899"
 
 _FAKE_GDB = r'''
 import json, os, sys
@@ -187,3 +195,33 @@ def test_a_core_is_read_by_one_test_and_a_test_beside_it_never_deletes_it_unread
     notes = (fake.folder / "notes.txt").read_text(encoding="utf-8")
     assert calls == [CORE] and "core %s: taken by another test of the job" % CORE in notes and _crash_cores.AFTER_PASSING_FOLDER in notes, notes
     assert fake.core.is_file(), "the failing test deleted a core it did not take"
+
+
+def test_a_core_named_with_a_character_the_upload_refuses_is_read_under_a_name_it_accepts_with_its_own_name_inside(fake):
+    """Each character the upload refuses, and each path separator, becomes `_`; every other character stays (a space, `#`, `~`: the upload takes them), so a
+    name the upload accepts is not changed. The text is under that name and its first line is the name the system gave, so the name is not lost. On Linux,
+    where the kernel names the cores, the run's own core goes the run's way: left at the teardown of a test that passed, read into `after-passing/`."""
+    assert _crash_cores.artifact_name(THE_RUN_S_CORE) == "core.sqldb_d~lite #1.4029.1797655899"
+    assert _crash_cores.artifact_name(CORE) == CORE, "a name the upload accepts was changed"
+    for character in REFUSED:
+        assert _crash_cores.artifact_name("core.a%sb.4242.1797655899" % character) == "core.a_b.4242.1797655899", repr(character)
+    every = "core." + REFUSED + ".4242"
+    into = fake.evidence / "every-refused-character"
+    into.mkdir(parents=True)
+    said = _crash_cores.gdb_text(fake.core, into, every)
+    saved = into / (_crash_cores.artifact_name(every) + ".gdb.txt")
+    assert [path.name for path in into.iterdir()] == [saved.name] and saved.name in said, ([path.name for path in into.iterdir()], said)
+    text = saved.read_bytes().decode("utf-8")
+    assert text.startswith("core: %s\nexecutable: " % every) and "#0  0x00007f0000001234 in FakeCrash ()" in text, text[:400]
+    if sys.platform.startswith("linux"):
+        fake.core.rename(fake.cores / THE_RUN_S_CORE)
+        _crash_cores.after_the_report(NODEID, "teardown", False)
+        passing = fake.evidence / _crash_cores.AFTER_PASSING_FOLDER / _crash_cores.folder_name(NODEID)
+        text = (passing / "core.sqldb_d~lite #1.4029.1797655899.gdb.txt").read_bytes().decode("utf-8")
+        assert text.startswith("core: %s\nexecutable: " % THE_RUN_S_CORE), text[:400]
+        assert THE_RUN_S_CORE in (fake.evidence / _crash_cores.AFTER_PASSING).read_text(encoding="utf-8")
+    else:  # Windows: no file is named with `:`, and no kernel names a core
+        assert os.name == "nt", os.name
+    refused = set(REFUSED) - {"/"}
+    named = [path.relative_to(fake.evidence).as_posix() for path in fake.evidence.rglob("*")]
+    assert named and not [name for name in named if refused & set(name)], named

@@ -10,8 +10,9 @@ first lookup of its first page can be made at once. If the engine does not know 
 lookup takes the native road: the system resolver is asked for a name of a proxied context (a leak of the name, and on a
 real network the page does not even load). Every case here therefore creates the context and navigates IMMEDIATELY: no
 wait, no warm-up, no earlier page in the same context. The names are known only to the FakeDoh (`race-<n>.test` are on no
-zone of the machine and the gateway never resolves a name), so a native lookup ends in NS_ERROR_UNKNOWN_HOST and a page
-that loads proves that the DoH, through the gateway of its context, resolved the name.
+zone of the machine and the gateway resolves a name only with the zone of the FakeDoh), so a native lookup ends in
+NS_ERROR_UNKNOWN_HOST and a page that loads proves that the DoH, through the gateway of its context, resolved the name: a gateway
+whose road is not measured is named the destination only after the DoH answered it (`_doh_servers.zone_name_problems`).
 
 Three situations (the parameter):
 
@@ -43,7 +44,8 @@ from test_doh_through_the_proxy_e2e import (  # noqa: F401  (the hermetic sessio
     DOH_ADDRESSES, Pages, _asked_outside, _assert_every_connection_went_through_the_gateway, _assert_stayed_home,
     _direct_to_the_doh, _hermetic_session, _is_address, _launch, _page_in, _text, _why)
 
-from _doh_servers import DOH_HOST, QTYPE_A
+import _doh_servers as ds
+from _doh_servers import QTYPE_A
 
 pytestmark = pytest.mark.e2e
 
@@ -117,14 +119,13 @@ def _back_to_back_contexts(mode, firefox_binary, doh, pages, gateway, trap, watc
         road = roads[name]
         assert doh.vias_of(name, QTYPE_A) == {road.name}, (
             "%s (A) was not asked by %s (the proxy of its context) only: %s" % (name, road.name, doh.vias_of(name)) + why)
-        assert not [h for h, _p in road.connects if h == name], (
-            "the browser sent the NAME %s to the gateway instead of resolving it with the DoH" % name + why)
-        assert ("127.0.0.1", pages.port) in road.connects, "%s was not reached by address through %s" % (name, road.name) + why
+        assert ds.page_target(road, doh, name, pages.port) in road.connects, (
+            "%s was not reached, in the form of the road, through %s" % (name, road.name) + why)
     assert "direct" not in {q.via for q in doh.queries}, "something reached the DoH without the proxy of its context" + why
     for gw in gateways:
         assert gw.doh_connects(), "%s carried no DoH CONNECT" % gw.name + why
-        assert [h for h, _p in gw.connects if not _is_address(h) and h != DOH_HOST] == [], (
-            "a CONNECT of %s carried a name: the browser must resolve with the DoH and connect by address" % gw.name + why)
+        assert ds.road_form_problems(gw, doh) == [], (
+            "a CONNECT of %s does not fit the form of its road: %s" % (gw.name, ds.road_form_problems(gw, doh)) + why)
     assert pages.hits and {host.split(":")[0] for host, _p in pages.hits} == set(names), (
         "the page server saw hosts other than the names of the rounds: %s" % pages.hits)
     _assert_every_connection_went_through_the_gateway(doh, *gateways)
@@ -182,7 +183,10 @@ def _beside_a_proxied_context(firefox_binary, doh, pages, gateway, trap, watcher
             "B's pages did not load by address: %r %r" % (first_b, second_b) + why)
         assert [path for _h, path in home_b.hits if path != "/favicon.ico"] == ["/", "/again"], "B's server saw: %s" % home_b.hits
         assert doh.vias_of(name_a, QTYPE_A) == {"gw-a"}, "%s (A) was not asked by A's gateway only" % name_a + why
-        assert ("127.0.0.1", pages.port) in gw_a.connects, "A's page was not reached by address through A's gateway" + why
+        assert ds.road_form_problems(gw_a, doh) == [], (
+            "a CONNECT of A's gateway does not fit the form of its road: %s" % ds.road_form_problems(gw_a, doh) + why)
+        assert ds.page_target(gw_a, doh, name_a, pages.port) in gw_a.connects, (
+            "A's page was not reached, in the form of the road, through A's gateway" + why)
         assert ("127.0.0.1", home_b.port) not in gw_a.connects, (
             "B's page went through A's gateway: B, which has no proxy, borrowed the proxy of A" + why)
         # B's lookups are the machine's own and never show up at the FakeDoh: only A's name was asked, by A's gateway.

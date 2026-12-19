@@ -34,7 +34,7 @@ from test_doh_through_the_proxy_e2e import (  # noqa: F401  (the hermetic sessio
     _page_in, _why)
 
 import _doh_servers as ds
-from _doh_servers import DOH_HOST, QTYPE_A, FakeDoh
+from _doh_servers import QTYPE_A, FakeDoh
 
 pytestmark = [pytest.mark.e2e]
 
@@ -85,7 +85,7 @@ def test_a_turn_server_named_over_tcp_is_resolved_by_the_doh_through_the_proxy_o
         page.goto(pages.url("page-a.test"), wait_until="load", timeout=30000)
         page.evaluate(_START_JS, "turn:%s:%d?transport=tcp" % (TURN_NAME, TURN_PORT))
         asked = ds.wait_until(lambda: doh.queries_for(TURN_NAME, QTYPE_A), ASKED_SECONDS)
-        handed = ds.wait_until(lambda: (TURN_NUMBER, TURN_PORT) in gw_context.connects, ASKED_SECONDS)
+        handed = ds.wait_until(lambda: ds.page_target(gw_context, doh, TURN_NAME, TURN_PORT) in gw_context.connects, ASKED_SECONDS)
         result = page.evaluate(_END_JS)
         context.close()
     watcher.stop()
@@ -98,10 +98,10 @@ def test_a_turn_server_named_over_tcp_is_resolved_by_the_doh_through_the_proxy_o
         "%s (A) was not asked by the gateway of the context only: %s" % (TURN_NAME, sorted(doh.vias_of(TURN_NAME, QTYPE_A))) + why)
     assert handed, "the gateway of the context was never handed the address %s:%d the DoH answered" % (TURN_NUMBER, TURN_PORT) + why
     for gw in gateways:
-        named = [h for h, _p in gw.connects if not _is_address(h) and h != DOH_HOST]
-        assert named == [], "%s was sent a NAME in a CONNECT: %s" % (gw.name, named) + why
+        problems = ds.road_form_problems(gw, doh)
+        assert problems == [], "%s was sent a CONNECT that does not fit the form of its road: %s" % (gw.name, problems) + why
     if gw_launch is not None:
-        assert (TURN_NUMBER, TURN_PORT) not in gw_launch.connects, "the TURN address was handed to the gateway of the LAUNCH" + why
+        assert not {(TURN_NUMBER, TURN_PORT), (TURN_NAME, TURN_PORT)} & set(gw_launch.connects), "the TURN server was handed to the gateway of the LAUNCH" + why
         assert [q for q in doh.queries if q.via == gw_launch.name and q.name == TURN_NAME] == [], (
             "the name of the TURN server left by the gateway of the LAUNCH, not by the one of the context" + why)
     _assert_every_connection_went_through_the_gateway(doh, *gateways)

@@ -1656,5 +1656,60 @@
   "fix": "oss-invisible/playwright@9ed500cf58c9d1d7de95b5a2ef3d66eee9171339",
   "pr": "oss-invisible/playwright#696",
   "added": "2026-12-18"
+ },
+ {
+  "test": "tests/test_dualstack_proxies.py::test_a_names_only_socks5_proxy_refuses_an_address_written_as_a_name_with_reply_2",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the names-only proxy of the dual-stack lab refused a SOCKS5 CONNECT to an address only by ATYP 1 or 4 and served an ATYP 3 that carried an IP literal, which is what retail Firefox with remote DNS sends for a literal destination (nsSOCKSIOLayer.cpp, nsSOCKSSocketInfo::WriteV5ConnectRequest): in candidate 50425391584 the cell names-only-literal found retail loading the IPv4 literal through it (control broken, Linux and Windows)",
+  "fix": "oss-invisible/playwright@133fb280f00153db415fcbbc8bef7f118ab1db9f",
+  "pr": "oss-invisible/playwright#700",
+  "added": "2026-12-19"
+ },
+ {
+  "test": "tests/test_the_core_of_a_crash_is_read_by_gdb_after_a_failed_test.py::test_a_core_named_with_a_character_the_upload_refuses_is_read_under_a_name_it_accepts_with_its_own_name_inside",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "tests/_crash_cores.py wrote gdb's text of a core under the core's own name, which the kernel takes from the thread that fell: in run 50440682521 (gate, wrapper.e2e.ab_host_crash-linux-x86_64) the suite was green and the upload of the evidence failed on core.sqldb:d~lite #1.4029.1797655899.gdb.txt (a colon, refused in an artifact's path)",
+  "fix": "oss-invisible/playwright@44122bf9f05869fff3b0b571bcfe212d5c821d29",
+  "pr": "oss-invisible/playwright#700",
+  "added": "2026-12-19"
+ },
+ {
+  "test": "tests/test_the_log_of_a_server_is_read_up_to_its_last_whole_record.py::test_a_log_whose_last_record_is_still_being_written_gives_the_whole_records_before_it",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "read_jsonl parsed every line of a server's log, the last one included, while the probe read it from its own process and the server, another process, was writing it: a reading between the text of a record and its newline saw a last line cut short and json.loads refused it; in candidate run 50482067959 (gate wrapper.e2e.dualstack.linux.4) the cell ours / proxy-socks5-both-v4 fell with a JSONDecodeError and 15 cells of the matrix differed from retail; the test is red on the parent of the fix by its first assertion (JSONDecodeError on the cut third record), green on the fix",
+  "fix": "oss-invisible/playwright@38d6946f04f9c999a290b6c9e962b1b1754fa951",
+  "pr": "oss-invisible/playwright#700",
+  "added": "2026-12-19"
+ },
+ {
+  "test": "tests/test_a_branch_round_runs_the_unit_suite_on_the_core_of_its_branch.py::test_a_branch_round_takes_the_core_of_its_branch_when_the_pin_is_not_on_the_index",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "on a branch whose core is not on the index yet, the unit suite of the round was skipped (core-on-index red because the pinned core had no release on PyPI), so a push to a branch of the wrapper ran no unit test on GitHub; the round now builds the core from the branch of the same name and installs that wheel before the package; the test runs scripts/ci_core_branch.py with the pin absent from the index and from-branch on, which the parent of the fix does not have",
+  "fix": "oss-invisible/playwright@3ba41f7d88f5b72724babe9b6ad97e4ecd0d4430",
+  "pr": "oss-invisible/playwright#700",
+  "added": "2026-12-19"
+ },
+ {
+  "test": "tests/test_the_pre_push_runs_no_test.py::test_an_ordinary_push_runs_no_test_no_pin_check_and_no_language_gate",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the pre-push of the wrapper ran the whole unit suite (15 to 20 minutes), the pin check and the language gate on the machine of whoever pushed, although no test may run outside GitHub; pytest, pin and english are now false in [tool.invisible.hooks] and the three checks run as jobs of tests.yml; the test drives invisible_core.hooks.main on this repository's root for a branch push and asserts that no pytest call, no pin-check call and no language-gate call is made",
+  "fix": "oss-invisible/playwright@ae7bddccb11692fad3f25265256415d459b901b5",
+  "pr": "oss-invisible/playwright#700",
+  "added": "2026-12-19"
  }
 ]

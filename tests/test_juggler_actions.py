@@ -107,6 +107,7 @@ def _serve(body):
 def _open(binary, body):
     from invisible_core import windows_version_to_declare
     from invisible_core.launch import build_launch_plan
+    from invisible_core._udp_exit import launch_proxy_command
     from invisible_core.juggler import connection as conn
     from invisible_core.juggler.injected import InjectedScript
     from invisible_core.juggler.lifecycle import Lifecycle
@@ -116,7 +117,7 @@ def _open(binary, body):
                               locale="en-US")
     srv = LocalServer(("127.0.0.1", 0), _serve(body))
     threading.Thread(target=srv.serve_forever, daemon=True).start()
-    c = conn.launch(binary, profile_dir, headless=True, env=plan.env, windows_version=windows_version_to_declare(9))
+    c = conn.launch(binary, profile_dir, headless=True, env=plan.env, proxy_command=launch_proxy_command(None, exit=None), windows_version=windows_version_to_declare(9))
     # ⛔ THE PAGE'S LISTENERS ARE BORN ON THE ATTACH, on the reader thread, before the next event of the session is delivered:
     # the connection hands each event to the listeners of that moment (dispatch_event copies the list), so a Lifecycle built
     # later from this thread missed the page's first frameAttached and Page.ready when they came in between, and waited for

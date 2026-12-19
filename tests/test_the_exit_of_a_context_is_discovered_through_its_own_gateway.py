@@ -50,5 +50,5 @@ def test_a_gateway_that_refuses_the_services_never_gives_a_coherent_udp(gateway)
     gw = gateway("gw-refusing")
     command = _udp_exit.context_proxy_command(gw.proxy, _udp_exit.context_exit(gw.proxy))
     assert command["type"] == "socks"
-    assert [c for c in gw.refused if c in ECHO4] == ECHO4, "the gateway refused the services: %s" % (gw.refused,)
-    assert command["udp"] != "coherent", "a measurement that could not run is never coherent: %s" % (command,)
+    assert sorted(c for c in gw.refused if c in ECHO4) == sorted(ECHO4), "the gateway refused the services: %s" % (gw.refused,)
+    assert command["road"]["exit"]["udp"] != "whole", "a measurement that could not run is never whole (coherent): %s" % (command,)

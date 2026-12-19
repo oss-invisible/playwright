@@ -16,6 +16,7 @@ import pytest
 
 import _turn_chain as chain_mod
 from _socks_servers import EXIT, MEASURE_NUMBER, SECOND_EXIT, STUN_NUMBER, STUN_PORT, coherent, mismatched, silent_udp, tcp_only
+from _lab_egress import an_exit
 from _udp_line import declared_udp, egress_by_proxy, measure_servers
 from invisible_core import _geo, _udp_exit
 
@@ -114,11 +115,11 @@ def test_what_the_launch_declared_is_what_the_core_rendered_and_an_absent_declar
         with pytest.raises(AssertionError):
             declared_udp(mute.proxy)          # nothing declared yet
         exit = _udp_exit.context_exit(good.proxy, measure_servers(good))
-        assert _udp_exit.context_proxy_command(good.proxy, exit)["udp"] == "coherent"
-        assert declared_udp(good.proxy) == "coherent"
+        assert _udp_exit.context_proxy_command(good.proxy, exit)["road"]["exit"]["udp"] == "whole"
+        assert declared_udp(good.proxy) == "whole"
         # a declaration made for ANOTHER proxy is not this one
         with pytest.raises(AssertionError):
             declared_udp(mute.proxy)
-        # the launch's way: a verdict handed over is the one declared, and the last one wins
-        _udp_exit.launch_proxy_command(good.proxy, udp_exit="no")
-        assert declared_udp(good.proxy) == "no"
+        # the launch's way: the exit handed over is the one declared, and the last one wins
+        _udp_exit.launch_proxy_command(good.proxy, exit=an_exit(verdict="no"))
+        assert declared_udp(good.proxy) == "none"

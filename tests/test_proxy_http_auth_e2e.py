@@ -29,9 +29,11 @@ configured credentials, and that the page the browser displays is one only this
 road can load: the name exists only in the lab's DoH, which the browser reaches
 only through the proxy (its bootstrap address 192.0.2.53 is TEST-NET, unreachable
 directly). Behind an http proxy the browser of engine 75 tunnels every request,
-a plain `http://` page too: the DoH CONNECT and the CONNECT to the ADDRESS the
-DoH answered both carry the credentials, and the name itself never reaches the
-proxy, which resolves nothing of its own.
+a plain `http://` page too: the DoH CONNECT and the CONNECT to the page both
+carry the credentials, and the page is named in the form of the road
+(`_http_proxy.page_road_problems`): by the ADDRESS the DoH answered where the lab
+answered the exit echoes of the proxy (its exit is declared), by NAME, and only
+after the DoH answered it, where it did not and the road is not measured.
 
 Hermetic, like the SOCKS file beside it: a local HTTP proxy that refuses with
 407 until it is shown the right `Proxy-Authorization`. No network, no external

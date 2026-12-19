@@ -887,7 +887,7 @@ def test_the_profile_is_removed_after_the_browser_has_closed(monkeypatch):
             if fail:
                 raise RuntimeError("the browser exited during startup")
             conn = FakeConnection(profile_dir, refuse_proxy)
-            if refuse_proxy and kwargs.get("proxy") is not None:
+            if refuse_proxy and kwargs["proxy_command"][0] == "Browser.setBrowserProxy":
                 # What the core's launch does with a refused proxy: it closes
                 # the browser it started, then raises.
                 conn.close()

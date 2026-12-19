@@ -120,6 +120,33 @@ if you want each visit fully walled off from the others,
 [one browser context per session](isolate-identities-browser-context-per-session.md)
 keeps cookies and storage from bleeding between them.
 
+## What the browser does when the exit rotates or changes
+
+Two cases differ, and the browser treats them differently.
+
+**A proxy that gives another exit to each connection.** The launch goes on. While
+it measures the exit, two answers for the same address family name different
+networks, so the browser records the exit as not stable (`Exit.stable` is `False`).
+The session is not closed when the address differs later. A site then sees each connection arrive from
+a different address, which a home line does not do. The browser cannot make one line
+out of that: to look like one user at home, with one address for the whole visit, use
+the fixed (sticky) session of your provider.
+
+**An exit that was one address and changes while the session is open.** This is
+what happens when a sticky session expires. The timezone and the locale were
+decided once, at launch, from the country of the first exit, so from the change on
+the page would leave from one place while they describe another. The browser does
+not update them in the middle of a session. At most once
+every 120 seconds, the call that opens a context or a page measures the exit again
+and compares it with the exit of the launch: the IPv4 exit, the /64 prefix of the
+IPv6 exit, and the address a site sees. If one of them differs, that call raises
+`ProxyEgressDrifted`, with the differences in its message, and no new context or
+page opens from the other exit. The check applies when the exit of the launch was
+stable or nothing was asked twice to tell; it does not apply to the rotating case above.
+If the repeated measurement gets no answer, or misses a family the launch had, it is
+not a drift; only three such checks in a row raise a different error,
+`ProxyEgressNonVerificabile`.
+
 ## What neither sticky nor rotating fixes
 
 This is the part that gets skipped, and it is the part that decides whether the

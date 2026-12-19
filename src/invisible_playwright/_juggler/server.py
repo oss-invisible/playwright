@@ -265,7 +265,8 @@ UDP_STUN_PREF = "invisible.server.udp_stun_servers"
 #: THE EXIT OF THE LAUNCH (`SessionGeo.exit`, the core's `Exit`: the address a site sees, the IPv4 and IPv6 exits, what the UDP relay
 #: carried), made by the launcher's geo step and handed to this server the same way as the list above: in the prefs, as the JSON of
 #: `Exit.to_wire()`, taken out in `op_launch` before the profile is written. ONE fact, written in `build_prefs` and read in
-#: `session_exit`: the verdict `launch_proxy_command` declares is `exit.udp_verdict` (`unmeasured` when there is no exit), and the
+#: `session_exit`: `launch_proxy_command` tells the engine the road of this exit in the first command of the session (`Exit.to_road`;
+#: with no exit it builds the core's exit nobody measured), and the
 #: served browser keeps the whole exit as the exit of the launch's proxy (`ExitCache.remember`), so a context given the same proxy
 #: shows the same exit without measuring it again.
 EXIT_PREF = "invisible.server.exit"
@@ -5948,7 +5949,7 @@ class BrowserDispatcher(Dispatcher):
         self.geo_seed = geo_seed
         #: The exits this served browser has measured, per proxy endpoint of any kind (the core's `ExitCache`, kept the way the
         #: core's own `Browser` keeps one): the first context given an endpoint waits for its measurement, the later ones reuse
-        #: it, and every fact the context shows a page (IPv6, zone, language, position, UDP verdict) comes from that one exit.
+        #: it, and every fact the context shows a page (IPv6, zone, language, position, UDP road) comes from that one exit.
         #: ONE per browser, never shared with another one, and it dies with it.
         self.exit_cache = ExitCache()
         #: Chosen for this browser: the prefix of the native names of its exposed functions (see `_bindings`), and the
@@ -6712,7 +6713,7 @@ class BrowserDispatcher(Dispatcher):
         explicitly asks to express no preference silently keeps whatever the
         profile declared - the one case where the caller was most explicit.
         """
-        # ⛔ A CONTEXT WITH A PROXY OF ITS OWN IS A PAGE BEHIND ANOTHER EXIT, and its IPv6, zone, language, position and UDP verdict are that
+        # ⛔ A CONTEXT WITH A PROXY OF ITS OWN IS A PAGE BEHIND ANOTHER EXIT, and its road (families and UDP), zone, language and position are that
         # exit's: the core decides them ONCE, here, before the first command about the context and so before its first page
         # (`own_proxy_context`: the exit of THAT proxy is measured once per endpoint in this browser, `Browser.setContextProxy` is
         # declared with it, and the zone, the language and the position the caller did not write are the exit's, decided by the
@@ -6789,11 +6790,11 @@ class BrowserDispatcher(Dispatcher):
         # overriding the browser-level one. Same refusal as the launch path:
         # a context whose proxy cannot be expressed must not come back usable.
         if own_proxy is not None:
-            # ⛔ MEASURED BEFORE IT IS SENT (above, by the core). The exit of the proxy travels in this very command: `udp` (does its UDP
-            # leave from the address of its TCP?) for a SOCKS5 proxy, without which the engine drops its UDP, and `v6` for every proxy
-            # (whether its exit has IPv6), without which the engine reads an exit without IPv6. The STUN servers are the SESSION's, the
-            # launch's own list. This is the ONE place a context's proxy is applied, for the sync and async clients and for a remote
-            # one alike. A `udp` or `v6` key in what the caller wrote is not read.
+            # ⛔ MEASURED BEFORE IT IS SENT (above, by the core). The exit of the proxy travels in this very command, as its `road`
+            # (`Exit.to_road`: the forms the proxy accepts, the families of the exit and where the UDP goes, `whole` or `none`), without
+            # which the engine refuses the command. The STUN servers are the SESSION's, the launch's own list. This is the ONE place a
+            # context's proxy is applied, for the sync and async clients and for a remote one alike. A `udp`, `v6`, `v4` or `road` key in
+            # what the caller wrote is not read.
             self._context_send("Browser.setContextProxy",
                            dict(own_proxy, browserContextId=context_id))
         headers = params.get("extraHTTPHeaders")
@@ -7190,17 +7191,15 @@ class BrowserTypeDispatcher(Dispatcher):
         ready = _caller_timeout(params, default_ms=60000)
         # ⛔ PARSED BEFORE THE BROWSER STARTS, so a proxy we cannot express
         # refuses the launch instead of leaving a process running without one.
-        proxy = None
-        if params.get("proxy"):
-            try:
-                # The measure is the one the launch's geo step made for this proxy, handed here in the prefs (nothing is
-                # asked of the network here, and nothing is remembered): `unmeasured` when there is none, never a claimed
-                # `coherent`.
-                proxy = launch_proxy_command(
-                    params["proxy"], udp_exit=launch_exit.udp_verdict if launch_exit is not None else None)
-            except ValueError as exc:
-                raise ProtocolException("launch(proxy=...) cannot be applied: "
-                                        "%s" % exc)
+        # The first command of the session is built ALWAYS, with a proxy or without one: `Browser.setBrowserProxy` or the explicit
+        # `Browser.setNoBrowserProxy`, both carrying the road of the exit the launch's geo step measured (handed here in the prefs:
+        # nothing is asked of the network here, and nothing is remembered). With no exit handed, the core builds the road of its
+        # exit nobody measured (`Exit.unmeasured`), never a claimed measurement.
+        try:
+            proxy_command = launch_proxy_command(params.get("proxy"), exit=launch_exit)
+        except ValueError as exc:
+            raise ProtocolException("launch(proxy=...) cannot be applied: "
+                                    "%s" % exc)
         # ⛔ THE PROXY IS SET BY THE CORE'S `launch`, before any page exists,
         # and a proxy the engine refuses closes the browser there: the driver
         # once accepted `proxy=` and dropped it, and a page went out on the
@@ -7217,7 +7216,7 @@ class BrowserTypeDispatcher(Dispatcher):
         conn = juggler.launch(executable, profile,
                               headless=bool(params.get("headless", True)),
                               env=env, argv_extra=params.get("args") or [],
-                              ready_timeout=ready, proxy=proxy,
+                              ready_timeout=ready, proxy_command=proxy_command,
                               windows_version=windows_version)
         self.server.on_shutdown(lambda: removal.close(conn))
         # ⛔ A LAUNCH THAT FAILS FROM HERE ON CLOSES THE BROWSER IT STARTED.

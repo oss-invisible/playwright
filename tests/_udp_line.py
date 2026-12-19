@@ -2,15 +2,16 @@
 launch declared, and the sequence of protocols a page reads on each road.
 
 THE CORE MEASURES THE UDP EXIT of a SOCKS5 proxy before it declares it (``invisible_core._udp_exit``): a STUN Binding sent
-through the ASSOCIATE of the proxy to a list of servers, compared with the TCP exit it measures through the same proxy (``measure_exit``). Only
-``udp: coherent`` makes the engine send UDP to the relay; ``no`` and ``unmeasured`` are "a router that drops UDP" (HTTP/3
-too). The list of servers is the explicit launch parameter ``udp_stun_servers`` (``"ip:port"`` for IPv4, ``"[ipv6]:port"`` for IPv6), so a hermetic
+through the ASSOCIATE of the proxy to a list of servers, compared with the TCP exit it measures through the same proxy (``measure_exit``). The road of the exit is told to the engine (``road.exit.udp``, ``Exit.to_road``): only ``whole`` (a SOCKS5 relay measured
+``coherent``) makes it send UDP to the relay; ``none`` (a relay that is ``no`` or ``unmeasured``, and every proxy that is not SOCKS5) is "a router
+that drops UDP" (HTTP/3 too). The list of servers is the explicit launch parameter ``udp_stun_servers`` (``"ip:port"`` for IPv4, ``"[ipv6]:port"`` for IPv6), so a hermetic
 test points the measurement at the fake STUN server only its gateway's relay reaches. The caller never declares ``udp``.
 
 Nothing here opens a browser; the unit test ``test_the_udp_line_helpers.py`` holds it to what it says.
 """
 from __future__ import annotations
 
+import copy
 import ipaddress
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
@@ -78,52 +79,74 @@ def egress_by_proxy(*gateways: Any, direct: Optional[str] = None) -> Callable[..
     return echo
 
 
-#: What the core rendered into an engine proxy command during the running test, by proxy server: the ``udp`` of every
+#: What the core told the engine of the road of the UDP during the running test, by proxy endpoint ``(host, port)``: the ``road.exit.udp`` of every
 #: ``Browser.setBrowserProxy`` / ``Browser.setContextProxy`` it built, in order. The core keeps no verdict in memory, so
-#: this is where a test reads what was declared: at the one place that writes it (see :func:`record_declared`).
-DECLARED: Dict[str, List[str]] = {}
+#: this is where a test reads what was declared: at the two places that build the commands (see :func:`record_declared`).
+DECLARED: Dict[Tuple[str, int], List[str]] = {}
+#: The whole ``road`` (``{"forms": {...}, "exit": {...}}``) of the same commands, by the same key and in the same order: what the core told the engine of the
+#: forms in which a proxy takes a destination (name, address, port 80) beside the road of its UDP.
+DECLARED_ROADS: Dict[Tuple[str, int], List[dict]] = {}
+
+
+def _spied(real: Callable[..., Any], params_of: Callable[[Any], Any]) -> Callable[..., Any]:
+    """``real`` that also records the ``road.exit.udp`` of the proxy command it returns (``params_of`` takes what ``real`` returned and gives the params)."""
+    def spy(*args: Any, **kwargs: Any) -> Any:
+        result = real(*args, **kwargs)
+        params = params_of(result)
+        if "road" in params and "host" in params:
+            DECLARED.setdefault((params["host"], params["port"]), []).append(params["road"]["exit"]["udp"])
+            DECLARED_ROADS.setdefault((params["host"], params["port"]), []).append(copy.deepcopy(params["road"]))
+        return result
+
+    spy._records_the_declared_road = True       # a module that imported the spy while it was installed keeps it, and it keeps recording
+    return spy
 
 
 def record_declared(monkeypatch: Any) -> None:
-    """Record, for the running test, the ``udp`` of every proxy command the core renders (autouse in ``conftest.py``).
+    """Record, for the running test, the ``road.exit.udp`` of every proxy command the core builds (autouse in ``conftest.py``).
 
-    It spies the two functions of ``invisible_core._udp_exit`` that build the engine command from a proxy and a verdict:
-    ``_command`` (the launch, with the verdict the geo step made) and ``context_proxy_command`` (a context, after the measurement of
-    the exit of its proxy; the core 74 builds it from the exit and no longer through ``_command``). The spies delegate, and change
-    nothing the engine is told."""
+    It spies the two functions of ``invisible_core._udp_exit`` that build the engine command from a proxy and the exit of its session:
+    ``launch_proxy_command`` (the first command of a launch, ``(method, params)``) and ``context_proxy_command`` (a context, after the
+    measurement of the exit of its proxy). A function the wrapper imported by name is replaced where it is imported, too. The spies delegate,
+    and change nothing the engine is told."""
+    import sys
+
     DECLARED.clear()
+    DECLARED_ROADS.clear()
     try:
         from invisible_core import _udp_exit
     except Exception:  # noqa: BLE001 - the package is absent: the tests that need it say so
         return
-    real = _udp_exit._command
-
-    def spy(proxy: Dict[str, Any], udp: Any) -> Optional[Dict[str, Any]]:
-        command = real(proxy, udp)
-        if command is not None and "udp" in command:
-            DECLARED.setdefault(proxy.get("server"), []).append(command["udp"])
-        return command
-
+    real_launch = _udp_exit.launch_proxy_command
     real_context = _udp_exit.context_proxy_command
-
-    def spy_context(proxy: Dict[str, Any], exit: Any) -> Dict[str, Any]:
-        command = real_context(proxy, exit)
-        if "udp" in command:
-            DECLARED.setdefault(proxy.get("server"), []).append(command["udp"])
-        return command
-
-    monkeypatch.setattr(_udp_exit, "_command", spy)
-    monkeypatch.setattr(_udp_exit, "context_proxy_command", spy_context)
+    spy_launch = _spied(real_launch, lambda command: command[1])
+    spy_context = _spied(real_context, lambda command: command)
+    for module in list(sys.modules.values()):
+        if getattr(module, "__name__", "").startswith("invisible_"):
+            for name, real, spy in (("launch_proxy_command", real_launch, spy_launch), ("context_proxy_command", real_context, spy_context)):
+                if module.__dict__.get(name) is real:
+                    monkeypatch.setattr(module, name, spy)
 
 
 def declared_udp(proxy: Dict[str, Any]) -> str:
-    """The ``udp`` the core declared to the engine for ``proxy``, the last one of this test: ``coherent``, ``no`` or
-    ``unmeasured``. An AssertionError when nothing was declared for it, so ``unmeasured`` cannot be mistaken for an
-    absent declaration."""
-    declared = DECLARED.get(proxy.get("server"))
+    """The ``road.exit.udp`` the core told the engine for ``proxy``, the last one of this test: ``whole`` or ``none``. An AssertionError
+    when nothing was declared for it, so a road told ``none`` cannot be mistaken for an absent declaration."""
+    from invisible_core import parse_proxy
+
+    endpoint = parse_proxy(proxy)
+    declared = DECLARED.get((endpoint.host, endpoint.port))
     if not declared:
         raise AssertionError("the core declared nothing for %r" % proxy.get("server"))
     return declared[-1]
+
+
+def declared_road_or_absent(proxy: Dict[str, Any]) -> Optional[dict]:
+    """The whole ``road`` the core told the engine for ``proxy``, the last one of this test, or None when nothing was declared for it."""
+    from invisible_core import parse_proxy
+
+    endpoint = parse_proxy(proxy)
+    declared = DECLARED_ROADS.get((endpoint.host, endpoint.port))
+    return declared[-1] if declared else None
 
 
 def declared_udp_or_absent(proxy: Dict[str, Any]) -> Optional[str]:
@@ -135,11 +158,11 @@ def declared_udp_or_absent(proxy: Dict[str, Any]) -> Optional[str]:
 
 
 def udp_measure_sentence(declared: Optional[str], rtt_ms: int) -> str:
-    """What the core declared for the proxy of a bench, as a sentence of the verdict of a failed test. A measurement that is
-    not ``coherent`` is said outright: the engine then never sends the page's UDP to the relay, and the test fails for a reason
+    """What the core declared for the proxy of a bench, as a sentence of the verdict of a failed test. A road that is
+    not ``whole`` is said outright: the engine then never sends the page's UDP to the relay, and the test fails for a reason
     that is the measurement's (the budget of the core against the round trip of the gateway), not the page's."""
-    if declared == "coherent":
-        return "UDP verdict the core declared for this proxy: coherent"
+    if declared == "whole":
+        return "UDP road the core declared for this proxy: whole"
     if declared is None:
         return ("the core measured nothing for this proxy: the UDP measure of the core did not finish in its budget "
                 "with rtt %d ms (no verdict was declared)" % rtt_ms)

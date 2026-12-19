@@ -1,0 +1,5 @@
+{
+ "wrapper.unit.all.linux": 2,
+ "wrapper.unit.all.windows": 2,
+ "wrapper.unit.udp": 1
+}

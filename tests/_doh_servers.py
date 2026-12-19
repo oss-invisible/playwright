@@ -19,19 +19,30 @@ leaves THROUGH the proxy of the context of the lookup. A test of that needs thre
   Every query is recorded as ``(name, qtype, via)``.
 * :class:`DohGateway` - a SOCKS5 gateway (the ``Gateway`` of ``_socks_servers``) whose CONNECT to the DoH address
   (``192.0.2.53:443``, or ``doh.gateway.test:443`` by name) is handed to the FakeDoh of the test, with the
-  gateway's name as ``via``; every other CONNECT to a loopback address is relayed for real. It never resolves a name
-  itself and never reaches a non-loopback address: a CONNECT that asks for one is refused and recorded, so a test run
-  cannot leak anything and cannot be mistaken for leaking.
+  gateway's name as ``via``: it serves the DoH at both targets, and which of the two the engine uses is what
+  :func:`doh_server_target` says; every other CONNECT to a loopback address is relayed for real. A NAME it receives is
+  resolved the way a real proxy resolves it, with its resolver, which here is the zone of the FakeDoh and nothing else
+  (:meth:`FakeDoh.address_of`, never the system resolver): a name that maps to a loopback address is relayed like that
+  address, a name the zone does not know is refused (reply 4). It never reaches a non-loopback address: a CONNECT that
+  asks for one is refused and recorded, so a test run cannot leak anything and cannot be mistaken for leaking.
 * the DNS codec (:func:`parse_query`, :func:`build_response`), which the resolver trap of ``_leaks`` reuses.
 
 ``via`` answers "by which road did this query arrive": the name of the gateway that carried the CONNECT, or
 ``"direct"`` for a client that connected to the FakeDoh's own port.
+
+The lab orders what happened by :func:`lab_event`, a counter, never by a clock: every answer of the FakeDoh and every CONNECT
+a proxy of the lab receives takes the next number when it happens (an answer: before its bytes are written), so "the engine
+named the destination only after the DoH had answered it" is a comparison of two integers (:func:`zone_name_problems`).
+What the lab expects of the form of the road (:func:`expected_form`) and what the core put on the wire for it
+(:func:`declared_forms_problems`) are read in this file, for every proxy double of the tests, and so is the form in which the engine reaches the DoH
+server through it (:func:`doh_server_target`, :func:`doh_server_problems`).
 """
 from __future__ import annotations
 
 import base64
 import datetime
 import ipaddress
+import itertools
 import socket
 import ssl
 import struct
@@ -43,7 +54,7 @@ from typing import Callable, Dict, List, NamedTuple, Optional, Set, Tuple
 from urllib.parse import parse_qs, urlsplit
 
 from _servers import LISTEN_QUEUE
-from _socks_servers import EXIT, Gateway, WEB_NAME, WHOAMI4, WHOAMI6, _REQUEST
+from _socks_servers import EXIT, UNKNOWN_NAME_REASON, Gateway, WEB_NAME, WHOAMI4, WHOAMI6, _REQUEST
 from _tcp_nodelay import no_delay
 
 try:  # the HTTP/2 side needs it; a test that wants h2 says pytest.importorskip("h2")
@@ -73,6 +84,14 @@ DOH_TARGETS = frozenset({(DOH_BOOTSTRAP, DOH_PORT), (DOH_HOST, DOH_PORT)})
 QTYPE_A, QTYPE_AAAA, QTYPE_HTTPS = 1, 28, 65
 RCODE_OK, RCODE_SERVFAIL, RCODE_NXDOMAIN, RCODE_REFUSED = 0, 2, 3, 5
 DOH_TTL = 30
+
+_LAB_EVENTS = itertools.count(1)
+
+
+def lab_event() -> int:
+    """The next number of the events of the lab. It orders what happened (an answer of the FakeDoh, a CONNECT at a proxy) by the
+    order it happened in, never by a clock; ``next`` of an ``itertools.count`` is atomic."""
+    return next(_LAB_EVENTS)
 
 #: The name the connectivity check of Firefox asks the HTTPS record of. Firefox's pref ``network.connectivity-service.DNS_HTTPS.domain`` defaults to ``cloudflare-dns.com`` (``modules/libpref/init/all.js:3264``);
 #: the connectivity service asks that name's HTTPS record (``NetworkConnectivityService::RecheckDNS``, ``netwerk/base/NetworkConnectivityService.cpp:355-398``, the HTTPS lookup at :390-395), and ``OnLookupComplete`` (same file, :328-352) sets ``DNS_HTTPS``
@@ -265,6 +284,9 @@ class FakeDoh:
         #: site read (``sent_at`` finds one). ``answers`` keeps only the seconds an answer waited.
         self.sent: List[Tuple[str, int, str, float]] = []
         self._failed: Set[Tuple[str, int]] = set()
+        #: ``(event, name, type, via, outcome)`` of every answer (or refusal), in the order it was SENT: ``event`` is :func:`lab_event` taken
+        #: BEFORE its bytes are written, so a CONNECT that has a higher event came after the answer was on its way.
+        self.answer_events: List[Tuple[int, str, int, str, str]] = []
         #: Every query, in order.
         self.queries: List[DohQuery] = []
         #: The same questions, in the same order, as (name, type, connection): ``connection`` is what the one that handed the
@@ -328,6 +350,24 @@ class FakeDoh:
                 if asked == name and kind == qtype and outcome == "answered":
                     return at
         return None
+
+    def address_of(self, name: str) -> Optional[str]:
+        """The address ``name`` has in the zone (``names``), or None. The ONE table of names of the lab: the proxies that resolve a name
+        they receive resolve it with this and with nothing else (never a second table, never the system resolver)."""
+        with self._lock:
+            return self.names.get(name.lower().rstrip("."))
+
+    def answered_before(self, name: str, via: str, event: int) -> bool:
+        """True when an A answer for ``name`` was sent by way of ``via`` with an event lower than ``event``."""
+        return self.first_answer_event(name, via, event) is not None
+
+    def first_answer_event(self, name: str, via: str, before: Optional[int] = None) -> Optional[int]:
+        """The lowest event of an A answer (outcome ``answered``) for ``name`` by way of ``via``, only below ``before`` when given; None when none."""
+        name = name.lower().rstrip(".")
+        with self._lock:
+            found = [e for e, n, t, v, o in self.answer_events
+                     if n == name and t == QTYPE_A and v == via and o == "answered" and (before is None or e < before)]
+        return min(found) if found else None
 
     def answers_for(self, name: str, qtype: Optional[int] = None) -> List[DohAnswer]:
         name = name.lower().rstrip(".")
@@ -423,10 +463,13 @@ class FakeDoh:
         return self.delay_s
 
     def _record(self, record: Optional[Tuple[str, int, str, str]], received: float) -> None:
-        """Log that an answer is being sent now (``received`` is the time its query arrived on ``time.perf_counter``)."""
+        """Log that an answer is being sent now (``received`` is the time its query arrived on ``time.perf_counter``). Both servers
+        call it BEFORE the bytes are written, and the event of the answer is taken here, so it is lower than that of anything the
+        client does with the answer."""
         if record is not None:
             now = time.perf_counter()
             with self._lock:
+                self.answer_events.append((lab_event(), record[0], record[1], record[2], record[3]))
                 self.answers.append(DohAnswer(*record, now - received))
                 self.sent.append((record[0], record[1], record[3], now))
 
@@ -643,7 +686,7 @@ def relay(a: socket.socket, b: socket.socket, delay: float = 0.0) -> None:
 
 
 def is_loopback(host: str) -> bool:
-    """True for a loopback ADDRESS. A name is never loopback here: nothing in these helpers resolves a name."""
+    """True for a loopback ADDRESS. A name is never loopback by itself: a proxy of the lab resolves it with ``FakeDoh.address_of`` first."""
     try:
         return ipaddress.ip_address(host).is_loopback
     except ValueError:
@@ -655,13 +698,18 @@ class DohGateway(Gateway):
 
     * CONNECT to ``DOH_TARGETS`` is served by ``doh`` with ``via=name``;
     * CONNECT to a loopback address is relayed for real (the pages and the echo servers of a test);
+    * CONNECT to a NAME is resolved with the zone of the FakeDoh, as a real proxy resolves with its resolver: a name that maps to a
+      loopback address is relayed like that address (:attr:`connects` keeps the name as it was received), a name the zone does not know is
+      refused with reply 4 "host unreachable" (what a real proxy answers when its resolver has no answer), a name that maps past
+      loopback is refused with reply 2 "not allowed";
     * the egress endpoints of the base class (``api.ipify.org:80``) keep working;
-    * any other CONNECT is refused (reply 2 "not allowed", for an address; 4 "host unreachable", for a name) and
-      listed in :attr:`refused` (and in ``guard``, the record every gateway of ``_socks_servers`` writes under ``$RUNNER_TEMP/invpw-evidence/``):
-      the gateway never resolves a name and never reaches past the loopback. Its UDP relay is the base one: only the lab's, the rest dropped and recorded.
+    * any other CONNECT (an address past loopback) is refused (reply 2) and listed in :attr:`refused` (and in ``guard``, the record every
+      gateway of ``_socks_servers`` writes under ``$RUNNER_TEMP/invpw-evidence/``): the gateway never reaches past the loopback and
+      never asks any resolver but the zone. Its UDP relay is the base one: only the lab's, the rest dropped and recorded.
 
-    :attr:`connects` (inherited) lists EVERY CONNECT target in order, so ``("page-a.test", 80)`` in it means the
-    browser sent a name where it should have sent an address. :attr:`credentials_seen` lists every
+    :attr:`connects` (inherited) lists EVERY CONNECT target in order, and :attr:`connect_events` the same with the :func:`lab_event` of each, taken
+    as soon as the request is read. ``("page-a.test", 80)`` in :attr:`connects` is not a fault by itself: the engine names the destination to a
+    proxy whose road is not measured, as a retail Firefox does, and only after the DoH answered it (:func:`zone_name_problems`). :attr:`credentials_seen` lists every
     username/password offered, ``first_connection_delay`` holds the first accepted connection that many seconds
     before it is answered (a gateway that is slow to say hello), and :meth:`kill` makes the gateway dead: the port
     refuses, and every open tunnel is closed.
@@ -684,12 +732,14 @@ class DohGateway(Gateway):
         self.credentials_seen: List[Tuple[str, str]] = []
         #: Every CONNECT that was refused: (host, port).
         self.refused: List[Tuple[str, int]] = []
+        #: ``(event, host, port)`` of every CONNECT, in the order the requests were read; the event is :func:`lab_event`, taken before any reply.
+        self.connect_events: List[Tuple[int, str, int]] = []
         #: How many connections were accepted, and the monotonic time of each.
         self.accepted_at: List[float] = []
         self.killed = False
         self._live: List[socket.socket] = []
         self._live_lock = threading.Lock()
-        options = dict(udp="refuse", tcp_exit=EXIT, udp_exit=EXIT)
+        options = dict(udp="refuse", tcp_exit=EXIT, udp_exit=EXIT, resolver=doh.address_of)
         options.update(gateway)
         super().__init__(user=user, password=password, **options)
 
@@ -732,6 +782,7 @@ class DohGateway(Gateway):
 
     # --- CONNECT ---------------------------------------------------------------------------------------------------
     def _connect(self, c: socket.socket, host: str, port: int) -> None:
+        self.connect_events.append((lab_event(), host, port))
         if (host, port) in DOH_TARGETS:
             self.connects.append((host, port))
             self._send(c, self._reply(0))
@@ -749,16 +800,28 @@ class DohGateway(Gateway):
         if (host, port) in (WHOAMI4, WHOAMI6, (WEB_NAME, 80)):
             super()._connect(c, host, port)
             return
-        if not is_loopback(host):
+        target = host
+        if not _is_address(host):      # a name: resolved as a real proxy resolves it, with the zone of the FakeDoh and nothing else
+            target = self.doh.address_of(host)
+            if target is None:
+                self.connects.append((host, port))
+                self.refused.append((host, port))
+                self.guard.refuse(host, port, getattr(_REQUEST, "atyp", 3), "tcp", reason=UNKNOWN_NAME_REASON)
+                self._send(c, self._reply(4))
+                return
+        if not is_loopback(target):
             self.connects.append((host, port))
             self.refused.append((host, port))
-            self.guard.refuse(host, port, getattr(_REQUEST, "atyp", 3), "tcp",
-                              reason="past loopback: the DoH gateway carries only loopback (besides the DoH, the exit questions and the web name it answers)")
-            self._send(c, self._reply(2 if _is_address(host) else 4))
+            reason = ("past loopback: the DoH gateway carries only loopback (besides the DoH, the exit questions and the web name it answers)"
+                      if target == host else
+                      "past loopback: the name %s resolves to %s, and the DoH gateway carries only loopback (besides the DoH, the exit questions and the web name it answers)"
+                      % (host, target))
+            self.guard.refuse(host, port, getattr(_REQUEST, "atyp", 3), "tcp", reason=reason)
+            self._send(c, self._reply(2))
             return
         self.connects.append((host, port))
         try:
-            upstream = socket.create_connection((host, port), timeout=30)
+            upstream = socket.create_connection((target, port), timeout=30)
         except OSError:
             self._send(c, self._reply(5))
             return
@@ -813,10 +876,146 @@ def _recv_exact(s: socket.socket, n: int) -> bytes:
     return data
 
 
+# ------------------------------------------------------------------------------------- the form of the road, in one place
+def expected_form(double: object) -> str:
+    """The form in which the engine names the destination of a page to ``double`` (a :class:`DohGateway` or an ``HttpProxy``): the ONE
+    expectation of the lab, read by every assertion about it.
+
+    ``"address"`` when the lab answered the exit echoes of that proxy (``declared_exit_of(double.server)`` is not None): the core then
+    measures that the road accepts addresses and the engine sends the address the DoH answered. ``"name"`` otherwise: the double answered no
+    echo, so the road is unmeasured and the engine names the destination, as a retail Firefox does, and only after its own DoH lookup of
+    that name through the proxy has finished."""
+    from _socks_servers import declared_exit_of
+
+    return "address" if declared_exit_of(double.server) is not None else "name"
+
+
+def page_target(double: object, doh: FakeDoh, host: str, port: int) -> Tuple[str, int]:
+    """The CONNECT target a page ``host:port`` of the zone has at ``double``, in the form of its road (:func:`expected_form`): the address the zone
+    gives ``host`` on a road that accepts addresses, ``host`` itself where the road is not measured; an IP literal is itself on both, there is no other form for it.
+    ``AssertionError`` for a name the zone lacks."""
+    if expected_form(double) == "name" or _is_address(host):
+        return (host, port)
+    address = doh.address_of(host)
+    assert address is not None, "the zone of the FakeDoh has no address for %s" % host
+    return (address, port)
+
+
+def _lab_has_ipv4(double: object) -> bool:
+    """True when the exit the lab declared for ``double.server`` (``declared_exit_of``) is an IPv4 address; False for no declared exit or an IPv6 one."""
+    from _socks_servers import declared_exit_of
+
+    exit_ip = declared_exit_of(double.server)
+    if exit_ip is None:
+        return False
+    try:
+        return ipaddress.ip_address(exit_ip).version == 4
+    except ValueError:
+        return False
+
+
+def doh_server_target(double: object) -> Tuple[str, int]:
+    """The CONNECT target at which the engine reaches the DoH server of the session through ``double``, as a fact of the lab: the ONE expectation
+    of every assertion about the DoH road.
+
+    The address of the bootstrap (``DOH_BOOTSTRAP``, one IPv4 literal, port 443) when the road accepts addresses (the lab answered the exit echoes
+    of that proxy, :func:`expected_form` ``"address"``) AND its exit has IPv4 (the exit the lab declared is an IPv4 address), and always over SOCKS4,
+    which never carries a name. The name of the server (``DOH_HOST``, port 443) otherwise: the road is unmeasured, or its exit has no IPv4."""
+    scheme = str(double.server).partition("://")[0].lower()
+    if scheme == "socks4" or (expected_form(double) == "address" and _lab_has_ipv4(double)):
+        return (DOH_BOOTSTRAP, DOH_PORT)
+    return (DOH_HOST, DOH_PORT)
+
+
+def doh_server_problems(double: object) -> List[str]:
+    """One sentence per way in which the DoH did not reach the server through ``double`` in the form of its road (:func:`doh_server_target`); ``[]`` when it did.
+
+    The DoH CONNECTs are the ones to a target of ``DOH_TARGETS`` (the bootstrap address and the name of the server). There must be one to the
+    expected target, and none to the other one."""
+    expected = doh_server_target(double)
+    seen = [t for t in list(double.connects) if t in DOH_TARGETS]
+    problems: List[str] = []
+    if expected not in seen:
+        why = ("the road of %s accepts addresses and its exit has IPv4" if expected[0] == DOH_BOOTSTRAP
+               else "the road of %s is not measured or its exit has no IPv4") % double.server
+        problems.append("no DoH CONNECT to %s:%d reached %s (%s); the DoH CONNECTs it saw: %s" % (expected[0], expected[1], double.server, why, seen))
+    other = [t for t in seen if t != expected]
+    if other:
+        problems.append("%s was sent the DoH in the other form than that of its road, to %s instead of %s:%d" % (double.server, other, expected[0], expected[1]))
+    return problems
+
+
+def declared_forms_problems(double: object) -> List[str]:
+    """The cross-check of what the lab knows against what the core put on the wire: one sentence per disagreement, ``[]`` when none.
+
+    The road the core declared for ``double.proxy`` (``_udp_line.declared_road_or_absent``) says ``forms.address`` ``accepted`` exactly
+    when the lab answered the echoes of that proxy (:func:`expected_form` ``"address"``). With no road declared at all the double must have
+    carried nothing but the DoH: a CONNECT of a page to a proxy the core declared nothing for would be a road nobody measured. When the forms agree
+    and the road accepts addresses, the exit of the road must say IPv4 exactly when the exit the lab declared is IPv4: the form in which the engine
+    reaches the DoH server depends on it (:func:`doh_server_target`)."""
+    from _udp_line import declared_road_or_absent
+
+    form = expected_form(double)
+    road = declared_road_or_absent(double.proxy)
+    if road is None:
+        carried = [t for t in list(double.connects) if t not in DOH_TARGETS]
+        if carried:
+            return ["the core declared no road for %s, which carried CONNECTs besides the DoH: %s" % (double.server, carried[:6])]
+        return []
+    forms = road["forms"]
+    if (forms["address"] == "accepted") != (form == "address"):
+        return ["the lab says the form of the road of %s is by %s (%s) but the road the core put on the wire says forms %s"
+                % (double.server, form,
+                   "it answered the exit echoes of that proxy" if form == "address" else "it answered no exit echo of that proxy: the road is unmeasured",
+                   dict(forms))]
+    if form == "address" and bool(road["exit"]["v4"]) != _lab_has_ipv4(double):
+        from _socks_servers import declared_exit_of
+
+        return ["the lab says the exit of %s is %s (IPv4: %s) but the road the core put on the wire says exit %s; the form in which the engine reaches the DoH server depends on it"
+                % (double.server, declared_exit_of(double.server), _lab_has_ipv4(double), dict(road["exit"]))]
+    return []
+
+
+def zone_name_problems(double: object, doh: FakeDoh, zone: object) -> List[str]:
+    """One sentence per CONNECT to a name of ``zone`` that does not fit the form of the road of ``double`` (:func:`expected_form`); ``[]`` when all fit.
+
+    ``"address"``: no CONNECT may name a zone name, the engine connects to the address the DoH answered. ``"name"``: a CONNECT to a zone
+    name must come after the FakeDoh's A answer for that name by way of this double (``double.connect_events`` against ``doh.answer_events``),
+    as a retail Firefox names the destination only after its own lookup of it."""
+    form = expected_form(double)
+    problems: List[str] = []
+    for event, host, port in list(double.connect_events):
+        if host.lower() not in zone:
+            continue
+        if form == "address":
+            problems.append("%s was sent the NAME %s:%d (event %d) on a road that accepts addresses: the engine must connect to the address the DoH answered"
+                            % (double.name, host, port, event))
+        elif not doh.answered_before(host, double.name, event):
+            answer = doh.first_answer_event(host, double.name)
+            problems.append("%s was sent the NAME %s:%d at event %d before the DoH answered it through this proxy (%s)"
+                            % (double.name, host, port, event, "no answer" if answer is None else "its first answer is event %d" % answer))
+    return problems
+
+
+def road_form_problems(double: object, doh: FakeDoh, zone: Optional[object] = None) -> List[str]:
+    """What a test of the e2e files asks of the form of the road in one call: :func:`zone_name_problems` (``zone`` defaults to the zone of ``doh``,
+    names added by the test included) and :func:`declared_forms_problems`, and, on a road that accepts addresses, that no CONNECT carried a name
+    at all (the engine connects to what the DoH answered), but the name of the DoH server where :func:`doh_server_target` is that name (the road
+    accepts addresses and its exit has no IPv4). On a road that is not measured a name is the form, and the order is the rule."""
+    problems = zone_name_problems(double, doh, doh.names if zone is None else zone) + declared_forms_problems(double)
+    if expected_form(double) == "address":
+        doh_may_be_named = doh_server_target(double)[0] == DOH_HOST
+        named = [host for _event, host, _port in list(double.connect_events)
+                 if not _is_address(host) and not (doh_may_be_named and host == DOH_HOST)]
+        if named:
+            problems.append("%s was sent a NAME in a CONNECT on a road that accepts addresses: %s" % (double.name, named))
+    return problems
+
+
 __all__ = [
     "DOH_BOOTSTRAP", "DOH_HOST", "DOH_PATH", "DOH_PORT", "DOH_PROVIDER_PREFS", "DOH_TARGETS", "DOH_TTL", "H2_AVAILABLE", "QTYPE_A",
     "QTYPE_AAAA", "QTYPE_HTTPS", "RCODE_NXDOMAIN", "RCODE_OK", "RCODE_REFUSED", "RCODE_SERVFAIL", "DohAnswer", "DohGateway", "DohQuery",
     "FAILURE_KINDS", "FakeDoh", "Query",
     "answer_for", "build_response", "encode_query", "is_loopback", "make_certificate", "parse_query", "pump",
-    "relay", "wait_until",
+    "relay", "wait_until", "declared_forms_problems", "doh_server_problems", "doh_server_target", "expected_form", "lab_event", "page_target", "road_form_problems", "zone_name_problems",
 ]
