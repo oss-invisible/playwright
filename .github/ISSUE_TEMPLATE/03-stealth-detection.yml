@@ -64,6 +64,19 @@ body:
     validations:
       required: true
 
+  - type: dropdown
+    id: network
+    attributes:
+      label: Network
+      description: "The IP families the traffic leaves from: your own line without a proxy, the exit of the proxy with one. A detector reads this, and a verdict cannot be reproduced on a line of another kind."
+      options:
+        - IPv4 only
+        - IPv6 only
+        - Both (IPv4 and IPv6)
+        - Not sure
+    validations:
+      required: true
+
   - type: input
     id: detector
     attributes:
