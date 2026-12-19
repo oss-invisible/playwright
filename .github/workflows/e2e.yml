@@ -623,6 +623,12 @@ jobs:
       - name: The add-on of the redirect e2e (pinned by sha256)
         shell: bash
         run: python scripts/ci_lab_addon.py fetch
+      # The tests of the rows of the parts that ask for the retail Firefox 159.0 on Windows (tests/test_software_compositing_is_declared_e2e.py, in
+      # `wrapper.e2e.suite.windows.4`) read it from INVPW_RETAIL_FIREFOX (tests/_retail_reference.py): a missing reference is red. Every part fetches it, which is simpler than
+      # telling which part holds such a file; tests/test_a_job_that_runs_a_test_of_the_retail_sets_it.py holds that a job that runs one sets the variable.
+      - name: The retail Firefox 159.0 (fetched, signature and sha256 verified, never installed)
+        timeout-minutes: 10
+        uses: ./.github/actions/retail-firefox
       # The files of the part are the rows `wrapper.e2e.suite.windows.N` of ci/required-suites.json (files, and node ids where a file has tests that skip on
       # Windows or run in another suite): the same list the gate of the candidate runs on the engine under test, so what is measured here and there is one
       # partition. tests/test_the_e2e_suite_is_accounted_for.py holds it whole, and the suites declared `linux_only` are left out of it by name.
@@ -768,25 +774,10 @@ jobs:
       # The source of the entry of ci/ab-network-expected.json about the HTTPS question of a channel: retail Firefox 159 and ours ask the same HTTPS record when a page of an origin opens, on the oracle's lab.
       # The test is a file of the row wrapper.e2e.doh, which no job of this file runs: it runs here, with the retail build the dual-stack jobs fetch (the core's script, signature and sha256 verified,
       # never installed). It needs gpg (the Linux archive is read with tarfile, no 7z), which this runner image has, as the runner of the dual-stack jobs does. About 5 minutes expected (three launches of each browser, two trust models), 15 at the most (the test's own guard).
-      - name: The core's retail scripts (firefox_build.py and the release key)
-        if: success() || failure()
-        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
-        with:
-          repository: oss-invisible/core
-          ref: main
-          path: core
-          fetch-depth: 1
-          persist-credentials: false
-          sparse-checkout: |
-            scripts/retail/
-            captures/runner/
-          sparse-checkout-cone-mode: false
       - name: The retail Firefox 159.0 (fetched, signature and sha256 verified, never installed)
         if: success() || failure()
         timeout-minutes: 10
-        run: |
-          python core/scripts/retail/firefox_build.py fetch --version 159.0 --work "$RUNNER_TEMP/retail"
-          python scripts/dualstack_probe.py retail-env --work "$RUNNER_TEMP/retail" >> "$GITHUB_ENV"
+        uses: ./.github/actions/retail-firefox
       - name: Run the channel's HTTPS question, retail and ours
         if: success() || failure()
         timeout-minutes: 20
@@ -915,25 +906,10 @@ jobs:
       # The source of the entry of ci/ab-network-expected.json about the HTTPS question of a channel: retail Firefox 159 and ours ask the same HTTPS record when a page of an origin opens, on the oracle's lab.
       # The test is a file of the row wrapper.e2e.doh, which no job of this file runs: it runs here, with the retail build the dual-stack jobs fetch (the core's script, signature and sha256 verified,
       # never installed). It needs Git's gpg and 7-Zip, which this runner image has, as the runner of the dual-stack jobs does. About 5 minutes expected (three launches of each browser, two trust models), 15 at the most (the test's own guard).
-      - name: The core's retail scripts (firefox_build.py and the release key)
-        if: success() || failure()
-        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
-        with:
-          repository: oss-invisible/core
-          ref: main
-          path: core
-          fetch-depth: 1
-          persist-credentials: false
-          sparse-checkout: |
-            scripts/retail/
-            captures/runner/
-          sparse-checkout-cone-mode: false
       - name: The retail Firefox 159.0 (fetched, signature and sha256 verified, never installed)
         if: success() || failure()
         timeout-minutes: 10
-        run: |
-          python core/scripts/retail/firefox_build.py fetch --version 159.0 --work "$RUNNER_TEMP/retail"
-          python scripts/dualstack_probe.py retail-env --work "$RUNNER_TEMP/retail" >> "$GITHUB_ENV"
+        uses: ./.github/actions/retail-firefox
       - name: Run the channel's HTTPS question, retail and ours
         if: success() || failure()
         timeout-minutes: 20
@@ -2136,22 +2112,8 @@ jobs:
           fi
           (cd tests && python -c "import json, sys, _dualstack_matrix as m; status, table = m.main_unjudged_slots(); assert status != 'unknown', 'origin/main cannot be read'; json.dump(table, open(sys.argv[1], 'w'))" "$RUNNER_TEMP/unjudged-main.json")
           echo "DUALSTACK_MAIN_UNJUDGED=$RUNNER_TEMP/unjudged-main.json" >> "$GITHUB_ENV"
-      - name: The core's retail scripts (firefox_build.py and the release key)
-        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
-        with:
-          repository: oss-invisible/core
-          ref: main
-          path: core
-          fetch-depth: 1
-          persist-credentials: false
-          sparse-checkout: |
-            scripts/retail/
-            captures/runner/
-          sparse-checkout-cone-mode: false
       - name: The retail Firefox 159.0 (fetched, signature and sha256 verified, never installed)
-        run: |
-          python core/scripts/retail/firefox_build.py fetch --version 159.0 --work "$RUNNER_TEMP/retail"
-          python scripts/dualstack_probe.py retail-env --work "$RUNNER_TEMP/retail" >> "$GITHUB_ENV"
+        uses: ./.github/actions/retail-firefox
       - name: Mozilla unreachable from the runner (the dispatch asked for it, its addresses blocked before the lab is built and the block proved by a connection that fails)
         if: inputs.mozilla_unreachable
         run: python scripts/dualstack_mozilla_unreachable.py block --report "$RUNNER_TEMP/dualstack-report/mozilla-unreachable.json"

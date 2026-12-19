@@ -1,0 +1,36 @@
+name: the retail Firefox 159.0
+description: >-
+  Fetches the official Firefox 159.0 that a test compares the product with, and sets INVPW_RETAIL_FIREFOX (the path of its
+  executable) for the later steps of the job. The build is fetched and verified (signature and sha256) by the core's
+  scripts/retail/firefox_build.py and never installed; scripts/dualstack_probe.py retail-env writes where it is. Use it
+  after setup-python and the checkout of the wrapper, in any job that runs a test that asks for the retail Firefox
+  (tests/_retail_reference.py), and give the step its own `timeout-minutes` (a composite action has none of its own).
+  Not for e2e-dualstack-linux, which puts the build in /opt/retail where root reads it.
+inputs:
+  work:
+    description: The folder the build is fetched into. Empty means $RUNNER_TEMP/retail.
+    required: false
+    default: ''
+runs:
+  using: composite
+  steps:
+    - name: The core's retail scripts (firefox_build.py and the release key)
+      uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+      with:
+        repository: oss-invisible/core
+        ref: main
+        path: core
+        fetch-depth: 1
+        persist-credentials: false
+        sparse-checkout: |
+          scripts/retail/
+          captures/runner/
+        sparse-checkout-cone-mode: false
+    - name: The retail build, fetched and verified, and where it is
+      shell: bash
+      env:
+        RETAIL_WORK: ${{ inputs.work }}
+      run: |
+        work="${RETAIL_WORK:-$RUNNER_TEMP/retail}"
+        python core/scripts/retail/firefox_build.py fetch --version 159.0 --work "$work"
+        python scripts/dualstack_probe.py retail-env --work "$work" >> "$GITHUB_ENV"
