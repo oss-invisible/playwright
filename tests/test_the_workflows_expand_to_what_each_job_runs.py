@@ -3,9 +3,14 @@
 What is held, on small workflow trees written to a folder (no network, no browser, one process): a job is its ordered steps; a local composite action is
 inlined in place with its inputs replaced, and equals the same job with the steps copied in; a wrong input value is a difference that names the job and the
 step; a literal matrix is one entry per combination (include and exclude as GitHub reads them) and equals the same jobs written out by hand, a dynamic one is
-kept once and marked; a local reusable workflow is inlined under `<caller> / <called>` with its inputs replaced; the name of a step, a comment line of a script
-and blank lines change nothing, one character of a script, a timeout or an `if` does; a remote reusable workflow is never guessed. The last test runs the tool
-on this repository: every workflow file is in the output, there are at least 40 jobs, and two runs give the same bytes.
+kept once and marked; a local reusable workflow is inlined under `<caller> / <called>` with its inputs replaced; the name of a step and the form of an `if`
+change nothing, one character of a script (a comment line or a blank line too), a timeout or an `if` does; a remote reusable workflow is never guessed.
+
+What moving steps into a composite action must not hide, each held by a pair of trees: the `if` of a step with a status function (`always()`), the
+`continue-on-error` and `timeout-minutes` of the call, the shell and working directory a `run` step really gets (runner default, `defaults.run`, the shell
+an action must name), the scope of `steps.<id>` (an id moved into an action is not visible outside it, a declared output is), `secrets` in an action, a
+workflow `name`. The last tests run the tool on this repository: every workflow file is in the output, there are at least 40 jobs, two runs give the same
+bytes, and no note says that something was guessed.
 
 Known-bad inputs: an input that has a wrong value, a script that differs by one character, a step whose id is read by `steps.<id>` and is renamed.
 """
@@ -300,13 +305,11 @@ def _variant(old: str, new: str) -> str:
     return BASE.replace(old, new)
 
 
-def test_renaming_a_step_a_comment_or_a_blank_line_is_equal(tmp_path, capsys):
+def test_renaming_a_step_a_trailing_blank_or_the_form_of_an_if_is_equal(tmp_path, capsys):
     root = _tree(tmp_path, "a", _w(BASE))
     for number, text in enumerate(
         [
             _variant("name: First", "name: Other name"),
-            _variant("# a comment", "# another comment\n          # and one more"),
-            _variant("echo one\n", "echo one\n\n\n"),
             _variant("echo two   ", "echo two"),
             _variant("if: github.event_name == 'push'", "if: ${{ github.event_name == 'push' }}"),
         ]
@@ -322,7 +325,7 @@ def test_the_id_of_a_step_is_ignored_only_when_nothing_reads_it(tmp_path, capsys
     read = _w(BASE)
     renamed = _w(BASE.replace("id: first", "id: second"))
     code, text = _compare(_tree(tmp_path, "c", read), _tree(tmp_path, "d", renamed), capsys)
-    assert code == 1 and "step 1 (First)" in text and "id" in text, text
+    assert code == 1 and "w.yml: t: step 2" in text and "steps.#1.outcome" in text and "steps.<unresolved:first>.outcome" in text, text
 
 
 @pytest.mark.parametrize(
@@ -386,7 +389,224 @@ def test_the_workflow_option_expands_only_the_files_named(tmp_path):
     assert sorted(_expand(root)["workflows"]) == ["w.yml", "z.yml"]
 
 
-# 8. this repository ---------------------------------------------------------------------------------------------------------------------------------
+# 8. what moving steps into a composite action must not hide --------------------------------------------------------------------------------------
+SH = "      shell: 'bash -e {0}'\n"
+
+
+def _wf(steps: str, runs_on: str = "ubuntu-latest", job_extra: str = "") -> dict:
+    return {".github/workflows/w.yml": "on: push\njobs:\n  t:\n    runs-on: %s\n%s    steps:\n%s" % (runs_on, job_extra, steps)}
+
+
+def _act(steps: str, header: str = "", name: str = "a") -> dict:
+    return {".github/actions/%s/action.yml" % name: "%sruns:\n  using: composite\n  steps:\n%s" % (header, steps)}
+
+
+def _step(run: str, extra: str = "", shell: str | None = "bash -e {0}") -> str:
+    """A job-level step (6 spaces) with an explicit shell, so that only what a test moves differs."""
+    lines = ["      - run: %s\n" % run] + (["        shell: '%s'\n" % shell] if shell else []) + [("        %s\n" % line) for line in extra.splitlines()]
+    return "".join(lines)
+
+
+def _inner(run: str, extra: str = "", shell: str | None = "bash -e {0}") -> str:
+    """The same step inside an action (4 spaces)."""
+    lines = ["    - run: %s\n" % run] + (["      shell: '%s'\n" % shell] if shell else []) + [("      %s\n" % line) for line in extra.splitlines()]
+    return "".join(lines)
+
+
+CALL = "      - uses: ./.github/actions/a\n"
+
+
+def _notes(root: Path, kind: str) -> list:
+    return [item for item in _expand(root)["unexpanded"] if item["kind"] == kind]
+
+
+def test_an_if_always_step_moved_into_an_action_called_without_if_is_a_difference(tmp_path, capsys):
+    before = _tree(tmp_path, "b", _wf(_step("echo a", "if: always()")))
+    after = _tree(tmp_path, "a", {**_act(_inner("echo a", "if: always()")), **_wf(CALL)})
+    code, text = _compare(before, after, capsys)
+    assert code == 1 and "step 1" in text and "success() && (always())" in text, text
+
+
+def test_two_if_always_steps_replaced_by_one_call_with_if_always_to_steps_without_if_are_a_difference(tmp_path, capsys):
+    before = _tree(tmp_path, "b", _wf(_step("echo a", "if: always()") + _step("echo b", "if: always()")))
+    after = _tree(tmp_path, "a", {**_act(_inner("echo a") + _inner("echo b")), **_wf(CALL + "        if: always()\n")})
+    code, text = _compare(before, after, capsys)
+    assert code == 1 and "step 2" in text and "success inside the action" in text, text
+
+
+def test_two_if_always_steps_replaced_by_one_call_with_if_always_to_steps_that_say_if_always_are_equal(tmp_path, capsys):
+    before = _tree(tmp_path, "b", _wf(_step("echo a", "if: always()") + _step("echo b", "if: always()")))
+    after = _tree(tmp_path, "a", {**_act(_inner("echo a", "if: always()") + _inner("echo b", "if: always()")), **_wf(CALL + "        if: always()\n")})
+    assert _compare(before, after, capsys) == (0, "equal: every job runs the same\n")
+
+
+def test_a_call_with_an_if_without_status_function_equals_job_steps_that_each_carry_that_if(tmp_path, capsys):
+    before = _tree(tmp_path, "b", _wf(_step("echo a", "if: matrix.os == 'x'") + _step("echo b", "if: matrix.os == 'x'")))
+    after = _tree(tmp_path, "a", {**_act(_inner("echo a") + _inner("echo b")), **_wf(CALL + "        if: matrix.os == 'x'\n")})
+    assert _compare(before, after, capsys) == (0, "equal: every job runs the same\n")
+
+
+READER = _step("echo ${{ steps.a.outputs.x }}")
+WRITER = 'echo x=1 >> "$GITHUB_OUTPUT"'
+
+
+def test_a_step_id_moved_into_an_action_that_declares_no_output_is_unresolved_for_the_step_that_reads_it(tmp_path, capsys):
+    before = _tree(tmp_path, "b", _wf(_step(WRITER, "id: a") + READER))
+    after = _tree(tmp_path, "a", {**_act(_inner(WRITER, "id: a")), **_wf(CALL + READER)})
+    code, text = _compare(before, after, capsys)
+    assert code == 1 and "steps.#1.outputs.x" in text and "steps.<unresolved:a>.outputs.x" in text, text
+    assert [(item["kind"], item["detail"]) for item in _notes(after, "unresolved-step-reference")] == [("unresolved-step-reference", "a")]
+    assert _notes(before, "unresolved-step-reference") == []
+
+
+def test_a_step_id_moved_into_an_action_that_declares_the_output_is_read_through_the_call_and_equal(tmp_path, capsys):
+    before = _tree(tmp_path, "b", _wf(_step(WRITER, "id: a") + READER))
+    header = "outputs:\n  x:\n    value: ${{ steps.a.outputs.x }}\n"
+    reader = _step("echo ${{ steps.c.outputs.x }}")
+    after = _tree(tmp_path, "a", {**_act(_inner(WRITER, "id: a"), header), **_wf(CALL + "        id: c\n" + reader)})
+    assert _compare(before, after, capsys) == (0, "equal: every job runs the same\n")
+    assert _notes(after, "unresolved-step-reference") == []
+
+
+def test_an_output_the_action_does_not_declare_is_unresolved(tmp_path):
+    header = "outputs:\n  y:\n    value: ${{ steps.a.outputs.x }}\n"
+    root = _tree(tmp_path, "a", {**_act(_inner(WRITER, "id: a"), header), **_wf(CALL + "        id: c\n" + _step("echo ${{ steps.c.outputs.x }}"))})
+    assert [item["detail"] for item in _notes(root, "unresolved-step-reference")] == ["c.outputs.x"]
+
+
+def test_the_outcome_of_a_call_is_the_range_of_its_steps_and_not_the_outcome_of_one_of_them(tmp_path, capsys):
+    before = _tree(tmp_path, "b", _wf(_step("echo a") + _step("echo b", "id: b") + _step("echo ${{ steps.b.outcome }}")))
+    after = _tree(tmp_path, "a", {**_act(_inner("echo a") + _inner("echo b")), **_wf(CALL + "        id: c\n" + _step("echo ${{ steps.c.outcome }}"))})
+    code, text = _compare(before, after, capsys)
+    assert code == 1 and "steps.#2.outcome" in text and "steps.#1-#2.outcome" in text, text
+
+
+def test_the_outcome_of_a_call_to_one_step_is_the_outcome_of_that_step(tmp_path, capsys):
+    before = _tree(tmp_path, "b", _wf(_step("echo a", "id: a") + _step("echo ${{ steps.a.outcome }}")))
+    after = _tree(tmp_path, "a", {**_act(_inner("echo a")), **_wf(CALL + "        id: c\n" + _step("echo ${{ steps.c.outcome }}"))})
+    assert _compare(before, after, capsys) == (0, "equal: every job runs the same\n")
+
+
+def test_an_id_read_before_it_is_defined_does_not_resolve(tmp_path):
+    root = _tree(tmp_path, "a", _wf(_step("echo ${{ steps.later.outcome }}") + _step("echo b", "id: later")))
+    assert [item["detail"] for item in _notes(root, "unresolved-step-reference")] == ["later"]
+
+
+def test_a_run_step_without_shell_moved_into_an_action_with_shell_bash_is_a_difference(tmp_path, capsys):
+    before = _tree(tmp_path, "b", _wf(_step("echo a", shell=None)))
+    after = _tree(tmp_path, "a", {**_act(_inner("echo a", shell="bash")), **_wf(CALL)})
+    code, text = _compare(before, after, capsys)
+    assert code == 1 and "shell" in text and "bash -e {0}" in text, text
+
+
+def test_a_run_step_without_shell_moved_into_an_action_with_shell_bash_e_is_equal_on_ubuntu(tmp_path, capsys):
+    before = _tree(tmp_path, "b", _wf(_step("echo a", shell=None)))
+    after = _tree(tmp_path, "a", {**_act(_inner("echo a", shell="bash -e {0}")), **_wf(CALL)})
+    assert _compare(before, after, capsys) == (0, "equal: every job runs the same\n")
+
+
+def test_a_run_step_without_shell_moved_into_an_action_that_names_no_shell_is_a_difference_and_a_note(tmp_path, capsys):
+    before = _tree(tmp_path, "b", _wf(_step("echo a", shell=None)))
+    after = _tree(tmp_path, "a", {**_act(_inner("echo a", shell=None)), **_wf(CALL)})
+    code, text = _compare(before, after, capsys)
+    assert code == 1 and "shell" in text, text
+    assert [item["detail"] for item in _notes(after, "composite-run-without-shell")] == ["a"]
+
+
+def test_a_job_default_shell_bash_equals_an_action_step_with_shell_bash_and_leaves_no_difference_in_the_job_fields(tmp_path, capsys):
+    before = _tree(tmp_path, "b", _wf(_step("echo a", shell=None), job_extra="    defaults:\n      run:\n        shell: bash\n"))
+    after = _tree(tmp_path, "a", {**_act(_inner("echo a", shell="bash")), **_wf(CALL)})
+    assert _compare(before, after, capsys) == (0, "equal: every job runs the same\n")
+    assert "defaults" not in _jobs(_expand(before))["t"]
+
+
+def test_a_workflow_default_shell_and_working_directory_reach_the_steps_and_leave_the_job(tmp_path):
+    root = _tree(tmp_path, "r", _w("on: push\ndefaults:\n  run:\n    shell: bash\n    working-directory: sub\njobs:\n  t:\n    runs-on: ubuntu-latest\n    defaults:\n      run:\n        working-directory: other\n    steps:\n      - run: echo a\n"))
+    job = _jobs(_expand(root))["t"]
+    assert job["steps"] == [{"run": "echo a", "shell": "bash", "working-directory": "other"}] and "defaults" not in job
+
+
+def test_a_run_step_without_shell_on_windows_equals_an_action_step_with_shell_pwsh(tmp_path, capsys):
+    before = _tree(tmp_path, "b", _wf(_step("echo a", shell=None), runs_on="windows-latest"))
+    after = _tree(tmp_path, "a", {**_act(_inner("echo a", shell="pwsh")), **_wf(CALL, runs_on="windows-latest")})
+    assert _compare(before, after, capsys) == (0, "equal: every job runs the same\n")
+
+
+def test_a_run_step_without_shell_on_windows_moved_into_an_action_with_shell_bash_is_a_difference(tmp_path, capsys):
+    before = _tree(tmp_path, "b", _wf(_step("echo a", shell=None), runs_on="windows-latest"))
+    after = _tree(tmp_path, "a", {**_act(_inner("echo a", shell="bash")), **_wf(CALL, runs_on="windows-latest")})
+    code, text = _compare(before, after, capsys)
+    assert code == 1 and "pwsh" in text, text
+
+
+def test_the_runner_default_shell_is_not_guessed_for_a_runner_that_is_not_a_literal_of_a_known_family(tmp_path):
+    root = _tree(tmp_path, "r", _wf(_step("echo a", shell=None), runs_on="[self-hosted, box]"))
+    assert _jobs(_expand(root))["t"]["steps"][0]["shell"] == "<runner default>"
+
+
+@pytest.mark.parametrize("line", ["continue-on-error: true", "timeout-minutes: 5"])
+def test_a_call_with_continue_on_error_or_a_timeout_to_two_steps_is_a_difference_from_two_steps_that_each_carry_it(tmp_path, capsys, line):
+    before = _tree(tmp_path, "b", _wf(_step("echo a", line) + _step("echo b", line)))
+    after = _tree(tmp_path, "a", {**_act(_inner("echo a") + _inner("echo b")), **_wf(CALL + "        %s\n" % line)})
+    code, text = _compare(before, after, capsys)
+    assert code == 1 and "of the call" in text, text
+
+
+@pytest.mark.parametrize("line", ["continue-on-error: true", "timeout-minutes: 5"])
+def test_a_call_with_continue_on_error_or_a_timeout_to_one_step_equals_the_one_step_that_carries_it(tmp_path, capsys, line):
+    before = _tree(tmp_path, "b", _wf(_step("echo a", line)))
+    after = _tree(tmp_path, "a", {**_act(_inner("echo a")), **_wf(CALL + "        %s\n" % line)})
+    assert _compare(before, after, capsys) == (0, "equal: every job runs the same\n")
+
+
+def test_secrets_inside_a_local_composite_action_is_a_note(tmp_path):
+    root = _tree(tmp_path, "r", {**_act(_inner("echo ${{ secrets.TOKEN }}")), **_wf(CALL)})
+    assert [(item["job"], item["detail"]) for item in _notes(root, "secrets-in-composite-action")] == [("t", "a")]
+
+
+def test_secrets_given_to_an_action_by_its_caller_are_not_a_note(tmp_path):
+    action = _act(_inner("echo ${{ inputs.token }}"), "inputs:\n  token: {}\n")
+    root = _tree(tmp_path, "r", {**action, **_wf(CALL + "        with:\n          token: ${{ secrets.TOKEN }}\n")})
+    assert _notes(root, "secrets-in-composite-action") == []
+
+
+HEREDOC = "      - run: |\n          cat <<EOF\n          # %s\n          EOF\n        shell: 'bash -e {0}'\n"
+
+
+def test_a_hash_line_inside_a_here_document_that_changes_is_a_difference(tmp_path, capsys):
+    before = _tree(tmp_path, "b", _wf(HEREDOC % "data one"))
+    after = _tree(tmp_path, "a", _wf(HEREDOC % "data two"))
+    code, text = _compare(before, after, capsys)
+    assert code == 1 and "line 2" in text and "data two" in text, text
+
+
+def test_a_blank_line_added_inside_a_script_is_a_difference(tmp_path, capsys):
+    before = _tree(tmp_path, "b", _wf(_step("|\n          echo one\n          echo two", shell=None)))
+    after = _tree(tmp_path, "a", _wf(_step("|\n          echo one\n\n          echo two", shell=None)))
+    code, text = _compare(before, after, capsys)
+    assert code == 1 and "line 2" in text, text
+
+
+def test_a_trailing_blank_at_the_end_of_a_script_line_and_the_line_ending_form_are_equal(tmp_path, capsys):
+    before = _tree(tmp_path, "b", _wf(HEREDOC % "data one"))
+    after = _tree(tmp_path, "a", _wf((HEREDOC % "data one").replace("# data one", "# data one   ")))
+    assert _compare(before, after, capsys) == (0, "equal: every job runs the same\n")
+    assert tool.clean_script("a  \r\nb\r\n\r\n") == tool.clean_script("a\nb") == "a\nb"
+
+
+def test_the_name_of_a_workflow_is_compared(tmp_path, capsys):
+    body = "name: %s\non: push\njobs:\n  t:\n    runs-on: x\n    steps:\n      - run: echo a\n"
+    code, text = _compare(_tree(tmp_path, "b", _w(body % "one")), _tree(tmp_path, "a", _w(body % "two")), capsys)
+    assert code == 1 and "w.yml: workflow: name" in text, text
+
+
+def test_the_run_name_of_a_workflow_is_compared(tmp_path, capsys):
+    body = "run-name: %s\non: push\njobs:\n  t:\n    runs-on: x\n    steps:\n      - run: echo a\n"
+    code, text = _compare(_tree(tmp_path, "b", _w(body % "one")), _tree(tmp_path, "a", _w(body % "two")), capsys)
+    assert code == 1 and "w.yml: workflow: run-name" in text, text
+
+
+# 9. this repository ---------------------------------------------------------------------------------------------------------------------------------
 def test_the_tool_on_this_repository_lists_every_workflow_and_gives_the_same_bytes_twice(tmp_path):
     first, second = tmp_path / "one.json", tmp_path / "two.json"
     assert tool.main(["--root", str(ROOT), "--out", str(first)]) == 0
@@ -397,3 +617,11 @@ def test_the_tool_on_this_repository_lists_every_workflow_and_gives_the_same_byt
     assert sorted(data["workflows"]) == files
     assert data["job_count"] == sum(len(w["jobs"]) for w in data["workflows"].values()) >= 40
     assert tool.main(["--compare", str(first), str(second)]) == 0
+
+
+GUESSED = ("missing-local-action", "missing-local-workflow", "local-action-is-not-composite", "unresolved-step-reference", "secrets-in-composite-action", "composite-run-without-shell")
+
+
+def test_the_expansion_of_this_repository_has_no_note_that_says_something_was_guessed(tmp_path):
+    notes = [item for item in _expand(ROOT, tmp_path / "repository.json")["unexpanded"] if item["kind"] in GUESSED]
+    assert notes == [], "\n".join("%(workflow)s: %(job)s: %(kind)s: %(detail)s" % item for item in notes)

@@ -3,7 +3,8 @@
 
 A restructuring of the workflows (a copied setup becomes a composite action, copied jobs become one job with a matrix, a copied block becomes a reusable
 workflow) must not change what any job executes. This tool makes that provable: the description taken BEFORE and AFTER is compared, and the comparison is
-empty when nothing that runs changed.
+empty when nothing that runs changed. When the tool cannot prove that two things run the same, the comparison reports a difference; it never reports
+"equal" for two descriptions that GitHub runs differently.
 
     python scripts/ci_expand_workflows.py --root <repo dir> [--workflow <file.yml> ...] --out <file.json>
     python scripts/ci_expand_workflows.py --compare <before.json> <after.json>      (exit 0 equal, 1 different, 2 unreadable)
@@ -11,21 +12,51 @@ empty when nothing that runs changed.
 What is expanded, in place, until nothing local is left:
 
 * a step that ``uses: ./.github/actions/<name>`` (a local composite action) becomes the steps of that action's ``runs.steps``, every ``inputs.<x>`` replaced by
-  the value of ``with:`` of the caller, or the default of the input; nested local actions are expanded too. The ``if``, ``env``, ``continue-on-error`` and
-  ``timeout-minutes`` of the calling step are carried onto every step it becomes;
+  the value of ``with:`` of the caller, or the default of the input; nested local actions are expanded too. What the calling step says is folded onto
+  every step it becomes, as GitHub applies it to the call as a whole:
+  - ``if``: with no ``if`` on the call, an inner ``if`` that holds a status function (``always()``, ``failure()``, ``cancelled()``, ``success()``) becomes
+    ``success() && (<inner>)``, because the call itself has an implicit ``success()``. With an ``if`` on the call that holds no status function, the
+    two are joined with ``&&`` (an inner status function: ``(success() && (<call>)) && (<inner>)``). With an ``if`` on the call that holds a status
+    function, the first inner step without ``if`` gets it as it is, an inner step that says the same (and does not use ``success()``/``failure()``, which
+    mean something else inside an action) gets it as it is, and every other inner step gets ``(<call>) && <success inside the action>``, a marker that no
+    step of a job can have, followed by ``&& (<inner>)`` when it has an ``if``; an inner status function that differs is ``(<call>) && (<inner>)``;
+  - ``continue-on-error`` and ``timeout-minutes``: carried onto the inner step when the action has exactly one step and the step has none of its own;
+    otherwise every inner step gets ``<of the call: VALUE>`` (``<of the call: VALUE>; own: X`` when the inner step has its own value);
+  - ``env``: merged into the ``env`` of every inner step, the inner step winning;
 * a job that ``uses: ./.github/workflows/<file>.yml`` (a local reusable workflow) is kept as its own entry (its ``with``, ``needs``, ``if``, permissions) and
   followed by the jobs of the called workflow, named ``<caller job> / <called job>``, with every ``inputs.<x>`` replaced as above;
 * a job with a literal ``strategy.matrix`` becomes one entry per combination (``include`` and ``exclude`` as GitHub reads them), named
   ``<job> (<key>=<value>, ...)`` with the keys sorted, every ``matrix.<x>`` replaced by the value. A matrix that is not a literal (``fromJSON(...)``) is NOT
   expanded: the job is kept once and carries ``"matrix": "dynamic: <expression>"``.
 
-Not expanded, never guessed: a remote reusable workflow (``owner/repo/.github/workflows/x.yml@ref``), a remote action, a local reference whose file is not
-there. They stay as the ``uses`` they are, and the ones that hide what a job runs are listed under ``unexpanded``. A reference ``inputs.<x>`` of a workflow
-that is not called, or an input that nobody gave and that has no default, stays as text; so does every ``${{ ... }}`` that is not ``inputs.*`` or ``matrix.*``.
+What each ``run`` step records, because it changes what runs:
 
-The comparison ignores what changes nothing that runs: the ``name`` of a step, the ``id`` of a step that no expression refers to (``steps.<id>``), comments,
-blank lines and trailing blanks of a script, the form of an ``if`` (``${{ x }}`` or ``x``), the order of keys. It reports every other difference as the job,
-the position of the step and what changed.
+* ``shell`` and ``working-directory`` as they are in force. A step written in a workflow job takes its own value, else ``defaults.run`` of the job, else of
+  the workflow, else for the shell the default of the runner: ``bash -e {0}`` when ``runs-on`` is a literal that starts with ``ubuntu``, ``ubicloud`` or
+  ``macos``, ``pwsh`` when it starts with ``windows``, else the marker ``<runner default>``. An explicit ``shell: bash`` is another command line than the
+  default. A step that comes from a composite action has only its own values (``defaults.run`` does not apply there); a ``run`` step of an action without
+  ``shell`` adds a note ``composite-run-without-shell``. ``defaults.run.shell`` and ``defaults.run.working-directory`` are then removed from the job entry;
+* the script, compared exactly: only the line ending form, trailing blanks at the end of each line and trailing newlines at the end of the script are
+  not part of it. A comment line and a blank line are part of it (inside a here-document they are data).
+
+References ``steps.<id>`` (``steps['<id>']`` too) are scoped as GitHub scopes them, and written by position. The steps of a job are numbered from 1 in the
+expanded list; a reference becomes ``steps.#<n>``, where n is the step that defines the id in the scope of the reference (a job sees its own steps, an action
+call sees the steps of that call). The id of a step that calls an action stands for the call: ``steps.<call id>.outputs.<name>`` is replaced by the
+``outputs.<name>.value`` expression of the action, resolved inside the call; ``steps.<call id>.outcome`` and ``.conclusion`` become ``steps.#<first>-#<last>``
+(``steps.#<n>`` for one step). A reference that finds nothing in its scope (an id that is not defined before the reference, an output the action does not
+declare) is written ``steps.<unresolved:id>`` and adds a note ``unresolved-step-reference``. The ids themselves are not compared: the positions carry them.
+
+Not expanded, never guessed: a remote reusable workflow (``owner/repo/.github/workflows/x.yml@ref``), a remote action, a local reference whose file is not
+there. They stay as the ``uses`` they are, and the ones that hide what a job runs are listed under ``unexpanded``, with the other notes: ``dynamic-matrix``,
+``remote-reusable-workflow``, ``missing-local-action``, ``missing-local-workflow``, ``local-action-is-not-composite``, ``unresolved-step-reference``,
+``composite-run-without-shell`` and ``secrets-in-composite-action`` (the ``secrets`` context does not exist inside a composite action). A reference
+``inputs.<x>`` of a workflow that is not called, or an input that nobody gave and that has no default, stays as text; so does every ``${{ ... }}`` that is
+not ``inputs.*``, ``matrix.*`` or ``steps.*``.
+
+The workflow ``name``, ``run-name``, ``on`` and ``concurrency`` are recorded and compared.
+
+The comparison ignores what changes nothing that runs: the ``name`` and the ``id`` of a step, the form of an ``if`` (``${{ x }}`` or ``x``), the order of keys,
+the line ending form and trailing blanks of a script. It reports every other difference as the job, the position of the step and what changed.
 """
 from __future__ import annotations
 
@@ -46,7 +77,15 @@ SPAN = re.compile(r"\$\{\{(.*?)\}\}", re.DOTALL)
 PURE_REF = re.compile(r"^\s*(inputs|matrix)\.([A-Za-z_][\w-]*)\s*$")
 BARE_REF = re.compile(r"(?<![\w.\-'\"])(inputs|matrix)\.([A-Za-z_][\w-]*)(?![\w.\-]*\()")
 WRAPPED = re.compile(r"^\s*\$\{\{(.*)\}\}\s*$", re.DOTALL)
-STEP_REF = re.compile(r"steps\.([A-Za-z_][\w-]*)|steps\[['\"]([\w-]+)['\"]\]")
+STEP_ID = re.compile(r"(?<![\w.\-])steps(?:\.([A-Za-z_][\w-]*)|\[\s*(['\"])([\w-]+)\2\s*\])")
+OUTPUT_OF = re.compile(r"\.outputs(?:\.([A-Za-z_][\w-]*)|\[\s*(['\"])([\w-]+)\2\s*\])")
+RESULT_OF = re.compile(r"\.(outcome|conclusion)(?![\w-])")
+STATUS_FUNCTION = re.compile(r"(?<![\w.\-])(?:always|failure|cancelled|success)\s*\(")
+SCOPED_STATUS_FUNCTION = re.compile(r"(?<![\w.\-])(?:failure|success)\s*\(")
+SECRETS_CONTEXT = re.compile(r"(?<![\w.\-])secrets\s*[.\[]")
+SIMPLE_TERM = re.compile(r"^[\w#.\-<>:\[\]'\"]+$")
+SUCCESS_INSIDE_ACTION = "<success inside the action>"
+RUNNER_DEFAULT = "<runner default>"
 MAX_DEPTH = 8
 
 
@@ -145,14 +184,10 @@ def substitute(node, ctx: dict, bare: bool = False):
 # Canonical steps
 # --------------------------------------------------------------------------------------------------------------------------------------------------
 def clean_script(script: str) -> str:
-    """The script with trailing blanks stripped, and blank lines and comment-only lines removed."""
-    lines = []
-    for line in script.replace("\r\n", "\n").replace("\r", "\n").split("\n"):
-        line = line.rstrip()
-        if not line.strip() or line.lstrip().startswith("#"):
-            continue
-        lines.append(line)
-    return "\n".join(lines)
+    """The script as it runs: line endings as LF, no trailing blanks at the end of a line, no trailing newlines at the end of the script. Comment lines and
+    blank lines stay (inside a here-document they are data)."""
+    lines = [line.rstrip() for line in script.replace("\r\n", "\n").replace("\r", "\n").split("\n")]
+    return "\n".join(lines).rstrip("\n")
 
 
 def _unwrap_if(value):
@@ -162,33 +197,90 @@ def _unwrap_if(value):
     return value
 
 
+def _condition(value) -> str:
+    """The text of an ``if`` as a bare expression."""
+    value = _unwrap_if(value)
+    return value if isinstance(value, str) else _text(value)
+
+
 def canonical_step(step: dict) -> dict:
     out = {}
     for key, value in step.items():
         if key == "run" and isinstance(value, str):
             out[key] = clean_script(value)
         elif key == "if":
-            out[key] = _unwrap_if(value)
+            out[key] = _condition(value)
         else:
             out[key] = copy.deepcopy(value)
     return out
 
 
-def _fold_caller(caller: dict, inner: dict) -> dict:
-    """The step ``inner`` of a composite action, as it runs under the calling step ``caller``."""
+def _folded_if(outer, own, index: int):
+    """The ``if`` of an inner step (position ``index`` in its action) under a calling step whose ``if`` is ``outer``; ``None`` for no ``if``."""
+    if outer is None:
+        if own is not None and STATUS_FUNCTION.search(own):
+            return "success() && (%s)" % own
+        return own
+    if not STATUS_FUNCTION.search(outer):
+        if own is None:
+            return outer
+        if not STATUS_FUNCTION.search(own):
+            return "(%s) && (%s)" % (outer, own)
+        return "(success() && (%s)) && (%s)" % (outer, own)
+    if own is None:
+        return outer if index == 0 else "(%s) && %s" % (outer, SUCCESS_INSIDE_ACTION)
+    if own == outer and not SCOPED_STATUS_FUNCTION.search(own):
+        return outer
+    if not STATUS_FUNCTION.search(own):
+        return "(%s) && %s && (%s)" % (outer, SUCCESS_INSIDE_ACTION, own)
+    return "(%s) && (%s)" % (outer, own)
+
+
+def _fold_caller(caller: dict, inner: dict, index: int, count: int) -> dict:
+    """The step ``inner`` (number ``index`` of ``count``) of a composite action, as it runs under the calling step ``caller``."""
     step = dict(inner)
-    if "if" in caller:
-        outer = _unwrap_if(caller["if"])
-        if "if" in step:
-            step["if"] = "(%s) && (%s)" % (outer, _unwrap_if(step["if"]))
-        else:
-            step["if"] = outer
+    outer = _condition(caller["if"]) if "if" in caller else None
+    own = _condition(inner["if"]) if "if" in inner else None
+    folded = _folded_if(outer, own, index)
+    if folded is None:
+        step.pop("if", None)
+    else:
+        step["if"] = folded
     if isinstance(caller.get("env"), dict):
         step["env"] = {**caller["env"], **(step.get("env") or {})}
     for key in ("continue-on-error", "timeout-minutes"):
-        if key in caller and key not in step:
+        if key not in caller:
+            continue
+        if count == 1 and key not in inner:
             step[key] = caller[key]
+        else:
+            text = "<of the call: %s>" % _text(caller[key])
+            if key in inner:
+                text += "; own: %s" % _text(inner[key])
+            step[key] = text
     return step
+
+
+class _Scope:
+    """The step ids of one job, or of one call of a composite action: id -> definitions in order (``("step", n)`` or ``("call", first, last, outputs)``)."""
+
+    def __init__(self):
+        self.defs = {}
+
+    def define(self, step_id, definition) -> None:
+        if isinstance(step_id, str) and step_id:
+            self.defs.setdefault(step_id, []).append(definition)
+
+
+def _runner_shell(runs_on) -> str:
+    """The shell a ``run`` step gets from the runner when nothing says otherwise."""
+    if isinstance(runs_on, str) and "${{" not in runs_on:
+        label = runs_on.strip().lower()
+        if label.startswith(("ubuntu", "ubicloud", "macos")):
+            return "bash -e {0}"
+        if label.startswith("windows"):
+            return "pwsh"
+    return RUNNER_DEFAULT
 
 
 # --------------------------------------------------------------------------------------------------------------------------------------------------
@@ -223,29 +315,120 @@ class Expander:
             self._workflows[name] = load_yaml(path) if path.is_file() else None
         return self._workflows[name]
 
+    # ---- references steps.<id>
+    def _reference(self, step_id: str, rest: str, scope: _Scope, workflow: str, job: str):
+        """``(replacement, characters of rest that it consumed)`` for ``steps.<step_id>`` followed by ``rest``, in ``scope``."""
+        definitions = scope.defs.get(step_id)
+        if not definitions:
+            self.note(workflow, job, "unresolved-step-reference", step_id)
+            return "steps.<unresolved:%s>" % step_id, 0
+        found = definitions[-1]
+        if found[0] == "step":
+            return "steps.#%d" % found[1], 0
+        _, first, last, outputs = found
+        output = OUTPUT_OF.match(rest)
+        if output:
+            name = output.group(1) or output.group(3)
+            if name in outputs:
+                return outputs[name], output.end()
+            self.note(workflow, job, "unresolved-step-reference", "%s.outputs.%s" % (step_id, name))
+            return "steps.<unresolved:%s>" % step_id, 0
+        result = RESULT_OF.match(rest)
+        if result:
+            if first is None:
+                where = "<empty call>"
+            else:
+                where = "#%d" % first if first == last else "#%d-#%d" % (first, last)
+            return "steps.%s.%s" % (where, result.group(1)), result.end()
+        where = "<empty call>" if first is None else "#%d-#%d" % (first, last)
+        return "steps.<call %s>" % where, 0
+
+    def _in_expression(self, text: str, scope: _Scope, workflow: str, job: str) -> str:
+        out, done = [], 0
+        for match in STEP_ID.finditer(text):
+            if match.start() < done:
+                continue
+            replacement, used = self._reference(match.group(1) or match.group(3), text[match.end():], scope, workflow, job)
+            out.append(text[done : match.start()])
+            out.append(replacement)
+            done = match.end() + used
+        out.append(text[done:])
+        return "".join(out)
+
+    def resolve(self, node, scope: _Scope, workflow: str, job: str, bare: bool = False):
+        """A copy of ``node`` with every ``steps.<id>`` written by position, as ``scope`` defines it; ``if`` values are bare expressions."""
+        if isinstance(node, str):
+            if bare and "${{" not in node:
+                return self._in_expression(node, scope, workflow, job)
+            return SPAN.sub(lambda m: "${{" + self._in_expression(m.group(1), scope, workflow, job) + "}}", node)
+        if isinstance(node, list):
+            return [self.resolve(item, scope, workflow, job) for item in node]
+        if isinstance(node, dict):
+            return {key: self.resolve(value, scope, workflow, job, bare=(key == "if")) for key, value in node.items()}
+        return node
+
+    def _output_expression(self, value, scope: _Scope, workflow: str, job: str) -> str:
+        """The value of an output of an action, as a term that can stand where ``steps.<call>.outputs.<name>`` stood."""
+        if not isinstance(value, str):
+            return _literal(value)
+        if "${{" not in value:
+            return "'" + value.replace("'", "''") + "'"
+        resolved = self.resolve(value, scope, workflow, job)
+        spans = SPAN.findall(resolved)
+        if len(spans) == 1 and not SPAN.sub("", resolved).strip():
+            inner = spans[0].strip()
+            return inner if SIMPLE_TERM.match(inner) else "(" + inner + ")"
+        pieces, args, done = [], [], 0
+        for match in SPAN.finditer(resolved):
+            pieces.append(resolved[done : match.start()].replace("{", "{{").replace("}", "}}"))
+            pieces.append("{%d}" % len(args))
+            args.append(match.group(1).strip())
+            done = match.end()
+        pieces.append(resolved[done:].replace("{", "{{").replace("}", "}}"))
+        return "format('%s', %s)" % ("".join(pieces).replace("'", "''"), ", ".join(args))
+
     # ---- steps
-    def expand_steps(self, steps, workflow: str, job: str, stack=()):
-        out = []
+    def _plain(self, step: dict, workflow: str, job: str, scope: _Scope, out: list, stack, base) -> None:
+        prepared = self.resolve(canonical_step(step), scope, workflow, job)
+        if "run" in prepared:
+            if stack:
+                if "shell" not in prepared:
+                    self.note(workflow, job, "composite-run-without-shell", stack[-1])
+            elif base:
+                if "shell" not in prepared:
+                    prepared["shell"] = base["shell"]
+                if "working-directory" not in prepared and base.get("working-directory") is not None:
+                    prepared["working-directory"] = base["working-directory"]
+        out.append(prepared)
+        scope.define(prepared.get("id"), ("step", len(out)))
+
+    def expand_steps(self, steps, workflow: str, job: str, scope: _Scope, out: list, stack=(), base=None) -> None:
+        """Append the expanded steps to ``out``. ``stack`` holds the actions being expanded; ``base`` the shell and working directory of a job-level step."""
         for step in steps or []:
-            uses = step.get("uses") if isinstance(step, dict) else None
+            if not isinstance(step, dict):
+                raise ExpandError("%s: %s: a step is not a mapping" % (workflow, job))
+            uses = step.get("uses")
             match = LOCAL_ACTION.match(uses) if isinstance(uses, str) else None
             if not match:
-                out.append(canonical_step(step))
+                self._plain(step, workflow, job, scope, out, stack, base)
                 continue
             name = match.group(1)
             action = self._action(name)
             runs = (action or {}).get("runs") if isinstance(action, dict) else None
             if action is None:
                 self.note(workflow, job, "missing-local-action", uses)
-                out.append(canonical_step(step))
+                self._plain(step, workflow, job, scope, out, stack, base)
                 continue
             if not isinstance(runs, dict) or runs.get("using") != "composite" or not isinstance(runs.get("steps"), list):
                 self.note(workflow, job, "local-action-is-not-composite", uses)
-                out.append(canonical_step(step))
+                self._plain(step, workflow, job, scope, out, stack, base)
                 continue
             if name in stack or len(stack) >= MAX_DEPTH:
                 raise ExpandError("the local action %s calls itself (%s)" % (name, " -> ".join(stack + (name,))))
-            given = step.get("with") if isinstance(step.get("with"), dict) else {}
+            if SECRETS_CONTEXT.search(json.dumps(runs["steps"], sort_keys=True)):
+                self.note(workflow, job, "secrets-in-composite-action", name)
+            caller = self.resolve(canonical_step(step), scope, workflow, job)
+            given = caller.get("with") if isinstance(caller.get("with"), dict) else {}
             inputs = {}
             for key, spec in (action.get("inputs") or {}).items():
                 if key in given:
@@ -253,9 +436,16 @@ class Expander:
                 elif isinstance(spec, dict) and "default" in spec:
                     inputs[key] = spec["default"]
             inner = substitute(runs["steps"], {"inputs": inputs})
-            folded = [_fold_caller(step, one) for one in inner]
-            out.extend(self.expand_steps(folded, workflow, job, stack + (name,)))
-        return out
+            folded = [_fold_caller(caller, one, index, len(inner)) for index, one in enumerate(inner)]
+            call = _Scope()
+            before = len(out)
+            self.expand_steps(folded, workflow, job, call, out, stack + (name,), base)
+            outputs = {}
+            for output, spec in (action.get("outputs") or {}).items():
+                value = substitute(spec.get("value"), {"inputs": inputs}) if isinstance(spec, dict) and "value" in spec else ""
+                outputs[output] = self._output_expression(value, call, workflow, job)
+            first, last = (before + 1, len(out)) if len(out) > before else (None, None)
+            scope.define(caller.get("id"), ("call", first, last, outputs))
 
     # ---- matrix
     @staticmethod
@@ -333,7 +523,25 @@ class Expander:
                 entry["defaults"] = merged
         if "permissions" not in entry and workflow_perm is not None:
             entry["permissions"] = copy.deepcopy(workflow_perm)
+        defaults = entry.get("defaults")
+        if isinstance(defaults, dict) and isinstance(defaults.get("run"), dict):
+            for key in ("shell", "working-directory"):
+                defaults["run"].pop(key, None)
+            if not defaults["run"]:
+                del defaults["run"]
+            if not defaults:
+                del entry["defaults"]
         return entry
+
+    @staticmethod
+    def _run_defaults(job: dict, workflow_defaults) -> dict:
+        """The shell and the working directory a ``run`` step written in this job gets when it says nothing."""
+        run = {}
+        for source in (workflow_defaults, job.get("defaults")):
+            one = source.get("run") if isinstance(source, dict) else None
+            if isinstance(one, dict):
+                run.update({k: v for k, v in one.items() if k in ("shell", "working-directory")})
+        return {"shell": run.get("shell") or _runner_shell(job.get("runs-on")), "working-directory": run.get("working-directory")}
 
     def expand_jobs(self, workflow_name: str, wf: dict, inputs, prefix: str = "", stack=()):
         if not isinstance(wf, dict) or not isinstance(wf.get("jobs"), dict):
@@ -391,7 +599,10 @@ class Expander:
                 if dynamic:
                     entry["matrix"] = "dynamic: " + dynamic
                     self.note(workflow_name, full, "dynamic-matrix", dynamic)
-                entry["steps"] = self.expand_steps(mjob.get("steps"), workflow_name, full)
+                scope, steps = _Scope(), []
+                self.expand_steps(mjob.get("steps"), workflow_name, full, scope, steps, (), self._run_defaults(mjob, defaults))
+                entry = self.resolve(entry, scope, workflow_name, full)
+                entry["steps"] = steps
                 put(full, entry)
         return out
 
@@ -401,8 +612,9 @@ class Expander:
             raise ExpandError("no such workflow: %s" % name)
         on = wf.get("on", wf.get(True)) if isinstance(wf, dict) else None
         record = {"on": copy.deepcopy(on), "jobs": self.expand_jobs(name, wf, None)}
-        if "concurrency" in wf:
-            record["concurrency"] = copy.deepcopy(wf["concurrency"])
+        for key in ("name", "run-name", "concurrency"):
+            if key in wf:
+                record[key] = copy.deepcopy(wf[key])
         return record
 
 
@@ -419,7 +631,7 @@ def expand_repository(root: Path, only=None) -> dict:
     expander = Expander(root)
     workflows = {name: expander.expand_workflow(name) for name in names}
     return {
-        "version": 1,
+        "version": 2,
         "job_count": sum(len(w["jobs"]) for w in workflows.values()),
         "workflows": workflows,
         "unexpanded": [dict(zip(("workflow", "job", "kind", "detail"), item)) for item in sorted(expander.unexpanded)],
@@ -433,22 +645,13 @@ def dumps(data) -> str:
 # --------------------------------------------------------------------------------------------------------------------------------------------------
 # Comparison
 # --------------------------------------------------------------------------------------------------------------------------------------------------
-def _referenced_ids(entry: dict) -> set:
-    found = set()
-    for match in STEP_REF.finditer(json.dumps(entry, sort_keys=True)):
-        found.add(match.group(1) or match.group(2))
-    return found
-
-
 def comparable_job(entry: dict) -> dict:
-    """The job as the comparison reads it: steps without their name, and without their id unless an expression refers to it."""
+    """The job as the comparison reads it: steps without their name and their id (the positions in the references carry the ids)."""
     out = copy.deepcopy(entry)
-    referenced = _referenced_ids(entry)
     steps = []
     for step in out.get("steps") or []:
         step.pop("name", None)
-        if step.get("id") not in referenced:
-            step.pop("id", None)
+        step.pop("id", None)
         steps.append(step)
     if "steps" in out:
         out["steps"] = steps
@@ -567,6 +770,9 @@ def main(argv=None) -> int:
             after = json.loads(Path(args.compare[1]).read_text(encoding="utf-8"))
         except (OSError, ValueError) as error:
             print("cannot read a description: %s" % error, file=sys.stderr)
+            return 2
+        if before.get("version") != after.get("version"):
+            print("cannot compare descriptions of different versions: %r and %r" % (before.get("version"), after.get("version")), file=sys.stderr)
             return 2
         lines = compare_data(before, after)
         for line in lines:
