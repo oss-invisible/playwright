@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -53,6 +54,31 @@ def ms_text(value: Optional[float]) -> str:
     return "-" if value is None else "%+.0f ms" % value
 
 
+#: The pref Nimbus flips in a retail Firefox a few seconds after it starts (the rollout ``happy-eyeballs-release-rollout`` of the production changeset the lab serves): the log says it as a ``PrefsChanged`` line that names the pref, and nothing else.
+HAPPY_EYEBALLS_PREF = "network.http.happy_eyeballs_enabled"
+FLIP_LINE = re.compile(rb"nsHttpHandler::PrefsChanged \[pref=" + re.escape(HAPPY_EYEBALLS_PREF.encode("ascii")) + rb"\]")
+#: A line only a connection made with Happy Eyeballs on writes (netwerk/protocol/http/HappyEyeballsConnectionAttempt.cpp).
+ATTEMPT_LINE = "HappyEyeballsConnectionAttempt"
+
+
+class LogWatch:
+    """Looks for a line of the browser's log by reading only what is new since the last look (a log at nsHttp:5 is large): ``seen(pattern)`` is True once a whole line of any file matches."""
+
+    def __init__(self, log: "netlab.MozLog") -> None:
+        self.log, self.offsets, self.found = log, {}, set()
+
+    def seen(self, pattern: "re.Pattern[bytes]") -> bool:
+        if pattern.pattern in self.found:
+            return True
+        for path in self.log.files():
+            key = (pattern.pattern, path.name)
+            data, end = netlab.MozLog._whole_lines(path, self.offsets.get(key, 0))
+            self.offsets[key] = end
+            if pattern.search(data) is not None:
+                self.found.add(pattern.pattern)
+        return pattern.pattern in self.found
+
+
 class Harness:
     def __init__(self, case: str, run_number: int, out: Path, mozlog: str, log_stem: str) -> None:
         self.case, self.run_number, self.out, self.mozlog, self.log_stem = case, run_number, Path(out), mozlog, log_stem
@@ -62,6 +88,7 @@ class Harness:
         self.document: Dict[str, Any] = {"meta": {}, "error": None, "blocked": None, "rows": [], "notes": {}}
         self.page: List[Dict[str, Any]] = []
         self.log = netlab.MozLog(self.out, log_stem)
+        self.watch = LogWatch(self.log)
         self.made: Optional[netlab.Lab] = None
         self.authority: Any = None
         self.session: Any = None
@@ -167,6 +194,36 @@ class Harness:
     def have(self, ev: str, **match: Any) -> Optional[Dict[str, Any]]:
         """The first page record of kind ``ev`` whose fields are ``match``, or None."""
         return next((r for r in self.page if r["ev"] == ev and all(r.get(k) == v for k, v in match.items())), None)
+
+    def happy_eyeballs(self, t_cmd: Optional[float]) -> Dict[str, Any]:
+        """What the browser's log says about Happy Eyeballs: the lines that name the flip of ``network.http.happy_eyeballs_enabled`` (a retail Firefox gets it from Nimbus a few seconds after it starts), and the lines of the connection
+        attempts only Happy Eyeballs writes, before and after the command. The log does not say the value of the pref: the attempt lines are what shows it is on. Nothing is set in the profile."""
+        first = self.log.first_of_module("nsNotifyAddr")
+        start = first.epoch_ms if first is not None else None
+        flips, attempts = [], []
+        for line in self.log.lines():
+            if "PrefsChanged" in line.body and "[pref=%s]" % HAPPY_EYEBALLS_PREF in line.body:
+                flips.append(line)
+            elif ATTEMPT_LINE in line.body:
+                attempts.append(line)
+        flips.sort(key=lambda line: line.epoch_ms or 0.0)
+        before = [line for line in attempts if t_cmd is not None and line.epoch_ms is not None and line.epoch_ms < t_cmd]
+        state = {"flip_lines": len(flips), "flip_first_after_first_log_line_s": round((flips[0].epoch_ms - start) / 1000.0, 2) if flips and start is not None and flips[0].epoch_ms is not None else None,
+                 "flip_threads": sorted({line.thread for line in flips}), "attempt_lines": len(attempts), "attempt_lines_before_command": len(before),
+                 "attempt_lines_after_command": len(attempts) - len(before) if t_cmd is not None else None,
+                 "first_attempt_after_first_log_line_s": round((attempts[0].epoch_ms - start) / 1000.0, 2) if attempts and start is not None and attempts[0].epoch_ms is not None else None}
+        state["on_at_command"] = bool(before)
+        self.document["notes"]["happy_eyeballs"] = state
+        return state
+
+    def row_happy_eyeballs(self, t_cmd: Optional[float]) -> Dict[str, Any]:
+        state = self.happy_eyeballs(t_cmd)
+        flip = ("the log names the pref %s %d time(s), the first %s s after its first line" % (HAPPY_EYEBALLS_PREF, state["flip_lines"], state["flip_first_after_first_log_line_s"])
+                if state["flip_lines"] else "the log never names the pref %s" % HAPPY_EYEBALLS_PREF)
+        shown = ("Happy Eyeballs connection attempts were logged: %d before the command, %d after (the first %s s after the first line of the log)" % (
+            state["attempt_lines_before_command"], state["attempt_lines_after_command"], state["first_attempt_after_first_log_line_s"]) if state["attempt_lines"] else "no Happy Eyeballs connection attempt was logged")
+        return self.row("happy_eyeballs_state", "%s; %s; Happy Eyeballs was %s at the command (the profile sets nothing about it)" % (
+            flip, shown, "ON" if state["on_at_command"] else "not shown on by the log"), **state)
 
     # ----------------------------------------------------------------------------------------------------------------------------------- marks
     def dns_server(self) -> Any:

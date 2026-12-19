@@ -36,8 +36,8 @@ lab = netlab.lab
 wait_until = netlab.wait_until
 
 PAGE = lab.v4(203, 0, 113, 50)
-#: ``nsNotifyAddr:5`` is there for the line the set-up waits for (the link service has read the network) and to show that no interface event came with the zone change; ``ObserverService:4`` is the module that shows the zone message.
-MOZ_LOG = "timestamp,sync,nsNotifyAddr:5,ObserverService:4"
+#: ``nsNotifyAddr:5`` is there for the line the set-up waits for (the link service has read the network) and to show that no interface event came with the zone change; ``ObserverService:4`` is the module that shows the zone message; ``nsHttp:5`` is there so the record says whether Happy Eyeballs was on (row ``happy_eyeballs_state``).
+MOZ_LOG = "timestamp,sync,nsNotifyAddr:5,ObserverService:4,nsHttp:5"
 #: Zones with no daylight saving time, in the order they are tried: the first whose offset differs from the runner's is the target.
 CANDIDATES = ("Tokyo Standard Time", "India Standard Time", "Singapore Standard Time")
 #: The observation window after the command, in seconds: the guard of the wait for every context to change (a hang guard, written in each row that runs out of it).
@@ -201,6 +201,10 @@ def body(h: Harness) -> None:
     lines = [line for line in h.log.lines(marks["log"]) if TOPIC_LINE in line.body]
     h.row("process_message", ("the main process notified default-timezone-changed at %s (log line: %s)" % (ms_text(round(lines[0].epoch_ms - t_cmd, 1)) if lines[0].epoch_ms is not None else "-", lines[0].body[:120]))
           if lines else "no line for default-timezone-changed within %d s (observation window)" % WINDOW_C_S, lines=len(lines))
+    try:
+        h.row_happy_eyeballs(t_cmd)
+    except Exception as failure:      # noqa: BLE001
+        h.row("happy_eyeballs_state", "not measured: %s: %s" % (type(failure).__name__, " ".join(str(failure).split())[:300]), measured=False)
     h.document["notes"]["summary"] = ("Case C changes the time zone of the runner under an open session. Where Windows tells the process, and the log module used, are in meta.json under `time_zone_source`. "
                                       "The new tab is opened in the background, so its timers run at the throttled pace of a hidden page; its first reading is made at load.")
 

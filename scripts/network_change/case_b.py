@@ -11,9 +11,11 @@ The page talks to the lab's servers directly (no relay). The rows are those of c
 is not 1) with every other topic the link service notified; the source the lab saw after the change; which idle HTTP connections closed and when against the 5 s of ``network.http.network-changed.timeout``; the ping on each open WebSocket;
 whether a name resolved before is asked again (the DNS row); and whether an origin that had fallen back from HTTP/3 tries it again.
 
-THE FALLBACK ORIGIN. ``site-h3b.test`` answers over TCP with an ``Alt-Svc`` for a UDP port nothing listens on, so the browser's HTTP/3 attempt meets a closed port and Firefox excludes the origin (``Http3Session.cpp:352-361``,
-``HttpConnectionUDP.cpp:463``; the browser's log says ``ExcludeHttp3 exclude ci``). Just before the command the server binds that port and records every datagram it gets, answering none: a datagram after the command is an attempt
-(the exclusion list is cleared by the network change, ``nsHttpHandler.cpp:2420``). The row is ``not measured: blocked`` when the log never says the origin was excluded.
+THE FALLBACK ORIGIN. ``site-h3b.test`` answers over TCP with an ``Alt-Svc`` for a UDP port nothing listens on, so the browser's HTTP/3 attempt meets a closed port. Just before the command the server binds that port and records every
+datagram it gets, answering none: a datagram after the command is an attempt. THE RETAIL BROWSER HAS HAPPY EYEBALLS ON: a Nimbus rollout (``happy-eyeballs-release-rollout``) turns ``network.http.happy_eyeballs_enabled`` on a few seconds after
+it starts, and the lab serves that rollout as it is served to a user, so the page starts when the log says the pref changed (a ``PrefsChanged`` line that names it; nothing is set in the profile). With it on, Firefox does not exclude the origin
+from HTTP/3 (``nsHttpHandler.cpp:2842`` returns before the exclusion and its line): the row reads what the log does show, a session of HTTP/3 for the origin that opens (``Http3Session::Init``) and closes (``Http3Session::Close``), before and
+after the command. The row ``happy_eyeballs_state`` says what the log shows of Happy Eyeballs (the pref's line and the connection-attempt lines). The row is ``not measured: blocked`` when the log never says the pref changed, or shows no such session before the command.
 
 NOT MEASURED BY THIS RUN: the other home case, ONE adapter going down and coming back up (where Firefox also gets ``down`` and ``up``, and a page may see ``offline`` and ``online``).
 """
@@ -22,6 +24,7 @@ from __future__ import annotations
 import argparse
 import re
 import sys
+import time
 from pathlib import Path
 from typing import Any, Dict, Optional, Sequence
 
@@ -81,6 +84,11 @@ def body(h: Harness) -> None:
         return
     if not h.launch():
         return
+    # The retail browser turns Happy Eyeballs on a few seconds after it starts (a Nimbus rollout, served by the lab as it is to a user): nothing is set in the profile and the page starts when the log says the pref changed (an event, not a time).
+    flipped = wait_until(lambda: h.watch.seen(measure.FLIP_LINE), measure.STAGE_GUARD_S, lambda: time.sleep(measure.POLL_S))     # no page yet: nothing to read but the log
+    h.document["notes"]["flip_seen_before_probes"] = flipped
+    if not flipped:
+        h.document["notes"].setdefault("stage_guards", []).append("a line of the browser's log that says %s changed: not within %.0f s" % (measure.HAPPY_EYEBALLS_PREF, measure.STAGE_GUARD_S))
     failed = h.goto(server.config["h1"] + "/page.html")
     if failed is not None:
         raise RuntimeError("the page did not load: %s" % failed)
@@ -94,26 +102,8 @@ def body(h: Harness) -> None:
         return bool(sockets and (h.have("stream_headers") or h.have("stream_error")) and (h.have("dc_open", tag="open") or h.have("pc_error", tag="open")))
 
     h.stage("the sockets, the stream and the peer connection", stage2_done)
-    offsets: Dict[str, int] = {}
-    pattern = re.compile(rb"ExcludeHttp3[^\n]*" + re.escape(NAMES["h3b"].encode("ascii")))
-    found = {"yes": False}
-
-    def exclusion_logged() -> bool:
-        """The new whole lines of the browser's log, from where the last look ended (a log at nsHttp:5 is large): True once one says the fallback origin was excluded from HTTP/3."""
-        for path in h.log.files():
-            start = offsets.get(path.name, 0)
-            try:
-                with open(path, "rb") as handle:
-                    handle.seek(start)
-                    data = handle.read()
-            except OSError:
-                continue
-            end = data.rfind(b"\n") + 1
-            offsets[path.name] = start + end
-            found["yes"] = found["yes"] or pattern.search(data[:end]) is not None
-        return found["yes"]
-
-    h.stage("a line of the browser's log that says the fallback origin was excluded from HTTP/3", exclusion_logged)
+    pattern = re.compile(rb"Http3Session::Init origin=" + re.escape(NAMES["h3b"].encode("ascii")) + rb",")
+    h.stage("a line of the browser's log that says a session of HTTP/3 opened for the fallback origin", lambda: h.watch.seen(pattern))
     h.page_eval("window.__stage3()")
     h.stage("the idle connection and the name resolved before the command", lambda: h.page_eval("window.__state.stage") == "ready")
     server.open_hole(server.closed_port)
@@ -133,7 +123,8 @@ def body(h: Harness) -> None:
     h.document["notes"]["final_page"] = h.page_eval("window.__final()")
     assert h.made is not None
     context = rows.Context(h, t_cmd, "b", h.dns_records()[marks["dns"]:], h.made.read_services_log()[marks["services"]:], h.log.lines(marks["log"]))
-    context.lines_before = [line for line in h.log.lines(None, marks["log"]) if "ExcludeHttp3" in line.body]
+    context.lines_before = [line for line in h.log.lines(None, marks["log"]) if "Http3Session::" in line.body]
+    h.happy_eyeballs(t_cmd)
     for make in rows.PAGE_ROWS:
         try:
             make(context)
@@ -145,7 +136,7 @@ def body(h: Harness) -> None:
     except Exception as failure:      # noqa: BLE001
         h.document["notes"]["plain_fetch"] = {"source": "not measured: %s: %s" % (type(failure).__name__, " ".join(str(failure).split())[:200])}
     for make_row in (lambda: rows.row_changed(context, 1), lambda: rows.row_source_after(context), lambda: rows.row_idle_connections(context), lambda: rows.row_ws_pings(context),
-                     lambda: rows.row_h3_retry(context)):
+                     lambda: rows.row_h3_retry(context), lambda: h.row_happy_eyeballs(t_cmd)):
         try:
             make_row()
         except Exception as failure:      # noqa: BLE001

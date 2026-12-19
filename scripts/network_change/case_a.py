@@ -47,7 +47,7 @@ RELAY = lab.v4(203, 0, 113, 10)
 PAGE = lab.v4(203, 0, 113, 50)
 PEER = lab.v4(203, 0, 113, 60)
 MODES = {"a1": "reset", "a2": "silence"}
-MOZ_LOG = "timestamp,sync,nsNotifyAddr:5,nsHostResolver:5"
+MOZ_LOG = "timestamp,sync,nsNotifyAddr:5,nsHostResolver:5,nsHttp:5"
 ROW_NAMES = ("idle_request", "stream", "name_resolved_before", "h3_open", "websocket_idle", "websocket_sender", "rtc_new", "rtc_open", "page_events", "tls_resumption", "firefox_own_requests", "changed_topic", "control")
 SUMMARY = ("Model and limits: the relay is a user-space process that moves bytes between the browser and a lab server; it sees payload and FIN, never a bare ACK, so in A1 an old flow is reset only when the browser sends payload on it. "
            "The server's side of an old flow is left open and its bytes are thrown away. The browser's own packets and the relay's are local deliveries on one machine. Case A does not touch an interface: the link service "
@@ -173,6 +173,10 @@ def body(h: Harness, driver_dir: Optional[Path]) -> None:
             make_row()
         except Exception as failure:      # noqa: BLE001
             h.row("changed_topic or control", "not measured: %s: %s" % (type(failure).__name__, " ".join(str(failure).split())[:300]), measured=False)
+    try:
+        h.row_happy_eyeballs(t_cmd)
+    except Exception as failure:      # noqa: BLE001
+        h.row("happy_eyeballs_state", "not measured: %s: %s" % (type(failure).__name__, " ".join(str(failure).split())[:300]), measured=False)
     h.document["notes"]["summary"] = SUMMARY
     if "peer_error" in h.document["notes"]:
         for row in h.document["rows"]:

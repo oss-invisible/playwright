@@ -12,7 +12,7 @@ import re
 from typing import Any, Dict, List, Optional, Tuple
 
 import step0
-from measure import NAMES, WINDOW_S, Harness, ms_text
+from measure import NAMES, STAGE_GUARD_S, WINDOW_S, Harness, ms_text
 
 NOTHING = "nothing within %d s (observation window)" % WINDOW_S
 #: The seconds of ``network.http.network-changed.timeout`` (modules/libpref/init/all.js:1217): an idle connection with no traffic is closed this long after the change.
@@ -302,20 +302,57 @@ def row_ws_pings(c: Context) -> Dict[str, Any]:
                    pings=[(opened.get(e["ws"]), c.rel(e["t"])) for e in pings])
 
 
+#: The lines of the browser's log for a session of HTTP/3 (netwerk/protocol/http/Http3Session.cpp): ``Init`` names the origin and the session, ``Close`` ends it. A session address is reused later by other objects, so a pair is kept only until the next ``Init`` of the same address.
+H3_INIT = re.compile(r"Http3Session::Init origin=(?P<origin>[^,\s]+),.*\[this=(?P<session>[0-9a-fA-F]+)\]")
+H3_CLOSE = re.compile(r"Http3Session::Close \[this=(?P<session>[0-9a-fA-F]+)\]")
+
+
+def h3_sessions(lines: List[Any], origin: str) -> List[Dict[str, Any]]:
+    """The sessions of HTTP/3 the log shows for ``origin``, in order: the time of ``Init`` and of the ``Close`` of the same session on the same thread (None when the log has none)."""
+    sessions: List[Dict[str, Any]] = []
+    open_by_key: Dict[Tuple[str, str], Dict[str, Any]] = {}
+    for line in lines:
+        found = H3_INIT.search(line.body)
+        if found is not None:
+            key = (line.thread, found.group("session"))
+            open_by_key.pop(key, None)
+            if found.group("origin") == origin:
+                item = {"init": line.epoch_ms, "close": None}
+                sessions.append(item)
+                open_by_key[key] = item
+            continue
+        found = H3_CLOSE.search(line.body)
+        if found is not None:
+            item = open_by_key.pop((line.thread, found.group("session")), None)
+            if item is not None:
+                item["close"] = line.epoch_ms
+    return sessions
+
+
 def row_h3_retry(c: Context) -> Dict[str, Any]:
-    """Whether an origin that had fallen back from HTTP/3 tries it again after the change: the browser's own line for the exclusion before, and the datagrams that reach the port nothing answers after."""
+    """Whether an origin that had fallen back from HTTP/3 tries it again after the change, as the retail browser is: with Happy Eyeballs on (it turns the pref on a few seconds after it starts), where no exclusion line is written
+    (nsHttpHandler.cpp:2842 returns before it). The browser's own lines: a session of HTTP/3 for the origin that opens (``Http3Session::Init``) and closes (``Http3Session::Close``) before the command and after it, and the datagrams that
+    reach the port nothing answers after the command."""
     name = NAMES["h3b"]
-    excluded = [line for line in c.lines_before if "ExcludeHttp3" in line.body and name in line.body]
-    if not excluded:
-        return c.blocked("h3_fallback_retry", "no line of the browser's log says the origin was excluded from HTTP/3 before the command (no 'ExcludeHttp3' line naming it)")
+    state = c.h.document["notes"].get("happy_eyeballs") or {}
+    if not c.h.document["notes"].get("flip_seen_before_probes"):
+        return c.blocked("h3_fallback_retry", "the log had no PrefsChanged line for network.http.happy_eyeballs_enabled within %d s of the start, before the probes of the origin began, so Happy Eyeballs was in an unknown state" % STAGE_GUARD_S)
+    before = [s for s in h3_sessions(c.lines_before, name) if s["close"] is not None]
+    if not before:
+        return c.blocked("h3_fallback_retry", "no line of the browser's log says a session of HTTP/3 for the origin opened and closed before the command (no 'Http3Session::Init' naming it followed by its 'Http3Session::Close')")
     if not c.ev("hole_open"):
         refused = c.ev("hole_refused")
         return c.h.row("h3_fallback_retry", "not measured: the UDP port could not be bound at the command: %s" % (refused[0]["error"] if refused else "no record"), measured=False)
+    after = [s for s in h3_sessions(c.log_lines, name) if s["init"] is not None]
     holes = c.after(c.ev("hole_datagram"))
     series = [(c.rel(r["t"]), ((r.get("timing") or {}).get("protocol") or "?") if r["ev"] == "req_done" else "failed:%s" % r.get("error")) for r in c.after(c.page_ev("req_done", "req_fail", tag="h3b"))]
-    return c.h.row("h3_fallback_retry", "excluded before the command (the log says so %d time(s), first at %s); QUIC datagrams that reached the port after the command: %d%s; probes to the origin after the command: %s" % (
-        len(excluded), ms_text(c.rel(excluded[0].epoch_ms)) if excluded[0].epoch_ms is not None else "-", len(holes), (", the first at %s" % ms_text(c.rel(holes[0]["t"]))) if holes else " (none within %d s)" % WINDOW_S,
-        runs(series)), datagrams=len(holes))
+    first = before[0]
+    return c.h.row("h3_fallback_retry", "Happy Eyeballs on (the log names the pref %d time(s), %s s after its first line; %d connection attempt lines before the command), so no exclusion line: sessions of HTTP/3 for the origin that opened and closed before the command: %d (the first at %s, closed %s after); "
+                   "sessions that opened after the command: %d, %d closed (the first at %s); QUIC datagrams that reached the port after the command: %d%s; probes to the origin after the command: %s" % (
+                       state["flip_lines"], state["flip_first_after_first_log_line_s"], state.get("attempt_lines_before_command", 0), len(before), ms_text(c.rel(first["init"])) if first["init"] is not None else "-",
+                       ms_text(round(first["close"] - first["init"], 1)) if first["init"] is not None else "-", len(after), sum(1 for s in after if s["close"] is not None),
+                       ms_text(c.rel(after[0]["init"])) if after else "-", len(holes), (", the first at %s" % ms_text(c.rel(holes[0]["t"]))) if holes else " (none within %d s)" % WINDOW_S, runs(series)),
+                   sessions_before=len(before), sessions_after=len(after), datagrams=len(holes), happy_eyeballs=state)
 
 
 PAGE_ROWS = (row_idle_request, row_stream, row_name_resolved_before, row_h3_open, lambda c: row_websocket(c, "idle"), lambda c: row_websocket(c, "sender"), row_rtc_new, row_rtc_open, row_page_events, row_tls,
