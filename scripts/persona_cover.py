@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The seeds that cover the personas the core can declare.
 
-The core turns a seed into an identity (invisible_core._fpforge.profile.generate_profile) and the identity into
+The core turns a seed into an identity (invisible_core.generate_profile) and the identity into
 the prefs the engine is launched with (invisible_core.prefs.translate_profile_to_prefs). A page can only see what
 those prefs make it see, so the values a seed can make a page read are the values of the prefs that VARY across
 seeds. This computes them from the prefs themselves, never from a list of the tables:
@@ -52,7 +52,8 @@ ZONE = "America/New_York"
 
 P = "zoom.stealth."
 #: dimension -> the prefs that are read together. A pref may be in more than one dimension (the DPR is in the panel and
-#: in the scale). "webgl_renderer" is every webgl.* pref: they must be a function of the renderer (checked).
+#: in the scale). "webgl_renderer" is every webgl.* pref: they must be a function of the renderer (checked). A dimension
+#: the core declares as a constant (the audio output, the codecs and the theme, until they are measured) has one value.
 DIMENSIONS = {
     "webgl_renderer": (P + "webgl.renderer",),
     "gfx_feature_status": (P + "gfx.feature_status",),
@@ -82,8 +83,8 @@ EXCLUDED = {
 #: of cores must give the same file. maximized_ui is of the panel because the core declares the bar from the work area's
 #: height as well as from the scale (declared_maximized_ui: compact when the work area is short in CSS px).
 #: The screen's size in device pixels is of the panel too: the core declares it as the whole panel (device_width and
-#: device_height of ScreenProfile, invisible_core/_fpforge/profile.py:121 and :126; the prefs, invisible_core/prefs.py:1293-1294)
-#: and the work area as the screen minus the taskbar (profile.py:131-145). So, from the panel's own prefs, the width is
+#: device_height of ScreenProfile, in invisible_core/_fpforge/profile.py, which invisible_core/prefs.py writes as they are)
+#: and the work area as the screen minus the taskbar (avail_device_height of the same class). So, from the panel's own prefs, the width is
 #: avail_device_width and the height is avail_device_height plus the taskbar in device pixels. The test compares the prefs with
 #: the core's own ScreenProfile for each seed: no copy of the taskbar or of the formula lives here.
 DERIVED = {
@@ -114,7 +115,7 @@ def _dimension_value(prefs: dict, keys: tuple) -> str:
 
 def seed_features(seed: int) -> tuple:
     """(features of the seed, {pref: its value as JSON}). The features are {dimension: value}."""
-    from invisible_core._fpforge.profile import generate_profile
+    from invisible_core import generate_profile
     from invisible_core.prefs import translate_profile_to_prefs
 
     profile = generate_profile(seed)

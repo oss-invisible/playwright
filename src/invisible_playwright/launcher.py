@@ -232,12 +232,9 @@ class InvisiblePlaywright(_session.CommonLaunch):
         # persistent profile_dir is in use, respect its existing cookies
         # and DON'T enable pre-seed (the profile owns its own state).
         self._prep_recaptcha = bool(prep_recaptcha) and self._profile_dir is None
-        # No `fixed_gpu_class=`. It used to be passed here as
-        # `forced_gpu_class(self.seed)`, restating what `generate_profile`
-        # already derives from the persona it chooses, so this was one of six
-        # places that had to stay in step about which GPU a session presents -
-        # and a `pin` reached some of them and not the ones that decide what the
-        # browser is told. The choice lives in `invisible_core`, once.
+        # No GPU class is passed here: `generate_profile` derives it from the
+        # persona it draws, so which GPU a session presents is decided in
+        # `invisible_core`, once, and a `pin` reaches it there.
         self._profile: Profile = generate_profile(self.seed, pin=self._pin)
         self._pw: Optional[Playwright] = None
         self._browser: Optional[Browser] = None

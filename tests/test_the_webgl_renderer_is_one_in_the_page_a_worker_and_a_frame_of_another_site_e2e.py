@@ -8,7 +8,7 @@ page the host's GPU (or another persona) in that one place only, and a site that
 the loudest mismatch there is. The value is declared by the core (``zoom.stealth.webgl.renderer``) and every way of reading it has to give
 that one value, the same in all of them.
 
-Three reads with seed 1234, all made by the pages themselves (the top document sends them to itself with ``postMessage``; nothing depends
+Three reads with seed 42, all made by the pages themselves (the top document sends them to itself with ``postMessage``; nothing depends
 on how the driver reaches a frame):
 
 - the top document, ``canvas.getContext('webgl')``;
@@ -24,15 +24,15 @@ What each test says:
 1. the three reads are present, non-empty, and equal to each other (an absence is not an agreement: two empty answers prove nothing);
 2. that one value is the renderer the installed core declares for the seed, and not the host's. The page does not read the raw pref the launch
    writes (``zoom.stealth.webgl.renderer``, the Direct3D form ending in ``, D3D11)``): the engine passes it through ``SanitizeRenderer``, as
-   Firefox does for every renderer it hands a page, so the page reads the sanitized name, ``... ps_5_0), or similar``. The core computes that
-   name as the ``renderer_out`` of the pool entry of the seed's slot (``webgl_gpu_pool.json``). The test holds no renderer string: it reads that
-   ``renderer_out`` from the core's pool at the slot ``select_persona`` gives the seed, so it is the same test with the core as published and
-   with a core that moves the AMD integrated slot to another bucket. The comparison is exact: each of the four reads must be the very string
+   Firefox does for every renderer it hands a page, so the page reads the sanitized name, ``... ps_5_0), or similar``. The core keeps that
+   name as the ``renderer_out`` of the persona's entry of its pool (``webgl_gpu_pool.json``). The test holds no renderer string: it reads that
+   ``renderer_out`` from the entry of the persona the core draws for the seed, so it is the same test with a core that moves the AMD integrated
+   device to another bucket. The comparison is exact: each of the four reads must be the very string
    the core declares as ``renderer_out``, character for character (no prefix, no stripped suffix, no normalisation). Another rewrite of the
    name by the engine would be a second truth in the browser, and it must turn this test red. The check that the launch writes the persona's
-   own pref stays, in the slot test below;
-3. seed 1234 falls in slot 3 of the core's GPU pool, the AMD integrated device (a pool entry that names its own device): the test reads the pool
-   and says so if the seeds or the pool move, because the comparison above is about that slot;
+   own pref stays, in the device test below;
+3. seed 42 draws the AMD integrated device (``renoir_21925``), whose adapter name carries no model number, so its bucket depends on the device
+   id ANGLE writes: the test reads the profile and says so if the seeds or the tables move, because the comparison above is about that device;
 4. the iframe ran in a process of its own.
 
 Not compared here: the vendor, the masked ``RENDERER`` and the numeric parameters (``test_webgl_declared_parameters_e2e.py`` and the fission
@@ -52,10 +52,10 @@ from _waits import wait_until  # noqa: E402
 
 pytestmark = pytest.mark.e2e
 
-SEED = 1234
+SEED = 42
 
-#: The slot of the core's GPU pool (index in ``_webgl_personas._gpu_pool()``) the seed falls in: the AMD integrated device.
-SLOT = 3
+#: The device the core draws for the seed (``Profile.gpu.device``, a label of its ``win_gfx_devices.json``): the AMD integrated device.
+DEVICE = "renoir_21925"
 
 #: Site isolation, passed explicitly so that the case keeps its meaning on the day the core writes another strategy by default
 #: (``dom.ipc.processCount.webIsolated`` stays at its default of 1, which is one process per site).
@@ -122,26 +122,26 @@ def _frame_page() -> bytes:
 
 
 def _declared_by_the_core() -> dict:
-    """What the installed core declares for ``SEED``: the pref the launch writes (``renderer``), the name the page reads (``renderer_out``,
-    the pool entry's own field, ``None`` when the entry has none), the slot of its pool, and the pool entry."""
+    """What the installed core declares for ``SEED``: its profile, the pref the launch writes (``renderer``), the persona the core reads back
+    for the profile's GPU, and the name the page reads (``renderer_out``, the field of the persona's entry of the pool file, ``None`` when
+    the entry has none)."""
     import json
 
     from invisible_core import generate_profile, translate_profile_to_prefs
     from invisible_core import _webgl_personas
-    from invisible_core._webgl_personas import _gpu_pool, select_persona
+    from invisible_core._webgl_personas import persona_for
 
-    prefs = translate_profile_to_prefs(generate_profile(seed=SEED), timezone="America/New_York")
-    persona = select_persona(SEED)
-    pool = _gpu_pool()
-    slot = pool.index(persona)
-    # ``_gpu_pool`` keeps the entries of the file in order and drops ``renderer_out`` (it keeps a 48-character ``key`` of it), so the slot
-    # indexes the file's own entry; the pref it declares must be the persona's, or the two lists are not the same list.
-    raw = json.loads(_webgl_personas._POOL_PATH.read_text(encoding="utf-8"))["win"][slot]
-    assert raw["prefs"]["zoom.stealth.webgl.renderer"] == persona["renderer"], (
-        "slot %d of the core's pool file declares %r, the persona _gpu_pool gives for it declares %r" % (
-            slot, raw["prefs"]["zoom.stealth.webgl.renderer"], persona["renderer"]))
-    return {"renderer": prefs["zoom.stealth.webgl.renderer"], "renderer_out": raw.get("renderer_out"), "persona": persona,
-            "pool": pool, "slot": slot}
+    profile = generate_profile(seed=SEED)
+    prefs = translate_profile_to_prefs(profile, timezone="America/New_York")
+    persona = persona_for(profile.gpu.renderer, profile.gpu.vendor)
+    # The pool file has one entry for each persona: the one that declares the persona's renderer is the persona's own.
+    entries = [e for e in json.loads(_webgl_personas._POOL_PATH.read_text(encoding="utf-8"))["win"]
+               if e["prefs"]["zoom.stealth.webgl.renderer"] == profile.gpu.renderer]
+    assert persona is not None and len(entries) == 1, (
+        "the core's pool file has %d entries for the renderer %r of seed %d, and the persona read back is %r" % (
+            len(entries), profile.gpu.renderer, SEED, persona))
+    return {"profile": profile, "renderer": prefs["zoom.stealth.webgl.renderer"], "renderer_out": entries[0].get("renderer_out"),
+            "persona": persona}
 
 
 @pytest.fixture(scope="module")
@@ -184,18 +184,15 @@ def _the_four_reads(run) -> dict:
     return found
 
 
-def test_seed_1234_falls_in_the_amd_integrated_slot_of_the_core_pool():
-    """The comparison below is about this slot: if the seeds or the pool move, this says so."""
+def test_seed_42_draws_the_amd_integrated_device():
+    """The comparison below is about this device: if the seeds or the core's tables move, this says so."""
     core = _declared_by_the_core()
-    entry = core["pool"][SLOT]
-    assert core["slot"] == SLOT, (
-        "seed %d falls in slot %d of the core's GPU pool, this test is about slot %d (renderer %r); the pool, with the renderers in slot order: %r"
-        % (SEED, core["slot"], SLOT, core["renderer"], [e["renderer"] for e in core["pool"]]))
-    assert core["persona"] == entry
-    assert "AMD" in entry["vendor"] and entry["device"], (
-        "slot %d is no longer an AMD integrated device (a pool entry with a device of its own): %r" % (SLOT, {k: entry[k] for k in ("renderer", "vendor", "device")}))
-    assert core["renderer"] == entry["prefs"]["zoom.stealth.webgl.renderer"], (
-        "the launch writes %r for seed %d, the persona of slot %d declares %r" % (core["renderer"], SEED, SLOT, entry["prefs"]["zoom.stealth.webgl.renderer"]))
+    gpu, persona = core["profile"].gpu, core["persona"]
+    assert gpu.device == DEVICE and "AMD" in gpu.vendor, (
+        "seed %d draws the device %r behind %r, this test is about %s, the AMD integrated device" % (SEED, gpu.device, gpu.renderer, DEVICE))
+    assert core["renderer"] == persona["prefs"]["zoom.stealth.webgl.renderer"] == gpu.renderer, (
+        "the launch writes %r for seed %d, its persona declares %r and its profile says %r" % (
+            core["renderer"], SEED, persona["prefs"]["zoom.stealth.webgl.renderer"], gpu.renderer))
 
 
 def test_the_page_a_worker_and_a_frame_of_another_site_read_one_renderer(run):
@@ -208,8 +205,8 @@ def test_that_one_renderer_is_the_one_the_core_declares(run):
     core = _declared_by_the_core()
     declared = core["renderer_out"]
     assert isinstance(declared, str) and declared, (
-        "the core's pool entry of slot %d (seed %d, pref %r) has no renderer_out, the name the page reads (what SanitizeRenderer gives for "
-        "the pref); the four reads: %r" % (core["slot"], SEED, core["renderer"], found))
+        "the core's pool entry of seed %d (pref %r) has no renderer_out, the name the page reads (what SanitizeRenderer gives for "
+        "the pref); the four reads: %r" % (SEED, core["renderer"], found))
     wrong = {way: value for way, value in found.items() if value != declared}
     assert not wrong, (
         "the core declares renderer_out %r (pref %r) for seed %d, and these ways read something else: %r (the four reads: %r)"

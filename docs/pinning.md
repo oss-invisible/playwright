@@ -10,7 +10,7 @@ nav_order: 4
 
 `pin` lets you **force specific fingerprint fields** to a fixed value while everything else stays seed-derived. Use it to replicate a known device (e.g. an NVIDIA 1080p laptop), test a specific GPU/screen combo, or hold down just one noisy signal that a target site weighs heavily.
 
-By default, every field of the fingerprint is sampled from a Bayesian network of real-world Firefox telemetry, seeded by an integer. Pass the same `seed` and you get the same fingerprint; omit it and each session is fresh. `pin` sits on top of that: it overrides individual fields without giving up the seed for the rest.
+By default, the fields that differ between real machines (the GPU, the screen, the thread count, the browsing history) are drawn from an integer seed, each knowing the fields it depends on, and the fields with one truth on a Windows desktop are constants. Pass the same `seed` and you get the same fingerprint; omit it and each session is fresh. `pin` sits on top of that: it overrides individual fields without giving up the seed for the rest.
 
 ```python
 from invisible_playwright import InvisiblePlaywright
@@ -28,32 +28,37 @@ with InvisiblePlaywright(
     ...
 ```
 
-## How sampling + pinning interact
+## How drawing and pinning interact
 
-Pinning a field skips the sampler only for that field - every other field still draws from its own conditional distribution, using the parent's original posterior rather than the value you just pinned. A pinned value does not pull correlated fields along with it.
+A pin is an **intervention**: it sets its field before the fields that are drawn for it, and those read the pinned value. The fields it was itself drawn for are not drawn again to explain it.
 
-The generator is a Bayesian network: every field has a probability distribution **conditioned on its parents**. For example `gpu_class_tier` conditions `screen.tier` and the MSAA sample count (drawn, though no longer pinnable or emitted - see below). It does NOT condition `hardware.concurrency`: that one is a root, sampled from the real Windows marginal (`Node("hw_concurrency", parents=[])`), because core count is an OS-level fact rather than a GPU-conditioned one. A high-end GPU will tend to pair with a 2560x1440+ screen; the core count is drawn independently.
+The generator draws each field knowing the ones it depends on:
+
+- the GPU persona, vendor and renderer in one draw, decides the real device behind it and the GPU class;
+- the device decides the processor: an integrated GPU comes with the family of processors that carry it, and a card with a family drawn on its own. `hardware.concurrency` is a thread count of the processors of that family, weighed by the physical cores Firefox's hardware report counts;
+- the GPU class decides which screens are drawn.
 
 When you pin a field:
 
-1. The pinned value is written directly, bypassing the sampler.
-2. **Unpinned children are still sampled from their conditionals** - using the parent's original posterior, not the pinned value.
+1. The pinned value is written as it is given.
+2. **The fields drawn for it read it.** Pin `gpu.renderer`, and the device, the screen and the thread count are drawn for that renderer.
+3. **Fields drawn together stay one fact.** The screen is one draw of width, height and scale, and the GPU one draw of vendor and renderer. A pin of one part keeps the options of the core's table that agree with it and draws among them. When none agrees, the `ValueError` names the keys to pin together, and with all of them pinned any value is taken.
 
-That last point is the subtle one, and `gpu.*` is the exception to it: a GPU pin selects a whole persona, so the class of the persona you picked conditions the screen, concurrency and storage still being drawn (see the `gpu.*` section below). Where an implausible pairing can still be built is by pinning both halves, because a value you write explicitly is never re-drawn: put a `low_end` persona next to `screen.width: 3840, screen.height: 2160` and you get exactly that, on a tier that draws a 4K screen zero times in 200 seeds.
+A value you write is never drawn again, so an implausible pairing can still be built by pinning both halves: `hardware.concurrency: 32` beside an integrated GPU whose processors stop at 8 threads gives exactly that.
 
-**Rule of thumb:** pin correlated fields together, or just trust the sampler.
+**Rule of thumb:** pin the field the others depend on and let them follow, or pin the whole of what you describe.
 
 ## Full list of pinnable keys
 
-Keys are dotted paths. All values are optional - omitted keys fall back to the sampler.
+Keys are dotted paths. All values are optional - an omitted key is drawn from the seed, or is its constant. A value of another type than the one listed is refused.
 
 ### `gpu.*`
 
 | Key | Type | Example | Notes |
 |-----|------|---------|-------|
-| `gpu.class_tier` | str | `"mid_range"` | Selects a persona of that class. Only classes the validated pool actually contains can be pinned; anything else raises. |
 | `gpu.vendor` | str | `"Google Inc. (NVIDIA)"` | Selects a persona by vendor. Combined with `gpu.renderer` both must match the same persona. |
 | `gpu.renderer` | str | see below | Selects a persona by its Windows ANGLE string, the one WebGL reports as [`UNMASKED_RENDERER_WEBGL`](https://developer.mozilla.org/en-US/docs/Web/API/WEBGL_debug_renderer_info). |
+| `gpu.device` | str | `"uhd630_2145"` | The real GPU behind the renderer, whose driver decisions the engine declares: a label of the core's device table. It has to be a device of the session's renderer, so pin it with `gpu.renderer`; a device of another renderer is refused when the session is built. Unpinned, it is drawn for the renderer, and the thread count for it. |
 
 **A GPU pin SELECTS a persona, it does not set a string.** This is the one place
 in this table where you are not free to invent a value, and the reason is that
@@ -66,19 +71,20 @@ and a pin picks one of them.
 
 Two consequences:
 
-- **A renderer, vendor or class the pool cannot present is REFUSED**, with a
+- **A renderer or vendor the pool cannot present is REFUSED**, with a
   `ValueError` that names the values that are available. It is not silently
   ignored. Up to 2026-09-15 it was: a pin for an RTX 4090 set the label on the
   profile object and left the browser reporting the seed's own GPU, so
   `InvisiblePlaywright(pin={"gpu.renderer": ...})` returned a profile that
   disagreed with the page. Do not hard-code the valid strings from this page -
   read them off the exception, which is generated from the pool itself.
-- **A GPU pin conditions the rest of the profile.** Screen, concurrency, MSAA and
-  [storage quota](hardware-concurrency-device-memory.md) are re-sampled around
-  the pinned persona's class, so you cannot end up with a low-end GPU behind
-  high-end storage. You do not need to pin `class_tier` alongside `renderer`;
-  pinning `class_tier` alone is still the coarse handle, it just picks the
-  persona too.
+- **A GPU pin conditions the rest of the profile.** The device, the screen and
+  the thread count are drawn for the pinned persona, so you cannot end up with
+  an integrated GPU behind a thread count none of its processors has. The
+  [storage quota](hardware-concurrency-device-memory.md) is the same constant
+  for every persona.
+- **`gpu.class_tier` is not a pin.** It is the label the core derives from the
+  renderer, no preference carries it, and pinning it raises. Pin the renderer.
 
 ### `screen.*`
 
@@ -90,11 +96,15 @@ read. Pin `screen.width`, `screen.height` and `screen.taskbar_px`; availWidth
 and availHeight follow from them, which is what keeps two properties of one
 window from disagreeing.
 
-`screen.tier` was in this table until the same day and is not a knob: pins are
-applied after the sampler has drawn, so pinning the tier could not condition the
-screen it names, and it emitted no preference. It is the sampler's own label for
-the screen it chose, and it is still on the profile as one. Pin `screen.width`
-and `screen.height` to choose a screen.
+`screen.tier` was in this table until the same day and is not a knob: it is
+the core's own label for the screen it drew, derived from the width and the
+height, and it emitted no preference. It is still on the profile as one. Pin
+`screen.width` and `screen.height` to choose a screen.
+
+`screen.width`, `screen.height` and `screen.dpr` are drawn together, as one
+screen of the core's table. A pin of one or two of them keeps the screens that
+agree and draws among those; a size or a scale the table does not have, such as
+`screen.dpr: 2.0`, is pinned with the other two.
 
 `codec.webspeech_synth` left the table the same day, and left the profile with
 it. `media.webspeech.synth.enabled` is emitted as a constant `true`, which is
@@ -114,7 +124,7 @@ profile disagree with the browser, on about 12% of seeds.
 
 | Key | Type | Example | Notes |
 |-----|------|---------|-------|
-| `hardware.concurrency` | int | `16` | [`navigator.hardwareConcurrency`](https://developer.mozilla.org/en-US/docs/Web/API/Navigator/hardwareConcurrency). |
+| `hardware.concurrency` | int | `16` | [`navigator.hardwareConcurrency`](https://developer.mozilla.org/en-US/docs/Web/API/Navigator/hardwareConcurrency). Unpinned, it is a thread count of the family of processors the device comes with; a pin is taken as it is. |
 | `hardware.storage_quota_mb` | int | `10_000` | `navigator.storage.estimate().quota / 1024**2`. |
 | `hardware.max_touch_points` | int | `0` | `navigator.maxTouchPoints`. `0` is what a desktop without a touchscreen reports, which is what the personas claim; it was a constant compiled into the binary until 2026-08-08, correct but not inspectable and not overridable. |
 | `hardware.voices` | str | *(the session language's voices)* | The speechSynthesis voice list, as the engine parses it: `name\|lang\|default\|localService`, comma separated. Unpinned, it follows the session's first language: English gives the English (United States) set, Italian the set of a Windows with English UI and Italian added, as measured on one; a language without a measured set keeps the English one, because a table has to be measured on a real install, not invented. A pin wins over the table. |
@@ -129,13 +139,18 @@ The window around the page is not a pin: since 0.29.0 (core 38) it is a frame me
 
 ### `audio.*`
 
+Not sampled: every persona has one output, 48 kHz, 20 ms and stereo, until the
+share of Windows outputs is measured. Another output is a pin.
+
 | Key | Type | Example | Notes |
 |-----|------|---------|-------|
 | `audio.sample_rate` | int | `48000`, `44100` | `AudioContext.sampleRate`. |
-| `audio.output_latency_ms` | float | `20.0` | `AudioContext.outputLatency * 1000`. |
+| `audio.output_latency_ms` | int | `20` | `AudioContext.outputLatency * 1000`. |
 | `audio.max_channel_count` | int | `2`, `6`, `8` | `AudioDestinationNode.maxChannelCount`. |
 
 ### `codec.*` (booleans)
+
+Not sampled: the four are on, as Firefox ships them. A pin turns one off.
 
 | Key | Effect |
 |-----|--------|
@@ -144,9 +159,13 @@ The window around the page is not a pin: since 0.29.0 (core 38) it is a frame me
 | `codec.mediasource_webm` | `MediaSource.isTypeSupported('video/webm')`. |
 | `codec.mediasource_mp4` | `MediaSource.isTypeSupported('video/mp4')`. |
 
-### `webgl.*` - retired
+### `webgl.*`
 
-There is no pinnable `webgl.*` key. `webgl.msaa_samples` was one until 2026-09-15,
+| Key | Type | Example | Notes |
+|-----|------|---------|-------|
+| `webgl.render_noise_seed` | int | `9` | The seed of the canvas and WebGL readback noise. Unpinned, it is one of the values the core measured as clean. A pin may name another positive value; `0` is refused, because the engine reads it as noise and spoofing off. |
+
+`webgl.msaa_samples` is not a pin. It was one until 2026-09-15,
 and pinning it did nothing on Windows: the emitted sample count is held at 4 so
 `gl.SAMPLES` is constant across sessions, because a varying count changes the
 WebGL parameters hash even when the renderer does not. Honouring the pin on Linux
@@ -161,7 +180,7 @@ other CSS system-font keywords, plus the default monospace size. Not the font
 *list* - see the note about `fonts` below, which is a different thing that went
 away for a different reason.
 
-Unlike every other group here, these are **not sampled**. Every Windows machine
+These are **not sampled**. Every Windows machine
 answers Segoe UI at 12px, so varying them per profile would manufacture a
 diversity that does not exist in the population being imitated - the variation
 would be the signal. They are pinnable for A/B work, not for realism.
@@ -213,11 +232,12 @@ defaults, and they are not sampled.
 
 | Key | Type | Example | Notes |
 |-----|------|---------|-------|
-| `dark_theme` | bool | `False` | [`prefers-color-scheme: dark`](https://developer.mozilla.org/en-US/docs/Web/CSS/@media/prefers-color-scheme). Real traffic is ~85% light, 15% dark. |
+| `dark_theme` | bool | `False` | [`prefers-color-scheme: dark`](https://developer.mozilla.org/en-US/docs/Web/CSS/@media/prefers-color-scheme). Not sampled: every persona is light, the Windows default, until the share of dark desktops is measured. A dark persona is one pin away. |
 | `branding` | str | `"official"`, `"unofficial"`, `"C:/brand/branding.zip"` | The branding a page can read at `chrome://branding/content/` and `resource://usercontext-content/branding/`: the about dialog's stylesheet, the wordmarks' boxes, the logos' sizes. `"official"` (the default) is the retail Firefox's files, `"unofficial"` those of a build without the trademark, and an absolute path is a zip archive of your own holding exactly the same 16 file names at its root; anything else raises when the profile is built. An archive and not a folder because the engine serves it the way Firefox serves its own branding, from inside an archive: served from a folder, a page could tell the difference. The engine keeps no copy of its own. Needs firefox-48. |
 
 `dark_theme` and `branding` are the ONLY top-level keys. Anything else raises
-`ValueError: pin key '...' is not valid`.
+`ValueError: pin '...': no field has this key`, followed by the keys a pin may
+name.
 
 **`fonts` is not one of them, and no longer exists as an axis.** This table used
 to list a per-profile font allowlist ("the sampler usually picks 14-24 system
@@ -230,12 +250,12 @@ put back the entropy the bundle exists to remove - so the right pin for fonts is
 no pin.
 
 **`browsing_history` is a profile field but is not pinnable either.** It is
-generated from the seed (18-26 entries of `{name, category, cookie_profile}`),
+generated from the seed (around 20 entries of `{name, category, cookie_profile}`),
 so a fixed seed already fixes it. Read it back off the profile; do not pass it.
 
 ## Reading the chosen values back
 
-Every sampled (or pinned) value lands in a `zoom.stealth.*` pref inside the browser. Open `about:config` in a launched invisible_playwright session and filter for `zoom.stealth` to see the exact values in effect.
+Every drawn (or pinned) value lands in a `zoom.stealth.*` pref inside the browser. Open `about:config` in a launched invisible_playwright session and filter for `zoom.stealth` to see the exact values in effect.
 
 Alternatively, inspect the instance before the `with` block exits:
 
@@ -256,7 +276,6 @@ Pin the whole visible tuple - GPU, screen, concurrency, audio:
 pin = {
     "gpu.vendor":   "Google Inc. (Intel)",
     "gpu.renderer": "ANGLE (Intel, Intel(R) HD Graphics Direct3D11 vs_5_0 ps_5_0, D3D11)",
-    "gpu.class_tier": "mid_range",
     "screen.width":  1920,
     "screen.height": 1080,
     "screen.dpr":    1.0,
@@ -265,12 +284,15 @@ pin = {
 }
 ```
 
-### Test the low-end GPU path only
+### Hold the real GPU, and let the rest follow
 
 ```python
-pin = {"gpu.class_tier": "low_end"}
-# screen, msaa, concurrency re-sample from the seed but conditioned
-# correctly on the low-end tier.
+pin = {
+    "gpu.renderer": "ANGLE (Intel, Intel(R) HD Graphics 400 Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "gpu.device": "uhd630_2145",
+}
+# the vendor comes with the renderer; the screen is drawn for that GPU's class
+# and the thread count among those of the processors with a UHD 630.
 ```
 
 ## Short answers to the questions that lead here
@@ -282,9 +304,10 @@ while everything else stays derived from the seed.
 Pinning lets you hold one attribute steady, a GPU model or a screen size for example,
 while the rest still varies.
 
-**Can I pin anything I like?** No. Some fields are refused deliberately, because
-setting them independently would produce a combination that does not occur on real
-hardware.
+**Can I pin anything I like?** No. A field that no preference carries, such as the
+GPU class, is refused, and so is a GPU the pool cannot present. What you can pin is
+taken as you give it, so a combination that does not occur on real hardware is yours
+to avoid.
 
 **Does pinning make me easier to identify?** It can. Every value you fix is a value you
 share with every other session that fixed it the same way, so pin the minimum you

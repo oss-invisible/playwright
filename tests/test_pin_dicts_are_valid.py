@@ -8,9 +8,10 @@ that launches a browser, as **81 errors** in a job that takes four minutes to
 say so. The migration was not incomplete because it was hard. It was incomplete
 because the only thing that would have noticed needed a browser.
 
-Nothing here needs a browser. A pin dict is a dict of strings, and
-`_validate_pin_key` is a pure function, so the question "does this key exist"
-can be answered by reading the source and calling it. That is the whole gate.
+Nothing here needs a browser. A pin dict is a dict of strings, and the core
+gives the keys a pin may name (`pin_keys()`), so the question "does this key
+exist" can be answered by reading the source and looking the key up. That is
+the whole gate.
 
 It finds pin dicts two ways, because the repository writes them two ways:
 
@@ -38,7 +39,7 @@ import pathlib
 
 import pytest
 
-from invisible_core._fpforge.profile import _validate_pin_key
+from invisible_core import pin_keys
 
 pytestmark = pytest.mark.unit
 
@@ -103,15 +104,13 @@ def _string_keys(d: ast.Dict):
 
 def test_every_pin_dict_in_the_repository_uses_keys_that_exist():
     bad = []
+    valid = set(pin_keys())
     for path in _python_files():
         for line, keys in _pin_dicts(path):
             for key in keys:
-                try:
-                    _validate_pin_key(key)
-                except ValueError as exc:
-                    bad.append("%s:%d  %r - %s"
-                               % (path.relative_to(_ROOT), line, key,
-                                  str(exc).split(".")[0]))
+                if key not in valid:
+                    bad.append("%s:%d  %r - not a key a pin may name"
+                               % (path.relative_to(_ROOT), line, key))
     assert not bad, (
         "these pin dicts name keys the validator refuses, so every call that "
         "uses them raises:\n  " + "\n  ".join(bad) +

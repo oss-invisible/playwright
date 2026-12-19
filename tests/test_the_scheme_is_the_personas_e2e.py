@@ -4,8 +4,8 @@ The core declares the theme (`ui.systemUsesDarkTheme` and the
 `prefers-color-scheme` content override, both from `profile.dark_theme`). A page
 must read exactly that: a light persona on a dark PC reads light, a dark persona
 on a light PC reads dark. A value that follows the host is a value the persona
-did not declare, and one that is the same for every seed is a value that links
-them.
+did not declare. Every seed is light until the share of dark desktops is measured
+(invisible_core #419), so the dark persona is a pin.
 
 Two browsers over two tests, one per persona, so that whichever theme this host
 has, one of the two disagrees with it and fails if the page follows the host.
@@ -35,12 +35,7 @@ READ = ("({dark: matchMedia('(prefers-color-scheme: dark)').matches,"
         "light: matchMedia('(prefers-color-scheme: light)').matches})")
 
 
-def _seed_with(dark):
-    from invisible_core._fpforge import generate_profile
-    for seed in range(1, 200):
-        if bool(generate_profile(seed).dark_theme) is dark:
-            return seed
-    raise AssertionError("no seed in 1..199 has dark_theme=%s" % dark)
+SEED = 7
 
 
 def _unwrap(value):
@@ -86,8 +81,8 @@ async def _read_scheme(endpoint):
 @pytest.mark.parametrize("dark", [False, True], ids=["light-persona", "dark-persona"])
 def test_a_page_reads_the_personas_scheme(firefox_binary, dark):
     from invisible_playwright._juggler.remote import launch_server
-    seed = _seed_with(dark)
-    server = launch_server(seed=seed, headless=True, virtual_display=False,
+    seed = SEED
+    server = launch_server(seed=seed, pin={"dark_theme": dark}, headless=True, virtual_display=False,
                            binary_path=firefox_binary, locale="en-US",
                            timezone="Europe/Rome")
     try:
@@ -96,4 +91,4 @@ def test_a_page_reads_the_personas_scheme(firefox_binary, dark):
         server.close()
     assert server.process.poll() is not None
     assert read == {"dark": dark, "light": not dark}, (
-        "seed %d declares dark_theme=%s and the page read %s" % (seed, dark, read))
+        "seed %d with dark_theme=%s pinned, and the page read %s" % (seed, dark, read))

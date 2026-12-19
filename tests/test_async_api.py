@@ -67,10 +67,13 @@ def test_async_and_sync_share_seed_for_same_input():
 
 
 @pytest.mark.unit
-def test_async_seed_coerced_from_float():
-    """``int(seed)`` truncation - matches sync clamping behaviour."""
-    ip = AsyncIP(seed=42.9)
-    assert ip.seed == 42
+def test_async_seed_that_is_not_an_int_is_refused():
+    """A seed is an int in ``0 .. 2**31 - 1``: the core refuses anything else where the seed enters, and a float is
+    no longer truncated."""
+    with pytest.raises(ValueError):
+        AsyncIP(seed=42.9)
+    with pytest.raises(ValueError):
+        SyncIP(seed=42.9)
 
 
 @pytest.mark.unit

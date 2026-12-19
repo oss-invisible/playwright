@@ -9,8 +9,9 @@ put back the entropy the bundle exists to remove. The row outlived the feature b
 several releases because nothing read the page.
 
 These read the page mechanically. No prose is interpreted: a documented key is
-handed to the real validator, and the real validator's own table is compared
-against the profile model it is supposed to describe.
+handed to the real validator, and the keys the core says a pin may name
+(`pin_keys()`, read from the declarations of the profile's own fields) are
+compared with the profile.
 
 The reverse direction is here too, and it is the one that catches the next
 occurrence rather than this one: a knob that exists and is undocumented is a knob
@@ -25,7 +26,7 @@ import re
 import pytest
 
 from invisible_core import generate_profile
-from invisible_core._fpforge.profile import _PIN_GROUPS, _PIN_TOP
+from invisible_core import pin_keys
 
 pytestmark = pytest.mark.unit
 
@@ -36,43 +37,34 @@ _DOC = pathlib.Path(__file__).resolve().parents[1] / "docs" / "pinning.md"
 #: purpose" from "somebody forgot".
 _NOT_PINNABLE = {
     "seed": "the pin's own input",
-    "browsing_history": "derived from the seed, so fixing the seed fixes it",
-    "_raw": "the pre-profile sample dict, not an axis",
+    "browsing_history": "drawn from the seed, and no pref reads it: fixing the seed fixes it",
 }
 
 #: Individual group FIELDS that exist on the profile and are deliberately not
-#: pinnable. Third level of the same idea as the scalar list above and the group
-#: list below: a field with no pin entry is either a decision or an omission, and
-#: only one of those should pass.
+#: pinnable: the core declares each as read by no pref, so a pin of it could
+#: move a label and nothing a page reads. A field with no pin key is either a
+#: decision or an omission, and only one of those should pass.
 _NOT_PINNABLE_FIELDS = {
-    "screen.tier": ("The sampler's own label for the screen it drew ('1440p'). "
-                    "Pins are applied after the draw, so pinning the tier could "
-                    "not condition the screen it names, and it emitted no "
-                    "preference either. Removed from the pin table 2026-09-15; "
-                    "the field stays because the label is honest."),
+    "gpu.persona": ("The vendor and the renderer as the one value the core draws them as. "
+                    "Pin gpu.vendor and gpu.renderer, its two parts."),
+    "screen.panel": ("The width, the height and the scale as the one value the core draws them as. "
+                     "Pin screen.width, screen.height and screen.dpr, its three parts: a pin of some "
+                     "of them keeps the screens that agree."),
+    "hardware.cpu_family": ("The family of the processor, which the core draws for the GPU device and "
+                            "the thread count for. No pref reads it. Pin gpu.device: the family and "
+                            "a thread count of it follow."),
+    "gpu.class_tier": ("The class the core derives from the renderer ('mid_range'), "
+                       "for which it draws the screen and the browsing history. "
+                       "Pin gpu.renderer: the class follows it."),
+    "screen.tier": ("The core's own label for the screen it drew ('1440p'), "
+                    "derived from the width and the height. Pin those."),
     "screen.avail_width": ("Derived, not chosen. The engine computes the "
                            "available rect from width, height and taskbar_px, "
-                           "and no avail value is emitted, so a pin moved the "
-                           "label and nothing a page reads. Removed 2026-09-15."),
-    "screen.avail_height": ("Same as avail_width, and removing it also removed "
-                            "the special case that let a pin beat the taskbar "
-                            "re-derivation: there is no pin left to lose to."),
-    "gpu.device": ("The real Windows GPU behind the renderer, drawn by the core "
-                   "from the renderer's bucket (invisible-core, 2026-11-01). Only "
-                   "a device of that bucket is coherent with the renderer, so "
-                   "the knob is the renderer: pin gpu.renderer and the device "
-                   "follows it."),
-}
-
-#: Profile GROUPS that exist but are deliberately not pinnable, with the reason.
-#: Same idea as _NOT_PINNABLE one level up: a group with no pin table is either a
-#: decision or an omission, and only one of those should pass.
-_NOT_PINNABLE_GROUPS = {
-    "webgl": ("msaa_samples is the group's only field and the emitted sample count "
-              "is now the same constant on both builds, so a pin has nothing to "
-              "move. It was pinnable until 2026-09-15, honoured on Linux and "
-              "overridden on Windows, which is what made the two builds emit a "
-              "different gl.SAMPLES for the same seed."),
+                           "and no avail value is emitted."),
+    "screen.avail_height": ("Same as avail_width: pin screen.height and "
+                            "screen.taskbar_px, and the work area follows."),
+    "webgl.msaa_samples": ("The emitted sample count is the same constant on both "
+                           "builds, 4, so a pin has nothing to move."),
 }
 
 
@@ -92,9 +84,7 @@ def _documented_keys() -> set[str]:
 
 
 def _valid_keys() -> set[str]:
-    return set(_PIN_TOP) | {
-        f"{group}.{field}" for group, fields in _PIN_GROUPS.items() for field in fields
-    }
+    return set(pin_keys())
 
 
 # ── every documented key has to be accepted ────────────────────────────────
@@ -108,9 +98,8 @@ def test_every_key_the_page_documents_is_accepted_by_the_real_validator():
         try:
             generate_profile(seed=42, pin={key: _sample_for(key)})
         except ValueError as exc:
-            if "is not valid" in str(exc) or "unknown group" in str(exc) \
-                    or "unknown field" in str(exc):
-                rejected[key] = str(exc).split(".")[0]
+            if "no field has this key" in str(exc) or "no pref reads this field" in str(exc):
+                rejected[key] = str(exc).split(". A pin names")[0]
         except Exception:                       # a bad VALUE is not this test's business
             continue
     assert not rejected, (
@@ -158,65 +147,45 @@ def test_fonts_is_gone_and_stays_gone():
         "find it absent")
 
 
-# ── the validator's table has to describe the model it validates ───────────
+# ── every field of the profile is a pin key, or says why it is not ─────────
 
-def test_the_validators_key_table_matches_the_profile_it_pins():
-    """`_PIN_GROUPS` is hand-written beside the dataclasses it describes.
-
-    A field added to a profile group and not added here is unpinnable with no
-    error anywhere - the knob simply does not exist, and the only symptom is a
-    user asking why their pin did nothing. Cheap to check, and neither list is
-    generated from the other.
-    """
+def _profile_fields() -> set[str]:
+    """Every field of the profile by its pin key: "group.field", or the bare name of a field of the profile itself."""
     import dataclasses
 
     profile = generate_profile(seed=42)
-    model = {
-        field.name: {f.name for f in dataclasses.fields(getattr(profile, field.name))}
-        for field in dataclasses.fields(profile)
-        if dataclasses.is_dataclass(getattr(profile, field.name))
-    }
-    unexplained = sorted(set(model) - set(_PIN_GROUPS) - set(_NOT_PINNABLE_GROUPS))
-    assert not unexplained and not (set(_PIN_GROUPS) - set(model)), (
-        f"pin groups and profile groups disagree: only in the validator "
-        f"{sorted(set(_PIN_GROUPS) - set(model))}, only on the profile and not "
-        f"declared in _NOT_PINNABLE_GROUPS {unexplained}")
-    stale = sorted(set(_NOT_PINNABLE_GROUPS) & set(_PIN_GROUPS))
-    assert not stale, (
-        f"_NOT_PINNABLE_GROUPS still excuses {stale}, which is pinnable again. "
-        f"A stale excuse reads as a decision that still holds.")
-    for group, fields in sorted(model.items()):
-        if group in _NOT_PINNABLE_GROUPS:
-            continue
-        excused = {f for f in fields if f"{group}.{f}" in _NOT_PINNABLE_FIELDS}
-        assert _PIN_GROUPS[group] == fields - excused, (
-            f"group {group!r}: the validator accepts {sorted(_PIN_GROUPS[group])}, "
-            f"the profile has {sorted(fields)}, excused {sorted(excused)}")
-    stale_fields = sorted(k for k in _NOT_PINNABLE_FIELDS if k in _valid_keys())
-    assert not stale_fields, (
-        f"_NOT_PINNABLE_FIELDS still excuses {stale_fields}, which is pinnable "
-        f"again. A stale excuse reads as a decision that still holds.")
-    unknown_fields = sorted(
-        k for k in _NOT_PINNABLE_FIELDS
-        if k.split(".", 1)[0] not in model or k.split(".", 1)[1] not in model[k.split(".", 1)[0]])
-    assert not unknown_fields, (
-        f"_NOT_PINNABLE_FIELDS names fields the profile no longer has: {unknown_fields}")
+    out = set()
+    for field in dataclasses.fields(profile):
+        value = getattr(profile, field.name)
+        if dataclasses.is_dataclass(value):
+            out |= {f"{field.name}.{f.name}" for f in dataclasses.fields(value)}
+        else:
+            out.add(field.name)
+    return out
 
 
-def test_top_level_fields_are_either_pinnable_or_listed_as_deliberately_not():
-    """So that a new scalar on the profile cannot quietly become a knob nobody
-    can turn, or a knob nobody knows about."""
-    import dataclasses
-
-    profile = generate_profile(seed=42)
-    scalars = {
-        field.name for field in dataclasses.fields(profile)
-        if not dataclasses.is_dataclass(getattr(profile, field.name))
-    }
-    unaccounted = sorted(scalars - set(_PIN_TOP) - set(_NOT_PINNABLE))
+def test_every_field_of_the_profile_is_a_pin_key_or_listed_as_deliberately_not():
+    """The keys a pin may name are read from the declarations of the fields, so a field cannot be forgotten by a
+    table kept beside it. What can still go unnoticed here is a field that stops being a knob, or becomes one: a
+    field with no pin key has its reason in this file, and a reason for a field that can be pinned again is stale."""
+    fields, valid, excused = _profile_fields(), _valid_keys(), set(_NOT_PINNABLE) | set(_NOT_PINNABLE_FIELDS)
+    assert valid <= fields, f"pin keys that are no field of the profile: {sorted(valid - fields)}"
+    unaccounted = sorted(fields - valid - excused)
     assert not unaccounted, (
-        f"top-level profile fields that are neither pinnable nor recorded as "
+        f"fields of the profile that are neither pinnable nor recorded as "
         f"deliberately unpinnable: {unaccounted}")
+    stale = sorted(excused & valid)
+    assert not stale, (
+        f"these fields are excused as not pinnable and can be pinned: {stale}. "
+        f"A stale excuse reads as a decision that still holds.")
+    unknown = sorted(excused - fields)
+    assert not unknown, f"excuses for fields the profile no longer has: {unknown}"
+
+
+@pytest.mark.parametrize("key", sorted(set(_NOT_PINNABLE) | set(_NOT_PINNABLE_FIELDS)))
+def test_a_field_that_is_not_a_pin_key_is_refused_by_the_real_validator(key):
+    with pytest.raises(ValueError, match="no pref reads this field|no field has this key"):
+        generate_profile(seed=42, pin={key: generate_profile(seed=42).seed})
 
 
 # ── the page's own examples have to run ────────────────────────────────────

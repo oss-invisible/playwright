@@ -116,7 +116,9 @@ def test_a_stale_file_is_red_and_says_what_changed(stored, recomputed):
 def test_the_dimensions_are_those_of_the_whole_range_not_only_of_the_chosen_seeds(stored, recomputed):
     assert reachable_of(recomputed) == stored["dimensions"]
     sizes = {d: len(v) for d, v in stored["dimensions"].items()}
-    assert sizes["cores"] == 17 and sizes["webgl_renderer"] == len(pool_renderers()) and sizes["gfx_device"] == 20 and sizes["dark_theme"] == 2
+    assert sizes["cores"] == 13 and sizes["webgl_renderer"] == len(pool_renderers()) and sizes["gfx_device"] == 20
+    # What the core declares as a constant until it is measured (invisible_core #419) is a dimension of one value.
+    assert sizes["audio"] == sizes["codecs"] == sizes["dark_theme"] == 1
 
 
 def reachable_of(features):
@@ -213,7 +215,7 @@ def test_the_derived_prefs_of_the_core_in_use_are_functions_of_their_dimensions(
 def test_the_screen_size_in_device_pixels_is_the_formula_of_the_screen_panel():
     # The core declares the screen as the whole panel and the work area as the screen minus the taskbar
     # (invisible_core/_fpforge/profile.py:121-145). The prefs are compared with the core's own ScreenProfile, per seed.
-    from invisible_core._fpforge.profile import generate_profile
+    from invisible_core import generate_profile
 
     width, height = "zoom.stealth.screen.device_width", "zoom.stealth.screen.device_height"
     assert pc.DERIVED[width] == pc.DERIVED[height] == "screen_panel"
