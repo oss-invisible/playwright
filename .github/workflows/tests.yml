@@ -494,6 +494,117 @@ jobs:
           python scripts/check_docs_api_surface.py --selftest
           python scripts/check_docs_api_surface.py
 
+  # RULE ci-14: A NEW ROW OF ci/regressions.json IS PROVED RED ON OLD BY GITHUB, NOT BY A PERSON. For every row this change adds against main (a test id that main's
+  # registry does not have), the checker of the core checks out the parent of the row's `fix` commit, runs only that row's test there (the test file from the head, over
+  # the old code) and requires it to FAIL by assertion; a test that passes there is red ("this test does not prove the defect"). The checker is the core's, read from the
+  # core's main (the same two steps as `unit`) and never copied into this repository, and the registry of main is read from origin/main, so the judge is main's and
+  # nothing else (rule ci-14 of the core, job regressions-prove of its ci.yml). History is fetched whole, so the fixes are reachable. The job runs on both systems and
+  # ALWAYS (whenever the core is available, as `unit`): a leg whose system no new row names prints "no new row" and is green, so `gate` requires `success` and a skip is
+  # never a pass. It launches no browser and sets no security state or GeoIP database: the test of a row runs alone, over the old code, with no network of its own.
+  regressions-prove:
+    name: regressions-prove (${{ matrix.os }})
+    needs: core-on-index
+    if: needs.core-on-index.outputs.available == 'true'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    # TEMP and TMP on D:\a\_temp (the runner's temp folder), as in `unit`; the worktrees of the parents are made there.
+    env:
+      TEMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
+      TMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      # The whole history: the fix of a row, and its parent, must be reachable.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
+        with:
+          fetch-depth: 0
+
+      - name: origin/main, where the registry of main is read
+        shell: bash
+        run: git rev-parse --verify --quiet refs/remotes/origin/main > /dev/null || git fetch --no-tags origin main:refs/remotes/origin/main
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5 (v5.6.0)
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: the core built from the branch (a branch round whose pin is not on the index yet)
+        uses: ./.github/actions/core-from-branch
+        with:
+          artifact: ${{ needs.core-on-index.outputs.artifact }}
+      - name: Install package + dev extras
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+
+      # The core's main and its checker, as in `unit` (the checker is moved out of the workspace).
+      - name: The core's main (the regression checker)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
+        with:
+          repository: oss-invisible/core
+          ref: main
+          path: .core-main
+          sparse-checkout: |
+            scripts/ci_regressions.py
+            scripts/ci_skips.py
+          sparse-checkout-cone-mode: false
+
+      - name: The regression checker of the core's main (a core main without it is red)
+        shell: bash
+        run: |
+          if [ ! -f .core-main/scripts/ci_regressions.py ] || [ ! -f .core-main/scripts/ci_skips.py ]; then
+            echo "FAIL the core's main has no scripts/ci_regressions.py or scripts/ci_skips.py. Fix: merge the core's change that adds the regression checker first; this check is never skipped. Rule: ci-14 regression registry"
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/core-main"
+          cp .core-main/scripts/ci_regressions.py .core-main/scripts/ci_skips.py "$RUNNER_TEMP/core-main/"
+          rm -rf .core-main
+          echo "INVISIBLE_CORE_MAIN_CHECKER=$RUNNER_TEMP/core-main/ci_regressions.py" >> "$GITHUB_ENV"
+
+      - name: Prove the rows this change adds, on the parent of their fix
+        shell: bash
+        env:
+          PROVE_OS: ${{ startsWith(matrix.os, 'windows') && 'windows' || 'linux' }}
+        run: |
+          d="$RUNNER_TEMP/regressions-prove"
+          mkdir -p "$d"
+          if git show origin/main:ci/regressions.json > "$d/main-regressions.json" 2>/dev/null; then
+            echo "regression registry of main: read from origin/main"
+          else
+            echo "ci/regressions.json is not on origin/main yet: every row is new"
+            echo '[]' > "$d/main-regressions.json"
+          fi
+          if grep -q "def prove(" "$INVISIBLE_CORE_MAIN_CHECKER"; then
+            python "$INVISIBLE_CORE_MAIN_CHECKER" prove --registry ci/regressions.json --main-registry "$d/main-regressions.json" --repo "$GITHUB_REPOSITORY" --root . --os "$PROVE_OS" --junit "$d/prove-$PROVE_OS.xml"
+            exit 0
+          fi
+          # The judge is the core's main and nothing else: while its checker cannot prove, a change that adds no row has nothing to prove, and one that adds a row
+          # is refused. The rows are counted from the two registries (data, by test id), never with a checker of this branch.
+          added="$(python - "$d/main-regressions.json" <<'PY'
+          import json, sys
+          have = {r.get("test") for r in json.load(open(sys.argv[1], encoding="utf-8"))}
+          rows = json.load(open("ci/regressions.json", encoding="utf-8"))
+          print(len([r for r in rows if r.get("test") not in have]))
+          PY
+          )"
+          if [ "$added" = "0" ]; then
+            echo "the core's checker has no prove; this change adds no row, nothing to prove"
+            exit 0
+          fi
+          echo "FAIL a row cannot be proved before the core's checker can prove it ($added new row(s)). Fix: merge the core's change that adds the prove mode first. Rule: ci-14 regression registry"
+          exit 1
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4 (v4.6.2)
+        if: always()
+        with:
+          name: regressions-prove-${{ matrix.os }}
+          path: ${{ runner.temp }}/regressions-prove/prove-*.xml
+          if-no-files-found: ignore
+          retention-days: 14
+
   # `gate` is the ONLY context main requires, so a check this job does not wait
   # for is a check the branch protection cannot see. It waited for three of the
   # five, and the two it left out are not minor ones: `english` is the gate
@@ -511,8 +622,12 @@ jobs:
   # purpose. That is also why each arm carries its own sentence: a gate that
   # exits 1 without saying which of five inputs went red is a gate somebody has
   # to open five tabs to read.
+  #
+  # `regressions-prove` is the exception to the skip: it runs whenever the core is available (the same condition as `unit`), and its legs say "no new row" and
+  # are green when there is nothing to prove, so a skip of it while the core is available is a job that never ran, and the gate wants `success`. While the core is not
+  # available (the window in which `unit` is skipped too) nothing is asked of it.
   gate:
-    needs: [core-on-index, unit, docs-api, english, claims, version, way-in, install-job, noreply-identity]
+    needs: [core-on-index, unit, docs-api, english, claims, version, way-in, install-job, noreply-identity, regressions-prove]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -527,6 +642,7 @@ jobs:
           echo "version:       ${{ needs.version.result }}"
           echo "install-job:   ${{ needs.install-job.result }}"
           echo "noreply-identity: ${{ needs.noreply-identity.result }}"
+          echo "regressions-prove: ${{ needs.regressions-prove.result }}"
           case "${{ needs.unit.result }}" in
             failure|cancelled) echo "the suite did not pass"; exit 1 ;;
           esac
@@ -555,6 +671,11 @@ jobs:
           # event this workflow has, so a skip would mean the check never ran.
           if [ "${{ needs.noreply-identity.result }}" != "success" ]; then
             echo "a commit or tag of this change has an email that is not a GitHub noreply address"; exit 1
+          fi
+          # Like the check above, with the condition of its own `if:`: while the core is available it must be `success` (a skipped job proved nothing); while the
+          # core is not (the window in which `unit` is skipped too) there is nothing to require.
+          if [ "${{ needs.core-on-index.outputs.available }}" = "true" ] && [ "${{ needs.regressions-prove.result }}" != "success" ]; then
+            echo "a new row of ci/regressions.json is not proved red on the parent of its fix (regressions-prove: ${{ needs.regressions-prove.result }}); it must be success"; exit 1
           fi
           echo "ok"
 
