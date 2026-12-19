@@ -4,7 +4,7 @@
 
 ``FILE`` (``--config``) is a JSON list with one object per proxy: ``name``, ``type`` (``http`` | ``https`` | ``socks5`` | ``socks4``), ``host`` and ``port`` to listen on (port 0: an
 ephemeral one), and optionally ``policy`` (default ``v6first``), ``udp`` (SOCKS5 only, default ``both``), ``user`` and ``password`` (HTTP Basic, SOCKS5 RFC 1929), ``cert`` and ``key``
-(PEM paths, required by ``https``), ``h2`` (``https`` only: offer HTTP/2 by ALPN and accept CONNECT inside a stream), ``connect_ports`` (``http`` and ``https`` only: the list of destination ports the proxy accepts in a CONNECT,
+(PEM paths, required by ``https``), ``h2`` (``https`` only: offer HTTP/2 by ALPN and accept CONNECT inside a stream), ``names_only`` (``http`` and ``socks5`` only: a proxy that takes a destination by name and never by address, see THE NAMES ONLY below), ``connect_ports`` (``http`` and ``https`` only: the list of destination ports the proxy accepts in a CONNECT,
 HTTP/1.1 or h2; absent or null: every port. A CONNECT to another port gets 403 and the outcome ``connect_port_not_allowed``; an absolute-form request is not limited by it. Its source is the default rule of Squid,
 ``http_access deny CONNECT !SSL_ports``, which many real proxies keep: the CONNECT is served to 443 only, and refused to 80. A SOCKS proxy has no such rule and a config that gives it the key is refused). The server prints one JSON line with the ports it got (``{"ports": {name: {"host": ..., "port": ...}}}``), then ``READY`` alone on a line once every
 socket listens. SIGTERM, SIGINT and CTRL_BREAK close everything: the listeners, the connections, the UDP relays and every thread (the exit code is 1 if a thread outlived the close).
@@ -19,6 +19,12 @@ THE NAMES. The proxy never uses the resolver of the system: a name goes to the f
 is the one that asks the lab's DNS server (A and AAAA, ``_dualstack_dns`` codec) at the address and port it is given. A name that is an IP literal (a SOCKS5 DOMAINNAME carrying digits,
 as getaddrinfo takes it) is its own address and is not asked.
 
+THE NAMES ONLY (``names_only``: true). A proxy that resolves every name itself, with its own resolver, and refuses an address a client has resolved: SOCKS5 answers a CONNECT with ATYP 1 or 4 with reply 0x02 (connection not
+allowed by ruleset) and one with ATYP 3 is served, the name resolved by the lab's DNS and never by the system; an HTTP proxy answers a CONNECT to an IPv4 literal or to ``[IPv6]`` with 403 and serves a CONNECT to a name.
+Everything else is as it is without the option (an absolute-form request, the exit policy, UDP), except one answer: a SOCKS5 proxy with ``udp`` ``none`` refuses UDP ASSOCIATE with reply 0x02 (connection not allowed by ruleset) and
+not with 0x07, the answer a residential provider that takes names only gives on its endpoint that carries no UDP (census of 18/12/2026, a private study repository). The record of a refused request has the outcome ``literal_refused`` (``target_kind`` ``lit4`` or ``lit6``, ``atyp`` for SOCKS5,
+``status`` 403 for HTTP), and the same record fields as every other request: what the proxy saw is what a test reads.
+
 THE LAB ONLY. A literal, or an address the resolver gives, that is not loopback or in the documentation ranges (the ranges of ``_dualstack_lab``) is refused (SOCKS5 0x02, SOCKS4 0x5B,
 HTTP 403) and never dialled, unless a network of ``allow`` (the constructor parameter, ``--allow FILE``: a JSON list of CIDR networks the lab owns, such as its public exits and the addresses its
 services stand for) holds it: those are added to the two defaults, never instead of them; its text is never written in the record. A UDP datagram to such an address is dropped and recorded the same way.
@@ -26,7 +32,7 @@ services stand for) holds it: those are added to the two defaults, never instead
 SOCKS5 UDP (``udp``): ``both`` relays datagrams to the families the exit policy allows (``preference(policy)``, the rule of the connections: ``v4`` IPv4 only, ``v6`` IPv6 only, ``v4first`` and
 ``v6first`` both) from the proxy's own exit sockets (one per family), and drops (and records, ``dropped_family``) a datagram to a family the policy does not allow, so the relay carries exactly the
 families the exit has; ``v4`` relays only IPv4 ones and drops (and records) the datagrams to IPv6 ones; ``extra`` relays IPv4 and IPv6 whatever the policy is (the incoherent relay: it carries
-a family the exit lacks); ``none`` refuses UDP ASSOCIATE with reply 0x07. BND.ADDR is the local address of the control connection; the replies come back with the SOCKS5 header and the
+a family the exit lacks); ``none`` refuses UDP ASSOCIATE with reply 0x07 (0x02 where ``names_only`` is set, see THE NAMES ONLY). BND.ADDR is the local address of the control connection; the replies come back with the SOCKS5 header and the
 ATYP of their source; the relay lives as long as the control connection. ``strict`` relays like ``both``
 and applies RFC 1928 section 7: the association is bound to the address and the SOURCE PORT of the client's first datagram, a datagram from another source port (or address) is dropped and
 recorded (``dropped_source``, with ``source_port`` and ``reason``), and a DST.ADDR / DST.PORT that is not zero in the UDP ASSOCIATE limits the association to that source from the first datagram.
@@ -95,6 +101,7 @@ NO_ADDRESS = "no_address"
 CONNECT_FAILED = "connect_failed"
 OUTSIDE_LAB = "refused_outside_lab"
 PORT_NOT_ALLOWED = "connect_port_not_allowed"
+LITERAL_REFUSED = "literal_refused"
 AUTH_FAILED = "auth_failed"
 NO_METHOD = "no_method"
 BAD_REQUEST = "bad_request"
@@ -221,6 +228,7 @@ class ProxyConfig:
     key: Optional[str] = None
     h2: bool = False
     connect_ports: Optional[Tuple[int, ...]] = None
+    names_only: bool = False
 
     def __post_init__(self) -> None:
         if not self.name:
@@ -240,12 +248,14 @@ class ProxyConfig:
                 raise ValueError("proxy %r: connect_ports is an option of an http or https proxy, not of %s" % (self.name, self.kind))
             if not all(isinstance(p, int) and not isinstance(p, bool) and 0 < p < 65536 for p in self.connect_ports):
                 raise ValueError("proxy %r: connect_ports must be port numbers (1-65535), got %r" % (self.name, list(self.connect_ports)))
+        if self.names_only and self.kind not in (HTTP, SOCKS5):
+            raise ValueError("proxy %r: names_only is an option of an http or socks5 proxy, not of %s" % (self.name, self.kind))
         if (self.user is None) != (self.password is None):
             raise ValueError("proxy %r: user and password go together" % self.name)
 
     @classmethod
     def from_dict(cls, raw: Dict[str, Any]) -> "ProxyConfig":
-        known = {"name", "type", "host", "port", "policy", "udp", "user", "password", "cert", "key", "h2", "connect_ports"}
+        known = {"name", "type", "host", "port", "policy", "udp", "user", "password", "cert", "key", "h2", "connect_ports", "names_only"}
         extra = sorted(set(raw) - known)
         if extra:
             raise ValueError("proxy %r: unknown keys %s (known: %s)" % (raw.get("name"), ", ".join(extra), ", ".join(sorted(known))))
@@ -256,7 +266,7 @@ class ProxyConfig:
             raise ValueError("proxy %r: connect_ports must be a list of ports or null, got %r" % (raw.get("name"), ports))
         return cls(name=str(raw.get("name", "")), kind=raw["type"], host=raw["host"], port=int(raw.get("port", 0)), policy=raw.get("policy", V6FIRST),
                    udp=raw.get("udp", UDP_BOTH), user=raw.get("user"), password=raw.get("password"), cert=raw.get("cert"), key=raw.get("key"), h2=bool(raw.get("h2", False)),
-                   connect_ports=None if ports is None else tuple(ports))
+                   connect_ports=None if ports is None else tuple(ports), names_only=bool(raw.get("names_only", False)))
 
 
 def load_configs(path: Path) -> List[ProxyConfig]:
@@ -781,6 +791,14 @@ class Proxy:
         self._record(command, PORT_NOT_ALLOWED, kind=kind_of(literal[0]) if literal else KIND_NAME, target=None if hidden else host, port=port, status=403, **extra)
         return True
 
+    def _literal_refused(self, command: str, host: str, port: int, atyp: Optional[int] = None, **extra: Any) -> bool:
+        """True (and the refusal recorded, with the address only when it is in the lab) when this proxy takes names only and the request names ``host`` by an address: an ATYP 1 or 4 of SOCKS5, a CONNECT to a literal of HTTP."""
+        literal = address_of(host)
+        if not self.config.names_only or literal is None or atyp == ATYP_NAME:
+            return False
+        self._record(command, LITERAL_REFUSED, kind=kind_of(literal[0]), target=host if self._inside(host) else None, port=port, atyp=atyp, **extra)
+        return True
+
     # ---- one connection --------------------------------------------------------------------------------------------------------------------------
     def _serve(self, conn: socket.socket) -> None:
         self._track(conn)
@@ -900,6 +918,9 @@ class Proxy:
                 raise ProtocolError("a request target that is neither CONNECT host:port nor an absolute http URL")
             host, port, form = split.hostname, split.port or 80, "absolute"
         if method == "CONNECT" and self._connect_port_refused(method, host, port, form=form):       # Squid checks the port before the credentials
+            self._status(conn, 403, "Forbidden")
+            return
+        if method == "CONNECT" and self._literal_refused(method, host, port, form=form, status=403):
             self._status(conn, 403, "Forbidden")
             return
         if self.config.user is not None:
@@ -1212,6 +1233,9 @@ class Proxy:
     _REPLY = {OUTSIDE_LAB: 0x02, FAMILY_NOT_ALLOWED: 0x03, NO_ADDRESS: 0x04, CONNECT_FAILED: 0x05}
 
     def _socks5_connect(self, conn: socket.socket, atyp: int, host: str, port: int) -> None:
+        if self._literal_refused("CONNECT", host, port, atyp):
+            conn.sendall(socks5_reply(0x02))
+            return
         dial = self._dial(host, port, declared_name=atyp == ATYP_NAME)
         self._record_dial("CONNECT", dial, port, atyp)
         if dial.outcome != OK:
@@ -1233,7 +1257,7 @@ class Proxy:
         requested = kind_of(literal[0]) if literal else KIND_NAME
         if self.config.udp == UDP_NONE:
             self._record("UDP_ASSOCIATE", UDP_REFUSED, kind=requested, atyp=atyp)
-            conn.sendall(socks5_reply(0x07))
+            conn.sendall(socks5_reply(0x02 if self.config.names_only else 0x07))      # the answer of a provider that takes names only on its endpoint without UDP (THE NAMES ONLY)
             return
         local = _unmapped(conn.getsockname()[0])
         relay_socket = socket.socket(socket.AF_INET6 if ":" in local else socket.AF_INET, socket.SOCK_DGRAM)

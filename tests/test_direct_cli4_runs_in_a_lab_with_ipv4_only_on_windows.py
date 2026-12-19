@@ -30,8 +30,7 @@ def test_direct_cli4_runs_on_windows_in_a_lab_with_ipv4_only_and_reads_all_it_re
     assert windows.runs and windows.skip_slots == () and windows.why_os == () and windows.lab_home == "cli4", windows
     assert linux == m.Perimeter() and linux.lab_home == lab.DUAL_STACK
     assert (cell.net, cell.ref_family, cell.ref_udp, cell.expect_v6, cell.checks) == ("cli4", m.Reference("cli4", "standard"), None, False, ("declaration", "zone"))
-    for other in m.cells_catalogue():
-        if other.id != "direct-cli4":
-            assert m.perimeter(other, "windows").lab_home == lab.DUAL_STACK, "only direct-cli4 asks a lab with IPv4 only: %s" % other.id
+    asks_another_home = {c.id: m.perimeter(c, "windows").lab_home for c in m.cells_catalogue() if m.perimeter(c, "windows").lab_home != lab.DUAL_STACK}
+    assert asks_another_home == {"direct-cli4": "cli4", "socks5-names-only": "cli4", "http-names-only": "cli4", "names-only-literal": "cli4"}, "only direct-cli4 and the cells behind a proxy that takes names only (their home line is cli4) ask a lab with IPv4 only"
     on_linux, on_windows = m.build_case(cell, fake_ports(), "ca.pem", "geoip.mmdb", platform="linux"), m.build_case(cell, fake_ports(), "ca.pem", "geoip.mmdb", platform="windows")
     assert {k: v for k, v in on_linux.items() if k != "udp_stun"} == on_windows, "the case differs only by the STUN servers the lab of Linux gives every cell"

@@ -438,7 +438,11 @@ def egress_ancora_valido(proxy: Optional[Dict[str, str]],
     and the stable identity of the address a site sees. A difference that was measured (`exit_changes`: two values that are there and
     are not the same, or a family the exit gained) is `USCITA_DERIVATA`, and it wins over a family that is missing. A family the
     launch had and this measurement did not see (`exit_gaps`), and a measurement with no `seen`, are `USCITA_NON_MISURABILE`
-    whatever the other fields say: an echo that stayed silent is not a different exit."""
+    whatever the other fields say: an echo that stayed silent is not a different exit.
+
+    AN EXIT THE LAUNCH MEASURED AS ROTATING IS NEVER A DRIFT: when `Exit.stable` of the launch is False (the proxy gave another exit to each
+    connection), a different exit now is not `USCITA_DERIVATA`, because that exit was never one exit; the gaps and the missing `seen` still
+    make `USCITA_NON_MISURABILE`. With `stable` True or None the comparison is the one above."""
 
     if not proxy or atteso is None or not atteso.seen:
         return USCITA_REGGE, None
@@ -446,12 +450,13 @@ def egress_ancora_valido(proxy: Optional[Dict[str, str]],
     try:
         # NO STUN SERVER, NO UDP EXCHANGE: the check compares addresses (`v4`, `prefix6`, `seen`) and nothing about the relay, which is measured
         # once, at launch. Asking again would open an ASSOCIATE of its own at the proxy of the user every 120 s, and wait up to the end of the schedule.
-        attuale = measure_exit(proxy, (), timeout=timeout)
+        # AND ONLY THE PROBES OF THE FORM THE ROAD OF THE LAUNCH USES (`known_forms`): the check never repeats the whole measurement of a birth.
+        attuale = measure_exit(proxy, (), timeout=timeout, known_forms=atteso.forms)
     except Exception:
         return USCITA_NON_MISURABILE, None
     if attuale.seen is None:
         return USCITA_NON_MISURABILE, attuale
-    if exit_changes(atteso, attuale):
+    if atteso.stable is not False and exit_changes(atteso, attuale):
         return USCITA_DERIVATA, attuale
     return (USCITA_NON_MISURABILE if exit_gaps(atteso, attuale) else USCITA_REGGE), attuale
 

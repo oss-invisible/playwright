@@ -14,6 +14,9 @@ Any one of the three that was measured different is ``derivata``. A measurement 
 IPv4 or an IPv6 echo that stayed silent), is ``non_misurabile`` (it is not a drift and it is not a confirmation; a measured difference wins over a missing family), and the two classes raise with a message that says WHICH of the three changed. The check is only ever stricter than the one that compared
 a single address: it is not loosened by the /64 rule, which only says that two addresses of one /64 are one exit.
 
+The check asks the core only for the probes of the form of destination the road of the launch uses (``known_forms``), and an exit the launch measured as
+rotating (``Exit.stable`` is False: another exit for each connection) is never a drift.
+
 Addresses are of the documentation ranges (IPv4 203.0.113.0/24 and 198.51.100.0/24, IPv6 3fff::/20); nothing leaves the machine.
 """
 from __future__ import annotations
@@ -26,7 +29,7 @@ import pytest
 from _ipv6_documentation import V6_EXIT, V6_EXIT_SAME_NET, V6_OTHER_EXIT, V6_OTHER_PREFIX, V6_PREFIX
 from _lab_egress import an_exit
 from invisible_core import _udp_exit
-from invisible_core._exit import Exit
+from invisible_core._exit import ACCEPTED, REFUSED, UNMEASURED, Exit, Forms
 from invisible_playwright import _session
 from invisible_playwright.async_api import InvisiblePlaywright as AsyncInvisiblePlaywright
 from invisible_playwright.launcher import InvisiblePlaywright
@@ -39,8 +42,8 @@ A6, A6_SAME_NET, A6_OTHER_NET = V6_EXIT, V6_EXIT_SAME_NET, V6_OTHER_EXIT
 REGGE, DERIVATA, NON_MISURABILE = _session.USCITA_REGGE, _session.USCITA_DERIVATA, _session.USCITA_NON_MISURABILE
 
 
-def _dual(seen=A6, v4=A4, v6=A6):
-    return Exit(seen, v4, v6, None, None)
+def _dual(seen=A6, v4=A4, v6=A6, forms=Forms(UNMEASURED, UNMEASURED, UNMEASURED), stable=None):
+    return Exit(seen, v4, v6, None, None, forms=forms, stable=stable)
 
 
 def _measuring(monkeypatch, result, calls=None):
@@ -162,7 +165,7 @@ def test_the_address_a_site_sees_changing_family_is_a_drift(monkeypatch):
 
 
 def test_a_measurement_that_saw_no_address_is_not_measurable_whatever_else_it_says(monkeypatch):
-    nothing_seen = Exit(None, A4, A6, None, RuntimeError("no echo answered"))
+    nothing_seen = Exit(None, A4, A6, None, RuntimeError("no echo answered"), forms=Forms(UNMEASURED, UNMEASURED, UNMEASURED), stable=None)
     assert _check(monkeypatch, _dual(), nothing_seen) == NON_MISURABILE
     outcome, current = _session.egress_ancora_valido(PROXY, _dual())
     assert outcome == NON_MISURABILE and current is nothing_seen
@@ -182,6 +185,38 @@ def test_the_remeasurement_is_made_on_the_road_of_the_session_and_asks_no_stun_s
     assert proxy == PROXY, "the check measured through %r and not on the road of the session" % (proxy,)
     assert len(stun) == 0, "the check asked the core to measure the UDP from %r: no STUN server, no exchange" % (stun,)
     assert "stun_servers" not in inspect.signature(_session.egress_ancora_valido).parameters, "the check still takes a STUN list it must not use"
+
+
+def test_the_remeasurement_asks_only_the_form_of_the_road_of_the_launch(monkeypatch):
+    """The check asks the core for the probes of the form of destination the road of the launch uses, and never repeats the whole measurement of a
+    birth: the core is given the forms of the exit of the launch (``known_forms``), and the proxy is asked 5 connections, not 20."""
+    launched = _dual(seen=A4, forms=Forms(ACCEPTED, REFUSED, ACCEPTED))
+    calls = []
+    _measuring(monkeypatch, launched, calls)
+    assert _session.egress_ancora_valido(PROXY, launched)[0] == REGGE
+    (_proxy, _stun, kwargs), = calls
+    assert "known_forms" in kwargs, "the check asked for the whole measurement of a birth: it gave the core no `known_forms` (%r)" % (kwargs,)
+    assert kwargs["known_forms"] == launched.forms == Forms(ACCEPTED, REFUSED, ACCEPTED), (
+        "the check gave the core %r and not the forms of the exit of the launch, %r" % (kwargs["known_forms"], launched.forms))
+
+
+@pytest.mark.parametrize("stable, expected", [(True, DERIVATA), (None, DERIVATA), (False, REGGE)], ids=["stable", "stability-unknown", "rotating"])
+def test_a_different_exit_is_a_drift_unless_the_exit_of_the_launch_rotates(monkeypatch, stable, expected):
+    """An exit the launch measured as ROTATING (``Exit.stable`` is False: the proxy gives another exit to each connection) was never one exit, so another
+    exit now is not a drift; with ``stable`` True or None it is. What was not measured is not a drift whatever ``stable`` says: a family the launch had that
+    this measurement did not see, and a measurement with no address at all, stay ``non_misurabile``."""
+    launched = _dual(seen=A4, stable=stable)
+    now = _dual(seen=B4, v4=B4)
+    assert _session.exit_changes(launched, now) and not _session.exit_gaps(launched, now), (
+        "the control: the remeasurement has the same families and another IPv4 exit. " + _said(launched, now))
+    outcome = _check(monkeypatch, launched, now)
+    assert outcome == expected, "an exit of the launch with stable=%r and another exit now gave %r instead of %r; %s" % (stable, outcome, expected, _said(launched, now))
+    missing_family = _dual(seen=A4, v4=None, stable=stable)
+    assert _session.exit_gaps(launched, missing_family), "the control: this remeasurement lacks the IPv4 family. " + _said(launched, missing_family)
+    assert _check(monkeypatch, launched, missing_family) == NON_MISURABILE, (
+        "a family the launch had and the remeasurement did not see is not measurable, whatever `stable` is (%r); %s" % (stable, _said(launched, missing_family)))
+    nothing_seen = Exit(None, A4, A6, None, RuntimeError("no echo answered"), forms=Forms(UNMEASURED, UNMEASURED, UNMEASURED), stable=stable)
+    assert _check(monkeypatch, launched, nothing_seen) == NON_MISURABILE, "a measurement with no address is not measurable, whatever `stable` is (%r)" % (stable,)
 
 
 def test_the_check_opens_no_udp_association_at_the_proxy_and_the_launch_still_does(monkeypatch):
@@ -209,7 +244,7 @@ def test_with_no_proxy_or_no_launched_address_there_is_nothing_to_betray(monkeyp
     _measuring(monkeypatch, _dual(), calls)
     assert _session.egress_ancora_valido(None, _dual())[0] == REGGE
     assert _session.egress_ancora_valido(PROXY, None)[0] == REGGE
-    assert _session.egress_ancora_valido(PROXY, Exit(None, None, None, None, None))[0] == REGGE
+    assert _session.egress_ancora_valido(PROXY, Exit(None, None, None, None, None, forms=Forms(UNMEASURED, UNMEASURED, UNMEASURED), stable=None))[0] == REGGE
     assert calls == [], "nothing was measured: there was nothing to compare with"
 
 
@@ -270,7 +305,7 @@ def test_a_family_missing_from_the_remeasurement_counts_as_a_silent_check_and_ra
 
 @pytest.mark.parametrize("cls", [InvisiblePlaywright, AsyncInvisiblePlaywright])
 def test_three_silent_checks_in_a_row_refuse_the_session(monkeypatch, cls):
-    _measuring(monkeypatch, Exit(None, None, None, None, RuntimeError("no echo answered")))
+    _measuring(monkeypatch, Exit(None, None, None, None, RuntimeError("no echo answered"), forms=Forms(UNMEASURED, UNMEASURED, UNMEASURED), stable=None))
     session = _session_with(cls, _dual())
     last = cls._MAX_USCITE_NON_MISURABILI
     for count in range(1, last + 1):

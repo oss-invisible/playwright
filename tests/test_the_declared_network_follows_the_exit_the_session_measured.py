@@ -206,10 +206,11 @@ def test_the_udp_verdict_in_the_prefs_is_the_one_the_exit_derives(cls, verdict, 
 def test_a_relay_that_carries_one_family_of_a_dual_stack_exit_is_not_coherent_and_the_prefs_say_no(cls):
     """An IPv6 exit with a relay that carries only IPv4 has no server-reflexive candidate: the core judges it per family, and the verdict that
     travels is the core's, never a copy made here."""
-    from invisible_core._exit import Exit, UdpProbe
+    from invisible_core._exit import UNMEASURED, Exit, Forms, UdpProbe
 
     session = cls(seed=7)
-    exit_ = Exit(V6_EXIT, "203.0.113.7", V6_EXIT, UdpProbe("mapped", "203.0.113.7", None), None)
+    exit_ = Exit(V6_EXIT, "203.0.113.7", V6_EXIT, UdpProbe("mapped", "203.0.113.7", None), None,
+                 forms=Forms(UNMEASURED, UNMEASURED, UNMEASURED), stable=None)
     _session.apply_session_geo(session, SessionGeo("America/New_York", exit_, locale=decide_session_locale("en-US")))
     assert session._exit.udp_verdict == "no"
     assert _exit_in(session._build_prefs()).udp_verdict == "no"

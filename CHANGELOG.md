@@ -33,6 +33,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   again, and a request in TRR-only mode takes the TRR-only timeout. Before, the timeout was 30000 ms.
 - When the exit has no IPv4, the DNS-over-HTTPS server of the session is reached by
   its name, which the exit resolves. With an IPv4 exit nothing changes.
+- Behind a proxy whose exit changes at every connection (measured at launch), the periodic check of the exit no longer refuses the session
+  because the exit is different. The periodic check asks the exit with the form of destination the proxy accepted at launch (an address
+  or a name).
 
 ### Fixed
 - On a new profile the engine re-pointed the entries of its startup script cache from the thread that writes the cache file, while the

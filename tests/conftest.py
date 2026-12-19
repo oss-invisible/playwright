@@ -174,12 +174,12 @@ def _offline_session_geo(request, monkeypatch):
         from invisible_playwright import _session
         from invisible_core import decide_session_locale
         from invisible_core._geo import SessionGeo
-        from invisible_core._exit import Exit
+        from invisible_core._exit import UNMEASURED, Exit, Forms
         from _socks_servers import EXIT
     except Exception:  # the package is absent: the tests that need it say so
         return
     # An exit with an IPv4 address of the documentation range (EXIT of tests/_socks_servers.py, a record of the lab database) and no IPv6: the exit of the lab, as a measurement would have made it.
-    geo = SessionGeo("America/New_York", Exit(EXIT, EXIT, None, None, None),
+    geo = SessionGeo("America/New_York", Exit(EXIT, EXIT, None, None, None, forms=Forms(UNMEASURED, UNMEASURED, UNMEASURED), stable=None),
                      locale=decide_session_locale("en-US"))
     monkeypatch.setattr(_session, "session_geo", lambda *_a, **_k: geo)
 

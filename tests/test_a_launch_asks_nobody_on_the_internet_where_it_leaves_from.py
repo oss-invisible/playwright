@@ -278,6 +278,8 @@ def test_a_forwarding_proxy_refuses_the_question_it_was_not_declared_for_and_the
     """The backstop: the REAL measurement, not behind ``DeclaredExit`` (a test that replaced the question, a launch that does not go through it).
     The proxy refuses to forward the question, names it, and ``nobody_asked_the_world`` (which the autouse fixture of the conftest reads after every
     test) hands it over once. The measurement does not raise for it: no address is seen, and the error says why."""
+    from urllib.parse import urlsplit
+
     import _socks_servers
     from invisible_core import _geo
 
@@ -290,7 +292,12 @@ def test_a_forwarding_proxy_refuses_the_question_it_was_not_declared_for_and_the
     asked = _socks_servers.nobody_asked_the_world()
     assert measured.seen is None and measured.seen_error is not None, "a proxy that refuses the question gives no address: %r" % (measured,)
     assert what_would_leave == [], "a proxy of the tests forwarded the question of the exit: %s" % what_would_leave
-    assert asked and all(endpoint["server"].split("://", 1)[1] in line and ":443" in line for line in asked), asked
+    # The core asks a proxy every form of destination, each on port 443 and on its twin on port 80 (``_geo._probe_the_road``): the destinations it asks are
+    # the echoes of both tables, read from the core.
+    urls = [url for table in (_geo._LITERAL_ECHOES, _geo._NAME_ECHOES) for group in table.values() for url in group]
+    destinations = {"%s:%d" % (urlsplit(url).hostname, port) for url in urls for port in (443, 80)}
+    assert asked and all(endpoint["server"].split("://", 1)[1] in line and line.split(" was asked ", 1)[1].split(": the question", 1)[0] in destinations
+                         for line in asked), asked
     assert _socks_servers.nobody_asked_the_world() == [], "the questions are handed over once"
 
 

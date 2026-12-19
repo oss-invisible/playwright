@@ -148,13 +148,13 @@ def an_exit(*, verdict: Optional[str] = None, v4: Optional[str] = EXIT, v6: Opti
     """An ``invisible_core.Exit`` by hand, as the measurement would have made it, for a test that is not about the measurement: ``v4`` and ``v6``
     are the exits (addresses of the documentation ranges), the address a site sees is ``v6`` or else ``v4`` (the order Firefox connects in), and
     ``verdict`` (``coherent``, ``no``, ``unmeasured`` or ``None``: the road has no relay) is the UDP verdict the probe of the relay makes it."""
-    from invisible_core._exit import Exit, UdpProbe
+    from invisible_core._exit import UNMEASURED, Exit, Forms, UdpProbe
 
     probe = {None: None,
              "coherent": UdpProbe("mapped", v4, v6),
              "no": UdpProbe("refused"),
              "unmeasured": UdpProbe("silent")}[verdict]
-    return Exit(v6 or v4, v4, v6, probe, None)
+    return Exit(v6 or v4, v4, v6, probe, None, forms=Forms(UNMEASURED, UNMEASURED, UNMEASURED), stable=None)
 
 
 def lab_geoip() -> Any:

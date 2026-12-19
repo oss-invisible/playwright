@@ -111,8 +111,9 @@ def test_a_context_proxy_command_carries_the_verdict_the_cache_holds(monkeypatch
 def test_a_verdict_that_could_not_be_compared_is_declared_unmeasured_and_not_kept(monkeypatch):
     """An exit that saw no address (the relay was silent, no echo answered) has no verdict to compare with: the command declares `unmeasured`, and
     the exit says nothing of the proxy, so the next context asks again (the core keeps only an exit that SAW an address)."""
-    from invisible_core._exit import Exit, UdpProbe
-    fake = _Measurements(Exit(None, None, None, UdpProbe("silent"), RuntimeError("no echo answered")))
+    from invisible_core._exit import UNMEASURED, Exit, Forms, UdpProbe
+    fake = _Measurements(Exit(None, None, None, UdpProbe("silent"), RuntimeError("no echo answered"),
+                              forms=Forms(UNMEASURED, UNMEASURED, UNMEASURED), stable=None))
     monkeypatch.setattr(_geo, "measure_exit", fake)
     browser = _served_browser()
     assert [c["udp"] for c in _context_proxy_commands(browser, PROXY)] == ["unmeasured"]

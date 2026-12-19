@@ -35,15 +35,19 @@ def run_names(part: m.PartPlan) -> List[str]:
     return names
 
 
+LONGEST = max(SECONDS.values())
+
+
 def measured_seconds(part: m.PartPlan) -> float:
-    """What the file says the runs of the part took (a run it does not list: 0)."""
-    return sum(SECONDS.get(n, 0.0) for n in run_names(part))
+    """What the file says the runs of the part took; a run it does not list (a cell or a reference added after the run the file comes from) takes the seconds of the longest measured run, as ``PartPlan.seconds`` counts it
+    (the third bullet of this module): counted as 0 it would hide from the quota the runs the division did weigh, and a part that holds none of them would look heavier than it is."""
+    return sum(SECONDS.get(n, LONGEST) for n in run_names(part))
 
 
 def quota(everything) -> float:
     """The most a part may take: the mean of the parts (everything once, over the number of parts) plus the longest single run."""
     (single,) = m.plan_parts(everything, 1, "linux")
-    return measured_seconds(single) / PARTS + max(SECONDS.get(n, 0.0) for n in run_names(single))
+    return measured_seconds(single) / PARTS + max(SECONDS.get(n, LONGEST) for n in run_names(single))
 
 
 def test_no_part_of_the_linux_division_takes_more_than_the_mean_plus_the_longest_run():
