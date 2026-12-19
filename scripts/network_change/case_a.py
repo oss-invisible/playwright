@@ -100,7 +100,8 @@ def body(h: Harness, driver_dir: Optional[Path]) -> None:
     h.build({NAMES[key]: RELAY for key in ("h1", "h3", "late", "sig", "stun")}, [EXIT1, EXIT2, RELAY, PAGE, PEER])
     certificate, key = h.leaf(leaf_names)
     events = h.events
-    server = PageServer(events, PAGE, certificate, key, PAGES, NAMES)
+    quic_certificate, quic_key = h.leaf([NAMES["h3"]], "quic")
+    server = PageServer(events, PAGE, certificate, key, PAGES, NAMES, quic_certificate=quic_certificate, quic_key=quic_key)
     server.start()
     h.closers.append(server.stop)
     relay = Relay(events, RELAY, EXIT1, EXIT2, mode)
@@ -153,6 +154,7 @@ def body(h: Harness, driver_dir: Optional[Path]) -> None:
     relay.command(t_cmd)
     h.t_cmd = t_cmd
     h.page_eval("window.__after()")
+    # A fixed observation window of a measure (what retail does during WINDOW_S is recorded), not a wait of a product test.
     wait_until(lambda: False, WINDOW_S, h.pump)       # the observation window: nothing but its end is waited for
     h.poll()
     h.document["notes"]["final_page"] = h.page_eval("window.__final()")

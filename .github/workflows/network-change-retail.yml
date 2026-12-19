@@ -1,15 +1,15 @@
 # ─────────────────────────────────────────────────────────────────────────────
 # network-change-retail.yml - what retail Firefox 159 shows a page and the lab's servers when the network changes under an open session (Windows).
 #
-# Three cases, each in two separate jobs (run 1 and run 2): six jobs on windows-2025 in one matrix.
+# Four cases, each in two separate jobs (run 1 and run 2): eight jobs on windows-2025 in one matrix.
 #   a1  the public address changes behind the same router and the old flows get a reset (scripts/network_change/case_a.py, relay.py, pagesrv.py, peer.py, page.html)
-#   a2  the same, with the old flows dropped in silence at the IP layer: not measured yet (no job runs it)
+#   a2  the same, and the old flows are dropped in silence at the IP layer (WinDivert 2.2.2, the official release zip, its sha256 checked ON THE RUNNER before anything is extracted or loaded; a second handle counts what the filter matched)
 #   b   the machine changes network: its address is replaced and a second adapter comes up, in ONE call (scripts/network_change/case_b.py; the stimulus step 0 found, run 50391437408)
 #   c   Windows changes time zone under an open session (scripts/network_change/case_c.py; tzutil, the runner's zone put back in the script and in the cleanup step)
 # scripts/network_change/netlab.py builds the Windows lab (the one Microsoft KM-TEST Loopback adapter of tests/_dualstack_lab.py with the case's extra addresses, its name-resolution rule, the lab's DNS with the case's extra names, the lab's services,
 # the trust model with the case's own authority) and the case opens the retail browser on it. The retail build is the official Firefox 159.0, fetched and verified by the core's scripts/retail/firefox_build.py (signature and sha256), never installed.
 # It is a measure, not a verdict: each script exits 0 when every row was measured and 2 when it could not be (never 1); the table is in the summary of the job and in the artifact (meta.json, record.json, summary.md, the servers' records, the browser's log).
-# No job downloads anything but the pinned packages and the verified retail build, and none has a secret.
+# Every job downloads the pinned packages and the verified retail build; only the a2 jobs also download the driver. None has a secret: the token is the job's own, with contents: read.
 #
 # This branch is never merged. It runs only on a push to it: no pull request, no schedule.
 # ─────────────────────────────────────────────────────────────────────────────
@@ -23,8 +23,13 @@ permissions:
   contents: read
 
 # The core the wrapper pins (invisible_core==75.90.0) is not on the package index: its commit, the head of release/75.x of the core, is installed first, so the wrapper's install finds the pin satisfied.
+# WinDivert: the project's own release v2.2.2 and the sha256 of its zip (405137 bytes), the constant the a2 job checks on the runner.
 env:
   NETWORK_CHANGE_CORE_REF: e54e982041beee36df3a7acdb99974efc72b3ee1
+  WINDIVERT_REPO: basil00/WinDivert
+  WINDIVERT_TAG: v2.2.2
+  WINDIVERT_ASSET: WinDivert-2.2.2-A.zip
+  WINDIVERT_SHA256: 63cb41763bb4b20f600b6de04e991a9c2be73279e317d4d82f237b150c5f3f15
 
 # A newer push to the branch replaces the pending run of the same branch. A run that has started is never cut short: tests/test_ci_runs_once_per_commit.py allows
 # cancel-in-progress only for pull requests, and this workflow has none.
@@ -41,9 +46,9 @@ jobs:
     timeout-minutes: 40
     strategy:
       fail-fast: false
-      max-parallel: 6
+      max-parallel: 8
       matrix:
-        case: [a1, b, c]
+        case: [a1, a2, b, c]
         run: [1, 2]
     # TEMP and TMP on D:\a\_temp, as every Windows job that launches a browser (see e2e.yml): on C: the profiles saturate the disk.
     env:
@@ -60,6 +65,36 @@ jobs:
         with: { fetch-depth: 1 }
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with: { python-version: '3.11' }
+      - name: WinDivert 2.2.2 (the official zip; its sha256 is checked on this runner and the step is red if it differs, before anything is extracted)
+        if: matrix.case == 'a2'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/windivert-zip"
+          gh release download "$WINDIVERT_TAG" --repo "$WINDIVERT_REPO" --pattern "$WINDIVERT_ASSET" --dir "$RUNNER_TEMP/windivert-zip"
+          python - "$RUNNER_TEMP/windivert-zip/$WINDIVERT_ASSET" "$WINDIVERT_SHA256" "$RUNNER_TEMP/windivert" <<'PY'
+          import hashlib, pathlib, sys, zipfile
+          archive, expected, target = pathlib.Path(sys.argv[1]), sys.argv[2], pathlib.Path(sys.argv[3])
+          digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+          print("sha256 of the downloaded zip:", digest, "bytes:", archive.stat().st_size)
+          if digest != expected:
+              print("the sha256 of the zip is not the one fixed in the workflow (%s): nothing is extracted" % expected, file=sys.stderr)
+              sys.exit(1)
+          wanted = ("x64/WinDivert.dll", "x64/WinDivert64.sys")
+          with zipfile.ZipFile(archive) as bundle:
+              names = bundle.namelist()
+              found = {item: next((n for n in names if n == item or n.endswith("/" + item)), None) for item in wanted}
+              missing = [item for item, name in found.items() if name is None]
+              if missing:
+                  print("the zip has no %s" % ", ".join(missing), file=sys.stderr)
+                  sys.exit(1)
+              (target / "x64").mkdir(parents=True, exist_ok=True)
+              for item, name in found.items():
+                  (target / item).write_bytes(bundle.read(name))
+          print("extracted:", ", ".join(wanted))
+          PY
+          echo "WINDIVERT_DIR=$RUNNER_TEMP/windivert/x64" >> "$GITHUB_ENV"
       - name: The core, from its commit (the version the wrapper pins is not on the index)
         run: |
           set -euo pipefail
@@ -94,21 +129,21 @@ jobs:
         run: |
           python core/scripts/retail/firefox_build.py fetch --version 159.0 --work "$RUNNER_TEMP/retail"
           python scripts/dualstack_probe.py retail-env --work "$RUNNER_TEMP/retail" >> "$GITHUB_ENV"
-      - name: The case, as administrator (the adapters, the policy rule and the time zone need it)
+      - name: The case, as administrator (the adapters, the policy rule, the driver and the time zone need it)
         env:
           PYTHONUNBUFFERED: "1"
         run: |
           mkdir -p "$RESULT"
           case "$CASE" in
-            a1) python -u scripts/network_change/case_a.py run --case "$CASE" --run "$RUN" --out "$RESULT" ;;
+            a1|a2) python -u scripts/network_change/case_a.py run --case "$CASE" --run "$RUN" --out "$RESULT" ${WINDIVERT_DIR:+--windivert "$WINDIVERT_DIR"} ;;
             b) python -u scripts/network_change/case_b.py run --run "$RUN" --out "$RESULT" ;;
             c) python -u scripts/network_change/case_c.py run --run "$RUN" --out "$RESULT" ;;
           esac
-      - name: Cleanup - the browser tree, the servers, the lab, and the runner's time zone
+      - name: Cleanup - the browser tree, the servers, the driver handles (they end with the process), the lab, and the runner's time zone
         if: always()
         run: |
           case "$CASE" in
-            a1) python scripts/network_change/case_a.py cleanup --out "$RESULT" ;;
+            a1|a2) python scripts/network_change/case_a.py cleanup --out "$RESULT" ;;
             b) python scripts/network_change/case_b.py cleanup --out "$RESULT" ;;
             c) python scripts/network_change/case_c.py cleanup --out "$RESULT" ;;
           esac

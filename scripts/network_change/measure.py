@@ -88,9 +88,9 @@ class Harness:
         if second_adapter:
             self.document["second_adapter"] = {"error": step0.make_second_adapter(), "snapshot": step0.safe_snapshot()}
 
-    def leaf(self, names: Sequence[str]) -> Any:
-        """The certificate and key (paths) of a leaf of the case's authority for ``names``."""
-        return self.authority.issue("page", list(names), [])
+    def leaf(self, names: Sequence[str], name: str = "page") -> Any:
+        """The certificate and key (paths) of a leaf of the case's authority for ``names``; ``name`` is its file name (two leaves of one case never share it)."""
+        return self.authority.issue(name, list(names), [])
 
     # ----------------------------------------------------------------------------------------------------------------------------------- the browser
     def launch(self, link_guard_s: float = step0.LINK_SERVICE_GUARD_S) -> bool:

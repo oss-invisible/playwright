@@ -1,11 +1,11 @@
 """The page server of the network-change measure: one server that the browser reaches (directly in cases B and C, behind the relay in case A) and that writes down what it sees of every connection.
 
-    server = PageServer(events, address, certificate, key, pages, names, rtc=None)
+    server = PageServer(events, address, certificate, key, pages, names, rtc=None, quic_certificate=None, quic_key=None)
     server.start()                       # TLS on ``server.tcp_port`` (HTTP/1.1 only, keep-alive), QUIC on ``server.h3_port``, STUN on ``server.stun_port``
     server.config = {...}                # the object the page reads as ``CFG`` (``__CONFIG__`` in a page)
     server.stop()
 
-WHAT IT SERVES (one TLS certificate for every name of the measure, signed by the lab authority of the case, ALPN ``http/1.1``):
+WHAT IT SERVES (one TLS certificate for every name of the measure for the TCP server, signed by the lab authority of the case, ALPN ``http/1.1``; the QUIC endpoint has a leaf of its own for the HTTP/3 name only when the case gives one):
   * ``/page.html``, ``/page_c.html``, ``/frame.html``, ``/worker.js``: the files of ``pages`` (``no-store``; ``__CONFIG__`` replaced by ``server.config`` as JSON).
   * ``/ping``: a JSON body with the connection number, the request's number on it, the peer address the connection came from and the host asked; ``?close=1`` ends the connection after the answer. The answer for the HTTP/3 names
     carries ``Alt-Svc`` (``alt_port`` for ``names["h3"]``, ``server.closed_port`` for ``names["h3b"]``: a UDP port that nothing listens on, so that the browser's attempt fails at once).
@@ -79,7 +79,8 @@ def _recv_exact(tls: ssl.SSLSocket, count: int) -> bytes:
 
 
 class PageServer:
-    def __init__(self, events: Events, address: str, certificate: Path, key: Path, pages: Path, names: Dict[str, str], rtc: Optional[Callable[[str, str], str]] = None, alt_port: Optional[int] = None) -> None:
+    def __init__(self, events: Events, address: str, certificate: Path, key: Path, pages: Path, names: Dict[str, str], rtc: Optional[Callable[[str, str], str]] = None, alt_port: Optional[int] = None,
+                 quic_certificate: Optional[Path] = None, quic_key: Optional[Path] = None) -> None:
         self.events, self.address, self.pages, self.names, self.rtc = events, address, Path(pages), dict(names), rtc
         #: The UDP port the HTTP/3 name's ``Alt-Svc`` names: the port of the QUIC endpoint, or the one the relay listens at when the server is behind it (set by the case before the page loads).
         self.alt_port = alt_port
@@ -89,7 +90,8 @@ class PageServer:
         self.stun_port = 0
         self.closed_port = free_udp_port(address)
         self.h3_error: Optional[str] = None
-        self._certificate, self._key = certificate, key
+        #: The QUIC endpoint has its own leaf when the case gives one (for the HTTP/3 name only: no other name can join that connection); else it uses the shared leaf, as the TCP server always does.
+        self._certificate, self._key = (quic_certificate or certificate), (quic_key or key)
         self._context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         self._context.load_cert_chain(str(certificate), str(key))
         self._context.set_alpn_protocols(["http/1.1"])
@@ -243,11 +245,14 @@ class PageServer:
             if path == "/stream":
                 self._stream(tls, conn, (params.get("id") or [""])[0])
                 return "stream_ended"
-            if self._answer(tls, conn, number, method, path, params, host, body, peer):
+            # Every answer for the names that carry an Alt-Svc ends its connection: the browser's next request to the name opens a new one and meets the mapping it validated (a keep-alive connection that left before the header would be reused for ever).
+            tls.lab_force_close = host.split(":")[0] in (self.names.get("h3"), self.names.get("h3b"))
+            if self._answer(tls, conn, number, method, path, params, host, body, peer) or tls.lab_force_close:
                 return "server_close"
         return "server_stopped"
 
     def _send(self, tls: ssl.SSLSocket, status: int, headers: List[Tuple[str, str]], body: bytes = b"", close: bool = False) -> None:
+        close = close or bool(getattr(tls, "lab_force_close", False))
         lines = ["HTTP/1.1 %d %s" % (status, REASONS.get(status, "OK"))] + ["%s: %s" % item for item in headers] + ["Content-Length: %d" % len(body)] + (["Connection: close"] if close else [])
         tls.sendall(("\r\n".join(lines) + "\r\n\r\n").encode("latin-1") + body)
 
@@ -358,24 +363,24 @@ class PageServer:
         accept = base64.b64encode(hashlib.sha1((key + WEBSOCKET_GUID).encode("ascii")).digest()).decode("ascii")
         tls.sendall(("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: %s\r\n\r\n" % accept).encode("ascii"))
         socket_id, kind = next(self._ws_ids), (params.get("k") or [""])[0]
-        self.events.add("srv_ws_open", ws=socket_id, conn=conn, kind=kind, peer=peer)
+        self.events.add("srv_ws_open", ws=socket_id, conn=conn, ws_kind=kind, peer=peer)
         how = "eof"
         try:
             while not self._stopping.is_set():
                 opcode, payload = self._ws_frame(tls)
-                self.events.add("srv_ws_frame", ws=socket_id, kind=kind, direction="in", opcode=OPCODES.get(opcode, str(opcode)), bytes=len(payload))
+                self.events.add("srv_ws_frame", ws=socket_id, ws_kind=kind, direction="in", opcode=OPCODES.get(opcode, str(opcode)), bytes=len(payload))
                 if opcode == 8:
                     self._ws_send(tls, 8, payload[:2])
-                    self.events.add("srv_ws_frame", ws=socket_id, kind=kind, direction="out", opcode="close", bytes=len(payload[:2]))
+                    self.events.add("srv_ws_frame", ws=socket_id, ws_kind=kind, direction="out", opcode="close", bytes=len(payload[:2]))
                     how = "close_received"
                     break
                 if opcode == 9:
                     self._ws_send(tls, 10, payload)
-                    self.events.add("srv_ws_frame", ws=socket_id, kind=kind, direction="out", opcode="pong", bytes=len(payload))
+                    self.events.add("srv_ws_frame", ws=socket_id, ws_kind=kind, direction="out", opcode="pong", bytes=len(payload))
                 elif opcode in (1, 2):
                     echo = b"echo:" + payload
                     self._ws_send(tls, 1, echo)
-                    self.events.add("srv_ws_frame", ws=socket_id, kind=kind, direction="out", opcode="text", bytes=len(echo))
+                    self.events.add("srv_ws_frame", ws=socket_id, ws_kind=kind, direction="out", opcode="text", bytes=len(echo))
         except EOFError:
             how = "eof"
         except socket.timeout:
@@ -384,7 +389,7 @@ class PageServer:
             how = "reset"
         except (ssl.SSLError, OSError) as failure:
             how = "error:%s" % type(failure).__name__
-        self.events.add("srv_ws_end", ws=socket_id, kind=kind, how="server_stopped(%s)" % how if self._stopping.is_set() else how)
+        self.events.add("srv_ws_end", ws=socket_id, ws_kind=kind, how="server_stopped(%s)" % how if self._stopping.is_set() else how)
         return "ws_%s" % how
 
     # ----------------------------------------------------------------------------------------------------------------------------------- STUN

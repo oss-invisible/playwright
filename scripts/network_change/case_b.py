@@ -59,7 +59,8 @@ def body(h: Harness) -> None:
     h.build({NAMES[key]: PAGE for key in ("h1", "h3", "h3b", "late", "sig", "stun")}, [PAGE, PEER], second_adapter=True)
     problem = h.document["second_adapter"]["error"]
     certificate, key = h.leaf(list(NAMES.values()))
-    server = PageServer(h.events, PAGE, certificate, key, PAGES, NAMES)
+    quic_certificate, quic_key = h.leaf([NAMES["h3"]], "quic")
+    server = PageServer(h.events, PAGE, certificate, key, PAGES, NAMES, quic_certificate=quic_certificate, quic_key=quic_key)
     server.start()
     h.closers.append(server.stop)
     server.alt_port = server.h3_port or None

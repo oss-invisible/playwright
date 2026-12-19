@@ -159,7 +159,7 @@ def row_websocket(c: Context, kind: str) -> Dict[str, Any]:
         return c.blocked(name, "the WebSocket '%s' never opened before the command" % kind)
     seen = [r for r in c.after(c.page_ev("ws_close", "ws_error", "ws_message", "ws_sent", "ws_send_error", kind=kind))]
     page = "; ".join("%s%s at %s" % (r["ev"], (" (code %s, clean %s)" % (r["code"], r["clean"])) if r["ev"] == "ws_close" else (" %r" % r["data"]) if r["ev"] == "ws_message" else "", ms_text(c.rel(r["t"]))) for r in seen) or NOTHING
-    opened = next((e for e in c.ev("srv_ws_open") if e["kind"] == kind), None)
+    opened = next((e for e in c.ev("srv_ws_open") if e["ws_kind"] == kind), None)
     if opened is None:
         server = "not measured: the server has no record of the socket"
     else:
@@ -296,7 +296,7 @@ def row_idle_connections(c: Context) -> Dict[str, Any]:
 
 def row_ws_pings(c: Context) -> Dict[str, Any]:
     """The ping on each open WebSocket, from the server's log of the frames after the command."""
-    opened = {e["ws"]: e["kind"] for e in c.ev("srv_ws_open")}
+    opened = {e["ws"]: e["ws_kind"] for e in c.ev("srv_ws_open")}
     pings = [e for e in c.after(c.ev("srv_ws_frame")) if e["opcode"] == "ping" and e["direction"] == "in"]
     return c.h.row("websocket_ping", "pings the server received after the command: %s" % ("; ".join("%s socket at %s" % (opened.get(e["ws"], "?"), ms_text(c.rel(e["t"]))) for e in pings) or NOTHING),
                    pings=[(opened.get(e["ws"]), c.rel(e["t"])) for e in pings])
