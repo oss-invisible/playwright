@@ -15,7 +15,7 @@ exit of the core.
   record of the sites holds, for each request, the transport (tcp, quic), the family, the ALPN (``h2``, ``http/1.1``, ``h3``), the host asked for (``:authority`` or ``Host``), the path and the whole
   query (``?v=3``, empty with none). Every TCP connection accepted is recorded too, before anything is read from it (``event`` ``accept``, with a ``conn`` number and the ``source`` address it came from), and again when its TLS handshake
   ends (``event`` ``handshake``, the server name the client sent as ``host``): a connection the browser opens ahead of any request is in the record with no request after it. A QUIC connection has the same ``handshake`` record
-  (``transport`` ``quic``, ``alpn`` ``h3``, ``host`` the SNI) when aioquic says the handshake is completed, before any request of it, and a QUIC connection is recorded when it begins too (``event`` ``attempt``: the first datagram of a peer, with the family and the SNI if the hello is whole), so a handshake that never completes leaves a record. Every record of every
+  (``transport`` ``quic``, ``alpn`` ``h3``, ``host`` the SNI) when aioquic says the handshake is completed, before any request of it, and a QUIC connection is recorded when it begins too (``event`` ``attempt``: the first datagram of a peer, with the family and the SNI if the hello is whole), so a handshake that never completes leaves a record. The UDP port of a site also counts what is not QUIC: each source that sends it a datagram has one record at its first (``event`` ``datagram``, ``transport`` ``udp``, ``client``, ``head``), written before aioquic reads it. Every record of every
   service carries ``seq``, the number of the event in the order the log was written (no check reads a time). The record of a ``request`` also keeps ``accept_encoding`` and ``available_dictionary`` as the server saw them (None when absent), and ``GET /model/dictionary`` answers with ``Use-As-Dictionary`` for ``/model/use`` (the matrix reads what the browser offers that path, ``MODEL_DICTIONARY_PATH``). ``GET /preconnect`` answers a page whose only content is
   ``<link rel="preconnect" href="https://pre.test:<port>">``, and ``pre.test`` is a name of the site (A and AAAA) that nothing else names. The same site is also served on the port 443 (the
   ``hint`` site): the HTTPS record of ``h3hint.test`` carries no port, and a record with no port means 443.
@@ -90,6 +90,8 @@ STUN_HOST = "stun.test"
 HINT_HOST = "h3hint.test"
 #: A name of the site that no page asks for: the page of ``PRECONNECT_PATH`` names it in a ``<link rel="preconnect">`` only, so a connection to it is the browser's own anticipation.
 PRE_HOST = "pre.test"
+#: How many bytes of the first datagram of a UDP source the record of a site keeps (``head``): enough to tell a datagram a test sent, with a head it chose, from a QUIC packet (the first byte of which has its high bit set).
+UDP_HEAD_BYTES = 8
 #: The port a client uses when the HTTPS record names none: the hint site and the echoes are served there (the DoH has its own, ``_doh_servers.DOH_PORT``).
 HTTPS_PORT = 443
 #: Where the echoes and the STUN listen: documentation addresses (RFC 5737, RFC 3849) of the lab's own range, far from those of the sites, the DNS and the clients of ``_dualstack_lab``.
@@ -894,6 +896,20 @@ class SiteServer:
             def __init__(self, *args: Any, **kwargs: Any) -> None:
                 super().__init__(*args, **kwargs)
                 self.lost = asyncio.Event()
+                self._sources: Set[Tuple[Any, Any]] = set()
+
+            def datagram_received(self, data: Any, addr: Any) -> None:
+                """THE LISTENER THAT COUNTS: every source (address and port) that sends a datagram to the UDP port of the site is recorded at its first datagram (``event`` ``datagram``, ``transport`` ``udp``, the
+                ``family``, the ``client`` it is, its ``source_port``, the ``size`` and the first ``UDP_HEAD_BYTES`` bytes as ``head``), BEFORE aioquic reads it: aioquic drops a datagram that is not a QUIC packet and
+                leaves no connection of it, so the ``attempt`` of a QUIC connection cannot tell a site nobody wrote to from a site that did not hear. A test that sends a datagram of its own (a head it knows) and reads it
+                back proves the listener is not deaf; the same record, read from a client that must send nothing, is the count of the datagrams that reached the site direct."""
+                source = tuple(addr[:2])
+                if source not in self._sources:
+                    self._sources.add(source)
+                    peer = _unmapped(addr[0])
+                    site._record({"service": site.name, "event": "datagram", "transport": "udp", "family": family_of(peer), "port": site.port, "client": lab.client_of_source(peer), "source_port": addr[1],
+                                  "size": len(data), "head": bytes(data[:UDP_HEAD_BYTES]).hex()})
+                super().datagram_received(data, addr)
 
             def connection_lost(self, exc: Optional[BaseException]) -> None:
                 self.lost.set()

@@ -1711,5 +1711,27 @@
   "fix": "oss-invisible/playwright@ae7bddccb11692fad3f25265256415d459b901b5",
   "pr": "oss-invisible/playwright#700",
   "added": "2026-12-19"
+ },
+ {
+  "test": "tests/test_dualstack_matrix_verdict.py::test_a_page_that_loaded_is_red_when_a_datagram_reached_the_site_direct_or_the_connect_was_to_an_address",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "no cell of the dual-stack matrix loaded a page whose HTTPS record announces h3 through a SOCKS5 proxy that takes names only and carries no UDP (UDP ASSOCIATE refused with reply 2), so engine 76 timing out on such a page, with its speculative fallback connection held back, was read by no cell; the cell names-only-h3-direct-home loads it from the dual-stack home and judges, besides the outcome against retail through the same proxy, that the CONNECT of the page names the site and that no datagram reaches the site around the proxy, after a probe shows its listener hears",
+  "fix": "oss-invisible/playwright@04c04e1e507b2be0581a114eadba6c9cbbaf0fd7",
+  "pr": "oss-invisible/playwright#703",
+  "added": "2026-12-19"
+ },
+ {
+  "test": "tests/test_dualstack_matrix_verdict.py::test_a_page_that_waited_for_the_http3_idle_timeout_of_its_build_is_red_in_the_context_that_waited",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "engine 76 loads h3hint behind the SOCKS5 proxy that takes names only and carries no UDP only after waiting for the HTTP/3 idle timeout (navigation connectStart ~30096 ms against ~6 ms: it tries HTTP/3 first and falls back to TCP only when the timeout ends), which no cell read: the cell names-only-h3-direct-home was green, because the page loaded; the cell now reads the connectStart of the page in each context against the idle timeout of HTTP/3 that the browser under test reports (the pref network.http.http3.idle_timeout), with retail through the same proxy as the meter of the load",
+  "fix": "oss-invisible/playwright@97c225bff048b4ddadd323e2d345e88dc4310b68",
+  "pr": "oss-invisible/playwright#703",
+  "added": "2026-12-19"
  }
 ]

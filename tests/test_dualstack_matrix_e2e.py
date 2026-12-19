@@ -55,7 +55,10 @@ import _lab_egress
 import _retail_reference as retail
 from _waits import wait_until
 
-pytestmark = pytest.mark.e2e
+#: ``wall_clock``: the verdict of the cell ``names-only-h3-direct-home`` reads the Navigation Timing ``connectStart`` of its page against half of the idle timeout of HTTP/3 of the browser (``matrix.check_connect_start``): a duration that
+#: a machine with no CPU left stretches. The three tests of this file share one fixture that runs every cell of the part (the cells are not tests), so the module is the narrowest unit that runs the cell, and it runs in the serial lane,
+#: the whole machine to itself.
+pytestmark = [pytest.mark.e2e, pytest.mark.wall_clock]
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
@@ -66,7 +69,12 @@ SERVICES_SCRIPT = HERE / "_dualstack_services.py"
 BINARY_VARIABLE = "INVPW_BINARY_PATH"
 #: The end of a hang of one cell (a deadline, never an expectation: a healthy cell ends far before it; below the 15 minutes of the job of a leg, so a run that hangs is cut here and named, not cancelled with its job) and the step of the look at the browser's environment.
 CASE_DEADLINE_S = 600.0
+#: The end of the launch that reads the prefs of ours (``read_build_prefs``), shorter than a run: it starts a browser, reads one value and closes it. It comes before the run, so both can be cut in one job: ``PREFS_DEADLINE_S + CASE_DEADLINE_S``
+#: is 780 s, below the 15 minutes (900 s) of every dual-stack row (``timeout_minutes`` of ``ci/required-suites.json``), and a hang of either is named here and not cancelled with the job.
+PREFS_DEADLINE_S = 180.0
 WATCH_STEP_S = 0.05
+#: The end of the wait for the listener of a site to count the datagram the test sent it (``send_udp_probe``): a guard against a block, never an expectation. When it ends the record of the run says so (``udp_probe``, ``counted`` false) and the check reads ``blocked: ...`` (red, never green: ``matrix.blocked_probe_reading``), which is not the unmeasured of a listener that was shown to hear nothing.
+PROBE_DEADLINE_S = 60.0
 LINUX, WINDOWS = "linux", "windows"
 
 
@@ -124,7 +132,8 @@ class World:
         return {path: max(len(self.read(path)), self.diagnostic.get(path, 0)) for path in [self.services_log] + self.proxy_logs + ([self.dns_log] if self.dns_log is not None else []) + ([self.trap_log] if self.trap_log is not None else [])}
 
     def since(self, marks: Dict[Path, int], path: Path) -> List[Dict[str, Any]]:
-        return self.read(path)[max(marks.get(path, 0), self.diagnostic.get(path, 0)):]
+        """The records of ``path`` that belong to the run begun at its mark (``matrix.after_the_mark``: by order of arrival, and none of a connection that was accepted before the mark)."""
+        return matrix.after_the_mark(self.read(path), max(marks.get(path, 0), self.diagnostic.get(path, 0)))
 
 
 def _start(stack: contextlib.ExitStack, name: str, prefix: Sequence[str], argv: Sequence[str], folder: Path, flushable: bool = False) -> lab.ServerProcess:
@@ -312,7 +321,72 @@ def _command(executor: str, side: str, case: Path, out: Path, world: World) -> L
     return [sys.executable, str(MATRIX_SCRIPT), matrix.EXECUTOR_CONTEXT, "--case", str(case), "--out", str(out)]
 
 
-def execute(world: World, run_id: str, executor: str, side: str, case: Dict[str, Any], net: str, roads: Sequence[matrix.Road], watch: bool, observed: bool = False, held: Optional[str] = None) -> matrix.RunData:
+#: What the home sends to the UDP port of the site before a run that counts datagrams: one datagram per family, from a socket of its own, with the head ``matrix.UDP_PROBE``.
+PROBE_CODE = (
+    "import socket, sys\n"
+    "for family, address in ((socket.AF_INET, sys.argv[1]), (socket.AF_INET6, sys.argv[2])):\n"
+    "    sock = socket.socket(family, socket.SOCK_DGRAM)\n"
+    "    sock.sendto(bytes.fromhex(sys.argv[4]), (address, int(sys.argv[3])))\n"
+    "    sock.close()\n")
+
+
+def send_udp_probe(world: World, net: str, marks: Dict[Path, int]) -> bool:
+    """A datagram of the test to the UDP port of the hint site, over IPv4 and over IPv6, from the namespace of the home ``net``, and the wait (an event: the record of the site, ``PROBE_DEADLINE_S`` only a guard) until the listener of the site has
+    counted both. It is the proof that a count of zero in ``matrix.check_direct_udp`` is not a deaf listener: the same road that a datagram of the browser around the proxy would take. Linux only (the cell is: ``Cell.windows_key``). True when the listener counted both, False when the guard ended the wait: ``execute`` writes it in the record of the run."""
+    sent = subprocess.run(world.prefix(net) + [sys.executable, "-c", PROBE_CODE, lab.SITE4, lab.SITE6, str(world.ports.hint), matrix.UDP_PROBE.hex()], capture_output=True, text=True, check=False)
+    counted = wait_until(lambda: len({r.get("family") for r in world.since(marks, world.services_log) if r.get("event") == "datagram" and r.get("head") == matrix.UDP_PROBE.hex()}) == 2, PROBE_DEADLINE_S, lambda: time.sleep(WATCH_STEP_S))
+    if sent.returncode:
+        sys.stderr.write("the datagrams of the probe were not sent from %s: %s\n" % (net, (sent.stderr or sent.stdout).strip()))
+    return counted
+
+
+def _prefs_unmeasured(case: Dict[str, Any], why: str, seconds: Optional[float] = None) -> Dict[str, Any]:
+    """The answer of the command ``prefs`` that could not be had: every pref of the case ``unmeasured`` and the reason, never a value and never an exception. ``seconds``: how long the command ran (``read_build_prefs``)."""
+    return {"build_prefs": {name: cells.pref_reading(None) for name in case["read_prefs"]}, "errors": ["build_prefs: %s" % why], "launch": None, "seconds": seconds}
+
+
+def read_build_prefs(world: World, run_id: str, side: str, case: Dict[str, Any], case_file: Path, kept: Path, net: str) -> Dict[str, Any]:
+    """The prefs of the build of ours that the case names (``read_prefs``), read from the browser itself by the command ``prefs`` of the executor (``cells.read_ours_prefs``): ours is launched once more, as the run launches it plus Marionette,
+    in the same network, BEFORE the run (``execute`` calls this ahead of the marks of the run's slice, so what that launch asks of the lab is in none of the run's records, ``matrix.after_the_mark``); it is closed when the command ends, at
+    ``PREFS_DEADLINE_S`` at the latest. ``{"build_prefs": ..., "errors": ..., "launch": ..., "seconds": ...}``: a command that wrote no answer, an answer that is cut or has not the shape, is every pref ``unmeasured`` and the reason in ``errors``,
+    never a value. ``seconds`` is how long the command ran (wall clock, from its start to the end of its tree): a measure that ``execute`` records (``build_prefs_launch_seconds``), never judged, so no threshold reads it.
+
+    The limit of the mark, accepted: ``execute`` takes the marks of the logs of the lab (``World.marks``) right after this returns, that is once the process tree of this launch has ended: the command came back by itself (it closed
+    its browser before it wrote its answer) or ``lab.kill_tree`` closed the tree at the deadline. The mark is taken on that event and not after a time, so nothing waits for a late record. A server may still write, after the mark, the
+    record of a connection that this launch made before the tree ended; ``World.since`` / ``matrix.after_the_mark`` leave out every record of a connection accepted before the mark, so that record is not the run's."""
+    answer_file = kept / (run_id + ".prefs.json")
+    answer_file.unlink(missing_ok=True)
+    why = ""
+    env = {k: v for k, v in os.environ.items() if k != cells.core_environment.WEBRTC_NETWORK}
+    started = time.monotonic()
+    with open(kept / (run_id + ".prefs.stderr.txt"), "w", encoding="utf-8") as stderr:
+        process = subprocess.Popen(world.prefix(net) + [sys.executable, str(CELLS_SCRIPT), "prefs", "--side", side, "--case", str(case_file), "--out", str(answer_file)], env=env, stdout=subprocess.DEVNULL, stderr=stderr, text=True)
+        try:
+            process.communicate(timeout=PREFS_DEADLINE_S)
+        except subprocess.TimeoutExpired:
+            lab.kill_tree(process.pid)
+            process.communicate()
+            why = "the command prefs of %s did not end in %.0f s" % (run_id, PREFS_DEADLINE_S)
+    seconds = round(time.monotonic() - started, 3)
+    if not answer_file.is_file():
+        return _prefs_unmeasured(case, why or "the command prefs exited %s and wrote no answer" % process.returncode, seconds)
+    try:
+        answer = json.loads(answer_file.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as failure:      # a file that was cut (the tree was killed while it wrote) is not an answer
+        return _prefs_unmeasured(case, "%sthe answer of the command prefs of %s cannot be read (%s: %s)" % (why + ": " if why else "", run_id, type(failure).__name__, failure), seconds)
+    if not isinstance(answer, dict) or not isinstance(answer.get("build_prefs"), dict) or not isinstance(answer.get("errors"), list):
+        return _prefs_unmeasured(case, "the answer of the command prefs of %s has not the shape {build_prefs, errors}" % run_id, seconds)
+    missing = [name for name in case["read_prefs"] if not isinstance(answer["build_prefs"].get(name), dict)]
+    if missing:
+        answer["build_prefs"].update({name: cells.pref_reading(None) for name in missing})
+        answer["errors"] = list(answer["errors"]) + ["build_prefs: the answer of the command prefs has no entry for %s" % ", ".join(missing)]
+    answer.setdefault("launch", None)
+    answer["seconds"] = seconds
+    return answer
+
+
+def execute(world: World, run_id: str, executor: str, side: str, case: Dict[str, Any], net: str, roads: Sequence[matrix.Road], watch: bool, observed: bool = False, held: Optional[str] = None,
+            probe_udp: bool = False) -> matrix.RunData:
     """One run, in the network ``net``: the executor as a child process (closed with its tree at the deadline), its record, the declaration its browser carried, and the slices of the servers' records
     written during it. ``observed`` (``matrix.observed_by_the_control``): the run's Firefox log is the one of the control column, and the files it left are in ``RunData.mozlog``. ``held`` is the type of answer the network of the run holds back (``World.set_network``, written before the run starts). Never raises: a run that produced nothing is
     a record that says so."""
@@ -328,7 +402,11 @@ def execute(world: World, run_id: str, executor: str, side: str, case: Dict[str,
     phase_file.unlink(missing_ok=True)
     servers_file.unlink(missing_ok=True)
     world.set_network(held)
+    build = read_build_prefs(world, run_id, side, case, case_file, kept, net) if side != "retail" and case.get("read_prefs") else None      # ours only: retail reads its own in its run (``cells.read_retail_prefs``)
     marks = world.marks()
+    probe: Optional[Dict[str, Any]] = None
+    if probe_udp:      # inside the slice of this run, before its browser: the datagrams of the test are in the record the run is judged on (``matrix.DIRECT_UDP_CHECK``)
+        probe = {"counted": send_udp_probe(world, net, marks), "guard_s": PROBE_DEADLINE_S}
     env = {k: v for k, v in os.environ.items() if k != cells.core_environment.WEBRTC_NETWORK}
     log_folder = world.work / "mozlog"
     if mozlog.selected(run_id) or observed:
@@ -362,6 +440,13 @@ def execute(world: World, run_id: str, executor: str, side: str, case: Dict[str,
         where = phases.last(phase_file)
         record = _failed_record(side, run_id, (why or "the run %s exited %s and wrote no record: %s" % (run_id, process.returncode, tail)) + "; the last phase it wrote: %s" % (where or "none"))
         out_file.write_text(json.dumps(record, indent=2, sort_keys=True) + "\n", encoding="utf-8")      # kept at once: the job may be cancelled after this, and the record of a run that wrote none would be lost
+    if build is not None:      # the record of the run says which pref of the build it was measured against, and whatever went wrong in reading it
+        record["build_prefs"] = build["build_prefs"]
+        record["build_prefs_launch"] = build.get("launch")      # the profile of that launch and its three differences from the measured one (``cells.PREFS_LAUNCH_DIFFERENCES``)
+        record["build_prefs_launch_seconds"] = build.get("seconds")      # how long it ran: recorded, never judged
+        record["errors"] = list(record.get("errors") or []) + list(build["errors"])
+    if probe is not None:      # and whether the wait for the listener to hear the probe ended by itself or by its guard
+        record["udp_probe"] = probe
     names = {r.name for r in roads}
     slices = matrix.slices_of(world.since(marks, world.services_log), [world.since(marks, path) for path in world.proxy_logs], names)
     data = matrix.RunData(record=record, declared=value, dns_log=world.since(marks, world.dns_log) if world.dns_log is not None else [],
@@ -664,7 +749,7 @@ def _run_group(world: World, group: matrix.HomeGroup, measured: Measured) -> Non
                 continue
             case["profile_model"] = str(models["ours"].directory)
         measured.ours[cell.id] = execute(world, _run_name("ours-" + cell.id), cell.executor, cell.side, case, _net(world, cell.net), roads, watch=True,
-                                         observed=matrix.observed_by_the_control(cell.executor, cell.road, cell.workload), held=cell.held)
+                                         observed=matrix.observed_by_the_control(cell.executor, cell.road, cell.workload), held=cell.held, probe_udp=matrix.DIRECT_UDP_CHECK in cell.checks)
     for diagnosis in matrix.PROXY_DIAGNOSES if group.diagnostics else ():      # made once, by the part of the division that has them
         theirs = execute(world, _run_name("retail-" + diagnosis.id), matrix.EXECUTOR_CELLS, "retail", matrix.build_reference_case(diagnosis.reference, world.ports, str(world.ca_bundle)),
                          _net(world, diagnosis.net), [diagnosis.road], watch=False)

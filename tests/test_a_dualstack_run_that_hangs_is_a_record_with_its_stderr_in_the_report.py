@@ -287,3 +287,65 @@ def test_the_executor_follows_its_phases_in_a_file_next_to_its_out_file(tmp_path
     out = tmp_path / "runs" / "ours-main.out.json"
     assert cells.main(["run", "--side", "ours", "--case", str(case_file), "--out", str(out)]) == 0
     assert phases.lines(tmp_path / "runs" / "ours-main.phase.txt")[0].endswith(" launching") and out.is_file()
+
+
+# ---------------------------------------------------------------------------------------------------------------------------------------------- the launch that reads the prefs of ours
+
+def test_the_launch_that_reads_the_prefs_has_a_deadline_of_its_own_and_both_deadlines_fit_in_every_dualstack_job():
+    """The launch comes before the run, so a job can be asked to cut both: the deadline of the one and of the other, summed, is below the timeout of every leg (780 s against 900 s), and a hang of either is named here."""
+    prefs = getattr(e2e, "PREFS_DEADLINE_S", None)
+    assert prefs is not None, "the e2e module has no deadline of its own for the launch that reads the prefs of ours"
+    assert 0 < prefs < e2e.CASE_DEADLINE_S, "the launch of a browser that reads one value is shorter than a run: %s against %s" % (prefs, e2e.CASE_DEADLINE_S)
+    for row in LEG_ROWS:
+        assert prefs + e2e.CASE_DEADLINE_S < row["timeout_minutes"] * 60, "%s: the launch (%.0f s) and the run (%.0f s) may both be cut, and the job lasts %d s" % (row["id"], prefs, e2e.CASE_DEADLINE_S, row["timeout_minutes"] * 60)
+
+
+def test_the_records_of_a_connection_accepted_before_the_run_are_not_the_runs_even_when_they_arrive_after_its_mark(tmp_path):
+    """The launch that reads the prefs of ours ends before the run begins, and a request of one of its connections that the server reads after the mark is of that launch: the slice is by arrival order and by connection, not by the moment of a write."""
+    world = _world(tmp_path)
+    log = world.services_log
+
+    def write(*records: Dict[str, Any]) -> None:
+        with open(log, "a", encoding="utf-8") as out:
+            for record in records:
+                out.write(json.dumps(record) + "\n")
+
+    write({"service": "site", "event": "accept", "conn": 1}, {"service": "site", "event": "handshake", "conn": 1})
+    marks = world.marks()
+    write({"service": "site", "event": "request", "conn": 1, "path": "/late"}, {"service": "hint", "event": "accept", "conn": 1}, {"service": "site", "event": "accept", "conn": 2},
+          {"service": "site", "event": "request", "conn": 2, "path": "/family"}, {"service": "site", "event": "datagram", "client": "cli46"})
+    seen = [(r["service"], r.get("conn"), r["event"]) for r in world.since(marks, log)]
+    assert seen == [("hint", 1, "accept"), ("site", 2, "accept"), ("site", 2, "request"), ("site", None, "datagram")], "the late request of the connection 1 of the site is not the run's; the same number at another service is another connection: %s" % seen
+
+
+def _answer_written(monkeypatch: pytest.MonkeyPatch, text: Any, code: int = 0) -> None:
+    """``read_build_prefs`` starts the command ``prefs``: a stand-in that writes ``text`` (None: nothing) to the ``--out`` file it is given and ends with ``code``."""
+    class Command:
+        def __init__(self, argv: List[str], **kwargs: Any) -> None:
+            self.pid, self.returncode = 0, code
+            if text is not None:
+                Path(argv[argv.index("--out") + 1]).write_text(text, encoding="utf-8")
+
+        def communicate(self, timeout: Any = None) -> Any:
+            return None, None
+
+    monkeypatch.setattr(e2e.subprocess, "Popen", Command)
+
+
+PREF = "network.http.http3.idle_timeout"
+
+
+@pytest.mark.parametrize("text, code, reason", [
+    pytest.param('{"build_prefs": {"network.http.http3.id', 0, "cannot be read", id="the-answer-was-cut"),
+    pytest.param("[]", 0, "has not the shape", id="the-answer-is-not-an-object"),
+    pytest.param(None, 3, "exited 3 and wrote no answer", id="no-answer"),
+    pytest.param('{"build_prefs": {}, "errors": []}', 0, "has no entry for " + PREF, id="the-answer-lacks-the-pref"),
+])
+def test_an_answer_of_the_command_that_reads_the_prefs_that_is_cut_or_missing_is_unmeasured_with_its_reason_and_never_an_exception(monkeypatch, tmp_path, text, code, reason):
+    _answer_written(monkeypatch, text, code)
+    world = _world(tmp_path)
+    case = {"read_prefs": [PREF]}
+    answer = e2e.read_build_prefs(world, "ours-x", "ours", case, tmp_path / "case.json", tmp_path, "cli46")
+    assert answer["build_prefs"][PREF]["value"] == cells.UNMEASURED, "no value of the browser was read: %s" % answer
+    assert len(answer["errors"]) == 1 and reason in answer["errors"][0], answer["errors"]
+    assert isinstance(answer["seconds"], float), "the duration of the launch that reads the prefs is a measure the record carries, in each way the command ends: %s" % answer

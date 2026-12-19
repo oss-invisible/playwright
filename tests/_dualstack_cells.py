@@ -27,6 +27,10 @@ n, outcome ``ok`` | ``error:<code of the error page>`` | ``unmeasured``, family,
 WebRTC is written as type, protocol, family, port, related port and the CLASS of its address: ``mdns`` (a ``.local`` name), ``<client>.lan4`` / ``<client>.lan6`` and ``<router>.wan4`` / ``<router>.wan6`` (the
 addresses of the plan of ``_dualstack_lab``), ``private`` (any other private address), ``other``. The address itself is never written, in the record or in an error (``redact``).
 
+THE PREFS OF THE BUILD (``read_prefs``): the names of prefs whose value the browser UNDER TEST holds are written in the record, ``build_prefs`` = ``{name: {"branch": "effective", "value": V}}`` (``V`` is ``unmeasured`` where the
+pref could not be read; ``errors`` says why). The retail side reads them once, from chrome through its Marionette, after its launch. Ours has no Marionette in the run (``-marionette`` would change what a page reads), so the
+command ``prefs`` launches ours ONCE MORE, before the run and outside it, as the run launches it (the same kind of profile) plus the three things of ``PREFS_LAUNCH_DIFFERENCES``, with Marionette (``read_ours_prefs``), reads the same pref the same way and closes it; the record of the run is given ``build_prefs`` by whoever ran the command.
+
 THE MODEL (``model``): a browser that has run before is enrolled by Nimbus in the rollouts of the record of the day (Happy Eyeballs among them) when it starts, while one on a new profile receives them seconds after it starts, racing its
 first page. The runs that ``he.control`` judges come back: ``model`` runs launch 1 on a new profile that trusts the CA of the lab, lets Nimbus enrol from the record the lab pins, ends the browser cleanly and leaves its profile in ``--out``
 (``prepare_nimbus_model`` for retail, ``prepare_ours_model`` for ours); the file ``<out>.result.json`` says what was made. A model with no active enrollment that sets ``network.http.happy_eyeballs_enabled`` is refused. A run with a
@@ -228,7 +232,7 @@ def lab_retail_prefs(dpr: float) -> Dict[str, Any]:
 #: The environment variables of the core's process that a case puts in (names from the core, ``REQUESTS_CA_BUNDLE`` is the one of ``requests``).
 CA_BUNDLE_VARIABLE = "REQUESTS_CA_BUNDLE"
 
-CASE_KEYS = ("name", "road", "destinations", "site_port", "hint_port", "plain_port", "plain_page_port", "h3_visits", "quic_road", "webrtc", "session", "prefs", "declaration", "contexts", "udp_stun", "ca_bundle", "geoip_mmdb", "seed", "site_log", "profile_model", "first_startup", "model_reads")
+CASE_KEYS = ("name", "road", "destinations", "site_port", "hint_port", "plain_port", "plain_page_port", "h3_visits", "quic_road", "webrtc", "session", "prefs", "declaration", "contexts", "udp_stun", "ca_bundle", "geoip_mmdb", "seed", "site_log", "profile_model", "first_startup", "model_reads", "read_prefs")
 WEBRTC_KEYS = ("permission", "stun", "stun_port")
 CONTEXT_KEYS = ("name", "road", "destinations")
 ROAD_KEYS = ("kind", "host", "port", "user", "password")
@@ -329,7 +333,7 @@ def parse_case(raw: Any, side: str) -> Dict[str, Any]:
     destinations = parse_destinations("destinations", case.get("destinations", []))
     out: Dict[str, Any] = {"name": name, "road": parse_road("road", case.get("road", {"kind": ROAD_DIRECT})), "destinations": destinations,
                            "h3_visits": 0, "quic_road": False, "webrtc": None, "session": bool(case.get("session", False)), "prefs": {}, "declaration": None, "contexts": [],
-                           "ca_bundle": None, "geoip_mmdb": None, "seed": DEFAULT_SEED, "site_log": None, "udp_stun": [], "profile_model": None, "first_startup": False, "model_reads": False}
+                           "ca_bundle": None, "geoip_mmdb": None, "seed": DEFAULT_SEED, "site_log": None, "udp_stun": [], "profile_model": None, "first_startup": False, "model_reads": False, "read_prefs": []}
     out["contexts"] = parse_contexts(case.get("contexts", []), side)
     used = set(destinations).union(*[set(c["destinations"]) for c in out["contexts"]])
     if used & set(SITE_DESTINATIONS):
@@ -392,6 +396,13 @@ def parse_case(raw: Any, side: str) -> Dict[str, Any]:
         if case["model_reads"] and not destinations:
             raise _refuse("model_reads", "is true and the case visits no destination (the reads are made on the document of the first visit of the first destination of the default context)", "name a destination, or leave it out")
         out["model_reads"] = case["model_reads"]
+    if "read_prefs" in case:
+        names = case["read_prefs"]
+        if not isinstance(names, list) or not names or not all(isinstance(name, str) and name for name in names) or len(set(names)) != len(names):
+            raise _refuse("read_prefs", "is %r" % (names,), "write a list of the names of prefs, each once, or leave it out")
+        if side == "ours-remote":
+            raise _refuse("read_prefs", "is for retail and for ours in process: ours-remote is served by ``launch_server`` and the command ``prefs`` launches the wrapper in process, so the pref it read would not be that of the served browser", "leave it out of the case of ours-remote")
+        out["read_prefs"] = list(names)
     if side == "retail" and out["declaration"] is not None:
         raise _refuse("declaration", "is for ours only (retail has no declaration)", "leave it out of the retail case")
     if side == "retail" and out["udp_stun"]:
@@ -1496,6 +1507,81 @@ def read_default_pref(session: Any, name: str) -> Dict[str, Any]:
     return {"name": name, "branch": "default", "value": json.loads(answer["value"])["value"]}
 
 
+#: The chrome script that reads a pref as THE BROWSER USES IT (the user branch when it holds a value, the default one otherwise: ``getXPref`` reads both) ONCE (``arguments[0]``: its name): ``{"value": ...}``, ``null`` where
+#: no pref of that name exists. No observer and no wait.
+EFFECTIVE_PREF_JS = """
+const [name] = arguments;
+const prefs = Services.prefs;
+let value = null;
+try {
+  const type = prefs.getPrefType(name);
+  value = type == prefs.PREF_BOOL ? prefs.getBoolPref(name) : type == prefs.PREF_INT ? prefs.getIntPref(name) : type == prefs.PREF_STRING ? prefs.getStringPref(name) : null;
+} catch (failure) {
+  value = null;
+}
+return JSON.stringify({value});
+"""
+PREF_BRANCH = "effective"
+
+
+def pref_reading(value: Any) -> Dict[str, Any]:
+    """The entry of ``build_prefs`` for what a chrome read gave: the value, or ``unmeasured`` where the browser holds no pref of that name (never a number the test chose)."""
+    return {"branch": PREF_BRANCH, "value": UNMEASURED if value is None else value}
+
+
+def read_pref(session: Any, name: str) -> Dict[str, Any]:
+    """The value of the pref ``name`` as the browser of the retail ``session`` uses it, read once through Marionette (chrome scope): an entry of ``build_prefs``."""
+    answer = session.call("chrome", "WebDriver:ExecuteScript", {"script": EFFECTIVE_PREF_JS, "args": [name]})
+    return pref_reading(json.loads(answer["value"])["value"])
+
+
+def read_retail_prefs(session: Any, names: Sequence[str], errors: List[str]) -> Dict[str, Dict[str, Any]]:
+    """``build_prefs`` of a retail run: each of ``names`` read once. A read that failed is ``unmeasured`` and an error of the record that says why, never a value."""
+    out: Dict[str, Dict[str, Any]] = {}
+    for name in names:
+        try:
+            out[name] = read_pref(session, name)
+        except (ValueError, KeyError, RuntimeError, OSError) as failure:
+            out[name] = pref_reading(None)
+            errors.append("build_prefs: %s was not read: %s: %s" % (name, type(failure).__name__, redact(str(failure))))
+        else:
+            if out[name]["value"] == UNMEASURED:
+                errors.append("build_prefs: the browser holds no pref named %s" % name)
+    return out
+
+
+#: What the launch that reads the prefs of ours (``read_ours_prefs``) has that the measured launch has not, and nothing else: the record of the cell lists them (``build_prefs_launch``), and a test holds the launch to this list.
+PREFS_LAUNCH_DIFFERENCES = ("argument: -marionette -remote-allow-system-access (MARIONETTE_ARGS)", "environment: MOZ_REMOTE_ALLOW_SYSTEM_ACCESS=1", "pref: marionette.port=0 (a free port)")
+
+
+def read_ours_prefs(case: Dict[str, Any]) -> Dict[str, Any]:
+    """``{"build_prefs": {...}, "errors": [...], "launch": {...}}`` of the build of ours: the launch of the run (``open_ours``: the same wrapper, road, prefs, core, binary and the same KIND of profile, a copy of the model of a case that comes
+    back or the profile that trusts the CA of the lab, ``returning_profile`` / ``trusting_profile``) made once more with the three things of ``PREFS_LAUNCH_DIFFERENCES`` and no other, each of ``case["read_prefs"]`` read once in chrome
+    scope as ``read_pref`` reads it for retail, and the browser closed. ``launch`` says which profile it was and lists the three differences (the record of the cell carries it). It runs OUTSIDE the run it is for (the command ``prefs``, started
+    by the caller before the run) so that nothing this launch asks of the lab is in the records of the run (``World.since``), and the browser of the run itself has no Marionette."""
+    import webfont_probe
+
+    errors: List[str] = []
+    found: Dict[str, Dict[str, Any]] = {}
+    with contextlib.ExitStack() as stack:
+        with mock.patch.dict(os.environ, dict(cell_environment(case, "ours"), MOZ_REMOTE_ALLOW_SYSTEM_ACCESS="1"), clear=True):
+            profile = launch_profile(stack, case)
+            with ours_session(case, profile, probe=True):
+                marionette = webfont_probe._Marionette(webfont_probe.marionette_active_port(profile))
+                try:
+                    marionette.call("WebDriver:NewSession", {"capabilities": {"alwaysMatch": {}}})
+                    marionette.call("Marionette:SetContext", {"value": "chrome"})
+                    for name in case["read_prefs"]:
+                        answer = marionette.call("WebDriver:ExecuteScript", {"script": EFFECTIVE_PREF_JS, "args": [name]})
+                        found[name] = pref_reading(json.loads(answer["value"])["value"])
+                        if found[name]["value"] == UNMEASURED:
+                            errors.append("build_prefs: the browser holds no pref named %s" % name)
+                finally:
+                    marionette.close()
+    kind = "model" if case["profile_model"] is not None else "trusting" if case["ca_bundle"] else "none"
+    return {"build_prefs": found, "errors": errors, "launch": {"profile": kind, "differs_from_the_measured_launch": list(PREFS_LAUNCH_DIFFERENCES)}}
+
+
 def first_startup_timeline(started: float, returned: float, opened: "Opened") -> Dict[str, Any]:
     """The ``timeline`` of a run started with ``-first-startup``, at the moment its launch returned (``started``: the wall clock, epoch seconds, just before the launch): ``rollout_pref_at_first_window`` is the value
     the rollout pref had on the default branch when the first window existed (``read_default_pref``, one read), ``first_request_seconds`` is filled by ``note_navigation``."""
@@ -1612,18 +1698,27 @@ def returning_profile(stack: contextlib.ExitStack, case: Dict[str, Any]) -> Path
     return nimbus.copy_profile_model(Path(case["profile_model"]), profile)
 
 
-def ours_session(case: Dict[str, Any], profile: Optional[Path]) -> Any:
-    """The wrapper in process for ``case``, as every cell of ours launches it (``profile`` None: no persistent profile)."""
+def launch_profile(stack: contextlib.ExitStack, case: Dict[str, Any]) -> Optional[Path]:
+    """The profile directory of ours for ``case``, chosen in ONE place for the launch of the run (``open_ours``) and the launch that reads the prefs (``read_ours_prefs``): a case with a ``profile_model`` comes back
+    (``returning_profile``), any other gets the profile that trusts the CA of the lab (``trusting_profile``, None for a case with no ``ca_bundle``)."""
+    return returning_profile(stack, case) if case["profile_model"] is not None else trusting_profile(stack, case)
+
+
+def ours_session(case: Dict[str, Any], profile: Optional[Path], probe: bool = False) -> Any:
+    """The wrapper in process for ``case``, as every cell of ours launches it (``profile`` None: no persistent profile). ``probe``: the launch of ``read_ours_prefs``, the same one with Marionette (``MARIONETTE_ARGS``, a free port)."""
     from invisible_playwright import InvisiblePlaywright
 
-    return InvisiblePlaywright(case["seed"], headless=True, proxy=ours_proxy(case["road"]), humanize=False, show_cursor=False, extra_prefs=_extra_prefs_of(effective_prefs(case)),
-                               udp_stun_servers=case["udp_stun"] or None, binary_path=os.environ.get("INVPW_BINARY_PATH") or None, profile_dir=profile)
+    prefs = _extra_prefs_of(effective_prefs(case))
+    if probe:
+        prefs = {**(prefs or {}), "marionette.port": 0}
+    return InvisiblePlaywright(case["seed"], headless=True, proxy=ours_proxy(case["road"]), humanize=False, show_cursor=False, extra_prefs=prefs,
+                               udp_stun_servers=case["udp_stun"] or None, binary_path=os.environ.get("INVPW_BINARY_PATH") or None, profile_dir=profile, **({"extra_args": list(MARIONETTE_ARGS)} if probe else {}))
 
 
 def open_ours(stack: contextlib.ExitStack, case: Dict[str, Any]) -> Opened:
     """The wrapper in process: ``InvisiblePlaywright``, a page of a new context with ``ignore_https_errors``, and a context for each road a case adds. With a ``ca_bundle`` the launch is persistent, on a profile that
     trusts the CA (``trusting_profile``): the root is the browser's, so its own requests trust it too; the pages stay in new contexts of the browser, as they are without a profile."""
-    profile = returning_profile(stack, case) if case["profile_model"] is not None else trusting_profile(stack, case)
+    profile = launch_profile(stack, case)
     session = ours_session(case, profile)
     browser = stack.enter_context(session)
     if profile is not None:
@@ -1690,6 +1785,8 @@ def run_side(side: str, case: Dict[str, Any], record: Dict[str, Any]) -> None:
                 record["launch"] = {"ok": False, "error": error_of(failure)}
                 return
             record["launch"] = {"ok": True, "error": None}
+            if side == "retail" and case["read_prefs"]:
+                record["build_prefs"] = read_retail_prefs(opened.default.session, case["read_prefs"], record["errors"])
             if case["profile_model"] is not None:
                 record["timeline"] = start_timeline(started, WALL(), opened)
             elif case["first_startup"]:
@@ -1723,6 +1820,24 @@ def model_main(side: str, case_file: Path, out: Path) -> int:
     return code
 
 
+def prefs_main(side: str, case_file: Path, out: Path) -> int:
+    """The command ``prefs``: ``read_ours_prefs`` and its answer written to ``out``. A launch or a read that failed is the answer too (``build_prefs`` ``unmeasured`` for each name and the error in ``errors``): exit code 0 when the answer was
+    written, 2 when the case could not be read."""
+    try:
+        case = parse_case(json.loads(Path(case_file).read_text(encoding="utf-8")), side)
+    except CaseError as failure:
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(json.dumps({"build_prefs": {}, "errors": [str(failure)]}, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        return 2
+    try:
+        answer = read_ours_prefs(case)
+    except BaseException as failure:      # noqa: BLE001  the answer is written whatever happened; the browser was closed by the stack of the launch
+        answer = {"build_prefs": {name: pref_reading(None) for name in case["read_prefs"]}, "errors": ["build_prefs: the launch that reads them failed: %s: %s" % (type(failure).__name__, redact(str(failure)))]}
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(answer, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    return 0
+
+
 def main(argv: Optional[Sequence[str]] = None) -> int:
     """Exit code: 0 when the record was written (a launch that failed is a record), 1 when the measurement crashed (the record has the crash in ``errors``), 2 when the case could not be read."""
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -1735,9 +1850,15 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     model.add_argument("--side", choices=("retail", "ours"), required=True)
     model.add_argument("--case", type=Path, required=True)
     model.add_argument("--out", type=Path, required=True, help="the directory the model profile is made in; what was made is written beside it, %s" % model_result_path(Path("<out>")).name)
+    prefs = sub.add_parser("prefs")
+    prefs.add_argument("--side", choices=("ours", "ours-remote"), required=True)
+    prefs.add_argument("--case", type=Path, required=True)
+    prefs.add_argument("--out", type=Path, required=True, help="the file the answer of ``read_ours_prefs`` is written to")
     args = parser.parse_args(argv)
     if args.command == "model":
         return model_main(args.side, args.case, args.out)
+    if args.command == "prefs":
+        return prefs_main(args.side, args.case, args.out)
     phases.start(args.out)      # the phase file is derived from --out: a case has no key for it (parse_case refuses an unknown one)
     raw = json.loads(args.case.read_text(encoding="utf-8"))
     record = new_record(args.side, str(raw.get("name")) if isinstance(raw, dict) else "unreadable")

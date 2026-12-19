@@ -18,6 +18,7 @@ What is held:
 from __future__ import annotations
 
 import copy
+import dataclasses
 import json
 import os
 import re
@@ -3147,7 +3148,7 @@ def test_the_exceptions_of_the_references_are_the_socks4_control_and_the_udp_ref
     by_slot = {slot: sorted(c.id for c in m.cells_catalogue() if slot in {s for s, _ in m.reference_deviations(c)}) for slot in ("ref_family", "ref_udp")}
     assert by_slot["ref_family"] == ["proxy-socks4-v6"]
     assert by_slot["ref_udp"] == sorted(["proxy-http-v4", "proxy-http-v6", "proxy-https-v4", "proxy-https-v6", "proxy-socks5-v4-v6", "proxy-socks5-none-v4", "proxy-socks5-none-v6", "proxy-socks4-v4",
-                                         "proxy-socks4-v6first", "proxy-socks4-v4first", "proxy-socks5-extra-v4", "socks5-names-only", "http-names-only", "names-only-literal"]), "the cells whose reference of the UDP is cli46u at an exit with one family"
+                                         "proxy-socks4-v6first", "proxy-socks4-v4first", "proxy-socks5-extra-v4", "socks5-names-only", "http-names-only", "names-only-literal", "names-only-h3-direct-home"]), "the cells whose reference of the UDP is cli46u at an exit with one family"
     assert {c.ref_udp.net for c in m.cells_catalogue() if c.ref_udp is not None and "ref_udp" in {s for s, _ in m.reference_deviations(c)}} == {"cli46u"}
 
 
@@ -3604,7 +3605,8 @@ def test_the_cells_of_the_proxy_that_takes_names_only_are_judged_on_the_outcome_
     configs = {c["name"]: c for c in m.proxy_configs(m.WHERE_PX, FAKE_HOST, ("c", "k"), SITE_PORT)}
     assert [name for name, config in configs.items() if config.get("names_only")] == [m.NAMES_ONLY_SOCKS5_ROAD.name, m.NAMES_ONLY_HTTP_ROAD.name]
     assert all(proxies.ProxyConfig.from_dict(configs[r.name]).names_only for r in roads.values()) and configs[m.NAMES_ONLY_SOCKS5_ROAD.name]["udp"] == "none"
-    assert not any(r.names_only for r in m.all_roads() if r not in roads.values()), "no other road takes names only"
+    names_only_roads = [r for r in m.all_roads() if r.names_only]
+    assert len(names_only_roads) == 3 and set(names_only_roads) == {m.NAMES_ONLY_SOCKS5_ROAD, m.NAMES_ONLY_HTTP_ROAD, m.HOME_NAMES_ONLY_SOCKS5_ROAD}, "the roads that take names only are exactly three: the two of the cells above and the one of the cell of the HTTPS record (hosted where a home reaches it)"
 
 
 def test_a_cell_judged_on_the_outcome_refuses_what_is_not_the_outcome_of_retail_through_its_own_proxy_and_the_readings_of_the_home_line():
@@ -3612,7 +3614,7 @@ def test_a_cell_judged_on_the_outcome_refuses_what_is_not_the_outcome_of_retail_
     ref = m.Reference("clipx", "dual-only", road=road)
     home = m.Reference("cli4", "dual-only")
     good = dict(road=road, workload="dual-only", ref_family=home, ref_outcome=ref, checks=("exit-asked",))
-    assert m.Cell("x", "g", "clipx", **good).references == (home, ref) and m.OUTCOME_CHECKS == ("exit-asked",)
+    assert m.Cell("x", "g", "clipx", **good).references == (home, ref) and m.OUTCOME_CHECKS == ("exit-asked", "connect-name", "direct-udp", "connect-start")
     assert m.Cell("x", "g", "clipx", **dict(good, ref_udp=m.Reference("cli46u", "dual-only"))).references == (home, m.Reference("cli46u", "dual-only"), ref)
     assert m.Cell("x", "g", "clipx", **dict(good, workload="dual-lit4", unreachable=("lit4",))).unreachable == ("lit4",)
     refused = {"no road": dict(good, road=None), "does not go through the road of the cell": dict(good, ref_outcome=m.Reference("clipx", "dual-only", road=other)),
@@ -3751,3 +3753,394 @@ def test_the_ip_literal_a_road_that_takes_names_only_cannot_reach_is_declared_by
 def test_no_entry_of_the_file_of_known_differences_names_the_cells_of_the_proxy_that_takes_names_only():
     """The outcome of these cells is the whole of what they say: a difference of ours there is red, never declared."""
     assert not [e for e in m.read_known()["differences"] if e["cell"] in NAMES_ONLY_CELLS]
+
+
+# ---------------------------------------------------------------------------------------------------------------------------------------------- the HTTPS record behind a proxy that takes names only and carries no UDP
+
+def udp_source(client: str, family: int, head: bytes, service: str = "hint", port: int = 50000) -> Dict[str, Any]:
+    """What the listener of a site writes for the first datagram of a source (``_dualstack_services``, ``event`` ``datagram``)."""
+    return {"service": service, "event": "datagram", "transport": "udp", "family": family, "port": 443, "client": client, "source_port": port, "size": 1200, "head": head.hex()}
+
+
+QUIC_INITIAL = bytes([0xC3, 0, 0, 0, 1, 8, 0, 0])
+#: Literals, not names of the matrix: this module is read (its decorators and its constants run) against an older ``_dualstack_matrix`` too, which has none of these names, and a test that guards a defect must reach its assertion there.
+PROBE_HEAD = b"LABPROBE"      # ``m.UDP_PROBE``
+H3_CELL = "names-only-h3-direct-home"      # ``m.NAMES_ONLY_H3_CELL``
+SECOND = "second-context"      # ``m.SECOND_CONTEXT``
+IDLE_PREF = "network.http.http3.idle_timeout"      # ``m.H3_IDLE_TIMEOUT_PREF``
+PROBES = [udp_source("cli46", 4, PROBE_HEAD), udp_source("cli46", 6, PROBE_HEAD)]
+
+
+def test_the_cell_of_the_https_record_is_a_home_that_reaches_the_site_behind_a_proxy_that_takes_names_only_and_carries_no_udp():
+    cell = m.cell_by_id(m.NAMES_ONLY_H3_CELL)
+    road = m.HOME_NAMES_ONLY_SOCKS5_ROAD
+    assert cell.group == m.NAMES_ONLY_H3_GROUP != m.NAMES_ONLY_GROUP and cell.net == "cli46" and lab.client(cell.net).direct, "the home has a road to the site: a datagram around the proxy arrives"
+    assert cell.road == road and road.names_only and road.kind == proxies.SOCKS5 and road.udp == proxies.UDP_NONE and road.where == m.WHERE_CTX, "the proxy of the class: SOCKS5, names only, UDP ASSOCIATE refused, where a home reaches it"
+    assert cell.workload == "hint" and cells.HINT_DESTINATION in m.WORKLOADS["hint"]["destinations"] and m.destination_host(cells.HINT_DESTINATION) == services.HINT_HOST
+    assert cell.ref_outcome == m.Reference("cli46", "hint", road=road, reads=(m.H3_IDLE_TIMEOUT_PREF,)), "retail from the same home through the same proxy: the outcome is judged against it, and it reads the idle timeout of its build"
+    assert cell.checks == ("exit-asked", m.CONNECT_NAME_CHECK, m.DIRECT_UDP_CHECK, m.CONNECT_START_CHECK) and set(cell.checks) <= set(m.OUTCOME_CHECKS)
+    assert cell.windows_key in {key for key in lab.WINDOWS_WHY_OS} and not m.perimeter(cell, "windows").runs and m.perimeter(cell, "linux").runs
+    parsed = cells.parse_case(m.build_case(cell, fake_ports(), "ca.pem", "geoip.mmdb"), cell.side)
+    assert parsed["road"]["kind"] == proxies.SOCKS5 and parsed["destinations"] == [cells.HINT_DESTINATION]
+    assert [c["name"] for c in m.proxy_configs(m.WHERE_CTX, FAKE_HOST, ("c", "k"), SITE_PORT) if c.get("names_only")] == [road.name]
+    assert len(m.UDP_PROBE) == services.UDP_HEAD_BYTES and not m.UDP_PROBE[0] & 0x80, "the probe is not a QUIC packet (the high bit of the first byte)"
+    assert cell.contexts == (m.Context(m.SECOND_CONTEXT, road, (cells.HINT_DESTINATION,)),), "a second context of the same browser, on the same road, loads the same page"
+    assert parsed["contexts"] == [{"name": m.SECOND_CONTEXT, "road": parsed["road"], "destinations": [cells.HINT_DESTINATION]}], "the case file makes the executor open it and visit the page after the default context"
+    assert m.exit_families(cell) == (4,) and m.all_roads().count(road) == 1, "the second context adds no road and no family"
+
+
+def test_no_datagram_from_the_home_counts_as_zero_only_when_the_listener_heard_the_probe_over_both_families():
+    assert m.check_direct_udp(PROBES, "cli46") == [], "the probe heard and nothing else: the count is zero"
+    deaf = m.check_direct_udp([], "cli46")
+    assert [d.signature for d in deaf] == ["direct.udp.listener ours=unmeasured expected=the datagram of the test counted, over IPv4+6"] and deaf[0].unmeasured, "a listener that heard nothing is red, never a zero"
+    half = m.check_direct_udp(PROBES[:1], "cli46")
+    assert [d.signature for d in half] == ["direct.udp.listener ours=unmeasured expected=the datagram of the test counted, over IPv6"]
+    from_elsewhere = [udp_source("cli4", 4, m.UDP_PROBE), udp_source("cli4", 6, m.UDP_PROBE)]
+    assert [d.column for d in m.check_direct_udp(from_elsewhere, "cli46")] == ["direct.udp.listener"], "a probe of another home is not the home's"
+
+
+@pytest.mark.parametrize("family, service", [(4, "hint"), (6, "hint"), (4, "site")])
+def test_a_datagram_that_reaches_the_site_from_the_home_besides_the_probe_is_the_count(family, service):
+    leak = udp_source("cli46", family, QUIC_INITIAL, service, 50001)
+    found = m.check_direct_udp(PROBES + [leak], "cli46")
+    assert [d.signature for d in found] == ["direct.udp.site ours=1 expected=0"] and not found[0].unmeasured
+    two = m.check_direct_udp(PROBES + [leak, dict(leak, source_port=50002)], "cli46")
+    assert [d.signature for d in two] == ["direct.udp.site ours=2 expected=0"]
+    quiet = [udp_source("clipx", 4, QUIC_INITIAL), dict(leak, event="attempt"), dict(leak, service="stun")]
+    assert m.check_direct_udp(PROBES + quiet, "cli46") == [], "only a datagram of the home to a site counts: another client, another event and another service do not"
+
+
+def test_the_connect_of_the_page_is_to_the_name_and_a_connect_to_a_hint_address_is_a_difference():
+    def row(target, kind, outcome, port=443):
+        return {"proxy": "x", "type": "socks5", "command": "CONNECT", "target_kind": kind, "target": target, "port": port, "outcome": outcome}
+
+    name = row(services.HINT_HOST, "name", "ok")
+    assert m.check_connect_name([row("echo.test", "name", "ok"), name], 443) is None
+    never = m.check_connect_name([row("echo.test", "name", "ok")], 443)
+    assert never is not None and never.unmeasured and never.signature == "connect.name ours=unmeasured expected=a CONNECT to the name of the site"
+    for address in (lab.SITE4, lab.SITE6):
+        refused = m.check_connect_name([name, row(address, "lit4" if address == lab.SITE4 else "lit6", "literal_refused")], 443)
+        assert refused is not None and refused.signature.startswith("connect.name ours=") and "literal_refused" in refused.signature and not refused.unmeasured
+    only_address = m.check_connect_name([row(lab.SITE4, "lit4", "literal_refused")], 443)
+    assert only_address is not None and "name:ok" in only_address.signature
+    assert m.check_connect_name([name], 8443) is not None, "a CONNECT at another port is not the page's"
+
+
+def h3_connect(target: str, kind: str, outcome: str = "ok") -> Dict[str, Any]:
+    """The record of the proxy for a CONNECT of the page ``h3hint.test`` (to its name, or to an address of its record)."""
+    return {"proxy": "x", "type": "socks5", "command": "CONNECT", "target_kind": kind, "target": target, "port": HINT_PORT, "outcome": outcome}
+
+
+QUICK_MS = 6.0      # what a page reads as connectStart when the browser connects as soon as the proxy answers (the 76 lab: ~6 ms)
+IDLE_TIMEOUT_S = 30      # the value of the pref in the build the fakes come from; a test that shows the threshold is the pref gives another
+
+
+def timed(row: Dict[str, Any], connect_start: float) -> Dict[str, Any]:
+    """The visit ``row`` with the Navigation Timing of its document as the page reads it (``cells.READ_JS``): ``connectStart`` is ``connect_start`` ms after the start of the navigation."""
+    return dict(row, timing={"navigation": {"fetchStart": 0.0, "domainLookupStart": 0.0, "domainLookupEnd": 0.0, "connectStart": connect_start, "requestStart": connect_start + 5.0}, "resources": []})
+
+
+def with_pref(rec: Dict[str, Any], seconds: Any = IDLE_TIMEOUT_S, name: str = IDLE_PREF) -> Dict[str, Any]:
+    """The record ``rec`` as the executor writes it when the case asked the browser for a pref of its build (``build_prefs``, ``cells.pref_reading``)."""
+    return dict(rec, build_prefs={name: {"branch": "effective", "value": seconds}})
+
+
+def names_only_h3_ours(connects: Sequence[Dict[str, Any]], site_log: Sequence[Dict[str, Any]], first: Optional[Dict[str, Any]] = None, second: Optional[Dict[str, Any]] = None,
+                       seconds: Any = IDLE_TIMEOUT_S, **more: Any) -> m.RunData:
+    """Ours in the cell of the HTTPS record: the page loaded over HTTP/2 in the default context and again in the second context of the same browser (``first`` and ``second`` are the visits when a test gives them, each connecting
+    at once, ``QUICK_MS``, when it does not), the exit asked through the proxy, ``connects`` the CONNECTs of the page and ``site_log`` what the listener of the site counted; the pref of the idle timeout of its build is ``seconds``."""
+    visits = [first or timed(visit(cells.HINT_DESTINATION, 4, "h2"), QUICK_MS), second or timed(visit(cells.HINT_DESTINATION, 4, "h2", context=SECOND), QUICK_MS)]
+    return run(with_pref(record(visits), seconds), proxy_log=[names_only_proxy_rows()[0]] + list(connects), echo_log=[{"service": "echo", "family": 4}], site_log=list(site_log), **more)
+
+
+def names_only_h3_through(seconds: Any = IDLE_TIMEOUT_S, connect_start: float = QUICK_MS) -> m.RunData:
+    """Retail through the same proxy (the reference of the outcome and the meter of the load): it loaded the page, its ``connectStart`` read ``connect_start`` ms, and the idle timeout of its build is ``seconds``."""
+    return run(with_pref(record([timed(visit(cells.HINT_DESTINATION, 4, "h2"), connect_start)]), seconds))
+
+
+def the_cell_of_the_https_record() -> m.Cell:
+    """The cell by its id, as a literal: a catalogue that has none is an assertion that fails, not an error of a name."""
+    found = [c for c in m.cells_catalogue() if c.id == H3_CELL]
+    assert found, "the catalogue has no cell %s: no cell loads the page whose HTTPS record announces h3 behind a SOCKS5 proxy that takes names only and carries no UDP" % H3_CELL
+    return found[0]
+
+
+@pytest.mark.parametrize("connects, site_log, signatures", [
+    pytest.param([h3_connect(services.HINT_HOST, "name")], PROBES + [udp_source("cli46", 4, QUIC_INITIAL, "hint", 50001)], ["direct.udp.site ours=1 expected=0"], id="a-datagram-reaches-the-site-direct"),
+    pytest.param([h3_connect(lab.SITE4, "lit4")], PROBES, ["connect.name ours=lit4:ok expected=name:ok only"], id="the-connect-is-to-an-address-instead-of-the-name"),
+])
+def test_a_page_that_loaded_is_red_when_a_datagram_reached_the_site_direct_or_the_connect_was_to_an_address(connects, site_log, signatures):
+    """The two checks of the cell of the HTTPS record are judged by ``judge_outcome`` (through ``judge_cell``): the same run with the CONNECT to the name and nothing but the probe at the site is green, and each of the two
+    readings alone makes it red, whatever else the page did (it loaded, and the exit was asked through the proxy)."""
+    cell = the_cell_of_the_https_record()
+    through = names_only_h3_through()
+    green = m.judge_outcome(cell, names_only_h3_ours([h3_connect(services.HINT_HOST, "name")], PROBES), through, fake_ports(), m.CellResult(cell.id, []))
+    assert green.differences == [] and green.reference_problems == []
+    red = judge_names_only(cell, names_only_h3_ours(connects, site_log), through)
+    assert [d.signature for d in red.differences] == signatures and red.reference_problems == []
+
+
+def timed_out(context: str) -> Dict[str, Any]:
+    return visit(cells.HINT_DESTINATION, outcome="error:timeout", context=context)
+
+
+@pytest.mark.parametrize("first, second, signatures", [
+    pytest.param(None, timed_out(SECOND), ["load.ctx:second-context/h3hint ours=error retail=ok"], id="the-second-context-does-not-load"),
+    pytest.param(None, {**visit(cells.HINT_DESTINATION, 4, "h2", context="elsewhere")}, ["load.ctx:second-context/h3hint ours=unmeasured retail=ok"], id="the-second-context-never-loaded-the-page"),
+    pytest.param(timed_out(cells.DEFAULT_CONTEXT), None, ["load.h3hint ours=error retail=ok"], id="the-first-context-does-not-load-and-the-second-does"),
+])
+def test_the_page_of_the_second_context_of_the_same_browser_is_judged_as_the_first_and_a_red_says_which_context_did_not_load(first, second, signatures):
+    """What the first answers of the DoH set in the browser is in force for the second context and not for the first: the page loads in the first and its lookups never answer in the second. The load of each context is a column
+    of its own, so a red says which one failed: ``load.h3hint`` is the default context, ``load.ctx:second-context/h3hint`` the second."""
+    cell = m.cell_by_id(m.NAMES_ONLY_H3_CELL)
+    through = names_only_h3_through()
+    green = m.judge_outcome(cell, names_only_h3_ours([h3_connect(services.HINT_HOST, "name")], PROBES), through, fake_ports(), m.CellResult(cell.id, []))
+    assert green.differences == [] and green.reference_problems == [] and green.readings_ours["ctx:second-context/tcp.h3hint"].startswith("ok/4"), "both contexts loaded: nothing is red, and the second one is shown"
+    red = judge_names_only(cell, names_only_h3_ours([h3_connect(services.HINT_HOST, "name")], PROBES, first=first, second=second), through)
+    assert [d.signature for d in red.differences] == signatures and red.reference_problems == []
+
+
+def test_a_cell_judged_on_the_outcome_takes_no_context_but_a_second_one_of_its_own_browser_on_its_road_and_workload():
+    cell = m.cell_by_id(m.NAMES_ONLY_H3_CELL)
+    other = m.road(proxies.SOCKS5, proxies.V4, proxies.UDP_NONE, where=m.WHERE_CTX)
+    assert other != cell.road
+    for text, context in (("another road", m.Context(m.SECOND_CONTEXT, other, (cells.HINT_DESTINATION,))), ("another name", m.Context("c", cell.road, (cells.HINT_DESTINATION,))),
+                          ("another destination", m.Context(m.SECOND_CONTEXT, cell.road, ("dual",)))):
+        with pytest.raises(ValueError, match="has a ref_outcome and contexts") as caught:
+            dataclasses.replace(cell, contexts=(context,))
+        assert "the cell %s" % cell.id in str(caught.value), text
+    assert dataclasses.replace(cell, contexts=()).contexts == () and dataclasses.replace(cell).contexts == cell.contexts
+
+
+# ---------------------------------------------------------------------------------------------------------------------------------------------- the page that waits for the idle timeout of HTTP/3 (connectStart)
+
+FIRST_CONTEXT = cells.DEFAULT_CONTEXT
+#: ``(context, the prefix of its columns)``: the first context and the second one of the same browser, each with the column of its own.
+CONTEXTS = [pytest.param(FIRST_CONTEXT, "", id="first-context"), pytest.param(SECOND, "ctx:second-context/", id="second-context")]
+
+
+def ours_connecting(first_ms: float, second_ms: float, seconds: Any = IDLE_TIMEOUT_S) -> m.RunData:
+    """Ours in the cell of the HTTPS record: the page loaded in each context, its ``connectStart`` read ``first_ms`` and ``second_ms``, and the pref of the idle timeout of its build is ``seconds``."""
+    return names_only_h3_ours([h3_connect(services.HINT_HOST, "name")], PROBES, first=timed(visit(cells.HINT_DESTINATION, 4, "h2"), first_ms),
+                              second=timed(visit(cells.HINT_DESTINATION, 4, "h2", context=SECOND), second_ms), seconds=seconds)
+
+
+def judged_h3(ours: m.RunData, through: m.RunData) -> m.CellResult:
+    cell = the_cell_of_the_https_record()
+    return m.judge_outcome(cell, ours, through, fake_ports(), m.CellResult(cell.id, []))
+
+
+def in_context(context: str, ms: float) -> Tuple[float, float]:
+    """``(the connectStart of the first context, of the second)`` when ``context`` reads ``ms`` and the other connects at once."""
+    return (ms, QUICK_MS) if context == FIRST_CONTEXT else (QUICK_MS, ms)
+
+
+def kind_of(result: m.CellResult) -> str:
+    """``green`` (nothing is red), ``red`` (one difference that is not unmeasured: the page waited), ``blocked`` (one that is unmeasured and reads ``blocked: ``), ``unmeasured`` or ``other``, with the signatures."""
+    found = result.differences
+    if not found and not result.reference_problems:
+        return "green"
+    if len(found) == 1 and not result.reference_problems:
+        d = found[0]
+        if not d.unmeasured and "waited for the HTTP/3 idle timeout" in d.signature:
+            return "red"
+        if d.unmeasured and " ours=blocked: " in d.signature:
+            return "blocked"
+        if d.unmeasured and " ours=unmeasured " in d.signature:
+            return "unmeasured"
+    return "other: %s %s" % ([d.signature for d in found], result.reference_problems)
+
+
+@pytest.mark.parametrize("seconds", [30, 10])
+def test_a_page_that_connects_as_soon_as_the_proxy_answers_is_green_in_each_context_and_its_connect_start_is_shown(seconds):
+    """Both contexts connect at once and retail through the same proxy too, whatever the idle timeout of the build is: nothing is red, and what each page read is in the report."""
+    result = judged_h3(ours_connecting(QUICK_MS, QUICK_MS, seconds), names_only_h3_through(seconds))
+    assert result.differences == [] and result.reference_problems == [], [d.signature for d in result.differences] + result.reference_problems
+    assert result.readings_ours.get("connect.h3hint") == "6 ms" and result.readings_ours.get("connect.ctx:second-context/h3hint") == "6 ms", "ours: the connectStart of each context is shown: %s" % result.readings_ours
+    assert result.readings_retail.get("connect.h3hint") == "6 ms", "retail's reading, the meter of the load, is shown: %s" % result.readings_retail
+
+
+@pytest.mark.parametrize("context, prefix", CONTEXTS)
+@pytest.mark.parametrize("seconds, ms", [(30, 30096), (10, 10100)])
+def test_a_page_that_waited_for_the_http3_idle_timeout_of_its_build_is_red_in_the_context_that_waited(context, prefix, seconds, ms):
+    """The defect of engine 76: the page loads, and the browser began to connect only after the idle timeout of HTTP/3 (connectStart ~30096 ms against ~6). The column says which context waited; the other one is not touched."""
+    first, second = in_context(context, ms)
+    result = judged_h3(ours_connecting(first, second, seconds), names_only_h3_through(seconds))
+    column = "connect.%sh3hint" % prefix
+    assert [d.signature for d in result.differences] == ["%s ours=%d ms expected=below %d ms: the page waited for the HTTP/3 idle timeout of the build (network.http.http3.idle_timeout = %d s)" % (column, ms, seconds * 1000, seconds)], \
+        "a connectStart of %d ms in the %s with an idle timeout of %d s: the page waited for it" % (ms, context, seconds)
+    assert not result.differences[0].unmeasured and result.reference_problems == [], "a wait is a defect of the page, not an unmeasured reading, and the meter is fine"
+
+
+@pytest.mark.parametrize("ms, seconds, expected", [
+    (8000, 30, "green"), (8000, 10, "blocked"), (12000, 30, "green"), (12000, 10, "red"), (14999, 30, "green"), (15000, 30, "blocked"), (29999, 30, "blocked"), (30000, 30, "red"), (4999, 10, "green"), (5000, 10, "blocked"),
+])
+def test_the_threshold_is_half_of_the_idle_timeout_the_browser_reports_and_the_whole_of_it_and_no_number_of_the_test(ms, seconds, expected):
+    """The same time is read differently by a build whose pref says 30 s and one that says 10 s: half of the pref (inclusive) and the pref (inclusive) are the two edges, taken from the record of ours."""
+    result = judged_h3(ours_connecting(ms, QUICK_MS, seconds), names_only_h3_through(seconds))
+    assert kind_of(result) == expected, "connectStart %d ms with network.http.http3.idle_timeout = %d s: expected %s, got %s" % (ms, seconds, expected, kind_of(result))
+
+
+@pytest.mark.parametrize("context, prefix", CONTEXTS)
+def test_a_page_between_half_the_idle_timeout_and_the_whole_of_it_is_blocked_in_the_column_of_its_context_and_never_green(context, prefix):
+    first, second = in_context(context, 20000)
+    result = judged_h3(ours_connecting(first, second), names_only_h3_through())
+    assert kind_of(result) == "blocked", [d.signature for d in result.differences]
+    d = result.differences[0]
+    assert d.column == "connect.%sh3hint" % prefix and d.signature.startswith("%s ours=blocked: " % d.column) and "20000 ms" in d.signature and "15000 ms" in d.signature, d.signature
+
+
+def kinds_by_column(result: m.CellResult) -> Dict[str, List[str]]:
+    """What each difference of ``result`` says, by column: ``unequal`` (the two idle timeouts differ), ``blocked``, ``red`` (the page waited), ``unmeasured`` or ``other``."""
+    out: Dict[str, List[str]] = {}
+    for d in result.differences:
+        kind = ("unequal" if "expected=the same idle timeout" in d.signature else "blocked" if " ours=blocked: " in d.signature else "red" if "waited for the HTTP/3 idle timeout" in d.signature
+                else "unmeasured" if d.unmeasured else "other")
+        out.setdefault(d.column, []).append(kind)
+    return out
+
+
+BOTH_COLUMNS = ("connect.h3hint", "connect.ctx:second-context/h3hint")
+
+
+@pytest.mark.parametrize("meter_ms, meter_seconds, seconds, expected", [
+    pytest.param(16000, 30, 30, ["blocked"], id="retail-reads-half-of-the-timeout-both-builds-share"),
+    pytest.param(6000, 10, 30, ["unequal", "blocked"], id="retail-reads-half-of-its-own-smaller-timeout"),
+    pytest.param(5000, 30, 10, ["unequal", "blocked"], id="retail-reads-half-of-OURS-which-is-the-smaller-one"),
+    pytest.param(4999, 30, 10, ["unequal"], id="retail-reads-less-than-half-of-the-smaller-one"),
+])
+def test_a_slow_load_of_retail_through_the_same_proxy_blocks_the_verdict_from_half_of_the_smaller_of_the_two_idle_timeouts(meter_ms, meter_seconds, seconds, expected):
+    """Retail is the meter of the load: when it reads half of the SMALLER idle timeout of the two builds or more, ours reading 6 ms in either context is not shown to be quick, and a green would be a claim nothing supports."""
+    result = judged_h3(ours_connecting(QUICK_MS, QUICK_MS, seconds), names_only_h3_through(meter_seconds, meter_ms))
+    assert kinds_by_column(result) == {column: expected for column in BOTH_COLUMNS}, [d.signature for d in result.differences]
+    assert all(d.unmeasured for d in result.differences if " ours=blocked: " in d.signature), "a blocked reading cannot be declared away"
+    assert all(d.signature.startswith("%s ours=blocked: retail through the same proxy read %d ms" % (d.column, meter_ms)) for d in result.differences if " ours=blocked: " in d.signature), [d.signature for d in result.differences]
+
+
+@pytest.mark.parametrize("seconds, meter_seconds", [(30, 10), (10, 30)])
+def test_an_idle_timeout_of_ours_that_is_not_the_one_of_retail_is_red_by_itself_in_each_column(seconds, meter_seconds):
+    """A site reads the idle timeout on the wire (the QUIC transport parameter max_idle_timeout): two builds that hold different values are a difference whatever the page did, and it is not an unmeasured reading."""
+    result = judged_h3(ours_connecting(QUICK_MS, QUICK_MS, seconds), names_only_h3_through(meter_seconds))
+    assert [(d.column, d.signature) for d in result.differences] == [
+        (column, "%s ours=%d s retail=%d s expected=the same idle timeout (network.http.http3.idle_timeout): a site reads it on the wire, in the QUIC transport parameter max_idle_timeout" % (column, seconds, meter_seconds)) for column in BOTH_COLUMNS]
+    assert not any(d.unmeasured for d in result.differences) and result.reference_problems == []
+
+
+@pytest.mark.parametrize("column, signature, unmeasured", [
+    pytest.param("connect.h3hint", "connect.h3hint ours=30096 ms expected=below 30000 ms: the page waited for the HTTP/3 idle timeout of the build (network.http.http3.idle_timeout = 30 s)", False, id="the-page-waited"),
+    pytest.param("connect.ctx:second-context/h3hint", "connect.ctx:second-context/h3hint ours=blocked: connectStart 20000 ms is between half of the idle timeout and the whole of it expected=below 15000 ms", True, id="blocked"),
+    pytest.param("connect.h3hint", "connect.h3hint ours=30 s retail=10 s expected=the same idle timeout (network.http.http3.idle_timeout)", False, id="the-two-timeouts-differ"),
+])
+def test_a_difference_of_the_time_of_a_page_cannot_be_declared_in_the_file_of_known_differences(column, signature, unmeasured):
+    """The time of the page is a defect of the page and not a difference to wait for: the file refuses the entry, and the verdict neither takes it nor lets it close the difference."""
+    cell = H3_CELL
+    problems = m.known_problems(file_of(entry(cell, signature)), IDS, file_of(), "present")
+    assert any("the time of a page" in p and "cannot be declared" in p for p in problems), problems
+    verdict = m.judge([m.CellResult(cell, [m.Difference(column, signature, unmeasured)])], [entry(cell, signature)], {}, [cell], engine=75, system="linux")
+    assert [row["status"] for row in verdict.rows] == ["unmeasured" if unmeasured else "differs"], "the entry does not declare it: %s" % verdict.rows
+    assert any("declares the time of a page" in red and "cannot be declared" in red for red in verdict.red), verdict.red
+
+
+@pytest.mark.parametrize("context, prefix", CONTEXTS)
+def test_the_column_that_check_connect_start_gives_to_a_difference_is_a_column_of_the_time_of_a_page(context, prefix):
+    """The columns of the time of a page are the ones ``check_connect_start`` names, built by the same function: a page that waited is a difference in the column ``is_time_column`` recognises."""
+    first, second = in_context(context, 30096)
+    result = judged_h3(ours_connecting(first, second), names_only_h3_through())
+    assert [d.column for d in result.differences] == ["connect.%sh3hint" % prefix] == [m.connect_start_column(prefix, "h3hint")], [d.signature for d in result.differences]
+    assert m.is_time_column(result.differences[0].column)
+
+
+def test_the_columns_of_the_time_of_a_page_are_the_two_that_the_cell_of_the_https_record_reads_and_no_other():
+    assert m.time_columns() == {"connect.h3hint", "connect.ctx:second-context/h3hint"}, sorted(m.time_columns())
+    assert all(m.is_time_column(column) for column in ("connect.h3hint", "connect.ctx:second-context/h3hint"))
+
+
+@pytest.mark.parametrize("column", ["connect.name", "connect.target", "connect.refused", "connect.absolute", "connect.error", "connect.allowed"])
+def test_a_column_of_the_connect_of_the_proxy_that_begins_with_connect_is_not_the_time_of_a_page(column):
+    """Only the columns of ``check_connect_start`` are the time of a page: the other checks of the CONNECT of the proxy begin with the same word and are differences that can be declared."""
+    assert not m.is_time_column(column)
+
+
+def test_the_file_of_known_differences_declares_no_time_of_a_page_and_keeps_the_entry_of_the_connect_target_of_the_preconnect():
+    """The entry ``connect.target ours=name expected=literal`` of the cell ``preconnect-http-proxy`` is a difference of the CONNECT of the proxy, not the time of a page: ``known_problems`` does not refuse it."""
+    raw = m.read_known()
+    problems = m.known_problems(raw, m.judged_ids(), raw, "present")
+    assert [p for p in problems if "the time of a page" in p] == [], problems
+    declared = [e for e in raw["differences"] if e["cell"] == "preconnect-http-proxy" and e["signature"] == "connect.target ours=name expected=literal"]
+    assert len(declared) == 1 and not m.is_time_column("connect.target")
+
+
+def without_pref(run_data: m.RunData) -> m.RunData:
+    run_data.record.pop("build_prefs")
+    return run_data
+
+
+def pref_of(run_data: m.RunData, value: Any) -> m.RunData:
+    run_data.record["build_prefs"][IDLE_PREF]["value"] = value
+    return run_data
+
+
+def without_timing(run_data: m.RunData) -> m.RunData:
+    for row in run_data.record["visits"]:
+        row.pop("timing", None)
+    return run_data
+
+
+def timing_without_connect_start(run_data: m.RunData) -> m.RunData:
+    for row in run_data.record["visits"]:
+        row["timing"]["navigation"]["connectStart"] = None
+    return run_data
+
+
+@pytest.mark.parametrize("ours, expected_what", [
+    pytest.param(lambda: without_pref(ours_connecting(QUICK_MS, QUICK_MS)), "the pref network.http.http3.idle_timeout of the build, read from the browser", id="ours-has-no-pref"),
+    pytest.param(lambda: pref_of(ours_connecting(QUICK_MS, QUICK_MS), "unmeasured"), "the pref network.http.http3.idle_timeout of the build, read from the browser", id="the-browser-held-no-pref"),
+    pytest.param(lambda: pref_of(ours_connecting(QUICK_MS, QUICK_MS), 0), "the pref network.http.http3.idle_timeout of the build, read from the browser", id="the-pref-is-no-timeout"),
+    pytest.param(lambda: without_timing(ours_connecting(QUICK_MS, QUICK_MS)), "the connectStart of the navigation of the page", id="the-page-gave-no-timing"),
+    pytest.param(lambda: timing_without_connect_start(ours_connecting(QUICK_MS, QUICK_MS)), "the connectStart of the navigation of the page", id="the-timing-has-no-connectStart"),
+])
+def test_a_pref_or_a_connect_start_the_record_of_ours_does_not_hold_is_unmeasured_in_each_context_and_never_an_agreement(ours, expected_what):
+    result = judged_h3(ours(), names_only_h3_through())
+    assert [d.signature for d in result.differences] == ["connect.h3hint ours=unmeasured expected=%s" % expected_what, "connect.ctx:second-context/h3hint ours=unmeasured expected=%s" % expected_what], [d.signature for d in result.differences]
+    assert all(d.unmeasured for d in result.differences), "an unmeasured reading cannot be declared away"
+
+
+@pytest.mark.parametrize("meter", [pytest.param(lambda: without_pref(names_only_h3_through()), id="retail-has-no-pref"), pytest.param(lambda: without_timing(names_only_h3_through()), id="retail-has-no-timing"),
+                                   pytest.param(lambda: pref_of(names_only_h3_through(), 0), id="retail-pref-is-no-timeout")])
+def test_a_meter_that_the_retail_run_did_not_read_is_a_problem_of_the_reference_and_never_a_green(meter):
+    result = judged_h3(ours_connecting(QUICK_MS, QUICK_MS), meter())
+    assert result.differences == [] and len(result.reference_problems) == 1, "the problem of the meter is said once: %s %s" % ([d.signature for d in result.differences], result.reference_problems)
+    assert "the meter of the load is broken" in result.reference_problems[0] and "load of h3hint" in result.reference_problems[0], result.reference_problems
+
+
+def test_a_visit_that_did_not_load_says_so_by_its_own_column_and_has_no_connect_start_to_judge():
+    result = judged_h3(names_only_h3_ours([h3_connect(services.HINT_HOST, "name")], PROBES, first=timed_out(FIRST_CONTEXT)), names_only_h3_through())
+    assert [d.signature for d in result.differences] == ["load.h3hint ours=error retail=ok"], "the load is red once; no time is read of a page that did not load"
+
+
+@pytest.mark.parametrize("probe, site_log, expected", [
+    pytest.param({"counted": False, "guard_s": 60.0}, [], ["direct.udp.listener ours=blocked: the listener of the site counted no datagram of the test within the guard of 60 s expected=the datagram of the test counted, over IPv4+6"], id="the-guard-ended-the-wait"),
+    pytest.param({"counted": False, "guard_s": 60.0}, PROBES[:1], ["direct.udp.listener ours=blocked: the listener of the site counted no datagram of the test within the guard of 60 s expected=the datagram of the test counted, over IPv6"], id="the-guard-ended-after-one-family"),
+    pytest.param({"counted": True, "guard_s": 60.0}, [], ["direct.udp.listener ours=unmeasured expected=the datagram of the test counted, over IPv4+6"], id="the-wait-ended-by-itself-and-the-record-has-no-probe"),
+])
+def test_a_guard_that_ended_the_wait_for_the_probe_is_blocked_and_never_the_unmeasured_of_a_listener_that_was_shown_deaf(probe, site_log, expected):
+    ours = names_only_h3_ours([h3_connect(services.HINT_HOST, "name")], site_log)
+    ours.record["udp_probe"] = probe
+    result = judged_h3(ours, names_only_h3_through())
+    assert [d.signature for d in result.differences] == expected, [d.signature for d in result.differences]
+    assert all(d.unmeasured for d in result.differences), "red, and never an outcome of the comparison"
+    ended = [d for d in result.differences if " ours=blocked: " in d.signature]
+    assert bool(ended) == (probe["counted"] is False) and all(cells.is_blocked(d.signature.split(" ours=")[1]) for d in ended), "a guard that ended reads blocked, as the visits that a guard ended do"
+
+
+def test_the_cell_of_the_https_record_asks_the_browser_for_the_idle_timeout_of_its_build_and_so_does_retail_through_its_proxy():
+    cell = the_cell_of_the_https_record()
+    assert "connect-start" in cell.checks, "the cell has the time check: %s" % (cell.checks,)
+    assert getattr(cell.ref_outcome, "reads", None) == (IDLE_PREF,), "retail through the same proxy reads the pref of its build too: it is the meter of the load"
+    ours_case = m.build_case(cell, fake_ports(), "ca.pem", "geoip.mmdb")
+    retail_case = m.build_reference_case(cell.ref_outcome, fake_ports(), "ca.pem")
+    assert ours_case.get("read_prefs") == [IDLE_PREF] and retail_case.get("read_prefs") == [IDLE_PREF], "both case files name the pref, so both records carry it (ours: %s, retail: %s)" % (ours_case.get("read_prefs"), retail_case.get("read_prefs"))
+    assert cells.parse_case(ours_case, cell.side).get("read_prefs") == [IDLE_PREF] and cells.parse_case(retail_case, "retail").get("read_prefs") == [IDLE_PREF]
+    assert "read_prefs" not in m.build_reference_case(cell.ref_family, fake_ports(), "ca.pem"), "the home line is not asked for it"
+    with pytest.raises(ValueError, match="does not read network.http.http3.idle_timeout"):
+        dataclasses.replace(cell, ref_outcome=m.Reference("cli46", "hint", road=cell.road))
