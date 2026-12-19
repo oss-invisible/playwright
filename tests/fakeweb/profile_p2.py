@@ -43,12 +43,12 @@ class Heard:
         self.listeners = []
 
     def start(self, request):
-        self.open[id(request)] = request.url
+        self.open[request] = request.url
         self.last = ("request", request.method, request.url)
         self._notify()
 
     def end(self, request, kind):
-        url = self.open.pop(id(request), None) or request.url
+        url = self.open.pop(request, None) or request.url
         self.ended[url] += 1
         self.last = (kind, request.method, url)
         self._notify()
@@ -209,17 +209,17 @@ def navigate(page, url, *, hang_guard_ms=HANG_GUARD_MS, may_lose_url=None, state
             frame = request.frame.url[:100]
         except Exception:
             frame = None
-        open_requests[id(request)] = {"type": request.resource_type, "method": request.method, "url": request.url[:160],
+        open_requests[request] = {"type": request.resource_type, "method": request.method, "url": request.url[:160],
                                       "frame": frame, "t": round(time.monotonic() - t0, 2)}
         heard.start(request)
 
     def finished(request):
-        open_requests.pop(id(request), None)
+        open_requests.pop(request, None)
         note("ended", request)
         heard.end(request, "requestfinished")
 
     def failed(request):
-        open_requests.pop(id(request), None)
+        open_requests.pop(request, None)
         note("ended", request)
         heard.end(request, "requestfailed")
 

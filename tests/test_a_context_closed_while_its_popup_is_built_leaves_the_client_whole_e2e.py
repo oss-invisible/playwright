@@ -105,10 +105,10 @@ class _Rig:
         self.lock = threading.Lock()
         self.current = _Round("setup")
         self.rounds = {}                # adoption thread name -> its round
-        self.oracles = {}               # id(connection) -> (connection, kind, WireOracle)
+        self.oracles = {}               # connection -> (connection, kind, WireOracle)
         self.lines = []                 # (round label, text): every finding, in the order it was made
         self.held = 0
-        self.piped = set()              # id(connection) of the stock client's driver connection, which only carries the pipe
+        self.piped = set()              # the stock client's driver connection, which only carries the pipe
 
     def start_round(self, label):
         with self.lock:
@@ -126,17 +126,17 @@ class _Rig:
         def dispatch(conn, msg, *args, **kwargs):
             with rig.lock:
                 label = rig.current.label
-                entry = rig.oracles.get(id(conn))
+                entry = rig.oracles.get(conn)
                 if entry is None:
-                    entry = rig.oracles[id(conn)] = (conn, kind, WireOracle(known=("",)))
+                    entry = rig.oracles[conn] = (conn, kind, WireOracle(known=("",)))
                 oracle = entry[2]
                 before = len(oracle.problems)
                 fresh = []
                 if str(msg.get("guid") or "").startswith("jsonPipe@") or (msg.get("params") or {}).get("type") == "JsonPipe":
                     # The stock client's own driver connection carries the served browser's messages inside the events of a
                     # JsonPipe; the connection that holds them as objects is the second one, which is judged. Not this one.
-                    rig.piped.add(id(conn))
-                if id(conn) not in rig.piped:
+                    rig.piped.add(conn)
+                if conn not in rig.piped:
                     try:
                         oracle.feed(msg)
                     except Exception as exc:        # the oracle itself failed: it is a finding, never silence

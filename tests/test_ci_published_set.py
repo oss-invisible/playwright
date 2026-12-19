@@ -306,11 +306,11 @@ def test_a_label_that_is_not_the_engine_of_the_set_is_refused(tmp_path, monkeypa
 def _written_tags(path: Path) -> list:
     """The `firefox-<N>` string constants of the CODE of a script (docstrings and comments are prose, and may name a release)."""
     tree = ast.parse(path.read_text(encoding="utf-8"))
-    docstrings = {id(n.body[0].value) for n in ast.walk(tree) if isinstance(n, (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
+    docstrings = {n.body[0].value for n in ast.walk(tree) if isinstance(n, (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
                   and n.body and isinstance(n.body[0], ast.Expr) and isinstance(getattr(n.body[0], "value", None), ast.Constant)}
     import re
 
-    return [(n.lineno, n.value) for n in ast.walk(tree) if isinstance(n, ast.Constant) and isinstance(n.value, str) and id(n) not in docstrings
+    return [(n.lineno, n.value) for n in ast.walk(tree) if isinstance(n, ast.Constant) and isinstance(n.value, str) and n not in docstrings
             and re.fullmatch(r"firefox-\d+(-candidate)?", n.value)]
 
 

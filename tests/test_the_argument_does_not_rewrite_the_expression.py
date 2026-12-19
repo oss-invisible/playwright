@@ -252,14 +252,14 @@ def test_the_callers_text_is_evaluated_in_one_place_and_wrapped_in_none():
     for rel, tree in _package_trees():
         # A docstring that explains the old wrapper quotes it; it is prose,
         # not a literal anything sends.
-        docstrings = {id(n.body[0].value) for n in ast.walk(tree)
+        docstrings = {n.body[0].value for n in ast.walk(tree)
                       if isinstance(n, (ast.Module, ast.ClassDef, ast.FunctionDef,
                                         ast.AsyncFunctionDef))
                       and n.body and isinstance(n.body[0], ast.Expr)
                       and isinstance(n.body[0].value, ast.Constant)}
         for node in ast.walk(tree):
             if (isinstance(node, ast.Constant) and isinstance(node.value, str)
-                    and id(node) not in docstrings
+                    and node not in docstrings
                     and "typeof r === 'function'" in node.value):
                 wrappers.append("%s:%d" % (rel, node.lineno))
         for owner in ast.walk(tree):

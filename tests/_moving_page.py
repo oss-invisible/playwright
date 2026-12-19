@@ -7,8 +7,8 @@ def _landing(url: str) -> str:
     return "/landed" + url[url.index("?"):]
 
 
-#: The pages (by address) the frame may still go with, for each page of the browser (by `id`): the page sent last when `goto` answered, and, from a
-#: `goto` that raised, every page it may have gone with (`_goto`). `forget` takes a page out when its test ends: an `id` is reused.
+#: The pages (by address) the frame may still go with, for each page of the browser (by the page itself): the page sent last when `goto` answered, and, from a
+#: `goto` that raised, every page it may have gone with (`_goto`). `forget` takes a page out when its test ends.
 _SENT: dict = {}
 
 
@@ -18,7 +18,7 @@ note = None
 
 
 def forget(page) -> None:
-    _SENT.pop(id(page), None)
+    _SENT.pop(page, None)
 
 
 def _goto(page, url, *, the_page_before_may_move, our_page_may_stop_ours, **kwargs) -> frozenset:
@@ -42,7 +42,7 @@ def _goto(page, url, *, the_page_before_may_move, our_page_may_stop_ours, **kwar
     than it only judged the speed of the machine."""
     from invisible_playwright.sync_api import Error
 
-    before = _SENT.get(id(page), frozenset()) if the_page_before_may_move else frozenset()
+    before = _SENT.get(page, frozenset()) if the_page_before_may_move else frozenset()
     if note:
         note("goto", url=url, before=sorted(before))
     try:
@@ -65,5 +65,5 @@ def _goto(page, url, *, the_page_before_may_move, our_page_may_stop_ours, **kwar
         possible = before | {url}
     else:
         possible = frozenset({url})
-    _SENT[id(page)] = possible
+    _SENT[page] = possible
     return possible

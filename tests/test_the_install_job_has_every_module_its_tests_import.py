@@ -169,10 +169,10 @@ def third_party_imports(root: Path) -> dict[str, dict[str, bool]]:
     found: dict[str, dict[str, bool]] = {}
     for path in sorted((root / "tests").rglob("*.py")):
         tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
-        guarded: set[int] = set()
+        guarded: set[ast.AST] = set()
         for node in ast.walk(tree):
             if isinstance(node, ast.Try) and any(_guards_import_error(h) for h in node.handlers):
-                guarded |= {id(n) for b in node.body for n in ast.walk(b) if isinstance(n, (ast.Import, ast.ImportFrom))}
+                guarded |= {n for b in node.body for n in ast.walk(b) if isinstance(n, (ast.Import, ast.ImportFrom))}
         rel = path.relative_to(root).as_posix()
         for node in ast.walk(tree):
             if isinstance(node, ast.Import):
@@ -184,7 +184,7 @@ def third_party_imports(root: Path) -> dict[str, dict[str, bool]]:
             for mod in mods:
                 if mod in sys.stdlib_module_names or mod in own:
                     continue
-                found.setdefault(mod, {})[rel] = found.get(mod, {}).get(rel, True) and id(node) in guarded
+                found.setdefault(mod, {})[rel] = found.get(mod, {}).get(rel, True) and node in guarded
     return found
 
 

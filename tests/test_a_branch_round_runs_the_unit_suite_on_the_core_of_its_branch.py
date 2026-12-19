@@ -9,8 +9,11 @@ The rule (no network, no browser: the workflow files are read, and the script of
   `wrapper-ref:` line), and the wheel must build EXACTLY the pin; another version, or no such core branch, is red and says which.
 * The unit job (both systems) and the five other jobs that install the package install that wheel BEFORE the package, so the pin is satisfied without
   the index.
-* What stays red: a push to main and every caller that does not pass `from-branch` (e2e.yml, fakeweb.yml, firefox-launch-matrix.yml), and publish.yml, which
-  asks the index itself and does not call this.
+* Every workflow that calls `core-on-index.yml` (tests.yml, e2e.yml, fakeweb.yml, firefox-launch-matrix.yml) passes `from-branch` and its own `caller`: a caller
+  that does not is a workflow that is red, or skipped, for a whole branch round whose pin is not on the index (fakeweb.yml was: the walks of the fake web never
+  ran on a branch). fakeweb.yml and firefox-launch-matrix.yml install the wheel before the package, as the jobs of tests.yml and e2e.yml do.
+* What stays red: a push to main, and publish.yml, which asks the index itself and does not call this. user-install.yml calls nothing of it: it proves the
+  installation from the index, on purpose.
 """
 from __future__ import annotations
 
@@ -76,12 +79,7 @@ def test_the_branch_round_asks_for_the_core_of_its_branch_and_main_does_not():
     assert "FROM_BRANCH: ${{ inputs.from-branch }}" in on
 
 
-def test_the_other_callers_and_the_release_keep_the_index_as_the_only_source():
-    for name in ("fakeweb.yml", "firefox-launch-matrix.yml"):
-        call = _job(_text(name), "core-on-index")
-        assert "uses: ./.github/workflows/core-on-index.yml" in call and "with:" not in call, (
-            "%s calls core-on-index.yml with arguments: it must not pass `from-branch` (its jobs install no wheel, so they stay red on a pin the index lacks)" % name)
-        assert USE_ACTION not in _text(name), "%s installs no wheel of a core branch" % name
+def test_the_release_keeps_the_index_as_the_only_source():
     release = _text("publish.yml")
     assert "core-on-index" not in release and "from-branch" not in release and "core-from-branch" not in release and "uses: ./.github/workflows/tests.yml" not in release, (
         "publish.yml asks the index itself and is not a branch round")
@@ -138,6 +136,72 @@ def test_every_other_job_that_installs_the_package_gets_the_same_wheel_first():
     jobs = re.findall(r"^  ([A-Za-z0-9_-]+):[ ]*\n", text, re.M)
     others = [n for n in jobs if n not in JOBS_THAT_INSTALL and "core-on-index" in _job(text, n).split("    steps:")[0] and "pip install" in _job(text, n)]
     assert others == [], "jobs of tests.yml that wait for core-on-index, install with pip and get no wheel of the core branch: %s" % others
+
+
+CALL = "uses: ./.github/workflows/core-on-index.yml"
+BRANCH_EXPRESSION = ("github.event_name == 'pull_request'", "github.ref != 'refs/heads/main'")
+
+
+def caller_problems(name, text):
+    """One line for each job of the workflow `text` that calls core-on-index.yml without `from-branch` (a pull request, or any ref but main) or without a `caller`."""
+    problems = []
+    for job in re.findall(r"^  ([A-Za-z0-9_-]+):[ ]*\n", text, re.M):
+        block = _job(text, job)
+        if CALL not in block:
+            continue
+        m = re.search(r"^      from-branch: (.*)$", block, re.M)
+        if not (m and all(part in m.group(1) for part in BRANCH_EXPRESSION)):
+            problems.append("%s: job %s calls core-on-index.yml without `from-branch: ${{ github.event_name == 'pull_request' || github.ref != 'refs/heads/main' }}`: "
+                            "on a branch whose pin is not on the index its jobs are red or skipped, and nothing it runs is measured" % (name, job))
+        if not re.search(r"^      caller: [a-z][a-z0-9-]*$", block, re.M):
+            problems.append("%s: job %s calls core-on-index.yml without a `caller: <name>` of its own (the artifact of the wheel is named by it: two callers of a round collide on a 409)" % (name, job))
+    return problems
+
+
+def test_every_workflow_that_calls_core_on_index_asks_for_the_core_of_its_branch_with_a_caller_of_its_own():
+    callers = {}
+    problems = []
+    for path in sorted(WORKFLOWS.glob("*.yml")):
+        text = path.read_text(encoding="utf-8")
+        if CALL not in text:
+            continue
+        problems += caller_problems(path.name, text)
+        callers[path.name] = re.findall(r"^      caller: (\S+)$", text, re.M)
+    assert {"tests.yml", "e2e.yml", "fakeweb.yml", "firefox-launch-matrix.yml"} <= set(callers), "the callers of core-on-index.yml changed: %s" % sorted(callers)
+    assert "user-install.yml" not in callers and "publish.yml" not in callers, "user-install.yml and publish.yml take the core from the index, on purpose: %s" % sorted(callers)
+    names = [c for found in callers.values() for c in found]
+    assert len(names) == len(set(names)), "two callers share a `caller` name: %s" % callers
+    assert not problems, "\n".join(problems)
+
+
+def test_a_call_of_core_on_index_without_from_branch_or_a_caller_is_named_and_one_with_both_is_not():
+    bad_no_branch = "jobs:\n  core-on-index:\n    uses: ./.github/workflows/core-on-index.yml\n\n  walk:\n    runs-on: x\n"
+    bad_main_only = "jobs:\n  core-on-index:\n    uses: ./.github/workflows/core-on-index.yml\n    with:\n      from-branch: ${{ github.event_name == 'pull_request' }}\n      caller: a\n"
+    bad_no_caller = ("jobs:\n  core-on-index:\n    uses: ./.github/workflows/core-on-index.yml\n    with:\n"
+                     "      from-branch: ${{ github.event_name == 'pull_request' || github.ref != 'refs/heads/main' }}\n\n  walk:\n    runs-on: x\n")
+    good = ("jobs:\n  core-on-index:\n    uses: ./.github/workflows/core-on-index.yml\n    with:\n"
+            "      from-branch: ${{ github.event_name == 'pull_request' || github.ref != 'refs/heads/main' }}\n      caller: a\n\n  walk:\n    runs-on: x\n")
+    assert len(caller_problems("x.yml", bad_no_branch)) == 2
+    assert len(caller_problems("x.yml", bad_main_only)) == 1 and "from-branch" in caller_problems("x.yml", bad_main_only)[0]
+    assert len(caller_problems("x.yml", bad_no_caller)) == 1 and "caller" in caller_problems("x.yml", bad_no_caller)[0]
+    assert caller_problems("x.yml", good) == []
+    assert caller_problems("x.yml", "jobs:\n  walk:\n    runs-on: x\n") == []
+
+
+def test_fakeweb_and_the_launch_matrix_install_the_wheel_of_the_core_branch_first():
+    for name, install, jobs in (("fakeweb.yml", 'pip install ".[dev]"', ("walk",)), ("firefox-launch-matrix.yml", "pip install .", ("smoke",))):
+        text = _text(name)
+        for job_name in jobs:
+            job = _job(text, job_name)
+            steps = _steps(job)
+            wheel = [i for i, s in enumerate(steps) if ("uses: " + USE_ACTION) in s]
+            assert len(wheel) == 1, "%s: job %s has %d step(s) that install the wheel of the core branch, one is expected" % (name, job_name, len(wheel))
+            assert "artifact: ${{ needs.core-on-index.outputs.artifact }}" in steps[wheel[0]], (name, job_name)
+            assert re.search(r"^    needs:.*\bcore-on-index\b", job, re.M), "%s: job %s reads the artifact of core-on-index without waiting for it" % (name, job_name)
+            installs = [i for i, s in enumerate(steps) if install in s]
+            assert installs and wheel[0] < installs[0], "%s: job %s installs the package (step %s) before the wheel of the core branch (step %d)" % (name, job_name, installs[:1], wheel[0])
+            setups = [i for i, s in enumerate(steps) if "uses: actions/setup-python@" in s]
+            assert setups and setups[0] < wheel[0], "%s: job %s installs the wheel before Python is set up" % (name, job_name)
 
 
 def test_every_job_of_e2e_that_installs_the_package_gets_the_wheel_of_the_core_branch_first():

@@ -38,10 +38,10 @@ DETAILS = {"protocol": "TLS 1.3", "subjectName": "example.com", "issuer": "CA",
 
 
 def deep(obj, seen=None):
-    seen = set() if seen is None else seen
-    if id(obj) in seen:
+    seen = [] if seen is None else seen     # a list compared with `is`, not a set: dicts are not hashable and equal strings are one object to a set
+    if any(counted is obj for counted in seen):
         return 0
-    seen.add(id(obj))
+    seen.append(obj)
     size = sys.getsizeof(obj)
     if isinstance(obj, dict):
         size += sum(deep(k, seen) + deep(v, seen) for k, v in obj.items())
@@ -107,7 +107,7 @@ def test_a_request_with_ten_headers_is_a_fraction_of_what_it_was(browser):
     context, page = page_of(browser)
     skip = ("server", "parent", "page", "response", "_owner")
     previous = traffic(page, 1)
-    seen: set = set()
+    seen: list = []
     deep({k: v for k, v in vars(previous).items() if k not in skip}, seen)
     request = traffic(page, 2)
     marginal = deep({k: v for k, v in vars(request).items() if k not in skip}, seen)

@@ -207,7 +207,7 @@ def test_a_goto_says_which_pages_the_frame_may_go_with():
 
 
 def test_a_page_forgotten_has_no_page_that_may_be_moving():
-    """The ledger is by `id`, which a new page may reuse: the fixture forgets a page when its test ends."""
+    """The ledger is by the page: the fixture forgets a page when its test ends."""
     page = FakePage().step().step(interrupted(4, 3), now=landed(3))
     go(page, 3)
     mp.forget(page)

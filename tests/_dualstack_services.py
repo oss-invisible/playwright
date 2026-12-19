@@ -1056,7 +1056,7 @@ class StunServer:
         self._sockets, self._record, self._exits = list(sockets), record, exits
         self.port: int = self._sockets[0].getsockname()[1]
         self._classify = _classifier()
-        self._via = {id(s): via_of(s.getsockname()[0]) for s in self._sockets}
+        self._via = {s: via_of(s.getsockname()[0]) for s in self._sockets}
         self._closing = threading.Event()
         self._threads = [threading.Thread(target=self._serve, args=(s,), name="dsrv-stun-%d" % i, daemon=True) for i, s in enumerate(self._sockets)]
 
@@ -1078,7 +1078,7 @@ class StunServer:
             response = binding_response(data, (peer[0], peer[1]), reported)
             if response is None:
                 continue
-            self._record({"service": "stun", "family": family_of(peer[0]), "client": lab.client_of_source(peer[0]), "via": self._via[id(sock)], "port": peer[1], "mapped": self._classify(reported)})
+            self._record({"service": "stun", "family": family_of(peer[0]), "client": lab.client_of_source(peer[0]), "via": self._via[sock], "port": peer[1], "mapped": self._classify(reported)})
             try:
                 sock.sendto(response, peer)
             except OSError:

@@ -47,7 +47,7 @@ class Flight:
         return "%s %s %s: %s, for %.1f s" % (self.method, self.kind, self.url, self.state, now - self.since)
 
 
-def _stuck(url: str, limit: float, idle: float, spent: float, flights: Dict[int, Flight], now: float) -> str:
+def _stuck(url: str, limit: float, idle: float, spent: float, flights: Dict[Any, Flight], now: float) -> str:
     head = "networkidle did not come on %s and nothing moved for %.1f s (the limit is %.1f s): no request of the page started, was answered, ended or failed (%.1f s since the goto began)." % (
         url, idle, limit, spent)
     if not flights:
@@ -65,21 +65,21 @@ async def goto_until_idle(page: Any, url: str, *, limit: float = NO_PROGRESS_S, 
 
     ``page`` is the impl object of a stock client page (``page._impl_obj``): it has ``on``, ``remove_listener`` and a ``goto(url, timeout=, waitUntil=, referer=)`` coroutine. ``clock`` and ``sleep`` are the
     parameters of the tests of this function; ``goto_args`` go to the goto (``referer``). The response is not returned."""
-    flights: Dict[int, Flight] = {}
+    flights: Dict[Any, Flight] = {}
     began = clock()
     last = [began]                      # when the page last moved: the one number the verdict depends on
 
     def requested(request: Any) -> None:
-        flights[id(request)] = Flight(request, clock())
+        flights[request] = Flight(request, clock())
         last[0] = clock()
 
     def answered(response: Any) -> None:
         request = response.request
-        flights.setdefault(id(request), Flight(request, clock())).state = ANSWERED
+        flights.setdefault(request, Flight(request, clock())).state = ANSWERED
         last[0] = clock()
 
     def ended(request: Any) -> None:
-        flights.pop(id(request), None)
+        flights.pop(request, None)
         last[0] = clock()
 
     handlers = (("request", requested), ("response", answered), ("requestfinished", ended), ("requestfailed", ended))

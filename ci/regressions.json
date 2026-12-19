@@ -1711,5 +1711,38 @@
   "fix": "oss-invisible/playwright@ae7bddccb11692fad3f25265256415d459b901b5",
   "pr": "oss-invisible/playwright#700",
   "added": "2026-12-19"
+ },
+ {
+  "test": "tests/test_the_p2_load_is_decided_on_events.py::test_another_request_open_besides_the_lost_one_is_hung",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the P2 judge of the fake web kept the requests the client heard open in a table keyed by id(request): when a temporary request was freed the allocator gave its address to the next request (Python 3.13 and later at once), the second took the key of the first, and the hung message named one open request where two were open (red on py3.13 and py3.14, branch round 50502951596)",
+  "fix": "oss-invisible/playwright@4c8bc0b612cc03666ac1fbe75ee3e7714b5a26e0",
+  "pr": "oss-invisible/playwright#705",
+  "added": "2026-12-19"
+ },
+ {
+  "test": "tests/test_a_job_that_runs_a_test_of_the_retail_sets_it.py::test_every_job_of_e2e_that_runs_a_test_of_the_retail_sets_the_variable",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the job e2e-windows of e2e.yml ran tests/test_software_compositing_is_declared_e2e.py (row wrapper.e2e.suite.windows.4), which asks on Windows for the retail Firefox 159.0 through INVPW_RETAIL_FIREFOX, and no step of the job fetched the build or set the variable: MissingReference, red on every run (job e2e / e2e (windows, part 4) of run 50502951596, the first run of the e2e on the branch); the job now fetches the build with the composite action .github/actions/retail-firefox, and the test reads the jobs of e2e.yml and the rows of ci/required-suites.json and is red for a job that runs a file that asks for the retail build and does not set the variable",
+  "fix": "oss-invisible/playwright@400ed883e389488275c299b11fa0832f030da8dd",
+  "pr": "oss-invisible/playwright#704",
+  "added": "2026-12-19"
+ },
+ {
+  "test": "tests/test_a_branch_round_runs_the_unit_suite_on_the_core_of_its_branch.py::test_every_workflow_that_calls_core_on_index_asks_for_the_core_of_its_branch_with_a_caller_of_its_own",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "fakeweb.yml and firefox-launch-matrix.yml called core-on-index.yml without from-branch while their jobs walk and smoke install the package, so on a branch whose pin is not on the index the walks of the fake web never ran and the round was red at core-on-index by construction (fakeweb runs 50509575210 and 50509655406)",
+  "fix": "oss-invisible/playwright@f58e161add552dc8d49e972d878119067a6359e4",
+  "pr": "oss-invisible/playwright#705",
+  "added": "2026-12-19"
  }
 ]

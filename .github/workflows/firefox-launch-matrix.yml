@@ -42,14 +42,21 @@ jobs:
   # whether it is there yet; during that window the smoke matrix is SKIPPED
   # with the reason in the run summary rather than faked green, and once the
   # core is up it runs unchanged. See .github/workflows/core-on-index.yml.
+  # A manual run on a branch (this file's `workflow_dispatch`) installs the core built from the core's branch when the pin is not on the index yet
+  # (core-on-index.yml); a push to main keeps the index as the only source.
   core-on-index:
     uses: ./.github/workflows/core-on-index.yml
+    with:
+      from-branch: ${{ github.event_name == 'pull_request' || github.ref != 'refs/heads/main' }}
+      caller: launch-matrix
 
   smoke:
     name: launch (${{ matrix.os }}, py${{ matrix.python }})
     needs: core-on-index
     if: needs.core-on-index.outputs.available == 'true'
     runs-on: ${{ matrix.os }}
+    # A launch of firefox.exe on three Windows images: about 2 to 20 minutes a run (the runs of November); a job that outlives 30 is stuck, and red under its name.
+    timeout-minutes: 30
     # TEMP and TMP on D:\a\_temp (the runner's temp folder): the Firefox profiles land in TEMP and on C: they saturate the disk (queue up to 144,
     # latencies up to 4 s, parent main thread still 40-60 s). On the job, not in a step: `runner.temp` is not readable in a job's `env`.
     env:
@@ -89,6 +96,11 @@ jobs:
             Select-Object DisplayName, DisplayVersion |
             Format-Table -AutoSize
 
+      - name: the core built from the branch (a branch round whose pin is not on the index yet)
+        uses: ./.github/actions/core-from-branch
+        timeout-minutes: 5
+        with:
+          artifact: ${{ needs.core-on-index.outputs.artifact }}
       - name: Install package from this commit
         run: |
           python -m pip install --upgrade pip

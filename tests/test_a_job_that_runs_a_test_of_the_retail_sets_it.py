@@ -1,0 +1,173 @@
+"""A job of e2e.yml that runs a test that asks for the retail Firefox 159.0 sets INVPW_RETAIL_FIREFOX before the test starts.
+
+THE KNOWN-BAD INPUT. ``tests/test_software_compositing_is_declared_e2e.py`` (a file of the row ``wrapper.e2e.suite.windows.4``) calls
+``_retail_reference.retail_executable()`` on Windows, which reads INVPW_RETAIL_FIREFOX and is red (``MissingReference``) when it names no file. The job
+``e2e-windows`` fetched no retail build and never set the variable: the test was red on every run, in a job that said nothing about the retail Firefox.
+
+What is held, reading the workflow and the rows as text (no YAML library is a dependency of the tests): for every job of ``.github/workflows/e2e.yml`` that runs
+tests, the files it runs are read from the file itself, never from a table here:
+
+  * the rows ``wrapper.e2e.suite.<os>.N`` of ``ci/required-suites.json`` that its ``--suite "...${{ matrix.part }}"`` names (the files of the rows, a node id counts
+    as its file), and
+  * the ``tests/test_*.py`` that the commands of the job name (comment lines left out).
+
+If one of those files contains ITSELF (not a helper it imports) ``INVPW_RETAIL_FIREFOX`` or ``retail_executable(``, the job must set the variable: it uses
+``./.github/actions/retail-firefox`` or names ``INVPW_RETAIL_FIREFOX`` or ``retail-env`` in a line that is not a comment. A file that asks for the retail only on
+Windows (it holds ``OS_NAME == "windows"`` or ``sys.platform == "win32"``) is asked of the jobs that run on Windows only. The failure names the job, the file and
+the variable.
+"""
+import json
+import re
+from pathlib import Path
+from typing import Callable, Dict, List, Optional, Set, Tuple
+
+import pytest
+
+pytestmark = pytest.mark.unit
+
+ROOT = Path(__file__).resolve().parents[1]
+WORKFLOW = ROOT / ".github" / "workflows" / "e2e.yml"
+REQUIRED = ROOT / "ci" / "required-suites.json"
+VARIABLE = "INVPW_RETAIL_FIREFOX"
+#: what in a test file asks for the retail build
+ASKS = (VARIABLE, "retail_executable(")
+#: what in a test file says it asks for the retail on Windows only
+WINDOWS_ONLY = ('OS_NAME == "windows"', 'sys.platform == "win32"')
+#: what in a job sets the variable
+SETS = ("uses: ./.github/actions/retail-firefox", VARIABLE, "retail-env")
+SUITE = re.compile(r'--suite\s+"([\w.]+)\$\{\{\s*matrix\.part\s*\}\}"')
+TEST_FILE = re.compile(r"tests/test_\w+\.py")
+JOB = re.compile(r"^  ([\w-]+):\s*$")
+
+
+def jobs_of(workflow_text: str) -> Dict[str, str]:
+    """{job name: its lines without the comment lines}, for the jobs under ``jobs:``."""
+    lines = workflow_text.splitlines()
+    start = next((n for n, line in enumerate(lines) if re.match(r"^jobs:\s*$", line)), None)
+    if start is None:
+        return {}
+    heads = [n for n in range(start + 1, len(lines)) if JOB.match(lines[n])]
+    found = {}
+    for k, head in enumerate(heads):
+        end = heads[k + 1] if k + 1 < len(heads) else len(lines)
+        found[JOB.match(lines[head]).group(1)] = "\n".join(line for line in lines[head:end] if not line.lstrip().startswith("#"))
+    return found
+
+
+def files_run_by(body: str, rows: List[dict]) -> Set[str]:
+    """The test files a job runs: the files of the rows its ``--suite`` names and the test files its commands name."""
+    files = set(TEST_FILE.findall(body))
+    for prefix in SUITE.findall(body):
+        for row in rows:
+            if row["id"].startswith(prefix):
+                files.update(entry.split("::")[0] for entry in row["tests"])
+    return files
+
+
+def runs_on_windows(body: str) -> bool:
+    return any("windows" in line for line in body.splitlines() if line.strip().startswith("runs-on:"))
+
+
+def asks_for_the_retail(files: Set[str], read: Callable[[str], Optional[str]], windows: bool) -> List[Tuple[str, bool]]:
+    """[(file, asks on Windows only)] of the files that hold a mark of the retail and that a job of this system is asked of."""
+    asking = []
+    for name in sorted(files):
+        text = read(name)
+        if text is None or not any(mark in text for mark in ASKS):
+            continue
+        only_windows = any(mark in text for mark in WINDOWS_ONLY)
+        if only_windows and not windows:
+            continue
+        asking.append((name, only_windows))
+    return asking
+
+
+def problems(workflow_text: str, rows: List[dict], read: Callable[[str], Optional[str]]) -> List[str]:
+    """One line per job that runs a test that asks for the retail Firefox and does not set the variable."""
+    bad = []
+    for job, body in jobs_of(workflow_text).items():
+        asking = asks_for_the_retail(files_run_by(body, rows), read, runs_on_windows(body))
+        if asking and not any(mark in body for mark in SETS):
+            for name, _ in asking:
+                bad.append("job %s runs %s, which asks for the retail Firefox 159.0, and never sets %s: add `uses: ./.github/actions/retail-firefox` (with its own timeout-minutes) "
+                           "to the job, before the step that runs the tests" % (job, name, VARIABLE))
+    return bad
+
+
+def read_test(name: str) -> Optional[str]:
+    path = ROOT / name
+    return path.read_text(encoding="utf-8") if path.is_file() else None
+
+
+def real_rows() -> List[dict]:
+    return json.loads(REQUIRED.read_text(encoding="utf-8"))
+
+
+def test_every_job_of_e2e_that_runs_a_test_of_the_retail_sets_the_variable():
+    bad = problems(WORKFLOW.read_text(encoding="utf-8"), real_rows(), read_test)
+    assert not bad, "%d fault(s) in .github/workflows/e2e.yml:\n  %s" % (len(bad), "\n  ".join(bad))
+
+
+def test_the_jobs_that_run_a_test_of_the_retail_are_found_in_the_workflow_and_the_rows():
+    """The detection is not broken: the Windows parts hold the compositing test, which asks on Windows only, and the network jobs name a file that asks everywhere."""
+    jobs = jobs_of(WORKFLOW.read_text(encoding="utf-8"))
+    rows = real_rows()
+    found = {job: asks_for_the_retail(files_run_by(body, rows), read_test, runs_on_windows(body)) for job, body in jobs.items()}
+    asking = {job: [name for name, _ in files] for job, files in found.items() if files}
+    assert "tests/test_software_compositing_is_declared_e2e.py" in asking.get("e2e-windows", []), "the Windows parts no longer run the compositing test, or its mark of the retail moved: %s" % asking
+    assert "tests/test_software_compositing_is_declared_e2e.py" not in asking.get("e2e-linux", []), "a file that asks for the retail on Windows only is asked of a Linux job"
+    assert asking.get("e2e-network"), "the network job no longer runs a test of the retail: %s" % asking
+
+
+WINDOWS_JOB = """\
+name: e2e
+jobs:
+  e2e-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@abc # v4
+%s      - name: The files of this part
+        run: python scripts/ci_verdict.py args --required ci/required-suites.json --suite "wrapper.e2e.suite.windows.${{ matrix.part }}" --os windows > args.txt
+"""
+LINUX_JOB = """\
+name: e2e
+jobs:
+  e2e-network:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@abc # v4
+%s      - name: Run the test
+        run: python -m pytest tests/test_ask.py -m e2e
+"""
+ROWS = [{"id": "wrapper.e2e.suite.windows.4", "tests": ["tests/test_ask_on_windows.py::test_one", "tests/test_other.py"]}, {"id": "wrapper.e2e.suite.windows.5", "tests": ["tests/test_nothing.py"]}]
+FILES = {
+    "tests/test_ask_on_windows.py": 'OS_NAME = "windows" if sys.platform == "win32" else "linux"\nif OS_NAME == "windows":\n    retail = _retail_reference.retail_executable()\n',
+    "tests/test_ask.py": "retail = _retail_reference.retail_executable()\n",
+    "tests/test_other.py": "from _retail_reference import helper\n",
+    "tests/test_nothing.py": "",
+}
+STEP = "      - name: The retail Firefox 159.0\n        uses: ./.github/actions/retail-firefox\n"
+
+
+def test_a_windows_job_that_runs_a_row_with_a_test_that_asks_for_the_retail_and_sets_nothing_is_red_and_the_message_names_the_job_the_file_and_the_variable():
+    bad = problems(WINDOWS_JOB % "", ROWS, FILES.get)
+    assert len(bad) == 1 and "job e2e-windows" in bad[0] and "tests/test_ask_on_windows.py" in bad[0] and VARIABLE in bad[0], bad
+    assert problems(WINDOWS_JOB % STEP, ROWS, FILES.get) == [], "the action sets the variable"
+    assert problems(WINDOWS_JOB % '      - run: echo "%s=x" >> "$GITHUB_ENV"\n' % VARIABLE, ROWS, FILES.get) == [], "naming the variable sets it"
+    assert problems(WINDOWS_JOB % '      - run: python scripts/dualstack_probe.py retail-env --work w >> "$GITHUB_ENV"\n', ROWS, FILES.get) == [], "retail-env sets it"
+
+
+def test_a_linux_job_is_not_asked_for_a_test_that_asks_for_the_retail_on_windows_only():
+    linux = LINUX_JOB.replace("tests/test_ask.py", "tests/test_ask_on_windows.py")
+    assert problems(linux % "", ROWS, FILES.get) == [], "the file asks on Windows only"
+
+
+def test_a_job_that_names_a_test_that_asks_for_the_retail_in_its_command_is_red_without_the_variable_and_green_with_it():
+    bad = problems(LINUX_JOB % "", ROWS, FILES.get)
+    assert len(bad) == 1 and "job e2e-network" in bad[0] and "tests/test_ask.py" in bad[0] and VARIABLE in bad[0], bad
+    assert problems(LINUX_JOB % STEP, ROWS, FILES.get) == []
+
+
+def test_a_comment_that_names_the_action_sets_nothing():
+    commented = "      # uses: ./.github/actions/retail-firefox, retail-env, %s\n" % VARIABLE
+    assert len(problems(WINDOWS_JOB % commented, ROWS, FILES.get)) == 1
