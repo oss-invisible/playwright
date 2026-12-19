@@ -67,6 +67,8 @@ BINARY_VARIABLE = "INVPW_BINARY_PATH"
 #: The end of a hang of one cell (a deadline, never an expectation: a healthy cell ends far before it; below the 15 minutes of the job of a leg, so a run that hangs is cut here and named, not cancelled with its job) and the step of the look at the browser's environment.
 CASE_DEADLINE_S = 600.0
 WATCH_STEP_S = 0.05
+#: The end of the wait for the listener of a site to count the datagram the test sent it (``send_udp_probe``): a guard against a block, never an expectation. When it ends the record has no probe, and the check says the listener is unmeasured (red).
+PROBE_DEADLINE_S = 60.0
 LINUX, WINDOWS = "linux", "windows"
 
 
@@ -312,7 +314,26 @@ def _command(executor: str, side: str, case: Path, out: Path, world: World) -> L
     return [sys.executable, str(MATRIX_SCRIPT), matrix.EXECUTOR_CONTEXT, "--case", str(case), "--out", str(out)]
 
 
-def execute(world: World, run_id: str, executor: str, side: str, case: Dict[str, Any], net: str, roads: Sequence[matrix.Road], watch: bool, observed: bool = False, held: Optional[str] = None) -> matrix.RunData:
+#: What the home sends to the UDP port of the site before a run that counts datagrams: one datagram per family, from a socket of its own, with the head ``matrix.UDP_PROBE``.
+PROBE_CODE = (
+    "import socket, sys\n"
+    "for family, address in ((socket.AF_INET, sys.argv[1]), (socket.AF_INET6, sys.argv[2])):\n"
+    "    sock = socket.socket(family, socket.SOCK_DGRAM)\n"
+    "    sock.sendto(bytes.fromhex(sys.argv[4]), (address, int(sys.argv[3])))\n"
+    "    sock.close()\n")
+
+
+def send_udp_probe(world: World, net: str, marks: Dict[Path, int]) -> None:
+    """A datagram of the test to the UDP port of the hint site, over IPv4 and over IPv6, from the namespace of the home ``net``, and the wait (an event: the record of the site, ``PROBE_DEADLINE_S`` only a guard) until the listener of the site has
+    counted both. It is the proof that a count of zero in ``matrix.check_direct_udp`` is not a deaf listener: the same road that a datagram of the browser around the proxy would take. Linux only (the cell is: ``Cell.windows_key``)."""
+    sent = subprocess.run(world.prefix(net) + [sys.executable, "-c", PROBE_CODE, lab.SITE4, lab.SITE6, str(world.ports.hint), matrix.UDP_PROBE.hex()], capture_output=True, text=True, check=False)
+    wait_until(lambda: len({r.get("family") for r in world.since(marks, world.services_log) if r.get("event") == "datagram" and r.get("head") == matrix.UDP_PROBE.hex()}) == 2, PROBE_DEADLINE_S, lambda: time.sleep(WATCH_STEP_S))
+    if sent.returncode:
+        sys.stderr.write("the datagrams of the probe were not sent from %s: %s\n" % (net, (sent.stderr or sent.stdout).strip()))
+
+
+def execute(world: World, run_id: str, executor: str, side: str, case: Dict[str, Any], net: str, roads: Sequence[matrix.Road], watch: bool, observed: bool = False, held: Optional[str] = None,
+            probe_udp: bool = False) -> matrix.RunData:
     """One run, in the network ``net``: the executor as a child process (closed with its tree at the deadline), its record, the declaration its browser carried, and the slices of the servers' records
     written during it. ``observed`` (``matrix.observed_by_the_control``): the run's Firefox log is the one of the control column, and the files it left are in ``RunData.mozlog``. ``held`` is the type of answer the network of the run holds back (``World.set_network``, written before the run starts). Never raises: a run that produced nothing is
     a record that says so."""
@@ -329,6 +350,8 @@ def execute(world: World, run_id: str, executor: str, side: str, case: Dict[str,
     servers_file.unlink(missing_ok=True)
     world.set_network(held)
     marks = world.marks()
+    if probe_udp:      # inside the slice of this run, before its browser: the datagrams of the test are in the record the run is judged on (``matrix.DIRECT_UDP_CHECK``)
+        send_udp_probe(world, net, marks)
     env = {k: v for k, v in os.environ.items() if k != cells.core_environment.WEBRTC_NETWORK}
     log_folder = world.work / "mozlog"
     if mozlog.selected(run_id) or observed:
@@ -664,7 +687,7 @@ def _run_group(world: World, group: matrix.HomeGroup, measured: Measured) -> Non
                 continue
             case["profile_model"] = str(models["ours"].directory)
         measured.ours[cell.id] = execute(world, _run_name("ours-" + cell.id), cell.executor, cell.side, case, _net(world, cell.net), roads, watch=True,
-                                         observed=matrix.observed_by_the_control(cell.executor, cell.road, cell.workload), held=cell.held)
+                                         observed=matrix.observed_by_the_control(cell.executor, cell.road, cell.workload), held=cell.held, probe_udp=matrix.DIRECT_UDP_CHECK in cell.checks)
     for diagnosis in matrix.PROXY_DIAGNOSES if group.diagnostics else ():      # made once, by the part of the division that has them
         theirs = execute(world, _run_name("retail-" + diagnosis.id), matrix.EXECUTOR_CELLS, "retail", matrix.build_reference_case(diagnosis.reference, world.ports, str(world.ca_bundle)),
                          _net(world, diagnosis.net), [diagnosis.road], watch=False)

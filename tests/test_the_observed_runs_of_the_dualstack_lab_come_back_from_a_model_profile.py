@@ -169,7 +169,7 @@ def stood_in(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Dict[str, Any]:
         folder = tmp_path / ("model-" + side)
         return e2e.Model(side, folder, {"name": PREF, "branch": "default", "value": True})
 
-    def execute(world: e2e.World, run_id: str, executor: str, side: str, case: Dict[str, Any], net: str, roads: Any, watch: bool, observed: bool = False, held: str = "A") -> matrix.RunData:
+    def execute(world: e2e.World, run_id: str, executor: str, side: str, case: Dict[str, Any], net: str, roads: Any, watch: bool, observed: bool = False, held: str = "A", probe_udp: bool = False) -> matrix.RunData:
         seen["events"].append(("run", run_id))
         seen["runs"][run_id] = {"case": case, "side": side, "observed": observed, "net": net}
         return matrix.RunData(record={"launch": {"ok": True}, "errors": []})

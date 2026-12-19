@@ -11,6 +11,7 @@ THE CASES (``cells_catalogue``). Each cell is run by OURS in a network of the la
   reflexive WebRTC candidates) against the network that has the road's UDP (a road that carries no UDP, or none over IPv6 where the exit has it: cli46u, whose router drops every datagram). SOCKS4 sends only IPv4
   literals: an exit with IPv4 reads as cli4; an exit with IPv6 only reads as the retail through the same SOCKS4 proxy (the protocol has no IPv6: both fail);
 * the cells of a proxy that takes names only (``socks5-names-only``, ``http-names-only``, ``names-only-literal``): the dual name loaded behind it (and an IPv4 literal, which such a proxy cannot reach). The OUTCOME is judged against retail run through the SAME proxy (``Cell.ref_outcome``, ``judge_outcome``; a proxy that refuses a CONNECT to an address and serves one to a name: ours must start, measure its exit and load the page where retail loads it, and a cell that is red there says nothing of its readings); the READINGS of a cell whose outcome is green are compared with the user at home on the road of the cell (``road_references``: ``ref_family``, ``ref_udp``), as every cell behind a proxy is, except the destinations a road that takes names only cannot reach (``Cell.unreachable``);
+* the cell of the HTTPS record behind such a proxy that carries no UDP (``names-only-h3``): the page ``h3hint.test`` (``alpn=h3,h2`` and the two address hints) loaded from a HOME that has a road to the site, through a SOCKS5 proxy that takes names only and refuses UDP ASSOCIATE. The outcome is judged as the cells above are, and two more checks read the records of ours: ``connect-name`` (the CONNECT of the page is to the name, never to a hint address) and ``direct-udp`` (no datagram reaches the UDP port of the site from the home: the listener of the site counts every source, and the run begins with a datagram of the test itself per family, which the listener must count, so a count of zero is not a deaf listener); the same browser then opens a second context (``SECOND_CONTEXT``) on the same road and loads the page again, judged by a column of its own (``load.ctx:second-context/h3hint``), because what the first answers of the DoH set in the browser is in force for the second context only;
 * the extra cells: the contexts A, B and C, the remote client, E1 and E1-e (WebRTC with the permission), E2 (plain HTTP through an HTTP proxy), E4 (Happy Eyeballs with a forced declaration), the preconnect through each kind of proxy (``preconnect-<kind>-proxy`` towards ``https://pre.test``, ``preconnect-<kind>-proxy-plain`` towards ``http://pre.test``, each against retail run directly in the network that has the families of the exit; a cell towards ``https://pre.test`` reads ``preconnect.reuse`` and ``preconnect.openings`` against the plain one of that network where that retail run sent the real request over QUIC: ``Cell.ref_plain``), and one diagnosis
   (the ``:authority`` an HTTP/2 proxy is sent for an IPv6 literal): ours is judged against RFC 3986, retail's is only reported (``PROXY_DIAGNOSES``).
 
@@ -201,8 +202,13 @@ class Context:
     destinations: Tuple[str, ...]
 
 
+#: The checks of the cell of the HTTPS record behind a proxy that takes names only and carries no UDP (``NAMES_ONLY_H3_CELL``): the CONNECT of the page names the site, and no datagram reaches the site direct.
+CONNECT_NAME_CHECK, DIRECT_UDP_CHECK = "connect-name", "direct-udp"
+#: The name of the second context of the cell of the HTTPS record (``Cell.contexts`` of a cell judged on the outcome): a new context of the SAME browser, on the same road, loading the same destinations after the first context had its
+#: answers of the DoH. The state of the browser that the first answers set (the DoH of the browser tried on HTTP/3 first) is the browser's, so it is in force for the second context and not for the first: a load of its own, judged by its own column.
+SECOND_CONTEXT = "second-context"
 #: The checks a cell judged on the outcome alone (``Cell.ref_outcome``) may carry: each reads the records of ours only, never a reading of retail.
-OUTCOME_CHECKS = ("exit-asked",)
+OUTCOME_CHECKS = ("exit-asked", CONNECT_NAME_CHECK, DIRECT_UDP_CHECK)
 
 
 @dataclass(frozen=True)
@@ -269,8 +275,8 @@ class Cell:
         other = [c for c in self.checks if c not in OUTCOME_CHECKS]
         if other:
             raise ValueError("the cell %s has a ref_outcome and the checks %s, which are not in OUTCOME_CHECKS %s: a cell judged on the outcome reads the records of ours only" % (self.id, other, OUTCOME_CHECKS))
-        if self.contexts:
-            raise ValueError("the cell %s has a ref_outcome and contexts: a cell judged on the outcome has one road and one workload" % self.id)
+        if self.contexts and self.contexts != (Context(SECOND_CONTEXT, self.road, tuple(reads_of(self.workload))),):
+            raise ValueError("the cell %s has a ref_outcome and contexts: a cell judged on the outcome has one road and one workload, and at most one more context of the same browser on that road and workload (%s)" % (self.id, SECOND_CONTEXT))
         absent = [d for d in self.unreachable if d not in reads_of(self.workload)]
         if absent:
             raise ValueError("the cell %s has unreachable destinations %s that its workload %s does not visit (it visits %s)" % (self.id, absent, self.workload, reads_of(self.workload)))
@@ -585,6 +591,28 @@ def _names_only_cells() -> List[Cell]:
     return out
 
 
+#: The cell of the HTTPS record behind a proxy that takes names only and carries no UDP, in a home that has a direct road to the site. ``clipx`` (the other cells of a proxy that takes names only) has no road to the site, so a datagram
+#: it sent around the proxy would go nowhere and a count of zero at the site would read the same whether the browser sent none or the lab could not hear it: the browser of this cell is in the dual-stack home, which reaches the site
+#: direct (IPv4 and IPv6, TCP and UDP), and the proxy is one that home reaches (``WHERE_CTX``, the namespace of the proxies with an exit of their own). The proxy is the one of the class seen in the census of 18/12/2026 (a private study
+#: repository): SOCKS5, names only, UDP ASSOCIATE refused with reply 2.
+NAMES_ONLY_H3_GROUP, NAMES_ONLY_H3_CELL = "names-only-h3", "names-only-h3-direct-home"
+HOME_NAMES_ONLY_SOCKS5_ROAD = road(proxies.SOCKS5, proxies.V4, proxies.UDP_NONE, where=WHERE_CTX, names_only=True)
+#: The first bytes of the datagram the test sends to the UDP port of the site, per family, before the browser starts (``test_dualstack_matrix_e2e.send_udp_probe``): a QUIC packet has the high bit of its first byte set, this has not.
+UDP_PROBE = b"LABPROBE"
+assert len(UDP_PROBE) == services.UDP_HEAD_BYTES
+
+
+def _names_only_h3_cells() -> List[Cell]:
+    """``names-only-h3-direct-home``: ``h3hint.test`` (``HINT_DESTINATION``) loaded by the browser of the dual-stack home through ``HOME_NAMES_ONLY_SOCKS5_ROAD``. The outcome is judged against retail through the SAME proxy from the same
+    home (``Cell.ref_outcome``, ``judge_outcome``), then the load of the same page in the second context of the same browser (``SECOND_CONTEXT``, a column of its own), then ``connect-name`` and ``direct-udp`` read the records of ours (the whole run, both contexts). The READINGS are compared with the user at home on the road of the proxy (``road_references``), as the cells of
+    the other proxies that take names only are. Linux only (``windows_key``): Windows has one adapter, so a datagram that goes around the proxy cannot be told from one that went through it by its source."""
+    r = HOME_NAMES_ONLY_SOCKS5_ROAD
+    family, udp = road_references(r)
+    return [Cell(NAMES_ONLY_H3_CELL, NAMES_ONLY_H3_GROUP, "cli46", road=r, workload="hint", prefs=_ours_proxy_prefs(), ref_family=Reference(family.net, "hint"), ref_udp=Reference(udp.net, "hint") if udp is not None else None,
+                 expect_v6=road_expects_v6(r, family), ref_outcome=Reference("cli46", "hint", road=r), checks=("exit-asked", CONNECT_NAME_CHECK, DIRECT_UDP_CHECK),
+                 contexts=(Context(SECOND_CONTEXT, r, tuple(reads_of("hint"))),), windows_key="proxies with an exit of their own, reached from a home")]
+
+
 #: The reference of the plain preconnect that starts with Happy Eyeballs off: retail run directly in the home that has both families, towards ``http://pre.test`` (the one the cells ``preconnect-{http,https,socks5}-proxy-plain`` are compared with).
 PLAIN_PRECONNECT_REFERENCE = ("cli46", "preconnect-plain")
 HAPPY_EYEBALLS_OFF = (("network.http.happy_eyeballs_enabled", False),)
@@ -652,7 +680,7 @@ DIAGNOSTICS: Tuple[Reference, ...] = (Reference("cli46", "hint", prefs=(("networ
 
 
 def cells_catalogue() -> Tuple[Cell, ...]:
-    return tuple(_direct_cells() + _proxy_cells() + _extra_cells() + _names_only_cells())
+    return tuple(_direct_cells() + _proxy_cells() + _extra_cells() + _names_only_cells() + _names_only_h3_cells())
 
 
 def judged_ids() -> List[str]:
@@ -1529,6 +1557,45 @@ def check_exit_asked(proxy_log: Sequence[Dict[str, Any]], echo_log: Sequence[Dic
     return Difference(EXIT_ASKED_COLUMN, "%s ours=%s expected=answered through the proxy" % (EXIT_ASKED_COLUMN, refused[0] if refused else "not asked"))
 
 
+CONNECT_NAME_COLUMN, DIRECT_UDP_COLUMN = "connect.name", "direct.udp"
+
+
+def check_connect_name(proxy_log: Sequence[Dict[str, Any]], port: int) -> Optional[Difference]:
+    """The CONNECT of the page ``h3hint.test`` that a proxy which takes names only was sent is to the NAME of the site (retail sends the name, and the proxy resolves it): the proxy served a CONNECT to ``services.HINT_HOST`` at ``port``
+    and was sent no CONNECT to an address of the site (the hints of the HTTPS record, ``lab.SITE4`` and ``lab.SITE6``: a proxy of that class refuses an address, ``literal_refused``). Absent is unmeasured (red)."""
+    site = {services.HINT_HOST, lab.SITE4, lab.SITE6}
+    asked = [r for r in proxy_log if r.get("command") == "CONNECT" and r.get("port") == port and str(r.get("target")).strip("[]") in site]
+    named = [r for r in asked if r.get("target_kind") == "name" and r.get("outcome") == proxies.OK]
+    literal = [r for r in asked if r.get("target_kind") != "name"]
+    if named and not literal:
+        return None
+    if not asked:
+        return _unmeasured(CONNECT_NAME_COLUMN, "a CONNECT to the name of the site")
+    seen = sorted({"%s:%s" % (r.get("target_kind"), r.get("outcome")) for r in asked})
+    return Difference(CONNECT_NAME_COLUMN, "%s ours=%s expected=name:ok only" % (CONNECT_NAME_COLUMN, ",".join(seen)))
+
+
+def udp_sources(site_log: Sequence[Dict[str, Any]], home: str) -> List[Dict[str, Any]]:
+    """The records of the sources that sent a datagram to the UDP port of a site (``site`` or ``hint``) from the client ``home``: the first datagram of each source (``_dualstack_services``, ``event`` ``datagram``)."""
+    return [r for r in site_log if r.get("service") in ("site", "hint") and r.get("event") == "datagram" and r.get("client") == home]
+
+
+def check_direct_udp(site_log: Sequence[Dict[str, Any]], home: str) -> List[Difference]:
+    """No datagram reached the UDP port of the site from ``home`` during the run, which is the browser sending QUIC around the proxy, and the listener was shown to hear: the run began with one datagram of the test per
+    family (``UDP_PROBE``, from the home to the site), and the listener must have counted both. The probe not counted is ``direct.udp.listener`` unmeasured (red: a count of zero from a listener that heard nothing proves nothing);
+    a source whose first datagram is not the probe is ``direct.udp.site`` (the count, expected 0)."""
+    heard = udp_sources(site_log, home)
+    probes = [r for r in heard if r.get("head") == UDP_PROBE.hex()]
+    deaf = sorted({4, 6} - {r.get("family") for r in probes})
+    found: List[Difference] = []
+    if deaf:
+        found.append(_unmeasured(DIRECT_UDP_COLUMN + ".listener", "the datagram of the test counted, over IPv%s" % "+".join(map(str, deaf))))
+    leaked = [r for r in heard if r.get("head") != UDP_PROBE.hex()]
+    if leaked:
+        found.append(Difference(DIRECT_UDP_COLUMN + ".site", "%s.site ours=%d expected=0" % (DIRECT_UDP_COLUMN, len(leaked))))
+    return found
+
+
 #: The names of the pages of the lab: what the browser looks up to load a destination. Any other name a session asks the DoH for (the STUN server of an ICE lookup) is not a name of the page.
 PAGE_NAMES = frozenset(lab.NAMES.values()) | {services.HINT_HOST, services.PRE_HOST}
 
@@ -2398,6 +2465,8 @@ def judge_cell(cell: Cell, ours: RunData, references: Dict[str, RunData], ports:
             found = [check_connect_allowed(ours.proxy_log, ports.site)]
         elif check == "exit-asked":
             found = [check_exit_asked(ours.proxy_log, ours.echo_log)]
+        elif check == DIRECT_UDP_CHECK:      # judged in ``judge_outcome``; the count is shown here, with the datagrams of the test left out
+            result.readings_ours[DIRECT_UDP_COLUMN + ".sources"] = str(len([r for r in udp_sources(ours.site_log, cell.net) if r.get("head") != UDP_PROBE.hex()]))
         elif check == "context-zone":
             found = [check_context_zone(ours.extra, zone_of, cell.contexts[0].road)]
         elif check == MODEL_CHECK and family_run is not None:
@@ -2436,10 +2505,22 @@ def judge_outcome(cell: Cell, ours: RunData, outcome_run: Optional[RunData], por
                                              % (cell.ref_outcome.id, dest, column, theirs[column]))
         elif mine[column].split("/")[0] != "ok":
             result.differences.append(Difference("load." + dest, "load.%s ours=%s retail=ok" % (dest, mine[column])))
+    for ctx in cell.contexts:      # the load of each destination in the second context of the same browser: a column of its own (``load.ctx:<name>/<dest>``), so a red says which context did not load
+        prefix = "ctx:%s/" % ctx.name
+        shown = readings(ours.record, ctx.name, ctx.destinations, prefix, kinds=("tcp",), webrtc=False)
+        result.readings_ours.update(shown)
+        for dest in (d for d in ctx.destinations if d not in cell.unreachable):
+            if shown["%stcp.%s" % (prefix, dest)].split("/")[0] != "ok":
+                result.differences.append(Difference("load.%s%s" % (prefix, dest), "load.%s%s ours=%s retail=ok" % (prefix, dest, shown["%stcp.%s" % (prefix, dest)])))
     for check in cell.checks:
         if check == "exit-asked":
             found = check_exit_asked(ours.proxy_log, ours.echo_log)
             result.differences += [found] if found is not None else []
+        elif check == CONNECT_NAME_CHECK:
+            named = check_connect_name(ours.proxy_log, ports.hint)
+            result.differences += [named] if named is not None else []
+        elif check == DIRECT_UDP_CHECK:
+            result.differences += check_direct_udp(ours.site_log, cell.net)
     return result
 
 
