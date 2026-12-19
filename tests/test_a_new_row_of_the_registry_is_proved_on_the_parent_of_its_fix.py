@@ -3,16 +3,17 @@
 THE KNOWN-BAD INPUT. This repository's registry says a row's test fails on the code before its fix, and nothing in this repository's rounds ever ran that test on
 that code: `check` (the step of the `unit` job) only verifies that the test is collected, that a suite covers it and that the list only grows. The core runs the
 proof for its own rows (the job `regressions-prove` of its ci.yml: `ci_regressions.py prove`, a worktree at the parent of the fix, the test file of the head over
-it, the test must FAIL by assertion). tests.yml of 60f654ce had no such job, so a row of this repository whose test passes on the old code (it proves nothing) was
+it, the test must FAIL in the call phase). tests.yml of 60f654ce had no such job, so a row of this repository whose test passes on the old code (it proves nothing) was
 green here. Nothing of the proof is written in this repository: the job runs the script of the core, read from the core's main.
 
 What is held, reading tests.yml as text (no YAML library is a dependency of the tests):
 
-  * the job `regressions-prove` exists, runs on ubuntu-latest and windows-latest, and checks out the whole history (`fetch-depth: 0`: the fix and its parent must be
-    reachable);
+  * the job `regressions-prove` exists, runs on ubuntu-latest and windows-latest, runs the newest Python of the unit matrix (a test may fail on the parent only from a
+    newer Python on), has no `continue-on-error` (on the job or on a step), and checks out the whole history (`fetch-depth: 0`: the fix and its parent must be reachable);
   * the checker is the core's main: a checkout of oss-invisible/core at `ref: main` makes the path in INVISIBLE_CORE_MAIN_CHECKER, and the proving step runs
     `python "$INVISIBLE_CORE_MAIN_CHECKER" prove` with the registry of the branch, the registry of main read with `git show origin/main:ci/regressions.json`
-    (`--main-registry`) and `--repo "$GITHUB_REPOSITORY"`; no other ci_regressions.py is run;
+    (`--main-registry`) and `--repo "$GITHUB_REPOSITORY"`; no other ci_regressions.py is run; a core main whose checker has no `prove` mode makes the step red with the line that says so,
+    and the step has no other way out with `exit 0` (no green fallback);
   * the verdict `gate` waits for the job and, while the core is available (the condition of the job's own `if:`), wants `success` of it: a skipped job proved
     nothing;
   * the script of the core is not copied into this repository.
@@ -81,6 +82,14 @@ def job_problems(text):
     out = []
     if not re.search(r"^        os: \[ubuntu-latest, windows-latest\]$", job, re.M):
         out.append("the job does not run on both systems (a matrix `os: [ubuntu-latest, windows-latest]`)")
+    unit = _job(text, "unit") or ""
+    versions = re.search(r"^        python: \[(.*)\]$", unit, re.M)
+    newest = max((v.strip().strip('"') for v in versions.group(1).split(",")), key=lambda v: tuple(int(n) for n in v.split("."))) if versions else None
+    wanted = re.findall(r'^          python-version: "([\d.]+)"$', job, re.M)
+    if newest is None or wanted != [newest]:
+        out.append("the job does not run the newest Python of the unit matrix (%s): python-version %r" % (newest, wanted))
+    if re.search(r"continue-on-error", _code(job)):
+        out.append("the job or a step of it has `continue-on-error`: a red proof would not be red")
     steps = re.split(r"(?m)^      - ", job)[1:]
     own = [s for s in steps if "uses: actions/checkout@" in s and "repository:" not in s]
     if not own or "fetch-depth: 0" not in own[0]:
@@ -100,6 +109,10 @@ def job_problems(text):
                           ('--repo "$GITHUB_REPOSITORY"', "the repository (--repo): a row whose fix is in this repository is the one proved here")):
             if part not in calls[0]:
                 out.append("the line that proves lacks `%s`: %s" % (part, why))
+    if not re.search(r'if ! grep -q "def prove\(" "\$INVISIBLE_CORE_MAIN_CHECKER"; then\n\s*echo "FAIL the core\'s main has no prove mode in scripts/ci_regressions\.py[^\n]*\n\s*exit 1\n\s*fi', code):
+        out.append("the step does not fail, with a line that says the core's main has no prove mode, when the checker has none")
+    if re.search(r"\bexit 0\b", code):
+        out.append("the job has an `exit 0`: a way out that is green (a fallback for a core main with no prove mode) is not allowed")
     if "git show origin/main:ci/regressions.json" not in code:
         out.append("the registry of main is not read with `git show origin/main:ci/regressions.json`: a registry of the branch would judge itself")
     if re.search(r'python\S*\s+(?!"\$INVISIBLE_CORE_MAIN_CHECKER")\S*ci_regressions\.py', code):
@@ -158,6 +171,12 @@ def test_each_part_of_the_proof_is_red_when_the_workflow_lacks_it():
         (JOB_HEADER, '--repo "$GITHUB_REPOSITORY" ', "", "--repo"),
         (JOB_HEADER, 'python "$INVISIBLE_CORE_MAIN_CHECKER" prove', "python scripts/ci_regressions.py prove", "not the one of the core"),
         (JOB_HEADER, "git show origin/main:ci/regressions.json", "git show HEAD:ci/regressions.json", "origin/main"),
+        (JOB_HEADER, 'python-version: "3.14"', 'python-version: "3.11"', "newest Python"),
+        (JOB_HEADER, "    timeout-minutes: 20\n", "    timeout-minutes: 20\n    continue-on-error: true\n", "continue-on-error"),
+        (JOB_HEADER, "      - name: Prove the rows this change adds, on the parent of their fix\n",
+         "      - name: Prove the rows this change adds, on the parent of their fix\n        continue-on-error: true\n", "continue-on-error"),
+        (JOB_HEADER, '            echo "FAIL the core\'s main has no prove mode in scripts/ci_regressions.py', '            echo "the core\'s main has no prove mode in scripts/ci_regressions.py', "no prove mode"),
+        (JOB_HEADER, "            exit 1\n          fi\n          python \"$INVISIBLE_CORE_MAIN_CHECKER\" prove", "            exit 0\n          fi\n          python \"$INVISIBLE_CORE_MAIN_CHECKER\" prove", "exit 0"),
         (GATE_HEADER, ", %s]" % JOB, "]", "does not wait"),
         (GATE_HEADER, '"${{ needs.%s.result }}" != "success"' % JOB, '"${{ needs.%s.result }}" = "failure"' % JOB, "does not refuse"),
         (GATE_HEADER, '[ "${{ needs.core-on-index.outputs.available }}" = "true" ] && ', "", "does not refuse"),
