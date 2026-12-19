@@ -1997,6 +1997,33 @@ jobs:
           print(counts)
           sys.exit(0 if counts == {"tests": 2, "failures": 0, "errors": 0, "skipped": 0} else 1)
           PY
+      # A new context behind a proxy finds its DoH connection open, once for the system (first pair): tests/test_a_new_context_behind_a_proxy_finds_its_doh_connection_open_e2e.py, a file of the row
+      # wrapper.e2e.doh, which no other job of this file runs. Four cases for each of an HTTP, an HTTPS and a SOCKS5 proxy of the lab: ours in a context with a proxy of its own, ours in a context under the launch proxy,
+      # retail Firefox 159 behind the same kind of proxy, and the same retail with the start of a home Firefox; each is judged on the outcome (the DoH tunnel open before the first navigation and none opened by it), never on a time. Two negative edges: a context made without a page opens no DoH tunnel (each proxy), and a direct context opens no DoH connection.
+      # On loopback, as root with the engine copied to /opt/ff and the retail build in /opt/retail, the way the matrix above launches both (`sudo -H -E env -u XDG_RUNTIME_DIR`; no namespace is made here; the retail session makes its own display, ours is headless), on the engine the core of the lab seals. Its verdict is its own: it runs whatever the matrix said, and its own GeoIP record keeps the record of the parts apart.
+      # The Firefox log of the case is written only when the dispatch asks for it (DUALSTACK_MOZLOG), into the folder DOH_WARM_REPORT_DIR of the report, and is deleted when it carries a proxy login.
+      - name: A new context behind a proxy finds its DoH connection open, ours and retail (first pair)
+        if: (success() || failure()) && matrix.pair == 1
+        timeout-minutes: 12
+        env:
+          PYTHONUNBUFFERED: "1"
+        run: |
+          mkdir -p "$RUNNER_TEMP/doh-warm-report"
+          sudo rm -rf /opt/ff
+          sudo cp -a "$(dirname "$FF")" /opt/ff
+          sudo chown -R root:root /opt/ff
+          sudo chmod -R go+rX /opt/ff
+          ROOT_FF="/opt/ff/$(basename "$FF")"
+          sudo -H -E env -u PYTEST_ADDOPTS -u XDG_RUNTIME_DIR "PATH=$PATH" DOH_WARM_REPORT_DIR="$RUNNER_TEMP/doh-warm-report" INVPW_BINARY_PATH="$ROOT_FF" STEALTHFOX_E2E_BINARY="$ROOT_FF" GEOIP_USED_OUT="$(dirname "$GEOIP_USED_OUT")/geoip-used-doh-warm.json" \
+            python -u -m pytest tests/test_a_new_context_behind_a_proxy_finds_its_doh_connection_open_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rs -v --junitxml="$RUNNER_TEMP/doh-warm-e2e.xml"
+          python - "$RUNNER_TEMP/doh-warm-e2e.xml" <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          root = ET.parse(sys.argv[1]).getroot()
+          suite = root if root.tag == "testsuite" else root.find("testsuite")
+          counts = {k: int(suite.get(k, 0)) for k in ("tests", "failures", "errors", "skipped")}
+          print(counts)
+          sys.exit(0 if counts == {"tests": 16, "failures": 0, "errors": 0, "skipped": 0} else 1)
+          PY
       - name: Mozilla reachable again (the rules of the block removed, whatever happened)
         if: always() && inputs.mozilla_unreachable
         shell: bash
@@ -2036,6 +2063,8 @@ jobs:
             ${{ runner.temp }}/dualstack-report
             ${{ runner.temp }}/dualstack-e2e-*.xml
             ${{ runner.temp }}/lookup-e2e.xml
+            ${{ runner.temp }}/doh-warm-e2e.xml
+            ${{ runner.temp }}/doh-warm-report
           if-no-files-found: warn
           retention-days: 14
 
@@ -2213,6 +2242,27 @@ jobs:
           print(counts)
           sys.exit(0 if counts == {"tests": 2, "failures": 0, "errors": 0, "skipped": 0} else 1)
           PY
+      # A new context behind a proxy finds its DoH connection open, once for the system (first part): tests/test_a_new_context_behind_a_proxy_finds_its_doh_connection_open_e2e.py, a file of the row
+      # wrapper.e2e.doh, which no other job of this file runs. Four cases for each of an HTTP, an HTTPS and a SOCKS5 proxy of the lab: ours in a context with a proxy of its own, ours in a context under the launch proxy,
+      # retail Firefox 159 behind the same kind of proxy, and the same retail with the start of a home Firefox; each is judged on the outcome (the DoH tunnel open before the first navigation and none opened by it), never on a time. Two negative edges: a context made without a page opens no DoH tunnel (each proxy), and a direct context opens no DoH connection.
+      # On loopback, as the runner's user (no namespace), on the engine the core of the lab seals. Its verdict is its own: it runs whatever the matrix said, and its own GeoIP record keeps the record of the part apart.
+      # The Firefox log of the case is written only when the dispatch asks for it (DUALSTACK_MOZLOG), into the folder DOH_WARM_REPORT_DIR of the report, and is deleted when it carries a proxy login.
+      - name: A new context behind a proxy finds its DoH connection open, ours and retail (first part)
+        if: (success() || failure()) && matrix.part == 1
+        timeout-minutes: 12
+        env:
+          PYTHONUNBUFFERED: "1"
+        run: |
+          mkdir -p "$RUNNER_TEMP/doh-warm-report"
+          GEOIP_USED_OUT="$(dirname "$GEOIP_USED_OUT")/geoip-used-doh-warm.json" DOH_WARM_REPORT_DIR="$RUNNER_TEMP/doh-warm-report" INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_a_new_context_behind_a_proxy_finds_its_doh_connection_open_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rs -v --junitxml="$RUNNER_TEMP/doh-warm-e2e.xml"
+          python - "$RUNNER_TEMP/doh-warm-e2e.xml" <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          root = ET.parse(sys.argv[1]).getroot()
+          suite = root if root.tag == "testsuite" else root.find("testsuite")
+          counts = {k: int(suite.get(k, 0)) for k in ("tests", "failures", "errors", "skipped")}
+          print(counts)
+          sys.exit(0 if counts == {"tests": 16, "failures": 0, "errors": 0, "skipped": 0} else 1)
+          PY
       - name: Mozilla reachable again (the rules of the block removed, whatever happened)
         if: always() && inputs.mozilla_unreachable
         run: python scripts/dualstack_mozilla_unreachable.py unblock
@@ -2243,6 +2293,8 @@ jobs:
             ${{ runner.temp }}/dualstack-report
             ${{ runner.temp }}/dualstack-e2e.xml
             ${{ runner.temp }}/lookup-e2e.xml
+            ${{ runner.temp }}/doh-warm-e2e.xml
+            ${{ runner.temp }}/doh-warm-report
             ${{ runner.temp }}/invpw-evidence
           if-no-files-found: warn
           retention-days: 14
