@@ -52,8 +52,73 @@ def marionette_active_port(profile: Optional[Path] = None, timeout: float = 120.
                 return int(found.group())
         if time.time() > end:
             raise OSError("Marionette never wrote MarionetteActivePort in %.0f s (profile %s). %s"
-                          % (timeout, folder if folder is not None else "not found", marionette_diagnosis(0)))
+                          % (timeout, folder if folder is not None else "not found", marionette_diagnosis(0, folder)))
         time.sleep(0.2)
+
+
+#: The file the output of a browser we launch ourselves is written to (stdout and stderr together), next to its profile and not in it: the profile holds the prefs and the files of the case and nothing
+#: else. It is read by `marionette_diagnosis` when Marionette never writes its port, and removed with the profile (`remove_launch_log`).
+LAUNCH_LOG_SUFFIX = ".launch.log"
+#: The variables of the environment a launch is given that decide whether a browser starts at all: the screen, its cookie, the home of the user, the runtime folder of the session.
+LAUNCH_ENV_NAMES = ("DISPLAY", "XAUTHORITY", "HOME", "XDG_RUNTIME_DIR")
+LAUNCH_LOG_LINES = 40
+
+
+def launch_log_path(profile) -> Path:
+    """The launch log of the browser whose profile is `profile`."""
+    return Path(str(profile).rstrip("/\\") + LAUNCH_LOG_SUFFIX)
+
+
+def _owner_of(path) -> str:
+    """The name of the user that owns `path`; where the system has no owners (Windows) or the path is not there, what could not be read."""
+    try:
+        import pwd
+
+        return pwd.getpwuid(os.stat(path).st_uid).pw_name
+    except (ImportError, KeyError, OSError):
+        return "unreadable"
+
+
+def launch_record(executable, env) -> str:
+    """One line about a launch: who runs it, who owns the folder of the binary, and the variables of `env` that decide whether the browser starts. It is the first line of the launch log, written before
+    the process exists, so it is there too when the browser died at once."""
+    import getpass
+
+    try:
+        user = getpass.getuser()
+    except Exception:
+        user = "unreadable"
+    uid = os.getuid() if hasattr(os, "getuid") else "-"
+    asked = " ".join("%s=%s" % (name, env.get(name, "<unset>")) for name in LAUNCH_ENV_NAMES)
+    return "launch: %s; user %s (uid %s); owner of the folder of the binary: %s; %s" % (executable, user, uid, _owner_of(Path(str(executable)).parent), asked)
+
+
+def open_launch_log(profile, executable, env):
+    """The open file a browser launched with this `profile` takes as its stdout and stderr, with `launch_record` already written; the caller closes it once the process is started."""
+    log = open(launch_log_path(profile), "wb")
+    log.write((launch_record(executable, env) + "\n").encode("utf-8", errors="replace"))
+    log.flush()
+    return log
+
+
+def remove_launch_log(profile) -> None:
+    try:
+        launch_log_path(profile).unlink()
+    except OSError:
+        pass
+
+
+def launch_log_report(profile) -> str:
+    """The launch record and the last `LAUNCH_LOG_LINES` lines the browser wrote to its stdout and stderr, or what is missing."""
+    path = launch_log_path(profile)
+    try:
+        rows = path.read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError as exc:
+        return "no launch log (%s): %r" % (path.name, exc)
+    head = rows[0] if rows and rows[0].startswith("launch: ") else None
+    body = rows[1:] if head is not None else rows
+    return "%s; the last %d of %d lines the browser wrote:%s" % (head or "no launch record", min(len(body), LAUNCH_LOG_LINES), len(body),
+                                                                  "".join("\n    " + line for line in body[-LAUNCH_LOG_LINES:]) or " nothing")
 
 
 def _profile_of_the_engine() -> Optional[Path]:
@@ -118,23 +183,36 @@ def _runs_firefox(proc) -> bool:
     return (exe or proc.name()).replace("\\", "/").rsplit("/", 1)[-1].lower().startswith("firefox")
 
 
-def marionette_diagnosis(port: int) -> str:
+def marionette_diagnosis(port: int, profile: Optional[Path] = None) -> str:
     """What the engine says about its Marionette when a connection to it fails: the evidence a refused connection lacks.
 
     For every engine process below this one: its type, whether it is alive, the TCP ports it listens on. For the parent, its profile:
     `MarionetteActivePort` (Firefox writes it once Marionette listens, with the port it got) and the `marionette.*` lines of `user.js`
     (what the launch asked for). And who else listens on `port`. A refused connection then tells a Marionette that never started from
-    one on another port, and an engine that died from one that is still starting."""
+    one on another port, and an engine that died from one that is still starting.
+
+    `profile`, when the caller has it (a browser launched with a launch log, `open_launch_log`), adds what the process said and how it was launched: the record of the launch (user, owner of the folder of the
+    binary, DISPLAY, XAUTHORITY, HOME, XDG_RUNTIME_DIR) and the last lines of its stdout and stderr, and whether an Xvfb is alive below this process. That is the evidence a browser that died before
+    Marionette leaves, and it is read from the same files whether the process is alive or not."""
     import psutil
 
     out = []
     try:
         below = psutil.Process().children(recursive=True)
     except psutil.Error as exc:
-        return "no process tree: %r" % (exc,)
+        return "no process tree: %r%s" % (exc, "\n" + launch_log_report(profile) if profile is not None else "")
     engines = [p for p in below if _runs_firefox(p)]
     if not engines:
         out.append("no engine process below this one")
+    if profile is not None:
+        servers = []
+        for proc in below:
+            try:
+                if proc.name().lower().startswith("xvfb"):
+                    servers.append("pid %d (%s)" % (proc.pid, proc.status()))
+            except psutil.Error:
+                pass
+        out.append("Xvfb below this process: %s" % (", ".join(servers) or "none"))
     for proc in engines:
         try:
             cmd = proc.cmdline()
@@ -159,7 +237,7 @@ def marionette_diagnosis(port: int) -> str:
         out.append("listening on %d: %s" % (port, holders or "nobody"))
     except (psutil.Error, OSError) as exc:
         out.append("the listeners of %d are unreadable: %r" % (port, exc))
-    return "; ".join(out)
+    return "; ".join(out) + ("\n" + launch_log_report(profile) if profile is not None else "")
 
 
 class _Marionette:

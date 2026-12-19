@@ -1711,5 +1711,27 @@
   "fix": "oss-invisible/playwright@ae7bddccb11692fad3f25265256415d459b901b5",
   "pr": "oss-invisible/playwright#700",
   "added": "2026-12-19"
+ },
+ {
+  "test": "tests/test_a_page_loads_behind_a_proxy_that_takes_the_name_when_the_lookup_of_the_name_gets_no_answer_e2e.py::test_behind_a_socks5_proxy_that_takes_the_name_the_page_loads_when_the_lookup_of_the_name_gets_no_answer",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "behind a SOCKS5 proxy with remote names that takes the name, engine 76 held the connection of the page while the browser's own lookup of the name got no answer, never sent the name to the proxy and failed the page with NS_ERROR_UNKNOWN_HOST, where retail Firefox 159 behind the same class of proxy loads it (red on the old engine: gate-only 50506089435 of the series on the build of firefox-76, Linux and Windows, the assertion of the cell that ours loads the page)",
+  "fix": "oss-invisible/firefox_antidetect_patch@89a7798b8a6f6013bf20083da2617a4dcfe337d9",
+  "pr": "oss-invisible/playwright#701",
+  "added": "2026-12-19"
+ },
+ {
+  "test": "tests/test_a_page_loads_behind_a_proxy_that_takes_the_name_when_the_lookup_of_the_name_gets_no_answer_e2e.py::test_behind_an_http_proxy_that_takes_the_name_the_page_loads_when_the_lookup_of_the_name_gets_no_answer",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "behind a HTTP proxy (CONNECT, a page of https) that takes the name, engine 76 held the connection of the page while the browser's own lookup of the name got no answer, never sent the name to the proxy and failed the page with NS_ERROR_UNKNOWN_HOST, where retail Firefox 159 behind the same class of proxy loads it (red on the old engine: gate-only 50506089435 of the series on the build of firefox-76, Linux and Windows, the assertion of the cell that ours loads the page)",
+  "fix": "oss-invisible/firefox_antidetect_patch@89a7798b8a6f6013bf20083da2617a4dcfe337d9",
+  "pr": "oss-invisible/playwright#701",
+  "added": "2026-12-19"
  }
 ]

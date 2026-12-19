@@ -113,7 +113,8 @@
    "tests/test_a_proxied_request_is_upgraded_by_the_https_record_as_retail_in_trr_mode_3_e2e.py",
    "tests/test_a_slow_doh_ends_a_lookup_at_the_trr_only_timeout_as_retail_in_trr_mode_3_e2e.py",
    "tests/test_the_channel_of_a_proxied_request_waits_for_the_https_record_as_retail_in_trr_mode_3_e2e.py",
-   "tests/test_the_first_visit_of_a_proxied_request_to_an_h3_site_is_h3_as_retail_in_trr_mode_3_e2e.py"
+   "tests/test_the_first_visit_of_a_proxied_request_to_an_h3_site_is_h3_as_retail_in_trr_mode_3_e2e.py",
+   "tests/test_a_page_loads_behind_a_proxy_that_takes_the_name_when_the_lookup_of_the_name_gets_no_answer_e2e.py"
   ],
   "marker": "e2e",
   "needs_root": [
@@ -726,6 +727,7 @@
    "tests/test_the_lab_places_the_redirecting_add_on.py",
    "tests/test_the_lab_proxy_relays_one_way_while_the_other_waits.py",
    "tests/test_the_lab_server_queues_every_connection_a_page_opens.py",
+   "tests/test_the_launch_log_of_a_browser_says_why_it_did_not_start.py",
    "tests/test_the_launch_writes_the_stun_list_of_its_session_as_the_pref_of_the_engine.py",
    "tests/test_the_leak_watcher_sees_a_direct_connection.py",
    "tests/test_the_links_of_a_page_are_judged_against_retail.py",
@@ -1121,6 +1123,7 @@
    "tests/test_the_lab_places_the_redirecting_add_on.py",
    "tests/test_the_lab_proxy_relays_one_way_while_the_other_waits.py",
    "tests/test_the_lab_server_queues_every_connection_a_page_opens.py",
+   "tests/test_the_launch_log_of_a_browser_says_why_it_did_not_start.py",
    "tests/test_the_launch_writes_the_stun_list_of_its_session_as_the_pref_of_the_engine.py",
    "tests/test_the_leak_watcher_sees_a_direct_connection.py",
    "tests/test_the_links_of_a_page_are_judged_against_retail.py",

@@ -761,8 +761,12 @@ class CellRetailSession(retail.RetailSession):
                 copy_trust_model(self.trust_model, Path(self._profile))
             self._display = OwnDisplay().__enter__()
             env = self._display.environ(dict(os.environ, MOZ_REMOTE_ALLOW_SYSTEM_ACCESS="1", MOZ_CRASHREPORTER_DISABLE="1", **self.environment))
-            self._process = subprocess.Popen([self.executable, "-no-remote", "-profile", self._profile] + MARIONETTE_ARGS + ([FIRST_STARTUP_FLAG] if self.first_startup else []) + ["about:blank"], env=env,
-                                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            log = webfont_probe.open_launch_log(self._profile, self.executable, env)
+            try:
+                self._process = subprocess.Popen([self.executable, "-no-remote", "-profile", self._profile] + MARIONETTE_ARGS + ([FIRST_STARTUP_FLAG] if self.first_startup else []) + ["about:blank"], env=env,
+                                                 stdout=log, stderr=log)
+            finally:
+                log.close()
             port = webfont_probe.marionette_active_port(Path(self._profile), timeout=120)
             self._marionette = webfont_probe._Marionette(port)
             self._marionette.call("WebDriver:NewSession", {"capabilities": {"alwaysMatch": self.capabilities}})

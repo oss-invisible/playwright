@@ -221,8 +221,11 @@ class RetailSession:
             Path(self._profile, "user.js").write_text(_user_js(prefs), encoding="utf-8")
             self._display = OwnDisplay().__enter__()
             env = self._display.environ(dict(os.environ, MOZ_REMOTE_ALLOW_SYSTEM_ACCESS="1", MOZ_CRASHREPORTER_DISABLE="1"))
-            self._process = subprocess.Popen([self.executable, "-no-remote", "-profile", self._profile] + MARIONETTE_ARGS + ["about:blank"], env=env,
-                                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            log = webfont_probe.open_launch_log(self._profile, self.executable, env)
+            try:
+                self._process = subprocess.Popen([self.executable, "-no-remote", "-profile", self._profile] + MARIONETTE_ARGS + ["about:blank"], env=env, stdout=log, stderr=log)
+            finally:
+                log.close()
             port = webfont_probe.marionette_active_port(Path(self._profile), timeout=120)
             self._marionette = webfont_probe._Marionette(port)
             self._marionette.call("WebDriver:NewSession", {"capabilities": {"alwaysMatch": {}}})
@@ -310,6 +313,9 @@ class RetailSession:
             self._display = None
         if self._profile is not None:
             shutil.rmtree(self._profile, ignore_errors=True)
+            import webfont_probe
+
+            webfont_probe.remove_launch_log(self._profile)
 
 
 class RetailDriver(Driver):

@@ -54,6 +54,7 @@ loopback-only and carry the guard of those suites.
 from __future__ import annotations
 
 import argparse
+import http.server
 import ipaddress
 import json
 import os
@@ -64,7 +65,7 @@ import ssl
 import struct
 import sys
 import threading
-from base64 import b64encode
+from base64 import b64decode, b64encode
 from collections import deque
 from dataclasses import dataclass
 from pathlib import Path
@@ -1400,6 +1401,214 @@ class Proxy:
             self._udp_record("in", SEND_FAILED, atyp=atyp, host=text, kind=kind_of(family), port=source[1], family=family, size=len(data))
             return
         self._udp_record("in", DELIVERED, atyp=atyp, host=text, kind=kind_of(family), port=source[1], family=family, size=len(data))
+
+
+# ---------------------------------------------------------------------------------------------------------------------------------------------- a proxy that carries a name and nothing else
+
+#: A one-pixel PNG: the image a page of ``PageSite`` has.
+_PIXEL_PNG = b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==")
+#: How long ``PageSite.close`` waits for the accept loop and the idle workers to end, in seconds: a bound for a hang, never a pace.
+_PAGE_SITE_STOP_SECONDS = 30.0
+
+
+class PageSite:
+    """A small site of the lab: ``GET /`` answers an HTML page that holds ``marker``, a style sheet, a script and an image, and ``GET /style.css``, ``/app.js`` and ``/pixel.png`` answer them; every other path is a 404. Served over plain HTTP,
+    or over TLS when ``context`` is given (the certificate the context holds is the one a client is shown). ``requests`` lists, in the order they were made, ``{"host": the Host header, "path": the target}`` of every request it answered
+    or refused; a connection that is not an HTTP request (the first bytes of a TLS handshake sent to a site that is not TLS) is no request and is in no list. ``port`` is where it listens, on 127.0.0.1."""
+
+    def __init__(self, marker: str, context: Optional[ssl.SSLContext] = None) -> None:
+        from _servers import LocalServer
+
+        site = self
+        self.marker = marker
+        self.requests: List[Dict[str, str]] = []
+        files = {"/": ("text/html; charset=utf-8", ("<!doctype html><meta charset=utf-8><title>a page</title><link rel=stylesheet href=/style.css><script src=/app.js></script>"
+                                                   "<body><p>%s</p><img src=/pixel.png alt=pixel width=1 height=1></body>" % marker).encode("utf-8")),
+                 "/style.css": ("text/css", b"p { color: #123456 }"),
+                 "/app.js": ("text/javascript", b"document.documentElement.setAttribute('data-ran', '1');"),
+                 "/pixel.png": ("image/png", _PIXEL_PNG)}
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+
+            def setup(self) -> None:
+                if context is not None:
+                    self.request = context.wrap_socket(self.request, server_side=True)      # the handshake is made in the thread of the connection
+                super().setup()
+
+            def do_GET(self) -> None:  # noqa: N802
+                site.requests.append({"host": self.headers.get("Host", ""), "path": self.path})
+                found = files.get(self.path)
+                if found is None:
+                    self.send_response(404)
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    return
+                self.send_response(200)
+                self.send_header("Content-Type", found[0])
+                self.send_header("Content-Length", str(len(found[1])))
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                self.wfile.write(found[1])
+
+            def log_message(self, *args: Any) -> None:
+                pass
+
+        workers = lab.Workers("page-site", lab.note_to_stderr)
+        workers.start()      # every worker runs before the first connection is accepted
+
+        class Server(LocalServer):
+            def handle_error(self, request: Any, client_address: Any) -> None:
+                pass
+
+            def process_request(self, request: Any, client_address: Any) -> None:
+                """Each connection is handed to an idle worker of the pool: no thread is born for it (what ``socketserver.ThreadingMixIn.process_request`` would do)."""
+                workers.run(self._process_request_in_worker, "page-site-connection", request, client_address)
+
+            def _process_request_in_worker(self, request: Any, client_address: Any) -> None:
+                """What ``socketserver.ThreadingMixIn.process_request_thread`` does."""
+                try:
+                    self.finish_request(request, client_address)
+                except Exception:  # noqa: BLE001 - as the mixin: reported by ``handle_error``, never the end of the worker
+                    self.handle_error(request, client_address)
+                finally:
+                    self.shutdown_request(request)
+
+        self._workers = workers
+        try:
+            self._server = Server(("127.0.0.1", 0), Handler)
+        except BaseException:
+            workers.stop(_PAGE_SITE_STOP_SECONDS)
+            raise
+        self.port: int = self._server.server_address[1]
+        self._loop = workers.run(self._server.serve_forever, "page-site-loop")      # the accept loop is a job of the pool, not a thread of its own
+
+    def close(self) -> None:
+        self._server.shutdown()
+        self._server.server_close()
+        self._loop.join(_PAGE_SITE_STOP_SECONDS)
+        self._workers.stop(_PAGE_SITE_STOP_SECONDS)
+
+
+class NameTunnelProxy(Proxy):
+    """A proxy that takes a CONNECT by NAME and refuses everything else, and ends every tunnel at the server ``route(name, port)`` says, whatever name and port were asked. It never resolves a name and never connects to
+    an address a client names, so a name that no resolver knows loads through it, and the name of a provider's own host (the one a DNS-over-HTTPS client asks for) ends at whatever server ``route`` gives it, which may not speak
+    what the client says: that lookup gets no answer. The class models an endpoint that carries names only, and that is closed to the rest of the protocol.
+
+    SOCKS5 (``config.kind``): the greeting is answered with the method 2 (username and password, RFC 1929) when ``demand_credentials``, with the method 0 otherwise, and a client that offers no such method gets 0xFF; any username and
+    password is accepted with status 0, and is kept in ``credentials``. A CONNECT whose address type is DOMAINNAME and whose text is not an IP literal is answered 0 with the bound address 0.0.0.0:0 and tunnelled. A CONNECT with an IPv4
+    or IPv6 address (or a DOMAINNAME that is a literal), UDP ASSOCIATE, BIND and any other command are answered 7 (command not supported) with address type 1 and 0.0.0.0:0, and the connection is closed.
+
+    HTTP (``config.kind``): a request that is not a CONNECT is answered 405. With ``demand_credentials`` a CONNECT without Basic credentials is answered 407 with ``Proxy-Authenticate: Basic``, and any Basic credentials are accepted
+    and kept in ``credentials``. A CONNECT to a literal address is answered 403; a CONNECT by name is answered 200 and tunnelled.
+
+    ``records`` holds one dict per request (``command``, ``target_kind``, ``target``, ``port``, ``atyp`` and ``outcome``: the record of :class:`Proxy`), and the notes of the pool of workers (which have no ``command``)."""
+
+    def __init__(self, config: ProxyConfig, route: Callable[[str, int], Tuple[str, int]], demand_credentials: bool = True) -> None:
+        if config.kind not in (HTTP, SOCKS5):
+            raise ValueError("proxy %r: a proxy that carries a name is http or socks5, not %s" % (config.name, config.kind))
+        self.records: List[Dict[str, Any]] = []
+        super().__init__(config, lambda name: [], self.records.append)
+        self.route = route
+        self.demand_credentials = demand_credentials
+        #: The ``(username, password)`` of every login the proxy accepted, in the order they arrived.
+        self.credentials: List[Tuple[str, str]] = []
+
+    def names_carried(self) -> List[str]:
+        """The names of the CONNECTs the proxy tunnelled, in the order they arrived."""
+        return [r["target"] for r in list(self.records) if r.get("command") == "CONNECT" and r.get("outcome") == OK and r.get("target_kind") == KIND_NAME]
+
+    def _tunnel(self, conn: socket.socket, name: str, port: int, opened: bytes, failed: bytes, rest: bytes = b"", **record: Any) -> None:
+        """Connect to the server ``route`` gives for ``name`` and ``port``, write the record, send ``opened`` (``failed`` when the server cannot be reached) and carry the bytes both ways."""
+        host, to_port = self.route(name, port)
+        try:
+            upstream = socket.create_connection((host, to_port), CONNECT_SECONDS)
+        except OSError as failure:
+            self._record("CONNECT", CONNECT_FAILED, kind=KIND_NAME, target=name, port=port, error=type(failure).__name__, **record)
+            conn.sendall(failed)
+            return
+        try:
+            no_delay(upstream)
+            self._record("CONNECT", OK, kind=KIND_NAME, target=name, port=port, **record)
+            conn.sendall(opened)
+            conn.settimeout(None)
+            if rest:
+                upstream.sendall(rest)
+            relay(conn, upstream, self._stop_r)
+        finally:
+            upstream.close()
+
+    def _serve_socks5(self, conn: socket.socket) -> None:
+        _version, count = recv_opening(conn, 2, 5, "SOCKS5")
+        methods = recv_exact(conn, count)
+        wanted = 2 if self.demand_credentials else 0
+        if wanted not in methods:
+            self._record("AUTH", NO_METHOD)
+            conn.sendall(b"\x05\xff")
+            return
+        conn.sendall(bytes((5, wanted)))
+        if wanted == 2:
+            recv_exact(conn, 1)
+            user = recv_exact(conn, recv_exact(conn, 1)[0]).decode("utf-8", "replace")
+            password = recv_exact(conn, recv_exact(conn, 1)[0]).decode("utf-8", "replace")
+            self.credentials.append((user, password))
+            conn.sendall(b"\x01\x00")
+        version, command, _reserved, atyp = recv_exact(conn, 4)
+        if version != 5:
+            raise ProtocolError("a SOCKS5 request with version byte %d" % version)
+        if atyp == ATYP_V4:
+            host = socket.inet_ntop(socket.AF_INET, recv_exact(conn, 4))
+        elif atyp == ATYP_V6:
+            host = socket.inet_ntop(socket.AF_INET6, recv_exact(conn, 16))
+        elif atyp == ATYP_NAME:
+            host = recv_exact(conn, recv_exact(conn, 1)[0]).decode("utf-8", "replace")
+        else:
+            self._record("?", BAD_REQUEST, atyp=atyp)
+            conn.sendall(socks5_reply(0x07))
+            return
+        (port,) = struct.unpack(">H", recv_exact(conn, 2))
+        literal = address_of(host)
+        if command == 1 and atyp == ATYP_NAME and literal is None:
+            self._tunnel(conn, host, port, socks5_reply(0x00, "0.0.0.0", 0), socks5_reply(0x05), atyp=atyp)
+            return
+        shown = {1: "CONNECT", 2: "BIND", 3: "UDP_ASSOCIATE"}.get(command, "CMD%d" % command)
+        self._record(shown, LITERAL_REFUSED if command == 1 else NOT_SUPPORTED, kind=kind_of(literal[0]) if literal else KIND_NAME, target=host if literal and self._inside(host) else None, port=port, atyp=atyp)
+        conn.sendall(socks5_reply(0x07))
+
+    def _serve_http(self, conn: socket.socket) -> None:
+        head, rest = self._read_head(conn)
+        lines = head.decode("latin-1").split("\r\n")
+        parts = lines[0].split(" ")
+        if len(parts) != 3 or not parts[2].startswith("HTTP/"):
+            raise ProtocolError("a request line that is not HTTP: %r" % lines[0][:60])
+        method, target, _version = parts
+        by_name = {key.strip().lower(): value.strip() for key, _sep, value in (line.partition(":") for line in lines[1:] if ":" in line)}
+        host, _sep, port_text = target.rpartition(":")
+        if method != "CONNECT" or not host or not port_text.isdigit():
+            self._record(method, NOT_SUPPORTED, form="connect" if method == "CONNECT" else "absolute")
+            self._status(conn, 405, "Method Not Allowed")
+            return
+        host, port = host.strip("[]"), int(port_text)
+        if self.demand_credentials:
+            given = by_name.get("proxy-authorization", "")
+            login = None
+            if given[:6].lower() == "basic ":
+                try:
+                    user, _colon, password = b64decode(given[6:]).decode("utf-8").partition(":")
+                    login = (user, password)
+                except (ValueError, UnicodeDecodeError):
+                    login = None
+            if login is None:
+                self._record("CONNECT", AUTH_FAILED, kind=KIND_NAME, target=host if address_of(host) is None else None, port=port, form="connect")
+                self._status(conn, 407, "Proxy Authentication Required", 'Proxy-Authenticate: Basic realm="lab"\r\n')
+                return
+            self.credentials.append(login)
+        literal = address_of(host)
+        if literal is not None:
+            self._record("CONNECT", LITERAL_REFUSED, kind=kind_of(literal[0]), target=host if self._inside(host) else None, port=port, form="connect")
+            self._status(conn, 403, "Forbidden")
+            return
+        self._tunnel(conn, host, port, b"HTTP/1.1 200 Connection Established\r\n\r\n", b"HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection: close\r\n\r\n", rest, form="connect")
 
 
 # ---------------------------------------------------------------------------------------------------------------------------------------------- the command line
