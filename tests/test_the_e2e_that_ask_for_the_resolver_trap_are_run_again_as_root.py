@@ -7,8 +7,9 @@ The rows keep these tests (the judge against main refuses a test that leaves a r
 
 * the root step of part 1 of e2e.yml (the one of ``wrapper.e2e.udp.exit``, `INVPW_REQUIRE_TRAP=1` already in its sudo environment): the DoH, realness and resolver-race tests,
   and the sandbox node (which also stays in the sandbox step, where no trap can be made);
-* a root step of part 3: the tests of the context rows (``wrapper.e2e.context.egress`` and ``wrapper.e2e.context.sink``), among them the turn-name file, whose row is in part 1:
-  the step of part 3 takes it, as the plan says.
+* the root step of the leg 4 of the matrix (`e2e (linux, resolver trap)`, which runs no part and has no row): the tests of the context rows (``wrapper.e2e.context.egress`` and
+  ``wrapper.e2e.context.sink``), among them the turn-name file, whose row is in part 1: the step of the leg takes it, as the plan says. It was the last step of part 3 and is a leg
+  of its own since tests/test_the_resolver_trap_e2e_run_in_a_leg_of_their_own.py.
 
 Each of those steps has `TRAP_NODES` (node ids, a folded block of its env), `TRAP_TESTS` (the exact count, parameters included) and a junit of its own, and refuses anything
 but exactly that many tests, all passed. This test holds them together, reading the files as text and the rows from the list:
@@ -65,8 +66,8 @@ WORKFLOW = ROOT / ".github" / "workflows" / "e2e.yml"
 REQUIRED = ROOT / "ci" / "required-suites.json"
 SANDBOX_ROW = "wrapper.e2e.udp.sandbox"
 SANDBOX_NODE = "tests/test_ice_names_by_the_context_proxy_e2e.py::test_a_gateway_without_udp_resolves_the_ice_name_then_ends_in_701"
-#: The parts that have such a step: the root step of part 1 and the root step of part 3.
-STEP_PARTS = ("1", "3")
+#: The legs of the matrix that have such a step: the root step of part 1 and the root step of the leg 4 (the resolver trap, no row, no part).
+STEP_PARTS = ("1", "4")
 #: What the trap asks, by name: the fixture `trap`, and the two names of the test helpers that start one.
 TRAP_PARAMETER = "trap"
 TRAP_NAMES = frozenset({"ResolverTrap", "_trap_policy"})
@@ -415,7 +416,7 @@ def problems(steps: list[dict], text: str, derived: list[str], rows: dict, parts
         if any(n in held for n in mine):
             out.append("%s is in NOT_IN_THE_PARTS and a part or the sandbox row holds it: its tests go in a step" % entry)
     if sorted(s["part"] for s in steps) != sorted(STEP_PARTS) or not set(s["part"] for s in steps) <= set(_matrix_parts(text)):
-        out.append("the steps with a TRAP_NODES are held to parts %s, expected %s" % (sorted(s["part"] for s in steps), list(STEP_PARTS)))
+        out.append("the steps with a TRAP_NODES are held to legs %s, expected %s" % (sorted(s["part"] for s in steps), list(STEP_PARTS)))
     every = [n for s in steps for n in s["nodes"]]
     for node in sorted({n for n in every if every.count(n) > 1}):
         out.append("%s is in more than one step" % node)

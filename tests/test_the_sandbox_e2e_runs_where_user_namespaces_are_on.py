@@ -25,7 +25,7 @@ from pathlib import Path
 
 import pytest
 
-from test_the_root_e2e_run_in_the_root_step_and_nowhere_else import ci_verdict, _matrix_parts, _rows, _steps, row_problems, step_if, step_part
+from test_the_root_e2e_run_in_the_root_step_and_nowhere_else import ci_verdict, _matrix_parts, _rows, _steps, row_problems, step_if, step_part, TRAP_LEG
 from test_the_e2e_that_ask_for_the_resolver_trap_are_run_again_as_root import derived_trap_nodes, trap_steps
 
 pytestmark = pytest.mark.unit
@@ -191,7 +191,7 @@ def test_a_node_of_the_suite_that_asks_for_the_trap_may_be_in_the_trap_nodes_of_
 
 def test_the_file_of_the_suite_in_the_trap_nodes_or_anywhere_else_is_refused():
     text = WORKFLOW.read_text(encoding="utf-8")
-    step = _trap_step(text, "3")
+    step = _trap_step(text, TRAP_LEG)
     listed = text.replace(step, step.replace("          TRAP_TESTS:", "            %s\n          TRAP_TESTS:" % FILE, 1))
     assert listed != text and any("names %s outside the sandbox step" % FILE in p for p in problems(listed))
 
@@ -210,6 +210,6 @@ def test_a_node_of_the_suite_in_the_root_files_the_root_nodes_the_command_or_twi
 def test_a_node_of_the_suite_in_the_trap_nodes_that_does_not_ask_for_the_trap_is_refused():
     text = WORKFLOW.read_text(encoding="utf-8")
     assert NOT_ASKING in _suite()["tests"] and NOT_ASKING not in derived_trap_nodes()
-    step = _trap_step(text, "3")
+    step = _trap_step(text, TRAP_LEG)
     listed = text.replace(step, step.replace("          TRAP_TESTS:", "            %s\n          TRAP_TESTS:" % NOT_ASKING, 1))
     assert listed != text and any("names %s outside the sandbox step" % NOT_ASKING in p for p in problems(listed))

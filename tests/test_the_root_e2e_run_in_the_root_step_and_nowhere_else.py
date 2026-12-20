@@ -3,8 +3,9 @@
 Run 43262636367 of PR 483: e2e.yml collected every `@pytest.mark.e2e` test as the runner user, and the seven tests whose lab exit is a documentation
 address added to `lo` (`ip addr add`) ERRORED: "cannot hold 198.51.100.9 on lo (needs root and iproute2 on Linux)". The gate runs them as root (`sudo -H -E
 env -u XDG_RUNTIME_DIR INVPW_REQUIRE_TRAP=1 ...`, the engine copied to /opt/ff). e2e.yml now does the same in a step of its own and leaves them out of the
-run of the runner user - not by a skip, which would be silent. The Linux e2e runs in three parts (the job `e2e-linux`, a matrix over the rows
-`wrapper.e2e.suite.linux.1` to `.3`), and the root tests run in ONE of them. This test holds them together, reading the suite's list and the rows from
+run of the runner user - not by a skip, which would be silent. The Linux e2e runs in three parts and a leg of the resolver trap (the job `e2e-linux`, a matrix over the rows
+`wrapper.e2e.suite.linux.1` to `.3` and the leg 4, which has no row and does not run a part: only its step of the trap tests, as root), and the root tests
+run in ONE of the parts (the first). The leg is held by name, and the two steps that run a part do not run in it (`matrix.part != 4`). This test holds them together, reading the suite's list and the rows from
 ci/required-suites.json and the workflow as text (PyYAML is not a dependency of this package):
 
   * the run of the runner user takes its files from the row of its part (`ci_verdict.py args --suite "wrapper.e2e.suite.linux.${{ matrix.part }}"`),
@@ -38,6 +39,8 @@ SUITE = "wrapper.e2e.udp.exit"
 PARTS_JOB = "e2e-linux"
 PART_ROW = "wrapper.e2e.suite.linux."
 #: How the run of a Linux part reads its files: the row of its part, as the Windows parts read theirs.
+#: The leg of the matrix that has no row: it runs the tests that ask for the resolver trap as root, and no part (tests/test_the_resolver_trap_e2e_run_in_a_leg_of_their_own.py).
+TRAP_LEG = "4"
 ROW_ARGS = 'python scripts/ci_verdict.py args --required ci/required-suites.json --suite "wrapper.e2e.suite.linux.${{ matrix.part }}" --os linux'
 
 
@@ -109,8 +112,13 @@ def problems(text: str, suite: dict, rows: dict | None = None) -> list:
     if "success() || failure()" not in step_if(root):
         out.append("the root step does not run after a red run of the runner user (`if: ... (success() || failure())`)")
     parts = _matrix_parts(text)
-    if not parts or sorted(parts) != sorted(rows):
-        out.append("the matrix of %s (%s) is not the rows %s* (%s)" % (PARTS_JOB, ", ".join(parts) or "none", PART_ROW, ", ".join(sorted(rows))))
+    if not parts or sorted(parts) != sorted(list(rows) + [TRAP_LEG]):
+        out.append("the matrix of %s (%s) is not the rows %s* (%s) and the leg %s of the resolver trap" % (PARTS_JOB, ", ".join(parts) or "none", PART_ROW, ", ".join(sorted(rows)), TRAP_LEG))
+    if "matrix.part == %s && 'resolver trap'" % TRAP_LEG not in text:
+        out.append("the leg %s of the matrix is not named `resolver trap`" % TRAP_LEG)
+    for label, body in (("the run of the runner user", runner), ("the step of the files of the part", next((b for _n, b in steps if ROW_ARGS in b), ""))):
+        if step_if(body) != "matrix.part != %s" % TRAP_LEG:
+            out.append("%s runs in the leg %s of the resolver trap, which runs no part (`if: matrix.part != %s`)" % (label, TRAP_LEG, TRAP_LEG))
     if step_part(root) not in parts:
         out.append("the root step is not held to one part of the matrix (`matrix.part == N` in its `if:`): it would run in every part, or in none")
     listed = {key: (re.search(r"%s: (.*)" % key, root).group(1).split() if re.search(r"%s: (.*)" % key, root) else []) for key in ("ROOT_FILES", "ROOT_NODES")}
@@ -174,10 +182,25 @@ def test_a_row_of_a_part_that_holds_a_root_test_is_refused():
     assert any("linux.3 holds tests/test_the_whole_udp_chain_by_name_e2e.py::" in p for p in problems(text, _suite(), rows))
 
 
-def test_the_rows_of_the_parts_are_the_matrix_of_the_job():
-    assert sorted(_rows()) == ["1", "2", "3"] and _matrix_parts(WORKFLOW.read_text(encoding="utf-8")) == ["1", "2", "3"]
-    text = WORKFLOW.read_text(encoding="utf-8").replace("        part: [1, 2, 3]\n", "        part: [1, 2]\n", 1)
+def test_the_rows_of_the_parts_and_the_leg_of_the_trap_are_the_matrix_of_the_job():
+    assert sorted(_rows()) == ["1", "2", "3"] and _matrix_parts(WORKFLOW.read_text(encoding="utf-8")) == ["1", "2", "3", TRAP_LEG]
+    text = WORKFLOW.read_text(encoding="utf-8").replace("        part: [1, 2, 3, 4]\n", "        part: [1, 2, 4]\n", 1)
     assert any("is not the rows" in p for p in problems(text, _suite()))
+    # the leg of the trap taken out of the matrix: the rows alone are not the matrix any more
+    text = WORKFLOW.read_text(encoding="utf-8").replace("        part: [1, 2, 3, 4]\n", "        part: [1, 2, 3]\n", 1)
+    assert any("is not the rows" in p for p in problems(text, _suite()))
+
+
+def test_the_two_steps_of_a_part_do_not_run_in_the_leg_of_the_trap():
+    text = WORKFLOW.read_text(encoding="utf-8")
+    assert problems(text, _suite()) == []
+    steps = _steps(text)
+    runner = next(body for name, body in steps if "scripts/run_e2e.py" in body and "xvfb-run" in body)
+    reads = next(body for name, body in steps if ROW_ARGS in body)
+    for body in (runner, reads):
+        assert step_if(body) == "matrix.part != %s" % TRAP_LEG
+        assert any("runs in the leg" in p for p in problems(text.replace(body, body.replace("        if: matrix.part != %s\n" % TRAP_LEG, "", 1), 1), _suite()))
+    assert any("not named `resolver trap`" in p for p in problems(text.replace("matrix.part == %s && 'resolver trap'" % TRAP_LEG, "matrix.part == %s && 'trap'" % TRAP_LEG, 1), _suite()))
 
 
 def test_a_run_that_does_not_read_the_row_of_its_part_is_refused():
@@ -194,7 +217,7 @@ def test_a_root_step_in_every_part_or_in_a_part_that_does_not_exist_is_refused()
     assert part in _matrix_parts(text)
     everywhere = text.replace(root, root.replace("matrix.part == %s && " % part, "", 1))
     assert any("not held to one part" in p for p in problems(everywhere, _suite()))
-    nowhere = text.replace(root, root.replace("matrix.part == %s" % part, "matrix.part == 4", 1))
+    nowhere = text.replace(root, root.replace("matrix.part == %s" % part, "matrix.part == 5", 1))
     assert any("not held to one part" in p for p in problems(nowhere, _suite()))
 
 

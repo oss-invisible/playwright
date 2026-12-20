@@ -27,9 +27,10 @@ the files themselves:
   4. A hunt workflow has its own group and caps every matrix at 8 parallel
      jobs.
   5. The check `e2e (linux, xvfb)` is green only when every part of the Linux
-     e2e is. The Linux e2e runs in three parts (the job `e2e-linux`, a matrix
-     over the rows `wrapper.e2e.suite.linux.1` to `.3`), and the name of 2. is
-     a job of its own that waits for them. A job that `needs` another is
+     e2e is. The Linux e2e runs in three parts and a leg of the resolver
+     trap (the job `e2e-linux`, a matrix over the rows
+     `wrapper.e2e.suite.linux.1` to `.3` and the leg 4, which has no row), and
+     the name of 2. is a job of its own that waits for them. A job that `needs` another is
      SKIPPED when that one fails unless its `if:` says `always()`, and a
      skipped check is not red. So: the job `e2e` needs the parts and
      `core-on-index`; its `if:` is `always()` and the gate of the parts (the

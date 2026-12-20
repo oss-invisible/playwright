@@ -9,10 +9,10 @@ evidence of what the run was doing, or of the memory of the machine.
   list of its processes in PATH, and not a part that stops answering.
 
 * The same timeout holds for the steps that run the tests that ask for the resolver trap again as root (`python -m pytest $TRAP_NODES`, the root step of part 1 and the root step of
-  part 3 of e2e.yml): they are added to the job of the Linux parts, and a stuck one must end before its job. They do not go through the memory guard (it wraps `scripts/run_e2e.py`
+  the leg 4 of e2e.yml, the resolver trap): they are added to the job of the Linux parts, and a stuck one must end before its job. They do not go through the memory guard (it wraps `scripts/run_e2e.py`
   only). The value of each is written with its reason in the workflow, set from the durations of run 50515832747.
 
-* The limits of the steps of a job add up to no more than the limit of the job: for each value of `matrix.part` that a step of the job is held to (`if: matrix.part == N && ...`),
+* The limits of the steps of a job add up to no more than the limit of the job: for each value of `matrix.part` that a step of the job is held to (`if: matrix.part == N && ...`, or `matrix.part != N` for a step that runs in every part but that one),
   the steps that have a `timeout-minutes` and run in that part (the steps held to no part run in every part), plus `MARGIN_MINUTES` for the steps that have none, are at most the
   `timeout-minutes` of the job. A step limit that is under its job's but adds to the others' over it is a job that is cancelled with a step still in_progress, which is what the limit of
   a step is for. The values were set from the durations of run 50515832747 (see the comments of e2e.yml).
@@ -147,21 +147,39 @@ def part_of(condition):
     return found.group(1) if found else None
 
 
-def sum_problems(text, name="workflow.yml"):
-    """For each job and each part of its matrix: the limits of the steps that run there, plus the margin for the steps with none, may not exceed the limit of the job."""
-    bad = []
+def part_left_out(condition):
+    """The part of a matrix that a step does NOT run in by its `if:` (`matrix.part != N`), or None."""
+    found = re.search(r"\bmatrix\.part != (\d+)\b", condition or "")
+    return found.group(1) if found else None
+
+
+def runs_in(condition, part):
+    """Does a step with this `if:` run in `part`? A step held to a part (`== N`) runs there only; a step with `!= N` runs in every part but that one."""
+    return part_of(condition) in (None, part) and part_left_out(condition) != part
+
+
+def part_totals(text):
+    """{(job, part): (the limits of the steps that run in that part, the limit of the job)}; part is None for a job whose steps are held to no part."""
     jobs = {}
     for step in steps(text):
         jobs.setdefault(step["job"], []).append(step)
+    out = {}
     for job, items in jobs.items():
         limit = items[0]["job_timeout"]
         if limit is None or not any(s["timeout"] for s in items):
             continue
-        for part in sorted({part_of(s["if"]) for s in items} - {None}) or [None]:
-            total = sum(s["timeout"] for s in items if s["timeout"] and part_of(s["if"]) in (None, part))
-            if total + MARGIN_MINUTES > limit:
-                bad.append("%s: job %s%s: the limits of its steps add up to %d minutes, and with %d for the steps that have none that is over the job's %d"
-                           % (name, job, "" if part is None else " (part %s)" % part, total, MARGIN_MINUTES, limit))
+        for part in sorted({p for s in items for p in (part_of(s["if"]), part_left_out(s["if"]))} - {None}) or [None]:
+            out[(job, part)] = (sum(s["timeout"] for s in items if s["timeout"] and runs_in(s["if"], part)), limit)
+    return out
+
+
+def sum_problems(text, name="workflow.yml"):
+    """For each job and each part of its matrix: the limits of the steps that run there, plus the margin for the steps with none, may not exceed the limit of the job."""
+    bad = []
+    for (job, part), (total, limit) in part_totals(text).items():
+        if total + MARGIN_MINUTES > limit:
+            bad.append("%s: job %s%s: the limits of its steps add up to %d minutes, and with %d for the steps that have none that is over the job's %d"
+                       % (name, job, "" if part is None else " (part %s)" % part, total, MARGIN_MINUTES, limit))
     return bad
 
 
@@ -189,7 +207,7 @@ def test_every_step_that_runs_the_e2e_has_a_timeout_under_its_job_and_the_memory
 def test_the_steps_that_run_the_trap_nodes_as_root_are_seen_and_have_a_timeout_under_their_job():
     """The detection must find the two steps of e2e.yml (a parser that sees none says fine to everything), and each has a limit of its own under its job's 40 minutes."""
     found = trap_steps_to_check((WORKFLOWS / "e2e.yml").read_text(encoding="utf-8"))
-    assert len(found) == 2, "e2e.yml has %d steps that run $TRAP_NODES, expected the root step of part 1 and the root step of part 3" % len(found)
+    assert len(found) == 2, "e2e.yml has %d steps that run $TRAP_NODES, expected the root step of part 1 and the root step of the leg 4 (the resolver trap)" % len(found)
     for step in found:
         assert timeout_problems(step, "e2e.yml:%d" % step["start"]) == [], step
 
@@ -240,8 +258,12 @@ jobs:
 
 def test_the_limits_of_the_steps_of_a_part_add_up_to_no_more_than_the_limit_of_the_job():
     """The structure: a step with no part counts in every part, a step held to a part counts in that part only, and the steps without a limit weigh MARGIN_MINUTES in all.
-    The values of the real jobs (part 1: 2 + 25 + 8 + 3, part 3: 2 + 25 + 12, in a job of 40) are the green case; the values before the measure of run 50515832747 (30 + 25 in 40) are the red one."""
+    The values of the real jobs (part 1: 2 + 25 + 8 + 3, part 3: 2 + 25, the leg 4 of the resolver trap: 2 + 12, in a job of 40) are the green case; the values before the measure of run 50515832747 (30 + 25 in 40) are the red one."""
     assert sum_problems((WORKFLOWS / "e2e.yml").read_text(encoding="utf-8"), "e2e.yml") == []
+    # the leg 4 of the resolver trap (e2e-linux) runs its step of 12 and none of the run of 25 (`matrix.part != 4`); part 1 runs the 25 and its two steps; the parts held by no step
+    # (2 and 3) run the steps of no part, the 25, which is under part 1's total
+    totals = part_totals((WORKFLOWS / "e2e.yml").read_text(encoding="utf-8"))
+    assert [totals[("e2e-linux", p)][0] for p in ("1", "4")] == [25 + 8 + 3, 12], {k: v for k, v in totals.items() if k[0] == "e2e-linux"}
     assert sum_problems(SUM_JOB) == []                                                      # 2 + 25 + 8 = 35 and 2 + 25 + 12 = 39, in 40
     assert sum_problems(SUM_JOB.replace("timeout-minutes: 40", "timeout-minutes: 38")) == [    # part 2: 39 > 38
         "workflow.yml: job one (part 2): the limits of its steps add up to 37 minutes, and with 2 for the steps that have none that is over the job's 38"]
@@ -328,3 +350,15 @@ def test_a_step_with_a_timeout_under_its_job_and_the_guard_is_accepted(text):
 def test_a_step_without_a_timeout_under_its_job_or_without_the_guard_is_refused(text, fault):
     found = violations(text)
     assert any(fault in line for line in found), "the check did not refuse (%r): %r -> %s" % (fault, text, found)
+
+
+def test_a_step_that_runs_in_every_part_but_one_does_not_count_in_that_part():
+    """`matrix.part != N` is a step of every part except N: the run of 25 minutes is not a limit of the leg 4, and a limit that goes over the job's in the leg alone is refused."""
+    text = SUM_JOB.replace("part: [1, 2]", "part: [1, 2, 3]").replace("      - name: The run of the part\n", "      - name: The run of the part\n        if: matrix.part != 3\n").replace(
+        "      - name: Only in part 2\n", "      - name: Only in part 3\n        if: matrix.part == 3\n        timeout-minutes: 30\n        run: echo three\n      - name: Only in part 2\n")
+    totals = part_totals(text)
+    assert [totals[("one", p)][0] for p in ("1", "2", "3")] == [25 + 8, 25 + 12, 30]
+    assert sum_problems(text) == []
+    assert sum_problems(text.replace("timeout-minutes: 30", "timeout-minutes: 39")) == [
+        "workflow.yml: job one (part 3): the limits of its steps add up to 39 minutes, and with 2 for the steps that have none that is over the job's 40"]
+    assert sum_problems(text.replace("        if: matrix.part != 3\n", "")) != []     # the run in the leg too: 25 + 30 + 2 > 40

@@ -8,7 +8,7 @@ never see it, and a kill leaves nothing to put back. This test holds, reading th
 
   * every line of a workflow that runs `python -m pytest` under `sudo` with `INVPW_REQUIRE_TRAP=1` (a comment is not a line that runs) contains
     `bash scripts/ci_run_in_private_resolver.sh python -m pytest`, and the steps that have such lines are exactly three, by name: the root step of part 1 (two lines: the root suite and
-    the trap nodes) and the trap step of part 3 (one line); a fourth line, in e2e.yml or in any other workflow, is red until it is named here;
+    the trap nodes) and the trap step of the leg 4 of the matrix (one line); a fourth line, in e2e.yml or in any other workflow, is red until it is named here;
   * the script has `set -eu`, runs `unshare --mount --propagation private` (without `private` what is mounted in the namespace would reach the machine's), `mount --bind` of the copy
     over /etc/resolv.conf, and `exec "$@"` (the command is the process the step waits for, so a kill reaches it);
   * the two steps have `INVPW_TEST_WATCHDOG_FILE: ${{ runner.temp }}/e2e-watchdog.log` in their env: a test blocked in them leaves the stack of its threads in the file the job uploads
@@ -115,7 +115,7 @@ def test_the_steps_that_run_the_trap_as_root_arm_the_watchdog():
 
 
 def test_the_three_lines_are_found_where_the_state_of_the_repository_has_them():
-    """A search that found nothing would be green: the lines are there, two in the root step of part 1 and one in the trap step of part 3."""
+    """A search that found nothing would be green: the lines are there, two in the root step of part 1 and one in the trap step of the leg 4 (the resolver trap)."""
     text = _e2e()
     assert len(trap_lines(text)) == 3 and all(WRAPPED in line for line in trap_lines(text))
     assert [len(trap_lines(body)) for step, body in _steps(text) if step in STEPS] == [2, 1]
