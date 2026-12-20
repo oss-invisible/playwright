@@ -43,12 +43,28 @@ class GeoipUsedRecorder:
             setattr(module, name, original)
         self._undo = []
 
-    def pytest_sessionfinish(self, session, exitstatus) -> None:  # noqa: ARG002
+    def _data(self, asked_github: int) -> dict:
         value = os.environ.get("STEALTHFOX_GEOIP_MMDB", "")
         digest = None
         if value and os.path.isfile(value):
             digest = hashlib.sha256(Path(value).read_bytes()).hexdigest()
-        data = {"env": value, "exists": digest is not None, "sha256": digest, "asked_github": self.asked_github}
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.path.write_text(json.dumps(data, indent=1), encoding="utf-8")
+        return {"env": value, "exists": digest is not None, "sha256": digest, "asked_github": asked_github}
+
+    def _write(self, path: Path, data: dict) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(data, indent=1), encoding="utf-8")
+
+    def pytest_sessionfinish(self, session, exitstatus) -> None:  # noqa: ARG002
+        # Under xdist the tests run in the workers and the controller only waits for them: its own count is always 0, and one file written by every process
+        # would keep the last writer's number (the controller's, the last to finish). A worker writes the file of its own (`<name>.<worker id>`, next to the
+        # record) and the controller adds the questions of every worker to its own: the record says how many times ANY process asked GitHub.
+        worker = getattr(getattr(session, "config", None), "workerinput", None)
+        if worker is not None:
+            self._write(self.path.with_name("%s.%s" % (self.path.name, worker["workerid"])), self._data(self.asked_github))
+            self.stop()
+            return
+        asked = self.asked_github
+        for sibling in sorted(self.path.parent.glob(self.path.name + ".gw*")):
+            asked += int(json.loads(sibling.read_text(encoding="utf-8"))["asked_github"])
+        self._write(self.path, self._data(asked))
         self.stop()

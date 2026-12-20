@@ -1,0 +1,46 @@
+"""Every pytest run of the unit job of tests.yml goes on four workers, one file to a worker, and no run is repeated.
+
+The unit suite ran in one process: 16 to 26 minutes a leg, the longest job of a round of a branch. The runs now carry ``-n 4 --dist loadfile``: the same files, the same
+marker, the same junit that ``scripts/ci_verdict.py judge`` reads (the controller writes one file), and a file is never split between workers. This file holds the
+workflow to that: a run of the unit job without the option goes back to the single process (and the round back to its old time), and a run that is repeated on a red
+(``--reruns``) would hide a test that fails under xdist. The workers' own record of what the core asked GitHub is in ``tests/test_geoip_used.py``.
+"""
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+import pytest
+
+pytestmark = pytest.mark.unit
+
+WORKFLOW = Path(__file__).resolve().parent.parent / ".github" / "workflows" / "tests.yml"
+WORKERS = "-n 4 --dist loadfile"
+#: A pytest command of the unit job: the run of a whole folder (`pytest tests/`) or of the files of the row (`"${ARGS[@]}"`). The `version` job names one file after `-q`.
+RUN = re.compile(r"python -m pytest (tests/|\"\$\{ARGS)|^\s*pytest tests/")
+
+
+def runs(text: str) -> list:
+    return [line.strip() for line in text.splitlines() if RUN.search(line)]
+
+
+def without_workers(lines: list) -> list:
+    return [line for line in lines if WORKERS not in line]
+
+
+def test_every_pytest_run_of_the_unit_job_is_on_four_workers_by_file():
+    found = runs(WORKFLOW.read_text(encoding="utf-8"))
+    assert len(found) == 3, "the runs of the unit job: the others, the row of the gate, the files outside the row: %s" % found
+    assert without_workers(found) == []
+
+
+def test_no_pytest_run_of_the_unit_job_is_repeated_on_a_red():
+    text = WORKFLOW.read_text(encoding="utf-8")
+    assert "--reruns" not in text
+    gate = [line for line in runs(text) if "--junitxml" in line]
+    assert len(gate) == 1 and "-p no:rerunfailures" in gate[0], gate
+
+
+def test_a_run_without_the_workers_is_refused():
+    text = "pytest tests/ -v --tb=short -rs | tee r.txt\npython -m pytest tests/ \"${IGNORE[@]}\" -n 4 --dist loadfile -v\npython -m pytest -q tests/test_version_is_not_taken.py\n"
+    assert without_workers(runs(text)) == ["pytest tests/ -v --tb=short -rs | tee r.txt"]
