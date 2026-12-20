@@ -16,8 +16,8 @@ pytestmark = pytest.mark.unit
 
 WORKFLOW = Path(__file__).resolve().parent.parent / ".github" / "workflows" / "tests.yml"
 WORKERS = "-n 4 --dist loadfile"
-#: A pytest command of the unit job: the run of a whole folder (`pytest tests/`) or of the files of the row (`"${ARGS[@]}"`). The `version` job names one file after `-q`.
-RUN = re.compile(r"python -m pytest (tests/|\"\$\{ARGS)|^\s*pytest tests/")
+#: A pytest command of the unit job: the run of a whole folder (`pytest tests/`) or of the files of the row (`"${ARGS[@]}"`). The `version` and the wheel jobs name one file (`tests/test_version_is_not_taken.py`, `tests/test_build.py`).
+RUN = re.compile(r"python -m pytest (tests/ |\"\$\{ARGS)|^\s*pytest tests/ ")
 
 
 def runs(text: str) -> list:
