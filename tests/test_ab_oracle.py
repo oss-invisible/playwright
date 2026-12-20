@@ -713,7 +713,7 @@ def test_the_network_oracle_has_a_job_of_its_own_on_each_system_and_the_shared_j
     assert network_e2e.budget_s(5, 2) == 2197 and network_e2e.budget_s(5, 2) + 120 + 60 + 10 * 60 <= 50 * 60
 
 
-#: The cells of the network and the part of the jobs of the network cells that each one is, with the number of tests its step counts. Part 3 is the slow DoH against the user at home: one test of two cases (the address road and the name road), by node id.
+#: The cells of the network and the part of the jobs of the network cells that each one is, with the number of tests its step counts. Part 3 is the slow DoH against the user at home: one test of four cases (the address road and the name road of a SOCKS5 proxy, the HTTP proxy and the HTTPS proxy), by node id.
 NETWORK_CELL_FILES = {1: "tests/test_connects_to_a_proxy_that_asks_for_credentials_are_as_retail_sends_them_e2e.py",
                       2: "tests/test_the_doh_questions_of_a_visit_behind_a_proxy_are_the_ones_retail_asks_direct_per_host_and_type_e2e.py",
                       3: "tests/test_a_slow_doh_ends_a_lookup_at_the_trr_only_timeout_as_retail_in_trr_mode_3_e2e.py::test_a_slow_doh_reads_behind_a_proxy_as_at_home_in_trr_mode_3",
@@ -721,12 +721,12 @@ NETWORK_CELL_FILES = {1: "tests/test_connects_to_a_proxy_that_asks_for_credentia
                       5: "tests/test_an_http_page_in_a_connect_to_the_origin_reads_as_retail_in_the_absolute_form_when_the_origin_has_an_https_record_e2e.py",
                       6: "tests/test_a_request_waits_for_the_lookup_of_its_name_only_when_it_opens_a_connection_e2e.py",
                       7: "tests/test_a_page_opens_behind_a_proxy_when_the_doh_does_not_answer_e2e.py"}
-NETWORK_CELL_TESTS = {1: 2, 2: 4, 3: 2, 4: 1, 5: 1, 6: 4, 7: 8}
+NETWORK_CELL_TESTS = {1: 2, 2: 4, 3: 4, 4: 1, 5: 1, 6: 4, 7: 8}
 #: Part 2, run 50549935938: the DoH step took 51 s on Linux and 64 s on Windows; its limit is the double of the longest (128 s) rounded up to a whole minute. Part 1, runs 50554311024 (20 s on Linux, 25 s on Windows) and 50555952004 (18 s, 21 s): its limit is the double of the longest (50 s) rounded up to a whole minute. Part 3, run 50555919487 (26 s on Linux, 28 s on Windows): its limit was the double of the longest (56 s) rounded up to a whole minute; run 50596823482 took 61 s, so the limit is the double (122 s) rounded up to a whole minute, 3, the minutes of the step in e2e.yml (provisional: it is derived again from the next measured run).
 #: Part 4, speak() against retail: no run has measured it, so its 1 minute is the floor of the rule (about the double of its normal duration, about 20 s, rounded up to a whole minute), to be derived again from the first measured run.
 #: Part 5 (an http page in a CONNECT to its origin that has an HTTPS record) has not run yet in a job of its own: its limit, 3, is the most the job leaves it (10 + 3 + 2 = 15), and it is derived again from the first measured run.
 #: Parts 6 (the wait for the lookup of a name) and 7 (a page behind a proxy whose DoH does not answer) have not run yet in a job of their own: their limits, 3 and 8, are provisional and are derived again from the first measured run.
-NETWORK_CELL_LIMITS = {1: 1, 2: 3, 3: 3, 4: 1, 5: 3, 6: 3, 7: 8}
+NETWORK_CELL_LIMITS = {1: 1, 2: 3, 3: 5, 4: 1, 5: 3, 6: 3, 7: 8}
 
 
 def _step_of(body, needle):
