@@ -35,6 +35,8 @@ import test_dualstack_matrix_e2e as e2e  # noqa: E402
 pytestmark = pytest.mark.unit
 
 PREF = heorder.ENABLED_PREF
+GATEWAY_CELL = "gateway-several-addresses"      # its browser of ours also stays on a new profile (tests/_proxy_class_several_addresses.py ``cells``), so its retail reference starts as ours does
+GATEWAY_RUN = "retail-" + e2e._run_name(next(c for c in matrix.cells_catalogue() if c.id == GATEWAY_CELL).ref_outcome.id)
 
 
 def first() -> matrix.Reference:
@@ -51,7 +53,7 @@ def test_remote_cli46_has_a_retail_reference_of_its_own_that_no_other_cell_share
     assert direct.ref_family == matrix.Reference("cli46", "standard") and direct.ref_family != cell.ref_family, "the reference of direct-cli46 is the run that comes back"
     assert cell.ref_family.id == "cli46/standard/first-startup" != direct.ref_family.id, "the flag is part of the id: a run of its own"
     assert matrix.run_name("retail-" + cell.ref_family.id) != matrix.run_name("retail-" + direct.ref_family.id)
-    assert [c.id for c in matrix.cells_catalogue() if any(r.first_startup for r in c.references)] == ["remote-cli46"], "only the cell that stays on a new profile has such a reference"
+    assert [c.id for c in matrix.cells_catalogue() if any(r.first_startup for r in c.references)] == ["remote-cli46", GATEWAY_CELL], "only the cells whose browser of ours stays on a new profile have such a reference: remote-cli46 and the gateway with several addresses"
     assert matrix.Reference("cli46", "standard").first_startup is False and matrix.Reference("cli46", "standard").id == "cli46/standard", "the id of every other reference is as it was"
 
 
@@ -271,7 +273,7 @@ def test_the_run_of_a_first_startup_reference_has_no_model_and_a_part_with_no_ot
             assert runs[name]["case"]["first_startup"] is True and "profile_model" not in runs[name]["case"], "a new profile: the flag only works on one"
             assert runs[name]["observed"] is True, "the control still judges it"
             assert name == "retail-cli46_standard_first-startup"
-        assert all("first_startup" not in run["case"] for run_id, run in runs.items() if run_id != name and run_id.startswith("retail-")), "no other reference has the flag"
+        assert all("first_startup" not in run["case"] for run_id, run in runs.items() if run_id != name and run_id != GATEWAY_RUN and run_id.startswith("retail-")), "no other reference has the flag: the one of remote-cli46 and the one of the gateway with several addresses are the two that do"
         wants = any(e2e.returns_reference(r) for r in measured.reference_list)
         assert (("model", "retail") in events) is wants, "the model of retail is made for the references that come back, and not for the one that does not"
     assert seen_run == 1

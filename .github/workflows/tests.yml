@@ -241,6 +241,13 @@ jobs:
           python-version: ${{ matrix.python }}
           cache: pip
 
+      # The third-party packages of the unit suite come from the hashed lock of the wrapper (ci/py-lock/gate.txt, ci-03), the one the install job reads, and not from whatever the index
+      # holds the minute the job runs: a new release of a dependency (hyperframe 6.2.0 on 20/12, 38 minutes after a green round on 6.1.0) turned a test of the h2 reader red in every
+      # branch round with no change of ours. It goes BEFORE the wheel of the core and before the package, so that what they ask for (`h2>=4,<5`, `cryptography>=41`, ...) is already
+      # there at the version of the lock and the install of the package below adds only the package itself.
+      - name: the third-party packages from the lock
+        run: python -m pip install --require-hashes -r ci/py-lock/gate.txt
+
       - name: the core built from the branch (a branch round whose pin is not on the index yet)
         uses: ./.github/actions/core-from-branch
         with:

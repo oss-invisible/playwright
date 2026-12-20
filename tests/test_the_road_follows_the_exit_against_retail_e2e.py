@@ -14,7 +14,7 @@ the other launches of the tests of this wrapper do not (they leave it True; ``te
 the engine would have put behind the name.
 
 The double. A SOCKS5 gateway of ``_socks_servers`` (``coherent``). Case A, the same families: the exit is IPv4 ``EXIT`` and IPv6 ``V6_EXIT`` (3fff::/20, the documentation range the engine accepts as the network of a home: 2001:db8::/32 is refused
-by it), and the change is ``declare_exit(server, SECOND_EXIT, V6_OTHER_EXIT)``, another /64. Case B, the family change: the exit is IPv4 only, and the change is ``declare_exit(server, SECOND_EXIT, V6_EXIT)``, an exit that gained IPv6.
+by it), and the change is ``declare_exit(server, SECOND_EXIT, V6_OTHER_EXIT)``, another /64. Case B, the family change: the exit is IPv4 only, and the change is ``declare_exit(server, SECOND_EXIT, V6_OTHER_EXIT)``, an exit that gained IPv6: the IPv6 of the new exit is the one of the pair of ``SECOND_EXIT`` in the GeoIP database of the lab (``FAKE_PROXY_EXITS6`` of scripts/ci_lab_geoip.py: London, as ``SECOND_EXIT``), so the two families of the exit say one zone.
 Case C, the family change the other way: the exit is IPv4 and IPv6 (``V6_EXIT``), and the change leaves IPv4 only. ``declare_exit(server, v4, None)`` does not forget the IPv6 exit a gateway declared (tests/_socks_servers.py), so when the new
 IPv6 is None ``change_the_exit`` calls ``forget_exit`` first and then declares the IPv4 exit alone. The relay is coherent with the exit it declares: the fake STUN servers of the gateway answer the new addresses (``change_the_exit``), so the UDP verdict
 of the new exit is a coherent one, as it is for a proxy whose exit really changed. The exit is asked THROUGH the gateway by the core, as in a launch (``_lab_egress.DeclaredExit``), nothing is stubbed. After the change the instance makes the check
@@ -363,7 +363,7 @@ def same_families(firefox_binary, _the_lab_declares_the_exit):
 @pytest.fixture(scope="module")
 def gains_ipv6(firefox_binary, _the_lab_declares_the_exit):
     """B: the exit has IPv4 only before and gains IPv6."""
-    return ours_through_a_change(firefox_binary, _the_lab_declares_the_exit, None, V6_EXIT, None)
+    return ours_through_a_change(firefox_binary, _the_lab_declares_the_exit, None, V6_OTHER_EXIT, None)
 
 
 @pytest.fixture(scope="module")
@@ -379,7 +379,7 @@ def retail_same_families():
 
 @pytest.fixture(scope="module")
 def retail_gains_ipv6():
-    return retail_through_a_change(None, V6_EXIT)
+    return retail_through_a_change(None, V6_OTHER_EXIT)
 
 
 @pytest.fixture(scope="module")

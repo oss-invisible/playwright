@@ -1,0 +1,294 @@
+{
+ "launches": 2,
+ "same_readings_in_every_launch": true,
+ "info": {
+  "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:159.0) Gecko/20100101 Firefox/159.0",
+  "webgl2": true,
+  "unmasked_renderer": "ANGLE (Intel, Intel(R) HD Graphics Direct3D11 vs_5_0 ps_5_0), or similar",
+  "unmasked_vendor": "Google Inc. (Intel)",
+  "renderer": "ANGLE (Intel, Intel(R) HD Graphics Direct3D11 vs_5_0 ps_5_0), or similar",
+  "max_samples": 8
+ },
+ "contexts": {
+  "default-attrs-no-extensions": {
+   "max_samples": 8,
+   "default_fb": {
+    "samples": 4,
+    "sample_buffers": 1,
+    "context_attributes": {
+     "alpha": true,
+     "antialias": true,
+     "depth": true,
+     "failIfMajorPerformanceCaveat": false,
+     "powerPreference": "default",
+     "premultipliedAlpha": true,
+     "preserveDrawingBuffer": false,
+     "stencil": false
+    }
+   },
+   "extensions_enabled": {},
+   "groups": [
+    {
+     "formats": [
+      "R8UI",
+      "R8I",
+      "R16UI",
+      "R16I",
+      "R32UI",
+      "R32I",
+      "RG8UI",
+      "RG8I",
+      "RG16UI",
+      "RG16I",
+      "RG32UI",
+      "RG32I",
+      "RGBA8UI",
+      "RGBA8I",
+      "RGBA16UI",
+      "RGBA16I",
+      "RGBA32UI",
+      "RGBA32I",
+      "RGB10_A2UI"
+     ],
+     "behaviour": "list=[8, 4, 2, 1] ; 0:ok|rb=0|COMP|S=0|B=0 1:INVALID_OPERATION|rb=0|INCO|S=0|B=0 2:INVALID_OPERATION|rb=0|INCO|S=0|B=0 3:INVALID_OPERATION|rb=0|INCO|S=0|B=0 4:INVALID_OPERATION|rb=0|INCO|S=0|B=0 5:INVALID_OPERATION|rb=0|INCO|S=0|B=0 8:INVALID_OPERATION|rb=0|INCO|S=0|B=0 9:INVALID_OPERATION|rb=0|INCO|S=0|B=0 16:INVALID_OPERATION|rb=0|INCO|S=0|B=0 17:INVALID_OPERATION|rb=0|INCO|S=0|B=0 32:INVALID_OPERATION|rb=0|INCO|S=0|B=0 33:INVALID_OPERATION|rb=0|INCO|S=0|B=0"
+    },
+    {
+     "formats": [
+      "R8",
+      "RG8",
+      "RGB8",
+      "RGBA8",
+      "SRGB8_ALPHA8",
+      "RGB565",
+      "RGB5_A1",
+      "RGBA4",
+      "RGB10_A2",
+      "DEPTH_COMPONENT16",
+      "DEPTH_COMPONENT24",
+      "DEPTH_COMPONENT32F",
+      "DEPTH24_STENCIL8",
+      "DEPTH32F_STENCIL8",
+      "STENCIL_INDEX8"
+     ],
+     "behaviour": "list=[8, 4, 2, 1] ; 0:ok|rb=0|COMP|S=0|B=0 1:ok|rb=1|COMP|S=1|B=1 2:ok|rb=2|COMP|S=2|B=1 3:ok|rb=4|COMP|S=4|B=1 4:ok|rb=4|COMP|S=4|B=1 5:ok|rb=8|COMP|S=8|B=1 8:ok|rb=8|COMP|S=8|B=1 9:INVALID_OPERATION|rb=0|INCO|S=0|B=0 16:INVALID_OPERATION|rb=0|INCO|S=0|B=0 17:INVALID_OPERATION|rb=0|INCO|S=0|B=0 32:INVALID_OPERATION|rb=0|INCO|S=0|B=0 33:INVALID_OPERATION|rb=0|INCO|S=0|B=0"
+    },
+    {
+     "formats": [
+      "SRGB8",
+      "R16F",
+      "RG16F",
+      "RGB16F",
+      "RGBA16F",
+      "R32F",
+      "RG32F",
+      "RGB32F",
+      "RGBA32F",
+      "R11F_G11F_B10F"
+     ],
+     "behaviour": "list=INVALID_ENUM ; 0:INVALID_ENUM|rb=0|INCO|S=0|B=0 1:INVALID_ENUM|rb=0|INCO|S=0|B=0 2:INVALID_ENUM|rb=0|INCO|S=0|B=0 3:INVALID_ENUM|rb=0|INCO|S=0|B=0 4:INVALID_ENUM|rb=0|INCO|S=0|B=0 5:INVALID_ENUM|rb=0|INCO|S=0|B=0 8:INVALID_ENUM|rb=0|INCO|S=0|B=0 9:INVALID_ENUM|rb=0|INCO|S=0|B=0 16:INVALID_ENUM|rb=0|INCO|S=0|B=0 17:INVALID_ENUM|rb=0|INCO|S=0|B=0 32:INVALID_ENUM|rb=0|INCO|S=0|B=0 33:INVALID_ENUM|rb=0|INCO|S=0|B=0"
+    },
+    {
+     "formats": [
+      "R16_EXT",
+      "RG16_EXT",
+      "RGB16_EXT",
+      "RGBA16_EXT"
+     ],
+     "behaviour": "not exposed: EXT_texture_norm16 not available"
+    },
+    {
+     "formats": [
+      "DEPTH_STENCIL"
+     ],
+     "behaviour": "list=INVALID_ENUM ; 0:ok|rb=0|COMP|S=0|B=0 1:INVALID_OPERATION|rb=0|INCO|S=0|B=0 2:INVALID_OPERATION|rb=0|INCO|S=0|B=0 3:INVALID_OPERATION|rb=0|INCO|S=0|B=0 4:INVALID_OPERATION|rb=0|INCO|S=0|B=0 5:INVALID_OPERATION|rb=0|INCO|S=0|B=0 8:INVALID_OPERATION|rb=0|INCO|S=0|B=0 9:INVALID_OPERATION|rb=0|INCO|S=0|B=0 16:INVALID_OPERATION|rb=0|INCO|S=0|B=0 17:INVALID_OPERATION|rb=0|INCO|S=0|B=0 32:INVALID_OPERATION|rb=0|INCO|S=0|B=0 33:INVALID_OPERATION|rb=0|INCO|S=0|B=0"
+    }
+   ]
+  },
+  "default-attrs-all-extensions": {
+   "max_samples": 8,
+   "default_fb": {
+    "samples": 4,
+    "sample_buffers": 1,
+    "context_attributes": {
+     "alpha": true,
+     "antialias": true,
+     "depth": true,
+     "failIfMajorPerformanceCaveat": false,
+     "powerPreference": "default",
+     "premultipliedAlpha": true,
+     "preserveDrawingBuffer": false,
+     "stencil": false
+    }
+   },
+   "extensions_enabled": {
+    "EXT_color_buffer_float": true,
+    "EXT_color_buffer_half_float": false,
+    "EXT_texture_norm16": true
+   },
+   "groups": [
+    {
+     "formats": [
+      "R8",
+      "RG8",
+      "RGB8",
+      "RGBA8",
+      "SRGB8_ALPHA8",
+      "RGB565",
+      "RGB5_A1",
+      "RGBA4",
+      "RGB10_A2",
+      "R16F",
+      "RG16F",
+      "RGBA16F",
+      "R32F",
+      "RG32F",
+      "RGBA32F",
+      "R11F_G11F_B10F",
+      "R16_EXT",
+      "RG16_EXT",
+      "RGBA16_EXT",
+      "DEPTH_COMPONENT16",
+      "DEPTH_COMPONENT24",
+      "DEPTH_COMPONENT32F",
+      "DEPTH24_STENCIL8",
+      "DEPTH32F_STENCIL8",
+      "STENCIL_INDEX8"
+     ],
+     "behaviour": "list=[8, 4, 2, 1] ; 0:ok|rb=0|COMP|S=0|B=0 1:ok|rb=1|COMP|S=1|B=1 2:ok|rb=2|COMP|S=2|B=1 3:ok|rb=4|COMP|S=4|B=1 4:ok|rb=4|COMP|S=4|B=1 5:ok|rb=8|COMP|S=8|B=1 8:ok|rb=8|COMP|S=8|B=1 9:INVALID_OPERATION|rb=0|INCO|S=0|B=0 16:INVALID_OPERATION|rb=0|INCO|S=0|B=0 17:INVALID_OPERATION|rb=0|INCO|S=0|B=0 32:INVALID_OPERATION|rb=0|INCO|S=0|B=0 33:INVALID_OPERATION|rb=0|INCO|S=0|B=0"
+    },
+    {
+     "formats": [
+      "R8UI",
+      "R8I",
+      "R16UI",
+      "R16I",
+      "R32UI",
+      "R32I",
+      "RG8UI",
+      "RG8I",
+      "RG16UI",
+      "RG16I",
+      "RG32UI",
+      "RG32I",
+      "RGBA8UI",
+      "RGBA8I",
+      "RGBA16UI",
+      "RGBA16I",
+      "RGBA32UI",
+      "RGBA32I",
+      "RGB10_A2UI"
+     ],
+     "behaviour": "list=[8, 4, 2, 1] ; 0:ok|rb=0|COMP|S=0|B=0 1:INVALID_OPERATION|rb=0|INCO|S=0|B=0 2:INVALID_OPERATION|rb=0|INCO|S=0|B=0 3:INVALID_OPERATION|rb=0|INCO|S=0|B=0 4:INVALID_OPERATION|rb=0|INCO|S=0|B=0 5:INVALID_OPERATION|rb=0|INCO|S=0|B=0 8:INVALID_OPERATION|rb=0|INCO|S=0|B=0 9:INVALID_OPERATION|rb=0|INCO|S=0|B=0 16:INVALID_OPERATION|rb=0|INCO|S=0|B=0 17:INVALID_OPERATION|rb=0|INCO|S=0|B=0 32:INVALID_OPERATION|rb=0|INCO|S=0|B=0 33:INVALID_OPERATION|rb=0|INCO|S=0|B=0"
+    },
+    {
+     "formats": [
+      "SRGB8",
+      "RGB16F",
+      "RGB32F",
+      "RGB16_EXT"
+     ],
+     "behaviour": "list=INVALID_ENUM ; 0:INVALID_ENUM|rb=0|INCO|S=0|B=0 1:INVALID_ENUM|rb=0|INCO|S=0|B=0 2:INVALID_ENUM|rb=0|INCO|S=0|B=0 3:INVALID_ENUM|rb=0|INCO|S=0|B=0 4:INVALID_ENUM|rb=0|INCO|S=0|B=0 5:INVALID_ENUM|rb=0|INCO|S=0|B=0 8:INVALID_ENUM|rb=0|INCO|S=0|B=0 9:INVALID_ENUM|rb=0|INCO|S=0|B=0 16:INVALID_ENUM|rb=0|INCO|S=0|B=0 17:INVALID_ENUM|rb=0|INCO|S=0|B=0 32:INVALID_ENUM|rb=0|INCO|S=0|B=0 33:INVALID_ENUM|rb=0|INCO|S=0|B=0"
+    },
+    {
+     "formats": [
+      "DEPTH_STENCIL"
+     ],
+     "behaviour": "list=INVALID_ENUM ; 0:ok|rb=0|COMP|S=0|B=0 1:INVALID_OPERATION|rb=0|INCO|S=0|B=0 2:INVALID_OPERATION|rb=0|INCO|S=0|B=0 3:INVALID_OPERATION|rb=0|INCO|S=0|B=0 4:INVALID_OPERATION|rb=0|INCO|S=0|B=0 5:INVALID_OPERATION|rb=0|INCO|S=0|B=0 8:INVALID_OPERATION|rb=0|INCO|S=0|B=0 9:INVALID_OPERATION|rb=0|INCO|S=0|B=0 16:INVALID_OPERATION|rb=0|INCO|S=0|B=0 17:INVALID_OPERATION|rb=0|INCO|S=0|B=0 32:INVALID_OPERATION|rb=0|INCO|S=0|B=0 33:INVALID_OPERATION|rb=0|INCO|S=0|B=0"
+    }
+   ]
+  },
+  "antialias-false-all-extensions": {
+   "max_samples": 8,
+   "default_fb": {
+    "samples": 0,
+    "sample_buffers": 0,
+    "context_attributes": {
+     "alpha": true,
+     "antialias": false,
+     "depth": true,
+     "failIfMajorPerformanceCaveat": false,
+     "powerPreference": "default",
+     "premultipliedAlpha": true,
+     "preserveDrawingBuffer": false,
+     "stencil": false
+    }
+   },
+   "extensions_enabled": {
+    "EXT_color_buffer_float": true,
+    "EXT_color_buffer_half_float": false,
+    "EXT_texture_norm16": true
+   },
+   "groups": [
+    {
+     "formats": [
+      "R8",
+      "RG8",
+      "RGB8",
+      "RGBA8",
+      "SRGB8_ALPHA8",
+      "RGB565",
+      "RGB5_A1",
+      "RGBA4",
+      "RGB10_A2",
+      "R16F",
+      "RG16F",
+      "RGBA16F",
+      "R32F",
+      "RG32F",
+      "RGBA32F",
+      "R11F_G11F_B10F",
+      "R16_EXT",
+      "RG16_EXT",
+      "RGBA16_EXT",
+      "DEPTH_COMPONENT16",
+      "DEPTH_COMPONENT24",
+      "DEPTH_COMPONENT32F",
+      "DEPTH24_STENCIL8",
+      "DEPTH32F_STENCIL8",
+      "STENCIL_INDEX8"
+     ],
+     "behaviour": "list=[8, 4, 2, 1] ; 0:ok|rb=0|COMP|S=0|B=0 1:ok|rb=1|COMP|S=1|B=1 2:ok|rb=2|COMP|S=2|B=1 3:ok|rb=4|COMP|S=4|B=1 4:ok|rb=4|COMP|S=4|B=1 5:ok|rb=8|COMP|S=8|B=1 8:ok|rb=8|COMP|S=8|B=1 9:INVALID_OPERATION|rb=0|INCO|S=0|B=0 16:INVALID_OPERATION|rb=0|INCO|S=0|B=0 17:INVALID_OPERATION|rb=0|INCO|S=0|B=0 32:INVALID_OPERATION|rb=0|INCO|S=0|B=0 33:INVALID_OPERATION|rb=0|INCO|S=0|B=0"
+    },
+    {
+     "formats": [
+      "R8UI",
+      "R8I",
+      "R16UI",
+      "R16I",
+      "R32UI",
+      "R32I",
+      "RG8UI",
+      "RG8I",
+      "RG16UI",
+      "RG16I",
+      "RG32UI",
+      "RG32I",
+      "RGBA8UI",
+      "RGBA8I",
+      "RGBA16UI",
+      "RGBA16I",
+      "RGBA32UI",
+      "RGBA32I",
+      "RGB10_A2UI"
+     ],
+     "behaviour": "list=[8, 4, 2, 1] ; 0:ok|rb=0|COMP|S=0|B=0 1:INVALID_OPERATION|rb=0|INCO|S=0|B=0 2:INVALID_OPERATION|rb=0|INCO|S=0|B=0 3:INVALID_OPERATION|rb=0|INCO|S=0|B=0 4:INVALID_OPERATION|rb=0|INCO|S=0|B=0 5:INVALID_OPERATION|rb=0|INCO|S=0|B=0 8:INVALID_OPERATION|rb=0|INCO|S=0|B=0 9:INVALID_OPERATION|rb=0|INCO|S=0|B=0 16:INVALID_OPERATION|rb=0|INCO|S=0|B=0 17:INVALID_OPERATION|rb=0|INCO|S=0|B=0 32:INVALID_OPERATION|rb=0|INCO|S=0|B=0 33:INVALID_OPERATION|rb=0|INCO|S=0|B=0"
+    },
+    {
+     "formats": [
+      "SRGB8",
+      "RGB16F",
+      "RGB32F",
+      "RGB16_EXT"
+     ],
+     "behaviour": "list=INVALID_ENUM ; 0:INVALID_ENUM|rb=0|INCO|S=0|B=0 1:INVALID_ENUM|rb=0|INCO|S=0|B=0 2:INVALID_ENUM|rb=0|INCO|S=0|B=0 3:INVALID_ENUM|rb=0|INCO|S=0|B=0 4:INVALID_ENUM|rb=0|INCO|S=0|B=0 5:INVALID_ENUM|rb=0|INCO|S=0|B=0 8:INVALID_ENUM|rb=0|INCO|S=0|B=0 9:INVALID_ENUM|rb=0|INCO|S=0|B=0 16:INVALID_ENUM|rb=0|INCO|S=0|B=0 17:INVALID_ENUM|rb=0|INCO|S=0|B=0 32:INVALID_ENUM|rb=0|INCO|S=0|B=0 33:INVALID_ENUM|rb=0|INCO|S=0|B=0"
+    },
+    {
+     "formats": [
+      "DEPTH_STENCIL"
+     ],
+     "behaviour": "list=INVALID_ENUM ; 0:ok|rb=0|COMP|S=0|B=0 1:INVALID_OPERATION|rb=0|INCO|S=0|B=0 2:INVALID_OPERATION|rb=0|INCO|S=0|B=0 3:INVALID_OPERATION|rb=0|INCO|S=0|B=0 4:INVALID_OPERATION|rb=0|INCO|S=0|B=0 5:INVALID_OPERATION|rb=0|INCO|S=0|B=0 8:INVALID_OPERATION|rb=0|INCO|S=0|B=0 9:INVALID_OPERATION|rb=0|INCO|S=0|B=0 16:INVALID_OPERATION|rb=0|INCO|S=0|B=0 17:INVALID_OPERATION|rb=0|INCO|S=0|B=0 32:INVALID_OPERATION|rb=0|INCO|S=0|B=0 33:INVALID_OPERATION|rb=0|INCO|S=0|B=0"
+    }
+   ]
+  }
+ }
+}

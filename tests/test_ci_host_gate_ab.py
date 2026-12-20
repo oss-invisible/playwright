@@ -350,7 +350,7 @@ def test_the_ab_visit_reads_each_context_then_goes_away_and_back_and_closes_it(f
 
 
 def test_the_dump_adds_the_ab_leaves_to_seeds_0_and_63_only_and_only_when_asked(fake_browser, monkeypatch, tmp_path):
-    monkeypatch.setattr(gate, "ab_visit", lambda firefox, seed, zone, dpr=None: {"ab.launch": {"seed": seed}})
+    monkeypatch.setattr(gate, "ab_visit", lambda firefox, seed, zone, dpr=None, machine=None: {"ab.launch": {"seed": seed}})
     for ab, expected in ((True, {0: True, 2: False, 63: True}), (False, {0: False, 2: False, 63: False})):
         out = tmp_path / str(ab)
         assert gate.dump("ff", "linux-x86_64", out, gate.REFERENCE, visits=[(1.0, 0), (1.0, 2), (1.0, 63)], ab=ab) == 0

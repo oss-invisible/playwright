@@ -492,7 +492,7 @@ def test_the_a_a_run_prints_the_notes_and_keeps_them_in_its_report(world, monkey
     visits = [(1.5, 63)]
     seen = []
 
-    def dumps(name, exe, seal_file, leg, asked, work, out, file_name, python=None, notes=None, control=False):
+    def dumps(name, exe, seal_file, leg, asked, work, out, file_name, python=None, notes=None, control=False, machine=None):
         seen.append((name, control))
         if control and name.endswith("-again"):
             notes.append("known Mozilla defect D31 (not filed): why: run %s" % name)

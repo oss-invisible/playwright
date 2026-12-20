@@ -1,0 +1,306 @@
+{
+ "launch": 1,
+ "url": "http://localhost:56463/",
+ "variant": "",
+ "server_requests": [
+  "GET /",
+  "POST /result",
+  "GET /favicon.ico",
+  "POST /result"
+ ],
+ "renderer_post": {
+  "phase": "renderer",
+  "info": {
+   "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:159.0) Gecko/20100101 Firefox/159.0",
+   "webgl2": true,
+   "ext_requested": false,
+   "unmasked_renderer": "ANGLE (Intel, Intel(R) HD Graphics Direct3D11 vs_5_0 ps_5_0), or similar",
+   "unmasked_vendor": "Google Inc. (Intel)",
+   "renderer": "ANGLE (Intel, Intel(R) HD Graphics Direct3D11 vs_5_0 ps_5_0), or similar",
+   "max_samples": 8
+  }
+ },
+ "final": {
+  "phase": "result",
+  "info": {
+   "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:159.0) Gecko/20100101 Firefox/159.0",
+   "webgl2": true,
+   "ext_requested": false,
+   "unmasked_renderer": "ANGLE (Intel, Intel(R) HD Graphics Direct3D11 vs_5_0 ps_5_0), or similar",
+   "unmasked_vendor": "Google Inc. (Intel)",
+   "renderer": "ANGLE (Intel, Intel(R) HD Graphics Direct3D11 vs_5_0 ps_5_0), or similar",
+   "max_samples": 8
+  },
+  "context": {
+   "extensions_enabled": {},
+   "formats": [
+    {
+     "format": "RGB",
+     "enum": "0x1907",
+     "list": {
+      "kind": "[object Int32Array]",
+      "length": 4,
+      "numbers": [
+       8,
+       4,
+       2,
+       1
+      ]
+     },
+     "list_error": "NO_ERROR",
+     "list_thrown": null,
+     "n": {
+      "0": {
+       "storage_error": "INVALID_ENUM",
+       "storage_thrown": null,
+       "rb_samples": null,
+       "rb_samples_error": "not read (storage failed)"
+      },
+      "1": {
+       "storage_error": "INVALID_ENUM",
+       "storage_thrown": null,
+       "rb_samples": null,
+       "rb_samples_error": "not read (storage failed)"
+      },
+      "2": {
+       "storage_error": "INVALID_ENUM",
+       "storage_thrown": null,
+       "rb_samples": null,
+       "rb_samples_error": "not read (storage failed)"
+      },
+      "4": {
+       "storage_error": "INVALID_ENUM",
+       "storage_thrown": null,
+       "rb_samples": null,
+       "rb_samples_error": "not read (storage failed)"
+      },
+      "8": {
+       "storage_error": "INVALID_ENUM",
+       "storage_thrown": null,
+       "rb_samples": null,
+       "rb_samples_error": "not read (storage failed)"
+      },
+      "9": {
+       "storage_error": "INVALID_ENUM",
+       "storage_thrown": null,
+       "rb_samples": null,
+       "rb_samples_error": "not read (storage failed)"
+      }
+     }
+    },
+    {
+     "format": "RGBA",
+     "enum": "0x1908",
+     "list": {
+      "kind": "[object Int32Array]",
+      "length": 4,
+      "numbers": [
+       8,
+       4,
+       2,
+       1
+      ]
+     },
+     "list_error": "NO_ERROR",
+     "list_thrown": null,
+     "n": {
+      "0": {
+       "storage_error": "INVALID_ENUM",
+       "storage_thrown": null,
+       "rb_samples": null,
+       "rb_samples_error": "not read (storage failed)"
+      },
+      "1": {
+       "storage_error": "INVALID_ENUM",
+       "storage_thrown": null,
+       "rb_samples": null,
+       "rb_samples_error": "not read (storage failed)"
+      },
+      "2": {
+       "storage_error": "INVALID_ENUM",
+       "storage_thrown": null,
+       "rb_samples": null,
+       "rb_samples_error": "not read (storage failed)"
+      },
+      "4": {
+       "storage_error": "INVALID_ENUM",
+       "storage_thrown": null,
+       "rb_samples": null,
+       "rb_samples_error": "not read (storage failed)"
+      },
+      "8": {
+       "storage_error": "INVALID_ENUM",
+       "storage_thrown": null,
+       "rb_samples": null,
+       "rb_samples_error": "not read (storage failed)"
+      },
+      "9": {
+       "storage_error": "INVALID_ENUM",
+       "storage_thrown": null,
+       "rb_samples": null,
+       "rb_samples_error": "not read (storage failed)"
+      }
+     }
+    },
+    {
+     "format": "RGB8",
+     "enum": "0x8051",
+     "list": {
+      "kind": "[object Int32Array]",
+      "length": 4,
+      "numbers": [
+       8,
+       4,
+       2,
+       1
+      ]
+     },
+     "list_error": "NO_ERROR",
+     "list_thrown": null,
+     "n": {
+      "0": {
+       "storage_error": "NO_ERROR",
+       "storage_thrown": null,
+       "rb_samples": 0,
+       "rb_samples_error": "NO_ERROR"
+      },
+      "1": {
+       "storage_error": "NO_ERROR",
+       "storage_thrown": null,
+       "rb_samples": 1,
+       "rb_samples_error": "NO_ERROR"
+      },
+      "2": {
+       "storage_error": "NO_ERROR",
+       "storage_thrown": null,
+       "rb_samples": 2,
+       "rb_samples_error": "NO_ERROR"
+      },
+      "4": {
+       "storage_error": "NO_ERROR",
+       "storage_thrown": null,
+       "rb_samples": 4,
+       "rb_samples_error": "NO_ERROR"
+      },
+      "8": {
+       "storage_error": "NO_ERROR",
+       "storage_thrown": null,
+       "rb_samples": 8,
+       "rb_samples_error": "NO_ERROR"
+      },
+      "9": {
+       "storage_error": "INVALID_OPERATION",
+       "storage_thrown": null,
+       "rb_samples": null,
+       "rb_samples_error": "not read (storage failed)"
+      }
+     }
+    },
+    {
+     "format": "RGBA8",
+     "enum": "0x8058",
+     "list": {
+      "kind": "[object Int32Array]",
+      "length": 4,
+      "numbers": [
+       8,
+       4,
+       2,
+       1
+      ]
+     },
+     "list_error": "NO_ERROR",
+     "list_thrown": null,
+     "n": {
+      "0": {
+       "storage_error": "NO_ERROR",
+       "storage_thrown": null,
+       "rb_samples": 0,
+       "rb_samples_error": "NO_ERROR"
+      },
+      "1": {
+       "storage_error": "NO_ERROR",
+       "storage_thrown": null,
+       "rb_samples": 1,
+       "rb_samples_error": "NO_ERROR"
+      },
+      "2": {
+       "storage_error": "NO_ERROR",
+       "storage_thrown": null,
+       "rb_samples": 2,
+       "rb_samples_error": "NO_ERROR"
+      },
+      "4": {
+       "storage_error": "NO_ERROR",
+       "storage_thrown": null,
+       "rb_samples": 4,
+       "rb_samples_error": "NO_ERROR"
+      },
+      "8": {
+       "storage_error": "NO_ERROR",
+       "storage_thrown": null,
+       "rb_samples": 8,
+       "rb_samples_error": "NO_ERROR"
+      },
+      "9": {
+       "storage_error": "INVALID_OPERATION",
+       "storage_thrown": null,
+       "rb_samples": null,
+       "rb_samples_error": "not read (storage failed)"
+      }
+     }
+    },
+    {
+     "format": "DEPTH_STENCIL",
+     "enum": "0x84f9",
+     "list": {
+      "kind": "[object Int32Array]",
+      "length": 0,
+      "numbers": []
+     },
+     "list_error": "INVALID_ENUM",
+     "list_thrown": null,
+     "n": {
+      "0": {
+       "storage_error": "NO_ERROR",
+       "storage_thrown": null,
+       "rb_samples": 0,
+       "rb_samples_error": "NO_ERROR"
+      },
+      "1": {
+       "storage_error": "INVALID_OPERATION",
+       "storage_thrown": null,
+       "rb_samples": null,
+       "rb_samples_error": "not read (storage failed)"
+      },
+      "2": {
+       "storage_error": "INVALID_OPERATION",
+       "storage_thrown": null,
+       "rb_samples": null,
+       "rb_samples_error": "not read (storage failed)"
+      },
+      "4": {
+       "storage_error": "INVALID_OPERATION",
+       "storage_thrown": null,
+       "rb_samples": null,
+       "rb_samples_error": "not read (storage failed)"
+      },
+      "8": {
+       "storage_error": "INVALID_OPERATION",
+       "storage_thrown": null,
+       "rb_samples": null,
+       "rb_samples_error": "not read (storage failed)"
+      },
+      "9": {
+       "storage_error": "INVALID_OPERATION",
+       "storage_thrown": null,
+       "rb_samples": null,
+       "rb_samples_error": "not read (storage failed)"
+      }
+     }
+    }
+   ]
+  }
+ },
+ "killed_by_pid": []
+}

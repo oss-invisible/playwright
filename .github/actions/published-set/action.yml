@@ -1,0 +1,27 @@
+name: the published set of the A/B control, built for the branch round
+description: >-
+  A branch round has no py-deps job (py-deps.yml reads its resolver from the repository that calls it, and this repository has none), so the A/B oracles
+  of the round had no published set and died with "INVPW_PUBLISHED_PYTHON names no python". This builds the wheelhouse the gate's py-deps-gate job builds, for the
+  platform of the job (scripts/ci_branch_house.py: the gate's lock, the two wheels of ci/py-lock/published.txt, the candidate's core and wrapper wheels) in
+  $RUNNER_TEMP/py-deps, installs the published set from it offline into $RUNNER_TEMP/published-set (scripts/ci_published_set.py install), and exports its python as
+  INVPW_PUBLISHED_PYTHON. Use it after the core-from-branch step and the step that installs `.[dev]`, and before the step that runs the oracle.
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        set -euo pipefail
+        HOUSE="$RUNNER_TEMP/py-deps"
+        python scripts/ci_branch_house.py build --house "$HOUSE" --core-wheel-dir "$RUNNER_TEMP/core-wheel" || {
+          echo "::error::the wheelhouse of the branch round could not be built: scripts/ci_branch_house.py build is red, see above (it holds the lock of the gate, the two wheels of the published set and the candidate's two wheels)"
+          exit 1
+        }
+        OUT="$(python scripts/ci_published_set.py install --house "$HOUSE" --venv "$RUNNER_TEMP/published-set")" || {
+          echo "$OUT"
+          echo "::error::the published set (the control of the A/B oracle) could not be installed from the wheelhouse of the round: scripts/ci_published_set.py install is red, see above"
+          exit 1
+        }
+        PUB="$(echo "$OUT" | tail -n 1)"
+        [ -n "$PUB" ] || { echo "::error::scripts/ci_published_set.py install printed no python for the published set"; exit 1; }
+        echo "the published set's python: $PUB"
+        echo "INVPW_PUBLISHED_PYTHON=$PUB" >> "$GITHUB_ENV"

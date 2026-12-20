@@ -194,3 +194,45 @@ def test_the_exits_of_the_fake_proxies_are_single_documentation_addresses_that_n
         assert not any(n.overlaps(network) for n in cut), "%s is covered by the fallback" % cidr
         assert network.network_address != ipaddress.ip_address("192.0.2.53"), "%s is the DoH bootstrap of the tests" % cidr
         assert network.network_address != ipaddress.ip_address(lab.addr(198, 51, 100, 9)), "%s is the address the lab holds on lo" % cidr
+
+
+@pytest.mark.parametrize("v6_name, v4_name", [pytest.param("V6_EXIT", "EXIT", id="first-exit"), pytest.param("V6_OTHER_EXIT", "SECOND_EXIT", id="second-exit"),
+                                              pytest.param("V6_EXIT_SAME_NET", "EXIT", id="another-address-of-the-first-64")])
+def test_the_ipv6_exit_of_a_fake_proxy_is_in_the_database_and_says_the_zone_of_the_ipv4_exit_of_its_pair(database, v6_name, v4_name):
+    """The core looks the exit up by its IPv6 address when it has one, and refuses an address the database lacks (run 50643700903 of the gate-only round: 10 setup errors ``egress IP 3fff:0:1:2::abcd (or 3fff:0:1:3::abcd) not
+    present in the geoip database`` and 2 blocked cases of tests/test_the_road_follows_the_exit_against_retail_e2e.py, which declares ``V6_EXIT`` and ``V6_OTHER_EXIT`` beside ``EXIT`` and ``SECOND_EXIT``). Both families of one exit say one country
+    and one zone, as in a real database for a real proxy: the case that changes the exit expects London after the change whichever family the core read."""
+    import _ipv6_documentation
+    import _socks_servers
+    from invisible_core._geo import ip_to_coordinates, ip_to_country, ip_to_timezone
+
+    v6, v4 = getattr(_ipv6_documentation, v6_name), getattr(_socks_servers, v4_name)       # by name, in the body: a collection that imports a name that is not there yet is an import error on the code before
+    assert ip_to_country(v6, database) == ip_to_country(v4, database)
+    assert ip_to_timezone(v6, database) == ip_to_timezone(v4, database)
+    assert ip_to_coordinates(v6, database) == ip_to_coordinates(v4, database)
+
+
+def test_the_ipv6_exits_of_the_fake_proxies_are_the_64s_of_the_tests_in_the_documentation_range_and_no_other_record_covers_them():
+    """One record for each /64 of ``tests/_ipv6_documentation.py`` (``V6_PREFIX`` and ``V6_OTHER_PREFIX``), in 3fff::/20 (outside 3000::/5 of the public prefixes of the dual-stack lab, which a test reads by offset) and covered by no other record."""
+    import ipaddress
+
+    import _ipv6_documentation as doc
+
+    assert set(lab.FAKE_PROXY_EXITS6) == {doc.V6_PREFIX, doc.V6_OTHER_PREFIX}
+    documentation = ipaddress.ip_network(lab.addr6(0x3fff, 0, 0, 0, 0, 0, 0, 0) + "/20")
+    for cidr in lab.FAKE_PROXY_EXITS6:
+        network = ipaddress.ip_network(cidr)
+        assert network.prefixlen == 64 and network.subnet_of(documentation), cidr
+        assert not any(network.overlaps(ipaddress.ip_network(other)) for other in list(lab.NETWORKS6) + [c for c in lab.FAKE_PROXY_EXITS6 if c != cidr]), "%s overlaps another record" % cidr
+
+
+def test_the_case_of_the_exit_that_gains_ipv6_gains_the_ipv6_of_the_second_exit_and_not_that_of_the_first():
+    """The case B of tests/test_the_road_follows_the_exit_against_retail_e2e.py changes the exit from ``EXIT`` (New York) to ``SECOND_EXIT`` (London), and the zone it waits for after the change is London: the IPv6 address the gateway gains
+    is the one of the pair of ``SECOND_EXIT`` (``V6_OTHER_EXIT``), the same London in the database. With ``V6_EXIT``, the one of the first exit, the core reads New York from the IPv6 of the new exit and the zone never follows (2 blocked cases, run 50643700903)."""
+    import ast
+
+    source = (ROOT / "tests" / "test_the_road_follows_the_exit_against_retail_e2e.py").read_text(encoding="utf-8")
+    fixtures = {node.name: node for node in ast.parse(source).body if isinstance(node, ast.FunctionDef)}
+    for fixture in ("gains_ipv6", "retail_gains_ipv6"):
+        names = {n.id for n in ast.walk(fixtures[fixture]) if isinstance(n, ast.Name)}
+        assert "V6_OTHER_EXIT" in names and "V6_EXIT" not in names, "%s gains the IPv6 of %s" % (fixture, sorted(names & {"V6_EXIT", "V6_OTHER_EXIT"}))

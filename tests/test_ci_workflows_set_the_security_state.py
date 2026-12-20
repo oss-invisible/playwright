@@ -15,7 +15,10 @@ pytestmark = pytest.mark.unit
 
 WORKFLOWS = Path(__file__).resolve().parents[1] / ".github" / "workflows"
 SET = "python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json"
-FETCH = "      - name: Fetch the published firefox binary\n"
+#: The step that makes the engine present, by workflow: e2e.yml takes it from the action of the round (the candidate's on a line, the published one otherwise;
+#: the action runs `fetch` for the published one), fakeweb.yml still fetches the published one itself.
+FETCH = {"e2e.yml": "      - name: The engine of the round\n",
+         "fakeweb.yml": "      - name: Fetch the published firefox binary\n"}
 RUNS_PYTEST = {
     "tests.yml": "      - name: Run pytest\n",
     "e2e.yml": "      - name: Run this part of the e2e under a virtual display, without the root ones\n",
@@ -69,8 +72,9 @@ def test_the_security_state_is_set_once_before_the_step_that_runs_the_tests(name
 @pytest.mark.parametrize("name", ["e2e.yml", "e2e.yml#windows", "e2e.yml#control-a", "e2e.yml#network", "e2e.yml#network-windows", "e2e.yml#network-cells", "e2e.yml#network-cells-windows", "e2e.yml#fakeweb", "e2e.yml#fakeweb-windows", "e2e.yml#host", "e2e.yml#host-windows", "e2e.yml#page", "e2e.yml#page-windows", "fakeweb.yml"])
 def test_the_security_state_is_set_before_the_engine_is_fetched(name):
     text = _scope(name)
-    assert FETCH in text, "the fetch step of %s moved: update this test with it" % name
-    assert text.index(SET) < text.index(FETCH), "%s fetches before the security state is set: `fetch` would download Mozilla's and generate" % name
+    fetch = FETCH[name.partition("#")[0]]
+    assert fetch in text, "the fetch step of %s moved: update this test with it" % name
+    assert text.index(SET) < text.index(fetch), "%s fetches before the security state is set: `fetch` would download Mozilla's and generate" % name
 
 
 def test_the_workflow_that_proves_the_installation_is_left_alone():

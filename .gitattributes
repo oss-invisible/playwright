@@ -59,5 +59,5 @@ tests/data/nimbus_rs/** -text
 # The script of the download of an artifact runs under the bash of every runner: a checkout with core.autocrlf=true must not hand it CRLF (`bash\r: command not found`).
 scripts/ci_download_artifact.sh text eol=lf
 
-# The captures of retail Firefox that tests/test_page_goto_navigates_without_a_user_gesture_e2e.py reads (tests/data/retail_navigation_sec_fetch): kept verbatim (the keys the test reads), sha256 in sources.json. No conversion of line endings.
-tests/data/retail_navigation_sec_fetch/** -text
+# The retail reading of the WebGL2 sample counts (tests/data/webgl_sample_counts): hashed byte for byte against its sources.json, so no checkout converts its line endings.
+tests/data/webgl_sample_counts/** -text

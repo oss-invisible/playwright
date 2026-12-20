@@ -65,6 +65,7 @@ on:
 permissions:
   contents: read
   # actions: read, because .github/actions/core-from-branch lists and downloads the artifact of this run with `gh run download` (scripts/ci_download_artifact.sh).
+  # It is also what .github/actions/engine reads the artifacts of the series' candidate with, on a round of a line (scripts/ci_engine_candidate.py).
   actions: read
 
 # A newer push to a pull request cancels the older in-flight run of THIS
@@ -208,8 +209,11 @@ jobs:
       - name: The security state (a fixed directory of the repository)
         shell: bash
         run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
-      - name: Fetch the published firefox binary
-        run: echo "FF=$(python -m invisible_playwright fetch | tail -1)" >> "$GITHUB_ENV"
+      - name: The engine of the round
+        uses: ./.github/actions/engine
+        with:
+          core-source: ${{ needs.core-on-index.outputs.source }}
+          core-sha: ${{ needs.core-on-index.outputs.core_sha }}
       - name: The protocol mirror agrees with the engine it is pinned to
         # `invisible_core.juggler.protocol` is generated from the Protocol.js INSIDE the
         # shipped binary, and nothing used to tie the two together after a pin
@@ -596,8 +600,11 @@ jobs:
       - name: The security state (a fixed directory of the repository)
         shell: bash
         run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
-      - name: Fetch the published firefox binary
-        run: echo "FF=$(python -m invisible_playwright fetch | tail -1)" >> "$GITHUB_ENV"
+      - name: The engine of the round
+        uses: ./.github/actions/engine
+        with:
+          core-source: ${{ needs.core-on-index.outputs.source }}
+          core-sha: ${{ needs.core-on-index.outputs.core_sha }}
       - name: The keyboard shortcut selects all (the browser opens on the runner's desktop, as in e2e-hunt.yml)
         env:
           PYTHONUNBUFFERED: "1"
@@ -704,8 +711,11 @@ jobs:
       - name: The security state (a fixed directory of the repository)
         shell: bash
         run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
-      - name: Fetch the published firefox binary
-        run: echo "FF=$(cd "$RUNNER_TEMP" && python -m invisible_playwright fetch | tail -1)" >> "$GITHUB_ENV"
+      - name: The engine of the round
+        uses: ./.github/actions/engine
+        with:
+          core-source: ${{ needs.core-on-index.outputs.source }}
+          core-sha: ${{ needs.core-on-index.outputs.core_sha }}
       # The GeoIP database made by the repository, as on the Linux run (no download, the same bytes every run).
       - name: The GeoIP database (made by the repository, same bytes every run)
         run: python scripts/ci_lab_geoip.py build
@@ -790,8 +800,8 @@ jobs:
     runs-on: ubuntu-24.04
     # 50 minutes, the least the job can have: tests/test_ab_oracle.py holds the oracle's own guard (2197 s, two engine runs: the measured runs 45121964904 and 45153612447 plus 25%), the worker's 120 s after it,
     # 60 s for the steps around it and 10 minutes for the setup under 50 minutes (2977 s of 3000). The measured oracle takes 20-22 minutes, so the job takes about 8 + 22 + 3 + 5 = 38 minutes: the setup, the oracle,
-    # the fetch of the retail build (limit 10, about 3 minutes) and the test of the channel's HTTPS question (limit 20, about 5 expected, its own guard). The limits of the steps add up to 10 + 20 = 30 and 2 for the steps that
-    # have none, 32 in 50. The test of the CONNECTs to a proxy that asks for credentials and the test of the DoH questions of a visit run in the job e2e-network-cells (one part each), so that neither takes the minutes of
+    # the fetch of the retail build (limit 10, about 3 minutes) and the test of the channel's HTTPS question (limit 20, about 5 expected, its own guard). The limits of the steps add up to 5 (the published set of the A/B control, about 2 expected, inside the 10 minutes of the setup above) + 10 + 20 = 35 and 2 for the steps that
+    # have none, 37 in 50. The test of the CONNECTs to a proxy that asks for credentials and the test of the DoH questions of a visit run in the job e2e-network-cells (one part each), so that neither takes the minutes of
     # the oracle's job. The guard of the oracle is for a launch that hangs, and a job that hangs there is ended by this limit with its evidence uploaded (if: always()).
     timeout-minutes: 50
     steps:
@@ -814,6 +824,9 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install ".[dev]"
           python -m pip install "playwright==$(cat scripts/playwright_pin.txt)"
+      - name: The published set (the control of the A/B oracle, built for the branch round)
+        timeout-minutes: 5
+        uses: ./.github/actions/published-set
       - name: The Linux packages (the run's linux-deps-e2e job, no mirror)
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
@@ -847,8 +860,11 @@ jobs:
       - name: The security state (a fixed directory of the repository)
         shell: bash
         run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
-      - name: Fetch the published firefox binary
-        run: echo "FF=$(python -m invisible_playwright fetch | tail -1)" >> "$GITHUB_ENV"
+      - name: The engine of the round
+        uses: ./.github/actions/engine
+        with:
+          core-source: ${{ needs.core-on-index.outputs.source }}
+          core-sha: ${{ needs.core-on-index.outputs.core_sha }}
       - name: The GeoIP database (made by the repository, same bytes every run)
         shell: bash
         run: python scripts/ci_lab_geoip.py build
@@ -969,8 +985,11 @@ jobs:
       - name: The security state (a fixed directory of the repository)
         shell: bash
         run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
-      - name: Fetch the published firefox binary
-        run: echo "FF=$(python -m invisible_playwright fetch | tail -1)" >> "$GITHUB_ENV"
+      - name: The engine of the round
+        uses: ./.github/actions/engine
+        with:
+          core-source: ${{ needs.core-on-index.outputs.source }}
+          core-sha: ${{ needs.core-on-index.outputs.core_sha }}
       - name: The GeoIP database (made by the repository, same bytes every run)
         shell: bash
         run: python scripts/ci_lab_geoip.py build
@@ -1060,8 +1079,8 @@ jobs:
     runs-on: windows-latest
     # 50 minutes, the least the job can have: tests/test_ab_oracle.py holds the oracle's own guard (2197 s, two engine runs: the measured runs 45121964904 and 45153612447 plus 25%), the worker's 120 s after it,
     # 60 s for the steps around it and 10 minutes for the setup under 50 minutes (2977 s of 3000). The measured oracle takes 20-22 minutes, so the job takes about 8 + 22 + 3 + 5 = 38 minutes: the setup, the oracle,
-    # the fetch of the retail build (limit 10, about 3 minutes) and the test of the channel's HTTPS question (limit 20, about 5 expected, its own guard). The limits of the steps add up to 10 + 20 = 30 and 2 for the steps that
-    # have none, 32 in 50. The test of the CONNECTs to a proxy that asks for credentials and the test of the DoH questions of a visit run in the job e2e-network-cells-windows (one part each), so that neither takes the minutes of
+    # the fetch of the retail build (limit 10, about 3 minutes) and the test of the channel's HTTPS question (limit 20, about 5 expected, its own guard). The limits of the steps add up to 5 (the published set of the A/B control, about 2 expected, inside the 10 minutes of the setup above) + 10 + 20 = 35 and 2 for the steps that
+    # have none, 37 in 50. The test of the CONNECTs to a proxy that asks for credentials and the test of the DoH questions of a visit run in the job e2e-network-cells-windows (one part each), so that neither takes the minutes of
     # the oracle's job. The guard of the oracle is for a launch that hangs, and a job that hangs there is ended by this limit with its evidence uploaded (if: always()).
     timeout-minutes: 50
     # TEMP and TMP on D:\a\_temp, as every Windows job that launches a browser (see e2e-windows): on C: the profiles saturate the disk.
@@ -1127,11 +1146,17 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install ".[dev]"
           python -m pip install "playwright==$(cat scripts/playwright_pin.txt)"
+      - name: The published set (the control of the A/B oracle, built for the branch round)
+        timeout-minutes: 5
+        uses: ./.github/actions/published-set
       - name: The security state (a fixed directory of the repository)
         shell: bash
         run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
-      - name: Fetch the published firefox binary
-        run: echo "FF=$(cd "$RUNNER_TEMP" && python -m invisible_playwright fetch | tail -1)" >> "$GITHUB_ENV"
+      - name: The engine of the round
+        uses: ./.github/actions/engine
+        with:
+          core-source: ${{ needs.core-on-index.outputs.source }}
+          core-sha: ${{ needs.core-on-index.outputs.core_sha }}
       - name: The GeoIP database (made by the repository, same bytes every run)
         run: python scripts/ci_lab_geoip.py build
       - name: Run the network oracle's A/A
@@ -1273,8 +1298,11 @@ jobs:
       - name: The security state (a fixed directory of the repository)
         shell: bash
         run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
-      - name: Fetch the published firefox binary
-        run: echo "FF=$(cd "$RUNNER_TEMP" && python -m invisible_playwright fetch | tail -1)" >> "$GITHUB_ENV"
+      - name: The engine of the round
+        uses: ./.github/actions/engine
+        with:
+          core-source: ${{ needs.core-on-index.outputs.source }}
+          core-sha: ${{ needs.core-on-index.outputs.core_sha }}
       - name: The GeoIP database (made by the repository, same bytes every run)
         run: python scripts/ci_lab_geoip.py build
       - name: The retail Firefox 159.0 (fetched, signature and sha256 verified, never installed)
@@ -1416,8 +1444,11 @@ jobs:
       - name: The security state (a fixed directory of the repository)
         shell: bash
         run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
-      - name: Fetch the published firefox binary
-        run: echo "FF=$(python -m invisible_playwright fetch | tail -1)" >> "$GITHUB_ENV"
+      - name: The engine of the round
+        uses: ./.github/actions/engine
+        with:
+          core-source: ${{ needs.core-on-index.outputs.source }}
+          core-sha: ${{ needs.core-on-index.outputs.core_sha }}
       - name: The GeoIP database (made by the repository, same bytes every run)
         shell: bash
         run: python scripts/ci_lab_geoip.py build
@@ -1544,8 +1575,11 @@ jobs:
       - name: The security state (a fixed directory of the repository)
         shell: bash
         run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
-      - name: Fetch the published firefox binary
-        run: echo "FF=$(cd "$RUNNER_TEMP" && python -m invisible_playwright fetch | tail -1)" >> "$GITHUB_ENV"
+      - name: The engine of the round
+        uses: ./.github/actions/engine
+        with:
+          core-source: ${{ needs.core-on-index.outputs.source }}
+          core-sha: ${{ needs.core-on-index.outputs.core_sha }}
       - name: The GeoIP database (made by the repository, same bytes every run)
         run: python scripts/ci_lab_geoip.py build
       - name: The files of the row (wrapper.e2e.fakeweb, in ci/required-suites.json)
@@ -1640,6 +1674,9 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install ".[dev]"
           python -m pip install "playwright==$(cat scripts/playwright_pin.txt)"
+      - name: The published set (the control of the A/B oracle, built for the branch round)
+        timeout-minutes: 5
+        uses: ./.github/actions/published-set
       - name: The Linux packages (the run's linux-deps-e2e job, no mirror)
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
@@ -1674,8 +1711,11 @@ jobs:
       - name: The security state (a fixed directory of the repository)
         shell: bash
         run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
-      - name: Fetch the published firefox binary
-        run: echo "FF=$(python -m invisible_playwright fetch | tail -1)" >> "$GITHUB_ENV"
+      - name: The engine of the round
+        uses: ./.github/actions/engine
+        with:
+          core-source: ${{ needs.core-on-index.outputs.source }}
+          core-sha: ${{ needs.core-on-index.outputs.core_sha }}
       - name: The GeoIP database (made by the repository, same bytes every run)
         shell: bash
         run: python scripts/ci_lab_geoip.py build
@@ -1797,6 +1837,9 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install ".[dev]"
           python -m pip install "playwright==$(cat scripts/playwright_pin.txt)"
+      - name: The published set (the control of the A/B oracle, built for the branch round)
+        timeout-minutes: 5
+        uses: ./.github/actions/published-set
       # The geolocation control of the host oracle runs on Playwright's own Firefox (`run_stock`, `ci_ab_host.py stock`) on every run: the binary is not in the image (run
       # 45121964904: `Executable doesn't exist at ms-playwright/firefox-1532/firefox/firefox.exe`, and the oracle blamed the platform provider). The same python as the tests.
       - name: Playwright's own Firefox (the control of the geolocation step)
@@ -1842,8 +1885,11 @@ jobs:
       - name: The security state (a fixed directory of the repository)
         shell: bash
         run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
-      - name: Fetch the published firefox binary
-        run: echo "FF=$(cd "$RUNNER_TEMP" && python -m invisible_playwright fetch | tail -1)" >> "$GITHUB_ENV"
+      - name: The engine of the round
+        uses: ./.github/actions/engine
+        with:
+          core-source: ${{ needs.core-on-index.outputs.source }}
+          core-sha: ${{ needs.core-on-index.outputs.core_sha }}
       - name: The GeoIP database (made by the repository, same bytes every run)
         run: python scripts/ci_lab_geoip.py build
       - name: Run the host oracle's A/A
@@ -1941,6 +1987,9 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install ".[dev]"
           python -m pip install "playwright==$(cat scripts/playwright_pin.txt)"
+      - name: The published set (the control of the A/B oracle, built for the branch round)
+        timeout-minutes: 5
+        uses: ./.github/actions/published-set
       - name: The Linux packages (the run's linux-deps-e2e job, no mirror)
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
@@ -1974,8 +2023,11 @@ jobs:
       - name: The security state (a fixed directory of the repository)
         shell: bash
         run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
-      - name: Fetch the published firefox binary
-        run: echo "FF=$(python -m invisible_playwright fetch | tail -1)" >> "$GITHUB_ENV"
+      - name: The engine of the round
+        uses: ./.github/actions/engine
+        with:
+          core-source: ${{ needs.core-on-index.outputs.source }}
+          core-sha: ${{ needs.core-on-index.outputs.core_sha }}
       - name: The GeoIP database (made by the repository, same bytes every run)
         shell: bash
         run: python scripts/ci_lab_geoip.py build
@@ -2078,11 +2130,17 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install ".[dev]"
           python -m pip install "playwright==$(cat scripts/playwright_pin.txt)"
+      - name: The published set (the control of the A/B oracle, built for the branch round)
+        timeout-minutes: 5
+        uses: ./.github/actions/published-set
       - name: The security state (a fixed directory of the repository)
         shell: bash
         run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
-      - name: Fetch the published firefox binary
-        run: echo "FF=$(cd "$RUNNER_TEMP" && python -m invisible_playwright fetch | tail -1)" >> "$GITHUB_ENV"
+      - name: The engine of the round
+        uses: ./.github/actions/engine
+        with:
+          core-source: ${{ needs.core-on-index.outputs.source }}
+          core-sha: ${{ needs.core-on-index.outputs.core_sha }}
       - name: The GeoIP database (made by the repository, same bytes every run)
         run: python scripts/ci_lab_geoip.py build
       - name: Run the page oracle's A/A
@@ -2180,6 +2238,9 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install ".[dev]"
           python -m pip install "playwright==$(cat scripts/playwright_pin.txt)"
+      - name: The published set (the control of the A/B oracle, built for the branch round)
+        timeout-minutes: 5
+        uses: ./.github/actions/published-set
       - name: The Linux packages (the run's linux-deps-e2e job, no mirror)
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
@@ -2213,8 +2274,11 @@ jobs:
       - name: The security state (a fixed directory of the repository)
         shell: bash
         run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
-      - name: Fetch the published firefox binary
-        run: echo "FF=$(python -m invisible_playwright fetch | tail -1)" >> "$GITHUB_ENV"
+      - name: The engine of the round
+        uses: ./.github/actions/engine
+        with:
+          core-source: ${{ needs.core-on-index.outputs.source }}
+          core-sha: ${{ needs.core-on-index.outputs.core_sha }}
       - name: The GeoIP database (made by the repository, same bytes every run)
         shell: bash
         run: python scripts/ci_lab_geoip.py build
@@ -2317,11 +2381,17 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install ".[dev]"
           python -m pip install "playwright==$(cat scripts/playwright_pin.txt)"
+      - name: The published set (the control of the A/B oracle, built for the branch round)
+        timeout-minutes: 5
+        uses: ./.github/actions/published-set
       - name: The security state (a fixed directory of the repository)
         shell: bash
         run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
-      - name: Fetch the published firefox binary
-        run: echo "FF=$(cd "$RUNNER_TEMP" && python -m invisible_playwright fetch | tail -1)" >> "$GITHUB_ENV"
+      - name: The engine of the round
+        uses: ./.github/actions/engine
+        with:
+          core-source: ${{ needs.core-on-index.outputs.source }}
+          core-sha: ${{ needs.core-on-index.outputs.core_sha }}
       - name: The GeoIP database (made by the repository, same bytes every run)
         run: python scripts/ci_lab_geoip.py build
       - name: Run the page oracle A/A on the final seeds of this shard
@@ -2375,10 +2445,10 @@ jobs:
   # runs TWO parts in a job, the parts 2*pair-1 and 2*pair of 2 * the rows of the system, as two root processes at the same time, each with a lab of its own: the prefix of its namespaces
   # (DUALSTACK_NS_PREFIX, one of DUALSTACK_PREFIXES), its folder of work, its report folder, its junit and its GeoIP record, and no name, port or file in common (tests/_dualstack_lab.py: every
   # name of the namespace space of the machine carries the prefix, nothing of a lab is in the root namespace). The step waits for both, and is red when either is.
-  # The three steps that run once for the system (the page behind a proxy that takes the name, a new context behind a proxy, closing a context) are the entries `extras-a` (the first and the third, limits of 3 and 2 minutes) and
-  # `extras-b` (the second, 8 minutes) of the matrix of the job: two jobs of their own that run none of the parts. With them in the job of pair 1 that job took the matrix of its two parts and 450 s of those steps, more than the
+  # The four steps that run once for the system (the page behind a proxy that takes the name, a new context behind a proxy, closing a context, the requests without credentials for the captive portal) are the entries `extras-a` (the first and the third, limits of 3 and 2 minutes),
+  # `extras-b` (the second, 8 minutes) and `extras-c` (the fourth, 3 minutes) of the matrix of the job: three jobs of their own that run none of the parts. With them in the job of pair 1 that job took the matrix of its two parts and 450 s of those steps, more than the
   # 12 minutes the pairs are held to, and each entry is held to the same limit with the limits of its steps (tests/test_the_parts_of_the_dualstack_matrix_weigh_what_a_run_takes.py). The pairs are the rows of the registry and the entries
-  # `extras-*` are no row: the three files are counted by the row `wrapper.e2e.doh`, each step counts its own tests, and the job is one check of the run whatever its entries are.
+  # `extras-*` are no row: the four files are counted by the row `wrapper.e2e.doh`, each step counts its own tests, and the job is one check of the run whatever its entries are.
   # The retail build is the official Firefox 159.0, fetched and verified by the core's scripts/retail/firefox_build.py (signature and sha256), never installed;
   # scripts/dualstack_probe.py retail-env writes where it is. The file of known differences may only shorten against main: origin/main is fetched, and a copy of main's file named by
   # DUALSTACK_MAIN_KNOWN, and the slots main does not judge on each cell (computed from main's own code, a new entry on such a column is allowed) in a copy named by DUALSTACK_MAIN_UNJUDGED (a root run has no business reading the runner's checkout through git). The report of each part (JSON and Markdown, DUALSTACK_REPORT_DIR) is uploaded.
@@ -2420,11 +2490,13 @@ jobs:
       fail-fast: false
       matrix:
         pair: [1, 2, 3, 4]
-        # The entries of the three steps that run once for the system (below), two jobs of their own, each with the preparation of the others and none of the matrix, so no pair of parts waits for them:
-        # extras-a runs the page behind a proxy that takes the name and the closing of a context (3 + 2 minutes), extras-b a new context behind a proxy (8 minutes).
+        # The entries of the four steps that run once for the system (below), three jobs of their own, each with the preparation of the others and none of the matrix, so no pair of parts waits for them:
+        # extras-a runs the page behind a proxy that takes the name and the closing of a context (3 + 2 minutes), extras-b a new context behind a proxy (7 minutes),
+        # extras-c the requests without credentials for the captive portal (1 minute). The test of the rule counts the four limits together (it reads only `matrix.part`): 3 + 7 + 2 + 1 = 13, and 13 + 2 of margin is the 15 of the job.
         include:
           - pair: extras-a
           - pair: extras-b
+          - pair: extras-c
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with: { fetch-depth: 1 }
@@ -2501,8 +2573,11 @@ jobs:
       - name: The security state (a fixed directory of the repository)
         shell: bash
         run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
-      - name: Fetch the published firefox binary
-        run: echo "FF=$(python -m invisible_playwright fetch | tail -1)" >> "$GITHUB_ENV"
+      - name: The engine of the round
+        uses: ./.github/actions/engine
+        with:
+          core-source: ${{ needs.core-on-index.outputs.source }}
+          core-sha: ${{ needs.core-on-index.outputs.core_sha }}
       - name: The GeoIP database (made by the repository, same bytes every run)
         shell: bash
         run: python scripts/ci_lab_geoip.py build
@@ -2546,7 +2621,7 @@ jobs:
       # of its namespaces (DUALSTACK_NS_PREFIX), its folder of work (--basetemp), its report folder, its junit and its GeoIP record (GEOIP_USED_OUT). What both read and neither writes is the engine
       # in /opt/ff, the retail build in /opt/retail, the GeoIP database and the security state. The step waits for both: it is red when either is, with the outcome of each in the log.
       - name: The matrix, parts of pair ${{ matrix.pair }}, as root (network namespaces), two labs on the machine
-        if: matrix.pair != 'extras-a' && matrix.pair != 'extras-b'
+        if: matrix.pair != 'extras-a' && matrix.pair != 'extras-b' && matrix.pair != 'extras-c'
         env:
           PYTHONUNBUFFERED: "1"
           PAIR: ${{ matrix.pair }}
@@ -2621,7 +2696,7 @@ jobs:
       # wrapper.e2e.doh, which no other job of this file runs. Retail Firefox 159 and ours behind the same class of proxy, on loopback, as root with the engine copied to /opt/ff and the retail build in /opt/retail, the way the
       # matrix above launches both (`sudo -H -E env -u XDG_RUNTIME_DIR`; no namespace is made here; the retail session makes its own display, ours is headless), on the engine the core of the lab seals (the input
       # `core_ref` of a dispatch names another core, and with it another engine). Its verdict is its own: it runs whatever the matrix said, and its own GeoIP record keeps the record of the parts apart.
-      # Limit 3 minutes: the step took 10 s on Linux pair 1 (run 50546103076, job 155964817525) and pytest alone 13 s (run 50545659466, job 155963489551, 2 failed in 12.57 s); the limits of the steps of the job add up under its 15 minutes (the rule of tests/test_every_e2e_run_has_a_step_timeout_and_a_memory_guard.py).
+      # Limit 3 minutes: the step took 10 s on Linux pair 1 (run 50546103076, job 155964817525) and pytest alone 13 s (run 50545659466, job 155963489551, 2 failed in 12.57 s), and 72 s in job extras-a of run 50655410959 (failed, not cut by the limit), so 3 minutes is 180 s; the limits of the steps of the job add up under its 15 minutes (the rule of tests/test_every_e2e_run_has_a_step_timeout_and_a_memory_guard.py).
       - name: The page behind a proxy that takes the name, retail and ours (extras-a)
         if: (success() || failure()) && matrix.pair == 'extras-a'
         timeout-minutes: 3
@@ -2648,10 +2723,10 @@ jobs:
       # retail Firefox 159 behind the same kind of proxy, and the same retail with the start of a home Firefox; each is judged on the outcome (the DoH tunnel open before the first navigation and none opened by it), never on a time. Two negative edges: a context made without a page opens no DoH tunnel (each proxy), and a direct context opens no DoH connection.
       # On loopback, as root with the engine copied to /opt/ff and the retail build in /opt/retail, the way the matrix above launches both (`sudo -H -E env -u XDG_RUNTIME_DIR`; no namespace is made here; the retail session makes its own display, ours is headless), on the engine the core of the lab seals. Its verdict is its own: it runs whatever the matrix said, and its own GeoIP record keeps the record of the parts apart.
       # The Firefox log of the case is written only when the dispatch asks for it (DUALSTACK_MOZLOG), into the folder DOH_WARM_REPORT_DIR of the report, and is deleted when it carries a proxy login.
-      # Limit 8 minutes: the step took 74 s on Linux pair 1 (run 50546103076) and pytest alone 131 s (run 50545659466, job 155963489551, 6 failed, 10 passed in 130.88 s), so 8 minutes is about 4 times the longest; with the 3 of the step above and 2 for the steps that have none, the job's 15 are not passed.
+      # Limit 7 minutes: the step took 74 s on Linux pair 1 (run 50546103076) and pytest alone 131 s (run 50545659466, job 155963489551, 6 failed, 10 passed in 130.88 s), and 327 s (5.5 minutes) in job extras-b of run 50655410959 (failed, not cut by the limit); 7 minutes is 420 s, the next whole minute above the longest measured plus a margin; the four limits of the job add up to 13, with the 2 minutes for the steps that have none the job's 15 are not passed.
       - name: A new context behind a proxy finds its DoH connection open, ours and retail (extras-b)
         if: (success() || failure()) && matrix.pair == 'extras-b'
-        timeout-minutes: 8
+        timeout-minutes: 7
         env:
           PYTHONUNBUFFERED: "1"
         run: |
@@ -2699,12 +2774,40 @@ jobs:
           print(counts)
           sys.exit(0 if counts == {"tests": 1, "failures": 0, "errors": 0, "skipped": 0} else 1)
           PY
+      # The proxy sees one request without credentials for the captive portal, once for the system (the entry `extras-c`): tests/test_the_proxy_sees_one_request_without_credentials_for_the_captive_portal_e2e.py, a file of the row
+      # wrapper.e2e.doh, which no other job of this file runs. Four cases: ours and retail Firefox 159, each behind an HTTP and an HTTPS lab proxy that asks for credentials (407), the captive portal check on; ours sends the portal ONE request
+      # without credentials and the first page none, retail is the model. It runs on the engine the core of the lab seals (the input `core_ref` of a dispatch names another core, and with it another engine) and NOT in the jobs
+      # `e2e-network-cells*`, where the engine is the published one: it does not hold the contract the cell asks for, and the cell would be red by construction.
+      # On loopback, as root with the engine copied to /opt/ff and the retail build in /opt/retail, the way the steps above launch both (`sudo -H -E env -u XDG_RUNTIME_DIR`; no namespace is made here).
+      # Its verdict is its own: it runs whatever the matrix said, and its own GeoIP record keeps the record of the part apart.
+      # Limit 1 minute: measured, the step took 18 s in job extras-c of run 50655410959 (failed, not cut by the limit); twice that, rounded up to the minute, is 1 minute, and the four limits of the job add up to 13 (3 + 7 + 2 + 1) under the 15 minutes of the job, because the test of the rule counts them together (the rule of tests/test_every_e2e_run_has_a_step_timeout_and_a_memory_guard.py).
+      - name: The proxy sees one request without credentials for the captive portal, retail and ours (extras-c)
+        if: (success() || failure()) && matrix.pair == 'extras-c'
+        timeout-minutes: 1
+        env:
+          PYTHONUNBUFFERED: "1"
+        run: |
+          sudo rm -rf /opt/ff
+          sudo cp -a "$(dirname "$FF")" /opt/ff
+          sudo chown -R root:root /opt/ff
+          sudo chmod -R go+rX /opt/ff
+          ROOT_FF="/opt/ff/$(basename "$FF")"
+          sudo -H -E env -u PYTEST_ADDOPTS -u XDG_RUNTIME_DIR "PATH=$PATH" INVPW_BINARY_PATH="$ROOT_FF" STEALTHFOX_E2E_BINARY="$ROOT_FF" GEOIP_USED_OUT="$(dirname "$GEOIP_USED_OUT")/geoip-used-captive-portal.json" \
+            python -u -m pytest tests/test_the_proxy_sees_one_request_without_credentials_for_the_captive_portal_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rs -v --junitxml="$RUNNER_TEMP/captive-portal-e2e.xml"
+          python - "$RUNNER_TEMP/captive-portal-e2e.xml" <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          root = ET.parse(sys.argv[1]).getroot()
+          suite = root if root.tag == "testsuite" else root.find("testsuite")
+          counts = {k: int(suite.get(k, 0)) for k in ("tests", "failures", "errors", "skipped")}
+          print(counts)
+          sys.exit(0 if counts == {"tests": 4, "failures": 0, "errors": 0, "skipped": 0} else 1)
+          PY
       - name: Mozilla reachable again (the rules of the block removed, whatever happened)
         if: always() && inputs.mozilla_unreachable
         shell: bash
         run: sudo -H -E env -u XDG_RUNTIME_DIR "PATH=$PATH" python scripts/dualstack_mozilla_unreachable.py unblock
       - name: Each part ran with the pinned GeoIP database
-        if: always() && matrix.pair != 'extras-a' && matrix.pair != 'extras-b'
+        if: always() && matrix.pair != 'extras-a' && matrix.pair != 'extras-b' && matrix.pair != 'extras-c'
         shell: bash
         run: |
           python scripts/ci_lab_geoip.py evidence --out "$(dirname "$GEOIP_USED_OUT")/geoip-evidence.json" > /dev/null
@@ -2716,7 +2819,7 @@ jobs:
         env:
           PAIR: ${{ matrix.pair }}
       - name: The labs torn down and what they left closed (namespaces, servers, browsers; each lab by its prefix)
-        if: always() && matrix.pair != 'extras-a' && matrix.pair != 'extras-b'
+        if: always() && matrix.pair != 'extras-a' && matrix.pair != 'extras-b' && matrix.pair != 'extras-c'
         run: |
           for PREFIX in $DUALSTACK_PREFIXES; do
             sudo -H -E env -u XDG_RUNTIME_DIR "PATH=$PATH" python scripts/dualstack_probe.py cleanup --prefix "$PREFIX"
@@ -2740,6 +2843,7 @@ jobs:
             ${{ runner.temp }}/lookup-e2e.xml
             ${{ runner.temp }}/doh-warm-e2e.xml
             ${{ runner.temp }}/doh-close-e2e.xml
+            ${{ runner.temp }}/captive-portal-e2e.xml
             ${{ runner.temp }}/doh-warm-report
           if-no-files-found: warn
           retention-days: 14
@@ -2900,8 +3004,11 @@ jobs:
       - name: The security state (a fixed directory of the repository)
         shell: bash
         run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
-      - name: Fetch the published firefox binary
-        run: echo "FF=$(cd "$RUNNER_TEMP" && python -m invisible_playwright fetch | tail -1)" >> "$GITHUB_ENV"
+      - name: The engine of the round
+        uses: ./.github/actions/engine
+        with:
+          core-source: ${{ needs.core-on-index.outputs.source }}
+          core-sha: ${{ needs.core-on-index.outputs.core_sha }}
       - name: The GeoIP database (made by the repository, same bytes every run)
         run: python scripts/ci_lab_geoip.py build
       - name: origin/main of the wrapper, for tests/gates/dualstack_known_differences.json and the slots it does not judge (DUALSTACK_MAIN_KNOWN, DUALSTACK_MAIN_UNJUDGED)
@@ -2995,6 +3102,28 @@ jobs:
           print(counts)
           sys.exit(0 if counts == {"tests": 1, "failures": 0, "errors": 0, "skipped": 0} else 1)
           PY
+      # The proxy sees one request without credentials for the captive portal, once for the system (third part): tests/test_the_proxy_sees_one_request_without_credentials_for_the_captive_portal_e2e.py, a file of the row
+      # wrapper.e2e.doh, which no other job of this file runs. Four cases: ours and retail Firefox 159, each behind an HTTP and an HTTPS lab proxy that asks for credentials (407), the captive portal check on; ours sends the portal ONE request
+      # without credentials and the first page none, retail is the model. It runs on the engine the core of the lab seals (the input `core_ref` of a dispatch names another core, and with it another engine) and NOT in the jobs
+      # `e2e-network-cells*`, where the engine is the published one: it does not hold the contract the cell asks for, and the cell would be red by construction.
+      # On loopback, as the runner's user (no namespace).
+      # Its verdict is its own: it runs whatever the matrix said, and its own GeoIP record keeps the record of the part apart.
+      # Limit 3 minutes, PROVISIONAL (an estimate, no run measured it yet): to be corrected after the first run to twice the longest duration measured for the step, rounded up to the minute; this part runs this step and the matrix of its own cells: 3 of the 15 minutes of the job and the 2 for the steps that have none (the rule of tests/test_every_e2e_run_has_a_step_timeout_and_a_memory_guard.py).
+      - name: The proxy sees one request without credentials for the captive portal, retail and ours (third part)
+        if: (success() || failure()) && matrix.part == 3
+        timeout-minutes: 3
+        env:
+          PYTHONUNBUFFERED: "1"
+        run: |
+          GEOIP_USED_OUT="$(dirname "$GEOIP_USED_OUT")/geoip-used-captive-portal.json" INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_the_proxy_sees_one_request_without_credentials_for_the_captive_portal_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rs -v --junitxml="$RUNNER_TEMP/captive-portal-e2e.xml"
+          python - "$RUNNER_TEMP/captive-portal-e2e.xml" <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          root = ET.parse(sys.argv[1]).getroot()
+          suite = root if root.tag == "testsuite" else root.find("testsuite")
+          counts = {k: int(suite.get(k, 0)) for k in ("tests", "failures", "errors", "skipped")}
+          print(counts)
+          sys.exit(0 if counts == {"tests": 4, "failures": 0, "errors": 0, "skipped": 0} else 1)
+          PY
       - name: Mozilla reachable again (the rules of the block removed, whatever happened)
         if: always() && inputs.mozilla_unreachable
         run: python scripts/dualstack_mozilla_unreachable.py unblock
@@ -3027,6 +3156,7 @@ jobs:
             ${{ runner.temp }}/lookup-e2e.xml
             ${{ runner.temp }}/doh-warm-e2e.xml
             ${{ runner.temp }}/doh-close-e2e.xml
+            ${{ runner.temp }}/captive-portal-e2e.xml
             ${{ runner.temp }}/doh-warm-report
             ${{ runner.temp }}/invpw-evidence
           if-no-files-found: warn

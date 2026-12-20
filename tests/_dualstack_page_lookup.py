@@ -37,9 +37,10 @@ ITS default context, the same for every context of ours. In this order:
   a connection that was already open (``HandOffConnectPhase`` and an empty ``TimingStruct`` in ``HttpConnectionBase.cpp``) or a time from before the opening (``PerformanceTiming.cpp:205-223``). The gap of retail on Linux is 59 ms, not a tick;
 * the forms are equal, and what the page did is decided by the EVENT, the CONNECT of the page on the road of the context (the road of the cell for the default context, the road of the context for the others) in the proxy log of ours, read by
   ``_dualstack_matrix.connect_form_reading`` (the reader of the column ``connect.form``), never by the questions the DoH answered in the whole run (on the cells that take names only ours asks the DoH for the name on purpose): the CONNECT
-  was served by the NAME of the page: the channel did not resolve it, and equal forms are green; the CONNECT was to an address: the browser resolved the name, and its lookup may have taken less than the tick of the clamp that reduces the timestamps
+  was served by the NAME of the page: the channel did not resolve it, and equal forms are green; the CONNECT was to an address ON A ROAD THAT TAKES NAMES ONLY (``Road.names_only``): the browser resolved the name, and its lookup may have taken less than the tick of the clamp that reduces the timestamps
   (``PerformanceTiming.cpp:205-223``), so the page read no time for it, which is not the same as no lookup: ``blocked`` (``cells.BLOCKED``, ``unmeasured``, red and never green, the text names no form) IN THE DEFAULT CONTEXT; no CONNECT of the page on that road: not
-  measured, red.
+  measured, red. THE FORM A CONNECT MUST HAVE IS READ FROM THE ROAD of the context: the name where the road takes names only, the address on a plain road (the page goes by address there by the choice of the road of 18/12, ``StealthConnectTarget.h:29-37``),
+  so on a plain road (the cell ``connect-5s-contexts``) equal forms with a CONNECT to an address are green, a CONNECT by name is green too (the browser did not resolve it), and no CONNECT is not measured, red.
 THE CONTEXTS AFTER THE FIRST (the decision of the project: no reading without a verdict). With equal forms, in a context other than the default one the result is green even when the CONNECT was to an address, with no ``blocked``: the lookup of a context
 after the first may find the answer ready or may not, and the page of such a context reads either. Measured: on Linux the second context read 0/24/24/24 ms (f/ds/de/cs) and the third context 20 ms, on Windows the second context 20 ms and the third 22 ms. The cause for which a context after the first reads no phase at times is not proved: only the measure stands, and this module does not claim which of the two a given run took.
 A difference of ours that has a duration in such a context is still a difference (the declaration of it says it may be absent).
@@ -142,9 +143,14 @@ A_LOOKUP, NO_LOOKUP = "a-lookup", "no-lookup"
 NO_DURATION = (lookup.SAME, lookup.LATE_START)
 
 
+def _road_in(cell: Any, context: str) -> Any:
+    """The road a page of ``context`` goes through: the road of the cell for the default context, the road of the context for another."""
+    return next((c.road for c in cell.contexts if c.name == context), cell.road)
+
+
 def _road_of(cell: Any, context: str) -> str:
-    """The name of the road a page of ``context`` goes through: the road of the cell for the default context, the road of the context for another."""
-    return next((c.road.name for c in cell.contexts if c.name == context), cell.road.name)
+    """The name of the road a page of ``context`` goes through (``_road_in``)."""
+    return _road_in(cell, context).name
 
 
 def verify_dns_phase(cell: Any, ours: Any, outcome_run: Any, ports: Any, result: Any) -> None:
@@ -174,10 +180,10 @@ def verify_dns_phase(cell: Any, ours: Any, outcome_run: Any, ports: Any, result:
         elif mine != theirs:
             result.differences.append(m.Difference(column, "%s ours=%s retail=%s" % (column, A_LOOKUP, NO_LOOKUP)))
         else:
-            road = _road_of(cell, context)
-            how = m.connect_form_reading([r for r in ours.proxy_log if r.get("proxy") == road], ports.site, [dest])[dest]
+            road = _road_in(cell, context)
+            how = m.connect_form_reading([r for r in ours.proxy_log if r.get("proxy") == road.name], ports.site, [dest])[dest]
             if how == m.NO_CONNECT:
-                result.differences.append(m._unmeasured(column, "a CONNECT of the page %s on the road of the context %s (%s) in the proxy log of ours: nothing says whether the browser resolved it" % (dest, context, road)))
-            elif how == m.ADDRESS_FORM and context == cells.DEFAULT_CONTEXT:
+                result.differences.append(m._unmeasured(column, "a CONNECT of the page %s on the road of the context %s (%s) in the proxy log of ours: nothing says whether the browser resolved it" % (dest, context, road.name)))
+            elif how == m.ADDRESS_FORM and road.names_only and context == cells.DEFAULT_CONTEXT:      # the form a CONNECT must have is the one of the road (StealthConnectTarget.h:29-37): a road that takes names only is sent the name, so an address there means the browser resolved it; on a plain road the page goes by address by the choice of the road of 18/12, and equal forms stand
                 result.differences.append(m.Difference(column, "%s ours=%s expected=%s" % (column, "%s the CONNECT of the page %s on the road of the context %s was to an address, so the browser resolved the name itself, and a lookup that took less than the tick of the clamp reads as no time"
                                                                                                 % (cells.BLOCKED, dest, context), "a CONNECT by the name of the page"), unmeasured=True))

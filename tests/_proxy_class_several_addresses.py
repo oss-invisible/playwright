@@ -13,7 +13,7 @@ sends the gateway the same request once per address. What the lab makes of it:
   home's resolver); the proxy listens at every one of them, at the one port (``ProxyConfig.also_listen``, ``lab.GATEWAY_ADDRESSES``: Linux holds them in the namespace of the proxies, Windows on its adapter).
   Both ours (the core, which looks the name up once per measurement and tries the next address when the connection to one fails, and our browser) and retail Firefox are given the proxy BY NAME (``Road.by_name``).
 * THE HOLD. The CONNECT towards the family the exit does not have (IPv6: the exit policy of the road is ``v4``) is held: no answer at all (``hold_until_closed``), for an IPv6 literal and for a name that has no A record in
-  the lab's DNS (the IPv6 echo name of the core's exit measurement is one). A CONNECT towards IPv4 is served at once. The old core (b2d31a1) sent the held CONNECT again at each of the addresses, once per address up to ten
+  the lab's DNS (the IPv6 echo name of the core's exit measurement is one); a name the zone does not have (the names of Mozilla that Firefox asks for by itself) is not that: it is answered at once, as the plain proxy answers it. A CONNECT towards IPv4 is served at once. The old core (b2d31a1) sent the held CONNECT again at each of the addresses, once per address up to ten
   times; the core of today sends it once. The road takes names only (below), so the lab's proxy refuses an IPv6 LITERAL (reply 2) before the class is asked: the literal branch of ``decide_connect`` is for a road that takes
   addresses.
 * THE CELL judges the outcome against retail through the same double (``_proxy_classes.class_cell``): the page loads where retail loads it. How many times the gateway was sent the same CONNECT is in its record (every
@@ -30,6 +30,7 @@ Imports only ``_dualstack_proxies`` at the top (the contract of ``_proxy_classes
 """
 from __future__ import annotations
 
+import dataclasses
 import sys
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Dict, List, Optional, Sequence
@@ -56,8 +57,10 @@ class _GatewayWithSeveralAddresses(proxies.Proxy):
     """A proxy that holds every CONNECT towards a family its exit does not have and serves the others at once. Overrides ``decide_connect`` and nothing else."""
 
     def decide_connect(self, host: str, port: int, family: Optional[int], order: int) -> proxies.ConnectDecision:
-        """``hold_until_closed()`` for a CONNECT to an address of a family the exit policy does not allow (an IPv6 literal on a ``v4`` exit) and for a name none of whose addresses, in the lab's DNS, is of a family the
-        policy allows (no A record: an IPv6-only name or a name the zone does not have); ``SERVE_NOW`` for every other. A name whose lookup fails is served: the plain path answers its own error."""
+        """``hold_until_closed()`` for a CONNECT to an address of a family the exit policy does not allow (an IPv6 literal on a ``v4`` exit) and for a name the lab's DNS has, none of whose addresses is of a family the policy allows
+        (an IPv6-only name: no A record); what the class says and nothing else. ``SERVE_NOW`` for every other. A name the zone does not have (the names Firefox asks for by itself: ``normandy.cdn.mozilla.net``, ``location.services.mozilla.com``) is
+        answered as the plain proxy answers it, at once (``super().decide_connect``): holding it would make the first startup wait for Normandy (30 s), and the cell would read that wait as a deadline of the launch. A name whose
+        lookup fails is served too: the plain path answers its own error."""
         allowed = proxies.preference(self.config.policy)
         if family is not None:
             return proxies.SERVE_NOW if family in allowed else proxies.hold_until_closed()
@@ -65,6 +68,8 @@ class _GatewayWithSeveralAddresses(proxies.Proxy):
             found = list(self._resolve_name(host))
         except (OSError, ValueError):
             return proxies.SERVE_NOW
+        if not found:
+            return super().decide_connect(host, port, family, order)
         return proxies.SERVE_NOW if any(kind in allowed for kind, _address in found) else proxies.hold_until_closed()
 
 
@@ -117,5 +122,9 @@ def road():
 
 
 def cells() -> List["Cell"]:
+    """The cell of the class. Its retail reference starts as ours does, on a new profile with ``-first-startup`` (``Reference.first_startup``, as the reference of ``remote-cli46``): the cell reads how long the LAUNCH took against the launch of retail
+    (``_dualstack_deadlines``: ``L - R``), and the launch of ours waits for the first Nimbus update as the first window of a new profile does (``FirstStartup.sys.mjs``); a retail started without the flag does not, so the two launches would not be the same
+    work (run 50635586900: 39-40 s of ours against 4-6 s of retail)."""
     import _proxy_classes
-    return [_proxy_classes.class_cell(CELL_ID, road(), WORKLOAD)]
+    cell = _proxy_classes.class_cell(CELL_ID, road(), WORKLOAD)
+    return [dataclasses.replace(cell, ref_outcome=dataclasses.replace(cell.ref_outcome, first_startup=True))]

@@ -544,7 +544,7 @@ def test_the_clean_dump_is_the_published_engine_dumped_on_this_machine_and_judge
 
     seen = {}
     monkeypatch.setattr(oracle, "fetch_published", lambda tag, work: ("published-binary", work / "seal.json"))
-    monkeypatch.setattr(oracle, "_dump_visits", lambda name, exe, seal, leg, visits, work, out, file_name:
+    monkeypatch.setattr(oracle, "_dump_visits", lambda name, exe, seal, leg, visits, work, out, file_name, machine=None:
                         (seen.update(name=name, exe=exe, visits=visits, file=file_name) or ({}, [])))
     assert oracle.run_clean("linux-x86_64", tmp_path, "firefox-68", [(1.0, 0), (1.5, 63)]) == 0
     assert seen == {"name": "firefox-68-clean", "exe": "published-binary", "visits": [(1.0, 0), (1.5, 63)], "file": "poison-clean-68.json"}

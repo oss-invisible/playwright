@@ -753,7 +753,7 @@
    "linux",
    "windows"
   ],
-  "defect": "sentinel_signature of scripts/ci_ab_network.py left out of the idle DoH names only page.lab.test, not the HTTPS record of the sentinel's own origin _<port>._https.page.lab.test (type 65) that the engine asks for the sentinel's channel (nsHttpChannel.cpp:8564-8574, 1133-1152), so a launch whose channel asked it before the connectivity check ended was red: run 49603772095 (R″, ab_network-linux), seed 0, idle/c1/destinations/dns ['_page._https.page.lab.test'] against []",
+  "defect": "sentinel_signature of scripts/ci_ab_network.py left out of the idle DoH names only page.lab.test, not the HTTPS record of the sentinel's own origin _<port>._https.page.lab.test (type 65) that the engine asks for the sentinel's channel (nsHttpChannel.cpp:8564-8574, 1133-1152), so a launch whose channel asked it before the connectivity check ended was red: run 49603772095 (R\u2033, ab_network-linux), seed 0, idle/c1/destinations/dns ['_page._https.page.lab.test'] against []",
   "fix": "oss-invisible/playwright@44b51c013a34dddea4dd6afe356ecdb8102949bd",
   "pr": "oss-invisible/playwright#687",
   "added": "2026-12-15"
@@ -764,7 +764,7 @@
    "linux",
    "windows"
   ],
-  "defect": "the verdict of part (b) of the bodies twin was green when x or y of ours was longer than retail's (two medians of 9 rounds); on the GitHub Windows runner y ties at 2 or 3 ms on both browsers and x does not tell ours from retail on any machine, so published-gate run 49629372938 (R‴, wrapper.e2e.stock_twin.bodies on windows-latest) was red 'the difference is closed' with x 350 against 352 ms and y 3 against 3 ms, while load_SMALL of ours was longer at p 0.00002",
+  "defect": "the verdict of part (b) of the bodies twin was green when x or y of ours was longer than retail's (two medians of 9 rounds); on the GitHub Windows runner y ties at 2 or 3 ms on both browsers and x does not tell ours from retail on any machine, so published-gate run 49629372938 (R\u2034, wrapper.e2e.stock_twin.bodies on windows-latest) was red 'the difference is closed' with x 350 against 352 ms and y 3 against 3 ms, while load_SMALL of ours was longer at p 0.00002",
   "fix": "oss-invisible/playwright@814ca16b5306d2e74eea3e83e7d363658ce68745",
   "pr": "oss-invisible/playwright#687",
   "added": "2026-12-15"
@@ -3077,7 +3077,7 @@
   "added": "2026-12-20"
  },
  {
-  "test": "tests/test_the_parts_of_the_dualstack_matrix_weigh_what_a_run_takes.py::test_no_pair_that_runs_the_matrix_runs_the_three_steps_made_once_for_the_system_and_each_runs_in_one_extras_entry",
+  "test": "tests/test_the_parts_of_the_dualstack_matrix_weigh_what_a_run_takes.py::test_no_pair_that_runs_the_matrix_runs_the_four_steps_made_once_for_the_system_and_each_runs_in_one_extras_entry",
   "os": [
    "linux",
    "windows"
@@ -3165,28 +3165,6 @@
   "added": "2026-12-20"
  },
  {
-  "test": "tests/test_page_goto_navigates_without_a_user_gesture_e2e.py::test_a_goto_sends_the_request_of_the_first_page_of_retail_with_no_sec_fetch_user",
-  "os": [
-   "linux",
-   "windows"
-  ],
-  "defect": "page.goto sent Sec-Fetch-User: ?1 in the request of the document, because Juggler's navigation passed a valid user gesture; a retail Firefox 159 sends no Sec-Fetch-User for the page it opens on its own (the startup homepage) and a client's goto is never a gesture of a user (retail capture 4-homepage, tests/data/retail_navigation_sec_fetch)",
-  "fix": "oss-invisible/firefox_antidetect_patch@b5f690159b3ede9d2093d8a735dea065ccebcbb6",
-  "pr": "oss-invisible/playwright#707",
-  "added": "2026-12-20"
- },
- {
-  "test": "tests/test_page_goto_navigates_without_a_user_gesture_e2e.py::test_a_second_goto_in_the_same_tab_sends_no_sec_fetch_user_either",
-  "os": [
-   "linux",
-   "windows"
-  ],
-  "defect": "page.goto sent Sec-Fetch-User: ?1 in the request of the document, because Juggler's navigation passed a valid user gesture; a retail Firefox 159 sends no Sec-Fetch-User for the page it opens on its own (the startup homepage) and a client's goto is never a gesture of a user (retail capture 4-homepage, tests/data/retail_navigation_sec_fetch)",
-  "fix": "oss-invisible/firefox_antidetect_patch@b5f690159b3ede9d2093d8a735dea065ccebcbb6",
-  "pr": "oss-invisible/playwright#707",
-  "added": "2026-12-20"
- },
- {
   "test": "tests/test_the_route_of_a_branch_round_tries_the_pulls_api_again_only_on_a_5xx_or_a_reply_that_is_not_json.py::test_the_third_try_can_still_win",
   "os": [
    "linux",
@@ -3194,6 +3172,438 @@
   ],
   "defect": "the step \"look for an open pull request of this branch against main\" of the job route of branch.yml called gh api repos/$REPO/pulls once, and a 503 of the API or a reply that was not JSON (\"invalid character 'S' looking for beginning of value\", runs 50618611442, 50619183842, 50619333554) was a red route and a red round; the call is now scripts/ci_open_pull_requests.sh: three tries in all with waits of 5 s and 15 s on HTTP 5xx or a reply gh could not read as JSON, a FAIL at once on any other error, a FAIL after three falls (red on the parent of the fix 0dcc9516: the script does not exist, the step calls gh api once; proved with the test run on a tree with branch.yml of 0dcc9516 and without the script: 24 failed)",
   "fix": "oss-invisible/playwright@b27cfe8d9cb9378e5dc39dd7387be458d92ed1e1",
+  "pr": "oss-invisible/playwright#707",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_dualstack_matrix_verdict.py::test_the_host_candidate_of_a_browser_behind_a_proxy_is_public_at_the_address_of_the_exit_of_its_road",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the matrix read the host candidates of a browser behind a proxy against the addresses of the clients of the lab only, so the IPv6 host of ours, which is the address of the exit of its road (the address a site sees of the connection), read as not public where retail reads its own public address: the cell of the exit with IPv6 and no UDP wrote host6=other against host6=public; the relation is now read against those addresses and the exit of the road of the cell, and a host that is not the exit stays other",
+  "fix": "oss-invisible/playwright@86b066397340418c89505ccce067d4306c480e31",
+  "pr": "oss-invisible/playwright#707",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_dualstack_matrix_verdict.py::test_the_exit_with_ipv6_and_no_udp_reads_as_retail_where_ours_has_the_exit_as_its_host_and_the_ports_are_not_compared_on_linux",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the cell of the exit with IPv6 and no UDP wrote two readings that came from the lab: the host of ours against the public addresses of the clients (host6=other against host6=public) and the token of the host ports, consecutive in ours as on Windows and apart in the retail that runs on Linux; the host is now read against the exit of the road and the token is left out of the comparison of that cell on Linux, so the judge writes nothing for either",
+  "fix": "oss-invisible/playwright@d73232aa862f2f74ef48ba9c71352a792b036db2",
+  "pr": "oss-invisible/playwright#707",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_ab_oracle.py::test_the_published_set_is_dumped_with_the_machine_file_and_the_candidate_without_it",
+  "defect": "the A/B oracle gave the published set and the candidate the same seed, which is not the same declared machine across two releases of the core (the candidate draws the device and the seed of the render noise that the published core does not pin; the published one draws an audio chain, codecs and a colour scheme that the candidate holds as constants), so a page read two machines and 28755 leaves differed in run 50614924327; the dump of the published set now gets the candidate's machine as pin and extra_prefs (red on the parent of the fix: no machine file, the published dump was launched with the seed alone)",
+  "fix": "oss-invisible/playwright@3f07ae0b4b2cbfe977049f0e30eb0dcc9f1113f1",
+  "pr": "oss-invisible/playwright#707",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_ab_oracle.py::test_the_dump_command_takes_a_machine_file_only_without_the_dpr_pinned_and_reads_its_seeds",
+  "defect": "a dump of the oracle that gives a machine (pin and extra_prefs) AND pins the DPR would hold the scale of the screen twice, two truths in one launch; the dump refuses a machine together with a pinned DPR with a clear error (red on the parent of the fix: the dump had no --machine at all)",
+  "fix": "oss-invisible/playwright@3f07ae0b4b2cbfe977049f0e30eb0dcc9f1113f1",
+  "pr": "oss-invisible/playwright#707",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_dualstack_matrix_verdict.py::test_the_token_of_the_ports_is_left_out_of_the_comparison_of_two_cells_on_linux_and_of_no_other_token_cell_or_system",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the token of the host UDP ports of ours (consecutive, as on Windows) was compared on Linux with the retail that runs there (the ports of the kernel, apart), which does not measure the product; it is left out for the cell of the exit with IPv6 and no UDP and for the WebRTC cell of the relay that carries 443, on Linux only, and the test is red if it leaves out another token, another column, another cell or another system, the ports being read by direct-cli46 on Windows and e1-permission",
+  "fix": "oss-invisible/playwright@d73232aa862f2f74ef48ba9c71352a792b036db2",
+  "pr": "oss-invisible/playwright#707",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_dualstack_matrix_verdict.py::test_the_ports_of_the_webrtc_cell_of_the_relay_that_carries_443_are_not_compared_on_linux_and_are_on_any_other_system",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the WebRTC cell of the relay that carries 443 wrote webrtc.host -rel:ports_consecutive=False +rel:ports_consecutive=True on Linux (run 50635586900), because the token of the host ports of ours, consecutive as on Windows, was compared with the ports the kernel chooses in the retail that runs there; the token is now left out of the comparison of that cell on Linux, and on any other system it is still compared",
+  "fix": "oss-invisible/playwright@b8a539df99f35d72121d35b3948b6249d879b8fd",
+  "pr": "oss-invisible/playwright#707",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_dualstack_matrix_verdict.py::test_the_udp_columns_of_the_webrtc_cell_of_the_relay_that_carries_443_are_read_against_the_network_that_has_no_udp",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the WebRTC cell of the relay that carries 443 read webrtc.reflexive and webrtc.relation.srflx against the home line that carries every port (run 50635586900: ours none against srflx/udp/4/public, srflx4=no against srflx4=yes), although the page gathers at a port the relay drops and has no server-reflexive candidate; the lab reads a road with no UDP on the port the page uses against the network that has none (cli46u), and the host columns stay on the home line",
+  "fix": "oss-invisible/playwright@b8a539df99f35d72121d35b3948b6249d879b8fd",
+  "pr": "oss-invisible/playwright#707",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_dualstack_matrix_verdict.py::test_the_udp_columns_of_the_webrtc_cell_write_a_difference_when_ours_shows_a_server_reflexive_candidate",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "with the UDP columns of the WebRTC cell of the relay that carries 443 read against the network that has no UDP, a server-reflexive candidate that ours shows (the page's datagrams went through a relay that drops them) is a difference of webrtc.reflexive and webrtc.relation.srflx; against the home line that carries every port it was read as retail's own",
+  "fix": "oss-invisible/playwright@b8a539df99f35d72121d35b3948b6249d879b8fd",
+  "pr": "oss-invisible/playwright#707",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_proxy_class_udp_443.py::test_the_webrtc_cell_reads_its_udp_columns_against_the_network_that_carries_no_udp_on_the_port_the_page_uses",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the cell of the class udp-only-to-port-443 that gathers WebRTC had no reference of the UDP of its own, so its candidates were read against the home line cli46; its reference of the UDP is now cli46u with the workload permission, as the lab says of a road with no UDP on the port the page uses, and ref_family stays cli46",
+  "fix": "oss-invisible/playwright@b8a539df99f35d72121d35b3948b6249d879b8fd",
+  "pr": "oss-invisible/playwright#707",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_proxy_class_udp_443.py::test_the_webrtc_cell_is_off_windows_for_the_reason_of_e1_permission",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the WebRTC cell of the class udp-only-to-port-443 ran on Windows against a retail that lists every address of the adapter of the lab as a host candidate (job 156244487313: host/tcp and host/udp candidates missing in ours, and the srflx ones); it takes the key of e1-permission, a machine whose host addresses are only its own, and does not run there",
+  "fix": "oss-invisible/playwright@b8a539df99f35d72121d35b3948b6249d879b8fd",
+  "pr": "oss-invisible/playwright#707",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_the_questions_to_the_resolver_of_the_machine_are_read_by_the_processes_of_each_run.py::test_on_windows_a_name_the_road_says_retail_asks_is_not_judged_when_the_tree_did_not_see_retail_ask_it_and_on_linux_it_still_is",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "on Windows the questions of the run are those of the processes of its tree, and retail asks stun.test from a process outside the tree (in \"other\" with no image name, in five records of the run 50643700903), so four cells with an HTTP or an HTTPS proxy of Windows were red with \"retail through the same proxy did not ask it\" for a name that retail did ask; on Windows that direction is not judged, ours asking the name is still red, and Linux is unchanged (red on the parent 44f7ee30: the check returns the row for the Windows record of retail whose \"other\" holds stun.test)",
+  "fix": "oss-invisible/playwright@36eb59b1f366ad35c8063e0ac0ce916b05a595b7",
+  "pr": "oss-invisible/playwright#707",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_dualstack_matrix_verdict.py::test_the_https_question_behind_an_http_or_an_https_proxy_that_prefers_v6_is_not_declared_and_red_wherever_it_differs",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the two entries of the known file for https_rr.h3hint in proxy-http-v6first and proxy-https-v6first were declared and not seen (Linux cells same, no row, in the gate-only runs 50635586900 and 50643700903: both sides read https_rr.h3hint=yes), and three tests of the file still expected them (run 50649792068); the file has 48 entries, and for these two cells no entry declares the HTTPS question and the difference is red on both systems, before and from the engine 75 (red on the known file of the parent 44f7ee30, which has the two entries: proved with the test run on that file, both cells fail)",
+  "fix": "oss-invisible/playwright@4998055d8196d961021287027bd10354182743c4",
+  "pr": "oss-invisible/playwright#707",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_ci_lab_geoip.py::test_the_ipv6_exit_of_a_fake_proxy_is_in_the_database_and_says_the_zone_of_the_ipv4_exit_of_its_pair",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the GeoIP database of the lab had no record for the /64 of the IPv6 exits of the fake proxies (V6_EXIT, V6_OTHER_EXIT), so a launch behind a gateway that declared an IPv6 exit was refused in setup (egress IP 3fff:0:1:2::abcd not present in the geoip database: 10 errors and 2 blocked cases of the road-follows-the-exit cell, run 50643700903); each /64 now holds the record of the IPv4 exit of its pair, so both families of an exit say one country and one zone",
+  "fix": "oss-invisible/playwright@6ca93bb675a20081742501b1b48acf75d1df21cc",
+  "pr": "oss-invisible/playwright#707",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_ci_lab_geoip.py::test_the_case_of_the_exit_that_gains_ipv6_gains_the_ipv6_of_the_second_exit_and_not_that_of_the_first",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the case of the exit that gains IPv6 gained V6_EXIT, the address of the first exit (New York in the database), while the zone it waits for after the change is London, the one of the second exit: the core read New York from the IPv6 of the new exit and the zone never followed; it gains V6_OTHER_EXIT now",
+  "fix": "oss-invisible/playwright@6ca93bb675a20081742501b1b48acf75d1df21cc",
+  "pr": "oss-invisible/playwright#707",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_a_lab_proxy_and_a_doh_gateway_that_declared_their_exit_carry_the_question_of_the_exit_to_the_echo.py::test_the_cell_of_the_slow_doh_that_compares_with_the_stock_browser_behind_the_same_proxy_launches_ours_on_the_name_road",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the cell of the slow DoH compared ours with the stock browser behind the same proxy, which sends the name, but ours_page declared the exit of the lab by default since 681b2836 and took the address road, so the DoH never received the question and the cell was red; the cell declares the name road (exit_ip=None)",
+  "fix": "oss-invisible/playwright@6ca93bb675a20081742501b1b48acf75d1df21cc",
+  "pr": "oss-invisible/playwright#707",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_the_questions_to_the_resolver_of_the_machine_are_read_by_the_processes_of_each_run.py::test_the_cell_of_the_page_at_port_80_in_a_tunnel_says_that_the_https_record_of_its_destination_is_asked_by_retail_only_on_linux_and_no_other_cell_says_it",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the cell of the page of http at port 80 behind a proxy that accepts a CONNECT to port 80 judged on Linux the HTTPS record of dual.test that retail asks in the absolute form as a row (ours did not ask it), though a channel in a CONNECT does not ask it (nsHttpChannel.cpp:8334-8344) and the cell declares the tunnel in its request.form entry; the expectation of the cell now says it, on Linux and for that cell only",
+  "fix": "oss-invisible/playwright@6ca93bb675a20081742501b1b48acf75d1df21cc",
+  "pr": "oss-invisible/playwright#707",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_the_questions_to_the_resolver_of_the_machine_are_read_by_the_processes_of_each_run.py::test_the_row_of_the_https_record_of_a_page_in_a_tunnel_is_a_row_again_when_its_entry_request_form_is_gone_or_is_another_cell_s_or_another_system_s",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the rule that the HTTPS record of the page in a tunnel is asked by retail only stands on the request.form entry of its cell and system: with the entry gone, another cell's or another system's the question that only retail asks is a row again",
+  "fix": "oss-invisible/playwright@6ca93bb675a20081742501b1b48acf75d1df21cc",
+  "pr": "oss-invisible/playwright#707",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_the_e2e_jobs_take_the_engine_from_one_action.py::test_no_step_of_the_e2e_workflow_fetches_the_published_engine_outside_the_action",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a round of a line (the core comes from the core's branch) ran its e2e on the engine the core of the index is sealed to, because 17 steps of e2e.yml ran `python -m invisible_playwright fetch`: a cell that the branch's core fixes for the engine of the line still fell at the launch (\"the engine refused the proxy ... setBrowserProxy\") and nothing said that the round tested the wrong engine; no step of e2e.yml fetches the published engine any more: the one place that does is .github/actions/engine, in its branch without the pointer",
+  "fix": "oss-invisible/playwright@9b431b45700873636ab50b2337d47ca95562716c",
+  "pr": "oss-invisible/playwright#719",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_the_e2e_jobs_take_the_engine_from_one_action.py::test_every_job_that_launches_the_engine_takes_it_from_the_action_after_the_core_and_the_package_of_the_round",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a round of a line (the core comes from the core's branch) ran its e2e on the engine the core of the index is sealed to, because 17 steps of e2e.yml ran `python -m invisible_playwright fetch`: a cell that the branch's core fixes for the engine of the line still fell at the launch (\"the engine refused the proxy ... setBrowserProxy\") and nothing said that the round tested the wrong engine; the 17 jobs that launch the engine use .github/actions/engine once, after the core of the round and the package, handing on core-source and core-sha from core-on-index",
+  "fix": "oss-invisible/playwright@9b431b45700873636ab50b2337d47ca95562716c",
+  "pr": "oss-invisible/playwright#719",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_the_e2e_jobs_take_the_engine_from_one_action.py::test_the_action_has_a_branch_with_the_pointer_and_a_branch_without",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a round of a line (the core comes from the core's branch) ran its e2e on the engine the core of the index is sealed to, because 17 steps of e2e.yml ran `python -m invisible_playwright fetch`: a cell that the branch's core fixes for the engine of the line still fell at the launch (\"the engine refused the proxy ... setBrowserProxy\") and nothing said that the round tested the wrong engine; the action asks scripts/ci_engine_candidate.py resolve first, takes the candidate's engine (download, sha256 before unpacking, seal with its tag, FF, INVPW_BINARY_PATH, INVISIBLE_SEAL_FILE) only with a pointer, and fetches the published one only without",
+  "fix": "oss-invisible/playwright@9b431b45700873636ab50b2337d47ca95562716c",
+  "pr": "oss-invisible/playwright#719",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_the_e2e_jobs_take_the_engine_from_one_action.py::test_the_core_workflow_hands_on_the_commit_of_the_core_it_built",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a round of a line (the core comes from the core's branch) ran its e2e on the engine the core of the index is sealed to, because 17 steps of e2e.yml ran `python -m invisible_playwright fetch`: a cell that the branch's core fixes for the engine of the line still fell at the launch (\"the engine refused the proxy ... setBrowserProxy\") and nothing said that the round tested the wrong engine; core-on-index.yml answers core_sha, the commit of the core the round built, which the core of the candidate's engine is compared with",
+  "fix": "oss-invisible/playwright@9b431b45700873636ab50b2337d47ca95562716c",
+  "pr": "oss-invisible/playwright#719",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_the_ab_jobs_build_the_published_set.py::test_an_ab_job_builds_the_published_set_after_the_core_and_the_package_and_before_the_oracle[e2e-network]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the A/B oracles of a branch round died with \"INVPW_PUBLISHED_PYTHON names no python\": the round has no py-deps job (py-deps.yml reads its resolver from the repository that calls it, and this repository has no platform/ci/src/), so no job of e2e.yml built the published set the control side of an A/B reads; the job e2e-network uses .github/actions/published-set once, after core-from-branch and the install of .[dev] and before the oracle, with a limit of 5 minutes",
+  "fix": "oss-invisible/playwright@7bdecba3308506dd9bdbf178a8963ddc26d4e079",
+  "pr": "oss-invisible/playwright#719",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_the_ab_jobs_build_the_published_set.py::test_an_ab_job_builds_the_published_set_after_the_core_and_the_package_and_before_the_oracle[e2e-network-windows]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the A/B oracles of a branch round died with \"INVPW_PUBLISHED_PYTHON names no python\": the round has no py-deps job (py-deps.yml reads its resolver from the repository that calls it, and this repository has no platform/ci/src/), so no job of e2e.yml built the published set the control side of an A/B reads; the job e2e-network-windows uses .github/actions/published-set once, after core-from-branch and the install of .[dev] and before the oracle, with a limit of 5 minutes",
+  "fix": "oss-invisible/playwright@7bdecba3308506dd9bdbf178a8963ddc26d4e079",
+  "pr": "oss-invisible/playwright#719",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_the_ab_jobs_build_the_published_set.py::test_an_ab_job_builds_the_published_set_after_the_core_and_the_package_and_before_the_oracle[e2e-host]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the A/B oracles of a branch round died with \"INVPW_PUBLISHED_PYTHON names no python\": the round has no py-deps job (py-deps.yml reads its resolver from the repository that calls it, and this repository has no platform/ci/src/), so no job of e2e.yml built the published set the control side of an A/B reads; the job e2e-host uses .github/actions/published-set once, after core-from-branch and the install of .[dev] and before the oracle, with a limit of 5 minutes",
+  "fix": "oss-invisible/playwright@7bdecba3308506dd9bdbf178a8963ddc26d4e079",
+  "pr": "oss-invisible/playwright#719",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_the_ab_jobs_build_the_published_set.py::test_an_ab_job_builds_the_published_set_after_the_core_and_the_package_and_before_the_oracle[e2e-host-windows]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the A/B oracles of a branch round died with \"INVPW_PUBLISHED_PYTHON names no python\": the round has no py-deps job (py-deps.yml reads its resolver from the repository that calls it, and this repository has no platform/ci/src/), so no job of e2e.yml built the published set the control side of an A/B reads; the job e2e-host-windows uses .github/actions/published-set once, after core-from-branch and the install of .[dev] and before the oracle, with a limit of 5 minutes",
+  "fix": "oss-invisible/playwright@7bdecba3308506dd9bdbf178a8963ddc26d4e079",
+  "pr": "oss-invisible/playwright#719",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_the_ab_jobs_build_the_published_set.py::test_an_ab_job_builds_the_published_set_after_the_core_and_the_package_and_before_the_oracle[e2e-page]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the A/B oracles of a branch round died with \"INVPW_PUBLISHED_PYTHON names no python\": the round has no py-deps job (py-deps.yml reads its resolver from the repository that calls it, and this repository has no platform/ci/src/), so no job of e2e.yml built the published set the control side of an A/B reads; the job e2e-page uses .github/actions/published-set once, after core-from-branch and the install of .[dev] and before the oracle, with a limit of 5 minutes",
+  "fix": "oss-invisible/playwright@7bdecba3308506dd9bdbf178a8963ddc26d4e079",
+  "pr": "oss-invisible/playwright#719",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_the_ab_jobs_build_the_published_set.py::test_an_ab_job_builds_the_published_set_after_the_core_and_the_package_and_before_the_oracle[e2e-page-windows]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the A/B oracles of a branch round died with \"INVPW_PUBLISHED_PYTHON names no python\": the round has no py-deps job (py-deps.yml reads its resolver from the repository that calls it, and this repository has no platform/ci/src/), so no job of e2e.yml built the published set the control side of an A/B reads; the job e2e-page-windows uses .github/actions/published-set once, after core-from-branch and the install of .[dev] and before the oracle, with a limit of 5 minutes",
+  "fix": "oss-invisible/playwright@7bdecba3308506dd9bdbf178a8963ddc26d4e079",
+  "pr": "oss-invisible/playwright#719",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_the_ab_jobs_build_the_published_set.py::test_an_ab_job_builds_the_published_set_after_the_core_and_the_package_and_before_the_oracle[e2e-page-final]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the A/B oracles of a branch round died with \"INVPW_PUBLISHED_PYTHON names no python\": the round has no py-deps job (py-deps.yml reads its resolver from the repository that calls it, and this repository has no platform/ci/src/), so no job of e2e.yml built the published set the control side of an A/B reads; the job e2e-page-final uses .github/actions/published-set once, after core-from-branch and the install of .[dev] and before the oracle, with a limit of 5 minutes",
+  "fix": "oss-invisible/playwright@7bdecba3308506dd9bdbf178a8963ddc26d4e079",
+  "pr": "oss-invisible/playwright#719",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_the_ab_jobs_build_the_published_set.py::test_an_ab_job_builds_the_published_set_after_the_core_and_the_package_and_before_the_oracle[e2e-page-final-windows]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the A/B oracles of a branch round died with \"INVPW_PUBLISHED_PYTHON names no python\": the round has no py-deps job (py-deps.yml reads its resolver from the repository that calls it, and this repository has no platform/ci/src/), so no job of e2e.yml built the published set the control side of an A/B reads; the job e2e-page-final-windows uses .github/actions/published-set once, after core-from-branch and the install of .[dev] and before the oracle, with a limit of 5 minutes",
+  "fix": "oss-invisible/playwright@7bdecba3308506dd9bdbf178a8963ddc26d4e079",
+  "pr": "oss-invisible/playwright#719",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_the_ab_jobs_build_the_published_set.py::test_the_action_builds_the_house_installs_the_set_from_it_and_exports_its_python",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the A/B oracles of a branch round died with \"INVPW_PUBLISHED_PYTHON names no python\": the round has no py-deps job (py-deps.yml reads its resolver from the repository that calls it, and this repository has no platform/ci/src/), so no job of e2e.yml built the published set the control side of an A/B reads; the action .github/actions/published-set builds the house with scripts/ci_branch_house.py in $RUNNER_TEMP/py-deps, installs the set with ci_published_set.py install and exports INVPW_PUBLISHED_PYTHON, each command red with an ::error::",
+  "fix": "oss-invisible/playwright@7bdecba3308506dd9bdbf178a8963ddc26d4e079",
+  "pr": "oss-invisible/playwright#719",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_the_ab_jobs_build_the_published_set.py::test_an_ab_job_without_the_action_is_red_by_its_name",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the A/B oracles of a branch round died with \"INVPW_PUBLISHED_PYTHON names no python\": the round has no py-deps job (py-deps.yml reads its resolver from the repository that calls it, and this repository has no platform/ci/src/), so no job of e2e.yml built the published set the control side of an A/B reads; a job of e2e.yml that runs a tests/test_ab_*_e2e.py without the action is named as missing it",
+  "fix": "oss-invisible/playwright@7bdecba3308506dd9bdbf178a8963ddc26d4e079",
+  "pr": "oss-invisible/playwright#719",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_dualstack_page_lookup.py::test_equal_forms_ds_after_fetch_start_on_a_plain_road_with_the_connect_of_the_page_to_an_address_are_green_and_the_form_is_read_from_the_road",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the phase of the lookup of the cell connect-5s-contexts read dns.dual ours=blocked with equal forms: the rule asked a CONNECT by name on every road, and the cell is on a plain road, where the page goes by address by the choice of the road of 18/12 (StealthConnectTarget.h:29-37); the form a CONNECT must have is now read from the road of the context, and an address on a road that takes names only stays blocked (red on the parent 44f7ee30: the unit gives blocked for forms ds>f equal and a CONNECT to the address of the site)",
+  "fix": "oss-invisible/playwright@6ddf6ec34576e0fd7cb57bc36630ca0a4291954b",
+  "pr": "oss-invisible/playwright#707",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_proxy_classes.py::test_the_questions_of_ours_are_held_to_retail_plus_one_lookup_of_the_core_for_each_measure_of_the_exit",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "name.questions asked equal counts of the questions for the name of the gateway and counted the lookups of the core in ours (gateway-several-addresses-context: A:5,AAAA:5 against A:3,AAAA:3 with two measures of the exit, run 50635586900); the column now applies the formula of machine.questions, retail <= ours <= retail + one lookup of A and AAAA for each measure, and a count above it stays a difference (red on the parent 44f7ee30: 5 against 3 with two measures reads as a difference)",
+  "fix": "oss-invisible/playwright@6ddf6ec34576e0fd7cb57bc36630ca0a4291954b",
+  "pr": "oss-invisible/playwright#707",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_proxy_classes.py::test_the_measures_of_the_name_of_the_gateway_come_from_the_roads_of_the_cell_and_the_sister_cells_that_exceed_the_formula_stay_red",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the measures of the exit made at the proxy given by the name of the gateway were not read from the roads of the cell for name.questions; they are (one at the launch, one for each endpoint of a context that is new), and by-name-http 7 against 2, by-name-socks5-udp 5 against 1 and by-name-socks5-context 6 against 3 stay over the formula and red, only gateway-several-addresses-context 5 against 3 is within it (red on the parent 44f7ee30: name_questions_measures does not exist)",
+  "fix": "oss-invisible/playwright@6ddf6ec34576e0fd7cb57bc36630ca0a4291954b",
+  "pr": "oss-invisible/playwright#707",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_proxy_classes.py::test_the_double_of_the_gateway_answers_a_name_of_mozilla_as_the_plain_proxy_does_and_holds_none_that_the_zone_lacks",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the double of the gateway with several addresses held every name the lab's zone does not have, normandy.cdn.mozilla.net among them, and the first startup waits for Normandy up to 30 s, so launch.deadline read ours 39-40 s against retail 4-6 s (run 50635586900); the double holds only what its class says, IPv6 literals and names of the zone that are IPv6-only (red on the parent 44f7ee30: decide_connect holds normandy.cdn.mozilla.net)",
+  "fix": "oss-invisible/playwright@6ddf6ec34576e0fd7cb57bc36630ca0a4291954b",
+  "pr": "oss-invisible/playwright#707",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_proxy_classes.py::test_the_launch_of_the_cell_of_the_gateway_with_several_addresses_is_read_against_a_retail_that_starts_as_ours_does_on_a_new_profile_with_the_first_startup",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the launch of ours, which waits for the first Nimbus update as the first window of a new profile does, was read against a retail reference started without -first-startup, so the two launches were not the same work (launch.deadline ours 39-40 s, retail 4-6 s on gateway-several-addresses); the retail reference of the cell starts with -first-startup, as the reference of remote-cli46 (red on the parent 44f7ee30: the reference has first_startup false)",
+  "fix": "oss-invisible/playwright@6ddf6ec34576e0fd7cb57bc36630ca0a4291954b",
+  "pr": "oss-invisible/playwright#707",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_a_retail_session_ends_the_browser_its_launcher_leaves_behind.py::test_the_browser_a_launcher_left_behind_is_ended_and_its_log_is_free_when_the_session_closes",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the retail session ended only the children of the process Popen started, and did not wait for them; the launcher of Firefox on Windows ends and leaves the browser an orphan, so the browser (and the content processes it killed late) held the file MOZ_LOG_FILE names open and _dualstack_mozlog.compress failed with PermissionError WinError 32 at _dualstack_mozlog.py:120 in the setup of the three tests of test_dualstack_matrix_e2e.py (runs 50654742848 part 6, main process log, and 50592152099 part 3, content process log; 2 of the 71 runs of today with a failed dualstack windows part); the session now ends the root, every process whose command line holds its profile and every descendant, and waits until each is gone (red on the parent 42a39ded: the browser is running after the session closes)",
+  "fix": "oss-invisible/playwright@3ee1fd187a2f15e877e8958fe833c21db5115cd7",
+  "pr": "oss-invisible/playwright#707",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_a_retail_session_ends_the_browser_its_launcher_leaves_behind.py::test_a_process_that_is_not_of_the_session_is_left_alone",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the retail session ended only the children of the process Popen started, and did not wait for them; the launcher of Firefox on Windows ends and leaves the browser an orphan, so the browser (and the content processes it killed late) held the file MOZ_LOG_FILE names open and _dualstack_mozlog.compress failed with PermissionError WinError 32 at _dualstack_mozlog.py:120 in the setup of the three tests of test_dualstack_matrix_e2e.py (runs 50654742848 part 6, main process log, and 50592152099 part 3, content process log; 2 of the 71 runs of today with a failed dualstack windows part); the session now ends the root, every process whose command line holds its profile and every descendant, and waits until each is gone (red on the parent 42a39ded: the browser is running after the session closes)",
+  "fix": "oss-invisible/playwright@3ee1fd187a2f15e877e8958fe833c21db5115cd7",
+  "pr": "oss-invisible/playwright#707",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_a_retail_session_ends_the_browser_its_launcher_leaves_behind.py::test_a_process_that_does_not_end_makes_the_run_red_blocked_after_the_profile_is_removed",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a retail session whose process does not end must give a red run called blocked, after the profile is removed; the old session had no such guard and ignored a process that stayed. Red on the parent 42a39ded ONLY because monkeypatch.setattr(retail, 'end_session_processes') raises AttributeError (the name does not exist there), not because of a behaviour: the behaviour is covered by test 1 (the browser a launcher left behind is ended) and test 3 (a process of another profile is left alone), and the real return of the live pids and the blocked of __exit__ without a stand-in by test 5, test_a_browser_that_is_still_alive_after_the_bound_is_given_back_and_makes_the_run_red_blocked (also red on the parent by the missing name SESSION_END_DEADLINE_S). A green run does not prove an intermittent that fails 2 runs in 71: the proof is test 1",
+  "fix": "oss-invisible/playwright@3ee1fd187a2f15e877e8958fe833c21db5115cd7",
+  "pr": "oss-invisible/playwright#707",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_the_captive_portal_cell_reads_the_connect_for_the_page_at_the_address_of_its_name.py::test_a_connect_to_the_address_the_lab_gives_the_name_is_a_record_of_the_page_for_ours",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the cell of the captive portal 407 kept the records of the site by the NAME of the page, but ours behind an HTTP or HTTPS proxy sends the CONNECT to the ADDRESS (StealthRoute.cpp:308-310, StealthConnectTarget.cpp:1053-1066) and the lab proxy writes that address as the target: the cell failed for ours with \"LAB FAILURE: the proxy recorded no CONNECT for the page ...dns-timing.test\" before it judged anything (candidate of the final 8, run 50659789826); the destination of the site for ours is now the name or an address Lab.resolve gives it, on the port of the site, and the LAB FAILUREs print the records of the proxy. Red on the filter as it was: the 13 tests of the file (the old filter takes no address)",
+  "fix": "oss-invisible/playwright@8728d2023ca52d8c398be37d37d19815cb18ebf2",
   "pr": "oss-invisible/playwright#707",
   "added": "2026-12-20"
  },

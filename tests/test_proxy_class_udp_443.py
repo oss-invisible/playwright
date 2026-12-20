@@ -4,7 +4,7 @@
 * The wire: the ASSOCIATE is accepted (reply 0, a relay address); a datagram to 3478 or to 19302 is dropped by the class and recorded, and nothing is sent. The port 443 is not bound here (a test never binds 3478 or 443): the carried
   datagram is the decision of ``udp_forwards`` and the record the rule reads.
 * The cells: the SOCKS5 road with the exit policy ``v6first`` and ``udp`` ``both``, the outcome judged against retail through the same double. ``udp-443-socks5``: the workload ``hint`` (HTTP/3 visits, no WebRTC); the hint site is at the real 443, the port the
-  relay carries. ``udp-443-socks5-webrtc``: the workload ``permission`` (WebRTC, no HTTP/3 visit), the same road; the core measures the UDP at 3478, which the relay drops, and the cell reads the candidates against the home line. Both launch ours with the STUN
+  relay carries. ``udp-443-socks5-webrtc``: the workload ``permission`` (WebRTC, no HTTP/3 visit), the same road; the core measures the UDP at 3478, which the relay drops, and at 443, which it carries; the page gathers at the port of the lab's STUN, which the relay drops, so the cell reads the candidates of the UDP against the network that carries none (``cli46u``) and the host candidates against the home line, and it is off Windows. Both launch ours with the STUN
   list of the core in production carried to the lab (``Cell.exit_stun_core``): the list is read from the core installed, never copied here.
 * The rule: ``rule_fired`` of both cells is None when the log holds a datagram dropped toward a port other than 443, and says there is none otherwise; it asks for no datagram carried toward 443 (the one of ours toward 443 is the QUIC of the page, the reading
   the cell judges). The contract of ``_proxy_classes`` holds for the module.
@@ -227,7 +227,8 @@ def test_the_webrtc_cell_is_on_the_road_of_the_other_cell_with_the_workload_perm
     cell, other = the_webrtc_cell(), the_cell()
     assert cell.id == only.WEBRTC_CELL_ID and cell.workload == "permission" and cell.checks == ("exit-asked",) and cell.exit_stun_ports == () and cell.exit_stun_core is True and cell.exit_stun is False
     assert cell.road == other.road and cell.road.name == "socks5-both-v6first-udp-only-to-port-443" and cell.ref_outcome == m.Reference("clipx", "permission", road=cell.road)
-    assert cell.ref_family == m.Reference("cli46", "permission") and cell.ref_udp is None and cell.udp_reference == cell.ref_family, "the candidates are read against the home line, where UDP is carried"
+    assert cell.ref_family == m.Reference("cli46", "permission") and cell.ref_udp == m.Reference("cli46u", "permission") and cell.udp_reference == cell.ref_udp, \
+        "the candidates of the UDP are read against the network that carries no UDP on the port the page uses, the host ones against the home line"
     assert m.reference_deviations(cell) == [] and m.uncovered_reference_deviations([cell])[0] == []
 
 
@@ -246,7 +247,8 @@ def test_ours_in_the_webrtc_cell_measures_the_udp_with_the_list_of_the_core_on_t
     ports = m.Ports(1, services.HTTPS_PORT, 4321, 3, {cell.road.name: ("127.0.0.1", 4)}, 5, 6)
     case = m.build_case(cell, ports, "ca.pem", "geoip.mmdb", engine=engine, platform=platform)
     assert case["udp_stun"] == core_list_on_the_lab(engine) and not any(entry.endswith(":4321") for entry in case["udp_stun"])
-    assert case["webrtc"] == {"permission": True, "stun": list(m.WORKLOADS["permission"]["webrtc"]["stun"]), "stun_port": 4321} and case["h3_visits"] == 0 and case["quic_road"] is True
+    assert case["webrtc"] == {"permission": True, "stun": list(m.WORKLOADS["permission"]["webrtc"]["stun"]), "stun_port": 4321} and case["h3_visits"] == 0
+    assert case["quic_road"] is False, "the UDP reference of the cell is the network that drops the UDP (quic_road of cli46u), as in the cell of the exit with IPv6 and no UDP; the workload has no HTTP/3 visit, so no visit changes"
     assert case["destinations"] == ["dual"] and case["road"]["kind"] == "socks5"
     reference = m.build_reference_case(cell.ref_outcome, ports, "ca.pem")
     assert "udp_stun" not in reference and reference["h3_visits"] == 0 and reference["quic_road"] is False
@@ -506,3 +508,20 @@ def test_the_records_of_the_probe_are_written_before_the_marks_of_the_run_so_the
     assert slice_of_the_run == (expected_probe if the_core_measures else []), "the slice of the run holds the datagrams of the launch of ours and none of the probe"
     said = only.rule_fired(cell, "ours", [r for r in data.proxy_log if r.get("proxy") == cell.road.name])
     assert (said is None) is the_core_measures, said
+
+
+def test_the_webrtc_cell_reads_its_udp_columns_against_the_network_that_carries_no_udp_on_the_port_the_page_uses():
+    """The road carries 443 and the page gathers at the port of the lab's STUN, which the relay drops: the rule of the laboratory (``UDP_WEBRTC_COLUMNS``) reads that against the network without UDP. The other cell keeps no reference of the UDP."""
+    cell, other = the_webrtc_cell(), the_cell()
+    assert cell.ref_udp == m.Reference(only.WEBRTC_UDP_REFERENCE, "permission") == m.Reference("cli46u", "permission") and cell.ref_family == m.Reference("cli46", "permission")
+    assert cell.udp_reference.net == "cli46u" and lab.client("cli46u").families == lab.client("cli46").families, "the same families as the exit: only the UDP differs"
+    assert other.ref_udp is None and other.udp_reference == other.ref_family, "the cell of HTTP/3 is not changed"
+
+
+def test_the_webrtc_cell_is_off_windows_for_the_reason_of_e1_permission():
+    """A retail Firefox on Windows that gathers lists every address of the adapter of the lab as a host candidate: the same key as ``e1-permission``, and the cell of HTTP/3 runs where it ran."""
+    cell, other = the_webrtc_cell(), the_cell()
+    assert cell.windows_key == only.WEBRTC_WINDOWS_KEY == m.cell_by_id("e1-permission").windows_key and other.windows_key is None
+    on_windows = m.perimeter(cell, "windows")
+    assert on_windows.runs is False and [key for key, _, _ in on_windows.why_os] == [only.WEBRTC_WINDOWS_KEY], "the cell does not run on Windows and says why with the words of e1-permission"
+    assert m.perimeter(cell, "linux").runs is True and m.perimeter(other, "windows").runs is True

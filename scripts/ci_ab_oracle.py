@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A/B oracle: same seed, same bytes, the published engine against the candidate.
+"""A/B oracle: same seed, same declared machine, same bytes, the published engine against the candidate.
 
 A page reads the same values from two engines that differ only by the work of one
 release. This runs the host gate's dump (scripts/ci_host_gate.py dump: the page in
@@ -7,7 +7,14 @@ scripts/host_gate, whole APIs) twice on the SAME machine, each engine with ITS O
 (the published engine with the published set, the candidate with core_ref and wrapper_ref), over the persona seeds (ci/persona-seeds.json, computed by scripts/persona_cover.py
 from the prefs the core emits: the `candidate` set, 5 seeds that reach every webgl renderer
 and every DPR, or the `final` set, 25 seeds that reach every value of every dimension). Each
-seed runs at its OWN DPR (nothing is pinned):
+seed runs at its OWN DPR (the DPR is not pinned by the dump; it is the machine's):
+
+  0. THE SAME MACHINE. The same seed is not the same machine across two releases of the core: the candidate's core draws the device and the seed of the render noise that the published core
+     does not pin, and the published one draws an audio chain, codecs and a colour scheme that the candidate holds as constants. So the published side is GIVEN the machine of the
+     candidate, with what a user of the published set has, `pin` and `extra_prefs` (scripts/ci_ab_machine.py: `export` with the candidate's python, `bridge` with the published set's,
+     which checks before any browser that every pref of the machine is equal on both sides, and writes `machine.json` in the out folder). The dump of the published engine gets it with
+     `--machine`; the candidate's dump, and the A/A of a pull request (the published engine is the engine under test, and there is no other machine), do not. Nothing else of
+     either side changes: a constant that a release changes stays a difference.
 
   1. with the published engine: the one the PUBLISHED SET carries (scripts/ci_published_set.py:
      the last wrapper on the index, the core it pins, the engine that core's seal pins). The
@@ -115,6 +122,11 @@ LEG_OS = {"linux-x86_64": "linux", "win-x86_64": "windows"}
 #: candidate is held to is the one the set carries, so a new release is the new baseline.
 PUBLISHED_PYTHON_ENV = "INVPW_PUBLISHED_PYTHON"
 SET_SCRIPT = Path(__file__).resolve().parent / "ci_published_set.py"
+#: The machine the published set is given (scripts/ci_ab_machine.py), and the file it is written to in the out folder.
+MACHINE_SCRIPT = Path(__file__).resolve().parent / "ci_ab_machine.py"
+MACHINE_FILE = "machine.json"
+#: No core takes longer than this to draw 2000 profiles twice.
+MACHINE_TIMEOUT_S = 15 * 60
 CANDIDATE = "candidate"
 #: What the host gate's own reference holds per visit (non-diag leaves at each DPR, today).
 #: A visit that compares fewer leaves than this is red. Moves by hand with the reference
@@ -691,7 +703,8 @@ def visits_complete(rc, target: Path, expected) -> tuple:
     return not missing, missing
 
 
-def dump_with_exits(name: str, exe: str, seal_file, leg: str, visits, target: Path, out: Path, python: str | None = None, notes: list | None = None, control: bool = False) -> tuple:
+def dump_with_exits(name: str, exe: str, seal_file, leg: str, visits, target: Path, out: Path, python: str | None = None, notes: list | None = None, control: bool = False,
+                    machine: Path | None = None) -> tuple:
     """The dump of one engine run as `run_dump` makes it, with the folder where its probe writes how each browser ended (`<out>/crash/<name>`, named to the dump process by
     AB_CRASH_DIR): `(rc or "timeout", the red lines of the launches that did not end with 0, or that nobody saw)`. A dump process whose probe wrote nothing is red: an oracle
     that does not see how its browsers end does not see them.
@@ -701,16 +714,41 @@ def dump_with_exits(name: str, exe: str, seal_file, leg: str, visits, target: Pa
     crash_dir = out / "crash" / name
     try:
         with crash.environment(**{crash.CRASH_DIR_ENV: crash_dir}):
-            rc = run_dump(exe, Path(seal_file) if seal_file else None, leg, target, visits, **({"python": python} if python else {}))
+            rc = run_dump(exe, Path(seal_file) if seal_file else None, leg, target, visits, **({"python": python} if python else {}), **({"machine": machine} if machine else {}))
     except subprocess.TimeoutExpired:
         rc = "timeout"
     complete, missing = visits_complete(rc, target, visits) if control else (None, [])
     return rc, crash.exits_of_run(crash_dir, name, windows=leg.startswith("win"), needed=(rc == 0), notes=notes, measurements_complete=complete, missing=missing, binary=exe)
 
 
-def run_dump(binary: str, seal: Path | None, leg: str, out: Path, visits: list | None = None, python: str | None = None) -> int:
+def make_machine(visits, out: Path, work: Path, python: str | None, candidate_seal=None) -> Path | None:
+    """The machine file (`out/machine.json`) that gives the PUBLISHED SET the declared machine of the candidate for the seeds of `visits`, or None when there is no set (`python` is
+    None: a pull request's published engine is the engine under test, and has no other machine to be given).
+
+    Two processes (scripts/ci_ab_machine.py): `export` in the python of this job, which holds the candidate's core, and `bridge` in the python of the published set, which pins and
+    carries what that core can and checks, before any browser, that every pref of the machine is the same on both sides. RuntimeError, with what the check printed, when either fails:
+    a published side that is not given the candidate's machine is not the control this oracle means."""
+    if not python:
+        return None
+    seeds = sorted({seed for _, seed in visits})
+    exported = work / "machine"
+    done = subprocess.run([sys.executable, str(MACHINE_SCRIPT), "export", "--out", str(exported)] + [a for seed in seeds for a in ("--seed", str(seed))],
+                          env=process_env(candidate_seal), capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=MACHINE_TIMEOUT_S)
+    print((done.stdout or "").rstrip())
+    if done.returncode != 0:
+        raise RuntimeError("the candidate's machine could not be exported (exit %s): %s" % (done.returncode, (done.stderr or done.stdout)[-800:]))
+    done = subprocess.run([python, str(MACHINE_SCRIPT), "bridge", "--export", str(exported / "machine-export.json"), "--out", str(out)],
+                          env=process_env(None, python), capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=MACHINE_TIMEOUT_S)
+    print((done.stdout or "").rstrip())
+    if done.returncode != 0:
+        raise RuntimeError("the published set cannot be given the candidate's machine (exit %s): %s" % (done.returncode, (done.stdout or done.stderr)[-800:]))
+    return out / MACHINE_FILE
+
+
+def run_dump(binary: str, seal: Path | None, leg: str, out: Path, visits: list | None = None, python: str | None = None, machine: Path | None = None) -> int:
     """The host gate's dump of `visits` ([(dpr, seed)], each seed at its own DPR) as a subprocess; None is the host gate's own grid. `python` is the published set's: the
-    dump of the control side runs in the venv that holds the published core and wrapper, never in the candidate's."""
+    dump of the control side runs in the venv that holds the published core and wrapper, never in the candidate's. `machine` is the machine file (`make_machine`) that the dump of
+    the published set launches its seeds with (`--machine`); the candidate's dump is given none."""
     # The dumps of the page oracle log the same module for every engine and every side, to the browser's stderr (`media_log`; the host oracle's runs are not logged):
     #  * the line that makes a known reading (ci/mozilla-defects.json, D45) is Debug level (dom/media/ipc/RemoteDecoderModule.cpp:81 of Firefox 159);
     #  * with no MOZ_LOG_FILE the log goes to stderr, which the launch probe saves for every launch (crash/<run>/stderr/<NN>-<seed>-<dpr>-<launch>.txt);
@@ -723,6 +761,8 @@ def run_dump(binary: str, seal: Path | None, leg: str, out: Path, visits: list |
         if relaunch_visits(visits):
             cmd += ["--relaunch-seed", str(RELAUNCH_SEED)]
         cmd += ["--no-pin", "--ab"] + [a for dpr, seed in visits for a in ("--visit", "%d:%s" % (seed, dpr))]
+    if machine is not None:
+        cmd += ["--machine", str(machine)]
     with tempfile.TemporaryDirectory(prefix="ab-oracle-cache-") as cache:
         return subprocess.run(cmd, env=own_cache_env(env, cache), timeout=DUMP_TIMEOUT_S).returncode
 
@@ -737,12 +777,13 @@ def run(candidate: str, candidate_seal: Path, leg: str, out: Path, engine_tag: s
     problems, dumps, binary = [], {}, None
     try:
         binary, seal, python = split_published(published or fetch_published(engine_tag, work))
+        machine = make_machine(visits, out, work, python, candidate_seal)
         for name, exe, seal_file, side_python in ((engine_tag, binary, seal, python), (CANDIDATE, candidate, candidate_seal, None)):
             target = work / name
             print("=== dump with %s: %s (seal %s), seeds %s"
                   % (name, exe, seal_file, " ".join("%d@%s" % (seed, dpr) for dpr, seed in visits)))
             sys.stdout.flush()
-            rc, exits = dump_with_exits(name, exe, seal_file, leg, visits, target, out, side_python)
+            rc, exits = dump_with_exits(name, exe, seal_file, leg, visits, target, out, side_python, machine=machine if side_python else None)
             if rc != 0:
                 problems.append("the dump with %s ended with %s" % (name, rc))
             problems += exits
@@ -773,13 +814,13 @@ def again_name(engine_tag: str) -> str:
 
 
 def _dump_visits(name: str, exe: str, seal_file, leg: str, visits: list, work: Path, out: Path, file_name: str, python: str | None = None,
-                 notes: list | None = None, control: bool = False) -> tuple:
-    """One engine's dump of `visits`: ({(dpr, seed): items}, problems); the packed dump is written to out/file_name. `control` (the A/A's dumps) and `notes` are `dump_with_exits`'."""
+                 notes: list | None = None, control: bool = False, machine: Path | None = None) -> tuple:
+    """One engine's dump of `visits`: ({(dpr, seed): items}, problems); the packed dump is written to out/file_name. `control` (the A/A's dumps), `notes` and `machine` (the published set's) are `dump_with_exits`'."""
     target = work / name
     print("=== dump with %s: %s (seal %s), seeds %s"
           % (name, exe, seal_file or "of the core", " ".join("%d@%s" % (seed, dpr) for dpr, seed in visits)))
     sys.stdout.flush()
-    rc, exits = dump_with_exits(name, exe, seal_file, leg, visits, target, out, python, notes, control)
+    rc, exits = dump_with_exits(name, exe, seal_file, leg, visits, target, out, python, notes, control, machine if python else None)
     problems = ([] if rc == 0 else ["the dump with %s ended with %s" % (name, rc)]) + exits
     dumped = read_visits(target) if target.is_dir() else {}
     write_json(out / file_name, pack(name, dumped))
@@ -805,8 +846,9 @@ def run_ab(leg: str, out: Path, engine_tag: str, published: tuple | None = None,
     try:
         try:
             binary, seal, python = split_published(published or fetch_published(engine_tag, work))
-            first, p1 = _dump_visits(engine_tag, binary, seal, leg, visits, work, out, dump_name(engine_tag), notes=notes, control=True, **({"python": python} if python else {}))
-            again, p2 = _dump_visits(engine_tag + "-again", binary, seal, leg, visits, work, out, again_name(engine_tag), notes=notes, control=True,
+            machine = make_machine(visits, out, work, python, candidate_seal)  # the A/A is on the candidate's machine too: it is the control of the A/B
+            first, p1 = _dump_visits(engine_tag, binary, seal, leg, visits, work, out, dump_name(engine_tag), notes=notes, control=True, machine=machine, **({"python": python} if python else {}))
+            again, p2 = _dump_visits(engine_tag + "-again", binary, seal, leg, visits, work, out, again_name(engine_tag), notes=notes, control=True, machine=machine,
                                      **({"python": python} if python else {}))
             problems = p1 + p2
         except SystemExit:
@@ -849,7 +891,8 @@ def run_clean(leg: str, out: Path, engine_tag: str, visits: list, published: tup
     work = Path(tempfile.mkdtemp(prefix="ab-oracle-clean-"))
     try:
         binary, seal, python = split_published(published or fetch_published(engine_tag, work))
-        _, problems = _dump_visits(engine_tag + "-clean", binary, seal, leg, visits, work, out, clean_name(engine_tag), **({"python": python} if python else {}))
+        machine = make_machine(visits, out, work, python)
+        _, problems = _dump_visits(engine_tag + "-clean", binary, seal, leg, visits, work, out, clean_name(engine_tag), machine=machine, **({"python": python} if python else {}))
     except SystemExit:
         raise
     except Exception as e:  # noqa: BLE001 - said, not raised: this is a by-product

@@ -151,6 +151,9 @@ def test_the_control_is_launched_by_the_core_it_was_built_for_never_by_the_candi
 
     monkeypatch.setattr(ab, "gate", _GateWithAFakeDump(script))
     monkeypatch.setattr(ab, "MIN_LEAVES", {1.0: 6})
+    # The machine the published set is given (scripts/ci_ab_machine.py) is read out of a real core's profile, and the two cores here are fakes with no profile: this test is about which
+    # python launches the control, and the machine has its own tests (tests/test_ab_oracle.py). The dump still gets the `--machine` file, as it does in a run.
+    monkeypatch.setattr(ab, "make_machine", lambda visits, out, work, python, candidate_seal=None: out / "machine.json" if python else None)
     monkeypatch.setenv("PYTHONPATH", str(candidate_site))  # the job's python imports the candidate's core, as the gate's does
     monkeypatch.setenv(PUBLISHED_PYTHON_ENV, str(published_python))
     monkeypatch.setenv("INVISIBLE_CORE_PIN", "allow")

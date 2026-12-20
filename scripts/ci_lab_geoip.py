@@ -9,7 +9,7 @@ database is the latest on every call, from the python of the test, and a resolve
 browser's. A CI leg reaches no site for its data and uses no licensed one: the database is made here, from the table below, with nothing but the
 standard library. It holds the networks the tests look up (the six exits of tests/_realness_support.py EXITS) and the fields the core reads
 (``country.iso_code``, ``location.latitude`` / ``longitude`` / ``time_zone``); an address that is not in it (the documentation ranges the lab uses,
-loopback; IPv6 outside the lab's own networks), apart from the one address of each fake proxy exit (FAKE_PROXY_EXITS), is "not in the database", as in the real one. ``ci/geoip.json`` holds the sha256 of the file: ``build`` refuses to go on when
+loopback; IPv6 outside the lab's own networks), apart from the one address of each fake proxy exit (FAKE_PROXY_EXITS) and the /64 of its IPv6 exit (FAKE_PROXY_EXITS6), is "not in the database", as in the real one. ``ci/geoip.json`` holds the sha256 of the file: ``build`` refuses to go on when
 what it wrote is not that, ``evidence`` says which file a launch ran with, and ``scripts/ci_verdict.py judge --geoip`` turns a leg that ran with
 anything else red. The real database is looked at only by the release (scripts/ci_real_geoip_check.py).
 
@@ -187,6 +187,16 @@ FAKE_PROXY_EXITS = {
 }
 
 
+#: The IPv6 exits of the fake proxies of the tests (tests/_ipv6_documentation.py V6_EXIT and V6_OTHER_EXIT, which tests/test_ci_lab_geoip.py imports): the IPv6 address of the exit that a gateway declares beside its IPv4 one
+#: (``_socks_servers.declare_exit``). The core looks the exit up by that address when the exit has one, and refuses an address that is not in the database ("egress IP 3fff:0:1:2::abcd not present in the geoip database": 10 setup errors and
+#: 2 blocked cases of tests/test_the_road_follows_the_exit_against_retail_e2e.py, run 50643700903). Each is the /64 of the address, 3fff::/20 (RFC 9637, documentation: outside 3000::/5 of NETWORKS6, which the dual-stack lab takes as its
+#: public prefixes), and it is the record of the IPv4 exit of the same pair, so the two families of one exit say one country and one zone: the first with EXIT (192.0.2.7), the second with SECOND_EXIT (192.0.2.8).
+FAKE_PROXY_EXITS6 = {
+    addr6(0x3fff, 0, 1, 2, 0, 0, 0, 0) + "/64": FAKE_PROXY_EXITS[addr(192, 0, 2, 7) + "/32"],
+    addr6(0x3fff, 0, 1, 3, 0, 0, 0, 0) + "/64": FAKE_PROXY_EXITS[addr(192, 0, 2, 8) + "/32"],
+}
+
+
 def records() -> dict:
     def one(country, zone, lat, lon):
         return {"country": {"iso_code": country}, "location": {"latitude": lat, "longitude": lon, "time_zone": zone}}
@@ -194,6 +204,7 @@ def records() -> dict:
     table = {cidr: one(*row) for cidr, row in NETWORKS.items()}
     table.update({cidr: one(*row) for cidr, row in NETWORKS6.items()})
     table.update({cidr: one(*row) for cidr, row in FAKE_PROXY_EXITS.items()})
+    table.update({cidr: one(*row) for cidr, row in FAKE_PROXY_EXITS6.items()})
     table.update({str(net): one(*FALLBACK) for net in fallback_networks()})
     return table
 

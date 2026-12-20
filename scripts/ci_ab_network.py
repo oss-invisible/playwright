@@ -46,12 +46,6 @@ types have the A (1) and not the AAAA (28) and whose candidate types are exactly
 and how to fix: side A is not the ``published`` set (the entry is about that set, and it goes when the published set asks the AAAA); a candidate lookup with the A and without the 28 (the declaration
 does not cover the 28 missing); an entry that explains nothing in a run it was judged in (stale). Any other change (another type, a 28 on a name the published set did not ask the A of, a name or a pair that
 appears or vanishes otherwise) is not explained and stays a difference.
-A fifth kind of entry has ``wire`` (h1, h2 or h3), ``published_inserted_header`` (``[name, value]`` as that wire writes it), ``before`` (the name of the line the published one sits in front of) and
-``stock_test``. It explains, in ``seeds/<seed>/h3/wire/requests/<i>`` (h3) or ``seeds/<seed>/https/<wire>/wire/requests/<i>`` (h1, h2) and on its os, exactly this: the published headers are the candidate's
-with the one line inserted right before the first line named ``before`` (not in the tail: the lines after it move by one), the candidate's request is a document navigation (``Sec-Fetch-Dest: document``,
-``Sec-Fetch-Mode: navigate``), and the rest of the request (count, request line, body length, pseudo-headers, priority, end of stream) is the same. Only the leaves ``.../headers/<k>/<j>`` from the
-inserted line to the end of the published headers leave the red. Another value, another line, a request that is not a document navigation, another place, another os and another wire stay red, and the
-entry is stale when the run judged its wire (requests in both transcripts of a seed) and it explains nothing.
 
 THE DNS QUESTIONS. ``types`` keeps every question of a name, ``_<role>._https.<name>`` included. ``order`` is the order of the names by their first ADDRESS question (A or AAAA): the HTTPS
 question of a lookup leaves together with the address one and which of the two arrives first is a race of the resolver.
@@ -167,10 +161,6 @@ DECLARED_HTTPS_KEYS = ("id", "os", "candidate_https_questions", "reason", "sourc
 DECLARED_CHANNEL_KEYS = ("id", "os", "phases", "candidate_channel_https_questions", "reason", "source")
 #: What an entry of the declared file that explains the AAAA the candidate asks as well as the A has, and nothing else.
 DECLARED_ADDED_KEYS = ("id", "os", "published", "candidate_added_type", "reason", "source", "stock_test")
-#: What an entry of the declared file that explains a header line the published set inserts in a request of the wire (not in its tail) has, and nothing else.
-DECLARED_INSERTED_KEYS = ("id", "os", "wire", "published_inserted_header", "before", "reason", "source", "stock_test")
-#: The wires an entry of that kind may name: ``seeds/<seed>/h3/wire`` for h3, ``seeds/<seed>/https/<wire>/wire`` for h1 and h2.
-DECLARED_WIRES = ("h1", "h2", "h3")
 #: The only type such an entry declares: the AAAA.
 ADDED_TYPE = 28
 #: ``<path>::<name>``: the test of an entry that compares its behaviour with stock; the path is a file of this repo and the name a ``def`` in it.
@@ -297,13 +287,12 @@ def _stock_test_problem(reference: Any) -> Optional[str]:
 
 
 def load_declared(path: Path = DECLARED_FILE) -> List[Dict[str, Any]]:
-    """The entries of ci/ab-network-expected.json (DECLARED_FILE when no path is given); the families are five. Refused, with the file and the entry: another format or other keys in the file, an entry that
-    does not have exactly DECLARED_KEYS, exactly DECLARED_HTTPS_KEYS, exactly DECLARED_CHANNEL_KEYS, exactly DECLARED_ADDED_KEYS or exactly DECLARED_INSERTED_KEYS (two kinds mixed included), an empty id, reason or source, an os that is not linux or
+    """The entries of ci/ab-network-expected.json (DECLARED_FILE when no path is given). Refused, with the file and the entry: another format or other keys in the file, an entry that
+    does not have exactly DECLARED_KEYS, exactly DECLARED_HTTPS_KEYS, exactly DECLARED_CHANNEL_KEYS or exactly DECLARED_ADDED_KEYS (two kinds mixed included), an empty id, reason or source, an os that is not linux or
     windows, steps that are not two-digit journey steps, trailing headers that are not a non-empty list of [name, value] pairs, candidate_https_questions that are not a non-empty list of names
     (each once, none of them a ``_<role>._https.`` name), phases that are not a non-empty list of DECLARED_PHASES (each once), candidate_channel_https_questions that are not a non-empty list of
     exact questions ``_<role>._https.<name>`` (each once, the port written as its role, never a plain name or a port in digits), a ``published`` that is not a non-empty label, a
-    ``candidate_added_type`` that is not 28, a ``wire`` that is not h1, h2 or h3, a ``published_inserted_header`` that is not a ``[name, value]`` pair of non-empty strings, a ``before`` that is not a
-    non-empty name, a ``stock_test`` that is not ``<path>::<name>`` of a file of this repo with a ``def <name>`` in it, two entries with one id."""
+    ``candidate_added_type`` that is not 28, a ``stock_test`` that is not ``<path>::<name>`` of a file of this repo with a ``def <name>`` in it, two entries with one id."""
     path = Path(path)
     document = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(document, dict) or document.get("format") != DECLARED_FORMAT:
@@ -313,10 +302,10 @@ def load_declared(path: Path = DECLARED_FILE) -> List[Dict[str, Any]]:
     ids = set()
     for entry in document["declared"]:
         name = entry.get("id") if isinstance(entry, dict) else entry
-        if not isinstance(entry, dict) or sorted(entry) not in (sorted(DECLARED_KEYS), sorted(DECLARED_HTTPS_KEYS), sorted(DECLARED_CHANNEL_KEYS), sorted(DECLARED_ADDED_KEYS), sorted(DECLARED_INSERTED_KEYS)):
-            raise SystemExit("%s: the entry %r has the keys %s, it must have exactly %s, or exactly %s, or exactly %s, or exactly %s, or exactly %s"
+        if not isinstance(entry, dict) or sorted(entry) not in (sorted(DECLARED_KEYS), sorted(DECLARED_HTTPS_KEYS), sorted(DECLARED_CHANNEL_KEYS), sorted(DECLARED_ADDED_KEYS)):
+            raise SystemExit("%s: the entry %r has the keys %s, it must have exactly %s, or exactly %s, or exactly %s, or exactly %s"
                              % (path, name, sorted(entry) if isinstance(entry, dict) else "none", sorted(DECLARED_KEYS), sorted(DECLARED_HTTPS_KEYS), sorted(DECLARED_CHANNEL_KEYS),
-                                sorted(DECLARED_ADDED_KEYS), sorted(DECLARED_INSERTED_KEYS)))
+                                sorted(DECLARED_ADDED_KEYS)))
         for field in ("id", "reason", "source"):
             if not isinstance(entry[field], str) or not entry[field].strip():
                 raise SystemExit("%s: the entry %r has no %s" % (path, name, field))
@@ -326,18 +315,6 @@ def load_declared(path: Path = DECLARED_FILE) -> List[Dict[str, Any]]:
         systems = entry["os"]
         if not isinstance(systems, list) or not systems or len(set(systems)) != len(systems) or any(o not in DECLARED_OS for o in systems):
             raise SystemExit("%s: the entry %r names the os %r, it is a list of linux and windows, each once" % (path, name, systems))
-        if "published_inserted_header" in entry:
-            line, before, wire = entry["published_inserted_header"], entry["before"], entry["wire"]
-            if not isinstance(wire, str) or wire not in DECLARED_WIRES:
-                raise SystemExit("%s: the entry %r names the wire %r, it is one of %s" % (path, name, wire, ", ".join(DECLARED_WIRES)))
-            if not isinstance(line, list) or len(line) != 2 or not all(isinstance(x, str) and x.strip() and x == x.strip() for x in line):
-                raise SystemExit("%s: the entry %r has published_inserted_header %r, it is one [name, value] pair of non-empty strings as the wire writes them" % (path, name, line))
-            if not isinstance(before, str) or not before.strip() or before != before.strip():
-                raise SystemExit("%s: the entry %r has before %r, it is the non-empty name of the line the inserted one sits in front of, as the wire writes it" % (path, name, before))
-            wrong = _stock_test_problem(entry["stock_test"])
-            if wrong:
-                raise SystemExit("%s: the entry %r has the stock_test %r: %s" % (path, name, entry["stock_test"], wrong))
-            continue
         if "candidate_added_type" in entry:
             label, added = entry["published"], entry["candidate_added_type"]
             if not isinstance(label, str) or not label.strip() or label != label.strip():
@@ -402,65 +379,6 @@ def _explains(entry: Dict[str, Any], published: Dict[str, Any], candidate: Dict[
     if len(oa) != len(ob) or any(x != y + suffix for x, y in zip(oa, ob)):
         return "the published header order is not the candidate's followed by %s" % suffix[1:]
     return None
-
-
-def _wire_requests(transcript: Dict[str, Any], seed: str, wire: str) -> Optional[List[Any]]:
-    """``seeds/<seed>/h3/wire/requests`` (h3) or ``seeds/<seed>/https/<wire>/wire/requests`` (h1, h2) of a transcript; None when the run did not write a list there."""
-    body = (transcript.get("seeds") or {}).get(seed) or {}
-    node = body.get("h3") if wire == "h3" else (body.get("https") or {}).get(wire)
-    wired = node.get("wire") if isinstance(node, dict) else None
-    found = wired.get("requests") if isinstance(wired, dict) else None
-    return found if isinstance(found, list) else None
-
-
-def _inserted_explains(entry: Dict[str, Any], published: Any, candidate: Any) -> Optional[str]:
-    """None when ``entry`` (the inserted-line kind) explains the difference between the two records of one request of the wire: the candidate's request is a document navigation, the published
-    headers are the candidate's with the entry's line inserted right before the first line named ``before``, and the request is otherwise the same. Else why not."""
-    if not isinstance(published, dict) or not isinstance(candidate, dict):
-        return "a request that is not a record"
-    ha, hb = published.get("headers"), candidate.get("headers")
-    if not isinstance(ha, list) or not isinstance(hb, list) or not all(isinstance(h, list) and len(h) == 2 for h in ha + hb):
-        return "a request without its headers"
-    named = {str(h[0]).lower(): h[1] for h in hb}
-    if named.get("sec-fetch-dest") != "document" or named.get("sec-fetch-mode") != "navigate":
-        return "the candidate's request is not a document navigation (Sec-Fetch-Dest: document, Sec-Fetch-Mode: navigate)"
-    place = next((i for i, h in enumerate(hb) if h[0] == entry["before"]), None)
-    if place is None:
-        return "the candidate's request has no %s line to insert in front of" % entry["before"]
-    expected = hb[:place] + [list(entry["published_inserted_header"])] + hb[place:]
-    if not _same(ha, expected):
-        return "the published headers are not the candidate's with %s: %s inserted right before %s" % (entry["published_inserted_header"][0], entry["published_inserted_header"][1], entry["before"])
-    if not _same({k: v for k, v in published.items() if k != "headers"}, {k: v for k, v in candidate.items() if k != "headers"}):
-        return "the request differs in more than its headers (count, request line, body length, pseudo-headers, priority or end of stream)"
-    return None
-
-
-def _inserted_scan(entry: Dict[str, Any], a: Dict[str, Any], b: Dict[str, Any], seed: str, differing: set, label_a: str, label_b: str) -> Tuple[bool, set, int, List[str]]:
-    """What the inserted-line entry says of one seed: (whether both transcripts have requests on its wire, the differing leaves it explains, the requests it explains, the requests that carry the line
-    and are not explained, each as a problem line). A request is the same index in both lists; its leaves are ``headers/<k>/<j>`` from the inserted line to the end of the published headers."""
-    ra, rb = _wire_requests(a, seed, entry["wire"]), _wire_requests(b, seed, entry["wire"])
-    if not ra or not rb:
-        return False, set(), 0, []
-    base = ("seeds/%s/h3/wire" if entry["wire"] == "h3" else "seeds/%s/https/" + entry["wire"] + "/wire") % seed
-    name = entry["published_inserted_header"][0].lower()
-    gone: set = set()
-    requests, near = 0, []
-    for i in range(min(len(ra), len(rb))):
-        where = "%s/requests/%d" % (base, i)
-        if not any(p.startswith(where + "/headers/") for p in differing):
-            continue
-        why = _inserted_explains(entry, ra[i], rb[i])
-        if why is None:
-            place = next(k for k, h in enumerate(rb[i]["headers"]) if h[0] == entry["before"])
-            paths = {where + "/headers/%d/%d" % (k, j) for k in range(place, len(ra[i]["headers"])) for j in (0, 1)} & differing
-            gone |= paths
-            requests += 1
-        elif isinstance(ra[i], dict) and any(isinstance(h, list) and h and str(h[0]).lower() == name for h in ra[i].get("headers") or []):
-            near.append("seed %s, %s: the declared difference %r (%s) explains a published request that carries %s: %s right before %s and nothing else; this one is not that: %s (%s %s | %s %s). "
-                        "Fix what else changed in the request, or it is a new difference to declare on its own"
-                        % (seed, where, entry["id"], entry["reason"][:120], entry["published_inserted_header"][0], entry["published_inserted_header"][1], entry["before"], why,
-                           label_a, json.dumps(ra[i].get("headers"), sort_keys=True)[:200], label_b, json.dumps(rb[i].get("headers") if isinstance(rb[i], dict) else rb[i], sort_keys=True)[:200]))
-    return True, gone, requests, near
 
 
 #: ``_<role>._https.<name>``: the name the HTTPS record of a prefetch is asked under, the port of the lab written as its role (``Normalizer.text``).
@@ -572,9 +490,7 @@ def apply_declared(differences: List[Dict[str, Any]], a: Dict[str, Any], b: Dict
     phases that has the DNS types in both transcripts of a seed, and explains only the leaves of ``_channel_keys`` in ``seeds/<seed>/<phase>/dns/types`` (reported as ``{"id", "questions",
     "leaves"}``). An entry with ``candidate_added_type`` is judged when one seed has a ``dns/types`` or a ``connectivity`` in both transcripts and, when side A is its ``published`` label, explains
     only the leaves of ``_aaaa_scan`` (reported as ``{"id", "lookups", "leaves"}``); side A with another label, and a candidate lookup with the A and without the 28, are problems in the fourth value,
-    the leaves staying differences. An entry with ``published_inserted_header`` is judged when one seed has requests on its wire in both transcripts and explains only the leaves of ``_inserted_scan``
-    (reported as ``{"id", "requests", "leaves"}``); a request that carries the inserted line and is not explained is a problem in the fourth value. An entry that explains nothing in a run it was
-    judged in is stale. The families are five."""
+    the leaves staying differences. An entry that explains nothing in a run it was judged in is stale."""
     left = list(differences)
     os_name = os_of_transcript(b)
     if not declared or os_name is None:
@@ -602,19 +518,6 @@ def apply_declared(differences: List[Dict[str, Any]], a: Dict[str, Any], b: Dict
                 stale.append(entry)
             elif leaves:
                 covered.append({"id": entry["id"], "questions": questions, "leaves": leaves})
-            continue
-        if "published_inserted_header" in entry:
-            judged, requests, leaves = False, 0, 0
-            for seed in sorted(set(a.get("seeds") or {}) & set(b.get("seeds") or {})):
-                seen, paths, count, lines = _inserted_scan(entry, a, b, seed, differing, label_a, label_b)
-                judged = judged or seen
-                gone |= paths
-                requests, leaves = requests + count, leaves + len(paths)
-                near += lines
-            if judged and not leaves:
-                stale.append(entry)
-            elif leaves:
-                covered.append({"id": entry["id"], "requests": requests, "leaves": leaves})
             continue
         if "candidate_added_type" in entry:
             judged, lookups, leaves, missing = False, 0, 0, []
@@ -877,8 +780,6 @@ def exit_lines(transcript: Dict[str, Any], label: str, side: str) -> List[str]:
 
 def _walked(entry: Dict[str, Any]) -> str:
     """What a declared entry says the run walked, for the problem of a stale entry."""
-    if "published_inserted_header" in entry:
-        return "the requests of its wire " + entry["wire"]
     if "candidate_added_type" in entry:
         return "the DNS types and the connectivity lists of its seeds"
     if "candidate_channel_https_questions" in entry:
@@ -895,9 +796,8 @@ def compare_transcripts(a: Dict[str, Any], b: Dict[str, Any], volatile: List[Dic
 
     ``declared`` is the entries of ci/ab-network-expected.json and is the A/B's: ``a`` is the published set and ``b`` the candidate, the A/A passes none. The leaves an entry explains
     are not differences and are in ``report["declared"]`` by id (the leaves still count in ``leaves``: they were compared); an entry that explains nothing in a run it applies to is
-    red and its id is in ``report["stale_declared"]``. The five kinds of entry are the headers of a request (``steps``), the HTTPS questions of the journey (``candidate_https_questions``),
-    the HTTPS question of the channel of a page in the phases it names (``candidate_channel_https_questions``), the AAAA that the candidate asks with the A (``candidate_added_type``) and a header line
-    the published set inserts in a request of the wire (``published_inserted_header``)."""
+    red and its id is in ``report["stale_declared"]``. The four kinds of entry are the headers of a request (``steps``), the HTTPS questions of the journey (``candidate_https_questions``),
+    the HTTPS question of the channel of a page in the phases it names (``candidate_channel_https_questions``) and the AAAA that the candidate asks with the A (``candidate_added_type``)."""
     la, lb = flatten(a.get("seeds") or {}), flatten(b.get("seeds") or {})
     attribution, attribution_differences, unattributed = _udp_attribution(la, lb)
     overrun_paths, overruns = _udp_overruns(la, lb, label_a, label_b)

@@ -396,3 +396,19 @@ def test_a_doh_gateway_still_carries_the_doh_and_refuses_the_world_once_its_exit
         refused = list(gateway.refused)
     assert (past, unknown, echo) == (2, 4, 0), (past, unknown, echo)
     assert refused == [("8.8.8.8", 443), ("nobody.example", 443)], refused
+
+
+def test_the_cell_of_the_slow_doh_that_compares_with_the_stock_browser_behind_the_same_proxy_launches_ours_on_the_name_road():
+    """``ours_page`` takes the exit to declare and its default is the exit of the lab (commit 681b2836): the road of ours is the ADDRESS road, where the name never reaches the DoH. The cell
+    ``test_a_slow_doh_ends_a_lookup_at_the_trr_only_timeout_behind_a_proxy_as_retail_does`` (its docstring: ``stock, behind the same proxy``, which sends the name and asks the DoH for nothing; ``ours`` cancels the DoH request of the A question
+    at the timeout of mode 3) is about the name road, so it says so: ``exit_ip=None``. Without it ours reached the address, the FakeDoh never saw the question and the case was red (run 50643700903 of the gate-only round)."""
+    import ast
+    from pathlib import Path
+
+    path = Path(__file__).resolve().parent / "test_a_slow_doh_ends_a_lookup_at_the_trr_only_timeout_as_retail_in_trr_mode_3_e2e.py"
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    cell = next(node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name == "test_a_slow_doh_ends_a_lookup_at_the_trr_only_timeout_behind_a_proxy_as_retail_does")
+    launches = [call for call in ast.walk(cell) if isinstance(call, ast.Call) and getattr(call.func, "id", None) == "ours_page"]
+    assert len(launches) == 1, "the cell launches ours once"
+    declared = {keyword.arg: keyword.value for keyword in launches[0].keywords}
+    assert "exit_ip" in declared and isinstance(declared["exit_ip"], ast.Constant) and declared["exit_ip"].value is None, "the cell does not declare the name road of ours (exit_ip=None)"

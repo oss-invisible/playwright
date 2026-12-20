@@ -1,0 +1,26 @@
+{
+  "summary.json": {
+    "source": "oss-invisible/RetailCaptures, branch capture/webgl-sample-counts-20261220 (commit 12ace2665992021c3da09b8d34c3899a75bbf61a), captures/firefox-159.0/windows-11-desktop/webgl-sample-counts/2026-12-20/summary.json, written by scripts/webgl_sample_counts/summarize.py from launch-1.json and launch-2.json",
+    "sha256": "78b71ab276f7d88feef12a3389fb99f68d6d2d323a1fe9a31932bd874795c75c",
+    "retail": {
+      "firefox": "159.0.1",
+      "build_id": "20261102144711",
+      "source_stamp": "7b34a03a910d0385299f4a9f27aa585a786862d8",
+      "firefox_exe_sha256": "004d95fb4ebebad4ecfc0b15c23a81ddf13f52c21b3dc35ef4ca3e233f363632",
+      "libGLESv2_sha256": "eaae55c1b0039e9b34263f33d9f140c672a2ca470a95a1ae6859988c8ecbecc8",
+      "gpu": "ANGLE (Intel, Intel(R) HD Graphics Direct3D11 vs_5_0 ps_5_0), or similar",
+      "max_samples": 8
+    },
+    "page_sha256": "2ed5c46772f7addadc7ade2e47861488a4dd4ea4586ea750ae1ca04d8a4af92e",
+    "script_sha256": "93b3dbf876d0fce09b20a253fcc74450887d14f9070c53a938a81dd7b34017fa",
+    "launch_1_sha256": "29ac8e94583cd153435f9ea82e234a28c2c75b6b77579a6d2f6aaf36db7c7567",
+    "note": "launch-1.json (the raw readings, 750 KB, not copied here) holds num_error, the error of getInternalformatParameter with NUM_SAMPLE_COUNTS: INVALID_ENUM for every format (notes/webgl-sample-counts.md of the same branch says it in one line); summary.json is the grouped table the tests read the lists and the cells from.",
+    "hypothesis_at_other_max_samples": {
+      "status": "hypothesis, not a measurement",
+      "angle_source": "gfx/angle/checkout/src/libANGLE/renderer/d3d/d3d11/renderer11_utils.cpp:121-142 (ANGLE revision of gfx/angle/moz.yaml): for each format the list is 1, then 2,4,8.. up to D3D11_MAX_MULTISAMPLE_SAMPLE_COUNT (32) while CheckMultisampleQualityLevels(renderFormat, n) reports a quality count above 0 (first 0: break); the list therefore depends on the D3D device and on the format",
+      "what_it_does_not_say": "that every renderable format has the same list on a GPU whose MAX_SAMPLES is 4 or 16 (MAX_SAMPLES is the minimum over the mandatory formats, Context.cpp:4696-4705); a 32-bit float format may list fewer counts than RGBA8",
+      "what_the_cells_at_4_and_16_assume": "the formula of tests/_webgl_sample_counts.py writes the same list [M..1] for every renderable format, as the only capture (Intel, MAX_SAMPLES 8) shows at 8",
+      "capture_that_closes_it": "the same script (RetailCaptures scripts/webgl_sample_counts/run.py) on a retail Firefox whose GPU reports MAX_SAMPLES 4 and one that reports 16 (Intel UHD / Iris Xe class), none taken yet"
+    }
+  }
+}

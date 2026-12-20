@@ -103,7 +103,9 @@ def test_a_slow_doh_ends_a_lookup_at_the_trr_only_timeout_behind_a_proxy_as_reta
                                 "load it and receive the answer with the defaults, or the stock browser did not load the page behind the SOCKS5 proxy of the lab, so the lab or the reference is broken and this says nothing about ours. %s"
                                 % (DELAY_S, listing))
         trust_model = lab.trust_model()
-        with ours_page(lab, "socks5", trust_model, tmp_path, extra_prefs=TIMEOUT_PREFS) as (evaluate, pause, _proxy):
+        # The road of ours is the one of the stock arm: the stock browser sends the NAME to the proxy and asks the DoH for nothing, and the cell is about the TRR channel of the name road ending its request at the timeout of mode 3. ``exit_ip`` None: the
+        # proxy declares no exit, the core measures none and the engine takes the name road (``ROADS["name"]`` of the cell below). The default of ``ours_page`` is the exit of the lab, the address road, where the name never reaches the DoH.
+        with ours_page(lab, "socks5", trust_model, tmp_path, extra_prefs=TIMEOUT_PREFS, exit_ip=None) as (evaluate, pause, _proxy):
             readings["ours"] = _arm(lab, evaluate, pause)
         stock = readings["stock, behind the same proxy"]
         ours = readings["ours"]

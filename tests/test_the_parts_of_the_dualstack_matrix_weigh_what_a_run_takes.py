@@ -148,10 +148,11 @@ def test_the_division_the_windows_job_ran_before_is_over_the_limit_of_the_job_so
 #: does not control. The longest part of a pair, what the job does around the runs (``JOB_AROUND_THE_RUNS_S``) and nothing else have to fit in it.
 PAIR_LIMIT_SECONDS = 12 * 60
 LINUX_JOB = "e2e-dualstack-linux"
-#: The files the three steps made once for the system run (one step each), in the entries of the matrix that are no pair of parts (``extras-a``, ``extras-b``).
+#: The files the four steps made once for the system run (one step each), in the entries of the matrix that are no pair of parts (``extras-a``, ``extras-b``, ``extras-c``).
 EXTRAS_FILES = ("tests/test_a_page_loads_behind_a_proxy_that_takes_the_name_when_the_lookup_of_the_name_gets_no_answer_e2e.py",
                 "tests/test_a_new_context_behind_a_proxy_finds_its_doh_connection_open_e2e.py",
-                "tests/test_closing_a_context_ends_the_doh_lookups_it_holds_e2e.py")
+                "tests/test_closing_a_context_ends_the_doh_lookups_it_holds_e2e.py",
+                "tests/test_the_proxy_sees_one_request_without_credentials_for_the_captive_portal_e2e.py")
 MATRIX_FILE = "tests/test_dualstack_matrix_e2e.py"
 
 
@@ -233,9 +234,9 @@ def test_the_division_in_three_pairs_is_over_the_limit_of_a_pair_so_the_limit_ca
     assert longest_pair(4) < longest_pair(3) and longest_pair(4) + JOB_AROUND_THE_RUNS_S <= PAIR_LIMIT_SECONDS
 
 
-def test_no_pair_that_runs_the_matrix_runs_the_three_steps_made_once_for_the_system_and_each_runs_in_one_extras_entry():
+def test_no_pair_that_runs_the_matrix_runs_the_four_steps_made_once_for_the_system_and_each_runs_in_one_extras_entry():
     """The three files that the job runs once for the system were steps of the pair 1, whose job took its matrix and 450 s of them (70 + 322 s in run 50592152099, 15 + 136 + 66 s in run 50596823482, 423 s of the second
-    alone in run 50598983373): more than a pair may take. Each is now a step of one entry of the matrix that is no pair, and no entry that runs the parts runs any of them, and no entry that is no pair runs the parts."""
+    alone in run 50598983373): more than a pair may take. Each is now a step of one entry of the matrix that is no pair, and no entry that runs the parts runs any of them, and no entry that is no pair runs the parts. The fourth, the requests without credentials for the captive portal (4 tests), is the entry ``extras-c``: it needs the engine the core of the lab seals, so it is no step of the network cells jobs, where the engine is the published one."""
     pairs, extras = pairs_of_parts(), extras_entries()
     steps = linux_steps()
     matrix = [s for s in steps if MATRIX_FILE in s["text"] and "DUALSTACK_PART=" in s["text"]]
@@ -255,7 +256,7 @@ def test_no_pair_that_runs_the_matrix_runs_the_three_steps_made_once_for_the_sys
 
 def test_each_extras_entry_of_the_linux_job_stays_in_the_limit_of_a_pair_with_the_limits_of_its_steps():
     """What the job does besides its steps (``JOB_AROUND_THE_RUNS_S``) and the ``timeout-minutes`` of the steps that run in an entry that is no pair (read from the workflow) are within ``PAIR_LIMIT_SECONDS``, which is under the
-    ``timeout-minutes`` of the job: the three steps in one entry (3 + 8 + 2 minutes and 120 s are exactly the 15 minutes of the job) are not."""
+    ``timeout-minutes`` of the job: the three first steps in one entry (3 + 8 + 2 minutes and 120 s are exactly the 15 minutes of the job) are not."""
     extras = extras_entries()
     assert extras, "the matrix of the job has entries that are no pair, for the three steps made once for the system"
     assert PAIR_LIMIT_SECONDS < job_limit_seconds(LINUX_JOB)
@@ -266,7 +267,7 @@ def test_each_extras_entry_of_the_linux_job_stays_in_the_limit_of_a_pair_with_th
         total += len(limits)
         assert 60 * sum(minutes for _name, minutes in limits) + JOB_AROUND_THE_RUNS_S <= PAIR_LIMIT_SECONDS, "the limits of the steps of the entry %r (%r) and %d s around them are over the %d s of a pair" % (
             entry, limits, JOB_AROUND_THE_RUNS_S, PAIR_LIMIT_SECONDS)
-    assert total == len(EXTRAS_FILES), "each of the three steps is in one entry"
+    assert total == len(EXTRAS_FILES), "each of the four steps is in one entry"
 
 
 def check_name(entry: str) -> str:
@@ -311,10 +312,10 @@ def test_no_step_of_the_entries_that_are_no_pair_reads_the_number_of_a_pair_and_
     assert "needs: [core-on-index, e2e-dualstack-linux]" in job and "needs.e2e-dualstack-linux.result != 'skipped'" in job and "always()" in job
 
 
-def test_the_three_steps_made_once_for_the_system_count_the_tests_they_counted_in_the_pair_1_and_are_red_for_a_failure_an_error_or_a_skip():
-    """The numbers are those of the steps as they were in the job of pair 1 (the page behind a proxy that takes the name 2 tests, a new context behind a proxy 16, closing a context 1): the same files and the same exact
+def test_the_four_steps_made_once_for_the_system_count_their_tests_exactly_and_are_red_for_a_failure_an_error_or_a_skip():
+    """The numbers are those of the steps as they were in the job of pair 1 (the page behind a proxy that takes the name 2 tests, a new context behind a proxy 16, closing a context 1) and the one of the captive portal that is new (4: ours and retail, behind an HTTP and an HTTPS proxy): the same files and the same exact
     counts, with no failure, error or skip allowed, so no test of them leaves the verdict and none enters it."""
-    expected = {EXTRAS_FILES[0]: 2, EXTRAS_FILES[1]: 16, EXTRAS_FILES[2]: 1}
+    expected = {EXTRAS_FILES[0]: 2, EXTRAS_FILES[1]: 16, EXTRAS_FILES[2]: 1, EXTRAS_FILES[3]: 4}
     for file, count in expected.items():
         (step,) = [s for s in linux_steps() if "-m pytest %s " % file in s["text"]]
         assert 'counts == {"tests": %d, "failures": 0, "errors": 0, "skipped": 0}' % count in step["text"], file
@@ -334,7 +335,7 @@ def test_the_artifact_of_an_entry_that_is_no_pair_holds_no_run_and_the_seconds_o
     assert "dualstack-linux-%s-9-1" % entry == "dualstack-linux-%s-9-1" % entry and ("dualstack-linux-%s-9-1" % entry).startswith(reader.artifact_prefix("linux"))
     extras = tmp_path / ("dualstack-linux-%s-9-1.zip" % entry)
     with zipfile.ZipFile(extras, "w") as archive:
-        for name in ("lookup-e2e.xml", "doh-warm-e2e.xml", "doh-close-e2e.xml", "doh-warm-report/doh-warm.json"):
+        for name in ("lookup-e2e.xml", "doh-warm-e2e.xml", "doh-close-e2e.xml", "captive-portal-e2e.xml", "doh-warm-report/doh-warm.json"):
             archive.writestr(zipfile.ZipInfo(name, date_time=(2026, 12, 16, 9, 0, 0)), b"x")
     pair = tmp_path / "dualstack-linux-1-9-1.zip"
     with zipfile.ZipFile(pair, "w") as archive:

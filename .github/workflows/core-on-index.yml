@@ -117,6 +117,12 @@ on:
           The name of the artifact that holds the wheel of the core when `source`
           is "branch", empty otherwise.
         value: ${{ jobs.probe.outputs.artifact }}
+      core_sha:
+        description: >-
+          The commit of oss-invisible/core the wheel was built from when `source`
+          is "branch" (what a round of a line compares the core of its candidate
+          engine with, scripts/ci_engine_candidate.py), empty otherwise.
+        value: ${{ jobs.from-branch.outputs.core_sha }}
 
 permissions:
   contents: read
@@ -292,6 +298,8 @@ jobs:
     if: needs.probe.outputs.source == 'branch'
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    outputs:
+      core_sha: ${{ steps.which.outputs.sha }}
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with: { fetch-depth: 1 }

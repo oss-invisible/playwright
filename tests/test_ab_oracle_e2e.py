@@ -11,6 +11,9 @@ DPR. Like the network and host oracles, it has two modes, told by whether there 
   (fetched the way the core fetches an engine: the release's seal.json and the archive checked against it) against the candidate. If the A/A is broken the A/B is not run. AB_ORACLE_SEED_SET=final and
   AB_ORACLE_SHARD=i/n run the 25 seeds that reach every value of every dimension, split over n jobs.
 
+The published side is given the candidate's declared machine (scripts/ci_ab_machine.py): with a candidate, `machine.json` is in the out folder, has an entry for every seed visited and is
+attached to the verdict (`_check_machine`: the keys it moved per seed are in oracle.log); on a pull request (the published engine is the engine under test) there is none.
+
 The only differences either comparison lets through are the `noise` entries of scripts/host_gate/exceptions.json and the diag. keys. The verdict is the pytest result; the files (dump-<N>.json for the tag of the published set,
 dump-<N>-again.json, diff-a-a.json and, with a candidate, dump-candidate.json and diff.json) and the log are the evidence.
 
@@ -129,6 +132,24 @@ def _check_what_every_launch_left(out: Path, candidate: bool) -> None:
             assert launch.get("stderr") and (out / "crash" / launch["stderr"]).is_file(), "the run %s did not save what the browser of launch %s wrote" % (run, launch.get("n"))
 
 
+def _check_machine(out: Path, candidate: bool, visits) -> None:
+    """The machine the published set was given: with a candidate machine.json is there, has an entry for every seed of the visits and the pins it carries, and what it moved per seed goes to
+    oracle.log, next to the verdict that depends on it; without a candidate the published engine is the engine under test and there is no machine to give."""
+    path = out / ab.MACHINE_FILE
+    if not candidate:
+        assert not path.exists(), "a pull request's published engine is given no machine, and %s is there" % path.name
+        return
+    machine = json.loads(path.read_text(encoding="utf-8"))
+    assert machine["format"] == gate.MACHINE_FORMAT, machine.get("format")
+    seeds = sorted({seed for _dpr, seed in visits})
+    assert sorted(int(s) for s in machine["seeds"]) == seeds, "the machine has the seeds asked for: %s" % sorted(machine["seeds"])
+    assert machine["pinned"], "the machine pinned nothing: the published set would be given no machine"
+    with open(out / "oracle.log", "a", encoding="utf-8") as log:
+        log.write("MACHINE core %s given the machine of core %s: pinned %s, carried %s\n" % (machine["core"], machine["export_core"], ", ".join(machine["pinned"]), ", ".join(machine["overlay"].values()) or "none"))
+        for seed in seeds:
+            log.write("MACHINE seed %d moved: %s\n" % (seed, ", ".join(machine["seeds"][str(seed)]["moved"]) or "none"))
+
+
 def _out(tmp_path: Path) -> Path:
     explicit = os.environ.get("AB_ORACLE_OUT")
     if explicit:
@@ -170,6 +191,7 @@ def test_the_published_engine_repeats_itself_and_the_candidate_gives_the_same_by
     assert len(control["visits"]) == len(visits), "every seed of the shard is visited: %s" % control["visits"]
     assert sorted(control["relaunch"]) == sorted(ab.visit_name(*key) for key in ab.relaunch_visits(visits)), "seed 0 is launched twice on one profile, whichever shard has it"
     _check_what_every_launch_left(out, candidate)
+    _check_machine(out, candidate, visits)
     _check_ab_visit_and_poison(out, candidate)
     tag = ab.default_tag()
     names = sorted(p.name for p in out.glob("*.json") if not p.name.startswith("poison-"))
@@ -177,6 +199,6 @@ def test_the_published_engine_repeats_itself_and_the_candidate_gives_the_same_by
         diff = json.loads((out / "diff.json").read_text(encoding="utf-8"))
         assert diff["verdict"] == "green" and diff["differences"] == [] and diff["problems"] == []
         assert len(diff["visits"]) >= 1 and len(diff["compared"]) == len(diff["visits"]), "every visit asked for is compared: %s" % diff["visits"]
-        assert names == sorted(["ab-control.json", "diff-a-a.json", "diff.json", ab.again_name(tag), ab.dump_name(tag), "dump-candidate.json"])
+        assert names == sorted(["ab-control.json", "diff-a-a.json", "diff.json", ab.again_name(tag), ab.dump_name(tag), "dump-candidate.json", ab.MACHINE_FILE])
     else:
         assert names == sorted(["ab-control.json", "diff-a-a.json", ab.again_name(tag), ab.dump_name(tag)])

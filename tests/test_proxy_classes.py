@@ -820,6 +820,7 @@ def test_a_client_that_tries_again_to_the_same_port_in_another_form_is_served_on
 # ---------------------------------------------------------------------------------------------------------------------------------------------- the gateway whose name has several addresses
 
 V4_NAME, V6_NAME, DUAL_NAME, NO_NAME, FAILING_NAME = "v4.test", "v6.test", "dual.test", "nowhere.test", "fails.test"
+NORMANDY_NAME = "normandy.cdn.mozilla.net"      # a name Firefox asks for by itself and the lab's zone does not have
 
 
 def _gateway_resolver(name: str) -> List[Tuple[int, str]]:
@@ -860,14 +861,21 @@ def socks5_connect(proxy: Any, atyp: int, host: str, port: int, wait_for_reply: 
 
 
 def test_the_gateway_with_several_addresses_holds_what_its_exit_lacks_and_serves_the_rest():
-    """IPv6 (an address of the family, a name with no A record, a name the zone has not) is held; IPv4 (an address, a name with an A record, a name of both families) is served at once; a lookup that fails is served (the
-    plain path answers its own error)."""
+    """IPv6 (an address of the family, a name the zone has with no A record) is held; IPv4 (an address, a name with an A record, a name of both families) is served at once; a lookup that fails is served (the plain path answers its
+    own error); a name the zone does not have (``normandy.cdn.mozilla.net``, the names Firefox asks for by itself) is answered at once as the plain proxy answers it: the class holds what its name says and not the first startup of the browser
+    (the red on the old code: run 50635586900, ours 39-40 s against retail 4-6 s on ``launch.deadline``, the double holding ``normandy.cdn.mozilla.net`` while the first startup waits for it up to 30 s)."""
     with gateway() as (proxy, _records):
-        for family, host in ((6, "::1"), (None, V6_NAME), (None, NO_NAME)):
+        for family, host in ((6, "::1"), (None, V6_NAME)):
             assert proxy.decide_connect(host, 443, family, 1) == px.hold_until_closed(), host
-        for family, host in ((4, LOOP4), (None, V4_NAME), (None, DUAL_NAME), (None, FAILING_NAME)):
+        for family, host in ((4, LOOP4), (None, V4_NAME), (None, DUAL_NAME), (None, FAILING_NAME), (None, NO_NAME), (None, NORMANDY_NAME)):
             assert proxy.decide_connect(host, 443, family, 1) is px.SERVE_NOW, host
     assert several.PROXY.__mro__[1] is px.Proxy and [name for name in vars(several.PROXY) if not name.startswith("__")] == ["decide_connect"], "it overrides decide_connect and nothing else"
+
+
+def test_the_double_of_the_gateway_answers_a_name_of_mozilla_as_the_plain_proxy_does_and_holds_none_that_the_zone_lacks():
+    with gateway() as (proxy, _records):
+        assert proxy.decide_connect(NORMANDY_NAME, 443, None, 1) is px.SERVE_NOW and proxy.decide_connect(NORMANDY_NAME, 443, None, 1) == px.Proxy.decide_connect(proxy, NORMANDY_NAME, 443, None, 1)
+        assert proxy.decide_connect(V6_NAME, 443, None, 1) == px.hold_until_closed(), "an IPv6-only name of the zone is still held"
 
 
 def test_a_connect_of_the_gateway_to_an_ipv6_name_is_held_without_an_answer_while_an_ipv4_one_is_served_and_an_ipv6_literal_is_refused_by_the_names_only_rule():
@@ -899,8 +907,20 @@ def test_the_cell_of_the_gateway_with_several_addresses_goes_through_a_road_give
     assert [c.id for c in found] == [several.CELL_ID] and found[0].workload == "dual-only"
     road = found[0].road
     assert (road.kind, road.policy, road.udp, road.names_only, road.by_name, road.klass, road.where) == ("socks5", "v4", "none", True, True, several.KLASS, m.WHERE_PX)
-    assert road.name == "socks5-none-v4-names-only-by-name-" + several.KLASS and found[0].ref_outcome == m.Reference("clipx", "dual-only", road=road)
+    assert road.name == "socks5-none-v4-names-only-by-name-" + several.KLASS and found[0].ref_outcome == m.Reference("clipx", "dual-only", road=road, first_startup=True)
     assert pc.proxy_class(several.KLASS) is several.PROXY
+
+
+def test_the_launch_of_the_cell_of_the_gateway_with_several_addresses_is_read_against_a_retail_that_starts_as_ours_does_on_a_new_profile_with_the_first_startup():
+    """The red on the old code: the retail reference of a cell of ``DEADLINE_CELLS`` started with no ``-first-startup`` while the launch of ours waits for the first Nimbus update (run 50635586900: ``launch.deadline`` ours 39-40 s, retail 4-6 s)."""
+    import _dualstack_deadlines as dl
+    cell = next(c for c in m.cells_catalogue() if c.id == several.CELL_ID)
+    assert cell.id in dl.DEADLINE_CELLS and cell.ref_outcome.first_startup is True, "the reference of the outcome, the run whose launch is the meter of the deadline"
+    assert m.FIRST_STARTUP_ID in cell.ref_outcome.id, "a run of its own: it never shares the reference of the same network that comes back from a model"
+    case = m.build_reference_case(cell.ref_outcome, by_name_ports(), "ca.pem")
+    assert case["first_startup"] is True, "the case of retail carries the flag"
+    other = next(c for c in m.cells_catalogue() if c.id == "by-name-socks5-context")
+    assert not other.ref_outcome.first_startup, "the other cells of the list are not changed here"
 
 
 # ---------------------------------------------------------------------------------------------------------------------------------------------- the class of the refused CONNECT to a service of Mozilla
@@ -1947,6 +1967,39 @@ def test_the_questions_are_counted_only_where_every_run_was_read_from_the_trap_o
     assert result.readings_ours["name.questions"] == "A:1", "Linux: the count"
 
 
+def _count_asked(a: int, aaaa: int) -> list:
+    return _gateway_asked(("A",) * a + ("AAAA",) * aaaa)
+
+
+def test_the_questions_of_ours_are_held_to_retail_plus_one_lookup_of_the_core_for_each_measure_of_the_exit():
+    """The red on the old code: ``name.questions`` asked equal counts and counted the lookups of the core in ours (run 50635586900, ``gateway-several-addresses-context``: ours A:5,AAAA:5 against retail A:3,AAAA:3, with two measures of the exit, the launch and the context). The formula is the one of ``machine.questions``
+    (A11, ``machine_resolver``): ``retail <= ours <= retail + one for each measure``, for A and AAAA apart."""
+    found, problems, ours, retail = m.check_name_questions(_count_asked(5, 5), _count_asked(3, 3), measures=2)
+    assert found == [] and problems == [] and ours == {"name.questions": "A:5,AAAA:5"} and retail == {"name.questions": "A:3,AAAA:3"}, "5 against 3 with two measures is within the formula"
+    assert m.check_name_questions(_count_asked(5, 5), _count_asked(3, 3))[0] != [], "the old rule (no measures): the exact count, red"
+    found, _problems, _ours, _retail = m.check_name_questions(_count_asked(6, 6), _count_asked(3, 3), measures=2)
+    assert [d.signature for d in found] == ["name.questions ours=A:6,AAAA:6 retail=A:3,AAAA:3"], "6 against 3 with two measures is a measure that asks more than once: red, with the readings in the signature"
+    assert [d.column for d in m.check_name_questions(_count_asked(5, 6), _count_asked(3, 3), measures=2)[0]] == ["name.questions"], "each type apart: AAAA 6 is over 3 + 2"
+    assert m.check_name_questions(_count_asked(3, 3), _count_asked(3, 3), measures=2)[0] == [] and m.check_name_questions(_count_asked(4, 3), _count_asked(3, 3), measures=2)[0] == [], "a measure that was held by the cache asks fewer"
+    assert [d.column for d in m.check_name_questions(_count_asked(2, 3), _count_asked(3, 3), measures=2)[0]] == ["name.questions"], "fewer than retail is still a difference: the browser asks what retail asks"
+    other = _gateway_asked(("A", "AAAA", "HTTPS"))
+    assert [d.column for d in m.check_name_questions(other, _count_asked(1, 1), measures=2)[0]] == ["name.questions"], "the core declares no lookup of another type"
+    assert [d.column for d in m.check_name_questions(_count_asked(1, 1), other, measures=2)[0]] == ["name.questions"], "a type that retail puts and ours does not"
+    found, _problems, _ours, _retail = m.check_name_questions(_count_asked(5, 5), _count_asked(3, 3), counted=False, measures=2)
+    assert found == [], "where the count is not read (Windows) the pairs are compared, as before"
+
+
+def test_the_measures_of_the_name_of_the_gateway_come_from_the_roads_of_the_cell_and_the_sister_cells_that_exceed_the_formula_stay_red():
+    ports = by_name_ports()
+    counts = {cell_id: m.name_questions_measures(m.cell_by_id(cell_id), ports) for cell_id in ("gateway-several-addresses-context", "by-name-http", "by-name-socks5-udp", "by-name-socks5-context")}
+    assert counts == {"gateway-several-addresses-context": 2, "by-name-http": 1, "by-name-socks5-udp": 1, "by-name-socks5-context": 2}, "one at the launch and one for each endpoint of a context that is new"
+    for cell_id, mine, theirs in (("gateway-several-addresses-context", 5, 3), ("by-name-http", 7, 2), ("by-name-socks5-udp", 5, 1), ("by-name-socks5-context", 6, 3)):
+        found = m.check_name_questions(_count_asked(mine, mine), _count_asked(theirs, theirs), measures=counts[cell_id])[0]
+        assert [d.column for d in found] == ([] if cell_id == "gateway-several-addresses-context" else ["name.questions"]), (cell_id, mine, theirs)
+    assert m.name_questions_measures(m.cell_by_id("socks5-names-only"), ports) == 0, "a road given by an address has no name to ask"
+    assert m.name_questions_measures(m.cell_by_id("gateway-several-addresses"), ports) == 1, "the launch alone: one"
+
+
 def test_a_leg_with_no_question_for_the_name_is_not_measured_and_red_ours_as_unmeasured_and_retail_as_a_problem_of_the_reference():
     for nothing in (None, []):
         found, problems, ours, retail = m.check_name_questions(nothing, _gateway_asked(("A",)))
@@ -1972,7 +2025,10 @@ def test_every_cell_given_by_name_reads_the_questions_for_the_name_of_each_brows
         assert [d for d in result.differences if d.column == "name.questions"] == [] and result.readings_ours["name.questions"] == result.readings_retail["name.questions"] == ("A:1,AAAA:1" if system == "linux" else "%s/A,%s/AAAA" % ((services.GATEWAY_HOST.lower(),) * 2)), (system, cell.id)
         result = m.CellResult(cell.id, [])
         m.verify_outcome_checks(cell, made(("A", "AAAA"), 2), made(("A", "AAAA")), by_name_ports(), result)
-        assert [d.signature for d in result.differences if d.column == "name.questions"] == (["name.questions ours=A:2,AAAA:2 retail=A:1,AAAA:1"] if system == "linux" else []), (system, cell.id, "Linux counts the questions, Windows reads which were put")
+        assert [d for d in result.differences if d.column == "name.questions"] == [], (system, cell.id, "one more lookup of A and AAAA than retail is the one of the measure of the exit of the launch (formula A11, ``retail + one for each measure``): within it on both systems")
+        result = m.CellResult(cell.id, [])
+        m.verify_outcome_checks(cell, made(("A", "AAAA"), 4), made(("A", "AAAA")), by_name_ports(), result)
+        assert [d.signature for d in result.differences if d.column == "name.questions"] == (["name.questions ours=A:4,AAAA:4 retail=A:1,AAAA:1"] if system == "linux" else []), (system, cell.id, "Linux counts the questions and four is over the formula, Windows reads which were put")
         result = m.CellResult(cell.id, [])
         m.verify_outcome_checks(cell, made(("A", "AAAA", "HTTPS")), made(("A", "AAAA")), by_name_ports(), result)
         assert [d.column for d in result.differences if d.column == "name.questions"] == ["name.questions"], (system, cell.id, "a type more is a difference on both systems")

@@ -1,0 +1,32 @@
+{
+ "format": "webgl-sample-counts/1",
+ "firefox": {
+  "Version": "159.0.1",
+  "BuildID": "20261102144711",
+  "SourceStamp": "7b34a03a910d0385299f4a9f27aa585a786862d8"
+ },
+ "firefox_exe_sha256": "004d95fb4ebebad4ecfc0b15c23a81ddf13f52c21b3dc35ef4ca3e233f363632",
+ "libGLESv2_sha256": "eaae55c1b0039e9b34263f33d9f140c672a2ca470a95a1ae6859988c8ecbecc8",
+ "xul_sha256": "921dcc79f7867c3b579fd2f655655a0bcac04b81d47ab3730918c729cc479b95",
+ "page": "webgl-sample-counts-unsized-1.html",
+ "page_sha256": "7e6078580996220e15d98ed86b367b92cd3f6c61d5f8c55f89b0fa251eb66744",
+ "script_sha256": "3d84c2bf14aef4805bbc8cf7e0be46a38e8a4d8249f11601d74edb5b1b71fdd9",
+ "started_utc": "2026-12-20T19:35:58Z",
+ "command": "python scripts/webgl_sample_counts/run.py --install <retail copy> --work <scratch> --out <out> --launches 2 --page webgl-sample-counts-unsized-1.html --variants '' '?ext=1'",
+ "launches": [
+  {
+   "launch": 1,
+   "phase": "result",
+   "killed": [],
+   "renderer": "ANGLE (Intel, Intel(R) HD Graphics Direct3D11 vs_5_0 ps_5_0), or similar"
+  },
+  {
+   "launch": 2,
+   "phase": "result",
+   "killed": [],
+   "renderer": "ANGLE (Intel, Intel(R) HD Graphics Direct3D11 vs_5_0 ps_5_0), or similar"
+  }
+ ],
+ "processes_left_after": 0,
+ "finished_utc": "2026-12-20T19:36:10Z"
+}

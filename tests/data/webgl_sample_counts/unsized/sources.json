@@ -1,0 +1,30 @@
+{
+  "launch-1.json": {
+    "sha256": "765547b192e5f529de17ddeaa30de19cfa0a42416469dde730e6ada138f20e11"
+  },
+  "launch-2.json": {
+    "sha256": "4834f8a284d3706dd9b99bd23d012751665cb3e066a6fb8d0f2ce20c605d5fc1"
+  },
+  "summary.md": {
+    "sha256": "5c04e81fee64543f45baebfc8d574f1de7cb93cb4f2e3b7a7dcdd36ff695dc0a"
+  },
+  "meta.json": {
+    "sha256": "e79918985f913526788a4e1a924add319f1df3450712acd872c3200fe9a0c3c1",
+    "source": "oss-invisible/RetailCaptures, main (merge commit 8d436e4b5994e0a2a5dda6e34a25d2c6b0adbd16 of pull request #37, capture commit 091c38bc0e9587c03f156aa9d1684b4ca68ad1cf), captures/firefox-159.0/windows-11-desktop/webgl-sample-counts-unsized/2026-12-20/, read by the page pages/webgl-sample-counts-unsized-1.html and written by scripts/webgl_sample_counts/run.py; summary.md is the table scripts/webgl_sample_counts/summarize_unsized.py wrote from the two launches; notes/webgl-sample-counts-unsized.md of the same repository says it in words",
+    "retail": {
+      "firefox": "159.0.1",
+      "build_id": "20261102144711",
+      "source_stamp": "7b34a03a910d0385299f4a9f27aa585a786862d8",
+      "firefox_exe_sha256": "004d95fb4ebebad4ecfc0b15c23a81ddf13f52c21b3dc35ef4ca3e233f363632",
+      "libGLESv2_sha256": "eaae55c1b0039e9b34263f33d9f140c672a2ca470a95a1ae6859988c8ecbecc8",
+      "gpu": "ANGLE (Intel, Intel(R) HD Graphics Direct3D11 vs_5_0 ps_5_0), or similar",
+      "max_samples": 8
+    },
+    "page_sha256": "7e6078580996220e15d98ed86b367b92cd3f6c61d5f8c55f89b0fa251eb66744",
+    "script_sha256": "3d84c2bf14aef4805bbc8cf7e0be46a38e8a4d8249f11601d74edb5b1b71fdd9",
+    "launch_1": "no extension enabled",
+    "launch_2": "EXT_color_buffer_float enabled (?ext=1); the readings are the same in both",
+    "note": "the four files of this folder (the study repository's bytes, copied without a change); the entry of meta.json holds what the four have in common: the source, the retail build and GPU, the sha256 of the page and of the scripts. what a page reads for RGB (0x1907) and RGBA (0x1908), the formats without a size that Mozilla passes to the graphics layer: the list getInternalformatParameter(RENDERBUFFER, f, SAMPLES) returns and the getError right after it (the capture also holds the storage errors of those formats, INVALID_ENUM for every count, which the tests do not read); DEPTH_STENCIL (0x84F9) is read again (empty list, INVALID_ENUM).",
+    "summarize_script_sha256": "26096cb896ff03f444ffa3882cc2cfc19db6d8eac7ab96cc55b6e452843faee9"
+  }
+}

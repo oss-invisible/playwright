@@ -91,7 +91,7 @@ much less discussed than Client Hints, and just as cheap for a server to check.
 Sec-Fetch-Site: same-origin | same-site | cross-site | none
 Sec-Fetch-Mode: navigate | cors | no-cors | same-origin
 Sec-Fetch-Dest: document | image | script | style | empty
-Sec-Fetch-User: ?1        (only present when the navigation is activated by the user)
+Sec-Fetch-User: ?1        (only present when a user activated the navigation)
 ```
 
 These describe **the circumstances of the request**, not the browser. The browser fills
@@ -103,17 +103,9 @@ Why that is interesting for automation:
 - A top-level navigation typed into the address bar carries `Sec-Fetch-Site: none`. One
   that came from clicking a link on the same site carries `same-origin`. A request
   fabricated outside the normal flow can easily carry the wrong one.
-- `Sec-Fetch-User: ?1` appears only when the navigation is activated by the user. Retail
-  Firefox 159 on Windows sends it for a URL typed in the address bar, for a reload (F5) and
-  for a click on a link; it does not send it for the page it opens on its own at startup
-  (the homepage) or for the restore of a session. Those two requests carry
-  `Sec-Fetch-Site: none` and no `Sec-Fetch-User`.
-- `page.goto` navigates with no user gesture, always: its document request carries
-  `Sec-Fetch-Site: none`, `Sec-Fetch-Mode: navigate`, `Sec-Fetch-Dest: document` and no
-  `Sec-Fetch-User`, with the header names in the order of retail's first page. This is a
-  known difference from retail. A user who types the URL sends `Sec-Fetch-User: ?1`, and
-  no `goto` of a tab sends it, the second one included.
-  stock-test: tests/test_page_goto_navigates_without_a_user_gesture_e2e.py::test_a_second_goto_in_the_same_tab_sends_no_sec_fetch_user_either
+- `Sec-Fetch-User: ?1` appears only when the navigation was user activated. Automation
+  that clicks properly produces it; automation that navigates programmatically does not,
+  and a page that expected a click can notice the difference.
 - `Sec-Fetch-Dest` has to match what the request is actually for. A document request that
   claims to be an image is not a browser.
 
@@ -163,9 +155,8 @@ What you want:
 - If it does not exist, no `Sec-CH-UA` headers are being sent either, and the user agent
   claims a browser that genuinely does not send them.
 - `Sec-Fetch-Site` matches how you actually navigated.
-- `Sec-Fetch-User` is present when the user started the navigation (a typed URL, a
-  reload, a click) and absent for the startup homepage, a restored session and a
-  `page.goto`.
+- `Sec-Fetch-User` is present when you clicked and absent when you navigated
+  programmatically.
 - Header **order** matches a real browser's, [a separate surface](http2-fingerprint-detection.md)
   one layer down, and one more reason not to hand-assemble any of this.
 
@@ -194,9 +185,8 @@ correct for Firefox and a contradiction for anything claiming to be Chrome.
 **Can I set Client Hints from JavaScript?** No. The headers are sent before your script
 runs.
 
-**What is `Sec-Fetch-User`?** A header present only when the navigation is activated by
-the user (a typed URL, a reload, a click on a link). Retail Firefox does not send it for
-its startup homepage or a restored session, and `page.goto` does not send it.
+**What is `Sec-Fetch-User`?** A header present only when a user gesture triggered the
+navigation.
 
 **Should I override these headers in my automation?** No. A real browser fills them in
 correctly, and hand-maintaining them is how you produce a combination that does not

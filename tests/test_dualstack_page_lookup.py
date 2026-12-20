@@ -197,6 +197,7 @@ def test_a_retail_with_a_duration_is_a_problem_of_the_reference_whatever_ours_re
 
 def test_equal_forms_ds_after_fetch_start_go_to_the_event_of_the_connect_of_the_page():
     cell = m.cell_by_id("http-names-only")
+    assert cell.road.names_only      # the form a CONNECT must have is the one of the road (StealthConnectTarget.h:29-37): the name here, so an address is blocked
     green = judge(pl.verify_dns_phase, cell, ours_run(cell, visit("dual", lookup.LATE_START)), retail_run(cell, lookup.LATE_START))
     assert green.differences == [] and green.reference_problems == []
     blocked = judge(pl.verify_dns_phase, cell, ours_run(cell, visit("dual", lookup.LATE_START), how="address"), retail_run(cell, lookup.LATE_START))
@@ -235,6 +236,7 @@ def test_equal_forms_with_the_connect_of_the_page_by_the_name_are_green_even_whe
 
 def test_equal_forms_with_the_connect_of_the_page_to_an_address_are_blocked_and_never_green_and_the_text_names_no_form():
     cell = m.cell_by_id(NAMES_ONLY)
+    assert cell.road.names_only, "the form of the CONNECT is read from the road: on a road that takes names only the page is sent the name (StealthConnectTarget.h:29-37), so an address means the browser resolved it"
     result = judge(pl.verify_dns_phase, cell, ours_run(cell, visit("dual", lookup.SAME), how="address"), retail_run(cell))
     assert [(d.column, d.unmeasured) for d in result.differences] == [("dns.dual", True)] and result.differences[0].signature.startswith("dns.dual ours=" + cells.BLOCKED), result.differences
     assert result.reference_problems == []
@@ -317,17 +319,34 @@ def test_the_connect_of_the_page_of_each_context_is_read_on_the_road_of_that_con
     cell = m.cell_by_id(CONTEXTS)
     assert all(c.road == cell.road for c in cell.contexts) and pl._road_of(cell, cells.DEFAULT_CONTEXT) == pl._road_of(cell, SECOND) == pl._road_of(cell, THIRD) == cell.road.name
     same = (visit("dual", lookup.SAME), visit("dual", lookup.SAME, context=SECOND), visit("dual", lookup.SAME, context=THIRD))
+    assert not cell.road.names_only, "the road of the cell is a plain one: the page goes by address (StealthConnectTarget.h:29-37), so the CONNECT to an address is the form of the road"
     by_address = judge(pl.verify_dns_phase, cell, ours_run(cell, *same, how="address"), retail_run(cell))
-    assert [(d.column, d.unmeasured) for d in by_address.differences] == [("dns.dual", True)], "a context after the first is green with equal forms, even when the CONNECT was to an address: its lookup may find the answer ready"
-    assert by_address.differences[0].signature.split(" ours=")[1].startswith(cells.BLOCKED)
+    assert by_address.differences == [] and by_address.reference_problems == [], "equal forms and a CONNECT in the form of the road (an address on a plain road) are green in every context"
     late = judge(pl.verify_dns_phase, cell, ours_run(cell, visit("dual", lookup.SAME), visit("dual", lookup.BOTH, context=SECOND), visit("dual", lookup.LATE_START, context=THIRD), how="address"), retail_run(cell))
-    assert [d.column for d in late.differences] == ["dns.dual", "dns.ctx:second-context/dual", "dns.ctx:third-context/dual"] and [d.unmeasured for d in late.differences] == [True, False, False]
-    assert signatures(late)[1:] == ["dns.ctx:second-context/dual ours=a-lookup retail=no-lookup", "dns.ctx:third-context/dual ours=a-lookup retail=no-lookup"], "a duration read in a later context is still a difference"
+    assert [d.column for d in late.differences] == ["dns.ctx:second-context/dual", "dns.ctx:third-context/dual"] and [d.unmeasured for d in late.differences] == [False, False]
+    assert signatures(late) == ["dns.ctx:second-context/dual ours=a-lookup retail=no-lookup", "dns.ctx:third-context/dual ours=a-lookup retail=no-lookup"], "a duration read in a later context is still a difference"
     nothing = judge(pl.verify_dns_phase, cell, ours_run(cell, *same, how="none"), retail_run(cell))
     assert [(d.column, d.unmeasured) for d in nothing.differences] == [("dns.dual", True), ("dns.ctx:second-context/dual", True), ("dns.ctx:third-context/dual", True)]
     assert all("ours=unmeasured" in d.signature for d in nothing.differences)
     other = m.Context(SECOND, m.road(proxies.SOCKS5, proxies.V4, proxies.UDP_NONE, where=m.WHERE_CTX), ("dual",))
     assert pl._road_of(types.SimpleNamespace(contexts=(other,), road=cell.road), SECOND) == other.road.name != cell.road.name, "a context on another road is read on the road of the context"
+
+
+def test_equal_forms_ds_after_fetch_start_on_a_plain_road_with_the_connect_of_the_page_to_an_address_are_green_and_the_form_is_read_from_the_road():
+    """The red on the old code: the cell ``connect-5s-contexts`` (a plain road), forms ``ds>f`` equal on both sides, the CONNECT of the page to ``SITE4``: the old rule asked a CONNECT by name on every road and read ``blocked`` (``dns.dual ours=blocked``, run 50635586900)."""
+    cell = m.cell_by_id(CONTEXTS)
+    assert not cell.road.names_only
+    green = judge(pl.verify_dns_phase, cell, ours_run(cell, visit("dual", lookup.LATE_START), how="address"), retail_run(cell, lookup.LATE_START))
+    assert green.differences == [] and green.reference_problems == []
+    assert green.readings_ours["dns.dual"] == green.readings_retail["dns.dual"] == lookup.LATE_START
+    by_name = judge(pl.verify_dns_phase, cell, ours_run(cell, visit("dual", lookup.LATE_START), how="name"), retail_run(cell, lookup.LATE_START))
+    assert by_name.differences == [], "a CONNECT by name is green on any road: the browser did not resolve the name"
+    none = judge(pl.verify_dns_phase, cell, ours_run(cell, visit("dual", lookup.LATE_START), how="none"), retail_run(cell, lookup.LATE_START))
+    assert [(d.column, d.unmeasured) for d in none.differences] == [("dns.dual", True)] and "ours=unmeasured" in none.differences[0].signature, "no CONNECT on the road stays unmeasured"
+    names_only = m.cell_by_id("http-names-only")
+    assert [(d.column, d.unmeasured) for d in judge(pl.verify_dns_phase, names_only, ours_run(names_only, visit("dual", lookup.LATE_START), how="address"), retail_run(names_only, lookup.LATE_START)).differences] == [("dns.dual", True)], "an address on a road that takes names only stays blocked"
+    other = m.Context(SECOND, m.road(proxies.HTTP, proxies.V4, names_only=True), ("dual",))
+    assert pl._road_in(types.SimpleNamespace(contexts=(other,), road=cell.road), SECOND).names_only and not pl._road_in(cell, cells.DEFAULT_CONTEXT).names_only
 
 
 def test_a_context_of_ours_with_no_visit_has_no_reading():

@@ -418,7 +418,7 @@ def reference_zone(reference: Path) -> str:
     return reference_items(reference, 1.0)["surface.intl"]["DateTimeFormat"]["timeZone"]
 
 
-def visit_options(firefox: str, seed: int, dpr: float | None, zone: str, profile_dir: str | None = None) -> dict:
+def visit_options(firefox: str, seed: int, dpr: float | None, zone: str, profile_dir: str | None = None, machine: dict | None = None) -> dict:
     """The launch of one (dpr, seed) visit. The DPR is PINNED in the persona
     (screen.dpr), so the core declares a screen, a work area and a window made
     at that scale. It used to be forced through
@@ -426,13 +426,46 @@ def visit_options(firefox: str, seed: int, dpr: float | None, zone: str, profile
     drew: a 100% persona at 1.5 read innerWidth 1920 inside an outerWidth of
     1291 (run 41325657085), an identity no machine has, which the engine now
     refuses to start with. With dpr None nothing is pinned: the seed's own persona decides the scale.
-    With a profile_dir the launch is the wrapper's persistent context on that folder (the profile a user keeps between runs)."""
+    With a profile_dir the launch is the wrapper's persistent context on that folder (the profile a user keeps between runs).
+    With a `machine` (the entry of the seed in a machine file, `load_machine`) the launch has the machine the A/B oracle gives the published set: its `pin` and its `extra_prefs`
+    (scripts/ci_ab_machine.py). The screen's scale is then part of that pin, so a DPR to pin as well is refused (`machine_options`)."""
     options = {"seed": seed, "binary_path": firefox, "headless": True, "show_cursor": False,
                "locale": "en-US", "timezone": zone}
     if dpr is not None:
         options["pin"] = {"screen.dpr": dpr}
+    machine_options(options, machine, dpr)
     if profile_dir is not None:
         options["profile_dir"] = str(profile_dir)
+    return options
+
+
+#: The format of a machine file (scripts/ci_ab_machine.py writes it).
+MACHINE_FORMAT = "ab-machine/1"
+
+
+def load_machine(path: Path) -> dict:
+    """{seed: {"pin": {...}, "extra_prefs": {...}}} of a machine file."""
+    doc = json.loads(Path(path).read_text(encoding="utf-8"))
+    if doc.get("format") != MACHINE_FORMAT:
+        raise SystemExit("--machine: %s is format %r, not %r" % (path, doc.get("format"), MACHINE_FORMAT))
+    return {int(seed): body for seed, body in doc["seeds"].items()}
+
+
+def refuse_dpr_with_machine(dpr: float | None) -> None:
+    """The machine is the whole declared screen, its scale included: a DPR pinned as well is a second truth, and an error."""
+    if dpr is not None:
+        raise SystemExit("--machine gives the machine, the scale of its screen included: it is refused together with a pinned DPR (%s); dump with --no-pin" % (dpr,))
+
+
+def machine_options(options: dict, machine: dict | None, dpr: float | None) -> dict:
+    """`options` with the `pin` and the `extra_prefs` of `machine` (the entry of one seed); the DPR of a machine is its own, so a DPR to pin as well is an error and not a second truth."""
+    if machine is None:
+        return options
+    refuse_dpr_with_machine(dpr)
+    if machine.get("pin"):
+        options["pin"] = dict(machine["pin"])
+    if machine.get("extra_prefs"):
+        options["extra_prefs"] = dict(machine["extra_prefs"])
     return options
 
 
@@ -534,15 +567,19 @@ def second_launch(options: dict, port: int, dpr: float, timeout_ms: int, read=No
 
 
 def dump(firefox: str, leg: str, out: Path, reference: Path, timeout_ms: int = 180_000,
-         visits: list | None = None, pin_dpr: bool = True, relaunch_seeds: tuple = (), ab: bool = False) -> int:
+         visits: list | None = None, pin_dpr: bool = True, relaunch_seeds: tuple = (), ab: bool = False, machine: dict | None = None) -> int:
     """`visits` is [(dpr, seed)] (default: every seed of SEEDS at every DPR of DPRS, the DPR pinned). With pin_dpr
     False the DPR is not pinned: it is the one the seed's persona has, and `dpr` of a visit only names the file and
     the page's query. A seed of `relaunch_seeds` is visited once more, launched twice on one profile folder, and the
     items of that second launch are added to the visit under RELAUNCH (the visit's own items stay those of a fresh profile).
     With `ab`, the seeds of AB_SEEDS also get the extra visit of the A/B oracle (ab_visit): its leaves join the visit's items.
+    With a `machine` ({seed: {"pin", "extra_prefs"}}, `load_machine`) every launch of a seed has that machine (the published set of the A/B oracle is given the candidate's: scripts/ci_ab_machine.py);
+    the machine has its own scale, so it is refused together with a pinned DPR, and a seed it has no entry for is an error.
 
     When the oracle that runs this dump names a folder for it (`AB_CRASH_DIR`, scripts/ci_ab_oracle.py), a probe sees how each launch's parent ends (scripts/ci_crash_evidence.py)
     and writes it to `exits.json` there, whatever the dump's own result: a launch that did not end with 0 is red in the oracle, and what it left is saved in that folder."""
+    if machine is not None and pin_dpr:
+        refuse_dpr_with_machine(0)  # said before anything is launched, not at the first visit
     out.mkdir(parents=True, exist_ok=True)
     crash_dir = os.environ.get(crash.CRASH_DIR_ENV)
     probe = crash.start_probe(firefox, crash_dir) if crash_dir else None
@@ -553,7 +590,10 @@ def dump(firefox: str, leg: str, out: Path, reference: Path, timeout_ms: int = 1
     first_diag = None
     try:
         for dpr, seed in (visits if visits is not None else [(d, sd) for d in DPRS for sd in SEEDS]):
-            options = visit_options(firefox, seed, dpr if pin_dpr else None, zone)
+            of_seed = None if machine is None else machine.get(seed)
+            if machine is not None and of_seed is None:
+                raise SystemExit("--machine has no entry for seed %d (it has %s)" % (seed, ", ".join(str(k) for k in sorted(machine))))
+            options = visit_options(firefox, seed, dpr if pin_dpr else None, zone, machine=of_seed)
             _mark(seed, dpr, "visit")
             result = read_page(options, port, dpr, timeout_ms)
             if result.get("format") != FORMAT:
@@ -568,7 +608,7 @@ def dump(firefox: str, leg: str, out: Path, reference: Path, timeout_ms: int = 1
                 print("second launch of seed %d on a reused profile: %d items" % (seed, len(again["items"])))
             if ab and seed in AB_SEEDS:
                 _mark(seed, dpr, "ab-visit")
-                result["items"].update(ab_visit(firefox, seed, zone, dpr if pin_dpr else None))
+                result["items"].update(ab_visit(firefox, seed, zone, dpr if pin_dpr else None, machine=of_seed))
             path = out / ("%s_dpr%s_seed%d.json" % (leg, dpr, seed))
             path.write_text(json.dumps({"leg": leg, "dpr": dpr, "seed": seed, "result": result}),
                             encoding="utf-8")
@@ -656,13 +696,13 @@ class _AbSite(BaseHTTPRequestHandler):
         pass
 
 
-def ab_options(firefox: str, seed: int, dpr: float | None, zone: str) -> dict:
-    """The launch of the ab visit: the host gate's own, in ja-JP."""
+def ab_options(firefox: str, seed: int, dpr: float | None, zone: str, machine: dict | None = None) -> dict:
+    """The launch of the ab visit: the host gate's own, in ja-JP. With a `machine` (see `visit_options`) it has the machine of the seed too."""
     options = {"seed": seed, "binary_path": firefox, "headless": True, "show_cursor": False,
                "locale": AB_LAUNCH_LOCALE, "timezone": zone}
     if dpr is not None:
         options["pin"] = {"screen.dpr": dpr}
-    return options
+    return machine_options(options, machine, dpr)
 
 
 def ab_items(context: str, result, back) -> dict:
@@ -673,9 +713,9 @@ def ab_items(context: str, result, back) -> dict:
     return {AB + context: body, DIAG + AB + context: {"bfcache_persisted": back.get("persisted") if isinstance(back, dict) else None}}
 
 
-def ab_visit(firefox: str, seed: int, zone: str, dpr: float | None = None, timeout_ms: int = AB_BUDGET_MS) -> dict:
+def ab_visit(firefox: str, seed: int, zone: str, dpr: float | None = None, timeout_ms: int = AB_BUDGET_MS, machine: dict | None = None) -> dict:
     """Launch `firefox` with the seed in ja-JP, and read the ab site in its default context and in a context of de-DE and America/Lima;
-    returns {key: value} to add to the visit's items."""
+    returns {key: value} to add to the visit's items. `machine` is the entry of the seed in a machine file (see `visit_options`)."""
     from invisible_playwright import InvisiblePlaywright
 
     server = ThreadingHTTPServer(("127.0.0.1", 0), _AbSite)
@@ -685,7 +725,7 @@ def ab_visit(firefox: str, seed: int, zone: str, dpr: float | None = None, timeo
     items = {}
     lost = None
     try:
-        with InvisiblePlaywright(**ab_options(firefox, seed, dpr, zone)) as browser:
+        with InvisiblePlaywright(**ab_options(firefox, seed, dpr, zone, machine)) as browser:
             for name, options in AB_CONTEXTS:
                 context, step = None, "new context"
                 try:
@@ -993,6 +1033,8 @@ def main(argv=None) -> int:
                    help="the seeds of AB_SEEDS also get the A/B oracle's extra visit (ab. leaves)")
     d.add_argument("--no-pin", action="store_true",
                    help="do not pin the DPR: the seed's persona has its own (the DPR of --visit only names the file)")
+    d.add_argument("--machine", type=Path, metavar="FILE",
+                   help="launch each seed with the pin and the extra_prefs of its entry in this machine file (scripts/ci_ab_machine.py bridge); needs --no-pin: the machine has its own scale")
     d.add_argument("--relaunch-seed", action="append", type=int, default=[], metavar="SEED",
                    help="also launch this seed twice on one profile folder and keep the second launch's items under relaunch. (repeatable)")
     c = sub.add_parser("compare")
@@ -1004,8 +1046,10 @@ def main(argv=None) -> int:
         visits = None
         if args.visit:
             visits = [(float(dpr), int(seed)) for seed, dpr in (v.split(":", 1) for v in args.visit)]
+        if args.machine and not args.no_pin:
+            ap.error("--machine gives the machine, the scale of its screen included: it is refused without --no-pin (a DPR pinned as well would be a second truth)")
         return dump(args.firefox, args.leg, args.out, args.reference, visits=visits, pin_dpr=not args.no_pin,
-                    relaunch_seeds=tuple(args.relaunch_seed), ab=args.ab)
+                    relaunch_seeds=tuple(args.relaunch_seed), ab=args.ab, machine=load_machine(args.machine) if args.machine else None)
     notes = []
     failures = compare(args.dumps, args.reference, load_exceptions(), notes)
     for n in notes:

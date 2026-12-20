@@ -26,27 +26,27 @@ double does NOT map it: a SOCKS5 proxy gets no list of ports (``ProxyConfig.conn
 THE ROAD AND THE CELLS (``cells``): both are on the same road, SOCKS5 (``seen[].ingress``), the exit policy ``v6first``, ``udp`` ``both``, and the outcome is judged against retail through THE SAME double (``_proxy_classes.class_cell``).
 
 Both cells launch ours with the STUN list of the core in production, carried to the lab (``Cell.exit_stun_core``): for each entry of ``invisible_core._udp_exit.DEFAULT_STUN_SERVERS`` (read from the core installed when the case is built, never copied)
-the lab's STUN of the same family at the same port, in the order of the list (``_dualstack_matrix.build_case``, ``core_stun_on_the_lab``). The cell measures the product, not the list of the census. With the list of the core today (every entry at port 3478) the relay drops
-every datagram of the measurement, so the verdict expected of the core is ``unmeasured``: a prediction, not a fact, and the list of the core can change. The true verdict, and what it was measured with, is recorded for each cell: ``exit_udp`` of the record of ours (``_dualstack_cells.exit_udp_record``: the verdict, the probe, the
+the lab's STUN of the same family at the same port, in the order of the list (``_dualstack_matrix.build_case``, ``core_stun_on_the_lab``). The cell measures the product, not the list of the census. The list of the core today has entries at 443 as well as at 3478 (``DEFAULT_STUN_SERVERS``): the relay drops
+the datagrams to 3478 and carries the ones to 443, so a family answers at 443 and the verdict expected of the core is ``coherent`` and the ``udp`` of its road ``whole`` (run 50635586900: ``exit.udp`` verdict "coherent", road ``whole``, ``servers_asked`` at 3478 and at 443, 4 datagrams carried to 443 and 4 dropped to 3478): a prediction, not a fact, and the list of the core can change. The true verdict, and what it was measured with, is recorded for each cell: ``exit_udp`` of the record of ours (``_dualstack_cells.exit_udp_record``: the verdict, the probe, the
 exit, the road the engine is told and ``servers_asked``, the servers the launch asked, not the ones the session used) and ``exit.udp`` of the entry of the cell in the report (reported, never judged).
 
 * ``udp-443-socks5``: the workload ``hint`` loaded through the double: ``WORKLOADS["hint"]`` has ``h3_visits`` 3 and no WebRTC (``webrtc`` None), so the cell reads that HTTP/3 passes through the relay (``road_references`` gives a SOCKS5
   road with ``udp`` ``both`` the home line of its families, ``cli46``, a network that carries UDP, so ``quic_road`` of the cell is true and the visits are repeated until the log of the sites records a request over QUIC). The core measures the UDP of its exit with
-  the list above, at 3478 only; the relay drops those datagrams, so the verdict expected of the core is ``unmeasured`` and the ``udp`` of its road ``none`` (``_exit.py`` ``udp_road`` and ``to_road``); what it really was is in ``exit_udp`` of the record, reported and never judged. The one datagram of ours toward 443 is the QUIC of the
+  the list above, at 3478 and at 443; the relay drops the datagrams to 3478 and carries the ones to 443, so the verdict expected of the core is ``coherent`` and the ``udp`` of its road ``whole`` (``_exit.py`` ``udp_road`` and ``to_road``); what it really was is in ``exit_udp`` of the record, reported and never judged. The datagrams of ours toward 443 are the core's measurement and the QUIC of the
   page, and HTTP/3 against the home line is the reading the cell judges. ``rule_fired`` does NOT ask for that datagram in the log: with the list of the core it is the judged reading, so asking it in ``rule_fired`` would make a product red (no HTTP/3 where the home line has it) a "lab error" of the rule, and would hide it.  That the double carries 443 and drops the others is proved in the same run by the probe of the laboratory (``PROBED_CELLS``, ``probe_through``, ``probe_problems``: THE PROBE below), and by the unit test of ``udp_forwards`` for the decision.
 * ``udp-443-socks5-webrtc``: the workload ``permission`` (``WORKLOADS["permission"]``, ``_dualstack_matrix.py:398``: the destination ``dual``, WebRTC with the lab's STUN at ``ports.stun``, no HTTP/3 visit). The page asks
-  nothing of the relay: the UDP of the lab's STUN is the core's own measurement, and it goes to 3478 (the list of the core, as in the other cell); the relay drops it. The verdict expected of the core, with the list of today, is then ``unmeasured`` (no answer, ``_exit.udp_verdict_of``; the true one is in ``exit_udp`` of the record),
-  the ``udp`` of its road is ``none`` (``_exit.py:191-194`` ``udp_road``, ``_exit.py:251`` ``to_road``) and the engine
-  sends the WebRTC of the page no UDP (``_udp_exit.py:19-21`` and ``webrtc_udp_leaves_by_the_exit``). WHAT THE CELL READS OF THAT, and where: the verdict reaches the page as the candidates, the columns ``webrtc.reflexive`` and
+  nothing of the relay: the UDP of the lab's STUN is the core's own measurement, and it goes to 3478 and to 443 (the list of the core, as in the other cell); the relay drops the first and carries the second. The verdict expected of the core, with the list of today, is then ``coherent`` (a family answers at 443, ``_exit.udp_verdict_of``; the true one is in ``exit_udp`` of the record),
+  the ``udp`` of its road is ``whole`` (``_exit.py:191-194`` ``udp_road``, ``_exit.py:251`` ``to_road``) and the engine lets the WebRTC of the page send its UDP through the relay (``_udp_exit.py:19-21`` and ``webrtc_udp_leaves_by_the_exit``). But the page gathers at the port the system gave the lab's STUN, not at 443, and the relay
+  drops every datagram to it (run 50635586900: 24 and 28 datagrams dropped by the class, at two ports other than 443): the page gets no server-reflexive candidate. WHAT THE CELL READS OF THAT, and where: the verdict reaches the page as the candidates, the columns ``webrtc.reflexive`` and
   ``webrtc.relation.srflx`` (``UDP_WEBRTC_COLUMNS``, ``_dualstack_matrix.py:82``), which are of the UDP slot (``slot_of``, ``_dualstack_matrix.py:1272``) and are read by ``compare`` against ``Cell.udp_reference``
-  (``_dualstack_matrix.py:307``: ``ref_udp`` or, as here, ``ref_family``), the home line ``cli46`` that ``class_cell`` takes from ``road_references`` (``_dualstack_matrix.py:437-438``). No check is needed to read them: the loop of
+  (``_dualstack_matrix.py:307``): the cell sets ``ref_udp`` to ``WEBRTC_UDP_REFERENCE`` (``cli46u``, ``permission``), the network that carries no UDP, because the rule of the laboratory reads a road with no UDP on the port the page uses against the network that has none (``UDP_WEBRTC_COLUMNS``, ``_dualstack_matrix.py:82-84``); ``ref_family`` stays the home line ``cli46`` that ``class_cell`` takes from ``road_references`` (``_dualstack_matrix.py:437-438``), and the host candidates are read against it. The reference holds as long as the STUN of the page is not at 443: with the STUN of the page at 443 the relay would carry it and the page would see its server-reflexive candidates, to be read against ``cli46``. The cell is off Windows (``WEBRTC_WINDOWS_KEY``, as ``e1-permission``). No check is needed to read them: the loop of
   the columns of ``judge_cell`` compares every column of the record once the outcome is green. The check ``declaration`` is not the verdict: it reads ``v6`` of ``STEALTHFOX_WEBRTC_NETWORK`` (``check_declaration``,
   ``_dualstack_matrix.py:1581``), which follows the families of the exit and "does not depend on the UDP verdict" (``invisible_core/_webrtc_network.py:22``), so the cell carries ``exit-asked`` only, as the other cell.
   The rule: ``rule_fired`` is None for this cell when the log holds a datagram dropped by the class toward a port other than 443 (the core's request, or the WebRTC of the page).
 
 The outcome is judged against retail through THE SAME double. ``LEGS_WITHOUT_THE_REQUEST`` names the leg that sends no ASSOCIATE (retail), in both cells.
 
-THE PROBE. Neither leg proves, in the run, that the double carries port 443: retail sends no ASSOCIATE and ours may send no datagram to 443 (the list of the core is at 3478 only), so ``rule_fired`` cannot ask for that datagram. The laboratory proves it, not the browser: before the
+THE PROBE. Neither leg proves, in the run, that the double carries port 443: retail sends no ASSOCIATE and ours may send no datagram to 443 (the core's datagrams to 443 are its measurement, not a reading of the page), so ``rule_fired`` cannot ask for that datagram. The laboratory proves it, not the browser: before the
 leg of ours of each of the two cells (``test_dualstack_matrix_e2e.probe_relay``, called by ``execute`` BEFORE the marks of the logs of the run are taken, so its records are in no reading of the run and not in ``rule_fired``), a client of the bench (``probe_through``, run in the namespace of the
 home of the cell) opens an association through the double of the road of the cell and sends two datagrams: a STUN Binding to the lab's STUN at port ``RELAYED_PORT`` (443), which must be carried (a ``forwarded`` record in the log of the double) and answered, and a STUN Binding to the
 lab's STUN at ``PROBE_DROPPED_PORT`` (3478), which must be dropped by the class (a ``dropped_class`` record). The datagram that must be dropped is sent first and the one that must be carried second: the association is served one datagram at a time, so the answer to the second says the record of the first is written.
@@ -77,6 +77,12 @@ WORKLOAD = "hint"
 #: system gave it, no HTTP/3 visit). Both cells launch ours with the STUN list of the core (``exit_stun_core``, see THE ROAD AND THE CELLS in the docstring of the module).
 WEBRTC_CELL_ID = "udp-443-socks5-webrtc"
 WEBRTC_WORKLOAD = "permission"
+#: The network the UDP columns of the WebRTC cell (``webrtc.reflexive``, ``webrtc.relation.srflx``) are read against: ``cli46u``, the dual-stack network whose router drops every datagram. The rule of the laboratory (``_dualstack_matrix.py``, the comment of
+#: ``UDP_WEBRTC_COLUMNS``) reads a road that carries no UDP on the port the page uses against the network that has none, and this road carries 443 only while the page gathers at the port the system gave the lab's STUN (``ports.stun``), which the relay drops.
+#: The core asks the 443 too (``DEFAULT_STUN_SERVERS``) and the road of its exit is ``whole``, but that is the core's measurement, not the port of the page. It holds as long as the STUN of the page is not at 443.
+WEBRTC_UDP_REFERENCE = "cli46u"
+#: The configuration of the lab that keeps the WebRTC cell off Windows, the one of ``e1-permission`` (``lab.WINDOWS_WHY_OS``): a retail Firefox that gathers lists every address of the adapter of the lab as a host candidate, so there is no home to compare them with.
+WEBRTC_WINDOWS_KEY = "a machine whose host addresses are only its own"
 
 #: The only port the relay carries: classes/udp-only-to-port-443.json, double.parameters.datagrams_relayed_to_ports ([443]).
 RELAYED_PORT = 443
@@ -250,11 +256,13 @@ def probe_problems(probe: Optional[Dict[str, Any]]) -> List[str]:
 
 def cells() -> List["Cell"]:    # noqa: F821
     """The cells of the class, both through the SOCKS5 road with the exit policy ``v6first`` and ``udp`` ``both``, the outcome judged against retail through the same double. ``udp-443-socks5``: the workload ``hint`` (HTTP/3 visits, no WebRTC);
-    both launch ours with the STUN list of the core in production carried to the lab (``exit_stun_core``)."""
+    both launch ours with the STUN list of the core in production carried to the lab (``exit_stun_core``). The WebRTC cell is read, for the UDP columns, against the network that carries no UDP on the port the page uses (``WEBRTC_UDP_REFERENCE``), and keeps off Windows
+    (``WEBRTC_WINDOWS_KEY``)."""
     import _dualstack_matrix as m
     from _proxy_classes import class_cell
     road = m.road(proxies.SOCKS5, proxies.V6FIRST, proxies.UDP_BOTH, klass=KLASS)
-    return [dataclasses.replace(class_cell(cell_id, road, workload), exit_stun_core=True) for cell_id, workload in ((CELL_ID, WORKLOAD), (WEBRTC_CELL_ID, WEBRTC_WORKLOAD))]
+    found = [dataclasses.replace(class_cell(cell_id, road, workload), exit_stun_core=True) for cell_id, workload in ((CELL_ID, WORKLOAD), (WEBRTC_CELL_ID, WEBRTC_WORKLOAD))]
+    return [dataclasses.replace(cell, ref_udp=m.Reference(WEBRTC_UDP_REFERENCE, cell.workload), windows_key=WEBRTC_WINDOWS_KEY) if cell.id == WEBRTC_CELL_ID else cell for cell in found]
 
 
 if __name__ == "__main__":      # the probe of the laboratory, in the namespace of the home of the cell: the answer is one line of JSON on the standard output

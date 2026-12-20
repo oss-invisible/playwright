@@ -1,0 +1,68 @@
+name: the engine of the round
+description: >-
+  Makes the engine the e2e of a job run on, and sets FF (the path of its browser) for the later steps of the job. A round of a LINE (its core comes from a branch,
+  `core-source` is "branch") runs on the engine of the candidate that ci/engine-candidate.json names: the zip of the artifact of the candidate's run is downloaded, its
+  sha256 is checked against the pointer BEFORE anything is unpacked, the browser is sealed with the tag of the candidate as the gate of the series does it, and FF,
+  INVPW_BINARY_PATH and INVISIBLE_SEAL_FILE are set. A round of main or of a branch off the line (`core-source` is "index") has no pointer and runs on the published
+  engine (`python -m invisible_playwright fetch`). The pointer is there if and only if the core comes from a branch, and every other case is red with where, what and how
+  (scripts/ci_engine_candidate.py): there is no silent return to the published engine. Use it after setup-python, after the step that installs the package and after the
+  step that sets the security state (`fetch` makes that state present), in every job that launches the engine. The token needs `actions: read`, which e2e.yml grants.
+inputs:
+  core-source:
+    description: The `source` output of core-on-index.yml, "branch" or "index".
+    required: true
+  core-sha:
+    description: The `core_sha` output of core-on-index.yml (the commit of the core this round builds), empty when the core comes from the index.
+    required: false
+    default: ''
+outputs:
+  ff:
+    description: The path of the browser of the engine of the round.
+    value: ${{ steps.published.outputs.ff || steps.candidate.outputs.ff }}
+runs:
+  using: composite
+  steps:
+    - id: resolve
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        CORE_SOURCE: ${{ inputs.core-source }}
+        CORE_SHA: ${{ inputs.core-sha }}
+      run: |
+        case "$RUNNER_OS" in
+          Linux) SYSTEM=linux ;;
+          Windows) SYSTEM=windows ;;
+          *) echo "FAIL .github/actions/engine/action.yml: the runner is $RUNNER_OS, Linux or Windows is expected"; exit 1 ;;
+        esac
+        python scripts/ci_engine_candidate.py resolve --os "$SYSTEM" --core-source "$CORE_SOURCE" --core-sha "$CORE_SHA" --out "$RUNNER_TEMP/engine-plan.json" >> "$GITHUB_OUTPUT"
+    # No pointer and the core of the index: the engine the core is sealed to, as it was fetched before this action existed (on Windows from the temp folder).
+    - id: published
+      if: steps.resolve.outputs.mode == 'published'
+      shell: bash
+      run: |
+        if [ "$RUNNER_OS" = Windows ]; then cd "$RUNNER_TEMP"; fi
+        FF="$(python -m invisible_playwright fetch | tail -1 | tr -d '\r')"
+        [ -n "$FF" ] || { echo "FAIL .github/actions/engine/action.yml: 'python -m invisible_playwright fetch' printed no path of a browser"; exit 1; }
+        echo "FF=$FF" >> "$GITHUB_ENV"
+        echo "ff=$FF" >> "$GITHUB_OUTPUT"
+    # The pointer and the core of a branch: the engine of the candidate, from the artifact of its run (a path that Python reads on both systems: forward slashes).
+    - id: candidate
+      if: steps.resolve.outputs.mode == 'candidate'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        SEAL_TAG: ${{ steps.resolve.outputs.seal_tag }}
+      run: |
+        TEMP_DIR="$RUNNER_TEMP"
+        if command -v cygpath > /dev/null 2>&1; then TEMP_DIR="$(cygpath -m "$RUNNER_TEMP")"; fi
+        FF="$(python scripts/ci_engine_candidate.py download --plan "$TEMP_DIR/engine-plan.json" --dest "$TEMP_DIR/engine" | tail -n 1 | tr -d '\r')"
+        [ -f "$FF" ] || { echo "FAIL .github/actions/engine/action.yml: the download printed no browser (got '$FF')"; exit 1; }
+        SEAL="$TEMP_DIR/engine.seal.json"
+        # As the gate of the series seals the binary under test (its step "Seal of the binary under test"): a local seal with the tag of the candidate.
+        INVISIBLE_CORE_AUTOFIX=off INVISIBLE_CORE_PIN=allow python -m invisible_core seal --binary "$FF" --tag "$SEAL_TAG" -o "$SEAL"
+        {
+          echo "FF=$FF"
+          echo "INVPW_BINARY_PATH=$FF"
+          echo "INVISIBLE_SEAL_FILE=$SEAL"
+        } >> "$GITHUB_ENV"
+        echo "ff=$FF" >> "$GITHUB_OUTPUT"

@@ -24,7 +24,7 @@ import subprocess
 import tempfile
 import time
 from pathlib import Path
-from typing import Any, Callable, Dict, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from _stock_twin import MARIONETTE_ARGS, SCALES_JS, BrokenControl, Chrome, OwnDisplay
 from _waits import wait_until
@@ -200,6 +200,63 @@ return JSON.stringify({frame, asked, scale});
 """
 
 
+#: The bound of the end of a retail session's processes: a guard against a process that does not end (the run is then red, blocked), never the pace of one that does.
+SESSION_END_DEADLINE_S = 30.0
+
+
+def _alive(process: Any) -> bool:
+    """Whether ``process`` runs: a process that ended and is not yet reaped (a zombie) is not running."""
+    import psutil
+
+    try:
+        return process.is_running() and process.status() != psutil.STATUS_ZOMBIE
+    except psutil.Error:
+        return False
+
+
+def end_session_processes(root_pid: Optional[int], profile: Optional[str], seconds: float = SESSION_END_DEADLINE_S) -> List[int]:
+    """Every process of a retail session ended, and waited for until each is gone (the event that frees what it holds: the log of the browser, the profile); the pids that are still alive after ``seconds``, none when all ended.
+
+    The session's processes are not only the tree of the process ``Popen`` started: on Windows that process is the launcher of Firefox, which ends once it has started the browser and leaves it an orphan (``ppid`` is still its pid,
+    ``_dualstack_machine_resolver.ProcessTree``), so ``psutil.Process(root_pid).children()`` finds nothing and the browser, and the log it holds open (``MOZ_LOG_FILE``), outlives the session. The set is the root, every process
+    whose command line holds the directory of the profile of this session (the browser; the profile is unique to the session, made by ``mkdtemp``) and every descendant of those, to the fixed point; each is killed and waited for."""
+    import psutil
+
+    marker = os.path.normcase(str(profile)) if profile else None
+    known: Dict[int, Any] = {}
+    while True:
+        found: Dict[int, Any] = {}
+        try:
+            if root_pid is not None:
+                found[root_pid] = psutil.Process(root_pid)
+        except psutil.Error:      # the launcher is gone already: the browser it started is found by the profile
+            pass
+        if marker is not None:
+            for process in psutil.process_iter():
+                try:
+                    if any(marker in os.path.normcase(argument) for argument in process.cmdline()):
+                        found[process.pid] = process
+                except psutil.Error:
+                    pass
+        for process in list(found.values()):
+            try:
+                for child in process.children(recursive=True):
+                    found.setdefault(child.pid, child)
+            except psutil.Error:
+                pass
+        fresh = [process for pid, process in found.items() if pid not in known and _alive(process)]
+        if not fresh:
+            break
+        for process in fresh:
+            known[process.pid] = process
+            try:
+                process.kill()
+            except psutil.Error:
+                pass
+    psutil.wait_procs(list(known.values()), timeout=seconds)
+    return sorted(pid for pid, process in known.items() if _alive(process))
+
+
 class RetailSession:
     """Retail Firefox 159 with Marionette, headed, one profile; closed with its whole tree."""
 
@@ -291,21 +348,11 @@ class RetailSession:
     def __exit__(self, *exc) -> None:
         if self._marionette is not None:
             self._marionette.close()
+        stuck: List[int] = []
         if self._process is not None:
+            stuck = end_session_processes(self._process.pid if self._process.poll() is None else None, self._profile, SESSION_END_DEADLINE_S)
             try:
-                import psutil
-
-                root = psutil.Process(self._process.pid)
-                for child in root.children(recursive=True):
-                    try:
-                        child.kill()
-                    except psutil.Error:
-                        pass
-                root.kill()
-            except Exception:       # the process is gone already
-                pass
-            try:
-                self._process.wait(30)
+                self._process.wait(SESSION_END_DEADLINE_S)
             except Exception:
                 pass
         if self._display is not None:
@@ -316,6 +363,8 @@ class RetailSession:
             import webfont_probe
 
             webfont_probe.remove_launch_log(self._profile)
+        if stuck:      # a process the session started that does not end holds files (the log of the browser among them): the run is red with its name, never a verdict of the comparison
+            raise RuntimeError("blocked: the retail session could not end its processes %s in %.0f s" % (stuck, SESSION_END_DEADLINE_S))
 
 
 class RetailDriver(Driver):

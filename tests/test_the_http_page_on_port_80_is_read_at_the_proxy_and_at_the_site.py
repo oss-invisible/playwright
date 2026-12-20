@@ -322,12 +322,21 @@ def leg(forms: Sequence[Tuple[str, str, str]], headers: Sequence[Tuple[str, str]
     return m.RunData(record([visit("dual", 6, "h1")]), proxy_log=[dict(r, proxy=road) for r in log], site_log=[site_row(headers)], echo_log=[{"service": "echo", "host": "api64.ipify.org", "path": "/"}])
 
 
+def asking_what_the_road_says(cell_id: str, retail: m.RunData) -> m.RunData:
+    """``retail`` with the questions to the resolver of the machine that retail through the same proxy puts and ours does not, as the cell says it and never from a list (``machine_expectation(...).not_asked``: on Linux the HTTPS record of the page that ours sends in a tunnel, ``dual.test/HTTPS`` in the
+    retail legs of the gate-only round 2, run 50643700903 of the repo of the engine, and in none of ours; on Windows no name, the rule is written for Linux only)."""
+    from test_dualstack_matrix_verdict import fake_ports
+    for name in sorted(m.machine_expectation(m.cell_by_id(cell_id), fake_ports()).not_asked):
+        retail.record["machine_resolver"]["questions"].append("%s/HTTPS" % name)
+    return retail
+
+
 @pytest.mark.parametrize("cell_id", sorted(PAGE_CELLS))
 def test_the_cell_judged_on_legs_written_as_the_double_and_the_page_write_them_reads_both_columns_and_is_green_with_what_it_declares(cell_id):
     cell = m.cell_by_id(cell_id)
     road = dataclasses.replace(cell.road)
     rewritten = CLOSED if cell_id == port80.PAGE_CELL_ID else [("Accept-Encoding", "gzip, deflate"), ("Host", NAME), ("Connection", "close")]
-    ours, retail = leg([("CONNECT", "connect", NAME)], KEPT), leg([("GET", "absolute", NAME)], rewritten)
+    ours, retail = leg([("CONNECT", "connect", NAME)], KEPT), asking_what_the_road_says(cell_id, leg([("GET", "absolute", NAME)], rewritten))
     for run in (ours, retail):      # the records of the road of the cell: the road of the two cells of a class is one
         run.proxy_log = [dict(r, proxy=road.name) for r in run.proxy_log]
     found = judge_cell_of(cell_id, ours, retail)
@@ -338,5 +347,5 @@ def test_the_cell_judged_on_legs_written_as_the_double_and_the_page_write_them_r
     assert [d.column for d in same.differences] == [], "legs that read the same have neither of the two signatures: nothing to declare, and the entries are then red as no longer seen"
     unseen = [line for line in m.judge([same], KNOWN, {}, [cell_id], engine=77, system="linux").red if "no longer seen" in line]
     assert len(unseen) == 2 and sorted(declared(cell_id)) == sorted(s for s in declared(cell_id) if any(s in line for line in unseen)), "the entries of the cell are red when neither signature is seen"
-    silent = judge_cell_of(cell_id, ours, m.RunData(record([visit("dual", 6, "h1")]), proxy_log=[], site_log=[]))
+    silent = judge_cell_of(cell_id, ours, asking_what_the_road_says(cell_id, m.RunData(record([visit("dual", 6, "h1")]), proxy_log=[], site_log=[])))
     assert {(d.column, d.unmeasured) for d in silent.differences} == {("request.form", True), ("request.site", True)}, "a retail run with nothing recorded is not measured, never an agreement"

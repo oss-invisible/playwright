@@ -12,54 +12,6 @@
       "reason": "The engine source commit 12417cac76 removes StealthLookupFamily: a lookup now asks the family Mozilla gives it, the A and the AAAA, as retail does (netwerk/dns/TRRQuery.cpp:128-134). firefox-74 asked the A only.",
       "source": "engine source 12417cac764d55ef7a8beb8993d1430522d72834, netwerk/dns/TRRQuery.cpp:128-134",
       "stock_test": "tests/test_dualstack_matrix_e2e.py::test_every_cell_reads_what_retail_reads_or_its_difference_is_declared"
-    },
-    {
-      "id": "the-goto-sends-no-sec-fetch-user-h1",
-      "os": [
-        "linux",
-        "windows"
-      ],
-      "wire": "h1",
-      "published_inserted_header": [
-        "Sec-Fetch-User",
-        "?1"
-      ],
-      "before": "Priority",
-      "reason": "The published set firefox-74 still sends Sec-Fetch-User: ?1 in the document request of a page.goto, because Juggler's navigation passed a valid user gesture; the candidate sends none, as the first page retail 159 opens (juggler-01). The header sits right before Priority, so the later positions shift by one; stale when the published set is firefox-77.",
-      "source": "juggler-01 (decision of the engine series): page.goto navigates without a user gesture, as the first page retail 159 opens; RetailCaptures PR #32, captures/navigation-sec-fetch/20261220/4-homepage-*.json (no Sec-Fetch-User) and 1-typed-reload-*.json (Sec-Fetch-User ?1, a typed URL)",
-      "stock_test": "tests/test_page_goto_navigates_without_a_user_gesture_e2e.py::test_a_goto_sends_the_request_of_the_first_page_of_retail_with_no_sec_fetch_user"
-    },
-    {
-      "id": "the-goto-sends-no-sec-fetch-user-h2",
-      "os": [
-        "linux",
-        "windows"
-      ],
-      "wire": "h2",
-      "published_inserted_header": [
-        "sec-fetch-user",
-        "?1"
-      ],
-      "before": "priority",
-      "reason": "The published set firefox-74 still sends Sec-Fetch-User: ?1 in the document request of a page.goto, because Juggler's navigation passed a valid user gesture; the candidate sends none, as the first page retail 159 opens (juggler-01). The header sits right before Priority, so the later positions shift by one; stale when the published set is firefox-77.",
-      "source": "juggler-01 (decision of the engine series): page.goto navigates without a user gesture, as the first page retail 159 opens; RetailCaptures PR #32, captures/navigation-sec-fetch/20261220/4-homepage-*.json (no Sec-Fetch-User) and 1-typed-reload-*.json (Sec-Fetch-User ?1, a typed URL)",
-      "stock_test": "tests/test_page_goto_navigates_without_a_user_gesture_e2e.py::test_a_goto_sends_the_request_of_the_first_page_of_retail_with_no_sec_fetch_user"
-    },
-    {
-      "id": "the-goto-sends-no-sec-fetch-user-h3",
-      "os": [
-        "linux",
-        "windows"
-      ],
-      "wire": "h3",
-      "published_inserted_header": [
-        "sec-fetch-user",
-        "?1"
-      ],
-      "before": "priority",
-      "reason": "The published set firefox-74 still sends Sec-Fetch-User: ?1 in the document request of a page.goto, because Juggler's navigation passed a valid user gesture; the candidate sends none, as the first page retail 159 opens (juggler-01). The header sits right before Priority, so the later positions shift by one; stale when the published set is firefox-77.",
-      "source": "juggler-01 (decision of the engine series): page.goto navigates without a user gesture, as the first page retail 159 opens; RetailCaptures PR #32, captures/navigation-sec-fetch/20261220/4-homepage-*.json (no Sec-Fetch-User) and 1-typed-reload-*.json (Sec-Fetch-User ?1, a typed URL)",
-      "stock_test": "tests/test_page_goto_navigates_without_a_user_gesture_e2e.py::test_a_goto_sends_the_request_of_the_first_page_of_retail_with_no_sec_fetch_user"
     }
   ]
 }
