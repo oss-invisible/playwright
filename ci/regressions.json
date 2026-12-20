@@ -3262,5 +3262,16 @@
   "fix": "oss-invisible/playwright@6ca93bb675a20081742501b1b48acf75d1df21cc",
   "pr": "oss-invisible/playwright#707",
   "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_a_slow_doh_ends_a_lookup_at_the_trr_only_timeout_as_retail_in_trr_mode_3_e2e.py::test_a_slow_doh_reads_behind_a_proxy_as_at_home_in_trr_mode_3[name]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "behind a SOCKS5 proxy that declares no exit (the name road) on engine 77, with Happy Eyeballs on and a DoH that holds every answer 5 s, the first byte of a fetch of a new name came after 10085 ms where retail Firefox 159 connected directly reads 5060 ms (a ratio of 2.00; gate-only 50643700903, engine final 6 4f2f8ed8, FAILED by assertion on Linux and Windows; green on engine 76): the transaction waited for the end of both lookups by family and the AAAA lookup of a name that has only an A record makes a second round (the A question asked again, TRRQuery.cpp:293-300), which nothing waits for at home; the fix is in the engine and its sha and PR are placeholders (all zeros) until it is merged",
+  "fix": "oss-invisible/firefox_antidetect_patch@0000000000000000000000000000000000000000",
+  "pr": "oss-invisible/firefox_antidetect_patch#0",
+  "added": "2026-12-20"
  }
 ]

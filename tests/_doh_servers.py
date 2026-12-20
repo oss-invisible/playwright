@@ -319,6 +319,8 @@ class FakeDoh:
         self.answer_events: List[Tuple[int, str, int, str, str]] = []
         #: Every query, in order.
         self.queries: List[DohQuery] = []
+        #: ``(name, type, time)`` of every query, in the order it arrived: ``time`` is ``time.perf_counter()`` when the query was read, before it is held or answered, on the clock of ``sent`` and of the lab proxies (:meth:`arrived_at`).
+        self.arrivals: List[Tuple[str, int, float]] = []
         #: The same questions, in the same order, as (name, type, connection): ``connection`` is what the one that handed the
         #: socket to :meth:`serve` called it (the index of the control connection of the gateway that carried the CONNECT to this
         #: DoH; None for a socket nobody named). It says WHICH connection carried each question, exactly, with no guess from ports.
@@ -381,6 +383,13 @@ class FakeDoh:
         name = name.lower().rstrip(".")
         with self._lock:
             return [q for q in self.queries if q.name == name and (qtype is None or q.qtype == qtype)]
+
+    def arrived_at(self, name: str, qtype: Optional[int] = None) -> List[float]:
+        """The ``time.perf_counter()`` at which each query for ``name`` (of ``qtype`` when given) arrived, in the order it arrived, whether it was answered, cancelled or is still held: the instants of the questions of a lookup, which
+        ``sent_at`` (the instant of an answer, only once it was sent) cannot say."""
+        name = name.lower().rstrip(".")
+        with self._lock:
+            return [at for asked, kind, at in self.arrivals if asked == name and (qtype is None or kind == qtype)]
 
     def vias_of(self, name: str, qtype: Optional[int] = None) -> Set[str]:
         """The set of roads (gateway names) a name was asked by."""
@@ -648,6 +657,7 @@ class FakeDoh:
             return bad(400)
         with self._lock:
             self.queries.append(DohQuery(query.name, query.qtype, via))
+            self.arrivals.append((query.name, query.qtype, time.perf_counter()))
             self.query_events.append((lab_event(), query.name, query.qtype, via, getattr(self._local, "opened", 0)))
             self._changed.notify_all()
             self.question_connections.append((query.name, query.qtype, getattr(self._local, "connection", None)))
