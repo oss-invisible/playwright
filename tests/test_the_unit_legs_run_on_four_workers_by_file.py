@@ -1,7 +1,7 @@
 """Every pytest run of the unit job of tests.yml goes on four workers, one file to a worker, and no run is repeated.
 
 The unit suite ran in one process: 16 to 26 minutes a leg, the longest job of a round of a branch. The runs now carry ``-n 4 --dist loadfile``: the same files, the same
-marker, the same junit that ``scripts/ci_verdict.py judge`` reads (the controller writes one file), and a file is never split between workers. This file holds the
+marker, the same junit that ``scripts/ci_verdict.py judge`` reads (the controller writes one file), and a worker that dies is not replaced (``--max-worker-restart 0``: with ``loadfile`` the replacement gets a file already run and nothing after, and the run stands still until the limit of the job), and a file is never split between workers. This file holds the
 workflow to that: a run of the unit job without the option goes back to the single process (and the round back to its old time), and a run that is repeated on a red
 (``--reruns``) would hide a test that fails under xdist. The workers' own record of what the core asked GitHub is in ``tests/test_geoip_used.py``.
 """
@@ -15,7 +15,7 @@ import pytest
 pytestmark = pytest.mark.unit
 
 WORKFLOW = Path(__file__).resolve().parent.parent / ".github" / "workflows" / "tests.yml"
-WORKERS = "-n 4 --dist loadfile"
+WORKERS = "-n 4 --dist loadfile --max-worker-restart 0"
 #: A pytest command of the unit job: the run of a whole folder (`pytest tests/`) or of the files of the row (`"${ARGS[@]}"`). The `version` and the wheel jobs name one file (`tests/test_version_is_not_taken.py`, `tests/test_build.py`).
 RUN = re.compile(r"python -m pytest (tests/ |\"\$\{ARGS)|^\s*pytest tests/ ")
 
@@ -42,5 +42,8 @@ def test_no_pytest_run_of_the_unit_job_is_repeated_on_a_red():
 
 
 def test_a_run_without_the_workers_is_refused():
-    text = "pytest tests/ -v --tb=short -rs | tee r.txt\npython -m pytest tests/ \"${IGNORE[@]}\" -n 4 --dist loadfile -v\npython -m pytest -q tests/test_version_is_not_taken.py\n"
+    text = "pytest tests/ -v --tb=short -rs | tee r.txt\npython -m pytest tests/ \"${IGNORE[@]}\" -n 4 --dist loadfile --max-worker-restart 0 -v\npython -m pytest -q tests/test_version_is_not_taken.py\n"
     assert without_workers(runs(text)) == ["pytest tests/ -v --tb=short -rs | tee r.txt"]
+    # a run that has the workers but may replace one that died is refused too: the replacement gets a file already run and the run stands still
+    text = "python -m pytest tests/ \"${IGNORE[@]}\" -n 4 --dist loadfile -v\n"
+    assert without_workers(runs(text)) == ["python -m pytest tests/ \"${IGNORE[@]}\" -n 4 --dist loadfile -v"]

@@ -334,15 +334,15 @@ jobs:
           rm -rf .core-main
           echo "INVISIBLE_CORE_MAIN_CHECKER=$RUNNER_TEMP/core-main/ci_regressions.py" >> "$GITHUB_ENV"
 
-      # Every pytest run of this job goes on four workers, one FILE to a worker (`-n 4 --dist loadfile`): the runners of this public repository have four
+      # Every pytest run of this job goes on four workers, one FILE to a worker (`-n 4 --dist loadfile --max-worker-restart 0`): the runners of this public repository have four
       # cores, and the suite (about 10000 tests in 450 files) ran in one process for 16 to 26 minutes. The same files, the same marker, the same junit and judge:
-      # a file is never split between workers, so the state of a module stays in one process. tests/test_the_unit_legs_run_on_four_workers_by_file.py holds it.
+      # a file is never split between workers, so the state of a module stays in one process. A worker that dies is not replaced (`--max-worker-restart 0`): the replacement would get a file already run and nothing after, and the run would stand still until the limit of the job. tests/test_the_unit_legs_run_on_four_workers_by_file.py holds it.
       - name: Run pytest
         if: matrix.python != '3.11'
         shell: bash
         run: |
           set -o pipefail   # or tee would swallow pytest's exit code
-          pytest tests/ -n 4 --dist loadfile -v --tb=short -rs | tee tests-report.txt
+          pytest tests/ -n 4 --dist loadfile --max-worker-restart 0 -v --tb=short -rs | tee tests-report.txt
 
       # The legs of Python 3.11 (the version the engine series' gate runs, on both of its systems) run the suite the way that gate does: the files and the
       # marker of the row wrapper.unit.all.<os> of ci/required-suites.json (printed by scripts/ci_verdict.py args), one junit, and the judge below reads
@@ -365,8 +365,8 @@ jobs:
             case "$a" in tests/*::*) ;; tests/*) IGNORE+=("--ignore=$a") ;; esac
           done
           rc=0
-          python -m pytest "${ARGS[@]}" -n 4 --dist loadfile -o addopts='' -o junit_family=xunit2 -q --tb=short -p no:cacheprovider -p no:rerunfailures -rs --junitxml="$RUNNER_TEMP/unit-junit.xml" || rc=$?
-          python -m pytest tests/ "${IGNORE[@]}" -n 4 --dist loadfile -v --tb=short -rs || rc=$?
+          python -m pytest "${ARGS[@]}" -n 4 --dist loadfile --max-worker-restart 0 -o addopts='' -o junit_family=xunit2 -q --tb=short -p no:cacheprovider -p no:rerunfailures -rs --junitxml="$RUNNER_TEMP/unit-junit.xml" || rc=$?
+          python -m pytest tests/ "${IGNORE[@]}" -n 4 --dist loadfile --max-worker-restart 0 -v --tb=short -rs || rc=$?
           exit $rc
 
       # The leg ran with the pinned database, and the core never went past it to GitHub (tests/geoip_used.py wrote what it did).
