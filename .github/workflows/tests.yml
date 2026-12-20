@@ -332,7 +332,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail   # or tee would swallow pytest's exit code
-          pytest tests/ -v --tb=short -rs | tee tests-report.txt
+          pytest tests/ -v --tb=short -rs -o junit_family=xunit2 --junitxml="$RUNNER_TEMP/unit-junit.xml" | tee tests-report.txt
 
       # The legs of Python 3.11 (the version the engine series' gate runs, on both of its systems) run the suite the way that gate does: the files and the
       # marker of the row wrapper.unit.all.<os> of ci/required-suites.json (printed by scripts/ci_verdict.py args), one junit, and the judge below reads
@@ -356,8 +356,20 @@ jobs:
           done
           rc=0
           python -m pytest "${ARGS[@]}" -o addopts='' -o junit_family=xunit2 -q --tb=short -p no:cacheprovider -p no:rerunfailures -rs --junitxml="$RUNNER_TEMP/unit-junit.xml" || rc=$?
-          python -m pytest tests/ "${IGNORE[@]}" -v --tb=short -rs || rc=$?
+          python -m pytest tests/ "${IGNORE[@]}" -v --tb=short -rs -o junit_family=xunit2 --junitxml="$RUNNER_TEMP/unit-junit-outside-the-row.xml" || rc=$?
           exit $rc
+
+      # The junit of the leg, kept whether the leg is green or red: what a reader confirms "these tests PASSED, by name" from (the step output of `pytest -q` has
+      # no names). Python 3.11 writes two files (the selection of the row, and the files outside it); the other legs write one. The attempt is in the name:
+      # upload-artifact v4 answers 409 for a name the run already holds, which a re-run of the jobs would hit.
+      - name: Upload the junit of the leg
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: unit-junit-${{ startsWith(matrix.os, 'windows') && 'windows' || 'linux' }}-py${{ matrix.python }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/unit-junit*.xml
+          if-no-files-found: warn
+          retention-days: 14
 
       # The leg ran with the pinned database, and the core never went past it to GitHub (tests/geoip_used.py wrote what it did).
       - name: The leg ran with the pinned GeoIP database
