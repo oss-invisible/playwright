@@ -1,0 +1,196 @@
+# -----------------------------------------------------------------------------
+# two-reds-hunt.yml - TEMPORARY. Never merged to main; deleted, with its commit, when the question is answered. Started only by hand (workflow_dispatch).
+#
+# What it hunts. Two e2e that were red at times with no cause in their evidence, on the PUBLISHED engine (the binary the round of this branch fetches):
+#   nav   tests/test_a_navigation_that_moved_is_told_by_the_engine_e2e.py (Linux, job 156080077291 of run 50582914656: the parent did not replace the
+#         browsing context for the goto to /two), with the engine's own log ProcessIsolation:5,SHIPBFCache:5 that the file now arms;
+#   popup tests/test_a_context_closed_while_its_popup_is_built_leaves_the_client_whole_e2e.py, the `race` case, in process and served (Windows part 4,
+#         job 156008777694: "race round 2: the popup's adoption never started"), with FailureEvidence and what the hooks of the test read of the server.
+#
+# What it runs. 34 jobs (16 Linux, 18 Windows), each a loop of fresh `scripts/run_e2e.py` rounds of one target, with the memory guard, 4 browsers at once, no rerun
+# (run_e2e passes none), until 14 minutes of the loop have passed; a red round never stops the loop. The core is the one the round of a branch builds from the
+# core's branch of the same name (core-on-index.yml, as e2e.yml). Nothing here changes a test: it only repeats them.
+#
+# What it keeps. Each job uploads `hunt-<os>-<target>-<shard>-<run id>`: the log of every round and `invpw-evidence/` (what FailureEvidence saved of a red test:
+# the engine's trace, the Juggler wire, the engine's log, the records of the hooks). A job is RED when a round printed a FAILED test.
+# -----------------------------------------------------------------------------
+name: two reds hunt
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.run_id }}
+  cancel-in-progress: false
+
+env:
+  GITHUB_TOKEN: ${{ github.token }}
+
+jobs:
+  core-on-index:
+    uses: ./.github/workflows/core-on-index.yml
+    with:
+      from-branch: true
+      caller: hunt
+
+  linux-deps-hunt:
+    name: linux-deps-hunt
+    needs: core-on-index
+    if: needs.core-on-index.outputs.available == 'true'
+    uses: ./.github/workflows/linux-deps.yml
+    with:
+      name: two-reds-hunt
+      packages: xvfb strace gdb elfutils
+      playwright_wrapper_ref: ${{ github.sha }}
+
+  hunt:
+    name: ${{ matrix.os }} ${{ matrix.target }} ${{ matrix.shard }}
+    needs: [core-on-index, linux-deps-hunt]
+    if: ${{ !cancelled() && needs.core-on-index.outputs.available == 'true' && needs.linux-deps-hunt.result == 'success' }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    # TEMP and TMP on D:\a\_temp on Windows, as e2e.yml: the Firefox profiles land in TEMP and on C: they saturate the disk.
+    env:
+      TEMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
+      TMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
+      HUNT_FILE: ${{ matrix.target == 'nav' && 'tests/test_a_navigation_that_moved_is_told_by_the_engine_e2e.py' || 'tests/test_a_context_closed_while_its_popup_is_built_leaves_the_client_whole_e2e.py' }}
+      HUNT_K: ${{ matrix.target == 'popup' && 'race' || '' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-24.04, target: nav, shard: 1 }
+          - { os: ubuntu-24.04, target: nav, shard: 2 }
+          - { os: ubuntu-24.04, target: nav, shard: 3 }
+          - { os: ubuntu-24.04, target: nav, shard: 4 }
+          - { os: ubuntu-24.04, target: nav, shard: 5 }
+          - { os: ubuntu-24.04, target: nav, shard: 6 }
+          - { os: ubuntu-24.04, target: nav, shard: 7 }
+          - { os: ubuntu-24.04, target: nav, shard: 8 }
+          - { os: ubuntu-24.04, target: nav, shard: 9 }
+          - { os: ubuntu-24.04, target: nav, shard: 10 }
+          - { os: ubuntu-24.04, target: nav, shard: 11 }
+          - { os: ubuntu-24.04, target: nav, shard: 12 }
+          - { os: ubuntu-24.04, target: popup, shard: 1 }
+          - { os: ubuntu-24.04, target: popup, shard: 2 }
+          - { os: ubuntu-24.04, target: popup, shard: 3 }
+          - { os: ubuntu-24.04, target: popup, shard: 4 }
+          - { os: windows-latest, target: popup, shard: 1 }
+          - { os: windows-latest, target: popup, shard: 2 }
+          - { os: windows-latest, target: popup, shard: 3 }
+          - { os: windows-latest, target: popup, shard: 4 }
+          - { os: windows-latest, target: popup, shard: 5 }
+          - { os: windows-latest, target: popup, shard: 6 }
+          - { os: windows-latest, target: popup, shard: 7 }
+          - { os: windows-latest, target: popup, shard: 8 }
+          - { os: windows-latest, target: popup, shard: 9 }
+          - { os: windows-latest, target: popup, shard: 10 }
+          - { os: windows-latest, target: popup, shard: 11 }
+          - { os: windows-latest, target: popup, shard: 12 }
+          - { os: windows-latest, target: popup, shard: 13 }
+          - { os: windows-latest, target: popup, shard: 14 }
+          - { os: windows-latest, target: nav, shard: 1 }
+          - { os: windows-latest, target: nav, shard: 2 }
+          - { os: windows-latest, target: nav, shard: 3 }
+          - { os: windows-latest, target: nav, shard: 4 }
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { fetch-depth: 1 }
+      - name: The runner's screen is 1920x1080, as in the e2e of Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with: { python-version: '3.11' }
+      - name: the core built from the branch
+        uses: ./.github/actions/core-from-branch
+        with:
+          artifact: ${{ needs.core-on-index.outputs.artifact }}
+      - name: Install wrapper + test deps (+ Playwright ONLY as a system tool)
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install ".[dev]"
+          python -m pip install "playwright==$(cat scripts/playwright_pin.txt)"
+      - name: The Linux packages (the run's linux-deps-hunt job, no mirror)
+        if: runner.os == 'Linux'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: ${{ needs.linux-deps-hunt.outputs.artifact }}
+          path: /tmp/linux-deps
+      - name: System deps (the repository of the linux-deps-hunt job)
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          read -r OS VER < /tmp/linux-deps/image.txt
+          sudo mkdir -p /tmp/linux-deps-apt/lists/partial /tmp/linux-deps-apt/parts
+          echo "deb [trusted=yes] file:/tmp/linux-deps ./" | sudo tee /tmp/linux-deps-apt/sources.list >/dev/null
+          APT="-o Dir::Etc::SourceList=/tmp/linux-deps-apt/sources.list -o Dir::Etc::SourceParts=/tmp/linux-deps-apt/parts -o Dir::State::Lists=/tmp/linux-deps-apt/lists -o Acquire::Languages=none"
+          sudo apt-get $APT update
+          sudo cp /tmp/linux-deps/*.deb /var/cache/apt/archives/
+          sudo apt-get $APT install -y --no-download --no-install-recommends $(cat /tmp/linux-deps/roots.txt)
+      - name: The security state (a fixed directory of the repository)
+        run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
+      - name: Fetch the published firefox binary
+        run: echo "FF=$(cd "$RUNNER_TEMP" && python -m invisible_playwright fetch | tail -1)" >> "$GITHUB_ENV"
+      - name: The GeoIP database (made by the repository, same bytes every run)
+        run: python scripts/ci_lab_geoip.py build
+      - name: The target in a loop of rounds
+        timeout-minutes: 19
+        env:
+          PYTHONUNBUFFERED: "1"
+          INVPW_TEST_WATCHDOG_FILE: ${{ runner.temp }}/hunt/e2e-watchdog.log
+        run: |
+          set -uo pipefail
+          hunt="$RUNNER_TEMP/hunt"
+          mkdir -p "$hunt" "$RUNNER_TEMP/invpw-evidence"
+          if [ "$RUNNER_OS" = "Linux" ]; then PRE=(xvfb-run -a -s "-screen 0 1280x1024x24 -noreset"); else PRE=(); fi
+          SEL=("$HUNT_FILE"); if [ -n "$HUNT_K" ]; then SEL+=(-k "$HUNT_K"); fi
+          cleanup() {
+            if [ "$RUNNER_OS" = "Windows" ]; then taskkill //F //T //IM firefox.exe > /dev/null 2>&1 || true
+            else pkill -9 -x firefox > /dev/null 2>&1 || true; pkill -9 -x firefox-bin > /dev/null 2>&1 || true; pkill -9 Xvfb > /dev/null 2>&1 || true; fi
+          }
+          start=$SECONDS; n=0
+          while [ $((SECONDS - start)) -lt 840 ]; do
+            n=$((n + 1)); nn=$(printf '%02d' "$n"); r="$hunt/r$nn"; mkdir -p "$r"; t0=$SECONDS
+            export INVPW_E2E_JUNIT_DIR="$r"
+            echo "::group::round $nn"
+            timeout -k 20 420 python scripts/e2e_memory_guard.py --log "$r/memory-guard.log" -- "${PRE[@]}" python -u scripts/run_e2e.py "$FF" "${SEL[@]}" > "$r/pytest.log" 2>&1
+            code=$?
+            tail -40 "$r/pytest.log"
+            echo "::endgroup::"
+            printf '%s\t%s\t%s\n' "$n" "$code" "$((SECONDS - t0))" >> "$hunt/rounds.tsv"
+            echo "round $nn: exit $code in $((SECONDS - t0)) s"
+            cleanup; sleep 2
+          done
+      - name: Summary of the job (red when a round printed a FAILED test)
+        if: always()
+        run: |
+          hunt="$RUNNER_TEMP/hunt"
+          echo "rounds (n, exit, seconds):"; cat "$hunt/rounds.tsv" 2>/dev/null || echo "none"
+          red=$(grep -alE "^(FAILED|ERROR) " "$hunt"/r*/pytest.log 2>/dev/null | wc -l)
+          echo "rounds with a FAILED or ERROR line: $red"
+          grep -ahE "^(FAILED|ERROR) " "$hunt"/r*/pytest.log 2>/dev/null | cut -c1-400 | sort | uniq -c | sort -rn | head -20
+          ls "$RUNNER_TEMP/invpw-evidence" 2>/dev/null || true
+          if [ "$red" -gt 0 ]; then echo "::error::the hunt caught $red red round(s)"; exit 1; fi
+      - name: Close every Firefox left
+        if: always()
+        run: |
+          if [ "$RUNNER_OS" = "Windows" ]; then taskkill //F //T //IM firefox.exe > /dev/null 2>&1 || true
+          else pkill -9 -x firefox > /dev/null 2>&1 || true; pkill -9 -x firefox-bin > /dev/null 2>&1 || true; pkill -9 Xvfb > /dev/null 2>&1 || true; fi
+      - name: Upload the evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: hunt-${{ runner.os }}-${{ matrix.target }}-${{ matrix.shard }}-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/hunt
+            ${{ runner.temp }}/invpw-evidence
+          if-no-files-found: warn
+          retention-days: 14
