@@ -216,7 +216,9 @@ def test_calls_that_take_long_on_a_busy_machine_do_not_cut_the_rounds_short(tmp_
 def test_a_call_that_is_slow_to_exit_after_it_answered_does_not_move_the_fake_clock(tmp_path):
     """The red of #612 (1 of 3 rounds, empty reason, 3 s of fake time gone after one all-yes round): the fake clock moved while the REAL `subprocess.run`
     ran, because on POSIX `Popen.wait(timeout)` sleeps through `time.sleep` (0.05 s a turn, a busy loop) while a child that closed its pipes is not yet
-    reaped. Here `communicate` does what that loop does (a thousand turns of 0.05 s) on every OS; a sleep of the script itself, outside the call, still counts."""
+    reaped. Here `communicate` does what that loop does (60 turns of 0.05 s, the 3 s of INDEX_WAIT_SECONDS that #612 lost) on every OS; a sleep of the script itself, outside the call, still counts.
+    The turns sleep on the REAL clock (it is back in place while the real `run` executes), so a thousand of them were 50 s of wall time on an idle machine against the 60 s of the guard below: the legs of the
+    unit job on four workers timed out on Windows. 60 turns are 3 s of wall time and move the fake clock by 3.0 s on the code that is guarded, which is what the test measures."""
     script = textwrap.dedent("""
         import subprocess, sys, time
         _communicate = subprocess.Popen.communicate
@@ -224,7 +226,7 @@ def test_a_call_that_is_slow_to_exit_after_it_answered_does_not_move_the_fake_cl
 
         def _then_the_turns_of_the_wait_loop(self, *args, **kwargs):
             out = _communicate(self, *args, **kwargs)
-            for _ in range(1000):
+            for _ in range(60):
                 time.sleep(0.05)
             return out
 

@@ -1,7 +1,10 @@
 """tests/geoip_used.py: what the core did about the GeoIP database during a run, for `scripts/ci_lab_geoip.py verify`."""
 import json
+import os
+import subprocess
 import sys
 import types
+from pathlib import Path
 
 import pytest
 
@@ -113,3 +116,22 @@ def test_a_worker_that_left_no_record_is_named_and_a_record_of_an_earlier_run_do
     again.start()
     again.pytest_sessionfinish(_Session(workers=4), 0)
     assert json.loads(out.read_text(encoding="utf-8"))["missing_workers"] == ["gw0", "gw1", "gw2", "gw3"], "the second run does not inherit the first one's workers"
+
+
+def test_a_pytest_that_a_test_starts_is_not_the_run_and_leaves_the_record_of_the_run_alone(tmp_path):
+    """Run 50682632093 (the unit legs on four workers): three of the four workers of the run left no record. The collect-only of `test_every_exact_row_collects_its_minimum` is a pytest session that
+    inherits GEOIP_USED_OUT; the recorder it registered took the files of the workers for its own to add up, deleted them and wrote the record of the run. The child here is that session, over a record
+    with the file of one worker beside it: the file is still there after, and the record is not written by the child."""
+    record = tmp_path / "used" / "geoip-used.json"
+    record.parent.mkdir()
+    worker_file = record.with_name(record.name + ".gw1")
+    worker_file.write_text(json.dumps({"env": "", "exists": False, "sha256": None, "asked_github": 3}), encoding="utf-8")
+    assert "PYTEST_CURRENT_TEST" in os.environ, "pytest sets it while it runs this test: the child inherits it, as the child of any test does"
+    environment = dict(os.environ, GEOIP_USED_OUT=str(record))
+    root = Path(__file__).resolve().parent.parent
+    node = "tests/test_geoip_used.py::test_the_conftest_registers_it_only_when_a_file_is_named"
+    done = subprocess.run([sys.executable, "-m", "pytest", "--collect-only", "-q", "-p", "no:cacheprovider", "-o", "addopts=", node],
+                          cwd=str(root), env=environment, capture_output=True, text=True, timeout=120)
+    assert done.returncode == 0, done.stdout[-1500:] + done.stderr[-500:]
+    assert worker_file.exists(), "a pytest that a test started deleted the record of a worker of the run"
+    assert not record.exists(), "a pytest that a test started wrote the record of the run"

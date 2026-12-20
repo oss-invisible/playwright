@@ -118,6 +118,37 @@ def test_when_every_worker_is_busy_a_connection_is_served_at_once_and_the_birth_
     assert survivors == [] and failures == [], "survivors %s, failures %s" % (survivors, failures)
 
 
+def test_the_birth_of_a_worker_is_noted_before_the_worker_takes_its_job(monkeypatch):
+    """A connection that was served has its birth in the log: the note is written BEFORE the new worker is woken with the job. When the note came after, a client that was answered at once read the notes
+    of the pool before the thread that makes the connection (the one that creates the worker) had written the birth: ``notes == []`` on a loaded runner (the unit legs of PR 721 on four workers).
+    The order is read from the pool itself: the event a worker waits on says ``woken`` when it is set, the note says ``noted``, the job says ``job``."""
+    order: List[str] = []
+
+    class Logged(threading.Event):
+        def set(self) -> None:
+            order.append("woken")
+            super().set()
+
+    original = lab._Worker.__init__
+
+    def logged_init(self: Any, pool: Any, index: int) -> None:
+        original(self, pool, index)
+        self.wake = Logged()      # before the thread starts: the thread reads ``worker.wake`` only when it runs
+
+    monkeypatch.setattr(lab._Worker, "__init__", logged_init)
+    pool = lab.Workers("unit", lambda _note: order.append("noted"), size=0)
+    pool.start()
+    try:
+        job = pool.run(lambda: order.append("job"), "dsrv-unit-connection")
+        job.join(DEAD_MAN)
+        assert not job.is_alive(), "the job of the worker that was born for it did not end in %.0f s" % DEAD_MAN
+        assert order == ["noted", "woken", "job"], "the birth must be noted, then the worker woken, then the job run: %s" % order
+    finally:
+        survivors = pool.stop(DEAD_MAN)
+    assert survivors == [], "workers of the pool outlived its stop: %s" % survivors
+
+
+
 # ---------------------------------------------------------------------------------------------------------------------------------------------- the DNS, a proxy, the echo server
 
 class _RecordingZone(dns.ZoneServer):

@@ -1842,7 +1842,7 @@ class Workers:
 
     ``start`` starts ``size`` daemon threads and returns when they all run. ``run(target, name, *args)`` hands the job to an idle worker at once (a stack of idle workers, each with its own event: no queue, so a job
     never waits for another). When every worker is busy a new one is created WITH the job, started, and stays in the pool; that birth is reported to ``note`` (``{"service": "workers", "event": "born", "pool", "job",
-    "workers", "wall_ns"}``): it is the one thing that can make a connection late, and it is never silent. While a worker runs a job its thread has the name of the job, and it has its idle name after. A job that
+    "workers", "wall_ns"}``) BEFORE the new worker takes the job, so that whoever saw the job served finds the birth noted: it is the one thing that can make a connection late, and it is never silent. While a worker runs a job its thread has the name of the job, and it has its idle name after. A job that
     raises is reported as an exception in a thread is (``threading.excepthook``) and the worker goes back to idle.
 
     ``stop(timeout)`` takes no new job and ends every idle worker and every worker whose job ends during the stop, joining them; a worker that is still in its job is not waited for (its owner joins its own jobs
@@ -1889,10 +1889,9 @@ class Workers:
                 self._all.append(worker)
                 born = len(self._all)
             worker.job, job._thread = job, worker.thread
-        worker.wake.set()
         if born is not None:
             try:
-                worker.thread.start()
+                worker.thread.start()      # the thread waits for ``wake``: it does not take the job yet
             except BaseException:
                 with self._lock:
                     self._all.remove(worker)
@@ -1901,6 +1900,7 @@ class Workers:
                 self._note({"service": "workers", "event": "born", "pool": self.name, "job": name, "workers": born, "wall_ns": time.time_ns()})
             except Exception as failure:  # noqa: BLE001 - a note that cannot be written must not take the job with it
                 print("the note of a worker born in %r was not written: %r" % (self.name, failure), file=sys.stderr, flush=True)
+        worker.wake.set()      # the job starts here: for a worker born WITH it, after the note of the birth (a connection that was served has its birth in the log)
         return job
 
     def _work(self, worker: _Worker) -> None:

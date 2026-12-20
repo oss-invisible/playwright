@@ -81,8 +81,10 @@ def pytest_configure(config):
     # The run stops at the first refusal of the engine (tests/engine_refusal.py).
     from engine_refusal import StopAtTheFirstRefusal
     config.pluginmanager.register(StopAtTheFirstRefusal(config), "engine-refusal-stop")
-    # What the core did about the GeoIP database during the run, for scripts/ci_lab_geoip.py verify (the CI legs set GEOIP_USED_OUT).
-    if os.environ.get("GEOIP_USED_OUT"):
+    # What the core did about the GeoIP database during the run, for scripts/ci_lab_geoip.py verify (the CI legs set GEOIP_USED_OUT). Only the session the leg started
+    # keeps the record: a pytest that a TEST starts (the collect-only of test_every_exact_row_collects_its_minimum, the child of the seal test) inherits the variable and
+    # PYTEST_CURRENT_TEST (pytest sets it while it runs a test), and as the owner of the record it would read, delete and rewrite the files of the workers of the run.
+    if os.environ.get("GEOIP_USED_OUT") and "PYTEST_CURRENT_TEST" not in os.environ:
         from geoip_used import GeoipUsedRecorder
         recorder = GeoipUsedRecorder(os.environ["GEOIP_USED_OUT"])
         recorder.start()
