@@ -19,13 +19,11 @@ ended, its log never existed and the steps with `if: always()` (the watchdog, th
 guard in front of the run, and a step timeout under the one of the job, a machine without memory is a red with a log, and a stuck part still leaves the evidence.
 
 Linux ends the tree by walking `PPid` in /proc: the engine is the leader of its own process group, so `killpg` does not reach it. Windows uses
-`taskkill /T /F`. Only the standard library, Python 3.11 or newer.
+`taskkill /T /F` (only on the way out, after the guard has decided). Only the standard library, Python 3.11 or newer.
 """
 from __future__ import annotations
 
-import csv
 import datetime
-import io
 import os
 import re
 import signal
@@ -83,18 +81,6 @@ def parse_status(text: str, pid: int) -> Proc:
     return Proc(pid=pid, ppid=int(fields["PPid"]), name=fields.get("Name", "?"), mb=int(rss.group(1)) / 1024 if rss else 0.0)
 
 
-def parse_tasklist(text: str) -> list[Proc]:
-    """The Procs of the output of `tasklist /fo csv /nh`: "Image Name","PID","Session Name","Session#","Mem Usage" (the memory is like "123,456 K", with the
-    separator and the unit of the language of the system, so only its digits are read)."""
-    found = []
-    for row in csv.reader(io.StringIO(text)):
-        if len(row) < 5 or not row[1].strip().isdigit():
-            continue
-        digits = re.sub(r"\D", "", row[4])
-        found.append(Proc(pid=int(row[1]), ppid=None, name=row[0], mb=int(digits) / 1024 if digits else 0.0))
-    return found
-
-
 def parse_stat_state(text: str) -> str:
     """The state letter of the text of /proc/<pid>/stat: the name is in brackets and may hold spaces and brackets, so the state follows the last bracket."""
     return text.rsplit(")", 1)[1].split()[0]
@@ -147,13 +133,56 @@ def read_memory() -> tuple[float, float]:
         return parse_meminfo(handle.read())
 
 
+#: NtQuerySystemInformation(SystemProcessInformation) answers STATUS_INFO_LENGTH_MISMATCH while the buffer is too small for the processes of that moment.
+STATUS_INFO_LENGTH_MISMATCH = 0xC0000004
+SYSTEM_PROCESS_INFORMATION = 5
+
+
+def read_windows_processes() -> list[Proc]:
+    """Every process of Windows with its pid, its parent, its name and its working set, from one call of NtQuerySystemInformation(SystemProcessInformation).
+    The call creates no process: a `tasklist` run for every sample is a process creation, and under a loaded runner (four pytest workers, one of them in a
+    long test) that creation waited longer than the 60 s the guard gave it (unit run 50687832302, job 156408131354: test_the_machine_is_read_for_real)."""
+    import ctypes
+
+    class UnicodeString(ctypes.Structure):
+        _fields_ = [("Length", ctypes.c_ushort), ("MaximumLength", ctypes.c_ushort), ("Buffer", ctypes.c_void_p)]
+
+    class SystemProcessInformation(ctypes.Structure):  # the head of SYSTEM_PROCESS_INFORMATION, up to WorkingSetSize; ctypes aligns it like the C structure
+        _fields_ = [("NextEntryOffset", ctypes.c_ulong), ("NumberOfThreads", ctypes.c_ulong), ("WorkingSetPrivateSize", ctypes.c_longlong),
+                    ("HardFaultCount", ctypes.c_ulong), ("NumberOfThreadsHighWatermark", ctypes.c_ulong), ("CycleTime", ctypes.c_ulonglong),
+                    ("CreateTime", ctypes.c_longlong), ("UserTime", ctypes.c_longlong), ("KernelTime", ctypes.c_longlong), ("ImageName", UnicodeString),
+                    ("BasePriority", ctypes.c_long), ("UniqueProcessId", ctypes.c_size_t), ("InheritedFromUniqueProcessId", ctypes.c_size_t),
+                    ("HandleCount", ctypes.c_ulong), ("SessionId", ctypes.c_ulong), ("UniqueProcessKey", ctypes.c_size_t), ("PeakVirtualSize", ctypes.c_size_t),
+                    ("VirtualSize", ctypes.c_size_t), ("PageFaultCount", ctypes.c_ulong), ("PeakWorkingSetSize", ctypes.c_size_t),
+                    ("WorkingSetSize", ctypes.c_size_t)]
+
+    query = ctypes.windll.ntdll.NtQuerySystemInformation
+    query.restype = ctypes.c_long
+    query.argtypes = [ctypes.c_ulong, ctypes.c_void_p, ctypes.c_ulong, ctypes.POINTER(ctypes.c_ulong)]
+    size = 1 << 20
+    while True:
+        buffer = ctypes.create_string_buffer(size)
+        needed = ctypes.c_ulong(0)
+        status = query(SYSTEM_PROCESS_INFORMATION, ctypes.addressof(buffer), size, ctypes.byref(needed)) & 0xFFFFFFFF
+        if status == 0:
+            break
+        if status != STATUS_INFO_LENGTH_MISMATCH:
+            raise OSError("NtQuerySystemInformation(SystemProcessInformation) failed, status 0x%08X" % status)
+        size = max(size * 2, needed.value + (1 << 16))  # the processes can grow between the call that measures and the next one
+    found, offset = [], 0
+    while True:
+        info = SystemProcessInformation.from_buffer(buffer, offset)
+        name = ctypes.wstring_at(info.ImageName.Buffer, info.ImageName.Length // 2) if info.ImageName.Buffer else "System Idle Process"
+        found.append(Proc(pid=info.UniqueProcessId, ppid=info.InheritedFromUniqueProcessId, name=name, mb=info.WorkingSetSize / MB))
+        if not info.NextEntryOffset:
+            return found
+        offset += info.NextEntryOffset
+
+
 def list_processes() -> list[Proc]:
-    """Every process with its resident memory (Linux: /proc/<pid>/status; Windows: tasklist, which has no parent)."""
+    """Every process with its resident memory and its parent (Linux: /proc/<pid>/status; Windows: read_windows_processes, with no process created)."""
     if sys.platform == "win32":
-        done = subprocess.run(["tasklist", "/fo", "csv", "/nh"], capture_output=True, text=True, timeout=60, errors="replace")
-        if done.returncode != 0:
-            raise OSError("tasklist exited %d: %s" % (done.returncode, done.stderr.strip()))
-        return parse_tasklist(done.stdout)
+        return read_windows_processes()
     found = []
     for entry in os.listdir("/proc"):
         if not entry.isdigit():
