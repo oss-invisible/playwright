@@ -67,11 +67,11 @@ def _kwargs(scale):
 
 @pytest.fixture(scope="module")
 def shots(firefox_binary):
-    """One browser, a context for each ratio, every photograph taken once: {(ratio, scale, kind): png bytes}, and the ratio each page reports."""
+    """One browser launched for the viewport (it draws a screen whose usable area holds 1280x720; a viewport written only at the context is refused on a seed whose screen is smaller), a context for each ratio, every photograph taken once: {(ratio, scale, kind): png bytes}, and the ratio each page reports."""
     from invisible_playwright import InvisiblePlaywright
 
     out, reported = {}, {}
-    with InvisiblePlaywright(seed=4271, binary_path=firefox_binary, headless=True) as browser:
+    with InvisiblePlaywright(seed=4271, binary_path=firefox_binary, headless=True, viewport={"width": VIEWPORT[0], "height": VIEWPORT[1]}) as browser:
         for ratio in RATIOS:
             context = browser.new_context(viewport={"width": VIEWPORT[0], "height": VIEWPORT[1]}, device_scale_factor=ratio)
             page = context.new_page()
