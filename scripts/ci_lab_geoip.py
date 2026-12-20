@@ -349,6 +349,8 @@ def verify(pin: dict, evidence_file, used_file=None) -> list:
             problems.append("the %s says the database has sha256 %s, the pin says %s" % (what, data["sha256"], pin["mmdb_sha256"]))
         if what == "record of use" and data.get("asked_github"):
             problems.append("the core asked GitHub for a database %s time(s) during the run: it went past STEALTHFOX_GEOIP_MMDB" % data["asked_github"])
+        if what == "record of use" and data.get("missing_workers"):
+            problems.append("the worker(s) %s of the run left no record of what they asked GitHub: the count of the run is not whole" % ", ".join(data["missing_workers"]))
     return problems
 
 

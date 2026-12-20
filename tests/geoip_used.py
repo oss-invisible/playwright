@@ -64,7 +64,17 @@ class GeoipUsedRecorder:
             self.stop()
             return
         asked = self.asked_github
+        found = set()
         for sibling in sorted(self.path.parent.glob(self.path.name + ".gw*")):
             asked += int(json.loads(sibling.read_text(encoding="utf-8"))["asked_github"])
-        self._write(self.path, self._data(asked))
+            found.add(sibling.name[len(self.path.name) + 1:])
+            sibling.unlink()   # read once: a file of an earlier run must not stand in for a worker of this one
+        data = self._data(asked)
+        # The workers the run was asked for (`-n 4`: gw0 to gw3): one that left no record is a question nobody can count, and `verify` is red on it.
+        wanted = getattr(getattr(getattr(session, "config", None), "option", None), "numprocesses", None)
+        if isinstance(wanted, int) and wanted > 0:
+            missing = ["gw%d" % number for number in range(wanted) if "gw%d" % number not in found]
+            if missing:
+                data["missing_workers"] = missing
+        self._write(self.path, data)
         self.stop()

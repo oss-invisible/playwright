@@ -60,8 +60,9 @@ def test_the_conftest_registers_it_only_when_a_file_is_named():
 class _Session:
     """What the recorder reads of a pytest session: the config of an xdist worker has `workerinput`, the controller's has none."""
 
-    def __init__(self, worker_id=None):
-        self.config = types.SimpleNamespace(**({"workerinput": {"workerid": worker_id}} if worker_id else {}))
+    def __init__(self, worker_id=None, workers=None):
+        fields = {"workerinput": {"workerid": worker_id}} if worker_id else {}
+        self.config = types.SimpleNamespace(option=types.SimpleNamespace(numprocesses=workers), **fields)
 
 
 def test_under_xdist_every_worker_keeps_its_own_record_and_the_controller_adds_them_up(tmp_path, monkeypatch):
@@ -93,3 +94,22 @@ def test_the_controller_that_asked_nothing_does_not_hide_a_question_of_a_worker(
     controller.start()
     controller.pytest_sessionfinish(_Session(), 0)
     assert json.loads(out.read_text(encoding="utf-8"))["asked_github"] == 1
+
+
+def test_a_worker_that_left_no_record_is_named_and_a_record_of_an_earlier_run_does_not_stand_in_for_it(tmp_path, monkeypatch):
+    _fake_core(monkeypatch)
+    monkeypatch.delenv("STEALTHFOX_GEOIP_MMDB", raising=False)
+    out = tmp_path / "geoip-used.json"
+    for worker_id in ("gw0", "gw1", "gw2"):
+        worker = geoip_used.GeoipUsedRecorder(str(out))
+        worker.start()
+        worker.pytest_sessionfinish(_Session(worker_id), 0)
+    controller = geoip_used.GeoipUsedRecorder(str(out))
+    controller.start()
+    controller.pytest_sessionfinish(_Session(workers=4), 0)
+    assert json.loads(out.read_text(encoding="utf-8"))["missing_workers"] == ["gw3"]
+    assert not list(tmp_path.glob("geoip-used.json.gw*")), "the records of the workers are read once"
+    again = geoip_used.GeoipUsedRecorder(str(out))
+    again.start()
+    again.pytest_sessionfinish(_Session(workers=4), 0)
+    assert json.loads(out.read_text(encoding="utf-8"))["missing_workers"] == ["gw0", "gw1", "gw2", "gw3"], "the second run does not inherit the first one's workers"

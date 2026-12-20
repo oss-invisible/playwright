@@ -59,6 +59,12 @@ def test_a_core_that_went_past_the_variable_to_github_does_not_verify(tmp_path):
     assert len(problems) == 1 and "asked GitHub" in problems[0] and "3 time" in problems[0]
 
 
+def test_a_run_whose_worker_left_no_record_does_not_verify(tmp_path):
+    used = _proof(tmp_path, "used.json", asked_github=0, missing_workers=["gw3"])
+    problems = lab.verify(lab.load_pin(PIN), _proof(tmp_path, "evidence.json"), used)
+    assert len(problems) == 1 and "gw3" in problems[0] and "left no record" in problems[0]
+
+
 def test_a_variable_gone_by_the_end_of_the_run_does_not_verify(tmp_path):
     used = _proof(tmp_path, "used.json", env="", exists=False, sha256=None, asked_github=0)
     problems = lab.verify(lab.load_pin(PIN), _proof(tmp_path, "evidence.json"), used)
