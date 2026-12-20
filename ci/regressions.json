@@ -3606,5 +3606,16 @@
   "fix": "oss-invisible/playwright@8728d2023ca52d8c398be37d37d19815cb18ebf2",
   "pr": "oss-invisible/playwright#707",
   "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_geoip_used.py::test_under_xdist_every_worker_keeps_its_own_record_and_the_controller_adds_them_up",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the recorder of what the core asked GitHub (tests/geoip_used.py) wrote ONE file from every process of a run, so under pytest-xdist (and in the e2e runs, which already ran on several processes) the last process to write erased the record of the others and a worker that asked GitHub could leave no trace for scripts/ci_lab_geoip.py verify to read; each worker now keeps its own file (<name>.gwN), the controller adds them up, deletes them and writes missing_workers, and verify is red on a worker that left no record. Red on the recorder as it was (a1cce9c4): the test fails at its assertion that no shared geoip-used.json is left (tests/test_geoip_used.py:78)",
+  "fix": "oss-invisible/playwright@317a46c44c7ca4b4aa259ed6ffd62d9132370b2e",
+  "pr": "oss-invisible/playwright#721",
+  "added": "2026-12-20"
  }
 ]
