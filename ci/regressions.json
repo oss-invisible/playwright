@@ -3617,5 +3617,27 @@
   "fix": "oss-invisible/playwright@317a46c44c7ca4b4aa259ed6ffd62d9132370b2e",
   "pr": "oss-invisible/playwright#721",
   "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_the_servers_of_the_dualstack_lab_serve_each_connection_on_a_thread_that_was_already_there.py::test_the_birth_of_a_worker_is_noted_before_the_worker_takes_its_job",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the pool of workers of a lab server (tests/_dualstack_lab.py Workers.run) woke the worker it had just created, and started its thread, before it wrote the note of the birth, so a client that was answered at once could read the notes of the pool before the birth was in them (notes == [] on the unit legs run on four workers, run 50682632093). The note is written first, with the worker still waiting on its event, and the worker is woken after it.",
+  "fix": "oss-invisible/playwright@d1cfb84138cb81316de1dfd5bd6a25a3442e73ae",
+  "pr": "oss-invisible/playwright#721",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_geoip_used.py::test_a_pytest_that_a_test_starts_is_not_the_run_and_leaves_the_record_of_the_run_alone",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a pytest session that a test starts (the collect-only of test_every_exact_row_collects_its_minimum, the child of the seal test) inherited GEOIP_USED_OUT and registered the recorder of the GeoIP record through tests/conftest.py: as the owner of the record it read, deleted and rewrote the files of the workers of the run, and three of the four workers of the unit legs left no record (run 50682632093). The conftest registers the recorder only when no pytest is running a test around the session (PYTEST_CURRENT_TEST).",
+  "fix": "oss-invisible/playwright@d1cfb84138cb81316de1dfd5bd6a25a3442e73ae",
+  "pr": "oss-invisible/playwright#721",
+  "added": "2026-12-20"
  }
 ]
