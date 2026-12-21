@@ -1,7 +1,7 @@
 """scripts/e2e_memory_guard.py: the guard that turns a machine with no memory into a red with its proof (e2e run 48707505879, job 149722355039).
 
-* Parsing: the texts the guard reads on each system (/proc/meminfo, /proc/<pid>/status and /proc/<pid>/stat on Linux, `tasklist /fo csv /nh` on Windows) are known texts
-  here, and every parser runs on both systems.
+* Parsing: the texts the guard reads on each system (/proc/meminfo, /proc/<pid>/status and /proc/<pid>/stat on Linux) are known texts here, and every parser runs on both
+  systems. Windows has no text to parse: it reads the processes with one system call and creates no process (tests below).
 * The real trip: a guard with a floor above any machine, over a child python that starts a grandchild and sleeps. The memory reader is held until the child has the
   grandchild running (a file it writes), so the first sample finds the whole tree; the guard must write LOW MEMORY with the list and the pids it ended, say on stderr
   what it saw, exit with 3, and no process of the tree may be left (the grandchild is the one that `killpg` would not reach on Linux). No time is read: the guard
@@ -162,6 +162,17 @@ def test_the_parent_the_name_and_the_memory_of_this_process_are_read_as_the_syst
     assert me.ppid == os.getppid(), "read parent %r, the system says %r: %r" % (me.ppid, os.getppid(), me)
     assert re.match(r"python", me.name, re.IGNORECASE) or me.name == Path(sys.executable).name, "read the name %r for the interpreter %r" % (me.name, sys.executable)
     assert me.mb > 1, "read %r MB of resident memory for a running interpreter" % me.mb
+
+
+def test_the_children_of_this_process_are_found_by_parent_on_the_real_machine():
+    # The parent of a process on Windows came from nowhere before (tasklist has none): the tree of the guard's child was found there only by taskkill.
+    child = subprocess.Popen([sys.executable, "-c", "import sys; sys.stdin.read()"], stdin=subprocess.PIPE)
+    try:
+        found = guard.descendants(os.getpid(), guard.list_processes())
+        assert child.pid in found, "the child %d that this process started is not among its descendants %r" % (child.pid, found)
+    finally:
+        child.stdin.close()
+        child.wait()
 
 
 def test_the_guard_ends_the_whole_tree_and_says_what_it_saw_when_the_memory_is_under_the_floor(tmp_path):
