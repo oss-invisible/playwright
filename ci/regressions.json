@@ -4397,7 +4397,7 @@
    "windows"
   ],
   "defect": "in every round of a branch (a pull request whose core comes from a branch) the cells of firefox-launch-matrix.yml ran on the published engine with the core of the line and was red by construction, before any cell of its own (runs 50807720185 fakeweb and 50807719813 firefox-launch-matrix, pull_request on r77/final-15 5d4dde9f, \"Browser.setNoBrowserProxy ... road\"); the cells now use .github/actions/engine (the security state is set only on a round of a line) and the log says ENGINE: the candidate of the line with its run and seal tag, or the published sealed binary",
-  "fix": "oss-invisible/playwright@eb1d1158308c9107819d898caaf296bbdc9028b5",
+  "fix": "oss-invisible/playwright@f00bc37f0c0e6815817e538589c6f4ab9061dabe",
   "pr": "oss-invisible/playwright#729",
   "added": "2026-12-21"
  }
