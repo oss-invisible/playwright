@@ -3643,9 +3643,9 @@
  {
   "test": "tests/test_the_e2e_memory_guard.py::test_the_processes_are_read_without_creating_a_process",
   "os": [
-   "linux",
    "windows"
   ],
+  "why_os": "red on the old code on Windows only: the old code read the processes of Windows with a tasklist run, which has no parent and creates a process; on Linux the old code already read /proc without a process and with the parent, so the test is green there on the old code too",
   "defect": "the guard read the processes of Windows by running `tasklist` for every sample, with a fixed 60 s; on a Windows runner loaded by four pytest workers (one in a long test) the process creation waited past it and test_the_machine_is_read_for_real never reached its assertion (unit run 50687832302, job 156408131354, windows py3.14; the same worker stalled 45-73 s in other tests of the job). The guard reads the processes with one NtQuerySystemInformation call and creates no process.",
   "fix": "oss-invisible/playwright@54e4a353082f04f693f0eb8fe35ef374ffd69f4c",
   "pr": "oss-invisible/playwright#721",
@@ -3654,9 +3654,9 @@
  {
   "test": "tests/test_the_e2e_memory_guard.py::test_the_parent_the_name_and_the_memory_of_this_process_are_read_as_the_system_says",
   "os": [
-   "linux",
    "windows"
   ],
+  "why_os": "red on the old code on Windows only: the old code read the processes of Windows with a tasklist run, which has no parent and creates a process; on Linux the old code already read /proc without a process and with the parent, so the test is green there on the old code too",
   "defect": "the read of the processes on Windows gave no parent (tasklist has none), so the processes of a tree could not be found by parent there; the system call gives the parent, the name and the working set, read as the system says.",
   "fix": "oss-invisible/playwright@54e4a353082f04f693f0eb8fe35ef374ffd69f4c",
   "pr": "oss-invisible/playwright#721",
@@ -3665,11 +3665,11 @@
  {
   "test": "tests/test_the_e2e_memory_guard.py::test_the_children_of_this_process_are_found_by_parent_on_the_real_machine",
   "os": [
-   "linux",
    "windows"
   ],
+  "why_os": "red on the old code on Windows only: the old code read the processes of Windows with a tasklist run, which has no parent and creates a process; on Linux the old code already read /proc without a process and with the parent, so the test is green there on the old code too",
   "defect": "the read of the processes on Windows gave no parent (tasklist has none), so the children of a process could not be found by parent there; the system call gives the parent and the children of the process are found on the real machine.",
-  "fix": "oss-invisible/playwright@47a427715484d538d274283805e98fb23c2ba150",
+  "fix": "oss-invisible/playwright@54e4a353082f04f693f0eb8fe35ef374ffd69f4c",
   "pr": "oss-invisible/playwright#721",
   "added": "2026-12-21"
  }
