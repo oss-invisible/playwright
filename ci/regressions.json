@@ -4378,5 +4378,27 @@
   "fix": "oss-invisible/playwright@a772f1b5048de3faa24ddfb122ebed34f8e1c07a",
   "pr": "oss-invisible/playwright#728",
   "added": "2026-12-21"
+ },
+ {
+  "test": "tests/test_the_e2e_jobs_take_the_engine_from_one_action.py::test_the_walk_legs_of_the_fake_web_take_their_engine_from_the_action_and_no_leg_fetches_the_published_one",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "in every round of a branch (a pull request whose core comes from a branch) the walk legs of fakeweb.yml ran on the published engine with the core of the line and was red by construction, before any cell of its own (runs 50807720185 fakeweb and 50807719813 firefox-launch-matrix, pull_request on r77/final-15 5d4dde9f, \"Browser.setNoBrowserProxy ... road\"); the legs now use .github/actions/engine, after the core of the round, the package and the security state: a round of a line runs on the engine of the candidate that ci/engine-candidate.json names, a round of main on the published one",
+  "fix": "oss-invisible/playwright@eb1d1158308c9107819d898caaf296bbdc9028b5",
+  "pr": "oss-invisible/playwright#729",
+  "added": "2026-12-21"
+ },
+ {
+  "test": "tests/test_the_e2e_jobs_take_the_engine_from_one_action.py::test_the_launch_matrix_takes_its_engine_from_the_action_and_says_in_its_log_which_one_it_ran",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "in every round of a branch (a pull request whose core comes from a branch) the cells of firefox-launch-matrix.yml ran on the published engine with the core of the line and was red by construction, before any cell of its own (runs 50807720185 fakeweb and 50807719813 firefox-launch-matrix, pull_request on r77/final-15 5d4dde9f, \"Browser.setNoBrowserProxy ... road\"); the cells now use .github/actions/engine (the security state is set only on a round of a line) and the log says ENGINE: the candidate of the line with its run and seal tag, or the published sealed binary",
+  "fix": "oss-invisible/playwright@eb1d1158308c9107819d898caaf296bbdc9028b5",
+  "pr": "oss-invisible/playwright#729",
+  "added": "2026-12-21"
  }
 ]
