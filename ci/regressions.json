@@ -3661,5 +3661,16 @@
   "fix": "oss-invisible/playwright@54e4a353082f04f693f0eb8fe35ef374ffd69f4c",
   "pr": "oss-invisible/playwright#721",
   "added": "2026-12-21"
+ },
+ {
+  "test": "tests/test_the_e2e_memory_guard.py::test_the_children_of_this_process_are_found_by_parent_on_the_real_machine",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the read of the processes on Windows gave no parent (tasklist has none), so the children of a process could not be found by parent there; the system call gives the parent and the children of the process are found on the real machine.",
+  "fix": "oss-invisible/playwright@47a427715484d538d274283805e98fb23c2ba150",
+  "pr": "oss-invisible/playwright#721",
+  "added": "2026-12-21"
  }
 ]
