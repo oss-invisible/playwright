@@ -8,8 +8,9 @@
 # at a time, both driven by the stock Playwright client (scripts/run_fakeweb.py). The verdict is "the same outcome as stock", never a time: no step asserts a
 # duration, and a stock Firefox that is not what tests/fakeweb/pages.json declares makes the leg red as a BROKEN CONTROL, not as a finding about ours.
 #
-# WHICH ENGINE. The published one (`python -m invisible_playwright fetch`), as e2e.yml. The candidate of the engine repository runs the same entry on its own
-# binary (scripts/run_fakeweb.py --binary), and judges the four e2e tests of this fake web as the suite `wrapper.e2e.fakeweb` of ci/required-suites.json.
+# WHICH ENGINE. The one of the round, as e2e.yml (the action .github/actions/engine): a round of a line (its core comes from a branch) runs on the engine of the
+# candidate that ci/engine-candidate.json names; a round of main runs on the published one (`python -m invisible_playwright fetch`). The candidate of the engine
+# repository runs the same entry on its own binary (scripts/run_fakeweb.py --binary), and judges the four e2e tests of this fake web as the suite `wrapper.e2e.fakeweb` of ci/required-suites.json.
 #
 # WHEN. A pull request or a push to main that touches the fake web or this file (the journey and the hard pages are not a round for every change); again by hand
 # with `workflow_dispatch`. Four legs, a profile on a system each (Linux under Xvfb, Windows); no leg is repeated or forgiven, and the ONE verdict of the workflow is the
@@ -134,8 +135,11 @@ jobs:
       # STEALTHFOX_SECURITY_STATE set the core neither downloads nor generates one. BEFORE `fetch`, which makes the state present (it would download and generate it).
       - name: The security state (a fixed directory of the repository)
         run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
-      - name: Fetch the published firefox binary
-        run: echo "FF=$(cd "$RUNNER_TEMP" && python -m invisible_playwright fetch | tail -1)" >> "$GITHUB_ENV"
+      - name: The engine of the round
+        uses: ./.github/actions/engine
+        with:
+          core-source: ${{ needs.core-on-index.outputs.source }}
+          core-sha: ${{ needs.core-on-index.outputs.core_sha }}
       # The GeoIP database made by the repository (no download, the same bytes every run).
       - name: The GeoIP database (made by the repository, same bytes every run)
         run: python scripts/ci_lab_geoip.py build

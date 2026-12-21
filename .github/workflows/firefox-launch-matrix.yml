@@ -137,20 +137,36 @@ jobs:
           python -m pip install --upgrade pip
           pip install .
 
-      - name: Fetch the sealed binary
+      # WHICH ENGINE. The one of the round (the action .github/actions/engine, as e2e.yml): a round of a line (its core comes from a branch) runs on the engine of
+      # the candidate that ci/engine-candidate.json names, sealed with the tag of the candidate; a round of main, of a publication or of a branch whose core is on the
+      # index runs on the published sealed binary (`fetch`), as before. The security state is set only on a line round: there the action does not call `fetch`, which
+      # is what makes it present; on the published path `fetch` makes it itself, and the round stays what it was.
+      - name: The security state (a fixed directory of the repository)
+        if: needs.core-on-index.outputs.source == 'branch'
+        shell: bash
+        run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
+      - name: The engine of the round
+        id: engine
+        uses: ./.github/actions/engine
+        with:
+          core-source: ${{ needs.core-on-index.outputs.source }}
+          core-sha: ${{ needs.core-on-index.outputs.core_sha }}
+
+      - name: The engine this cell runs on (said in the log)
         shell: pwsh
+        env:
+          CORE_SOURCE: ${{ needs.core-on-index.outputs.source }}
         run: |
-          $fetchOutput = @(python -m invisible_playwright fetch)
-          $fetchExit = $LASTEXITCODE
-          $fetchOutput | ForEach-Object { Write-Host $_ }
-          if ($fetchExit -ne 0) {
-              exit $fetchExit
-          }
-          $ffPath = [string]($fetchOutput | Select-Object -Last 1)
-          $ffPath = $ffPath.Trim()
+          $ffPath = ([string]$env:FF).Trim()
           if (-not $ffPath -or -not (Test-Path $ffPath)) {
-              Write-Error "fetch reported no firefox.exe at '$ffPath'"
+              Write-Error "the engine of the round reported no firefox.exe at '$ffPath'"
               exit 1
+          }
+          if ($env:CORE_SOURCE -eq 'branch') {
+              $pointer = Get-Content ci/engine-candidate.json -Raw | ConvertFrom-Json
+              Write-Host "ENGINE: the candidate of the line $($pointer.line) (run $($pointer.run_id), series $($pointer.series_sha), seal tag $($pointer.seal_tag)), as ci/engine-candidate.json names it: $ffPath"
+          } else {
+              Write-Host "ENGINE: the published sealed binary (the one the core is sealed to): $ffPath"
           }
           "FF_PATH=$ffPath" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 

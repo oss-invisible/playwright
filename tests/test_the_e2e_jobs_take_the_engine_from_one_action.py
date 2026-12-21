@@ -12,6 +12,8 @@ What is held here, by the text of the workflows (no YAML library is a dependency
   with `core-source` and `core-sha` from the core-on-index job of the round (never a literal: a literal would answer for every round the same);
 * the action asks `ci_engine_candidate.py resolve` first, takes the candidate's engine (download, sha256, seal with the tag of the candidate, the three variables the gate sets)
   only when the answer is `candidate`, and fetches the published engine only when it is `published`; neither branch is `continue-on-error` or `|| true`;
+* the `walk` legs of fakeweb.yml and the `smoke` cells of firefox-launch-matrix.yml take their engine from the same action, after the core, the package and the security state,
+  and the matrix says in its log which engine it ran (the candidate the pointer names, or the published sealed binary);
 * core-on-index.yml hands on the commit of the core it built (`core_sha`), which is what the engine's core is compared with;
 * the pointer, when a tree has one, is one `set` could have written.
 """
@@ -108,6 +110,50 @@ def test_the_action_has_a_branch_with_the_pointer_and_a_branch_without():
     for step in steps:
         assert "continue-on-error" not in step and "|| true" not in step, "a step of the action that fails silently is a round on the wrong engine: %s" % step.splitlines()[0]
         assert "shell: bash" in step
+
+
+def _the_engine_step(job, where):
+    """The step that uses the action, once, named as the e2e jobs name it, with the two inputs from the core-on-index job of the round and no condition."""
+    assert job.count(USE) == 1, "%s uses the action %d times, once is expected" % (where, job.count(USE))
+    step = next(s for s in _steps(job) if USE in s)
+    assert step.startswith("name: The engine of the round\n"), "%s: the step is not named 'The engine of the round': %r" % (where, step.splitlines()[0])
+    assert "          core-source: ${{ needs.core-on-index.outputs.source }}\n" in step, "%s does not hand on how the core of this round was made" % where
+    assert "          core-sha: ${{ needs.core-on-index.outputs.core_sha }}\n" in step, "%s does not hand on the commit of the core of this round" % where
+    assert "continue-on-error" not in step and "\n        if:" not in step, "%s: the engine step has no condition and cannot fail silently" % where
+    assert "core-on-index" in job.split("    steps:")[0], "%s does not wait for core-on-index, whose outputs it reads" % where
+    return step
+
+
+def test_the_walk_legs_of_the_fake_web_take_their_engine_from_the_action_and_no_leg_fetches_the_published_one():
+    """fakeweb.yml: a round of a line ran its `walk` legs on the published engine (red at the launch with the line's core, in every round of a branch)."""
+    text = _text("fakeweb.yml")
+    assert "invisible_playwright fetch" not in text.split("\njobs:\n")[1], (
+        "fakeweb.yml fetches the published engine in a step: the legs take their engine from `uses: ./.github/actions/engine`, which fetches it only when the round has no pointer")
+    assert "Fetch the published firefox binary" not in text
+    job = _jobs(text)["walk"]
+    _the_engine_step(job, "walk")
+    assert job.count(USE_CORE) == 1, "walk installs the core of the round %d times, once is expected" % job.count(USE_CORE)
+    state = "python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json"
+    assert job.index(USE_CORE) < job.index(PACKAGE) < job.index(state) < job.index(USE) < job.index("scripts/run_fakeweb.py"), (
+        "walk: the engine comes after the core of the round, the package and the security state (the seal and `fetch` are the core's), and before the first leg that reads $FF")
+
+
+def test_the_launch_matrix_takes_its_engine_from_the_action_and_says_in_its_log_which_one_it_ran():
+    """firefox-launch-matrix.yml: a round of a line runs the matrix on the engine of the candidate, a round of main or of a publication on the published sealed binary, and the log says which."""
+    text = _text("firefox-launch-matrix.yml")
+    assert "invisible_playwright fetch" not in text.split("\njobs:\n")[1], "the matrix fetches the published engine in a step: only the action does, in its branch without the pointer"
+    assert "Fetch the sealed binary" not in text
+    job = _jobs(text)["smoke"]
+    _the_engine_step(job, "smoke")
+    assert job.count(USE_CORE) == 1
+    state = next(s for s in _steps(job) if "ci_lab_security_state.py set --pin ci/security-state.pin.json" in s)
+    assert "        if: needs.core-on-index.outputs.source == 'branch'\n" in state, (
+        "the security state is set only on a round of a line: on the published path `fetch` makes it, and a round of main stays what it was")
+    said = next(s for s in _steps(job) if "ENGINE:" in s)
+    assert 'FF_PATH=$ffPath' in said and "$env:FF" in said and "ci/engine-candidate.json" in said and "the published sealed binary" in said, (
+        "the step that says which engine the cell runs on names the candidate (from the pointer) or the published binary, and hands FF on as FF_PATH")
+    assert job.index(USE_CORE) < job.index("pip install .") < job.index(state) < job.index(USE) < job.index(said) < job.index("name: Verify firefox.exe can launch standalone"), (
+        "smoke: core of the round, package, security state, the engine of the round, the line that says which, and only then the launch")
 
 
 def test_the_core_workflow_hands_on_the_commit_of_the_core_it_built():
