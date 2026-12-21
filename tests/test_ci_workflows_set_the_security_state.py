@@ -15,10 +15,10 @@ pytestmark = pytest.mark.unit
 
 WORKFLOWS = Path(__file__).resolve().parents[1] / ".github" / "workflows"
 SET = "python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json"
-#: The step that makes the engine present, by workflow: e2e.yml takes it from the action of the round (the candidate's on a line, the published one otherwise;
-#: the action runs `fetch` for the published one), fakeweb.yml still fetches the published one itself.
+#: The step that makes the engine present, by workflow: e2e.yml and fakeweb.yml take it from the action of the round (the candidate's on a line, the published one
+#: otherwise; the action runs `fetch` for the published one).
 FETCH = {"e2e.yml": "      - name: The engine of the round\n",
-         "fakeweb.yml": "      - name: Fetch the published firefox binary\n"}
+         "fakeweb.yml": "      - name: The engine of the round\n"}
 RUNS_PYTEST = {
     "tests.yml": "      - name: Run pytest\n",
     "e2e.yml": "      - name: Run this part of the e2e under a virtual display, without the root ones\n",

@@ -154,6 +154,9 @@ def test_the_launch_matrix_takes_its_engine_from_the_action_and_says_in_its_log_
         "the step that says which engine the cell runs on names the candidate (from the pointer) or the published binary, and hands FF on as FF_PATH")
     assert job.index(USE_CORE) < job.index("pip install .") < job.index(state) < job.index(USE) < job.index(said) < job.index("name: Verify firefox.exe can launch standalone"), (
         "smoke: core of the round, package, security state, the engine of the round, the line that says which, and only then the launch")
+    snippet = next(s for s in _steps(job) if "Run reporter's exact InvisiblePlaywright snippet" in s)
+    assert 'binary_path = os.environ.get("INVPW_BINARY_PATH") or None' in snippet and "InvisiblePlaywright(seed=9128, binary_path=binary_path)" in snippet, (
+        "a candidate is sealed locally and the library does not read INVPW_BINARY_PATH (run 50827061857: SealError on every cell): the snippet hands the path on as binary_path=")
 
 
 def test_the_core_workflow_hands_on_the_commit_of_the_core_it_built():

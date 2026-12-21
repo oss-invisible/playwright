@@ -214,8 +214,13 @@ jobs:
           host = int(os.environ["HOST_BUILD"])
 
 
+          # A round of a line runs on the candidate, sealed LOCALLY: the library does not read INVPW_BINARY_PATH (the test scripts translate it), so the snippet
+          # hands the path on as binary_path=, the one thing it does beyond the reporter's code. A round of main has no such variable and downloads, as the reporter does.
+          binary_path = os.environ.get("INVPW_BINARY_PATH") or None
+
+
           async def main():
-              async with InvisiblePlaywright(seed=9128) as browser:
+              async with InvisiblePlaywright(seed=9128, binary_path=binary_path) as browser:
                   page = await browser.new_page()
                   await page.goto('about:blank')
                   print('OK: page loaded, url =', page.url)
