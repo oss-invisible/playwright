@@ -2,7 +2,7 @@
 
 A page may open a popup only for 5 s after the PRESS of the mouse (``_waits.GESTURE_NEVER_EXPIRES``), so a browser that stands still between the
 press and the release makes no popup and the test judges the machine (runs 51046901633 and 51057818494). A file is safe when it names
-``GESTURE_NEVER_EXPIRES`` or ``open_by_key``, or takes the ``browser`` fixture of ``conftest.py``, which runs with that preference.
+``GESTURE_NEVER_EXPIRES`` or ``open_by_key``, or its tests take the ``browser`` fixture of ``conftest.py``, which runs with that preference.
 
 LIMIT: the check reads a file, not a launch: a file that names one of them for one browser and clicks a popup in another passes.
 """
@@ -39,7 +39,7 @@ def judged_by_the_clock(source: str) -> bool:
             names.add(node.id)
         elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
             functions.append(node)
-    shared_browser = not any(f.name == "browser" for f in functions) and any(a.arg == "browser" for f in functions for a in f.args.args)
+    shared_browser = not any(f.name == "browser" for f in functions) and any(a.arg == "browser" for f in functions if f.name.startswith("test_") for a in f.args.args)
     return opens and clicks and not shared_browser and not names.intersection(SAFE)
 
 
@@ -63,6 +63,7 @@ def test_the_shared_browser_of_conftest_keeps_the_gesture() -> None:
     ('PAGE = "window.open(1)"\ndef test_a(binary):\n    launch(binary, extra_prefs=GESTURE_NEVER_EXPIRES).click()\n', False),
     ('PAGE = "window.open(1)"\ndef test_a(browser):\n    browser.page.click("#o")\n', False),
     ('PAGE = "window.open(1)"\ndef browser():\n    pass\ndef test_a(browser):\n    browser.page.click("#o")\n', True),
+    ('PAGE = "window.open(1)"\ndef helper(browser):\n    browser.click()\n', True),
     ('def test_a(page):\n    """window.open(1)"""\n    page.click("#o")\n', False),
 ])
 def test_the_check_sees_the_popups_that_a_click_opens(body: str, judged: bool) -> None:
