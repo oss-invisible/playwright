@@ -37,6 +37,17 @@ def answered(result: dict) -> bool:
     return harness not in ("TIMEOUT", "NO_RESULT") or any(status not in ("TIMEOUT", "NOTRUN") for status in subtests)
 
 
+def write_durations(source: Path, target: Path) -> None:
+    """The seconds of the pages that take a second or more, per system: the next durations.json."""
+    seconds: dict = collections.defaultdict(lambda: collections.defaultdict(list))
+    for path in sorted(source.rglob("results-*.jsonl")):
+        for text in path.read_text(encoding="utf-8").splitlines():
+            line = json.loads(text)
+            seconds[line["system"]][line["url"]].append(line["seconds"])
+    table = {system: {url: round(sum(v) / len(v), 1) for url, v in sorted(pages.items()) if sum(v) / len(v) >= 1} for system, pages in seconds.items()}
+    target.write_text(json.dumps(table, indent=0) + "\n", encoding="utf-8")
+
+
 def main() -> int:
     source, target = Path(sys.argv[1]), Path(sys.argv[2])
     target.mkdir(parents=True, exist_ok=True)
@@ -90,6 +101,7 @@ def main() -> int:
                 rows.append((system, kind, url, clean(name), "/".join(sorted(ours)), "/".join(sorted(real)), clean(sides["ours"][0][1]), clean(sides["retail"][0][1])))
     (target / "differences.tsv").write_text("".join("\t".join(row) + "\n" for row in [("system", "kind", "url", "subtest", "ours", "retail", "ours message", "retail message")] + rows), encoding="utf-8")
     times = [json.loads(p.read_text(encoding="utf-8")) for p in sorted(source.rglob("time-*.json"))]
+    write_durations(source, target / "durations.json")
     lines = []
     for system in sorted({system for system, _ in expected}):
         lines.append("%s: listed pages skipped %d, repeated pages %d, retail never reported and not listed %d" % (system, *(totals[system, key] for key in ("silent", "repeated", "unlisted"))))

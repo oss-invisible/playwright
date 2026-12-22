@@ -65,8 +65,13 @@ jobs:
             images
             media
             interfaces
-            webaudio
-            html/canvas
+            css/support
+            css/fonts
+            html/resources
+            html/common
+            service-workers/service-worker/resources
+      - name: The folders of the suite that folders.json names
+        run: git -C wpt sparse-checkout add $(python wpt_bank/folders.py list | tr -d '\r')
       - name: The Linux packages (the run's linux-deps job)
         if: runner.os == 'Linux'
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
@@ -93,6 +98,8 @@ jobs:
           pulseaudio --start --exit-idle-time=-1
           pactl load-module module-null-sink sink_name=nowhere rate=48000
           pactl set-default-sink nowhere
+          pactl info
+          pactl list short sinks
       - name: The wrapper (as published), its engine, and what the test server needs
         run: |
           set -euo pipefail
@@ -114,8 +121,8 @@ jobs:
         timeout-minutes: 10
         run: |
           RUN=(python -u wpt_bank/run.py --wpt wpt --manifest "$RUNNER_TEMP/MANIFEST.json" --venv "$RUNNER_TEMP/venv" --out out
-               --shard ${{ matrix.shard }} --shards 8
-               webaudio html/canvas/element/path-objects html/canvas/element/pixel-manipulation html/canvas/element/text)
+               --shard ${{ matrix.shard }} --shards 8)
+          if [ "$RUNNER_OS" = Linux ] && [ ${{ matrix.shard }} = 0 ]; then export MOZ_LOG=cubeb:4 MOZ_LOG_FILE="$PWD/out/cubeb"; mkdir -p out; fi
           if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a -s "-screen 0 1920x1080x24 -noreset" "${RUN[@]}"; else "${RUN[@]}"; fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
@@ -138,7 +145,12 @@ jobs:
         with:
           pattern: r-*
           path: reports
+      - name: Every folder of the patch series has its folders of the suite, or a reason
+        run: |
+          curl -fsS --retry 3 -o SERIES https://raw.githubusercontent.com/oss-invisible/firefox_antidetect_patch/main/SERIES
+          python wpt_bank/folders.py check SERIES
       - name: One table of every sub-test on the two sides
+        if: always()
         run: python wpt_bank/merge.py reports census
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()

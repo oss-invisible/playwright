@@ -28,6 +28,7 @@ sys.path.insert(0, str(HERE))
 import _dualstack_cells as cells  # noqa: E402
 import _retail_reference as retail  # noqa: E402
 import collect  # noqa: E402
+import folders  # noqa: E402
 import merge  # noqa: E402
 import webfont_probe  # noqa: E402
 from _stock_twin import MARIONETTE_ARGS, OwnDisplay  # noqa: E402
@@ -202,13 +203,12 @@ def main() -> int:
     parser.add_argument("--out", required=True, type=Path)
     parser.add_argument("--shard", required=True, type=int)
     parser.add_argument("--shards", required=True, type=int)
-    parser.add_argument("folders", nargs="+")
     args = parser.parse_args()
     started = time.monotonic()
     args.out.mkdir(parents=True, exist_ok=True)
     system = platform.system().lower()
     tag = "%s-%d" % (system, args.shard)
-    tests, left_out = manifest_tests(json.loads(args.manifest.read_text(encoding="utf-8")), args.folders)
+    tests, left_out = manifest_tests(json.loads(args.manifest.read_text(encoding="utf-8")), folders.run_folders())
     silent = json.loads((HERE / "timeouts.json").read_text(encoding="utf-8")).get(system, {})
     costs = dict(json.loads((HERE / "durations.json").read_text(encoding="utf-8")).get(system, {}))
     costs.update({url: costs.get(url, UNKNOWN_S) / 2 for url in silent})
