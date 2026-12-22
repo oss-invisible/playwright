@@ -28,7 +28,8 @@ from http.server import BaseHTTPRequestHandler
 
 import pytest
 
-from _bfcache_evidence import decide_outcome, read_after_go_back, record_protocol_events, wait_cacheable
+from _bfcache_evidence import (HOST_HELD_STILL, decide_outcome, leave_by_its_own_navigation, read_after_go_back, record_protocol_events,
+                               wait_cacheable)
 from _evidence_on_failure import FailureEvidence
 from _servers import LocalServer
 
@@ -39,20 +40,7 @@ STRATEGY_1 = {
     "network.dns.localDomains": "a.test,b.test,c.test",
 }
 
-# The lab holds still the two things of the HOST that decide whether a page the cache took is still there when the test goes back, so that the
-# memory of the runner does not decide whether the cache holds (a red then would say something about the machine, not about the engine):
-# * how many pages the cache keeps: by default `nsSHistory` computes it from the PHYSICAL memory of the machine (at most 8; nsSHistory.cpp
-#   CalcMaxTotalViewers), here it is 8;
-# * the low-memory watcher: on Linux Firefox reads /proc/meminfo every second and, when what is available is under 5% of the total or under 200 MB,
-#   sends memory-pressure, which evicts EVERY page of the cache (AvailableMemoryWatcherLinux.cpp, nsSHistory.cpp). Both thresholds at 0 here
-#   (they are static prefs; the percent one exists on Linux only and is ignored elsewhere).
-# Nothing of this is in the product: a user's Firefox keeps both defaults, and so does ours.
-LAB_PREFS = {
-    **STRATEGY_1,
-    "browser.sessionhistory.max_total_viewers": 8,
-    "browser.low_commit_space_threshold_percent": 0,
-    "browser.low_commit_space_threshold_mb": 0,
-}
+LAB_PREFS = {**STRATEGY_1, **HOST_HELD_STILL}
 
 # What a document with a worker runs: the worker answers every message with its count.
 OWNER = """<script>
@@ -200,8 +188,7 @@ def _the_case(firefox_binary, sites, events, where, away, how, reads):
         if how == "goto":
             page.goto(sites[away], wait_until="load")   # Page.navigate: a new browsing context for the top
         else:
-            with page.expect_navigation(wait_until="load"):   # the page's own navigation: the same browsing context
-                page.evaluate("url => { location.href = url; }", sites[away])
+            leave_by_its_own_navigation(page, sites[away])   # the same browsing context
         committed = _index(events, forward, "Page.navigationCommitted", lambda p: p.get("url", "").endswith("/other"))
         assert committed is not None, "no commit of the new page was seen"
         promised = _commit_order_is_promised()

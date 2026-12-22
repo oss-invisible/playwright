@@ -15,12 +15,28 @@ the page was `restored` from the cache, or the document was built again (`reload
 not use the cache: a navigation the PARENT starts (`Page.navigate`, `goto`, to the same site or to another) is checked by the parent against the
 requests in the old document's loadgroup, and the navigation's own DocumentChannel may still be there when the check runs (measured 2026-11-12,
 SHIPBFCache log: `AllowedInBFCache` found "requests in the loadgroup" in 15 of 56 goto sessions, never after the page's own navigation). The test then asserts the worker's contract for the outcome that happened, whole, and says which it was.
+
+A test that needs the page back leaves it with `leave_by_its_own_navigation`, never with `goto` (`test_a_page_that_must_come_back_from_the_cache_leaves_by_its_own_navigation.py`).
 """
 from __future__ import annotations
 
 import time
 from dataclasses import dataclass, field
 from typing import Callable, List
+
+# The lab holds still the two things of the HOST that decide whether a page the cache took is still there when the test goes back, so that the
+# memory of the runner does not decide whether the cache holds (a red then would say something about the machine, not about the engine):
+# * how many pages the cache keeps: by default `nsSHistory` computes it from the PHYSICAL memory of the machine (at most 8; nsSHistory.cpp
+#   CalcMaxTotalViewers), here it is 8;
+# * the low-memory watcher: on Linux Firefox reads /proc/meminfo every second and, when what is available is under 5% of the total or under 200 MB,
+#   sends memory-pressure, which evicts EVERY page of the cache (AvailableMemoryWatcherLinux.cpp, nsSHistory.cpp). Both thresholds at 0 here
+#   (they are static prefs; the percent one exists on Linux only and is ignored elsewhere).
+# Nothing of this is in the product: a user's Firefox keeps both defaults, and so does ours.
+HOST_HELD_STILL = {
+    "browser.sessionhistory.max_total_viewers": 8,
+    "browser.low_commit_space_threshold_percent": 0,
+    "browser.low_commit_space_threshold_mb": 0,
+}
 
 #: The navigation id of a restore: Juggler's FrameTree.announceRestoredDocument gives it `nav-bfcache-<n>`; a document loaded again has the id of its load.
 RESTORE_PREFIX = "nav-bfcache-"
@@ -134,6 +150,14 @@ def record_protocol_events(monkeypatch) -> list:
 
     monkeypatch.setattr(EventListeners, "dispatch_event", record)
     return seen
+
+
+def leave_by_its_own_navigation(page, url: str) -> None:
+    """The page goes to ``url`` by its own ``location.href``, and this returns when that page has loaded. A page that must come back from the
+    cache is left like this. A ``goto`` is started by the parent, which may ask whether the page can be kept before it knows that the one request left in
+    the page's loadgroup is that same navigation, and then Firefox refuses the page (``CanonicalBrowsingContext::AllowedInBFCache``), the retail one too."""
+    with page.expect_navigation(url=url, wait_until="load"):
+        page.evaluate("url => { location.href = url; }", url)
 
 
 def wait_cacheable(page, seconds: float = 10.0) -> None:

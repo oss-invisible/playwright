@@ -5336,5 +5336,49 @@
   "fix": "oss-invisible/playwright@053cdbf054f1c720e4ebe3385b21d0ba6f12606c",
   "pr": "oss-invisible/playwright#745",
   "added": "2026-12-22"
+ },
+ {
+  "test": "tests/test_a_page_that_must_come_back_from_the_cache_leaves_by_its_own_navigation.py::test_a_test_that_needs_the_page_back_leaves_it_by_its_own_navigation",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "two tests of the bench asked for a page back from the back-forward cache after leaving it with `goto`: Firefox may refuse the cache for a navigation the parent starts (CanonicalBrowsingContext::AllowedInBFCache, the retail one too), and a round of main was red with nothing wrong in the product (job 157880027513)",
+  "fix": "oss-invisible/playwright@2cb0a53fae1f9e77691173b84c4f7f5f7f632306",
+  "pr": "oss-invisible/playwright#747",
+  "added": "2026-12-22"
+ },
+ {
+  "test": "tests/test_every_dualstack_run_has_the_two_clocks_of_happy_eyeballs_chosen_in_one_place.py::test_the_case_of_ours_and_of_retail_carries_the_clocks_into_the_prefs_the_browser_is_given",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the dual-stack lab left the 25 ms wait for the preferred address and the 50 ms delay before the next attempt to the speed of the machine: a slow runner connected retail over the other family and the matrix was red (jobs 157801749894 and 157838981496)",
+  "fix": "oss-invisible/playwright@71a035c23ba8c6afd2bfacccdab8de0347a9bc2a",
+  "pr": "oss-invisible/playwright#746",
+  "added": "2026-12-22"
+ },
+ {
+  "test": "tests/test_the_count_of_the_ping_processes_of_a_run_does_not_depend_on_the_polling_alone.py::test_a_run_leaves_the_process_of_the_tests_no_adopter_of_the_orphans_of_the_other_tests",
+  "os": [
+   "linux"
+  ],
+  "why_os": "the role of adopter of the orphans is a call of Linux (PR_SET_CHILD_SUBREAPER): on Windows the test runs and no process has it",
+  "defect": "a run of the dual-stack lab made the process of the tests the adopter of the orphans of its descendants and never gave the role back: the detached git of a later test stayed a dead child of that process, and a test that waits for the name of its own child read ['git'] (job 157899939958)",
+  "fix": "oss-invisible/playwright@f8a7251a9bf313fdf503e75224860f5e3a86c9de",
+  "pr": "oss-invisible/playwright#746",
+  "added": "2026-12-22"
+ },
+ {
+  "test": "tests/test_publish_gate_wiring.py::test_the_suite_before_the_upload_runs_on_the_workers_of_a_round",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "publish.yml ran the suite in one process and the rounds run it on four workers, one file to a worker: a file that depends on what another file left in the process was first seen in the run of a tag, where a red is a version number that is never published",
+  "fix": "oss-invisible/playwright@f8a7251a9bf313fdf503e75224860f5e3a86c9de",
+  "pr": "oss-invisible/playwright#746",
+  "added": "2026-12-22"
  }
 ]

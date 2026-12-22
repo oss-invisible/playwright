@@ -42,13 +42,13 @@ def _child(code, *args):
 
 def test_the_watcher_flags_a_connection_in_flight_to_a_non_loopback_address():
     with Watcher(match="python") as watcher:
-        child = _child(CHILD_SYN, 4)
+        child = _child(CHILD_SYN, 120)
         try:
             state = child.stdout.readline().strip()
             if state != "in-flight":
                 pytest.skip("this host refuses a connect to %s:%d at once (%s): a SYN_SENT cannot be observed here"
                             % (BLACKHOLE + (state,)))
-            seen = ds.wait_until(lambda: any(c.remote == "%s:%d" % BLACKHOLE for c in watcher.direct), 3)
+            seen = ds.wait_until(lambda: any(c.remote == "%s:%d" % BLACKHOLE for c in watcher.direct), 30)
         finally:
             child.kill()
             child.wait()
@@ -72,7 +72,7 @@ s = socket.create_connection(("127.0.0.1", %d))
 u = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
 u.connect(("127.0.0.1", %d))
 print("up", flush=True)
-time.sleep(1.5)
+time.sleep(120)
 """ % (listener.getsockname()[1], udp.getsockname()[1])
     with Watcher(match="python") as watcher:
         child = _child(code)
@@ -92,14 +92,14 @@ time.sleep(1.5)
 
 def test_the_watcher_lists_the_names_of_the_descendants():
     with Watcher(match="no-such-process-name") as watcher:
-        child = _child("import time; print('x', flush=True); time.sleep(2)")
+        child = _child("import time; print('x', flush=True); time.sleep(120)")
         try:
             child.stdout.readline()
-            assert ds.wait_until(lambda: watcher.process_names, 3)
+            # The name of ITS child, not a name: the process of the tests can have another child, dead or alive (job 157899939958 read ['git'] and killed its own before the watcher saw it).
+            assert ds.wait_until(lambda: any("python" in n.lower() for n in watcher.process_names), 30), watcher.process_names
         finally:
             child.kill()
             child.wait()
-    assert any("python" in n.lower() for n in watcher.process_names), watcher.process_names
     assert watcher.direct == [] and not watcher.watched_pids, "an unmatched name is listed but not judged"
 
 
