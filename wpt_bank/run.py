@@ -100,8 +100,8 @@ def manifest_tests(manifest: dict, folders: list) -> tuple:
             where = "/".join(path)
             if not any(where.startswith(folder + "/") for folder in folders):
                 continue
-            for url, extras in node[1:]:
-                url = "/" + (url or where)
+            for entry in node[1:]:  # [url, extras]; a reftest has its references between the two
+                url, extras = "/" + (entry[0] or where), entry[-1]
                 reason = kind if kind != "testharness" else ("testdriver" if extras.get("testdriver") else None)
                 if reason:
                     left_out.setdefault(reason, []).append(url)
