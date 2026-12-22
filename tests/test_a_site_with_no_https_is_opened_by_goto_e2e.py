@@ -37,6 +37,7 @@ from _servers import LocalServer
 from _session_end import EndingPlaywright
 from _socks_servers import EXIT, Gateway, declare_exit, forget_exit
 from invisible_core.juggler.lifecycle import Lifecycle
+from invisible_playwright.sync_api import Error
 
 pytestmark = pytest.mark.e2e
 
@@ -283,3 +284,32 @@ def test_a_click_on_a_link_to_a_site_with_no_https_ends_on_the_http_page(firefox
         # ⛔ Behind the HTTP proxy the browser opens no tunnel to 443 for this click (measured, runs 51178415094): it says nothing about the upgrade there.
         if lab.proxy is None:
             lab.check_the_upgrade_was_tried()
+
+
+@pytest.mark.parametrize("lab", [(road, https) for road in ROADS for https in ("refused", "mute", "answers-404")], indirect=True, ids="-".join)
+def test_wait_for_url_reload_and_back_follow_the_fall_back(firefox_binary, lab, events):
+    url = "http://%s/" % SITE
+    with lab.browser(firefox_binary) as browser:
+        page = lab.page(browser)
+        page.set_content("<title>before</title>")
+        page.evaluate("u => setTimeout(() => { location.href = u }, 0)", url)
+        page.wait_for_url(url, timeout=30000)
+        assert page.title() == "plain"
+        response = page.reload(timeout=30000)
+        assert response is not None and (response.status, response.url) == (200, url)
+        page.goto(url + "two", timeout=30000)
+        page.go_back(timeout=30000)
+        assert (page.url, page.title()) == (url, "plain")
+
+
+@pytest.mark.parametrize("by", ("location", "link"))
+@pytest.mark.parametrize("lab", [(road, "mute") for road in ROADS], indirect=True, ids="-".join)
+def test_a_navigation_elsewhere_while_goto_waits_still_interrupts_it(firefox_binary, lab, events, by):
+    url = "http://%s/" % SITE
+    with lab.browser(firefox_binary) as browser:
+        page = lab.page(browser)
+        page.set_content('<a href="%selsewhere">go</a>' % url)
+        away = "location.href = u" if by == "location" else "document.querySelector('a').click()"
+        page.evaluate("u => setTimeout(() => { %s }, 500)" % away, url + "elsewhere")
+        with pytest.raises(Error, match="NS_BINDING_ABORTED|interrupted"):
+            page.goto(url, timeout=30000)
