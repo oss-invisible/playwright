@@ -23,6 +23,28 @@ const read = [
   ["enumerateDevices", () => navigator.mediaDevices.enumerateDevices().then(list => list.map(d => d.kind).join(" "))],
   ["getUserMedia audio", () => navigator.mediaDevices.getUserMedia({audio: true}).then(s => s.getTracks().length + " track")],
 ];
+// The biquad filter at a sample rate the page chooses, so both browsers compute the same thing: the digest of the exact Float32 bytes.
+const digest = async arrays => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", await new Blob(arrays).arrayBuffer())), b => b.toString(16).padStart(2, "0")).join("");
+for (const rate of [44100, 48000]) {
+  for (const type of ["lowpass", "highpass", "bandpass", "lowshelf", "highshelf", "peaking", "notch", "allpass"]) {
+    const make = context => new BiquadFilterNode(context, {type, frequency: 1000, Q: 1, gain: 5});
+    read.push([`biquad ${type} response at ${rate}`, () => {
+      const hz = new Float32Array(1000).map((_, k) => k * (rate / 2 / 1000));
+      const mag = new Float32Array(1000), phase = new Float32Array(1000);
+      make(new OfflineAudioContext(1, 128, rate)).getFrequencyResponse(hz, mag, phase);
+      return digest([mag, phase]);
+    }]);
+    read.push([`biquad ${type} impulse rendered at ${rate}`, async () => {
+      const context = new OfflineAudioContext(1, 4096, rate);
+      const impulse = context.createBuffer(1, 1, rate);
+      impulse.getChannelData(0)[0] = 1;
+      const source = new AudioBufferSourceNode(context, {buffer: impulse});
+      source.connect(make(context)).connect(context.destination);
+      source.start();
+      return digest([(await context.startRendering()).getChannelData(0)]);
+    }]);
+  }
+}
 setup({explicit_timeout: true});
 for (const [name, call] of read) {
   promise_test(async () => assert_equals(await answer(call), ""), name);
