@@ -6,8 +6,10 @@ thread that ends while the task exits crashes it: the task runs its static destr
 it counts the processes.
 
 What it does. A session (seed 42, no proxy) with the telemetry server pref at a fake endpoint on 127.0.0.1 is opened and closed. The endpoint holds its
-answer, so the task is alive while the process table is read. What it asserts:
-* the task was seen, and its request reached the endpoint (without the task there is nothing to measure);
+answer, so the task is alive while the process table is read. The task outlives the browser that started it, so it is not looked for among the
+descendants of the test: it is the process whose command line has `--backgroundtask`, `pingsender` and the address of this endpoint (its port belongs to
+this test alone), and its children are read from the task itself. What it asserts:
+* the request reached the endpoint, and the task was read alive while the endpoint held it (without that there is nothing to measure);
 * the same reader, on the browser, sees the browser's own socket process: it can tell one, and the browser keeps it;
 * no process started by the task is a socket process.
 """
@@ -36,6 +38,7 @@ class HoldingEndpoint:
 
     def __init__(self):
         self.agents = []
+        self.holding = threading.Event()
         outer = self
 
         class Handler(http.server.BaseHTTPRequestHandler):
@@ -44,7 +47,9 @@ class HoldingEndpoint:
             def do_POST(self):
                 self.rfile.read(int(self.headers.get("Content-Length") or 0))
                 outer.agents.append(self.headers.get("User-Agent"))
+                outer.holding.set()
                 time.sleep(HOLD_S)
+                outer.holding.clear()
                 self.send_response(200)
                 self.send_header("Content-Length", "0")
                 self.end_headers()
@@ -77,22 +82,35 @@ def _descendants(process):
 
 
 class Reader:
-    """Reads the process table until stopped: the pingsender tasks, and the socket processes of the browser and of the tasks."""
+    """Reads the process table until stopped: the pingsender tasks of ``endpoint``, and the socket processes of the browser and of the tasks."""
 
-    def __init__(self):
-        self.tasks = set()
+    def __init__(self, endpoint):
+        self._endpoint = endpoint
+        self.tasks = {}
+        self.read_while_held = False
         self.of_the_tasks = set()
         self.of_the_browser = set()
         self._stopped = threading.Event()
         self._thread = threading.Thread(target=self._loop, daemon=True)
 
+    def _is_task(self, command):
+        return ("pingsender" in command and any(a.endswith("backgroundtask") for a in command)
+                and any(a.startswith(self._endpoint.url + "/") for a in command))
+
     def observe(self):
-        for process in psutil.Process().children(recursive=True):
-            command = _command(process)
-            if "pingsender" in command and any(a.endswith("backgroundtask") for a in command):
-                self.tasks.add(process.pid)
-                self.of_the_tasks.update(c.pid for c in _descendants(process) if _command(c)[-1:] == [SOCKET_PROCESS])
-            elif command[-1:] == [SOCKET_PROCESS]:
+        for process in psutil.process_iter():
+            if process.pid not in self.tasks and self._is_task(_command(process)):
+                self.tasks[process.pid] = process
+        for task in self.tasks.values():
+            held = self._endpoint.holding.is_set()
+            try:
+                children = task.children(recursive=True)
+            except psutil.Error:
+                continue
+            self.of_the_tasks.update(c.pid for c in children if _command(c)[-1:] == [SOCKET_PROCESS])
+            self.read_while_held |= held and self._endpoint.holding.is_set()
+        for process in _descendants(psutil.Process()):
+            if _command(process)[-1:] == [SOCKET_PROCESS]:
                 self.of_the_browser.add(process.pid)
 
     def _loop(self):
@@ -111,12 +129,13 @@ class Reader:
 def test_the_task_that_sends_the_shutdown_ping_starts_no_socket_process(firefox_binary):
     endpoint = HoldingEndpoint()
     try:
-        with Reader() as reader:
+        with Reader(endpoint) as reader:
             with EndingPlaywright(seed=42, binary_path=firefox_binary, headless=True, humanize=False, locale="en-US",
                                   timezone="America/New_York", extra_prefs={SERVER: endpoint.url}) as browser:
                 browser.new_page().goto("about:blank", timeout=60_000)
         assert "pingsender/2.0" in endpoint.agents, "the task sent no ping: there is nothing to measure (%s)" % (endpoint.agents,)
-        assert reader.tasks, "the task was never seen in the process table: there is nothing to measure"
+        assert reader.read_while_held, ("the task was never read alive while the endpoint held its request: there is nothing to measure "
+                                        "(tasks seen: %s)" % sorted(reader.tasks))
         of_the_browser = reader.of_the_browser - reader.of_the_tasks
         assert of_the_browser, "the reader saw no socket process of the browser: it cannot tell one, or the browser lost its own"
         assert not reader.of_the_tasks, "the task started socket processes: %s" % sorted(reader.of_the_tasks)
