@@ -6,9 +6,9 @@ needs in this repository and says what it cannot prove:
 * ``plan``: does a system need the engine? Only when the change adds at least one browser test (a test of a suite whose marker is ``e2e``) that can be proved on it.
   With no such row the job ends with the unit tests and installs no engine.
   ``plan`` also says whether a system needs Playwright's own Firefox next to ours: a browser row of a suite with ``stock_firefox``.
-* ``run``: each browser row that can be proved here first runs on the code of the change, in the environment of the proof, and has to pass: a row that fails or
-  is skipped there is red, or a test that lacks something of this job would fail on the old code for that reason and count as proved. Then the registry
-  without the rows that cannot be proved here goes to the checker; each removed row is named with its reason, and the last line holds the two counts.
+* ``run``: each row that can be proved here (browser and unit) first runs on the code of the change, in the environment of the proof, and has to pass: a row
+  that fails or is skipped there is red, or a test that lacks something of this job would fail on the old code for that reason and count as proved. Then the
+  registry without the rows that cannot be proved here goes to the checker; each removed row is named with its reason, and the last line holds the two counts.
 
 A row cannot be proved on a system when every browser suite of that system that holds its test needs what this job does not have: root (``needs_root``), the
 browser sandbox of a normal user (``needs_userns``) or the dual-stack lab (the suites ``wrapper.e2e.dualstack.*``). The suite decides, never a list written by
@@ -75,12 +75,28 @@ def wants_stock(engine: list[dict], suites: list[dict], os_name: str) -> bool:
                for row in engine for s in browser_suites(row["test"], suites, os_name))
 
 
+def not_set_up(test: str, suites: list[dict], os_name: str) -> str:
+    """What the suites of the row declare that this job does not set up, and where it is added; empty when they declare none of it."""
+    found = ["suite %s declares %s" % (s["id"], key) for s in browser_suites(test, suites, os_name) for key, declared in (
+        ("runner_image", os_name in (s.get("runner_image") or {})),
+        ("location_service", s.get("location_service") is True or os_name in (s.get("location_service") or [])),
+        ("extra_steps", bool(s.get("extra_steps")))) if declared]
+    if not found:
+        return "compare the job with the suite's job in .github/workflows/tests.yml or e2e.yml"
+    return ("%s, which this job does not set up: add it to .github/workflows/regressions-prove.yml, or an exemption to missing_here() in "
+            "scripts/ci_regressions_prove.py" % ", ".join(found))
+
+
 def passes_on_the_change(row: dict, root: Path, junit: Path, timeout: float) -> str | None:
     """None when the row's test ran and passed on the code of the change, else what happened."""
     env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
+    env.pop("PYTHONPATH", None)
     if (root / "src").is_dir():
         env["PYTHONPATH"] = str(root.resolve() / "src")
-    cmd = [sys.executable, "-m", "pytest", row["test"], "-q", "-p", "no:cacheprovider", "-o", "addopts=", "--rootdir", str(root.resolve()),
+    test = row["test"][len("tree:"):] if row["test"].startswith("tree:") else row["test"]
+    if test.startswith("node:"):
+        return "this job does not run a node: row on the code of the change"
+    cmd = [sys.executable, "-m", "pytest", test, "-q", "-p", "no:cacheprovider", "-o", "addopts=", "--rootdir", str(root.resolve()),
            "--junit-xml", str(junit)]
     try:
         done = subprocess.run(cmd, cwd=str(root), env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout)
@@ -95,25 +111,31 @@ def passes_on_the_change(row: dict, root: Path, junit: Path, timeout: float) -> 
     return None
 
 
-def split(rows: list[dict], suites: list[dict], os_name: str, repo: str) -> tuple[list[tuple[dict, str]], list[dict]]:
-    """(the rows that cannot be proved here, with the reason; the browser rows that are proved here and need the engine) among the new rows of a system."""
+def split(rows: list[dict], suites: list[dict], os_name: str, repo: str) -> tuple[list[tuple[dict, str]], list[dict], list[dict]]:
+    """(the rows that cannot be proved here, with the reason; the browser rows that need the engine; every row that is proved here) among the new rows of a
+    system."""
     refused: list[tuple[dict, str]] = []
     engine: list[dict] = []
+    provable: list[dict] = []
     for row in rows:
         test, fix = row.get("test"), row.get("fix")
         if not isinstance(test, str) or os_name not in row.get("os", []) or "::" not in test and not test.endswith(".py"):
             continue
+        if test.startswith(("gtest:", "xpcshell:", "compile:")):
+            continue  # the checker proves these from the red run they name, not by running code here
         if not isinstance(fix, str) or fix.partition("@")[0].lower() != repo.lower():
             continue  # proved by the pull request of the repository that holds the fix
         holding = browser_suites(test, suites, os_name)
         if not holding:
-            continue  # not a browser test on this system: the unit environment proves it
+            provable.append(row)  # not a browser test on this system: the unit environment proves it
+            continue
         needs = [(s["id"], missing_here(s, os_name)) for s in holding]
         if all(why for _, why in needs):
             refused.append((row, "needs %s (suite %s)" % (needs[0][1], needs[0][0])))
         else:
             engine.append(row)
-    return refused, engine
+            provable.append(row)
+    return refused, engine, provable
 
 
 def _inputs(args):
@@ -134,7 +156,7 @@ def _inputs(args):
 def plan(args) -> int:
     _, fresh, suites, _ = _inputs(args)
     for os_name in OSES:
-        _, engine = split(fresh, suites, os_name, args.repo)
+        _, engine, _ = split(fresh, suites, os_name, args.repo)
         lines = ["engine_%s=%s" % (os_name, "true" if engine else "false"),
                  "stock_%s=%s" % (os_name, "true" if wants_stock(engine, suites, os_name) else "false")]
         print("\n".join(lines))
@@ -148,15 +170,15 @@ def plan(args) -> int:
 
 def run(args, call=subprocess.run) -> int:
     rows, fresh, suites, core = _inputs(args)
-    refused, engine = split(fresh, suites, args.os_name, args.repo)
+    refused, _, provable = split(fresh, suites, args.os_name, args.repo)
     gone = {row["test"] for row, _ in refused}
     work = Path(tempfile.mkdtemp(prefix="prove-rows-"))
     broken = 0
-    for number, row in enumerate(engine):
+    for number, row in enumerate(provable):
         why = passes_on_the_change(row, args.root, work / ("change-%d.xml" % number), core.PROVE_TIMEOUT)
         if why:
-            print("FAIL %s: it does not pass on the code of the change in this job, so a failure on the old code would prove nothing (%s)" % (row["test"], why),
-                  flush=True)
+            print("FAIL %s: the test does not pass even on the code of the change in this job: a preparation is missing, and a failure on the old code would "
+                  "prove nothing (%s). Fix: %s" % (row["test"], why, not_set_up(row["test"], suites, args.os_name)), flush=True)
             gone.add(row["test"])
             broken += 1
     registry = work / "regressions.json"

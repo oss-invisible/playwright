@@ -111,6 +111,9 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -e ".[dev]"
+      # As the unit job of tests.yml: a unit row may read the hooks of the clone, and a row runs on the change before it runs on the parent.
+      - name: arm the pre-push gates
+        run: python -m invisible_core.hooks install
       - name: The security state (a fixed directory of the repository)
         shell: bash
         run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json

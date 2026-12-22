@@ -128,8 +128,36 @@ def test_a_browser_row_that_lacks_something_of_the_job_is_red_though_it_also_fai
     repo, base = _repo(tmp_path, {"tests/test_page_e2e.py": "def test_it():\n    raise RuntimeError('no stock browser on this machine')\n"})
     code, out = _run(repo, base, "linux", capfd)
     assert code == 1, out
-    assert "FAIL tests/test_page_e2e.py::test_it: it does not pass on the code of the change" in out
+    assert "FAIL tests/test_page_e2e.py::test_it: the test does not pass even on the code of the change in this job: a preparation is missing" in out
     assert out.splitlines()[-1] == "proved 0, not provable here 0"
+
+
+def test_a_unit_row_runs_on_the_code_of_the_change_first_and_is_red_when_it_does_not_pass_there(tmp_path, capfd):
+    repo, base = _repo(tmp_path, {"tests/test_unit.py": "def test_it():\n    raise RuntimeError('the hooks of the clone are not armed')\n"})
+    code, out = _run(repo, base, "linux", capfd)
+    assert code == 1, out
+    assert "FAIL tests/test_unit.py::test_it: the test does not pass even on the code of the change in this job: a preparation is missing" in out
+    assert "Fix: compare the job with the suite's job" in out
+    assert out.splitlines()[-1] == "proved 0, not provable here 0"
+
+
+def test_a_unit_row_that_passes_on_the_change_and_fails_on_the_old_code_is_proved(tmp_path, capfd):
+    repo, base = _repo(tmp_path, {"tests/test_unit.py": FALLS})
+    code, out = _run(repo, base, "linux", capfd)
+    assert code == 0, out
+    assert out.splitlines()[-1] == "proved 1, not provable here 0"
+
+
+@pytest.mark.parametrize("more, os_name, named", [
+    ({"runner_image": {"windows": "windows-2022"}}, "windows", "runner_image"),
+    ({"location_service": ["windows"]}, "windows", "location_service"),
+    ({"extra_steps": ["keep_oracle_files"]}, "linux", "extra_steps"),
+])
+def test_the_red_names_what_the_suite_declares_and_the_job_does_not_set_up(more, os_name, named):
+    suites = [_suite("wrapper.e2e.floor", ["linux", "windows"], ["tests/test_floor_e2e.py"], **more)]
+    said = prove.not_set_up("tests/test_floor_e2e.py::test_it", suites, os_name)
+    assert "suite wrapper.e2e.floor declares %s" % named in said
+    assert "regressions-prove.yml" in said and "missing_here()" in said
 
 
 @pytest.mark.parametrize("name, why", [
@@ -235,6 +263,7 @@ def test_the_proof_runs_on_both_systems_and_installs_the_engine_only_when_the_pl
     assert "if: env.NEEDS_ENGINE == 'true'" in engine
     assert "needs.prove-plan.outputs.engine_windows" in job and "needs.prove-plan.outputs.engine_linux" in job
     assert "scripts/ci_regressions_prove.py run" in job
+    assert job.index("python -m invisible_core.hooks install") < job.index("scripts/ci_regressions_prove.py run")
 
 
 def test_the_proof_gets_the_wheel_of_the_core_branch_before_it_installs_the_package():
