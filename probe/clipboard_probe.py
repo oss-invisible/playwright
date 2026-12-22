@@ -76,6 +76,32 @@ def run(click, paste, evaluate):
         wait(lambda: evaluate("window.pasted") == step, "editor paste " + step)
 
 
+def real_drops(d):
+    """Windows only: a drag with the operating system's mouse, because Marionette's pointer actions start no drop."""
+    import ctypes
+    user32 = ctypes.windll.user32
+    user32.SetProcessDPIAware()
+    ox, oy, scale = d.eval("[mozInnerScreenX, mozInnerScreenY, devicePixelRatio]")
+
+    def move(x, y):
+        user32.SetCursorPos(round((ox + x) * scale), round((oy + y) * scale))
+        user32.mouse_event(1, 0, 0, 0, 0)
+
+    for name, x, y in (("zone", 500, 180), ("editor", 500, 60)):
+        d.eval("(ed.innerHTML = '', window.step = 'realdrop_%s', delete window.r.drop_zone, getSelection().removeAllRanges(), getSelection().selectAllChildren(document.getElementById('src')), 1)" % name)
+        move(30, 160)
+        time.sleep(0.3)
+        user32.mouse_event(2, 0, 0, 0, 0)
+        time.sleep(0.3)
+        for i in range(1, 21):
+            move(30 + (x - 30) * i / 20, 160 + (y - 160) * i / 20)
+            time.sleep(0.05)
+        time.sleep(0.3)
+        user32.mouse_event(4, 0, 0, 0, 0)
+        time.sleep(1.5)
+        d.eval("(window.r.real_%s_drop_zone = window.r.drop_zone || null, window.r.real_%s_editor = ed.innerHTML, 1)" % (name, name))
+
+
 def main():
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
     threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -123,6 +149,8 @@ def main():
                 session.call("content", "WebDriver:PerformActions", {"actions": [{"type": "pointer", "id": "m", "parameters": {"pointerType": "mouse"}, "actions": acts}]})
                 time.sleep(1.0)
             d.eval("(window.r.editor_drop = ed.innerHTML, 1)")
+            if sys.platform == "win32":
+                real_drops(d)
             result = d.eval("window.r")
     for key, value in sorted(result.items()):
         print("RESULT %s %s %s" % (sys.argv[1], key, json.dumps(value, sort_keys=True)))
