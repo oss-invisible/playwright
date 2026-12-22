@@ -236,15 +236,6 @@ and the suite that runs before the upload stopped on it; 77.65.2 makes that orde
     wrote it, not as the proxy rewrites it.
 
   A proxy that counts or bills connections sees these requests. A proxy that refuses some of them does not stop the session: the form it refused is recorded as refused, and the browser sends the proxy the name, as a stock Firefox does. Two cases do stop something. When no probe at all gets through, a session that takes its time zone from the exit (`auto`) does not start, and says why; a session with an explicit time zone starts. On a road where the browser sends addresses, a proxy that refuses the tunnel to the DNS server leaves names unresolved. The list of these requests, with the reason for each, is `tests/gates/proxy_requests_beyond_stock.json`; a request that is not in it fails the tests.
-- **Open defect.** In a context with a language of its own (`new_context(locale=...)`), a request a service worker or a shared worker
-  of the context sends, and the request for the script of a service worker, carries the session's `Accept-Language`, also when a
-  service worker asks after the last page of its context has closed, while the pages of the context and their requests, the requests
-  of a dedicated worker, and `navigator.languages` and `Intl` in every worker speak the context's language: the server sees two
-  languages for one visitor. A retail Firefox has one language per profile, so a page and its workers always agree. A context with no
-  language of its own is not affected (tests in
-  `tests/test_context_locale_e2e.py`: `test_a_service_worker_of_a_context_with_its_own_language_reads_in_it_and_its_requests_carry_the_sessions`,
-  `test_the_workers_of_a_context_with_its_own_language_read_in_it_and_the_requests_of_a_shared_worker_carry_the_sessions`,
-  `test_a_service_worker_that_outlives_the_last_page_of_its_context_asks_in_the_sessions_language`).
 - The theme, touch, audio (sample rate, latency, channels), codecs, ClearType and storage quota are a constant, equal for every seed,
   until their share among real users is measured (invisible-core issue #419): a value equal for every seed is equal across sessions.
 - Renaming a field of the generator changes the values the seeds give that field: the draw is tied to the name of the field.
