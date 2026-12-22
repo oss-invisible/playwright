@@ -40,6 +40,10 @@ def split(names, parts: int, seconds: dict):
     return out
 
 
+def without_tokens(environ) -> dict:
+    return {k: v for k, v in environ.items() if k.upper() not in ("GITHUB_TOKEN", "GH_TOKEN")}
+
+
 def test_name(nodeid: str) -> str:
     """The name of a test as a junit report writes it: the module and classes with dots, `::`, the test."""
     path, *rest = nodeid.split("::")
@@ -103,7 +107,8 @@ def main() -> int:
     suite = pathlib.Path(args.suite).resolve()
     out = pathlib.Path(args.out).resolve()
     out.mkdir(parents=True, exist_ok=True)
-    env = dict(os.environ, PYTHONUNBUFFERED="1", PYTHONPATH=str(HERE))
+    # The downloaded tests get no token of the job: it is there for the engine download, which the round did before.
+    env = dict(without_tokens(os.environ), PYTHONUNBUFFERED="1", PYTHONPATH=str(HERE))
     extra = ["-p", "plugin_log"]
     if args.side == "ours":
         env["PYTHONPATH"] = os.pathsep.join([str(HERE), str(HERE / "shim")])

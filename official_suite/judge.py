@@ -4,7 +4,7 @@
 differs from <base>. `judge <reports> <out> [--stock] [--base <commit>] [--release]` reads `r-<side>-<os>-<part>/part.json` and is red when:
 
 - a test of stock.tsv did not run on the wrapper, or a test ran that stock.tsv does not hold;
-- a test differs from stock and differences.tsv does not list it, or it is listed and no longer differs (remove the line);
+- a test does not end here as it ends on the stock client and differences.tsv does not list it, or it is listed and now does (remove the line);
 - a listed test of a refused feature fails with a message that does not name it (groups.tsv);
 - with --stock, the fresh outcomes of stock are not those of stock.tsv;
 - against <base>, on the same commit of the suite, differences.tsv gained a line or stock.tsv lost a test;

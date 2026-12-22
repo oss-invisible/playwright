@@ -14,10 +14,10 @@ F178h	1	no	-	routes and network events: redirects, http version, sizes, hashes i
 F178i	1	no	-	select_option	src/invisible_playwright/_juggler/server.py op_select_option
 F178l	1	no	-	proxy: NS_BINDING_ABORTED, no tunnel, egress not discovered	src/invisible_playwright/_juggler/server.py and the proxy path of the launch
 F178m	1	no	-	persistent context: no page at launch, user data dir	src/invisible_playwright/_juggler/server.py the persistent context
-F178n	1	no	-	cookies and storage state: only cookies are saved, fields unlike stock	src/invisible_playwright/_juggler/server.py the cookie operations and op_storage_state
+F178n	1	no	-	cookies and storage state: only cookies are saved, fields that are wrong	src/invisible_playwright/_juggler/server.py the cookie operations and op_storage_state
 F178o	1	no	-	the text of a JSHandle is JSHandle@ and not its preview	src/invisible_playwright/_juggler/server.py the handle previews
 F178p	1	no	-	not written: aria matching, setExtraHTTPHeaders, selector engines, web socket routes, dispatch_event with a handle	src/invisible_playwright/_juggler/perimeter.py NO_ENGINE_COMMAND, FIXED_AT_BUILD, NOT_WIRED_YET
-F178q	1	no	-	keyboard and mouse events unlike stock	src/invisible_playwright/_juggler/server.py the input operations
+F178q	1	no	-	keyboard and mouse events with wrong values	src/invisible_playwright/_juggler/server.py the input operations
 F178r	1	no	-	tap fails: sendTouchEvent is not a function in the engine	juggler/content/PageAgent.js:961 of the engine
 F178s	1	no	-	httpCredentials with send is refused by the closed schema of the engine	juggler/protocol/Protocol.js of the engine; src/invisible_playwright/_juggler/server.py the credentials of a context
 F178t	1	no	-	downloads	src/invisible_playwright/_juggler/server.py setDownloadOptions

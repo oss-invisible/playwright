@@ -1,8 +1,15 @@
+"""The judge and the runner of the upstream suite (official_suite/): what is red, what is green, and what the downloaded tests are given."""
 import os
 import sys
+from pathlib import Path
 
-import judge
-import run
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "official_suite"))
+import judge  # noqa: E402
+import run  # noqa: E402
+
+pytestmark = pytest.mark.unit
 
 GROUPS = {"F178a": {"open": "no", "message": "-"}, "F178-3x": {"open": "no", "message": "Clock"}, "F178z": {"open": "yes", "message": "-"}}
 STOCK = {("linux", "m::a"): "passed", ("linux", "m::b"): "passed"}
@@ -97,3 +104,7 @@ def test_a_killed_process_loses_no_test(tmp_path):
     results, why = run.run_file("t.py", [sys.executable, str(fake)], tmp_path, {**os.environ}, tmp_path)
     assert why is None
     assert {name: value[0] for name, value in results.items()} == {"t::a": "passed", "t::b": "failed", "t::c": "passed"}
+
+
+def test_the_downloaded_tests_get_no_token_of_the_job():
+    assert run.without_tokens({"GITHUB_TOKEN": "a", "GH_TOKEN": "b", "Github_Token": "c", "PATH": "p"}) == {"PATH": "p"}
