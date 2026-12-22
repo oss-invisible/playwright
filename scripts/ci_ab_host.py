@@ -1171,7 +1171,51 @@ class TraceError(RuntimeError):
 def trace_not_started(e: TraceError) -> str:
     """The problem line of a trace that could not be started: what Windows said, and "it needs an administrator" only when Windows said access denied
     (run 45257629988, seed 6: `logman query` failed with 0x80071068, ERROR_WMI_GUID_NOT_FOUND, and the line blamed the administrator)."""
-    return "the trace of a Windows run could not be started%s: %s" % (" (it needs an administrator)" if e.access_denied else "", e)
+    return TRACE_NOT_STARTED + "%s: %s" % (" (it needs an administrator)" if e.access_denied else "", e)
+
+
+#: The problems that say the trace of the host is missing, not that the engines differ: a run that holds one is a lab error (`lab_errors`).
+TRACE_NOT_STARTED = "the trace of a Windows run could not be started"
+TRACE_NOT_TAKEN = "the trace of the run could not be taken"
+
+
+LAB_ERROR = "LAB ERROR: the trace of the host could not be taken on this machine (the lines above say what); this run says nothing about the engine"
+
+
+def lab_errors(problems) -> list:
+    """The lines of `problems` that are the laboratory's: the trace could not be started or taken, so the run says nothing about an engine."""
+    return [p for p in problems if TRACE_NOT_STARTED in p or TRACE_NOT_TAKEN in p]
+
+
+def process_starts(path) -> set:
+    """`{(pid, image base name, lower case)}` of the Kernel-Process starts (event 1) of a `tracerpt -of XML` file."""
+    seen = set()
+    for _ev, el in ET.iterparse(path, events=("end",)):
+        if el.tag.rsplit("}", 1)[-1] != "Event":
+            continue
+        data, event_id = {}, ""
+        for child in el.iter():
+            tag = child.tag.rsplit("}", 1)[-1]
+            if tag == "Data":
+                data[child.get("Name")] = child.text or ""
+            elif tag == "EventID":
+                event_id = (child.text or "").strip()
+        if event_id == "1" and "ParentProcessID" in data and data.get("ProcessID"):
+            seen.add((_number(data["ProcessID"]), _base(data.get("ImageName", "")).lower()))
+        el.clear()
+    return seen
+
+
+def _canary_process() -> int:
+    """A process of the oracle's own that starts and ends now (`cmd /c exit`): its pid."""
+    image = os.environ.get("COMSPEC") or "cmd.exe"
+    ORACLE_TOOLS.setdefault(tool_image(image), "the process canary of the trace")
+    try:
+        child = subprocess.Popen([image, "/c", "exit"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        child.wait(timeout=60)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        raise TraceError("the process canary of the oracle did not run: %s" % e)
+    return child.pid
 
 
 def parse_sessions(text: str) -> dict:
@@ -1659,11 +1703,9 @@ class WindowsTrace:
         _tool(["logman", "create", "trace", self.name, "-p", FILE_PROVIDER, FILE_CREATE_KEYWORD, "0xff", "-o", str(self.etl), "-ets",
                "-bs", "1024", "-nb", "64", "256"])
         self.session = True
-        try:  # how each process ended (the exit code: 0 by itself, 1 for the core's TerminateProcess) is evidence: without it the run is not red, it says so
-            _tool(["logman", "update", "trace", self.name, "-p", PROCESS_PROVIDER, PROCESS_KEYWORD, "0xff", "-ets"])
-            self.exits_ok = True
-        except TraceError:
-            self.exits_ok = False
+        # The starts and ends of the processes: every open is attributed to the life of its process (`attribute_opens`), so a trace without them says nothing.
+        _tool(["logman", "update", "trace", self.name, "-p", PROCESS_PROVIDER, PROCESS_KEYWORD, "0xff", "-ets"])
+        self.exits_ok = True
         # The provider is enabled a moment after the session exists (the first canary of the first launch of run 44963364060 was not seen): the canaries are written
         # with a round trip to the session between them, and it is the LAST one, written just before the launch, that must be in the trace. The round trip is the
         # LIST of the sessions, not the query of this one: `logman query <name>` resolves the GUIDs of its providers through WMI and failed with 0x80071068
@@ -1671,6 +1713,30 @@ class WindowsTrace:
         for n in (1, 2, 3):
             self._expect_running(sleep, now, limit)
             self._start_canary = self._canary("start%d" % n)
+        self._expect_processes(sleep, now, limit)
+
+    def _expect_processes(self, sleep, now, limit) -> None:
+        """The process provider is recording: a process of the oracle that started and ended is in the trace (run 51122545704: the file provider was, this one
+        was not, and the control was said to differ from itself with no difference). The provider is enabled a moment after the command returns, so a new canary
+        is run at each read; the buffers are flushed and a copy of the file is read. `limit` is the fence, then the launch does not start."""
+        started, deadline, last = set(), now() + limit, None
+        etl, xml = self.work / "probe.etl", self.work / "probe.xml"
+        image = tool_image(_base(os.environ.get("COMSPEC") or "cmd.exe"))
+        while True:
+            started.add((_canary_process(), image))
+            try:
+                _tool(["logman", "update", "trace", self.name, "-fd", "-ets"])
+                shutil.copyfile(self.etl, etl)
+                _tool(["tracerpt", str(etl), "-of", "XML", "-o", str(xml), "-y"])
+                if started & process_starts(xml):
+                    return
+                last = None
+            except (TraceError, OSError, ET.ParseError) as e:
+                last = e
+            if now() >= deadline:
+                raise TraceError("the session did not record a process of the oracle in %g s (%s)%s" % (
+                    limit, PROCESS_PROVIDER, ", the last error: %s" % last if last else ""), getattr(last, "code", None))
+            sleep(0.25)
 
     def _sessions(self) -> dict:
         return parse_sessions(_tool(["logman", "query", "-ets"]))
@@ -2658,7 +2724,7 @@ def run_seed(binary: str, seed: int, work: Path, name: str | None = None, idle: 
             result["crash"] = left
     except TraceError as e:
         result = {"seed": seed, "steps": steps, "kinds": {}, "files": [], "ours": {}, "trace": {"exited": False},
-                  "problems": ["the trace of the run could not be taken: %s" % e]}
+                  "problems": [TRACE_NOT_TAKEN + ": %s" % e]}
     finally:
         stop_site()
         stop_geo()
@@ -3040,7 +3106,7 @@ def run_stock(leg: str, audit_dir=None) -> dict:
             return document(result)
         except TraceError as e:
             return document({"seed": 0, "steps": steps, "kinds": {}, "files": [], "ours": {}, "trace": {"exited": False},
-                             "problems": ["the trace of the run could not be taken: %s" % e]})
+                             "problems": [TRACE_NOT_TAKEN + ": %s" % e]})
     finally:
         if stop_geo is not None:
             stop_geo()
@@ -3286,6 +3352,9 @@ def ab(candidate: str | None, candidate_seal: Path | None, leg: str, out: Path, 
         write_verdict(out / "diff-a-a.json", control, "not-judged-a-a.json")
         print("--- A/A: %s against itself" % engine_tag)
         print_report(control, engine_tag, engine_tag + " again")
+        if lab_errors(control["problems"]):
+            print(LAB_ERROR)
+            return 2
         if control["verdict"] != "green":
             print("BROKEN CONTROL: the published engine differs from itself on this machine; the A/B says nothing")
             return 2
@@ -3302,6 +3371,9 @@ def ab(candidate: str | None, candidate_seal: Path | None, leg: str, out: Path, 
         write_verdict(out / "diff.json", report, "not-judged.json")
         print("--- A/B: %s against the candidate" % engine_tag)
         print_report(report, engine_tag, oracle.CANDIDATE)
+        if lab_errors(report["problems"]):
+            print(LAB_ERROR)
+            return 2
         return 0 if report["verdict"] == "green" else 1
     finally:
         shutil.rmtree(work, ignore_errors=True)

@@ -5424,5 +5424,60 @@
   "fix": "oss-invisible/playwright@3cbe38e23f6817434f273dfc559333d6bcf595ea",
   "pr": "oss-invisible/playwright#748",
   "added": "2026-12-22"
+ },
+ {
+  "test": "tests/test_the_seconds_of_the_linux_dualstack_runs_hold_the_first_startup_wait_and_the_rows_fit_a_gate_leg.py::test_the_rows_of_a_system_give_a_leg_of_the_gate_the_time_the_job_of_e2e_yml_has[linux]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the Linux dual-stack rows of the registry kept the 15 minutes of the work alone after the job of e2e.yml got 30: a leg of the gate, which reads the row, is cancelled in the middle of a test when the downloads are slow",
+  "fix": "oss-invisible/playwright@bffdf318354f615e0b933bb01dcacb9f253db795",
+  "pr": "oss-invisible/playwright#751",
+  "added": "2026-12-22"
+ },
+ {
+  "test": "tests/test_the_seconds_of_the_linux_dualstack_runs_hold_the_first_startup_wait_and_the_rows_fit_a_gate_leg.py::test_the_rows_of_a_system_give_a_leg_of_the_gate_the_time_the_job_of_e2e_yml_has[windows]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the Windows dual-stack rows of the registry kept the 15 minutes of the work alone after the job of e2e.yml got 30: a leg of the gate, which reads the row, is cancelled in the middle of a test when the downloads are slow",
+  "fix": "oss-invisible/playwright@bffdf318354f615e0b933bb01dcacb9f253db795",
+  "pr": "oss-invisible/playwright#751",
+  "added": "2026-12-22"
+ },
+ {
+  "test": "tests/test_ci_regressions_prove.py::test_the_gate_requires_the_proof_on_a_pull_request_and_on_a_branch",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "nothing checked that the test of a row added to the registry fails on the code before its fix: a row that runs only on Windows could be green without the fix and nobody would know",
+  "fix": "oss-invisible/playwright@efd5935527de5fa3f81355ae001da2b7bf265ea8",
+  "pr": "oss-invisible/playwright#753",
+  "added": "2026-12-22"
+ },
+ {
+  "test": "tests/test_the_late_aaaa_network_holds_the_ipv4_tls_until_the_ipv6_one_completed.py::test_the_ipv4_handshake_completes_after_the_ipv6_one_of_the_same_client",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the dual-stack lab released a late AAAA at the accept of the IPv4 connection and left the two handshakes to race: the family a page read depended on whether the IPv6 one finished within the 50 ms between two attempts of Happy Eyeballs",
+  "fix": "oss-invisible/playwright@c1727ad0875f32037d65f04e33221944feba979c",
+  "pr": "oss-invisible/playwright#752",
+  "added": "2026-12-22"
+ },
+ {
+  "test": "tests/test_ab_host.py::test_a_session_that_records_no_process_is_a_lab_error_and_not_an_engine_that_differs",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the host comparison sometimes recorded no process for the whole tree when the trace lost the launch, and said the engine differs from itself with 0 differences instead of a lab error",
+  "fix": "oss-invisible/playwright@f072299a0bf4a64bb3dea9882b9b05fa4de676ad",
+  "pr": "oss-invisible/playwright#754",
+  "added": "2026-12-22"
  }
 ]

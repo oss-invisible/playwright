@@ -280,6 +280,31 @@ def test_a_dualstack_job_has_the_time_of_its_work_and_of_the_slowest_downloads_s
             name, job_limit_seconds(name), work, job_limit_seconds(name) - work, SLOW_DOWNLOADS_S)
 
 
+def windows_extra_steps() -> Dict[int, List[int]]:
+    """The ``timeout-minutes`` of the steps of the Windows job that run for one part only (``matrix.part == N``), by part."""
+    body = job_text("e2e-dualstack-windows")
+    body = body[body.index("\n    steps:"):body.index("\n  e2e-dualstack-run-seconds-windows:")]
+    found: Dict[int, List[int]] = {}
+    for chunk in re.split(r"\n      - (?=name:|uses:|run:)", body)[1:]:
+        part = re.search(r"\n        if: .*matrix\.part == (\d+)", chunk)
+        if part:
+            found.setdefault(int(part.group(1)), []).append(int(re.search(r"\n        timeout-minutes: (\d+)", chunk).group(1)))
+    return found
+
+
+def test_each_part_of_the_windows_job_stays_in_the_limit_of_the_job_with_the_limits_of_its_extra_steps():
+    """A part of the Windows job runs its matrix and then, for some parts, steps of their own: the seconds of the part by the file, what the job does around them and the ``timeout-minutes`` of those steps are within the
+    ``timeout-minutes`` of the job, so a step that hangs ends by its own limit and says which one, not by the limit of the job."""
+    extra = windows_extra_steps()
+    assert extra, "the Windows job has steps that run for one part"
+    parts = m.plan_parts(m.cells_catalogue(), PARTS_WINDOWS, "windows")
+    assert set(extra) <= {part.index for part in parts}
+    for part in parts:
+        taken = part.seconds + JOB_AROUND_THE_RUNS_S + 60 * sum(extra.get(part.index, []))
+        assert taken <= job_limit_seconds("e2e-dualstack-windows"), "part %d takes %.0f s with the limits of its steps %r, over the %d s of the job" % (
+            part.index, taken, extra.get(part.index, []), job_limit_seconds("e2e-dualstack-windows"))
+
+
 def check_name(entry: str) -> str:
     """The name of the check of the job of one entry of the matrix: the ``name:`` of the job with ``matrix.pair`` filled in."""
     template = re.search(r"\n    name: (.*)", job_text(LINUX_JOB)).group(1)
