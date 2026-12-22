@@ -5479,5 +5479,16 @@
   "fix": "oss-invisible/playwright@f072299a0bf4a64bb3dea9882b9b05fa4de676ad",
   "pr": "oss-invisible/playwright#754",
   "added": "2026-12-22"
+ },
+ {
+  "test": "tests/test_the_numbers_of_the_stun_pairs_are_owed_one_per_address.py::test_the_same_number_on_the_two_addresses_is_accepted_and_twice_on_one_address_is_not",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the test of the STUN at the fixed ports bound each address and port 0 pair on its own socket and asked all six numbers to differ: the system may give the same number to 127.0.0.1 and ::1, and the round was red with five distinct numbers",
+  "fix": "oss-invisible/playwright@c7d9b94ea53c05191ddca178befa5ef07e826cb5",
+  "pr": "oss-invisible/playwright#767",
+  "added": "2026-12-23"
  }
 ]
