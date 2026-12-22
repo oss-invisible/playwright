@@ -1,0 +1,50 @@
+name: release-line
+
+# THE ROUND OF A RELEASE LINE. A push to `release/N.x` runs what a push to main runs, tests.yml and e2e.yml whole, on the pushed
+# commit: a merge into a line is proved on the commit it made, and that commit is what a release of the line is cut from.
+# branch.yml ignores `release/**`, so this is the one round of that push.
+#
+# No concurrency group: every commit of a line keeps its round, and a newer push cancels none.
+on:
+  push:
+    branches: ["release/**"]
+
+permissions:
+  contents: read
+
+jobs:
+  # The permissions are those of branch.yml, for the same two files.
+  tests:
+    uses: ./.github/workflows/tests.yml
+    secrets: inherit
+    permissions:
+      contents: read
+      actions: read
+
+  e2e:
+    uses: ./.github/workflows/e2e.yml
+    secrets: inherit
+    permissions:
+      contents: read
+      actions: read
+
+  # One answer for the push: green only when both rounds are.
+  verdict:
+    name: verdict
+    needs: [tests, e2e]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: refuse unless both rounds are green
+        env:
+          TESTS: ${{ needs.tests.result }}
+          E2E: ${{ needs.e2e.result }}
+        run: |
+          echo "tests: $TESTS"
+          echo "e2e:   $E2E"
+          if [ "$TESTS" = "success" ] && [ "$E2E" = "success" ]; then
+            echo "green: tests and e2e are green"
+            exit 0
+          fi
+          echo "red: the round is not green"
+          exit 1
