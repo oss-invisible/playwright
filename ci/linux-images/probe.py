@@ -180,6 +180,53 @@ def browser_output(binary=None, headless=False):
                 process.wait()
 
 
+#: GTK alone, without any browser: an empty fontconfig configuration (what our engine installs before the look and feel is
+#: read), then the GtkEntry that Firefox creates there. argv[1], when given, is a font file added to that configuration.
+GTK_ON_EMPTY_FONTCONFIG = """
+import ctypes, sys
+fc = ctypes.CDLL("libfontconfig.so.1")
+gtk = ctypes.CDLL("libgtk-3.so.0")
+for f in (fc.FcConfigCreate, gtk.gtk_entry_new):
+    f.restype = ctypes.c_void_p
+fc.FcConfigSetRescanInterval.argtypes = [ctypes.c_void_p, ctypes.c_int]
+fc.FcConfigSetCurrent.argtypes = [ctypes.c_void_p]
+fc.FcConfigAppFontAddFile.argtypes = [ctypes.c_void_p, ctypes.c_char_p]
+config = fc.FcConfigCreate()
+fc.FcConfigSetRescanInterval(config, 0)
+fc.FcConfigSetCurrent(config)
+if len(sys.argv) > 1:
+    print("font added: %d" % fc.FcConfigAppFontAddFile(config, sys.argv[1].encode()), flush=True)
+gtk.gtk_init(None, None)
+print("gtk up", flush=True)
+gtk.gtk_entry_new()
+print("entry created", flush=True)
+"""
+
+
+def gtk_on_empty_fontconfig():
+    """Whether this image's GTK and Pango survive a configuration with no font, and with one."""
+    import glob
+    found = {}
+    fonts = sorted(glob.glob(os.path.join(os.path.dirname(our_binary() or ""), "fonts", "*.ttf")))
+    xvfb = None
+    try:
+        read, write = os.pipe()
+        xvfb = subprocess.Popen(["Xvfb", "-displayfd", str(write), "-nolisten", "tcp"], pass_fds=[write], stderr=subprocess.DEVNULL)
+        os.close(write)
+        env = dict(os.environ, DISPLAY=":" + os.read(read, 32).decode().strip())
+        for name, extra in (("gtk-no-font", []), ("gtk-one-font", fonts[:1])):
+            done = subprocess.run([sys.executable, "-c", GTK_ON_EMPTY_FONTCONFIG] + extra, env=env, capture_output=True,
+                                  text=True, errors="replace", timeout=60)
+            found[name] = "exit %s\n%s" % (done.returncode, (done.stdout + done.stderr)[-600:])
+    except Exception as error:
+        found["gtk-repro"] = "not run: %s" % error
+    finally:
+        if xvfb is not None:
+            xvfb.kill()
+            xvfb.wait()
+    return found
+
+
 def by_hand():
     """Ours and the official Firefox, each with and without a display, in the same container."""
     found = {}
@@ -191,6 +238,7 @@ def by_hand():
             except Exception as error:
                 found[name] = "not run: %s" % error
     found.update(swapped_fonts())
+    found.update(gtk_on_empty_fontconfig())
     return found
 
 
