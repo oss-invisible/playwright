@@ -259,6 +259,32 @@
       "signature": "resolvers.dual ours=browser-doh+proxy retail=proxy",
       "why": "In the cells of a proxy that takes names only, two resolvers answer for the name of the page: the DNS-over-HTTPS lookup of the session, which the engine reaches through the proxy, and the proxy, which resolves the same name to connect; retail has no lookup of its own and leaves the name to the proxy alone. The session's lookup of every name is the entry engine-doh-tunnel of tests/gates/proxy_requests_beyond_stock.json, decided_by: project decision of 2026-12-19: kept, with the fixes of that day. Measured against retail through the same double in the same run by tests/test_dualstack_matrix_e2e.py::test_every_cell_reads_what_retail_reads_or_its_difference_is_declared (column resolvers.dual of the three cells that take names only).",
       "closes": "77: intended difference (engine-doh-tunnel of tests/gates/proxy_requests_beyond_stock.json)"
+    },
+    {
+      "cell": "connect-5s-contexts",
+      "signature": "dns.dual ours=a-lookup retail=no-lookup",
+      "why": "Intended difference, project decision of 2026-12-21: behind a proxy a page reads the times of a user at home, so a new connection waits for the session's own DNS lookup and that lookup is its DNS phase, where retail through the same double reads a phase with no duration (it leaves the name to the proxy). Measured against retail in the same run by tests/test_dualstack_matrix_e2e.py::test_every_cell_reads_what_retail_reads_or_its_difference_is_declared (column dns.dual); candidate run 51167766658 (engine 78), seen on Linux and on Windows.",
+      "closes": "78: intended difference (project decision of 2026-12-21)"
+    },
+    {
+      "cell": "connect-5s-contexts",
+      "signature": "dns.ctx:second-context/dual ours=a-lookup retail=no-lookup",
+      "why": "Intended difference, project decision of 2026-12-21: behind a proxy a page reads the times of a user at home, so a new connection waits for the session's own DNS lookup and that lookup is its DNS phase, where retail through the same double reads a phase with no duration (it leaves the name to the proxy). Measured against retail in the same run by tests/test_dualstack_matrix_e2e.py::test_every_cell_reads_what_retail_reads_or_its_difference_is_declared (column dns.ctx:second-context/dual); candidate run 51167766658 (engine 78), seen on Linux and on Windows.",
+      "closes": "78: intended difference (project decision of 2026-12-21)"
+    },
+    {
+      "cell": "connect-5s-contexts",
+      "signature": "dns.ctx:third-context/dual ours=a-lookup retail=no-lookup",
+      "why": "Intended difference, project decision of 2026-12-21: behind a proxy a page reads the times of a user at home, so a new connection waits for the session's own DNS lookup and that lookup is its DNS phase, where retail through the same double reads a phase with no duration (it leaves the name to the proxy). Measured against retail in the same run by tests/test_dualstack_matrix_e2e.py::test_every_cell_reads_what_retail_reads_or_its_difference_is_declared (column dns.ctx:third-context/dual); candidate run 51167766658 (engine 78), seen on Linux and on Windows.",
+      "closes": "78: intended difference (project decision of 2026-12-21)"
+    },
+    {
+      "cell": "names-only-literal",
+      "signature": "dns.dual ours=a-lookup retail=no-lookup",
+      "why": "Intended difference, project decision of 2026-12-21: behind a proxy a page reads the times of a user at home, so a new connection waits for the session's own DNS lookup and that lookup is its DNS phase, where retail through the same double reads a phase with no duration (it leaves the name to the proxy). Seen or not from one run to the other: in the same run Windows read a phase and Linux did not, so both are fine until the engine 79, where it is judged again. Measured against retail in the same run by tests/test_dualstack_matrix_e2e.py::test_every_cell_reads_what_retail_reads_or_its_difference_is_declared (column dns.dual); candidate run 51167766658 (engine 78), seen on Windows, not on Linux.",
+      "closes": "79: intended difference (project decision of 2026-12-21), judged again",
+      "until_engine": 79,
+      "may_be_absent": true
     }
   ]
 }

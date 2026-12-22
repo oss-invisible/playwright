@@ -128,15 +128,18 @@ def test_the_release_being_made_carries_only_its_own_properties():
     """firefox-68 holds the tests of the property it carries (networkidle: the held cut of a committed navigation); firefox-69 has a row only for the
     tests that wait for it (the engine's word that a navigation moved to another process; generate mode does not start Glean); firefox-73 holds the two tests that wait for it (a request a route holds ends with its
     page; page.request_gc() releases the pages the back-forward cache holds); firefox-74 holds the two tests that wait for it (behind an HTTP or HTTPS proxy the time
-    of resolving a new name is DNS time; a lookup whose first DoH connection the proxy refused is asked again); no other release has a row until a test waits for it."""
+    of resolving a new name is DNS time; a lookup whose first DoH connection the proxy refused is asked again); firefox-78 holds the three tests that wait for it (behind a proxy the lookup holds the new connection and is its DNS phase; a proxy that stops taking the credentials ends the lookup); no other release has a row until a test waits for it."""
     registry = _registry()
-    assert sorted(registry) == ["firefox-68", "firefox-69", "firefox-73", "firefox-74"]
+    assert sorted(registry) == ["firefox-68", "firefox-69", "firefox-73", "firefox-74", "firefox-78"]
     assert sorted(registry["firefox-68"]["files"]) == ["tests/test_a_page_that_moves_on_e2e.py", "tests/test_fakeweb_p2_e2e.py"]
     assert sorted(registry["firefox-69"]["files"]) == ["tests/test_a_held_ice_port_blinds_the_loopback_checks_e2e.py", "tests/test_a_navigation_that_moved_is_told_by_the_engine_e2e.py", "tests/test_security_state_engine_e2e.py", "tests/test_the_host_gl_probe_runs_only_on_an_undeclared_engine_linux_e2e.py"]
     assert sorted(registry["firefox-73"]["files"]) == ["tests/test_a_request_held_by_a_route_ends_when_its_page_closes_e2e.py",
                                                        "tests/test_request_gc_releases_the_pages_the_cache_holds_e2e.py"]
     assert sorted(registry["firefox-74"]["files"]) == ["tests/test_a_new_name_costs_dns_time_behind_a_proxy_e2e.py",
                                                        "tests/test_a_refused_first_doh_connect_is_retried_e2e.py"]
+    assert sorted(registry["firefox-78"]["files"]) == ["tests/test_a_new_name_costs_dns_time_behind_a_proxy_e2e.py",
+                                                       "tests/test_a_proxy_that_stops_taking_the_credentials_ends_the_lookup_e2e.py",
+                                                       "tests/test_a_request_waits_for_the_lookup_of_its_name_only_when_it_opens_a_connection_e2e.py"]
 
 
 def test_a_test_of_the_accumulated_line_gated_on_the_release_being_made_is_named():
