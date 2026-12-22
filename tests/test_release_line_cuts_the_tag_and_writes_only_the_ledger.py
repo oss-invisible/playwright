@@ -3,11 +3,11 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import re
 import subprocess
 from pathlib import Path
 
 import pytest
-import yaml
 
 pytestmark = pytest.mark.unit
 
@@ -104,27 +104,44 @@ def test_the_record_commit_lands_on_the_head_of_a_line_that_moved(tmp_path, monk
     assert (work / rl.CHANGELOG).read_bytes() == b"## [77.66.0] - 2026-12-24\n"
 
 
-def _workflow(name):
-    spec = yaml.safe_load((ROOT / ".github" / "workflows" / name).read_text(encoding="utf-8"))
-    spec["on"] = spec.pop(True, spec.get("on"))
-    return spec
+def _job(name, job):
+    """The lines of one job of a workflow, without comments (PyYAML is not a dependency of this package)."""
+    text = (ROOT / ".github" / "workflows" / name).read_text(encoding="utf-8").replace("\r\n", "\n")
+    block = text.split(f"\n  {job}:\n", 1)[1]
+    lines = []
+    for line in block.split("\n"):
+        if re.match(r"  \S", line):
+            break
+        if not line.lstrip().startswith("#"):
+            lines.append(line)
+    return "\n".join(lines) + "\n"
+
+
+def _steps(body):
+    """{name: its lines} of the steps of a job that have a name."""
+    steps = body.split("\n    steps:\n", 1)[1]
+    out = {}
+    for step in re.split(r"(?m)^      - ", steps):
+        if step.startswith("name: "):
+            out[step.split("\n", 1)[0][len("name: "):]] = step
+    return out
 
 
 def test_the_tag_is_cut_only_after_the_round_and_starts_publish_on_it():
-    job = _workflow("release-line.yml")["jobs"]["tag"]
-    assert job["needs"] == ["tests", "e2e", "verdict"] and "if" not in job
-    assert job["permissions"] == {"contents": "write", "actions": "write"}
-    run = "\n".join(step.get("run", "") for step in job["steps"])
-    assert "release_line.py decide" in run and 'gh workflow run publish.yml --ref "$TAG"' in run
+    job = _job("release-line.yml", "tag")
+    head = job.split("\n    steps:\n", 1)[0]
+    assert "    needs: [tests, e2e, verdict]\n" in head + "\n" and not re.search(r"(?m)^    if:", head)
+    assert re.search(r"(?m)^    permissions:\n      contents: write\n      actions: write$", head)
+    assert "release_line.py decide" in job and 'gh workflow run publish.yml --ref "$TAG"' in job
 
 
 def test_publish_judges_a_tag_started_by_hand_and_records_with_the_script():
     text = (ROOT / ".github" / "workflows" / "publish.yml").read_text(encoding="utf-8")
     assert "release_line.py ledger" in text
-    steps = yaml.safe_load(text)["jobs"]["gate"]["steps"]
-    by_name = {step.get("name"): step for step in steps}
+    gate = _job("publish.yml", "gate")
+    by_name = _steps(gate)
     # A dispatch on a tag must be judged like a pushed tag: the condition is on the ref.
-    for name in ("the tag names the version being built", "the e2e is GREEN on the commit being tagged",):
-        assert by_name[name]["if"] == "startsWith(github.ref, 'refs/tags/')", name
-    assert not [step for step in steps if "event_name == 'push'" in str(step.get("if", ""))]
-    assert "does not name the version" in by_name["the tag names the version being built"]["run"]
+    for name in ("the tag names the version being built", "the e2e is GREEN on the commit being tagged"):
+        assert "\n        if: startsWith(github.ref, 'refs/tags/')\n" in by_name[name], name
+    assert not re.search(r"(?m)^\s+if:.*event_name == 'push'", gate)
+    assert "does not name the version" in by_name["the tag names the version being built"]
