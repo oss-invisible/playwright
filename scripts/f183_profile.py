@@ -7,13 +7,11 @@ from __future__ import annotations
 
 import json
 import os
-import signal
 import statistics
 import subprocess
 import sys
 import tempfile
 import threading
-import time
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
@@ -40,7 +38,10 @@ def marked_page():
     for old, new in MARK_EDITS:
         assert page.count(old) >= 1, "page changed: %r" % old
         page = page.replace(old, new)
-    return page
+    # the window closes a second after the server has the result, so the last markers are in the profile
+    close_after = 'body: JSON.stringify({results, waits})}).then(() => setTimeout(() => window.close(), 1000));'
+    assert page.count('body: JSON.stringify({results, waits})});') == 1, "page changed: the post of the result"
+    return page.replace('body: JSON.stringify({results, waits})});', close_after)
 
 
 def table(path, results):
@@ -98,11 +99,7 @@ def table(path, results):
 
 
 def close(process):
-    """A clean quit, so that the shutdown profile is written."""
-    if os.name == "nt":
-        subprocess.run(["taskkill", "/T", "/PID", str(process.pid)], capture_output=True)
-    else:
-        process.send_signal(signal.SIGTERM)
+    """The page closes its window after its result, and the browser quits by itself: a clean quit writes the shutdown profile (a signal or a taskkill does not)."""
     try:
         process.wait(timeout=90)
         return "clean"
@@ -114,6 +111,8 @@ def close(process):
 def one_launch(binary, url):
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as profile, tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as out:
         env = base.bare_profile(profile)
+        with open(Path(profile, "user.js"), "a", encoding="utf-8") as prefs:
+            prefs.write('user_pref("dom.allow_scripts_to_close_windows", true);\n')
         dump = str(Path(out, "profile.json"))
         env.update(MOZ_PROFILER_STARTUP="1", MOZ_PROFILER_STARTUP_INTERVAL="1", MOZ_PROFILER_STARTUP_ENTRIES="8388608",
                    MOZ_PROFILER_STARTUP_FEATURES="js", MOZ_PROFILER_STARTUP_FILTERS="GeckoMain,DOM Worker,Compositor",
@@ -125,7 +124,6 @@ def one_launch(binary, url):
         try:
             assert base.arrived.wait(200), "no result posted in 200 s (exit code %s)" % process.poll()
             result = base.posted[0]
-            time.sleep(1)
             how = close(process)
         finally:
             if process.poll() is None:
