@@ -131,7 +131,7 @@ def test_the_tag_is_cut_only_after_the_round_and_starts_publish_on_it():
     job = _job("release-line.yml", "tag")
     head = job.split("\n    steps:\n", 1)[0]
     assert "    needs: [tests, e2e, verdict]\n" in head + "\n" and not re.search(r"(?m)^    if:", head)
-    assert re.search(r"(?m)^    permissions:\n      contents: write\n      actions: write$", head)
+    assert re.search(r"(?m)^    permissions:\n      contents: write\n      actions: write\n(?!      )", head + "\n")
     assert "release_line.py decide" in job and 'gh workflow run publish.yml --ref "$TAG"' in job
 
 
