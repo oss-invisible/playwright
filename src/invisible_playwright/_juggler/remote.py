@@ -68,6 +68,7 @@ from __future__ import annotations
 import asyncio
 import collections
 import contextvars
+import functools
 import itertools
 import json
 import queue
@@ -79,7 +80,7 @@ from typing import Any, Callable, Dict, List, Optional
 from urllib.parse import parse_qs, urlsplit
 
 from . import memprobe, wire
-from .dispatcher import PREPARE, Deferred, ProtocolException, may_answer_later
+from .dispatcher import PREPARE, Deferred, ProtocolException, TargetClosedError, may_answer_later
 from .server import (BrowserDispatcher, BrowserTypeDispatcher, JugglerServer,
                      EXIT_DEFAULTS, LocalUtilsDispatcher, RefusingDispatcher, _target_is_gone, context_defaults_for)
 from .transport import Turns, _error_payload
@@ -229,6 +230,18 @@ class _SharedServer(JugglerServer):
 
 class SharedBrowserDispatcher(BrowserDispatcher):
     """The browser of a served launch: a client's `close` ends ITS contexts."""
+
+    def op_new_context(self, params: Dict) -> Any:
+        """A context (`newPage` makes its own through here) of a client that left while it was made is closed: `_client_gone` closed the ones
+        that existed then. The client is marked gone before its contexts are listed, so one of the two closes it."""
+        result = super().op_new_context(params)
+        client = CURRENT_CLIENT.get(None)
+        if client is not None and not client.alive:
+            context = self.server._objects.get(result["context"]["guid"])
+            if context is not None and not context.disposed:
+                context.op_close({})
+            raise TargetClosedError("Target page, context or browser has been closed")
+        return result
 
     def op_close(self, params: Dict) -> Any:
         client = CURRENT_CLIENT.get(None)
@@ -497,7 +510,8 @@ class RemoteEndpoint:
             token = CURRENT_CLIENT.set(client)
             try:
                 if message is None:
-                    self._client_gone(client)
+                    # Closing its contexts waits for the engine: not on this worker.
+                    self.server.later(functools.partial(self._client_gone, client)).begin(lambda result, failure: None)
                 else:
                     client.turns.wait(ticket, message)
                     self._answer(client, message)
