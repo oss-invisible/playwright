@@ -8,7 +8,6 @@ import re
 import sys
 
 import pytest
-import yaml
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -18,8 +17,28 @@ import ci_hunt  # noqa: E402
 GREEN = {"raised_result": "success", "is_raised": "true", "unit": "success", "copy2": "success", "copy3": "success"}
 
 
-def _workflow(name: str) -> dict:
-    return yaml.safe_load((ROOT / ".github" / "workflows" / name).read_text(encoding="utf-8"))
+def _workflow(name: str) -> str:
+    return (ROOT / ".github" / "workflows" / name).read_text(encoding="utf-8")
+
+
+def _jobs(name: str) -> dict:
+    """Each job of the workflow as its text: a job starts at a line of two spaces and a name, under `jobs:` (no YAML module in the lock)."""
+    text = _workflow(name).split("\njobs:\n", 1)[1]
+    parts = re.split(r"(?m)^  ([A-Za-z0-9_-]+):[ ]*\n", text)
+    return dict(zip(parts[1::2], parts[2::2]))
+
+
+def _step(job: str, marker: str) -> str:
+    """The one step of the job that holds `marker`."""
+    found = [s for s in re.split(r"(?m)^      - ", job)[1:] if marker in s]
+    assert len(found) == 1, "%d steps hold %r" % (len(found), marker)
+    return found[0]
+
+
+def _value(block: str, key: str, indent: int) -> str:
+    found = re.findall(r"(?m)^ {%d}%s: (.*)$" % (indent, re.escape(key)), block)
+    assert len(found) == 1, "%d lines say %r at %d spaces" % (len(found), key, indent)
+    return found[0].strip()
 
 
 def _pyproject(version: str) -> str:
@@ -89,50 +108,52 @@ def test_the_first_e2e_is_green_only_when_its_last_run_ended_well():
 
 
 def test_gate_waits_for_the_copies_and_hands_their_results_to_the_judge():
-    gate = _workflow("tests.yml")["jobs"]["gate"]
-    assert {"version-raised", "unit", "copy-2", "copy-3"} <= set(gate["needs"])
-    assert gate["if"] == "always()"
-    judge = next(s for s in gate["steps"] if "ci_hunt.py gate" in s.get("run", ""))
-    assert "if" not in judge
-    assert judge["env"] == {"RAISED_RESULT": "${{ needs.version-raised.result }}", "RAISED": "${{ needs.version-raised.outputs.raised }}",
-                            "UNIT": "${{ needs.unit.result }}", "COPY_2": "${{ needs.copy-2.result }}", "COPY_3": "${{ needs.copy-3.result }}"}
+    gate = _jobs("tests.yml")["gate"]
+    needs = _value(gate, "needs", 4).strip("[]").split(", ")
+    assert {"version-raised", "unit", "copy-2", "copy-3"} <= set(needs)
+    assert _value(gate, "if", 4) == "always()"
+    judge = _step(gate, "ci_hunt.py gate")
+    assert not re.search(r"(?m)^        if:", judge)
+    for key, value in (("RAISED_RESULT", "needs.version-raised.result"), ("RAISED", "needs.version-raised.outputs.raised"),
+                       ("UNIT", "needs.unit.result"), ("COPY_2", "needs.copy-2.result"), ("COPY_3", "needs.copy-3.result")):
+        assert _value(judge, key, 10) == "${{ %s }}" % value
 
 
 def test_the_copies_run_only_when_raised_and_the_unit_copies_are_the_unit_job_itself():
-    jobs = _workflow("tests.yml")["jobs"]
+    jobs = _jobs("tests.yml")
     for name, suffix in (("copy-2", "-copy2"), ("copy-3", "-copy3")):
-        assert jobs[name]["uses"] == "./.github/workflows/e2e.yml"
-        assert jobs[name]["if"] == "needs.version-raised.outputs.raised == 'true'"
-        assert jobs[name]["with"] == {"copy": suffix}
-        assert not jobs[name]["name"].startswith("e2e")
-    assert jobs["unit"]["strategy"]["matrix"]["copy"] == "${{ fromJSON(needs.version-raised.outputs.copies) }}"
-    assert "version-raised" in jobs["unit"]["needs"]
+        assert _value(jobs[name], "uses", 4) == "./.github/workflows/e2e.yml"
+        assert _value(jobs[name], "if", 4) == "needs.version-raised.outputs.raised == 'true'"
+        assert _value(jobs[name], "copy", 6) == '"%s"' % suffix
+        assert not _value(jobs[name], "name", 4).startswith("e2e")
+    assert _value(jobs["unit"], "copy", 8) == "${{ fromJSON(needs.version-raised.outputs.copies) }}"
+    assert "version-raised" in _value(jobs["unit"], "needs", 4)
 
 
 def test_every_copy_is_judged_by_the_judge_of_main_on_every_python():
-    unit = _workflow("tests.yml")["jobs"]["unit"]
-    assert "needs.version-raised.outputs.raised == 'true'" in unit["env"]["JUDGED"]
-    judge = next(s for s in unit["steps"] if "ci_verdict.py\" judge" in s.get("run", ""))
-    assert judge["if"] == "always() && (matrix.python == '3.11' || env.JUDGED == 'yes')"
+    unit = _jobs("tests.yml")["unit"]
+    assert "needs.version-raised.outputs.raised == 'true'" in _value(unit, "JUDGED", 6)
+    judge = _step(unit, 'ci_verdict.py" judge')
+    assert _value(judge, "if", 8) == "always() && (matrix.python == '3.11' || env.JUDGED == 'yes')"
 
 
 def test_the_copies_of_the_e2e_share_no_artifact_and_no_concurrency_group():
     """Two calls of e2e.yml are jobs of one run: a name used twice is a 409, a group used twice cancels one."""
-    text = (ROOT / ".github" / "workflows" / "e2e.yml").read_text(encoding="utf-8")
-    workflow = _workflow("e2e.yml")
-    assert workflow["concurrency"]["group"].endswith("${{ inputs.copy }}")
-    uploads = [step for job in workflow["jobs"].values() for step in job.get("steps", [])
-               if step.get("uses", "").startswith("actions/upload-artifact@")]
+    text = _workflow("e2e.yml")
+    assert re.search(r"(?m)^concurrency:\n  group: .*\$\{\{ inputs\.copy \}\}$", text)
+    steps = [s for job in _jobs("e2e.yml").values() for s in re.split(r"(?m)^      - ", job)[1:]]
+    uploads = [s for s in steps if "uses: actions/upload-artifact@" in s]
     assert len(uploads) == text.count("actions/upload-artifact@") > 0
-    assert [s["with"]["name"] for s in uploads if not s["with"]["name"].endswith("${{ inputs.copy }}")] == []
-    for job in workflow["jobs"].values():
-        called = job.get("uses", "")
-        if called.endswith("core-on-index.yml"):
-            assert job["with"]["caller"] == "e2e" and job["with"]["copy"] == "${{ inputs.copy }}"  # the wheel of each copy has a name of its own
-            wheel = (ROOT / ".github" / "workflows" / "core-on-index.yml").read_text(encoding="utf-8")
+    names = [re.search(r"(?m)^ +name: (.*)\n", s.split("with:\n", 1)[1]).group(1).strip() for s in uploads]
+    assert [n for n in names if not n.endswith("${{ inputs.copy }}")] == []
+    for job in _jobs("e2e.yml").values():
+        if "uses: ./.github/workflows/core-on-index.yml" in job:
+            # the wheel of each copy has a name of its own
+            assert _value(job, "caller", 6) == "e2e" and _value(job, "copy", 6) == "${{ inputs.copy }}"
+            wheel = _workflow("core-on-index.yml")
             assert "COPY: ${{ inputs.copy }}" in wheel and "core-wheel-{caller + copy + '-' if caller else ''}" in wheel
-        if called.endswith("linux-deps.yml"):
-            assert job["with"]["name"] == "e2e${{ inputs.copy }}"
+        if "uses: ./.github/workflows/linux-deps.yml" in job:
+            assert _value(job, "name", 6) == "e2e${{ inputs.copy }}"
     assert re.search(r"if: always\(\) && !inputs\.copy && ", text)
 
 
@@ -154,9 +175,8 @@ def test_a_red_first_e2e_names_its_jobs_and_tests_as_copy_1(monkeypatch, capsys)
 
 
 def test_the_first_e2e_is_read_after_a_red_judge_too_and_every_e2e_run_prints_its_failures():
-    gate = _workflow("tests.yml")["jobs"]["gate"]
-    step = next(s for s in gate["steps"] if "ci_hunt.py first-e2e" in s.get("run", ""))
-    assert step["if"].startswith("!cancelled() && needs.version-raised.outputs.raised == 'true'")
-    text = (ROOT / ".github" / "workflows" / "e2e.yml").read_text(encoding="utf-8")
+    step = _step(_jobs("tests.yml")["gate"], "ci_hunt.py first-e2e")
+    assert _value(step, "if", 8).strip('"').startswith("!cancelled() && needs.version-raised.outputs.raised == 'true'")
+    text = _workflow("e2e.yml")
     assert re.findall(r"(?<= )-rs(?=\s)", text) == [] and "-rfEs" in text
 
