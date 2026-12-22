@@ -4,6 +4,6 @@
 invisible-core==77.91.0 \
     --hash=sha256:137453b6fb0756be53def7d1233c944b69ede134382cddd703f99e8a5e828f06 \
     --hash=sha256:2e59d6a834648ce2c69fb267e6675ab58be7e2edff9d6a69e19d08ec0cba6720
-invisible-playwright==77.65.0 \
-    --hash=sha256:d7e271657157b86735dd824566872d309ac814e8e2e2db3f80573c44961b372b \
-    --hash=sha256:df30dbada4684f870a35da4745175c577e001ccfb527ca417ab0b540dec38c4f
+invisible-playwright==77.65.2 \
+    --hash=sha256:3cfdb10d150fbe7775bd247305384a564c08e88eedc4b7323887cc214d6e6b44 \
+    --hash=sha256:cfda3d359b334e355eeddb58ade6b71281f7950befef58bef3055447d03c5ac4
