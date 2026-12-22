@@ -50,12 +50,13 @@ Pages are served by a local HTTP server on 127.0.0.1 and reached by NAMES only t
 accept the FakeDoh certificate: the pages are opened in contexts made with `ignore_https_errors=True`, which the engine
 implements per user context (`Browser.setIgnoreHTTPSErrors` -> `nsICertOverrideService`, keyed by the origin attributes
 of the TLS socket), and a DoH request of a lookup carries the user context of that lookup
-(`StealthApplyTRRContextToChannel`). So the lookups of THESE contexts accept the certificate; a lookup of the default
-context (user context 0: the browser's own background resolutions, telemetry and the like) cannot be made to. In a session
-WITH a launch proxy the default context is proxied too, so its background lookups go to the FakeDoh through the launch
-proxy and fail the handshake BY DESIGN: no assertion there counts the FakeDoh's TLS failures or treats a name of the
-default context as a result (the accounting helper below counts them against the CONNECTs of the gateway). In a session
-WITHOUT a launch proxy the default context resolves natively and never reaches the FakeDoh: there a TLS failure at the
+(`StealthApplyTRRContextToChannel`). In a session WITH a launch proxy the profile also trusts the lab CA that signs the
+FakeDoh's certificate (`_lab_pki.trust_on_proxied_launches`), as a real profile trusts a real provider: the road of the
+launch confirms its DoH when the session starts and takes addresses, and the background lookups of the default context
+(user context 0: telemetry and the like) reach the FakeDoh through the launch proxy. No assertion there treats a name of
+the default context as a result (the accounting helper below counts its connections against the CONNECTs of the
+gateway). In a session WITHOUT a launch proxy nothing trusts the lab CA outside the contexts that ignore certificate
+errors, and the default context resolves natively and never reaches the FakeDoh: there a refused certificate at the
 FakeDoh is itself the sign of the defect. Every assertion is about the names and the contexts the test itself creates.
 This is why a test says "a context with no proxy of its own" where the brief says "the default context".
 
@@ -154,7 +155,7 @@ def _why(doh, *proxies):
     """What every side saw, for the message of a failed assertion."""
     lines = ["FakeDoh queries: %s" % [tuple(q) for q in doh.queries],
              "FakeDoh connections (via, protocol): %s" % doh.connections,
-             "FakeDoh TLS failures (the default context's background lookups fail by design): %s" % doh.tls_failures]
+             "FakeDoh TLS failures: %s" % doh.tls_failures]
     for p in proxies:
         lines.append("%s CONNECTs: %s" % (p.name, p.connects))
         if getattr(p, "refused", None):
@@ -197,8 +198,9 @@ def _assert_every_connection_went_through_the_gateway(doh, *proxies):
     """Every connection the browser made, the test's own and (in a session with a launch proxy) the background traffic
     of the default context, is accounted for at a gateway, and none reached the FakeDoh by another road.
 
-    The background lookups of a proxied default context (telemetry and the like) have no `ignore_https_errors`, so their
-    TLS handshake with the FakeDoh fails BY DESIGN. That is an expected outcome, counted here, not ignored:
+    A launch behind a proxy trusts the lab CA (`_lab_pki.trust_on_proxied_launches`), so the background lookups of its
+    default context (telemetry and the like) reach the FakeDoh as the ones of a real session reach its provider. Every
+    handshake, completed or failed, is counted here:
 
     * the FakeDoh served no connection (successful or failed) by `direct`: each one arrived by a named gateway;
     * per gateway, the connections the FakeDoh served (completed + failed handshakes) are all tunnels of a DoH CONNECT

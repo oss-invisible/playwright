@@ -25,9 +25,10 @@ import json
 import os
 import ssl
 import subprocess
+import tempfile
 import threading
 from pathlib import Path
-from typing import Dict, List, NamedTuple, Optional, Sequence, Tuple
+from typing import Callable, Dict, List, NamedTuple, Optional, Sequence, Tuple
 from unittest import mock
 
 from _servers import LocalServer
@@ -344,3 +345,34 @@ def launch_on_profile(profile: Path):
 
     with mock.patch.object(BrowserTypeDispatcher, "op_launch", op_launch):
         yield
+
+
+@contextlib.contextmanager
+def trust_on_proxied_launches(wanted: Callable[[], Optional["LabCa"]]):
+    """While open, a launch of the wrapper in this process that has a proxy, has no ``userDataDir`` and happens while ``wanted()`` gives a CA
+    starts on a profile whose NSS database trusts that CA. The road of the launch confirms its DoH when the session starts, before any
+    context that could ignore certificate errors exists: the DoH of the lab must be trusted by then, as a real provider is. A launch with
+    no proxy is left alone: its default context does not use the DoH, and the tests tell a leak to it by the refused certificate.
+    The model profile is made once for each engine, with its own xpcshell (``add_ca_to_profile``); each launch gets a copy."""
+    from invisible_playwright._juggler.server import BrowserTypeDispatcher
+
+    original = BrowserTypeDispatcher.op_launch
+    models: Dict[Tuple[str, str], Path] = {}
+
+    with tempfile.TemporaryDirectory(prefix="invpw-lab-trust-", ignore_cleanup_errors=True) as directory:
+        def op_launch(self, params, *args, **kwargs):
+            ca, binary = wanted(), params.get("executablePath")
+            if ca is None or not binary or not params.get("proxy") or params.get("userDataDir"):
+                return original(self, params, *args, **kwargs)
+            model = models.get((binary, ca.ca_b64))
+            if model is None:
+                made = Path(tempfile.mkdtemp(prefix="model-", dir=directory))
+                add_ca_to_profile(binary, made / "profile", ca.ca_b64, made / "xpcshell")
+                model = models[(binary, ca.ca_b64)] = made / "profile"
+            profile = Path(tempfile.mkdtemp(prefix="profile-", dir=directory))
+            for name in TRUST_DATABASE_FILES:
+                (profile / name).write_bytes((model / name).read_bytes())
+            return original(self, dict(params, userDataDir=str(profile)), *args, **kwargs)
+
+        with mock.patch.object(BrowserTypeDispatcher, "op_launch", op_launch):
+            yield
