@@ -7191,7 +7191,7 @@ class BrowserDispatcher(Dispatcher):
 
     def screen_other_than_declared(self, screen: Optional[Dict[str, Any]]) -> Optional[Dict[str, int]]:
         """The fields of the refusal of a `screen` that is not the one the session declares, or None when it is (or none was asked, or
-        none declared). The engine takes no `screenSize` (juggler's `Protocol.js`): a page reads the screen of the seed whatever is
+        none declared). The engine takes `screenSize` and ignores it (juggler's `Protocol.js`): a page reads the screen of the seed whatever is
         asked, so a different one is refused and never dropped in silence."""
         if self.declared_screen is None or not screen:
             return None

@@ -1,4 +1,4 @@
-"""`new_context(screen=...)` is refused when the screen is not the one the seed declares: the engine takes no `screenSize`, so it was
+"""`new_context(screen=...)` is refused when the screen is not the one the seed declares: the engine takes `screenSize` and ignores it, so it was
 dropped in silence and a page read the seed's screen, whatever the caller had asked for. The session's own default is the declared
 screen and is not refused.
 
@@ -46,12 +46,14 @@ def _browser():
     return browser, conn, json.loads(wire)["screen"]
 
 
-@pytest.mark.parametrize("extra", [{}, {"noDefaultViewport": True}], ids=["viewport", "no-viewport"])
-def test_another_screen_is_refused_and_nothing_reaches_the_engine(extra):
+@pytest.mark.parametrize("extra,asked", [
+    ({}, (2560, 1440)), ({"noDefaultViewport": True}, (2560, 1440)), ({}, (1920, 864)), ({}, (1536, 1080))],
+    ids=["viewport", "no-viewport", "width-only", "height-only"])
+def test_another_screen_is_refused_and_nothing_reaches_the_engine(extra, asked):
     browser, conn, _declared = _browser()
     with pytest.raises(ProtocolException) as refused:
-        browser._apply_context_options("CTX", dict(extra, screen={"width": 2560, "height": 1440}))
-    assert "screen=2560x1440" in str(refused.value) and "1536x864" in str(refused.value)
+        browser._apply_context_options("CTX", dict(extra, screen={"width": asked[0], "height": asked[1]}))
+    assert "screen=%dx%d" % asked in str(refused.value) and "1536x864" in str(refused.value)
     assert conn.sent == []
 
 
