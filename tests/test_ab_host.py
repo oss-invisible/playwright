@@ -2096,10 +2096,12 @@ def test_the_launch_waits_for_the_process_start_in_the_trace_and_not_for_a_time(
     assert now() == 0.75
 
 
-@pytest.mark.parametrize("line, printed", [("warm-up: " + host.TRACE_NOT_STARTED + ": no process", "LAB ERROR"),
-                                           ("seed 11 side B: " + host.TRACE_NOT_TAKEN + ": no session", "LAB ERROR"),
-                                           ("seed 11 proc.gpu: A 1 | B 2", "BROKEN CONTROL")])
-def test_a_control_that_holds_a_lab_error_does_not_say_that_the_engine_differs(line, printed, tmp_path, monkeypatch, capsys):
+# the constants are named, not read, here: a module-level read of a name the old code lacks makes the whole file fail to import, and the proof of a new row needs it to import
+@pytest.mark.parametrize("before, constant, after, printed", [("warm-up: ", "TRACE_NOT_STARTED", ": no process", "LAB ERROR"),
+                                                              ("seed 11 side B: ", "TRACE_NOT_TAKEN", ": no session", "LAB ERROR"),
+                                                              ("seed 11 proc.gpu: A 1 | B 2", None, "", "BROKEN CONTROL")])
+def test_a_control_that_holds_a_lab_error_does_not_say_that_the_engine_differs(before, constant, after, printed, tmp_path, monkeypatch, capsys):
+    line = before + (getattr(host, constant) if constant else "") + after
     pub = fake_engine(tmp_path / "fetch", "pub")
     monkeypatch.setattr(host.oracle, "fetch_published", lambda tag, work: (pub, "pub-seal"))
     monkeypatch.setattr(host, "print_report", lambda *a, **k: None)
