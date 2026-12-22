@@ -5477,7 +5477,7 @@
   ],
   "defect": "the host comparison sometimes recorded no process for the whole tree when the trace lost the launch, and said the engine differs from itself with 0 differences instead of a lab error",
   "fix": "oss-invisible/playwright@f072299a0bf4a64bb3dea9882b9b05fa4de676ad",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/playwright#754",
   "added": "2026-12-22"
  }
 ]
