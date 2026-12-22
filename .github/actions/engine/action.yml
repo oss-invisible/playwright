@@ -4,7 +4,8 @@ description: >-
   `core-source` is "branch") runs on the engine of the candidate that ci/engine-candidate.json names: the zip of the artifact of the candidate's run is downloaded, its
   sha256 is checked against the pointer BEFORE anything is unpacked, the browser is sealed with the tag of the candidate as the gate of the series does it, and FF,
   INVPW_BINARY_PATH and INVISIBLE_SEAL_FILE are set. A round of main or of a branch off the line (`core-source` is "index") has no pointer and runs on the published
-  engine (`python -m invisible_playwright fetch`). The pointer is there if and only if the core comes from a branch, and every other case is red with where, what and how
+  engine (`python -m invisible_playwright fetch`), and so does a round of a line of the published engine (ci/core-line names `release/<N>.x` with N the engine of the
+  seal of the installed core). The pointer is there if and only if the core comes from a line with a new engine, and every other case is red with where, what and how
   (scripts/ci_engine_candidate.py): there is no silent return to the published engine. Use it after setup-python, after the step that installs the package and after the
   step that sets the security state (`fetch` makes that state present), in every job that launches the engine. The token needs `actions: read`, which e2e.yml grants.
 inputs:
