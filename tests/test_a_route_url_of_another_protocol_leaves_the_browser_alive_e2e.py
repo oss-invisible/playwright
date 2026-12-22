@@ -41,9 +41,12 @@ def site():
 def test_a_route_url_of_another_protocol_leaves_the_browser_alive(firefox_binary, site, how):
     refused = []
 
+    other = pathlib.Path(__file__).as_uri()
+
     def handle(route):
+        # `continue_` sends the URL itself; after `fallback(url=...)` in a later handler, it is this one that sends it
         try:
-            getattr(route, how)(url=pathlib.Path(__file__).as_uri())
+            route.continue_(**({"url": other} if how == "continue_" else {}))
         except Exception as error:  # noqa: BLE001 - the message is what is checked
             refused.append(str(error))
             route.continue_(url=site)
@@ -51,6 +54,8 @@ def test_a_route_url_of_another_protocol_leaves_the_browser_alive(firefox_binary
     with EndingPlaywright(seed=42, binary_path=firefox_binary, headless=True, timezone="America/New_York", locale="en-US") as browser:
         page = browser.new_page()
         page.route("**/*", handle)
+        if how == "fallback":  # registered second, so it runs first
+            page.route("**/*", lambda route: route.fallback(url=other))
         page.goto(site)
         assert page.title() == "served"
         assert page.evaluate("1 + 1") == 2

@@ -17,7 +17,8 @@ def _route(url="http://site.test/a"):
     route = RouteDispatcher.__new__(RouteDispatcher)
     route.sent = []
     route.answered = False
-    route.request = SimpleNamespace(url=url, overridden=lambda params: None)
+    route.overrides = []
+    route.request = SimpleNamespace(url=url, overridden=route.overrides.append)
     route._send = lambda command, params: route.sent.append((command, params))
     return route
 
@@ -31,6 +32,7 @@ def test_another_protocol_is_refused_and_nothing_reaches_the_engine(op, url):
         getattr(route, op)({"url": url})
     assert "New URL must have same protocol as overridden URL" in str(refused.value)
     assert route.sent == []
+    assert route.overrides == [], "a refused URL is not the request's"
 
 
 @pytest.mark.parametrize("op,url", [
