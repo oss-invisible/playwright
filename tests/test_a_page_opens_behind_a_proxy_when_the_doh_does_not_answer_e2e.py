@@ -91,7 +91,7 @@ def _retail_control(lab: Lab, kind: str, failure: str) -> None:
             routes(proxy)
             with _retail_driver(lab, native=True, prefs=cells.retail_road_prefs({"kind": kind, "host": "127.0.0.1", "port": proxy.port})) as (driver, _pause):
                 driver.goto(url)
-                body = driver.eval("() => (document.body !== null)")
+                body = driver.eval("document.body !== null")
             if not body or not _names_given_to(proxy, host_of(url)):
                 raise BrokenControl("BROKEN CONTROL, no finding about ours: retail Firefox 159 behind the %s proxy with a %s DoH provider loaded a body: %r, and the proxy was given the name %r time(s)"
                                     % (kind, failure, body, len(_names_given_to(proxy, host_of(url)))))
