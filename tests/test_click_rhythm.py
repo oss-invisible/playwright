@@ -20,6 +20,7 @@ import pytest
 from invisible_core.juggler import _stroke
 from invisible_core.juggler._behaviour import PageActs, PointerPersona, plan_click
 from invisible_core.juggler.actions import Actions
+from _module_time import own_time
 
 
 class _Conn:
@@ -67,9 +68,8 @@ def slept(monkeypatch):
         taken.append(seconds)
         now[0] += max(0.0, seconds)
 
-    monkeypatch.setattr("invisible_core.juggler.actions.time.sleep", sleep)
-    monkeypatch.setattr("invisible_core.juggler.actions.time.monotonic",
-                        lambda: now[0])
+    own_time(monkeypatch, "invisible_core.juggler.actions", sleep=sleep)
+    own_time(monkeypatch, "invisible_core.juggler.actions", monotonic=lambda: now[0])
     return taken
 
 
