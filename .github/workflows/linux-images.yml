@@ -4,7 +4,7 @@ name: linux-images
 
 on:
   push:
-    branches: [r78/linux-images]
+    branches: [r78/linux-images, r78/linux-crash]
     paths:
       - 'ci/linux-images/**'
       - '.github/workflows/linux-images.yml'
