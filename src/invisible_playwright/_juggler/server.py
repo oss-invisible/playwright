@@ -5733,7 +5733,6 @@ class BrowserContextDispatcher(Dispatcher):
         "setStorageState": "one engine command of the parent process (the cookies), or a refusal",
         "setNetworkInterceptionPatterns": "two engine commands of the parent process (the interception switch)",
         "setWebSocketInterceptionPatterns": "refuses at once: not implemented",
-        "registerSelectorEngine": "refuses at once: the injected script takes no engine of the caller's",
         "createTempFiles": "makes a folder and the streams that fill it: disk and bookkeeping",
     }
 
