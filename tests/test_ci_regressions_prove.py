@@ -1,4 +1,4 @@
-"""The rows a change adds are proved on GitHub (scripts/ci_regressions_prove.py and the jobs of tests.yml).
+"""The rows a change adds are proved on GitHub (scripts/ci_regressions_prove.py and .github/workflows/regressions-prove.yml).
 
 The script is run against a repository built here, with the real checker of the core's main (INVISIBLE_CORE_MAIN_CHECKER): a browser row whose test fails on the
 code before its fix is proved, one whose test passes there (or is skipped) is red, a laboratory row is named as not provable, a row of Windows alone is left to
@@ -192,16 +192,19 @@ def test_what_an_entry_of_a_suite_holds(entry, test, held):
     assert prove.holds(entry, test) is held
 
 
-def _job(name: str) -> str:
-    text = (ROOT / ".github" / "workflows" / "tests.yml").read_text(encoding="utf-8")
+def _job(name: str, workflow: str = "regressions-prove.yml") -> str:
+    text = (ROOT / ".github" / "workflows" / workflow).read_text(encoding="utf-8")
     body = re.split(r"(?m)^  %s:\n" % re.escape(name), text)[1]
     return re.split(r"(?m)^  [A-Za-z0-9_-]+:\n", body)[0]
 
 
 def test_the_gate_requires_the_proof_on_a_pull_request_and_on_a_branch():
-    gate = _job("gate")
-    assert re.search(r"needs: \[[^\]]*\bprove-plan\b[^\]]*\bregressions-prove\b", gate)
-    assert 'needs.prove-plan.result }}" != "success" ] || [ "${{ needs.regressions-prove.result }}" != "success"' in gate
+    gate = _job("gate", "tests.yml")
+    assert re.search(r"needs: \[[^\]]*\bregressions-prove\b", gate)
+    assert 'needs.regressions-prove.result }}" != "success"' in gate
+    call = _job("regressions-prove", "tests.yml")
+    assert "uses: ./.github/workflows/regressions-prove.yml" in call
+    assert "github.event_name == 'pull_request' || github.ref != 'refs/heads/main'" in call
 
 
 def test_the_proof_runs_on_both_systems_and_installs_the_engine_only_when_the_plan_asks():
@@ -212,3 +215,10 @@ def test_the_proof_runs_on_both_systems_and_installs_the_engine_only_when_the_pl
     assert "if: env.NEEDS_ENGINE == 'true'" in engine
     assert "needs.prove-plan.outputs.engine_windows" in job and "needs.prove-plan.outputs.engine_linux" in job
     assert "scripts/ci_regressions_prove.py run" in job
+
+
+def test_the_proof_gets_the_wheel_of_the_core_branch_before_it_installs_the_package():
+    job = _job("regressions-prove")
+    wheel = job.index("uses: ./.github/actions/core-from-branch")
+    assert "artifact: ${{ inputs.artifact }}" in job[wheel:] and wheel < job.index("pip install -e")
+    assert "artifact: ${{ needs.core-on-index.outputs.artifact }}" in _job("regressions-prove", "tests.yml")
