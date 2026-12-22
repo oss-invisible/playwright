@@ -41,6 +41,12 @@ def test_a_cancel_of_the_job_is_named_with_the_words_of_the_pattern_and_nothing_
     assert failed == ['2026-12-22 20:03:10Z INFO lock - "job cancellation"', '2026-12-22 20:04:10Z ERR lock - "shutdown signal"']
 
 
+def test_a_word_glued_to_the_words_of_a_cancel_is_never_printed() -> None:
+    log = "[2026-12-22 20:03:10Z INFO JobDispatcher] job cancel_%s and cancel%s job\n" % (SECRET, SECRET)
+    _, failed = renewals.events(log)
+    assert not any(SECRET.lower() in row.lower() for row in failed), failed
+
+
 @pytest.mark.parametrize("name", ["Runner.Listener.exe", "Runner.Worker"])
 def test_the_program_of_github_is_found_with_and_without_the_suffix_of_windows(name: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     psutil = pytest.importorskip("psutil")

@@ -21,7 +21,7 @@ RENEWED = re.compile(r"successfully renew", re.IGNORECASE)
 KINDS: Tuple[Tuple[str, "re.Pattern[str]"], ...] = (
     ("name-not-resolved", re.compile(r"no such host|could not be resolved|name or service not known|the requested name is valid", re.IGNORECASE)),
     ("renew-failed", re.compile(r"renew.*(?:fail|exception|error|cannot|unable|timeout)|(?:fail|exception|error|cannot|unable|timeout).*renew", re.IGNORECASE)),
-    ("lock", re.compile(r"job (?:lock )?(?:is |has )?(?:expired|abandoned)|TaskOrchestrationJobNotFound|cancel\w* (?:the )?job|job cancel\w*|cancell?ation (?:request|message)|shutdown signal|the operation was canceled", re.IGNORECASE)),
+    ("lock", re.compile(r"job (?:lock )?(?:is |has )?(?:expired|abandoned)|TaskOrchestrationJobNotFound|cancel(?:s|ed|led|ling|ation|lation)? (?:the )?job|job cancel(?:s|ed|led|ling|ation|lation)?\b|cancell?ation (?:request|message)|shutdown signal|the operation was canceled", re.IGNORECASE)),
 )
 MOST_EVENTS = 80
 
