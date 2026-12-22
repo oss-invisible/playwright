@@ -5,6 +5,7 @@ The page is the one of the F125 e2e; after a flipped reading it also measures ho
 """
 from __future__ import annotations
 
+import functools
 import json
 import os
 import signal
@@ -125,7 +126,7 @@ def main() -> int:
     out, failed = {}, []
     for name, (binary, compose) in arms.items():
         try:
-            launches = [one_launch(binary, url, lambda profile: compose(profile, seed)) for seed in range(1, LAUNCHES + 1)]
+            launches = [one_launch(binary, url, functools.partial(compose, seed=seed)) for seed in range(1, LAUNCHES + 1)]
         except Exception as error:  # the other arms are still measured; the job ends red
             failed.append(name)
             print("%s: FAILED %r" % (name, error), flush=True)
