@@ -23,4 +23,4 @@ jobs:
         run: echo "FF=$(python -m invisible_playwright fetch | tail -1)" >> "$GITHUB_ENV"
       - name: Processes of the ping task
         timeout-minutes: 8
-        run: python -u scripts/_ping_children_once.py
+        run: INVPW_BINARY_PATH="$FF" python -m pytest -q -rs -m e2e tests/test_the_shutdown_ping_task_starts_no_socket_process_e2e.py
