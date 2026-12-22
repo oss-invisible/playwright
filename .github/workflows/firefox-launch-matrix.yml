@@ -157,14 +157,15 @@ jobs:
       - name: The engine this cell runs on (said in the log)
         shell: pwsh
         env:
-          CORE_SOURCE: ${{ needs.core-on-index.outputs.source }}
+          # the action's answer, not how the core was made: a line of the published engine builds its core from a branch and has no pointer
+          ENGINE_MODE: ${{ steps.engine.outputs.mode }}
         run: |
           $ffPath = ([string]$env:FF).Trim()
           if (-not $ffPath -or -not (Test-Path $ffPath)) {
               Write-Error "the engine of the round reported no firefox.exe at '$ffPath'"
               exit 1
           }
-          if ($env:CORE_SOURCE -eq 'branch') {
+          if ($env:ENGINE_MODE -eq 'candidate') {
               $pointer = Get-Content ci/engine-candidate.json -Raw | ConvertFrom-Json
               Write-Host "ENGINE: the candidate of the line $($pointer.line) (run $($pointer.run_id), series $($pointer.series_sha), seal tag $($pointer.seal_tag)), as ci/engine-candidate.json names it: $ffPath"
           } else {
