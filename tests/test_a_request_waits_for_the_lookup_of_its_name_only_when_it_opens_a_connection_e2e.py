@@ -125,7 +125,7 @@ def test_a_request_on_an_open_connection_does_not_wait_for_the_lookup_of_an_expi
         for n in (1, 2):
             one = "%s?%d" % (url, n)
             evaluate("window.__visit(%s)" % json.dumps(one))
-            if not wait_until(lambda: evaluate(_READ % json.dumps([one])) is not None, lab_of.FETCH_DEADLINE_S, pause):
+            if not wait_until(lambda one=one: evaluate(_READ % json.dumps([one])) is not None, lab_of.FETCH_DEADLINE_S, pause):
                 pytest.fail("LAB FAILURE, no finding: the request of %s did not end within %s s" % (one, lab_of.FETCH_DEADLINE_S), pytrace=False)
             readings.append(evaluate(_READ % json.dumps([one]))[0])
         return readings[1]

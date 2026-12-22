@@ -110,7 +110,7 @@ def _perform(evaluate, move, button, pump, pause=None) -> Dict[str, List[List[An
         for document in ("top", "frame"):
             evaluate(document, CLEAR)
 
-        def types() -> List[str]:
+        def types(where: str = where) -> List[str]:
             return [row[0] for row in _records(evaluate(where, READ))]
 
         held = False
@@ -125,13 +125,13 @@ def _perform(evaluate, move, button, pump, pause=None) -> Dict[str, List[List[An
             before = len(types())
             if step[0] == "move":
                 move(step[1], step[2])
-                assert wait_until(lambda: len(types()) > before, _DEADLINE_S, pump), "the page never heard it (%s): %r" % (name, types())
+                assert wait_until(lambda before=before: len(types()) > before, _DEADLINE_S, pump), "the page never heard it (%s): %r" % (name, types())
             else:
                 button(step)
                 heard = HEARD[step]
                 count = types()[:before].count(heard)
-                assert wait_until(lambda: types().count(heard) > count, _DEADLINE_S, pump), "the page never heard it (%s): %r" % (name, types())
-        assert wait_until(lambda: end in types(), _DEADLINE_S, pump), "%sthe gesture never ended (%s): %r" % ("BROKEN CONTROL (retail, system mouse): " if pause else "", name, types())
+                assert wait_until(lambda heard=heard, count=count: types().count(heard) > count, _DEADLINE_S, pump), "the page never heard it (%s): %r" % (name, types())
+        assert wait_until(lambda end=end: end in types(), _DEADLINE_S, pump), "%sthe gesture never ended (%s): %r" % ("BROKEN CONTROL (retail, system mouse): " if pause else "", name, types())
         out[name] = _records(evaluate(where, READ))
     return out
 
