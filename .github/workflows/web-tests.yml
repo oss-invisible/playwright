@@ -25,12 +25,12 @@ jobs:
     name: ${{ matrix.os }} shard ${{ matrix.shard }}
     needs: linux-deps
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, windows-latest]
-        shard: [0, 1, 2, 3, 4, 5, 6, 7]
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
     env:
       TEMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
       TMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
@@ -118,10 +118,10 @@ jobs:
           if [ "$RUNNER_OS" = Linux ]; then sudo tee -a /etc/hosts < "$RUNNER_TEMP/hosts" >/dev/null; else cat "$RUNNER_TEMP/hosts" >> /c/Windows/System32/drivers/etc/hosts; fi
           python wpt --skip-venv-setup --venv "$RUNNER_TEMP/venv" manifest --no-download -p "$RUNNER_TEMP/MANIFEST.json"
       - name: This shard, on both sides
-        timeout-minutes: 10
+        timeout-minutes: 15
         run: |
           RUN=(python -u wpt_bank/run.py --wpt wpt --manifest "$RUNNER_TEMP/MANIFEST.json" --venv "$RUNNER_TEMP/venv" --out out
-               --shard ${{ matrix.shard }} --shards 8)
+               --shard ${{ matrix.shard }} --shards 20)
           if [ "$RUNNER_OS" = Linux ] && [ ${{ matrix.shard }} = 0 ]; then export MOZ_LOG=cubeb:4 MOZ_LOG_FILE="$PWD/out/cubeb"; mkdir -p out; fi
           if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a -s "-screen 0 1920x1080x24 -noreset" "${RUN[@]}"; else "${RUN[@]}"; fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

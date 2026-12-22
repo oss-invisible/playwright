@@ -37,6 +37,7 @@ SEED = 1
 REPEATS = 3
 UNKNOWN_S = 0.3
 GUARD_S = {None: 30.0, "long": 90.0}
+OPENING = {"url": "/_invpw/opening.https.html", "timeout": "long"}  # our own page, in the first job
 
 
 class Retail(retail.RetailSession):
@@ -145,6 +146,7 @@ def server(root: Path, venv: Path, reports: Path, log_path: Path):
     shutil.copyfile(HERE / "report.js", root / "resources" / "testharnessreport.js")
     (root / "_invpw").mkdir(exist_ok=True)
     shutil.copyfile(HERE / "collect.py", root / "_invpw" / "collect.py")
+    shutil.copyfile(HERE / "opening.https.html", root / "_invpw" / "opening.https.html")
     env = dict(os.environ, INVPW_WPT_REPORTS=str(reports))
     with open(log_path, "wb") as log:
         process = subprocess.Popen([sys.executable, "wpt", "--skip-venv-setup", "--venv", str(venv), "serve"], cwd=root, env=env, stdout=log, stderr=log, start_new_session=True)
@@ -213,6 +215,8 @@ def main() -> int:
     costs = dict(json.loads((HERE / "durations.json").read_text(encoding="utf-8")).get(system, {}))
     costs.update({url: costs.get(url, UNKNOWN_S) / 2 for url in silent})
     mine = deal(tests, costs, args.shards)[args.shard]
+    if args.shard == 0:
+        mine.insert(0, OPENING)
     listed = [test["url"] for test in mine if test["url"] in silent]
     listing = {"system": system, "repeats": REPEATS, "tests": [t["url"] for t in mine], "silent": listed, "left_out": left_out}
     (args.out / ("list-%s.json" % tag)).write_text(json.dumps(listing), encoding="utf-8")
