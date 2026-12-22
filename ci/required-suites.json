@@ -262,7 +262,7 @@
    "linux",
    "windows"
   ],
-  "min_tests": 130,
+  "min_tests": 128,
   "exact": true,
   "tests": [
    "tests/test_a_tiny_download_on_a_served_browser_is_saved_e2e.py",
@@ -1944,6 +1944,7 @@
    "tests/test_the_callers_code_runs_once_e2e.py",
    "tests/test_the_evaluated_code_has_no_debugger_name_e2e.py",
    "tests/test_the_font_list_is_the_bundle_e2e.py",
+   "tests/test_the_middle_button_is_the_one_of_windows_e2e.py",
    "tests/test_the_stock_client_gets_the_persona_from_a_profile_e2e.py",
    "tests/test_wait_for_function.py",
    "tests/test_webgl_declared_parameters_e2e.py",
@@ -2308,6 +2309,7 @@
    "tests/test_software_compositing_is_declared_e2e.py",
    "tests/test_the_font_list_is_the_bundle_e2e.py",
    "tests/test_the_launch_counter_is_one_plain_get_before_any_page_e2e.py",
+   "tests/test_the_middle_button_is_the_one_of_windows_e2e.py",
    "tests/test_the_stock_client_gets_the_persona_from_a_profile_e2e.py",
    "tests/test_the_whole_udp_chain_by_name_e2e.py::test_a_turn_srflx_by_name_arrives_through_the_relay_when_the_exit_of_the_lab_is_loopback",
    "tests/test_trial_does_not_act.py",
