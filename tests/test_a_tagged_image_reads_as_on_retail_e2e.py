@@ -154,6 +154,11 @@ def _ours(firefox_binary: str, url: str) -> Dict[str, list]:
         return json.loads(page.evaluate("() => %s" % READ))
 
 
+def _the_p3_images_were_read_through_their_profile(read) -> bool:
+    """Both engines could drop a hand-made ICC profile and still agree: band 1 of the two Display P3 images must be far from its P3 numbers."""
+    return all(max(abs(got - sent) for got, sent in zip(read[name][1], COLOURS[1])) > 5 for name in ("iccp p3", "jpeg p3"))
+
+
 def test_a_tagged_image_reads_back_the_bytes_of_retail(firefox_binary):
     images = _images()
     with Sites() as sites:
@@ -164,9 +169,11 @@ def test_a_tagged_image_reads_back_the_bytes_of_retail(firefox_binary):
             retail = _retail(url)
             assert "error" not in retail and len(retail) == 2 * len(images), "BROKEN CONTROL: retail did not read every image: %r" % retail
             assert retail["srgb"][0] != retail["untagged"][0], "BROKEN CONTROL: retail does not convert a tagged image: %r" % retail["srgb"]
+            assert _the_p3_images_were_read_through_their_profile(retail), "BROKEN CONTROL: retail did not use the P3 profile: %r" % retail
         ours = _ours(firefox_binary, url)
     assert "error" not in ours and len(ours) == 2 * len(images), "our browser did not read every image: %r" % ours
     assert ours["srgb"][0] != ours["untagged"][0], "a tagged image is not converted to the output profile: %r" % ours["srgb"]
+    assert _the_p3_images_were_read_through_their_profile(ours), "our browser did not use the P3 profile: %r" % ours
     if retail is not None:
         differ = ["%s: retail %r, ours %r" % (name, retail[name], ours[name]) for name in retail if retail[name] != ours[name]]
         assert not differ, "tagged images read other bytes than on retail: %s" % "; ".join(differ)
