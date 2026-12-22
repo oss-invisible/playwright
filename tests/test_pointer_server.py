@@ -490,6 +490,18 @@ def test_a_walk_the_engine_stops_half_way_still_presses_the_chosen_point(clock):
     assert downs != [(450.0, 320.0)]
 
 
+def test_a_page_with_no_size_runs_the_action_as_written(clock):
+    """With no size from the page and none declared there is nothing to plan inside: no trial, no walk, no off-centre point. The action
+    goes out with the caller's own arguments, to the centre of the box, and nothing raises."""
+    boxes = {"#b": {"x": 400.0, "y": 300.0, "width": 100.0, "height": 40.0}}
+    page = build_page(clock, boxes, seed=4242, number=0, budget=1.5)
+    page.viewport_size = None
+    with pytest.warns(RuntimeWarning, match="approach raised"):
+        page.frame.op_click({"selector": "#b", "noWaitAfter": True})
+    assert [(e["x"], e["y"]) for e in page.log if e["type"] == "mousedown"] == [(450.0, 320.0)]
+    assert [e["type"] for e in page.log] == ["mousemove", "mousedown", "mouseup"]
+
+
 # ═══════════════════════════════════════════════════════════════════════════
 # 3. The seed, the page, the budget
 # ═══════════════════════════════════════════════════════════════════════════

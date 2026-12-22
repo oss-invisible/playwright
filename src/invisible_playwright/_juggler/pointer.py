@@ -654,12 +654,16 @@ class Pointer:
         hand.busy = True
         hand.action += 1
         try:
+            # A page that does not say its size, in a session that declared none, has nothing to plan inside: no trial and no walk,
+            # and the action runs as the caller wrote it (the answer is `ViewportUnknown`, said once).
+            if self._quietly(self._bounds) is None:
+                return None
             aim = self._quietly(lambda: self._choose_landing(frame_id, selector, position, element))
-            if ready is not None and not (aim is not None and aim.lands and self._in_window(aim)):
+            if ready is not None and not (aim is not None and self._in_window(aim) and aim.lands):
                 ready()
                 aim = self._quietly(lambda: self._choose_landing(frame_id, selector, position, element))
 
-            if aim is None or not self._quietly(lambda: self._in_window(aim)):
+            if aim is None or not self._in_window(aim):
                 return None
             # The point is chosen before the hand walks, so a walk the engine
             # stops half way does not give it back: the action goes to it from
