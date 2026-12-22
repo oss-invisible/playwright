@@ -20,6 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _dualstack_cells as cells  # noqa: E402
 import _dualstack_nimbus as nimbus  # noqa: E402
 import _retail_reference as retail  # noqa: E402
+from _module_time import own_time
 
 pytestmark = pytest.mark.unit
 
@@ -214,7 +215,7 @@ def fake_session(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> type:
     _FakeSession.updated_after, _FakeSession.enrolled = 2, {"a-rollout": True}
     _FakeSession.root = tmp_path
     monkeypatch.setattr(cells, "CellRetailSession", _FakeSession)
-    monkeypatch.setattr(cells.time, "sleep", lambda seconds: None)
+    own_time(monkeypatch, cells, sleep=lambda seconds: None)
     return _FakeSession
 
 

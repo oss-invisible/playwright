@@ -5481,6 +5481,17 @@
   "added": "2026-12-22"
  },
  {
+  "test": "tests/test_no_test_replaces_a_function_of_the_time_module.py::test_no_file_of_the_tests_replaces_a_function_of_the_time_module",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a test replaced a function of the time module on the system module, so its fake clock was the clock of the whole process and a test could fail by chance",
+  "fix": "oss-invisible/playwright@ac048ca8535340254682ddbe83819cb5a3762972",
+  "pr": "oss-invisible/playwright#758",
+  "added": "2026-12-22"
+ },
+ {
   "test": "tests/test_the_runner_names_of_the_closed_lab_are_what_the_diagnostic_run_saw.py::test_every_name_of_the_wildcard_github_declares_essential_is_covered",
   "os": [
    "linux",
