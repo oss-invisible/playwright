@@ -79,7 +79,7 @@ from typing import Any, Callable, Dict, List, Optional
 from urllib.parse import parse_qs, urlsplit
 
 from . import memprobe, wire
-from .dispatcher import Deferred, ProtocolException, may_answer_later
+from .dispatcher import PREPARE, Deferred, ProtocolException, may_answer_later
 from .server import (BrowserDispatcher, BrowserTypeDispatcher, JugglerServer,
                      EXIT_DEFAULTS, LocalUtilsDispatcher, RefusingDispatcher, _target_is_gone, context_defaults_for)
 from .transport import Turns, _error_payload
@@ -540,7 +540,11 @@ class RemoteEndpoint:
                 % (guid, method))
         token = TAKEN_FROM_SESSION.set(None)
         try:
-            return self.server.handle(self._prepared(message))
+            if method in ("newPage", "newContext"):
+                # The preparation measures through the proxy: it is part of the work of the answer, not of this worker.
+                message = dict(message)
+                message[PREPARE] = self._prepared
+            return self.server.handle(message)
         finally:
             TAKEN_FROM_SESSION.reset(token)
 
@@ -549,8 +553,8 @@ class RemoteEndpoint:
         page's number, and the session's defaults for a context.
 
         Before a context or a page is made the exit of the session is checked (`_follow_exit`), so the defaults it is given are those of the exit it
-        leaves from now. The check measures through the proxy and holds this worker of the transport for it, up to 20 s every 120 s: the cost the
-        in-process client has too, accepted."""
+        leaves from now. The check measures through the proxy, up to 20 s every 120 s: it runs as part of the work of the answer (`PREPARE`), on the
+        thread of the `Deferred` and not on a worker of the transport."""
         method = message.get("method")
         if method not in ("newPage", "newContext"):
             return message
