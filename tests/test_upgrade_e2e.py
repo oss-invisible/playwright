@@ -211,6 +211,19 @@ def _previous_and_latest(released: list[str], target: str | None = None) -> tupl
     return released[at - 1], target
 
 
+def _upgrade_plan(released: list[str], wheel: str, target: str | None) -> tuple[str, str, str]:
+    """(the version to upgrade FROM, the version to arrive at, what pip is given to arrive there). ``wheel`` is the built package of a release that is
+    not on the index yet (``INVPW_E2E_WHEEL``): the upgrade goes to that file, from the newest release of the index that is another version."""
+    if not wheel:
+        previous, latest = _previous_and_latest(released, target)
+        return previous, latest, f"{WRAPPER}=={latest}"
+    path = Path(wheel).resolve()
+    latest = path.name.split("-")[1]
+    others = [v for v in released if v != latest]
+    assert others, "the index lists no release to upgrade FROM"
+    return others[-1], latest, path.as_posix()
+
+
 def _released_versions(py: Path, dist: str) -> list[str]:
     """Versions the index will serve, newest last. Read from pip itself so the
     test does not carry a hardcoded list that goes stale on the next release."""
@@ -244,17 +257,17 @@ def test_upgrading_from_the_previous_release_moves_the_core_too(workspace: Path)
     """
     py = _fresh_venv(workspace, "upgrade")
     released = _released_versions(py, WRAPPER)
-    if len(released) < 2:
+    wheel = os.environ.get("INVPW_E2E_WHEEL") or ""
+    if not wheel and len(released) < 2:
         pytest.skip("only one release on the index; nothing to upgrade FROM")
-    previous, latest = _previous_and_latest(released, os.environ.get("INVPW_E2E_VERSION") or None)
+    previous, latest, requirement = _upgrade_plan(released, wheel, os.environ.get("INVPW_E2E_VERSION") or None)
 
     _run([str(py), "-m", "pip", "install", "--no-cache-dir",
           f"{WRAPPER}=={previous}"], timeout=900)
     before = _versions(py)
     assert before["wrapper"] == previous
 
-    _run([str(py), "-m", "pip", "install", "--no-cache-dir", "--upgrade",
-          f"{WRAPPER}=={latest}"], timeout=900)
+    _run([str(py), "-m", "pip", "install", "--no-cache-dir", "--upgrade", requirement], timeout=900)
     after = _versions(py)
 
     assert after["wrapper"] == latest, "the upgrade did not move the wrapper to %s: %s" % (latest, after["wrapper"])
@@ -314,7 +327,7 @@ def test_a_hand_pinned_old_core_is_reported_by_pip_check(workspace: Path):
     a real specifier it exits 1 and names both sides.
     """
     py = _fresh_venv(workspace, "pinned")
-    _run([str(py), "-m", "pip", "install", "--no-cache-dir", WRAPPER],
+    _run([str(py), "-m", "pip", "install", "--no-cache-dir", os.environ.get("INVPW_E2E_WHEEL") or WRAPPER],
          timeout=900)
     cores = _released_versions(py, CORE)
     if len(cores) < 2:
