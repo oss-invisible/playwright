@@ -1433,6 +1433,17 @@
   "added": "2026-12-18"
  },
  {
+  "test": "tests/test_node_is_timed_from_the_first_line_of_its_script.py::test_no_test_runs_node_without_the_helper",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the tests gave a script of node 60 s counted from the launch of node: two expired in run 51153725669, job 157980936008",
+  "fix": "oss-invisible/playwright@bb6a8451615ff037df5fd49371927990a042670f",
+  "pr": "oss-invisible/playwright#758",
+  "added": "2026-12-22"
+ },
+ {
   "test": "tests/test_the_process_tests_of_the_dualstack_lab_hold_in_a_python_below_normal.py::test_the_process_tests_of_the_lab_pass_in_a_python_that_lowered_itself_below_normal",
   "os": [
    "windows"
@@ -3855,6 +3866,17 @@
   "added": "2026-12-20"
  },
  {
+  "test": "tests/test_the_unit_job_judges_the_exact_counts_of_the_gate.py::test_the_unit_job_judges_the_exact_count_of_the_row_with_the_judge_of_main",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the unit job read main by name after the suite had run, so a pull request merged in the meantime raised the floors and the judge was red with no failed test",
+  "fix": "oss-invisible/playwright@f49ff2a73d67cda4474533cbf378245d605aa3e7",
+  "pr": "oss-invisible/playwright#758",
+  "added": "2026-12-22"
+ },
+ {
   "test": "tests/test_proxy_classes.py::test_the_cell_of_the_questions_for_the_name_is_the_http_road_by_name_with_a_second_context_on_the_same_road_and_two_sites_and_carries_neither_the_addresses_nor_the_form",
   "os": [
    "linux",
@@ -5412,6 +5434,17 @@
   "defect": "a retail session listed the processes with psutil.process_iter, which yields the process it remembers when the system has given its number to a new one: the browser had the number of an old process, the session took the old one, not running, and left the browser alive with its log open (run 51136277135, job 157919901678)",
   "fix": "oss-invisible/playwright@3cbe38e23f6817434f273dfc559333d6bcf595ea",
   "pr": "oss-invisible/playwright#748",
+  "added": "2026-12-22"
+ },
+ {
+  "test": "tests/test_a_row_that_runs_a_test_of_the_retail_declares_it.py::test_every_row_declares_the_systems_on_which_its_files_ask_for_the_retail",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "which rows of the gate need the retail Firefox was written by suite name in the workflow and nowhere in the list, so a row that added a test of the retail ran without it",
+  "fix": "oss-invisible/playwright@bd28c16c3e6bf038c1a63dee817bd95464ccbbfe",
+  "pr": "oss-invisible/playwright#758",
   "added": "2026-12-22"
  },
  {
