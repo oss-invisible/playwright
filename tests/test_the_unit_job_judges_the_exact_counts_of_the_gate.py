@@ -98,16 +98,22 @@ def _problems(text):
             problems.append("SUITE_OS is not derived from matrix.os as windows or linux")
         if "--required ci/required-suites.json" not in run:
             problems.append("the judge does not read ci/required-suites.json")
-        if "git show origin/main:scripts/ci_verdict.py" not in run:
-            problems.append("the judge is not read from main (`git show origin/main:scripts/ci_verdict.py`)")
+        if 'git show "$MAIN_PIN:scripts/ci_verdict.py"' not in run:
+            problems.append('the judge is not read from main (`git show "$MAIN_PIN:scripts/ci_verdict.py"`)')
         if re.search(r"python\s+scripts/ci_verdict\.py\s+judge", run):
             problems.append("the judge that runs is the one of the branch under judgment, not the one of main")
-        if "git show origin/main:ci/required-suites.json" not in run or "--main-required" not in run:
-            problems.append("the list is not compared with the list of main (--main-required of `git show origin/main:ci/required-suites.json`)")
-        if ("git cat-file -e origin/main:ci/required-suites.d" not in run or "git archive origin/main ci/required-suites.d" not in run
+        if 'git show "$MAIN_PIN:ci/required-suites.json"' not in run or "--main-required" not in run:
+            problems.append('the list is not compared with the list of main (--main-required of `git show "$MAIN_PIN:ci/required-suites.json"`)')
+        if ('git cat-file -e "$MAIN_PIN:ci/required-suites.d"' not in run or 'git archive "$MAIN_PIN" ci/required-suites.d' not in run
                 or '"$RUNNER_TEMP/main/required-suites.d"' not in run):
-            problems.append("main's folder of fragments is not copied next to main's list when main has it (git cat-file -e, then git archive origin/main ci/required-suites.d "
+            problems.append("main's folder of fragments is not copied next to main's list when main has it (git cat-file -e, then git archive \"$MAIN_PIN\" ci/required-suites.d "
                             "moved to $RUNNER_TEMP/main/required-suites.d): the floor of main would be its list without its fragments")
+    by_name = [line for s in judge for line in s["text"].splitlines() if "origin/main" in line and not line.lstrip().startswith("#")]
+    if by_name:
+        problems.append("the judge step reads main by name: the suite that ran before it can have moved origin/main")
+    pinned = [s for s in steps if 'echo "MAIN_PIN=$(git rev-parse --verify origin/main)" >> "$GITHUB_ENV"' in s["text"]]
+    if len(pinned) != 1 or not runs or steps.index(pinned[0]) > steps.index(runs[0]):
+        problems.append("main is not resolved to a sha (MAIN_PIN) before the suite runs")
     if len(runs) != 1:
         problems.append("%d step(s) of the legs of Python 3.11 write a junit, one is needed" % len(runs))
     else:
@@ -135,8 +141,17 @@ def test_the_unit_job_judges_the_exact_count_of_the_row_with_the_judge_of_main()
 def test_the_unit_job_copies_the_folder_of_the_fragments_of_main_next_to_its_list():
     text = WORKFLOW.read_text(encoding="utf-8")
     assert not _problems(text)
-    assert any("folder of fragments" in p for p in _problems(text.replace("git archive origin/main ci/required-suites.d", "true"))), "no copy of the folder"
-    assert any("folder of fragments" in p for p in _problems(text.replace("git cat-file -e origin/main:ci/required-suites.d", "true"))), "copied even when main has none"
+    assert any("folder of fragments" in p for p in _problems(text.replace('git archive "$MAIN_PIN" ci/required-suites.d', "true"))), "no copy of the folder"
+    assert any("folder of fragments" in p for p in _problems(text.replace('git cat-file -e "$MAIN_PIN:ci/required-suites.d"', "true"))), "copied even when main has none"
+
+
+def test_a_judge_that_reads_main_after_the_suite_by_name_is_refused():
+    """A wrapper pull request that merges while the suite runs raises the floors; a judge that reads main by name then is red with no failed test."""
+    text = WORKFLOW.read_text(encoding="utf-8")
+    by_name = text.replace('git show "$MAIN_PIN:ci/required-suites.json"', "git show origin/main:ci/required-suites.json")
+    assert any("by name" in p for p in _problems(by_name)), _problems(by_name)
+    unpinned = text.replace('echo "MAIN_PIN=$(git rev-parse --verify origin/main)" >> "$GITHUB_ENV"', "true")
+    assert any("MAIN_PIN" in p for p in _problems(unpinned)), _problems(unpinned)
 
 
 def test_the_unit_job_of_the_old_workflow_is_refused():

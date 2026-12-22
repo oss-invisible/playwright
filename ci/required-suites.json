@@ -98,6 +98,10 @@
    "windows"
   ],
   "min_tests": 19,
+  "needs_retail": [
+   "linux",
+   "windows"
+  ],
   "exact": true,
   "tests": [
    "tests/test_a_page_opens_behind_a_proxy_when_the_doh_does_not_answer_e2e.py",
@@ -143,6 +147,9 @@
    "linux"
   ],
   "min_tests": 1,
+  "needs_retail": [
+   "linux"
+  ],
   "exact": true,
   "tests": [
    "tests/test_a_new_name_costs_dns_time_with_no_proxy_linux_e2e.py"
@@ -310,6 +317,9 @@
    "windows"
   ],
   "min_tests": 9,
+  "needs_retail": [
+   "windows"
+  ],
   "exact": true,
   "tests": [
    "tests/test_software_compositing_is_declared_e2e.py",
@@ -368,6 +378,10 @@
    "windows"
   ],
   "min_tests": 4,
+  "needs_retail": [
+   "linux",
+   "windows"
+  ],
   "exact": true,
   "tests": [
    "tests/test_a_select_dropdown_opens_at_its_element_e2e.py"
@@ -385,6 +399,10 @@
    "windows"
   ],
   "min_tests": 4,
+  "needs_retail": [
+   "linux",
+   "windows"
+  ],
   "exact": true,
   "tests": [
    "tests/test_a_tooltip_opens_at_the_pointer_e2e.py"
@@ -419,6 +437,10 @@
    "windows"
   ],
   "min_tests": 1,
+  "needs_retail": [
+   "linux",
+   "windows"
+  ],
   "exact": true,
   "tests": [
    "tests/test_the_response_bodies_the_client_holds_are_not_read_by_a_page_e2e.py"
@@ -528,6 +550,7 @@
    "tests/test_a_request_and_a_response_are_light.py",
    "tests/test_a_request_says_what_it_is.py",
    "tests/test_a_retail_session_ends_the_browser_its_launcher_leaves_behind.py",
+   "tests/test_a_row_that_runs_a_test_of_the_retail_declares_it.py",
    "tests/test_a_screenshot_refuses_what_would_touch_the_page.py",
    "tests/test_a_screenshot_sends_its_scale_to_the_engine.py",
    "tests/test_a_served_browser_keeps_the_udp_verdicts_of_its_proxies.py",
@@ -676,6 +699,7 @@
    "tests/test_no_test_passes_because_a_process_crashed.py",
    "tests/test_no_thread_is_started_on_the_reader.py",
    "tests/test_no_unit_test_reads_the_core_pattern_of_its_machine.py",
+   "tests/test_node_is_timed_from_the_first_line_of_its_script.py",
    "tests/test_nothing_is_announced_under_a_parent_that_is_gone.py",
    "tests/test_page_close_ends_at_the_engine_s_detach.py",
    "tests/test_page_number_follows_the_call.py",
@@ -1023,6 +1047,7 @@
    "tests/test_a_request_and_a_response_are_light.py",
    "tests/test_a_request_says_what_it_is.py",
    "tests/test_a_retail_session_ends_the_browser_its_launcher_leaves_behind.py",
+   "tests/test_a_row_that_runs_a_test_of_the_retail_declares_it.py",
    "tests/test_a_screenshot_refuses_what_would_touch_the_page.py",
    "tests/test_a_screenshot_sends_its_scale_to_the_engine.py",
    "tests/test_a_served_browser_keeps_the_udp_verdicts_of_its_proxies.py",
@@ -1171,6 +1196,7 @@
    "tests/test_no_test_passes_because_a_process_crashed.py",
    "tests/test_no_thread_is_started_on_the_reader.py",
    "tests/test_no_unit_test_reads_the_core_pattern_of_its_machine.py",
+   "tests/test_node_is_timed_from_the_first_line_of_its_script.py",
    "tests/test_nothing_is_announced_under_a_parent_that_is_gone.py",
    "tests/test_page_close_ends_at_the_engine_s_detach.py",
    "tests/test_page_number_follows_the_call.py",
@@ -2130,6 +2156,9 @@
    "windows"
   ],
   "min_tests": 179,
+  "needs_retail": [
+   "windows"
+  ],
   "exact": true,
   "tests": [
    "tests/test_a_context_closed_while_its_popup_is_built_leaves_the_client_whole_e2e.py",
