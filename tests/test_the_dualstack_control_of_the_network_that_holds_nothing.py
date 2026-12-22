@@ -93,9 +93,13 @@ def test_a_run_of_the_network_that_holds_nothing_with_the_a_alone_has_no_two_ans
 
 
 def test_the_default_network_of_a_cell_and_of_a_reference_holds_nothing_and_only_the_twin_holds_the_aaaa(tmp_path):
+    """Two cells hold the AAAA: the twin, and the late one, whose network also holds the TLS of the IPv4 connection."""
     cells = matrix.cells_catalogue()
     twin = next(c for c in cells if c.id == "held-aaaa-cli46")
-    others = [c for c in cells if c.id != twin.id]
+    late = next(c for c in cells if c.id == "late-aaaa-cli46")
+    others = [c for c in cells if c.id not in (twin.id, late.id)]
+    assert late.held == he.HELD_AAAA and late.ref_family.id.endswith("/held=AAAA/tls-after-ipv6") and late.tls_after_ipv6 and not twin.tls_after_ipv6
+    assert not any(c.tls_after_ipv6 or any(r.tls_after_ipv6 for r in c.references) for c in others + [twin])
     assert twin.held == he.HELD_AAAA and twin.ref_family.held == he.HELD_AAAA and twin.ref_family.id.endswith("/held=AAAA")
     assert all(c.held is None and all(r.held is None for r in c.references) for c in others)
     assert not any("held=" in c.id or any("held=" in r.id for r in c.references) for c in others), "the ids of the other cells and of their references are what they were"
