@@ -253,7 +253,7 @@
    "linux",
    "windows"
   ],
-  "min_tests": 128,
+  "min_tests": 130,
   "exact": true,
   "tests": [
    "tests/test_a_tiny_download_on_a_served_browser_is_saved_e2e.py",

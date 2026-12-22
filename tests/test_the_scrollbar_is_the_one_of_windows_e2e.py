@@ -53,33 +53,39 @@ def _bar(page, content_height):
     return 320 - width / 2
 
 
-def test_a_middle_click_on_the_track_does_not_jump(page):
-    x = _bar(page, 10000)
-    page.mouse.click(x, 320, button="middle")
-    page.evaluate(_TWO_FRAMES)
-    after_middle = page.evaluate(_TOP)
-    # The control: the same point takes a primary click, which pages.
-    page.mouse.click(x, 320)
-    assert wait_until(lambda: page.evaluate(_TOP) > 0, DEADLINE_S, lambda: page.wait_for_timeout(50)), "the control: a primary click on the track did not scroll"
-    assert after_middle == 0, "a middle click on the scrollbar track scrolled to %r" % (after_middle,)
-
-
-def test_a_button_held_on_the_track_stops_at_the_pointer(page):
-    x = _bar(page, 4000)
-    end = 4000 - 400
+def _wait_until_still(page):
+    """The ``scrollTop`` of the box once it is above 0 and no longer moves."""
     seen = []
 
     def stopped():
         seen.append(page.evaluate(_TOP))
         return seen[-1] > 0 and len(seen) >= STILL_SAMPLES and len(set(seen[-STILL_SAMPLES:])) == 1
 
+    assert wait_until(stopped, DEADLINE_S, lambda: page.wait_for_timeout(100)), "the box never scrolled and stopped: last positions %r" % (seen[-5:],)
+    return seen[-1]
+
+
+def test_a_middle_click_on_the_track_does_not_jump(page):
+    x = _bar(page, 10000)
+    # The control first: the point takes a primary click, which pages. Afterwards a middle click could open the panel of the autoscroll over the track.
+    page.mouse.click(x, 320)
+    paged = _wait_until_still(page)
+    page.mouse.click(x, 320, button="middle")
+    page.evaluate(_TWO_FRAMES)
+    after_middle = page.evaluate(_TOP)
+    assert after_middle == paged, "a middle click on the scrollbar track scrolled from %r to %r" % (paged, after_middle)
+
+
+def test_a_button_held_on_the_track_stops_at_the_pointer(page):
+    x = _bar(page, 4000)
+    end = 4000 - 400
     page.mouse.move(x, 220)
     page.mouse.down()
     try:
-        assert wait_until(stopped, DEADLINE_S, lambda: page.wait_for_timeout(100)), "the held button never stopped paging: last positions %r" % (seen[-5:],)
+        top = _wait_until_still(page)
     finally:
         page.mouse.up()
-    assert seen[-1] < end * 0.8, "a button held at the middle of the track paged to %r of %r" % (seen[-1], end)
+    assert top < end * 0.8, "a button held at the middle of the track paged to %r of %r" % (top, end)
 
 
 def test_a_thumb_dragged_away_from_its_bar_snaps_back(page):
