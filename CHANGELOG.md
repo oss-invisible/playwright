@@ -11,6 +11,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   value was ignored without a word and a page read the seed's screen. Leave `screen` out, or pin the screen at launch.
 
 ### Fixed
+- With `locale="auto"`, an exit that has no country (its address was not seen, or the GeoIP database has none for it) now takes the
+  language of the declared timezone's country. It was `en-US`; it stays `en-US` only for a timezone that is in no country, like UTC.
 - `position` is measured from the padding box, as in Playwright: on an element with a border the point moves in by the left
   and top border.
 - `drag_and_drop` honours `source_position` and `target_position`, which were dropped without a word. Without them, with
