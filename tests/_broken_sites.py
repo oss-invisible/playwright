@@ -140,7 +140,7 @@ def labels(host: str) -> Tuple[str, str]:
     return (parts[0], parts[1]) if len(parts) >= 4 else ("", "")
 
 
-class Sites:
+class BrokenServers:
     """The two servers of every site (plain and TLS), one behaviour per name."""
 
     def __init__(self, directory: Path, rows: Dict[str, "Row"]):
@@ -601,7 +601,7 @@ class Road:
 
     def __init__(self, name: str, firefox_binary: str, directory: Path):
         self.name, self.binary, self.directory = name, firefox_binary, directory
-        self.sites = Sites(directory, ROWS)
+        self.sites = BrokenServers(directory, ROWS)
         self.closers: List[Callable[[], None]] = [self.sites.close]
         closed = socket.socket()
         closed.bind(("127.0.0.1", 0))
