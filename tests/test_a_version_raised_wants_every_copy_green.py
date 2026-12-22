@@ -1,0 +1,135 @@
+"""The pull request that raises the version runs the unit suite five times on each leg and the e2e three times, and `gate` wants every one green
+(scripts/ci_hunt.py, the jobs `version-raised`, `unit`, `copy-2`, `copy-3` and `gate` of tests.yml). No network: the answers of GitHub are written here."""
+from __future__ import annotations
+
+import pathlib
+import re
+import sys
+
+import pytest
+import yaml
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+
+import ci_hunt  # noqa: E402
+
+GREEN = {"raised_result": "success", "is_raised": "true", "unit": "success", "copy2": "success", "copy3": "success"}
+
+
+def _workflow(name: str) -> dict:
+    return yaml.safe_load((ROOT / ".github" / "workflows" / name).read_text(encoding="utf-8"))
+
+
+def _pyproject(version: str) -> str:
+    return '[project]\nname = "x"\nversion = "%s"\n' % version
+
+
+def test_every_copy_green_passes_and_a_version_not_raised_asks_for_none():
+    assert ci_hunt.gate_problems(**GREEN) == []
+    assert ci_hunt.gate_problems(**{**GREEN, "is_raised": "false", "copy2": "skipped", "copy3": "skipped"}) == []
+
+
+@pytest.mark.parametrize("broken", [
+    {"unit": "skipped"},
+    {"copy2": "skipped"},
+    {"copy3": "skipped"},
+    {"raised_result": "failure", "is_raised": "", "unit": "skipped", "copy2": "skipped", "copy3": "skipped"},
+], ids=["unit-copies-skipped", "second-e2e-skipped", "third-e2e-skipped", "version-not-compared"])
+def test_a_version_raised_without_every_copy_green_is_red(broken):
+    assert ci_hunt.gate_problems(**{**GREEN, **broken})
+
+
+@pytest.mark.parametrize("broken", [{"unit": "failure"}, {"copy2": "cancelled"}, {"raised_result": "cancelled"}, {"is_raised": ""}])
+def test_a_red_a_cancelled_or_a_silent_answer_is_red(broken):
+    assert ci_hunt.gate_problems(**{**GREEN, **broken})
+
+
+def test_the_version_of_the_tree_is_compared_with_the_version_of_main():
+    assert ci_hunt.raised(_pyproject("77.66.0"), _pyproject("77.65.2")) is True
+    assert ci_hunt.raised(_pyproject("77.65.2"), _pyproject("77.65.2")) is False
+
+
+@pytest.mark.parametrize("unreadable", ["", "[project]\nname = 'x'\n", "not toml [", '[project]\nversion = ""\n'])
+def test_a_file_that_does_not_say_its_version_raises_instead_of_saying_no(unreadable):
+    with pytest.raises(Exception):
+        ci_hunt.raised(_pyproject("1.0"), unreadable)
+
+
+def test_the_command_writes_five_copies_when_raised_and_one_otherwise(tmp_path, monkeypatch):
+    for head, expected in (("2.0", "raised=true\ncopies=[1, 2, 3, 4, 5]\n"), ("1.0", "raised=false\ncopies=[1]\n")):
+        (tmp_path / "head.toml").write_text(_pyproject(head), encoding="utf-8")
+        (tmp_path / "main.toml").write_text(_pyproject("1.0"), encoding="utf-8")
+        output = tmp_path / ("out-" + head)
+        monkeypatch.setenv("GITHUB_OUTPUT", str(output))
+        assert ci_hunt.main(["raised", "--head", str(tmp_path / "head.toml"), "--main", str(tmp_path / "main.toml")]) == 0
+        assert output.read_text(encoding="utf-8") == expected
+
+
+def test_a_red_is_named_with_its_test_its_copy_and_its_leg():
+    log = "2026-12-22T19:00:00Z [gw1] [ 10%] FAILED tests/test_a.py::test_b\n2026-12-22T19:00:01Z VERDICT RED wrapper.unit.all.linux/linux: 1 failed\n"
+    job = {"name": "pytest (ubuntu-latest, py3.14, copy 3)", "conclusion": "failure"}
+    lines = ci_hunt.describe_red(job, log)
+    assert lines == ["::error::pytest (ubuntu-latest, py3.14, copy 3) (failure): tests/test_a.py::test_b",
+                     "::error::pytest (ubuntu-latest, py3.14, copy 3) (failure): VERDICT RED wrapper.unit.all.linux/linux: 1 failed"]
+
+
+def test_a_red_that_named_no_test_says_which_step_ended_it():
+    job = {"name": "copy 2 / e2e (linux, part 1)", "conclusion": "cancelled", "steps": [{"name": "Run this part", "conclusion": "cancelled"}]}
+    assert "Run this part" in ci_hunt.describe_red(job, "nothing here")[0]
+
+
+def test_the_first_e2e_is_green_only_when_its_last_run_ended_well():
+    run = {"run_number": 1, "status": "completed", "conclusion": "success", "html_url": "u"}
+    assert ci_hunt.first_e2e_problem([run]) is None
+    assert ci_hunt.first_e2e_problem([])
+    assert ci_hunt.first_e2e_problem([run, {**run, "run_number": 2, "conclusion": "failure"}])
+    assert ci_hunt.first_e2e_problem([{**run, "status": "in_progress", "conclusion": None}]) == ""
+
+
+def test_gate_waits_for_the_copies_and_hands_their_results_to_the_judge():
+    gate = _workflow("tests.yml")["jobs"]["gate"]
+    assert {"version-raised", "unit", "copy-2", "copy-3"} <= set(gate["needs"])
+    assert gate["if"] == "always()"
+    judge = next(s for s in gate["steps"] if "ci_hunt.py gate" in s.get("run", ""))
+    assert "if" not in judge
+    assert judge["env"] == {"RAISED_RESULT": "${{ needs.version-raised.result }}", "RAISED": "${{ needs.version-raised.outputs.raised }}",
+                            "UNIT": "${{ needs.unit.result }}", "COPY_2": "${{ needs.copy-2.result }}", "COPY_3": "${{ needs.copy-3.result }}"}
+
+
+def test_the_copies_run_only_when_raised_and_the_unit_copies_are_the_unit_job_itself():
+    jobs = _workflow("tests.yml")["jobs"]
+    for name, suffix in (("copy-2", "-copy2"), ("copy-3", "-copy3")):
+        assert jobs[name]["uses"] == "./.github/workflows/e2e.yml"
+        assert jobs[name]["if"] == "needs.version-raised.outputs.raised == 'true'"
+        assert jobs[name]["with"] == {"copy": suffix}
+        assert not jobs[name]["name"].startswith("e2e")
+    assert jobs["unit"]["strategy"]["matrix"]["copy"] == "${{ fromJSON(needs.version-raised.outputs.copies) }}"
+    assert "version-raised" in jobs["unit"]["needs"]
+
+
+def test_every_copy_is_judged_by_the_judge_of_main_on_every_python():
+    unit = _workflow("tests.yml")["jobs"]["unit"]
+    assert "needs.version-raised.outputs.raised == 'true'" in unit["env"]["JUDGED"]
+    judge = next(s for s in unit["steps"] if "ci_verdict.py\" judge" in s.get("run", ""))
+    assert judge["if"] == "always() && (matrix.python == '3.11' || env.JUDGED == 'yes')"
+
+
+def test_the_copies_of_the_e2e_share_no_artifact_and_no_concurrency_group():
+    """Two calls of e2e.yml are jobs of one run: a name used twice is a 409, a group used twice cancels one."""
+    text = (ROOT / ".github" / "workflows" / "e2e.yml").read_text(encoding="utf-8")
+    workflow = _workflow("e2e.yml")
+    assert workflow["concurrency"]["group"].endswith("${{ inputs.copy }}")
+    uploads = [step for job in workflow["jobs"].values() for step in job.get("steps", [])
+               if step.get("uses", "").startswith("actions/upload-artifact@")]
+    assert len(uploads) == text.count("actions/upload-artifact@") > 0
+    assert [s["with"]["name"] for s in uploads if not s["with"]["name"].endswith("${{ inputs.copy }}")] == []
+    for job in workflow["jobs"].values():
+        called = job.get("uses", "")
+        if called.endswith("core-on-index.yml"):
+            assert job["with"]["caller"] == "e2e" and job["with"]["copy"] == "${{ inputs.copy }}"  # the wheel of each copy has a name of its own
+            wheel = (ROOT / ".github" / "workflows" / "core-on-index.yml").read_text(encoding="utf-8")
+            assert "COPY: ${{ inputs.copy }}" in wheel and "core-wheel-{caller + copy + '-' if caller else ''}" in wheel
+        if called.endswith("linux-deps.yml"):
+            assert job["with"]["name"] == "e2e${{ inputs.copy }}"
+    assert re.search(r"if: always\(\) && !inputs\.copy && ", text)

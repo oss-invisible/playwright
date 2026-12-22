@@ -60,7 +60,15 @@ on:
         type: boolean
   # branch.yml runs this file on the push of a branch that has no pull request;
   # the inputs of the dispatch read as empty there, as on a push.
+  # tests.yml calls it twice more on a pull request that raises the version (scripts/ci_hunt.py): `copy` keeps the artifacts and the concurrency group
+  # of the two copies apart, they are in one run.
   workflow_call:
+    inputs:
+      copy:
+        description: "the suffix of this copy (-copy2, -copy3); empty for the run of the workflow itself"
+        required: false
+        default: ""
+        type: string
 
 permissions:
   contents: read
@@ -85,7 +93,7 @@ permissions:
 # pending run is not replaced by a newer one either (a group with a fixed name
 # drops the older pending run, cancel or not).
 concurrency:
-  group: e2e-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
+  group: e2e-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}${{ inputs.copy }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Engine and GeoIP downloads go through the release API with this token.
@@ -107,6 +115,7 @@ jobs:
     with:
       from-branch: ${{ github.event_name == 'pull_request' || github.ref != 'refs/heads/main' }}
       caller: e2e
+      copy: ${{ inputs.copy }}
 
   # THE UBUNTU PACKAGES OF THE LINUX JOBS, from Ubuntu's archive once per runner image and list (linux-deps.yml), never by a job: a run lost a green leg to its time
   # limit because a mirror served `playwright install-deps firefox` at 102 kB/s. One list for every Linux job of this file: xvfb (with xauth, its recommend, for
@@ -120,7 +129,7 @@ jobs:
     if: needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a'
     uses: ./.github/workflows/linux-deps.yml
     with:
-      name: e2e
+      name: e2e${{ inputs.copy }}
       packages: xvfb strace gdb elfutils iproute2 nftables libnss3-tools
       playwright_wrapper_ref: ${{ github.sha }}
 
@@ -477,7 +486,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: e2e-watchdog-linux-${{ matrix.part }}-${{ github.run_id }}-${{ github.run_attempt }}
+          name: e2e-watchdog-linux-${{ matrix.part }}-${{ github.run_id }}-${{ github.run_attempt }}${{ inputs.copy }}
           path: ${{ runner.temp }}/e2e-watchdog.log
           if-no-files-found: warn
           retention-days: 14
@@ -488,7 +497,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: e2e-junit-linux-${{ matrix.part }}-${{ github.run_id }}-${{ github.run_attempt }}
+          name: e2e-junit-linux-${{ matrix.part }}-${{ github.run_id }}-${{ github.run_attempt }}${{ inputs.copy }}
           path: |
             ${{ runner.temp }}/e2e-junit-*.xml
             ${{ runner.temp }}/root-e2e.xml
@@ -505,7 +514,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: invpw-evidence-linux-${{ matrix.part }}-${{ github.run_id }}-${{ github.run_attempt }}
+          name: invpw-evidence-linux-${{ matrix.part }}-${{ github.run_id }}-${{ github.run_attempt }}${{ inputs.copy }}
           path: ${{ runner.temp }}/invpw-evidence
           if-no-files-found: ignore
           retention-days: 14
@@ -625,7 +634,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: invpw-evidence-windows-control-a-${{ github.run_id }}-${{ github.run_attempt }}
+          name: invpw-evidence-windows-control-a-${{ github.run_id }}-${{ github.run_attempt }}${{ inputs.copy }}
           path: ${{ runner.temp }}/invpw-evidence
           if-no-files-found: ignore
           retention-days: 14
@@ -771,7 +780,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: e2e-watchdog-windows-${{ matrix.part }}-${{ github.run_id }}-${{ github.run_attempt }}
+          name: e2e-watchdog-windows-${{ matrix.part }}-${{ github.run_id }}-${{ github.run_attempt }}${{ inputs.copy }}
           path: ${{ runner.temp }}/e2e-watchdog.log
           if-no-files-found: warn
           retention-days: 14
@@ -779,7 +788,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: e2e-junit-windows-${{ matrix.part }}-${{ github.run_id }}-${{ github.run_attempt }}
+          name: e2e-junit-windows-${{ matrix.part }}-${{ github.run_id }}-${{ github.run_attempt }}${{ inputs.copy }}
           path: ${{ runner.temp }}/e2e-junit-*.xml
           if-no-files-found: warn
           retention-days: 14
@@ -791,7 +800,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: invpw-evidence-windows-${{ matrix.part }}-${{ github.run_id }}-${{ github.run_attempt }}
+          name: invpw-evidence-windows-${{ matrix.part }}-${{ github.run_id }}-${{ github.run_attempt }}${{ inputs.copy }}
           path: ${{ runner.temp }}/invpw-evidence
           if-no-files-found: ignore
           retention-days: 14
@@ -921,7 +930,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: invpw-evidence-network-${{ github.run_id }}-${{ github.run_attempt }}
+          name: invpw-evidence-network-${{ github.run_id }}-${{ github.run_attempt }}${{ inputs.copy }}
           path: |
             ${{ runner.temp }}/invpw-evidence
             ${{ runner.temp }}/network-e2e.xml
@@ -1107,7 +1116,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: invpw-evidence-network-cells-${{ matrix.part }}-${{ github.run_id }}-${{ github.run_attempt }}
+          name: invpw-evidence-network-cells-${{ matrix.part }}-${{ github.run_id }}-${{ github.run_attempt }}${{ inputs.copy }}
           path: |
             ${{ runner.temp }}/invpw-evidence
             ${{ runner.temp }}/proxy-credentials-e2e.xml
@@ -1259,7 +1268,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: invpw-evidence-network-windows-${{ github.run_id }}-${{ github.run_attempt }}
+          name: invpw-evidence-network-windows-${{ github.run_id }}-${{ github.run_attempt }}${{ inputs.copy }}
           path: |
             ${{ runner.temp }}/invpw-evidence
             ${{ runner.temp }}/network-e2e.xml
@@ -1466,7 +1475,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: invpw-evidence-network-cells-windows-${{ matrix.part }}-${{ github.run_id }}-${{ github.run_attempt }}
+          name: invpw-evidence-network-cells-windows-${{ matrix.part }}-${{ github.run_id }}-${{ github.run_attempt }}${{ inputs.copy }}
           path: |
             ${{ runner.temp }}/invpw-evidence
             ${{ runner.temp }}/proxy-credentials-e2e.xml
@@ -1577,7 +1586,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: e2e-junit-fakeweb-linux-${{ github.run_id }}-${{ github.run_attempt }}
+          name: e2e-junit-fakeweb-linux-${{ github.run_id }}-${{ github.run_attempt }}${{ inputs.copy }}
           path: ${{ runner.temp }}/fakeweb-e2e.xml
           if-no-files-found: warn
           retention-days: 14
@@ -1585,7 +1594,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: invpw-evidence-fakeweb-linux-${{ github.run_id }}-${{ github.run_attempt }}
+          name: invpw-evidence-fakeweb-linux-${{ github.run_id }}-${{ github.run_attempt }}${{ inputs.copy }}
           path: ${{ runner.temp }}/invpw-evidence
           if-no-files-found: ignore
           retention-days: 14
@@ -1710,7 +1719,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: e2e-junit-fakeweb-windows-${{ github.run_id }}-${{ github.run_attempt }}
+          name: e2e-junit-fakeweb-windows-${{ github.run_id }}-${{ github.run_attempt }}${{ inputs.copy }}
           path: ${{ runner.temp }}/fakeweb-e2e.xml
           if-no-files-found: warn
           retention-days: 14
@@ -1722,7 +1731,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: invpw-evidence-fakeweb-windows-${{ github.run_id }}-${{ github.run_attempt }}
+          name: invpw-evidence-fakeweb-windows-${{ github.run_id }}-${{ github.run_attempt }}${{ inputs.copy }}
           path: ${{ runner.temp }}/invpw-evidence
           if-no-files-found: ignore
           retention-days: 14
@@ -1843,7 +1852,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: invpw-evidence-host-${{ github.run_id }}-${{ github.run_attempt }}
+          name: invpw-evidence-host-${{ github.run_id }}-${{ github.run_attempt }}${{ inputs.copy }}
           path: |
             ${{ runner.temp }}/invpw-evidence
             ${{ runner.temp }}/host-e2e.xml
@@ -2032,7 +2041,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: invpw-evidence-host-windows-${{ github.run_id }}-${{ github.run_attempt }}
+          name: invpw-evidence-host-windows-${{ github.run_id }}-${{ github.run_attempt }}${{ inputs.copy }}
           path: |
             ${{ runner.temp }}/invpw-evidence
             ${{ runner.temp }}/host-e2e.xml
@@ -2138,7 +2147,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: invpw-evidence-page-${{ github.run_id }}-${{ github.run_attempt }}
+          name: invpw-evidence-page-${{ github.run_id }}-${{ github.run_attempt }}${{ inputs.copy }}
           path: |
             ${{ runner.temp }}/invpw-evidence
             ${{ runner.temp }}/page-e2e.xml
@@ -2259,7 +2268,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: invpw-evidence-page-windows-${{ github.run_id }}-${{ github.run_attempt }}
+          name: invpw-evidence-page-windows-${{ github.run_id }}-${{ github.run_attempt }}${{ inputs.copy }}
           path: |
             ${{ runner.temp }}/invpw-evidence
             ${{ runner.temp }}/page-e2e.xml
@@ -2391,7 +2400,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: invpw-evidence-page-final-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}
+          name: invpw-evidence-page-final-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}${{ inputs.copy }}
           path: |
             ${{ runner.temp }}/invpw-evidence
             ${{ runner.temp }}/page-final-e2e.xml
@@ -2512,7 +2521,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: invpw-evidence-page-final-windows-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}
+          name: invpw-evidence-page-final-windows-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}${{ inputs.copy }}
           path: |
             ${{ runner.temp }}/invpw-evidence
             ${{ runner.temp }}/page-final-e2e.xml
@@ -2934,7 +2943,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: dualstack-linux-${{ matrix.pair }}-${{ github.run_id }}-${{ github.run_attempt }}
+          name: dualstack-linux-${{ matrix.pair }}-${{ github.run_id }}-${{ github.run_attempt }}${{ inputs.copy }}
           path: |
             ${{ runner.temp }}/dualstack-report
             ${{ runner.temp }}/invpw-evidence
@@ -2958,7 +2967,7 @@ jobs:
   e2e-dualstack-run-seconds:
     name: e2e (dualstack, linux, seconds of each run)
     needs: [core-on-index, e2e-dualstack-linux]
-    if: always() && needs.core-on-index.outputs.available == 'true' && needs.e2e-dualstack-linux.result != 'skipped'
+    if: always() && !inputs.copy && needs.core-on-index.outputs.available == 'true' && needs.e2e-dualstack-linux.result != 'skipped'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -2989,7 +2998,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: dualstack-run-seconds-${{ github.run_id }}-${{ github.run_attempt }}
+          name: dualstack-run-seconds-${{ github.run_id }}-${{ github.run_attempt }}${{ inputs.copy }}
           path: ${{ runner.temp }}/dualstack-run-seconds/dualstack_run_seconds.json
           if-no-files-found: warn
           retention-days: 14
@@ -3249,7 +3258,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: dualstack-windows-${{ matrix.part }}-${{ github.run_id }}-${{ github.run_attempt }}
+          name: dualstack-windows-${{ matrix.part }}-${{ github.run_id }}-${{ github.run_attempt }}${{ inputs.copy }}
           path: |
             ${{ runner.temp }}/dualstack-report
             ${{ runner.temp }}/dualstack-e2e.xml
@@ -3274,7 +3283,7 @@ jobs:
   e2e-dualstack-run-seconds-windows:
     name: e2e (dualstack, windows, seconds of each run)
     needs: [core-on-index, e2e-dualstack-windows]
-    if: always() && needs.core-on-index.outputs.available == 'true' && needs.e2e-dualstack-windows.result != 'skipped'
+    if: always() && !inputs.copy && needs.core-on-index.outputs.available == 'true' && needs.e2e-dualstack-windows.result != 'skipped'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -3305,7 +3314,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: dualstack-run-seconds-windows-${{ github.run_id }}-${{ github.run_attempt }}
+          name: dualstack-run-seconds-windows-${{ github.run_id }}-${{ github.run_attempt }}${{ inputs.copy }}
           path: ${{ runner.temp }}/dualstack-run-seconds-windows/dualstack_run_seconds_windows.json
           if-no-files-found: warn
           retention-days: 14
