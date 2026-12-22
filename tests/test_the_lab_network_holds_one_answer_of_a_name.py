@@ -200,7 +200,9 @@ def test_the_twin_cell_and_its_reference_are_given_the_network_of_the_aaaa_held_
     twin = next(c for c in matrix.cells_catalogue() if c.id == "held-aaaa-cli46")
     assert twin.held == heorder.HELD_AAAA and twin.ref_family.held == heorder.HELD_AAAA and twin.ref_family.id.endswith("/held=AAAA")
     assert twin.ref_family.id != matrix.Reference("cli46", "dual-only").id, "the references of the two networks are two runs: each is read against the retail run of its own network"
-    others = [c for c in matrix.cells_catalogue() if c.id != twin.id]
+    late = next(c for c in matrix.cells_catalogue() if c.id == "late-aaaa-cli46")      # the same network, plus the order of the two TLS handshakes
+    assert late.held == heorder.HELD_AAAA and late.ref_family.held == heorder.HELD_AAAA and late.tls_after_ipv6
+    others = [c for c in matrix.cells_catalogue() if c.id not in (twin.id, late.id)]
     assert all(c.held is None for c in others)
     assert all(r.held is None for c in others for r in c.references)
 

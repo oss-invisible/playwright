@@ -60,6 +60,8 @@ PREFERRED_TYPE = {PREFER_V6: HELD_AAAA, PREFER_V4: HELD_A}
 ONE_FAMILY = (ONLY_V6, ONLY_V4)
 #: What the record of a held answer of the lab says released it, and what the record of an A answer that follows the AAAA says (``_dualstack_latency``).
 RELEASED_BY_ACCEPT, RELEASED_BY_GUARD, ORDER_AFTER_AAAA = "accept", "guard", "after-aaaa"
+#: The record of the site of an IPv4 TLS handshake the network held, and what released it (``_dualstack_latency``).
+TLS_HELD, RELEASED_BY_IPV6_HANDSHAKE = "tls-held", "ipv6-handshake"
 #: The type of the question the lab holds for a name that sends the AAAA first (``_dualstack_latency``), and the form its name can have: the bare name (``dual.test``) or the port form ``_<port>._https.<name>`` (RFC 9460, seen on Windows:
 #: ``_50283._https.dual.test``). Both are about the base name.
 HTTPS_TYPE = "HTTPS"
@@ -446,6 +448,16 @@ def https_problems(side: str, host: str, dns_log: Sequence[Dict[str, Any]], aaaa
             out.append("%s %s: lab error: the network sends the AAAA first and the lab was to hold the negative HTTPS answer for %s until the site accepted a connection of the client %s over either family, but the record of the lab says "
                        "it was sent (released_on %r) before any accept of that client: the lab did not keep its condition (%s)" % (side, host, record.get("name"), client, released, inputs))
     return out
+
+
+def tls_hold_problems(side: str, host: str, site_log: Sequence[Dict[str, Any]]) -> List[str]:
+    """The problems of the lab's part of a network that holds the TLS of the IPv4 connection until the IPv6 one completed (``_dualstack_latency.Profile.tls_after_ipv6``): the site's record says it held a handshake of ``host``, and every
+    one it held was released by that event. A guard that ran out is a lab BLOCKED; no record at all is a lab that did not keep its condition."""
+    held = [r for r in site_log if r.get("event") == TLS_HELD and r.get("host") == host]
+    if not held:
+        return ["%s %s: lab error: the network was to hold the TLS of the IPv4 connection until IPv6 completed its own, and the site's records of the run say it held no handshake for the name" % (side, host)]
+    return ["%s %s: blocked: the guard of the lab ran out and the IPv4 handshake of the connection %s of the client %s went on: no IPv6 handshake of that client for the name completed" % (side, host, r.get("conn"), r.get("client", "unknown"))
+            for r in held if r.get("released_on") != RELEASED_BY_IPV6_HANDSHAKE]
 
 
 def order_problems(side: str, host: str, lab: Dict[str, Optional[Dict[str, Any]]], aaaa_first: bool, inputs: str) -> List[str]:
