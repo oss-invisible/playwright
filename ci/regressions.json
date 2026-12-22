@@ -5415,6 +5415,17 @@
   "added": "2026-12-22"
  },
  {
+  "test": "tests/test_a_screen_other_than_the_seeds_is_refused.py::test_another_screen_is_refused_and_nothing_reaches_the_engine",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "A screen given to new_context that is not the seed's was ignored without a word.",
+  "fix": "oss-invisible/playwright@e857fbea",
+  "pr": "oss-invisible/playwright#762",
+  "added": "2026-12-22"
+ },
+ {
   "test": "tests/test_a_server_of_the_tests_reads_the_whole_request.py::test_every_server_of_the_tests_that_takes_a_post_reads_its_body",
   "os": [
    "linux",
