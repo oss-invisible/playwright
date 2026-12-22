@@ -862,7 +862,7 @@ def test_a_step_with_no_required_trap_no_sudo_or_a_rerun_plugin_is_refused():
     mutations = (
         ("INVPW_REQUIRE_TRAP=1 ", "", "lacks `sudo -H -E env"),
         ("sudo -H -E env -u PYTEST_ADDOPTS -u XDG_RUNTIME_DIR", "env -u PYTEST_ADDOPTS", "lacks `sudo -H -E env"),
-        ('-p no:rerunfailures -rs --junitxml="$TRAP_JUNIT"', '-p no:cacheprovider --reruns 2 -rs --junitxml="$TRAP_JUNIT"', "rerun plugin or workers"),
+        ('-p no:rerunfailures -rfEs --junitxml="$TRAP_JUNIT"', '-p no:cacheprovider --reruns 2 -rfEs --junitxml="$TRAP_JUNIT"', "rerun plugin or workers"),
         ("python -m pytest $TRAP_NODES -m e2e", "python -m pytest $TRAP_NODES", "lacks `-m e2e`"),
     )
     for index in (0, 1):
