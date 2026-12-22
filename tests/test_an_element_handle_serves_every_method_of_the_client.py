@@ -365,12 +365,10 @@ def test_dblclick_carries_trial_and_force(page, element):
     assert kwargs["timeout"] == 30.0 and kwargs["position"] is None
 
 
-def test_tap_is_the_actions_tap_on_this_node(page, element):
-    assert element.call("tap", {"position": {"x": 1, "y": 2}, "timeout": 7000, "trial": True}) is None
-    call = the_call(page.actions.tap)
-    assert call.args == (HANDLE,)
-    assert call.kwargs == {"position": {"x": 1, "y": 2}, "timeout": 7.0, "frame_id": "main", "element_id": "el-1",
-                           "trial": True, "strict": False, "force": False}, call.kwargs
+def test_tap_is_refused_and_nothing_is_tapped(page, element):
+    with pytest.raises(ProtocolException, match="tap is not implemented"):
+        element.call("tap", {"position": {"x": 1, "y": 2}, "timeout": 7000, "trial": True})
+    page.actions.tap.assert_not_called()
 
 
 def test_select_text_is_the_actions_select_text_on_this_node(page, element):

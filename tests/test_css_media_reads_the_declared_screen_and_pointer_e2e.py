@@ -47,6 +47,10 @@ QUERIES = {name: "matchMedia('%s').matches" % query for name, query in {
 READ_POINTER = "() => ({%s})" % ", ".join("%s: %s" % (k, v) for k, v in QUERIES.items())
 
 
+#: A PC with a touch screen: `has_touch=True` is refused of one without.
+TOUCH_PC = {"hardware.max_touch_points": 5}
+
+
 def _launch(binary, pin=None, extra_prefs=None):
     from invisible_playwright import InvisiblePlaywright
 
@@ -83,7 +87,7 @@ def test_a_declared_pointer_is_what_the_media_queries_read(firefox_binary):
 
 
 def test_has_touch_reads_a_coarse_pointer_even_when_a_fine_one_is_declared(firefox_binary):
-    with _launch(firefox_binary, extra_prefs={"zoom.stealth.pointer.primary": FINE | HOVER,
+    with _launch(firefox_binary, pin=TOUCH_PC, extra_prefs={"zoom.stealth.pointer.primary": FINE | HOVER,
                                               "zoom.stealth.pointer.all": FINE | HOVER}) as browser:
         plain = browser.new_context().new_page()
         plain.goto("about:blank", timeout=30000)
@@ -134,3 +138,24 @@ def test_the_device_size_media_queries_read_the_declared_screen(firefox_binary):
     assert other["own_width"] is True and other["own_height"] is True, (
         "the device size the media queries read is not the screen the page reads: %r" % other)
     assert second != first and other != declared
+
+
+def test_has_touch_and_tap_are_refused_with_the_reason(firefox_binary):
+    """A PC without a touch screen (every persona) refuses `has_touch=True`; a tap, which no finger on the screen makes yet, is refused of a PC with one."""
+    from invisible_playwright.sync_api import Error
+
+    with _launch(firefox_binary) as browser:
+        with pytest.raises(Error, match="declares a PC without a touch screen"):
+            browser.new_context(has_touch=True)
+        page = browser.new_page()
+        page.goto("about:blank", timeout=30000)
+        assert page.evaluate("() => navigator.maxTouchPoints") == 0
+        with pytest.raises(Error, match="declares a PC without a touch screen"):
+            page.touchscreen.tap(1, 1)
+    with _launch(firefox_binary, pin=TOUCH_PC) as browser:
+        page = browser.new_context(has_touch=True).new_page()
+        page.set_content("<button id=b onclick='window.taps = (window.taps || 0) + 1' ontouchstart='window.touched = true'>go</button>")
+        for tap in (lambda: page.tap("#b"), lambda: page.query_selector("#b").tap(), lambda: page.touchscreen.tap(20, 20)):
+            with pytest.raises(Error, match="tap is not implemented"):
+                tap()
+        assert page.evaluate("() => [window.taps || 0, window.touched === true]") == [0, False]
