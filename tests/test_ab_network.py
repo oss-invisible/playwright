@@ -1077,6 +1077,7 @@ def _http_server():
             pass
 
         def do_GET(self):  # noqa: N802
+            self.rfile.read(int(self.headers.get("Content-Length") or 0))      # what is left unread would be read as the next request
             body = self.path.encode()
             self.send_response(200)
             self.send_header("Content-Length", str(len(body)))

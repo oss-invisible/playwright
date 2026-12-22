@@ -5380,5 +5380,49 @@
   "fix": "oss-invisible/playwright@f8a7251a9bf313fdf503e75224860f5e3a86c9de",
   "pr": "oss-invisible/playwright#746",
   "added": "2026-12-22"
+ },
+ {
+  "test": "tests/test_the_dualstack_lab_orders_its_answers_by_events.py::test_the_two_https_answers_are_told_apart_whichever_worker_wrote_its_record_first",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a test read the records of two answers the DNS of the dual-stack lab had held by their place in the log: each is handed over by the worker that sent it, after the send, so a loaded machine wrote the second one first (run 51136277135, jobs 157919901839 and 157919901594)",
+  "fix": "oss-invisible/playwright@3cbe38e23f6817434f273dfc559333d6bcf595ea",
+  "pr": "oss-invisible/playwright#748",
+  "added": "2026-12-22"
+ },
+ {
+  "test": "tests/test_the_dualstack_lab_orders_its_answers_by_events.py::test_the_two_a_are_told_apart_whichever_worker_wrote_its_record_first",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the A answers of two runs of the dual-stack lab, one that went at its guard and one after its AAAA, were told apart by the place of their records in the log, which is not the order they were sent in",
+  "fix": "oss-invisible/playwright@3cbe38e23f6817434f273dfc559333d6bcf595ea",
+  "pr": "oss-invisible/playwright#748",
+  "added": "2026-12-22"
+ },
+ {
+  "test": "tests/test_a_retail_session_ends_the_browser_its_launcher_leaves_behind.py::test_a_browser_whose_number_was_of_a_process_listed_before_is_ended_too",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a retail session listed the processes with psutil.process_iter, which yields the process it remembers when the system has given its number to a new one: the browser had the number of an old process, the session took the old one, not running, and left the browser alive with its log open (run 51136277135, job 157919901678)",
+  "fix": "oss-invisible/playwright@3cbe38e23f6817434f273dfc559333d6bcf595ea",
+  "pr": "oss-invisible/playwright#748",
+  "added": "2026-12-22"
+ },
+ {
+  "test": "tests/test_a_server_of_the_tests_reads_the_whole_request.py::test_every_server_of_the_tests_that_takes_a_post_reads_its_body",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "two servers of the tests answered a POST with its body unread: a host that closes such a connection resets it, and the client can lose the answer that was already sent (ConnectionAbortedError 10053, run 51136277135, job 157919901678)",
+  "fix": "oss-invisible/playwright@3cbe38e23f6817434f273dfc559333d6bcf595ea",
+  "pr": "oss-invisible/playwright#748",
+  "added": "2026-12-22"
  }
 ]
