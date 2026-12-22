@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+- With `locale="auto"`, an exit that has no country (its address was not seen, or the GeoIP database has none for it) now takes the
+  language of the declared timezone's country. It was `en-US`; it stays `en-US` only for a timezone that is in no country, like UTC.
+
 ## [77.65.2] - 2026-12-22
 
 77.65.1 was tagged but never published; its changes ship in 77.65.2. One of its tests let two threads decide the order of two commands,
