@@ -56,7 +56,7 @@ def _session(headless: bool, args, prefs):
     from invisible_playwright import InvisiblePlaywright
 
     return InvisiblePlaywright(SEED, headless=headless, timezone=TIMEZONE, locale=LOCALE,
-                               extra_args=list(args) if args else None, extra_prefs=dict(prefs) if prefs else None)
+                               extra_args=list(args) if args else None, extra_prefs=dict(prefs) if prefs else None, humanize=False)
 
 
 def _compose(given: dict):

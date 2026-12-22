@@ -1,0 +1,99 @@
+import os
+import sys
+
+import judge
+import run
+
+GROUPS = {"F178a": {"open": "no", "message": "-"}, "F178-3x": {"open": "no", "message": "Clock"}, "F178z": {"open": "yes", "message": "-"}}
+STOCK = {("linux", "m::a"): "passed", ("linux", "m::b"): "passed"}
+
+
+def ours(a=("passed", ""), b=("passed", "")):
+    return {("ours", "linux"): {"m::a": a, "m::b": b}}
+
+
+def reds(differences, results, stock=STOCK, **flags):
+    return judge.judge(stock, differences, GROUPS, results, [], **flags)
+
+
+def test_same_as_stock_is_green():
+    assert reds({}, ours()) == []
+
+
+def test_a_difference_is_red_unless_it_is_listed():
+    failed = ours(b=("failed", "boom"))
+    assert len(reds({}, failed)) == 1
+    assert reds({("linux", "m::b"): "F178a"}, failed) == []
+
+
+def test_a_listed_test_that_passes_is_red():
+    assert "remove its line" in reds({("linux", "m::b"): "F178a"}, ours())[0]
+
+
+def test_a_refused_feature_has_to_be_named():
+    listed = {("linux", "m::b"): "F178-3x"}
+    assert reds(listed, ours(b=("failed", "Clock is not served"))) == []
+    assert "does not name" in reds(listed, ours(b=("failed", "assert 1 == 2")))[0]
+
+
+def test_a_test_that_did_not_run_and_an_unknown_one_are_red():
+    results = {("ours", "linux"): {"m::a": ("passed", ""), "m::c": ("passed", "")}}
+    assert [r.split(": ")[1] for r in reds({}, results)] == ["did not run on the wrapper", "ran and is not in stock.tsv"]
+
+
+def test_an_open_group_is_red_only_in_a_release():
+    listed = {("linux", "m::b"): "F178z"}
+    failed = ours(b=("failed", "x"))
+    assert reds(listed, failed) == []
+    assert "still open" in reds(listed, failed, release=True)[0]
+
+
+def test_fresh_stock_has_to_be_stock_tsv():
+    results = ours()
+    results[("stock", "linux")] = {"m::a": ("passed", ""), "m::b": ("failed", "")}
+    assert "stock gave failed" in reds({}, results, fresh_stock=True)[0]
+
+
+def test_the_lists_only_shorten():
+    assert judge.shortened(STOCK, STOCK, {("linux", "m::a"): "F178a"}, {}) == []
+    assert len(judge.shortened(STOCK, {}, {}, {("linux", "m::a"): "F178a"})) == 3
+
+
+def test_the_lists_of_this_tree_hold_together():
+    stock = judge.read_stock((judge.HERE / "stock.tsv").read_text(encoding="utf-8"))
+    differences = judge.read_differences((judge.HERE / "differences.tsv").read_text(encoding="utf-8"))
+    groups = {row["group"]: row for row in judge.table((judge.HERE / "groups.tsv").read_text(encoding="utf-8"))}
+    assert len(stock) > 4000 and differences
+    assert not set(differences) - set(stock)
+    assert set(differences.values()) <= set(groups)
+    assert all(row["open"] in ("yes", "no") and row["source"] and row["reason"] for row in groups.values())
+
+
+def test_every_file_is_in_one_part():
+    names = [f"tests/sync/test_{i}.py" for i in range(30)]
+    parts = run.split(names, 4, dict({n: 1 for n in names}, **{names[0]: 500}))
+    assert sorted(n for part in parts for n in part) == sorted(names)
+    assert parts[0] == [names[0]]
+
+
+def test_the_name_is_that_of_junit():
+    assert run.test_name("tests/async/test_a.py::TestX::test_b[firefox]") == "tests.async.test_a.TestX::test_b[firefox]"
+
+
+def test_a_killed_process_loses_no_test(tmp_path):
+    # A stand-in for pytest: it starts the tests it was not told to skip, and dies in the second.
+    fake = tmp_path / "fake.py"
+    fake.write_text(
+        "import json, os\n"
+        "skip = os.environ['OFFICIAL_SKIP']\n"
+        "done = json.load(open(skip)) if os.path.exists(skip) else []\n"
+        "log = open(os.environ['OFFICIAL_LOG'], 'a')\n"
+        "for n in ['t.py::a', 't.py::b', 't.py::c']:\n"
+        "    if n in done: continue\n"
+        "    log.write(json.dumps({'start': n}) + '\\n'); log.flush()\n"
+        "    if n == 't.py::b': os._exit(1)\n"
+        "    log.write(json.dumps({'end': n, 'outcome': 'passed', 'message': ''}) + '\\n'); log.flush()\n"
+        "log.write(json.dumps({'done': True}) + '\\n')\n")
+    results, why = run.run_file("t.py", [sys.executable, str(fake)], tmp_path, {**os.environ}, tmp_path)
+    assert why is None
+    assert {name: value[0] for name, value in results.items()} == {"t::a": "passed", "t::b": "failed", "t::c": "passed"}
