@@ -8,6 +8,7 @@
   "BrowserContextDispatcher.clearPermissions": "one engine command of the parent process",
   "BrowserContextDispatcher.cookies": "one engine command of the parent process",
   "BrowserContextDispatcher.createTempFiles": "makes a folder and the streams that fill it: disk and bookkeeping",
+  "BrowserContextDispatcher.registerSelectorEngine": "refuses at once: the injected script takes no engine of the caller's",
   "BrowserContextDispatcher.setExtraHTTPHeaders": "refuses at once: not wired",
   "BrowserContextDispatcher.setNetworkInterceptionPatterns": "two engine commands of the parent process (the interception switch)",
   "BrowserContextDispatcher.setOffline": "one engine command of the parent process",
