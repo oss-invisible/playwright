@@ -18,7 +18,7 @@ The control reads two things of each run that resolved the names itself (a direc
 * the Firefox log (``MOZ_LOG`` ``nsHttp``): in the first Happy Eyeballs attempt of the name, on the network that holds nothing, the answer of the family the attempt PREFERS (``CreateHappyEyeballs ipPref``: the AAAA for ``PREFER_V6``, the
   A for ``PREFER_V4``; with an attempt for one family only there is no race) reached Happy Eyeballs before the other one or before the timer Happy Eyeballs had set for its own wait ran out (``timer_deadline``); a preferred answer that
   reached it after both is a lab error (``lab error: <side> was outside the conditions of the lab``): the network gave Happy Eyeballs a race it did not order. An attempt with no ``ipPref`` line is not measured; on the
-  network that holds a type, the answer of the OTHER type reached it before the held one (a held answer that never reached it before the attempt ended is the same fact), and when both reached it, more than the timer apart. In a run
+  network that holds a type, the answer of the OTHER type reached it before the held one (a held answer that never reached it before the attempt ended is the same fact), and when both reached it, the held one after the timer had run out (``timer_deadline``: the timer counts from the first answer to complete, the HTTPS record included). In a run
   that has Happy Eyeballs the first connection to the name is made by it: a ``Creating DnsAndConnectSocket`` of the name before the first attempt (or with none) is a connection set up without it, and red (retail writes none).
 
 An attempt whose first connection started from the address hints of the HTTPS record (no address answer had reached Happy Eyeballs: ``connected_from_hint``) is a third source of the address, next to the A and the AAAA: the
@@ -550,9 +550,10 @@ def control(side: str, held: Optional[str], hosts: Sequence[str], dns_log: Seque
         first, behind = attempt.answers.get(OTHER[held]), attempt.answers.get(held)
         if behind is not None and (first is None or behind[0] <= first[0]):
             problems.append("%s %s: the %s answer reached Happy Eyeballs before the %s answer (%s)" % (side, host, held, OTHER[held], with_path()))
-        elif behind is not None and first is not None and behind[0] - first[0] <= timer:
-            problems.append("%s %s: the %s answer reached Happy Eyeballs only %.0f ms after the %s answer, within the %.0f ms Happy Eyeballs waits (%s)"
-                            % (side, host, held, (behind[0] - first[0]) * 1000.0, OTHER[held], timer * 1000.0, with_path()))
+        elif behind is not None and first is not None and behind[0] <= timer_deadline(attempt):
+            completed = min(at for at, _ok in attempt.answers.values())      # the answer the timer of Happy Eyeballs counts from, the HTTPS record included
+            problems.append("%s %s: the %s answer reached Happy Eyeballs at %s, within the %.0f ms Happy Eyeballs waits from the first answer of the attempt (%s): the timer ran out at %s (%s)"
+                            % (side, host, held, _ms(behind[0], attempt.started), timer * 1000.0, _ms(completed, attempt.started), _ms(timer_deadline(attempt), attempt.started), with_path()))
         elif first is None and behind is None:
             problems.append("%s %s: neither address answer reached Happy Eyeballs (%s)" % (side, host, with_path()))
     return problems
