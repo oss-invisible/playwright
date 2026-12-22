@@ -5421,7 +5421,7 @@
    "windows"
   ],
   "defect": "A screen given to new_context that is not the seed's was ignored without a word.",
-  "fix": "oss-invisible/playwright@e857fbea8efb31956c201f92fca25306686e3411",
+  "fix": "oss-invisible/playwright@9baee373f186a12a41d57f76a586e91d275e5804",
   "pr": "oss-invisible/playwright#762",
   "added": "2026-12-22"
  },
