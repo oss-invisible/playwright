@@ -1595,6 +1595,7 @@
    "tests/test_a_cors_preflight_is_not_a_request_of_the_page_e2e.py",
    "tests/test_a_drag_keeps_its_buttons_pressed_e2e.py",
    "tests/test_a_granted_permission_is_the_one_the_page_asks_for_e2e.py",
+   "tests/test_a_click_that_must_scroll_or_wait_walks_like_any_other_e2e.py",
    "tests/test_a_handle_action_walks_like_a_selector_action_e2e.py",
    "tests/test_a_keepalive_request_reaches_the_client_e2e.py",
    "tests/test_a_latin_letter_on_a_cyrillic_persona_e2e.py",
@@ -2009,6 +2010,7 @@
   "exact": true,
   "tests": [
    "tests/test_a_frame_reads_only_declared_origins_while_it_loads_e2e.py",
+   "tests/test_a_click_that_must_scroll_or_wait_walks_like_any_other_e2e.py",
    "tests/test_a_handle_action_walks_like_a_selector_action_e2e.py",
    "tests/test_a_page_over_ipv6_gathers_on_a_machine_declared_without_it_e2e.py",
    "tests/test_a_popup_of_a_link_reaches_the_client_e2e.py",
