@@ -655,13 +655,10 @@ class Road:
         if self._pair is None or self._pair[0] != refused:
             self._close_pair()
             prefs = self._retail_prefs(refused)
-            theirs = CellRetailSession(retail.retail_executable(), prefs, {"pageLoadStrategy": "none", "unhandledPromptBehavior": "ignore"}, trust_model=self.model)
+            theirs = CellRetailSession(retail.retail_executable(), prefs, {}, trust_model=self.model,
+                                       session_parameters={"pageLoadStrategy": "none", "unhandledPromptBehavior": "ignore"})
             theirs.__enter__()
             self._pair_closers.append(lambda t=theirs: t.__exit__(None, None, None))
-            # Marionette takes the capabilities as the parameters of ``NewSession`` itself (geckodriver sends them flat): the session of the launch has the defaults, so it is made again with the two that are needed.
-            theirs._marionette.call("WebDriver:DeleteSession", {})
-            theirs._marionette.call("WebDriver:NewSession", {"pageLoadStrategy": "none", "unhandledPromptBehavior": "ignore"})
-            theirs._context = None
             profile = Path(tempfile.mkdtemp(prefix="invpw-broken-", dir=self.directory))
             self._pair_closers.append(lambda p=profile: shutil.rmtree(p, ignore_errors=True))
             copy_trust_model(self.model, profile)

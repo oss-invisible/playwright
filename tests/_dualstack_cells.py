@@ -967,7 +967,8 @@ class CellRetailSession(retail.RetailSession):
     only for the browser that makes the model itself (``prepare_trust_model``), whose files are what is copied."""
 
     def __init__(self, executable: str, prefs: Dict[str, Any], capabilities: Dict[str, Any], trusted_ca: Optional[str] = None, trust_model: Optional[Path] = None,
-                 profile_model: Optional[Path] = None, environment: Optional[Dict[str, str]] = None, marionette_recommended: bool = False, first_startup: bool = False) -> None:
+                 profile_model: Optional[Path] = None, environment: Optional[Dict[str, str]] = None, marionette_recommended: bool = False, first_startup: bool = False,
+                 session_parameters: Optional[Dict[str, Any]] = None) -> None:
         if trusted_ca and trust_model is not None:
             raise ValueError("a retail session trusts the lab CA by trusted_ca (imported after the start) or by trust_model (in the profile before it), not both")
         super().__init__(executable, 1.0)
@@ -980,6 +981,8 @@ class CellRetailSession(retail.RetailSession):
         self.marionette_recommended = marionette_recommended
         #: ``first_startup`` True puts the command-line flag ``-first-startup`` before the URL (``FIRST_STARTUP_FLAG``): on a new profile the first window waits for the first Nimbus update.
         self.first_startup = first_startup
+        #: Capabilities as Marionette reads them: the parameters of ``NewSession`` itself (geckodriver sends them flat), beside the ``capabilities`` key of ``capabilities``.
+        self.session_parameters = dict(session_parameters or {})
 
     def profile_prefs(self) -> Dict[str, Any]:
         """The preferences the ``user.js`` of this session holds, and the prefs of the case on top."""
@@ -1012,7 +1015,7 @@ class CellRetailSession(retail.RetailSession):
                 log.close()
             port = webfont_probe.marionette_active_port(Path(self._profile), timeout=120)
             self._marionette = webfont_probe._Marionette(port)
-            self._marionette.call("WebDriver:NewSession", {"capabilities": {"alwaysMatch": self.capabilities}})
+            self._marionette.call("WebDriver:NewSession", {"capabilities": {"alwaysMatch": self.capabilities}, **self.session_parameters})
             if not self.marionette_recommended:
                 problems = self.profile_problems()
                 if problems:
