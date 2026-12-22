@@ -61,15 +61,15 @@ jobs:
         timeout-minutes: 15
       - name: Fetch the published firefox binary
         run: echo "INVPW_BINARY_PATH=$(python -m invisible_playwright fetch | tail -1)" >> "$GITHUB_ENV"
-      - name: 72 readings per browser with no automation channel
+      - name: What the profiler shows between the drawing and the read
         env:
           PYTHONUNBUFFERED: "1"
-          F125_EVIDENCE: f125.json
+          F125_EVIDENCE: f183-profile.json
         run: |
-          if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a python scripts/f183_no_automation.py; else python scripts/f183_no_automation.py; fi
+          if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a python scripts/f183_profile.py; else python scripts/f183_profile.py; fi
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: f125-${{ matrix.os }}
-          path: f125.json
+          path: f183-profile.json
           if-no-files-found: warn
