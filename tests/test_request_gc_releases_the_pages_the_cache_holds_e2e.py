@@ -12,7 +12,7 @@ false, a new load), where without the call it is restored (`persisted` true). Th
 2. the same, with `page.request_gc()` before going back: built again.
 
 The lab holds still what of the HOST decides whether a cached page is still there (how many pages the cache keeps, and the low-memory
-watcher), as tests/test_a_worker_comes_back_with_its_page_from_the_cache_e2e.py does and says: a user's Firefox keeps both defaults.
+watcher), as tests/_bfcache_evidence.py says (`HOST_HELD_STILL`): a user's Firefox keeps both defaults.
 """
 from __future__ import annotations
 
@@ -21,15 +21,11 @@ from http.server import BaseHTTPRequestHandler
 
 import pytest
 
-from _bfcache_evidence import decide_outcome, read_after_go_back, record_protocol_events, wait_cacheable, write_evidence
+from _bfcache_evidence import (HOST_HELD_STILL, decide_outcome, leave_by_its_own_navigation, read_after_go_back, record_protocol_events,
+                               wait_cacheable, write_evidence)
 from _servers import LocalServer
 
-LAB_PREFS = {
-    "network.dns.localDomains": "a.test",
-    "browser.sessionhistory.max_total_viewers": 8,
-    "browser.low_commit_space_threshold_percent": 0,
-    "browser.low_commit_space_threshold_mb": 0,
-}
+LAB_PREFS = {"network.dns.localDomains": "a.test", **HOST_HELD_STILL}
 
 KEPT = ("<!doctype html><title>kept</title><script>window.__shown = [];"
         "addEventListener('pageshow', e => window.__shown.push(e.persisted));</script><p>kept")
@@ -72,8 +68,7 @@ def _leave_and_come_back(page, sites, events, collect):
     goes back. What the document and the engine said after the go_back, taken before any assertion."""
     page.goto(sites["kept"], wait_until="load")
     wait_cacheable(page)
-    page.evaluate("url => { location.href = url; }", sites["other"])
-    page.wait_for_url(sites["other"], wait_until="load")
+    leave_by_its_own_navigation(page, sites["other"])
     if collect:
         page.request_gc()
     start = len(events)

@@ -5,9 +5,10 @@ four browsers in one process under CPU load on Windows, the four worker starts h
 thread's wall time). The workers are now started by a bootstrapper that is not the loop (and is itself begun without a
 `Thread.start`), and a message sent right after `connect` waits in the queue until a worker runs.
 
-NO BROWSER HERE: a scripted server behind the real transport, with `Thread.start` slowed to 300 ms, the way a loaded machine slows it.
+NO BROWSER HERE: a scripted server behind the real transport. The starts asked on any other thread are held until the caller is back, and the ones asked on the caller's
+thread are written down: the caller must ask for none, and need none. No time decides, so a slow machine is not a red.
 
-Known-bad input: workers started inside `connect` -> `connect` takes 4 x 300 ms and fails the 50 ms bound.
+Known-bad input: workers started inside `connect` -> their names are in the list of the starts asked on the loop.
 """
 from __future__ import annotations
 
@@ -25,6 +26,25 @@ pytestmark = pytest.mark.unit
 START_DELAY_S = 0.3
 
 
+class _HeldStarts:
+    """`Thread.start` waits until `let_go()` on every thread but the one that builds this, whose starts are in `asked_by_the_caller`."""
+
+    def __init__(self, monkeypatch):
+        caller = threading.get_ident()
+        original = threading.Thread.start
+        self._free = threading.Event()
+        self.let_go = self._free.set
+        self.asked_by_the_caller = []
+
+        def held(thread):
+            if threading.get_ident() == caller:
+                self.asked_by_the_caller.append(thread.name)
+            else:
+                self._free.wait()
+            return original(thread)
+        monkeypatch.setattr(threading.Thread, "start", held)
+
+
 class _Server(Server):
     """The registry's base class, whose `thread_starter` the transport starts its workers through, answering every call with its id."""
 
@@ -33,12 +53,7 @@ class _Server(Server):
 
 
 def test_connect_returns_before_any_worker_has_started_and_a_message_is_still_answered(monkeypatch):
-    original = threading.Thread.start
-
-    def slow_start(self):
-        time.sleep(START_DELAY_S)
-        return original(self)
-    monkeypatch.setattr(threading.Thread, "start", slow_start)
+    starts = _HeldStarts(monkeypatch)
 
     async def scenario():
         loop = asyncio.get_running_loop()
@@ -46,18 +61,20 @@ def test_connect_returns_before_any_worker_has_started_and_a_message_is_still_an
         replies: "asyncio.Queue" = asyncio.Queue()
         transport.on_message = replies.put_nowait
 
-        began = time.perf_counter()
-        await transport.connect()
-        took = time.perf_counter() - began
+        try:
+            await asyncio.wait_for(transport.connect(), 30)      # while no thread can start
+        finally:
+            asked = list(starts.asked_by_the_caller)
+            starts.let_go()
 
         transport.send({"id": 7, "guid": "g", "method": "m", "params": {}})
         reply = await asyncio.wait_for(replies.get(), 10)
         transport.request_stop()
         await asyncio.wait_for(transport.wait_until_stopped(), 10)
-        return took, reply
+        return asked, reply
 
-    took, reply = asyncio.run(scenario())
-    assert took < 0.05, "connect() waited %.0f ms: a thread was started on the loop" % (took * 1000)
+    asked, reply = asyncio.run(scenario())
+    assert asked == [], "connect() started threads on the loop: %s" % ", ".join(asked)
     assert reply == {"id": 7, "result": {"echo": 7}}
 
 
@@ -82,20 +99,13 @@ def test_building_the_shared_starter_waits_for_no_thread_start(monkeypatch):
     """The starter every caller of `ThreadStarter` builds on its own thread must not itself cost a `Thread.start` there."""
     from invisible_playwright._juggler._threads import ThreadStarter
 
-    original = threading.Thread.start
-
-    def slow_start(self):
-        time.sleep(START_DELAY_S)
-        return original(self)
-    monkeypatch.setattr(threading.Thread, "start", slow_start)
-
-    began = time.perf_counter()
-    starter = ThreadStarter(on_error=lambda why: None)
+    starts = _HeldStarts(monkeypatch)
+    starter = ThreadStarter(on_error=lambda why: None)      # it comes back while no thread can start
     ran = threading.Event()
     starter.start(target=ran.set, name="invpw-test-started")
-    took = time.perf_counter() - began
+    starts.let_go()
     try:
-        assert took < 0.05, "building the starter and queueing a thread waited %.0f ms" % (took * 1000)
+        assert starts.asked_by_the_caller == [], "building the starter and queueing a thread started a thread on the caller: %s" % ", ".join(starts.asked_by_the_caller)
         assert ran.wait(10), "the queued thread never ran"
     finally:
         starter.stop()

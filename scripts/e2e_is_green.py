@@ -36,6 +36,7 @@ as DONE and reported a conclusion that the next iteration contradicted.
 from __future__ import annotations
 
 import argparse
+import http.client
 import json
 import os
 import sys
@@ -162,10 +163,19 @@ def main(argv=None):
         try:
             runs = fetch(a.repo, a.sha, token)
         except urllib.error.HTTPError as e:
-            print("the checks API answered %s: %s" % (e.code, e.reason),
-                  file=sys.stderr)
-            return REFUSED_ABSENT
-        code, message = verdict(runs, a.pattern)
+            answer = "the checks API answered %s: %s" % (e.code, e.reason)
+            if e.code < 500:
+                print(answer, file=sys.stderr)
+                return REFUSED_ABSENT
+            code, message = None, answer
+        except (OSError, http.client.HTTPException, ValueError) as e:
+            # No name, no connection, no answer, half an answer: nothing was read,
+            # so nothing is decided. It is asked again as for a leg that still
+            # runs, up to the same deadline, and then refused. One lost request
+            # here would leave a tag that never reaches the index.
+            code, message = None, "the checks API was not read: %s" % e
+        else:
+            code, message = verdict(runs, a.pattern)
         if code is not None:
             print(message, file=sys.stderr if code else sys.stdout)
             return code

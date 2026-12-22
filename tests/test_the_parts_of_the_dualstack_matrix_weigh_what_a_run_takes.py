@@ -102,6 +102,13 @@ def test_the_division_by_visits_is_over_that_quota_on_windows_so_the_quota_can_b
 JOB_AROUND_THE_RUNS_S = 120
 
 
+#: The most the work of a part may take in a Windows job, in seconds: 15 minutes. The limit of the job is longer (``SLOW_DOWNLOADS_S``), and a longer limit lets no heavier part in.
+WINDOWS_PART_LIMIT_SECONDS = 15 * 60
+#: How much longer than usual the downloads of a job took on the slowest runner seen, in seconds: run 51101379306, job 157797670865, the packages of the run 461 s instead of 7 and the engine 257 s instead of 6 (the medians of the
+#: same steps in the other jobs of that run). GitHub cancelled the job at 15 minutes with its second test in progress: no reading of the product, and a red.
+SLOW_DOWNLOADS_S = (461 - 7) + (257 - 6)
+
+
 def job_text(name: str) -> str:
     """The text of the job ``name`` of .github/workflows/e2e.yml, from its header to the end of the file (the first ``timeout-minutes`` and the first matrix after the header are the job's own)."""
     text = (Path(__file__).resolve().parent.parent / ".github" / "workflows" / "e2e.yml").read_text(encoding="utf-8")
@@ -113,14 +120,9 @@ def job_limit_seconds(name: str) -> int:
     return 60 * int(re.search(r"\n    timeout-minutes: (\d+)", job_text(name)).group(1))
 
 
-def windows_job_limit_seconds() -> int:
-    """The ``timeout-minutes`` of the job ``e2e-dualstack-windows`` in .github/workflows/e2e.yml, in seconds: the time its part has to be done in, whatever the part."""
-    return job_limit_seconds("e2e-dualstack-windows")
-
-
 def test_the_windows_job_runs_as_many_parts_as_its_rows_and_each_part_of_that_division_fits_the_limit_of_the_job():
     """The parts the job runs are the rows ``wrapper.e2e.dualstack.windows.*`` of ci/required-suites.json (``PARTS_WINDOWS``) and the matrix of the job names each of them once; the seconds of the longest part of the division
-    in that many parts (a run with no measure at the seconds of the longest measured run, as the division counts it) and what the job does around them are within the ``timeout-minutes`` of the job."""
+    in that many parts (a run with no measure at the seconds of the longest measured run, as the division counts it) and what the job does around them are within ``WINDOWS_PART_LIMIT_SECONDS``."""
     text = (Path(__file__).resolve().parent.parent / ".github" / "workflows" / "e2e.yml").read_text(encoding="utf-8")
     job = text[text.index("\n  e2e-dualstack-windows:"):]
     assert json.loads("[" + re.search(r"\n        part: \[([0-9, ]+)\]", job).group(1) + "]") == list(range(1, PARTS_WINDOWS + 1)), "the matrix of the job is the parts of the rows"
@@ -128,24 +130,24 @@ def test_the_windows_job_runs_as_many_parts_as_its_rows_and_each_part_of_that_di
     parts = m.plan_parts(everything, PARTS_WINDOWS, "windows")
     assert all(part.cells for part in parts)
     longest = max(part.seconds for part in parts)
-    assert longest + JOB_AROUND_THE_RUNS_S <= windows_job_limit_seconds(), "the longest part takes %.0f s of browser by the seconds of the file, and the job has %d s in all" % (longest, windows_job_limit_seconds())
+    assert longest + JOB_AROUND_THE_RUNS_S <= WINDOWS_PART_LIMIT_SECONDS, "the longest part takes %.0f s of browser by the seconds of the file, and a part has %d s in all" % (longest, WINDOWS_PART_LIMIT_SECONDS)
 
 
 def test_the_division_the_windows_job_ran_before_is_over_the_limit_of_the_job_so_the_limit_can_be_red(monkeypatch):
-    """On a table of seconds written here (every run of the Windows division takes 30 s, whatever it is), four parts of Windows take 990 to 1020 s of browser each: more than the job has with what it does around them, and six parts
+    """On a table of seconds written here (every run of the Windows division takes 30 s, whatever it is), four parts of Windows take 990 to 1020 s of browser each: more than a part has with what the job does around it, and six parts
     take about 690 s at most: within it. The table is the input of the test and not the file of the seconds, so the limit can be red whatever that file says."""
     everything = m.cells_catalogue()
     invented = {run: 30.0 for run, _visits in m.plan_parts(everything, 1, "windows")[0].named_runs}
     monkeypatch.setattr(m, "run_seconds", lambda platform="linux": invented)
     monkeypatch.setattr(m, "longest_measured_run", lambda platform="linux": 30.0)
     four = max(part.seconds for part in m.plan_parts(everything, 4, "windows"))
-    assert four + JOB_AROUND_THE_RUNS_S > windows_job_limit_seconds(), "the limit of the job does not tell four parts from the parts of the job"
+    assert four + JOB_AROUND_THE_RUNS_S > WINDOWS_PART_LIMIT_SECONDS, "the limit of a part does not tell four parts from the parts of the job"
     six = max(part.seconds for part in m.plan_parts(everything, 6, "windows"))
-    assert six < four and six + JOB_AROUND_THE_RUNS_S <= windows_job_limit_seconds()
+    assert six < four and six + JOB_AROUND_THE_RUNS_S <= WINDOWS_PART_LIMIT_SECONDS
 
 
-#: The most a pair of parts may take in a Linux job, in seconds: 12 minutes, the 15 minutes of the job (``timeout-minutes`` of ``e2e-dualstack-linux``) less the wait for the start and the close of the runner, which the job
-#: does not control. The longest part of a pair, what the job does around the runs (``JOB_AROUND_THE_RUNS_S``) and nothing else have to fit in it.
+#: The most a pair of parts may take in a Linux job, in seconds: 12 minutes. The longest part of a pair, what the job does around the runs (``JOB_AROUND_THE_RUNS_S``) and nothing else have to fit in it; the limit of the job is
+#: longer (``SLOW_DOWNLOADS_S``).
 PAIR_LIMIT_SECONDS = 12 * 60
 LINUX_JOB = "e2e-dualstack-linux"
 #: The files the four steps made once for the system run (one step each), in the entries of the matrix that are no pair of parts (``extras-a``, ``extras-b``, ``extras-c``).
@@ -256,7 +258,7 @@ def test_no_pair_that_runs_the_matrix_runs_the_four_steps_made_once_for_the_syst
 
 def test_each_extras_entry_of_the_linux_job_stays_in_the_limit_of_a_pair_with_the_limits_of_its_steps():
     """What the job does besides its steps (``JOB_AROUND_THE_RUNS_S``) and the ``timeout-minutes`` of the steps that run in an entry that is no pair (read from the workflow) are within ``PAIR_LIMIT_SECONDS``, which is under the
-    ``timeout-minutes`` of the job: the three first steps in one entry (3 + 8 + 2 minutes and 120 s are exactly the 15 minutes of the job) are not."""
+    ``timeout-minutes`` of the job: the three first steps in one entry (3 + 8 + 2 minutes and 120 s are 15 minutes) are not."""
     extras = extras_entries()
     assert extras, "the matrix of the job has entries that are no pair, for the three steps made once for the system"
     assert PAIR_LIMIT_SECONDS < job_limit_seconds(LINUX_JOB)
@@ -268,6 +270,14 @@ def test_each_extras_entry_of_the_linux_job_stays_in_the_limit_of_a_pair_with_th
         assert 60 * sum(minutes for _name, minutes in limits) + JOB_AROUND_THE_RUNS_S <= PAIR_LIMIT_SECONDS, "the limits of the steps of the entry %r (%r) and %d s around them are over the %d s of a pair" % (
             entry, limits, JOB_AROUND_THE_RUNS_S, PAIR_LIMIT_SECONDS)
     assert total == len(EXTRAS_FILES), "each of the four steps is in one entry"
+
+
+def test_a_dualstack_job_has_the_time_of_its_work_and_of_the_slowest_downloads_seen():
+    """The limit of a job cuts a job that hangs; it is not the time its work takes. A job downloads the packages, the engine and the retail Firefox before its first test, and on a runner whose network is slow that alone took 718 s
+    (``SLOW_DOWNLOADS_S``): with a limit made for the work the job is cancelled in the middle of a test and says nothing of the product. The work keeps the limit it had (``PAIR_LIMIT_SECONDS``, ``WINDOWS_PART_LIMIT_SECONDS``)."""
+    for name, work in ((LINUX_JOB, PAIR_LIMIT_SECONDS), ("e2e-dualstack-windows", WINDOWS_PART_LIMIT_SECONDS)):
+        assert job_limit_seconds(name) >= work + SLOW_DOWNLOADS_S, "%s has %d s: %d for its work leave %d for downloads that took %d s more than usual on a slow runner" % (
+            name, job_limit_seconds(name), work, job_limit_seconds(name) - work, SLOW_DOWNLOADS_S)
 
 
 def check_name(entry: str) -> str:

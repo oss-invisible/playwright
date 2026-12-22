@@ -409,6 +409,16 @@ def _reap_child(pid: int) -> None:
 def become_subreaper(platform: str = sys.platform, prctl: Optional[Callable[..., int]] = None) -> bool:
     """Makes this process the adopter of the orphans of its descendants (Linux ``PR_SET_CHILD_SUBREAPER``): True when it is one. Not on another system (Windows keeps the ``ppid`` of an orphan: ``ProcessTree``), and False where the call is refused. The run of the lab is no
     namespace of processes of its own (``ip netns exec`` changes the network and the mounts only: ``_dualstack_lab.exec_prefix``), so the orphan of a process of the run goes to the nearest subreaper above it, and that is the test. ``prctl`` is the call of the C library (the test gives one)."""
+    return _set_subreaper(1, platform, prctl)
+
+
+def leave_subreaper(platform: str = sys.platform, prctl: Optional[Callable[..., int]] = None) -> bool:
+    """Gives the role of ``become_subreaper`` back: True when this process is no adopter any more. The role is of the whole process of the tests, so a run that kept it made every later test of that process the parent of the orphans of any other (job 157899939958: the
+    detached ``git`` of one test was a dead child of the process, and a test that waits for the name of its own child read that one)."""
+    return _set_subreaper(0, platform, prctl)
+
+
+def _set_subreaper(value: int, platform: str, prctl: Optional[Callable[..., int]]) -> bool:
     if not platform.startswith("linux"):
         return False
     if prctl is None:
@@ -418,12 +428,13 @@ def become_subreaper(platform: str = sys.platform, prctl: Optional[Callable[...,
             prctl = ctypes.CDLL(None, use_errno=True).prctl
         except (OSError, AttributeError):
             return False
-    return prctl(PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0) == 0
+    return prctl(PR_SET_CHILD_SUBREAPER, value, 0, 0, 0) == 0
 
 
-def tree_for_run(root_pid: int, linux: bool, subreaper: Callable[[], bool] = become_subreaper, **more: Any) -> "ProcessTree":
-    """The reader of the processes of the run whose root is ``root_pid``: on Linux the test is made a subreaper first and is the adopter of the tree (``ProcessTree``'s ``adopter_pid``), so a ping process whose parent ended before it was read is still in the tree; on Windows it is not asked."""
-    return ProcessTree(root_pid, adopter_pid=os.getpid() if linux and subreaper() else None, **more)
+def tree_for_run(root_pid: int, linux: bool, subreaper: Callable[[], bool] = become_subreaper, leave: Callable[[], Any] = leave_subreaper, **more: Any) -> "ProcessTree":
+    """The reader of the processes of the run whose root is ``root_pid``: on Linux the test is made a subreaper first and is the adopter of the tree (``ProcessTree``'s ``adopter_pid``), so a ping process whose parent ended before it was read is still in the tree; on Windows it is not asked. The tree gives the role back when it stops (``leave``)."""
+    adopts = linux and subreaper()
+    return ProcessTree(root_pid, adopter_pid=os.getpid() if adopts else None, release=leave if adopts else None, **more)
 
 
 def holder(lives: Sequence[Any], at: float) -> Optional[Any]:
@@ -472,15 +483,18 @@ class ProcessTree:
     command line could not be read (it ended first) is counted (``unread``), never put in the group of the browser in silence.
 
     ``adopter_pid`` (Linux, the process of the test made a subreaper by ``become_subreaper``): a process of the browser whose parent is the adopter and that started after the root of the tree is an orphan of the run (the ping process that the browser started at its close, whose parent ended before
-    the reader saw the child) and joins the set; without it the orphan has the init of the machine as parent and is in no reading. ``reap`` (the adopted orphans that ended stay zombies of the test until it waits for them) is called once with each adopted pid when the reader ends."""
+    the reader saw the child) and joins the set; without it the orphan has the init of the machine as parent and is in no reading. ``reap`` (the adopted orphans that ended stay zombies of the test until it waits for them) is called once with each adopted pid when the reader ends,
+    and then ``release``, once, whatever the last reading did: the process of the test adopts for the time of the run and no longer."""
 
     def __init__(self, root_pid: int, read: Callable[[], List[Tuple[int, int, str, float]]] = _read_processes, step_s: float = TREE_STEP_S,
-                 read_command: Optional[Callable[[int], Optional[List[str]]]] = None, adopter_pid: Optional[int] = None, reap: Optional[Callable[[int], None]] = None) -> None:
+                 read_command: Optional[Callable[[int], Optional[List[str]]]] = None, adopter_pid: Optional[int] = None, reap: Optional[Callable[[int], None]] = None,
+                 release: Optional[Callable[[], Any]] = None) -> None:
         self.root_pid = root_pid
         self._read = read
         self._read_command = read_command if read_command is not None else (_read_command if read is _read_processes else (lambda pid: None))
         self._adopter_pid = adopter_pid
         self._reap = reap if reap is not None else (_reap_child if read is _read_processes else (lambda pid: None))
+        self._release = release if release is not None else (lambda: None)
         self._adopted: List[int] = []
         self._step_s = step_s
         self._members: Dict[int, List[_Member]] = {}      # for each number the run had, its lives in the order of their births
@@ -543,9 +557,12 @@ class ProcessTree:
         self._stopped.set()
         if self._thread.is_alive():
             self._thread.join(TREE_JOIN_S)
-        self.observe()
-        for pid in self._adopted:      # the orphans of the run that have ended are zombies of the test: waited for once the last reading has seen them
-            self._reap(pid)
+        try:
+            self.observe()
+            for pid in self._adopted:      # the orphans of the run that have ended are zombies of the test: waited for once the last reading has seen them
+                self._reap(pid)
+        finally:
+            self._release()
         roles = self._roles_of_lives()
         return Processes({pid: member.name for pid, member in self._of_the_run()},
                          {pid: [Life(m.created, m.name, m.of_the_run, roles.get((pid, m.created))) for m in found] for pid, found in self._members.items()})
