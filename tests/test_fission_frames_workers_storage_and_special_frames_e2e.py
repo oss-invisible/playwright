@@ -5,7 +5,7 @@ Three sites (see `_fission_frames.py`): the top is A (`127.0.0.1`), the frame B 
 
 * Identity inside workers. A dedicated Worker made in the top, in the frame of B and in the frame of C (blob and
   script-url workers) reports the same `navigator.userAgent`, `language`, `languages`, `hardwareConcurrency`,
-  `platform` and time zone as the window of the top and as the window that made it: a worker lives in the process
+  `platform`, time zone and `'gpu' in navigator` as the window of the top and as the window that made it: a worker lives in the process
   of the frame that made it, and its identity has to be declared there like the window's. The comparison reads an
   absence as a mismatch, never as an agreement. A SharedWorker and a ServiceWorker are made from the frame of B:
   the outcome asserted is what stock Firefox does there (see the docstrings).
@@ -37,8 +37,8 @@ pytestmark = pytest.mark.e2e
 #: What a worker reads about the browser it runs in, as an object literal for its source.
 IDENTITY = ("{userAgent: navigator.userAgent, language: navigator.language, languages: navigator.languages.join('|'),"
             " hardwareConcurrency: navigator.hardwareConcurrency, platform: navigator.platform,"
-            " timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone}")
-FIELDS = ("userAgent", "language", "languages", "hardwareConcurrency", "platform", "timeZone")
+            " timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, gpu: 'gpu' in navigator}")
+FIELDS = ("userAgent", "language", "languages", "hardwareConcurrency", "platform", "timeZone", "gpu")
 
 #: Run in a frame: make a dedicated worker (from a blob, or from the script of the frame's site) and return what it
 #: reports, or the error.
@@ -212,7 +212,10 @@ def test_a_service_worker_registered_from_a_frame_of_another_site_reports_the_id
         result = frame.evaluate(SERVICE_WORKER_JS)
         assert result["outcome"] == "registered", result
         assert result["scope"] == worker_pages.url("B", "/"), result
-        assert not mismatches(page.main_frame.evaluate(WINDOW_JS), result["identity"]), result
+        window = page.main_frame.evaluate(WINDOW_JS)
+        # Retail Firefox on Windows has `navigator.gpu` in a service worker too; the window is asserted to have it, so two absences never agree.
+        assert window["gpu"] is True, window
+        assert not mismatches(window, result["identity"]), result
 
 
 # ---------------------------------------------------------------------------
