@@ -1,0 +1,112 @@
+name: changed tests first
+
+# The test files a change touches, run alone and early: a red in one of them is seen a few minutes into the round, not when the suite that holds it ends. It is
+# an early answer and not the verdict: the same files run again in their suites, which judge the exact counts; this job can only add a red. A file that is all
+# e2e is collected empty here (pyproject's addopts) and answers in the e2e round. scripts/ci_changed_tests.py says what the change is compared with. The setup
+# steps are the ones of the job `unit` of tests.yml.
+on:
+  workflow_call:
+    inputs:
+      artifact:
+        description: the wheel of the core of the branch, from core-on-index.yml (empty when the pin is on the index)
+        required: false
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  GITHUB_TOKEN: ${{ github.token }}
+
+jobs:
+  changed:
+    name: changed tests first (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      TEMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
+      TMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      # The whole history: the base of the change is found among main and the release lines.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
+        with:
+          fetch-depth: 0
+      - name: The test files this change touches
+        id: changed
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          set -o pipefail
+          python scripts/ci_changed_tests.py --base "$BASE_SHA" --branch "$BRANCH" | tr -d '\r' > "$RUNNER_TEMP/changed.txt"
+          cat "$RUNNER_TEMP/changed.txt"
+          echo "count=$(wc -l < "$RUNNER_TEMP/changed.txt" | tr -d ' ')" >> "$GITHUB_OUTPUT"
+      - name: Set up Python 3.11
+        if: steps.changed.outputs.count != '0'
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5 (v5.6.0)
+        with:
+          python-version: '3.11'
+          cache: pip
+      - name: the third-party packages from the lock
+        if: steps.changed.outputs.count != '0'
+        run: python -m pip install --require-hashes -r ci/py-lock/gate.txt
+      - name: the core built from the branch (a branch round whose pin is not on the index yet)
+        if: steps.changed.outputs.count != '0'
+        uses: ./.github/actions/core-from-branch
+        with:
+          artifact: ${{ inputs.artifact }}
+      - name: Install package + dev extras
+        if: steps.changed.outputs.count != '0'
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+      - name: arm the pre-push gates
+        if: steps.changed.outputs.count != '0'
+        run: python -m invisible_core.hooks install
+      - name: The security state (a fixed directory of the repository)
+        if: steps.changed.outputs.count != '0'
+        shell: bash
+        run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
+      - name: The GeoIP database (made by the repository, same bytes every run)
+        if: steps.changed.outputs.count != '0'
+        shell: bash
+        run: python scripts/ci_lab_geoip.py build
+      - name: The core's main (the regression checker)
+        if: steps.changed.outputs.count != '0'
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
+        with:
+          repository: oss-invisible/core
+          ref: main
+          path: .core-main
+          sparse-checkout: |
+            scripts/ci_regressions.py
+            scripts/ci_skips.py
+          sparse-checkout-cone-mode: false
+      - name: The regression checker of the core's main (a core main without it is red)
+        if: steps.changed.outputs.count != '0'
+        shell: bash
+        run: |
+          if [ ! -f .core-main/scripts/ci_regressions.py ] || [ ! -f .core-main/scripts/ci_skips.py ]; then
+            echo "FAIL the core's main has no scripts/ci_regressions.py or scripts/ci_skips.py. Fix: merge the core's change that adds the regression checker first; this check is never skipped. Rule: ci-14 regression registry"
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/core-main"
+          cp .core-main/scripts/ci_regressions.py .core-main/scripts/ci_skips.py "$RUNNER_TEMP/core-main/"
+          rm -rf .core-main
+          echo "INVISIBLE_CORE_MAIN_CHECKER=$RUNNER_TEMP/core-main/ci_regressions.py" >> "$GITHUB_ENV"
+      - name: Run the changed test files
+        if: steps.changed.outputs.count != '0'
+        shell: bash
+        run: |
+          mapfile -t FILES < "$RUNNER_TEMP/changed.txt"
+          rc=0
+          python -m pytest "${FILES[@]}" -n 4 --dist loadfile --max-worker-restart 0 -q --tb=short -rs -p no:cacheprovider -p no:rerunfailures || rc=$?
+          # 5: nothing collected, every file is all e2e.
+          if [ "$rc" = "5" ]; then echo "no unit test in the changed files"; exit 0; fi
+          exit $rc

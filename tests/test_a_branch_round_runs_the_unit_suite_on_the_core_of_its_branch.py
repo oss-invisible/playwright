@@ -131,7 +131,7 @@ def _install_comes_after_the_wheel(name, job):
 def test_every_other_job_that_installs_the_package_gets_the_same_wheel_first():
     text = _text("tests.yml")
     for name in JOBS_THAT_INSTALL:
-        assert "    needs: core-on-index\n" in _job(text, name), name
+        assert re.search(r"^    needs: (core-on-index|\[core-on-index, version-raised\])$", _job(text, name), re.M), name
         _install_comes_after_the_wheel(name, _job(text, name))
     jobs = re.findall(r"^  ([A-Za-z0-9_-]+):[ ]*\n", text, re.M)
     others = [n for n in jobs if n not in JOBS_THAT_INSTALL and "core-on-index" in _job(text, n).split("    steps:")[0] and "pip install" in _job(text, n)]
@@ -378,6 +378,43 @@ def test_a_core_branch_that_does_not_exist_is_red_and_the_message_names_it():
         s.resolve("push", "e76/road", "", "", None, lambda asked: "%s\trefs/heads/e76/road-on-the-wire\n" % SHA)
     with pytest.raises(s.CoreBranchError, match="not 40 lower-case hex"):
         s.resolve("push", "b", "", "", None, lambda asked: "XYZ\trefs/heads/b\n")
+
+
+def _core_line(tmp_path, text="# why\n\nrelease/77.x\n"):
+    path = tmp_path / "core-line"
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+def test_the_core_line_of_the_release_is_the_step_after_the_twin(tmp_path):
+    s = _script()
+    line = _core_line(tmp_path)
+    both = lambda asked: "%s\trefs/heads/%s\n" % (SHA, asked) if asked in ("e77/road", "release/77.x", "other") else ""
+    assert s.resolve("push", "e77/road", "", "", None, both, line_file=line)[0] == "e77/road", "the twin goes before the line"
+    assert s.resolve("push", "r77/fix", "", "", None, both, line_file=line)[:2] == ("release/77.x", SHA)
+    assert s.resolve("pull_request", "1/merge", "r77/fix", "", None, both, line_file=line)[0] == "release/77.x"
+    assert s.resolve("pull_request", "1/merge", "r77/fix", "core-ref: other", None, both, line_file=line)[0] == "other", "a declared branch goes first"
+    with pytest.raises(s.CoreBranchError, match="no branch `gone`"):
+        s.resolve("pull_request", "1/merge", "r77/fix", "core-ref: gone", None, both, line_file=line)
+
+
+def test_with_no_twin_and_no_core_line_or_a_line_the_core_lacks_the_round_is_red(tmp_path):
+    s = _script()
+    nothing = lambda asked: ""
+    with pytest.raises(s.CoreBranchError, match="no branch `r77/fix`"):
+        s.resolve("push", "r77/fix", "", "", "77.92.0", nothing, line_file=tmp_path / "nowhere")
+    with pytest.raises(s.CoreBranchError, match="no branch `release/77.x`"):
+        s.resolve("push", "r77/fix", "", "", "77.92.0", nothing, line_file=_core_line(tmp_path))
+    for text in ("# only comments\n", "a\nb\n", "main\n", "a..b\n"):
+        with pytest.raises(s.CoreBranchError, match="core line file"):
+            s.resolve("push", "r77/fix", "", "", None, nothing, line_file=_core_line(tmp_path, text))
+
+
+def test_the_workflow_gives_the_command_the_core_line_and_the_file_of_this_repository_is_read():
+    s = _script()
+    assert "--line-file ci/core-line" in (ROOT / ".github" / "workflows" / "core-on-index.yml").read_text(encoding="utf-8")
+    name = s.read_core_line(ROOT / "ci" / "core-line")
+    assert name is None or name != "main"
 
 
 def _wheel(directory, name):

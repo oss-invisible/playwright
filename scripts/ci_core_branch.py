@@ -5,16 +5,17 @@ pin that the index does not have yet is not red: the core is built from the bran
 one, and the unit suite and the checks that install this package run against that wheel. Two commands, both run by the job
 `from-branch` of core-on-index.yml:
 
-    ci_core_branch.py resolve --event NAME --ref-name NAME [--head-ref NAME] [--body-file PATH] [--pin VERSION]
-        The core branch and its commit. On a push or a manual run it is the branch of the same name as this one
-        (`--ref-name`); on a pull request it is its head branch (`--head-ref`), unless the body declares another with ONE
-        line, `core-ref: <branch>`. The grammar and the checks are those of the `wrapper-ref:` line of the core's own job
+    ci_core_branch.py resolve --event NAME --ref-name NAME [--head-ref NAME] [--body-file PATH] [--pin VERSION] [--line-file PATH]
+        The core branch and its commit, in this order: the one a pull request declares; the TWIN, the branch of the core with the
+        same name as this one (on a push or a manual run `--ref-name`, on a pull request its head branch, `--head-ref`); the
+        core LINE of the release, the branch the line file (ci/core-line) names; none of them is red. A pull request declares with
+        ONE line, `core-ref: <branch>`. The grammar and the checks are those of the `wrapper-ref:` line of the core's own job
         (scripts/wrapper_on_this_core.py of the core): the line starts with `core-ref:` (nothing before it, lower case),
         ONE space, then the branch and nothing else (a trailing CR is ignored); the branch is made of letters, digits and
         `. _ - /`, does not start with `-`, `.` or `/`, does not end with `/`, `.` or `.lock`, and has no `..` and no `//`.
         A line that starts with `core-ref` and optional blanks and `:` in any case but does not fit is an ERROR, not an
-        ignored line; so are two such lines. The branch must exist in the core's repository: one that does not is red, and
-        the message names it. The commit is asked once, here, and the job checks out that sha: a branch that moves in the
+        ignored line; so are two such lines. A declared branch and the line must exist in the core's repository: one that does
+        not is red, and the message names it. The line file has comments (`#`) and exactly one branch name; no file is no line. The commit is asked once, here, and the job checks out that sha: a branch that moves in the
         middle of the round is not read twice. Writes `branch` and `sha` to $GITHUB_OUTPUT.
 
     ci_core_branch.py check-wheel --dir DIR --pin VERSION --branch NAME --sha SHA
@@ -93,8 +94,9 @@ def _head_sha(text: str, branch: str, pin: str | None) -> str:
     if not shas:
         needs = f"invisible_core=={pin} is not on the index, so" if pin else "so"
         raise CoreBranchError(f"the core has no branch `{branch}` (looked for refs/heads/{branch} in {CORE_REPO_URL}), "
-                              f"{needs} this round has no core to run against. Push that branch of the core, or declare "
-                              "another with one line of the pull request's body, `core-ref: <branch>`")
+                              f"{needs} this round has no core to run against. Push that branch of the core, declare "
+                              "another with one line of the pull request's body, `core-ref: <branch>`, or name the core line of the "
+                              "release in ci/core-line")
     if len(shas) > 1:
         raise CoreBranchError(f"{CORE_REPO_URL} answered {len(shas)} lines for refs/heads/{branch}, one is expected: " + " | ".join(shas))
     if not _SHA40.fullmatch(shas[0]):
@@ -132,10 +134,33 @@ def choose_core_branch(event: str, ref_name: str, head_ref: str | None = None, b
     raise CoreBranchError(f"event `{event}` is not one the core of a branch round is chosen for (a push, a manual run, a pull request)")
 
 
-def resolve(event: str, ref_name: str, head_ref: str | None, body: str | None, pin: str | None, ls_remote=None) -> tuple[str, str, str]:
+def read_core_line(path) -> str | None:
+    """The branch the line file names, None when there is no file. A file that does not hold exactly one branch name is red."""
+    path = pathlib.Path(path)
+    if not path.is_file():
+        return None
+    names = [x.strip() for x in path.read_text(encoding="utf-8").splitlines() if x.strip() and not x.strip().startswith("#")]
+    if len(names) != 1:
+        raise CoreBranchError(f"the core line file {path.as_posix()} holds {len(names)} lines that are not comments, one is expected: {names}")
+    problem = _branch_name_problem(names[0])
+    if problem or names[0] == "main":
+        raise CoreBranchError(f"the core line file {path.as_posix()} names {names[0]!r}: " + (problem or "a line is not main"))
+    return names[0]
+
+
+def resolve(event: str, ref_name: str, head_ref: str | None, body: str | None, pin: str | None, ls_remote=None,
+            line_file=None) -> tuple[str, str, str]:
     """(branch, sha, why). ``ls_remote(branch)`` returns the text of `git ls-remote --heads` (injected by the tests)."""
+    ask = ls_remote or _ls_remote_heads
     branch, why = choose_core_branch(event, ref_name, head_ref, body)
-    return branch, _head_sha((ls_remote or _ls_remote_heads)(branch), branch, pin), why
+    text = ask(branch)
+    declared = event == "pull_request" and declared_core_refs(body or "")
+    there = any(row.partition("\t")[2].strip() == f"refs/heads/{branch}" for row in (text or "").splitlines())
+    line = None if declared or there or line_file is None else read_core_line(line_file)
+    if line:
+        branch, why = line, f"the core line of the release (the core has no branch `{branch}`)"
+        text = ask(branch)
+    return branch, _head_sha(text, branch, pin), why
 
 
 def check_wheel(directory, pin: str, branch: str, sha: str) -> str:
@@ -180,6 +205,7 @@ def _main(argv: list[str]) -> int:
     one.add_argument("--head-ref", default="")
     one.add_argument("--body-file")
     one.add_argument("--pin")
+    one.add_argument("--line-file")
     two = sub.add_parser("check-wheel")
     two.add_argument("--dir", required=True)
     two.add_argument("--pin", required=True)
@@ -189,7 +215,7 @@ def _main(argv: list[str]) -> int:
     try:
         if args.command == "resolve":
             body = pathlib.Path(args.body_file).read_text(encoding="utf-8") if args.body_file else ""
-            branch, sha, why = resolve(args.event, args.ref_name, args.head_ref, body, args.pin)
+            branch, sha, why = resolve(args.event, args.ref_name, args.head_ref, body, args.pin, line_file=args.line_file)
             print(f"core branch `{branch}` at {sha}: {why}")
             _out("GITHUB_OUTPUT", f"branch={branch}\nsha={sha}")
             _out("GITHUB_STEP_SUMMARY", f"invisible_core=={args.pin} is not on the index: this round builds the core branch `{branch}` "
