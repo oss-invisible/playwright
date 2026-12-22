@@ -112,14 +112,63 @@ def tap_xvfb(log):
     subprocess.Popen = Tap
 
 
+def window_names(display):
+    """The names of every window on the display, through the libX11 that GTK brought with it."""
+    import ctypes
+    x = ctypes.CDLL("libX11.so.6")
+    x.XOpenDisplay.restype = ctypes.c_void_p
+    x.XDefaultRootWindow.restype = ctypes.c_ulong
+    x.XDefaultRootWindow.argtypes = [ctypes.c_void_p]
+    x.XQueryTree.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p]
+    x.XFetchName.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.c_void_p]
+    x.XCloseDisplay.argtypes = [ctypes.c_void_p]
+    d = x.XOpenDisplay(display.encode())
+    if not d:
+        return ["no connection to the display"]
+    names, stack = [], [x.XDefaultRootWindow(d)]
+    while stack:
+        window = stack.pop()
+        name = ctypes.c_char_p()
+        if x.XFetchName(d, window, ctypes.byref(name)) and name.value:
+            names.append(name.value.decode("utf-8", "replace"))
+        root, parent, count = ctypes.c_ulong(), ctypes.c_ulong(), ctypes.c_uint()
+        children = ctypes.POINTER(ctypes.c_ulong)()
+        if x.XQueryTree(d, window, ctypes.byref(root), ctypes.byref(parent), ctypes.byref(children), ctypes.byref(count)):
+            stack.extend(children[i] for i in range(count.value))
+    x.XCloseDisplay(d)
+    return sorted(set(names))
+
+
 def browser_output():
-    """What the installed browser prints when started by hand on an X display, for a launch that never answered."""
-    for folder, _, leaves in os.walk(os.environ["INVISIBLE_PLAYWRIGHT_CACHE_DIR"]):
-        if "firefox" in leaves:
-            command = ('Xvfb :87 -nolisten tcp >/dev/null 2>&1 & x=$!; sleep 2; p=$(mktemp -d); '
-                       'DISPLAY=:87 timeout 15 "%s" -profile "$p" -no-remote about:blank; echo "exit $?"; kill $x')
-            return shell(command % os.path.join(folder, "firefox"))[-1200:]
-    return "no firefox binary in the cache"
+    """The installed browser started by hand on an X display, for a launch that never answered: what it prints, the windows it
+    opens and whether it is still running."""
+    import tempfile
+    binary = next((os.path.join(folder, "firefox") for folder, _, leaves in os.walk(os.environ["INVISIBLE_PLAYWRIGHT_CACHE_DIR"])
+                   if "firefox" in leaves), None)
+    if binary is None:
+        return "no firefox binary in the cache"
+    read, write = os.pipe()
+    xvfb = subprocess.Popen(["Xvfb", "-displayfd", str(write), "-nolisten", "tcp"], pass_fds=[write], stderr=subprocess.DEVNULL)
+    os.close(write)
+    browser = None
+    try:
+        display = ":" + os.read(read, 32).decode().strip()
+        log = tempfile.TemporaryFile("w+", errors="replace")
+        browser = subprocess.Popen([binary, "-profile", tempfile.mkdtemp(), "-no-remote", "about:blank"],
+                                   env=dict(os.environ, DISPLAY=display), stdout=log, stderr=log)
+        try:
+            browser.wait(timeout=20)
+        except subprocess.TimeoutExpired:
+            pass
+        state = "still running" if browser.poll() is None else "exit %s" % browser.returncode
+        windows = window_names(display)
+        log.seek(0)
+        return "%s; windows %s\n%s" % (state, windows, log.read()[-900:])
+    finally:
+        for process in (browser, xvfb):
+            if process is not None:
+                process.kill()
+                process.wait()
 
 
 def run_ours(url, launch):
