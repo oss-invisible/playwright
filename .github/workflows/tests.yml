@@ -297,7 +297,11 @@ jobs:
       # the e2e tests only shrinks). The checkout is one commit deep; without this the comparison has nothing to read and the test says so.
       - name: main, to compare the lists that may only shrink
         shell: bash
-        run: python scripts/ci_git_network.py git fetch --no-tags --depth=1 origin main:refs/remotes/origin/main
+        run: |
+          python scripts/ci_git_network.py git fetch --no-tags --depth=1 origin main:refs/remotes/origin/main
+          # The judge and the registry check at the end of this job read THIS main, by sha: the suite runs for minutes inside this checkout and
+          # whatever fetches main there moves origin/main, so a judge that read it by name compared the run with a main merged after it started.
+          echo "MAIN_PIN=$(git rev-parse --verify origin/main)" >> "$GITHUB_ENV"
 
       # The third-party packages of the unit suite come from the hashed lock of the wrapper (ci/py-lock/gate.txt, ci-03), the one the install job reads, and not from whatever the index
       # holds the minute the job runs: a new release of a dependency (hyperframe 6.2.0 on 20/12, 38 minutes after a green round on 6.1.0) turned a test of the h2 reader red in every
@@ -478,24 +482,25 @@ jobs:
         env:
           SUITE_OS: ${{ startsWith(matrix.os, 'windows') && 'windows' || 'linux' }}
         run: |
+          : "${MAIN_PIN:?the step that fetches main did not run}"
           mkdir -p "$RUNNER_TEMP/main"
-          git show origin/main:scripts/ci_verdict.py > "$RUNNER_TEMP/main/ci_verdict.py"
-          git show origin/main:ci/required-suites.json > "$RUNNER_TEMP/main/required-suites.json"
-          if git cat-file -e origin/main:ci/retired-tests.json; then git show origin/main:ci/retired-tests.json > "$RUNNER_TEMP/main/retired-tests.json"; fi
+          git show "$MAIN_PIN:scripts/ci_verdict.py" > "$RUNNER_TEMP/main/ci_verdict.py"
+          git show "$MAIN_PIN:ci/required-suites.json" > "$RUNNER_TEMP/main/required-suites.json"
+          if git cat-file -e "$MAIN_PIN:ci/retired-tests.json"; then git show "$MAIN_PIN:ci/retired-tests.json" > "$RUNNER_TEMP/main/retired-tests.json"; fi
           # The floor of a row is the list plus the fragments of the folder next to it, so main's folder goes next to main's list. While main has no
           # folder nothing is copied: the judge of main does not know it yet (and once it does, a list with no folder is red there).
-          if git cat-file -e origin/main:ci/required-suites.d; then
+          if git cat-file -e "$MAIN_PIN:ci/required-suites.d"; then
             mkdir -p "$RUNNER_TEMP/main-fragments"
             # tar is given no path: on Windows RUNNER_TEMP is D:\a\_temp, which tar cannot open as its -C directory, with or without --force-local
             # (wrapper #645's and #646's rounds: "Cannot open"); bash's cd takes it, and tar extracts the archive from its stdin where it stands.
-            git archive origin/main ci/required-suites.d | (cd "$RUNNER_TEMP/main-fragments" && tar -x)
+            git archive "$MAIN_PIN" ci/required-suites.d | (cd "$RUNNER_TEMP/main-fragments" && tar -x)
             mv "$RUNNER_TEMP/main-fragments/ci/required-suites.d" "$RUNNER_TEMP/main/required-suites.d"
           fi
           python "$RUNNER_TEMP/main/ci_verdict.py" judge --required ci/required-suites.json --suite "wrapper.unit.all.$SUITE_OS" --os "$SUITE_OS" --junit "$RUNNER_TEMP/unit-junit.xml" --binary "$(python -c 'import sys; print(sys.executable)')" --main-required "$RUNNER_TEMP/main/required-suites.json"
 
       # RULE ci-14: every defect that was seen once is closed by a test that failed on the old code, and that test is on a list nobody can shorten
       # (ci/regressions.json). The checker is the core's, read from the core's main (the step above that names it) and never from this branch (a branch
-      # that edits its own judge passes itself); the registry of main is read from origin/main (fetched above), so the list only grows. The check does not
+      # that edits its own judge passes itself); the registry of main is read at MAIN_PIN (fetched above), so the list only grows. The check does not
       # depend on the system, so it runs on the Linux leg of Python 3.11 only. A core main without the checker made the step above FAIL: a check that does
       # not run is red.
       - name: Check the regression registry
@@ -503,8 +508,9 @@ jobs:
         shell: bash
         run: |
           main_args=()
-          if git cat-file -e origin/main:ci/regressions.json 2>/dev/null; then
-            git show origin/main:ci/regressions.json > "$RUNNER_TEMP/main-regressions.json"
+          : "${MAIN_PIN:?the step that fetches main did not run}"
+          if git cat-file -e "$MAIN_PIN:ci/regressions.json" 2>/dev/null; then
+            git show "$MAIN_PIN:ci/regressions.json" > "$RUNNER_TEMP/main-regressions.json"
             main_args=(--main-registry "$RUNNER_TEMP/main-regressions.json")
           else
             echo "ci/regressions.json is not on main yet: the registry is checked without the comparison with main"

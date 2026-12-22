@@ -10,6 +10,7 @@ only is red while a loopback or lab destination is not compared.
 """
 from __future__ import annotations
 
+import contextlib
 import copy
 import datetime
 import inspect
@@ -4872,3 +4873,96 @@ def test_the_run_of_the_speech_runtime_is_red_without_the_row_and_green_with_it_
     assert other["verdict"] == "red" and [d["leaf"] for d in other["differences"]] == ["file.c:\\windows\\system32\\speech\\common\\other.dll"] * len(SEEDS), "a path next to it is still a difference"
     linux = judge(footprint(), footprint("candidate"), expected=sapi_rows())
     assert linux["verdict"] == "green" and linux["stale"] == [], "a row of Windows is not applied and not stale on Linux"
+
+
+# PARTS (scripts/ci_ab_host.py): the seeds split between machines, one judge over all of them
+
+SPLIT_SEEDS = [11, 12, 13]
+
+
+def split_run(tmp_path, monkeypatch, parts, windows=False, extra_kind=None, candidate_build="20260101000002", out_name="parts"):
+    """`ab` run whole (parts=None) or in `parts` parts with the runs replaced by documents made of `seed_footprint`; returns (the codes, the folders).
+    `extra_kind` is a process kind every launch of the candidate has and no other."""
+    pub = fake_engine(tmp_path / out_name / "fetch" / "engines", "firefox-68_x", b"published")
+    cand = fake_engine(tmp_path / out_name / "checkout" / "ff", ".", b"candidate")
+    (Path(pub).parent / "application.ini").write_text("[App]\nBuildID=20260101000001\nVersion=150.0\n", encoding="utf-8")
+    (Path(cand).parent / "application.ini").write_text("[App]\nBuildID=%s\nVersion=151.0\n" % candidate_build, encoding="utf-8")
+    monkeypatch.setattr(host.oracle, "fetch_published", lambda tag, work: (pub, None))
+    monkeypatch.setattr(host, "candidate_python", lambda: None)
+    monkeypatch.setattr(host, "_windows", lambda: windows)
+
+    @contextlib.contextmanager
+    def same(binary):
+        yield binary
+
+    monkeypatch.setattr(host, "staged_engine", same)
+
+    def fake_run(exe, seal, leg, out, label, seeds, idle_seed="first", **kw):
+        kinds = dict(KINDS, **({extra_kind: 1} if extra_kind and label == host.oracle.CANDIDATE else {}))
+        idle = None if idle_seed is None else seed_footprint(seeds[0] if idle_seed == "first" else idle_seed, kinds)
+        host.write_json(out, {"format": host.FORMAT, "engine": label, "platform": "linux", "problems": [], "user_root": "/home/u",
+                              "warmup": seed_footprint(seeds[0], kinds), "seeds": [seed_footprint(s, kinds) for s in seeds], "idle": idle})
+        return 0
+
+    monkeypatch.setattr(host, "run_subprocess", fake_run)
+    codes, folders = [], []
+    for index in range(1, (parts or 1) + 1):
+        folder = tmp_path / out_name / ("p%d" % index)
+        codes.append(host.ab(cand, Path("cand-seal"), "linux-x86_64", folder, "firefox-68", SPLIT_SEEDS,
+                             **({"part": "%d/%d" % (index, parts)} if parts else {})))
+        folders.append(folder)
+    return codes, folders
+
+
+def judged_documents(monkeypatch):
+    seen = []
+
+    def fake_judge(a, b, **kw):
+        seen.append((a, b, kw.get("a_a")))
+        return {"format": host.FORMAT, "mode": "a-a" if kw.get("a_a") else "a-b", "verdict": "green", "problems": [], "differences": [], "declared": [],
+                "stale": [], "leaves": {}, "not_judged": []}
+
+    monkeypatch.setattr(host, "judge", fake_judge)
+    monkeypatch.setattr(host, "print_report", lambda *a, **kw: None)
+    monkeypatch.setattr(host, "load_expected", lambda path: [])
+    return seen
+
+
+def test_the_parts_of_a_split_run_are_judged_as_the_run_on_one_machine_is(tmp_path, monkeypatch):
+    seen = judged_documents(monkeypatch)
+    codes, _ = split_run(tmp_path, monkeypatch, None, out_name="whole")
+    whole, seen[:] = list(seen), []
+    codes_of_parts, folders = split_run(tmp_path, monkeypatch, 2)
+    assert codes == [0] and codes_of_parts == [0, 0] and seen == [], "a part judges nothing"
+    assert [json.loads((f / host.PART_FILE).read_text())["part_seeds"] for f in folders] == [[11, 13], [12]]
+    assert [bool(host.read_json(f / "footprint-68.json")["idle"]) for f in folders] == [False, True], "the idle launch is the last part's"
+    assert host.ab_join(folders, "linux-x86_64", tmp_path / "joined", True, SPLIT_SEEDS) == 0
+    assert seen == whole, "the judge sees the documents of the run on one machine: every seed in order, one idle launch of the first seed, one warm-up"
+
+
+def test_a_process_every_launch_of_the_candidate_has_is_red_over_the_parts_and_a_part_missing_or_twice_is_not_judged(tmp_path, monkeypatch):
+    monkeypatch.setattr(host, "load_expected", lambda path: [])
+    _, folders = split_run(tmp_path, monkeypatch, 2, extra_kind="crashhelper")
+    seen = judged_documents(monkeypatch)
+    assert host.ab_join(folders[:1], "linux-x86_64", tmp_path / "one", True, SPLIT_SEEDS) == 2
+    assert host.ab_join(folders + folders[:1], "linux-x86_64", tmp_path / "twice", True, SPLIT_SEEDS) == 2
+    assert host.ab_join(folders, "linux-x86_64", tmp_path / "seeds", True, SPLIT_SEEDS + [14]) == 2
+    assert seen == [] and "the parts are [1] of 2" in host.read_json(tmp_path / "one" / "diff-a-a.json")["problems"]
+
+
+def test_a_difference_every_launch_of_the_candidate_has_is_red_over_the_joined_parts(tmp_path, monkeypatch):
+    real = host.judge
+    monkeypatch.setattr(host, "judge", lambda a, b, **kw: real(a, b, **dict(kw, floors=SMALL)))
+    monkeypatch.setattr(host, "load_expected", lambda path: [])
+    _, folders = split_run(tmp_path, monkeypatch, 2, extra_kind="crashhelper")
+    assert host.ab_join(folders, "linux-x86_64", tmp_path / "joined", True, SPLIT_SEEDS) == 1
+    assert host.read_json(tmp_path / "joined" / "diff.json")["verdict"] == "red"
+
+
+def test_parts_of_two_builds_and_a_part_on_windows_are_refused(tmp_path, monkeypatch):
+    _, first = split_run(tmp_path, monkeypatch, 2, out_name="one")
+    _, second = split_run(tmp_path, monkeypatch, 2, out_name="two", candidate_build="20260101000003")
+    assert host.ab_join([first[0], second[1]], "linux-x86_64", tmp_path / "joined", True, SPLIT_SEEDS) == 2
+    assert any("footprint-candidate.json" in p or "candidate" in p for p in host.read_json(tmp_path / "joined" / "diff-a-a.json")["problems"])
+    codes, _ = split_run(tmp_path, monkeypatch, 2, windows=True, out_name="win")
+    assert codes == [2, 2]
