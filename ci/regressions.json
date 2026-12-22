@@ -5479,5 +5479,16 @@
   "fix": "oss-invisible/playwright@f072299a0bf4a64bb3dea9882b9b05fa4de676ad",
   "pr": "oss-invisible/playwright#754",
   "added": "2026-12-22"
+ },
+ {
+  "test": "tests/test_the_runner_names_of_the_closed_lab_are_what_the_diagnostic_run_saw.py::test_every_name_of_the_wildcard_github_declares_essential_is_covered",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the closed Windows dual-stack lab kept the runner's resolvers for one name of actions.githubusercontent.com, the one a diagnostic run saw: a job that had to resolve run-actions-* to renew its lock was sent to the lab's DNS, which refuses it",
+  "fix": "oss-invisible/playwright@2f55919524327bba7e7f225210b0368be0bb3b4d",
+  "pr": "oss-invisible/playwright#766",
+  "added": "2026-12-23"
  }
 ]
