@@ -34,6 +34,7 @@ REAL_STOP_TRACE = getattr(host, "_stop_trace", None)
 #: to the test run and none of the fake processes below has it. The real pid of a run is the machine's choice (wrapper #645's round: 2764 on Linux,
 #: the pid of the fake pingsender).
 ORACLE_PID = 4194305
+CANARY_PID = 4194309  # the process canary of the trace (`_canary_process`)
 
 
 @pytest.fixture(autouse=True)
@@ -46,6 +47,13 @@ def stop_through_the_fake_tools(monkeypatch):
     """The stop of a session (ControlTraceW, in the oracle's process) goes to the `_tool` a test installs, as the command ["ControlTraceW", "stop", name]:
     the fakes of a Windows machine keep its sessions."""
     monkeypatch.setattr(host, "_stop_trace", lambda name: host._tool(["ControlTraceW", "stop", name]), raising=False)
+
+
+@pytest.fixture(autouse=True)
+def the_process_canary_is_a_fake(monkeypatch):
+    """No process of the real machine: the canary has the pid the fake tools write a start for."""
+    monkeypatch.setattr(host, "_canary_process", lambda: CANARY_PID, raising=False)
+    monkeypatch.setenv("COMSPEC", "C:\\Windows\\System32\\cmd.exe")
 from _ab_host_declared import GFXTEST_ROW, gfxtest_rows  # noqa: E402
 
 pytestmark = pytest.mark.unit
@@ -801,7 +809,8 @@ def logman_list(sessions):
 class FakeTools:
     """`_tool` of a Windows machine: the audit, the registry, the Security log, logman and tracerpt, with a record of what was asked."""
 
-    def __init__(self, work, tree, files, canaries=("start", "end"), still_listed=0, list_failures=0, session=None):
+    def __init__(self, work, tree, files, canaries=("start", "end"), still_listed=0, list_failures=0, session=None, unseen_probes=0):
+        self.unseen_probes = unseen_probes  # the first reads of the live session that hold no process start (the provider is not enabled yet); -1: never one
         self.work, self.tree, self.files, self.canaries, self.calls = work, tree, files, canaries, []
         self.session = session  # the events of the session as the test writes them (the starts, the opens, the stops); None: a start for every process of the audit, its opens after it
         self.list_failures = list_failures  # the first reads of the list fail with 4200 (ERROR_WMI_GUID_NOT_FOUND)
@@ -813,6 +822,7 @@ class FakeTools:
         if tool == "logman":
             if argv[1] == "create":
                 self.sessions[argv[3]] = "Running"
+                Path(argv[argv.index("-o") + 1]).write_bytes(b"")
             elif argv[1] == "query" and argv[2:] == ["-ets"]:
                 if self.list_failures > 0:
                     self.list_failures -= 1
@@ -837,6 +847,12 @@ class FakeTools:
             if "/c:1" in argv:
                 return "<Event %s><System><EventRecordID>7</EventRecordID></System></Event>" % NS
             return "\n".join(self.tree)
+        if tool == "tracerpt" and "-summary" not in argv:  # the read of the live session before the launch
+            seen = self.unseen_probes == 0
+            self.unseen_probes -= 1 if self.unseen_probes > 0 else 0
+            text = "<Events>%s</Events>" % etw_start(CANARY_PID, ORACLE_PID, "C:\\Windows\\System32\\cmd.exe") if seen else "<Events>%s</Events>" % "".join(self.session or [])
+            Path(argv[argv.index("-o") + 1]).write_text(text, encoding="utf-8")
+            return ""
         if tool == "tracerpt":
             mine = [(ORACLE_PID, str(p)) for p in sorted(self.work.glob("canary-*")) if any(c in p.name for c in self.canaries)]
             text = etw_life(self.tree, self.files + mine) if self.session is None else "<Events>%s</Events>" % "".join(self.session + [etw_open(*m) for m in mine])
@@ -2036,7 +2052,7 @@ def test_the_windows_lifecycle_orders_the_starts_and_the_stops_by_their_time_and
     assert got[0]["event"] == "start" and got[0]["kind"] == "parent" and len(got) == len(stamped) + 2
 
 
-def test_a_windows_session_that_cannot_add_the_process_provider_says_so_and_is_not_red(tmp_path, monkeypatch):
+def test_a_windows_session_that_cannot_add_the_process_provider_does_not_start(tmp_path, monkeypatch):
     fake = FakeTools(tmp_path, TREE, TREE_FILES)
 
     def refusing(argv, timeout=300.0):
@@ -2045,12 +2061,53 @@ def test_a_windows_session_that_cannot_add_the_process_provider_says_so_and_is_n
         return fake(argv, timeout)
 
     monkeypatch.setattr(host, "_tool", refusing)
-    trace = host.WindowsTrace(tmp_path)
-    trace.start()
-    got = trace.finish({100}, alive=lambda pid: False, sleep=lambda s: None)
-    assert got["exits_available"] is False and got["problems"] == []
+    with pytest.raises(host.TraceError, match="logman update failed"):
+        host.WindowsTrace(tmp_path).start()
     trace, _fake = a_windows_run(tmp_path, monkeypatch, TREE_FILES)
     assert trace.exits_ok is True and trace.finish({100}, alive=lambda pid: False, sleep=lambda s: None)["exits_available"] is True
+
+
+# Two events of the session of run 51122545704 (the warm-up of "firefox-77 again", side B): the file provider recorded 10638 events and the process provider none.
+RUN_51122545704 = [etw_open(1592, "\\Device\\HarddiskVolume4\\a\\playwright\\playwright\\", "5240"),
+                   etw_open(1592, "\\Device\\HarddiskVolume4\\a\\_temp\\ab-host\\engine\\firefox\\", "5240")]
+
+
+def a_clock():
+    ticks = [0.0]
+    return (lambda s: ticks.__setitem__(0, ticks[0] + s)), (lambda: ticks[0])
+
+
+def test_a_session_that_records_no_process_is_a_lab_error_and_not_an_engine_that_differs(tmp_path, monkeypatch):
+    monkeypatch.setattr(host, "_tool", FakeTools(tmp_path, TREE, [], session=RUN_51122545704, unseen_probes=-1))
+    sleep, now = a_clock()
+    with pytest.raises(host.TraceError, match="did not record a process of the oracle") as err:
+        host.WindowsTrace(tmp_path).start(sleep=sleep, now=now, limit=2)
+    line = "side B: warm-up: " + host.trace_not_started(err.value)
+    assert host.lab_errors([line, "side B: seed 0 proc.gpu: A 1 | B 2"]) == [line]
+
+
+def test_the_launch_waits_for_the_process_start_in_the_trace_and_not_for_a_time(tmp_path, monkeypatch):
+    fake = FakeTools(tmp_path, TREE, TREE_FILES, unseen_probes=3)
+    monkeypatch.setattr(host, "_tool", fake)
+    sleep, now = a_clock()
+    host.WindowsTrace(tmp_path).start(sleep=sleep, now=now, limit=60)
+    reads = [c for c in fake.calls if c[0] == "tracerpt"]
+    assert len(reads) == 4 and len([c for c in fake.calls if "-fd" in c]) == 4, "one flush and one read for each canary, until the trace holds one"
+    assert now() == 0.75
+
+
+@pytest.mark.parametrize("line, printed", [("warm-up: " + host.TRACE_NOT_STARTED + ": no process", "LAB ERROR"),
+                                           ("seed 11 side B: " + host.TRACE_NOT_TAKEN + ": no session", "LAB ERROR"),
+                                           ("seed 11 proc.gpu: A 1 | B 2", "BROKEN CONTROL")])
+def test_a_control_that_holds_a_lab_error_does_not_say_that_the_engine_differs(line, printed, tmp_path, monkeypatch, capsys):
+    pub = fake_engine(tmp_path / "fetch", "pub")
+    monkeypatch.setattr(host.oracle, "fetch_published", lambda tag, work: (pub, "pub-seal"))
+    monkeypatch.setattr(host, "print_report", lambda *a, **k: None)
+    monkeypatch.setattr(host, "run_subprocess", lambda exe, seal, leg, out, label, seeds: host.write_json(out, footprint(label, platform="win32")) or 0)
+    monkeypatch.setattr(host, "judge", lambda a, b, **kw: {"verdict": "red", "problems": [line], "not_judged": {}})
+    assert host.ab(None, None, "windows-x86_64", tmp_path / "o", "firefox-68", [11]) == 2
+    out = capsys.readouterr().out
+    assert printed in out and ("differs from itself" in out) == (printed == "BROKEN CONTROL")
 
 
 def test_a_closed_linux_run_keeps_the_lifecycle_the_close_and_the_proc_fd_opens(tmp_path, monkeypatch):
@@ -3945,7 +4002,7 @@ def test_a_stopped_session_that_never_leaves_the_list_is_an_error_after_the_guar
     with pytest.raises(host.TraceError, match="is still in the list of `logman query -ets` 2 s after the stop"):
         trace.finish({100}, alive=lambda pid: False, sleep=clock.sleep, now=clock.now, gone_limit=2.0)
     assert clock.t >= 2.0 and trace.session is True, "the session is not taken for closed"
-    assert not any(c[:1] == ["tracerpt"] for c in fake.calls)
+    assert not any(c[:1] == ["tracerpt"] and "-summary" in c for c in fake.calls), "the session XML is not read; the read before the launch is the probe"
 
 
 def test_a_stop_that_fails_because_the_session_is_gone_is_not_an_error_when_the_list_says_so(tmp_path, monkeypatch):
