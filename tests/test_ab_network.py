@@ -1941,6 +1941,134 @@ def test_a_candidate_that_differs_from_a_sound_control_is_red_and_the_a_a_alone_
     assert ab.main(_ab_args(tmp_path)) == 2, "neither a candidate nor --a-a: nothing to run"
 
 
+# ----------------------------------------------------------------------------------------------------------------- the run split by seed
+def _part_run_engine(monkeypatch, make):
+    """``_fake_run_engine`` for a part: the transcript holds the seeds it was given, the idle of the first seed only when the part runs it, and what a run writes beside them."""
+    calls = []
+
+    def run_engine(binary, seal, label, seeds, out, with_idle=True):
+        calls.append((label, seeds, with_idle))
+        t = make(label)
+        t["seeds"] = {str(s): t["seeds"][str(s)] for s in seeds}
+        for i, s in enumerate(seeds):
+            if i or not with_idle:
+                t["seeds"][str(s)].pop("idle", None)
+        t.update({"platform": "linux", "label": label, "identity": {"build": "20261222", "version": "159.0", "seal": "s"},
+                  "evidence": {"format": ab.EVIDENCE_FORMAT, "seeds": {str(s): {} for s in seeds}, "browser_dns": {}}, "exits": exits_of(*[0] * len(seeds))})
+        ab.write_json(out, t)
+        return 0
+
+    monkeypatch.setattr(ab, "run_engine", run_engine)
+    return calls
+
+
+SPLIT_SEEDS = "11,12,13"
+
+
+def _whole_transcript(label, changed=()):
+    """The transcript of ``transcript`` with a third seed (a copy of the second), so that the two parts hold two seeds and one; ``changed`` are the seeds where the candidate drops a cipher suite."""
+    t = transcript(label)
+    t["seeds"]["13"] = json.loads(json.dumps(t["seeds"]["12"]))
+    for seed in ("12", "13"):
+        t["seeds"][seed].pop("idle", None)     # as `run` writes it: the idle launches are on the first seed only
+    for seed in changed:
+        if label == "candidate":
+            t["seeds"][seed]["https"]["h2"]["v1"]["connections"][0]["tls"]["cipher_suites"].pop()
+    return t
+
+
+def _run_parts(tmp_path, monkeypatch, make, name="p"):
+    calls = _part_run_engine(monkeypatch, make)
+    folders = []
+    for i in (1, 2):
+        args = _ab_args(tmp_path, "--candidate", "cand-ff", "--candidate-seal", "cand.seal.json", "--part", "%d/2" % i)
+        args[2] = str(tmp_path / ("%s%d" % (name, i)))
+        args[args.index("--seeds") + 1] = SPLIT_SEEDS
+        assert ab.main(args) == 0, "a part judges nothing"
+        folders.append(tmp_path / ("%s%d" % (name, i)))
+    return folders, calls
+
+
+def _join(tmp_path, folders, out="joined", *extra):
+    return ab.main(["ab-join", "--parts", *map(str, folders), "--out", str(tmp_path / out), "--candidate", "--seeds", SPLIT_SEEDS, "--volatile", str(tmp_path / "volatile.json"), "--floor", "0", *extra])
+
+
+def test_the_parts_of_a_split_run_hold_every_seed_once_and_the_idle_launches_once(tmp_path, monkeypatch):
+    folders, calls = _run_parts(tmp_path, monkeypatch, _whole_transcript)
+    assert [(label, seeds, idle) for label, seeds, idle in calls] == [
+        ("firefox-68", (11, 13), True), ("firefox-68-again", (11, 13), True), ("candidate", (11, 13), True),
+        ("firefox-68", (12,), False), ("firefox-68-again", (12,), False), ("candidate", (12,), False)]
+    assert not any((f / "diff-a-a.json").is_file() or (f / "diff.json").is_file() for f in folders)
+
+
+@pytest.mark.parametrize("changed, code, verdict", [((), 0, "green"), (("12",), 1, "red"), (("11", "13"), 1, "red")])
+def test_the_joined_parts_give_the_verdict_and_the_differences_of_the_whole_run(tmp_path, monkeypatch, changed, code, verdict):
+    def make(label):
+        return _whole_transcript(label, changed)
+
+    _fake_run_engine(monkeypatch, make)
+    args = _ab_args(tmp_path, "--candidate", "cand-ff", "--candidate-seal", "cand.seal.json")
+    args[args.index("--seeds") + 1] = SPLIT_SEEDS
+    assert ab.main(args) == code
+    whole = json.loads((tmp_path / "out" / "diff.json").read_text(encoding="utf-8"))
+    folders, _calls = _run_parts(tmp_path, monkeypatch, make)
+    assert _join(tmp_path, folders) == code
+    joined = json.loads((tmp_path / "joined" / "diff.json").read_text(encoding="utf-8"))
+    assert joined["verdict"] == verdict == whole["verdict"]
+    assert joined["differences"] == whole["differences"] and joined["leaves"] == whole["leaves"]
+    assert (joined["differences"] != []) == (verdict == "red")
+
+
+def test_a_broken_control_in_one_part_is_exit_2_of_the_joined_run(tmp_path, monkeypatch):
+    def make(label):
+        t = _whole_transcript(label)
+        if label.endswith("-again"):
+            t["seeds"]["12"]["webrtc"]["gathering"] = "noise"
+        return t
+
+    folders, _calls = _run_parts(tmp_path, monkeypatch, make)
+    assert _join(tmp_path, folders) == 2
+
+
+def _damage(folder, name, change):
+    path = folder / name
+    document = json.loads(path.read_text(encoding="utf-8"))
+    change(document)
+    ab.write_json(path, document)
+
+
+@pytest.mark.parametrize("what", ["a part", "a seed", "an engine", "the build", "the seal", "the tag", "the repetition"])
+def test_a_missing_part_seed_or_engine_or_another_tag_build_or_seal_is_red_and_nothing_is_judged(tmp_path, monkeypatch, what, capsys):
+    folders, _calls = _run_parts(tmp_path, monkeypatch, _whole_transcript)
+    second = folders[1]
+    if what == "a part":
+        folders = folders[:1]
+    elif what == "a seed":
+        _damage(second, "transcript-68.json", lambda t: t["seeds"].pop("12"))
+    elif what == "an engine":
+        (second / "transcript-candidate.json").unlink()
+    elif what == "the build":
+        _damage(second, "transcript-candidate.json", lambda t: t["identity"].update(build="other"))
+    elif what == "the seal":
+        _damage(second, "transcript-68.json", lambda t: t["identity"].update(seal="other"))
+    elif what == "the tag":
+        _damage(second, "part.json", lambda m: m.update(engine_tag="firefox-69"))
+    else:
+        for folder in folders:
+            _damage(folder, "transcript-68-again.json", lambda t: t["identity"].update(build="other"))
+    capsys.readouterr()
+    assert _join(tmp_path, folders) == 2
+    assert "FAIL " in capsys.readouterr().out
+    assert not (tmp_path / "joined" / "diff.json").is_file() and not (tmp_path / "joined" / "diff-a-a.json").is_file()
+
+
+def test_a_part_that_is_not_i_of_n_is_refused():
+    assert ab.parse_part("2/2") == (2, 2)
+    for text in ("", "0/2", "3/2", "1/1", "a/2"):
+        with pytest.raises(ValueError):
+            ab.parse_part(text)
+
+
 # ----------------------------------------------------------------------------------------------------------------- how each launch's parent ended
 def exits_of(*codes, platform=None):
     """The `exits` a run writes (scripts/ci_crash_evidence.py): one launch per code, named as the oracle names its launches."""
