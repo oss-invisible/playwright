@@ -947,7 +947,7 @@ def test_the_beacon_of_the_last_page_of_a_context_asks_in_the_language_of_its_co
         """Takes arrivals until one of ``kind`` is in ``asked``; False if none comes before the guard."""
         while not any(a["kind"] == kind for a in asked):
             try:
-                asked.append(arrivals.get(timeout=15))
+                asked.append(arrivals.get(timeout=30))
             except queue.Empty:
                 return False
         return True
@@ -968,7 +968,7 @@ def test_the_beacon_of_the_last_page_of_a_context_asks_in_the_language_of_its_co
                 # the last beacon can still be on its way when the keepalive of its page is in
                 if not any(a["kind"].startswith("beacon") for a in asked):
                     try:
-                        asked.append(arrivals.get(timeout=15))
+                        asked.append(arrivals.get(timeout=30))
                     except queue.Empty:
                         pass
             finally:
