@@ -254,7 +254,7 @@ def run_ours(url, launch):
             extra["xvfb_stderr"] = open(log, errors="replace").read()[-1200:]
         if launch == 1 and type(error).__name__ == "TimeoutError":
             extra["browser_output"] = browser_output()
-        if launch == 1 and "exited with code -" in str(error):
+        if launch == 1 and step == "launch":
             extra["backtrace"] = crash_backtrace()
             extra["by_hand"] = by_hand()
         fact(browser="ours", launch=launch, ok=False, step=step, error=("%s: %s" % (type(error).__name__, error))[:1500], **extra)
