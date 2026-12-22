@@ -107,7 +107,8 @@ def world(tmp_path, monkeypatch):
 
 
 def resolve(world, capsys, system="linux", source="branch", core_sha=ROUND_CORE, out=None):
-    argv = ["resolve", "--os", system, "--core-source", source, "--core-sha", core_sha, "--pointer", str(world.pointer)]
+    argv = ["resolve", "--os", system, "--core-source", source, "--core-sha", core_sha, "--pointer", str(world.pointer),
+            "--line-file", str(world.tmp / "ci" / "core-line"), "--seal", str(world.tmp / "seal.json")]
     if out is not None:
         argv += ["--out", str(out)]
     code = world.module.main(argv)
@@ -167,6 +168,30 @@ def test_a_round_of_main_that_finds_the_pointer_is_red(world, capsys):
 
 def test_a_round_of_a_line_without_a_pointer_is_red(world, capsys):
     world.pointer.unlink()
+    code, stdout, err = resolve(world, capsys)
+    assert stdout == ""
+    assert_red(code, err, "ci/engine-candidate.json", "this branch round has no ci/engine-candidate.json",
+               "run `python scripts/ci_engine_candidate.py set --run-id N --line NAME --core-sha SHA40`")
+
+
+def line_and_seal(world, line, engine=77):
+    (world.tmp / "ci" / "core-line").write_text("# the core line\n" + line + "\n", encoding="utf-8")
+    (world.tmp / "seal.json").write_text(json.dumps({"tag": "firefox-%d" % engine}), encoding="utf-8")
+
+
+def test_a_line_of_the_published_engine_without_a_pointer_runs_on_the_published_engine(world, capsys):
+    world.pointer.unlink()
+    line_and_seal(world, "release/77.x")
+    code, stdout, err = resolve(world, capsys)
+    assert code == 0, err
+    assert stdout == "mode=published\n"
+    assert world.calls == [], "a round on the published engine asks GitHub for nothing"
+
+
+@pytest.mark.parametrize("line", ["release/78.x", "e77/candidate-2", "release/77.x.old"], ids=["the next engine", "a candidate line", "another name"])
+def test_a_line_that_is_not_of_the_published_engine_still_needs_the_pointer(world, capsys, line):
+    world.pointer.unlink()
+    line_and_seal(world, line)
     code, stdout, err = resolve(world, capsys)
     assert stdout == ""
     assert_red(code, err, "ci/engine-candidate.json", "this branch round has no ci/engine-candidate.json",
