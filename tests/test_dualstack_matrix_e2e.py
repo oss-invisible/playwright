@@ -71,10 +71,10 @@ MATRIX_SCRIPT = HERE / "_dualstack_matrix.py"
 PROXIES_SCRIPT = HERE / "_dualstack_proxies.py"
 SERVICES_SCRIPT = HERE / "_dualstack_services.py"
 BINARY_VARIABLE = "INVPW_BINARY_PATH"
-#: The end of a hang of one cell (a deadline, never an expectation: a healthy cell ends far before it; below the 15 minutes of the job of a leg, so a run that hangs is cut here and named, not cancelled with its job) and the step of the look at the browser's environment.
+#: The end of a hang of one cell (a deadline, never an expectation: a healthy cell ends far before it; below the 15 minutes of the work of a leg, so a run that hangs is cut here and named, not cancelled with its job) and the step of the look at the browser's environment.
 CASE_DEADLINE_S = 600.0
 #: The end of the launch that reads the prefs of ours (``read_build_prefs``), shorter than a run: it starts a browser, reads one value and closes it. It comes before the run, so both can be cut in one job: ``PREFS_DEADLINE_S + CASE_DEADLINE_S``
-#: is 780 s, below the 15 minutes (900 s) of every dual-stack row (``timeout_minutes`` of ``ci/required-suites.json``), and a hang of either is named here and not cancelled with the job.
+#: is 780 s, below the 15 minutes (900 s) of the work of a leg (the rows of ``ci/required-suites.json`` are longer by the slow downloads), and a hang of either is named here and not cancelled with the job.
 PREFS_DEADLINE_S = 180.0
 WATCH_STEP_S = 0.05
 #: The end of the wait for the listener of a site to count the datagram the test sent it (``send_udp_probe``): a guard against a block, never an expectation. When it ends the record of the run says so (``udp_probe``, ``counted`` false) and the check reads ``blocked: ...`` (red, never green: ``matrix.blocked_probe_reading``), which is not the unmeasured of a listener that was shown to hear nothing.
