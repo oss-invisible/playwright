@@ -897,7 +897,7 @@
    "windows"
   ],
   "defect": "A context made for a client that left while it was being made stayed open in the served browser.",
-  "fix": "oss-invisible/playwright@349adbce",
+  "fix": "oss-invisible/playwright@349adbceaf8bd0c75c4d88b6a80b80e2ecc52613",
   "pr": "oss-invisible/playwright#761",
   "added": "2026-12-22"
  },
@@ -4220,7 +4220,7 @@
    "windows"
   ],
   "defect": "A served browser checked its exit on a worker of the transport, up to 20 s, and every command behind it waited.",
-  "fix": "oss-invisible/playwright@03c3da90",
+  "fix": "oss-invisible/playwright@03c3da90b92ae4b9582467601d91bb8484831572",
   "pr": "oss-invisible/playwright#761",
   "added": "2026-12-22"
  },
