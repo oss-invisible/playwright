@@ -7,6 +7,7 @@ import base64
 import http.server
 import json
 import os
+import re
 import struct
 import subprocess
 import sys
@@ -174,18 +175,33 @@ def browser_output():
 
 
 def crash_backtrace():
-    """The stack of the first core a crashed browser left (the lab's host writes them to CORES), read with gdb installed now:
+    """The stack of the newest core a crashed browser left (the lab's host writes them to CORES), read with gdb installed now:
     a diagnosis added to the fact, never a part of the verdict."""
-    cores = sorted(os.listdir(CORES)) if os.path.isdir(CORES) else []
+    cores = sorted(os.listdir(CORES), key=lambda n: os.path.getmtime(os.path.join(CORES, n)), reverse=True) if os.path.isdir(CORES) else []
     binary = next((os.path.join(folder, "firefox") for folder, _, leaves in os.walk(os.environ["INVISIBLE_PLAYWRIGHT_CACHE_DIR"])
                    if "libxul.so" in leaves), None)
     if not cores or binary is None:
         return "no core (%d) or no binary" % len(cores)
     shell("command -v gdb || dnf install -y gdb || (apt-get update && apt-get install -y gdb)")
-    out = shell('LD_LIBRARY_PATH="%s" gdb -batch -nx -ex bt -ex "info registers rip" -ex "x/i $pc" -ex "info sharedlibrary" "%s" "%s"'
+    out = shell('LD_LIBRARY_PATH="%s" gdb -batch -nx -ex "set print address on" -ex bt -ex "p/x $pc" -ex "x/i $pc" -ex "info proc mappings" "%s" "%s"'
                 % (os.path.dirname(binary), binary, os.path.join(CORES, cores[0])))
-    frames = [line for line in out.splitlines() if line.startswith("#") or "Program terminated" in line or line.startswith("=>")]
-    return "\n".join(frames[:40]) or out[-2000:]
+    frames = [line for line in out.splitlines() if line.startswith("#") or "Program terminated" in line or line.startswith(("=>", "$1"))]
+    # Module+offset for every address: what the release's symbol files are indexed by.
+    bases, spans = {}, []
+    for line in out.splitlines():
+        parts = line.split()
+        if len(parts) >= 5 and parts[0].startswith("0x") and parts[-1].startswith("/"):
+            start, end = int(parts[0], 16), int(parts[1], 16)
+            name = os.path.basename(parts[-1])
+            bases[name] = min(start, bases.get(name, start))
+            spans.append((start, end, name))
+
+    def place(match):
+        address = int(match.group(0), 16)
+        name = next((n for start, end, n in spans if start <= address < end), None)
+        return match.group(0) if name is None else "%s+0x%x" % (name, address - bases[name])
+
+    return "\n".join(re.sub(r"0x[0-9a-f]{6,}", place, line)[:300] for line in frames[:40]) or out[-2000:]
 
 
 def run_ours(url, launch):
@@ -355,7 +371,10 @@ def environment_facts():
             code = int(handle.read())
         tail = open(os.path.join(ROOT, name + ".log"), errors="replace").read().strip().splitlines()[-6:]
         logs[name] = {"rc": code, "tail": "\n".join(tail) if code else ""}
-    fact(env=True, os=release.get("PRETTY_NAME", "").strip('"'), python=sys.version.split()[0], uid=os.getuid(), pid=os.getpid(),
+    machine = shell("ldd --version | head -1; (rpm -q gtk3 fontconfig mesa-libEGL mesa-libGL libglvnd-egl 2>/dev/null || "
+                    "dpkg-query -W -f='${Package} ${Version}\\n' libgtk-3-0 libgtk-3-0t64 libfontconfig1 libegl1 libgl1-mesa-dri 2>/dev/null); "
+                    "echo dri: $(ls /dev/dri 2>&1); echo overcommit: $(cat /proc/sys/vm/overcommit_memory); echo selinux: $(getenforce 2>&1)")
+    fact(env=True, machine=machine[:900], os=release.get("PRETTY_NAME", "").strip('"'), python=sys.version.split()[0], uid=os.getuid(), pid=os.getpid(),
          home=os.environ.get("HOME"), userns=userns, missing=missing, **logs)
 
 

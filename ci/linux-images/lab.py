@@ -34,6 +34,7 @@ FACTORS = {
 DEFAULTS = {name: values[0] for name, values in FACTORS.items()}
 FLAGS = {
     ("user", "uid12345"): ["-u", "12345:12345"],
+    ("user", "uid1234"): ["-u", "1234:1234"],
     ("shm", "1g"): ["--shm-size", "1g"],
     ("rootfs", "ro"): ["--read-only", "--tmpfs", "/tmp:exec,mode=1777"],
     ("caps", "drop-all"): ["--cap-drop", "ALL"],
@@ -74,6 +75,9 @@ def cells():
             found["cond.only-%s-%s" % (name, value)] = {"image": base, "variant": "deps", "conditions": dict(DEFAULTS, **{name: value})}
     for number, row in enumerate(pairwise(), 1):
         found["cond.pair-%02d" % number] = {"image": base, "variant": "deps", "conditions": row}
+    # A user with no line in /etc/passwd, the way Kubernetes starts an image: with the HOME Docker then gives ("/") and with none at all.
+    for home in ("docker", "unset"):
+        found["cond.uid1234-home-%s" % home] = {"image": base, "variant": "deps", "conditions": dict(DEFAULTS, user="uid1234", home=home)}
     return found
 
 
@@ -110,9 +114,11 @@ def cell(cell_id, out):
     for name, value in conditions.items():
         flags += FLAGS.get((name, value), [])
     accent = "" if conditions["path"] == "plain" else " ò"
-    home = {"ok": "/tmp/home" + accent, "unset": None, "unwritable": "/proc"}[conditions["home"]]
+    home = {"ok": "/tmp/home" + accent, "unset": None, "unwritable": "/proc", "docker": None}[conditions["home"]]
     command = ['%s/venv/bin/python' % root, '%s/probe.py' % root]
-    if home is None:
+    if conditions["home"] == "docker":
+        pass
+    elif home is None:
         command = ["env", "-u", "HOME"] + command
     else:
         flags += ["-e", "HOME=" + home]
@@ -173,7 +179,12 @@ def table(folder):
 if __name__ == "__main__":
     command = sys.argv[1]
     if command == "matrix":
-        print(json.dumps({"cell": sorted(cells())}))
+        chosen = sorted(cells())
+        only = os.path.join(HERE, "only.txt")  # a branch that chases one defect runs the cells it names
+        if os.path.exists(only):
+            with open(only) as handle:
+                chosen = [name for name in chosen if name in handle.read().split()]
+        print(json.dumps({"cell": chosen}))
     elif command == "cell":
         cell(sys.argv[2], sys.argv[3])
     else:
