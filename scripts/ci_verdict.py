@@ -998,6 +998,27 @@ def cmd_judge(ns):
     return _finish(ns, result, code_on_red)
 
 
+def cmd_list(ns):
+    """The comparison of the list with main's (`against_main`) without a junit, so a wrong count is red before the suite runs and not after it. It is a
+    part of what `judge` does, never more: with no collection it cannot say that a retired test is still collected, which `judge` still says."""
+    try:
+        required = read_required(ns.required)
+        retired, problems = retired_of_main(ns.main_required)
+        main_required, main_problems = read_main_required(ns.main_required, ns.main_has_no_fragments)
+    except (BadList, Usage) as exc:
+        print("LIST RED: %s" % exc)
+        return 2
+    problems = problems + main_problems
+    if main_required is not None:
+        problems += against_main(required, main_required, retired)
+    for p in problems:
+        print("LIST RED: %s" % p)
+    if problems:
+        return 1
+    print("LIST GREEN: %d rows, none below main's" % len(required.rows))
+    return 0
+
+
 def _finish(ns, result, code_on_red):
     problems = result["problems"]
     result["verdict"] = "red" if problems else "green"
@@ -1153,6 +1174,10 @@ def main(argv=None):
     j.add_argument("--main-has-no-fragments", action="store_true",
                    help="git says the ref main's list was read from has no ci/required-suites.d (a release older than the fragments): "
                         "main is compared on its base list. Red while the folder is there; without it and without the folder: red")
+    m = sub.add_parser("list", help="compare the list with main's, with no junit")
+    m.add_argument("--required", required=True)
+    m.add_argument("--main-required", required=True)
+    m.add_argument("--main-has-no-fragments", action="store_true")
     c = sub.add_parser("complete", help="check that every (suite, os) reported green at one commit")
     c.add_argument("--required", required=True)
     c.add_argument("--results", required=True)
@@ -1170,6 +1195,8 @@ def main(argv=None):
             return cmd_judge(ns)
         if ns.cmd == "fragment":
             return cmd_fragment(ns)
+        if ns.cmd == "list":
+            return cmd_list(ns)
         if ns.cmd == "complete":
             return cmd_complete(ns)
         return cmd_args(ns)
