@@ -183,7 +183,8 @@ if __name__ == "__main__":
         only = os.path.join(HERE, "only.txt")  # a branch that chases one defect runs the cells it names
         if os.path.exists(only):
             with open(only) as handle:
-                chosen = [name for name in chosen if name in handle.read().split()]
+                named = handle.read().split()
+            chosen = [name for name in chosen if name in named]
         print(json.dumps({"cell": chosen}))
     elif command == "cell":
         cell(sys.argv[2], sys.argv[3])
