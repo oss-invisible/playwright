@@ -68,7 +68,7 @@ jobs:
         run: |
           VERSION="$(grep -m1 '^version = ' pyproject.toml | cut -d'"' -f2)"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          CODE=$(curl -s -o /dev/null -w '%{http_code}' "https://pypi.org/pypi/invisible-playwright/$VERSION/json")
+          CODE=$(curl -sS --retry 5 --retry-all-errors --retry-delay 15 --max-time 60 -o /dev/null -w '%{http_code}' "https://pypi.org/pypi/invisible-playwright/$VERSION/json")
           case "$CODE" in
             200) echo "present=yes" >> "$GITHUB_OUTPUT"
                  echo "::notice::invisible-playwright $VERSION is already on the index. No-op, not a failure." ;;
@@ -154,7 +154,7 @@ jobs:
             echo "(looked for invisible-core== and invisible_core==)" >&2
             exit 1
           fi
-          CODE=$(curl -s -o /dev/null -w '%{http_code}' "https://pypi.org/pypi/invisible-core/$WANT/json")
+          CODE=$(curl -sS --retry 5 --retry-all-errors --retry-delay 15 --max-time 60 -o /dev/null -w '%{http_code}' "https://pypi.org/pypi/invisible-core/$WANT/json")
           if [ "$CODE" != "200" ]; then
             echo "invisible-core $WANT is not on the index (HTTP $CODE)." >&2
             echo "Publish the core FIRST, then this package. In this order every" >&2

@@ -912,6 +912,13 @@ PLAIN_PRECONNECT_REFERENCE_WHY = (
     "cell measures. A value set by the run itself wins over the rollout (the user branch over the default one), and false is the default of Firefox 159 (StaticPrefList.yaml:17339-17342, value @IS_NIGHTLY_BUILD@). "
     "The comparison stays equality with retail: the number of connections ours makes against the number the reference makes.")
 
+#: What both browsers of a run of the preconnect are given (``run_preconnect``): the next attempt of Happy Eyeballs starts when the one before it fails, never because a time has passed. The cell counts the connections of ``pre.test``,
+#: a name with both families is two attempts, and Firefox starts the second 50 ms after the first when that one has not ended (network.http.happy_eyeballs_connection_attempt_delay, StaticPrefList.yaml:17360-17363; the rule is in
+#: third_party/rust/happy-eyeballs/src/lib.rs:1180-1199 and 1564-1572: only an attempt in progress holds the next one, so a failed one lets it start at once). On a machine that takes more than 50 ms to open a connection through the
+#: proxy the site then accepts two where the reference makes one, and the count is the speed of the machine and not what the page asked for (run 51101379306, job 157797670658: ``preconnect-socks5-proxy-plain``,
+#: ``preconnect.accepts ours=2 retail=1``). The value is in milliseconds, as long as a run may last (``CASE_DEADLINE_S`` of tests/test_dualstack_matrix_e2e.py). A connection opened for any other reason is still counted.
+ONE_ATTEMPT_AT_A_TIME = {"network.http.happy_eyeballs_connection_attempt_delay": 600000}
+
 
 def preconnect_reference(net: str, workload: str) -> Reference:
     """The reference of a preconnect cell: retail run directly in ``net``; the plain one of ``cli46`` starts with Happy Eyeballs off (``PLAIN_PRECONNECT_REFERENCE_WHY``), no other reference is given the pref."""
@@ -4856,6 +4863,7 @@ def run_preconnect(side: str, raw: Dict[str, Any], site_log: Path) -> Dict[str, 
     browser had opened when the real request arrived is in it by the second; the cell reads it (``check_preconnect_readings``)."""
     record = cells.new_record(side, str(raw.get("name")))
     case = cells.parse_case(raw, side)
+    case["prefs"] = {**ONE_ATTEMPT_AT_A_TIME, **case["prefs"]}      # ours and retail: what is counted is what the page asks for, not how fast the machine opens a connection
     with contextlib.ExitStack() as stack:
         opened = _launch(side, case, record, stack)
         if opened is None:

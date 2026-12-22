@@ -2748,6 +2748,36 @@ def test_the_record_of_the_plain_preconnect_reference_lists_happy_eyeballs_among
     assert HAPPY_EYEBALLS_PREF not in other["prefs_that_differ"]
 
 
+ATTEMPT_DELAY_PREF = "network.http.happy_eyeballs_connection_attempt_delay"
+#: What Firefox 159 waits before the second attempt when nobody sets the pref, in milliseconds (StaticPrefList.yaml:17360-17363).
+ATTEMPT_DELAY_DEFAULT_MS = 50
+
+
+def test_both_browsers_of_every_preconnect_run_open_a_second_family_only_when_the_first_one_fails(tmp_path, monkeypatch):
+    """The cells of the preconnect count connections, and a name with both families is two attempts of Happy Eyeballs: with the delay of Firefox the second starts after 50 ms, so a machine that took longer to open the first through
+    the SOCKS5 proxy read ``preconnect.accepts ours=2 retail=1`` (run 51101379306, job 157797670658, a green cell in every run before). Every run of that executor, ours of every cell and retail of every reference, is given a delay as
+    long as the run may last, and its record says so. The browsers are not launched here."""
+    import test_dualstack_matrix_e2e as e2e
+
+    launched: List[Tuple[str, Any]] = []
+
+    def opener(side: str) -> Any:
+        def opens(_stack: Any, case: Dict[str, Any]) -> Any:
+            launched.append((side, cells.side_prefs(side, case).get(ATTEMPT_DELAY_PREF, ATTEMPT_DELAY_DEFAULT_MS)))
+            raise RuntimeError("no browser in this test")
+        return opens
+
+    for side in ("ours", "retail"):
+        monkeypatch.setitem(cells.OPENERS, side, opener(side))
+    runs = [("ours", m.build_case(c, fake_ports(), "ca.pem", "g.mmdb")) for c in m.cells_catalogue() if c.executor == m.EXECUTOR_PRECONNECT]
+    runs += [("retail", m.build_reference_case(r, fake_ports(), "t.pem")) for r in all_references() if r.executor == m.EXECUTOR_PRECONNECT]
+    assert len([side for side, _raw in runs if side == "ours"]) >= len(PRECONNECT_CELLS) and "retail" in [side for side, _raw in runs]
+    for side, raw in runs:
+        said = m.run_preconnect(side, raw, tmp_path / "site.jsonl")["prefs_that_differ"].get(ATTEMPT_DELAY_PREF, ATTEMPT_DELAY_DEFAULT_MS)
+        assert launched[-1] == (side, said) and said >= 1000 * e2e.CASE_DEADLINE_S, "%s %s: a second connection starts %d ms after the first when that one is slow, in a run that may last %.0f s" % (side, raw["name"], said, e2e.CASE_DEADLINE_S)
+    assert len(launched) == len(runs)
+
+
 def test_the_retail_run_of_the_preconnect_is_a_broken_control_when_its_own_preconnect_or_its_record_is_not_there():
     for plain in (False, True):
         workload = "preconnect-plain" if plain else "preconnect"
