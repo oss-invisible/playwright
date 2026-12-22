@@ -315,6 +315,7 @@ jobs:
           HEAD_REF: ${{ github.head_ref }}
           PR_BODY: ${{ github.event.pull_request.body }}
           PIN: ${{ needs.probe.outputs.pin }}
+          GH_TOKEN: ${{ github.token }}
         # The body is untrusted: it reaches the script through `env:` and a file, never through an interpolation in `run:`.
         run: |
           printf '%s' "$PR_BODY" > "$RUNNER_TEMP/pr_body.txt"

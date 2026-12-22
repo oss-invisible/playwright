@@ -380,6 +380,32 @@ def test_a_core_branch_that_does_not_exist_is_red_and_the_message_names_it():
         s.resolve("push", "b", "", "", None, lambda asked: "XYZ\trefs/heads/b\n")
 
 
+def _pulls(*pulls):
+    return lambda asked: json.dumps([{"number": n, "merged_at": at, "head": {"sha": sha}} for n, at, sha in pulls])
+
+
+def test_a_core_branch_that_a_merge_removed_is_the_head_of_its_merged_pull_request(capsys, monkeypatch):
+    s = _script()
+    old, new, refused = "a" * 40, "b" * 40, "c" * 40
+    pulls = _pulls((3, "2026-12-01T10:00:00Z", old), (9, "2026-12-20T10:00:00Z", new), (11, None, refused))
+    branch, sha, why = s.resolve("push", "fix/x", "", "", "75.90.0", lambda asked: "", pulls)
+    assert (branch, sha) == ("fix/x", new) and "#9" in why and "gone" in why
+    assert s.resolve("push", "fix/x", "", "", None, _heads("fix/x"), pulls)[1] == SHA, "a branch that is there wins"
+    for none in (_pulls(), _pulls((11, None, refused))):
+        with pytest.raises(s.CoreBranchError, match="no branch `fix/x`"):
+            s.resolve("push", "fix/x", "", "", None, lambda asked: "", none)
+    for bad in ("not json", '[{"merged_at": "x"}]', '{"message": "rate limit"}'):
+        with pytest.raises(s.CoreBranchError, match="cannot be read"):
+            s.resolve("push", "fix/x", "", "", None, lambda asked: "", lambda asked: bad)
+    asked = []
+    monkeypatch.setattr(s, "_ls_remote_heads", lambda branch: "")
+    monkeypatch.setattr(s, "_closed_pulls", lambda branch: asked.append(branch) or pulls(branch))
+    monkeypatch.delenv("GITHUB_OUTPUT", raising=False)
+    monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
+    assert s._main(["resolve", "--event", "push", "--ref-name", "fix/x"]) == 0
+    assert asked == ["fix/x"] and new in capsys.readouterr().out
+
+
 def _wheel(directory, name):
     directory.mkdir(exist_ok=True)
     (directory / name).write_bytes(b"")
