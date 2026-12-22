@@ -272,6 +272,7 @@ def test_a_beacon_sent_as_a_context_closes_resolves_through_its_proxy(firefox_bi
 
         def _answer(self):
             arrived.append(self.path)
+            self.rfile.read(int(self.headers.get("Content-Length") or 0))      # a server that closes with the body unread resets the connection, and its answer can be lost
             if self.path.startswith("/page"):
                 body = ("<!doctype html><title>beacon</title><script>addEventListener('pagehide', () => {"
                         "navigator.sendBeacon('http://%s:%d/late', 'x'); "

@@ -225,12 +225,14 @@ def test_four_or_more_proxied_contexts_waiting_at_once_leave_the_workers_free(mo
     from invisible_playwright._juggler.transport import InProcessTransport
 
     ENDPOINTS = 5
+    BLOCKED_AFTER_S = 30      # the two waits below end long before it, on any machine, unless a command holds a worker
+    earlier = set(threading.enumerate())
     started = threading.Semaphore(0)
     release = threading.Event()
 
     def held(proxy=None, stun_servers=(), **kw):
         started.release()
-        assert release.wait(20), "the measurement was never released"
+        assert release.wait(3 * BLOCKED_AFTER_S), "the measurement was never released"
         return an_exit(verdict="coherent")
     monkeypatch.setattr(_geo, "measure_exit", held)
 
@@ -260,13 +262,13 @@ def test_four_or_more_proxied_contexts_waiting_at_once_leave_the_workers_free(mo
                 proxy = {"server": "socks5://192.0.2.%d:1080" % (20 + n), "username": "u", "password": "p"}
                 transport.send({"id": n, "guid": browser.guid, "method": "newContext", "params": dict(WRITTEN, proxy=proxy)})
             # Wait for as many as can begin (all five, when none holds a worker), then send the other command.
-            deadline = time.monotonic() + 3
+            deadline = time.monotonic() + BLOCKED_AFTER_S
             while began < ENDPOINTS and time.monotonic() < deadline:
                 began += entered_count()
                 await asyncio.sleep(0.02)
             transport.send({"id": ENDPOINTS + 1, "guid": browser.guid, "method": "newContext", "params": {}})
             try:
-                await asyncio.wait_for(got[ENDPOINTS + 1].wait(), 4)
+                await asyncio.wait_for(got[ENDPOINTS + 1].wait(), BLOCKED_AFTER_S)
                 sixth_answered_while_held = True
             except asyncio.TimeoutError:
                 sixth_answered_while_held = False
@@ -285,9 +287,10 @@ def test_four_or_more_proxied_contexts_waiting_at_once_leave_the_workers_free(mo
     assert sorted(replies) == list(range(1, ENDPOINTS + 2))
     assert not [m for m in replies.values() if "error" in m], replies
     assert len({m["result"]["context"]["guid"] for m in replies.values()}) == ENDPOINTS + 1
-    for t in [t for t in threading.enumerate() if t.name == "invpw-answer-later"]:
-        t.join(5)        # the server has seen its work end; the thread is a moment from its last line
-    assert not [t for t in threading.enumerate() if t.name == "invpw-answer-later"], "a thread of the waiting is left"
+    left = [t for t in threading.enumerate() if t.name == "invpw-answer-later" and t not in earlier]      # by identity: another test's thread is not this one's
+    for t in left:
+        t.join(BLOCKED_AFTER_S)        # the server has seen its work end; the thread is a moment from its last line
+    assert not [t for t in left if t.is_alive()], "a thread of the waiting is left"
 
 
 def test_a_proxied_context_whose_wait_fails_is_answered_with_the_error_and_leaves_no_context(monkeypatch):

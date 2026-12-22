@@ -13,8 +13,9 @@ import json
 import socket
 import struct
 import sys
+import threading
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional
 
 import pytest
 
@@ -302,14 +303,40 @@ def test_an_a_with_no_aaaa_to_follow_goes_when_its_guard_runs_out_and_the_record
     assert rows[0].get("order") == "after-aaaa" and rows[0].get("order_guard_expired") is True, rows
 
 
-def test_the_a_that_the_guard_let_go_does_not_release_the_a_of_the_next_run_before_its_aaaa(tmp_path):
+def the_worker_of_the_first_answer_writes_last(monkeypatch: pytest.MonkeyPatch, first: Callable[[Dict[str, Any]], bool], second: Callable[[Dict[str, Any]], bool]) -> None:
+    """The record of the answer ``first`` reaches the log after the one of the answer ``second``, which was sent later. Each held answer is sent by a worker of its own, which hands its record over after the send: a machine that
+    stops the first worker between the two does this by itself (run 51136277135, jobs 157919901839 and 157919901594: a test that read the records by their place was red)."""
+    complete, the_second_is_in = dns.ZoneServer._complete, threading.Event()
+
+    def late(server: dns.ZoneServer, exchange: Any) -> None:
+        record = exchange.record or {}
+        if first(record):
+            assert the_second_is_in.wait(DEADLINE), "the test is not the case: the second answer was never recorded"
+        complete(server, exchange)
+        if second(record):
+            the_second_is_in.set()
+
+    monkeypatch.setattr(dns.ZoneServer, "_complete", late)
+
+
+def the_a_of_two_runs_one_released_by_its_guard_and_one_by_its_aaaa(tmp_path: Path) -> None:
     with Running(tmp_path) as lab:
         raw_profile(lab.profile, None, [BOTH], 0.05, True)
         assert lab.ask_together(BOTH, ("A",)) == ["A"]      # by the guard: no AAAA came
         raw_profile(lab.profile, None, [BOTH], 30.25, True)
         assert lab.ask_together(BOTH, ("A", "AAAA")) == ["AAAA", "A"]
         rows = lab.log()
-    assert [r.get("order_guard_expired") for r in rows if r["type"] == "A"] == [True, False]
+    by_question = sorted((r for r in rows if r["type"] == "A"), key=lambda r: r["arrived_mono"])      # the first question waited 50 ms at its guard before the second was asked: more than a tick of the clock on any system
+    assert [r.get("order_guard_expired") for r in by_question] == [True, False], rows
+
+
+def test_the_a_that_the_guard_let_go_does_not_release_the_a_of_the_next_run_before_its_aaaa(tmp_path):
+    the_a_of_two_runs_one_released_by_its_guard_and_one_by_its_aaaa(tmp_path)
+
+
+def test_the_two_a_are_told_apart_whichever_worker_wrote_its_record_first(tmp_path, monkeypatch):
+    the_worker_of_the_first_answer_writes_last(monkeypatch, lambda r: r.get("order_guard_expired") is True, lambda r: r.get("order_guard_expired") is False)
+    the_a_of_two_runs_one_released_by_its_guard_and_one_by_its_aaaa(tmp_path)
 
 
 def test_the_aaaa_answers_of_a_run_that_was_left_behind_do_not_release_the_a_of_the_next_run(tmp_path):
@@ -560,7 +587,7 @@ def answer_of(sock: socket.socket) -> Dict[str, int]:
     return {"id": ident, "rcode": flags & 0xF, "answers": answers}
 
 
-def test_the_negative_https_answer_of_an_aaaa_first_name_goes_after_the_accept_of_its_client_over_either_family(tmp_path):
+def the_negative_https_answers_go_after_the_accept_of_their_client(tmp_path: Path) -> None:
     """The HTTPS question comes first and the AAAA question of the same name right behind it, from one socket, in both forms of the name. The lab's DNS reads and answers in the order it reads: an HTTPS answer that is not held
     is the first on the wire; a held one comes after the AAAA answer, and only when the site has accepted a connection of the client (family 4 for the bare name, family 6 for the port form: either releases it)."""
     with Running(tmp_path) as lab:
@@ -580,9 +607,18 @@ def test_the_negative_https_answer_of_an_aaaa_first_name_goes_after_the_accept_o
                 assert second["id"] == https_id and second["answers"] == 0, "after the accept over IPv%d the answer of %s that goes out is the negative HTTPS one, got %s" % (family, form, second)
         finally:
             sock.close()
-        rows = [r for r in lab.log() if r["type"] == "HTTPS"]
-    assert [r["name"] for r in rows] == [BOTH, PORT_FORM], rows
+        rows = sorted((r for r in lab.log() if r["type"] == "HTTPS"), key=lambda r: r["name"])
+    assert [r["name"] for r in rows] == sorted([BOTH, PORT_FORM]), "one record for each of the two HTTPS answers (their order on the wire was read from the socket): %s" % rows
     assert all(r.get("released_on") == "accept" and r["held"] == 30.0 for r in rows), "the record of each HTTPS answer says it was held for the accept and what released it: %s" % rows
+
+
+def test_the_negative_https_answer_of_an_aaaa_first_name_goes_after_the_accept_of_its_client_over_either_family(tmp_path):
+    the_negative_https_answers_go_after_the_accept_of_their_client(tmp_path)
+
+
+def test_the_two_https_answers_are_told_apart_whichever_worker_wrote_its_record_first(tmp_path, monkeypatch):
+    the_worker_of_the_first_answer_writes_last(monkeypatch, lambda r: r.get("type") == "HTTPS" and r["name"] == BOTH, lambda r: r.get("type") == "HTTPS" and r["name"] == PORT_FORM)
+    the_negative_https_answers_go_after_the_accept_of_their_client(tmp_path)
 
 
 def test_the_https_hold_counts_the_accepts_of_its_client_over_both_families_from_the_moment_its_question_arrived(tmp_path):

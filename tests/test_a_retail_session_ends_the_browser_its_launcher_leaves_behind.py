@@ -104,6 +104,26 @@ def test_the_browser_a_launcher_left_behind_is_ended_and_its_log_is_free_when_th
         _kill([browser])
 
 
+def test_a_browser_whose_number_was_of_a_process_listed_before_is_ended_too(tmp_path: Path) -> None:
+    """The system gives the number of a process that ended to a new one, and ``psutil.process_iter`` remembers every process it has listed: a session that listed with it found, under the number of its browser, the process of before,
+    which is not running, killed nothing and left the browser alive (run 51136277135, job 157919901678, Windows, pid 5436).
+    Known-bad input: under the number of the browser psutil remembers a process of another birth."""
+    profile = tmp_path / "invpw-retail-profile"
+    profile.mkdir()
+    launcher, browser = _orphan_of_a_launcher_that_ended(tmp_path, profile)
+    try:
+        before = psutil.Process(browser)
+        before._ident = (browser, -1.0)      # the same number, another birth: what psutil compares to tell a number that was given again
+        list(psutil.process_iter())
+        psutil._pmap[browser] = before
+        assert {p.pid: p for p in psutil.process_iter()}[browser] is before, "the test is not the case: psutil must yield the process it remembers for the number of the browser"
+        _session(launcher, profile).__exit__(None, None, None)
+        assert not _running(browser), "the browser (pid %d) still runs after the session closed: the session took the process psutil remembers for its number" % browser
+    finally:
+        _kill([browser])
+        psutil.process_iter.cache_clear()
+
+
 def test_a_root_that_stays_and_its_children_are_ended_and_waited_for(tmp_path: Path) -> None:
     profile = tmp_path / "invpw-retail-profile"
     profile.mkdir()

@@ -308,6 +308,22 @@ def test_the_checker_of_the_publish_workflow_catches_a_workflow_that_does_not_st
     assert problems and "does not start on a push of tags" in problems[0], problems
 
 
+def _workers_of_the_suite(text: str) -> list[str]:
+    """How each command of a workflow that runs the whole suite gives the files to the workers: ``-n``, ``--dist`` and ``--max-worker-restart`` with their values, in the order written."""
+    commands = [line.split("run:", 1)[-1].strip() for line in map(_strip_comment, text.splitlines())]
+    suites = [c for c in commands if re.match(r"(python -m )?pytest( -q| tests/ )", c + " ") and not re.search(r"tests/\w+\.py| -m ", c.split("pytest", 1)[1])]
+    return [" ".join(m.group(0) for m in re.finditer(r"(?:-n|--dist|--max-worker-restart) \S+", c)) for c in suites]
+
+
+def test_the_suite_before_the_upload_runs_on_the_workers_of_a_round():
+    """What a round proves is the suite on its workers. In one process each file runs in what every file before it left (a role of the process, a dead child), and the first to see that state was the publish run of a tag: a red there is a version number that is never published."""
+    workflows = _REPO / ".github" / "workflows"
+    rounds = _workers_of_the_suite((workflows / "tests.yml").read_text(encoding="utf-8"))
+    assert len(rounds) == 2 and len(set(rounds)) == 1 and rounds[0].startswith("-n 4 --dist loadfile"), rounds
+    assert _workers_of_the_suite((workflows / "publish.yml").read_text(encoding="utf-8")) == rounds[:1]
+    assert _workers_of_the_suite("        run: python -m pytest -q\n") == [""], "one process is seen as such"
+
+
 @pytest.mark.skipif(not (_REPO / "PUBLISHED.json").exists(),
                     reason="not a source checkout")
 def test_the_ledger_records_what_actually_shipped():

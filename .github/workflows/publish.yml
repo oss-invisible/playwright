@@ -221,8 +221,11 @@ jobs:
       - name: the suite
         # A tag push does not trigger the ordinary test workflow, which runs on
         # branches and pull requests. Without this, tagging is a way to publish
-        # code no job has run.
-        run: python -m pytest -q
+        # code no job has run. On the workers of tests.yml, one FILE to a worker:
+        # in one process, as until 77.65.1, each file ran in what all the files
+        # before it had left, a state that no round had seen before the tag, and
+        # it took 26 minutes instead of 10.
+        run: python -m pytest -q -n 4 --dist loadfile --max-worker-restart 0
 
   # The three checks on the REAL GeoIP database, and only here (the release): the legs of the pull requests and of the gates launch with the database that
   # scripts/ci_lab_geoip.py makes (a few networks, the same bytes every run, no download), so what only the real one can show is looked at once per release:
