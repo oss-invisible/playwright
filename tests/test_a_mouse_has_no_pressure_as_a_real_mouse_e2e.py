@@ -1,8 +1,8 @@
 """The pressure of the mouse events of a click, a drag and a drag and drop is that of a real mouse.
 
-A mouse has no pressure sensor: on retail Firefox on Windows ``MouseEvent.mozPressure`` is 0 on every event of a mouse, and only the Pointer Events pressure, which the
-engine computes from the buttons, is 0.5 while a button is down. Our mouse passed 0.5 to the engine whenever a button was down, so a page read ``mozPressure`` 0.5 on a
-``mousedown``.
+A mouse has no pressure sensor: on retail Firefox on Windows ``MouseEvent.mozPressure`` is 0 on the ``mousedown``, ``mousemove`` and ``mouseup`` of a mouse, and the
+0.5 while a button is down belongs to the Pointer Events only, which the engine computes from the buttons (their ``mozPressure`` is the same as their ``pressure``). Our
+mouse passed 0.5 to the engine whenever a button was down, so a page read ``mozPressure`` 0.5 on a ``mousedown``.
 
 THE SOURCE OF THE EXPECTATION is retail Firefox 159 driven by the real mouse of the system (``SendInput``), measured in the same run on Windows: the rule below is held on its
 records, and ours are compared with them event type by event type. On Linux there is no retail build and no system mouse in this leg, so ours is held to the rule alone, which the
@@ -13,6 +13,7 @@ from __future__ import annotations
 import ctypes
 import json
 import sys
+import time
 from typing import Any, Dict, List, Tuple
 
 import pytest
@@ -60,6 +61,8 @@ GESTURES: List[Tuple[str, str, List[Tuple[Any, ...]], str]] = [
     ("click in a frame of another site", "frame", [("move", 380, 65), ("down", "left"), ("up", "left")], "click"),
     ("right click", "top", [("move", 84, 45), ("down", "right"), ("up", "right")], "contextmenu"),
 ]
+#: The mouse and drag events a real mouse gives no pressure. ``mouseover`` is not one: after a drag and drop retail makes one with 0.5, compared like every other event.
+NO_PRESSURE = ("mousedown", "mousemove", "mouseup", "dblclick", "dragstart", "drag", "dragenter", "dragover", "dragleave", "drop", "dragend")
 #: The event a press or a release of each button makes, in the order the steps wait for them.
 HEARD = {("down", "left"): "mousedown", ("down", "right"): "mousedown", ("up", "left"): "mouseup", ("up", "right"): "mouseup"}
 
@@ -100,8 +103,8 @@ def _records(text: str) -> List[List[Any]]:
     return [json.loads(line) for line in text.splitlines()]
 
 
-def _perform(evaluate, move, button, pump) -> Dict[str, List[List[Any]]]:
-    """The events of each gesture: ``{name: [[type, pressure, mozPressure, buttons], ...]}``. Each step waits until the page has heard it."""
+def _perform(evaluate, move, button, pump, pause=None) -> Dict[str, List[List[Any]]]:
+    """The events of each gesture: ``{name: [[type, pressure, mozPressure, buttons], ...]}``. Each step waits until the page has heard it, except in the drag session of a retail Firefox (``pause``)."""
     out: Dict[str, List[List[Any]]] = {}
     for name, where, steps, end in GESTURES:
         for document in ("top", "frame"):
@@ -110,31 +113,39 @@ def _perform(evaluate, move, button, pump) -> Dict[str, List[List[Any]]]:
         def types() -> List[str]:
             return [row[0] for row in _records(evaluate(where, READ))]
 
+        held = False
         for step in steps:
+            if held:
+                # a real mouse in a drag session: on Windows the browser is inside the system's modal loop (DoDragDrop) and answers no script until the release,
+                # so these steps are only paced; the drop is waited for after the last one
+                move(step[1], step[2]) if step[0] == "move" else button(step)
+                pause()
+                continue
+            held = pause is not None and name == "drag and drop" and step[0] == "down"
             before = len(types())
             if step[0] == "move":
                 move(step[1], step[2])
                 assert wait_until(lambda: len(types()) > before, _DEADLINE_S, pump), "the page never heard it (%s): %r" % (name, types())
             else:
                 button(step)
-                # inside a drag and drop the release is the drag session's: the page hears the drop, not a mouseup
-                if not (name == "drag and drop" and step[0] == "up"):
-                    heard = HEARD[step]
-                    count = types()[:before].count(heard)
-                    assert wait_until(lambda: types().count(heard) > count, _DEADLINE_S, pump), "the page never heard it (%s): %r" % (name, types())
+                heard = HEARD[step]
+                count = types()[:before].count(heard)
+                assert wait_until(lambda: types().count(heard) > count, _DEADLINE_S, pump), "the page never heard it (%s): %r" % (name, types())
         assert wait_until(lambda: end in types(), _DEADLINE_S, pump), "the gesture never ended (%s): %r" % (name, types())
         out[name] = _records(evaluate(where, READ))
     return out
 
 
 def _wrong(records: Dict[str, List[List[Any]]]) -> List[str]:
-    """What breaks the rule of a real mouse: ``mozPressure`` is 0 on every event that has it; the Pointer Events pressure of ``pointerdown`` and ``pointermove`` is 0.5 while a button is down and 0 with none,
-    and that of ``pointerup``, ``click``, ``auxclick`` and ``contextmenu`` is 0."""
+    """What breaks the rule of a real mouse: the mouse and drag events of ``NO_PRESSURE`` have ``mozPressure`` 0; a pointer event's ``mozPressure`` is its ``pressure``; that pressure is 0.5 on
+    ``pointerdown`` and ``pointermove`` while a button is down and 0 with none, and 0 on ``pointerup``, ``click``, ``auxclick`` and ``contextmenu``."""
     wrong = []
     for name, rows in records.items():
         for kind, pressure, moz, buttons in rows:
-            if moz not in (None, 0):
+            if kind in NO_PRESSURE and moz not in (None, 0):
                 wrong.append("%s: %s has mozPressure %r" % (name, kind, moz))
+            if pressure is not None and moz not in (None, pressure):
+                wrong.append("%s: %s has pressure %r and mozPressure %r" % (name, kind, pressure, moz))
             expected = None
             if kind in ("pointerdown", "pointermove"):
                 expected = 0.5 if buttons else 0
@@ -172,7 +183,8 @@ return JSON.stringify({x: win.mozInnerScreenX + b.left, y: win.mozInnerScreenY +
             lambda where, expression: driver.eval(expression) if where == "top" else driver.eval_in_frame(expression),
             lambda x, y: mouse.move((origin["x"] + x) * origin["dpr"], (origin["y"] + y) * origin["dpr"]),
             mouse.button,
-            lambda: driver.wait_for_timeout(50))
+            lambda: driver.wait_for_timeout(50),
+            pause=lambda: time.sleep(0.2))
 
 
 def _ours(firefox_binary: str, url: str, humanize: bool) -> Dict[str, List[List[Any]]]:
