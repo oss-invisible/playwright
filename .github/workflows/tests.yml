@@ -604,8 +604,20 @@ jobs:
   # purpose. That is also why each arm carries its own sentence: a gate that
   # exits 1 without saying which of five inputs went red is a gate somebody has
   # to open five tabs to read.
+  # The rows a change adds to the registry are proved in their own file (.github/workflows/regressions-prove.yml): on the rounds of a pull request and of a
+  # branch, main has no row of its own to prove.
+  regressions-prove:
+    name: regressions-prove
+    needs: core-on-index
+    if: needs.core-on-index.outputs.available == 'true' && (github.event_name == 'pull_request' || github.ref != 'refs/heads/main')
+    uses: ./.github/workflows/regressions-prove.yml
+    with:
+      artifact: ${{ needs.core-on-index.outputs.artifact }}
+      core-source: ${{ needs.core-on-index.outputs.source }}
+      core-sha: ${{ needs.core-on-index.outputs.core_sha }}
+
   gate:
-    needs: [core-on-index, changed-tests, unit, wheel, docs-api, english, claims, version, way-in, install-job, noreply-identity, list-against-main]
+    needs: [core-on-index, changed-tests, unit, wheel, docs-api, english, claims, version, way-in, install-job, noreply-identity, list-against-main, regressions-prove]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -653,6 +665,12 @@ jobs:
           case "${{ needs.install-job.result }}" in
             failure|cancelled) echo "the user-install job would not run on a release, or leaks"; exit 1 ;;
           esac
+          # The proof of the new rows: on a pull request or a branch it must have run and passed, on main it does not run.
+          if [ "${{ (github.event_name == 'pull_request' || github.ref != 'refs/heads/main') && needs.core-on-index.outputs.available == 'true' }}" = "true" ]; then
+            if [ "${{ needs.regressions-prove.result }}" != "success" ]; then
+              echo "a row this change adds to the registry is not proved: regressions-prove ${{ needs.regressions-prove.result }}"; exit 1
+            fi
+          fi
           # Unlike the checks above this one must be `success`: it runs on every
           # event this workflow has, so a skip would mean the check never ran.
           if [ "${{ needs.noreply-identity.result }}" != "success" ]; then
