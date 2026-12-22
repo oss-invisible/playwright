@@ -5487,7 +5487,7 @@
    "windows"
   ],
   "defect": "twelve e2e files opened a popup with a click under the engine's 5 s clock of the user gesture, so a browser that stood still between the press and the release made no popup and the test was red for the machine (runs 51046901633 and 51057818494)",
-  "fix": "oss-invisible/playwright@7e101f6725b705d9f3f2a07d0ad8d9e89eb26e75",
+  "fix": "oss-invisible/playwright@11c03d14b5460e213621298ae7b14e8fd35db6e9",
   "pr": "oss-invisible/playwright#768",
   "added": "2026-12-23"
  }

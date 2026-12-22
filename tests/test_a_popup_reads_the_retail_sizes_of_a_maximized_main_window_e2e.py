@@ -43,7 +43,7 @@ pytestmark = pytest.mark.e2e
 #: The four cases in the order of their scale: 1.0, 1.25, 1.5, 2.0 (the keys of ``_window_origin.CASES``, in the order of their scale).
 ORDER = ["1920x1080-dpr1.0", "1920x1080-dpr1.25", "1920x1080-dpr1.5", "1600x1200-dpr2.0"]
 
-#: The button that opens the popup: ``position:fixed`` at (20, 20), 160x40 CSS pixels; its centre is the point of the real click.
+#: The button that opens the popup: ``position:fixed`` at (20, 20), 160x40 CSS pixels; Enter on it opens the popup.
 
 TOP = """<!doctype html><meta charset=utf-8><title>main</title>
 <style>html,body{margin:0;padding:0;height:100%}
@@ -91,7 +91,7 @@ MEDIUM = _table("width=800,height=600")
 
 
 def _read_popup(firefox_binary: str, case: str, features: str, viewport: Optional[Dict[str, int]] = None, launch=launch_case) -> Dict[str, Any]:
-    """One popup of ``features`` from a real click on a fresh page, read in its first script and at load (the load reading after two equal looks).
+    """One popup of ``features`` from Enter on the button of a fresh page, read in its first script and at load (the load reading after two equal looks).
 
     ``viewport`` is the one the user gives ``new_page``; without it the page takes the viewport the core declares for the main window."""
     with Sites() as sites:

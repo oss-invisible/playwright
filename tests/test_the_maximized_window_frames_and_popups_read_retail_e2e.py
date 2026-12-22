@@ -54,7 +54,7 @@ copied by a script into ``RETAIL_FRAMES`` and ``RETAIL_POPUPS`` below, with the 
     are the parent's; ``mozInnerScreen`` is the parent's plus the frame's rect, EXCEPT the cross-site frame at scale 1.25, which retail reads 0.4 CSS pixel further
     right (10.4, 284.8). The cross-site frame lives in another process: if it reads the parent's own ``mozInnerScreen`` (the top's origin), the place the parent
     gave it did not reach it, and the assertion says so by name.
-  * A popup opened from the maximized page after a real click on a button: ``window.open(url, '_blank', 'width=500,height=400')`` at every case, and, at scale 2.0,
+  * A popup opened from the maximized page from Enter on a button: ``window.open(url, '_blank', 'width=500,height=400')`` at every case, and, at scale 2.0,
     ``'left=100,top=80,width=500,height=400'``, which retail moves up into the work area (inner 500x400, outer 513x476, screenX/Y 100, 76, mozInnerScreen 106.5, 146).
     An unpositioned popup sits at 4 device pixels (``screenX/Y`` 4 over the scale, rounded). Everything is compared exactly.
   * The offset of the events: retail's mouse points are its own (device pixels of its window), ours are CSS pixels of the page, and the integer ``screenX - clientX``
@@ -245,7 +245,7 @@ RETAIL_FRAMES: Dict[str, Dict[str, Dict[str, Dict[str, Any]]]] = {
     },
 }
 
-# RETAIL_POPUPS[case][step]: the popup opened from the maximized page after a real click (``popup``: no position asked; ``popup_pos``: left and top asked, only at
+# RETAIL_POPUPS[case][step]: the popup opened from the maximized page from Enter on a button (``popup``: no position asked; ``popup_pos``: left and top asked, only at
 # scale 2.0, where retail moves the window up into the work area: screenY 76 for the 80 asked), read from inside the popup. The events' offset (dx, dy) is the
 # one of the capture's own mouse points.
 RETAIL_POPUPS: Dict[str, Dict[str, Dict[str, Any]]] = {
@@ -440,7 +440,7 @@ def _check_frames(page, sites, step: str, case: str, state: str, parent: Dict[st
 
 
 def _check_popup(page, sites, step: str, retail: Dict[str, Any], dpr: float) -> None:
-    """Opens ``window.open(url, '_blank', features)`` with a real click on the page's button and reads the popup from inside, against retail, exactly.
+    """Opens ``window.open(url, '_blank', features)`` with Enter on the page's button and reads the popup from inside, against retail, exactly.
 
     The popup is closed after the reading."""
     page.evaluate("([url, features]) => { window.__popupUrl = url; window.__popupFeatures = features; }", [sites.url("A", "/popup"), retail["features"]])
