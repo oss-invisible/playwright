@@ -1,12 +1,13 @@
 """`AudioContext.outputLatency` and `destination.maxChannelCount` are the values the session declares.
 
-What it fixes, in the published engine (firefox-68, series folder `fingerprint/audio/context-values`): the hooks at `AudioContext::OutputLatency`
-and `CubebUtils::MaxNumberOfChannels` (where Firefox asks the host for the channels; before firefox-78 the second one was
-at `AudioContext::MaxChannelCount` and answered offline contexts too) answer
-`zoom.stealth.audio.output_latency_ms` / 1000 and `zoom.stealth.audio.max_channel_count` when the pref is > 0, before the engine
-asks the audio device. The core declares both for every persona, because the host's answer is the machine's sound card.
+What it fixes (series folder `fingerprint/audio/context-values`): the hooks answer `zoom.stealth.audio.output_latency_ms` / 1000
+and `zoom.stealth.audio.max_channel_count` when the pref is > 0, where Firefox asks the audio device. The core declares both
+for every persona, because the host's answer is the machine's sound card. The channels are born at
+`CubebUtils::MaxNumberOfChannels` and the latency at `AudioCallbackDriver::AudioOutputLatency`; before firefox-78 the hooks
+were at `AudioContext::MaxChannelCount`, which answered offline contexts too, and `AudioContext::OutputLatency`, which
+answered a context that had no output stream yet (retail reads 0 there).
 
-A page reads both on a new `AudioContext()` with no permission. The values declared here (37 ms and 6 channels) are ones no runner
+A page reads both on an `AudioContext` once it runs after a click, with no permission. The values declared here (37 ms and 6 channels) are ones no runner
 produces: a runner with no audio device answers 0 or 2.
 
 Negative control, in the same test: with the engine off (`hw_seed` 0, stock Firefox: an active engine refuses a declaration pref cleared) the same page reads the host's values,
@@ -25,13 +26,23 @@ OUTPUT_LATENCY = "zoom.stealth.audio.output_latency_ms"
 MAX_CHANNELS = "zoom.stealth.audio.max_channel_count"
 HW_SEED = "zoom.stealth.fpp.hw_seed"
 
-READ = """() => {
-  try {
-    const ctx = new (window.AudioContext || window.webkitAudioContext)();
-    return {outputLatency: ctx.outputLatency, maxChannelCount: ctx.destination.maxChannelCount};
-  } catch (e) {
-    return {error: String(e)};
-  }
+# `before` is a context that no gesture has started; `running` is read once it plays and the
+# backend has answered, or after 10 s of answering 0; `suspended` and `second` are later reads.
+PAGE = """<button onclick="window.ctx.resume()">go</button><script>
+window.ctx = new AudioContext();
+window.before = window.ctx.outputLatency;
+window.stamp = window.ctx.getOutputTimestamp().contextTime;
+</script>"""
+
+SETTLED = """() => window.ctx.state === 'running' && (window.ctx.outputLatency > 0 ||
+  (window.since ??= performance.now(), performance.now() - window.since > 10000))"""
+
+LATER = """async () => {
+  const running = window.ctx.outputLatency;
+  await window.ctx.suspend();
+  return {before: window.before, stamp: window.stamp, running, suspended: window.ctx.outputLatency,
+          second: new AudioContext({sampleRate: window.ctx.sampleRate}).outputLatency,
+          maxChannelCount: window.ctx.destination.maxChannelCount};
 }"""
 
 
@@ -41,18 +52,23 @@ def read(binary, prefs):
     with InvisiblePlaywright(seed=42, binary_path=binary, headless=True, locale="en-US",
                              timezone="America/New_York", extra_prefs=prefs) as browser:
         page = browser.new_page()
-        page.goto("about:blank", timeout=60_000)
-        return page.evaluate(READ)
+        page.set_content(PAGE, timeout=60_000)
+        page.click("button")
+        page.wait_for_function(SETTLED, timeout=30_000)
+        return page.evaluate(LATER)
 
 
-def test_the_audio_context_answers_the_declared_latency_and_channel_count(firefox_binary):
+def test_the_audio_context_answers_the_declared_latency_and_channel_count(firefox_binary, engine_reaches):
     declared = read(firefox_binary, {OUTPUT_LATENCY: 37, MAX_CHANNELS: 6})
-    assert declared == {"outputLatency": 0.037, "maxChannelCount": 6}, declared
+    assert declared["maxChannelCount"] == 6, declared
+    assert declared["running"] == declared["suspended"] == declared["second"] == 0.037, declared
+    # Retail: nothing to report before the output stream has started.
+    before = 0 if engine_reaches("firefox-78") else 0.037
+    assert declared["before"] == before and declared["stamp"] == 0, declared
 
     host = read(firefox_binary, {HW_SEED: 0})
-    assert host != declared, (host, declared)
-    assert host.get("outputLatency") != 0.037, host
-    assert host.get("maxChannelCount") != 6, host
+    assert host["running"] != 0.037, host
+    assert host["maxChannelCount"] != 6, host
 
 
 # The channels a page can render offline are its own request: Firefox reads the sound card only for a
