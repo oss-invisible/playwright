@@ -69,6 +69,36 @@ READ_NO_ADAPTER = """async () => {
 }"""
 
 
+#: A device at the declared maxBindingsPerBindGroup (u32::MAX, as retail on Direct3D 12) binds a buffer at the highest index there is and writes it.
+HIGHEST_BINDING = """async () => {
+  const adapter = await navigator.gpu.requestAdapter();
+  const limit = adapter.limits.maxBindingsPerBindGroup;
+  const device = await adapter.requestDevice({requiredLimits: {maxBindingsPerBindGroup: limit}});
+  const at = limit - 1;
+  device.pushErrorScope('validation');
+  const module = device.createShaderModule({code:
+      `@group(0) @binding(${at}) var<storage, read_write> o: u32; @compute @workgroup_size(1) fn main() { o = 7u; }`});
+  const layout = device.createBindGroupLayout({entries: [{binding: at, visibility: GPUShaderStage.COMPUTE, buffer: {type: 'storage'}}]});
+  const pipeline = device.createComputePipeline({
+      layout: device.createPipelineLayout({bindGroupLayouts: [layout]}), compute: {module, entryPoint: 'main'}});
+  const written = device.createBuffer({size: 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC});
+  const mapped = device.createBuffer({size: 4, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST});
+  const group = device.createBindGroup({layout, entries: [{binding: at, resource: {buffer: written}}]});
+  const encoder = device.createCommandEncoder();
+  const pass = encoder.beginComputePass();
+  pass.setPipeline(pipeline);
+  pass.setBindGroup(0, group);
+  pass.dispatchWorkgroups(1);
+  pass.end();
+  encoder.copyBufferToBuffer(written, 0, mapped, 0, 4);
+  device.queue.submit([encoder.finish()]);
+  const error = await device.popErrorScope();
+  if (error) return {limit, error: error.message};
+  await mapped.mapAsync(GPUMapMode.READ);
+  return {limit, value: new Uint32Array(mapped.getMappedRange())[0]};
+}"""
+
+
 def read(binary, url, expression, extra_prefs=None):
     from invisible_playwright import InvisiblePlaywright
 
@@ -139,3 +169,9 @@ def test_a_gpu_without_d3d12_has_no_adapter_e2e(firefox_binary, fixture_server):
     assert d3d12["xr"] == "adapter", d3d12
     assert d3d12["unknown_level"] is None, d3d12
     assert d3d12["plain"] != none["plain"]
+
+
+def test_the_highest_binding_of_the_declared_limit_works_e2e(firefox_binary, fixture_server):
+    """Red before the engine's Vulkan driver stopped bounding it: Linux refused a binding above about 2^20."""
+    got = read(firefox_binary, fixture_server + PAGE, HIGHEST_BINDING)
+    assert got == {"limit": 4294967295, "value": 7}, got
