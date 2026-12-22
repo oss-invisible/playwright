@@ -34,6 +34,22 @@ def test_the_report_names_the_failed_renewal_and_its_host_and_copies_nothing_els
         assert copied not in said, copied
 
 
+def test_a_cancel_of_the_job_is_named_with_the_words_of_the_pattern_and_nothing_else_of_its_line() -> None:
+    log = "[2026-12-22 20:03:10Z INFO JobDispatcher] Job cancellation request abc received, Authorization: Bearer %s\n" % SECRET
+    log += "[2026-12-22 20:04:10Z ERR  Worker] The runner has received a shutdown signal. token=%s\n" % SECRET
+    _, failed = renewals.events(log)
+    assert failed == ['2026-12-22 20:03:10Z INFO lock - "job cancellation"', '2026-12-22 20:04:10Z ERR lock - "shutdown signal"']
+
+
+@pytest.mark.parametrize("name", ["Runner.Listener.exe", "Runner.Worker"])
+def test_the_program_of_github_is_found_with_and_without_the_suffix_of_windows(name: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    psutil = pytest.importorskip("psutil")
+    (tmp_path / "_diag").mkdir()
+    process = type("Process", (), {"info": {"name": name, "exe": str(tmp_path / "bin" / name)}})()
+    monkeypatch.setattr(psutil, "process_iter", lambda attributes: iter([process]))
+    assert renewals.diag_folder() == tmp_path / "_diag"
+
+
 def test_the_windows_job_of_the_matrix_reads_the_renewals_whatever_the_job_did() -> None:
     text = (HERE.parent / ".github" / "workflows" / "e2e.yml").read_text(encoding="utf-8")
     job = re.search(r"(?ms)^  e2e-dualstack-windows:\n(.*?)(?=^  \S|\Z)", text).group(1)

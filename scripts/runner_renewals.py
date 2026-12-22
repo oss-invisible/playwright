@@ -21,13 +21,16 @@ RENEWED = re.compile(r"successfully renew", re.IGNORECASE)
 KINDS: Tuple[Tuple[str, "re.Pattern[str]"], ...] = (
     ("name-not-resolved", re.compile(r"no such host|could not be resolved|name or service not known|the requested name is valid", re.IGNORECASE)),
     ("renew-failed", re.compile(r"renew.*(?:fail|exception|error|cannot|unable|timeout)|(?:fail|exception|error|cannot|unable|timeout).*renew", re.IGNORECASE)),
-    ("lock", re.compile(r"job (?:lock )?(?:is |has )?(?:expired|abandoned)|TaskOrchestrationJobNotFound|cancel\w* (?:the )?job|job cancel", re.IGNORECASE)),
+    ("lock", re.compile(r"job (?:lock )?(?:is |has )?(?:expired|abandoned)|TaskOrchestrationJobNotFound|cancel\w* (?:the )?job|job cancel\w*|cancell?ation (?:request|message)|shutdown signal|the operation was canceled", re.IGNORECASE)),
 )
 MOST_EVENTS = 80
 
 
 def events(text: str) -> Tuple[List[str], List[str]]:
-    """``(renewed, failed)``: the times of the renewals that worked, and one line ``time level kind hosts`` for each event of ``KINDS``; a line without a header (the stack of an exception) takes the time of the line before."""
+    """``(renewed, failed)``: the times of the renewals that worked, and one line ``time level kind hosts`` for each event of ``KINDS``; a line without a header (the stack of an exception) takes the time of the line before.
+
+    A ``lock`` event, the cancel of the job, also says which of the words of its own pattern stood in the line: they are the fixed words of the pattern, never the rest of the line.
+    """
     renewed: List[str] = []
     failed: List[str] = []
     when, level = "?", "?"
@@ -39,9 +42,12 @@ def events(text: str) -> Tuple[List[str], List[str]]:
             renewed.append(when)
             continue
         for kind, pattern in KINDS:
-            if pattern.search(line):
+            found = pattern.search(line)
+            if found:
                 hosts = sorted({h.lower() for h in HOST.findall(line)})
                 row = "%sZ %s %s %s" % (when, level, kind, " ".join(hosts) or "-")
+                if kind == "lock":
+                    row += ' "%s"' % found.group(0).lower()
                 if row not in failed:
                     failed.append(row)
                 break
@@ -53,7 +59,7 @@ def diag_folder() -> Optional[Path]:
     import psutil
 
     for process in psutil.process_iter(["name", "exe"]):
-        if (process.info["name"] or "").lower() in ("runner.listener.exe", "runner.worker.exe") and process.info["exe"]:
+        if (process.info["name"] or "").lower().removesuffix(".exe") in ("runner.listener", "runner.worker") and process.info["exe"]:
             folder = Path(process.info["exe"]).parent.parent / "_diag"
             if folder.is_dir():
                 return folder
