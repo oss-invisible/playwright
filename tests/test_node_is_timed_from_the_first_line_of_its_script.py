@@ -5,8 +5,6 @@ from pathlib import Path
 
 import pytest
 
-from _node import run_node
-
 pytestmark = pytest.mark.unit
 
 TESTS = Path(__file__).resolve().parent
@@ -19,11 +17,15 @@ def _fake_node(tmp_path, body):
 
 
 def test_a_node_that_starts_later_than_the_limit_of_its_script_passes(tmp_path):
+    from _node import run_node  # imported here: the static check below is judged on a tree that has no helper
+
     command = _fake_node(tmp_path, "time.sleep(8)\nprint('node-started', flush=True)\nprint('done', flush=True)\n")
     assert run_node("", script_s=5, command=command).split() == ["done"]
 
 
 def test_a_node_that_stops_after_its_first_line_is_red_and_names_the_phase(tmp_path):
+    from _node import run_node
+
     command = _fake_node(tmp_path, "print('node-started', flush=True)\ntime.sleep(600)\n")
     with pytest.raises(AssertionError, match="node started and its script did not finish in 1 s"):
         run_node("", script_s=1, command=command)

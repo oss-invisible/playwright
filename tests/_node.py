@@ -1,7 +1,7 @@
 """The one way a test of this suite runs `node`.
 
-How long `node` takes to start is the business of the machine: on a fresh Windows runner the first launch of the job has taken 20 s, and in one run more than
-60 s, before a line of the script ran. So the script says that it has started, that line is waited for with no limit of ours, and the limit of the script is
+How long `node` takes to start is the business of the machine: on a fresh Windows runner the first launch of the job has taken up to 20.5 s (measured), and in
+one run two calls that counted the start reached their 60 s. So the script says that it has started, that line is waited for with no limit of ours, and the limit of the script is
 counted from it. A `node` that never starts is ended by the limit of the test (`node_test`).
 """
 from __future__ import annotations
