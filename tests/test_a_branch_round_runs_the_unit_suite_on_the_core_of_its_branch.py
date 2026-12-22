@@ -396,7 +396,7 @@ def test_a_core_branch_that_a_merge_removed_is_the_head_of_its_merged_pull_reque
             s.resolve("push", "fix/x", "", "", None, lambda asked: "", none)
     for bad in ("not json", '[{"merged_at": "x"}]', '{"message": "rate limit"}'):
         with pytest.raises(s.CoreBranchError, match="cannot be read"):
-            s.resolve("push", "fix/x", "", "", None, lambda asked: "", lambda asked: bad)
+            s.resolve("push", "fix/x", "", "", None, lambda asked: "", lambda asked, bad=bad: bad)
     asked = []
     monkeypatch.setattr(s, "_ls_remote_heads", lambda branch: "")
     monkeypatch.setattr(s, "_closed_pulls", lambda branch: asked.append(branch) or pulls(branch))
