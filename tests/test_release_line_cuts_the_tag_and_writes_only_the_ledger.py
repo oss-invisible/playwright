@@ -121,4 +121,10 @@ def test_the_tag_is_cut_only_after_the_round_and_starts_publish_on_it():
 def test_publish_judges_a_tag_started_by_hand_and_records_with_the_script():
     text = (ROOT / ".github" / "workflows" / "publish.yml").read_text(encoding="utf-8")
     assert "release_line.py ledger" in text
-    assert "if: startsWith(github.ref, 'refs/tags/')" in text and "does not name the version" in text
+    steps = yaml.safe_load(text)["jobs"]["gate"]["steps"]
+    by_name = {step.get("name"): step for step in steps}
+    # A dispatch on a tag must be judged like a pushed tag: the condition is on the ref.
+    for name in ("the tag names the version being built", "the e2e is GREEN on the commit being tagged",):
+        assert by_name[name]["if"] == "startsWith(github.ref, 'refs/tags/')", name
+    assert not [step for step in steps if "event_name == 'push'" in str(step.get("if", ""))]
+    assert "does not name the version" in by_name["the tag names the version being built"]["run"]
