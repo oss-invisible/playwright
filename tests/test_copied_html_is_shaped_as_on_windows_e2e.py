@@ -7,7 +7,7 @@ A page reads that envelope in the paste event, in `beforeinput` and in
 alone, because its editor reads the CF_HTML itself. `dragstart` reads the
 serializer's own text, with "\r\n". A Linux Firefox has no envelope and writes
 "\n" in `dragstart` (hooks `fingerprint/js-surface/clipboard-html` and
-`line-endings`).
+`line-endings`). The serializers give "\r\n" between the nodes of a document's prolog as well.
 
 The expected values are those retail Firefox 159 gave on Windows to this page.
 """
@@ -86,6 +86,23 @@ STEPS = {
 }
 
 
+#: The same line break is the XML serializer's: what `XMLSerializer` gives for documents with a prolog.
+XML = r"""() => {
+  const s = new XMLSerializer(), p = t => s.serializeToString(new DOMParser().parseFromString(t, 'text/xml'));
+  return {
+    decl: p('<?xml version="1.0"?>\n<a>\n<b/></a>'),
+    decl_misc: p('<?xml version="1.0"?><!--c\nd--><?pi x?><a k="e&#10;f"><![CDATA[g\nh]]></a>'),
+    html_document: s.serializeToString(new DOMParser().parseFromString('<!DOCTYPE html><title>t</title><p>i\nj</p>', 'text/html')),
+  };
+}"""
+
+XML_ON_WINDOWS = {
+    "decl": '<?xml version="1.0" encoding="UTF-8"?>\r\n<a>\n<b/></a>',
+    "decl_misc": '<?xml version="1.0" encoding="UTF-8"?>\r\n<!--c\nd-->\r\n<?pi x?>\r\n<a k="e&#xA;f"><![CDATA[g\nh]]></a>',
+    "html_document": '<!DOCTYPE html>\r\n<html xmlns="http://www.w3.org/1999/xhtml"><head><title>t</title></head><body><p>i\nj</p></body></html>',
+}
+
+
 class _Page(http.server.BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
@@ -133,10 +150,12 @@ def test_copied_html_is_shaped_as_on_windows(firefox_binary, engine_reaches, pag
         page.mouse.up()
         page.wait_for_function("() => window.r.dragstart !== undefined")
         got = page.evaluate("() => window.r")
+        xml = page.evaluate(XML)
 
     if not engine_reaches("firefox-78"):
-        print("copied html on this engine: %r" % (got,))
+        print("copied html on this engine: %r %r" % (got, xml))
         return
+    assert xml == XML_ON_WINDOWS
     for step, (html, plain, editor) in STEPS.items():
         for read in ("outside_", "paste_", "read_"):
             assert got[read + step].get("text/html") == html, (step, read, got)
