@@ -35,21 +35,17 @@ def _compare(lists):
     return done.returncode, done.stdout + done.stderr
 
 
-def _a_fragment(folder):
-    return sorted(p for p in folder.glob("*.json") if p.name != "consumed.json")[0]
-
-
 def test_the_same_list_as_mains_is_green(lists):
     code, said = _compare(lists)
     assert code == 0 and "LIST GREEN" in said, said
 
 
 def test_a_changed_fragment_of_main_is_red(lists):
-    path = _a_fragment(lists / "branch" / "required-suites.d")
-    data = json.loads(path.read_text(encoding="utf-8"))
-    row = sorted(k for k, v in data.items() if isinstance(v, int))[0]
-    data[row] += 1
-    path.write_text(json.dumps(data), encoding="utf-8")
+    # its own fragment in both lists: the real ones of the checkout are folded away at a release
+    for side in ("main", "branch"):
+        (lists / side / "required-suites.d" / "zz-of-this-test.json").write_text('{"wrapper.unit.all.linux": 2}', encoding="utf-8")
+    assert _compare(lists)[0] == 0
+    (lists / "branch" / "required-suites.d" / "zz-of-this-test.json").write_text('{"wrapper.unit.all.linux": 3}', encoding="utf-8")
     code, said = _compare(lists)
     assert code == 1 and "a fragment is never edited" in said, said
 

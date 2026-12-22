@@ -686,7 +686,7 @@ jobs:
           mv "$RUNNER_TEMP/main/ci/required-suites.d" "$RUNNER_TEMP/main/required-suites.d"
           # A main older than this command has no `list`: then the judge of this commit compares, and the suite's verdict still runs main's.
           JUDGE="$RUNNER_TEMP/main/ci_verdict.py"
-          "$(command -v python)" "$JUDGE" list --help > /dev/null 2>&1 || JUDGE=scripts/ci_verdict.py
+          grep -q "^def cmd_list" "$JUDGE" || JUDGE=scripts/ci_verdict.py
           python "$JUDGE" list --required ci/required-suites.json --main-required "$RUNNER_TEMP/main/required-suites.json"
 
   version:

@@ -999,7 +999,7 @@ def cmd_judge(ns):
 
 
 def cmd_list(ns):
-    """The comparison of the list with main's (`against_main`) without a junit, so a wrong count is red before the suite runs and not after it. It is a
+    """The comparison of the list with main's (`against_main`) without a junit, so a list that disagrees with main's is red before the suite runs and not after it. It is a
     part of what `judge` does, never more: with no collection it cannot say that a retired test is still collected, which `judge` still says."""
     try:
         required = read_required(ns.required)
