@@ -1746,6 +1746,7 @@
    "tests/test_the_favicon_stays_out_of_sight_e2e.py",
    "tests/test_the_parent_reads_the_bundle_from_fontconfig_s_cache_linux_e2e.py",
    "tests/test_the_shutdown_ping_leaves_by_the_background_task_e2e.py",
+   "tests/test_the_shutdown_ping_task_starts_no_socket_process_e2e.py",
    "tests/test_trial_does_not_act.py",
    "tests/test_typing_a_character_without_a_key_e2e.py",
    "tests/test_wait_for_timeout.py"
@@ -1976,6 +1977,7 @@
    "tests/test_the_scheme_is_the_personas_e2e.py",
    "tests/test_the_server_reads_every_field_the_client_sends_e2e.py",
    "tests/test_the_shutdown_ping_leaves_by_the_background_task_e2e.py",
+   "tests/test_the_shutdown_ping_task_starts_no_socket_process_e2e.py",
    "tests/test_the_webgl_renderer_is_one_in_the_page_a_worker_and_a_frame_of_another_site_e2e.py",
    "tests/test_typing_a_character_without_a_key_e2e.py",
    "tests/test_wait_for_function.py",
