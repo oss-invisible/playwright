@@ -5424,5 +5424,16 @@
   "fix": "oss-invisible/playwright@3cbe38e23f6817434f273dfc559333d6bcf595ea",
   "pr": "oss-invisible/playwright#748",
   "added": "2026-12-22"
+ },
+ {
+  "test": "tests/test_the_late_aaaa_network_holds_the_ipv4_tls_until_the_ipv6_one_completed.py::test_the_ipv4_handshake_completes_after_the_ipv6_one_of_the_same_client",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the dual-stack lab released a late AAAA at the accept of the IPv4 connection and left the two handshakes to race: the family a page read depended on whether the IPv6 one finished within the 50 ms between two attempts of Happy Eyeballs",
+  "fix": "oss-invisible/playwright@c1727ad0875f32037d65f04e33221944feba979c",
+  "pr": "oss-invisible/playwright#752",
+  "added": "2026-12-22"
  }
 ]
