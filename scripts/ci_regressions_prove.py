@@ -5,8 +5,10 @@ needs in this repository and says what it cannot prove:
 
 * ``plan``: does a system need the engine? Only when the change adds at least one browser test (a test of a suite whose marker is ``e2e``) that can be proved on it.
   With no such row the job ends with the unit tests and installs no engine.
-* ``run``: the registry without the rows that cannot be proved here goes to the checker; each removed row is named with its reason, and the last line holds the
-  two counts.
+  ``plan`` also says whether a system needs Playwright's own Firefox next to ours: a browser row of a suite with ``stock_firefox``.
+* ``run``: each browser row that can be proved here first runs on the code of the change, in the environment of the proof, and has to pass: a row that fails or
+  is skipped there is red, or a test that lacks something of this job would fail on the old code for that reason and count as proved. Then the registry
+  without the rows that cannot be proved here goes to the checker; each removed row is named with its reason, and the last line holds the two counts.
 
 A row cannot be proved on a system when every browser suite of that system that holds its test needs what this job does not have: root (``needs_root``), the
 browser sandbox of a normal user (``needs_userns``) or the dual-stack lab (the suites ``wrapper.e2e.dualstack.*``). The suite decides, never a list written by
@@ -67,6 +69,32 @@ def missing_here(suite: dict, os_name: str) -> str | None:
     return None
 
 
+def wants_stock(engine: list[dict], suites: list[dict], os_name: str) -> bool:
+    """Does a browser row of this system sit in a suite that puts Playwright's own Firefox next to ours (``stock_firefox``: true, or the systems)?"""
+    return any(s.get("stock_firefox") is True or os_name in (s.get("stock_firefox") or [])
+               for row in engine for s in browser_suites(row["test"], suites, os_name))
+
+
+def passes_on_the_change(row: dict, root: Path, junit: Path, timeout: float) -> str | None:
+    """None when the row's test ran and passed on the code of the change, else what happened."""
+    env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
+    if (root / "src").is_dir():
+        env["PYTHONPATH"] = str(root.resolve() / "src")
+    cmd = [sys.executable, "-m", "pytest", row["test"], "-q", "-p", "no:cacheprovider", "-o", "addopts=", "--rootdir", str(root.resolve()),
+           "--junit-xml", str(junit)]
+    try:
+        done = subprocess.run(cmd, cwd=str(root), env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout)
+    except subprocess.TimeoutExpired:
+        return "it did not finish in %d seconds" % timeout
+    tail = " | ".join([line.strip() for line in (done.stdout + "\n" + done.stderr).splitlines() if line.strip()][-2:])
+    cases = list(ET.parse(junit).getroot().iter("testcase")) if junit.is_file() else []
+    if done.returncode != 0 or not cases:
+        return "pytest exit %d: %s" % (done.returncode, tail)
+    if any(case.find("skipped") is not None for case in cases):
+        return "it is skipped: %s" % tail
+    return None
+
+
 def split(rows: list[dict], suites: list[dict], os_name: str, repo: str) -> tuple[list[tuple[dict, str]], list[dict]]:
     """(the rows that cannot be proved here, with the reason; the browser rows that are proved here and need the engine) among the new rows of a system."""
     refused: list[tuple[dict, str]] = []
@@ -100,28 +128,37 @@ def _inputs(args):
     fresh, problems = core.new_rows(rows, str(args.main_registry))
     if problems:
         raise SystemExit("FAIL %s: %s" % (args.main_registry, "; ".join(problems)))
-    return rows, fresh, verdict.effective_rows(str(args.suites))
+    return rows, fresh, verdict.effective_rows(str(args.suites)), core
 
 
 def plan(args) -> int:
-    _, fresh, suites = _inputs(args)
+    _, fresh, suites, _ = _inputs(args)
     for os_name in OSES:
         _, engine = split(fresh, suites, os_name, args.repo)
-        line = "engine_%s=%s" % (os_name, "true" if engine else "false")
-        print(line)
+        lines = ["engine_%s=%s" % (os_name, "true" if engine else "false"),
+                 "stock_%s=%s" % (os_name, "true" if wants_stock(engine, suites, os_name) else "false")]
+        print("\n".join(lines))
         for row in engine:
             print("  %s: %s" % (os_name, row["test"]))
         if args.output:
             with open(args.output, "a", encoding="utf-8") as out:
-                out.write(line + "\n")
+                out.write("\n".join(lines) + "\n")
     return 0
 
 
 def run(args, call=subprocess.run) -> int:
-    rows, fresh, suites = _inputs(args)
-    refused, _ = split(fresh, suites, args.os_name, args.repo)
+    rows, fresh, suites, core = _inputs(args)
+    refused, engine = split(fresh, suites, args.os_name, args.repo)
     gone = {row["test"] for row, _ in refused}
     work = Path(tempfile.mkdtemp(prefix="prove-rows-"))
+    broken = 0
+    for number, row in enumerate(engine):
+        why = passes_on_the_change(row, args.root, work / ("change-%d.xml" % number), core.PROVE_TIMEOUT)
+        if why:
+            print("FAIL %s: it does not pass on the code of the change in this job, so a failure on the old code would prove nothing (%s)" % (row["test"], why),
+                  flush=True)
+            gone.add(row["test"])
+            broken += 1
     registry = work / "regressions.json"
     registry.write_text(json.dumps([r for r in rows if r.get("test") not in gone], indent=1), encoding="utf-8")
     junit = args.junit or work / "prove.xml"
@@ -133,7 +170,7 @@ def run(args, call=subprocess.run) -> int:
     if Path(junit).is_file():
         proved = sum(1 for case in ET.parse(junit).getroot().iter("testcase") if case.find("failure") is None)
     print("proved %d, not provable here %d" % (proved, len(refused)), flush=True)
-    return done.returncode
+    return done.returncode or (1 if broken else 0)
 
 
 def main(argv: list[str] | None = None) -> int:

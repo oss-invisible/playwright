@@ -124,6 +124,14 @@ def test_a_browser_row_that_does_not_fail_on_the_old_code_is_red(tmp_path, capfd
     assert out.splitlines()[-1] == "proved 0, not provable here 0"
 
 
+def test_a_browser_row_that_lacks_something_of_the_job_is_red_though_it_also_fails_on_the_old_code(tmp_path, capfd):
+    repo, base = _repo(tmp_path, {"tests/test_page_e2e.py": "def test_it():\n    raise RuntimeError('no stock browser on this machine')\n"})
+    code, out = _run(repo, base, "linux", capfd)
+    assert code == 1, out
+    assert "FAIL tests/test_page_e2e.py::test_it: it does not pass on the code of the change" in out
+    assert out.splitlines()[-1] == "proved 0, not provable here 0"
+
+
 @pytest.mark.parametrize("name, why", [
     ("tests/test_lab_e2e.py", "the dual-stack lab (suite wrapper.e2e.dualstack.linux.1)"),
     ("tests/test_box_e2e.py", "the browser sandbox of a normal user (suite wrapper.e2e.sandbox)"),
@@ -162,7 +170,19 @@ def test_the_engine_is_asked_for_only_by_a_browser_row_provable_on_that_system(t
     repo, base = _repo(tmp_path, tests, rows_os)
     out_file = tmp_path / "out"
     assert prove.main(_argv("plan", repo, base, "--output", str(out_file))) == 0
-    assert out_file.read_text(encoding="utf-8").split() == ["engine_linux=" + linux, "engine_windows=" + windows]
+    lines = out_file.read_text(encoding="utf-8").split()
+    assert [line for line in lines if line.startswith("engine_")] == ["engine_linux=" + linux, "engine_windows=" + windows]
+    assert [line for line in lines if line.startswith("stock_")] == ["stock_linux=false", "stock_windows=false"]
+
+
+def test_playwrights_firefox_is_asked_for_by_a_row_of_a_suite_that_puts_it_next_to_ours(tmp_path):
+    repo, base = _repo(tmp_path, {"tests/test_page_e2e.py": FALLS})
+    suites = [{**SUITES[0], "stock_firefox": ["windows"]}]
+    (repo / "ci" / "required-suites.json").write_text(json.dumps(suites), encoding="utf-8")
+    out_file = tmp_path / "out"
+    assert prove.main(_argv("plan", repo, base, "--output", str(out_file))) == 0
+    lines = out_file.read_text(encoding="utf-8").split()
+    assert "stock_linux=false" in lines and "stock_windows=true" in lines
 
 
 def test_a_row_of_the_base_is_not_proved_again_and_needs_no_engine(tmp_path, capfd):
