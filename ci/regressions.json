@@ -1440,7 +1440,7 @@
   ],
   "defect": "the tests gave a script of node 60 s counted from the launch of node: two expired in run 51153725669, job 157980936008",
   "fix": "oss-invisible/playwright@bb6a8451615ff037df5fd49371927990a042670f",
-  "pr": "oss-invisible/playwright#758",
+  "pr": "oss-invisible/playwright#760",
   "added": "2026-12-22"
  },
  {
@@ -3873,7 +3873,7 @@
   ],
   "defect": "the unit job read main by name after the suite had run, so a pull request merged in the meantime raised the floors and the judge was red with no failed test",
   "fix": "oss-invisible/playwright@f49ff2a73d67cda4474533cbf378245d605aa3e7",
-  "pr": "oss-invisible/playwright#758",
+  "pr": "oss-invisible/playwright#760",
   "added": "2026-12-22"
  },
  {
@@ -5444,7 +5444,7 @@
   ],
   "defect": "which rows of the gate need the retail Firefox was written by suite name in the workflow and nowhere in the list, so a row that added a test of the retail ran without it",
   "fix": "oss-invisible/playwright@bd28c16c3e6bf038c1a63dee817bd95464ccbbfe",
-  "pr": "oss-invisible/playwright#758",
+  "pr": "oss-invisible/playwright#760",
   "added": "2026-12-22"
  },
  {
