@@ -1074,11 +1074,15 @@ class DohGateway(Gateway):
             return
         with self._live_lock:
             self._live.append(upstream)
+        self._opened(upstream)
         self._send(c, self._reply(0))
         try:
             relay(c, upstream, self.rtt / 2 if self.tcp_data_delay else 0.0)
         finally:
             upstream.close()
+
+    def _opened(self, upstream: socket.socket) -> None:
+        """A connection to a loopback server opened for a CONNECT by name, before the CONNECT is answered. ``ExitGateway`` notes it; here nobody does."""
 
     def _echo_route(self, host: str, port: int) -> Optional[Tuple[str, int]]:
         """Where the question of the exit goes when ``host``:``port`` is a destination of the echo of the lab and a test declared the exit of this gateway; else None. Raises ``NoRoute`` for an echo of a family the exit lacks."""
