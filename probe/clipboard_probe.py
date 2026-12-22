@@ -102,6 +102,23 @@ def real_drops(d):
         d.eval("(window.r.real_%s_drop_zone = window.r.drop_zone || null, window.r.real_%s_editor = ed.innerHTML, 1)" % (name, name))
 
 
+# What XMLSerializer gives: the XML serializer is where the line break is born.
+XML = """(() => {
+  const s = new XMLSerializer(), p = t => s.serializeToString(new DOMParser().parseFromString(t, 'text/xml'));
+  const h = document.createElement('div');
+  h.innerHTML = '<pre>a\\nb</pre>';
+  h.setAttribute('title', 'c\\nd');
+  return {
+    decl: p('<?xml version="1.0"?>\\n<a>\\n<b/></a>'),
+    decl_doctype: p('<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE a><a/>'),
+    decl_misc: p('<?xml version="1.0"?><!--c\\nd--><?pi x?><a k="e&#10;f"><![CDATA[g\\nh]]></a>'),
+    no_decl: p('<a>x\\ny</a>'),
+    element: s.serializeToString(h),
+    html_document: s.serializeToString(new DOMParser().parseFromString('<!DOCTYPE html><title>t</title><p>i\\nj</p>', 'text/html')),
+  };
+})()"""
+
+
 def main():
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
     threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -126,6 +143,7 @@ def main():
                 time.sleep(1.0)
             page.evaluate("() => { window.r.editor_drop = ed.innerHTML; }")
             result = page.evaluate("() => window.r")
+            result["xml"] = page.evaluate("() => " + XML)
     else:
         from _retail_reference import RetailDriver, RetailSession, retail_executable
         with RetailSession(retail_executable(), 1.0) as session:
@@ -152,6 +170,7 @@ def main():
             if sys.platform == "win32":
                 real_drops(d)
             result = d.eval("window.r")
+            result["xml"] = d.eval(XML)
     for key, value in sorted(result.items()):
         print("RESULT %s %s %s" % (sys.argv[1], key, json.dumps(value, sort_keys=True)))
 
