@@ -14,7 +14,7 @@ import pytest
 from invisible_core.juggler.connection import EventListeners
 from invisible_playwright.sync_api import Error
 from invisible_playwright._juggler.dispatcher import ProtocolException
-from invisible_playwright._juggler.perimeter import SELECTOR_ENGINES_REFUSED
+from invisible_playwright._juggler import perimeter
 from invisible_playwright._juggler.server import BrowserContextDispatcher, BrowserDispatcher, BrowserTypeDispatcher, Server
 from invisible_playwright._pw._impl._selectors import Selectors
 from _browser_census import closes_with_the_test
@@ -44,7 +44,7 @@ def test_the_client_refuses_at_register():
 
     with pytest.raises(Error) as refused:
         asyncio.run(register())
-    assert SELECTOR_ENGINES_REFUSED in str(refused.value)
+    assert perimeter.SELECTOR_ENGINES_REFUSED in str(refused.value)
 
 
 def test_a_context_with_an_engine_is_refused_and_nothing_reaches_the_engine():
@@ -53,7 +53,7 @@ def test_a_context_with_an_engine_is_refused_and_nothing_reaches_the_engine():
     conn.sent.clear()
     with pytest.raises(ProtocolException) as refused:
         browser._apply_context_options("CTX", {"selectorEngines": [ENGINE]})
-    assert str(refused.value) == SELECTOR_ENGINES_REFUSED
+    assert str(refused.value) == perimeter.SELECTOR_ENGINES_REFUSED
     assert conn.sent == []
 
 
@@ -61,11 +61,11 @@ def test_a_persistent_context_with_an_engine_is_refused_before_the_browser_start
     browser_type = BrowserTypeDispatcher(Server())
     with pytest.raises(ProtocolException) as refused:
         browser_type.op_launch_persistent({"userDataDir": str(tmp_path), "selectorEngines": [ENGINE]})
-    assert str(refused.value) == SELECTOR_ENGINES_REFUSED
+    assert str(refused.value) == perimeter.SELECTOR_ENGINES_REFUSED
 
 
 def test_a_context_answers_register_selector_engine_with_the_same_sentence():
     assert BrowserContextDispatcher.METHODS["registerSelectorEngine"] == "op_register_selector_engine"
     with pytest.raises(ProtocolException) as refused:
         BrowserContextDispatcher.op_register_selector_engine(None, {"selectorEngine": ENGINE})
-    assert str(refused.value) == SELECTOR_ENGINES_REFUSED
+    assert str(refused.value) == perimeter.SELECTOR_ENGINES_REFUSED
