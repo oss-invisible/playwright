@@ -24,6 +24,9 @@ window.__events = [];
 for (const type of ['mousedown', 'paste', 'auxclick']) document.addEventListener(type, e => window.__events.push([type, e.button || 0]), true);
 </script>"""
 
+#: The same page with nothing to scroll: on a page that scrolls, the autoscroll opens its panel under the pointer and the page does not hear the `auxclick`.
+_STILL_PAGE = _PAGE.replace("height:5000px", "height:auto")
+
 #: The centre of the textarea, CSS pixels of the viewport.
 _FIELD = (120, 70)
 
@@ -31,7 +34,7 @@ _FIELD = (120, 70)
 def test_a_middle_click_in_an_empty_field_pastes_nothing(browser):
     page = browser.new_page()
     try:
-        page.set_content(_PAGE)
+        page.set_content(_STILL_PAGE)
         page.click("#p", click_count=3)
         selected = page.evaluate("() => getSelection().toString().trim()")
         assert selected == "words to select", "the control needs a selection made by the mouse, got %r" % (selected,)
