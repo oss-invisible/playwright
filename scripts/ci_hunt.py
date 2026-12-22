@@ -87,7 +87,8 @@ def _gh(*args: str) -> str:
     return subprocess.run(["gh", *args], check=True, capture_output=True, text=True, encoding="utf-8", errors="replace").stdout
 
 
-def _print_reds(repo: str, run_id: str) -> None:
+def _print_reds(repo: str, run_id: str, copy: str = "") -> None:
+    """`copy` goes before the job name of a run whose names do not say their copy (the first e2e, a run of e2e.yml)."""
     pages = _gh("api", "--paginate", "repos/%s/actions/runs/%s/jobs?per_page=100" % (repo, run_id), "--jq", ".jobs[] | @json")
     for job in (json.loads(line) for line in pages.splitlines() if line.strip()):
         if job.get("conclusion") not in ("failure", "cancelled", "timed_out"):
@@ -97,7 +98,7 @@ def _print_reds(repo: str, run_id: str) -> None:
         except subprocess.CalledProcessError as exc:
             log = ""
             print("::warning::the log of %s was not read: %s" % (job["name"], exc.stderr.strip()))
-        print("\n".join(describe_red(job, log)))
+        print("\n".join(describe_red({**job, "name": copy + job["name"]}, log)))
 
 
 def first_e2e_problem(runs: list[dict]) -> str | None:
@@ -112,15 +113,17 @@ def first_e2e_problem(runs: list[dict]) -> str | None:
     return None
 
 
-def _wait_first_e2e(repo: str, sha: str, minutes: float) -> str | None:
+def _wait_first_e2e(repo: str, sha: str, minutes: float) -> tuple[str | None, str]:
+    """(why the first e2e is not green or None, the id of its run when it ended red)."""
     deadline = time.time() + minutes * 60
     while True:
         answer = _gh("api", "repos/%s/actions/workflows/e2e.yml/runs?head_sha=%s&event=pull_request" % (repo, sha))
-        problem = first_e2e_problem(json.loads(answer)["workflow_runs"])
+        found = json.loads(answer)["workflow_runs"]
+        problem = first_e2e_problem(found)
         if problem != "":
-            return problem
+            return problem, str(max(found, key=lambda r: r["run_number"])["id"]) if problem and found else ""
         if time.time() >= deadline:
-            return "the e2e run of this pull request did not end in %g minutes" % minutes
+            return "the e2e run of this pull request did not end in %g minutes" % minutes, ""
         print("the e2e run of this pull request is still going - waiting")
         time.sleep(30)
 
@@ -158,9 +161,11 @@ def main(argv: list[str] | None = None) -> int:
             print("::error::%s" % problem)
         return 1 if problems else 0
     if ns.command == "first-e2e":
-        problem = _wait_first_e2e(ns.repo, ns.sha, ns.wait_minutes)
+        problem, red_run = _wait_first_e2e(ns.repo, ns.sha, ns.wait_minutes)
         if problem:
             print("::error::%s" % problem)
+        if red_run:
+            _print_reds(ns.repo, red_run, copy="copy 1 / ")
         return 1 if problem else 0
     _print_reds(ns.repo, ns.run)
     return 0

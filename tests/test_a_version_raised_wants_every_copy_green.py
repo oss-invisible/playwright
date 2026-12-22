@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pathlib
+import json
 import re
 import sys
 
@@ -133,3 +134,29 @@ def test_the_copies_of_the_e2e_share_no_artifact_and_no_concurrency_group():
         if called.endswith("linux-deps.yml"):
             assert job["with"]["name"] == "e2e${{ inputs.copy }}"
     assert re.search(r"if: always\(\) && !inputs\.copy && ", text)
+
+
+def test_a_red_first_e2e_names_its_jobs_and_tests_as_copy_1(monkeypatch, capsys):
+    run = {"id": 7, "run_number": 1, "status": "completed", "conclusion": "failure", "html_url": "u"}
+    job = {"id": 9, "name": "e2e (linux, part 1)", "conclusion": "failure"}
+
+    def gh(*args):
+        if "workflows/e2e.yml/runs" in args[1]:
+            return json.dumps({"workflow_runs": [run]})
+        if args[1] == "--paginate":
+            assert "actions/runs/7/jobs" in args[2]
+            return json.dumps(job)
+        return "FAILED tests/test_a.py::test_b - boom"
+
+    monkeypatch.setattr(ci_hunt, "_gh", gh)
+    assert ci_hunt.main(["first-e2e", "--repo", "o/r", "--sha", "a" * 40]) == 1
+    assert "::error::copy 1 / e2e (linux, part 1) (failure): tests/test_a.py::test_b" in capsys.readouterr().out
+
+
+def test_the_first_e2e_is_read_after_a_red_judge_too_and_every_e2e_run_prints_its_failures():
+    gate = _workflow("tests.yml")["jobs"]["gate"]
+    step = next(s for s in gate["steps"] if "ci_hunt.py first-e2e" in s.get("run", ""))
+    assert step["if"].startswith("!cancelled() && needs.version-raised.outputs.raised == 'true'")
+    text = (ROOT / ".github" / "workflows" / "e2e.yml").read_text(encoding="utf-8")
+    assert re.findall(r"(?<= )-rs(?=\s)", text) == [] and "-rfEs" in text
+

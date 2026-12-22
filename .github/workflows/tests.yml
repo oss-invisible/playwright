@@ -661,7 +661,7 @@ jobs:
         run: python3 scripts/ci_hunt.py gate
       # The first e2e is another workflow, which `needs` cannot name: its run for this head is waited for and read.
       - name: the first e2e of a version raised is green too
-        if: needs.version-raised.outputs.raised == 'true' && github.event_name == 'pull_request'
+        if: "!cancelled() && needs.version-raised.outputs.raised == 'true' && github.event_name == 'pull_request'"
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/ci_hunt.py first-e2e --repo "${{ github.repository }}" --sha "${{ github.event.pull_request.head.sha }}"
