@@ -628,6 +628,102 @@ def send_probe(prefix: List[str], name: str) -> Optional[str]:
     return None if done.returncode == 0 else "exited %d: %s" % (done.returncode, (done.stderr or done.stdout).strip())
 
 
+# ---------------------------------------------------------------------------------------------------------------------------------------------- the questions of the end of a run (Windows)
+#
+# The channel is filled from buffers that are per processor: one question asked after the run can be written before a question of the run that waits in the buffer of another processor. So the reading that follows the exit of the last process of a
+# run asks one name on EVERY logical processor the test has, with its thread bound to that processor, and reads the channel until it holds all of them.
+
+#: The guard of the wait for those names: never a clock of the judgement, only the end of a reading that cannot succeed (a lab error).
+END_PROBES_DEADLINE_S = 60.0
+
+
+def processors() -> List[int]:
+    """The logical processors the test may run on (Windows: the bits of the affinity mask of the process)."""
+    import ctypes
+
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.GetCurrentProcess.restype = ctypes.c_void_p
+    kernel.GetProcessAffinityMask.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_size_t), ctypes.POINTER(ctypes.c_size_t)]
+    own, system = ctypes.c_size_t(), ctypes.c_size_t()
+    if not kernel.GetProcessAffinityMask(kernel.GetCurrentProcess(), ctypes.byref(own), ctypes.byref(system)):
+        raise lab.LabError("GetProcessAffinityMask failed: %d" % ctypes.get_last_error())
+    return [bit for bit in range(ctypes.sizeof(ctypes.c_size_t) * 8) if own.value >> bit & 1]
+
+
+def bind_thread(processor: int) -> Callable[[], None]:
+    """The thread of the caller bound to ``processor``; the function returned binds it again as it was."""
+    import ctypes
+
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.GetCurrentThread.restype = ctypes.c_void_p
+    kernel.SetThreadAffinityMask.argtypes = [ctypes.c_void_p, ctypes.c_size_t]
+    kernel.SetThreadAffinityMask.restype = ctypes.c_size_t
+    before = kernel.SetThreadAffinityMask(kernel.GetCurrentThread(), 1 << processor)
+    if not before:
+        raise lab.LabError("SetThreadAffinityMask(%d) failed: %d" % (processor, ctypes.get_last_error()))
+    return lambda: kernel.SetThreadAffinityMask(kernel.GetCurrentThread(), before) and None
+
+
+def send_end_probes(cpus: Optional[Sequence[int]] = None, bind: Callable[[int], Callable[[], None]] = bind_thread, send: Callable[[List[str], str], Optional[str]] = send_probe) -> List[str]:
+    """One question for a name of its own on each processor; the names asked. ``lab.LabError`` when one was not put."""
+    names = []
+    for processor in processors() if cpus is None else cpus:
+        name = probe_name()
+        restore = bind(processor)
+        try:
+            why = send([], name)
+        finally:
+            restore()
+        if why is not None:
+            raise lab.LabError("the question of the end of the run for %s (processor %d) was not put: %s" % (name, processor, why))
+        names.append(_name(name))
+    return names
+
+
+def read_until(after: int, names: Sequence[str], read: Optional[Callable[[int], "Queries"]] = None, deadline_s: float = END_PROBES_DEADLINE_S) -> "Queries":
+    """The questions of the channel after ``after``, read until every name of ``names`` is among them, and without the questions for those names. ``lab.LabError`` when they are not all there at the guard."""
+    end = time.monotonic() + deadline_s
+    wanted = set(names)
+    while True:
+        events = (read or read_queries)(after)
+        missing = wanted - {event["name"] for event in events}
+        if not missing:
+            break
+        if time.monotonic() >= end:
+            raise lab.LabError("%d of the %d questions of the end of the run are not in the channel %s after %.0f s" % (len(missing), len(wanted), CHANNEL, deadline_s))
+        time.sleep(0.2)
+    found = Queries(event for event in events if event["name"] not in wanted)
+    found.raw_events = events.raw_events - (len(events) - len(found))
+    return found
+
+
+# ---------------------------------------------------------------------------------------------------------------------------------------------- the connections of the pings
+
+def connections_of(records: Sequence[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """The connections a double wrote as arrived (the records ``service`` ``accept`` and ``first-bytes``, joined by the port of the peer), in the order of their arrival: ``road``, ``time``, ``peer_port``, ``pid``, ``first``."""
+    found: Dict[Tuple[str, int], Dict[str, Any]] = {}
+    for record in records:
+        if record.get("service") not in ("accept", "first-bytes"):
+            continue
+        entry = found.setdefault((record["road"], record["peer_port"]), {"road": record["road"], "peer_port": record["peer_port"], "time": None, "pid": None, "first": None})
+        entry.update({key: record[key] for key in ("time", "pid", "first") if key in record})
+    return sorted(found.values(), key=lambda entry: entry["time"] or 0.0)
+
+
+def ping_road_problem(record: Optional[Mapping[str, Any]]) -> Optional[str]:
+    """The text of the red of a run of ours whose ping processes opened no connection to the doubles of the proxies; None when one did, when the run had no ping process, or when the connections of the run were not read (a record with no
+    ``ping_connections``: Linux, a lab error)."""
+    if not record or "ping_connections" not in record:
+        return None
+    pings = (record.get("processes") or {}).get(ROLE_PING, 0)
+    ours = set(record.get("ping_pids") or [])
+    arrived = record["ping_connections"]
+    if not pings or any(entry["pid"] in ours for entry in arrived):
+        return None
+    return ("the %d ping processes of the run opened no connection to the proxy of the launch (%d connections arrived, %d of them from a process that was not read) and put %d questions to the resolver of the machine"
+            % (pings, len(arrived), sum(1 for entry in arrived if entry["pid"] is None), len(record.get("ping_questions") or [])))
+
+
 # ---------------------------------------------------------------------------------------------------------------------------------------------- the record of a run
 
 def failed_record(probe: str, why: str) -> Dict[str, Any]:

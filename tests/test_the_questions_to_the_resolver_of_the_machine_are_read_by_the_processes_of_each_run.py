@@ -955,3 +955,47 @@ def test_the_row_of_the_https_record_of_a_page_in_a_tunnel_is_a_row_again_when_i
     on("linux", monkeypatch, [{"cell": PAGE_CELL, "signature": CONNECT_FOR_ABSOLUTE, "why": "w", "closes": "c", "os": "linux"}])
     assert set(m.machine_expectation(cell, fake_ports()).not_asked) == {"dual.test"}, "the entry of Linux holds the rule"
 
+
+def test_the_questions_of_the_end_of_a_run_are_one_on_each_processor_with_the_thread_bound_to_it_and_the_channel_is_read_until_it_holds_them_all():
+    import _dualstack_machine_resolver as found
+
+    done: List[Any] = []
+
+    def bind(processor):
+        done.append(("bind", processor))
+        return lambda: done.append(("restore", processor))
+
+    def send(prefix, name):
+        done.append(("send", name))
+        return None
+
+    names = found.send_end_probes([0, 2, 5], bind, send)
+    assert len(set(names)) == 3 and [step for step, _ in done] == ["bind", "send", "restore"] * 3 and [p for step, p in done if step == "bind"] == [0, 2, 5]
+    with pytest.raises(found.lab.LabError, match="processor 1"):
+        found.send_end_probes([1], bind, lambda prefix, name: "no")
+    assert done[-1] == ("restore", 1), "the thread is put back when the question is not put"
+
+    def channel(*pids_and_names):
+        read = found.Queries({"name": name, "type": "A", "pid": pid} for pid, name in pids_and_names)
+        read.raw_events = len(read)
+        return read
+
+    first = [(7, "ping.test"), (HARNESS, names[0]), (HARNESS, names[2])]
+    reads = [channel(*first), channel(*(first + [(HARNESS, names[1]), (7, "late.test")]))]
+    events = found.read_until(0, names, lambda after: reads.pop(0))
+    assert [event["name"] for event in events] == ["ping.test", "late.test"] and events.raw_events == 2 and reads == []
+    with pytest.raises(found.lab.LabError, match="1 of the 3"):
+        found.read_until(0, names, lambda after: channel(*first[1:], (HARNESS, "x.test")), deadline_s=0.0)
+
+
+def test_a_run_of_ours_whose_ping_processes_opened_no_connection_to_the_proxy_is_red_with_what_was_read():
+    import _dualstack_machine_resolver as found
+
+    def record(connections, questions=(), pings=2):
+        return {"processes": {found.ROLE_PING: pings}, "ping_pids": [7, 8][:pings], "ping_questions": list(questions), "ping_connections": [{"pid": pid} for pid in connections]}
+
+    assert found.ping_road_problem(record([3, 8])) is None
+    assert found.ping_road_problem(record([])) == ("the 2 ping processes of the run opened no connection to the proxy of the launch (0 connections arrived, 0 of them from a process that was not read) "
+                                                   "and put 0 questions to the resolver of the machine")
+    assert "(2 connections arrived, 1 of them from a process that was not read) and put 1 questions" in found.ping_road_problem(record([3, None], questions=[{}]))
+    assert found.ping_road_problem(record([], pings=0)) is None and found.ping_road_problem({"processes": {found.ROLE_PING: 2}}) is None and found.ping_road_problem(None) is None
