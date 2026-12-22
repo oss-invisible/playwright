@@ -14,7 +14,7 @@ import argparse
 import fnmatch
 import subprocess
 import sys
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 
 def _git(root, *args):
@@ -36,9 +36,10 @@ def nearest_base(root, branch):
 
 
 def changed_tests(root, base):
-    """The tests/test_*.py that differ between `base` and HEAD and are still there (added, changed or renamed)."""
+    """The test_*.py of tests/ and tests/unit/ that differ between `base` and HEAD and are still there (added, changed or renamed)."""
     out = _git(root, "diff", "--name-only", "--diff-filter=AMR", base, "HEAD", "--", "tests")
-    return sorted(p for p in out.splitlines() if fnmatch.fnmatch(p, "tests/test_*.py") and "/" not in p[len("tests/"):])
+    paths = [PurePosixPath(p) for p in out.splitlines()]
+    return sorted(str(p) for p in paths if str(p.parent) in ("tests", "tests/unit") and fnmatch.fnmatch(p.name, "test_*.py"))
 
 
 def main(argv=None):

@@ -45,14 +45,14 @@ def repo(tmp_path):
     release = _commit(tmp_path, "tests/test_of_the_release.py")
     _git(tmp_path, "update-ref", "refs/remotes/origin/release/x", release)
     _git(tmp_path, "checkout", "-q", "-b", "work")
-    _commit(tmp_path, "tests/test_old.py", "tests/test_new.py", "tests/_helper.py", "tests/data/test_data.py", "src/a.py", delete=("tests/test_gone.py",))
+    _commit(tmp_path, "tests/test_old.py", "tests/test_new.py", "tests/unit/test_sub.py", "tests/_helper.py", "tests/data/test_data.py", "src/a.py", delete=("tests/test_gone.py",))
     return tmp_path
 
 
 def test_a_branch_is_compared_with_the_line_it_was_cut_from(repo):
     base = script.nearest_base(repo, "work")
     assert base == _git(repo, "rev-parse", "release/x")
-    assert script.changed_tests(repo, base) == ["tests/test_new.py", "tests/test_old.py"]
+    assert script.changed_tests(repo, base) == ["tests/test_new.py", "tests/test_old.py", "tests/unit/test_sub.py"]
 
 
 def test_a_push_of_a_release_line_is_not_compared_with_itself(repo):
@@ -76,7 +76,7 @@ def test_the_job_is_in_the_pr_round_and_its_red_is_a_red_of_the_gate():
     gate = text[text.index("\n  gate:\n"):]
     needs = re.search(r"needs: \[([^\]]*)\]", gate).group(1)
     assert "changed-tests" in [name.strip() for name in needs.split(",")]
-    assert re.search(r'case "\$\{\{ needs\.changed-tests\.result \}\}" in\s+failure\|cancelled\)', gate)
+    assert re.search(r'case "\$\{\{ needs\.changed-tests\.result \}\}" in\s+failure\|cancelled\)\s*echo[^\n]*exit 1', gate)
     called = (ROOT / ".github" / "workflows" / "changed-tests.yml").read_text(encoding="utf-8")
     assert "os: [ubuntu-latest, windows-latest]" in called
     assert "fetch-depth: 0" in called
