@@ -142,29 +142,35 @@ def window_names(display):
     return sorted(set(names))
 
 
-def browser_output():
-    """The installed browser started by hand on an X display, for a launch that never answered: what it prints, the windows it
-    opens and whether it is still running."""
+def our_binary():
+    return next((os.path.join(folder, "firefox") for folder, _, leaves in os.walk(os.environ["INVISIBLE_PLAYWRIGHT_CACHE_DIR"])
+                 if "libxul.so" in leaves), None)
+
+
+def browser_output(binary=None, headless=False):
+    """A browser started by hand, with no argument or variable of the product, for a launch that failed: what it prints, the
+    windows it opens and whether it is still running."""
     import tempfile
-    binary = next((os.path.join(folder, "firefox") for folder, _, leaves in os.walk(os.environ["INVISIBLE_PLAYWRIGHT_CACHE_DIR"])
-                   if "firefox" in leaves), None)
+    binary = binary or our_binary()
     if binary is None:
         return "no firefox binary in the cache"
-    read, write = os.pipe()
-    xvfb = subprocess.Popen(["Xvfb", "-displayfd", str(write), "-nolisten", "tcp"], pass_fds=[write], stderr=subprocess.DEVNULL)
-    os.close(write)
-    browser = None
+    xvfb = browser = None
     try:
-        display = ":" + os.read(read, 32).decode().strip()
+        env = dict(os.environ)
+        if not headless:
+            read, write = os.pipe()
+            xvfb = subprocess.Popen(["Xvfb", "-displayfd", str(write), "-nolisten", "tcp"], pass_fds=[write], stderr=subprocess.DEVNULL)
+            os.close(write)
+            env["DISPLAY"] = ":" + os.read(read, 32).decode().strip()
         log = tempfile.TemporaryFile("w+", errors="replace")
-        browser = subprocess.Popen([binary, "-profile", tempfile.mkdtemp(), "-no-remote", "about:blank"],
-                                   env=dict(os.environ, DISPLAY=display), stdout=log, stderr=log)
+        args = [binary, "-profile", tempfile.mkdtemp(), "-no-remote"] + (["-headless"] if headless else []) + ["about:blank"]
+        browser = subprocess.Popen(args, env=env, stdout=log, stderr=log)
         try:
             browser.wait(timeout=20)
         except subprocess.TimeoutExpired:
             pass
         state = "still running" if browser.poll() is None else "exit %s" % browser.returncode
-        windows = window_names(display)
+        windows = [] if headless else window_names(env["DISPLAY"])
         log.seek(0)
         return "%s; windows %s\n%s" % (state, windows, log.read()[-900:])
     finally:
@@ -174,12 +180,24 @@ def browser_output():
                 process.wait()
 
 
+def by_hand():
+    """Ours and the official Firefox, each with and without a display, in the same container."""
+    found = {}
+    for label, binary in (("ours", our_binary()), ("ref", os.path.join(ROOT, "ref", "firefox", "firefox"))):
+        for headless in (True, False):
+            name = "%s-%s" % (label, "headless" if headless else "xvfb")
+            try:
+                found[name] = browser_output(binary, headless)
+            except Exception as error:
+                found[name] = "not run: %s" % error
+    return found
+
+
 def crash_backtrace():
     """The stack of the newest core a crashed browser left (the lab's host writes them to CORES), read with gdb installed now:
     a diagnosis added to the fact, never a part of the verdict."""
     cores = sorted(os.listdir(CORES), key=lambda n: os.path.getmtime(os.path.join(CORES, n)), reverse=True) if os.path.isdir(CORES) else []
-    binary = next((os.path.join(folder, "firefox") for folder, _, leaves in os.walk(os.environ["INVISIBLE_PLAYWRIGHT_CACHE_DIR"])
-                   if "libxul.so" in leaves), None)
+    binary = our_binary()
     if not cores or binary is None:
         return "no core (%d) or no binary" % len(cores)
     shell("command -v gdb || dnf install -y gdb || (apt-get update && apt-get install -y gdb)")
@@ -238,6 +256,7 @@ def run_ours(url, launch):
             extra["browser_output"] = browser_output()
         if launch == 1 and "exited with code -" in str(error):
             extra["backtrace"] = crash_backtrace()
+            extra["by_hand"] = by_hand()
         fact(browser="ours", launch=launch, ok=False, step=step, error=("%s: %s" % (type(error).__name__, error))[:1500], **extra)
 
 
