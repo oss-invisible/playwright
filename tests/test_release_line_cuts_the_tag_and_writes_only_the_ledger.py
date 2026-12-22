@@ -64,7 +64,7 @@ def test_a_record_commit_that_is_not_the_record_is_refused(names):
 
 
 def _git(cwd, *args):
-    return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", *args], cwd=cwd,
+    return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t", *args], cwd=cwd,
                           capture_output=True, text=True, check=True).stdout
 
 
@@ -96,7 +96,7 @@ def test_the_record_commit_lands_on_the_head_of_a_line_that_moved(tmp_path, monk
     for name in ("GIT_AUTHOR_NAME", "GIT_COMMITTER_NAME"):
         monkeypatch.setenv(name, "t")
     for name in ("GIT_AUTHOR_EMAIL", "GIT_COMMITTER_EMAIL"):
-        monkeypatch.setenv(name, "t@example.invalid")
+        monkeypatch.setenv(name, "t")
     assert rl.main(["ledger", "--default", "main"]) == 0
     assert "branch=release/77.x" in capsys.readouterr().out
     assert _git(work, "diff", "--name-only", "HEAD~1").split() == [rl.CHANGELOG, rl.LEDGER]
