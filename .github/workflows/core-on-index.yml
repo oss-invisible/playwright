@@ -96,6 +96,12 @@ on:
           artifact of the wheel, because upload-artifact v4 answers 409 for a name the run already holds.
         type: string
         default: ''
+      copy:
+        description: >-
+          The suffix of a second or third call by the same caller in one run (the copies of e2e.yml that tests.yml runs when the version is raised): it
+          goes into the name of the artifact of the wheel too.
+        type: string
+        default: ''
     outputs:
       available:
         description: >-
@@ -153,6 +159,7 @@ jobs:
         env:
           FROM_BRANCH: ${{ inputs.from-branch }}
           CALLER: ${{ inputs.caller }}
+          COPY: ${{ inputs.copy }}
         run: |
           python - <<'PY'
           import json, os, re, sys, time, tomllib, urllib.error, urllib.request
@@ -213,7 +220,8 @@ jobs:
                   f"(job `from-branch`).\n")
             # The attempt is in the name: upload-artifact v4 answers 409 for a name the run already holds, which a re-run of the jobs would hit.
             caller = os.environ.get("CALLER", "")
-            write("GITHUB_OUTPUT", f"available=true\nsource=branch\nartifact=core-wheel-{caller + '-' if caller else ''}{os.environ.get('GITHUB_RUN_ATTEMPT', '1')}")
+            copy = os.environ.get("COPY", "")
+            write("GITHUB_OUTPUT", f"available=true\nsource=branch\nartifact=core-wheel-{caller + copy + '-' if caller else ''}{os.environ.get('GITHUB_RUN_ATTEMPT', '1')}")
             sys.exit(0)
 
           from_branch = os.environ.get("FROM_BRANCH") == "true"

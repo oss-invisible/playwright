@@ -5,7 +5,8 @@ deadline, GitHub cancelled the job first, and nothing named the run. The stderr 
 
 What is held, with no browser and no lab:
 
-* ``CASE_DEADLINE_S`` is below the timeout of every ``wrapper.e2e.dualstack.*`` row of ``ci/required-suites.json``;
+* ``CASE_DEADLINE_S`` is below the 15 minutes of the work of a leg, and below the timeout of every ``wrapper.e2e.dualstack.*`` row of ``ci/required-suites.json`` (the row is longer: it has the slow
+  downloads of the job in it, and that time is not for a run);
 * ``execute`` cuts a run that hangs at ``CASE_DEADLINE_S`` and its record names the run;
 * the stderr and the record (``out.json``) of a run are in ``DUALSTACK_REPORT_DIR/runs`` when that variable is set (the folder the workflows upload with ``if: always()``), and in the work folder of the
   lab when it is not;
@@ -41,13 +42,19 @@ pytestmark = pytest.mark.unit
 ROOT = Path(__file__).resolve().parent.parent
 SUITES: List[Dict[str, Any]] = json.loads((ROOT / "ci" / "required-suites.json").read_text(encoding="utf-8"))
 LEG_ROWS = [r for r in SUITES if str(r["id"]).startswith("wrapper.e2e.dualstack.")]
+#: The most the work of a leg may take, in seconds: 15 minutes. A limit of a row longer than this holds the slow downloads of its job, not a longer run.
+LEG_WORK_LIMIT_S = 15 * 60
+
+
+def _leg_work_s(row: Dict[str, Any]) -> int:
+    return min(LEG_WORK_LIMIT_S, row["timeout_minutes"] * 60)
 
 
 def test_the_deadline_of_a_run_is_below_the_timeout_of_every_dualstack_job():
     assert LEG_ROWS, "the file has the rows of the dual-stack legs"
     for row in LEG_ROWS:
-        assert e2e.CASE_DEADLINE_S < row["timeout_minutes"] * 60, "%s: a run may last %.0f s and its job %d s: a hung run is cut by GitHub before it is cut here" % (
-            row["id"], e2e.CASE_DEADLINE_S, row["timeout_minutes"] * 60)
+        assert e2e.CASE_DEADLINE_S < _leg_work_s(row), "%s: a run may last %.0f s and the work of its leg %d s: a hung run is cut by GitHub before it is cut here" % (
+            row["id"], e2e.CASE_DEADLINE_S, _leg_work_s(row))
 
 
 def _world(tmp_path: Path) -> e2e.World:
@@ -442,12 +449,12 @@ def test_the_case_has_a_mark_channel_only_where_the_run_can_ask():
 # ---------------------------------------------------------------------------------------------------------------------------------------------- the launch that reads the prefs of ours
 
 def test_the_launch_that_reads_the_prefs_has_a_deadline_of_its_own_and_both_deadlines_fit_in_every_dualstack_job():
-    """The launch comes before the run, so a job can be asked to cut both: the deadline of the one and of the other, summed, is below the timeout of every leg (780 s against 900 s), and a hang of either is named here."""
+    """The launch comes before the run, so a job can be asked to cut both: the deadline of the one and of the other, summed, is below the work limit of every leg (780 s against 900 s), and a hang of either is named here."""
     prefs = getattr(e2e, "PREFS_DEADLINE_S", None)
     assert prefs is not None, "the e2e module has no deadline of its own for the launch that reads the prefs of ours"
     assert 0 < prefs < e2e.CASE_DEADLINE_S, "the launch of a browser that reads one value is shorter than a run: %s against %s" % (prefs, e2e.CASE_DEADLINE_S)
     for row in LEG_ROWS:
-        assert prefs + e2e.CASE_DEADLINE_S < row["timeout_minutes"] * 60, "%s: the launch (%.0f s) and the run (%.0f s) may both be cut, and the job lasts %d s" % (row["id"], prefs, e2e.CASE_DEADLINE_S, row["timeout_minutes"] * 60)
+        assert prefs + e2e.CASE_DEADLINE_S < _leg_work_s(row), "%s: the launch (%.0f s) and the run (%.0f s) may both be cut, and the work of the leg has %d s" % (row["id"], prefs, e2e.CASE_DEADLINE_S, _leg_work_s(row))
 
 
 def test_the_records_of_a_connection_accepted_before_the_run_are_not_the_runs_even_when_they_arrive_after_its_mark(tmp_path):

@@ -131,7 +131,7 @@ def _install_comes_after_the_wheel(name, job):
 def test_every_other_job_that_installs_the_package_gets_the_same_wheel_first():
     text = _text("tests.yml")
     for name in JOBS_THAT_INSTALL:
-        assert "    needs: core-on-index\n" in _job(text, name), name
+        assert re.search(r"^    needs: (core-on-index|\[core-on-index, version-raised\])$", _job(text, name), re.M), name
         _install_comes_after_the_wheel(name, _job(text, name))
     jobs = re.findall(r"^  ([A-Za-z0-9_-]+):[ ]*\n", text, re.M)
     others = [n for n in jobs if n not in JOBS_THAT_INSTALL and "core-on-index" in _job(text, n).split("    steps:")[0] and "pip install" in _job(text, n)]
