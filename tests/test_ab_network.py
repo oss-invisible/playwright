@@ -2016,6 +2016,7 @@ def test_the_joined_parts_give_the_verdict_and_the_differences_of_the_whole_run(
     joined = json.loads((tmp_path / "joined" / "diff.json").read_text(encoding="utf-8"))
     assert joined["verdict"] == verdict == whole["verdict"]
     assert joined["differences"] == whole["differences"] and joined["leaves"] == whole["leaves"]
+    assert joined["problems"] == whole["problems"]
     assert (joined["differences"] != []) == (verdict == "red")
 
 
@@ -2028,6 +2029,14 @@ def test_a_broken_control_in_one_part_is_exit_2_of_the_joined_run(tmp_path, monk
 
     folders, _calls = _run_parts(tmp_path, monkeypatch, make)
     assert _join(tmp_path, folders) == 2
+
+
+def test_a_launch_that_died_in_the_second_part_only_is_red_in_the_joined_run(tmp_path, monkeypatch, capsys):
+    folders, _calls = _run_parts(tmp_path, monkeypatch, _whole_transcript)
+    _damage(folders[1], "transcript-candidate.json", lambda t: t["exits"]["launches"][0].update(returncode=-11))
+    assert _join(tmp_path, folders) == 1
+    [line] = json.loads((tmp_path / "joined" / "diff.json").read_text(encoding="utf-8"))["problems"]
+    assert "code -11 (SIGSEGV)" in line and "side B" in line
 
 
 def _damage(folder, name, change):
