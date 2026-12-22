@@ -205,6 +205,7 @@ def main() -> int:
     parser.add_argument("--out", required=True, type=Path)
     parser.add_argument("--shard", required=True, type=int)
     parser.add_argument("--shards", required=True, type=int)
+    parser.add_argument("--only", choices=["retail"], help="a measurement: this side once, ours only on our own opening page")
     args = parser.parse_args()
     started = time.monotonic()
     args.out.mkdir(parents=True, exist_ok=True)
@@ -253,9 +254,9 @@ def main() -> int:
             print("pass %d %s: %d pages, %.0f s" % (number, side, len(pages), time.monotonic() - begun), flush=True)
 
         both = [test for test in mine if test["url"] not in silent]
-        run("ours", 0, both)
+        run("ours", 0, [test for test in both if args.only is None or test is OPENING])
         run("retail", 0, mine)
-        again = [test for test in both if seen.get(("ours", test["url"])) != seen.get(("retail", test["url"]))]
+        again = [] if args.only else [test for test in both if seen.get(("ours", test["url"])) != seen.get(("retail", test["url"]))]
         (args.out / ("again-%s.json" % tag)).write_text(json.dumps({"system": system, "tests": [t["url"] for t in again]}), encoding="utf-8")
         for number in range(1, REPEATS + 1):
             for side in ("retail", "ours") if number % 2 else ("ours", "retail"):

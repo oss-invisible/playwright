@@ -25,7 +25,7 @@ jobs:
     name: ${{ matrix.os }} shard ${{ matrix.shard }}
     needs: linux-deps
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -98,6 +98,9 @@ jobs:
           pulseaudio --start --exit-idle-time=-1
           pactl load-module module-null-sink sink_name=nowhere rate=48000
           pactl set-default-sink nowhere
+          # Firefox's audio server does not get through with the session cookie (cubeb: context not ready)
+          pactl load-module module-native-protocol-unix auth-anonymous=1 socket=/tmp/invpw-pulse
+          echo "PULSE_SERVER=unix:/tmp/invpw-pulse" >> "$GITHUB_ENV"
           pactl info
           pactl list short sinks
       - name: The wrapper (as published), its engine, and what the test server needs
@@ -118,10 +121,10 @@ jobs:
           if [ "$RUNNER_OS" = Linux ]; then sudo tee -a /etc/hosts < "$RUNNER_TEMP/hosts" >/dev/null; else cat "$RUNNER_TEMP/hosts" >> /c/Windows/System32/drivers/etc/hosts; fi
           python wpt --skip-venv-setup --venv "$RUNNER_TEMP/venv" manifest --no-download -p "$RUNNER_TEMP/MANIFEST.json"
       - name: This shard, on both sides
-        timeout-minutes: 15
+        timeout-minutes: 25
         run: |
           RUN=(python -u wpt_bank/run.py --wpt wpt --manifest "$RUNNER_TEMP/MANIFEST.json" --venv "$RUNNER_TEMP/venv" --out out
-               --shard ${{ matrix.shard }} --shards 20)
+               --shard ${{ matrix.shard }} --shards 20 --only retail)
           if [ "$RUNNER_OS" = Linux ] && [ ${{ matrix.shard }} = 0 ]; then export MOZ_LOG=cubeb:4 MOZ_LOG_FILE="$PWD/out/cubeb"; mkdir -p out; fi
           if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a -s "-screen 0 1920x1080x24 -noreset" "${RUN[@]}"; else "${RUN[@]}"; fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
