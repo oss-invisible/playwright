@@ -5468,5 +5468,16 @@
   "fix": "oss-invisible/playwright@c1727ad0875f32037d65f04e33221944feba979c",
   "pr": "oss-invisible/playwright#752",
   "added": "2026-12-22"
+ },
+ {
+  "test": "tests/test_ab_host.py::test_a_session_that_records_no_process_is_a_lab_error_and_not_an_engine_that_differs",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the host comparison sometimes recorded no process for the whole tree when the trace lost the launch, and said the engine differs from itself with 0 differences instead of a lab error",
+  "fix": "oss-invisible/playwright@f072299a0bf4a64bb3dea9882b9b05fa4de676ad",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-22"
  }
 ]
