@@ -886,8 +886,6 @@ class SiteServer:
         try:
             try:
                 tls.do_handshake()
-                if family_of(source) == 6:
-                    self._v6_completed(source, getattr(tls, "lab_server_name", ""))
             except _CLIENT_WENT_AWAY as gone:
                 name = getattr(tls, "lab_server_name", None)
                 if name is not None:      # no hello, no name: a bare connection that closes is an accept and nothing else
@@ -897,6 +895,8 @@ class SiteServer:
             alpn = tls.selected_alpn_protocol() or "http/1.1"
             self._record({"service": self.name, "event": "handshake", "transport": "tcp", "family": family_of(source), "alpn": alpn, "host": getattr(tls, "lab_server_name", ""), "conn": conn,
                           "port": self.port, "client": lab.client_of_source(source)})
+            if family_of(source) == 6:        # after its record: the handshake it releases is logged after it
+                self._v6_completed(source, getattr(tls, "lab_server_name", ""))
             if alpn == "h2":
                 self._h2(tls, source, family_of(source), conn)
             else:

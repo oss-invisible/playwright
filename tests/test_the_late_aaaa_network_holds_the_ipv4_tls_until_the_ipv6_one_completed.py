@@ -63,7 +63,7 @@ def test_the_ipv4_handshake_completes_after_the_ipv6_one_of_the_same_client(lab_
     assert first.is_alive() and done == [], "no IPv6 handshake yet: the site has not answered the ClientHello of the IPv4 connection"
     _handshake("::1", socket.AF_INET6, port, context, done)
     first.join(30)
-    assert done == ["::1", "127.0.0.1"]
+    assert sorted(done) == ["127.0.0.1", "::1"]
     handshakes = [r["family"] for r in records if r.get("event") == "handshake"]
     assert handshakes == [6, 4]
     held = [r for r in records if r.get("event") == latency.TLS_HELD]
