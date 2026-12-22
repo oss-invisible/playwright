@@ -1,0 +1,71 @@
+# The census of the Linux images and container conditions: in every cell the published package, installed as a user installs it, next to the
+# official Firefox for Linux. A red job here is a failure of the lab (an image or a download); what the browsers did is in the table.
+name: linux-images
+
+on:
+  push:
+    branches: [r78/linux-images]
+    paths:
+      - 'ci/linux-images/**'
+      - '.github/workflows/linux-images.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  cells:
+    name: cells
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.matrix.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+      - id: matrix
+        run: echo "matrix=$(python3 ci/linux-images/lab.py matrix)" | tee -a "$GITHUB_OUTPUT"
+
+  cell:
+    name: ${{ matrix.cell }}
+    needs: cells
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      max-parallel: 30
+      matrix: ${{ fromJSON(needs.cells.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+      - name: the user's image, our browser and the official one
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          CELL: ${{ matrix.cell }}
+        run: python3 ci/linux-images/lab.py cell "$CELL" result.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: cell-${{ matrix.cell }}
+          path: result.json
+          if-no-files-found: ignore
+
+  table:
+    name: table
+    needs: cell
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: cell-*
+          path: results
+      - run: python3 ci/linux-images/lab.py table results | tee table.md "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: table
+          path: table.md

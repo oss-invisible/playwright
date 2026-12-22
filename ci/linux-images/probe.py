@@ -1,0 +1,299 @@
+"""Runs inside a container: our browser (installed as a user installs it) and the official Firefox do the same things, each launched twice.
+
+Every fact is printed as one `FACT {json}` line on stdout, so a read-only container needs no results file. A browser runs in a child of this
+script with a deadline that only says "blocked", never a comparison.
+"""
+import base64
+import http.server
+import json
+import os
+import struct
+import subprocess
+import sys
+import threading
+import time
+import traceback
+import urllib.request
+import zlib
+
+ROOT = os.environ.get("PROBE_ROOT", "/opt/probe")
+TEXT = "probe text ò"
+PAYLOAD = b"probe download " * 64
+PAGE = ("<!doctype html><meta charset=utf-8><style>body{margin:0;background:#c00}#t{background:#00c;color:#fff;padding:40px}</style>"
+        "<p id=t>" + TEXT + "</p><canvas id=c width=40 height=40></canvas><a id=d href=/file download=probe.bin>file</a>").encode()
+CANVAS_JS = ("const c=document.getElementById('c').getContext('2d');c.fillStyle='rgb(0,128,0)';c.fillRect(0,0,40,40);"
+             "return Array.from(c.getImageData(5,5,1,1).data).join(',')")
+CANVAS_OK = "0,128,0,255"
+DEADLINE = int(os.environ.get("PROBE_DEADLINE", "420"))
+
+
+def fact(**kw):
+    print("FACT " + json.dumps(kw), flush=True)
+
+
+class Handler(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        body, extra = (PAYLOAD, {"Content-Type": "application/octet-stream", "Content-Disposition": "attachment; filename=probe.bin"}) \
+            if self.path == "/file" else (PAGE, {"Content-Type": "text/html; charset=utf-8"})
+        self.send_response(200)
+        for key, value in extra.items():
+            self.send_header(key, value)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *args):
+        pass
+
+
+def serve():
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return "http://127.0.0.1:%d/" % server.server_port
+
+
+def colours(png):
+    """The number of distinct pixels of an 8-bit RGB/RGBA PNG (a blank screenshot has one)."""
+    pos, data = 8, b""
+    while pos < len(png):
+        size, kind = struct.unpack(">I4s", png[pos:pos + 8])
+        chunk = png[pos + 8:pos + 8 + size]
+        if kind == b"IHDR":
+            width, height, depth, ctype = struct.unpack(">IIBB", chunk[:10])
+        if kind == b"IDAT":
+            data += chunk
+        pos += size + 12
+    bpp = {2: 3, 6: 4}[ctype]
+    raw, stride, prev, seen = zlib.decompress(data), width * bpp, bytearray(width * bpp), set()
+    for y in range(height):
+        kind, line = raw[y * (stride + 1)], bytearray(raw[y * (stride + 1) + 1:(y + 1) * (stride + 1)])
+        for x in range(stride):
+            a = line[x - bpp] if x >= bpp else 0
+            b, c = prev[x], prev[x - bpp] if x >= bpp else 0
+            if kind == 1:
+                line[x] = (line[x] + a) & 255
+            elif kind == 2:
+                line[x] = (line[x] + b) & 255
+            elif kind == 3:
+                line[x] = (line[x] + (a + b) // 2) & 255
+            elif kind == 4:
+                p = a + b - c
+                pa, pb, pc = abs(p - a), abs(p - b), abs(p - c)
+                line[x] = (line[x] + (a if pa <= pb and pa <= pc else b if pb <= pc else c)) & 255
+        prev = line
+        if y % 8 == 0:
+            seen.update(bytes(line[i:i + bpp]) for i in range(0, stride, bpp * 8))
+    return len(seen)
+
+
+def judge(seen):
+    bad = []
+    if seen.get("text") != TEXT:
+        bad.append("text=%r" % seen.get("text"))
+    if seen.get("canvas") != CANVAS_OK:
+        bad.append("canvas=%r" % seen.get("canvas"))
+    if seen.get("colours", 0) < 2:
+        bad.append("screenshot colours=%r" % seen.get("colours"))
+    if not seen.get("download"):
+        bad.append("download differs or missing")
+    return bad
+
+
+def run_ours(url, launch):
+    seen, step = {}, "import"
+    try:
+        from invisible_playwright import InvisiblePlaywright
+        step = "launch"
+        with InvisiblePlaywright(seed=42, headless=True) as browser:
+            step = "new_page"
+            page = browser.new_page(accept_downloads=True)
+            step = "goto"
+            page.goto(url)
+            step = "read"
+            seen["text"] = page.inner_text("#t")
+            seen["canvas"] = page.evaluate("() => {%s}" % CANVAS_JS)
+            step = "screenshot"
+            seen["colours"] = colours(page.screenshot())
+            step = "download"
+            with page.expect_download() as download:
+                page.click("#d")
+            with open(download.value.path(), "rb") as handle:
+                seen["download"] = handle.read() == PAYLOAD
+            step = "close"
+        bad = judge(seen)
+        fact(browser="ours", launch=launch, ok=not bad, step="done", error="; ".join(bad))
+    except BaseException as error:
+        traceback.print_exc()
+        fact(browser="ours", launch=launch, ok=False, step=step, error=("%s: %s" % (type(error).__name__, error))[:1500])
+
+
+def run_reference(url, launch, mode):
+    """The official Firefox through geckodriver and the WebDriver protocol (standard library only)."""
+    seen, step, driver, xvfb = {}, "start", None, None
+    try:
+        import shutil
+        import socket
+        import tempfile
+        work = tempfile.mkdtemp(prefix="probe-ref-")
+        downloads = os.path.join(work, "downloads")
+        os.mkdir(downloads)
+        env = dict(os.environ)
+        args = ["-headless"]
+        if mode == "xvfb":
+            step, args = "xvfb", []
+            read, write = os.pipe()
+            xvfb = subprocess.Popen(["Xvfb", "-displayfd", str(write), "-nolisten", "tcp", "-screen", "0", "1920x1080x24"], pass_fds=[write])
+            os.close(write)
+            env["DISPLAY"] = ":" + os.read(read, 32).decode().strip()
+        with socket.socket() as probe:
+            probe.bind(("127.0.0.1", 0))
+            port = probe.getsockname()[1]
+        step = "geckodriver"
+        driver = subprocess.Popen([os.path.join(ROOT, "ref", "geckodriver"), "--port", str(port), "--profile-root", work], env=env)
+        base = "http://127.0.0.1:%d" % port
+
+        def call(method, path, body=None):
+            request = urllib.request.Request(base + path, method=method, data=None if body is None else json.dumps(body).encode(),
+                                             headers={"Content-Type": "application/json"})
+            try:
+                with urllib.request.urlopen(request, timeout=DEADLINE) as answer:
+                    return json.load(answer)["value"]
+            except urllib.error.HTTPError as error:
+                raise RuntimeError(json.load(error)["value"]["message"]) from None
+
+        end = time.monotonic() + DEADLINE
+        while True:
+            try:
+                call("GET", "/status")
+                break
+            except OSError:
+                if driver.poll() is not None or time.monotonic() > end:
+                    raise RuntimeError("geckodriver did not come up (exit %s)" % driver.poll())
+                time.sleep(0.1)
+        step = "launch"
+        prefs = {"browser.download.folderList": 2, "browser.download.dir": downloads, "browser.download.useDownloadDir": True,
+                 "browser.download.always_ask_before_handling_new_types": False}
+        session = "/session/" + call("POST", "/session", {"capabilities": {"alwaysMatch": {"moz:firefoxOptions": {
+            "binary": os.path.join(ROOT, "ref", "firefox", "firefox"), "args": args, "prefs": prefs}}}})["sessionId"]
+        step = "goto"
+        call("POST", session + "/url", {"url": url})
+        step = "read"
+        seen["text"] = call("POST", session + "/execute/sync", {"script": "return document.getElementById('t').innerText", "args": []})
+        seen["canvas"] = call("POST", session + "/execute/sync", {"script": CANVAS_JS, "args": []})
+        step = "screenshot"
+        seen["colours"] = colours(base64.b64decode(call("GET", session + "/screenshot")))
+        step = "download"
+        call("POST", session + "/execute/sync", {"script": "document.getElementById('d').click()", "args": []})
+        target, end = os.path.join(downloads, "probe.bin"), time.monotonic() + 60
+        while time.monotonic() < end:
+            if os.path.exists(target) and not os.path.exists(target + ".part") and os.path.getsize(target) == len(PAYLOAD):
+                with open(target, "rb") as handle:
+                    seen["download"] = handle.read() == PAYLOAD
+                break
+            time.sleep(0.1)
+        step = "close"
+        call("DELETE", session)
+        driver.terminate()
+        driver.wait()
+        if xvfb:
+            xvfb.terminate()
+            xvfb.wait()
+        shutil.rmtree(work, ignore_errors=True)
+        bad = judge(seen)
+        fact(browser="ref-" + mode, launch=launch, ok=not bad, step="done", error="; ".join(bad))
+    except BaseException as error:
+        traceback.print_exc()
+        fact(browser="ref-" + mode, launch=launch, ok=False, step=step, error=("%s: %s" % (type(error).__name__, error))[:1500])
+        for child in (driver, xvfb):
+            if child and child.poll() is None:
+                child.kill()
+
+
+def processes():
+    found = []
+    for entry in os.listdir("/proc"):
+        if entry.isdigit() and int(entry) not in (1, os.getpid()):
+            try:
+                with open("/proc/%s/stat" % entry) as handle:
+                    stat = handle.read()
+            except OSError:
+                continue
+            name, state = stat[stat.index("(") + 1:stat.rindex(")")], stat[stat.rindex(")") + 2]
+            found.append(name + (" (zombie)" if state == "Z" else ""))
+    return sorted(found)
+
+
+def files():
+    watched = {os.environ.get("HOME"), os.environ.get("TMPDIR"), "/tmp", "/dev/shm"} - {None, "", "/", "/proc"}
+    found = set()
+    for top in watched:
+        for folder, names, leaves in os.walk(top):
+            names[:] = [n for n in names if not os.path.join(folder, n).startswith(ROOT)]
+            found.update(os.path.join(folder, n) for n in names + leaves)
+    return found
+
+
+def shell(command):
+    done = subprocess.run(command, shell=True, capture_output=True, text=True, errors="replace")
+    return (done.stdout + done.stderr).strip()
+
+
+def environment_facts():
+    missing = {}
+    cache = os.environ["INVISIBLE_PLAYWRIGHT_CACHE_DIR"]
+    for label, pattern in (("ours", cache), ("ref", os.path.join(ROOT, "ref", "firefox"))):
+        lost = set()
+        for folder, _, leaves in os.walk(pattern):
+            for leaf in leaves:
+                if leaf.endswith(".so") or leaf in ("firefox", "firefox-bin"):
+                    out = shell('LD_LIBRARY_PATH="%s" ldd "%s"' % (folder, os.path.join(folder, leaf)))
+                    lost.update(line.split()[0] for line in out.splitlines() if "not found" in line)
+        missing[label] = sorted(lost)
+    userns = subprocess.run([sys.executable, "-c", "import ctypes,sys; sys.exit(ctypes.CDLL(None).unshare(0x10000000) != 0)"]).returncode == 0
+    release = dict(line.rstrip().split("=", 1) for line in open("/etc/os-release") if "=" in line)
+    logs = {}
+    for name in ("pip", "fetch"):
+        with open(os.path.join(ROOT, name + ".rc")) as handle:
+            code = int(handle.read())
+        tail = open(os.path.join(ROOT, name + ".log"), errors="replace").read().strip().splitlines()[-6:]
+        logs[name] = {"rc": code, "tail": "\n".join(tail) if code else ""}
+    fact(env=True, os=release.get("PRETTY_NAME", "").strip('"'), python=sys.version.split()[0], uid=os.getuid(), pid=os.getpid(),
+         home=os.environ.get("HOME"), userns=userns, missing=missing, **logs)
+
+
+def child(args):
+    try:
+        subprocess.run([sys.executable, os.path.abspath(__file__)] + args, timeout=DEADLINE * 2)
+    except subprocess.TimeoutExpired:
+        fact(browser=args[0], launch=int(args[2]), ok=False, step="blocked", error="no answer within %d s" % (DEADLINE * 2))
+
+
+def main():
+    home, tmp = os.environ.get("HOME"), os.environ.get("TMPDIR")
+    for folder in (home, tmp):
+        if folder and folder not in ("/", "/proc", "/root"):
+            os.makedirs(folder, exist_ok=True)
+    environment_facts()
+    url = serve()
+    kinds = ["ref-headless"] + (["ref-xvfb"] if shell("command -v Xvfb") else []) + ["ours"]
+    for kind in kinds:
+        before, running = files(), processes()
+        for launch in (1, 2):
+            child([kind, url, str(launch)])
+        left = processes()
+        for name in running:
+            if name in left:
+                left.remove(name)
+        fact(browser=kind, leftovers=True, processes=left[:20], files=sorted(files() - before)[:30])
+    fact(done=True)
+
+
+if __name__ == "__main__":
+    if len(sys.argv) > 1:
+        kind, url, launch = sys.argv[1], sys.argv[2], int(sys.argv[3])
+        if kind == "ours":
+            run_ours(url, launch)
+        else:
+            run_reference(url, launch, kind[4:])
+    else:
+        main()
