@@ -5479,5 +5479,16 @@
   "fix": "oss-invisible/playwright@f072299a0bf4a64bb3dea9882b9b05fa4de676ad",
   "pr": "oss-invisible/playwright#754",
   "added": "2026-12-22"
+ },
+ {
+  "test": "tests/test_the_e2e_jobs_take_the_engine_from_one_action.py::test_the_launch_matrix_reads_the_pointer_only_when_the_action_ran_the_candidate",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a line of the published engine builds its core from a branch and has no engine pointer, and the launch matrix read it anyway: every Windows cell was red before it launched (run 51200720610)",
+  "fix": "oss-invisible/playwright@fd23785e7643619e7ce402acb6afd9abee1ff789",
+  "pr": "oss-invisible/playwright#771",
+  "added": "2026-12-23"
  }
 ]
