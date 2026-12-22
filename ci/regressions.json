@@ -5424,5 +5424,27 @@
   "fix": "oss-invisible/playwright@3cbe38e23f6817434f273dfc559333d6bcf595ea",
   "pr": "oss-invisible/playwright#748",
   "added": "2026-12-22"
+ },
+ {
+  "test": "tests/test_the_seconds_of_the_linux_dualstack_runs_hold_the_first_startup_wait_and_the_rows_fit_a_gate_leg.py::test_the_rows_of_a_system_give_a_leg_of_the_gate_the_time_the_job_of_e2e_yml_has[linux]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the Linux dual-stack rows of the registry kept the 15 minutes of the work alone after the job of e2e.yml got 30: a leg of the gate, which reads the row, is cancelled in the middle of a test when the downloads are slow",
+  "fix": "oss-invisible/playwright@bffdf318354f615e0b933bb01dcacb9f253db795",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-22"
+ },
+ {
+  "test": "tests/test_the_seconds_of_the_linux_dualstack_runs_hold_the_first_startup_wait_and_the_rows_fit_a_gate_leg.py::test_the_rows_of_a_system_give_a_leg_of_the_gate_the_time_the_job_of_e2e_yml_has[windows]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the Windows dual-stack rows of the registry kept the 15 minutes of the work alone after the job of e2e.yml got 30: a leg of the gate, which reads the row, is cancelled in the middle of a test when the downloads are slow",
+  "fix": "oss-invisible/playwright@bffdf318354f615e0b933bb01dcacb9f253db795",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-22"
  }
 ]
