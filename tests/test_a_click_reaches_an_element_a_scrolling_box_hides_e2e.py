@@ -71,6 +71,11 @@ HIDDEN = {
     "smooth": _plain(_column(TARGET, "auto", "scroll-behavior:smooth")),
 }
 
+# The box cuts the target below its first 15 px, so its centre is hidden. Inside an iframe scaled to a half, a point given in
+# the top document's pixels falls in the shown strip and reads as "in view".
+PARTLY = _plain("<div style='height:100px;width:300px;overflow:hidden'><div style='height:85px'></div>"
+                + TARGET.replace("margin:0", "margin:0;display:block") + "<div style='height:500px'></div></div>")
+
 SHOWN = _plain("<div style='height:100px;width:300px;overflow:auto'>%s"
                "<div style='height:500px'></div></div><div style='height:3000px'></div>" % TARGET)
 
@@ -104,6 +109,10 @@ def site():
     for name, html in HIDDEN.items():
         routes["/" + name] = html
     routes["/shown"] = SHOWN
+    routes["/partly"] = PARTLY
+    routes["/scaled-frame"] = _document(
+        "<iframe id=f src='%s/partly' style='width:400px;height:200px;border:0;transform:scale(.5);"
+        "transform-origin:0 0'></iframe>" % first)
     for name, origin in (("same-site-frame", first), ("other-site-frame", other)):
         routes["/" + name] = _document(
             "<iframe id=f src='%s/overflow-auto' style='width:400px;height:200px;border:0'>"
@@ -143,7 +152,7 @@ ACTIONS = {
 
 
 @pytest.mark.e2e
-@pytest.mark.parametrize("layout", list(HIDDEN) + ["same-site-frame", "other-site-frame"])
+@pytest.mark.parametrize("layout", list(HIDDEN) + ["same-site-frame", "other-site-frame", "scaled-frame"])
 def test_every_action_reaches_the_hidden_element(page, site, layout):
     missed = {}
     for name, (act, wanted) in ACTIONS.items():
