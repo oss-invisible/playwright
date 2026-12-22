@@ -1439,7 +1439,7 @@
    "windows"
   ],
   "defect": "the tests gave a script of node 60 s counted from the launch of node: two expired in run 51153725669, job 157980936008",
-  "fix": "oss-invisible/playwright@bb6a8451615ff037df5fd49371927990a042670f",
+  "fix": "oss-invisible/playwright@ccea62d8a36fc8a2697310bef5fcb44d1c984936",
   "pr": "oss-invisible/playwright#760",
   "added": "2026-12-22"
  },
