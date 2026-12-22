@@ -86,7 +86,7 @@ import _dualstack_dns as dns  # noqa: E402
 import _dualstack_lab as lab  # noqa: E402
 import _dualstack_mozilla as mozilla  # noqa: E402
 from _dualstack_heorder import HTTPS_TYPE, https_owner  # noqa: E402
-from _dualstack_latency import ACCEPT, AFTER_AAAA, RELEASED_BY_ACCEPT, RELEASED_BY_GUARD, RELEASED_BY_STOP, RELEASING_FAMILIES, Accepts, Profile, Waiter  # noqa: E402
+from _dualstack_latency import ACCEPT, AFTER_AAAA, RELEASED_BY_ACCEPT, RELEASED_BY_GUARD, RELEASED_BY_IPV6_HANDSHAKE, RELEASED_BY_STOP, RELEASING_FAMILIES, TLS_HELD, Accepts, Profile, Waiter  # noqa: E402
 from _doh_servers import CONNECTIVITY_ADDRESS_NAME, CONNECTIVITY_CHECK_NAME, DOH_BOOTSTRAP, DOH_HOST, DOH_PORT, FakeDoh  # noqa: E402
 from _dualstack_echo import family_of  # noqa: E402
 from _h3_server import _QuicFirst  # noqa: E402
@@ -782,8 +782,13 @@ class SiteServer:
     """HTTPS (TCP: h2 or h1.1 by ALPN) and HTTP/3 (UDP: QUIC) at one port number on every address of the site. ``name`` is what its records say (``site`` or ``hint``)."""
 
     def __init__(self, name: str, sockets: Dict[Tuple[str, str], socket.socket], certificate: Path, key: Path, record: Callable[[Dict[str, Any]], None],
-                 failed: Callable[[str, BaseException], None], quic_idle_timeout: Optional[float] = None, workers: Optional[lab.Workers] = None, accepts: Optional[Accepts] = None) -> None:
+                 failed: Callable[[str, BaseException], None], quic_idle_timeout: Optional[float] = None, workers: Optional[lab.Workers] = None, accepts: Optional[Accepts] = None, profile: Optional[Profile] = None) -> None:
         self.name, self._record, self._failed = name, record, failed
+        #: The network of the run (``_dualstack_latency.Profile``), read for the order of the two TLS handshakes; None: no handshake is held.
+        self._profile = profile
+        #: The ``(generation of the profile, client, name)`` of every IPv6 TLS handshake completed, and the condition the held IPv4 handshakes wait on.
+        self._v6_done: Set[Tuple[Any, str, str]] = set()
+        self._v6_changed = threading.Condition()
         #: Where each connection the site accepts is told to the lab's DNS (``_dualstack_latency.Accepts``): the answer of a held type waits for it. None: nobody waits.
         self._accepts = accepts
         self._tcp_sockets = [s for (_a, kind), s in sockets.items() if kind == "tcp"]
@@ -839,19 +844,50 @@ class SiteServer:
             except OSError:
                 pass      # the connection is served all the same: the answer that waited for it goes when its guard runs out, and its record says so (``released_on`` ``guard``), which the control reads as a lab blocked
 
+    def _v6_key(self, source: str, name: str) -> Tuple[Any, str, str]:
+        assert self._profile is not None
+        return (self._profile.generation(), lab.client_of_source(source), name.lower())
+
+    def _v6_completed(self, source: str, name: str) -> None:
+        """The TLS handshake of an IPv6 connection of the client of ``source`` for ``name`` completed: the IPv4 handshakes that wait for it go on."""
+        if self._profile is None:
+            return
+        key = self._v6_key(source, name)
+        with self._v6_changed:
+            self._v6_done.add(key)
+            self._v6_changed.notify_all()
+
+    def _hold_for_v6(self, source: str, name: str, conn: int) -> None:
+        """On a network that says so (``Profile.tls_after_ipv6``) the server answers the ClientHello of an IPv4 connection only after it completed the handshake of an IPv6 connection of the same client for the same name, so the family that
+        succeeds first is decided by that event and by no clock. When the guard of the network runs out the handshake goes on all the same and the record says ``guard``, which the control reads as a lab blocked."""
+        if self._profile is None or not self._profile.tls_after_ipv6(name):
+            return
+        key = self._v6_key(source, name)
+        with self._v6_changed:
+            released = self._v6_changed.wait_for(lambda: key in self._v6_done, self._profile.guard())
+        self._record({"service": self.name, "event": TLS_HELD, "transport": "tcp", "family": 4, "host": name, "conn": conn, "port": self.port, "client": lab.client_of_source(source),
+                      "released_on": RELEASED_BY_IPV6_HANDSHAKE if released else RELEASED_BY_GUARD})
+
     @staticmethod
     def _server_name_seen(tls: Any, server_name: Optional[str], _context: Any) -> None:
-        """The server name of the ClientHello, kept on the socket for the record of the handshake."""
+        """The server name of the ClientHello, kept on the socket for the record of the handshake; the handshake of a connection the network holds waits here (``_hold_for_v6``), before the server answers."""
         tls.lab_server_name = server_name or ""
+        hold = getattr(tls, "lab_hold", None)
+        if hold is not None and server_name:
+            hold(server_name)
 
     def _serve_tcp(self, connection: socket.socket, peer: Tuple[Any, ...], track: Track, conn: int) -> None:
         source = _unmapped(peer[0])
         self._quic_first.hold(source, [])        # a QUIC handshake of this client in progress is served first, as on a real network (see ``_QuicFirst``)
         tls = self._tls.wrap_socket(connection, server_side=True, do_handshake_on_connect=False)
         track(tls)
+        if family_of(source) == 4:
+            tls.lab_hold = lambda name: self._hold_for_v6(source, name, conn)
         try:
             try:
                 tls.do_handshake()
+                if family_of(source) == 6:
+                    self._v6_completed(source, getattr(tls, "lab_server_name", ""))
             except _CLIENT_WENT_AWAY as gone:
                 name = getattr(tls, "lab_server_name", None)
                 if name is not None:      # no hello, no name: a bare connection that closes is an accept and nothing else
@@ -1652,7 +1688,7 @@ class Services:
             for name, port in (("site", plan.site_port), ("hint", plan.hint_port)):
                 if port is None:
                     continue
-                site = SiteServer(name, self._open(plan.site, ("tcp", "udp"), port), *site_cert, self._record, self._failed, self._idle, self._workers, self._accepts_of_the_network())
+                site = SiteServer(name, self._open(plan.site, ("tcp", "udp"), port), *site_cert, self._record, self._failed, self._idle, self._workers, self._accepts_of_the_network(), self.latency)
                 self.sites[name] = site
                 self._parts.append(site)
                 self.ports[name] = site.port
