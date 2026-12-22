@@ -1512,7 +1512,6 @@
   "min_tests": 265,
   "exact": true,
   "tests": [
-   "tests/test_a_site_with_no_https_is_opened_by_goto_e2e.py",
    "tests/test_a_closed_browser_leaves_the_others_alone_e2e.py",
    "tests/test_a_file_chooser_reaches_every_client_e2e.py",
    "tests/test_a_goto_to_a_refused_port_ends_with_its_reason_e2e.py",
@@ -1521,6 +1520,7 @@
    "tests/test_a_popup_moves_and_resizes_as_declared_e2e.py",
    "tests/test_a_request_held_by_a_route_ends_when_its_page_closes_e2e.py",
    "tests/test_a_screenshot_draws_the_text_of_the_bundled_fonts_as_the_content_does_e2e.py",
+   "tests/test_a_site_with_no_https_is_opened_by_goto_e2e.py",
    "tests/test_a_worker_comes_back_with_its_page_from_the_cache_e2e.py",
    "tests/test_browser_output_is_drained.py",
    "tests/test_canvas_reads_as_drawn.py",
@@ -2036,10 +2036,10 @@
   "min_tests": 205,
   "exact": true,
   "tests": [
-   "tests/test_a_site_with_no_https_is_opened_by_goto_e2e.py",
    "tests/test_a_change_of_the_language_in_the_persona_file_is_one_languagechange_in_a_window_and_a_dedicated_worker_e2e.py",
    "tests/test_a_held_ice_port_blinds_the_loopback_checks_e2e.py",
    "tests/test_a_latin_letter_on_a_cyrillic_persona_e2e.py",
+   "tests/test_a_site_with_no_https_is_opened_by_goto_e2e.py",
    "tests/test_doh_through_the_proxy_e2e.py",
    "tests/test_dom_iterables_from_evaluate_e2e.py",
    "tests/test_every_argument_reaches_the_page_e2e.py",
