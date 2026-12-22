@@ -294,7 +294,7 @@ def lab_retail_prefs(dpr: float) -> Dict[str, Any]:
 #: The environment variables of the core's process that a case puts in (names from the core, ``REQUESTS_CA_BUNDLE`` is the one of ``requests``).
 CA_BUNDLE_VARIABLE = "REQUESTS_CA_BUNDLE"
 
-CASE_KEYS = ("name", "road", "destinations", "site_port", "hint_port", "plain_port", "plain_page_port", "h3_visits", "quic_road", "webrtc", "session", "prefs", "declaration", "contexts", "udp_stun", "ca_bundle", "geoip_mmdb", "seed", "site_log", "profile_model", "first_startup", "model_reads", "mark_channel", "read_prefs", "wait_for_record", "wait_for_refusal")
+CASE_KEYS = ("name", "road", "destinations", "site_port", "hint_port", "plain_port", "plain_page_port", "h3_visits", "quic_road", "webrtc", "session", "prefs", "declaration", "contexts", "udp_stun", "ca_bundle", "geoip_mmdb", "seed", "site_log", "profile_model", "first_startup", "model_reads", "mark_channel", "read_prefs", "wait_for_record", "wait_for_refusal", "clock_prefs")
 WAIT_FOR_RECORD_KEYS = ("logs", "match")
 WAIT_FOR_REFUSAL_KEYS = ("refused", "mark", "questions")
 MARK_KEYS = ("load", "logs", "match")
@@ -485,7 +485,7 @@ def parse_case(raw: Any, side: str) -> Dict[str, Any]:
     prefs = case.get("prefs", {})
     if not isinstance(prefs, dict) or not all(isinstance(k, str) and isinstance(v, (bool, int, str)) for k, v in prefs.items()):
         raise _refuse("prefs", "is not an object of names and values", "use booleans, whole numbers and strings")
-    out["prefs"] = dict(prefs)
+    out["prefs"] = {**case.get("clock_prefs", {}), **prefs}      # the clocks of Happy Eyeballs (``_dualstack_matrix.clock_choice``): a pref the case sets itself wins
     for key in ("ca_bundle", "geoip_mmdb", "declaration"):
         value = case.get(key)
         if value is not None and not isinstance(value, str):

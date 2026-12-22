@@ -9,7 +9,10 @@ The reader of the tree (``ProcessTree``) sees a process only if it is alive at a
 """
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional
+import ctypes
+import subprocess
+import sys
+from typing import Any, Callable, Dict, List, Optional
 
 import pytest
 
@@ -171,3 +174,47 @@ def test_the_test_is_made_the_subreaper_of_the_run_on_linux_only_and_the_tree_ta
     assert refused._adopter_pid is None, "no subreaper, no adopter: the tree does not take as its own what it cannot know to be"
     on_windows = mr.tree_for_run(EXECUTOR, False, subreaper=lambda: pytest.fail("Windows asks no subreaper"), read=lambda: [])
     assert on_windows._adopter_pid is None
+
+
+def test_the_role_of_adopter_is_given_back_when_the_tree_stops_and_a_tree_that_took_none_gives_none_back():
+    given_back: List[str] = []
+
+    def tree(linux: bool, takes: bool, read: Callable[[], Any] = lambda: [(EXECUTOR, 1, "python", 10.0)]) -> mr.ProcessTree:
+        return mr.tree_for_run(EXECUTOR, linux, subreaper=lambda: takes, leave=lambda: given_back.append("back"), read=read)
+
+    def unread() -> Any:
+        raise OSError("the processes of the machine could not be read")
+
+    adopter = tree(True, True)
+    adopter.observe()
+    assert given_back == [], "the run is still on"
+    adopter.stop()
+    assert given_back == ["back"]
+    tree(True, False).stop()
+    tree(False, True).stop()
+    assert given_back == ["back"], "a process that took no role gives none back"
+    with pytest.raises(OSError):
+        tree(True, True, unread).stop()
+    assert given_back == ["back", "back"], "whatever the last reading did"
+    calls: List[Any] = []
+    assert mr.leave_subreaper("linux", lambda *args: calls.append(args) or 0) is True and calls == [(36, 0, 0, 0, 0)]
+    assert mr.leave_subreaper("win32", lambda *args: pytest.fail("Windows has no such role")) is False
+
+
+def adopts_orphans() -> bool:
+    """What the system says of this process (Linux ``PR_GET_CHILD_SUBREAPER`` = 37). No other system has the role."""
+    if not sys.platform.startswith("linux"):
+        return False
+    value = ctypes.c_int(-1)
+    assert ctypes.CDLL(None, use_errno=True).prctl(37, ctypes.byref(value), 0, 0, 0) == 0
+    return value.value == 1
+
+
+def test_a_run_leaves_the_process_of_the_tests_no_adopter_of_the_orphans_of_the_other_tests():
+    linux = sys.platform.startswith("linux")
+    with subprocess.Popen([sys.executable, "-c", "import sys; sys.stdin.read()"], stdin=subprocess.PIPE) as root:
+        tree = mr.tree_for_run(root.pid, linux)
+        assert adopts_orphans() is linux, "an adopter for the time of the run, on Linux"
+        tree.start()
+        assert root.pid in tree.stop()
+    assert adopts_orphans() is False, "the detached git of another test would be a child of this process from now on (job 157899939958)"

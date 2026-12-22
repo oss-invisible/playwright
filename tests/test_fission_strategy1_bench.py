@@ -45,8 +45,8 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
-from _bfcache_evidence import (Evidence, frame_evidence_lines, read_after_go_back, record_protocol_events,
-                               summarize_events, write_evidence)
+from _bfcache_evidence import (HOST_HELD_STILL, Evidence, frame_evidence_lines, leave_by_its_own_navigation, read_after_go_back,
+                               record_protocol_events, summarize_events, write_evidence)
 from _processes import LOG_ENV, NAMED_BY_SITE, remote_types, site_processes_below
 from _servers import LocalServer
 
@@ -59,6 +59,7 @@ FISSION_ON = {
     "dom.ipc.processCount.webIsolated": 4,      # the desktop default
     "network.dns.localDomains": "a.test,b.test,c.test",
     **NAMED_BY_SITE,                            # test-only: a process is named by its site (tests/_processes.py)
+    **HOST_HELD_STILL,                          # test-only: the memory of the runner does not decide what the back-forward cache keeps
 }
 
 
@@ -405,7 +406,7 @@ def test_oop_frames_are_listed_again_after_the_top_comes_back_from_the_cache(pag
     frames below a frame when a document commits in it."""
     page.goto(cross_site_loop["top"], wait_until="load")
     assert wait_for(page, lambda: len(page.frames) >= 3)
-    page.goto(cross_site_loop["plain"], wait_until="load")
+    leave_by_its_own_navigation(page, cross_site_loop["plain"])
     page.go_back(wait_until="load")
     assert wait_for(page, lambda: len(page.frames) >= 3), [f.url for f in page.frames]
 
@@ -417,7 +418,7 @@ def test_oop_frame_has_its_url_and_answers_after_the_top_comes_back_from_the_cac
     engine_at_least("firefox-62")
     page.goto(cross_site_loop["top"], wait_until="load")
     assert wait_for(page, lambda: len(page.frames) >= 3)
-    page.goto(cross_site_loop["plain"], wait_until="load")
+    leave_by_its_own_navigation(page, cross_site_loop["plain"])
     page.go_back(wait_until="load")
     assert wait_for(page, lambda: any(f.url == cross_site_loop["mid"] for f in page.frames))
     mid = next(f for f in page.frames if f.url == cross_site_loop["mid"])
@@ -489,7 +490,10 @@ def _leave_the_top_and_come_back(page, loop, leave_on, protocol_events=None):
                   group, and Firefox refuses the cache for a page left like that (BFCacheStatus::REQUEST,
                   CanonicalBrowsingContext::AllowedInBFCache): both reports then come with persisted=false. Stock Firefox does
                   the same; the product never promised the cache for a page left with a request in flight. This was the old
-                  sequence of the test, and with a server that is slow to answer it never passes."""
+                  sequence of the test, and with a server that is slow to answer it never passes.
+
+    The page leaves by its own navigation, because a restore is required here: a `goto` is a navigation Firefox itself may refuse the
+    cache for, whatever is in the loadgroup (`leave_by_its_own_navigation`; job 157880027513 was red for it)."""
     assert leave_on in ("finished", "recorded")
     page.goto(loop["top_shown"], wait_until="load")
     assert wait_for(page, lambda: any(r["path"] == "/report/pageshow" for r in loop["reports"]))
@@ -498,7 +502,7 @@ def _leave_the_top_and_come_back(page, loop, leave_on, protocol_events=None):
         assert wait_for(page, lambda: any("/shown" in f.url for f in page.frames))
         shown = next(f for f in page.frames if "/shown" in f.url)
         assert shown.evaluate("window.__sent.then(() => 1)") == 1
-    page.goto(loop["plain"], wait_until="load")
+    leave_by_its_own_navigation(page, loop["plain"])
     back = len(protocol_events) if protocol_events is not None else 0
     page.go_back(wait_until="load")
     shown_again = wait_for(page, lambda: any(r["path"] == "/report/pageshow" and r["query"]["persisted"] == ["true"] and

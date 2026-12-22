@@ -917,7 +917,55 @@ PLAIN_PRECONNECT_REFERENCE_WHY = (
 #: third_party/rust/happy-eyeballs/src/lib.rs:1180-1199 and 1564-1572: only an attempt in progress holds the next one, so a failed one lets it start at once). On a machine that takes more than 50 ms to open a connection through the
 #: proxy the site then accepts two where the reference makes one, and the count is the speed of the machine and not what the page asked for (run 51101379306, job 157797670658: ``preconnect-socks5-proxy-plain``,
 #: ``preconnect.accepts ours=2 retail=1``). The value is in milliseconds, as long as a run may last (``CASE_DEADLINE_S`` of tests/test_dualstack_matrix_e2e.py). A connection opened for any other reason is still counted.
-ONE_ATTEMPT_AT_A_TIME = {"network.http.happy_eyeballs_connection_attempt_delay": 600000}
+#:
+#: It is the second clock of ``clock_choice`` below, which gives it to every run that does not keep it for a reason; the preconnect is always given it.
+CLOCK_MS = 600000
+RESOLUTION_DELAY_PREF = "network.http.happy_eyeballs_resolution_delay"
+ATTEMPT_DELAY_PREF = "network.http.happy_eyeballs_connection_attempt_delay"
+ONE_ATTEMPT_AT_A_TIME = {ATTEMPT_DELAY_PREF: CLOCK_MS}
+
+#: The two clocks of Happy Eyeballs that would let the speed of the machine decide which family wins (third_party/rust/happy-eyeballs/src/lib.rs:1180-1256, 1564-1572, 1955-2000): the wait for the preferred address
+#: (25 ms) and the start of the next attempt while one is in progress (50 ms). Every run of ours and of retail is given both as long as a run may last, unless it KEEPS one, with the reason here: the choice follows the
+#: road of that run, so ours behind a proxy may keep one that its reference, run directly, does not.
+KEPT_SYNC = "the run measures the race between the families: both clocks are what is measured"
+KEPT_HELD = ("the lab sends the answer it holds when the site accepts a connection of the other family, and the browser only opens that connection when its wait for the preferred address has run out: "
+             "with a long wait the two would wait for each other")
+KEPT_NO_QUIC = ("UDP does not reach the site on this road: the QUIC attempt is never answered, and only the delay between attempts starts the TCP one")
+KEPT_UNANSWERED = "the proxy of this road takes a connection and never answers it: only the delay between attempts starts the one it serves, and that is what the cell measures"
+#: The classes of proxies whose double never answers some of the connections it takes (``tests/_proxy_class_unanswered.py``, ``ID``).
+UNANSWERED_CLASSES = ("socks-reply-unanswered-within-three-seconds",)
+
+
+def clock_choice(held: Optional[str], sync: bool, quic: bool, road: Optional[Road] = None) -> Tuple[Dict[str, int], Dict[str, str]]:
+    """The one place the two clocks are chosen: ``(prefs given to the browser, {pref it keeps at the value of Firefox: why})``. Every run has each of the two in exactly one of them."""
+    kept: Dict[str, str] = {}
+    if sync:
+        kept = {RESOLUTION_DELAY_PREF: KEPT_SYNC, ATTEMPT_DELAY_PREF: KEPT_SYNC}
+    else:
+        if held is not None:
+            kept[RESOLUTION_DELAY_PREF] = KEPT_HELD
+        if road is not None and road.klass in UNANSWERED_CLASSES:
+            kept[ATTEMPT_DELAY_PREF] = KEPT_UNANSWERED
+        elif not quic:
+            kept[ATTEMPT_DELAY_PREF] = KEPT_NO_QUIC
+    return {pref: CLOCK_MS for pref in (RESOLUTION_DELAY_PREF, ATTEMPT_DELAY_PREF) if pref not in kept}, kept
+
+
+def cell_clocks(cell: "Cell") -> Tuple[Dict[str, int], Dict[str, str]]:
+    """``clock_choice`` of the run of ours of ``cell``."""
+    return clock_choice(cell.held, cell.sync, quic_road(cell.udp_reference), cell.road)
+
+
+def reference_clocks(ref: "Reference") -> Tuple[Dict[str, int], Dict[str, str]]:
+    """``clock_choice`` of the retail run ``ref``."""
+    return clock_choice(ref.held, ref.id in sync_reference_ids(), quic_road(ref), ref.road)
+
+
+def holds_https(run: Any) -> bool:
+    """Whether the lab holds the negative HTTPS answer in the network of ``run`` (a cell or a reference): only where the browser keeps its wait for the preferred address, which an early HTTPS answer would start. With a long wait the hold would only
+    stall the run, since Happy Eyeballs moves on only with the HTTPS answer (lib.rs :1962-1999)."""
+    clocks = cell_clocks(run) if isinstance(run, Cell) else reference_clocks(run)
+    return RESOLUTION_DELAY_PREF in clocks[1]
 
 
 def preconnect_reference(net: str, workload: str) -> Reference:
@@ -1532,6 +1580,7 @@ def build_case(cell: Cell, ports: Ports, ca_bundle: str, geoip_mmdb: str, site_l
                              **({"webrtc": {"permission": False, "stun": list(WORKLOADS["standard"]["webrtc"]["stun"]), "stun_port": ports.stun}} if c.webrtc else {})} for c in cell.contexts]
     if cell.prefs:
         case["prefs"] = dict(cell.prefs)
+    case["clock_prefs"] = cell_clocks(cell)[0]
     if "host-ports" in cell.checks:
         case["webrtc"]["host_repeats"] = HOST_PORTS_REPEATS
     if cell.declaration is not None:
@@ -1622,6 +1671,7 @@ def build_reference_case(ref: Reference, ports: Ports, ca_bundle: str, site_log:
     case["road"] = _road_json(ref.road, ports)
     if ref.prefs:
         case["prefs"] = dict(ref.prefs)
+    case["clock_prefs"] = reference_clocks(ref)[0]
     if any("host-ports" in c.checks and c.ref_family is not None and c.ref_family.id == ref.id for c in cells_catalogue()):
         case["webrtc"]["host_repeats"] = HOST_PORTS_REPEATS
     if ref.first_startup:
@@ -3683,16 +3733,16 @@ def he_control(cell: Cell, ours: RunData, family_run: Optional[RunData]) -> Tupl
         return problems, readings[0], readings[1]
     hosts = he_hosts(cell.workload)
     reference = cell.ref_family
-    sides = (("ours", ours, cell.road, cell.held, cell.prefs, cell.aaaa_first),
+    sides = (("ours", ours, cell.road, cell.held, cell.prefs, cell.aaaa_first, holds_https(cell)),
              ("retail", family_run, reference.road if reference is not None else None, reference.held if reference is not None else None, reference.prefs if reference is not None else (),
-              reference.aaaa_first if reference is not None else False))
+              reference.aaaa_first if reference is not None else False, reference is not None and holds_https(reference)))
     found_by_side: Dict[str, List[str]] = {}
     sourced: Dict[str, Dict[str, Optional[str]]] = {}
-    for side, run, road, held, prefs, order in sides:
+    for side, run, road, held, prefs, order, https_held in sides:
         if run is None or run.mozlog is None or road is not None or not hosts:
             continue
         attempts = heorder.read_files(run.mozlog) if run.mozlog else []
-        found_by_side[side] = heorder.control(side, held, hosts, run.dns_log, run.mozlog, attempts, happy_eyeballs=heorder.happy_eyeballs_on(prefs), dns_path=run.dns_path, aaaa_first=order)
+        found_by_side[side] = heorder.control(side, held, hosts, run.dns_log, run.mozlog, attempts, happy_eyeballs=heorder.happy_eyeballs_on(prefs), dns_path=run.dns_path, aaaa_first=order, holds_https=https_held)
         sourced[side] = heorder.sources(hosts, run.dns_log, run.mozlog, attempts, held)
     if len(sourced) == 2:      # each browser was given the network the lab says; was it given the same facts: the source of the first address is the one of retail
         found_by_side["ours"] += ["ours %s" % p for p in heorder.same_source_as_retail(hosts, sourced["ours"], sourced["retail"])]

@@ -458,7 +458,8 @@ def order_problems(side: str, host: str, lab: Dict[str, Optional[Dict[str, Any]]
 
 
 def control(side: str, held: Optional[str], hosts: Sequence[str], dns_log: Sequence[Dict[str, Any]], mozlog: Optional[Sequence[Path]],
-            attempts: Optional[Sequence[Attempt]] = None, *, happy_eyeballs: bool, sockets: Optional[Sequence[Tuple[float, str]]] = None, dns_path: Optional[str] = None, aaaa_first: bool = False) -> List[str]:
+            attempts: Optional[Sequence[Attempt]] = None, *, happy_eyeballs: bool, sockets: Optional[Sequence[Tuple[float, str]]] = None, dns_path: Optional[str] = None, aaaa_first: bool = False,
+            holds_https: bool = True) -> List[str]:
     """The problems of one run against the control of this module (empty: the run was given the network the lab says), for each name of ``hosts`` it visited. ``side`` names the run in the messages
     (``ours``, ``retail``), ``held`` is the type its network holds (``A`` or ``AAAA``), or None when it holds nothing, ``dns_log`` the questions the lab's DNS answered during the run, ``mozlog`` the files of its Firefox log (None: the run
     was not observed, nothing is judged; an empty list: observed and no file was written, red), ``attempts`` and ``sockets`` what is already read from those files (read here when None), ``happy_eyeballs`` whether the run has Happy Eyeballs on
@@ -485,7 +486,7 @@ def control(side: str, held: Optional[str], hosts: Sequence[str], dns_log: Seque
         lab = {kind: _first_record(dns_log, host, kind) for kind in kinds}
         attempt = next((a for a in found if a.host == host), None)
         inputs = inputs_of(host, held, lab, attempt)
-        problems += https_problems(side, host, dns_log, aaaa_first, inputs)
+        problems += https_problems(side, host, dns_log, aaaa_first and holds_https, inputs)
         # the lab's input
         if lab[kinds[0]] is None or lab[kinds[1]] is None:
             problems += blocked_problems(side, host, lab, inputs)      # a guard that ran out waiting for the other type that never came is a lab blocked, whatever the browser asked
