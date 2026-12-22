@@ -22,6 +22,16 @@ const read = [
   ["HTMLMediaElement.setSinkId of an unknown id", () => new Audio().setSinkId("unknown")],
   ["enumerateDevices", () => navigator.mediaDevices.enumerateDevices().then(list => list.map(d => d.kind).join(" "))],
   ["getUserMedia audio", () => navigator.mediaDevices.getUserMedia({audio: true}).then(s => s.getTracks().length + " track")],
+  ["prefers-reduced-motion: reduce", () => matchMedia("(prefers-reduced-motion: reduce)").matches],
+  ["scrollLeft right after a smooth scroll to 500", () => {
+    const box = document.body.appendChild(document.createElement("div"));
+    box.style.cssText = "width:100px;height:100px;overflow:scroll;scroll-behavior:smooth";
+    box.innerHTML = '<div style="width:1000px;height:1000px"></div>';
+    box.scrollLeft = 500;
+    const at = box.scrollLeft;
+    box.remove();
+    return at;
+  }],
 ];
 // The biquad filter at a sample rate the page chooses, so both browsers compute the same thing: the digest of the exact Float32 bytes.
 const digest = async arrays => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", await new Blob(arrays).arrayBuffer())), b => b.toString(16).padStart(2, "0")).join("");
