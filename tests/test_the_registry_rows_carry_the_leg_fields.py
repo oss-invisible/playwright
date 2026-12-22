@@ -21,7 +21,7 @@ ROOT = Path(__file__).resolve().parent.parent
 REQUIRED = ROOT / "ci" / "required-suites.json"
 
 FIELDS = ("runner_image", "timeout_minutes", "needs_userns", "core_dumps", "stock_firefox", "location_service", "run", "extra_steps", "moz_log",
-          "juggler_trace", "artifact")
+          "juggler_trace", "artifact", "needs_retail")
 WIN2022 = {"windows": "windows-2022"}
 
 #: The rows that carry any of the leg fields, and the value of each. Every other row carries none (the plain leg).
@@ -32,8 +32,12 @@ EXPECTED = {
     "wrapper.e2e.fakeweb": {"stock_firefox": True, "extra_steps": ["fakeweb_profiles"]},
     "wrapper.e2e.securitystate": {"core_dumps": "invpw-cores"},
     "wrapper.e2e.stock_twin.dnd": {"stock_firefox": True},
-    "wrapper.e2e.stock_twin.select": {"stock_firefox": True},
-    "wrapper.e2e.stock_twin.tooltip": {"stock_firefox": True},
+    "wrapper.e2e.stock_twin.select": {"stock_firefox": True, "needs_retail": ["linux", "windows"]},
+    "wrapper.e2e.stock_twin.tooltip": {"stock_firefox": True, "needs_retail": ["linux", "windows"]},
+    "wrapper.e2e.stock_twin.bodies": {"needs_retail": ["linux", "windows"]},
+    "wrapper.e2e.doh": {"needs_retail": ["linux", "windows"]},
+    "wrapper.e2e.doh_native": {"needs_retail": ["linux"]},
+    "wrapper.e2e.compositing": {"needs_retail": ["windows"]},
     "wrapper.e2e.stock_twin.intersection": {"stock_firefox": True},
     "wrapper.e2e.suite.linux.1": {"run": "suite_run"},
     "wrapper.e2e.suite.linux.2": {"run": "suite_run"},
@@ -46,23 +50,23 @@ EXPECTED = {
     "wrapper.e2e.suite.windows.3": {"run": "suite_run"},
     "wrapper.e2e.suite.windows.4": {"run": "suite_run"},
     "wrapper.e2e.suite.windows.5": {"run": "suite_run"},
-    "wrapper.e2e.suite.windows.6": {"run": "suite_run"},
+    "wrapper.e2e.suite.windows.6": {"run": "suite_run", "needs_retail": ["windows"]},
     "wrapper.e2e.suite.windows.control_a": {"run": "suite_run"},
     "wrapper.e2e.host_floor": {"runner_image": WIN2022},
-    "wrapper.e2e.dualstack.linux.1": {"timeout_minutes": 15},
-    "wrapper.e2e.dualstack.linux.2": {"timeout_minutes": 15},
-    "wrapper.e2e.dualstack.linux.3": {"timeout_minutes": 15},
-    "wrapper.e2e.dualstack.linux.4": {"timeout_minutes": 15},
-    "wrapper.e2e.dualstack.linux.5": {"timeout_minutes": 15},
-    "wrapper.e2e.dualstack.linux.6": {"timeout_minutes": 15},
-    "wrapper.e2e.dualstack.linux.7": {"timeout_minutes": 15},
-    "wrapper.e2e.dualstack.windows.1": {"timeout_minutes": 15},
-    "wrapper.e2e.dualstack.windows.2": {"timeout_minutes": 15},
-    "wrapper.e2e.dualstack.windows.3": {"timeout_minutes": 15},
-    "wrapper.e2e.dualstack.windows.4": {"timeout_minutes": 15},
-    "wrapper.e2e.dualstack.windows.5": {"timeout_minutes": 15},
-    "wrapper.e2e.dualstack.windows.6": {"timeout_minutes": 15},
-    "wrapper.e2e.dualstack.windows.7": {"timeout_minutes": 15},
+    "wrapper.e2e.dualstack.linux.1": {"timeout_minutes": 30},
+    "wrapper.e2e.dualstack.linux.2": {"timeout_minutes": 30},
+    "wrapper.e2e.dualstack.linux.3": {"timeout_minutes": 30},
+    "wrapper.e2e.dualstack.linux.4": {"timeout_minutes": 30},
+    "wrapper.e2e.dualstack.linux.5": {"timeout_minutes": 30},
+    "wrapper.e2e.dualstack.linux.6": {"timeout_minutes": 30},
+    "wrapper.e2e.dualstack.linux.7": {"timeout_minutes": 30},
+    "wrapper.e2e.dualstack.windows.1": {"timeout_minutes": 30},
+    "wrapper.e2e.dualstack.windows.2": {"timeout_minutes": 30},
+    "wrapper.e2e.dualstack.windows.3": {"timeout_minutes": 30},
+    "wrapper.e2e.dualstack.windows.4": {"timeout_minutes": 30},
+    "wrapper.e2e.dualstack.windows.5": {"timeout_minutes": 30},
+    "wrapper.e2e.dualstack.windows.6": {"timeout_minutes": 30},
+    "wrapper.e2e.dualstack.windows.7": {"timeout_minutes": 30},
     "wrapper.e2e.ab_oracle": {"timeout_minutes": 50, "core_dumps": "cores", "extra_steps": ["keep_oracle_files"], "artifact": "ab-oracle"},
     "wrapper.e2e.ab_network": {"timeout_minutes": 75, "core_dumps": "cores", "extra_steps": ["keep_oracle_files"]},
     "wrapper.e2e.ab_host": {"timeout_minutes": 50, "core_dumps": "cores", "stock_firefox": ["windows"],
@@ -150,7 +154,7 @@ def test_an_image_for_an_os_the_row_does_not_have_is_refused():
 
 
 def test_an_os_flag_for_an_os_the_row_does_not_have_is_refused():
-    for field in ("needs_userns", "stock_firefox", "location_service"):
+    for field in ("needs_userns", "stock_firefox", "location_service", "needs_retail"):
         assert _problems(os=["linux"], **{field: ["windows"]}), field
         assert _problems(os=["linux"], **{field: ["linux"]}) == [], field
 
