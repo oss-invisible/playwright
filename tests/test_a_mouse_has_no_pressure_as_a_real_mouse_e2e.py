@@ -131,7 +131,7 @@ def _perform(evaluate, move, button, pump, pause=None) -> Dict[str, List[List[An
                 heard = HEARD[step]
                 count = types()[:before].count(heard)
                 assert wait_until(lambda: types().count(heard) > count, _DEADLINE_S, pump), "the page never heard it (%s): %r" % (name, types())
-        assert wait_until(lambda: end in types(), _DEADLINE_S, pump), "the gesture never ended (%s): %r" % (name, types())
+        assert wait_until(lambda: end in types(), _DEADLINE_S, pump), "%sthe gesture never ended (%s): %r" % ("BROKEN CONTROL (retail, system mouse): " if pause else "", name, types())
         out[name] = _records(evaluate(where, READ))
     return out
 
