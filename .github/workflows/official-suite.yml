@@ -1,0 +1,131 @@
+# Census of the upstream test suite of microsoft/playwright-python (the tag of our client, the SHA in official_suite/SHA), run on two sides:
+# `stock` (their client, their Firefox) and `ours` (this wrapper, the published engine). The suite is downloaded, never edited. Census branch
+# only: red tests are data, and the branch is not merged.
+name: official-suite
+
+on:
+  push:
+    branches: [r78/official-suite]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: official-suite-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  linux-deps:
+    uses: ./.github/workflows/linux-deps.yml
+    with:
+      name: official
+      packages: xvfb libnss3-tools
+      playwright_wrapper_ref: ${{ github.sha }}
+
+  part:
+    name: ${{ matrix.side }} ${{ matrix.os }} r${{ matrix.rep }} part ${{ matrix.part }}
+    needs: linux-deps
+    runs-on: ${{ matrix.os == 'linux' && 'ubuntu-24.04' || 'windows-latest' }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      max-parallel: 40
+      matrix:
+        side: [stock, ours]
+        os: [linux, windows]
+        rep: [1, 2]
+        part: [0, 1, 2, 3, 4, 5, 6, 7]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { fetch-depth: 1, persist-credentials: false }
+      - name: The temporary directory and the screen of the Windows runner (as e2e.yml)
+        if: matrix.os == 'windows'
+        shell: pwsh
+        run: |
+          'TEMP=D:\a\_temp' >> $env:GITHUB_ENV
+          'TMP=D:\a\_temp' >> $env:GITHUB_ENV
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with: { python-version: '3.11' }
+      - name: The commit of the suite
+        id: suite
+        run: echo "sha=$(tr -d '[:space:]' < official_suite/SHA)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          repository: microsoft/playwright-python
+          ref: ${{ steps.suite.outputs.sha }}
+          path: suite
+          persist-credentials: false
+          sparse-checkout: |
+            tests
+            pyproject.toml
+            local-requirements.txt
+            requirements.txt
+          sparse-checkout-cone-mode: false
+      - name: The client of the side
+        run: |
+          python -m pip install --upgrade pip
+          if [ "${{ matrix.side }}" = ours ]; then python -m pip install .; else python -m pip install "playwright==1.61.0"; fi
+          python -m pip install -r suite/requirements.txt -r suite/local-requirements.txt
+      - name: The Linux packages (the run's linux-deps job)
+        if: matrix.os == 'linux'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: ${{ needs.linux-deps.outputs.artifact }}
+          path: /tmp/linux-deps
+      - name: System deps
+        if: matrix.os == 'linux'
+        run: |
+          set -euo pipefail
+          sudo mkdir -p /tmp/linux-deps-apt/lists/partial /tmp/linux-deps-apt/parts
+          echo "deb [trusted=yes] file:/tmp/linux-deps ./" | sudo tee /tmp/linux-deps-apt/sources.list >/dev/null
+          APT="-o Dir::Etc::SourceList=/tmp/linux-deps-apt/sources.list -o Dir::Etc::SourceParts=/tmp/linux-deps-apt/parts -o Dir::State::Lists=/tmp/linux-deps-apt/lists -o Acquire::Languages=none"
+          sudo apt-get $APT update
+          sudo cp /tmp/linux-deps/*.deb /var/cache/apt/archives/
+          sudo apt-get $APT install -y --no-download --no-install-recommends $(cat /tmp/linux-deps/roots.txt)
+      - name: The browser of the side
+        run: |
+          if [ "${{ matrix.side }}" = stock ]; then python -m playwright install firefox; exit 0; fi
+          python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
+          cd "$RUNNER_TEMP"
+          python -m invisible_playwright fetch | tail -1
+      - name: This part of the suite
+        timeout-minutes: 25
+        run: |
+          RUN=(python official_suite/run.py --side "${{ matrix.side }}" --part "${{ matrix.part }}" --parts 8 --suite suite --out out)
+          if [ "${{ matrix.os }}" = linux ]; then xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" "${RUN[@]}"; else "${RUN[@]}"; fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: r-${{ matrix.side }}-${{ matrix.os }}-${{ matrix.rep }}-${{ matrix.part }}
+          path: out
+          if-no-files-found: warn
+
+  census:
+    needs: part
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { fetch-depth: 1, persist-credentials: false }
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with: { python-version: '3.11' }
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: r-*
+          path: reports
+      - name: The harness's own tests
+        run: |
+          python -m pip install "pytest==8.4.2"
+          cd official_suite && python -m pytest -q -p no:cacheprovider test_merge.py
+      - name: One table of every test on the two sides
+        if: always()
+        run: python official_suite/merge.py reports census
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: census
+          path: census
