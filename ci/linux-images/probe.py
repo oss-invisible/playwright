@@ -190,6 +190,29 @@ def by_hand():
                 found[name] = browser_output(binary, headless)
             except Exception as error:
                 found[name] = "not run: %s" % error
+    found.update(swapped_fonts())
+    return found
+
+
+def swapped_fonts():
+    """Both directions of one question, is it the fonts beside the binary (Firefox adds `<gre>/fonts` to the fontconfig
+    configuration of the process, which GTK reads too): ours without its folder, and the official one with ours."""
+    import shutil
+    found = {}
+    ours, ref = os.path.dirname(our_binary() or ""), os.path.join(ROOT, "ref", "firefox")
+    fonts, other = os.path.join(ours, "fonts"), os.path.join(ref, "fonts")
+    if not os.path.isdir(fonts):
+        return {"fonts": "no folder beside our binary"}
+    found["fonts"] = "ours: %s; ref: %s" % (sorted(os.listdir(fonts))[:8] + [len(os.listdir(fonts))],
+                                          sorted(os.listdir(other)) if os.path.isdir(other) else "none")
+    try:
+        os.rename(fonts, fonts + ".off")
+        found["ours-xvfb-without-its-fonts"] = browser_output(os.path.join(ours, "firefox"))
+        os.rename(fonts + ".off", fonts)
+        shutil.copytree(fonts, other, dirs_exist_ok=True)
+        found["ref-xvfb-with-our-fonts"] = browser_output(os.path.join(ref, "firefox"))
+    except Exception as error:
+        found["fonts-swap"] = "not run: %s" % error
     return found
 
 
@@ -390,8 +413,8 @@ def environment_facts():
             code = int(handle.read())
         tail = open(os.path.join(ROOT, name + ".log"), errors="replace").read().strip().splitlines()[-6:]
         logs[name] = {"rc": code, "tail": "\n".join(tail) if code else ""}
-    machine = shell("ldd --version | head -1; (rpm -q gtk3 fontconfig mesa-libEGL mesa-libGL libglvnd-egl 2>/dev/null || "
-                    "dpkg-query -W -f='${Package} ${Version}\\n' libgtk-3-0 libgtk-3-0t64 libfontconfig1 libegl1 libgl1-mesa-dri 2>/dev/null); "
+    machine = shell("ldd --version | head -1; (rpm -q gtk3 pango harfbuzz fontconfig mesa-libEGL mesa-libGL libglvnd-egl 2>/dev/null || "
+                    "dpkg-query -W -f='${Package} ${Version}\\n' libgtk-3-0 libgtk-3-0t64 libpango-1.0-0 libharfbuzz0b libfontconfig1 libegl1 libgl1-mesa-dri 2>/dev/null); "
                     "echo dri: $(ls /dev/dri 2>&1); echo overcommit: $(cat /proc/sys/vm/overcommit_memory); echo selinux: $(getenforce 2>&1)")
     fact(env=True, machine=machine[:900], os=release.get("PRETTY_NAME", "").strip('"'), python=sys.version.split()[0], uid=os.getuid(), pid=os.getpid(),
          home=os.environ.get("HOME"), userns=userns, missing=missing, **logs)
