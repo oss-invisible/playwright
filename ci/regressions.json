@@ -1433,17 +1433,6 @@
   "added": "2026-12-18"
  },
  {
-  "test": "tests/test_node_is_timed_from_the_first_line_of_its_script.py::test_no_test_runs_node_without_the_helper",
-  "os": [
-   "linux",
-   "windows"
-  ],
-  "defect": "the tests gave a script of node 60 s counted from the launch of node: two expired in run 51153725669, job 157980936008",
-  "fix": "oss-invisible/playwright@ccea62d8a36fc8a2697310bef5fcb44d1c984936",
-  "pr": "oss-invisible/playwright#760",
-  "added": "2026-12-22"
- },
- {
   "test": "tests/test_the_process_tests_of_the_dualstack_lab_hold_in_a_python_below_normal.py::test_the_process_tests_of_the_lab_pass_in_a_python_that_lowered_itself_below_normal",
   "os": [
    "windows"
@@ -3866,17 +3855,6 @@
   "added": "2026-12-20"
  },
  {
-  "test": "tests/test_the_unit_job_judges_the_exact_counts_of_the_gate.py::test_the_unit_job_judges_the_exact_count_of_the_row_with_the_judge_of_main",
-  "os": [
-   "linux",
-   "windows"
-  ],
-  "defect": "the unit job read main by name after the suite had run, so a pull request merged in the meantime raised the floors and the judge was red with no failed test",
-  "fix": "oss-invisible/playwright@f49ff2a73d67cda4474533cbf378245d605aa3e7",
-  "pr": "oss-invisible/playwright#760",
-  "added": "2026-12-22"
- },
- {
   "test": "tests/test_proxy_classes.py::test_the_cell_of_the_questions_for_the_name_is_the_http_road_by_name_with_a_second_context_on_the_same_road_and_two_sites_and_carries_neither_the_addresses_nor_the_form",
   "os": [
    "linux",
@@ -5437,17 +5415,6 @@
   "added": "2026-12-22"
  },
  {
-  "test": "tests/test_a_row_that_runs_a_test_of_the_retail_declares_it.py::test_every_row_declares_the_systems_on_which_its_files_ask_for_the_retail",
-  "os": [
-   "linux",
-   "windows"
-  ],
-  "defect": "which rows of the gate need the retail Firefox was written by suite name in the workflow and nowhere in the list, so a row that added a test of the retail ran without it",
-  "fix": "oss-invisible/playwright@bd28c16c3e6bf038c1a63dee817bd95464ccbbfe",
-  "pr": "oss-invisible/playwright#760",
-  "added": "2026-12-22"
- },
- {
   "test": "tests/test_a_server_of_the_tests_reads_the_whole_request.py::test_every_server_of_the_tests_that_takes_a_post_reads_its_body",
   "os": [
    "linux",
@@ -5511,6 +5478,50 @@
   "defect": "the host comparison sometimes recorded no process for the whole tree when the trace lost the launch, and said the engine differs from itself with 0 differences instead of a lab error",
   "fix": "oss-invisible/playwright@f072299a0bf4a64bb3dea9882b9b05fa4de676ad",
   "pr": "oss-invisible/playwright#754",
+  "added": "2026-12-22"
+ },
+ {
+  "test": "tests/test_the_runner_names_of_the_closed_lab_are_what_the_diagnostic_run_saw.py::test_every_name_of_the_wildcard_github_declares_essential_is_covered",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the closed Windows dual-stack lab kept the runner's resolvers for one name of actions.githubusercontent.com, the one a diagnostic run saw: a job that had to resolve run-actions-* to renew its lock was sent to the lab's DNS, which refuses it",
+  "fix": "oss-invisible/playwright@2f55919524327bba7e7f225210b0368be0bb3b4d",
+  "pr": "oss-invisible/playwright#766",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_node_is_timed_from_the_first_line_of_its_script.py::test_no_test_runs_node_without_the_helper",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the tests gave a script of node 60 s counted from the launch of node: two expired in run 51153725669, job 157980936008",
+  "fix": "oss-invisible/playwright@ccea62d8a36fc8a2697310bef5fcb44d1c984936",
+  "pr": "oss-invisible/playwright#760",
+  "added": "2026-12-22"
+ },
+ {
+  "test": "tests/test_the_unit_job_judges_the_exact_counts_of_the_gate.py::test_the_unit_job_judges_the_exact_count_of_the_row_with_the_judge_of_main",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the unit job read main by name after the suite had run, so a pull request merged in the meantime raised the floors and the judge was red with no failed test",
+  "fix": "oss-invisible/playwright@f49ff2a73d67cda4474533cbf378245d605aa3e7",
+  "pr": "oss-invisible/playwright#760",
+  "added": "2026-12-22"
+ },
+ {
+  "test": "tests/test_a_row_that_runs_a_test_of_the_retail_declares_it.py::test_every_row_declares_the_systems_on_which_its_files_ask_for_the_retail",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "which rows of the gate need the retail Firefox was written by suite name in the workflow and nowhere in the list, so a row that added a test of the retail ran without it",
+  "fix": "oss-invisible/playwright@bd28c16c3e6bf038c1a63dee817bd95464ccbbfe",
+  "pr": "oss-invisible/playwright#760",
   "added": "2026-12-22"
  },
  {
