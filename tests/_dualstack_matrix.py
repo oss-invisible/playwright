@@ -933,6 +933,8 @@ KEPT_HELD = ("the lab sends the answer it holds when the site accepts a connecti
 KEPT_NO_QUIC = ("UDP does not reach the site on this road: the QUIC attempt is never answered, and only the delay between attempts starts the TCP one")
 KEPT_UNANSWERED = "the proxy of this road takes a connection and never answers it: only the delay between attempts starts the one it serves, and that is what the cell measures"
 #: The classes of proxies whose double never answers some of the connections it takes (``tests/_proxy_class_unanswered.py``, ``ID``).
+#: The gateway whose name has several addresses (``tests/_proxy_class_several_addresses.py``) holds a reply too, the CONNECT towards the family its exit lacks. It is not listed: no other attempt serves that target, and the names
+#: with an A record are answered at once, so the delay between attempts decides nothing there.
 UNANSWERED_CLASSES = ("socks-reply-unanswered-within-three-seconds",)
 
 
