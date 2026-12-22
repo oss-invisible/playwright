@@ -16,6 +16,7 @@ WORKFLOWS = Path(__file__).resolve().parents[1] / ".github" / "workflows"
 BUILD = "scripts/ci_lab_geoip.py build"
 REAL = "scripts/ci_real_geoip_check.py"
 RUNS_PYTEST = {
+    "regressions-prove.yml": "      - name: Every row this change adds fails on the code before its fix\n",
     "tests.yml": "      - name: Run pytest\n",
     "e2e.yml": "      - name: Run this part of the e2e under a virtual display, without the root ones\n",
     "e2e.yml#windows": "      - name: Run this part of the e2e\n",
