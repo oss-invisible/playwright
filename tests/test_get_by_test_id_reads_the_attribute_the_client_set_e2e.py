@@ -1,7 +1,7 @@
 """`selectors.set_test_id_attribute` is honoured: the client writes the attribute's name into every `get_by_test_id` selector.
 
 The server answers nothing to the `setTestIdAttributeName` the client sends each context without asking for a reply, and needs nothing from it: the
-selector itself says which attribute to read. So the call works before a page exists, on a page made before it, and inside a frame.
+selector itself says which attribute to read. So the call works on a page made before it, and inside a frame.
 """
 from __future__ import annotations
 
