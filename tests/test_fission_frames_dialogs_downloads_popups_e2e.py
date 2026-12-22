@@ -24,6 +24,7 @@ from __future__ import annotations
 import pytest
 
 from _fission_frames import Sites, assert_other_process, launch, new_page, wait_frame
+from _waits import GESTURE_NEVER_EXPIRES
 
 pytestmark = pytest.mark.e2e
 
@@ -57,7 +58,7 @@ def sites():
 
 @pytest.fixture(scope="module")
 def browser(firefox_binary):
-    with launch(firefox_binary) as browser:
+    with launch(firefox_binary, extra_prefs=GESTURE_NEVER_EXPIRES) as browser:
         yield browser
 
 

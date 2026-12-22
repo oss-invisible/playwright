@@ -78,7 +78,7 @@ from typing import Any, Dict, Iterator, List, Optional, Tuple
 import pytest
 from _fission_frames import Sites, wait_frame
 import _retail_maximized_cells as retail_cells
-from _waits import wait_until
+from _waits import open_by_key, wait_until
 
 pytestmark = pytest.mark.e2e
 
@@ -189,7 +189,6 @@ FRAMES_OFF = "() => { document.querySelectorAll('iframe').forEach(f => f.remove(
 #: The real mouse move over each frame, in the page's CSS pixels: its centre.
 FRAME_POINTS = {"same": (160, 120), "cross": (160, 260)}
 #: The click that opens the popup: the centre of the ``#open`` button (``position:fixed`` at (200, 20), 160x40 CSS pixels), and the point of the mouse move in the popup.
-OPEN = (280, 40)
 POPUP_POINT = (150, 170)
 
 READ = """() => ({ow: outerWidth, oh: outerHeight, iw: innerWidth, ih: innerHeight, sx: screenX, sy: screenY,
@@ -446,7 +445,7 @@ def _check_popup(page, sites, step: str, retail: Dict[str, Any], dpr: float) -> 
     The popup is closed after the reading."""
     page.evaluate("([url, features]) => { window.__popupUrl = url; window.__popupFeatures = features; }", [sites.url("A", "/popup"), retail["features"]])
     with page.expect_popup(timeout=30000) as opened:
-        page.mouse.click(*OPEN)       # the client's own click: a trusted event, so window.open is allowed
+        open_by_key(page, "#open")    # the client's own key: a trusted event, so window.open is allowed
     popup = opened.value
     try:
         popup.wait_for_load_state("load", timeout=30000)

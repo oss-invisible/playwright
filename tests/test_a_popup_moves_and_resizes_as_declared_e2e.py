@@ -32,6 +32,7 @@ from typing import Any, Dict, Tuple
 import pytest
 from _fission_frames import Sites
 from _window_origin import CASES, DEADLINE_S, launch_case, observe, settled, wait_for
+from _waits import open_by_key
 
 pytestmark = pytest.mark.e2e
 
@@ -61,7 +62,6 @@ def _retail(case: str) -> Tuple[Tuple[int, int], Tuple[int, int], int]:
 
 
 #: The button that opens the popup: ``position:fixed`` at (20, 20), 160x40 CSS pixels; its centre is the point of the real click.
-OPEN = (100, 40)
 FEATURES = "width=500,height=400"
 #: How long the window is watched after a call that must change nothing, in seconds.
 WATCH_S = 1.5
@@ -85,7 +85,7 @@ def _open(page, sites) -> Any:
     """``window.open`` from a real click on the page's button; the popup, loaded."""
     page.evaluate("([url, features]) => { window.__popupUrl = url; window.__popupFeatures = features; }", [sites.url("A", "/popup"), FEATURES])
     with page.expect_popup(timeout=30000) as opened:
-        page.mouse.click(*OPEN)         # the client's own click: a trusted event, so window.open is allowed
+        open_by_key(page, "#open")      # the client's own key: a trusted event, so window.open is allowed
     popup = opened.value
     popup.wait_for_load_state("load", timeout=30000)
     return popup
