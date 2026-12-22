@@ -5424,5 +5424,16 @@
   "fix": "oss-invisible/playwright@3cbe38e23f6817434f273dfc559333d6bcf595ea",
   "pr": "oss-invisible/playwright#748",
   "added": "2026-12-22"
+ },
+ {
+  "test": "tests/test_ci_regressions_prove.py::test_the_gate_requires_the_proof_on_a_pull_request_and_on_a_branch",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "nothing checked that the test of a row added to the registry fails on the code before its fix: a row that runs only on Windows could be green without the fix and nobody would know",
+  "fix": "oss-invisible/playwright@efd5935527de5fa3f81355ae001da2b7bf265ea8",
+  "pr": "oss-invisible/playwright#753",
+  "added": "2026-12-22"
  }
 ]
