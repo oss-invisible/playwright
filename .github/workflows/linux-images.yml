@@ -40,6 +40,8 @@ jobs:
       matrix: ${{ fromJSON(needs.cells.outputs.matrix) }}
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+      - name: a crashed browser leaves its core where the probe reads it
+        run: echo '/tmp/census-cores/core.%p' | sudo tee /proc/sys/kernel/core_pattern
       - name: the user's image, our browser and the official one
         env:
           GITHUB_TOKEN: ${{ github.token }}

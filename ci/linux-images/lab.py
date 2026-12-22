@@ -120,6 +120,7 @@ def cell(cell_id, out):
         flags += ["-e", "TMPDIR=/tmp/tmp" + accent]
     if conditions["cpu"] == "half":
         flags += ["-e", "PROBE_DEADLINE=900"]
+    flags += ["--ulimit", "core=-1"]
     run = ["docker", "run", "--rm", "--name", "census"] + flags + ["census"] + command
     print(" ".join(run), flush=True)
     facts, tail = [], []

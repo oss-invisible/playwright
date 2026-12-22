@@ -24,6 +24,8 @@ PAGE = ("<!doctype html><meta charset=utf-8><style>body{margin:0;background:#c00
 CANVAS_JS = ("const c=document.getElementById('c').getContext('2d');c.fillStyle='rgb(0,128,0)';c.fillRect(0,0,40,40);"
              "return Array.from(c.getImageData(5,5,1,1).data).join(',')")
 CANVAS_OK = "0,128,0,255"
+#: Where the lab's host writes the cores (`kernel.core_pattern`, set by the workflow): inside the container's own /tmp.
+CORES = "/tmp/census-cores"
 DEADLINE = int(os.environ.get("PROBE_DEADLINE", "420"))
 
 
@@ -171,6 +173,21 @@ def browser_output():
                 process.wait()
 
 
+def crash_backtrace():
+    """The stack of the first core a crashed browser left (the lab's host writes them to CORES), read with gdb installed now:
+    a diagnosis added to the fact, never a part of the verdict."""
+    cores = sorted(os.listdir(CORES)) if os.path.isdir(CORES) else []
+    binary = next((os.path.join(folder, "firefox") for folder, _, leaves in os.walk(os.environ["INVISIBLE_PLAYWRIGHT_CACHE_DIR"])
+                   if "libxul.so" in leaves), None)
+    if not cores or binary is None:
+        return "no core (%d) or no binary" % len(cores)
+    shell("command -v gdb || dnf install -y gdb || (apt-get update && apt-get install -y gdb)")
+    out = shell('LD_LIBRARY_PATH="%s" gdb -batch -nx -ex bt -ex "info registers rip" -ex "x/i $pc" -ex "info sharedlibrary" "%s" "%s"'
+                % (os.path.dirname(binary), binary, os.path.join(CORES, cores[0])))
+    frames = [line for line in out.splitlines() if line.startswith("#") or "Program terminated" in line or line.startswith("=>")]
+    return "\n".join(frames[:40]) or out[-2000:]
+
+
 def run_ours(url, launch):
     seen, step = {}, "import"
     log = "/tmp/xvfb-%d.err" % os.getpid()
@@ -203,6 +220,8 @@ def run_ours(url, launch):
             extra["xvfb_stderr"] = open(log, errors="replace").read()[-1200:]
         if launch == 1 and type(error).__name__ == "TimeoutError":
             extra["browser_output"] = browser_output()
+        if launch == 1 and "exited with code -" in str(error):
+            extra["backtrace"] = crash_backtrace()
         fact(browser="ours", launch=launch, ok=False, step=step, error=("%s: %s" % (type(error).__name__, error))[:1500], **extra)
 
 
@@ -348,6 +367,7 @@ def child(args):
 
 
 def main():
+    os.makedirs(CORES, exist_ok=True)
     home, tmp = os.environ.get("HOME"), os.environ.get("TMPDIR")
     for folder in (home, tmp):
         if folder and folder not in ("/", "/proc", "/root"):
