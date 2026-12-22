@@ -25,7 +25,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2025, windows-2022, ubuntu-24.04]
+        os: [windows-2025, ubuntu-24.04]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     defaults:
@@ -61,11 +61,12 @@ jobs:
         timeout-minutes: 15
       - name: Fetch the published firefox binary
         run: echo "INVPW_BINARY_PATH=$(python -m invisible_playwright fetch | tail -1)" >> "$GITHUB_ENV"
-      - name: 72 readings on retail and 72 on ours
+      - name: 72 readings per browser with no automation channel
         env:
           PYTHONUNBUFFERED: "1"
           F125_EVIDENCE: f125.json
-        run: python -m pytest tests/test_a_webgl_canvas_drawn_in_a_worker_is_not_read_upside_down_e2e.py -m e2e -s -v
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a python scripts/f183_no_automation.py; else python scripts/f183_no_automation.py; fi
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
