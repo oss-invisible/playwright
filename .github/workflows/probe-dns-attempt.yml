@@ -1,0 +1,70 @@
+# Diagnostic run on a throwaway branch, never merged: where does the DNS phase of a new connection come from on the name road,
+# on the engine of an existing candidate. Logs go to an artifact. The lab proxy asks for no credentials.
+name: probe-dns-attempt
+on:
+  push:
+    branches: [e78/probe-dns-attempt]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with: { python-version: '3.11' }
+      - name: Wrapper, core of the candidate, client
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install ".[dev]"
+          python -m pip install --force-reinstall --no-deps "invisible-core @ git+https://github.com/oss-invisible/core@e89044bd3b61"
+          python -m pip install "playwright==$(cat scripts/playwright_pin.txt)"
+          python -m playwright install --with-deps firefox
+          sudo apt-get install -y xvfb
+      - name: Engine of the candidate and the retail build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh run download 51167766658 -R oss-invisible/firefox_antidetect_patch -n asset-linux-x86_64 -D "$RUNNER_TEMP/asset"
+          ls -l "$RUNNER_TEMP/asset"
+          mkdir -p "$RUNNER_TEMP/engine" "$RUNNER_TEMP/retail"
+          for a in "$RUNNER_TEMP"/asset/*.tar.*; do tar -xf "$a" -C "$RUNNER_TEMP/engine"; break; done
+          curl -fsSL -o "$RUNNER_TEMP/retail.tar.xz" https://ftp.mozilla.org/pub/firefox/releases/159.0/linux-x86_64/en-US/firefox-159.0.tar.xz
+          tar -xf "$RUNNER_TEMP/retail.tar.xz" -C "$RUNNER_TEMP/retail"
+          FF="$(find "$RUNNER_TEMP/engine" -maxdepth 3 -type f -name firefox | head -1)"
+          test -x "$FF"
+          SEAL="$RUNNER_TEMP/seal.json"
+          INVISIBLE_CORE_AUTOFIX=off INVISIBLE_CORE_PIN=allow python -m invisible_core seal --binary "$FF" --tag firefox-78-candidate -o "$SEAL"
+          { echo "FF=$FF"; echo "INVPW_BINARY_PATH=$FF"; echo "STEALTHFOX_E2E_BINARY=$FF"; echo "INVISIBLE_SEAL_FILE=$SEAL"
+            echo "INVPW_RETAIL_FIREFOX=$RUNNER_TEMP/retail/firefox/firefox"; echo "INVISIBLE_CORE_PIN=allow"; echo "INVISIBLE_CORE_AUTOFIX=off"; } >> "$GITHUB_ENV"
+      - name: Security state and GeoIP of the lab
+        run: |
+          python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
+          python scripts/ci_lab_geoip.py build
+      - name: The name road case, until one run is red (at most 20)
+        run: |
+          mkdir -p "$RUNNER_TEMP/probe"
+          red=0
+          for i in $(seq 1 20); do
+            d="$RUNNER_TEMP/probe/run$i"; mkdir -p "$d"
+            if MOZ_LOG="timestamp,sync,nsHttp:5,nsHostResolver:4" MOZ_LOG_FILE="$d/moz-%PID.log" PYTHONPATH=tests PYTHONUNBUFFERED=1 \
+               xvfb-run -a env -u PYTEST_ADDOPTS python -m pytest "tests/test_a_new_name_costs_dns_time_behind_a_proxy_e2e.py::test_a_new_name_given_by_name_to_a_socks5_proxy_reads_the_declared_difference_of_the_dns_phase" \
+               -m e2e -o addopts= -p no:cacheprovider -p no:rerunfailures -s -v > "$d/pytest.log" 2>&1; then
+              echo "run $i green"; grep -m1 "visits show them" "$d/pytest.log" || true
+              rm -rf "$d"/moz-*
+            else
+              echo "run $i red"; grep -E "visits show them|LAB FAILURE|^E " "$d/pytest.log" | head -30; tail -5 "$d/pytest.log"
+              red=$((red+1)); break
+            fi
+          done
+          du -sh "$RUNNER_TEMP/probe"; echo "red runs: $red"
+          for f in "$RUNNER_TEMP"/probe/run*/moz-*; do [ -f "$f" ] && echo "$f $(grep -c 'Creating DnsAndConnectSocket' "$f")"; done
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: probe-dns-attempt
+          path: ${{ runner.temp }}/probe
+          retention-days: 14
