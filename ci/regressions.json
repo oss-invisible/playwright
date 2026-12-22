@@ -5325,5 +5325,16 @@
   "fix": "oss-invisible/playwright@73fd6a11975a1b6b069d7727e1f492045b61127c",
   "pr": "oss-invisible/playwright#744",
   "added": "2026-12-22"
+ },
+ {
+  "test": "tests/test_no_test_passes_because_a_process_crashed.py::test_no_test_asks_a_process_to_crash_by_itself",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a unit test passed only if CPython crashed a child within 60 s. The crash is a race, rarer since CPython looks for freed frames before it reads them (3.13.10 and 3.14.1): on Python 3.14.11 on Windows it came after 5, 13, 17 and 40 s in four rounds, and in the fifth it did not come and the round of main was red (job 157840945830)",
+  "fix": "oss-invisible/playwright@053cdbf054f1c720e4ebe3385b21d0ba6f12606c",
+  "pr": "oss-invisible/playwright#745",
+  "added": "2026-12-22"
  }
 ]
