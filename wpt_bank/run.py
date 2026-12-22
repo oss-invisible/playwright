@@ -1,6 +1,8 @@
-"""One job of the web-platform-tests bank: the testharness tests of some folders, run by ours and by retail Firefox, alternated, three times each.
+"""One job of the web-platform-tests bank: the testharness tests of some folders, run by ours and by retail Firefox.
 
-The same pages in the same order on both sides, one tab on each, a new browser and profile for every pass. Every result is written as one JSON line as it comes.
+Every page runs once on each side. The pages whose outcomes differ then run three more times on each side, alternating which side goes first.
+The pages of timeouts.json never report in retail: only retail runs them, once, so that merge.py sees when one starts to report.
+Pages are dealt to the jobs by the time they took (durations.json). One tab, a new browser and profile for every pass, every result written as one JSON line as it comes.
 The only clock here is a guard against a page that never reports: it ends as NO_RESULT, an outcome like any other, and the browser is started again.
 """
 from __future__ import annotations
@@ -26,11 +28,13 @@ sys.path.insert(0, str(HERE))
 import _dualstack_cells as cells  # noqa: E402
 import _retail_reference as retail  # noqa: E402
 import collect  # noqa: E402
+import merge  # noqa: E402
 import webfont_probe  # noqa: E402
 from _stock_twin import MARIONETTE_ARGS, OwnDisplay  # noqa: E402
 
 SEED = 1
-PASSES = 3
+REPEATS = 3
+UNKNOWN_S = 0.3
 GUARD_S = {None: 30.0, "long": 90.0}
 
 
@@ -114,6 +118,16 @@ def manifest_tests(manifest: dict, folders: list) -> tuple:
     return sorted(chosen, key=lambda test: test["url"]), left_out
 
 
+def deal(tests: list, costs: dict, shards: int) -> list:
+    """The tests of each job: the longest page first, always to the job with the least to do."""
+    jobs, loads = [[] for _ in range(shards)], [0.0] * shards
+    for test in sorted(tests, key=lambda test: (-costs.get(test["url"], UNKNOWN_S), test["url"])):
+        least = loads.index(min(loads))
+        jobs[least].append(test)
+        loads[least] += costs.get(test["url"], UNKNOWN_S)
+    return [sorted(job, key=lambda test: test["url"]) for job in jobs]
+
+
 def address(url: str) -> str:
     path = url.split("?")[0].split("#")[0]
     flags = path.rsplit("/", 1)[1].split(".")[1:-1]
@@ -195,9 +209,14 @@ def main() -> int:
     system = platform.system().lower()
     tag = "%s-%d" % (system, args.shard)
     tests, left_out = manifest_tests(json.loads(args.manifest.read_text(encoding="utf-8")), args.folders)
-    mine = tests[args.shard::args.shards]
-    (args.out / ("list-%s.json" % tag)).write_text(json.dumps({"system": system, "passes": PASSES, "tests": [t["url"] for t in mine], "left_out": left_out}), encoding="utf-8")
-    print("%d tests in the folders, %d in this job" % (len(tests), len(mine)), flush=True)
+    silent = json.loads((HERE / "timeouts.json").read_text(encoding="utf-8")).get(system, {})
+    costs = dict(json.loads((HERE / "durations.json").read_text(encoding="utf-8")).get(system, {}))
+    costs.update({url: costs.get(url, UNKNOWN_S) / 2 for url in silent})
+    mine = deal(tests, costs, args.shards)[args.shard]
+    listed = [test["url"] for test in mine if test["url"] in silent]
+    listing = {"system": system, "repeats": REPEATS, "tests": [t["url"] for t in mine], "silent": listed, "left_out": left_out}
+    (args.out / ("list-%s.json" % tag)).write_text(json.dumps(listing), encoding="utf-8")
+    print("%d tests in the folders, %d in this job, %d of them only on retail" % (len(tests), len(mine), len(listed)), flush=True)
 
     work = Path(tempfile.mkdtemp(prefix="invpw-wpt-"))
     reports = work / "reports"
@@ -212,16 +231,31 @@ def main() -> int:
             page = browser.new_page()
             dpr = page.evaluate("devicePixelRatio")
         print("device pixel ratio of ours: %s" % dpr, flush=True)
-        for number in range(PASSES):
-            for side in ("ours", "retail") if number % 2 == 0 else ("retail", "ours"):
-                begun = time.monotonic()
+        seen: dict = {}
 
-                def record(url, seconds, report, outcome, side=side, number=number):
-                    results.write(json.dumps({"system": system, "side": side, "pass": number, "url": url, "seconds": round(seconds, 2), "report": report, "outcome": outcome}) + "\n")
-                    results.flush()
+        def run(side, number, pages):
+            if not pages:
+                return
+            begun = time.monotonic()
 
-                one_pass(side, mine, trust_model, dpr, reports, record)
-                print("pass %d %s: %.0f s" % (number, side, time.monotonic() - begun), flush=True)
+            def record(url, seconds, report, outcome):
+                line = {"system": system, "side": side, "pass": number, "url": url, "seconds": round(seconds, 2), "report": report, "outcome": outcome}
+                results.write(json.dumps(line) + "\n")
+                results.flush()
+                if number == 0:
+                    seen[side, url] = {name: status for name, (status, _) in merge.outcomes(line).items()}
+
+            one_pass(side, pages, trust_model, dpr, reports, record)
+            print("pass %d %s: %d pages, %.0f s" % (number, side, len(pages), time.monotonic() - begun), flush=True)
+
+        both = [test for test in mine if test["url"] not in silent]
+        run("ours", 0, both)
+        run("retail", 0, mine)
+        again = [test for test in both if seen.get(("ours", test["url"])) != seen.get(("retail", test["url"]))]
+        (args.out / ("again-%s.json" % tag)).write_text(json.dumps({"system": system, "tests": [t["url"] for t in again]}), encoding="utf-8")
+        for number in range(1, REPEATS + 1):
+            for side in ("retail", "ours") if number % 2 else ("ours", "retail"):
+                run(side, number, again)
     (args.out / ("time-%s.json" % tag)).write_text(json.dumps({"job": tag, "seconds": round(time.monotonic() - started)}), encoding="utf-8")
     return 0
 

@@ -18,7 +18,7 @@ jobs:
     uses: ./.github/workflows/linux-deps.yml
     with:
       name: web-tests
-      packages: xvfb libnss3-tools
+      packages: xvfb libnss3-tools pulseaudio pulseaudio-utils
       playwright_wrapper_ref: ${{ github.sha }}
 
   bank:
@@ -83,6 +83,16 @@ jobs:
           sudo apt-get $APT update
           sudo cp /tmp/linux-deps/*.deb /var/cache/apt/archives/
           sudo apt-get $APT install -y --no-download --no-install-recommends $(cat /tmp/linux-deps/roots.txt)
+      - name: A sound output that goes nowhere, the same for both browsers (the runner has no sound card)
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          mkdir -m 700 "$RUNNER_TEMP/xdg"
+          echo "XDG_RUNTIME_DIR=$RUNNER_TEMP/xdg" >> "$GITHUB_ENV"
+          export XDG_RUNTIME_DIR="$RUNNER_TEMP/xdg"
+          pulseaudio --start --exit-idle-time=-1
+          pactl load-module module-null-sink sink_name=nowhere rate=48000
+          pactl set-default-sink nowhere
       - name: The wrapper (as published), its engine, and what the test server needs
         run: |
           set -euo pipefail
