@@ -198,6 +198,15 @@ jobs:
   noreply-identity:
     uses: oss-invisible/core/.github/workflows/noreply-identity.yml@1baf9479b288a2563010945ca9233c8b1db91202 # core main, the last change of noreply-identity.yml
 
+  # An early answer, not the verdict: the test files this change touches run alone, a few minutes into the round, so a red in one of them is seen before the
+  # suites that hold it end. .github/workflows/changed-tests.yml says what it runs.
+  changed-tests:
+    needs: core-on-index
+    if: needs.core-on-index.outputs.available == 'true' && github.ref != 'refs/heads/main'
+    uses: ./.github/workflows/changed-tests.yml
+    with:
+      artifact: ${{ needs.core-on-index.outputs.artifact }}
+
   unit:
     name: pytest (${{ matrix.os }}, py${{ matrix.python }})
     needs: core-on-index
@@ -596,13 +605,14 @@ jobs:
   # exits 1 without saying which of five inputs went red is a gate somebody has
   # to open five tabs to read.
   gate:
-    needs: [core-on-index, unit, wheel, docs-api, english, claims, version, way-in, install-job, noreply-identity]
+    needs: [core-on-index, changed-tests, unit, wheel, docs-api, english, claims, version, way-in, install-job, noreply-identity]
     if: always()
     runs-on: ubuntu-latest
     steps:
       - name: refuse unless nothing failed
         run: |
           echo "core-on-index: ${{ needs.core-on-index.result }}"
+          echo "changed-tests: ${{ needs.changed-tests.result }}"
           echo "unit:          ${{ needs.unit.result }}"
           echo "wheel:         ${{ needs.wheel.result }}"
           echo "docs-api:      ${{ needs.docs-api.result }}"
@@ -612,6 +622,9 @@ jobs:
           echo "version:       ${{ needs.version.result }}"
           echo "install-job:   ${{ needs.install-job.result }}"
           echo "noreply-identity: ${{ needs.noreply-identity.result }}"
+          case "${{ needs.changed-tests.result }}" in
+            failure|cancelled) echo "a changed test file is red"; exit 1 ;;
+          esac
           case "${{ needs.unit.result }}" in
             failure|cancelled) echo "the suite did not pass"; exit 1 ;;
           esac
