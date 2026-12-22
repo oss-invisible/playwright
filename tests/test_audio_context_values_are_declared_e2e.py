@@ -1,7 +1,8 @@
 """`AudioContext.outputLatency` and `destination.maxChannelCount` are the values the session declares.
 
-What it fixes, in the published engine (firefox-68, series folder `fingerprint/audio/context-values`): the hooks at the top of
-`AudioContext::OutputLatency` and `AudioContext::MaxChannelCount` (`dom/media/webaudio/AudioContext.cpp`) answer
+What it fixes, in the published engine (firefox-68, series folder `fingerprint/audio/context-values`): the hooks at `AudioContext::OutputLatency`
+and `CubebUtils::MaxNumberOfChannels` (where Firefox asks the host for the channels; before firefox-78 the second one was
+at `AudioContext::MaxChannelCount` and answered offline contexts too) answer
 `zoom.stealth.audio.output_latency_ms` / 1000 and `zoom.stealth.audio.max_channel_count` when the pref is > 0, before the engine
 asks the audio device. The core declares both for every persona, because the host's answer is the machine's sound card.
 
@@ -52,3 +53,34 @@ def test_the_audio_context_answers_the_declared_latency_and_channel_count(firefo
     assert host != declared, (host, declared)
     assert host.get("outputLatency") != 0.037, host
     assert host.get("maxChannelCount") != 6, host
+
+
+# The channels a page can render offline are its own request: Firefox reads the sound card only for a
+# realtime context (AudioContext::MaxChannelCount), and a declared card changes nothing offline.
+OFFLINE = """() => {
+  const out = [];
+  for (let n = 1; n <= 32; n++) {
+    const d = new OfflineAudioContext(n, 1, 44100).destination;
+    let set = 'ok';
+    try { d.channelCount = n; } catch (e) { set = e.name; }
+    out.push([n, d.maxChannelCount, set]);
+  }
+  return {offline: out, realtime: new AudioContext().destination.maxChannelCount};
+}"""
+
+
+def test_an_offline_context_has_the_channels_it_was_asked_for(firefox_binary, engine_reaches):
+    from invisible_playwright import InvisiblePlaywright
+
+    with InvisiblePlaywright(seed=42, binary_path=firefox_binary, headless=True, locale="en-US",
+                             timezone="America/New_York", extra_prefs={MAX_CHANNELS: 6}) as browser:
+        page = browser.new_page()
+        page.goto("about:blank", timeout=60_000)
+        got = page.evaluate(OFFLINE)
+
+    assert got["realtime"] == 6, got
+    if not engine_reaches("firefox-78"):
+        # The engines before it answer the declared card offline too: retail answers the request.
+        assert {answered for _, answered, _ in got["offline"]} == {6}, got
+        return
+    assert got["offline"] == [[n, n, "ok"] for n in range(1, 33)], got
