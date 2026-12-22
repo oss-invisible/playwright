@@ -13,6 +13,7 @@ from __future__ import annotations
 import ctypes
 import json
 import sys
+import time
 from typing import Any, Dict, List, Tuple
 
 import pytest
@@ -100,8 +101,8 @@ def _records(text: str) -> List[List[Any]]:
     return [json.loads(line) for line in text.splitlines()]
 
 
-def _perform(evaluate, move, button, pump) -> Dict[str, List[List[Any]]]:
-    """The events of each gesture: ``{name: [[type, pressure, mozPressure, buttons], ...]}``. Each step waits until the page has heard it."""
+def _perform(evaluate, move, button, pump, pause=None) -> Dict[str, List[List[Any]]]:
+    """The events of each gesture: ``{name: [[type, pressure, mozPressure, buttons], ...]}``. Each step waits until the page has heard it, except in the drag session of a retail Firefox (``pause``)."""
     out: Dict[str, List[List[Any]]] = {}
     for name, where, steps, end in GESTURES:
         for document in ("top", "frame"):
@@ -110,18 +111,25 @@ def _perform(evaluate, move, button, pump) -> Dict[str, List[List[Any]]]:
         def types() -> List[str]:
             return [row[0] for row in _records(evaluate(where, READ))]
 
+        held = False
         for step in steps:
+            print("STEP", name, step, flush=True)
+            if held:
+                # a real mouse in a drag session: on Windows the browser is inside the system's modal loop (DoDragDrop) and answers no script until the release,
+                # so these steps are only paced; the drop is waited for after the last one
+                move(step[1], step[2]) if step[0] == "move" else button(step)
+                pause()
+                continue
+            held = pause is not None and name == "drag and drop" and step[0] == "down"
             before = len(types())
             if step[0] == "move":
                 move(step[1], step[2])
                 assert wait_until(lambda: len(types()) > before, _DEADLINE_S, pump), "the page never heard it (%s): %r" % (name, types())
             else:
                 button(step)
-                # inside a drag and drop the release is the drag session's: the page hears the drop, not a mouseup
-                if not (name == "drag and drop" and step[0] == "up"):
-                    heard = HEARD[step]
-                    count = types()[:before].count(heard)
-                    assert wait_until(lambda: types().count(heard) > count, _DEADLINE_S, pump), "the page never heard it (%s): %r" % (name, types())
+                heard = HEARD[step]
+                count = types()[:before].count(heard)
+                assert wait_until(lambda: types().count(heard) > count, _DEADLINE_S, pump), "the page never heard it (%s): %r" % (name, types())
         assert wait_until(lambda: end in types(), _DEADLINE_S, pump), "the gesture never ended (%s): %r" % (name, types())
         out[name] = _records(evaluate(where, READ))
     return out
@@ -172,7 +180,8 @@ return JSON.stringify({x: win.mozInnerScreenX + b.left, y: win.mozInnerScreenY +
             lambda where, expression: driver.eval(expression) if where == "top" else driver.eval_in_frame(expression),
             lambda x, y: mouse.move((origin["x"] + x) * origin["dpr"], (origin["y"] + y) * origin["dpr"]),
             mouse.button,
-            lambda: driver.wait_for_timeout(50))
+            lambda: driver.wait_for_timeout(50),
+            pause=lambda: time.sleep(0.2))
 
 
 def _ours(firefox_binary: str, url: str, humanize: bool) -> Dict[str, List[List[Any]]]:
