@@ -13,12 +13,13 @@ from __future__ import annotations
 
 import asyncio
 import json
+import shutil
+import subprocess
 import threading
 from types import SimpleNamespace
 
 import pytest
 
-from _node import node_test, run_node
 from fakeweb import journey_site, profile_p4
 
 pytestmark = pytest.mark.unit
@@ -44,12 +45,14 @@ console.log(JSON.stringify({navigated, closed: leave()}));
 """
 
 
-@node_test
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
 def test_a_page_that_is_told_that_its_tab_closes_sends_the_keepalive_post_alone_and_any_other_sends_both():
     page = SimpleNamespace(noise=True, own=A, other=O, last_ms=600)
     script = journey_site.noise_script(page).replace("<script>", "").replace("</script>", "")
     told = getattr(profile_p4, "TAB_CLOSES", "(window.__tabCloses = true)")
-    left = json.loads(run_node(READ_THE_PAGEHIDE % (script, told)))
+    out = subprocess.run(["node", "-"], input=READ_THE_PAGEHIDE % (script, told), capture_output=True, text=True, encoding="utf-8", timeout=60)
+    assert out.returncode == 0, out.stderr
+    left = json.loads(out.stdout)
     beacon, post = "beacon %s/beacon?t=pagehide&n=1" % O, "keepalive %s/beacon?t=pagehide&n=2" % O
     assert left["navigated"] == [beacon, post]
     assert left["closed"] == [post], "a page whose tab closes sends a beacon, which goes out through a process that goes with the tab"
