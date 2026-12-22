@@ -5479,5 +5479,16 @@
   "fix": "oss-invisible/playwright@f072299a0bf4a64bb3dea9882b9b05fa4de676ad",
   "pr": "oss-invisible/playwright#754",
   "added": "2026-12-22"
+ },
+ {
+  "test": "tests/test_no_test_replaces_a_function_of_the_time_module.py::test_no_file_of_the_tests_replaces_a_function_of_the_time_module",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a test replaced a function of the time module on the system module, so its fake clock was the clock of the whole process and a test could fail by chance",
+  "fix": "oss-invisible/playwright@ac048ca8535340254682ddbe83819cb5a3762972",
+  "pr": "oss-invisible/playwright#758",
+  "added": "2026-12-22"
  }
 ]
