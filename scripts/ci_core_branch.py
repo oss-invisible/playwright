@@ -15,7 +15,9 @@ one, and the unit suite and the checks that install this package run against tha
         `. _ - /`, does not start with `-`, `.` or `/`, does not end with `/`, `.` or `.lock`, and has no `..` and no `//`.
         A line that starts with `core-ref` and optional blanks and `:` in any case but does not fit is an ERROR, not an
         ignored line; so are two such lines. A declared branch and the line must exist in the core's repository: one that does
-        not is red, and the message names it. The line file has comments (`#`) and exactly one branch name; no file is no line. The commit is asked once, here, and the job checks out that sha: a branch that moves in the
+        not is red, and the message names it. The branch may also have been merged by a pull request of that repository (merging
+        deletes the branch; the commit that was merged is then the last head of that pull request). The line file has comments (`#`)
+        and exactly one branch name; no file is no line. The commit is asked once, here, and the job checks out that sha: a branch that moves in the
         middle of the round is not read twice. Writes `branch` and `sha` to $GITHUB_OUTPUT.
 
     ci_core_branch.py check-wheel --dir DIR --pin VERSION --branch NAME --sha SHA
@@ -28,13 +30,18 @@ Nothing here is read by a release: publish.yml asks the index itself and does no
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import pathlib
 import re
 import subprocess
 import sys
+import urllib.error
+import urllib.request
 
 CORE_REPO_URL = "https://github.com/oss-invisible/core"
+#: The pull requests of the core whose head branch is one of that repository (never a fork's), closed ones only.
+CORE_CLOSED_PULLS_URL = "https://api.github.com/repos/oss-invisible/core/pulls?state=closed&per_page=100&head=oss-invisible:"
 
 #: One question to the core's repository is asked up to LS_REMOTE_ATTEMPTS times, each bounded by LS_REMOTE_TIMEOUT_SECONDS; an
 #: exit 0 is an answer (an empty one too: the branch does not exist), and a call that gave none is red, never "no such branch".
@@ -81,6 +88,42 @@ def _ls_remote_heads(branch: str) -> str:
     raise CoreBranchError(f"blocked: cannot ask {CORE_REPO_URL} for its branches (refs/heads/{branch}): no answer in "
                           f"{LS_REMOTE_ATTEMPTS} attempts ({'; '.join(failed)}). The core of this round is not known, and no job "
                           "runs on a guess")
+
+
+def _closed_pulls(branch: str) -> str:
+    """What GitHub says about the closed pull requests of the core whose head is ``branch``."""
+    headers = {"Accept": "application/vnd.github+json", "User-Agent": "ci-core-branch"}
+    if os.environ.get("GH_TOKEN"):
+        headers["Authorization"] = f"Bearer {os.environ['GH_TOKEN']}"
+    request = urllib.request.Request(CORE_CLOSED_PULLS_URL + branch, headers=headers)
+    failed = []
+    for attempt in range(1, LS_REMOTE_ATTEMPTS + 1):
+        try:
+            with urllib.request.urlopen(request, timeout=LS_REMOTE_TIMEOUT_SECONDS) as answer:
+                return answer.read().decode("utf-8")
+        except (urllib.error.URLError, OSError) as exc:
+            failed.append(f"attempt {attempt}: {exc}")
+    raise CoreBranchError(f"blocked: `{branch}` is not a branch of the core, and its merged pull requests cannot be asked: no "
+                          f"answer in {LS_REMOTE_ATTEMPTS} attempts ({'; '.join(failed)})")
+
+
+def _merged_head(text: str) -> tuple[int, str] | None:
+    """(number, head sha) of the pull request merged last among those of ``text``, or None: a closed one that was not merged
+    is not the core anyone meant."""
+    try:
+        merged = [(p["merged_at"], p["number"], p["head"]["sha"]) for p in json.loads(text) if p.get("merged_at")]
+    except (ValueError, TypeError, KeyError, AttributeError) as exc:
+        raise CoreBranchError(f"the answer about the pull requests of the core cannot be read: {exc!r}") from None
+    if not merged:
+        return None
+    _, number, sha = max(merged)
+    if not _SHA40.fullmatch(str(sha)):
+        raise CoreBranchError(f"the head {sha!r} of pull request #{number} of the core is not 40 lower-case hex characters")
+    return number, sha
+
+
+def _listed(text: str, branch: str) -> bool:
+    return any(row.partition("\t")[2].strip() == f"refs/heads/{branch}" for row in (text or "").splitlines())
 
 
 def _head_sha(text: str, branch: str, pin: str | None) -> str:
@@ -149,13 +192,20 @@ def read_core_line(path) -> str | None:
 
 
 def resolve(event: str, ref_name: str, head_ref: str | None, body: str | None, pin: str | None, ls_remote=None,
-            line_file=None) -> tuple[str, str, str]:
-    """(branch, sha, why). ``ls_remote(branch)`` returns the text of `git ls-remote --heads` (injected by the tests)."""
+            closed_pulls=None, line_file=None) -> tuple[str, str, str]:
+    """(branch, sha, why). ``ls_remote(branch)`` returns the text of `git ls-remote --heads`, ``closed_pulls(branch)`` the
+    answer of GitHub about the closed pull requests with that head (both injected by the tests; no second question without
+    the second). A branch that is gone because it was merged is taken before the core line."""
     ask = ls_remote or _ls_remote_heads
     branch, why = choose_core_branch(event, ref_name, head_ref, body)
     text = ask(branch)
+    there = _listed(text, branch)
+    if closed_pulls and not there:
+        found = _merged_head(closed_pulls(branch))
+        if found:
+            number, sha = found
+            return branch, sha, f"{why}; the branch is gone, this is the head of pull request #{number} of the core, merged"
     declared = event == "pull_request" and declared_core_refs(body or "")
-    there = any(row.partition("\t")[2].strip() == f"refs/heads/{branch}" for row in (text or "").splitlines())
     line = None if declared or there or line_file is None else read_core_line(line_file)
     if line:
         branch, why = line, f"the core line of the release (the core has no branch `{branch}`)"
@@ -215,7 +265,8 @@ def _main(argv: list[str]) -> int:
     try:
         if args.command == "resolve":
             body = pathlib.Path(args.body_file).read_text(encoding="utf-8") if args.body_file else ""
-            branch, sha, why = resolve(args.event, args.ref_name, args.head_ref, body, args.pin, line_file=args.line_file)
+            branch, sha, why = resolve(args.event, args.ref_name, args.head_ref, body, args.pin, closed_pulls=_closed_pulls,
+                                       line_file=args.line_file)
             print(f"core branch `{branch}` at {sha}: {why}")
             _out("GITHUB_OUTPUT", f"branch={branch}\nsha={sha}")
             _out("GITHUB_STEP_SUMMARY", f"invisible_core=={args.pin} is not on the index: this round builds the core branch `{branch}` "
