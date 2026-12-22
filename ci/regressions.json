@@ -5523,5 +5523,16 @@
   "fix": "oss-invisible/playwright@4c40f951ec049fb7c496af2411a9472d17b4cd14",
   "pr": "oss-invisible/playwright#765",
   "added": "2026-12-22"
+ },
+ {
+  "test": "tests/test_a_reply_comes_after_the_events_of_its_page.py::test_the_binding_call_reaches_the_client_before_the_reply",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the reply of a command could reach the client before the bindingCall or the fileChooser the command caused, which are announced from a thread, so an exposed function had not run when the command returned",
+  "fix": "oss-invisible/playwright@ddcd959885e5a1f7039c1dc2e9484523edccfa19",
+  "pr": "oss-invisible/playwright#769",
+  "added": "2026-12-23"
  }
 ]
