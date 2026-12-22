@@ -1,0 +1,205 @@
+"""What a command caused reaches the client before the reply of the command, as it does from Playwright's server.
+
+⛔ WHAT WENT WRONG. A `bindingCall` is said by a thread of its own, because saying it asks the engine for the address of the
+document that called. The reply of the command did not wait for that thread, so `page.evaluate("window.notify()")` could return
+before the client had heard of the call: the function had not run yet. A `fileChooser` is said the same way.
+
+Known-bad: `Server.handle` handing back the answer of `obj.call` as soon as it returns.
+"""
+from __future__ import annotations
+
+import json
+import queue
+import threading
+import time
+from types import SimpleNamespace
+from typing import Any, Dict, List
+
+import pytest
+
+from invisible_playwright._juggler.dispatcher import Deferred, Server, may_answer_later
+from invisible_playwright._juggler.server import PageDispatcher
+
+pytestmark = pytest.mark.unit
+
+
+class _Wire:
+    def __init__(self) -> None:
+        self.sent: List[Dict] = []
+
+    def emit_message(self, message: Dict) -> None:
+        self.sent.append(message)
+
+    def methods(self) -> List[str]:
+        return [m.get("method") for m in self.sent]
+
+
+class _Engine:
+    """The engine as the announcement sees it: the address of the document is answered when the test says so, call by call."""
+
+    def __init__(self) -> None:
+        self.answers: List[threading.Event] = [threading.Event(), threading.Event()]
+        self._asked = 0
+
+    def call_raw(self, context_id: str, expression: str, args: List, **kwargs: Any) -> Dict:
+        gate = self.answers[self._asked]
+        self._asked += 1
+        gate.wait(20)
+        return {"value": "http://here/"}
+
+    def frame_of_context(self, context_id: str) -> str:
+        return "frame-1"
+
+
+class _Starter:
+    def start(self, **thread_arguments: Any) -> None:
+        threading.Thread(daemon=True, **thread_arguments).start()
+
+
+def _page() -> "tuple[Server, _Wire, _Engine, PageDispatcher]":
+    server = Server()
+    wire = _Wire()
+    server.attach(wire)
+    engine = _Engine()
+    page = PageDispatcher.__new__(PageDispatcher)
+    page.server = server
+    page.guid = "page@1"
+    page.parent = None
+    page.disposed = False
+    conn = SimpleNamespace(_closed=False, handler_errors=[])
+    page.context = SimpleNamespace(_exposed={}, browser=SimpleNamespace(thread_starter=_Starter(), conn=conn))
+    page.injected = engine
+    page.frame = SimpleNamespace(frame_id="frame-1")
+    page.frame_for = lambda frame_id: SimpleNamespace(channel={"guid": "page@1"}, committed_url="http://here/")
+    page._exposed = {"notify": "native_notify"}
+    page._request_log = []
+    page._binding_jobs = queue.Queue()
+    page._binding_running = False
+    page._binding_lock = threading.Lock()
+    page._binding_ends = {}
+    page.send = lambda method, params=None: {}
+    server.register(page)
+    return server, wire, engine, page
+
+
+def _calls(page: PageDispatcher, seq: int = 1) -> None:
+    """The engine's `Page.bindingCalled`, as the reader hands it over."""
+    page._on_binding_called({"executionContextId": "ctx-1", "payload": json.dumps({"name": "notify", "seq": seq, "args": []})})
+
+
+class _Command:
+    """A command of the page on a thread of its own; its reply is written on the wire where the transport would post it."""
+
+    def __init__(self, server: Server, wire: _Wire, method: str = "bringToFront") -> None:
+        def run() -> None:
+            try:
+                server.handle({"guid": "page@1", "method": method, "params": {}})
+            except Exception as failure:  # noqa: BLE001 - an error is a reply too
+                wire.sent.append({"method": "ERROR", "params": {"message": str(failure)}})
+            else:
+                wire.sent.append({"method": "REPLY"})
+
+        self.thread = threading.Thread(target=run, daemon=True)
+        self.thread.start()
+
+    def replied(self, within: float = 5.0) -> bool:
+        self.thread.join(within)
+        return not self.thread.is_alive()
+
+
+def _order(wire: _Wire) -> List[str]:
+    return [m for m in wire.methods() if m in ("bindingCall", "REPLY", "ERROR")]
+
+
+@pytest.mark.parametrize("method", ["bringToFront", "requests"])
+def test_the_binding_call_reaches_the_client_before_the_reply(method):
+    server, wire, engine, page = _page()
+    _calls(page)
+    command = _Command(server, wire, method)
+    threading.Timer(0.3, engine.answers[0].set).start()
+    assert command.replied()
+    time.sleep(0.2)
+    assert _order(wire) == ["bindingCall", "REPLY"]
+
+
+def test_an_error_reply_comes_after_the_events_too():
+    server, wire, engine, page = _page()
+
+    def refused(method, params=None):
+        raise RuntimeError("the engine said no")
+
+    page.send = refused
+    _calls(page)
+    command = _Command(server, wire)
+    threading.Timer(0.3, engine.answers[0].set).start()
+    assert command.replied()
+    time.sleep(0.2)
+    assert _order(wire) == ["bindingCall", "ERROR"]
+
+
+def test_a_call_made_after_the_engine_answered_holds_nothing():
+    server, wire, engine, page = _page()
+    _calls(page, 1)
+    command = _Command(server, wire)
+    assert not command.replied(0.3)
+    _calls(page, 2)                # the reply has its number already: this one is not waited for
+    engine.answers[0].set()
+    assert command.replied()
+    assert _order(wire) == ["bindingCall", "REPLY"]
+    engine.answers[1].set()
+
+
+def test_a_command_sent_while_the_function_runs_does_not_wait_for_it():
+    server, wire, engine, page = _page()
+    engine.answers[0].set()
+    _calls(page)
+    assert _Command(server, wire).replied()
+    assert _Command(server, wire).replied()      # the client has not answered the call: nothing waits for that
+    assert _order(wire) == ["bindingCall", "REPLY", "REPLY"]
+
+
+@pytest.mark.parametrize("gone", ["the page closes", "the engine dies"])
+def test_the_wait_ends_when_nothing_more_can_be_said(gone):
+    server, wire, engine, page = _page()
+    _calls(page)
+    command = _Command(server, wire)
+    assert not command.replied(0.3)
+    if gone == "the page closes":
+        page.released()
+    else:
+        page.conn._closed = True
+    assert command.replied()
+    engine.answers[0].set()
+
+
+def test_a_page_that_never_got_such_an_event_owes_nothing():
+    server, wire, engine, page = _page()
+    assert page.events_owed() is None
+    assert _Command(server, wire).replied()
+    assert "_owed_events" not in page.__dict__
+
+
+def test_a_command_answered_at_once_does_not_hold_a_worker_to_wait():
+    server, wire, engine, page = _page()
+    _calls(page)
+    with may_answer_later():
+        answer = server.handle({"guid": "page@1", "method": "requests", "params": {}})
+    assert isinstance(answer, Deferred)
+    engine.answers[0].set()
+
+
+def test_the_file_chooser_reaches_the_client_before_the_reply():
+    server, wire, engine, page = _page()
+    heard = threading.Event()
+
+    def announce(params):
+        heard.wait(20)
+        wire.sent.append({"method": "bindingCall"})
+
+    page._announce_file_chooser = announce
+    page._on_juggler_event("Page.fileChooserOpened", {})
+    command = _Command(server, wire)
+    threading.Timer(0.3, heard.set).start()
+    assert command.replied()
+    time.sleep(0.2)
+    assert _order(wire) == ["bindingCall", "REPLY"]

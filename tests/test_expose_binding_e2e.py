@@ -293,3 +293,34 @@ def test_a_worker_gets_nothing(browser, url):
     page.goto(url + "?again", wait_until="load")
     seen = page.evaluate(probe)
     assert seen == base and seen["foo"] == "undefined"
+
+
+def test_a_function_that_drives_the_browser_while_the_command_that_called_it_waits(browser, url):
+    """The reply of a command comes after the events the command caused: the function the page called is announced before that reply,
+    and what the function then asks of the browser, the same page, another one, a dialog, must not wait for it."""
+    context = browser.new_context()
+    page, other = context.new_page(), context.new_page()
+    page.goto(url, wait_until="load")
+    other.goto(url, wait_until="load")
+    page.on("dialog", lambda dialog: dialog.accept())
+    seen = []
+
+    def work():
+        seen.append(page.evaluate("1 + 1"))
+        seen.append(other.evaluate("2 + 2"))
+        seen.append(page.evaluate("confirm('go on?')"))
+        return "done"
+
+    page.expose_function("work", work)
+    assert page.evaluate("work()") == "done"
+    assert seen == [2, 4, True]
+
+
+def test_the_function_has_run_when_the_command_that_called_it_returns(browser, url):
+    page = browser.new_context().new_page()
+    page.goto(url, wait_until="load")
+    seen = []
+    page.expose_function("notify", lambda n: seen.append(n))
+    for n in range(20):
+        page.evaluate("n => { notify(n); }", n)
+        assert seen[-1:] == [n]
