@@ -5435,5 +5435,16 @@
   "fix": "oss-invisible/playwright@c1727ad0875f32037d65f04e33221944feba979c",
   "pr": "oss-invisible/playwright#752",
   "added": "2026-12-22"
+ },
+ {
+  "test": "tests/test_the_questions_to_the_resolver_of_the_machine_are_read_by_the_processes_of_each_run.py::test_a_run_of_ours_whose_ping_processes_opened_no_connection_to_the_proxy_is_red_with_what_was_read",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the Windows lab read the DNS channel right after the last ping process left and kept no connection of the proxy: a by-name run with no question of the ping processes did not say whether the ping stopped before the network or the channel was read too early (runs c16 and c17 of by-name-socks5-context)",
+  "fix": "oss-invisible/playwright@b7bbb5c153a8da4baad05cd7b3dcf6a1eeae2fd8",
+  "pr": "oss-invisible/playwright#757",
+  "added": "2026-12-22"
  }
 ]
