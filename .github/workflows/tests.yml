@@ -605,7 +605,7 @@ jobs:
   # exits 1 without saying which of five inputs went red is a gate somebody has
   # to open five tabs to read.
   gate:
-    needs: [core-on-index, changed-tests, unit, wheel, docs-api, english, claims, version, way-in, install-job, noreply-identity]
+    needs: [core-on-index, changed-tests, unit, wheel, docs-api, english, claims, version, way-in, install-job, noreply-identity, list-against-main]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -622,6 +622,7 @@ jobs:
           echo "version:       ${{ needs.version.result }}"
           echo "install-job:   ${{ needs.install-job.result }}"
           echo "noreply-identity: ${{ needs.noreply-identity.result }}"
+          echo "list-against-main: ${{ needs.list-against-main.result }}"
           case "${{ needs.changed-tests.result }}" in
             failure|cancelled) echo "a changed test file is red"; exit 1 ;;
           esac
@@ -657,6 +658,9 @@ jobs:
           if [ "${{ needs.noreply-identity.result }}" != "success" ]; then
             echo "a commit or tag of this change has an email that is not a GitHub noreply address"; exit 1
           fi
+          if [ "${{ needs.list-against-main.result }}" != "success" ]; then
+            echo "the suite list does not agree with main's, or it was not compared"; exit 1
+          fi
           echo "ok"
 
   # Measured 2026-09-04: 0.10.0 was on the index while main sat on 0.10.0 with
@@ -672,6 +676,32 @@ jobs:
   # people learn to skip. Bumping publishes nothing - publishing happens on a
   # tag push - so main on an unreleased version is the normal state between
   # releases and the rule costs one line.
+  # The comparison of the suite list with main's, in the first seconds: the judge of the suite does the same one, but only when the suite has run
+  # (a changed fragment of main was red after 8 minutes and 10,816 passed tests, run 51089219545). The function is main's.
+  list-against-main:
+    name: the suite list against main
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5 (v5.6.0)
+        with:
+          python-version: "3.12"
+      - name: every row and every fragment of main is still here
+        shell: bash
+        run: |
+          set -euo pipefail
+          python scripts/ci_git_network.py git fetch --no-tags --depth=1 origin main:refs/remotes/origin/main
+          mkdir -p "$RUNNER_TEMP/main"
+          git show origin/main:scripts/ci_verdict.py > "$RUNNER_TEMP/main/ci_verdict.py"
+          git show origin/main:ci/required-suites.json > "$RUNNER_TEMP/main/required-suites.json"
+          if git cat-file -e origin/main:ci/retired-tests.json; then git show origin/main:ci/retired-tests.json > "$RUNNER_TEMP/main/retired-tests.json"; fi
+          git archive origin/main ci/required-suites.d | (cd "$RUNNER_TEMP/main" && tar -x)
+          mv "$RUNNER_TEMP/main/ci/required-suites.d" "$RUNNER_TEMP/main/required-suites.d"
+          # A main older than this command has no `list`: then the judge of this commit compares, and the suite's verdict still runs main's.
+          JUDGE="$RUNNER_TEMP/main/ci_verdict.py"
+          grep -q "^def cmd_list" "$JUDGE" || JUDGE=scripts/ci_verdict.py
+          python "$JUDGE" list --required ci/required-suites.json --main-required "$RUNNER_TEMP/main/required-suites.json"
+
   version:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
