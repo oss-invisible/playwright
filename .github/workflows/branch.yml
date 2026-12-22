@@ -22,7 +22,8 @@ on:
   push:
     # Tags do not start this workflow: with only branches filtered, a tag push
     # is not matched. The merge queue branches are rounds of their own.
-    branches-ignore: [main, "gh-readonly-queue/**"]
+    # The measurement branch of F125 runs only its own workflow (removed before the branch enters a line).
+    branches-ignore: [main, "gh-readonly-queue/**", r78/f125-worker-canvas]
 
 permissions:
   contents: read
