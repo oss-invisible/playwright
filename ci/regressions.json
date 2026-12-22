@@ -5479,5 +5479,16 @@
   "fix": "oss-invisible/playwright@f072299a0bf4a64bb3dea9882b9b05fa4de676ad",
   "pr": "oss-invisible/playwright#754",
   "added": "2026-12-22"
+ },
+ {
+  "test": "tests/test_a_popup_opened_by_a_click_is_not_judged_by_a_clock_of_the_gesture.py::test_no_e2e_file_opens_a_popup_by_a_click_that_the_clock_of_the_gesture_can_lose",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "twelve e2e files opened a popup with a click under the engine's 5 s clock of the user gesture, so a browser that stood still between the press and the release made no popup and the test was red for the machine (runs 51046901633 and 51057818494)",
+  "fix": "oss-invisible/playwright@7e101f6725b705d9f3f2a07d0ad8d9e89eb26e75",
+  "pr": "oss-invisible/playwright#768",
+  "added": "2026-12-23"
  }
 ]
