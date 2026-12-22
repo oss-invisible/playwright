@@ -100,7 +100,7 @@ def cell(cell_id, out):
     for name in ("probe.py", "Dockerfile"):
         shutil.copy(os.path.join(HERE, name), context)
     args = {"BASE": image["base"], "SETUP": image["setup"], "DEPS": image["deps"] if spec["variant"] == "deps" else "true",
-            "PY": image["python"], "ROOT": root, "PACKAGE": CONFIG["package"]}
+            "PY": image["python"], "ROOT": root, "PACKAGE": CONFIG["package"], "CORE": CONFIG.get("core", "")}
     build = ["docker", "build", "--progress=plain", "-t", "census", "--secret", "id=gh,env=GITHUB_TOKEN"]
     for key, value in args.items():
         build += ["--build-arg", "%s=%s" % (key, value)]

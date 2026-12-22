@@ -1,5 +1,6 @@
 {
   "package": "invisible-playwright==77.65.2",
+  "core": "https://github.com/oss-invisible/core/archive/201990437df563da3fd861ed13cc59db2deeb036.tar.gz",
   "reference": {
     "firefox_url": "https://archive.mozilla.org/pub/firefox/releases/159.0/linux-x86_64/en-US/firefox-159.0.tar.xz",
     "firefox_sha256": "54536fcd120af484d4c56272a5a1cf4af57b9c713d1a3b1e775da192dd541fcd",
