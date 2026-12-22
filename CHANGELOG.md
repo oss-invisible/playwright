@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+- `fetch` downloads the GeoIP database too, so an image prepared with `fetch` has everything a launch reads (#635). A failed download is a
+  warning.
+
 ## [77.65.2] - 2026-12-22
 
 77.65.1 was tagged but never published; its changes ship in 77.65.2. One of its tests let two threads decide the order of two commands,
