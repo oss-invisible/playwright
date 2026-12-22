@@ -930,7 +930,7 @@ jobs:
           retention-days: 14
 
   # THE CELLS OF THE NETWORK, Linux: the tests that compare ours with retail Firefox 159 behind a lab proxy, each in a part of its own (part 1: the CONNECTs to a proxy that asks for credentials, part 2: the DoH questions of a visit
-  # behind a proxy, part 3: the slow DoH against the user at home, part 4: speak() of an utterance, part 5: an http page in a CONNECT to its origin that has an HTTPS record), with the same setup as the network oracle's job (the security state, the engine, the GeoIP database made by the repository, the retail build) and without its A/A, so that the oracle's job holds the oracle and the
+  # behind a proxy, part 3: the slow DoH against the user at home, part 4: speak() of an utterance, part 5: an http page in a CONNECT to its origin that has an HTTPS record, part 6: the lookup that only a new connection waits for, part 7: a page behind a proxy whose DoH does not answer), with the same setup as the network oracle's job (the security state, the engine, the GeoIP database made by the repository, the retail build) and without its A/A, so that the oracle's job holds the oracle and the
   # channel's HTTPS question only.
   e2e-network-cells:
     name: e2e (network cells, linux, part ${{ matrix.part }})
@@ -941,11 +941,12 @@ jobs:
     # questions of a visit) is 10 + 3 + 2 = 15, part 3 (the slow DoH against the user at home) is 10 + 1 + 2 = 13, part 4 (speak() against retail) is 10 + 1 + 2 = 13, part 5 (an http page in a CONNECT to its origin) is 10 + 3 + 2 = 15 (tests/test_every_e2e_run_has_a_step_timeout_and_a_memory_guard.py reads the limits of each part: a step held to `matrix.part == N` counts in that part only). The 1 minute of part 1 is the double of its
     # longest measured duration (25 s on Windows, 20 s on Linux in run 50554311024; 21 s and 18 s in run 50555952004, so 50 s) rounded up to a whole minute; the 3 minutes of part 2 are the double of its longest measured duration (51 s on Linux,
     # 64 s on Windows in run 50549935938, so 128 s) rounded up to a whole minute. The 1 minute of part 3 is the double of its longest measured duration (26 s on Linux, 28 s on Windows in run 50555919487, so 56 s) rounded up to a whole minute; The 1 minute of part 4 is to be measured on the first run (the double of its normal duration, about 20 s, rounded up to a whole minute); part 2 decides the limit of the job. A job that hangs is ended by this limit with its evidence uploaded (if: always()).
-    timeout-minutes: 15
+    # Part 6 (the lookup that only a new connection waits for) is 10 + 3 + 2 = 15 and part 7 (a page behind a proxy whose DoH does not answer) is 10 + 8 + 2 = 20, the most a part needs now.
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3, 4, 5]
+        part: [1, 2, 3, 4, 5, 6, 7]
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with: { fetch-depth: 1 }
@@ -1097,6 +1098,40 @@ jobs:
           print(counts)
           sys.exit(0 if counts == {"tests": 1, "failures": 0, "errors": 0, "skipped": 0} else 1)
           PY
+      # The source of the entry of the lookup that only a new connection waits for (the row wrapper.e2e.doh, one file, four tests): retail Firefox 159 connected directly to the FakeDoh is the control. Part 6 of this job.
+      # The limit of the step, 3 minutes, is provisional: the step has not run yet, and it is derived again from the first measured run (the double of its longest duration, rounded up to a whole minute).
+      - name: Run the wait for the lookup of a name, retail connected directly and ours behind a proxy
+        if: matrix.part == 6
+        timeout-minutes: 3
+        env:
+          PYTHONUNBUFFERED: "1"
+        run: |
+          xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" env -u PYTEST_ADDOPTS INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_a_request_waits_for_the_lookup_of_its_name_only_when_it_opens_a_connection_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rs -v --junitxml="$RUNNER_TEMP/lookup-on-a-new-connection-e2e.xml"
+          python - "$RUNNER_TEMP/lookup-on-a-new-connection-e2e.xml" <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          root = ET.parse(sys.argv[1]).getroot()
+          suite = root if root.tag == "testsuite" else root.find("testsuite")
+          counts = {k: int(suite.get(k, 0)) for k in ("tests", "failures", "errors", "skipped")}
+          print(counts)
+          sys.exit(0 if counts == {"tests": 4, "failures": 0, "errors": 0, "skipped": 0} else 1)
+          PY
+      # The source of the entry of a page behind a proxy whose DoH does not answer (the row wrapper.e2e.doh, one file, eight cases): retail Firefox 159 behind the same proxy and provider is the control of every case. Part 7 of this job.
+      # The limit of the step, 8 minutes, is provisional: the step has not run yet, and it is derived again from the first measured run (the double of its longest duration, rounded up to a whole minute).
+      - name: Run a page behind a proxy whose DoH does not answer, retail and ours
+        if: matrix.part == 7
+        timeout-minutes: 8
+        env:
+          PYTHONUNBUFFERED: "1"
+        run: |
+          xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" env -u PYTEST_ADDOPTS INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_a_page_opens_behind_a_proxy_when_the_doh_does_not_answer_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rs -v --junitxml="$RUNNER_TEMP/doh-no-answer-e2e.xml"
+          python - "$RUNNER_TEMP/doh-no-answer-e2e.xml" <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          root = ET.parse(sys.argv[1]).getroot()
+          suite = root if root.tag == "testsuite" else root.find("testsuite")
+          counts = {k: int(suite.get(k, 0)) for k in ("tests", "failures", "errors", "skipped")}
+          print(counts)
+          sys.exit(0 if counts == {"tests": 8, "failures": 0, "errors": 0, "skipped": 0} else 1)
+          PY
       - name: The leg ran with the pinned GeoIP database
         if: always()
         shell: bash
@@ -1115,6 +1150,8 @@ jobs:
             ${{ runner.temp }}/slow-doh-e2e.xml
             ${{ runner.temp }}/speak-e2e.xml
             ${{ runner.temp }}/connect-https-rr-e2e.xml
+            ${{ runner.temp }}/lookup-on-a-new-connection-e2e.xml
+            ${{ runner.temp }}/doh-no-answer-e2e.xml
           if-no-files-found: ignore
           retention-days: 14
 
@@ -1268,7 +1305,7 @@ jobs:
           retention-days: 14
 
   # THE CELLS OF THE NETWORK, Windows: the tests that compare ours with retail Firefox 159 behind a lab proxy, each in a part of its own (part 1: the CONNECTs to a proxy that asks for credentials, part 2: the DoH questions of a visit
-  # behind a proxy, part 3: the slow DoH against the user at home, part 4: speak() of an utterance, part 5: an http page in a CONNECT to its origin that has an HTTPS record), with the same setup as the network oracle's job (the security state, the engine, the GeoIP database made by the repository, the retail build) and without its A/A, so that the oracle's job holds the oracle and the
+  # behind a proxy, part 3: the slow DoH against the user at home, part 4: speak() of an utterance, part 5: an http page in a CONNECT to its origin that has an HTTPS record, part 6: the lookup that only a new connection waits for, part 7: a page behind a proxy whose DoH does not answer), with the same setup as the network oracle's job (the security state, the engine, the GeoIP database made by the repository, the retail build) and without its A/A, so that the oracle's job holds the oracle and the
   # channel's HTTPS question only.
   e2e-network-cells-windows:
     name: e2e (network cells, windows, part ${{ matrix.part }})
@@ -1279,11 +1316,12 @@ jobs:
     # questions of a visit) is 10 + 3 + 2 = 15, part 3 (the slow DoH against the user at home) is 10 + 1 + 2 = 13, part 4 (speak() against retail) is 10 + 1 + 2 = 13, part 5 (an http page in a CONNECT to its origin) is 10 + 3 + 2 = 15 (tests/test_every_e2e_run_has_a_step_timeout_and_a_memory_guard.py reads the limits of each part: a step held to `matrix.part == N` counts in that part only). The 1 minute of part 1 is the double of its
     # longest measured duration (25 s on Windows, 20 s on Linux in run 50554311024; 21 s and 18 s in run 50555952004, so 50 s) rounded up to a whole minute; the 3 minutes of part 2 are the double of its longest measured duration (51 s on Linux,
     # 64 s on Windows in run 50549935938, so 128 s) rounded up to a whole minute. The 1 minute of part 3 is the double of its longest measured duration (26 s on Linux, 28 s on Windows in run 50555919487, so 56 s) rounded up to a whole minute; The 1 minute of part 4 is to be measured on the first run (the double of its normal duration, about 20 s, rounded up to a whole minute); part 2 decides the limit of the job. A job that hangs is ended by this limit with its evidence uploaded (if: always()).
-    timeout-minutes: 15
+    # Part 6 (the lookup that only a new connection waits for) is 10 + 3 + 2 = 15 and part 7 (a page behind a proxy whose DoH does not answer) is 10 + 8 + 2 = 20, the most a part needs now.
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3, 4, 5]
+        part: [1, 2, 3, 4, 5, 6, 7]
     # TEMP and TMP on D:\a\_temp, as every Windows job that launches a browser (see e2e-windows): on C: the profiles saturate the disk.
     env:
       TEMP: 'D:\a\_temp'
@@ -1447,6 +1485,40 @@ jobs:
           print(counts)
           sys.exit(0 if counts == {"tests": 1, "failures": 0, "errors": 0, "skipped": 0} else 1)
           PY
+      # The source of the entry of the lookup that only a new connection waits for (the row wrapper.e2e.doh, one file, four tests): retail Firefox 159 connected directly to the FakeDoh is the control. Part 6 of this job.
+      # The limit of the step, 3 minutes, is provisional: the step has not run yet, and it is derived again from the first measured run (the double of its longest duration, rounded up to a whole minute).
+      - name: Run the wait for the lookup of a name, retail connected directly and ours behind a proxy
+        if: matrix.part == 6
+        timeout-minutes: 3
+        env:
+          PYTHONUNBUFFERED: "1"
+        run: |
+          INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_a_request_waits_for_the_lookup_of_its_name_only_when_it_opens_a_connection_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rs -v --junitxml="$RUNNER_TEMP/lookup-on-a-new-connection-e2e.xml"
+          python - "$RUNNER_TEMP/lookup-on-a-new-connection-e2e.xml" <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          root = ET.parse(sys.argv[1]).getroot()
+          suite = root if root.tag == "testsuite" else root.find("testsuite")
+          counts = {k: int(suite.get(k, 0)) for k in ("tests", "failures", "errors", "skipped")}
+          print(counts)
+          sys.exit(0 if counts == {"tests": 4, "failures": 0, "errors": 0, "skipped": 0} else 1)
+          PY
+      # The source of the entry of a page behind a proxy whose DoH does not answer (the row wrapper.e2e.doh, one file, eight cases): retail Firefox 159 behind the same proxy and provider is the control of every case. Part 7 of this job.
+      # The limit of the step, 8 minutes, is provisional: the step has not run yet, and it is derived again from the first measured run (the double of its longest duration, rounded up to a whole minute).
+      - name: Run a page behind a proxy whose DoH does not answer, retail and ours
+        if: matrix.part == 7
+        timeout-minutes: 8
+        env:
+          PYTHONUNBUFFERED: "1"
+        run: |
+          INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_a_page_opens_behind_a_proxy_when_the_doh_does_not_answer_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rs -v --junitxml="$RUNNER_TEMP/doh-no-answer-e2e.xml"
+          python - "$RUNNER_TEMP/doh-no-answer-e2e.xml" <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          root = ET.parse(sys.argv[1]).getroot()
+          suite = root if root.tag == "testsuite" else root.find("testsuite")
+          counts = {k: int(suite.get(k, 0)) for k in ("tests", "failures", "errors", "skipped")}
+          print(counts)
+          sys.exit(0 if counts == {"tests": 8, "failures": 0, "errors": 0, "skipped": 0} else 1)
+          PY
       - name: The leg ran with the pinned GeoIP database
         if: always()
         run: |
@@ -1474,6 +1546,8 @@ jobs:
             ${{ runner.temp }}/slow-doh-e2e.xml
             ${{ runner.temp }}/speak-e2e.xml
             ${{ runner.temp }}/connect-https-rr-e2e.xml
+            ${{ runner.temp }}/lookup-on-a-new-connection-e2e.xml
+            ${{ runner.temp }}/doh-no-answer-e2e.xml
           if-no-files-found: ignore
           retention-days: 14
 
