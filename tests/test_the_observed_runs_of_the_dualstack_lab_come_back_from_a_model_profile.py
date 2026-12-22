@@ -305,17 +305,19 @@ def test_the_model_is_made_by_a_child_process_behind_the_prefix_of_the_network_o
     assert argv[0] == "model" and argv[argv.index("--side") + 1] == side and argv[argv.index("--out") + 1] == str(model.directory)
     assert "the child of the model" in (report / "runs" / ("model-%s.stderr.txt" % side)).read_text(encoding="utf-8"), "its stderr is kept in the folder the workflows upload"
     case = json.loads((world.work / "models" / ("model-%s.case.json" % side)).read_text(encoding="utf-8"))
-    assert not case.get("prefs"), "the model is made with no pref of a case"
+    assert cells.parse_case(case, side)["prefs"] == {}, "the model is made with no pref of a case, the clocks of Happy Eyeballs included: the command ``model`` refuses a case that has one"
 
 
 def test_the_case_of_the_model_is_the_reference_cli46_standard_for_retail_and_the_cell_direct_cli46_for_ours(tmp_path: Path) -> None:
     world = _world(tmp_path)
     retail_case, ours_case = e2e.model_case(world, "retail"), e2e.model_case(world, "ours")
     reference = matrix.Reference("cli46", "standard")
-    assert retail_case == matrix.build_reference_case(reference, world.ports, str(world.ca_bundle))
     cell = next(c for c in matrix.cells_catalogue() if c.id == "direct-cli46")
-    assert ours_case == matrix.build_case(cell, world.ports, str(world.ca_bundle), str(world.geoip), platform="linux")
-    assert not retail_case.get("prefs") and not ours_case.get("prefs") and cell.prefs == () and reference.prefs == ()
+    expected = (matrix.build_reference_case(reference, world.ports, str(world.ca_bundle)), matrix.build_case(cell, world.ports, str(world.ca_bundle), str(world.geoip), platform="linux"))
+    for made in expected:
+        assert made.pop("clock_prefs"), "the run itself has the clocks of Happy Eyeballs, its model does not"
+    assert (retail_case, ours_case) == expected and cell.prefs == () and reference.prefs == ()
+    assert cells.parse_case(retail_case, "retail")["prefs"] == {} and cells.parse_case(ours_case, "ours")["prefs"] == {}
 
 
 @pytest.mark.parametrize("mode, words", [("fail", "no active enrollment that sets"), ("crash", "exited 3 and wrote no result: the child of the model")])

@@ -132,12 +132,12 @@ class World:
         for server in self.proxy_servers:
             server.mark()
 
-    def set_network(self, held: Optional[str], aaaa_first: bool, doh_aaaa_first: bool = False) -> None:
+    def set_network(self, held: Optional[str], aaaa_first: bool, doh_aaaa_first: bool = False, hold_https: bool = True) -> None:
         """The network the next run is made in: the answer of type ``held`` of a name that has both families waits until the site has accepted a connection of the same client over the other family (``_dualstack_latency``; ``latency.RELEASE_GUARD_SECONDS``
         is the one time, a guard: when it runs out the control reads a lab blocked), at the lab's DNS and DoH, whoever asks (both browsers, the proxies); ``held`` None holds nothing (``Cell.held`` of every cell but the twin). ``aaaa_first`` is the condition ``matrix.AAAA_FIRST`` of the run (``Cell.aaaa_first``, ``Reference.aaaa_first``): the lab sends the A answer of a name only after it has sent the AAAA of the
         same name to the same client. ``doh_aaaa_first`` (``Cell.doh_aaaa_first``, a run of ours behind a road) is the order of the DoH alone: its n-th A after its n-th AAAA."""
         if self.latency is not None:
-            latency.write_network(self.latency, held, [matrix.destination_host(d) for d in matrix.HE_DESTINATIONS], aaaa_first=aaaa_first, doh_aaaa_first=doh_aaaa_first)
+            latency.write_network(self.latency, held, [matrix.destination_host(d) for d in matrix.HE_DESTINATIONS], aaaa_first=aaaa_first, doh_aaaa_first=doh_aaaa_first, **({} if hold_https else {"hold_https": False}))
 
     def read(self, path: Path) -> List[Dict[str, Any]]:
         """The records of ``path``, every one that its server had answered before this call included."""
@@ -483,7 +483,7 @@ def execute(world: World, run_id: str, executor: str, side: str, case: Dict[str,
     out_file.unlink(missing_ok=True)
     phase_file.unlink(missing_ok=True)
     servers_file.unlink(missing_ok=True)
-    world.set_network(held, aaaa_first, doh_aaaa_first)
+    world.set_network(held, aaaa_first, doh_aaaa_first, hold_https=matrix.RESOLUTION_DELAY_PREF not in case.get("clock_prefs", {}))      # with a long wait for the preferred address an early HTTPS answer starts nothing
     build = read_build_prefs(world, run_id, side, case, case_file, kept, net) if side != "retail" and case.get("read_prefs") else None      # ours only: retail reads its own in its run (``cells.read_retail_prefs``)
     relay_probe = probe_relay(world, net, probe_relay_of[0], probe_relay_of[1]) if probe_relay_of is not None else None      # before the reset and the marks: what the double wrote for the probe is in no slice of the run
     try:      # every run is born with the doubles of the proxies as new (retail, ours and diagnosis alike): a double that keeps a state is not left as the run before left it
@@ -738,12 +738,14 @@ def returns_cell(cell: matrix.Cell) -> bool:
 
 
 def model_case(world: World, side: str) -> Dict[str, Any]:
-    """The case file of the model of ``side``: the reference ``MODEL_REFERENCE`` for retail, the cell ``MODEL_CELL`` for ours, both with no pref of a case."""
+    """The case file of the model of ``side``: the reference ``MODEL_REFERENCE`` for retail, the cell ``MODEL_CELL`` for ours, both with no pref of a case, the clocks of Happy Eyeballs included: the launch that comes back is given those of its own case."""
     ca = str(world.ca_bundle)
     if side == "retail":
-        return matrix.build_reference_case(MODEL_REFERENCE, world.ports, ca)
-    cell = next(c for c in matrix.cells_catalogue() if c.id == MODEL_CELL)
-    return matrix.build_case(cell, world.ports, ca, str(world.geoip), platform=world.platform)
+        case = matrix.build_reference_case(MODEL_REFERENCE, world.ports, ca)
+    else:
+        case = matrix.build_case(next(c for c in matrix.cells_catalogue() if c.id == MODEL_CELL), world.ports, ca, str(world.geoip), platform=world.platform)
+    del case["clock_prefs"]
+    return case
 
 
 #: The folders the model profile keeps no copy of in the artifact of the report: caches the browser fills while it runs, which are large and say nothing of Nimbus.

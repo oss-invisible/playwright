@@ -2525,7 +2525,7 @@ jobs:
   # browser, no xdist, no rerun); the shared e2e jobs leave the file out (the exclusion of tests/test_the_e2e_suite_is_accounted_for.py). Windows runs one part in a job, as an administrator,
   # on one loopback adapter, and its cells are divided by the seconds the runs took on the Windows legs (tests/gates/dualstack_run_seconds_windows.json, made by scripts/dualstack_run_seconds.py
   # --platform windows from several runs: a retail run behind a SOCKS5 proxy waited about 96 s there before the control of its WebRTC was corrected and about 5 s after, which a count of visits never showed),
-  # in as many parts as the job needs to stay within its 15 minutes. Linux builds the lab with network namespaces and so runs as root, the way the root suite does (`sudo -H -E env -u XDG_RUNTIME_DIR`, the engine copied to /opt/ff), and
+  # in as many parts as keep the work of a job within 15 minutes. Linux builds the lab with network namespaces and so runs as root, the way the root suite does (`sudo -H -E env -u XDG_RUNTIME_DIR`, the engine copied to /opt/ff), and
   # runs TWO parts in a job, the parts 2*pair-1 and 2*pair of 2 * the rows of the system, as two root processes at the same time, each with a lab of its own: the prefix of its namespaces
   # (DUALSTACK_NS_PREFIX, one of DUALSTACK_PREFIXES), its folder of work, its report folder, its junit and its GeoIP record, and no name, port or file in common (tests/_dualstack_lab.py: every
   # name of the namespace space of the machine carries the prefix, nothing of a lab is in the root namespace). The step waits for both, and is red when either is.
@@ -2562,7 +2562,10 @@ jobs:
     needs: [core-on-index, linux-deps-e2e]
     if: needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a'
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    # 30 minutes: the work of an entry fits in 12 (PAIR_LIMIT_SECONDS), and the rest is for a runner whose network is slow. In run 51101379306, job 157797670865, the two downloads made before the tests took 718 s instead of 13 (the packages
+    # of linux-deps-e2e 461 s instead of 7, the engine 257 s instead of 6) and the limit, 15 minutes then, cancelled the job in the middle of its second test. tests/test_the_parts_of_the_dualstack_matrix_weigh_what_a_run_takes.py holds the
+    # work to its 12 minutes and this limit to the work and those downloads.
+    timeout-minutes: 30
     env:
       # The prefixes of the labs a job runs at the same time, one per part (the number of them is the number of parts of a job): [a-z0-9]{1,4}, tests/_dualstack_lab.py PREFIX_PATTERN.
       DUALSTACK_PREFIXES: "d1 d2"
@@ -2576,7 +2579,7 @@ jobs:
         pair: [1, 2, 3, 4, 5, 6, 7]
         # The entries of the four steps that run once for the system (below), three jobs of their own, each with the preparation of the others and none of the matrix, so no pair of parts waits for them:
         # extras-a runs the page behind a proxy that takes the name and the closing of a context (3 + 2 minutes), extras-b a new context behind a proxy (7 minutes),
-        # extras-c the requests without credentials for the captive portal (1 minute). The test of the rule counts the four limits together (it reads only `matrix.part`): 3 + 7 + 2 + 1 = 13, and 13 + 2 of margin is the 15 of the job.
+        # extras-c the requests without credentials for the captive portal (1 minute). The test of the rule counts the four limits together (it reads only `matrix.part`): 3 + 7 + 2 + 1 = 13, and 13 + 2 of margin is 15, within the 30 of the job.
         include:
           - pair: extras-a
           - pair: extras-b
@@ -2678,7 +2681,7 @@ jobs:
       - name: origin/main of the wrapper, for tests/gates/dualstack_known_differences.json and the slots it does not judge (DUALSTACK_MAIN_KNOWN, DUALSTACK_MAIN_UNJUDGED)
         shell: bash
         run: |
-          git fetch --no-tags --depth=1 origin main:refs/remotes/origin/main
+          python scripts/ci_git_network.py git fetch --no-tags --depth=1 origin main:refs/remotes/origin/main
           if git show origin/main:tests/gates/dualstack_known_differences.json > "$RUNNER_TEMP/known-main.json" 2>/dev/null; then
             echo "DUALSTACK_MAIN_KNOWN=$RUNNER_TEMP/known-main.json" >> "$GITHUB_ENV"
           else
@@ -2790,7 +2793,7 @@ jobs:
       # wrapper.e2e.doh, which no other job of this file runs. Retail Firefox 159 and ours behind the same class of proxy, on loopback, as root with the engine copied to /opt/ff and the retail build in /opt/retail, the way the
       # matrix above launches both (`sudo -H -E env -u XDG_RUNTIME_DIR`; no namespace is made here; the retail session makes its own display, ours is headless), on the engine the core of the lab seals (the input
       # `core_ref` of a dispatch names another core, and with it another engine). Its verdict is its own: it runs whatever the matrix said, and its own GeoIP record keeps the record of the parts apart.
-      # Limit 3 minutes: the step took 10 s on Linux pair 1 (run 50546103076, job 155964817525) and pytest alone 13 s (run 50545659466, job 155963489551, 2 failed in 12.57 s), and 72 s in job extras-a of run 50655410959 (failed, not cut by the limit), so 3 minutes is 180 s; the limits of the steps of the job add up under its 15 minutes (the rule of tests/test_every_e2e_run_has_a_step_timeout_and_a_memory_guard.py).
+      # Limit 3 minutes: the step took 10 s on Linux pair 1 (run 50546103076, job 155964817525) and pytest alone 13 s (run 50545659466, job 155963489551, 2 failed in 12.57 s), and 72 s in job extras-a of run 50655410959 (failed, not cut by the limit), so 3 minutes is 180 s; the limits of the steps of the job add up under its 30 minutes (the rule of tests/test_every_e2e_run_has_a_step_timeout_and_a_memory_guard.py).
       - name: The page behind a proxy that takes the name, retail and ours (extras-a)
         if: (success() || failure()) && matrix.pair == 'extras-a'
         timeout-minutes: 3
@@ -2846,7 +2849,7 @@ jobs:
       # time-outs of a TRR lookup (network.trr.request_timeout_mode_trronly_ms and network.trr.request_timeout_ms) and the idle time of the FakeDoh are put out of reach (600000), so an engine that does not cancel never ends the connection: the waits
       # have a guard of 60 s that decides nothing on an engine that keeps the contract, and on one that does not it expires and the cell is red as "blocked".
       # On loopback, as root with the engine copied to /opt/ff, the way the matrix above launches it (`sudo -H -E env -u XDG_RUNTIME_DIR`; no namespace is made here; the session is headless), on the engine the core of the lab seals. Its verdict is its own: it runs whatever the matrix said, and its own GeoIP record keeps the record of the part apart.
-      # Limit 2 minutes: measured on the published engine, where the cell is red as "blocked" after its guard of 60 s (run 50549807773): the step took 65 s on Linux pair 1 (job 155976433963, 22:54:03-22:55:08) and pytest alone "1 failed in 64.52s"; on the engine that keeps the contract the case ends with the last DoH connection, before the guard. With the limits of the other steps of the job and the 2 minutes for the steps that have none, the job does not pass its 15 minutes (the rule of tests/test_every_e2e_run_has_a_step_timeout_and_a_memory_guard.py).
+      # Limit 2 minutes: measured on the published engine, where the cell is red as "blocked" after its guard of 60 s (run 50549807773): the step took 65 s on Linux pair 1 (job 155976433963, 22:54:03-22:55:08) and pytest alone "1 failed in 64.52s"; on the engine that keeps the contract the case ends with the last DoH connection, before the guard. With the limits of the other steps of the job and the 2 minutes for the steps that have none, the job does not pass its 30 minutes (the rule of tests/test_every_e2e_run_has_a_step_timeout_and_a_memory_guard.py).
       - name: Closing a context ends the DoH lookups it holds (extras-a)
         if: (success() || failure()) && matrix.pair == 'extras-a'
         timeout-minutes: 2
@@ -2874,7 +2877,7 @@ jobs:
       # `e2e-network-cells*`, where the engine is the published one: it does not hold the contract the cell asks for, and the cell would be red by construction.
       # On loopback, as root with the engine copied to /opt/ff and the retail build in /opt/retail, the way the steps above launch both (`sudo -H -E env -u XDG_RUNTIME_DIR`; no namespace is made here).
       # Its verdict is its own: it runs whatever the matrix said, and its own GeoIP record keeps the record of the part apart.
-      # Limit 1 minute: measured, the step took 18 s in job extras-c of run 50655410959 (failed, not cut by the limit); twice that, rounded up to the minute, is 1 minute, and the four limits of the job add up to 13 (3 + 7 + 2 + 1) under the 15 minutes of the job, because the test of the rule counts them together (the rule of tests/test_every_e2e_run_has_a_step_timeout_and_a_memory_guard.py).
+      # Limit 1 minute: measured, the step took 18 s in job extras-c of run 50655410959 (failed, not cut by the limit); twice that, rounded up to the minute, is 1 minute, and the four limits of the job add up to 13 (3 + 7 + 2 + 1) under the 30 minutes of the job, because the test of the rule counts them together (the rule of tests/test_every_e2e_run_has_a_step_timeout_and_a_memory_guard.py).
       - name: The proxy sees one request without credentials for the captive portal, retail and ours (extras-c)
         if: (success() || failure()) && matrix.pair == 'extras-c'
         timeout-minutes: 1
@@ -2996,7 +2999,8 @@ jobs:
     needs: core-on-index
     if: needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a'
     runs-on: windows-latest
-    timeout-minutes: 15
+    # 30 minutes: the work of a part fits in 15 (WINDOWS_PART_LIMIT_SECONDS of tests/test_the_parts_of_the_dualstack_matrix_weigh_what_a_run_takes.py), and the rest is for a runner whose network is slow (see e2e-dualstack-linux).
+    timeout-minutes: 30
     # TEMP and TMP on D:\a\_temp, as every Windows job that launches a browser (see e2e-windows): on C: the profiles saturate the disk.
     env:
       TEMP: 'D:\a\_temp'
@@ -3109,7 +3113,7 @@ jobs:
         run: python scripts/ci_lab_geoip.py build
       - name: origin/main of the wrapper, for tests/gates/dualstack_known_differences.json and the slots it does not judge (DUALSTACK_MAIN_KNOWN, DUALSTACK_MAIN_UNJUDGED)
         run: |
-          git fetch --no-tags --depth=1 origin main:refs/remotes/origin/main
+          python scripts/ci_git_network.py git fetch --no-tags --depth=1 origin main:refs/remotes/origin/main
           if git show origin/main:tests/gates/dualstack_known_differences.json > "$RUNNER_TEMP/known-main.json" 2>/dev/null; then
             echo "DUALSTACK_MAIN_KNOWN=$RUNNER_TEMP/known-main.json" >> "$GITHUB_ENV"
           else
@@ -3204,7 +3208,7 @@ jobs:
       # `e2e-network-cells*`, where the engine is the published one: it does not hold the contract the cell asks for, and the cell would be red by construction.
       # On loopback, as the runner's user (no namespace).
       # Its verdict is its own: it runs whatever the matrix said, and its own GeoIP record keeps the record of the part apart.
-      # Limit 3 minutes, PROVISIONAL (an estimate, no run measured it yet): to be corrected after the first run to twice the longest duration measured for the step, rounded up to the minute; this part runs this step and the matrix of its own cells: 3 of the 15 minutes of the job and the 2 for the steps that have none (the rule of tests/test_every_e2e_run_has_a_step_timeout_and_a_memory_guard.py).
+      # Limit 3 minutes, PROVISIONAL (an estimate, no run measured it yet): to be corrected after the first run to twice the longest duration measured for the step, rounded up to the minute; this part runs this step and the matrix of its own cells: 3 of the 30 minutes of the job and the 2 for the steps that have none (the rule of tests/test_every_e2e_run_has_a_step_timeout_and_a_memory_guard.py).
       - name: The proxy sees one request without credentials for the captive portal, retail and ours (third part)
         if: (success() || failure()) && matrix.part == 3
         timeout-minutes: 3

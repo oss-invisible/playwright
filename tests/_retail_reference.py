@@ -219,7 +219,10 @@ def end_session_processes(root_pid: Optional[int], profile: Optional[str], secon
 
     The session's processes are not only the tree of the process ``Popen`` started: on Windows that process is the launcher of Firefox, which ends once it has started the browser and leaves it an orphan (``ppid`` is still its pid,
     ``_dualstack_machine_resolver.ProcessTree``), so ``psutil.Process(root_pid).children()`` finds nothing and the browser, and the log it holds open (``MOZ_LOG_FILE``), outlives the session. The set is the root, every process
-    whose command line holds the directory of the profile of this session (the browser; the profile is unique to the session, made by ``mkdtemp``) and every descendant of those, to the fixed point; each is killed and waited for."""
+    whose command line holds the directory of the profile of this session (the browser; the profile is unique to the session, made by ``mkdtemp``) and every descendant of those, to the fixed point; each is killed and waited for.
+
+    Each number is read as the process that has it NOW. ``psutil.process_iter`` remembers every process it has listed for as long as this process lives: when the system has given the number of a process that ended to the browser,
+    it yields the one of before (its command line is read by number, so it is the browser's; it is "not running", so nothing is killed) or leaves the number out of a listing, and the browser stays alive with its log open."""
     import psutil
 
     marker = os.path.normcase(str(profile)) if profile else None
@@ -232,10 +235,11 @@ def end_session_processes(root_pid: Optional[int], profile: Optional[str], secon
         except psutil.Error:      # the launcher is gone already: the browser it started is found by the profile
             pass
         if marker is not None:
-            for process in psutil.process_iter():
+            for pid in psutil.pids():
                 try:
+                    process = psutil.Process(pid)
                     if any(marker in os.path.normcase(argument) for argument in process.cmdline()):
-                        found[process.pid] = process
+                        found[pid] = process
                 except psutil.Error:
                     pass
         for process in list(found.values()):

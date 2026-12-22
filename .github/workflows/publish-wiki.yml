@@ -97,7 +97,7 @@ jobs:
         run: |
           set -euo pipefail
           repo="${{ github.repository }}"
-          git clone "https://x-access-token:${WIKI_PUSH_TOKEN}@github.com/${repo}.wiki.git" wiki
+          python scripts/ci_git_network.py git clone "https://x-access-token:${WIKI_PUSH_TOKEN}@github.com/${repo}.wiki.git" wiki
           # wipe old generated pages (keep .git) so deletions propagate
           find wiki -maxdepth 1 -name '*.md' -delete
           cp wiki_build/*.md wiki/

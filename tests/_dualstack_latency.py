@@ -66,7 +66,7 @@ RELEASING_FAMILY = {HELD_AAAA: 4, HELD_A: 6}
 RELEASING_FAMILIES = {HELD_AAAA: (4,), HELD_A: (6,), HTTPS_TYPE: (4, 6)}
 
 
-def write_profile(path: Path, held: Optional[str], names: Sequence[str], seconds: float, aaaa_first: bool = False, doh_aaaa_first: bool = False) -> None:
+def write_profile(path: Path, held: Optional[str], names: Sequence[str], seconds: float, aaaa_first: bool = False, doh_aaaa_first: bool = False, hold_https: bool = True) -> None:
     """The network of the next runs: the answers of ``held`` (``A`` or ``AAAA``) of ``names`` are held until the connection of the other family is accepted, and at most ``seconds`` (the guard); ``aaaa_first`` (with ``held``
     None) sends the A of ``names`` after an AAAA of the name (at most ``seconds`` after the question). ``held`` None with no ``aaaa_first`` is the network that holds nothing (no name, no second: a server that reads it answers all at once and
     its records say ``held`` 0). The file is replaced as a whole, so a server never reads half of it."""
@@ -81,17 +81,17 @@ def write_profile(path: Path, held: Optional[str], names: Sequence[str], seconds
         raise ValueError("a held type is one of %s, not %r" % (", ".join(HELD_TYPES), held))
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_name(path.name + ".new")
-    temporary.write_text(json.dumps({"held": held, "names": sorted(n.lower() for n in names), "seconds": seconds, "aaaa_first": aaaa_first, "doh_aaaa_first": doh_aaaa_first}, sort_keys=True) + "\n", encoding="utf-8")
+    temporary.write_text(json.dumps({"held": held, "names": sorted(n.lower() for n in names), "seconds": seconds, "aaaa_first": aaaa_first, "doh_aaaa_first": doh_aaaa_first, "hold_https": hold_https}, sort_keys=True) + "\n", encoding="utf-8")
     os.replace(temporary, path)
 
 
-def write_network(path: Path, held: Optional[str], names: Sequence[str], aaaa_first: bool = False, doh_aaaa_first: bool = False) -> None:
+def write_network(path: Path, held: Optional[str], names: Sequence[str], aaaa_first: bool = False, doh_aaaa_first: bool = False, hold_https: bool = True) -> None:
     """The network of a cell (``Cell.held``): nothing is held (``held`` None), or the answers of ``held`` of ``names`` wait for the connection of the other family; with ``aaaa_first`` (``held`` None only, else ValueError) the A of
     ``names`` is sent after an AAAA of the name; with ``doh_aaaa_first`` (alone, else ValueError) the DoH alone orders them. The seconds written are the guard (``RELEASE_GUARD_SECONDS``)."""
     if aaaa_first and held is not None:
         raise ValueError("a network that sends the AAAA first holds no type, not %r" % (held,))
     on = held is not None or aaaa_first or doh_aaaa_first
-    write_profile(path, held, names if on else (), RELEASE_GUARD_SECONDS if on else 0.0, aaaa_first, doh_aaaa_first)
+    write_profile(path, held, names if on else (), RELEASE_GUARD_SECONDS if on else 0.0, aaaa_first, doh_aaaa_first, hold_https)
 
 
 class Waiter:
@@ -260,7 +260,7 @@ class Profile:
         dualstack-windows-3-50559852258-1 (run 50559852258) the gap between OnARecord and OnAAAARecord was within 1 ms, the resolution of the log), so while the HTTPS answer is held the timer starts from that pair, and when it fires
         Happy Eyeballs has both families and tries IPv6 first; which of the two the host completes first is not ordered by the lab."""
         if qtype == HTTPS_TYPE:
-            return ACCEPT if not has_https and self.aaaa_first(https_owner(name)) else None
+            return ACCEPT if not has_https and self._read().get("hold_https", True) and self.aaaa_first(https_owner(name)) else None
         profile = self._read()
         if profile.get("held") == qtype and self._listed(name):
             return ACCEPT

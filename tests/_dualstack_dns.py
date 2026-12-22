@@ -180,7 +180,9 @@ _END = object()
 
 
 class ZoneServer:
-    """UDP and TCP sockets on every address of ``binds`` (port ``port``); ``log`` receives one record per query, from a thread of its own and in the order the answers were sent (the answer path never calls it).
+    """UDP and TCP sockets on every address of ``binds`` (port ``port``); ``log`` receives one record per query, from a thread of its own (the answer path never calls it).
+    A record is handed over after its answer was sent, by the thread that sent it: the questions answered at once come in the order they were read, and the record of a HELD answer, which a worker of its own sends, can come after
+    that of an answer sent later. A reader finds the record of a held answer by what it says (name, type, ``arrived_mono``), never by its place.
     ``start`` returns once every socket listens; ``flush`` returns once every query read before it is in the log; ``stop`` closes the sockets, then drains the log.
 
     The loops (one for UDP and one for TCP at each address) and the writer of the log are threads of the server, born when it starts. A TCP connection and a held answer are each a job handed to an idle worker of
@@ -210,7 +212,7 @@ class ZoneServer:
         #: is written before each of them (``_dualstack_latency.Profile.generation``), so an AAAA of a run that was left behind never releases the A of the next one.
         self._order_lock = threading.Lock()
         self._aaaa_sent: Set[Tuple[Any, str, str]] = set()
-        #: The records of the answers sent, in order, and the thread that passes them to ``log``; no thread and no queue work when ``log`` is None.
+        #: The records of the answers sent, in the order they were handed over, and the thread that passes them to ``log``; no thread and no queue work when ``log`` is None.
         self._records: "queue.Queue[Union[Dict[str, object], threading.Event, object]]" = queue.Queue()
         self._writer: Optional[threading.Thread] = None
         self._log_failure: Optional[BaseException] = None
