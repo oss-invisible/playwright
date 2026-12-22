@@ -31,10 +31,11 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import _retail_reference as retail
-from _doh_servers import DOH_PROVIDER_PREFS, FakeDoh
+from _doh_servers import DOH_HOST, DOH_PROVIDER_PREFS, FakeDoh
 from _dualstack_cells import CellRetailSession, copy_trust_model, prepare_trust_model_by_retail
 from _http_proxy import HttpProxy
 from _lab_pki import LabCa
+from _servers import LISTEN_QUEUE
 from _session_end import EndingPlaywright
 from _socks_servers import EXIT, Gateway, declare_exit, forget_exit
 
@@ -169,7 +170,7 @@ class BrokenServers:
     def _listen(self, kind: Optional[str]) -> int:
         server = socket.socket()
         server.bind(("127.0.0.1", 0))
-        server.listen(512)
+        server.listen(LISTEN_QUEUE)
         server.settimeout(0.5)
 
         def accept() -> None:
@@ -250,12 +251,17 @@ class BrokenServers:
             return request.reply(404, b"no such site")
         return row.serve(request)
 
-    def seen(self, host: str) -> List[List[str]]:
+    def mark(self) -> int:
+        """Where the next request will be: ``seen`` from here is what one browser sent."""
+        with self._lock:
+            return len(self.hits)
+
+    def seen(self, host: str, since: int) -> List[List[str]]:
         """What the server of ``host`` (and of the other site of the same way and row) received, sorted: the order of parallel requests is not a reading."""
         way, row = labels(host)
         names = ("%s.%s.sites.test" % (way, row), "%s.%s.other.test" % (way, row))
         with self._lock:
-            hits = [h for h in self.hits if h.host in names]
+            hits = [h for h in self.hits[since:] if h.host in names]
         return sorted([h.scheme, "other" if h.host.endswith("other.test") else "site", h.method, h.path, h.headers.get("upgrade-insecure-requests", ""), h.headers.get("sec-fetch-dest", ""),
                        h.headers.get("sec-fetch-mode", ""), h.headers.get("sec-fetch-user", "")] for h in hits)
 
@@ -613,14 +619,17 @@ class Road:
         if name != "direct":
             self.doh = FakeDoh({h: "127.0.0.1" for h in self.hosts})
             self.closers.append(self.doh.close)
+            # The DoH of the lab is signed by the lab CA, which both profiles trust: the lookups of the default context cannot be made to ignore HTTPS errors.
+            self.doh.use_certificate(*self.sites.ca.leaf("doh", [DOH_HOST], ["127.0.0.1"], None))
             self.proxy = _SiteHttpProxy(self.doh, self) if name == "http" else _SiteGateway(self)
             declare_exit(self.proxy.server, EXIT)
             self.closers.append(lambda: (forget_exit(self.proxy.server), self.proxy.close()))
         model = directory / "trust"
         prepare_trust_model_by_retail(retail.retail_executable(), str(self.sites.ca.ca_pem), model)
         self.model = model
-        #: The browsers, launched at first use: ``refused`` (the direct road with 443 closed) is a second pair.
-        self._pairs: Dict[bool, Tuple[Any, Any]] = {}
+        #: The browsers, launched at first use. One pair at a time: ``refused`` (the direct road with 443 closed) needs its own prefs, and a second sync Playwright cannot start while the first runs.
+        self._pair: Optional[Tuple[bool, Tuple[Any, Any]]] = None
+        self._pair_closers: List[Callable[[], None]] = []
 
     def target(self, host: str, port: int) -> Optional[int]:
         """The port of the lab for ``host:port``; None when that port is closed."""
@@ -643,27 +652,43 @@ class Road:
 
     def pair(self, refused: bool) -> Tuple[Any, Any]:
         """``(our browser, retail session)`` for this road."""
-        if refused not in self._pairs:
+        if self._pair is None or self._pair[0] != refused:
+            self._close_pair()
             prefs = self._retail_prefs(refused)
             theirs = CellRetailSession(retail.retail_executable(), prefs, {"pageLoadStrategy": "none", "unhandledPromptBehavior": "ignore"}, trust_model=self.model)
             theirs.__enter__()
-            self.closers.append(lambda t=theirs: t.__exit__(None, None, None))
+            self._pair_closers.append(lambda t=theirs: t.__exit__(None, None, None))
+            # Marionette takes the capabilities as the parameters of ``NewSession`` itself (geckodriver sends them flat): the session of the launch has the defaults, so it is made again with the two that are needed.
+            theirs._marionette.call("WebDriver:DeleteSession", {})
+            theirs._marionette.call("WebDriver:NewSession", {"pageLoadStrategy": "none", "unhandledPromptBehavior": "ignore"})
+            theirs._context = None
             profile = Path(tempfile.mkdtemp(prefix="invpw-broken-", dir=self.directory))
-            self.closers.append(lambda p=profile: shutil.rmtree(p, ignore_errors=True))
+            self._pair_closers.append(lambda p=profile: shutil.rmtree(p, ignore_errors=True))
             copy_trust_model(self.model, profile)
             launch: Dict[str, Any] = {"extra_prefs": prefs} if self.name == "direct" else {
                 "proxy": self.proxy.proxy, "extra_prefs": {"network.proxy.allow_hijacking_localhost": True, "network.proxy.no_proxies_on": "", **DOH_PROVIDER_PREFS}}
             session = EndingPlaywright(seed=42, binary_path=self.binary, headless=True, humanize=False, timezone="America/New_York", locale="en-US", profile_dir=profile, **launch)
             context = session.__enter__()
-            self.closers.append(lambda s=session: s.__exit__(None, None, None))
+            self._pair_closers.append(lambda s=session: s.__exit__(None, None, None))
             browser = context.browser
             session._patch_new_context_defaults(browser)
-            self._pairs[refused] = (browser, theirs)
-        return self._pairs[refused]
+            self._pair = (refused, (browser, theirs))
+        return self._pair[1]
+
+    def _close_pair(self) -> None:
+        errors = []
+        for close in reversed(self._pair_closers):
+            try:
+                close()
+            except Exception as error:      # noqa: BLE001 - every closer runs; the first error is raised below
+                errors.append(error)
+        self._pair, self._pair_closers = None, []
+        if errors:
+            raise errors[0]
 
     def close(self) -> None:
         errors = []
-        for close in reversed(self.closers):
+        for close in [self._close_pair] + self.closers[::-1]:
             try:
                 close()
             except Exception as error:      # noqa: BLE001 - every closer runs; the first error is raised below
@@ -680,14 +705,14 @@ class Road:
         start = "http://%s.%s.start.test:%d/?%s=%s" % (way, row.name, self.sites.plain, way, base64.urlsafe_b64encode(url.encode()).decode())
         return host, url, start
 
-    def settle(self, row: Row, host: str, read: Callable[[], Dict[str, Any]], poke: Callable[[], None]) -> Dict[str, Any]:
+    def settle(self, row: Row, host: str, read: Callable[[], Dict[str, Any]], poke: Callable[[], None], since: int) -> Dict[str, Any]:
         """The reading once it is where the server sends it and five looks in a row agree."""
         deadline = time.monotonic() + GUARD_S
         before, same = None, 0
         while True:
             poke()
             now = read()
-            now["requests"] = self.sites.seen(host)
+            now["requests"] = self.sites.seen(host, since)
             if _arrived(row, now):
                 same = same + 1 if now == before else 1
                 if same >= 5:
@@ -705,6 +730,7 @@ class Road:
         host, url, start = self.addresses(row, way)
         context = browser.new_context()
         api = []
+        since = self.sites.mark()
         try:
             page = context.new_page()
             try:
@@ -738,7 +764,7 @@ class Road:
             def poke() -> None:
                 page.wait_for_timeout(1)
 
-            out = self.settle(row, host, read, poke)
+            out = self.settle(row, host, read, poke, since)
             out["api"] = api
             return out
         finally:
@@ -765,6 +791,7 @@ class Road:
             return command("WebDriver:ExecuteScript", {"script": text, "args": []})
 
         first = command("WebDriver:GetWindowHandle")
+        since = self.sites.mark()
         command("WebDriver:Navigate", {"url": url if way in WAIT_UNTIL else start})
         if way not in WAIT_UNTIL:
             deadline = time.monotonic() + GUARD_S
@@ -794,7 +821,7 @@ class Road:
                 return {"uri": "unreadable: %s" % _first_line(error)}
 
         try:
-            return self.settle(row, host, read, dismiss)
+            return self.settle(row, host, read, dismiss, since)
         finally:
             dismiss()
             for handle in command("WebDriver:GetWindowHandles"):
@@ -842,7 +869,8 @@ def differences(row: Row, way: str, ours: Dict[str, Any], theirs: Dict[str, Any]
     for key in ("uri", "ready", "title", "log", "nav", "requests", "stuck"):
         if ours.get(key) != theirs.get(key):
             out.append("%s: ours %r, retail %r" % (key, ours.get(key), theirs.get(key)))
-    opened = not theirs.get("uri", "").startswith(("about:neterror", "about:certerror", "unreadable", "no ")) and not row.no_document and not theirs.get("stuck")
+    reached = {"goto-load": ("complete",), "goto-dcl": ("interactive", "complete")}.get(way)
+    opened = not theirs.get("uri", "").startswith(("about:neterror", "about:certerror", "unreadable", "no ")) and not row.no_document and not theirs.get("stuck") and (reached is None or theirs.get("ready") in reached)
     if ours.get("api") and opened:
         out.append("the client raised %s on a page retail opens" % ours["api"])
     return out

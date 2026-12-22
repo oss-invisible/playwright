@@ -341,52 +341,52 @@
   ]
  },
  {
-   "id": "wrapper.e2e.broken_sites.direct",
-   "giro": "G2",
-   "os": [
-     "linux",
-     "windows"
-   ],
-   "min_tests": 42,
-   "exact": true,
-   "tests": [
-     "tests/test_broken_sites_direct_e2e.py"
-   ],
-   "marker": "e2e",
-   "needs_root": false,
-   "note": "Every badly behaved site of the table in tests/_broken_sites.py, with no proxy: our browser and RETAIL Firefox 159 open each one by goto, click, window.open and iframe, and the verdict is that the server received the same requests and the document on screen reads the same. One test per row of the table."
+  "id": "wrapper.e2e.broken_sites.direct",
+  "giro": "G2",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "min_tests": 42,
+  "exact": true,
+  "tests": [
+   "tests/test_broken_sites_direct_e2e.py"
+  ],
+  "marker": "e2e",
+  "needs_root": false,
+  "note": "Every badly behaved site of the table in tests/_broken_sites.py, with no proxy: our browser and RETAIL Firefox 159 open each one by goto, click, window.open and iframe, and the verdict is that the server received the same requests and the document on screen reads the same. One test per row of the table."
  },
  {
-   "id": "wrapper.e2e.broken_sites.http_proxy",
-   "giro": "G2",
-   "os": [
-     "linux",
-     "windows"
-   ],
-   "min_tests": 42,
-   "exact": true,
-   "tests": [
-     "tests/test_broken_sites_http_proxy_e2e.py"
-   ],
-   "marker": "e2e",
-   "needs_root": false,
-   "note": "Every badly behaved site of the table in tests/_broken_sites.py, behind an HTTP proxy: our browser and RETAIL Firefox 159 open each one by goto, click, window.open and iframe, and the verdict is that the server received the same requests and the document on screen reads the same. One test per row of the table."
+  "id": "wrapper.e2e.broken_sites.http_proxy",
+  "giro": "G2",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "min_tests": 42,
+  "exact": true,
+  "tests": [
+   "tests/test_broken_sites_http_proxy_e2e.py"
+  ],
+  "marker": "e2e",
+  "needs_root": false,
+  "note": "Every badly behaved site of the table in tests/_broken_sites.py, behind an HTTP proxy: our browser and RETAIL Firefox 159 open each one by goto, click, window.open and iframe, and the verdict is that the server received the same requests and the document on screen reads the same. One test per row of the table."
  },
  {
-   "id": "wrapper.e2e.broken_sites.socks5",
-   "giro": "G2",
-   "os": [
-     "linux",
-     "windows"
-   ],
-   "min_tests": 42,
-   "exact": true,
-   "tests": [
-     "tests/test_broken_sites_socks5_e2e.py"
-   ],
-   "marker": "e2e",
-   "needs_root": false,
-   "note": "Every badly behaved site of the table in tests/_broken_sites.py, behind a SOCKS5 proxy: our browser and RETAIL Firefox 159 open each one by goto, click, window.open and iframe, and the verdict is that the server received the same requests and the document on screen reads the same. One test per row of the table."
+  "id": "wrapper.e2e.broken_sites.socks5",
+  "giro": "G2",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "min_tests": 42,
+  "exact": true,
+  "tests": [
+   "tests/test_broken_sites_socks5_e2e.py"
+  ],
+  "marker": "e2e",
+  "needs_root": false,
+  "note": "Every badly behaved site of the table in tests/_broken_sites.py, behind a SOCKS5 proxy: our browser and RETAIL Firefox 159 open each one by goto, click, window.open and iframe, and the verdict is that the server received the same requests and the document on screen reads the same. One test per row of the table."
  },
  {
   "id": "wrapper.e2e.stock_twin.dnd",
