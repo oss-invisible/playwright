@@ -1648,6 +1648,7 @@
    "tests/test_voices_e2e.py",
    "tests/test_web_fonts_of_closed_contexts_e2e.py",
    "tests/test_a_mouse_has_no_pressure_as_a_real_mouse_e2e.py",
+   "tests/test_a_tagged_image_reads_as_on_retail_e2e.py",
    "tests/test_webgpu_canvas_readback_is_noised_e2e.py",
    "tests/test_webgpu_external_texture_e2e.py",
    "tests/test_window_occlusion_e2e.py"
@@ -1986,6 +1987,7 @@
    "tests/test_wait_for_timeout.py",
    "tests/test_webgl_shader_language_e2e.py",
    "tests/test_a_mouse_has_no_pressure_as_a_real_mouse_e2e.py",
+   "tests/test_a_tagged_image_reads_as_on_retail_e2e.py",
    "tests/test_webgpu_canvas_readback_is_noised_e2e.py",
    "tests/test_webgpu_external_texture_e2e.py",
    "tests/test_window_occlusion_e2e.py"
