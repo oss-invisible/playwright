@@ -99,9 +99,34 @@ def judge(seen):
     return bad
 
 
+def tap_xvfb(log):
+    """The product starts Xvfb with its output thrown away: keep its stderr, so a failed start says why."""
+    real = subprocess.Popen
+
+    class Tap(real):
+        def __init__(self, args, *rest, **kw):
+            if isinstance(args, (list, tuple)) and args and os.path.basename(str(args[0])) == "Xvfb":
+                kw["stderr"] = open(log, "ab")
+            super().__init__(args, *rest, **kw)
+
+    subprocess.Popen = Tap
+
+
+def browser_output():
+    """What the installed browser prints when started by hand on an X display, for a launch that never answered."""
+    for folder, _, leaves in os.walk(os.environ["INVISIBLE_PLAYWRIGHT_CACHE_DIR"]):
+        if "firefox" in leaves:
+            command = ('Xvfb :87 -nolisten tcp >/dev/null 2>&1 & x=$!; sleep 2; p=$(mktemp -d); '
+                       'DISPLAY=:87 timeout 15 "%s" -profile "$p" -no-remote about:blank; echo "exit $?"; kill $x')
+            return shell(command % os.path.join(folder, "firefox"))[-1200:]
+    return "no firefox binary in the cache"
+
+
 def run_ours(url, launch):
     seen, step = {}, "import"
+    log = "/tmp/xvfb-%d.err" % os.getpid()
     try:
+        tap_xvfb(log)
         from invisible_playwright import InvisiblePlaywright
         step = "launch"
         with InvisiblePlaywright(seed=42, headless=True) as browser:
@@ -124,7 +149,12 @@ def run_ours(url, launch):
         fact(browser="ours", launch=launch, ok=not bad, step="done", error="; ".join(bad))
     except BaseException as error:
         traceback.print_exc()
-        fact(browser="ours", launch=launch, ok=False, step=step, error=("%s: %s" % (type(error).__name__, error))[:1500])
+        extra = {}
+        if os.path.exists(log):
+            extra["xvfb_stderr"] = open(log, errors="replace").read()[-1200:]
+        if launch == 1 and type(error).__name__ == "TimeoutError":
+            extra["browser_output"] = browser_output()
+        fact(browser="ours", launch=launch, ok=False, step=step, error=("%s: %s" % (type(error).__name__, error))[:1500], **extra)
 
 
 def run_reference(url, launch, mode):
