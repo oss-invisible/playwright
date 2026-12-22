@@ -5,6 +5,7 @@ from __future__ import annotations
 import pathlib
 import json
 import re
+import subprocess
 import sys
 
 import pytest
@@ -172,6 +173,21 @@ def test_a_red_first_e2e_names_its_jobs_and_tests_as_copy_1(monkeypatch, capsys)
     monkeypatch.setattr(ci_hunt, "_gh", gh)
     assert ci_hunt.main(["first-e2e", "--repo", "o/r", "--sha", "a" * 40]) == 1
     assert "::error::copy 1 / e2e (linux, part 1) (failure): tests/test_a.py::test_b" in capsys.readouterr().out
+
+
+def test_a_job_log_with_terminal_colours_is_read_and_its_test_named(monkeypatch, capsys):
+    job = {"id": 9, "name": "pytest (windows-latest, py3.14, copy 5)", "conclusion": "failure"}
+
+    def gh(*args):
+        if args[1] == "--paginate":
+            return json.dumps(job)
+        if "--allow-escape-sequences" not in args:  # what `gh` does with a log that carries escape sequences
+            raise subprocess.CalledProcessError(1, ["gh"], stderr="the response contains terminal escape sequences")
+        return "\x1b[31mFAILED\x1b[0m tests/test_a.py::\x1b[1mtest_b\x1b[0m - boom"
+
+    monkeypatch.setattr(ci_hunt, "_gh", gh)
+    ci_hunt._print_reds("o/r", "7")
+    assert "::error::pytest (windows-latest, py3.14, copy 5) (failure): tests/test_a.py::test_b" in capsys.readouterr().out
 
 
 def test_the_first_e2e_is_read_after_a_red_judge_too_and_every_e2e_run_prints_its_failures():

@@ -53,6 +53,7 @@ def gate_problems(*, raised_result: str, is_raised: str, unit: str, copy2: str, 
             for what, result in wanted if result != "success"]
 
 
+_ANSI = re.compile(r"\x1b\[[0-9;]*m")
 _RED_LINES = (
     re.compile(r"\b(?:FAILED|ERROR) (tests/\S+)"),
     re.compile(r"(tests/\S+::\S+) (?:FAILED|ERROR)\b"),
@@ -64,6 +65,7 @@ def red_names(log: str, limit: int = 20) -> list[str]:
     """The test names and judge lines of one job's log, each once, in the order they appear."""
     found: list[str] = []
     for line in log.splitlines():
+        line = _ANSI.sub("", line)
         for pattern in _RED_LINES:
             match = pattern.search(line)
             if match:
@@ -94,7 +96,8 @@ def _print_reds(repo: str, run_id: str, copy: str = "") -> None:
         if job.get("conclusion") not in ("failure", "cancelled", "timed_out"):
             continue
         try:
-            log = _gh("api", "repos/%s/actions/jobs/%s/logs" % (repo, job["id"]))
+            # the log of a job carries terminal colours, and `gh` gives it only with this flag
+            log = _gh("api", "--allow-escape-sequences", "repos/%s/actions/jobs/%s/logs" % (repo, job["id"]))
         except subprocess.CalledProcessError as exc:
             log = ""
             print("::warning::the log of %s was not read: %s" % (job["name"], exc.stderr.strip()))
