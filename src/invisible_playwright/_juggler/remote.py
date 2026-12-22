@@ -46,8 +46,9 @@ THE ZONE AND THE POSITION FOLLOW THE EXIT, as in the in-process client. Before a
 exit of the session is measured again, at most every 120 s (`_follow_exit`: the same rule, detector and function as `InvisiblePlaywright`), and
 what moved goes into the defaults of the contexts made from then on and to every live context that took the zone or the position from them. The
 language does not change. THE ROAD FOLLOWS TOO: an exit that changed with the families of the launch is told to the engine once per check (the road of the new
-exit, its UDP measured again), and the one that came back gets the road of the launch; a changed family set keeps it. The measurement holds the worker that serves
-the call, up to 20 s every 120 s, and the UDP of a new exit up to the end of nICEr's schedule more.
+exit, its UDP measured again), and the one that came back gets the road of the launch; a changed family set keeps it. The measurement runs in the thread of the
+`Deferred` that `_prepared` returns, so it holds no worker of the transport: only that context or page waits for it, up to 20 s every 120 s, and the
+UDP of a new exit up to the end of nICEr's schedule more.
 
 LIMITS OF THIS FIRST VERSION, said instead of hidden.
   * `launchPersistentContext` and `profile_dir` are not served.
