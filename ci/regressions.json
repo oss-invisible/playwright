@@ -5534,5 +5534,27 @@
   "fix": "oss-invisible/playwright@b7bbb5c153a8da4baad05cd7b3dcf6a1eeae2fd8",
   "pr": "oss-invisible/playwright#757",
   "added": "2026-12-22"
+ },
+ {
+  "test": "tests/test_runner_renewals_print_no_line_of_the_logs.py::test_the_program_of_github_is_found_with_and_without_the_suffix_of_windows",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the report of the renewals looked for runner.listener.exe and runner.worker.exe only, so on a Linux runner it said that no _diag folder was found and a canceled job of the dual-stack cell of the engine's gate left no line about its cancel",
+  "fix": "oss-invisible/playwright@f9ff870d9124245418ced106c7038c35501c697e",
+  "pr": "oss-invisible/playwright#757",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_runner_renewals_print_no_line_of_the_logs.py::test_a_cancel_of_the_job_is_named_with_the_words_of_the_pattern_and_nothing_else_of_its_line",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a lock event of the report gave only time and level, so a canceled job did not say whether the lock ran out, the job was cancelled or the runner was told to shut down",
+  "fix": "oss-invisible/playwright@f9ff870d9124245418ced106c7038c35501c697e",
+  "pr": "oss-invisible/playwright#757",
+  "added": "2026-12-23"
  }
 ]
