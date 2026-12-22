@@ -1,0 +1,877 @@
+"""The table of badly behaved sites, and what our browser and a retail Firefox do on each one.
+
+Every row is a way a server can be broken or odd (TLS, timing, the shape of the answer, redirects, what a page does at load). Every row is opened in several ways (``goto`` with each ``wait_until``, a click on a link,
+``window.open``, an iframe) on three roads (direct, an HTTP proxy, a SOCKS5 proxy), by our browser and by the retail Firefox 159.0 (Marionette, headed, a profile of a user). Nothing is expected by hand: the verdict is
+that both read the same thing. The reading is what the site itself can see: the requests its server received, and in the document that ends up on screen its address, the events it got and its navigation timing entry.
+
+Each way of each row uses names of its own, so that what one leaves in the browser (HSTS, the exceptions of HTTPS-First, connections, a service worker) does not reach the next one.
+
+Both browsers trust the lab CA the way a user who installed a root does (the files of the certificate database in the profile before the start), never with ``ignore_https_errors``. The direct road resolves the names with
+``network.dns.localDomains`` and sends the sockets of ports 80 and 443 to the lab with ``network.socket.forcePort``, so the URL keeps the default port that HTTPS-First upgrades; a refused 443 is a browser of its own,
+because that preference is one for the whole browser.
+"""
+from __future__ import annotations
+
+import base64
+import datetime
+import gzip
+import ipaddress
+import json
+import os
+import shutil
+import socket
+import ssl
+import struct
+import sys
+import tempfile
+import threading
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Callable, Dict, List, Optional, Tuple
+
+import _retail_reference as retail
+from _doh_servers import DOH_PROVIDER_PREFS, FakeDoh
+from _dualstack_cells import CellRetailSession, copy_trust_model, prepare_trust_model_by_retail
+from _http_proxy import HttpProxy
+from _lab_pki import LabCa
+from _session_end import EndingPlaywright
+from _socks_servers import EXIT, Gateway, declare_exit, forget_exit
+
+#: Seconds after which a way that never settled is read as it is and marked stuck. A guard against a hang, never a measure: both browsers are judged the same way.
+GUARD_S = 90.0
+MODES = ("goto-commit", "goto-dcl", "goto-load", "click", "open", "iframe")
+#: The ``wait_until`` of each goto way.
+WAIT_UNTIL = {"goto-commit": "commit", "goto-dcl": "domcontentloaded", "goto-load": "load"}
+ELEMENT = "element-6066-11e4-a52e-4f735466cecf"
+
+#: What the page records, in the dataset of its root element, which both clients read the same way from their own world.
+RECORDER = """<script>(function(){
+var r=document.documentElement,L=[];
+function log(e){L.push(e);r.dataset.log=L.join(' ')}
+window.__log=log;
+document.addEventListener('readystatechange',function(){log('rs:'+document.readyState)});
+document.addEventListener('DOMContentLoaded',function(){log('dcl')});
+window.addEventListener('pageshow',function(e){log('pageshow:'+e.persisted)});
+window.addEventListener('beforeunload',function(){log('beforeunload')});
+window.addEventListener('load',function(){log('load');setTimeout(function(){
+var n=performance.getEntriesByType('navigation')[0];if(!n)return;
+r.dataset.nav=JSON.stringify([n.type,n.redirectCount,n.nextHopProtocol,n.responseStatus,n.encodedBodySize,n.decodedBodySize,n.secureConnectionStart>0,n.redirectStart>0,n.domInteractive>0,n.loadEventEnd>0])},0)});
+})();</script>"""
+
+
+def html(body: str = "", title: str = "final") -> bytes:
+    return ("<!doctype html><meta charset=utf-8><link rel=icon href=data:,>%s<title>%s</title><p id=p>%s</p>%s" % (RECORDER, title, title, body)).encode("utf-8")
+
+
+# --------------------------------------------------------------------------------------------------------------------- the server
+
+@dataclass
+class Request:
+    """One request as the server received it."""
+
+    scheme: str
+    host: str
+    method: str
+    path: str
+    headers: Dict[str, str]
+    sock: Any
+    stop: threading.Event
+
+    def send(self, data: bytes) -> None:
+        self.sock.sendall(data)
+
+    def reply(self, status: int = 200, body: bytes = b"", headers: Optional[List[Tuple[str, str]]] = None, content_type: Optional[str] = "text/html", length: Optional[int] = None,
+              version: str = "HTTP/1.1") -> bool:
+        """An answer. True when the connection can take another request."""
+        out = [("Content-Type", content_type)] if content_type else []
+        out += headers or []
+        keep = version == "HTTP/1.1" and length is None and self.headers.get("connection", "").lower() != "close"
+        out.append(("Content-Length", str(len(body) if length is None else length)))
+        out.append(("Connection", "keep-alive" if keep else "close"))
+        head = "%s %d X\r\n%s\r\n" % (version, status, "".join("%s: %s\r\n" % kv for kv in out))
+        self.send(head.encode("latin-1") + (b"" if self.method == "HEAD" else body))
+        return keep
+
+    def page(self, body: str = "", title: str = "final", **kw: Any) -> bool:
+        return self.reply(body=html(body, title), **kw)
+
+    def redirect(self, location: str, status: int = 302) -> bool:
+        return self.reply(status, headers=[("Location", location)], content_type=None)
+
+    def hold(self) -> bool:
+        """Nothing more until the lab closes or the browser leaves."""
+        self.sock.settimeout(0.5)
+        while not self.stop.is_set():
+            try:
+                if not self.sock.recv(65536):
+                    break
+            except socket.timeout:
+                continue
+            except (OSError, ValueError):
+                break
+        return False
+
+
+def parse_sni(hello: bytes) -> Optional[str]:
+    """The server name of a ClientHello, None when the bytes do not hold one yet."""
+    try:
+        i = 5 + 4 + 2 + 32                                  # record header, handshake header, version, random
+        i += 1 + hello[i]                                   # session id
+        i += 2 + int.from_bytes(hello[i:i + 2], "big")      # cipher suites
+        i += 1 + hello[i]                                   # compression methods
+        end = i + 2 + int.from_bytes(hello[i:i + 2], "big")
+        i += 2
+        while i + 4 <= min(end, len(hello)):
+            kind, size = int.from_bytes(hello[i:i + 2], "big"), int.from_bytes(hello[i + 2:i + 4], "big")
+            if kind == 0:
+                length = int.from_bytes(hello[i + 7:i + 9], "big")
+                name = hello[i + 9:i + 9 + length]
+                return name.decode("ascii") if len(name) == length else None
+            i += 4 + size
+    except IndexError:
+        pass
+    return None
+
+
+def labels(host: str) -> Tuple[str, str]:
+    """``(way, row)`` of a name ``<way>.<row>.sites.test``."""
+    parts = host.split(".")
+    return (parts[0], parts[1]) if len(parts) >= 4 else ("", "")
+
+
+class Sites:
+    """The two servers of every site (plain and TLS), one behaviour per name."""
+
+    def __init__(self, directory: Path, rows: Dict[str, "Row"]):
+        self.rows = rows
+        self.stop = threading.Event()
+        self.hits: List[Request] = []
+        self._lock = threading.Lock()
+        self.ca = LabCa(directory)
+        other = LabCa(directory, "unknown CA")
+        self.contexts: Dict[str, ssl.SSLContext] = {}
+        for name, row in rows.items():
+            names = ["*.%s.sites.test" % name]
+            if row.cert == "wrong-name":
+                pair = self.ca.leaf(name, ["other.test"], [], None)
+            elif row.cert == "expired":
+                pair = _expired_leaf(self.ca, directory, name, names)
+            elif row.cert == "self-signed":
+                pair = other.leaf(name, names, [], None)
+            else:
+                pair = self.ca.leaf(name, names, [], None)
+            self.contexts[name] = _context(pair)
+        self.launcher_context = _context(self.ca.leaf("other", ["*.%s.other.test" % name for name in rows], [], None))
+        self.plain = self._listen(None)
+        self.tls = self._listen("tls")
+
+    def _listen(self, kind: Optional[str]) -> int:
+        server = socket.socket()
+        server.bind(("127.0.0.1", 0))
+        server.listen(512)
+        server.settimeout(0.5)
+
+        def accept() -> None:
+            while not self.stop.is_set():
+                try:
+                    conn = server.accept()[0]
+                except socket.timeout:
+                    continue
+                except OSError:
+                    break
+                threading.Thread(target=self._serve, args=(conn, kind), daemon=True).start()
+            server.close()
+
+        threading.Thread(target=accept, daemon=True).start()
+        return server.getsockname()[1]
+
+    def _serve(self, conn: socket.socket, kind: Optional[str]) -> None:
+        try:
+            conn.settimeout(120)
+            scheme = "http"
+            if kind:
+                scheme = "https"
+                name = None
+                for _ in range(200):
+                    peeked = conn.recv(8192, socket.MSG_PEEK)
+                    name = parse_sni(peeked)
+                    if name or not peeked:
+                        break
+                    time.sleep(0.02)
+                row = self.rows.get(labels(name or "")[1])
+                if row is not None and row.tls == "silent":
+                    self.stop.wait(GUARD_S * 2)
+                    return
+                if row is not None and row.tls == "reset":
+                    conn.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("HH" if sys.platform == "win32" else "ii", 1, 0))
+                    return
+                context = self.contexts[row.name] if row is not None and (name or "").endswith(".sites.test") else self.launcher_context
+                conn = context.wrap_socket(conn, server_side=True)
+            buffer = b""
+            while not self.stop.is_set():
+                while b"\r\n\r\n" not in buffer:
+                    data = conn.recv(65536)
+                    if not data:
+                        return
+                    buffer += data
+                head, _, buffer = buffer.partition(b"\r\n\r\n")
+                lines = head.decode("latin-1").split("\r\n")
+                method, target = lines[0].split(" ")[:2]
+                headers = {k.strip().lower(): v.strip() for k, _, v in (line.partition(":") for line in lines[1:])}
+                size = int(headers.get("content-length", "0"))
+                while len(buffer) < size:
+                    data = conn.recv(65536)
+                    if not data:
+                        return
+                    buffer += data
+                buffer = buffer[size:]
+                if target.startswith("http://"):
+                    target = "/" + target.split("/", 3)[3]
+                host = headers.get("host", "").split(":")[0]
+                request = Request(scheme, host, method, target, headers, conn, self.stop)
+                with self._lock:
+                    self.hits.append(request)
+                if not self._answer(request):
+                    return
+        except (OSError, ssl.SSLError, ValueError):
+            pass
+        finally:
+            try:
+                conn.close()
+            except OSError:
+                pass
+
+    def _answer(self, request: Request) -> bool:
+        if request.host.endswith(".start.test"):
+            return launcher(request)
+        row = self.rows.get(labels(request.host)[1])
+        if row is None:
+            return request.reply(404, b"no such site")
+        return row.serve(request)
+
+    def seen(self, host: str) -> List[List[str]]:
+        """What the server of ``host`` (and of the other site of the same way and row) received, sorted: the order of parallel requests is not a reading."""
+        way, row = labels(host)
+        names = ("%s.%s.sites.test" % (way, row), "%s.%s.other.test" % (way, row))
+        with self._lock:
+            hits = [h for h in self.hits if h.host in names]
+        return sorted([h.scheme, "other" if h.host.endswith("other.test") else "site", h.method, h.path, h.headers.get("upgrade-insecure-requests", ""), h.headers.get("sec-fetch-dest", ""),
+                       h.headers.get("sec-fetch-mode", ""), h.headers.get("sec-fetch-user", "")] for h in hits)
+
+    def close(self) -> None:
+        self.stop.set()
+
+
+def _context(pair: Tuple[Path, Path]) -> ssl.SSLContext:
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.load_cert_chain(str(pair[0]), str(pair[1]))
+    context.set_alpn_protocols(["http/1.1"])
+    return context
+
+
+def _expired_leaf(ca: LabCa, directory: Path, tag: str, names: List[str]) -> Tuple[Path, Path]:
+    """A leaf of the lab CA that stopped being valid yesterday."""
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
+
+    now = datetime.datetime.now(datetime.timezone.utc)
+    key = ec.generate_private_key(ec.SECP256R1())
+    cert = (x509.CertificateBuilder().subject_name(x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, names[0])])).issuer_name(ca._name).public_key(key.public_key())
+            .serial_number(x509.random_serial_number()).not_valid_before(now - datetime.timedelta(days=30)).not_valid_after(now - datetime.timedelta(days=1))
+            .add_extension(x509.BasicConstraints(ca=False, path_length=None), critical=True)
+            .add_extension(x509.ExtendedKeyUsage([ExtendedKeyUsageOID.SERVER_AUTH]), critical=False)
+            .add_extension(x509.SubjectAlternativeName([x509.DNSName(n) for n in names]), critical=False)
+            .sign(ca._key, hashes.SHA256()))
+    cert_path, key_path = directory / ("%s-expired.pem" % tag), directory / ("%s-expired.key" % tag)
+    cert_path.write_bytes(cert.public_bytes(serialization.Encoding.PEM))
+    key_path.write_bytes(key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()))
+    return cert_path, key_path
+
+
+def launcher(request: Request) -> bool:
+    """The page a user starts from: a link and a button for the address of the query, or an iframe of it."""
+    query = request.path.partition("?")[2]
+    way, _, encoded = query.partition("=")
+    url = base64.urlsafe_b64decode(encoded.encode()).decode() if encoded else ""
+    body = "<a id=go href='%s'>go</a> <button id=open onclick=\"window.open('%s')\">open</button>" % (url, url)
+    if way == "iframe":
+        body += "<script>addEventListener('load',function(){var f=document.createElement('iframe');f.src='%s';document.body.appendChild(f);window.__log('framed')})</script>" % url
+    return request.page(body, "launcher")
+
+
+# ------------------------------------------------------------------------------------------------------------------------ the rows
+
+@dataclass
+class Row:
+    """One behaviour of a server. ``serve`` answers each request; ``scheme`` and ``path`` make the address that is opened; ``done`` says when the document has arrived where the server sends it."""
+
+    name: str
+    serve: Callable[[Request], bool]
+    scheme: str = "https"
+    path: str = "/"
+    #: ``silent`` / ``reset``: what the TLS port does; ``refused``: port 443 is closed.
+    tls: str = ""
+    cert: str = ""
+    #: The goto ways that can end (a page that never fires ``load`` has no ``goto-load``).
+    modes: Tuple[str, ...] = MODES
+    #: The text the log of the final document holds once it is as far as it will ever get (a page that never loads).
+    mark: str = ""
+    #: The end of the address of the final document, when the server sends the browser on.
+    ends: str = ""
+    #: The answer never becomes a document (204, a download): settled once the server answered.
+    no_document: bool = False
+
+
+def _final(r: Request) -> bool:
+    return r.page()
+
+
+def _status(code: int, over: str = "https") -> Callable[[Request], bool]:
+    def serve(r: Request) -> bool:
+        if r.scheme == over:
+            return r.page(title="error %d" % code, status=code)
+        return r.page()
+    return serve
+
+
+def _to_http(r: Request) -> bool:
+    if r.scheme == "https":
+        return r.redirect("http://%s/final" % r.host) if r.path == "/" else r.page()
+    return r.page()
+
+
+def _back_and_forth(r: Request) -> bool:
+    if r.scheme == "http" and r.path == "/":
+        return r.redirect("https://%s/a" % r.host)
+    if r.path == "/a":
+        return r.redirect("http://%s/b" % r.host)
+    if r.path == "/b" and r.scheme == "http":
+        return r.redirect("https://%s/final" % r.host)
+    return r.page()
+
+
+def _hsts(r: Request) -> bool:
+    if r.path == "/":
+        return r.page("<script>addEventListener('load',function(){setTimeout(function(){location.href='http://%s/final'},100)})</script>" % r.host, "set",
+                      headers=[("Strict-Transport-Security", "max-age=3600")])
+    return r.page()
+
+
+def _slow(r: Request) -> bool:
+    time.sleep(3)
+    return r.page()
+
+
+def _chunked(r: Request) -> bool:
+    r.send(b"HTTP/1.1 200 X\r\nContent-Type: text/html\r\nTransfer-Encoding: chunked\r\n\r\n")
+    body = html("<p>end</p>")
+    step = len(body) // 5 + 1
+    for i in range(0, len(body), step):
+        piece = body[i:i + step]
+        r.send(b"%x\r\n%s\r\n" % (len(piece), piece))
+        time.sleep(0.3)
+    r.send(b"0\r\n\r\n")
+    return True
+
+
+def _never_ends(r: Request) -> bool:
+    body = html("<script>window.__log('mark')</script>" + " " * 4096)
+    r.send(b"HTTP/1.1 200 X\r\nContent-Type: text/html\r\nContent-Length: %d\r\n\r\n%s" % (len(body) + 100, body))
+    return r.hold()
+
+
+def _drops(r: Request) -> bool:
+    body = html("<script>window.__log('mark')</script>" + " " * 4096)
+    r.send(b"HTTP/1.1 200 X\r\nContent-Type: text/html\r\nContent-Length: %d\r\n\r\n%s" % (len(body) + 5000, body))
+    time.sleep(1)
+    r.sock.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("HH" if sys.platform == "win32" else "ii", 1, 0))
+    return False
+
+
+def _resource(tag: str) -> Callable[[Request], bool]:
+    def serve(r: Request) -> bool:
+        if r.path == "/never":
+            return r.hold()
+        return r.page(tag + "<script>window.__log('mark')</script>")
+    return serve
+
+
+def _http10(r: Request) -> bool:
+    return r.page(version="HTTP/1.0")
+
+
+def _no_type(r: Request) -> bool:
+    return r.page(content_type=None)
+
+
+def _length(delta: int) -> Callable[[Request], bool]:
+    def serve(r: Request) -> bool:
+        body = html("<p>0123456789012345678901234567890123456789</p>")
+        r.reply(body=body, length=len(body) + delta)
+        return False
+    return serve
+
+
+def _broken_gzip(r: Request) -> bool:
+    packed = gzip.compress(html("<p>x</p>" * 200), mtime=0)
+    return r.reply(body=packed[:20] + b"\xff" * 40 + packed[60:], headers=[("Content-Encoding", "gzip")])
+
+
+def _empty(r: Request) -> bool:
+    return r.reply(body=b"")
+
+
+def _no_content(r: Request) -> bool:
+    return r.reply(204, content_type=None)
+
+
+def _big(r: Request) -> bool:
+    return r.page("<!--" + "x" * (50 * 1024 * 1024) + "--><p>end</p>")
+
+
+def _many(r: Request) -> bool:
+    if r.path.startswith("/r"):
+        return r.reply(body=b"x", content_type="text/plain")
+    return r.page("<script>var left=5000,ok=0;for(var i=0;i<5000;i++)fetch('/r?'+i).then(function(x){ok+=x.ok},function(){}).finally(function(){if(!--left){window.__log('fetched:'+ok);window.__log('mark')}})</script>")
+
+
+def _loop(r: Request) -> bool:
+    return r.redirect("/b" if r.path == "/a" else "/a")
+
+
+def _chain(r: Request) -> bool:
+    step = int(r.path[2:]) if r.path.startswith("/r") else 0
+    if r.path == "/final" or step >= 25:
+        return r.page()
+    return r.redirect("/r%d" % (step + 1))
+
+
+def _meta(r: Request) -> bool:
+    return r.page() if r.path == "/final" else r.page("<meta http-equiv=refresh content='1;url=/final'>", "first")
+
+
+def _js(when: str) -> Callable[[Request], bool]:
+    def serve(r: Request) -> bool:
+        if r.path == "/final":
+            return r.page()
+        jump = "location.href='/final'"
+        return r.page("<script>%s</script>" % (jump if when == "now" else "addEventListener('load',function(){setTimeout(function(){%s},100)})" % jump), "first")
+    return serve
+
+
+def _auth(r: Request) -> bool:
+    return r.page(title="401", status=401, headers=[("WWW-Authenticate", "Basic realm=\"lab\"")])
+
+
+def _download(r: Request) -> bool:
+    return r.reply(body=b"data", content_type="application/octet-stream", headers=[("Content-Disposition", "attachment; filename=\"a.bin\"")])
+
+
+def _popup(r: Request) -> bool:
+    if r.path == "/popup":
+        return r.page(title="popup")
+    return r.page("<script>var w=window.open('/popup');window.__log('popup:'+(w===null?'null':'window'))</script>")
+
+
+def _unload(r: Request) -> bool:
+    if r.path == "/final":
+        return r.page()
+    return r.page("<script>addEventListener('beforeunload',function(e){e.preventDefault();e.returnValue=''});addEventListener('load',function(){setTimeout(function(){location.href='/final'},100)})</script>", "first")
+
+
+def _dialog(r: Request) -> bool:
+    return r.page("<script>window.__log('before');alert('a');window.__log('after:'+confirm('c'));window.__log('mark')</script>")
+
+
+def _frame_silent(r: Request) -> bool:
+    if r.host.endswith(".other.test"):
+        return r.hold()
+    return r.page("<iframe src='http://%s/x'></iframe><script>window.__log('mark')</script>" % r.host.replace(".sites.test", ".other.test"))
+
+
+def _worker(r: Request) -> bool:
+    if r.path == "/sw.js":
+        js = b"self.addEventListener('install',e=>skipWaiting());self.addEventListener('activate',e=>e.waitUntil(clients.claim()));self.addEventListener('fetch',e=>{if(e.request.url.endsWith('/final'))e.respondWith(new Response('<!doctype html><title>worker</title><script>document.documentElement.dataset.log=\"load mark\"</script>',{headers:{'Content-Type':'text/html'}}))})"
+        return r.reply(body=js, content_type="application/javascript")
+    if r.path == "/final":
+        return r.page(title="network")
+    return r.page("<script>navigator.serviceWorker.register('/sw.js').then(function(){return navigator.serviceWorker.ready}).then(function(){return new Promise(function(ok){if(navigator.serviceWorker.controller)ok();else navigator.serviceWorker.oncontrollerchange=ok})}).then(function(){location.href='/final'},function(e){window.__log('sw:'+e.name);window.__log('mark')})</script>", "first")
+
+
+_NO_LOAD = ("goto-commit", "goto-dcl", "click", "open", "iframe")
+_NO_DCL = ("goto-commit", "click", "open", "iframe")
+_TOP = ("goto-commit", "goto-dcl", "goto-load", "click", "open")
+
+ROWS: Dict[str, Row] = {row.name: row for row in (
+    Row("control", _final),
+    Row("refused-443", _final, scheme="http", tls="refused"),
+    Row("silent-443", _final, scheme="http", tls="silent"),
+    Row("reset-443", _final, scheme="http", tls="reset"),
+    Row("cert-expired", _final, cert="expired"),
+    Row("cert-expired-http", _final, scheme="http", cert="expired"),
+    Row("cert-wrong-name", _final, cert="wrong-name"),
+    Row("cert-wrong-name-http", _final, scheme="http", cert="wrong-name"),
+    Row("cert-self-signed", _final, cert="self-signed"),
+    Row("cert-self-signed-http", _final, scheme="http", cert="self-signed"),
+    Row("https-404", _status(404), scheme="http"),
+    Row("https-502", _status(502), scheme="http"),
+    Row("to-http", _to_http, ends="/final"),
+    Row("back-and-forth", _back_and_forth, scheme="http", ends="/final"),
+    Row("hsts", _hsts, ends="/final"),
+    Row("slow-first", _slow),
+    Row("slow-chunks", _chunked),
+    Row("body-never-ends", _never_ends, modes=_NO_DCL, mark="mark"),
+    Row("dropped-midway", _drops, mark="mark"),
+    Row("image-never-ends", _resource("<img src=/never>"), modes=_NO_LOAD, mark="mark"),
+    Row("script-never-ends", _resource("<script src=/never defer></script>"), modes=_NO_DCL, mark="mark"),
+    Row("http-1-0", _http10, scheme="http"),
+    Row("no-content-type", _no_type),
+    Row("length-short", _length(50), mark="rs:"),
+    Row("length-long", _length(-30), mark="rs:"),
+    Row("broken-gzip", _broken_gzip, mark="rs:"),
+    Row("empty-page", _empty, no_document=True),
+    Row("status-204", _no_content, no_document=True),
+    Row("page-50mb", _big),
+    Row("requests-5000", _many, mark="mark"),
+    Row("redirect-loop", _loop, path="/a"),
+    Row("redirect-chain-25", _chain),
+    Row("meta-refresh", _meta, ends="/final"),
+    Row("script-redirect-now", _js("now"), ends="/final"),
+    Row("script-redirect-after-load", _js("load"), ends="/final"),
+    Row("auth-401", _auth),
+    Row("download", _download, no_document=True),
+    Row("popup-at-load", _popup),
+    Row("beforeunload", _unload, ends="/final"),
+    Row("dialog-at-load", _dialog, mark="mark"),
+    Row("frame-of-a-silent-site", _frame_silent, modes=_NO_LOAD, mark="mark"),
+    Row("service-worker", _worker, ends="/final", mark="load"),
+)}
+
+
+# ----------------------------------------------------------------------------------------------------------------------- the roads
+
+class _SiteHttpProxy(HttpProxy):
+    """The lab's HTTP proxy in front of the sites: every name it knows goes to the server of its port."""
+
+    def __init__(self, doh: FakeDoh, lab: "Road"):
+        self.lab = lab
+        super().__init__("sites", doh, tunnels_port_80=False)
+
+    def _connect(self, conn: socket.socket, host: str, port: int, authorization: Optional[str]) -> None:
+        if host not in self.lab.names:
+            return super()._connect(conn, host, port, authorization)
+        target = self.lab.target(host, port)
+        if target is None:
+            self._record("CONNECT", host, port, authorization, 502)
+            self._answer(conn, 502)
+            return
+        from _doh_servers import relay
+
+        with socket.create_connection(("127.0.0.1", target), timeout=30) as upstream:
+            self._record("CONNECT", host, port, authorization, 200)
+            self._answer(conn, 200)
+            relay(conn, upstream)
+
+    def _forward(self, conn, host, port, authorization, split, headers, rest):
+        if host not in self.lab.names:
+            return super()._forward(conn, host, port, authorization, split, headers, rest)
+        target = self.lab.target(host, port)
+        return super()._forward(conn, "127.0.0.1", target, authorization, split, headers, rest)
+
+
+class _SiteGateway(Gateway):
+    """The lab's SOCKS5 gateway in front of the sites. A closed port is a port of the loopback nothing listens on."""
+
+    def __init__(self, lab: "Road"):
+        self.lab = lab
+        super().__init__(udp="refuse", tcp_exit=EXIT, udp_exit=EXIT)
+
+    def _target(self, host: str, port: int):
+        if host not in self.lab.names:
+            return super()._target(host, port)
+        target = self.lab.target(host, port)
+        return "127.0.0.1", self.lab.closed_port if target is None else target
+
+
+class Road:
+    """The sites, the road to them and the two browsers on it."""
+
+    def __init__(self, name: str, firefox_binary: str, directory: Path):
+        self.name, self.binary, self.directory = name, firefox_binary, directory
+        self.sites = Sites(directory, ROWS)
+        self.closers: List[Callable[[], None]] = [self.sites.close]
+        closed = socket.socket()
+        closed.bind(("127.0.0.1", 0))
+        self.closed_port = closed.getsockname()[1]
+        self.closers.append(closed.close)
+        self.hosts = ["%s.%s.%s" % (way, row, site) for row in ROWS for way in MODES for site in ("sites.test", "other.test", "start.test")]
+        self.names = frozenset(self.hosts)
+        self.doh = self.proxy = None
+        if name != "direct":
+            self.doh = FakeDoh({h: "127.0.0.1" for h in self.hosts})
+            self.closers.append(self.doh.close)
+            self.proxy = _SiteHttpProxy(self.doh, self) if name == "http" else _SiteGateway(self)
+            declare_exit(self.proxy.server, EXIT)
+            self.closers.append(lambda: (forget_exit(self.proxy.server), self.proxy.close()))
+        model = directory / "trust"
+        prepare_trust_model_by_retail(retail.retail_executable(), str(self.sites.ca.ca_pem), model)
+        self.model = model
+        #: The browsers, launched at first use: ``refused`` (the direct road with 443 closed) is a second pair.
+        self._pairs: Dict[bool, Tuple[Any, Any]] = {}
+
+    def target(self, host: str, port: int) -> Optional[int]:
+        """The port of the lab for ``host:port``; None when that port is closed."""
+        row = ROWS.get(labels(host)[1])
+        if port == 443:
+            return None if row is not None and row.tls == "refused" and host.endswith(".sites.test") else self.sites.tls
+        return self.sites.plain
+
+    def _retail_prefs(self, refused: bool) -> Dict[str, Any]:
+        if self.name == "direct":
+            return {"network.dns.localDomains": ",".join(self.hosts),
+                    "network.socket.forcePort": "80=%d;443=%d" % (self.sites.plain, self.closed_port if refused else self.sites.tls)}
+        prefs: Dict[str, Any] = {"network.proxy.type": 1, "network.proxy.allow_hijacking_localhost": True, "network.proxy.no_proxies_on": ""}
+        port = int(self.proxy.server.rsplit(":", 1)[1])
+        if self.name == "http":
+            prefs.update({"network.proxy.http": "127.0.0.1", "network.proxy.http_port": port, "network.proxy.ssl": "127.0.0.1", "network.proxy.ssl_port": port})
+        else:
+            prefs.update({"network.proxy.socks": "127.0.0.1", "network.proxy.socks_port": port, "network.proxy.socks_version": 5, "network.proxy.socks_remote_dns": True})
+        return prefs
+
+    def pair(self, refused: bool) -> Tuple[Any, Any]:
+        """``(our browser, retail session)`` for this road."""
+        if refused not in self._pairs:
+            prefs = self._retail_prefs(refused)
+            theirs = CellRetailSession(retail.retail_executable(), prefs, {"pageLoadStrategy": "none", "unhandledPromptBehavior": "ignore"}, trust_model=self.model)
+            theirs.__enter__()
+            self.closers.append(lambda t=theirs: t.__exit__(None, None, None))
+            profile = Path(tempfile.mkdtemp(prefix="invpw-broken-", dir=self.directory))
+            self.closers.append(lambda p=profile: shutil.rmtree(p, ignore_errors=True))
+            copy_trust_model(self.model, profile)
+            launch: Dict[str, Any] = {"extra_prefs": prefs} if self.name == "direct" else {
+                "proxy": self.proxy.proxy, "extra_prefs": {"network.proxy.allow_hijacking_localhost": True, "network.proxy.no_proxies_on": "", **DOH_PROVIDER_PREFS}}
+            session = EndingPlaywright(seed=42, binary_path=self.binary, headless=True, humanize=False, timezone="America/New_York", locale="en-US", profile_dir=profile, **launch)
+            context = session.__enter__()
+            self.closers.append(lambda s=session: s.__exit__(None, None, None))
+            browser = context.browser
+            session._patch_new_context_defaults(browser)
+            self._pairs[refused] = (browser, theirs)
+        return self._pairs[refused]
+
+    def close(self) -> None:
+        errors = []
+        for close in reversed(self.closers):
+            try:
+                close()
+            except Exception as error:      # noqa: BLE001 - every closer runs; the first error is raised below
+                errors.append(error)
+        if errors:
+            raise errors[0]
+
+    # ------------------------------------------------------------------------------------------------------------- one way of one row
+
+    def addresses(self, row: Row, way: str) -> Tuple[str, str, str]:
+        """``(host, address of the row, address of the launcher)``."""
+        host = "%s.%s.sites.test" % (way, row.name)
+        url = "%s://%s%s" % (row.scheme, host, row.path)
+        start = "http://%s.%s.start.test:%d/?%s=%s" % (way, row.name, self.sites.plain, way, base64.urlsafe_b64encode(url.encode()).decode())
+        return host, url, start
+
+    def settle(self, row: Row, host: str, read: Callable[[], Dict[str, Any]], poke: Callable[[], None]) -> Dict[str, Any]:
+        """The reading once it is where the server sends it and five looks in a row agree."""
+        deadline = time.monotonic() + GUARD_S
+        before, same = None, 0
+        while True:
+            poke()
+            now = read()
+            now["requests"] = self.sites.seen(host)
+            if _arrived(row, now):
+                same = same + 1 if now == before else 1
+                if same >= 5:
+                    return now
+            else:
+                same = 0
+            before = now
+            if time.monotonic() > deadline:
+                now["stuck"] = True
+                return now
+            time.sleep(0.2)
+
+    def ours(self, row: Row, way: str) -> Dict[str, Any]:
+        browser = self.pair(self.name == "direct" and row.tls == "refused")[0]
+        host, url, start = self.addresses(row, way)
+        context = browser.new_context()
+        api = []
+        try:
+            page = context.new_page()
+            try:
+                if way in WAIT_UNTIL:
+                    page.goto(url, wait_until=WAIT_UNTIL[way], timeout=GUARD_S * 1000)
+                else:
+                    page.goto(start, wait_until="load", timeout=GUARD_S * 1000)
+                    if way == "click":
+                        page.click("#go", no_wait_after=True, timeout=GUARD_S * 1000)
+                    elif way == "open":
+                        page.click("#open", timeout=GUARD_S * 1000)
+            except Exception as error:      # noqa: BLE001 - what the client raised is one of the readings
+                api.append(_first_line(error))
+
+            def target() -> Any:
+                if way == "open":
+                    return context.pages[1] if len(context.pages) > 1 else None
+                if way == "iframe":
+                    return page.frames[1] if len(page.frames) > 1 else None
+                return page
+
+            def read() -> Dict[str, Any]:
+                where = target()
+                if where is None:
+                    return {"uri": "no %s" % way}
+                try:
+                    return json.loads(where.evaluate(READ_JS))
+                except Exception as error:      # noqa: BLE001
+                    return {"uri": "unreadable: %s" % _first_line(error)}
+
+            def poke() -> None:
+                page.wait_for_timeout(1)
+
+            out = self.settle(row, host, read, poke)
+            out["api"] = api
+            return out
+        finally:
+            context.close()
+
+    def theirs(self, row: Row, way: str) -> Dict[str, Any]:
+        session = self.pair(self.name == "direct" and row.tls == "refused")[1]
+        host, url, start = self.addresses(row, way)
+
+        def command(name: str, params: Optional[Dict[str, Any]] = None) -> Any:
+            out = session.call("content", name, params or {})
+            return out["value"] if isinstance(out, dict) and "value" in out else out
+
+        def attempt(name: str, params: Optional[Dict[str, Any]] = None) -> Optional[Any]:
+            try:
+                return command(name, params)
+            except RuntimeError:
+                return None
+
+        def dismiss() -> None:
+            attempt("WebDriver:DismissAlert")
+
+        def script(text: str) -> Any:
+            return command("WebDriver:ExecuteScript", {"script": text, "args": []})
+
+        first = command("WebDriver:GetWindowHandle")
+        command("WebDriver:Navigate", {"url": url if way in WAIT_UNTIL else start})
+        if way not in WAIT_UNTIL:
+            deadline = time.monotonic() + GUARD_S
+            while attempt("WebDriver:ExecuteScript", {"script": "return document.readyState === 'complete' && !!document.getElementById('go')", "args": []}) is not True:
+                if time.monotonic() > deadline:
+                    raise RuntimeError("the retail browser did not load the launcher of %s, no finding about ours" % host)
+                time.sleep(0.1)
+            if way in ("click", "open"):
+                element = command("WebDriver:FindElement", {"using": "css selector", "value": "#go" if way == "click" else "#open"})
+                command("WebDriver:ElementClick", {"id": element[ELEMENT]})
+
+        def read() -> Dict[str, Any]:
+            try:
+                command("WebDriver:SwitchToWindow", {"handle": first})
+                if way == "open":
+                    others = [h for h in command("WebDriver:GetWindowHandles") if h != first]
+                    if not others:
+                        return {"uri": "no open"}
+                    command("WebDriver:SwitchToWindow", {"handle": others[0]})
+                if way == "iframe":
+                    frames = command("WebDriver:FindElements", {"using": "css selector", "value": "iframe"})
+                    if not frames:
+                        return {"uri": "no iframe"}
+                    command("WebDriver:SwitchToFrame", {"element": frames[0][ELEMENT]})
+                return json.loads(script("return (%s)()" % READ_JS))
+            except (RuntimeError, ValueError, TypeError) as error:
+                return {"uri": "unreadable: %s" % _first_line(error)}
+
+        try:
+            return self.settle(row, host, read, dismiss)
+        finally:
+            dismiss()
+            for handle in command("WebDriver:GetWindowHandles"):
+                if handle != first:
+                    command("WebDriver:SwitchToWindow", {"handle": handle})
+                    attempt("WebDriver:CloseWindow")
+            command("WebDriver:SwitchToWindow", {"handle": first})
+            command("WebDriver:Navigate", {"url": "about:blank"})
+
+
+#: What is read of the document on screen. An error page of Firefox is its address up to the parameters: the class of the error is ``e``.
+READ_JS = """() => {
+const d = document; let uri = d.documentURI;
+if (uri.startsWith('about:neterror') || uri.startsWith('about:certerror')) {
+  return JSON.stringify({uri: uri.split('?')[0] + '?e=' + new URLSearchParams(uri.split('?')[1]).get('e')});
+}
+return JSON.stringify({uri: uri.replace(/^(https?:\\/\\/)[^.]+\\./, '$1way.').replace(/\\?.*$/, ''), ready: d.readyState, title: d.title, log: d.documentElement.dataset.log || '', nav: d.documentElement.dataset.nav || ''});
+}"""
+
+
+def _first_line(error: BaseException) -> str:
+    return (str(error).strip().splitlines() or [type(error).__name__])[0][:160]
+
+
+def _arrived(row: Row, now: Dict[str, Any]) -> bool:
+    uri = now.get("uri", "")
+    if uri.startswith(("about:neterror", "about:certerror")):
+        return True
+    if row.no_document:
+        return bool(now["requests"])
+    if uri.startswith(("unreadable", "no ")):
+        return False
+    if row.ends and not uri.endswith(row.ends):
+        return False
+    log = now.get("log", "").split()
+    if row.mark:
+        return any(entry.startswith(row.mark) for entry in log) and (row.mark != "rs:" or now.get("ready") == "complete")
+    return now.get("ready") == "complete" and bool(now.get("nav"))
+
+
+#: The readings of ``ours`` that are the client's and not the site's: judged only as "a page the retail browser opens gives no error".
+def differences(row: Row, way: str, ours: Dict[str, Any], theirs: Dict[str, Any]) -> List[str]:
+    """One sentence per reading of the site that is not the retail one, and one when the client raised where retail opened a page."""
+    out = []
+    for key in ("uri", "ready", "title", "log", "nav", "requests", "stuck"):
+        if ours.get(key) != theirs.get(key):
+            out.append("%s: ours %r, retail %r" % (key, ours.get(key), theirs.get(key)))
+    opened = not theirs.get("uri", "").startswith(("about:neterror", "about:certerror", "unreadable", "no ")) and not row.no_document and not theirs.get("stuck")
+    if ours.get("api") and opened:
+        out.append("the client raised %s on a page retail opens" % ours["api"])
+    return out
+
+
+def judge(road: Road, row: Row) -> List[str]:
+    """Every way of ``row`` on ``road``, ours against retail; the differences, one line each."""
+    found: List[str] = []
+    theirs_goto: Optional[Dict[str, Any]] = None
+    for way in row.modes:
+        if way in WAIT_UNTIL:
+            # The retail browser has no ``wait_until``: its one navigation is the reference of the three goto ways.
+            theirs_goto = theirs_goto or road.theirs(row, way)
+            theirs = theirs_goto
+        else:
+            theirs = road.theirs(row, way)
+        ours = road.ours(row, way)
+        lines = differences(row, way, ours, theirs)
+        _record(road.name, row.name, way, ours, theirs, lines)
+        found.extend("%s %s: %s" % (row.name, way, line[:600]) for line in lines)
+    return found
+
+
+def _record(road: str, row: str, way: str, ours: Dict[str, Any], theirs: Dict[str, Any], lines: List[str]) -> None:
+    """One line of the table in the evidence the job uploads."""
+    folder = os.environ.get("RUNNER_TEMP")
+    if not folder:
+        return
+    path = Path(folder) / "invpw-evidence"
+    path.mkdir(parents=True, exist_ok=True)
+    with (path / ("broken-sites-%s.jsonl" % road)).open("a", encoding="utf-8") as out:
+        out.write(json.dumps({"road": road, "row": row, "way": way, "differs": lines, "ours": ours, "retail": theirs}) + "\n")

@@ -56,6 +56,12 @@ _BOTH = ("linux", "windows")
 EXCLUDED = {
     "tests/test_sizes_are_counted_as_on_stock_e2e.py":
         (_BOTH, "wrapper.e2e.fakeweb: the same steps on Playwright's own Firefox and on ours, which only the legs of that row install; the whole-suite rows have no reference"),
+    "tests/test_broken_sites_direct_e2e.py":
+        (_BOTH, "wrapper.e2e.broken_sites.direct: every badly behaved site on retail Firefox 159 (the reference) and on ours, which only the legs of that row install; the whole-suite rows have no reference"),
+    "tests/test_broken_sites_http_proxy_e2e.py":
+        (_BOTH, "wrapper.e2e.broken_sites.http_proxy: every badly behaved site on retail Firefox 159 (the reference) and on ours, which only the legs of that row install; the whole-suite rows have no reference"),
+    "tests/test_broken_sites_socks5_e2e.py":
+        (_BOTH, "wrapper.e2e.broken_sites.socks5: every badly behaved site on retail Firefox 159 (the reference) and on ours, which only the legs of that row install; the whole-suite rows have no reference"),
     "tests/test_ab_oracle_e2e.py":
         (_BOTH, "wrapper.e2e.ab_oracle: the page oracle (A/B of the published engine against the one under test) has its own row and job"),
     "tests/test_ab_network_e2e.py":
@@ -175,7 +181,7 @@ EXCLUDED = {
         (_BOTH, "wrapper.e2e.host_floor: needs a Windows host below build 26100 (windows-2022), so it has its own row; Linux has no Windows build"),
 }
 #: Changed by hand, together with the list above: an exclusion is a test the candidate does not run, and it may not be added in silence.
-EXCLUDED_COUNT = 59
+EXCLUDED_COUNT = 62
 
 
 @functools.lru_cache(maxsize=None)
