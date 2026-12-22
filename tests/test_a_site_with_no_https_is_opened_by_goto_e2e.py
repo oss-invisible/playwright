@@ -9,14 +9,19 @@ Two roads to the site, both on the loopback:
   HTTPS-First upgrades. No root, no hosts file.
 * ``proxy``: an HTTP proxy of the lab that serves the plain pages itself, takes no tunnel to port 80 (a plain request goes in the absolute form) and answers the tunnel to port 443.
 
-And three kinds of 443: closed, a certificate of another name, an ``https`` that answers 404. Each case writes the navigation events Juggler sent, with their ids, in a warning, which the log of a run shows for the
-cases that pass too.
+And four kinds of 443: refused, reset after the connect, a certificate of another name, an ``https`` that answers 404. Each case writes the navigation events Juggler sent, with their ids, in a warning, which the log
+of a run shows for the cases that pass too.
+
+The proof that the browser did upgrade is read on the server's side: a CONNECT to 443 at the proxy, a connection to the lab's https port on the direct road. A refused port counts nothing, so the direct
+``refused`` case has no such proof; the other three cases of the same road, with the same launch, prove that the upgrade is on.
 """
 from __future__ import annotations
 
 import http.server
 import socket
 import ssl
+import struct
+import sys
 import threading
 import time
 import warnings
@@ -37,7 +42,7 @@ pytestmark = pytest.mark.e2e
 SITE = "page-a.test"
 PROXY_PREFS = {"network.proxy.allow_hijacking_localhost": True, "network.proxy.no_proxies_on": "", **DOH_PROVIDER_PREFS}
 ROADS = ("direct", "proxy")
-HTTPS = ("closed", "wrong-name", "answers-404")
+HTTPS = ("refused", "reset", "wrong-name", "answers-404")
 
 
 def _page_of(status, title):
@@ -56,6 +61,27 @@ class _Plain(http.server.BaseHTTPRequestHandler):
 class _NotFound(_Plain):
     def do_GET(self):  # noqa: N802
         self.wfile.write(_page_of(404, "no https here"))
+
+
+class _Counting(LocalServer):
+    """Counts the connections that reach it: what says the browser tried ``https``."""
+
+    accepted = 0
+
+    def get_request(self):
+        self.accepted += 1
+        return super().get_request()
+
+
+class _Resetting(_Counting):
+    """Takes the connection and answers it with a RST."""
+
+    def get_request(self):
+        conn = super().get_request()[0]
+        # SO_LINGER on with no time: the close sends a RST. `struct linger` is two shorts on Windows, two ints elsewhere.
+        conn.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("HH" if sys.platform == "win32" else "ii", 1, 0))
+        conn.close()
+        raise OSError("reset")
 
 
 class SiteProxy(HttpProxy):
@@ -84,8 +110,8 @@ class SiteProxy(HttpProxy):
         conn.sendall(_page_of(200, "plain"))
 
 
-def _serve(handler, context=None):
-    server = LocalServer(("127.0.0.1", 0), handler)
+def _serve(handler, context=None, server_class=LocalServer):
+    server = server_class(("127.0.0.1", 0), handler)
     if context is not None:
         server.socket = context.wrap_socket(server.socket, server_side=True)
     threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -113,12 +139,16 @@ class _Lab:
         self.road, self.https = road, https
         self.closers = []
         tls = None
-        if https != "closed":
+        if https == "reset":
+            tls = _serve(_Plain, server_class=_Resetting)
+        elif https != "refused":
             cert, key = LabCa(tmp_path).leaf("site", [SITE if https == "answers-404" else "other.test"], [], None)
             context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
             context.load_cert_chain(str(cert), str(key))
-            tls = _serve(_NotFound, context)
+            tls = _serve(_NotFound, context, _Counting)
+        if tls:
             self.closers.append(lambda: (tls.shutdown(), tls.server_close()))
+        self.tls = tls
         tls_port = tls.server_address[1] if tls else None
         self.proxy = None
         if road == "proxy":
@@ -149,10 +179,10 @@ class _Lab:
         return page
 
     def check_the_upgrade_was_tried(self):
-        # HTTPS-First upgrades by an internal redirect, which the page reads as a 307 of the http address.
-        assert (307, "http://%s/" % SITE) in self.responses, "the browser did not upgrade, the case says nothing: %r" % self.responses
         if self.proxy is not None:
-            assert [s for s in self.proxy.seen if s.method == "CONNECT" and s.port == 443], "no tunnel to 443: the browser did not upgrade, the case says nothing: %r" % self.proxy.seen
+            assert [t for t in self.proxy.seen if t.method == "CONNECT" and t.port == 443], "no tunnel to 443: the browser did not upgrade, the case says nothing: %r" % self.proxy.seen
+        elif self.tls is not None:
+            assert self.tls.accepted, "no connection to the https port: the browser did not upgrade, the case says nothing: %r" % self.responses
 
     def close(self):
         for close in reversed(self.closers):
@@ -180,7 +210,7 @@ def test_goto_of_a_site_with_no_https_answers_with_the_http_page(firefox_binary,
         assert (page.url, page.title()) == ("http://%s/" % SITE, "plain")
 
 
-@pytest.mark.parametrize("lab", [(road, "closed") for road in ROADS], indirect=True, ids="-".join)
+@pytest.mark.parametrize("lab", [(road, https) for road in ROADS for https in ("refused", "reset")], indirect=True, ids="-".join)
 def test_a_click_on_a_link_to_a_site_with_no_https_ends_on_the_http_page(firefox_binary, lab, events):
     with lab.browser(firefox_binary) as browser:
         page = lab.page(browser)
