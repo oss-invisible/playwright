@@ -27,7 +27,7 @@ class _Conn:
     def __init__(self):
         self.sent: list = []
         #: For every command: the instant it carries (`at`, in ms from the start of its stroke) and the second it was written at, on
-        #: the clock of the `slept` fixture (which replaces `time.monotonic` for everything).
+        #: the clock of the `slept` fixture (this module and the actions read the same fake `time.monotonic`).
         self.stamped: list = []
 
     def send(self, method, params=None, **kw):
@@ -70,6 +70,7 @@ def slept(monkeypatch):
 
     own_time(monkeypatch, "invisible_core.juggler.actions", sleep=sleep)
     own_time(monkeypatch, "invisible_core.juggler.actions", monotonic=lambda: now[0])
+    own_time(monkeypatch, __name__, monotonic=lambda: now[0])      # `_Conn` and the tests read the same clock
     return taken
 
 
