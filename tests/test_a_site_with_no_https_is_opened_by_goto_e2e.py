@@ -38,8 +38,9 @@ from invisible_core.juggler.lifecycle import Lifecycle
 
 pytestmark = pytest.mark.e2e
 
-#: Names of the zone of the FakeDoh of the lab (``_doh_support.ZONE``), all on the loopback.
-SITE = "page-a.test"
+#: A name under a public suffix: HTTPS-First does not upgrade a name under an unknown one, such as ``.test``
+#: (``dom.security.https_first_for_unknown_suffixes`` is false). It never leaves the machine: ``localDomains`` on the direct road, the lab proxy on the other.
+SITE = "page-a.example.com"
 PROXY_PREFS = {"network.proxy.allow_hijacking_localhost": True, "network.proxy.no_proxies_on": "", **DOH_PROVIDER_PREFS}
 ROADS = ("direct", "proxy")
 HTTPS = ("refused", "reset", "wrong-name", "answers-404")
@@ -180,7 +181,7 @@ class _Lab:
 
     def check_the_upgrade_was_tried(self):
         if self.proxy is not None:
-            assert [t for t in self.proxy.seen if t.method == "CONNECT" and t.port == 443], "no tunnel to 443: the browser did not upgrade, the case says nothing: %r" % self.proxy.seen
+            assert [t for t in self.proxy.seen if t.method == "CONNECT" and t.port == 443 and t.host == SITE], "no tunnel to 443: the browser did not upgrade, the case says nothing: %r" % self.proxy.seen
         elif self.tls is not None:
             assert self.tls.accepted, "no connection to the https port: the browser did not upgrade, the case says nothing: %r" % self.responses
 
