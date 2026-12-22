@@ -6,13 +6,13 @@ The defect (run 51089219545, job 157754767027): a fragment of main had been chan
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
-import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -65,10 +65,19 @@ def test_a_minimum_lower_than_mains_is_red(lists):
     assert code == 1 and row["id"] in said, said
 
 
+def _job(text, name):
+    """The lines of one job of a workflow (the unit suite has no YAML module: the lock of its tests does not hold one)."""
+    lines = text.split("\n")
+    start = lines.index("  %s:" % name)
+    end = next((n for n in range(start + 1, len(lines)) if re.match(r"  [^ #]", lines[n])), len(lines))
+    return "\n".join(lines[start:end])
+
+
 def test_the_workflow_compares_before_the_suite_and_the_gate_asks_for_success():
-    jobs = yaml.safe_load((ROOT / ".github" / "workflows" / "tests.yml").read_text(encoding="utf-8"))["jobs"]
-    job = jobs["list-against-main"]
-    assert "needs" not in job and "if" not in job, "it starts at once, on every event"
-    assert any("list --required ci/required-suites.json --main-required" in s.get("run", "") for s in job["steps"])
-    assert "list-against-main" in jobs["gate"]["needs"]
-    assert 'needs.list-against-main.result }}" != "success"' in jobs["gate"]["steps"][0]["run"]
+    text = (ROOT / ".github" / "workflows" / "tests.yml").read_text(encoding="utf-8")
+    job = _job(text, "list-against-main")
+    assert not re.search(r"(?m)^    (needs|if):", job), "it starts at once, on every event"
+    assert "list --required ci/required-suites.json --main-required" in job
+    gate = _job(text, "gate")
+    assert re.search(r"(?m)^    needs: \[.*\blist-against-main\b.*\]$", gate)
+    assert 'needs.list-against-main.result }}" != "success"' in gate
