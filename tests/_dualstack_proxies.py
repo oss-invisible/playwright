@@ -1136,7 +1136,7 @@ class Proxy:
             peer = conn.getpeername()[1]
         except OSError:
             return
-        self._spawn(self._note_process, time.time(), peer)      # beside the serving: the table of the connections of the system is not read in the way of the request
+        self._note_process(time.time(), peer)      # before any answer: the client still waits with its socket open, so the table of the system still holds the connection
         first = b""
         try:
             if select.select([conn], [], [], HANDSHAKE_SECONDS)[0]:

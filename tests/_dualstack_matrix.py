@@ -2663,10 +2663,10 @@ def compare_connect_form(ours_log: Sequence[Dict[str, Any]], retail_log: Sequenc
 CONNECT_START_COLUMN = "connect."
 #: The prefix of the columns that the module of a class adds to the readings of a leg (``readings`` of ``_proxy_classes``): ``judge_cell`` keeps them with the readings of a green cell. It is not ``CONNECT_START_COLUMN``, whose columns are the time of the page and are judged.
 CLASS_READINGS_COLUMN = "double."
-#: The columns of the outcome that ``judge_cell`` shows with the readings, never compared.
 #: The cell whose run of ours is red when no ping process opened a connection to the proxy of the launch (``_dualstack_machine_resolver.ping_road_problem``).
 PING_ROAD_CELL = "by-name-socks5-context"
 
+#: The columns of the outcome that ``judge_cell`` shows with the readings, never compared.
 SHOWN_WITH_THE_READINGS = (CONNECT_START_COLUMN, NAME_ADDRESS_COLUMN, NAME_QUESTIONS_COLUMN, CLASS_READINGS_COLUMN, machine_resolver.COLUMN)
 
 
