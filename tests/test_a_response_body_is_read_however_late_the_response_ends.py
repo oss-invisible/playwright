@@ -2,8 +2,6 @@
 seconds was read before its end and failed with the engine's "request not found"."""
 from invisible_playwright._juggler.server import ResponseDispatcher
 
-ENDS_AFTER_S = 30.0
-
 
 class _Page:
     def __init__(self, request):
@@ -16,7 +14,7 @@ class _Page:
 
 
 class _Request:
-    """A request whose response ends `ENDS_AFTER_S` seconds from now, on a clock that only the wait moves."""
+    """A request whose response ends later than any time limit: only a wait with none sees its end."""
 
     request_id = "17"
 
@@ -25,7 +23,7 @@ class _Request:
         self.page = _Page(self)
 
     def wait_end(self, timeout=None):
-        if timeout is None or timeout >= ENDS_AFTER_S:
+        if timeout is None:
             self.ended = True
 
 
