@@ -116,7 +116,8 @@ def test_the_binding_call_reaches_the_client_before_the_reply(method):
     server, wire, engine, page = _page()
     _calls(page)
     command = _Command(server, wire, method)
-    threading.Timer(0.3, engine.answers[0].set).start()
+    assert not command.replied(0.3)
+    engine.answers[0].set()
     assert command.replied()
     time.sleep(0.2)
     assert _order(wire) == ["bindingCall", "REPLY"]
@@ -131,7 +132,8 @@ def test_an_error_reply_comes_after_the_events_too():
     page.send = refused
     _calls(page)
     command = _Command(server, wire)
-    threading.Timer(0.3, engine.answers[0].set).start()
+    assert not command.replied(0.3)
+    engine.answers[0].set()
     assert command.replied()
     time.sleep(0.2)
     assert _order(wire) == ["bindingCall", "ERROR"]
@@ -140,7 +142,17 @@ def test_an_error_reply_comes_after_the_events_too():
 def test_a_call_made_after_the_engine_answered_holds_nothing():
     server, wire, engine, page = _page()
     _calls(page, 1)
+    taken = threading.Event()
+    owed = page.events_owed
+
+    def numbered():
+        wait = owed()
+        taken.set()
+        return wait
+
+    page.events_owed = numbered
     command = _Command(server, wire)
+    assert taken.wait(5)
     assert not command.replied(0.3)
     _calls(page, 2)                # the reply has its number already: this one is not waited for
     engine.answers[0].set()
@@ -199,7 +211,8 @@ def test_the_file_chooser_reaches_the_client_before_the_reply():
     page._announce_file_chooser = announce
     page._on_juggler_event("Page.fileChooserOpened", {})
     command = _Command(server, wire)
-    threading.Timer(0.3, heard.set).start()
+    assert not command.replied(0.3)
+    heard.set()
     assert command.replied()
     time.sleep(0.2)
     assert _order(wire) == ["bindingCall", "REPLY"]
