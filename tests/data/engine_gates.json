@@ -46,5 +46,16 @@
       "tests/test_a_new_name_costs_dns_time_behind_a_proxy_e2e.py": "behind an HTTP, an HTTPS and a SOCKS5 proxy a page reads the time of resolving a new name, in each of 8 visits, as the prefetch's times (dns of at least 59 ms for an answer held 60 ms, and a gap shorter than that) or the connection's times (dns 0 and the lookup in the gap), as nsHttpChannel::OnStopRequest allows, and in at least one visit as the prefetch's times; on an older engine that time passes before domainLookupStart, dns is 0 and no visit gives the prefetch's times; behind an HTTP or an HTTPS proxy the fetch that goes out on a connection already used reads no DNS time with no connect, as on retail",
       "tests/test_a_refused_first_doh_connect_is_retried_e2e.py": "behind an HTTP or HTTPS proxy that refuses the first CONNECT to the DoH server the page loads; on an older engine its fetch fails with a NetworkError"
     }
+  },
+  "firefox-78": {
+    "carries": [
+      "behind a proxy the lookup of a name holds the new connection that needs it, not the request, and is the DNS phase of that connection, on the name road too",
+      "a proxy that stops taking the credentials ends the lookup of a name; it is not asked again without end"
+    ],
+    "files": {
+      "tests/test_a_new_name_costs_dns_time_behind_a_proxy_e2e.py": "behind a SOCKS5 proxy that takes names, a visit whose numbers are those of the name road is red from firefox-78; an older engine may give them",
+      "tests/test_a_proxy_that_stops_taking_the_credentials_ends_the_lookup_e2e.py": "when the proxy starts to answer 407 to the CONNECT of the DoH server, the navigation fails and the CONNECTs stop; on an older engine the lookup is asked again with no end",
+      "tests/test_a_request_waits_for_the_lookup_of_its_name_only_when_it_opens_a_connection_e2e.py": "behind a proxy a request that opens a connection reads the lookup of its name as that connection's DNS phase with no gap, and a request on an open connection does not wait for the lookup of an expired name"
+    }
   }
 }
