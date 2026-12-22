@@ -40,6 +40,8 @@ parity test read them); a different seed (``test_fission_identity_parity_e2e.py`
 """
 from __future__ import annotations
 
+import importlib.resources
+import json
 import os
 import sys
 import time
@@ -121,19 +123,28 @@ def _frame_page() -> bytes:
     ).encode("utf-8")
 
 
+def _core_data(name: str) -> dict:
+    """A data file of the installed core, read from the package where that core keeps it: ``data/machine/`` or, before it, ``_fpforge/data/``."""
+    root = importlib.resources.files("invisible_core")
+    for folder in (("data", "machine"), ("_fpforge", "data")):
+        found = root.joinpath(*folder, name)
+        if found.is_file():
+            return json.loads(found.read_text(encoding="utf-8"))
+    raise AssertionError("the installed core has no data file %s in data/machine/ or _fpforge/data/" % name)
+
+
 def _declared_by_the_core() -> dict:
     """What the installed core declares for ``SEED``: its profile, the pref the launch writes (``renderer``), the persona the core reads back
     for the profile's GPU, and the name the page reads (``renderer_out``, the field of the persona's entry of the pool file, ``None`` when
     the entry has none)."""
     from invisible_core import generate_profile, translate_profile_to_prefs
-    from invisible_core._fpforge.tables import read
     from invisible_core._webgl_personas import WEBGL_PERSONA_PREF, parse_webgl_persona, persona_for
 
     profile = generate_profile(seed=SEED)
     prefs = translate_profile_to_prefs(profile, timezone="America/New_York")
     persona = persona_for(profile.gpu.renderer, profile.gpu.vendor)
     # The pool file has one entry for each persona: the one that declares the persona's renderer is the persona's own.
-    entries = [e for e in read("webgl_gpu_pool")["win"]
+    entries = [e for e in _core_data("webgl_gpu_pool.json")["win"]
                if e["prefs"]["zoom.stealth.webgl.renderer"] == profile.gpu.renderer]
     assert persona is not None and len(entries) == 1, (
         "the core's pool file has %d entries for the renderer %r of seed %d, and the persona read back is %r" % (

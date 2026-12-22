@@ -210,7 +210,9 @@ jobs:
 
           # The lowest build the core declares: the engine takes its threshold (`kStealthLowestHostBuild`) from the lowest build of these data.
           # The table of the generator (core #437): each row is a declared version "10.0.<build>.<ubr>" with its weight.
-          data = importlib.resources.files("invisible_core") / "_fpforge" / "data" / "windows_versions.json"
+          # The file is where the installed core keeps its data: data/machine/, or _fpforge/data/ in the cores before it.
+          core = importlib.resources.files("invisible_core")
+          data = next(f for f in (core / "data" / "machine" / "windows_versions.json", core / "_fpforge" / "data" / "windows_versions.json") if f.is_file())
           rows = json.loads(data.read_text(encoding="utf-8"))["rows"]
           floor = min(int(r["value"].split(".")[2]) for r in rows)
           host = int(os.environ["HOST_BUILD"])
