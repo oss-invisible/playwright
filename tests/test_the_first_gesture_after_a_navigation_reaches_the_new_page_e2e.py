@@ -8,8 +8,8 @@ such loss to imitate. Juggler holds the first mouse or wheel gesture of each new
 The pages must be able to enter the back/forward cache (no ``Cache-Control: no-store``, which the helper sends by default), or nothing is retained and the
 test proves nothing. The page left has a frame of another site, as in the defect's measurement. Keys do not hit test and are here as the control.
 
-A wheel holds its target for the 1.5 s of Firefox's wheel transaction, across a navigation too, so a second wheel sooner than that goes to the old target
-with or without the fix; the rounds of the wheel are 2 s apart for that reason, and nothing else waits on time.
+A wheel holds its target for the 1.5 s of Firefox's wheel transaction, across a navigation too, so a second wheel sooner than that in the same window
+goes to the old target with or without the fix. Each round of the wheel therefore has a window of its own, where no wheel went before.
 """
 from __future__ import annotations
 
@@ -20,8 +20,6 @@ pytestmark = pytest.mark.e2e
 
 #: Each loss is a matter of one paint: the old engine lost from a quarter to half of the rounds.
 ROUNDS = 12
-#: Longer than Firefox's wheel transaction (``mousewheel.transaction.timeout``, 1500 ms).
-WHEEL_QUIET_MS = 2000
 CACHEABLE = [("Cache-Control", "max-age=0")]
 
 #: Every event the document hears, with its timeStamp. The list is emptied by ``pageshow``, so a document restored from the cache starts again.
@@ -60,10 +58,11 @@ def test_the_first_gesture_after_a_navigation_reaches_the_new_page(firefox_binar
         sites.route("C", "/plain", PAGE, headers=CACHEABLE)
         lost = []
         with launch(firefox_binary) as browser:
-            _, page = new_page(browser)
+            context, page = new_page(browser)
             for round_number in range(ROUNDS):
                 if kind == "wheel":
-                    page.wait_for_timeout(WHEEL_QUIET_MS)
+                    context.close()
+                    context, page = new_page(browser)
                 if way == "goto":
                     page.goto(sites.url("A", "/framed"), wait_until="load")
                     page.goto(sites.url("C", "/plain"), wait_until="load")
