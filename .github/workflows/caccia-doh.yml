@@ -1,0 +1,32 @@
+name: caccia doh
+on:
+  push:
+    branches: [caccia/e78-doh-fd]
+permissions:
+  contents: read
+jobs:
+  hunt:
+    name: hunt (${{ matrix.mode }}, ${{ matrix.n }})
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [plain, strace]
+        n: [1, 2, 3, 4, 5, 6, 7, 8]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - run: pip install -q pytest cryptography==44.0.3 h2 && sudo apt-get install -y -qq strace >/dev/null
+      - name: hunt
+        run: |
+          if [ "${{ matrix.mode }}" = plain ]; then
+            python caccia/doh_loop.py 1200
+          else
+            rc=0
+            strace -f -qq -ttt -s 24 -e trace=network,close,read,write -o /tmp/s.txt python caccia/doh_loop.py 600 || rc=$?
+            if [ $rc != 0 ]; then grep -n "HUNT-FAIL" /tmp/s.txt | head -1; at=$(grep -m1 -n 'HUNT-FAIL' /tmp/s.txt | cut -d: -f1); sed -n "$((at-250)),$((at))p" /tmp/s.txt; fi
+            exit $rc
+          fi
