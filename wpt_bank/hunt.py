@@ -18,14 +18,12 @@ import collect
 import folders
 
 TARGETS = [
-    "/workers/Worker-postMessage-happens-in-parallel.https.html",
     "/html/canvas/offscreen/text/2d.text.drawing.style.reset.fontKerning.none.worker.html",
-    "/html/canvas/offscreen/text/2d.text.draw.generic.family.w.html",
 ]
 SPY = """
 (() => {
   const log = []; window.__invpw = log;
-  const at = (what) => log.push([Math.round(performance.now()), what]);
+  const at = (what) => { log.push([Math.round(performance.now()), what]); console.log("INVPW " + Math.round(performance.now()) + " " + what); };
   const Real = window.Worker; if (!Real) return;
   window.Worker = class extends Real {
     constructor(url, options) {
@@ -46,7 +44,22 @@ def threads() -> str:
     if os.name == "nt":
         return ""
     out = subprocess.run("ps -eLo pid,tid,stat,pcpu,wchan:32,comm,args --cols 220 | grep -i -E 'firefox|Isolated|Web Content|DOM ' | grep -v grep", shell=True, capture_output=True, text=True).stdout
-    return "\n".join(line[:200] for line in out.splitlines() if " S" not in line[:30] or "Worker" in line)[:12000]
+    return "\n".join(line[:200] for line in out.splitlines() if "-contentproc" in line)[:60000]
+
+
+def stacks() -> str:
+    """The native stacks of every thread of the content processes on Linux (frames of libxul may be bare addresses)."""
+    if os.name == "nt":
+        return ""
+    pids = subprocess.run("pgrep -f -- '-contentproc.*-isForBrowser'", shell=True, capture_output=True, text=True).stdout.split()
+    found = []
+    for pid in pids[:6]:
+        try:
+            out = subprocess.run(["sudo", "gdb", "-batch", "-nx", "-p", pid, "-ex", "thread apply all bt 16"], capture_output=True, text=True, errors="replace", timeout=60).stdout
+        except subprocess.TimeoutExpired:
+            out = "gdb did not finish in 60 s"
+        found.append(f"=== process {pid}\n{out[:40000]}")
+    return "\n".join(found)
 
 
 async def ask(awaitable, seconds: float = 10):
@@ -59,7 +72,7 @@ async def ask(awaitable, seconds: float = 10):
 
 
 async def diagnose(page, requests: list, log_dir: Path) -> dict:
-    found = {"requests": requests[-60:], "threads": threads()}
+    found = {"requests": requests[-200:], "threads": threads(), "stacks": stacks()}
     found["page"] = await ask(page.evaluate(
         "() => ({ready: document.readyState, spy: (window.__invpw || []).slice(-40),"
         " tests: typeof tests === 'object' && tests.tests ? tests.tests.map(t => [t.name, t.phase, t.status]).slice(0, 12) : null,"
@@ -70,10 +83,15 @@ async def diagnose(page, requests: list, log_dir: Path) -> dict:
         workers.append({"url": worker.url, "answer": await ask(worker.evaluate(
             "() => ({at: Math.round(performance.now()), tests: typeof tests === 'object' && tests.tests ? tests.tests.map(t => [t.name, t.phase, t.status]).slice(0, 8) : null})"))})
     found["workers"] = workers
+    found["url"] = page.url
+    other = await ask(page.context.new_page())
+    found["another_page"] = other if isinstance(other, str) else await ask(other.evaluate("() => 1"))
+    found["threads_after"] = threads()
+    found["stacks_after"] = stacks()
     log = []
     for path in sorted(log_dir.glob("moz*")):
-        log += [f"{path.name}: {line}"[:300] for line in path.read_text(errors="replace").splitlines()[-120:]]
-    found["moz_log"] = log[-600:]
+        log += [f"{path.name}: {line}"[:300] for line in path.read_text(errors="replace").splitlines()[-400:]]
+    found["moz_log"] = log[-2400:]
     return found
 
 
@@ -82,7 +100,7 @@ async def ours_block(urls: list, trust_model: Path, results, deadline: float, en
 
     profile = Path(tempfile.mkdtemp(prefix="invpw-hunt-"))
     log_dir = Path(tempfile.mkdtemp(prefix="invpw-mozlog-"))
-    os.environ["MOZ_LOG"] = "timestamp,rotate:8,WorkerPrivate:5,WorkerThread:5,WorkerRunnable:5,WorkerScope:5,WorkerEventTarget:4,RemoteWorkerChild:5,ScriptLoader:4"
+    os.environ["MOZ_LOG"] = "timestamp,sync,rotate:8,WorkerPrivate:5,WorkerThread:5,WorkerRunnable:5,WorkerScope:5,WorkerEventTarget:4,RemoteWorkerChild:5,ScriptLoader:4"
     os.environ["MOZ_LOG_FILE"] = str(log_dir / "moz.log")
     run.cells.copy_trust_model(trust_model, profile)
     async with InvisiblePlaywright(seed=run.SEED, binary_path=run.ENGINE, headless=True, humanize=False, show_cursor=False, profile_dir=profile, timezone=run.ZONE, locale=run.LANGUAGE) as context:
@@ -100,6 +118,7 @@ async def ours_block(urls: list, trust_model: Path, results, deadline: float, en
             page.on("requestfinished", lambda r: requests.append(["finished", r.url[-120:]]))
             page.on("requestfailed", lambda r: requests.append(["failed", r.url[-120:], r.failure]))
             page.on("worker", lambda w: requests.append(["worker object", w.url[-120:]]))
+            page.on("console", lambda m: requests.append(["console", m.text[:200]]))
             report = Path(os.environ["INVPW_HUNT_REPORTS"]) / collect.key_of(run.address(url))
             report = report.with_name(report.name + ".json")
             report.unlink(missing_ok=True)
@@ -108,6 +127,8 @@ async def ours_block(urls: list, trust_model: Path, results, deadline: float, en
             while time.monotonic() < started + 45 and not report.exists():
                 await asyncio.sleep(0.02)
             line = {"side": "ours", "engine": engine_name, "url": url, "seconds": round(time.monotonic() - started, 2), "hung": not report.exists()}
+            line["worker_object"] = any(entry[0] == "worker object" for entry in requests)
+            line["console"] = sum(entry[0] == "console" for entry in requests)
             if line["hung"]:
                 line["goto"] = goto if isinstance(goto, str) else "committed"
                 line["diagnosis"] = await diagnose(page, requests, log_dir)
@@ -171,10 +192,10 @@ def main() -> int:
             dpr = browser.new_page().evaluate("devicePixelRatio")
         block = 0
         while time.monotonic() < deadline:
-            urls = TARGETS * 25 + others * 2
+            urls = TARGETS * 60
             shuffle.shuffle(urls)
             try:
-                if block % 3 == 2:
+                if False:
                     retail_block(urls, trust_model, dpr, results, deadline)
                 else:
                     asyncio.run(ours_block(urls, trust_model, results, deadline, args.engine_name))

@@ -38,9 +38,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-latest]
+        os: [ubuntu-24.04]
         engine: ['77', '78c4']
-        job: [0, 1, 2]
+        job: [0, 1, 2, 3, 4, 5]
     defaults:
       run:
         shell: bash
@@ -175,6 +175,9 @@ jobs:
           sudo mkswap /mnt/wpt-swap
           sudo swapon /mnt/wpt-swap
           free -h
+      - name: The debugger of the hunt
+        if: env.SYSTEM == 'linux'
+        run: command -v gdb || { sudo apt-get update -qq && sudo apt-get install -y -qq gdb; }
       - name: The hunt
         timeout-minutes: 68
         run: |
