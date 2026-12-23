@@ -229,7 +229,15 @@ class Bench:
             thread.join(NET_S)
             if thread.is_alive():
                 left.append("thread: %s" % thread.name)
-        left += ["temporary: %s" % p.relative_to(self.temp) for p in sorted(self.temp.iterdir())]
+        # One folder is the process's and not a session's: the empty directories the engine's configuration variables
+        # name, which the core keeps until the process that composed the environment ends
+        # (`invisible_core._engine_env.away_from_the_host`). What it names for configuration has to stay empty.
+        from invisible_core._engine_env import AWAY_PREFIX
+
+        kept = self.temp / ("%s%d" % (AWAY_PREFIX, os.getpid()))
+        left += ["temporary: %s" % p.relative_to(self.temp) for p in sorted(self.temp.iterdir()) if p != kept]
+        left += ["temporary: %s" % p.relative_to(self.temp)
+                 for name in ("config-home", "config-dirs") for p in sorted((kept / name).glob("*"))]
         left += ["lock of our X server: /tmp/.X%d-lock" % number for number, pid in self._x_servers
                  if _lock_holder(number) == pid]
         left += ["virtual desktop still open: %s" % name for name in self._desktops if _desktop_exists(name)]
