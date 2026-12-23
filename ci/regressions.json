@@ -1775,6 +1775,7 @@
   ],
   "defect": "The cores of a job are one folder for every xdist worker, and the teardown of a passing test reads the cores it finds there: in run 51347071607 (gate, wrapper.unit.all.linux) the core of the fake engine that tests/test_a_failed_generation_of_the_security_state_keeps_its_evidence.py crashes on purpose (core.python.34038) was read after a passing test of another worker, and the test that made it failed with 'no core file'",
   "fix": "oss-invisible/playwright@995f9650e2d5e7b2c5bf8c2aa6704261b5213e4a",
+  "pr": "oss-invisible/playwright#0",
   "added": "2026-12-23"
  },
  {
