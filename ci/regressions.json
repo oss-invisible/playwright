@@ -4804,6 +4804,17 @@
   "added": "2026-12-22"
  },
  {
+  "test": "tests/test_two_pages_driven_together_get_their_own_releases_e2e.py::test_each_page_gets_its_own_release",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "two pages driven together lost the release of the first: a key pressed and never let go, a click that never happened",
+  "fix": "oss-invisible/firefox_antidetect_patch@8ac1f45e7fceebc3be77e072568b747e04f9e971",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-23"
+ },
+ {
   "test": "tests/test_the_proxy_env_leaves_the_site_threads_to_the_site.py::test_a_connection_left_open_that_the_site_has_not_accepted_yet_is_still_an_error_of_env",
   "os": [
    "linux",
