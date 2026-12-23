@@ -178,6 +178,14 @@ jobs:
           python wpt --skip-venv-setup --venv "$RUNNER_TEMP/venv" make-hosts-file > "$RUNNER_TEMP/hosts"
           if [ "$SYSTEM" = linux ]; then sudo tee -a /etc/hosts < "$RUNNER_TEMP/hosts" >/dev/null; else cat "$RUNNER_TEMP/hosts" >> /c/Windows/System32/drivers/etc/hosts; fi
           python wpt --skip-venv-setup --venv "$RUNNER_TEMP/venv" manifest --no-download -p "$RUNNER_TEMP/MANIFEST.json"
+      - name: Swap on the Linux runner, for the pages that fill its memory in both browsers (hr-time/timing-attack)
+        if: env.SYSTEM == 'linux'
+        run: |
+          sudo fallocate -l 16G /mnt/wpt-swap
+          sudo chmod 600 /mnt/wpt-swap
+          sudo mkswap /mnt/wpt-swap
+          sudo swapon /mnt/wpt-swap
+          free -h
       - name: This part, on both sides
         timeout-minutes: 40
         env:
