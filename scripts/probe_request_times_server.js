@@ -13,7 +13,9 @@ function handle(req, res) {
   const two = req.httpVersionMajor === 2;
   if (path === '/c' && !two) headers['connection'] = 'close';
   // A cold request next: HTTP/2 has no "close" header, the session says goodbye once the answer is out.
-  if (path === '/c' && two) res.on('finish', () => req.stream.session.close());
+  // (The session is taken now: a finished stream no longer says whose it was.)
+  const session = two ? req.stream.session : null;
+  if (path === '/c' && two) res.on('finish', () => session.close());
   res.writeHead(200, headers);
   res.end(body);
 }
