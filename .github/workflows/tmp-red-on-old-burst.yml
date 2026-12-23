@@ -42,6 +42,19 @@ jobs:
           FF="$(find "$D/engine" -name firefox.exe | head -1)"
           python -m invisible_core seal --binary "$FF" --tag ${{ matrix.tag }} -o "$D/engine.seal.json"
           { echo "INVPW_BINARY_PATH=$FF"; echo "STEALTHFOX_E2E_BINARY=$FF"; echo "INVISIBLE_SEAL_FILE=$D/engine.seal.json"; } >> "$GITHUB_ENV"
+      - name: Firefox 73 does not know the road of a proxy, so the installed client does not send it
+        if: matrix.tag == 'firefox-73'
+        run: |
+          python - <<'PY'
+          import pathlib, invisible_core.juggler.connection as c
+          p = pathlib.Path(c.__file__)
+          s = p.read_text(encoding="utf-8")
+          old = 'data = json.dumps(msg).encode("utf-8") + NUL'
+          new = 'if isinstance(msg.get("params"), dict): msg = {**msg, "params": {k: v for k, v in msg["params"].items() if k != "road"}}\n        ' + old
+          assert s.count(old) == 1
+          p.write_text(s.replace(old, new), encoding="utf-8")
+          print("road removed from every command")
+          PY
       - name: The retail Firefox 159.0
         timeout-minutes: 10
         uses: ./.github/actions/retail-firefox
