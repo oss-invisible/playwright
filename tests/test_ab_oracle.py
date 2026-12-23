@@ -2075,3 +2075,69 @@ def test_a_published_core_that_refuses_the_machine_of_a_seed_is_a_problem_with_t
         pytest.fail(f"the bridge crashed with the core's own error instead of naming the seed: {type(e).__name__}: {e}")
     else:
         pytest.fail("the bridge did not say that the core refuses the machine")
+
+
+# the prefs the published core does not emit (NEW_PREFS of scripts/ci_ab_machine.py)
+
+def _new_in_the_candidate(machine, monkeypatch, published_emits=None):
+    """The export of a candidate that emits the two minimum track prefs, and a stand-in of a published core of another version that emits neither (`published_emits`: what it emits anyway)."""
+    p = machine.personas.P
+    exported = machine.export([6, 63], varies_seeds=40)
+    exported["core"] = "the candidate's core"
+    for body in exported["seeds"].values():
+        body["prefs"][p + "screen.min_track_width"] = 198
+        body["prefs"][p + "screen.min_track_height"] = 58
+    real = machine._prefs_module()
+
+    def published(profile, extra_prefs=None, **kw):
+        emitted = dict(real.translate_profile_to_prefs(profile, **dict(kw, extra_prefs=None)))
+        emitted.pop(p + "screen.min_track_width", None)
+        emitted.pop(p + "screen.min_track_height", None)
+        emitted.update(published_emits or {})
+        emitted.update(extra_prefs or {})
+        return emitted
+
+    monkeypatch.setattr(machine, "_prefs_module", lambda: types.SimpleNamespace(translate_profile_to_prefs=published))
+    return exported
+
+
+def test_a_pref_that_only_the_candidate_emits_is_declared_in_the_machine_file_and_any_other_absent_pref_is_exit_2(tmp_path, monkeypatch, capsys):
+    """F141: the published core emits no zoom.stealth.screen.min_track_width or .height and its engine does not read them, so the bridge declares them; an absent pref outside NEW_PREFS stays a finding."""
+    machine = _machine()
+    p = machine.personas.P
+    exported = _new_in_the_candidate(machine, monkeypatch)
+    path = tmp_path / machine.EXPORT_FILE
+    path.write_text(json.dumps(exported), encoding="utf-8")
+    argv = ["bridge", "--export", str(path), "--out", str(tmp_path / "o"), "--varies-seeds", "40"]
+    rc = machine.main(argv)
+    assert rc == 0, capsys.readouterr().out
+    body = json.loads((tmp_path / "o" / machine.MACHINE_FILE).read_text(encoding="utf-8"))["seeds"]["6"]
+    assert sorted(body["derived"]) == [p + "screen.min_track_height", p + "screen.min_track_width"]
+    width = body["derived"][p + "screen.min_track_width"]
+    assert (width["published"], width["candidate"]) == (machine.ABSENT, 198) and "F141" in width["why"]
+    assert not set(body["extra_prefs"]) & set(body["derived"]), "the published engine does not read them: they are not given"
+    exported["seeds"]["6"]["prefs"]["zoom.stealth.screen.not_in_the_table"] = 1
+    path.write_text(json.dumps(exported), encoding="utf-8")
+    capsys.readouterr()
+    assert machine.main(argv) == 2
+    assert "seed 6: zoom.stealth.screen.not_in_the_table is \"<absent>\" here and 1 in the candidate" in capsys.readouterr().out
+
+
+def test_a_new_prefs_row_whose_pref_the_published_core_emits_is_stale(tmp_path, monkeypatch, capsys):
+    machine = _machine()
+    pref = machine.personas.P + "screen.min_track_width"
+    exported = _new_in_the_candidate(machine, monkeypatch, published_emits={pref: 198})
+    with pytest.raises(machine.StaleOverlay, match="togli la voce di NEW_PREFS: %s " % re.escape(pref)):
+        machine.bridge(exported, overlay={})
+    path = tmp_path / machine.EXPORT_FILE
+    path.write_text(json.dumps(exported), encoding="utf-8")
+    assert machine.main(["bridge", "--export", str(path), "--out", str(tmp_path / "o")]) == 1
+    assert "STALE OVERLAY" in capsys.readouterr().out and not (tmp_path / "o").exists()
+
+
+def test_no_row_of_new_prefs_names_a_pref_the_published_core_emits():
+    """As for OVERLAY: seen in the pull request that moves the published set, when the core of the job is the published one."""
+    machine = _machine()
+    published = re.search(r"(?m)^invisible-core==(\S+)", (Path(__file__).resolve().parents[1] / "ci" / "py-lock" / "published.txt").read_text(encoding="utf-8")).group(1)
+    emitted = set(machine.machine_prefs(machine._fpforge().generate_profile(6))) if machine.core_version() == published else set()
+    assert sorted(set(machine.NEW_PREFS) & emitted) == [], "the published core %s emits these prefs: their rows of scripts/ci_ab_machine.py NEW_PREFS go" % published
