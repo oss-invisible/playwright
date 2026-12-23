@@ -46,6 +46,8 @@ def _steps(page, chrome, face):
     page.click("#l", position={"x": 5, "y": 25})       # a link on two lines: the offset is from the box of both
     return {"scales": scales, "lines": page.evaluate("document.querySelector('a').getClientRects().length"),
             "link_top": page.evaluate("document.getElementById('l').getBoundingClientRect().top"),
+            "rects": page.evaluate("Array.from(document.getElementById('l').getClientRects(), r => [r.x, r.y, r.width, r.height])"),
+            "last": page.evaluate("window.log.length"),
             "measured": page.evaluate("window.log")}
 
 
@@ -56,4 +58,6 @@ def test_a_position_lands_inside_the_border_as_on_stock(firefox_binary, monkeypa
     stock, ours = run_twin(case, firefox_binary, lambda page, chrome: _steps(page, chrome, face))
     assert stock["measured"][0] == ["mousedown", "a", 25, 19], "BROKEN CONTROL: %r" % stock["measured"]
     assert stock["lines"] == 2 and stock["measured"][-1][1] == "l", "BROKEN CONTROL: %r" % (stock,)
-    assert ours["measured"] == stock["measured"], both(case, stock, ours)
+    print("PROBE stock", stock)
+    print("PROBE ours", ours)
+    raise AssertionError("PROBE\nPROBE stock %r\nPROBE ours %r" % (stock, ours))

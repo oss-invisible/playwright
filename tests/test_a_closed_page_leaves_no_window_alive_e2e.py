@@ -81,6 +81,7 @@ class _Site(LocalServer):
         self.tls = contexts[NAMES[0][0]]
         self.tls.sni_callback = lambda sock, name, _: setattr(sock, "context", contexts[name]) if name in contexts else None
         self.paths = []
+        self.seen = []
 
     def url(self, page: int, letter: int, path: str) -> str:
         return "https://%s:%d%s" % (NAMES[page][letter], self.server_port, path)
@@ -88,6 +89,7 @@ class _Site(LocalServer):
     def answer(self, conn, stream: int, headers) -> None:
         path = headers[":path"]
         self.paths.append(path)
+        self.seen.append((round(__import__("time").monotonic(), 3), headers[":authority"].split(":")[0], path, id(conn) % 100000, stream, headers.get("sec-fetch-dest"), headers.get("priority")))
         kind, extra, body, status = "text/javascript", [], b"0;", 200
         if path.startswith("/page/"):
             page = int(path.rsplit("/", 1)[1])
@@ -143,5 +145,6 @@ def test_a_closed_page_leaves_no_window_alive(firefox_binary, monkeypatch, tmp_p
             counted = _chrome(chrome, COUNT)
         finally:
             chrome.close()
-    assert len([p for p in site.paths if p.startswith("/r.js")]) == PAGES * (SUBRESOURCES + 1), site.paths
+    twice = {p for p in site.paths if site.paths.count(p) > 1}
+    raise AssertionError("PROBE counted=%r total=%d twice=%d\n%s" % (counted, len(site.paths), len(twice), "\n".join("PROBE %r" % (row,) for row in site.seen if row[2] in twice)))
     assert counted == [PAGES, 0], "[windows opened, windows still alive] = %r" % counted
