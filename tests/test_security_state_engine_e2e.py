@@ -38,6 +38,7 @@ import subprocess
 import sys
 import threading
 import time
+import types
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 
@@ -571,12 +572,13 @@ class _Cdn:
         self._server.server_close()
 
 
-def _date_the_data_per_thread(monkeypatch):
+def _date_the_data_of_the_next_launch(monkeypatch):
     """The core writes the date of the state it placed on every launch, over any `extra_prefs` (`launch.write_user_js`), and a ready directory the user gave is as old
-    as the launch: it has no way to say the data are days old. The launch of each thread gets the date that thread sets, the copy of the state stays the core's own."""
+    as the launch: it has no way to say the data are days old. A launch gets the date set last, by whatever thread it is made on (the client writes `user.js` on a
+    thread of its own), so the launches are made one at a time; the copy of the state stays the core's own."""
     from invisible_core import _security_state
 
-    real, dated = _security_state.place_and_date, threading.local()
+    real, dated = _security_state.place_and_date, types.SimpleNamespace()
 
     def place_and_date(*args, **kwargs):
         return dict(real(*args, **kwargs), **{PREF_GENERATED_AT: dated.generated_at})
@@ -613,7 +615,7 @@ def test_the_intermediates_bundle_is_asked_eight_days_after_the_data_were_made(f
     # to reach the same point of their startup.
     release = threading.Event()
     opened, failures = {}, {}
-    dated = _date_the_data_per_thread(monkeypatch)
+    dated = _date_the_data_of_the_next_launch(monkeypatch)
 
     def stay_open(name, days):
         def until_released(page):
@@ -632,8 +634,7 @@ def test_the_intermediates_bundle_is_asked_eight_days_after_the_data_were_made(f
             opened[name] = threading.Event()
             controls.append(threading.Thread(target=stay_open, args=(name, days), daemon=True))
             controls[-1].start()
-        for name, event in opened.items():
-            assert event.wait(HANDBACK_GUARD_S), "the %s launch did not open its page" % name
+            assert opened[name].wait(HANDBACK_GUARD_S), "the %s launch did not open its page" % name
         assert not failures, "a launch that must ask the CDN for nothing did not run: %r" % (failures,)
 
         def until_the_bundle_is_asked(page):
