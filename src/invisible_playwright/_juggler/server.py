@@ -1716,7 +1716,7 @@ class FrameDispatcher(Dispatcher):
         in the document when there is not. THE ONE PLACE a selector is
         resolved with an element as root."""
         if root is None:
-            return self.injected.query_selector(frame_id, selector)
+            return self.injected.query_selector(frame_id, selector, strict=strict)
         return self.injected.call(frame_id, _QUERY_IN, {"objectId": root},
                                   selector, strict, by_value=False)
 
@@ -2814,7 +2814,7 @@ class FrameDispatcher(Dispatcher):
         scope = self._scope(frame_id, root)
         strict = self._act_opts(params)["strict"]
         if scope is None:
-            object_id = yield from self._in_utility(frame_id, _QUERY_DOCUMENT, [selector, False], False)
+            object_id = yield from self._in_utility(frame_id, _QUERY_DOCUMENT, [selector, strict], False)
         else:
             object_id = yield from self._in_utility(frame_id, _QUERY_IN, [{"objectId": scope}, selector, strict], False)
         if not object_id:

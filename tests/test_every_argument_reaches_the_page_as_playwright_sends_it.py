@@ -100,7 +100,7 @@ class _Engine:
         self.log.append(("adopt", frame_id, element, into))
         return None if element in self.refuse_adoption else "moved-" + element
 
-    def query_selector(self, frame_id, selector):
+    def query_selector(self, frame_id, selector, *, strict=False):
         return "u-1"
 
     def query_selector_all(self, frame_id, selector):

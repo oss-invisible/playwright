@@ -429,3 +429,13 @@ def test_a_message_held_behind_a_turn_ends_with_an_error_when_the_line_stops(ses
         assert reply["id"] == 1 and "has been closed" in reply["error"]["error"]["message"], reply
     finally:
         turn.set()
+
+
+@pytest.mark.parametrize("method", ["querySelector", "evalOnSelector"])
+def test_a_strict_query_of_the_document_says_so_to_the_page(session, method):
+    """`strict=True` reaches the injected script, which is the one that refuses a selector with several matches."""
+    session.ask(1, method, {"selector": "div", "strict": True, "expression": "e => e.id", "arg": NO_ARGUMENT})
+    command = session.engine.next()
+    session.engine.answer(nothing(command))
+    session.reply()
+    assert command["params"]["args"][-1] == {"value": True}, command["params"]
