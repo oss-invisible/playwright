@@ -1,5 +1,5 @@
 """Probe, not for merge: put older juggler files into the omni.ja of an engine, to find which change breaks a test."""
-import sys, urllib.request, zipfile
+import subprocess, sys, tempfile, urllib.request, zipfile
 from pathlib import Path
 
 RAW = "https://raw.githubusercontent.com/oss-invisible/firefox_antidetect_patch/%s/automation/juggler/src/juggler/%s"
@@ -24,15 +24,20 @@ for rel in files:
     new[rel] = urllib.request.urlopen(RAW % (sha, rel)).read()
 done = set()
 for omni in [p for p in (root / "omni.ja", root / "browser" / "omni.ja") if p.is_file()]:
-    with zipfile.ZipFile(omni) as source:
-        entries = [(i, source.read(i)) for i in source.infolist()]
-    ours = [i.filename for i, _ in entries if "juggler" in i.filename.lower()]
+    # An optimized omni.ja keeps its central directory at the start, which zipfile refuses: unzip reads it (exit 2 with a warning).
+    tree = Path(tempfile.mkdtemp())
+    code = subprocess.run(["unzip", "-q", "-o", str(omni), "-d", str(tree)]).returncode
+    if code > 2:
+        sys.exit("unzip %s: exit %d" % (omni, code))
+    entries = [(f.relative_to(tree).as_posix(), f.read_bytes()) for f in sorted(tree.rglob("*")) if f.is_file()]
+    ours = [name for name, _ in entries if "juggler" in name.lower()]
+    if not entries:
+        sys.exit("nothing extracted from %s" % omni)
     print(omni, "juggler entries:", ours)
     if not new or not ours:
         continue
     out = []
-    for info, data in entries:
-        name = info.filename
+    for name, data in entries:
         low = name.lower()
         if "juggler" in low:
             if name.startswith("jsloader/"):
@@ -42,7 +47,7 @@ for omni in [p for p in (root / "omni.ja", root / "browser" / "omni.ja") if p.is
                     print("replace", name, "with", rel, "of", sha[:12], "changed" if body != data else "IDENTICAL")
                     data = body
                     done.add(rel)
-        out.append((info.filename, data))
+        out.append((name, data))
     with zipfile.ZipFile(omni, "w", zipfile.ZIP_STORED) as target:
         for name, data in out:
             target.writestr(name, data)
