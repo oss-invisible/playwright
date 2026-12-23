@@ -6168,6 +6168,17 @@
   "added": "2026-12-23"
  },
  {
+  "test": "tests/test_dualstack_matrix_homes.py::test_each_run_is_given_the_network_its_reference_or_cell_declares_what_it_holds_back_and_the_order_of_its_answers",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the two cells behind a gateway that carries no UDP let the two literals of the dual-stack name race through it on the machine's time: under load the IPv4 tunnel finished its TLS first and ours read IPv4 where retail read IPv6 (run 51328581802, job 158570919635)",
+  "fix": "oss-invisible/playwright@8fd9dd01c01f9286f192f9df0b1e4367a9dbc6b4",
+  "pr": "oss-invisible/playwright#794",
+  "added": "2026-12-23"
+ },
+ {
   "test": "tests/test_cli.py::test_fetch_brings_the_geoip_database_too",
   "os": [
    "linux",
