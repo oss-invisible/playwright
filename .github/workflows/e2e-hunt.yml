@@ -114,15 +114,18 @@ jobs:
             name="$1"; shift
             mkdir -p "logs/$name"
             MOZ_LOG="timestamp,sync,Focus:5,BrowserFocus:5,Widget:5,WidgetPopup:5" MOZ_LOG_FILE="$PWD/logs/$name/moz-%PID.log" \
-              "${PREFIX[@]}" python -m pytest "$@" -v -s -p no:cacheprovider > "logs/$name/pytest.txt" 2>&1
+              "${PREFIX[@]}" python -m pytest "$@" -m e2e -o addopts= -v -s -p no:cacheprovider > "logs/$name/pytest.txt" 2>&1
             echo "$name exit $?"
             grep -a -E "PASSED|FAILED|^PROBE|AssertionError|^E " "logs/$name/pytest.txt" | cut -c1-600 | head -60
           }
+          git fetch -q --depth=1 origin e78/finale-popup-banco && git checkout -q FETCH_HEAD -- tests/test_a_popup_is_never_smaller_than_the_declared_minimum_e2e.py tests/test_the_release_of_a_click_leaves_the_popup_as_on_retail_e2e.py tests/test_a_mouse_has_no_pressure_as_a_real_mouse_e2e.py
           cp probe/focus_probe.py tests/_probe_focus_test.py
           run probe tests/_probe_focus_test.py
           run change tests/test_a_change_of_window_gives_the_focus_before_the_key_e2e.py
           run click tests/test_the_release_of_a_click_leaves_the_popup_as_on_retail_e2e.py
           run gesture tests/test_the_release_of_a_gesture_leaves_the_popup_in_front_e2e.py
+          run popup tests/test_a_popup_is_never_smaller_than_the_declared_minimum_e2e.py
+          run pressure tests/test_a_mouse_has_no_pressure_as_a_real_mouse_e2e.py
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
