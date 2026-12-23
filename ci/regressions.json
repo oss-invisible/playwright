@@ -5814,5 +5814,16 @@
   "fix": "oss-invisible/playwright@fd23785e7643619e7ce402acb6afd9abee1ff789",
   "pr": "oss-invisible/playwright#771",
   "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_ab_host.py::test_the_session_is_created_with_every_provider_by_one_command_and_never_updated",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the host oracle created its ETW session and then added the process provider with `logman update`, which resolves the running session through WMI: it failed with 0x80071068 (ERROR_WMI_GUID_NOT_FOUND) and the Windows host A/B was a lab error with zero differences (job 158304171434, the second candidate)",
+  "fix": "oss-invisible/playwright@ba71b0d2518f7e803abd720baab98e848ddc4708",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-23"
  }
 ]

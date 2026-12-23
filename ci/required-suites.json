@@ -2351,6 +2351,9 @@
    "windows"
   ],
   "min_tests": 1,
+  "needs_retail": [
+   "windows"
+  ],
   "exact": true,
   "tests": [
    "tests/test_a_windows_host_below_the_declared_builds_opens_a_page_e2e.py",
