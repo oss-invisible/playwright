@@ -22,7 +22,10 @@ pytestmark = pytest.mark.e2e
 PAGE = """<!doctype html><link rel=icon href=data:,><script>
 onload = async () => {
   const other = "http://localhost:%d";
-  const go = (url, options) => fetch(url, {cache: "no-store", ...options}).then(r => r.arrayBuffer()).catch(() => {});
+  const go = (url, options) => {
+    window.step = url;  // the fetch the page waits for: a page that stops says where
+    return fetch(url, {cache: "no-store", ...options}).then(r => r.arrayBuffer()).catch(() => {});
+  };
   await go("/redirect");
   await go("/empty");
   await go("/aborted");
@@ -32,6 +35,7 @@ onload = async () => {
   const cancel = new AbortController();
   const held = go("/held", {signal: cancel.signal});
   await go("/release");
+  window.step = "/held";
   cancel.abort();
   await held;
   window.over = true;
@@ -96,7 +100,10 @@ def _told(browser, port):
     page.route("**/aborted", lambda route: route.abort())
     page.route("**/fulfilled", lambda route: route.fulfill(body="from the client"))
     page.goto("http://127.0.0.1:%d/" % port, wait_until="networkidle")
-    page.wait_for_function("window.over")
+    try:
+        page.wait_for_function("window.over")
+    except Exception as error:
+        raise AssertionError("the page stopped at %s" % page.evaluate("window.step")) from error
     # A page that closes while a request is held: the close answers, and what the client
     # is told of that request is compared like the rest.
     second = context.new_page()
@@ -140,6 +147,8 @@ def test_a_request_ends_once_and_gives_its_body_as_on_stock(firefox_binary):
         assert stock["http://127.0.0.1:PORT" + path] == [("failed", None)], control
     assert stock["http://127.0.0.1:PORT/fulfilled"] == [("finished", b"from the client")], control
     for url, path in (("http://127.0.0.1:PORT/final", "/final"), ("http://127.0.0.1:PORT/release", "/release"),
-                      ("http://localhost:PORT/script", "/script"), ("http://localhost:PORT/words", "/words")):
+                      ("http://localhost:PORT/script", "/script")):
         assert stock[url] == [("finished", BODIES[path])], control
+    # An opaque response of another site that is not a script gives no body on stock Firefox.
+    assert stock["http://localhost:PORT/words"] == [("finished", b"")], control
     assert ours == stock, "ours %r, stock %r" % (ours, stock)
