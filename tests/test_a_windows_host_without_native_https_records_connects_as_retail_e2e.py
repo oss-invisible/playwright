@@ -183,6 +183,8 @@ def test_no_native_https_record_and_the_first_connection_of_retail(firefox_binar
         assert status == 0 and QTYPE_A in types, "Windows does not resolve a name of the lab (status %s, types %s): the policy rule is not in force" % (status, types)
         status, types = dns_query_a(names["windows"], QTYPE_HTTPS)
         print("DnsQuery_A type 65 on build %d: status %s, record types %s, questions the lab got %s" % (host_build, status, types, sorted(dns.types_asked_for(names["windows"]))))
+        # 0 success, 9501 DNS_INFO_NO_RECORDS: a call that fails also returns no record, and that would prove nothing
+        assert status in (0, 9501), "DnsQuery_A for the HTTPS record did not answer (status %s)" % status
         assert QTYPE_HTTPS not in types, (
             "Windows build %d now returns a native HTTPS record: the declared limit of this host is gone, and so is what this test holds" % host_build)
 
