@@ -113,6 +113,10 @@ def test_an_engine_error_during_the_walk_before_a_mouse_click_leaves_the_click_t
 
 
 @pytest.mark.parametrize("failure", ENGINE_AND_PAGE_ERRORS, ids=IDS)
-def test_an_engine_error_during_a_wheel_burst_leaves_the_plain_wheel_to_the_caller(monkeypatch, failure):
+def test_an_engine_error_during_a_wheel_burst_is_the_calls(monkeypatch, failure):
+    """The first notch has already turned when the walk of the others fails: a plain wheel after it would turn the
+    wheel twice, so the error is the caller's and nothing else is sent."""
     page, pointer = _pointer(monkeypatch, lambda p: WalkRaises(p, failure))
-    assert pointer.wheel(0.0, 900.0) is False
+    with pytest.raises(type(failure)):
+        pointer.wheel(0.0, 900.0)
+    assert page.wheels == [(0, 1)]

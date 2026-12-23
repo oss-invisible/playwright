@@ -363,21 +363,22 @@ def test_a_scroll_becomes_detents_with_a_hand_on_the_mouse(monkeypatch):
     assert page.moves, "the pointer held perfectly still while the wheel turned"
 
 
-def test_a_scroll_still_scrolls_exactly_what_it_was_asked_to(monkeypatch):
-    """A scroll that lands somewhere else is a broken call, not a subtle one."""
+def test_a_scroll_turns_the_notches_that_cover_what_it_was_asked(monkeypatch):
+    """A wheel turns in notches: the call turns the nearest whole number of them (102 px each here), at least one, the
+    vertical axis first and never both in one event."""
     use_clock(monkeypatch, VirtualClock())
-    for dx, dy in [(0.0, 900.0), (0.0, -640.0), (300.0, 300.0), (0.0, 37.0)]:
+    for (dx, dy), want in [((0.0, 900.0), [(0, 1)] * 9), ((0.0, -640.0), [(0, -1)] * 6),
+                           ((300.0, 300.0), [(0, 1)] * 3 + [(1, 0)] * 3), ((0.0, 37.0), [(0, 1)])]:
         page, pointer = make_pointer(seed=8)
         _wheel(page, pointer, dx, dy)
-        assert sum(w[0] for w in page.wheels) == pytest.approx(dx)
-        assert sum(w[1] for w in page.wheels) == pytest.approx(dy)
+        assert page.wheels == want
 
 
 def test_a_short_scroll_is_left_alone(monkeypatch):
     use_clock(monkeypatch, VirtualClock())
     page, pointer = make_pointer(seed=8)
     _wheel(page, pointer, 0.0, 40.0)
-    assert page.wheels == [(0.0, 40.0)]
+    assert page.wheels == [(0, 1)]
 
 
 def test_the_scroll_burst_respects_the_budget(monkeypatch):
