@@ -38,6 +38,7 @@ document.getElementById('b').onclick = async () => {
   await inside();
 };
 window.result = () => window.done ? JSON.stringify(log) : '';
+window.all = () => JSON.stringify(log);
 </script>"""
 
 
@@ -45,7 +46,7 @@ def _read(driver, url):
     driver.goto(url)
     driver.click(100, 40)
     wait_until(lambda: driver.eval("window.result()"), 30, lambda: driver.wait_for_timeout(100))
-    return json.loads(driver.eval("JSON.stringify(log)"))
+    return json.loads(driver.eval("window.all()"))
 
 
 def main(side):
