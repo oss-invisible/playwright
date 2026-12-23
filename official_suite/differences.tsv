@@ -1014,8 +1014,6 @@ tests.async.test_page_route::test_page_route_should_show_custom_HTTP_headers[fir
 tests.async.test_page_route::test_page_route_should_show_custom_HTTP_headers[firefox]	windows	F178p
 tests.async.test_page_route::test_page_route_should_work_with_custom_referer_headers[firefox]	linux	F178p
 tests.async.test_page_route::test_page_route_should_work_with_custom_referer_headers[firefox]	windows	F178p
-tests.async.test_page_route::test_page_route_should_work_with_encoded_server___2[firefox]	linux	F229
-tests.async.test_page_route::test_page_route_should_work_with_encoded_server___2[firefox]	windows	F229
 tests.async.test_page_route::test_page_route_should_work_with_redirects_for_subresources[firefox]	linux	F178h
 tests.async.test_page_route::test_page_route_should_work_with_redirects_for_subresources[firefox]	windows	F178h
 tests.async.test_page_route::test_request_fulfill_should_work_with_status_code_422[firefox]	linux	F178h

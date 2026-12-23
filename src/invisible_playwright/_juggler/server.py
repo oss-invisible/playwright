@@ -2164,17 +2164,42 @@ class FrameDispatcher(Dispatcher):
         from there it answers `The operation is insecure` every single time -
         the same defect the fork already fixed inside the driver. The caller's
         world has the page's principal.
+
+        ⛔ THE NEW DOCUMENT IS ANNOUNCED BY A MARKER (F229). `document.open()`
+        starts it without a navigation and with no event, so the lifecycle
+        would keep the states of the OLD document and a wait on them would
+        answer before the new one has loaded anything. As Playwright's server
+        does, the script logs a marker between `open()` and `write()`: the
+        engine sends it before any event of the new document, the page's own
+        listener (`_on_juggler_event`) starts the lifecycle of the frame over
+        on it, and nobody else hears it.
         """
-        self.injected.evaluate_in_caller(
-            self.frame_id,
-            "(() => { document.open(); document.write(%s); document.close(); })()"
-            % _js_string(params["html"]), by_value=True)
-        # ⛔ The load states of the OLD document do not count for the new one,
-        # and `document.open()` starts a new one without a navigation event to
-        # reset them. Waiting here would wait on states that are already set.
-        self.lifecycle.wait_for_state(
-            self.frame_id, params.get("waitUntil") or "load",
-            timeout=self._timeout(params))
+        state = params.get("waitUntil") or "load"
+        deadline = Deadline(self._timeout(params))
+        marker = "--set-content--" + secrets.token_hex(16)
+        opened = threading.Event()
+        script = ("(() => { document.open(); console.debug(%s); document.write(%s); document.close(); })()"
+                  % (_js_string(marker), _js_string(params["html"])))
+        self.page._set_content_markers[marker] = (self.frame_id, opened)
+        try:
+            try:
+                self.injected.evaluate_in_caller(
+                    self.frame_id, script, by_value=True, timeout=deadline.left())
+            except ContextDestroyed:
+                # The written document navigated away, after its marker.
+                if not opened.is_set():
+                    raise
+            except juggler.ReplyTimeout:
+                raise TimeoutError("the content set did not reach '%s' in %.0fs"
+                                   % (state, deadline.seconds))
+            while not opened.is_set():
+                if deadline.passed():
+                    raise TimeoutError("the content set did not reach '%s' in %.0fs"
+                                       % (state, deadline.seconds))
+                self.page.wait_while_open(deadline.slice(0.05))
+            self.lifecycle.wait_for_state(self.frame_id, state, timeout=deadline.left())
+        finally:
+            self.page._set_content_markers.pop(marker, None)
         return None
 
     def op_wait_for_timeout(self, params: Dict) -> Any:
@@ -3800,6 +3825,8 @@ class PageDispatcher(Dispatcher):
         # would exhaust the memory of the process DRIVING it. Playwright keeps
         # the same logs and caps them for the same reason.
         self._console_log: List[Dict] = []
+        #: The markers `set_content` waits for: the text its script logs -> (frame, event). See `op_set_content`.
+        self._set_content_markers: Dict[str, tuple] = {}
         self._error_log: List[Dict] = []
         #: ⛔ Capped like the others: a page that fetches in a loop
         #: must not exhaust the process driving it.
@@ -4148,6 +4175,13 @@ class PageDispatcher(Dispatcher):
             # `_onSameDocumentNavigation` sends.
             child.url = url or ""
             child.emit("navigated", {"url": child.url, "name": child.name})
+        elif what == "documentOpened":
+            # A `document.open()` of `set_content`: the states of the old document are gone, and the new one says its own.
+            if self._announced_closed:
+                return
+            self._forget_said_before_announcement(child)
+            for state in ("domcontentloaded", "load", "networkidle"):
+                child.emit("loadstate", {"remove": state})
         elif what == "commit":
             # ⛔ FROM HERE, LIKE `sameDocument`, AND FOR THE SAME REASON. Sent
             # from `_on_juggler_event`, this page's own listener, it ran after
@@ -4318,10 +4352,17 @@ class PageDispatcher(Dispatcher):
             # `_remember` only appends and the client-side transform
             # (`_replace_guids_with_channels`) builds a new dict rather than
             # mutating this one.
+            text = _console_text(params.get("args") or [])
+            marked = self._set_content_markers.pop(text, None)
+            if marked:
+                # `set_content`'s marker (`op_set_content`), not a message of the page.
+                self.lifecycle.document_opened(marked[0])
+                marked[1].set()
+                return
             entry = {
                 "page": self.channel,
                 "type": params.get("type") or "log",
-                "text": _console_text(params.get("args") or []),
+                "text": text,
                 "args": [],
                 "location": _location(params.get("location")),
             }
