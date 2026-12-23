@@ -110,7 +110,7 @@ class FakeInjected:
             return "el"
         return None
 
-    def element_states(self, f, el, states):
+    def element_states(self, f, el, states, unless_hidden=False):
         return {"ok": True}
 
     def evaluate(self, f, expr, **kw):
@@ -135,6 +135,9 @@ class FakeInjected:
     def bounding_box(self, f, el):
         b = self.boxes[self.conn.current]
         return dict(b)
+
+    def border_widths(self, frame_id, element):
+        return (0.0, 0.0)
 
     def dispose(self, f, el):
         self.disposed.append(el)
@@ -221,8 +224,8 @@ def _tap_the_walk(page, params):
     """The server refuses every tap; the golden session holds one, so it is drawn here as the server drew it: the frame's walk, then the core's tap."""
     frame = page.frame
     frame_id, selector = frame.enter_frames(params["selector"])
-    frame._by_hand(params, frame_id, selector, lambda position, timeout: page.actions.tap(
-        selector, timeout=timeout, frame_id=frame_id, **frame._act_opts(params), position=position))
+    frame._by_hand(params, frame_id, selector, lambda position, timeout, **over: page.actions.tap(
+        selector, timeout=timeout, frame_id=frame_id, **{**frame._act_opts(params), **over}, position=position))
 
 
 def play(page, clock, ops):
@@ -400,18 +403,68 @@ def test_a_landing_the_page_refuses_falls_back_to_the_centre(clock):
     assert downs == [(450.0, 320.0)]
 
 
-def test_an_offscreen_target_is_left_to_the_action(clock):
+def _moves_before_the_press(page):
+    kinds = [e.get("type") for e in page.log]
+    return [e for e in page.log[:kinds.index("mousedown")] if e.get("type") == "mousemove"]
+
+
+def test_an_offscreen_target_is_scrolled_to_by_the_action_and_then_walked_to(clock):
+    """A hand's order: the page scrolls, the hand goes, presses. The scroll is the action's own loop's, run as a trial, and no event
+    reaches the page before it. It used to give up and let the action jump to the exact centre with one `mousemove`
+    (oss-invisible/playwright#764)."""
     boxes = {"#far": {"x": 400.0, "y": 5000.0, "width": 100.0, "height": 40.0}}
     page = build_page(clock, boxes, seed=4242, number=0, budget=1.5)
-    # the action would scroll it into view; the fake refuses that, which is how
-    # this test sees that the walk added nothing before it
-    def refuse(*a, **k):
-        raise AssertionError("the action scrolls")
+    scrolled = []
 
-    page.injected_fake.scroll_into_view = refuse
-    with pytest.raises(AssertionError):
-        page.frame.op_click({"selector": "#far", "noWaitAfter": True})
-    assert page.log == []
+    def scroll(*args, **kwargs):
+        scrolled.append(list(page.log))
+        boxes["#far"]["y"] = 300.0
+
+    page.injected_fake.scroll_into_view = scroll
+    page.frame.op_click({"selector": "#far", "noWaitAfter": True})
+    assert scrolled == [[]], "one scroll, and nothing was sent before it"
+    assert len(_moves_before_the_press(page)) > 3
+    downs = [(e["x"], e["y"]) for e in page.log if e["type"] == "mousedown"]
+    assert len(downs) == 1 and downs[0] != (450.0, 320.0)
+
+
+@pytest.mark.parametrize("kind", ["click", "hover", "dblclick", "tap", "check"])
+def test_an_element_that_comes_late_is_walked_to_like_one_that_was_there(clock, kind):
+    """The wait is the action's own (the trial); when the element is there the hand takes its aim again and walks."""
+    boxes = {}
+    page = build_page(clock, boxes, seed=4242, number=0, budget=1.5)
+    ask = page.injected_fake.query_selector
+
+    def late(f, selector, strict=False):
+        if len(page.injected_fake.queries) >= 3:
+            boxes["#b"] = {"x": 400.0, "y": 300.0, "width": 100.0, "height": 40.0}
+        return ask(f, selector, strict)
+
+    page.injected_fake.query_selector = late
+    params = {"selector": "#b", "noWaitAfter": True}
+    if kind == "tap":
+        _tap_the_walk(page, params)   # the server refuses the tap; the walk of a late element is what is asked here
+    else:
+        getattr(page.frame, "op_" + kind)(params)
+    moves = [e for e in page.log if e.get("type") == "mousemove"]
+    assert len(moves) > 3, "one jump instead of a walk: %r" % moves
+    assert (moves[-1]["x"], moves[-1]["y"]) != (450.0, 320.0)
+
+
+def test_a_point_that_is_covered_is_walked_to_only_once_the_action_is_ready(clock):
+    boxes = _boxes_of("x")
+    page = build_page(clock, boxes, seed=4242, number=0, budget=1.5)
+    asked = []
+    hit = page.injected_fake.check_hit_target
+
+    def covered_at_first(f, el, point):
+        asked.append(len(page.log))
+        return "an overlay" if len(asked) <= 4 else hit(f, el, point)
+
+    page.injected_fake.check_hit_target = covered_at_first
+    play(page, clock, [["click", "#b"]])
+    assert asked[:5] == [0] * 5, "the hand walked while the element was covered"
+    assert len(_moves_before_the_press(page)) > 3
 
 
 def test_a_broken_planner_comes_out_of_the_action_and_an_engine_error_does_not(clock, monkeypatch):
@@ -434,6 +487,41 @@ def test_a_broken_planner_comes_out_of_the_action_and_an_engine_error_does_not(c
         play(page, clock, [["click", "#b"]])
     assert [e["type"] for e in page.log if e["type"] != "mousemove"] == [
         "mousedown", "mouseup"]
+
+
+def test_a_walk_the_engine_stops_half_way_still_presses_the_chosen_point(clock):
+    """The point is chosen before the hand walks. When the engine does not confirm a movement the action goes to THAT point from where
+    the pointer got; it used to press the exact centre of the box with no approach at all."""
+    boxes = {"#b": {"x": 400.0, "y": 300.0, "width": 100.0, "height": 40.0}}
+    walked = build_page(clock, boxes, seed=4242, number=0, budget=1.5)
+    walked.frame.op_click({"selector": "#b", "noWaitAfter": True})
+    chosen = [(e["x"], e["y"]) for e in walked.log if e["type"] == "mousedown"]
+
+    stopped = build_page(clock, boxes, seed=4242, number=0, budget=1.5)
+
+    def unconfirmed(events, **kwargs):
+        half = list(events)[: len(events) // 2]
+        stopped.actions.move(half[-1].x, half[-1].y)
+        raise pointer_mod.ReplyTimeout("Page.dispatchMouseEvent was not answered")
+
+    stopped.actions.walk = unconfirmed
+    with pytest.warns(RuntimeWarning, match="approach raised"):
+        stopped.frame.op_click({"selector": "#b", "noWaitAfter": True})
+    downs = [(e["x"], e["y"]) for e in stopped.log if e["type"] == "mousedown"]
+    assert downs == chosen
+    assert downs != [(450.0, 320.0)]
+
+
+def test_a_page_with_no_size_runs_the_action_as_written(clock):
+    """With no size from the page and none declared there is nothing to plan inside: no trial, no walk, no off-centre point. The action
+    goes out with the caller's own arguments, to the centre of the box, and nothing raises."""
+    boxes = {"#b": {"x": 400.0, "y": 300.0, "width": 100.0, "height": 40.0}}
+    page = build_page(clock, boxes, seed=4242, number=0, budget=1.5)
+    page.viewport_size = None
+    with pytest.warns(RuntimeWarning, match="approach raised"):
+        page.frame.op_click({"selector": "#b", "noWaitAfter": True})
+    assert [(e["x"], e["y"]) for e in page.log if e["type"] == "mousedown"] == [(450.0, 320.0)]
+    assert [e["type"] for e in page.log] == ["mousemove", "mousedown", "mouseup"]
 
 
 # ═══════════════════════════════════════════════════════════════════════════

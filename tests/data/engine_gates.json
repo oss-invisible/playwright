@@ -69,7 +69,8 @@
       "tests/test_copied_html_is_shaped_as_on_windows_e2e.py": "a paste event, beforeinput, clipboard.read() and dragstart read the HTML retail Firefox on Windows gives; on an older engine a Linux host has no CF_HTML envelope and writes other line breaks",
       "tests/test_opfs_names_refuse_a_backslash_e2e.py": "getFileHandle of a name with a backslash is rejected with a TypeError on Linux and Windows; on an older engine it is only printed",
       "tests/test_a_repeated_response_header_keeps_its_lines_e2e.py": "headers_array() keeps the two lines of a repeated header, on a first load and after a 304; on an older engine they are one line",
-      "tests/test_an_inserted_text_is_born_before_the_page_sees_it_e2e.py": "the events of insert_text() carry a time of before the handler that reads them; on an older engine they are born at their delivery"
+      "tests/test_an_inserted_text_is_born_before_the_page_sees_it_e2e.py": "the events of insert_text() carry a time of before the handler that reads them; on an older engine they are born at their delivery",
+      "tests/test_css_media_reads_the_declared_screen_and_pointer_e2e.py": "a context with has_touch reads the pointer of the declared machine (no call turns the touch on); on an older engine the override wins and it reads a coarse pointer"
     }
   }
 }
