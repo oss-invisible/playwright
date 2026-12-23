@@ -52,8 +52,9 @@ jobs:
       - name: The client of the line and the core of the fourth candidate
         if: matrix.engine == 'fourth'
         run: |
-          python -m pip install -q .
-          python -m pip install -q --no-deps --force-reinstall "invisible-core @ git+https://github.com/oss-invisible/core@0ff6b6e09c8289bb121850946c6e7cd92cbdc4d1"
+          python -m pip install -q "invisible-core @ git+https://github.com/oss-invisible/core@0ff6b6e09c8289bb121850946c6e7cd92cbdc4d1"
+          python -m pip install -q --no-deps .
+          python -m pip install -q "playwright==$(cat scripts/playwright_pin.txt)"
           python -m pip list 2>/dev/null | grep -i invisible
           python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
           echo "TAG=firefox-78-candidate" >> "$GITHUB_ENV"
