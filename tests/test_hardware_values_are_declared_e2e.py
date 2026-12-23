@@ -8,8 +8,8 @@ What it fixes, in the published engine (firefox-68), one test per hook:
 * `fingerprint/hardware/profile` and `fingerprint/hardware/concurrency`, `Navigator::HardwareConcurrency` (`dom/base/Navigator.cpp`) and
   `WorkerNavigator::HardwareConcurrency` (`dom/workers/WorkerNavigator.cpp`): `zoom.stealth.hw_concurrency` when it is > 0, in the page, in a
   worker and in an iframe, so the three agree. The core declares the count of the persona; the host's count is the runner's CPUs.
-* `fingerprint/hardware/storage-quota`, `EstimateOp::GetResponse` (`dom/quota/OriginOperations.cpp`): `zoom.stealth.storage.quota_mb` MiB when
-  it is > 0, otherwise the quota Mozilla computed from the disk of the host.
+* `fingerprint/hardware/storage-quota`, `GetTemporaryStorageLimit` (`dom/quota/ActorsParent.cpp`): the volume `zoom.stealth.storage.disk_capacity_kib` declares when
+  it is > 0, otherwise the volume of the host; Firefox derives the quota of a site from it.
 
 A page reads all three with no permission (the storage estimate needs a secure context: the page is served from 127.0.0.1).
 The values declared here (5 touch points, 7 cores, 123 MiB) are ones no runner has.
@@ -27,7 +27,7 @@ pytestmark = pytest.mark.e2e
 
 HW_SEED = "zoom.stealth.fpp.hw_seed"
 CORES = "zoom.stealth.hw_concurrency"
-QUOTA_MB = "zoom.stealth.storage.quota_mb"
+DISK_KIB = "zoom.stealth.storage.disk_capacity_kib"
 PAGE = "/from-network"
 
 TOUCH = "() => navigator.maxTouchPoints"
@@ -99,7 +99,8 @@ def test_hardware_concurrency_is_the_declared_count_in_the_page_the_worker_and_t
 
 def test_the_storage_quota_is_the_declared_megabytes(firefox_binary, fixture_server):
     url = fixture_server + PAGE
-    declared = read(firefox_binary, url, QUOTA, extra_prefs={QUOTA_MB: 123})
+    # The declared value is the volume: Firefox gives one site half of it, then a fifth, so a volume of 1230 MiB gives 123 MiB.
+    declared = read(firefox_binary, url, QUOTA, extra_prefs={DISK_KIB: 123 * 10 * 1024})
     assert declared == {"secure": True, "quota": 123 * 1024 * 1024}, declared
 
     # Control: the engine off (hw_seed 0), the quota Mozilla computed from the host's disk.
