@@ -1956,7 +1956,7 @@
   "replaced": {
    "old": "tests/test_the_wheel_test_and_the_launch_matrix_run_in_a_round.py::test_the_launch_matrix_starts_after_a_publication_and_on_a_change_of_its_file",
    "why": "the matrix no longer starts after a publication: publish.yml calls it on the package it built, before the upload, and a change of its file still starts it; the test reads both workflows and is red when the call before the upload or the pull request event is lost",
-   "pr": "oss-invisible/playwright#0"
+   "pr": "oss-invisible/playwright#778"
   }
  },
  {
