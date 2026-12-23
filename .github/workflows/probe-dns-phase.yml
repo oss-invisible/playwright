@@ -63,7 +63,7 @@ jobs:
               python -u -m pytest "tests/test_a_request_waits_for_the_lookup_of_its_name_only_when_it_opens_a_connection_e2e.py::test_a_connection_starts_when_the_lookup_of_its_name_ends" \
               -m e2e -o addopts= -p no:cacheprovider -p no:rerunfailures -s -q 2>&1 | tee "$RUNNER_TEMP/logs/$i/test.txt" | grep -E '"dns": 0,|passed|failed' || true
             # only the first run (a green one to compare) and the runs where a page read an empty DNS phase keep their logs
-            if [ "$i" != 1 ] && ! grep -q '"dns": 0,' "$RUNNER_TEMP/logs/$i/test.txt"; then rm "$RUNNER_TEMP/logs/$i/"m-*; fi
+            if [ "$i" != 1 ] && ! grep -q ' failed' "$RUNNER_TEMP/logs/$i/test.txt"; then rm "$RUNNER_TEMP/logs/$i/"m-*; fi
           done
           du -sh "$RUNNER_TEMP/logs"; ls "$RUNNER_TEMP/logs/1" | head -30
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
