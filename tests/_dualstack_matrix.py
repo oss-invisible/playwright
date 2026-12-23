@@ -61,7 +61,7 @@ import _dualstack_machine_resolver as machine_resolver
 import _dualstack_names as lab_names
 import _dualstack_proxies as proxies
 import _dualstack_services as services
-from _doh_servers import DOH_HOST, DOH_PROVIDER_PREFS
+from _doh_servers import DOH_HOST, provider_prefs_confirmed_under_any_load
 from _engine_tag import engine_number_of_tag
 from invisible_core import seal as core_seal
 from _waits import wait_until
@@ -713,7 +713,7 @@ def declaration_text(label: str, v6: bool, engine: Optional[int] = None) -> str:
 
 
 def _ours_proxy_prefs() -> Tuple[Tuple[str, Any], ...]:
-    return tuple(sorted(DOH_PROVIDER_PREFS.items()))
+    return tuple(sorted(provider_prefs_confirmed_under_any_load().items()))
 
 
 # ---------------------------------------------------------------------------------------------------------------------------------------------- the catalogue

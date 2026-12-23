@@ -48,7 +48,7 @@ from _session_end import EndingPlaywright
 
 import _realness_support as rs
 import _trap_policy
-from _doh_servers import DOH_HOST, DOH_PROVIDER_PREFS, QTYPE_A, FakeDoh
+from _doh_servers import DOH_HOST, QTYPE_A, FakeDoh, provider_prefs_confirmed_under_any_load
 from _dualstack_cells import copy_trust_model
 from _host_address import this_host_address
 from _lab_pki import LabCa, add_ca_to_profile, launch_on_profile
@@ -62,7 +62,7 @@ pytestmark = [pytest.mark.e2e, pytest.mark.usefixtures("the_udp_line")]
 
 #: Loopback goes through the gateway too (the site is on loopback), and the DoH provider is the FakeDoh's (a preloaded host's
 #: certificate cannot be overridden): the same two things the DoH suite declares.
-PREFS = {"network.proxy.allow_hijacking_localhost": True, "network.proxy.no_proxies_on": "", **DOH_PROVIDER_PREFS,
+PREFS = {"network.proxy.allow_hijacking_localhost": True, "network.proxy.no_proxies_on": "", **provider_prefs_confirmed_under_any_load(),
          "media.peerconnection.ice.obfuscate_host_addresses": True}
 STUN = "stun:%s:%d" % (STUN_NUMBER, STUN_PORT)
 
