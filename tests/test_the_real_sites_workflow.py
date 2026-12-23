@@ -1,6 +1,6 @@
 """The wiring of .github/workflows/real-sites.yml that its rules rest on, read from the file (no browser, no network).
 
-* the version of the post-publication round is the tag of the publish run (``head_branch`` without its ``v``), and a run that is not of a ``v*`` tag is red;
+* called with a built package, the version is the one of the build and the round installs that wheel;
   the other events ask the index;
 * the token of the workflow is in three named steps (the plan, the admission report, the install and fetch of the round) and nowhere else: a step that opens real
   sites never sees it, and the install and fetch step launches no browser;
@@ -31,12 +31,13 @@ def _steps():
     return re.split(r"(?m)^      - ", JOBS)[1:]
 
 
-def test_the_version_of_the_round_after_a_publication_is_the_tag_of_the_publish_run():
+def test_the_version_of_the_round_on_a_built_package_is_the_one_of_the_build():
     plan = _code(_jobs()["plan"])
-    assert "github.event.workflow_run.head_branch" in plan
-    assert "v*)" in plan and "${HEAD_BRANCH#v}" in plan, "the tag without its v is the version"
-    assert re.search(r"v\*\)[^;]*;;\s*\*\)[^;]*exit 1", plan, re.S), "a run that is not of a v* tag is red"
-    assert "pypi.org/pypi/invisible-playwright/json" in plan, "the other events read the index"
+    built = re.search(r'if \[ -n "\$INPUT_DIGESTS" \]; then(.*?)\n\s*else\n(.*?)\n\s*fi\n', plan, re.S)
+    assert built, "the plan tells a built package from the other events"
+    assert 'version="$INPUT_VERSION"' in built.group(1) and "admission=false" in built.group(1)
+    assert "pypi.org/pypi/invisible-playwright/json" in built.group(2), "the other events read the index"
+    assert '"${BUILT_WHEEL:-invisible-playwright==$VERSION}"' in _code(_jobs()["round"]), "the round installs the built wheel"
 
 
 TOKEN = re.compile(r"GITHUB_TOKEN|GH_TOKEN|github\.token|secrets\.")

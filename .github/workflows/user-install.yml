@@ -33,6 +33,9 @@
 # outlives the window by months. A red run during a publish is correct and
 # readable. See core-on-index.yml, which makes the same argument at length.
 #
+# A RELEASE. publish.yml calls it before the upload, and release-pr.yml calls it on the pull request that raises the number: the same install, with the
+# built wheel in place of the name (`INVPW_E2E_WHEEL`), its dependencies from the index. The upload waits for it.
+#
 # WHY BOTH OPERATING SYSTEMS.
 # Windows is the primary target, and the two most recent defects were
 # Windows-only by construction: firefox.exe is a launcher stub that spawns the
@@ -43,6 +46,12 @@
 name: user-install
 
 on:
+  workflow_call:
+    inputs:
+      digests:
+        description: "sha256 of the built package (publish.yml, release-pr.yml); empty: the index or git"
+        type: string
+        default: ""
   workflow_dispatch:
     inputs:
       source:
@@ -75,7 +84,8 @@ permissions:
 # Only a new push to a ledger pull request cancels the run it supersedes. The
 # weekly schedule and a manual run (both on main) never cancel each other.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
+  # called, `github.workflow` is the caller's name and the three checks of one run would share it: a name of its own.
+  group: user-install-${{ inputs.digests != '' && 'built-' || '' }}${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -126,7 +136,7 @@ jobs:
       # installs and launches one version). INVPW_E2E_VERSION then carries it to the wait, the install and the launch below, in every step.
       # A scheduled or dispatched run has no pull request and no such version: it installs the latest, as before.
       - name: the version this ledger pull request records
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' && inputs.digests == ''
         shell: bash
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
@@ -165,7 +175,7 @@ jobs:
       # racing anything, and a wait there would hide a real absence behind ten
       # minutes of polling.
       - name: wait for the index to serve this version
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' && inputs.digests == ''
         shell: bash
         run: |
           python - <<'PY'
@@ -235,6 +245,13 @@ jobs:
           sudo cp /tmp/linux-deps/*.deb /var/cache/apt/archives/
           sudo apt-get $APT install -y --no-download --no-install-recommends $(cat /tmp/linux-deps/roots.txt)
 
+      - name: The built package (publish.yml, release-pr.yml)
+        id: built
+        if: inputs.digests != ''
+        uses: ./.github/actions/built-wheel
+        with:
+          digests: ${{ inputs.digests }}
+
       - name: The user path, end to end
         env:
           # The release walk asks the GitHub API once per published version.
@@ -243,6 +260,7 @@ jobs:
           # rate-limited walk SKIPS, and a skip is not a check.
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           INVPW_E2E_SOURCE: ${{ github.event.inputs.source || 'index' }}
+          INVPW_E2E_WHEEL: ${{ steps.built.outputs.wheel }}
           # INVPW_E2E_VERSION (set above on a ledger pull request, absent otherwise) is read by both tests: the release test adds exactly that
           # version, the upgrade test goes from the one before it to it.
         shell: bash
