@@ -12,6 +12,7 @@ import pytest
 
 from _module_time import own_time
 from invisible_playwright._juggler import server
+from invisible_playwright._juggler.dispatcher import ProtocolException
 
 pytestmark = pytest.mark.unit
 
@@ -56,3 +57,15 @@ def test_without_an_interval_the_turn_is_the_server_own(monkeypatch):
 def test_a_deadline_nearer_than_the_interval_ends_without_an_early_evaluation(monkeypatch):
     with pytest.raises(TimeoutError, match="never became truthy"):
         _run(monkeypatch, {"pollingInterval": 5000}, truthy_on=2, timeout=1.0)
+
+
+def test_without_an_interval_a_predicate_true_in_the_last_turn_is_the_answer(monkeypatch):
+    pauses, turns = _run(monkeypatch, {}, truthy_on=2, timeout=0.02)
+    assert (len(pauses), turns) == (1, 2)
+    assert 0 <= pauses[0] <= 0.02
+
+
+@pytest.mark.parametrize("interval, said", [(0, "0"), (-10, "-10"), (-0.5, "-0.5")])
+def test_a_non_positive_interval_is_refused_before_any_evaluation(monkeypatch, interval, said):
+    with pytest.raises(ProtocolException, match="Cannot poll with non-positive interval: %s$" % said):
+        _run(monkeypatch, {"pollingInterval": interval}, truthy_on=1)

@@ -2317,7 +2317,11 @@ class FrameDispatcher(Dispatcher):
         # server answers with a 50 ms turn of its own, asking nothing of the
         # page.
         asked = params.get("pollingInterval")
-        pause = asked / 1000.0 if asked and asked > 0 else 0.05
+        if asked is not None and not asked > 0:
+            # Playwright's own refusal and words, before anything is evaluated.
+            raise ProtocolException("Cannot poll with non-positive interval: %s"
+                                    % (int(asked) if asked == int(asked) else asked))
+        pause = 0.05 if asked is None else asked / 1000.0
         predicate = _Predicate(self.injected, self.frame_id, params,
                                objects=_object_lookup(self))
         while True:
@@ -2351,12 +2355,17 @@ class FrameDispatcher(Dispatcher):
                 raise TimeoutError(
                     "the expression never became truthy in %.0fs: %s"
                     % (self._timeout(params), expression[:120]))
-            # A deadline nearer than the next turn is slept out and not
-            # evaluated again, so that no turn comes sooner than asked. A page
-            # that closes meanwhile ends the sleep, however long it is.
+            # A deadline nearer than the next turn is slept out. Against an
+            # interval the caller asked for, nothing is evaluated after it, so
+            # that no turn comes sooner than asked; the server's own turn is
+            # evaluated once more, as a predicate that became true in those
+            # last milliseconds is an answer. A page that closes meanwhile ends
+            # the sleep, however long it is.
             left = deadline.left()
             if left is not None and left < pause:
                 self.page.wait_while_open(left)
+                if asked is None:
+                    continue
                 predicate.release()
                 raise TimeoutError(
                     "the expression never became truthy in %.0fs: %s"
