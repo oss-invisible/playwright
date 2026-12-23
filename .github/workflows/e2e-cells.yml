@@ -42,6 +42,9 @@ on:
 
 permissions: {}
 
+env:
+  GITHUB_TOKEN: ${{ github.token }}
+
 jobs:
   no-tests-here:
     name: dispatch with --ref of a branch that carries the tests (not a gate)
