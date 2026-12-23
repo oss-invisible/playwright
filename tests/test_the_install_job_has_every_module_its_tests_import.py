@@ -142,9 +142,9 @@ def lock_problems(lock_text: str) -> list[str]:
 # ── the imports of the tests ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 def own_modules(root: Path) -> set[str]:
-    """Modules and packages the repository itself provides to its tests: anything under tests/, the scripts and the wpt_bank modules the tests import, the package under src/."""
+    """Modules and packages the repository itself provides to its tests: anything under tests/, the scripts, the wpt_bank and official_suite modules the tests import, the package under src/."""
     names: set[str] = set(OWN_MODULES) | {"tests"}
-    for base in ("tests", "scripts", "wpt_bank", "src"):
+    for base in ("tests", "scripts", "wpt_bank", "official_suite", "src"):
         folder = root / base
         if not folder.is_dir():
             continue

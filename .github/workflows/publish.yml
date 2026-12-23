@@ -140,6 +140,7 @@ jobs:
     needs: [already-published, web-tests]
     if: needs.already-published.outputs.present != 'yes'
     runs-on: ubuntu-latest
+    timeout-minutes: 35
     # `checks: read` for the step below, which asks what the e2e concluded on
     # this commit. Job level rather than workflow level: no other job needs it.
     permissions:
