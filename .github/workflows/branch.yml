@@ -24,9 +24,9 @@ jobs:
           echo "FF=$(python -m invisible_playwright fetch | tail -1 | tr -d '\r')" >> "$GITHUB_ENV"
       - timeout-minutes: 8
         uses: ./.github/actions/retail-firefox
-      - run: python probe/keys_probe.py ours headless
-      - if: always()
-        run: python probe/keys_probe.py retail
+      - run: |
+          cat "$RUNNER_TEMP/retail/build.json"
+          PYTHONPATH=tests python tests/test_the_editing_keys_move_as_on_retail_windows_e2e.py "$RUNNER_TEMP/record.json"
   linux:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
