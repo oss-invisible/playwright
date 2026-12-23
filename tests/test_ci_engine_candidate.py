@@ -18,6 +18,7 @@ import zipfile
 from pathlib import Path
 
 import pytest
+from _module_time import own_time
 
 pytestmark = pytest.mark.unit
 
@@ -89,7 +90,7 @@ def world(tmp_path, monkeypatch):
     module = _module()
     github = Github(module)
     monkeypatch.setattr(module, "_gh", github)
-    monkeypatch.setattr(module.time, "sleep", lambda seconds: None)
+    own_time(monkeypatch, module, sleep=lambda seconds: None)
     pointer = tmp_path / "ci" / "engine-candidate.json"
     pointer.parent.mkdir()
     pointer.write_text(json.dumps({
