@@ -1624,6 +1624,16 @@ jobs:
       - name: The retail Firefox 159.0 (fetched, signature and sha256 verified, never installed)
         timeout-minutes: 10
         uses: ./.github/actions/retail-firefox
+      - name: The add-on of the redirect e2e (pinned by sha256, as the gate)
+        shell: bash
+        run: python scripts/ci_lab_addon.py fetch
+      - name: Cores of a browser that did not end with 0 (where the kernel writes them, as the gate)
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/cores"
+          chmod 1777 "$RUNNER_TEMP/cores"
+          sudo sysctl -w kernel.core_pattern="$RUNNER_TEMP/cores/core.%e.%p.%t"
+          echo "INVPW_CORE_DIR=$RUNNER_TEMP/cores" >> "$GITHUB_ENV"
       - name: The files of this part of the row
         shell: bash
         run: python scripts/ci_row_part.py args --required ci/required-suites.json --suite "${{ matrix.suite }}" --os linux --part ${{ matrix.part }} --of ${{ matrix.of }} > "$RUNNER_TEMP/row_args.txt"
@@ -1648,7 +1658,7 @@ jobs:
             sudo chmod -R a+rwX "$RUNNER_TEMP/row.xml" "$RUNNER_TEMP/invpw-evidence" 2>/dev/null || true
             exit "$rc"
           fi
-          xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" env -u PYTEST_ADDOPTS PYTHONPATH=tests INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" "${PYTEST[@]}"
+          env -u PYTEST_ADDOPTS PYTHONPATH=tests INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" "${PYTEST[@]}"
       - name: The leg ran with the pinned GeoIP database
         if: always()
         shell: bash
@@ -1737,6 +1747,13 @@ jobs:
       - name: The retail Firefox 159.0 (fetched, signature and sha256 verified, never installed)
         timeout-minutes: 10
         uses: ./.github/actions/retail-firefox
+      - name: The runner's screen is 1920x1080, as the gate
+        shell: pwsh
+        run: |
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force
+      - name: The add-on of the redirect e2e (pinned by sha256, as the gate)
+        shell: bash
+        run: python scripts/ci_lab_addon.py fetch
       - name: The files of this part of the row
         run: python scripts/ci_row_part.py args --required ci/required-suites.json --suite "${{ matrix.suite }}" --os windows --part ${{ matrix.part }} --of ${{ matrix.of }} > "$RUNNER_TEMP/row_args.txt"
       - name: Run this part of the row
