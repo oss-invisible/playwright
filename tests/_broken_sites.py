@@ -41,6 +41,7 @@ from _popup_geometry import in_a_thread_of_its_own
 from _stock_twin import stock_client
 from _servers import LISTEN_QUEUE
 from _session_end import EndingPlaywright
+from _waits import wait_until
 
 #: Seconds after which a way that never settled is read as it is and marked stuck. A guard against a hang, never a measure: both browsers are judged the same way.
 GUARD_S = 90.0
@@ -675,6 +676,11 @@ class _SiteGateway(DohGateway):
             relay(c, upstream)
 
 
+def _pump() -> None:
+    """The pause between two looks of a condition with a deadline."""
+    time.sleep(0.1)
+
+
 class Road:
     """The sites, the road to them and the two browsers on it."""
 
@@ -850,7 +856,7 @@ class Road:
                 page.goto(url, wait_until="commit" if way == "print" else "load", timeout=wait)
                 if way == "print-click":
                     page.click("#print", delay=CLICK_HOLD_MS, no_wait_after=True, timeout=wait)
-                self._until_printing(host, since, lambda: page.wait_for_timeout(100))
+                self._until_printing(host, since)
                 page.goto(url + "next", wait_until="load", timeout=PRINT_GOTO_S * 1000)
             else:
                 page.goto(start, wait_until="load", timeout=wait)
@@ -895,13 +901,10 @@ class Road:
         out["api"], out["took"], out["connections"] = api, took, self.sites.connections(host, began)
         return out
 
-    def _until_printing(self, host: str, since: int, pause: Callable[[], Any]) -> None:
+    def _until_printing(self, host: str, since: int) -> None:
         """Returns once the page said it is about to call ``window.print()``."""
-        deadline = time.monotonic() + GUARD_S
-        while not any(one[3] == "/ev/before" for one in self.sites.seen(host, since)):
-            if time.monotonic() > deadline:
-                raise RuntimeError("the page of %s never reached window.print()" % host)
-            pause()
+        if not wait_until(lambda: any(one[3] == "/ev/before" for one in self.sites.seen(host, since)), GUARD_S, _pump):
+            raise RuntimeError("the page of %s never reached window.print()" % host)
 
     def theirs(self, row: Row, way: str, again: int = 0) -> Dict[str, Any]:
         session = self.pair(self.name == "direct" and row.tls == "refused")[1]
@@ -932,28 +935,25 @@ class Road:
                 {"type": "pointerMove", "duration": 0, "origin": {ELEMENT: element[ELEMENT]}, "x": 0, "y": 0},
                 {"type": "pointerDown", "button": 0}, {"type": "pause", "duration": CLICK_HOLD_MS}, {"type": "pointerUp", "button": 0}]}]})
 
+        def loaded(element_id: str) -> bool:
+            script = "return document.readyState === 'complete' && !!document.getElementById(arguments[0])"
+            return attempt("WebDriver:ExecuteScript", {"script": script, "args": [element_id]}) is True
+
         def go() -> None:
             command("WebDriver:Navigate", {"url": url if way in WAIT_UNTIL or way in PRINT_WAYS else start})
             if way in WAIT_UNTIL:
                 return
             if way in PRINT_WAYS:
                 if way == "print-click":
-                    deadline = time.monotonic() + GUARD_S
-                    while attempt("WebDriver:ExecuteScript", {"script": "return document.readyState === 'complete' && !!document.getElementById('print')", "args": []}) is not True:
-                        if time.monotonic() > deadline:
-                            raise RuntimeError("the retail browser did not load the page of %s, no finding about ours" % host)
-                        time.sleep(0.1)
+                    if not wait_until(lambda: loaded("print"), GUARD_S, _pump):
+                        raise RuntimeError("the retail browser did not load the page of %s, no finding about ours" % host)
                     press("#print")
-                self._until_printing(host, since, lambda: time.sleep(0.1))
+                self._until_printing(host, since)
                 command("WebDriver:Navigate", {"url": url + "next"})
                 return
-            deadline = time.monotonic() + GUARD_S
-            while attempt("WebDriver:ExecuteScript", {"script": "return document.readyState === 'complete' && !!document.getElementById('go')", "args": []}) is not True:
-                if time.monotonic() > deadline:
-                    raise RuntimeError("the retail browser did not load the launcher of %s, no finding about ours" % host)
-                # A frame that asks for a password opens its prompt while the launcher loads, and the session answers nothing until it is closed.
-                dismiss()
-                time.sleep(0.1)
+            # A frame that asks for a password opens its prompt while the launcher loads, and the session answers nothing until it is closed.
+            if not wait_until(lambda: loaded("go"), GUARD_S, lambda: (dismiss(), _pump())):
+                raise RuntimeError("the retail browser did not load the launcher of %s, no finding about ours" % host)
             if way in ("click", "open"):
                 press("#go" if way == "click" else "#open")
 
