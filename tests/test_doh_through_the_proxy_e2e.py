@@ -527,6 +527,34 @@ def test_a_doh_only_the_context_believes_leaves_the_name_to_the_proxy(firefox_bi
     _assert_stayed_home(watcher, trap)
 
 
+def test_a_persistent_context_that_believes_the_doh_opens_every_connection_by_address(firefox_binary, doh, pages, gateway, trap, watcher, tmp_path):
+    """``launch_persistent_context(ignore_https_errors=True)`` behind a proxy whose DoH only that context believes. The road of the launch asks its DoH before the context has
+    its exception and does not believe it; the command that gives the exception asks again and answers after it, so the ``goto`` made right after the launch and every one after it
+    find the same road: each CONNECT of the page carries an ADDRESS, the first included, and none depends on how long the client took to navigate."""
+    _demand_the_trap(trap)
+    doh.use_certificate(*ds.make_certificate(tmp_path, (ds.DOH_HOST,), ("127.0.0.1",)))
+    proxy = gateway("gw1")
+    given = EndingPlaywright._persistent_context_kwargs
+
+    def _ignoring_certificate_errors(self):
+        return dict(given(self), ignore_https_errors=True)
+
+    with mock.patch.object(EndingPlaywright, "_persistent_context_kwargs", _ignoring_certificate_errors):
+        with _launch(firefox_binary, proxy.proxy, profile_dir=tmp_path / "profile") as session:
+            page = session.pages[0] if session.pages else session.new_page()
+            page.goto(pages.url("page-a.test"), wait_until="load", timeout=30000)
+            text = _text(page)
+    watcher.stop()
+
+    why = _why(doh, proxy)
+    assert "HOST=page-a.test:%d" % pages.port in text, "the page did not load through the proxy: %r" % text + why
+    assert doh.tls_failures, "the certificate of the DoH was never refused: the case is not the one of this test" + why
+    to_the_page = [host for host, port in proxy.connects if port == pages.port]
+    assert to_the_page and all(_is_address(host) for host in to_the_page), "a CONNECT of the page carried a name: %s" % to_the_page + why
+    assert "direct" not in {q.via for q in doh.queries}, "something reached the DoH without the proxy" + why
+    _assert_stayed_home(watcher, trap)
+
+
 def test_a_session_without_a_proxy_resolves_with_the_system_resolver(firefox_binary, pages, watcher):
     """The negative control: with no proxy anywhere the exit is the machine's own network and retail resolves with the
     system resolver. The core declares the DoH provider (uri + bootstrapAddr) in every session, but no engine-owned
