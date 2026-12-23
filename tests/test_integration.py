@@ -44,7 +44,7 @@ _REQUIRED_PREFS_KEYS = (
     "layout.css.devPixelsPerPx",
     "layout.css.devPixelsPerPx",
     "zoom.stealth.hw_concurrency",
-    "zoom.stealth.storage.quota_mb",
+    "zoom.stealth.storage.disk_capacity_kib",
     "zoom.stealth.audio.sample_rate",
     "zoom.stealth.audio.output_latency_ms",
     "zoom.stealth.audio.max_channel_count",
