@@ -1098,29 +1098,27 @@ OUTCOME_VERIFICATIONS: Tuple[Tuple[str, str], ...] = (
 
 
 #: The cells behind a road, besides those of UDP ASSOCIATE (``_proxy_class_udp_associate``), whose browser reaches the dual-stack name with both literals through a proxy that carries IPv6: the family of the tunnel whose TLS
-#: finishes first wins, a race of the two browsers and of the machine (job 158570919635), so the site holds the ClientHello of IPv4 until the handshake of IPv6 completed, for ours and for retail through the same proxy
-#: (``Cell.tls_after_ipv6``). Not here: a road with an exit of one family (no race), a road that refuses or delays IPv6 (the hold would wait for a handshake that does not come), a page of plain HTTP (no TLS), a workload
+#: finishes first wins, a race of the browser and of the machine (job 158570919635), so the site holds the ClientHello of IPv4 until the handshake of IPv6 completed (``Cell.tls_after_ipv6``). Only for ours: retail through
+#: the same proxy sends the name, the proxy picks the family by its exit policy and no handshake of IPv6 comes (``Cell.ref_outcome`` holds nothing). Not here: a road with an exit of one family (no race), a road that refuses or delays IPv6 (the hold would wait for a handshake that does not come), a page of plain HTTP (no TLS), a workload
 #: that does not read the dual name, and ``context-d``, one of whose contexts reaches that name by IPv4 alone.
 TLS_OF_IPV4_HELD_BEHIND_A_ROAD = (
     "proxy-http-v6first", "proxy-http-v4first", "proxy-https-v6first", "proxy-https-v4first", "proxy-socks5-both-v6first", "proxy-socks5-both-v4first", "proxy-socks5-v4-v6first", "proxy-socks5-v4-v4first",
-    "proxy-socks5-none-v6first", "proxy-socks5-none-v4first", "e1e-permission-no-udp", "connect-port-80-http", "udp-443-socks5-webrtc")
+    "proxy-socks5-none-v6first", "proxy-socks5-none-v4first", "e1e-permission-no-udp", "connect-port-80-http", "udp-443-socks5-webrtc", "http-522-late-v6first", "http-522-late-v4first",
+    "e2-https-connect-allowed")
 
 
 def _with_the_tls_of_ipv4_held(cells: Sequence[Cell]) -> List[Cell]:
     missing = sorted(set(TLS_OF_IPV4_HELD_BEHIND_A_ROAD) - {c.id for c in cells})
     if missing:
         raise ValueError("TLS_OF_IPV4_HELD_BEHIND_A_ROAD names cells the catalogue does not have: %s" % ", ".join(missing))
-    return [c if c.id not in TLS_OF_IPV4_HELD_BEHIND_A_ROAD else
-            replace(c, tls_after_ipv6=True, ref_outcome=None if c.ref_outcome is None else replace(c.ref_outcome, tls_after_ipv6=True)) for c in cells]
+    return [c if c.id not in TLS_OF_IPV4_HELD_BEHIND_A_ROAD else replace(c, tls_after_ipv6=True) for c in cells]
 
 
-def outcome_hold_problems(cell: Cell, ours: RunData, outcome_run: Optional[RunData], outcome_red: bool) -> List[str]:
-    """The handshakes of IPv4 the network held and no IPv6 one released, in the runs ``he_control`` does not see: retail through the proxy of the cell (``Cell.ref_outcome``), and ours when the outcome is red, where the
-    cell ends before its control."""
-    if cell.ref_outcome is None or not cell.ref_outcome.tls_after_ipv6:
+def outcome_hold_problems(cell: Cell, ours: RunData, outcome_red: bool) -> List[str]:
+    """The handshakes of IPv4 the network held in ours and no IPv6 one released, when the outcome is red: the cell ends there, before the control that reads them (``he_control``)."""
+    if not (cell.tls_after_ipv6 and outcome_red):
         return []
-    sides = ([("ours", ours)] if outcome_red else []) + ([("retail", outcome_run)] if outcome_run is not None else [])
-    return ["he.control %s" % p for side, run in sides for p in heorder.tls_hold_problems(side, destination_host("dual"), run.site_log) if ": blocked: " in p]
+    return ["he.control %s" % p for p in heorder.tls_hold_problems("ours", destination_host("dual"), ours.site_log) if ": blocked: " in p]
 
 
 def cells_catalogue() -> Tuple[Cell, ...]:
@@ -3997,8 +3995,7 @@ def _judge_cell(cell: Cell, ours: RunData, references: Dict[str, RunData], ports
         reference_problems_of_the_outcome = bool(result.reference_problems)
         outcome_red = bool(result.differences or result.reference_problems)      # only the outcome stops the comparison of the other columns: a difference of the questions to the resolver of the machine is one more, never the end of the cell
         outcome_run = references.get(cell.ref_outcome.id)
-        result.reference_problems += outcome_hold_problems(cell, ours, outcome_run, outcome_red)
-        outcome_red = outcome_red or bool(result.reference_problems)
+        result.reference_problems += outcome_hold_problems(cell, ours, outcome_red)
         if cell.road is not None and cell.road.kind in proxies.KINDS and outcome_run is not None:      # the questions the processes of each run put to the resolver of the machine, read against retail through the same proxy (a run of it that was not made is the problem ``judge_outcome`` says)
             found, broken, asked_ours, asked_retail = machine_resolver.check(ours.record.get("machine_resolver"), outcome_run.record.get("machine_resolver"), machine_expectation(cell, ports), not reference_problems_of_the_outcome)
             result.differences += found

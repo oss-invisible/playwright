@@ -100,11 +100,10 @@ def test_the_default_network_of_a_cell_and_of_a_reference_holds_nothing_and_only
     others = [c for c in cells if c.id not in (twin.id, late.id)]
     assert late.held == he.HELD_AAAA and late.ref_family.id.endswith("/held=AAAA/tls-after-ipv6") and late.tls_after_ipv6 and not twin.tls_after_ipv6
     #: the cells behind a road whose two literals race through the gateway: nothing held, the TLS of the IPv4 connection held (``_proxy_class_udp_associate``)
-    through_a_road = ["connect-port-80-http", "e1e-permission-no-udp", "proxy-http-v4first", "proxy-http-v6first", "proxy-https-v4first", "proxy-https-v6first", "proxy-socks5-both-v4first", "proxy-socks5-both-v6first",
+    through_a_road = ["connect-port-80-http", "e1e-permission-no-udp", "e2-https-connect-allowed", "http-522-late-v4first", "http-522-late-v6first", "proxy-http-v4first", "proxy-http-v6first", "proxy-https-v4first", "proxy-https-v6first", "proxy-socks5-both-v4first", "proxy-socks5-both-v6first",
                       "proxy-socks5-none-v4first", "proxy-socks5-none-v6first", "proxy-socks5-v4-v4first", "proxy-socks5-v4-v6first", "udp-443-socks5-webrtc", "udp-associate-refused", "udp-associate-silent"]
     assert sorted(c.id for c in others + [twin] if c.tls_after_ipv6 or any(r.tls_after_ipv6 for r in c.references)) == through_a_road
-    assert all(c.tls_after_ipv6 and c.held is None and c.road is not None and (c.ref_outcome is None or c.ref_outcome.tls_after_ipv6) for c in others if c.id in through_a_road)
-    assert [c.id for c in others if c.id in through_a_road and c.ref_outcome is None] == ["e1e-permission-no-udp"]
+    assert all(c.tls_after_ipv6 and c.held is None and c.road is not None and (c.ref_outcome is None or not c.ref_outcome.tls_after_ipv6) for c in others if c.id in through_a_road), "retail through the proxy sends the name: nothing to hold"
     assert twin.held == he.HELD_AAAA and twin.ref_family.held == he.HELD_AAAA and twin.ref_family.id.endswith("/held=AAAA")
     assert all(c.held is None and all(r.held is None for r in c.references) for c in others)
     assert not any("held=" in c.id or any("held=" in r.id for r in c.references) for c in others), "the ids of the other cells and of their references are what they were"
@@ -287,14 +286,12 @@ def test_behind_a_road_a_handshake_of_ipv4_that_no_ipv6_one_released_is_named_by
     assert len(problems) == 1 and problems[0].startswith("he.control ours %s: blocked:" % host) and "connection 3" in problems[0], problems
 
 
-def test_a_held_handshake_of_retail_through_the_proxy_and_of_ours_with_a_red_outcome_is_named():
-    """The control of a cell reads the direct home line; retail through the proxy, and ours when the cell ends at its outcome, are read here."""
+def test_a_held_handshake_of_ours_with_a_red_outcome_is_named():
+    """A cell that ends at its outcome never reaches its control: the handshake of ours held and never released is read here."""
     cell = next(c for c in matrix.cells_catalogue() if c.id == "udp-associate-refused")
     host = matrix.destination_host("dual")
     blocked = matrix.RunData(record={}, site_log=[{"event": he.TLS_HELD, "host": host, "conn": 3, "client": "clipx", "released_on": he.RELEASED_BY_GUARD}])
     fine = matrix.RunData(record={}, site_log=[])
-    assert matrix.outcome_hold_problems(cell, fine, fine, True) == [] and matrix.outcome_hold_problems(cell, blocked, fine, False) == []
-    for ours, retail, red, side in ((fine, blocked, False, "retail"), (blocked, fine, True, "ours")):
-        problems = matrix.outcome_hold_problems(cell, ours, retail, red)
-        assert len(problems) == 1 and problems[0].startswith("he.control %s %s: blocked:" % (side, host)), problems
-    assert matrix.outcome_hold_problems(cell, fine, None, False) == []
+    assert matrix.outcome_hold_problems(cell, fine, True) == [] and matrix.outcome_hold_problems(cell, blocked, False) == []
+    problems = matrix.outcome_hold_problems(cell, blocked, True)
+    assert len(problems) == 1 and problems[0].startswith("he.control ours %s: blocked:" % host), problems
