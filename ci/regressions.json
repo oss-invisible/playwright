@@ -6117,6 +6117,17 @@
   "added": "2026-12-23"
  },
  {
+  "test": "tests/test_no_page_hands_preferences_to_the_official_client.py::test_no_page_hands_preferences_to_the_official_client",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "The public pages told readers to hand `firefox_user_prefs` to the official Playwright client with this package's binary, which the engine refuses, so the documented recipe failed at launch",
+  "fix": "oss-invisible/playwright@f5ce7409f16e2dee2e72191df80f03f17dbec030",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-23"
+ },
+ {
   "test": "tests/test_wait_for_function_waits_the_polling_interval.py::test_a_non_positive_interval_is_refused_before_any_evaluation",
   "os": [
    "linux",
