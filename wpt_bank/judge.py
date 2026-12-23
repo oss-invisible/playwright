@@ -253,21 +253,21 @@ def apart(stock: dict, ours: dict) -> float:
 
 def over_studies(counted: list):
     """(p, how, ours, reference) for the sum of several studies of one sub-test, one suite and one retail build, <counted> being
-    (retail, ours, Linux retail) per study: a difference too small for one study shows in their sum. Each study counts against its
-    reference, the Linux retail of the runner where it has one and retail otherwise, and ours may not fail more often than their sum;
-    the studies that count the Linux retail are also summed on their own, where ours may not fail less often either. At most one."""
-    def summed(part):
-        return (sum(map(collections.Counter, column), collections.Counter()) for column in zip(*part))
-
+    (retail, ours, Linux retail) per study: a difference too small for one study shows in their sum. Three sums, the first that is
+    too unlikely is the red: the studies that count the Linux retail of the runner against it, in either direction; the studies
+    that do not against retail; and all of them, each against its own reference."""
     borrowed = [(stock, ours) for _, ours, stock in counted if stock]
-    if len(borrowed) > 1:
-        reference, ours = summed(borrowed)
-        if apart(reference, ours) < SIGNIFICANT:
-            yield apart(reference, ours), "ours and the Linux retail of the runner do not fail as often", ours, reference
+    plain = [(retail, ours) for retail, ours, stock in counted if not stock]
+    every = [(stock or retail, ours) for retail, ours, stock in counted]
+    often = "ours fails more often than retail"
+    for part, test, how in ((borrowed, apart, "ours and the Linux retail of the runner do not fail as often"), (plain, worse, often), (every, worse, often)):
+        if len(part) < 2:
+            continue
+        reference, ours = (sum(map(collections.Counter, column), collections.Counter()) for column in zip(*part))
+        p = test(reference, ours)
+        if p < SIGNIFICANT:
+            yield p, how, ours, reference
             return
-    if len(counted) > 1:
-        reference, ours = summed([(stock or retail, ours) for retail, ours, stock in counted])
-        yield worse(reference, ours), "ours fails more often than retail", ours, reference
 
 
 def failed_of(counts: dict) -> str:

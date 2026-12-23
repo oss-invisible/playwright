@@ -438,6 +438,16 @@ def test_studies_with_and_without_the_linux_retail_are_added_up_together():
     assert any("over its studies ours fails more often than retail, failed 22 of 22 against 12 of 22" in red for red in found), found
 
 
+def test_studies_with_the_linux_retail_do_not_hide_the_sum_of_those_without_it():
+    plain, stocked = ("PASS:11/11", "FAIL:6/11 PASS:5/11"), ("FAIL:1/11 PASS:10/11", "FAIL:11/11")
+    by_study = {study: plain if study < "3" else stocked for study in "123456"}
+    the_lists = lists(unstable=[(LINUX_KEY, by_study)])
+    the_lists["studies"] = {study: (SUITE, RETAIL, IMAGES) for study in "123456"}
+    the_lists["stock"] = {(*LINUX_KEY, study): "FAIL:11/11" for study in "3456"}
+    found = reds(the_lists, two_systems(PASS, PASS, PASS))
+    assert any("over its studies ours fails more often than retail, failed 12 of 22 against 0 of 22" in red for red in found), found
+
+
 def test_a_study_refuses_what_ours_fails_more_often_than_retail_over_the_sum_of_the_studies():
     half = [FAIL] * 6 + [PASS] * 5
     rows, notes = judge.studied(lists(), [studied_of(half, ours=[FAIL] * 11)])
