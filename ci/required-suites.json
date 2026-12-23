@@ -992,7 +992,8 @@
    "tests/unit/test_fontconfig_host_files_criterion.py",
    "tests/unit/test_processes_counts_sites.py",
    "tests/unit/test_the_popup_probe_never_changes_the_outcome.py",
-   "tests/unit/test_the_rebuilt_page_asks_its_new_worker_once.py"
+   "tests/unit/test_the_rebuilt_page_asks_its_new_worker_once.py",
+   "tests/test_the_judge_of_one_value_names_the_road.py"
   ],
   "marker": "not slow and not e2e",
   "needs_root": false,
@@ -1510,7 +1511,8 @@
    "tests/unit/test_fontconfig_host_files_criterion.py",
    "tests/unit/test_processes_counts_sites.py",
    "tests/unit/test_the_popup_probe_never_changes_the_outcome.py",
-   "tests/unit/test_the_rebuilt_page_asks_its_new_worker_once.py"
+   "tests/unit/test_the_rebuilt_page_asks_its_new_worker_once.py",
+   "tests/test_the_judge_of_one_value_names_the_road.py"
   ],
   "marker": "not slow and not e2e",
   "needs_root": false,
@@ -1889,7 +1891,8 @@
    "tests/test_webrtc_realness.py::test_not_blocked_behind_tcp_only_socks",
    "tests/test_webrtc_realness.py::test_the_first_candidate_of_a_gather_does_not_wait_for_a_gateway_that_is_far_away",
    "tests/test_webrtc_realness.py::test_the_turn_over_tcp_of_a_context_goes_through_the_proxy_of_that_context",
-   "tests/test_webrtc_realness.py::test_two_contexts_with_two_proxies_each_gets_the_srflx_of_its_own"
+   "tests/test_webrtc_realness.py::test_two_contexts_with_two_proxies_each_gets_the_srflx_of_its_own",
+   "tests/test_every_road_reads_one_value_e2e.py"
   ],
   "marker": "e2e",
   "needs_root": false,
@@ -2247,7 +2250,8 @@
    "tests/test_webrtc_realness.py::test_not_blocked_behind_tcp_only_socks",
    "tests/test_webrtc_realness.py::test_the_first_candidate_of_a_gather_does_not_wait_for_a_gateway_that_is_far_away",
    "tests/test_webrtc_realness.py::test_the_turn_over_tcp_of_a_context_goes_through_the_proxy_of_that_context",
-   "tests/test_webrtc_realness.py::test_two_contexts_with_two_proxies_each_gets_the_srflx_of_its_own"
+   "tests/test_webrtc_realness.py::test_two_contexts_with_two_proxies_each_gets_the_srflx_of_its_own",
+   "tests/test_every_road_reads_one_value_e2e.py"
   ],
   "marker": "e2e",
   "needs_root": false,
