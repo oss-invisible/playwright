@@ -13,7 +13,6 @@ import time
 from pathlib import Path
 
 import pytest
-import yaml
 
 import _unit_watchdog
 
@@ -45,6 +44,7 @@ def _without_a_ceiling(document):
 
 
 def _documents():
+    import yaml  # inside: a collection needs no PyYAML; the dev extra of the jobs installs it
     return [(path.name, yaml.safe_load(path.read_text(encoding="utf-8"))) for path in WORKFLOWS]
 
 
