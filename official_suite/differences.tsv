@@ -1056,8 +1056,8 @@ tests.async.test_popup::test_should_emit_for_immediately_closed_popups[firefox]	
 tests.async.test_popup::test_should_emit_for_immediately_closed_popups[firefox]	windows	F178-2
 tests.async.test_popup::test_should_expose_function_from_browser_context[firefox]	linux	F178-2
 tests.async.test_popup::test_should_expose_function_from_browser_context[firefox]	windows	F178-2
-tests.async.test_popup::test_should_inherit_extra_headers_from_browser_context[firefox]	linux	F178z
-tests.async.test_popup::test_should_inherit_extra_headers_from_browser_context[firefox]	windows	F178z
+tests.async.test_popup::test_should_inherit_extra_headers_from_browser_context[firefox]	linux	F178-2h
+tests.async.test_popup::test_should_inherit_extra_headers_from_browser_context[firefox]	windows	F178-2h
 tests.async.test_popup::test_should_inherit_http_credentials_from_browser_context[firefox]	linux	F178-2
 tests.async.test_popup::test_should_inherit_http_credentials_from_browser_context[firefox]	windows	F178-2
 tests.async.test_popup::test_should_inherit_offline_from_browser_context[firefox]	linux	F178-2
