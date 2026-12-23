@@ -18,6 +18,7 @@ import gzip
 import ipaddress
 import json
 import os
+import re
 import shutil
 import socket
 import ssl
@@ -45,12 +46,22 @@ from _session_end import EndingPlaywright
 GUARD_S = 90.0
 #: The client's wait in a repeated reading: the first reading judges what the client answers, the others read only the site.
 AGAIN_S = 30.0
+#: How long the button stays down in every click of the three sides: Firefox connects ahead on the press, so the same gesture gives the same connection timings.
+CLICK_HOLD_MS = 100
+#: How long after a page arrived our side is left open for a request retail Firefox made (the icon of the tab): the reading ends when it reaches the server.
+LINGER_S = 10.0
+#: The client's wait for the navigation that follows ``window.print()``.
+PRINT_GOTO_S = 30.0
 MODES = ("goto-commit", "goto-dcl", "goto-load", "click", "open", "iframe")
+#: The ways of the two pages that call ``window.print()``: during the load, or from a click; then the client goes to another page.
+PRINT_WAYS = ("print", "print-click")
 #: A reading of ``nav`` or ``requests`` that differs is taken this many times on both sides, each time on a name of its own: retail Firefox itself does not always give the same one (a race of the network stack).
 REPEATS = 10
 _RACY = ("nav", "requests")
-#: The rows whose direct road is also walked by stock Playwright on its own Firefox, in the one way named: what a client gets on a page that ends in an error, or in no document, is Playwright's behaviour, not a site reading.
-STOCK = {"broken-gzip": "goto-load", "dropped-midway": "goto-load", "status-204": "open"}
+#: The rows that stock Playwright also walks, on the same road and on its own Firefox, in the one way named: what a client gets on a page that ends in an error, or in no document, is Playwright's behaviour, not a site reading.
+#: The readings of a way that reach the client: judged against stock Playwright where stock walks the way, never against the retail browser.
+_CLIENT = {"goto-load": ("api",), "open": ("uri", "ready", "title", "log", "nav", "windows", "stuck"), "print": ("api",), "print-click": ("api",)}
+STOCK = {"broken-gzip": "goto-load", "dropped-midway": "goto-load", "status-204": "open", "print-at-load": "print", "print-on-click": "print-click"}
 #: The ``wait_until`` of each goto way.
 WAIT_UNTIL = {"goto-commit": "commit", "goto-dcl": "domcontentloaded", "goto-load": "load"}
 ELEMENT = "element-6066-11e4-a52e-4f735466cecf"
@@ -66,7 +77,7 @@ window.addEventListener('pageshow',function(e){log('pageshow:'+e.persisted)});
 window.addEventListener('beforeunload',function(){log('beforeunload')});
 window.addEventListener('load',function(){log('load');setTimeout(function(){
 var n=performance.getEntriesByType('navigation')[0];if(!n)return;
-r.dataset.nav=JSON.stringify([n.type,n.redirectCount,n.nextHopProtocol,n.responseStatus,n.encodedBodySize,n.decodedBodySize,n.secureConnectionStart>0,n.redirectStart>0,n.domInteractive>0,n.loadEventEnd>0])},0)});
+r.dataset.nav=JSON.stringify([n.type,n.redirectCount,n.nextHopProtocol,n.responseStatus,n.encodedBodySize,n.decodedBodySize,n.secureConnectionStart>0,n.redirectStart>0,n.domInteractive>0,n.loadEventEnd>0]);r.dataset.timing=JSON.stringify([n.fetchStart,n.connectStart,n.secureConnectionStart,n.requestStart].map(Math.round))},0)});
 })();</script>"""
 
 
@@ -165,6 +176,8 @@ class BrokenServers:
         self.rows = rows
         self.stop = threading.Event()
         self.hits: List[Request] = []
+        #: Every connection accepted: when, the name it asked for and how many requests it carried.
+        self.accepted: List[Dict[str, Any]] = []
         self._lock = threading.Lock()
         self.ca = LabCa(directory)
         other = LabCa(directory, "unknown CA")
@@ -205,6 +218,9 @@ class BrokenServers:
         return server.getsockname()[1]
 
     def _serve(self, conn: socket.socket, kind: Optional[str]) -> None:
+        record: Dict[str, Any] = {"at": time.monotonic(), "tls": bool(kind), "name": "", "requests": 0}
+        with self._lock:
+            self.accepted.append(record)
         try:
             conn.settimeout(120)
             scheme = "http"
@@ -217,6 +233,7 @@ class BrokenServers:
                     if name or not peeked:
                         break
                     time.sleep(0.02)
+                record["name"] = name or ""
                 row = self.rows.get(labels(name or "")[1])
                 if row is not None and row.tls == "silent":
                     self.stop.wait(GUARD_S * 2)
@@ -250,6 +267,8 @@ class BrokenServers:
                 request = Request(scheme, host, method, target, headers, conn, self.stop)
                 with self._lock:
                     self.hits.append(request)
+                    record["name"] = record["name"] or host
+                    record["requests"] += 1
                 if not self._answer(request):
                     return
         except (OSError, ssl.SSLError, ValueError):
@@ -281,6 +300,11 @@ class BrokenServers:
             hits = [h for h in self.hits[since:] if h.host in names]
         return sorted([h.scheme, "other" if h.host.endswith("other.test") else "site", h.method, h.path, h.headers.get("upgrade-insecure-requests", ""), h.headers.get("sec-fetch-dest", ""),
                        h.headers.get("sec-fetch-mode", ""), h.headers.get("sec-fetch-user", "")] for h in hits)
+
+    def connections(self, host: str, began: float) -> List[List[Any]]:
+        """``[ms after began, tls, requests]`` of each connection for ``host`` (or with no name yet) accepted from ``began`` on."""
+        with self._lock:
+            return [[round((c["at"] - began) * 1000), c["tls"], c["requests"]] for c in self.accepted if c["at"] >= began and c["name"] in ("", host)]
 
     def dropped(self, host: str, since: int) -> bool:
         """Whether the server of ``host`` has reset a connection of a request received from ``since`` on."""
@@ -532,6 +556,21 @@ def _worker(r: Request) -> bool:
     return r.page("<script>navigator.serviceWorker.register('/sw.js').then(function(){return navigator.serviceWorker.ready}).then(function(){return new Promise(function(ok){if(navigator.serviceWorker.controller)ok();else navigator.serviceWorker.oncontrollerchange=ok})}).then(function(){location.href='/final'},function(e){window.__log('sw:'+e.name);window.__log('mark')})</script>", "first")
 
 
+_EVENT = "<script>function e(n){new Image().src='/ev/'+n}addEventListener('beforeprint',function(){e('beforeprint')});addEventListener('afterprint',function(){e('afterprint')})</script>"
+
+
+def _print_at_load(r: Request) -> bool:
+    if r.path == "/next":
+        return r.page(title="next")
+    return r.page(_EVENT + "<script>e('before');window.print();e('returned')</script>", "first")
+
+
+def _print_on_click(r: Request) -> bool:
+    if r.path == "/next":
+        return r.page(title="next")
+    return r.page(_EVENT + "<button id=print onclick=\"e('before');window.print();e('returned')\">print</button>", "first")
+
+
 _NO_LOAD = ("goto-commit", "goto-dcl", "click", "open", "iframe")
 _NO_DCL = ("goto-commit", "click", "open", "iframe")
 _TOP = ("goto-commit", "goto-dcl", "goto-load", "click", "open")
@@ -579,6 +618,8 @@ ROWS: Dict[str, Row] = {row.name: row for row in (
     Row("dialog-at-load", _dialog, mark="mark"),
     Row("frame-of-a-silent-site", _frame_silent, modes=_NO_LOAD, mark="mark"),
     Row("service-worker", _worker, ends="/final", mark="load"),
+    Row("print-at-load", _print_at_load, modes=("print",), ends="/next"),
+    Row("print-on-click", _print_on_click, modes=("print-click",), ends="/next"),
 )}
 
 
@@ -642,8 +683,8 @@ class Road:
         closed.bind(("127.0.0.1", 0))
         self.closed_port = closed.getsockname()[1]
         self.closers.append(closed.close)
-        self.hosts = self._names_of(ROWS, MODES)
-        again = ["%s-%d" % (way, n) for way in MODES for n in range(1, REPEATS)]
+        self.hosts = self._names_of(ROWS, MODES + PRINT_WAYS)
+        again = ["%s-%d" % (way, n) for way in MODES + PRINT_WAYS for n in range(1, REPEATS)]
         self.again = {row: self._names_of([row], again) for row in ROWS}
         #: The row whose extra names the direct road resolves now ("" for the names of the table): the preference that lists them is not one to fill with every row's.
         self.repeating = ""
@@ -741,18 +782,21 @@ class Road:
         start = "http://%s.%s.start.test:%d/?%s=%s" % (label, row.name, self.sites.plain, way, base64.urlsafe_b64encode(url.encode()).decode())
         return host, url, start
 
-    def settle(self, row: Row, host: str, read: Callable[[], Dict[str, Any]], poke: Callable[[], None], since: int) -> Dict[str, Any]:
-        """The reading once it is where the server sends it and five looks in a row agree."""
+    def settle(self, row: Row, host: str, read: Callable[[], Dict[str, Any]], poke: Callable[[], None], since: int, expect: Tuple[Tuple[str, ...], ...] = ()) -> Dict[str, Any]:
+        """The reading once it is where the server sends it and five looks in a row agree, with the requests of ``expect`` at the server or ``LINGER_S`` gone by."""
         deadline = time.monotonic() + GUARD_S
-        before, same = None, 0
+        before, same, arrived = None, 0, 0.0
         while True:
             poke()
             now = read()
             now["requests"] = self.sites.seen(host, since)
             if _arrived(row, now) and (not row.drops or self.sites.dropped(host, since)):
+                arrived = arrived or time.monotonic()
                 same = same + 1 if now == before else 1
                 if same >= 5:
-                    return now
+                    seen = {tuple(one[:4]) for one in now["requests"]}
+                    if set(expect) <= seen or time.monotonic() - arrived >= LINGER_S:
+                        return now
             else:
                 same = 0
             before = now
@@ -761,11 +805,11 @@ class Road:
                 return now
             time.sleep(0.2)
 
-    def ours(self, row: Row, way: str, again: int = 0) -> Dict[str, Any]:
+    def ours(self, row: Row, way: str, again: int = 0, expect: Tuple[Tuple[str, ...], ...] = ()) -> Dict[str, Any]:
         browser = self.pair(self.name == "direct" and row.tls == "refused")[0]
         context = browser.new_context()
         try:
-            return self._drive(context, context.new_page, row, way, again)
+            return self._drive(context, context.new_page, row, way, again, expect)
         finally:
             context.close()
 
@@ -788,7 +832,7 @@ class Road:
 
         return in_a_thread_of_its_own(run)
 
-    def _drive(self, context: Any, new_page: Callable[[], Any], row: Row, way: str, again: int) -> Dict[str, Any]:
+    def _drive(self, context: Any, new_page: Callable[[], Any], row: Row, way: str, again: int, expect: Tuple[Tuple[str, ...], ...] = ()) -> Dict[str, Any]:
         """One way of one row by a Playwright client, ours or stock."""
         host, url, start = self.addresses(row, way, again)
         api: List[str] = []
@@ -799,12 +843,18 @@ class Road:
         try:
             if way in WAIT_UNTIL:
                 page.goto(url, wait_until=WAIT_UNTIL[way], timeout=wait)
+            elif way in PRINT_WAYS:
+                page.goto(url, wait_until="commit" if way == "print" else "load", timeout=wait)
+                if way == "print-click":
+                    page.click("#print", delay=CLICK_HOLD_MS, no_wait_after=True, timeout=wait)
+                self._until_printing(host, since, lambda: page.wait_for_timeout(100))
+                page.goto(url + "next", wait_until="load", timeout=PRINT_GOTO_S * 1000)
             else:
                 page.goto(start, wait_until="load", timeout=wait)
                 if way == "click":
-                    page.click("#go", no_wait_after=True, timeout=wait)
+                    page.click("#go", delay=CLICK_HOLD_MS, no_wait_after=True, timeout=wait)
                 elif way == "open":
-                    page.click("#open", timeout=wait)
+                    page.click("#open", delay=CLICK_HOLD_MS, timeout=wait)
         except Exception as error:      # noqa: BLE001 - what the client raised is one of the readings
             api.append(_first_line(error))
         took = round(time.monotonic() - began, 1)
@@ -838,9 +888,17 @@ class Road:
         def poke() -> None:
             page.wait_for_timeout(1)
 
-        out = self.settle(row, host, read, poke, since)
-        out["api"], out["took"] = api, took
+        out = self.settle(row, host, read, poke, since, expect)
+        out["api"], out["took"], out["connections"] = api, took, self.sites.connections(host, began)
         return out
+
+    def _until_printing(self, host: str, since: int, pause: Callable[[], Any]) -> None:
+        """Returns once the page said it is about to call ``window.print()``."""
+        deadline = time.monotonic() + GUARD_S
+        while not any(one[3] == "/ev/before" for one in self.sites.seen(host, since)):
+            if time.monotonic() > deadline:
+                raise RuntimeError("the page of %s never reached window.print()" % host)
+            pause()
 
     def theirs(self, row: Row, way: str, again: int = 0) -> Dict[str, Any]:
         session = self.pair(self.name == "direct" and row.tls == "refused")[1]
@@ -865,9 +923,26 @@ class Road:
         first = command("WebDriver:GetWindowHandle")
         since = self.sites.mark()
 
+        def press(selector: str) -> None:
+            element = command("WebDriver:FindElement", {"using": "css selector", "value": selector})
+            command("WebDriver:PerformActions", {"actions": [{"type": "pointer", "id": "mouse", "parameters": {"pointerType": "mouse"}, "actions": [
+                {"type": "pointerMove", "duration": 0, "origin": {ELEMENT: element[ELEMENT]}, "x": 0, "y": 0},
+                {"type": "pointerDown", "button": 0}, {"type": "pause", "duration": CLICK_HOLD_MS}, {"type": "pointerUp", "button": 0}]}]})
+
         def go() -> None:
-            command("WebDriver:Navigate", {"url": url if way in WAIT_UNTIL else start})
+            command("WebDriver:Navigate", {"url": url if way in WAIT_UNTIL or way in PRINT_WAYS else start})
             if way in WAIT_UNTIL:
+                return
+            if way in PRINT_WAYS:
+                if way == "print-click":
+                    deadline = time.monotonic() + GUARD_S
+                    while attempt("WebDriver:ExecuteScript", {"script": "return document.readyState === 'complete' && !!document.getElementById('print')", "args": []}) is not True:
+                        if time.monotonic() > deadline:
+                            raise RuntimeError("the retail browser did not load the page of %s, no finding about ours" % host)
+                        time.sleep(0.1)
+                    press("#print")
+                self._until_printing(host, since, lambda: time.sleep(0.1))
+                command("WebDriver:Navigate", {"url": url + "next"})
                 return
             deadline = time.monotonic() + GUARD_S
             while attempt("WebDriver:ExecuteScript", {"script": "return document.readyState === 'complete' && !!document.getElementById('go')", "args": []}) is not True:
@@ -877,8 +952,7 @@ class Road:
                 dismiss()
                 time.sleep(0.1)
             if way in ("click", "open"):
-                element = command("WebDriver:FindElement", {"using": "css selector", "value": "#go" if way == "click" else "#open"})
-                command("WebDriver:ElementClick", {"id": element[ELEMENT]})
+                press("#go" if way == "click" else "#open")
 
         def read() -> Dict[str, Any]:
             extra: Dict[str, Any] = {}
@@ -901,8 +975,11 @@ class Road:
                 return {"uri": "unreadable: %s" % _first_line(error), **extra}
 
         try:
+            began = time.monotonic()
             go()
-            return self.settle(row, host, read, dismiss, since)
+            out = self.settle(row, host, read, dismiss, since)
+            out["connections"] = self.sites.connections(host, began)
+            return out
         finally:
             dismiss()
             for handle in command("WebDriver:GetWindowHandles"):
@@ -929,7 +1006,7 @@ const d = document; let uri = d.documentURI;
 if (uri.startsWith('about:neterror') || uri.startsWith('about:certerror')) {
   return JSON.stringify({uri: uri.split('?')[0] + '?e=' + new URLSearchParams(uri.split('?')[1]).get('e')});
 }
-return JSON.stringify({uri: uri.replace(/^(https?:\\/\\/)[^.]+\\./, '$1way.').replace(/\\?.*$/, ''), ready: d.readyState, title: d.title, log: d.documentElement.dataset.log || '', nav: d.documentElement.dataset.nav || ''});
+return JSON.stringify({uri: uri.replace(/^(https?:\\/\\/)[^.]+\\./, '$1way.').replace(/\\?.*$/, ''), ready: d.readyState, title: d.title, log: d.documentElement.dataset.log || '', nav: d.documentElement.dataset.nav || '', timing: d.documentElement.dataset.timing || ''});
 }"""
 
 
@@ -956,17 +1033,37 @@ def _arrived(row: Row, now: Dict[str, Any]) -> bool:
 
 
 #: The readings of ``ours`` that are the client's and not the site's: judged only as "a page the retail browser opens gives no error".
-def differences(row: Row, way: str, ours: Dict[str, Any], theirs: Dict[str, Any]) -> List[str]:
+def differences(row: Row, way: str, ours: Dict[str, Any], theirs: Dict[str, Any], stock: Optional[Dict[str, Any]] = None) -> List[str]:
     """One sentence per reading of the site that is not the retail one, and one when the client raised where retail opened a page."""
     out = []
+    client = _CLIENT[way] if stock is not None else ()
+    for key in client:
+        mine, other = ours.get(key), stock.get(key)
+        if key == "api":
+            mine, other = _outcome(mine), _outcome(other)
+        if mine != other:
+            out.append("%s: ours %r, stock Playwright %r" % (key, ours.get(key), stock.get(key)))
     for key in ("uri", "ready", "title", "log", "nav", "requests", "windows", "opener", "stuck"):
-        if ours.get(key) != theirs.get(key):
+        if key not in client and ours.get(key) != theirs.get(key):
             out.append("%s: ours %r, retail %r" % (key, ours.get(key), theirs.get(key)))
     reached = {"goto-load": ("complete",), "goto-dcl": ("interactive", "complete")}.get(way)
     opened = not theirs.get("uri", "").startswith(("about:neterror", "about:certerror", "unreadable", "no ")) and not row.no_document and not theirs.get("stuck") and (reached is None or theirs.get("ready") in reached)
     if ours.get("api") and opened:
         out.append("the client raised %s on a page retail opens" % ours["api"])
     return out
+
+
+def _outcome(api: Optional[List[str]]) -> List[str]:
+    """What a client call ended with, without the words of the client: a time-out, an error code of Firefox or the text itself."""
+    out = []
+    for one in api or []:
+        found = re.search(r"NS_[A-Z_]+", one)
+        out.append("time-out" if re.search(r"Timeout|not reached in", one) else found.group(0) if found else one)
+    return out
+
+
+def _requests(reading: Dict[str, Any]) -> Tuple[Tuple[str, ...], ...]:
+    return tuple(tuple(one[:4]) for one in reading.get("requests", []))
 
 
 def judge(road: Road, row: Row) -> List[str]:
@@ -980,38 +1077,40 @@ def judge(road: Road, row: Row) -> List[str]:
             theirs = theirs_goto
         else:
             theirs = road.theirs(row, way)
-        ours = road.ours(row, way)
-        lines = differences(row, way, ours, theirs)
+        ours = road.ours(row, way, expect=_requests(theirs))
+        stock = road.stock(row, way) if STOCK.get(row.name) == way else None
+        lines = differences(row, way, ours, theirs, stock)
         if lines and way in WAIT_UNTIL and way != next(w for w in row.modes if w in WAIT_UNTIL):
             # The body of a page can carry its host name, and the reference was read on the host of another way: read it on this one.
             theirs = road.theirs(row, way)
-            lines = differences(row, way, ours, theirs)
+            lines = differences(row, way, ours, theirs, stock)
         more: Dict[str, Any] = {}
         if lines and all(line.split(":", 1)[0] in _RACY for line in lines):
             road.repeating = row.name
             try:
-                pairs = [(ours, theirs)] + [(road.ours(row, way, n), road.theirs(row, way, n)) for n in range(1, REPEATS)]
+                pairs = [(ours, theirs)]
+                for n in range(1, REPEATS):
+                    retail_reading = road.theirs(row, way, n)
+                    pairs.append((road.ours(row, way, n, _requests(retail_reading)), retail_reading))
                 # The third side says whose a race is: recorded in the evidence, judging nothing.
                 stocks = [road.stock(row, way, n) for n in range(REPEATS)] if road.name == "direct" else []
             finally:
                 road.repeating = ""
-            lines, more = over_the_readings(row, way, pairs)
+            lines, more = over_the_readings(row, way, pairs, stock)
             if stocks:
                 more["stock_values"] = {key: Counter(json.dumps(one.get(key)) for one in stocks) for key in _RACY}
-        if road.name == "direct" and STOCK.get(row.name) == way:
-            stock = road.stock(row, way)
+        if stock is not None:
             more["stock"] = stock
-            lines = lines + ["%s: ours %r, stock Playwright %r" % (key, ours.get(key), stock.get(key)) for key in ("api", "uri", "windows", "opener") if ours.get(key) != stock.get(key)]
         _record(road.name, row.name, way, ours, theirs, lines, more)
         found.extend("%s %s: %s" % (row.name, way, line[:600]) for line in lines)
     return found
 
 
-def over_the_readings(row: Row, way: str, pairs: List[Tuple[Dict[str, Any], Dict[str, Any]]]) -> Tuple[List[str], Dict[str, Any]]:
+def over_the_readings(row: Row, way: str, pairs: List[Tuple[Dict[str, Any], Dict[str, Any]]], stock: Optional[Dict[str, Any]] = None) -> Tuple[List[str], Dict[str, Any]]:
     """The differences of a row over several readings of both: a key that races is different when ours gives a value retail never gave; every other key is judged reading by reading."""
     lines: List[str] = []
     for ours, theirs in pairs:
-        lines += [line for line in differences(row, way, ours, theirs) if line.split(":", 1)[0] not in _RACY and line not in lines]
+        lines += [line for line in differences(row, way, ours, theirs, stock) if line.split(":", 1)[0] not in _RACY and line not in lines]
     seen: Dict[str, Any] = {}
     for key in _RACY:
         mine = Counter(json.dumps(ours.get(key)) for ours, _ in pairs)
