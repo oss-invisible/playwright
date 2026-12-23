@@ -90,14 +90,18 @@ def _hold(readings: Dict[str, Dict[str, Any]], scale: float) -> None:
     narrow_inner = round((wf.min_track_width(dpi) - 2 * border) / scale)
     for features, seen in readings.items():
         frame_w, frame_h = seen["normal"][2] - seen["normal"][0], seen["normal"][3] - seen["normal"][1]
+        assert abs(frame_w - 2 * border / scale) < 1, "%s at %s: the frame of the normal window is not two declared borders: %r" % (features, scale, seen["normal"])
+        # innerWidth and outerWidth are two device sizes, each rounded to CSS pixels on its own, so at a fractional scale the frame a page subtracts differs by one pixel
+        # between the minimum (round(166/1.25) - round(148/1.25) = 133 - 118) and a normal size (500 - 486): the device frame is the same, its CSS reading is not.
+        narrow_frame = narrow - narrow_inner
         for step in ("opened", "to", "by"):
             inner_w, inner_h, outer_w, outer_h = seen[step]
             assert (inner_w, outer_w) == (narrow_inner, narrow), "%s %s at %s: the width is not the minimum track width: %r" % (features, step, scale, seen[step])
-            assert (outer_w - inner_w, outer_h - inner_h) == (frame_w, frame_h), "%s %s at %s: the frame changed with the size: %r, normal %r" % (features, step, scale, seen[step], seen["normal"])
+            assert (outer_w - inner_w, outer_h - inner_h) == (narrow_frame, frame_h), "%s %s at %s: the frame changed with the size: %r, normal %r" % (features, step, scale, seen[step], seen["normal"])
         assert seen["to"] == seen["by"], "%s at %s: resizeTo(1,1) and resizeBy(-1000,-1000) stop at different sizes: %r %r" % (features, scale, seen["to"], seen["by"])
         assert seen["events"], "%s at %s: no resize event" % (features, scale)
         for inner_w, inner_h, outer_w, outer_h in seen["events"]:
-            assert (outer_w - inner_w, outer_h - inner_h) == (frame_w, frame_h) and outer_w >= narrow, "%s at %s: a resize event read %r" % (features, scale, (inner_w, inner_h, outer_w, outer_h))
+            assert (outer_w - inner_w, outer_h - inner_h) == (narrow_frame if outer_w == narrow else frame_w, frame_h) and outer_w >= narrow, "%s at %s: a resize event read %r" % (features, scale, (inner_w, inner_h, outer_w, outer_h))
 
 
 def test_a_popup_is_opened_and_resized_no_smaller_than_the_minimum(firefox_binary, monkeypatch):
