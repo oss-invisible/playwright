@@ -28,4 +28,4 @@ F178z	-	yes	-	cause not found yet	none
 F215	race	yes	assert '' == 'theFrameName'	F215, engine 78: the name of an iframe of another process can be read empty	juggler/protocol/PageHandler.js _commitWithTheNameFromTheEmbedder of the engine
 F228	race	yes	assert \d+ >= 100	F228: wait_for_function does not wait the polling interval that was asked, it passes only under load	src/invisible_playwright/_juggler/server.py op_wait_for_function
 F229	race	yes	assert 0 == 1	F229: set_content can return before the load of the new document, so a request of its stylesheet is not seen yet	src/invisible_playwright/_juggler/server.py op_set_content
-F230	race	yes	'frame was detached' in 'Timeout 30000ms exceeded.'	F230: a wait armed on a frame already detached waits for its timeout	src/invisible_playwright/_pw/_impl/_frame.py _wait_for_load_state_impl
+F230	race	yes	'frame was detached' in 'Timeout \d+ms exceeded.'	F230: a wait armed on a frame already detached waits for its timeout	src/invisible_playwright/_pw/_impl/_frame.py _wait_for_load_state_impl
