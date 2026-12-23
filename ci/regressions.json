@@ -5854,5 +5854,16 @@
   "fix": "oss-invisible/playwright@16818c0bb9d572249450ad26a80d70ddc6fe0a12",
   "pr": "oss-invisible/playwright#790",
   "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_cli.py::test_fetch_brings_the_geoip_database_too",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "`fetch` did not download the GeoIP database, so an image prepared with `fetch` still downloaded it at the first launch and could not launch without the network (#635)",
+  "fix": "oss-invisible/playwright@ffe9508b84af11a239d869ff6aff5060552d5e1e",
+  "pr": "oss-invisible/playwright#791",
+  "added": "2026-12-23"
  }
 ]
