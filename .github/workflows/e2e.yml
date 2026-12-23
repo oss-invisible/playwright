@@ -1635,7 +1635,7 @@ jobs:
         run: |
           mapfile -t ARGS < <(tr -d '\r' < "$RUNNER_TEMP/row_args.txt")
           JUNIT="$RUNNER_TEMP/row.xml"
-          PYTEST=(python -u -m pytest "${ARGS[@]}" -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -p _print_failures_at_once -rfEs -v --junitxml="$JUNIT")
+          PYTEST=(python -u -m pytest "${ARGS[@]}" -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -p _print_failures_at_once -rfEs -v --junitxml="$JUNIT")
           if [ "${{ matrix.root }}" = "true" ]; then
             # as the gate: the engine where root can run it, the resolver trap required (a private copy of /etc/resolv.conf: scripts/ci_run_in_private_resolver.sh)
             sudo rm -rf /opt/ff
@@ -1746,7 +1746,7 @@ jobs:
         run: |
           mapfile -t ARGS < <(tr -d '\r' < "$RUNNER_TEMP/row_args.txt")
           JUNIT="$RUNNER_TEMP/row.xml"
-          PYTHONPATH=tests INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest "${ARGS[@]}" -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -p _print_failures_at_once -rfEs -v --junitxml="$JUNIT"
+          PYTHONPATH=tests INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest "${ARGS[@]}" -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -p _print_failures_at_once -rfEs -v --junitxml="$JUNIT"
       - name: The leg ran with the pinned GeoIP database
         if: always()
         run: |
