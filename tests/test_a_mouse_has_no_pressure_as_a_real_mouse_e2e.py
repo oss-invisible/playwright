@@ -112,7 +112,7 @@ def _heard_at(sites: Any, kind: str, x: int, y: int) -> bool:
     return any(seen["query"]["type"] == [kind] and abs(int(seen["query"]["x"][0]) - x) <= 1 and abs(int(seen["query"]["y"][0]) - y) <= 1 for seen in sites.seen("A", "/drag"))
 
 
-def _perform(evaluate, move, button, pump, dragged=None) -> Dict[str, List[List[Any]]]:
+def _perform(evaluate, move, button, pump, dragged=None, told=None) -> Dict[str, List[List[Any]]]:
     """The events of each gesture: ``{name: [[type, pressure, mozPressure, buttons], ...]}``. Each step waits until the page has heard it; in the drag session of a retail Firefox the
     page answers no script, and a move waits for the ``dragover`` the page tells the server of (``dragged``)."""
     out: Dict[str, List[List[Any]]] = {}
@@ -130,7 +130,12 @@ def _perform(evaluate, move, button, pump, dragged=None) -> Dict[str, List[List[
                 # made only after the drag is over the point it is made at, or the drop is refused; the drop is waited for after the last step
                 if step[0] == "move":
                     move(step[1], step[2])
-                    assert wait_until(lambda step=step: dragged("dragover", step[1], step[2]), _DEADLINE_S, pump), "BROKEN CONTROL (retail, system mouse): no dragover at (%d, %d)" % step[1:]
+                    if not wait_until(lambda step=step: dragged("dragover", step[1], step[2]), _DEADLINE_S, pump):
+                        # the button is let go so that the page answers again, and the report says what reached the server only then
+                        button(("up", "left"), 1)
+                        wait_until(lambda: "dragend" in types(), _DEADLINE_S, pump)
+                        raise AssertionError("BROKEN CONTROL (retail, system mouse): no dragover at (%d, %d) while the drag lasted; after the release the server had heard %r and the page %r"
+                                             % (step[1], step[2], told(), types()))
                 else:
                     button(step, 1)
                 continue
@@ -142,7 +147,8 @@ def _perform(evaluate, move, button, pump, dragged=None) -> Dict[str, List[List[
             else:
                 # the second press of a double click and its release are the second click, as the system counts them
                 button(step, steps[:index + 1].count(step))
-                heard = HEARD[step]
+                # the release that ends a drag and drop makes ``drop`` and ``dragend``, never ``mouseup``
+                heard = end if end == "drop" and step[0] == "up" else HEARD[step]
                 count = types()[:before].count(heard)
                 assert wait_until(lambda heard=heard, count=count: types().count(heard) > count, _DEADLINE_S, pump), "the page never heard it (%s): %r" % (name, types())
         assert wait_until(lambda end=end: end in types(), _DEADLINE_S, pump), "%sthe gesture never ended (%s): %r" % ("BROKEN CONTROL (retail, system mouse): " if dragged else "", name, types())
@@ -202,7 +208,8 @@ return JSON.stringify({x: win.mozInnerScreenX + b.left, y: win.mozInnerScreenY +
             lambda x, y: mouse.move((origin["x"] + x) * origin["dpr"], (origin["y"] + y) * origin["dpr"]),
             mouse.button,
             pump,
-            dragged=lambda kind, x, y: _heard_at(sites, kind, x, y))
+            dragged=lambda kind, x, y: _heard_at(sites, kind, x, y),
+            told=lambda: [(seen["query"]["type"][0], seen["query"]["x"][0], seen["query"]["y"][0]) for seen in sites.seen("A", "/drag")])
 
 
 def _ours(firefox_binary: str, url: str, humanize: bool) -> Dict[str, List[List[Any]]]:
