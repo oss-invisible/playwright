@@ -5939,5 +5939,16 @@
   "fix": "oss-invisible/playwright@ffe9508b84af11a239d869ff6aff5060552d5e1e",
   "pr": "oss-invisible/playwright#791",
   "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_a_popup_of_a_download_reads_no_url_as_on_stock_e2e.py::test_the_url_of_a_popup_at_the_page_event_is_stocks",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the popup of a download read about:blank in page.url where stock Playwright reads an empty string: the initial commit of a tab that never gets Page.ready was told to the client (F111)",
+  "fix": "oss-invisible/playwright@0000000000000000000000000000000000000000",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
  }
 ]
