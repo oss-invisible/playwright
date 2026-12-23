@@ -1957,7 +1957,7 @@
   "os": [
    "linux"
   ],
-  "min_tests": 140,
+  "min_tests": 149,
   "exact": true,
   "tests": [
    "tests/test_a_call_in_flight_at_a_close_raises_playwrights_error_e2e.py",
@@ -1993,6 +1993,7 @@
    "tests/test_the_browser_starts_with_a_home_it_cannot_write_linux_e2e.py",
    "tests/test_the_callers_code_runs_once_e2e.py",
    "tests/test_the_evaluated_code_has_no_debugger_name_e2e.py",
+   "tests/test_the_first_gesture_after_a_navigation_reaches_the_new_page_e2e.py",
    "tests/test_the_font_list_is_the_bundle_e2e.py",
    "tests/test_the_release_of_a_gesture_leaves_the_popup_in_front_e2e.py",
    "tests/test_two_pages_driven_together_get_their_own_releases_e2e.py",
@@ -2351,7 +2352,7 @@
   "os": [
    "windows"
   ],
-  "min_tests": 180,
+  "min_tests": 189,
   "needs_retail": [
    "windows"
   ],
@@ -2381,6 +2382,7 @@
    "tests/test_scroll_only_if_needed_e2e.py",
    "tests/test_software_compositing_is_declared_e2e.py",
    "tests/test_the_editing_keys_move_as_on_retail_windows_e2e.py",
+   "tests/test_the_first_gesture_after_a_navigation_reaches_the_new_page_e2e.py",
    "tests/test_the_font_list_is_the_bundle_e2e.py",
    "tests/test_the_launch_counter_is_one_plain_get_before_any_page_e2e.py",
    "tests/test_the_orientation_lock_is_refused_as_on_a_declared_machine_e2e.py",
