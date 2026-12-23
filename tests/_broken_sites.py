@@ -371,6 +371,8 @@ class Row:
     modes: Tuple[str, ...] = MODES
     #: The text the log of the final document holds once it is as far as it will ever get (a page that never loads).
     mark: str = ""
+    #: Looks in a row, 0.2 s apart, that must agree before the reading is taken: more where the browser asks again after a delay of its own.
+    looks: int = 5
     #: The end of the address of the final document, when the server sends the browser on.
     ends: str = ""
     #: The answer never becomes a document (204, a download): settled once the server answered.
@@ -617,7 +619,8 @@ ROWS: Dict[str, Row] = {row.name: row for row in (
     Row("beforeunload", _unload, ends="/final"),
     Row("dialog-at-load", _dialog, mark="mark"),
     Row("frame-of-a-silent-site", _frame_silent, modes=_NO_LOAD, mark="mark"),
-    Row("service-worker", _worker, ends="/final", mark="load"),
+    # Firefox updates a service worker about a second after a navigation it served: 3 s of quiet counts that request on every side.
+    Row("service-worker", _worker, ends="/final", mark="load", looks=15),
     Row("print-at-load", _print_at_load, modes=("print",), ends="/next"),
     Row("print-on-click", _print_on_click, modes=("print-click",), ends="/next"),
 )}
@@ -783,7 +786,7 @@ class Road:
         return host, url, start
 
     def settle(self, row: Row, host: str, read: Callable[[], Dict[str, Any]], poke: Callable[[], None], since: int, expect: Tuple[Tuple[str, ...], ...] = ()) -> Dict[str, Any]:
-        """The reading once it is where the server sends it and five looks in a row agree, with the requests of ``expect`` at the server or ``LINGER_S`` gone by."""
+        """The reading once it is where the server sends it and ``row.looks`` looks in a row agree, with the requests of ``expect`` at the server or ``LINGER_S`` gone by."""
         deadline = time.monotonic() + GUARD_S
         before, same, arrived = None, 0, 0.0
         while True:
@@ -793,7 +796,7 @@ class Road:
             if _arrived(row, now) and (not row.drops or self.sites.dropped(host, since)):
                 arrived = arrived or time.monotonic()
                 same = same + 1 if now == before else 1
-                if same >= 5:
+                if same >= row.looks:
                     seen = {tuple(one[:4]) for one in now["requests"]}
                     if set(expect) <= seen or time.monotonic() - arrived >= LINGER_S:
                         return now
