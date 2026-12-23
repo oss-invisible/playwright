@@ -79,22 +79,25 @@ def _parent_log(folder: Path) -> str:
 
 
 def _alive(text: str, name: str, windows_before: Set[str]) -> Dict[str, Any]:
-    """The establishers, attempts, channels of ``name`` and windows of the parent that the log says were made and not destroyed (the windows: those made after ``windows_before``), and the HTTP/3 attempts for the name."""
+    """The establishers, attempts, channels of ``name`` and windows of the parent that the log says were made and not destroyed (the windows: those made after ``windows_before``), the HTTP/3 attempts for the name, and how many of each the log says were made (``made``: a count of 0 alive says something only of what was made)."""
     establishers: Set[str] = set()
     attempts: Set[str] = set()
     channels: Set[str] = set()
     initing: Dict[str, str] = {}
     windows: Set[str] = set()
+    made: Dict[str, Set[str]] = {"establishers": set(), "attempts": set(), "channels": set(), "windows": set()}
     udp_for_name: List[str] = []
     for line in text.splitlines():
         match = LINE.match(line)
         if not match:
             continue
         thread, message = match.group("thread"), match.group("text")
-        for pattern, alive in ((ESTABLISHER, establishers), (ATTEMPT, attempts)):
+        for pattern, what, alive in ((ESTABLISHER, "establishers", establishers), (ATTEMPT, "attempts", attempts)):
             found = pattern.search(message)
             if found:
                 (alive.add if found.group("what") == "ctor" else alive.discard)(found.group("at"))
+                if found.group("what") == "ctor":
+                    made[what].add(found.group("at"))
         start = UDP_START.search(message)
         if start and name in start.group("info"):
             udp_for_name.append(start.group("at"))
@@ -105,6 +108,7 @@ def _alive(text: str, name: str, windows_before: Set[str]) -> Dict[str, Any]:
             at = initing.pop(thread)
             if name in uri.group("uri"):
                 channels.add(at)
+                made["channels"].add(at)
         end = CHANNEL_END.search(message)
         if end:
             channels.discard(end.group("at"))
@@ -112,7 +116,9 @@ def _alive(text: str, name: str, windows_before: Set[str]) -> Dict[str, Any]:
         if window:
             key = "%s/%s" % (window.group("pid"), window.group("serial"))
             (windows.add if window.group("what") == "++" else windows.discard)(key)
-    return {"establishers": sorted(establishers), "attempts": sorted(attempts), "channels": sorted(channels), "windows": sorted(windows - windows_before), "udp_for_name": udp_for_name}
+            if window.group("what") == "++" and key not in windows_before:
+                made["windows"].add(key)
+    return {"establishers": sorted(establishers), "attempts": sorted(attempts), "channels": sorted(channels), "windows": sorted(windows - windows_before), "udp_for_name": udp_for_name, "made": {what: len(found) for what, found in made.items()}}
 
 
 def _all_windows(text: str) -> Set[str]:
@@ -185,6 +191,8 @@ def test_a_refused_ipv6_address_of_an_h3_site_leaves_no_attempt_channel_or_windo
                 read = _alive(_parent_log(logs), name, windows_before)
                 if not (read["establishers"] or read["attempts"] or read["channels"] or read["windows"]):
                     break
+        unseen = [what for what, count in read["made"].items() if not count]
+        assert not unseen, "the log shows none of these made, so their count of 0 alive would say nothing: %s" % unseen
         left = {what: len(read[what]) for what in ("establishers", "attempts", "channels", "windows")}
         assert left == {"establishers": 0, "attempts": 0, "channels": 0, "windows": 0}, (
             "after %d pages fetched the refused address and were closed, and %d collections, these are still alive: %s; %d HTTP/3 attempts were for the name; the fetches read %s" % (PAGES, COLLECTIONS, left, len(read["udp_for_name"]), ours))
@@ -264,6 +272,8 @@ def test_a_page_reads_of_a_refused_ipv6_address_what_retail_reads_on_a_road_with
             retail["navigation"] = _failed_navigation(goto, evaluate, _pause, urls["only6"])
         if not retail["only6"]["fetch"].startswith("TypeError: "):
             raise BrokenControl("retail Firefox 159 did not fail the fetch of an address it cannot reach as a network error: %s" % retail["only6"])
+        if not retail["navigation"][1]:
+            raise BrokenControl("retail Firefox 159 did not end the navigation to the refused address on a page of the error: %s" % retail["navigation"])
 
         opened: List[Any] = []
         ours: Dict[str, Any] = {}
@@ -272,6 +282,12 @@ def test_a_page_reads_of_a_refused_ipv6_address_what_retail_reads_on_a_road_with
             for site in SITES:
                 ours[site] = _in_the_page(evaluate, pause, "(%s)()" % (READINGS % urls[site]))
             ours["navigation"] = _failed_navigation(goto, evaluate, pause, urls["only6"])
+        # What ours read is of the refused address: it asked for the name of the site, and no datagram for the address reached the relay.
+        for url in urls.values():
+            name = url.split("//")[1].split(":")[0]
+            assert lab.doh.queries_for(name), "%s was never asked of the FakeDoh" % name
+        datagrams = [r for r in lab.proxy_log if r.get("command") == "UDP" and r.get("atyp") == ATYP_IPV6]
+        assert not datagrams, "the relay saw datagrams for the address the engine refuses: %s" % datagrams[:3]
         for reading in ("only6", "both"):
             print("retail", reading, retail[reading])
             print("ours", reading, ours[reading])
