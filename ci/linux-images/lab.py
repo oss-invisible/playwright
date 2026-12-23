@@ -130,7 +130,9 @@ def download(url, sha256, target):
         raise SystemExit("LAB: %s has sha256 %s, expected %s" % (url, got, sha256))
 
 
-def cell(cell_id, out):
+def cell(cell_id, out, engine=None, seal=None, core=None):
+    """`engine`: a folder with a `firefox` to run instead of the one the package fetches, with its `seal` file when it is not the package's own.
+    `core`: the folder of an `invisible_core` to run instead of the one pip installs (the core under test of a candidate)."""
     spec = cells()[cell_id]
     image, conditions, reference = CONFIG["images"][spec["image"]], spec["conditions"], CONFIG["reference"]
     root = ROOTS[conditions["path"]]
@@ -146,6 +148,15 @@ def cell(cell_id, out):
         shutil.copy(os.path.join(HERE, name), context)
     package = os.path.join(context, "package")
     shutil.copytree(os.path.dirname(os.path.dirname(HERE)), package, ignore=shutil.ignore_patterns(".git", "__pycache__", "tests", "docs", "ci"))
+    for name, source in (("engine", engine), ("core", core)):
+        target = os.path.join(context, name)
+        if source:
+            shutil.copytree(source, os.path.join(target, "invisible_core") if name == "core" else target, symlinks=True,
+                            ignore=shutil.ignore_patterns("__pycache__"))
+        else:
+            os.mkdir(target)
+    if seal:
+        shutil.copy(seal, os.path.join(context, "engine", "seal.json"))
     args = {"BASE": image["base"], "SETUP": image["setup"], "DEPS": image["deps"] if spec["variant"] == "deps" else "true",
             "PY": image["python"], "ROOT": root}
     build = ["docker", "build", "--progress=plain", "-t", "census", "--secret", "id=gh,env=GITHUB_TOKEN"]

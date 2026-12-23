@@ -142,7 +142,13 @@ def window_names(display):
     return sorted(set(names))
 
 
+#: An engine under test, copied into the image; absent, the package's own fetched engine runs.
+ENGINE = os.path.join(ROOT, "engine", "firefox")
+
+
 def our_binary():
+    if os.path.exists(ENGINE):
+        return ENGINE
     return next((os.path.join(folder, "firefox") for folder, _, leaves in os.walk(os.environ["INVISIBLE_PLAYWRIGHT_CACHE_DIR"])
                  if "libxul.so" in leaves), None)
 
@@ -229,7 +235,13 @@ def run_ours(url, launch):
         tap_xvfb(log)
         from invisible_playwright import InvisiblePlaywright
         step = "launch"
-        with InvisiblePlaywright(seed=42, headless=True) as browser:
+        given = {}
+        if os.path.exists(ENGINE):
+            given["binary_path"] = ENGINE
+            seal = os.path.join(ROOT, "engine", "seal.json")
+            if os.path.exists(seal):
+                os.environ["INVISIBLE_SEAL_FILE"] = seal
+        with InvisiblePlaywright(seed=42, headless=True, **given) as browser:
             step = "new_page"
             page = browser.new_page(accept_downloads=True)
             step = "goto"
@@ -373,7 +385,7 @@ def shell(command):
 
 def environment_facts():
     missing = {}
-    cache = os.environ["INVISIBLE_PLAYWRIGHT_CACHE_DIR"]
+    cache = os.path.dirname(ENGINE) if os.path.exists(ENGINE) else os.environ["INVISIBLE_PLAYWRIGHT_CACHE_DIR"]
     for label, pattern in (("ours", cache), ("ref", os.path.join(ROOT, "ref", "firefox"))):
         lost = set()
         for folder, _, leaves in os.walk(pattern):
