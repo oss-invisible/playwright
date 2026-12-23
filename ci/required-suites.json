@@ -2188,12 +2188,12 @@
   "min_tests": 1,
   "exact": true,
   "tests": [
-   "tests/test_a_windows_host_below_the_declared_builds_is_refused_e2e.py"
+   "tests/test_a_windows_host_below_the_declared_builds_opens_a_page_e2e.py"
   ],
   "marker": "e2e",
   "needs_root": false,
   "linux_twin": "wrapper.e2e.suite.linux.1",
-  "note": "A Windows host below build 26100 (Windows 10, Windows Server 2022, Windows 11 up to 23H2) is refused at the launch: the client raises with a `stealth:` line that names the declared build and the build of the host, and no browser is left that ends at its first page (exit code 3762701893). Windows only, on its own runner image: Linux has no process environment block and no Windows build, and the build of the host is the fact the test is about, so this is the one row on windows-2022 (every other Windows row runs on the default image, windows-latest). The test asserts that the host is below 26100: on any other image it is red, never skipped.",
+  "note": "A Windows host below build 26100 (Windows 10, Windows Server 2022, Windows 11 up to 23H2), the lowest build a seed declares, starts the browser and opens a page. Windows only, on its own runner image: Linux has no process environment block and no Windows build, and the build of the host is the fact the test is about, so this is the one row on windows-2022 (every other Windows row runs on the default image, windows-latest). The test asserts that the host is below 26100: on any other image it is red, never skipped.",
   "runner_image": {
    "windows": "windows-2022"
   }
