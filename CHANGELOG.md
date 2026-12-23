@@ -13,6 +13,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   value was ignored without a word and a page read the seed's screen. Leave `screen` out, or pin the screen at launch.
 
 ### Fixed
+- When the browser's process dies (a crash, or it is killed), `browser.on("disconnected")` now fires, after the pages and contexts
+  close, and `download.path()`, `save_as()` and `failure()` of a download under way end with the closed-target error. The event never
+  fired before and the three calls never returned.
 - With `humanize`, a click, double click, hover, check or uncheck on an element below the fold, or one that appears after the call,
   walks the pointer to it like on an element in view. The page read a single `pointermove` onto the exact centre of the box (#764).
   Such a call now scrolls first and then walks, so it takes about 0.6 s longer.
