@@ -288,7 +288,7 @@ def main() -> int:
         tests = [{"url": url, "timeout": "long"} for url in wanted]
         unrun, unasked, muted = set(), set(), []
     mine = deal([test for test in tests if test["url"] not in unrun], costs, args.shards)[args.shard]
-    listing = {"system": system, "suite": suite, "retail": version, "repeats": args.repeats, "tests": [t["url"] for t in mine], "muted": muted, "left_out": left_out}
+    listing = {"system": system, "suite": suite, "retail": version, "repeats": args.repeats, "image": os.environ.get("ImageOS", ""), "tests": [t["url"] for t in mine], "muted": muted, "left_out": left_out}
     (args.out / (f"list-{tag}.json")).write_text(json.dumps(listing), encoding="utf-8")
     print(f"{len(tests)} tests in the folders, {len(muted)} of them muted, {len(mine)} in this job", flush=True)
 

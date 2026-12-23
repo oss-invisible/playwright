@@ -46,3 +46,7 @@
 /resource-timing/buffer-full-increase-buffer-during-callback.html
 /workers/Worker-postMessage-happens-in-parallel.https.html
 /html/semantics/embedded-content/media-elements/track/track-element/track-mode-disabled.html
+/navigation-api/navigation-methods/return-value/back-204-205-download.html
+/resource-timing/buffer-full-store-and-clear-during-callback.html
+/fetch/http-cache/304-update.any.html
+/webrtc/RTCDTMFSender-ontonechange.https.html

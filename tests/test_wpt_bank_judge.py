@@ -14,6 +14,7 @@ _SPEC.loader.exec_module(judge)
 pytestmark = pytest.mark.unit
 
 SUITE, RETAIL = "abc", "159.0"
+IMAGES = {"linux": "ubuntu24", "windows": "win25"}
 CLASSES = {"F1": ("F1", "F1", "no", "-"), "F2": ("F2", "F2", "yes", "-")}
 
 
@@ -22,7 +23,7 @@ def page(*subtests, harness=0):
 
 
 def lists(muted=(), differences=(), not_comparable=(), unstable=()):
-    return {"header": judge.header(SUITE, RETAIL), "unstable_header": judge.header(SUITE, RETAIL), "study": "# study 1", "unstable": dict(unstable), "muted": {(s, u): "times out" for s, u in muted},
+    return {"header": judge.header(SUITE, RETAIL), "studies": {"1": (SUITE, RETAIL, IMAGES), "2": (SUITE, RETAIL, IMAGES)}, "unstable": dict(unstable), "muted": {(s, u): "times out" for s, u in muted},
             "differences": dict(differences), "not_comparable": {(s, u): "r" for s, u in not_comparable}, "classes": CLASSES}
 
 
@@ -31,7 +32,7 @@ def round_of(ours, retail, system="windows", repeats=1, muted=()):
     results = {("retail", n): retail for n in range(repeats + 1)}
     results.update({("ours", n): ours for n in range(repeats + 1)})
     return {"pages": {key: repeats}, "results": {key: results}, "again": {key} if ours != retail else set(), "muted": set(muted),
-            "suite": {SUITE}, "retail": {RETAIL}, "systems": {system}, "left_out": {}}
+            "suite": {SUITE}, "retail": {RETAIL}, "systems": {system}, "images": {s: {i} for s, i in IMAGES.items()}, "left_out": {}}
 
 
 def two_systems(ours, linux_retail, windows_retail, muted=()):
@@ -41,7 +42,7 @@ def two_systems(ours, linux_retail, windows_retail, muted=()):
     results = {key: {("ours", 0): a, ("retail", 0): b} for key, (a, b) in sides.items() if b is not None}
     results.update({key: {("ours", 0): a} for key, (a, b) in sides.items() if b is None})
     return {"pages": {key: 1 for key in keys}, "results": results, "again": set(), "muted": set(muted),
-            "suite": {SUITE}, "retail": {RETAIL}, "systems": {"linux", "windows"}, "left_out": {}}
+            "suite": {SUITE}, "retail": {RETAIL}, "systems": {"linux", "windows"}, "images": {s: {i} for s, i in IMAGES.items()}, "left_out": {}}
 
 
 def reds(the_lists, got, **flags):
@@ -200,13 +201,25 @@ def test_the_lists_of_this_tree_hold_together():
     assert set(held["not_comparable"])
 
 
-ADMITTED = [(("windows", "/a.html", "t"), ("FAIL/PASS", "FAIL:4/11 PASS:7/11"))]
+KEY = ("windows", "/a.html", "t")
+
+
+def row(retail="FAIL:4/11 PASS:7/11", ours="FAIL:3/11 PASS:8/11", study="1"):
+    return [(KEY, {study: (retail, ours)})]
+
+
+ADMITTED = row()
 
 
 def test_where_retail_does_not_settle_an_outcome_of_retail_passes_and_another_one_is_red():
     assert reds(lists(unstable=ADMITTED), round_of(FAIL, PASS)) == []
     assert reds(lists(unstable=ADMITTED), round_of(PASS, PASS)) == []
     assert "not listed" in reds(lists(unstable=ADMITTED), round_of(page(("t", 2, None)), PASS))[0]
+
+
+def test_an_outcome_retail_gave_in_any_of_the_studies_passes():
+    two = [(KEY, {"1": ("PASS:11/11", "PASS:11/11"), "2": ("FAIL:1/11 PASS:10/11", "PASS:11/11")})]
+    assert reds(lists(unstable=two), round_of(FAIL, PASS)) == []
 
 
 def test_a_mixed_outcome_of_ours_partly_outside_those_of_retail_is_red():
@@ -217,64 +230,98 @@ def test_a_mixed_outcome_of_ours_partly_outside_those_of_retail_is_red():
 
 
 def test_a_line_of_unstable_needs_two_outcomes_of_retail_counted_over_the_study_and_no_line_of_differences():
-    def red_of(value):
-        return reds(lists(unstable=[(ADMITTED[0][0], value)]), round_of(PASS, PASS))
+    def red_of(*value):
+        return reds(lists(unstable=row(*value)), round_of(PASS, PASS))
 
-    assert "one outcome only" in red_of(("PASS", "PASS:11/11"))[0]
-    assert "admits MISSING" in red_of(("MISSING/PASS", "MISSING:1/11 PASS:10/11"))[0]
-    for times in ("PASS:11/11", "FAIL:0/11 PASS:11/11", "FAIL:1/3 PASS:2/3", "FAIL:5/11 PASS:7/11", ""):
-        assert "counts" in red_of(("FAIL/PASS", times))[0], times
+    assert "one outcome only" in red_of("PASS:11/11", "PASS:11/11")[0]
+    assert "admits MISSING" in red_of("MISSING:1/11 PASS:10/11")[0]
+    for times in ("FAIL:0/11 PASS:11/11", "FAIL:1/3 PASS:2/3", "FAIL:5/11 PASS:7/11", ""):
+        assert any("counts" in red for red in red_of(times)), times
+        assert any("counts" in red for red in red_of("FAIL:4/11 PASS:7/11", times)), times
     both = reds(lists(unstable=ADMITTED, differences=LISTED), round_of(PASS, PASS))
     assert any("and in unstable.tsv" in red for red in both)
 
 
-def test_a_table_of_unstable_names_its_study_and_the_retail_of_the_round():
-    nameless = lists(unstable=ADMITTED)
-    nameless["study"] = ""
-    assert "does not name its study" in reds(nameless, round_of(PASS, PASS))[0]
-    older = lists(unstable=ADMITTED)
-    older["unstable_header"] = judge.header(SUITE, "158.0")
-    assert "study the pages again" in reds(older, round_of(PASS, PASS))[0]
+def test_a_line_without_its_study_is_red():
+    assert "does not name its study 9" in reds(lists(unstable=row(study="9")), round_of(PASS, PASS))[0]
+
+
+def test_a_study_of_another_retail_suite_or_runner_image_is_red():
+    for head in ((SUITE, "158.0", IMAGES), ("other", RETAIL, IMAGES)):
+        the_lists = lists(unstable=ADMITTED)
+        the_lists["studies"]["1"] = head
+        assert "study the pages again" in reds(the_lists, round_of(PASS, PASS))[0], head
+    moved = lists(unstable=ADMITTED)
+    moved["studies"]["1"] = (SUITE, RETAIL, dict(IMAGES, windows="win28"))
+    assert "windows image win28" in reds(moved, round_of(PASS, PASS))[0]
+
+
+def test_a_line_that_ours_fails_more_often_than_retail_is_red():
+    found = reds(lists(unstable=row("FAIL:1/11 PASS:10/11", "FAIL:11/11")), round_of(FAIL, PASS))
+    assert len(found) == 1 and "a defect, not unstable" in found[0]
+    assert reds(lists(unstable=row("FAIL:1/11 PASS:10/11", "FAIL:6/11 PASS:5/11")), round_of(PASS, PASS)) == []
+    assert reds(lists(unstable=row("FAIL:10/11 PASS:1/11", "PASS:11/11")), round_of(PASS, PASS)) == []
+
+
+def test_the_exact_test_of_fisher():
+    assert judge.fisher(11, 11, 0, 11) == pytest.approx(1 / 705432)
+    assert judge.fisher(3, 11, 3, 11) == pytest.approx(50919 / 74613)
 
 
 def test_unstable_may_only_shorten_once_the_base_holds_it():
     base = lists()
     assert "a new line of unstable.tsv" in judge.shortened(base, lists(unstable=ADMITTED))[0]
-    wider = [(ADMITTED[0][0], ("FAIL/PASS/TIMEOUT", "FAIL:1/11 PASS:9/11 TIMEOUT:1/11"))]
+    wider = row("FAIL:1/11 PASS:9/11 TIMEOUT:1/11")
     assert "a new outcome" in judge.shortened(lists(unstable=ADMITTED), lists(unstable=wider))[0]
     assert judge.shortened(lists(unstable=wider), lists(unstable=ADMITTED)) == []
-    base["unstable_header"] = ""
+    base["studies"] = {}
     assert judge.shortened(base, lists(unstable=ADMITTED)) == []
 
 
-def studied_of(retail, ours=None, system="windows"):
-    got = round_of(ours or PASS, PASS, system=system, repeats=10)
+def studied_of(retail, ours=None, system="windows", run="1"):
+    got = round_of(PASS, PASS, system=system, repeats=10)
     got["results"][system, "/a.html"].update({("retail", n): result for n, result in enumerate(retail)})
-    return judge.studied(lists(), got)
+    got["results"][system, "/a.html"].update({("ours", n): result for n, result in enumerate(ours or [PASS] * 11)})
+    return run, got
 
 
-def test_a_study_writes_the_sub_tests_retail_does_not_settle_and_nothing_of_ours():
-    assert studied_of([PASS] * 10 + [FAIL], ours=page(("t", 2, None))) == ([("windows", "/a.html", "t", "FAIL/PASS", "FAIL:1/11 PASS:10/11")], [])
-    assert studied_of([PASS] * 11, ours=FAIL) == ([], [])
+def test_a_study_writes_the_sub_tests_retail_does_not_settle_with_the_times_of_both():
+    one = studied_of([PASS] * 10 + [FAIL], ours=[page(("t", 2, None))] + [PASS] * 10)
+    assert judge.studied(lists(), [one]) == ([(*KEY, "1", "FAIL:1/11 PASS:10/11", "PASS:10/11 TIMEOUT:1/11")], [])
+    assert judge.studied(lists(), [studied_of([PASS] * 11)]) == ([], [])
 
 
-def test_a_study_takes_neither_an_absent_sub_test_nor_a_pass_without_result_for_an_outcome():
+def test_studies_add_up_the_outcomes_of_retail():
+    rows, notes = judge.studied(lists(), [studied_of([PASS] * 11), studied_of([FAIL] * 11, run="2")])
+    assert [(found[3], found[4]) for found in rows] == [("1", "PASS:11/11"), ("2", "FAIL:11/11")] and notes == []
+
+
+def test_a_study_refuses_what_ours_fails_more_often_than_retail():
     hung = {"(harness)": ("NO_RESULT", "NO_RESULT")}
-    assert studied_of([PASS] * 10 + [page()]) == ([], [])
-    assert studied_of([PASS] * 10 + [hung]) == ([], [])
+    for failed in (FAIL, hung, page()):
+        rows, notes = judge.studied(lists(), [studied_of([PASS] * 10 + [FAIL], ours=[failed] * 11)])
+        assert rows == [] and "a defect" in notes[0], failed
 
 
-def test_a_study_leaves_out_a_page_whose_retail_did_not_run_every_pass():
+def test_a_study_takes_neither_an_absent_sub_test_nor_a_pass_without_result_for_an_outcome_of_retail():
+    hung = {"(harness)": ("NO_RESULT", "NO_RESULT")}
+    assert judge.studied(lists(), [studied_of([PASS] * 10 + [page()])]) == ([], [])
+    assert judge.studied(lists(), [studied_of([PASS] * 10 + [hung])]) == ([], [])
+
+
+def test_a_study_leaves_out_a_page_that_did_not_run_every_pass():
     got = round_of(PASS, PASS, repeats=1)
     got["results"]["windows", "/a.html"]["retail", 1] = FAIL
-    assert judge.studied(lists(), got) == ([], ["windows /a.html: 2 passes of retail"])
+    assert judge.studied(lists(), [("1", got)]) == ([], ["study 1 windows /a.html: 2 passes of retail, 2 of ours"])
 
 
 def test_a_study_of_a_linux_page_takes_the_outcomes_of_the_retail_it_is_judged_against():
     got = two_systems(PASS, FAIL, PASS)
-    got["results"]["linux", "/a.html"].update({("retail", n): FAIL for n in range(11)})
-    got["results"]["windows", "/a.html"].update({("retail", n): PASS for n in range(10)})
+    for system, result in (("linux", FAIL), ("windows", PASS)):
+        got["results"][system, "/a.html"].update({("retail", n): result for n in range(11)})
+        got["results"][system, "/a.html"].update({("ours", n): PASS for n in range(11)})
     got["results"]["windows", "/a.html"]["retail", 10] = page(("t", 2, None))
-    assert [(row[0], row[3]) for row in judge.studied(lists(), got)[0]] == [("linux", "PASS/TIMEOUT"), ("windows", "PASS/TIMEOUT")]
-    own = judge.studied(lists(not_comparable=[("windows", "/a.html")]), got)[0]
-    assert [(row[0], row[3]) for row in own] == [("windows", "PASS/TIMEOUT")]
+    both = judge.studied(lists(), [("1", got)])[0]
+    assert [(found[0], found[4]) for found in both] == [("linux", "PASS:10/11 TIMEOUT:1/11"), ("windows", "PASS:10/11 TIMEOUT:1/11")]
+    own = judge.studied(lists(not_comparable=[("windows", "/a.html")]), [("1", got)])[0]
+    assert [found[0] for found in own] == ["windows"]

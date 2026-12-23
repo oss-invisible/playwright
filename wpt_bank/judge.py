@@ -11,15 +11,17 @@ it with the Linux retail. One listed for linux is not compared on Linux either.
 - an outcome differs between the two sides and differences.tsv does not list it, lists other outcomes, or lists one that no longer differs (remove the line);
 - a line names a class that classes.tsv does not hold, or, on a release, a class that is still open;
 - a page listed for windows in not_comparable.tsv is neither judged on Linux nor listed for linux;
-- a line of unstable.tsv holds one outcome only or MISSING, its times do not count those outcomes over the passes of a study, or it names
-  a sub-test of differences.tsv; or the table is for another suite or retail, or does not name its study;
-- against <base>, on the same suite and retail, differences.tsv, muted.tsv, not_comparable.tsv or unstable.tsv gained a line, or a line of unstable.tsv
-  an outcome: the lists may only shorten.
+- a line of unstable.tsv gives retail one outcome only over its studies or MISSING, its times do not count outcomes over the passes of a study,
+  or it names a sub-test of differences.tsv;
+- a line of unstable.tsv comes from a study that the table does not name, or from a study of another suite, retail build or runner image;
+- in one of its studies ours fails the sub-test of a line of unstable.tsv more often than retail (Fisher, p < 0.001);
+- against <base>, on the same suite and retail, differences.tsv, muted.tsv, not_comparable.tsv or unstable.tsv gained a line, or a sub-test of
+  unstable.tsv an outcome of retail: the lists may only shorten.
 
-unstable.tsv holds the sub-tests whose outcome retail itself does not settle, with the outcomes retail gave in a study of repeated runs
-and how often each: there ours is not red as long as every outcome it gives is one of those of retail. Nothing of ours enters the table;
-a sub-test that retail settles and ours does not is a difference. `judge.py <reports> <out> --study <run id>` writes it from the reports
-of a study.
+unstable.tsv holds the sub-tests whose outcome retail itself does not settle, one line per study of repeated runs, with how often each
+outcome came in retail and in ours in that study: there ours is not red as long as every outcome it gives is one that retail gave in
+one of the studies. Only retail's outcomes admit; ours are counted so that a sub-test ours fails more often is refused as a defect. A
+sub-test that retail settles and ours does not is a difference. `judge.py --studies <out> <run id>=<artifacts> ...` writes the table.
 
 <out> gets the lists as this round would write them (what to copy when a line has to go), every difference with its messages, and the durations.
 """
@@ -27,6 +29,7 @@ from __future__ import annotations
 
 import collections
 import json
+import math
 import pathlib
 import re
 import subprocess
@@ -39,6 +42,8 @@ SYSTEMS = ("linux", "windows")
 SUBTEST = {0: "PASS", 1: "FAIL", 2: "TIMEOUT", 3: "NOTRUN", 4: "PRECONDITION_FAILED"}
 HARNESS = {0: "OK", 1: "ERROR", 2: "TIMEOUT", 3: "PRECONDITION_FAILED"}
 STUDY_PASSES = 11  # a study runs a page once and ten times more
+SIGNIFICANT = 0.001  # below this, a sub-test that ours fails more often than retail is a defect, not a sub-test retail does not settle
+SUCCESS = ("PASS", "OK")
 # the test server hands out ports of its own, and some sub-tests carry them in their name
 PORT = re.compile(r"(\bport |:)\d{4,5}\b")
 
@@ -95,10 +100,16 @@ def read_lists(read) -> dict:
     """The lists of the bank; `read(name)` gives the text of one."""
     muted_head, muted = table(read("muted.tsv"))
     unstable_head, unstable = table(read("unstable.tsv"))
+    studies, rows = {}, {}
+    for line in unstable_head:
+        found = re.fullmatch(r"# study (\d+) suite (\S+) retail (\S+) linux (\S+) windows (\S+)", line)
+        if found:
+            studies[found[1]] = (found[2], found[3], {"linux": found[4], "windows": found[5]})
+    for system, url, name, study, retail, ours in unstable:
+        rows.setdefault((system, url, name), {})[study] = (retail, ours)
     return {
-        "unstable_header": unstable_head[0] if unstable_head else "",
-        "study": next((line for line in unstable_head[1:] if re.fullmatch(r"# study \d+", line)), ""),
-        "unstable": {(system, url, name): (retail, counts) for system, url, name, retail, counts in unstable},
+        "studies": studies,
+        "unstable": rows,
         "header": muted_head[0] if muted_head else "",
         "muted": {(system, url): reason for system, url, reason in muted},
         "differences": {(system, url, name): (ours, retail, cls) for system, url, name, ours, retail, cls in table(read("differences.tsv"))[1]},
@@ -109,13 +120,15 @@ def read_lists(read) -> dict:
 
 def gather(source: pathlib.Path) -> dict:
     """What the jobs wrote: the pages of each, and every result by (system, url) and (side, pass)."""
-    got = {"pages": {}, "results": collections.defaultdict(dict), "again": set(), "muted": set(), "suite": set(), "retail": set(), "systems": set(), "left_out": {}}
+    got = {"pages": {}, "results": collections.defaultdict(dict), "again": set(), "muted": set(), "suite": set(), "retail": set(), "systems": set(),
+           "images": collections.defaultdict(set), "left_out": {}}
     for path in sorted(source.rglob("list-*.json")):
         listing = json.loads(path.read_text(encoding="utf-8"))
         system = listing["system"]
         got["systems"].add(system)
         got["suite"].add(listing["suite"])
         got["retail"].add(listing["retail"])
+        got["images"][system].add(listing.get("image", ""))
         got["muted"].update((system, url) for url in listing["muted"])
         got["pages"].update({(system, url): listing["repeats"] for url in listing["tests"]})
         got["left_out"] = listing["left_out"]
@@ -190,17 +203,75 @@ def compare(got: dict, lists: dict) -> tuple:
     return differences, mute, judged, missing
 
 
-def admitted(lists: dict, key: tuple, ours: str) -> bool:
-    """True if retail itself does not settle the sub-test and gave every outcome ours gives here."""
-    found = lists["unstable"].get(key)
-    return found is not None and set(ours.split("/")) <= set(found[0].split("/"))
-
-
-def counted(times: str, outcomes_of_retail: set) -> bool:
-    """True if `times` ("FAIL:4/11 PASS:7/11") counts each admitted outcome at least once, over the passes of a study."""
+def tally(times: str) -> dict:
+    """outcome -> times of "FAIL:4/11 PASS:7/11", None when it is not a count of the passes of a study."""
     found = [re.fullmatch(r"(\w+):([1-9]\d*)/(\d+)", part) for part in times.split()]
-    return (all(found) and {m[1] for m in found} == outcomes_of_retail and len(found) == len(outcomes_of_retail)
-            and all(int(m[3]) == STUDY_PASSES for m in found) and sum(int(m[2]) for m in found) <= STUDY_PASSES)
+    if not found or not all(found) or any(int(m[3]) != STUDY_PASSES for m in found):
+        return None
+    counts = {m[1]: int(m[2]) for m in found}
+    return counts if len(counts) == len(found) and sum(counts.values()) <= STUDY_PASSES else None
+
+
+def retail_outcomes(by_study: dict) -> set:
+    """The outcomes retail gave for one sub-test, over all its studies."""
+    return {status for retail, _ in by_study.values() for status in tally(retail) or ()}
+
+
+def admitted(lists: dict, key: tuple, ours: str) -> bool:
+    """True if retail itself does not settle the sub-test and gave, in one of the studies, every outcome ours gives here."""
+    found = lists["unstable"].get(key)
+    return found is not None and set(ours.split("/")) <= retail_outcomes(found)
+
+
+def fisher(ours_failed: int, ours: int, retail_failed: int, retail: int) -> float:
+    """One-sided exact test: the chance that ours fails at least this often if both fail at the same rate."""
+    failed = ours_failed + retail_failed
+    ways = sum(math.comb(ours, k) * math.comb(retail, failed - k) for k in range(ours_failed, min(ours, failed) + 1))
+    return ways / math.comb(ours + retail, failed)
+
+
+def worse(retail: dict, ours: dict) -> float:
+    """The p of the study in which ours fails more often than retail, 1.0 when it does not."""
+    ours_total, retail_total = sum(ours.values()), sum(retail.values())
+    ours_failed = sum(n for status, n in ours.items() if status not in SUCCESS)
+    retail_failed = sum(n for status, n in retail.items() if status not in SUCCESS)
+    if not ours_total or not retail_total or ours_failed * retail_total <= retail_failed * ours_total:
+        return 1.0
+    return fisher(ours_failed, ours_total, retail_failed, retail_total)
+
+
+def unstable_reds(lists: dict, got: dict) -> list:
+    """The reds of unstable.tsv: every line comes from a study of the retail build and the runner image of this round, retail did not
+    settle its sub-test, and ours does not fail it more often than retail did in that study."""
+    reds = []
+    for key, by_study in sorted(lists["unstable"].items()):
+        name = " ".join(key)
+        outcomes_of_retail = retail_outcomes(by_study)
+        if len(outcomes_of_retail) < 2:
+            reds.append("{}: unstable.tsv gives retail one outcome only, {}".format(name, "/".join(sorted(outcomes_of_retail)) or "none"))
+        if "MISSING" in outcomes_of_retail:
+            reds.append("{}: unstable.tsv admits MISSING, which is not an outcome of retail".format(name))
+        if key in lists["differences"]:
+            reds.append("{}: listed in differences.tsv and in unstable.tsv".format(name))
+        for study, (retail, ours) in sorted(by_study.items()):
+            if study not in lists["studies"]:
+                reds.append("{}: unstable.tsv does not name its study {}: a header line '# study <run id> suite <sha> retail <version> linux <image> windows <image>'".format(name, study))
+                continue
+            suite, version, images = lists["studies"][study]
+            system = key[0]
+            if header(suite, version) != header(min(got["suite"]), min(got["retail"])):
+                reds.append("{}: study {} is of '{}', this round is '{}': study the pages again".format(
+                    name, study, header(suite, version), header(min(got["suite"]), min(got["retail"]))))
+            if system in got["systems"] and got["images"].get(system) != {images[system]}:
+                reds.append("{}: study {} ran on the {} image {}, this round on {}: study the pages again".format(
+                    name, study, system, images[system], "/".join(sorted(got["images"].get(system, {""})))))
+            counts = tally(retail), tally(ours)
+            if None in counts:
+                reds.append("{}: unstable.tsv counts '{}' and '{}', not the times of retail and ours over {} passes".format(name, retail, ours, STUDY_PASSES))
+            elif worse(*counts) < SIGNIFICANT:
+                reds.append("{}: in study {} ours fails more often than retail, {} against {} (p {:.2g}): a defect, not unstable".format(
+                    name, study, ours, retail, worse(*counts)))
+    return reds
 
 
 def judge(lists: dict, got: dict, release: bool = False) -> tuple:
@@ -229,20 +300,7 @@ def judge(lists: dict, got: dict, release: bool = False) -> tuple:
             reds.append("{}: class {} is still open, a release cannot carry it".format(" ".join(key), cls))
         if key[0] in got["systems"] and key not in differences:
             reds.append("{}: no longer differs: remove its line from differences.tsv".format(" ".join(key)))
-    if lists["unstable"] and lists["unstable_header"] != now:
-        reds.append("unstable.tsv is for '{}', this round is '{}': study the pages again".format(lists["unstable_header"], now))
-    if lists["unstable"] and not lists["study"]:
-        reds.append("unstable.tsv does not name its study: its second line is '# study <run id>'")
-    for key, (retail, times) in sorted(lists["unstable"].items()):
-        outcomes_of_retail = set(retail.split("/"))
-        if len(outcomes_of_retail) < 2:
-            reds.append("{}: unstable.tsv gives retail one outcome only, {}".format(" ".join(key), retail))
-        if "MISSING" in outcomes_of_retail:
-            reds.append("{}: unstable.tsv admits MISSING, which is not an outcome of retail".format(" ".join(key)))
-        if not counted(times, outcomes_of_retail):
-            reds.append("{}: unstable.tsv counts '{}', not the times of {} over {} passes".format(" ".join(key), times, retail, STUDY_PASSES))
-        if key in lists["differences"]:
-            reds.append("{}: listed in differences.tsv and in unstable.tsv".format(" ".join(key)))
+    reds += unstable_reds(lists, got)
     if "linux" in got["systems"]:
         reds += [f"{url}: listed for windows in not_comparable.tsv and not judged on Linux" for system, url in sorted(lists["not_comparable"])
                  if system == "windows" and ("linux", url) not in judged and ("linux", url) not in lists["not_comparable"]]
@@ -255,31 +313,67 @@ def shortened(base: dict, lists: dict) -> list:
     """The reds for lines the base did not hold, when the base is for the same suite and retail."""
     if base["header"] != lists["header"]:
         return []
-    names = ["differences", "muted", "not_comparable"] + (["unstable"] if base["unstable_header"] else [])
+    names = ["differences", "muted", "not_comparable"] + (["unstable"] if base["studies"] else [])
     reds = [f"{key}: a new line of {name}.tsv: the list may only shorten" for name in names for key in sorted(set(lists[name]) - set(base[name]))]
-    if base["unstable_header"]:
-        reds += [f"{key}: a new outcome in its line of unstable.tsv: the list may only shorten" for key, (retail, _) in sorted(lists["unstable"].items())
-                 if key in base["unstable"] and not set(retail.split("/")) <= set(base["unstable"][key][0].split("/"))]
+    if base["studies"]:
+        reds += [f"{key}: a new outcome in its lines of unstable.tsv: the list may only shorten" for key, by_study in sorted(lists["unstable"].items())
+                 if key in base["unstable"] and not retail_outcomes(by_study) <= retail_outcomes(base["unstable"][key])]
     return reds
 
 
-def studied(lists: dict, got: dict) -> tuple:
-    """The rows of unstable.tsv a study gives: every sub-test with more than one outcome in retail, Windows retail for a Linux page
-    that is judged against it, with the times each outcome came; and the pages left out because their retail did not run all the passes.
-    A pass where retail gave no result tells nothing, and a sub-test that is absent is not an outcome."""
-    rows, short = [], []
-    for system, url in sorted(got["pages"]):
-        where = "windows" if system == "linux" and borrows(url, lists, got["muted"]) else system
-        found = [result for (side, _), result in sorted(got["results"].get((where, url), {}).items()) if side == "retail"]
-        if len(found) != STUDY_PASSES:
-            short.append(f"{system} {url}: {len(found)} passes of retail")
+def studied(lists: dict, studies: list) -> tuple:
+    """The rows of unstable.tsv that several studies give, <studies> as (run id, gathered results): every sub-test for which retail gave more
+    than one outcome over them, one row per study with the times each outcome came in retail and in ours; Windows retail for a Linux page
+    that is judged against it. And the lines saying what was left out: pages whose sides did not run all the passes, and sub-tests that ours
+    fails more often than retail in one study (a defect). Retail: a pass without a result tells nothing and an absent sub-test is not an
+    outcome. Ours: both count, so that a hang of ours is a failure of ours."""
+    found, notes = collections.defaultdict(dict), []
+    for study, got in studies:
+        for system, url in sorted(got["pages"]):
+            where = "windows" if system == "linux" and borrows(url, lists, got["muted"]) else system
+            sides = {side: [result for (s, _), result in sorted(got["results"].get((at_, url), {}).items()) if s == side]
+                     for side, at_ in (("retail", where), ("ours", system))}
+            if any(len(results) != STUDY_PASSES for results in sides.values()):
+                notes.append(f"study {study} {system} {url}: {len(sides['retail'])} passes of retail, {len(sides['ours'])} of ours")
+                continue
+            retail = [result for result in sides["retail"] if answered(result)]
+            for name in sorted({name for result in retail for name in result}):
+                ours = collections.Counter(
+                    result["(harness)"][0] if not answered(result) else result.get(name, ("MISSING", ""))[0] for result in sides["ours"])
+                found[system, url, name][study] = (collections.Counter(result[name][0] for result in retail if name in result), ours)
+    rows = []
+    for key, by_study in sorted(found.items()):
+        if len({status for retail, _ in by_study.values() for status in retail}) < 2:
             continue
-        found = [result for result in found if answered(result)]
-        for name in sorted({name for result in found for name in result}):
-            seen = collections.Counter(result[name][0] for result in found if name in result)
-            if len(seen) > 1:
-                rows.append((system, url, name, "/".join(sorted(seen)), " ".join(f"{status}:{seen[status]}/{STUDY_PASSES}" for status in sorted(seen))))
-    return rows, short
+        bad = [(study, worse(retail, ours)) for study, (retail, ours) in by_study.items() if worse(retail, ours) < SIGNIFICANT]
+        if bad:
+            notes.append("{}: not admitted, ours fails more often than retail in study {} (p {:.2g}): a defect".format(" ".join(key), *bad[0]))
+            continue
+        written_as = lambda counts: " ".join(f"{status}:{counts[status]}/{STUDY_PASSES}" for status in sorted(counts))  # noqa: E731
+        rows += [(*key, study, written_as(retail), written_as(ours)) for study, (retail, ours) in sorted(by_study.items())]
+    return rows, notes
+
+
+def study(out: pathlib.Path, lists: dict, asked: list) -> int:
+    """`judge.py --studies <out> <run id>=<folder of its artifacts>[=linux:<image>,windows:<image>] ...` writes <out>/unstable.tsv.
+    The images are the ones the jobs recorded; they are given here only for a run older than that record."""
+    studies, heads = [], []
+    for text in asked:
+        run_id, folder, *images = text.split("=")
+        got = gather(pathlib.Path(folder))
+        given = dict(part.split(":") for part in images[0].split(",")) if images else {}
+        named = {system: "/".join(sorted(got["images"].get(system, set()) - {""})) or given.get(system, "") for system in SYSTEMS}
+        if len(got["suite"]) != 1 or len(got["retail"]) != 1 or not all(named.values()):
+            print("study {}: one suite {}, one retail {} and one image per system {} are wanted".format(
+                run_id, sorted(got["suite"]), sorted(got["retail"]), named))
+            return 1
+        studies.append((run_id, got))
+        heads.append("# study {} suite {} retail {} linux {} windows {}".format(run_id, min(got["suite"]), min(got["retail"]), named["linux"], named["windows"]))
+    rows, notes = studied(lists, studies)
+    out.mkdir(parents=True, exist_ok=True)
+    write(out / "unstable.tsv", heads, ("system", "url", "subtest", "study", "retail", "ours"), rows)
+    print("\n".join(notes + [f"{len({row[:3] for row in rows})} sub-tests that retail does not settle"]))
+    return 0
 
 
 def proposed(out: pathlib.Path, lists: dict, got: dict, differences: dict, mute: dict) -> None:
@@ -322,6 +416,8 @@ def version_of(pyproject: str) -> str:
 
 
 def main(argv) -> int:
+    if argv[:1] == ["--studies"]:
+        return study(pathlib.Path(argv[1]), read_lists(lambda name: (HERE / name).read_text(encoding="utf-8")), argv[2:])
     source, out, flags = pathlib.Path(argv[0]), pathlib.Path(argv[1]), argv[2:]
     base = flags[flags.index("--base") + 1] if "--base" in flags else None
     release = "--release" in flags or (base is not None and version_of(at(base, "pyproject.toml")) != version_of((ROOT / "pyproject.toml").read_text(encoding="utf-8")))
@@ -330,16 +426,6 @@ def main(argv) -> int:
     if not got["pages"]:
         print("no job wrote its list of pages")
         return 1
-    if "--study" in flags:
-        if len(got["suite"]) != 1 or len(got["retail"]) != 1:
-            print("the jobs do not name one suite and one retail: {} {}".format(sorted(got["suite"]), sorted(got["retail"])))
-            return 1
-        out.mkdir(parents=True, exist_ok=True)
-        rows, short = studied(lists, got)
-        write(out / "unstable.tsv", [header(min(got["suite"]), min(got["retail"])), "# study " + flags[flags.index("--study") + 1]],
-              ("system", "url", "subtest", "retail", "times"), rows)
-        print("\n".join(short + [f"{len(rows)} sub-tests that retail does not settle"]))
-        return 0
     reds, differences, mute = judge(lists, got, release)
     if base is not None and at(base, "wpt_bank/muted.tsv") is not None:
         reds += shortened(read_lists(lambda name: at(base, "wpt_bank/" + name) or ""), lists)
