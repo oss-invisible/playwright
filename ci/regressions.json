@@ -5765,5 +5765,16 @@
   "fix": "oss-invisible/playwright@6ea00e5c378bd9a05662589e14047f7f638de5a1",
   "pr": "oss-invisible/playwright#777",
   "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_a_crash_that_starts_no_reporter_is_not_a_reporter_missed.py::test_a_crash_that_started_no_reporter_misses_none",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a forced crash that started no crash reporter process was judged a reporter the census missed, though nothing promises that the process is born (55 of 2680 cycles of run 51227324456; the cause inside Firefox is not proven)",
+  "fix": "oss-invisible/playwright@79b4e23a41092472ae5c94616aff4cf1e0b867a0",
+  "pr": "oss-invisible/playwright#780",
+  "added": "2026-12-23"
  }
 ]
