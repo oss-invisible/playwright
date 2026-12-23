@@ -1,0 +1,85 @@
+"""Probe (not part of the suite): who makes a page that calls window.print() after its load read visibilityState 'hidden'. One reading per launch, variants of our browser against stock."""
+import http.server, os, threading, time
+from collections import Counter
+
+PAGE = (b"<script>function e(n){navigator.sendBeacon('/ev/'+n+'?'+Math.round(performance.now()))}"
+        b"e('start-'+document.visibilityState+'-focus-'+document.hasFocus()+'-size-'+outerWidth+'x'+outerHeight+'-at-'+screenX+','+screenY);"
+        b"['beforeprint','afterprint','blur','focus','resize','pagehide'].forEach(function(n){addEventListener(n,function(){e(n)})});"
+        b"document.addEventListener('visibilitychange',function(){e('visibility-'+document.visibilityState)});"
+        b"addEventListener('load',function(){fetch('/go').then(function(){e('before');window.print();e('returned')})})</script>")
+READINGS = 10
+seen = []
+
+
+class Handler(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+    def answer(self):
+        if self.path.startswith("/ev/"):
+            seen.append(self.path[4:])
+            self.send_response(204)
+            self.end_headers()
+            return
+        body = PAGE if self.path == "/" else b"ok"
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    do_GET = answer
+
+    def do_POST(self):
+        self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        self.answer()
+
+
+server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+threading.Thread(target=server.serve_forever, daemon=True).start()
+URL = "http://127.0.0.1:%d/" % server.server_port
+
+
+def read(page):
+    del seen[:]
+    page.goto(URL, wait_until="load", timeout=60000)
+    time.sleep(6)
+    out = list(seen)
+    return out
+
+
+def ours(headless, prefs):
+    from invisible_playwright import InvisiblePlaywright
+    with InvisiblePlaywright(seed=42, binary_path=os.environ["FF"], headless=headless, humanize=False, timezone="America/New_York", locale="en-US", extra_prefs=prefs) as browser:
+        return read(browser.new_page())
+
+
+def stock(headless):
+    from playwright.sync_api import sync_playwright
+    with sync_playwright() as p:
+        browser = p.firefox.launch(headless=headless)
+        try:
+            return read(browser.new_context().new_page())
+        finally:
+            browser.close()
+
+
+VARIANTS = {
+    "ours-headless": lambda: ours(True, None),
+    "ours-headful": lambda: ours(False, None),
+    "ours-headless-no-occlusion": lambda: ours(True, {"zoom.stealth.widget.occlusion_tracking.enabled": False}),
+    "stock-headless": lambda: stock(True),
+    "stock-headful": lambda: stock(False),
+}
+
+for name, run in VARIANTS.items():
+    count = Counter()
+    for n in range(READINGS):
+        try:
+            got = run()
+        except Exception as error:      # noqa: BLE001
+            got = ["error-%s" % str(error).splitlines()[0][:200]]
+        print("READING", name, n, got, flush=True)
+        count[" ".join(one.split("?")[0] for one in got)] += 1
+    hidden = sum(v for k, v in count.items() if "visibility-hidden" in k)
+    print("TOTAL", name, "hidden", hidden, "of", READINGS, dict(count), flush=True)
