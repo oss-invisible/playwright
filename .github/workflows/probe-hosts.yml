@@ -25,7 +25,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
-          pip install -q invisible-playwright
+          pip install -q invisible-playwright playwright
           [ "$RUNNER_OS" = Linux ] && sudo env "PATH=$PATH" python -m playwright install-deps firefox >/dev/null
           python -m invisible_playwright fetch
           pip list 2>/dev/null | grep -i invisible
@@ -34,7 +34,7 @@ jobs:
         run: |
           f=/etc/hosts; [ "$RUNNER_OS" = Windows ] && f=/c/Windows/System32/drivers/etc/hosts
           s=; [ "$RUNNER_OS" = Linux ] && s=sudo
-          printf '\n127.0.0.1 hostsprobe.test\n127.0.0.1 example.org\n' | $s tee -a $f
+          printf '\n127.0.0.1 hostsprobe.test\n127.0.0.1 example.org\n127.0.0.1 example.com\n' | $s tee -a $f
       - name: probe
         shell: bash
         run: |

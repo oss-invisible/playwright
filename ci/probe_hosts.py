@@ -3,7 +3,7 @@ import json, os, shutil, socket, subprocess, sys, tempfile, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 PORT = 8765
-NAMES = ["hostsprobe.test", "example.org"]
+NAMES = ["hostsprobe.test", "example.org", "example.com"]
 HITS = []
 HIT = threading.Condition()
 
@@ -70,4 +70,42 @@ retail(exe)
 ours("ours")
 ours("ours-trr-off", extra_prefs={"network.trr.mode": 5})
 ours("ours-no-doh-uri", extra_prefs={"network.trr.uri": ""})
-print("hits", HITS)
+
+# HTTPS with nothing listening on 443: where does each browser connect for a name the hosts file maps?
+MOZ = "timestamp,nsSocketTransport:5,nsHostResolver:5"
+URLS = [f"https://{n}/" for n in NAMES]
+
+
+def addresses(log_dir, label):
+    seen = []
+    for f in sorted(os.listdir(log_dir)):
+        with open(os.path.join(log_dir, f), encoding="utf-8", errors="replace") as fh:
+            for line in fh:
+                if "trying address" in line or "Caching host" in line or "Resolving host" in line or "HTTPSRR" in line.upper():
+                    seen.append(line.split(": ", 1)[-1].strip()[:200])
+    for line in list(dict.fromkeys(seen))[:40]:
+        print(f"{label} log: {line}", flush=True)
+
+
+for url in URLS:
+    d = tempfile.mkdtemp()
+    os.environ.update(MOZ_LOG=MOZ, MOZ_LOG_FILE=os.path.join(d, "moz"))
+    shot = os.path.join(d, "shot.png")
+    try:
+        subprocess.run([exe, "--headless", "--no-remote", "--profile", tempfile.mkdtemp(), "--screenshot", shot, url], timeout=90, capture_output=True)
+    except subprocess.TimeoutExpired:
+        print("retail https timeout", url)
+    print(f"retail {url}: screenshot bytes {os.path.getsize(shot) if os.path.exists(shot) else None}", flush=True)
+    addresses(d, f"retail {url}")
+    d = tempfile.mkdtemp()
+    os.environ.update(MOZ_LOG=MOZ, MOZ_LOG_FILE=os.path.join(d, "moz"))
+    from invisible_playwright import InvisiblePlaywright
+
+    with InvisiblePlaywright() as browser:
+        page = browser.new_page()
+        try:
+            r = page.goto(url, timeout=60000)
+            print(f"ours {url}: status {r.status} address {r.server_addr()} title {page.title()!r}", flush=True)
+        except Exception as e:
+            print(f"ours {url}: error {str(e).splitlines()[0]}", flush=True)
+    addresses(d, f"ours {url}")
