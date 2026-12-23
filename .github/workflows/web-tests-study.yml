@@ -13,8 +13,8 @@ jobs:
   core-on-index:
     uses: ./.github/workflows/core-on-index.yml
     with:
-      from-branch: true
-      caller: tests
+      from-branch: ${{ github.event_name == 'pull_request' || github.ref != 'refs/heads/main' }}
+      caller: web-tests-study
 
   study:
     needs: core-on-index

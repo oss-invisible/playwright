@@ -205,6 +205,27 @@ def server(root: Path, venv: Path, reports: Path, log_path: Path):
             process.wait(30)
 
 
+def written(report: Path) -> bytes:
+    """The bytes of a report the server has just renamed into place: Windows can refuse the open for a moment while a scanner holds the new file."""
+    end = time.monotonic() + 30
+    while True:
+        try:
+            return report.read_bytes()
+        except PermissionError:
+            if time.monotonic() > end:
+                raise
+            time.sleep(0.02)
+
+
+def free_memory() -> str:
+    """The memory the machine has left, where the system says it in a file (Linux)."""
+    try:
+        lines = Path("/proc/meminfo").read_text(encoding="ascii").splitlines()
+    except OSError:
+        return "unknown"
+    return next((f"{int(line.split()[1]) // 1024} MiB" for line in lines if line.startswith("MemAvailable:")), "unknown")
+
+
 def one_pass(side: str, tests: list, trust_model: Path, dpr: float, reports: Path, record) -> None:
     rest = list(tests)
     while rest:
@@ -214,6 +235,8 @@ def one_pass(side: str, tests: list, trust_model: Path, dpr: float, reports: Pat
                 test = rest.pop(0)
                 report = reports / (collect.key_of(address(test["url"])) + ".json")
                 report.unlink(missing_ok=True)
+                # written before the page opens: the last line of a job that dies names the page it was on
+                print(f"{side} {address(test['url'])} free {free_memory()}".encode("ascii", "backslashreplace").decode(), flush=True)
                 started = time.monotonic()
                 outcome = None
                 try:
@@ -224,7 +247,7 @@ def one_pass(side: str, tests: list, trust_model: Path, dpr: float, reports: Pat
                 except Exception as failure:  # noqa: BLE001  the failure of one page is its outcome
                     outcome = f"{type(failure).__name__}: {str(failure)[:300]}"
                 if report.exists():
-                    record(test["url"], time.monotonic() - started, json.loads(report.read_bytes()), None)
+                    record(test["url"], time.monotonic() - started, json.loads(written(report)), None)
                     continue
                 record(test["url"], time.monotonic() - started, None, outcome or "NO_RESULT")
                 break  # a new browser for what is left
