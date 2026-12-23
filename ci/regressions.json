@@ -770,6 +770,39 @@
   "added": "2026-12-15"
  },
  {
+  "test": "tests/test_the_release_of_a_click_leaves_the_popup_as_on_retail_e2e.py::test_the_release_of_a_click_leaves_the_popup_in_front_as_on_retail",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the release of a click that opened a popup reached the opener by raising it, which a retail Firefox does not do",
+  "fix": "oss-invisible/firefox_antidetect_patch@cacdcfbe0d9b819ca41956afffcdddb320adb2a7",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_the_release_of_a_gesture_leaves_the_popup_in_front_e2e.py::test_the_release_leaves_the_popup_in_front",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the release of a gesture that opened a popup brought the opener back to the front, so the popup was born covered and the opener got a focus it should not get",
+  "fix": "oss-invisible/firefox_antidetect_patch@cacdcfbe0d9b819ca41956afffcdddb320adb2a7",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_the_release_of_a_gesture_leaves_the_popup_in_front_e2e.py::test_the_popup_in_front_receives_the_release_of_the_key_that_opened_it",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a keyup let go behind the popup its keydown opened reached no page, while retail Firefox gives it to the popup in front",
+  "fix": "oss-invisible/firefox_antidetect_patch@9c7f7cb3edccebc84efb579e3cf80d29c54f038a",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-23"
+ },
+ {
   "test": "tests/test_the_idle_window_leaves_out_the_https_question_of_the_sentinel.py::test_the_name_and_the_https_record_of_the_sentinel_are_left_out_of_the_idle_names",
   "os": [
    "linux",
@@ -3115,6 +3148,28 @@
   "added": "2026-12-20"
  },
  {
+  "test": "tests/test_a_change_of_window_gives_the_focus_before_the_key_e2e.py::test_every_change_of_window_is_one_blur_and_one_focus_and_the_key_finds_the_focus",
+  "os": [
+   "linux"
+  ],
+  "defect": "a key sent right after a change of window reached a page that did not have the focus yet and was lost on Linux, where the window is activated asynchronously",
+  "fix": "oss-invisible/firefox_antidetect_patch@cacdcfbe0d9b819ca41956afffcdddb320adb2a7",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-23",
+  "why_os": "only GTK activates a window asynchronously: on Windows SetFocus gives the focus before it returns, so the old code has no such race there"
+ },
+ {
+  "test": "tests/test_a_change_of_window_gives_the_focus_before_the_key_e2e.py::test_a_dropdown_opened_right_after_a_change_of_window_stays_open",
+  "os": [
+   "linux"
+  ],
+  "defect": "the late focus-out of the old window could close a dropdown just opened in the new window on Linux",
+  "fix": "oss-invisible/firefox_antidetect_patch@cacdcfbe0d9b819ca41956afffcdddb320adb2a7",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-23",
+  "why_os": "only GTK activates a window asynchronously: on Windows SetFocus gives the focus before it returns, so the old code has no such race there"
+ },
+ {
   "test": "tests/test_the_http_proxy_helper_asks_for_credentials.py::test_a_page_got_by_the_get_in_absolute_form_on_a_road_that_does_not_accept_port_80_has_no_problem[refused-name]",
   "os": [
    "linux",
@@ -4751,6 +4806,17 @@
   "fix": "oss-invisible/playwright@8aa53ae58c60061bef3138d12d3a931241cf710b",
   "pr": "oss-invisible/playwright#736",
   "added": "2026-12-22"
+ },
+ {
+  "test": "tests/test_two_pages_driven_together_get_their_own_releases_e2e.py::test_each_page_gets_its_own_release",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "two pages driven together lost the release of the first: a key pressed and never let go, a click that never happened",
+  "fix": "oss-invisible/firefox_antidetect_patch@8ac1f45e7fceebc3be77e072568b747e04f9e971",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-23"
  },
  {
   "test": "tests/test_the_proxy_env_leaves_the_site_threads_to_the_site.py::test_a_connection_left_open_that_the_site_has_not_accepted_yet_is_still_an_error_of_env",
