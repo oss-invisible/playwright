@@ -58,6 +58,10 @@ def page_handler(text):
     text = once(text, down, "this._p799('before-down', 0);\n        " + down + "\n        this._p799('sent-down', lastEventId);")
     throw = "throw new Error('the page did not handle ' + what + ' within 5 s');"
     text = once(text, throw, "{ this._p799('expired ' + what, 0);\n        " + throw + " }")
+    keep = "return this._keepOwnEventId(win.windowUtils.jugglerSendMouseEvent(...args));"
+    text = once(text, keep, "const id = this._keepOwnEventId(win.windowUtils.jugglerSendMouseEvent(...args));\n"
+                "    tracePageHandler('p799', 'sent', {t: Date.now(), target: this._pageTarget.id(), type: args[0], id});\n"
+                "    return id;")
     born = "    this._pageTarget = target;\n"
     text = once(text, born, born + LISTEN)
     signature = "_onPageInputEvent(event, {rootId}) {\n"
@@ -101,8 +105,28 @@ def late_focus(text):
     return text.replace(focus, "const late = this._window;\n      setTimeout(() => late.focus(), 200);\n")
 
 
+def early_move(text):
+    """Forces one order of two clicks (#799): the move of the second page is sent after the press of the first page, and the
+    release of the first page after that move. The first page is the one whose move comes first."""
+    gate = "    const activated = this._pageTarget.activateAndRun(async () => {\n"
+    text = once(text, gate,
+                "    const s = this._pageTarget._registry.p799 ||= (() => { const r = {}; r.down = new Promise(f => r.downSent = f); "
+                "r.move = new Promise(f => r.moveSent = f); return r; })();\n"
+                "    if (type === 'mousemove')\n      s.a ||= this._pageTarget;\n"
+                "    if (s.a !== this._pageTarget && type === 'mousemove')\n      await s.down;\n"
+                "    if ((s.a !== this._pageTarget && type === 'mousedown') || (s.a === this._pageTarget && type === 'mouseup'))\n"
+                "      await s.move;\n" + gate)
+    sent = "this._p799('sent-down', lastEventId);"
+    text = once(text, sent, sent + "\n        if (s.a === this._pageTarget)\n          s.downSent();")
+    move = "        await sendEvents(['mousemove']);\n\n        // And catch up again"
+    return once(text, move, "        await sendEvents(['mousemove']);\n        if (s.a !== this._pageTarget)\n          s.moveSent();"
+                "\n\n        // And catch up again")
+
+
 def main():
     wanted = {"protocol/PageHandler.js": page_handler, "content/FrameTree.js": frame_tree}
+    if "--early" in sys.argv[2:]:
+        wanted["protocol/PageHandler.js"] = lambda text: early_move(page_handler(text))
     changes = [f for flag, f in (("--wait", activation_wait), ("--late", late_focus)) if flag in sys.argv[2:]]
     if changes:
         def registry(text):

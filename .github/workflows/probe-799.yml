@@ -1,9 +1,9 @@
 name: probe two windows press
 
-# A study on the branch probe/two-windows-press-3 only (#799): two pages of one context, two clicks sent together.
+# A study on the branch probe/two-windows-press-4 only (#799): two pages of one context, two clicks sent together.
 on:
   push:
-    branches: [probe/two-windows-press-3]
+    branches: [probe/two-windows-press-4]
 
 permissions:
   contents: read
@@ -51,12 +51,12 @@ jobs:
           cd "$RUNNER_TEMP"
           FF="$(python -m invisible_playwright fetch | tail -1)"
           echo "FF=$FF" >> "$GITHUB_ENV"
-      - name: Three copies - the press before the activation, the same with the activation wait, and untouched
+      - name: Two copies - the move of the second page after the press of the first, without and with the activation wait
         run: |
-          for arm in plain late late-wait; do
+          for arm in early early-wait; do
             cp -a "$(dirname "$FF")" "$RUNNER_TEMP/$arm"
-            flags=""
-            case "$arm" in late) flags="--late" ;; late-wait) flags="--late --wait" ;; esac
+            flags="--early"
+            case "$arm" in early-wait) flags="--early --wait" ;; esac
             python -I scripts/probe_799/instrument.py "$RUNNER_TEMP/$arm" $flags
             env -u INVISIBLE_SEAL_FILE -u INVPW_BINARY_PATH INVISIBLE_CORE_AUTOFIX=off INVISIBLE_CORE_PIN=allow \
               python -m invisible_core seal --binary "$RUNNER_TEMP/$arm/$(basename "$FF")" --tag firefox-77 -o "$RUNNER_TEMP/$arm.seal.json"
@@ -65,7 +65,60 @@ jobs:
         env:
           PYTHONUNBUFFERED: "1"
         run: |
-          for arm in plain late late-wait; do
+          for arm in early early-wait; do
             xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" python -u scripts/probe_799/probe.py "$arm" \
               "$RUNNER_TEMP/$arm/$(basename "$FF")" "$RUNNER_TEMP/$arm.seal.json" "$RUNNER_TEMP/red-turns/$arm" "$TURNS" 600
           done
+
+  free:
+    name: natural order under load, engine 77
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { fetch-depth: 1 }
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with: { python-version: '3.11' }
+      - name: The system packages of the browser and the display
+        timeout-minutes: 30
+        run: |
+          python -m pip install -q "playwright==$(cat scripts/playwright_pin.txt)"
+          step() {
+            for attempt in 1 2 3; do
+              echo "== $(date -u +%T) try $attempt: $*"
+              sudo env "LD_LIBRARY_PATH=${LD_LIBRARY_PATH:-}" timeout -k 10 300 "$@" && return 0
+              echo "== $(date -u +%T) try $attempt FAILED"
+              sudo dpkg --configure -a || true
+            done
+            return 1
+          }
+          apt="apt-get -o DPkg::Lock::Timeout=60 -o Acquire::Retries=3"
+          step $apt update
+          step $apt install -y xvfb xauth
+          step "$(command -v python)" -m playwright install-deps firefox
+          python -m pip uninstall -y -q playwright
+      - name: The published client and engine of 77
+        run: |
+          python -m pip install -q invisible-playwright
+          python -m pip list 2>/dev/null | grep -iE "invisible|playwright"
+          cd "$RUNNER_TEMP"
+          FF="$(python -m invisible_playwright fetch | tail -1)"
+          echo "FF=$FF" >> "$GITHUB_ENV"
+      - name: One copy, the order untouched
+        run: |
+          cp -a "$(dirname "$FF")" "$RUNNER_TEMP/free"
+          python -I scripts/probe_799/instrument.py "$RUNNER_TEMP/free"
+          env -u INVISIBLE_SEAL_FILE -u INVPW_BINARY_PATH INVISIBLE_CORE_AUTOFIX=off INVISIBLE_CORE_PIN=allow \
+            python -m invisible_core seal --binary "$RUNNER_TEMP/free/$(basename "$FF")" --tag firefox-77 -o "$RUNNER_TEMP/free.seal.json"
+      - name: The turns with one busy process for each core
+        env:
+          PYTHONUNBUFFERED: "1"
+        run: |
+          busy=()
+          for core in $(seq "$(nproc)"); do python -c 'while True: pass' & busy+=($!); done
+          trap 'kill "${busy[@]}" 2>/dev/null || true' EXIT
+          xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" python -u scripts/probe_799/probe.py free \
+            "$RUNNER_TEMP/free/$(basename "$FF")" "$RUNNER_TEMP/free.seal.json" "$RUNNER_TEMP/red-turns/free" 200 2400

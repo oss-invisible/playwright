@@ -51,10 +51,28 @@ def trace_lines(folder):
     return lines
 
 
+def sequence(lines):
+    """Every mouse event of the turn: id, type, page it was sent for > page that got its ack. A is the page of the first event."""
+    sent, acks = {}, {}
+    for line in lines:
+        entry = json.loads(line)
+        detail = entry.get("detail") or {}
+        if entry.get("what") == "sent":
+            sent[detail["id"]] = (detail["type"], detail["target"])
+        elif entry.get("what") == "ack-parent" and detail.get("id"):
+            acks.setdefault(detail["id"], []).append(detail["target"])
+    first = sent[min(sent)][1] if sent else None
+    name = lambda target: "A" if target == first else "B"
+    cross = [(kind, name(target)) for _id, (kind, target) in sorted(sent.items())][:3] == [("mousemove", "A"), ("mousedown", "A"), ("mousemove", "B")]
+    text = ", ".join("%s %s %s>%s" % (i, kind, name(target), "+".join(name(a) for a in acks.get(i, [])) or "-")
+                     for i, (kind, target) in sorted(sent.items()))
+    return cross, text
+
+
 async def main():
     label, binary, seal, out, turns, budget = sys.argv[1:]
     os.environ.update(INVISIBLE_SEAL_FILE=seal, INVPW_BINARY_PATH=binary, INVISIBLE_CORE_AUTOFIX="off", INVISIBLE_CORE_PIN="allow")
-    started, reds, done, traced = time.monotonic(), 0, 0, 0
+    started, reds, done, traced, crossed = time.monotonic(), 0, 0, 0, 0
     for i in range(int(turns)):
         if time.monotonic() - started > float(budget):
             break
@@ -71,7 +89,11 @@ async def main():
         if i == 0:
             print("first turn: error", error, "states", json.dumps(states))
             print("\n".join(lines[:60]))
-        if error or counts != [1, 1]:
+        red = bool(error) or counts != [1, 1]
+        cross, text = sequence(lines)
+        crossed += cross
+        print("SEQ %s turn %d red %d cross %d: %s | error: %s" % (label, i, red, cross, text, error), flush=True)
+        if red:
             reds += 1
             print("RED %s turn %d error: %s" % (label, i, error))
             print("RED states", json.dumps(states))
@@ -79,7 +101,7 @@ async def main():
                 print("\n".join(line[:3000] for line in lines[-80:]))
         else:
             shutil.rmtree(folder)
-    print("DONE %s turns %d reds %d traced %d seconds %d" % (label, done, reds, traced, time.monotonic() - started), flush=True)
+    print("DONE %s turns %d reds %d crossed %d traced %d seconds %d" % (label, done, reds, crossed, traced, time.monotonic() - started), flush=True)
     if not traced:
         sys.exit("no trace line was written: the probe measured nothing")
 
