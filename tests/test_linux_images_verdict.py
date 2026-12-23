@@ -83,3 +83,19 @@ def test_each_row_of_the_candidate_names_the_cells_of_its_part():
 
 def test_every_declared_cell_exists():
     assert lab.REF_DOES_NOT_OPEN <= set(lab.chosen("all"))
+
+
+def test_a_diagnosis_leaves_no_file_of_its_own(tmp_path, monkeypatch):
+    spec = importlib.util.spec_from_file_location("linux_images_probe", Path(__file__).parents[1] / "ci" / "linux-images" / "probe.py")
+    probe = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(probe)
+    monkeypatch.setattr(probe, "files", lambda: {str(p) for p in tmp_path.rglob("*")})
+    (tmp_path / "of_the_product").mkdir()
+
+    def diagnose():
+        (tmp_path / "profile").mkdir()
+        (tmp_path / "profile" / "prefs.js").write_text("x")
+        return "told"
+
+    assert probe.without_traces(diagnose) == "told"
+    assert [p.name for p in tmp_path.iterdir()] == ["of_the_product"]
