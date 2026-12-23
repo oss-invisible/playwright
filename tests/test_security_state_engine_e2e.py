@@ -368,7 +368,8 @@ def test_a_normal_launch_declares_no_security_state_pref_and_imports_nothing(ff,
     assert outcome == 200, "the first page did not load: %r" % (outcome,)
 
     user_js = (profile / "user.js").read_bytes().decode("utf-8")
-    assert [pref for pref in MODE_PREFS if pref in user_js] == [], "user.js of a normal launch names a pref of the generate mode"
+    # The whole quoted name: `zoom.stealth.securitystate.generate` is also the start of `...generated_at`, which every launch writes.
+    assert [pref for pref in MODE_PREFS if json.dumps(pref) in user_js] == [], "user.js of a normal launch names a pref of the generate mode"
     assert not (profile / RESULT_NAME).exists(), "a normal launch left a %s in the profile" % RESULT_NAME
     given = sorted(p.name for p in (ready / STATE_DIR).iterdir() if p.name == "crlite.filter" or p.name.endswith(".delta"))
     assert len(given) == 2, "the ready directory holds %s, not the full filter and a delta" % given
@@ -570,13 +571,28 @@ class _Cdn:
         self._server.server_close()
 
 
-def _with_the_data_of(ff, days, proxy, cdn, during):
+def _date_the_data_per_thread(monkeypatch):
+    """The core writes the date of the state it placed on every launch, over any `extra_prefs` (`launch.write_user_js`), and a ready directory the user gave is as old
+    as the launch: it has no way to say the data are days old. The launch of each thread gets the date that thread sets, the copy of the state stays the core's own."""
+    from invisible_core import _security_state
+
+    real, dated = _security_state.place_and_date, threading.local()
+
+    def place_and_date(*args, **kwargs):
+        return dict(real(*args, **kwargs), **{PREF_GENERATED_AT: dated.generated_at})
+
+    monkeypatch.setattr(_security_state, "place_and_date", place_and_date)
+    return dated
+
+
+def _with_the_data_of(ff, days, proxy, cdn, during, dated):
     """A launch behind `proxy` whose data were made `days` days ago (None: the pref says 0), with a page open while `during(page)` runs."""
     from invisible_playwright import InvisiblePlaywright
 
     generated_at = 0 if days is None else int(time.time()) - days * 86400
     base_url = "%s|http://%s:%d/" % (SETTINGS_SERVER, CDN_HOST, cdn.port)
-    prefs = dict(HANDBACK_PREFS, **{PREF_GENERATED_AT: generated_at, "services.settings.base_attachments_url": base_url})
+    dated.generated_at = generated_at
+    prefs = dict(HANDBACK_PREFS, **{"services.settings.base_attachments_url": base_url})
     # No profile_dir: the lab puts its CA, which signs the DoH's certificate, into the profile of a launch behind a proxy that names none.
     with InvisiblePlaywright(headless=True, seed=7, binary_path=ff, proxy=proxy.proxy, timezone="UTC", extra_prefs=prefs) as browser:
         during(browser.new_page())
@@ -597,6 +613,7 @@ def test_the_intermediates_bundle_is_asked_eight_days_after_the_data_were_made(f
     # to reach the same point of their startup.
     release = threading.Event()
     opened, failures = {}, {}
+    dated = _date_the_data_per_thread(monkeypatch)
 
     def stay_open(name, days):
         def until_released(page):
@@ -604,7 +621,7 @@ def test_the_intermediates_bundle_is_asked_eight_days_after_the_data_were_made(f
             release.wait(2 * HANDBACK_GUARD_S)
 
         try:
-            _with_the_data_of(ff, days, proxies[name], cdns[name], until_released)
+            _with_the_data_of(ff, days, proxies[name], cdns[name], until_released, dated)
         except Exception as exc:  # noqa: BLE001 - reported below
             failures[name] = exc
             opened[name].set()
@@ -624,7 +641,7 @@ def test_the_intermediates_bundle_is_asked_eight_days_after_the_data_were_made(f
             while not cdns["eight-days"].asked_for_the_bundle() and time.monotonic() < deadline:
                 page.wait_for_timeout(100)
 
-        _with_the_data_of(ff, 8, proxies["eight-days"], cdns["eight-days"], until_the_bundle_is_asked)
+        _with_the_data_of(ff, 8, proxies["eight-days"], cdns["eight-days"], until_the_bundle_is_asked, dated)
         asked = {name: cdn.asked_for_the_bundle() for name, cdn in cdns.items()}
         paths = {name: list(cdn.paths) for name, cdn in cdns.items()}
     finally:
