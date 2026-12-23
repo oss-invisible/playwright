@@ -78,10 +78,13 @@ def _off_centre(page, humanized):
 @pytest.mark.e2e
 def test_ends_that_appear_after_the_call_are_not_taken_at_their_centre(session):
     page, humanized = session
+    # The source comes some frames after the call, the target only once the button is down: neither is there when the call starts.
     page.evaluate("""() => {
         a.style.display = b.style.display = 'none';
-        setTimeout(() => { a.style.display = 'block'; }, 300);
-        document.addEventListener('mousedown', () => setTimeout(() => { b.style.display = 'block'; }, 300));
+        let frames = 0;
+        const show = () => { if (++frames < 20) requestAnimationFrame(show); else a.style.display = 'block'; };
+        requestAnimationFrame(show);
+        document.addEventListener('mousedown', () => { b.style.display = 'block'; });
     }""")
     page.drag_and_drop("#a", "#b")
     _off_centre(page, humanized)
