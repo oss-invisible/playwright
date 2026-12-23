@@ -113,12 +113,19 @@ jobs:
           PLUGIN=""
           if [ "${{ matrix.engine }}" != stock ]; then export PYTHONPATH="$PWD/official_suite:$PWD/official_suite/shim"; PLUGIN="-p plugin_ours"; fi
           cd suite
-          many() { for i in $(seq 200); do printf '%s ' "$1"; done; }
+          export COLUMNS=1000
           status=0
-          for what in tests/async/test_emulation_focus.py "tests/async/test_frames.py::test_frame_name" \
-                      "tests/async/test_page.py::test_should_not_throw_when_continuing_while_page_is_closing"; do
+          # Every case 200 times a job (pytest-repeat, in the requirements of the suite), three jobs an engine. The case of
+          # the focus file about the mouse of the other page is measured on its own branch and is left out here.
+          for what in "tests/async/test_frames.py::test_frame_name" \
+                      "tests/async/test_page.py::test_should_not_throw_when_continuing_while_page_is_closing" \
+                      tests/async/test_emulation_focus.py; do
             echo "PROBE ${{ matrix.engine }} $what"
-            xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" python -m pytest $(many "$what") --keep-duplicates --browser firefox \
-              --timeout 90 -p no:rerunfailures $PLUGIN -q -rf 2>&1 | grep -E "^FAILED|^ERROR| passed| failed" || status=1
+            xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" python -m pytest "$what" --count 200 \
+              --deselect tests/async/test_emulation_focus.py::test_should_not_affect_mouse_event_target_page \
+              --browser firefox --timeout 90 -p no:rerunfailures $PLUGIN -q -rf > ../probe.log 2>&1 || status=1
+            tail -1 ../probe.log
+            echo "REDS by test and message:"
+            grep -E "^(FAILED|ERROR) " ../probe.log | sed -E 's/-[0-9]+-200\]/]/' | sort | uniq -c || true
           done
           exit $status
