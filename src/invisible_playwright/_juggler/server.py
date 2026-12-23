@@ -7863,6 +7863,9 @@ class BrowserTypeDispatcher(Dispatcher):
         removal = SessionRemoval(files.remove, session_token)
         self.server.note_session_token(session_token)
         self.server.after_shutdown(removal.after_shutdown)
+        if self.server.ending:
+            # The caller has gone: the step above has run already (it removed what `SessionFiles` made), and nothing is started.
+            raise juggler.TargetClosedError("Target page, context or browser has been closed")
         env, profile = files.env, files.profile
         # ⛔ THE TYPING SEED TRAVELS IN THE PREFS AND IS TAKEN OUT AGAIN HERE,
         # before a single byte reaches the profile.
