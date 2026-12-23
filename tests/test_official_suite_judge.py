@@ -3,12 +3,15 @@ import json
 import os
 import subprocess
 import sys
+import tarfile
 import types
+import zipfile
 from pathlib import Path
 
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "official_suite"))
+import engine_proof  # noqa: E402
 import judge  # noqa: E402
 import ours as ours_side  # noqa: E402
 import plugin_log  # noqa: E402
@@ -236,3 +239,50 @@ def test_a_launch_of_the_suite_starts_the_engine_the_job_names(monkeypatch, tmp_
         options.write_text(json.dumps({}), encoding="utf-8")
         remote_server.main(str(options))
     assert given[0].get("binary_path") == named
+
+
+def _browser(folder, build="20990101000000"):
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "application.ini").write_text(f"[App]\nName=Firefox\nBuildID={build}\n", encoding="utf-8", newline="\n")
+    return folder / "firefox"
+
+
+def _archives(tmp_path):
+    ini = _browser(tmp_path / "candidate").parent / "application.ini"
+    linux, windows = tmp_path / "firefox-linux.tar.gz", tmp_path / "firefox-win.zip"
+    with tarfile.open(linux, "w:gz") as packed:
+        packed.add(ini, "application.ini")
+    with zipfile.ZipFile(windows, "w") as packed:
+        packed.write(ini, "application.ini")
+    return {"linux": linux, "windows": windows}
+
+
+def test_a_launch_of_the_ours_side_is_recorded_with_the_identity_of_its_browser(tmp_path, monkeypatch):
+    from invisible_playwright._juggler import remote
+
+    exe = _browser(tmp_path / "ff")
+    log = tmp_path / "out" / "engine.jsonl"
+    monkeypatch.setenv(engine_proof.LOG, str(log))
+    monkeypatch.setattr(ours_side, "_session", lambda *a: None)
+    monkeypatch.setattr(remote, "_launch_params", lambda *a, **k: {
+        "executablePath": str(exe), "headless": True, "firefoxUserPrefs": {}, "args": [], "env": []})
+    ours_side._compose({})
+    (line,) = log.read_text(encoding="utf-8").splitlines()
+    assert json.loads(line) == {"executable": str(exe), **engine_proof.identity(exe)}
+    assert engine_proof.identity(exe)["buildid"] == "20990101000000"
+
+
+def test_every_ours_part_has_to_prove_it_ran_the_candidate(tmp_path, monkeypatch):
+    archives = _archives(tmp_path)
+    reports = tmp_path / "reports"
+    good = _browser(tmp_path / "good")
+    for system in archives:
+        for part in range(2):
+            monkeypatch.setenv(engine_proof.LOG, str(reports / f"r-ours-{system}-{part}" / engine_proof.FILE))
+            engine_proof.record(good)
+    assert engine_proof.check(reports, archives, 2) == []
+    assert [r.split(":")[0] for r in engine_proof.check(reports, archives, 3)] == ["r-ours-linux-2", "r-ours-windows-2"]
+    monkeypatch.setenv(engine_proof.LOG, str(reports / "r-ours-linux-1" / engine_proof.FILE))
+    engine_proof.record(_browser(tmp_path / "other", build="20000101000000"))
+    (red,) = engine_proof.check(reports, archives, 2)
+    assert red.startswith("r-ours-linux-1: ran BuildID 20000101000000")
