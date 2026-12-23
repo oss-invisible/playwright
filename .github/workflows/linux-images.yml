@@ -50,6 +50,11 @@ jobs:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
       - name: a crashed browser leaves its core where the probe reads it
         run: echo '/tmp/census-cores/core.%p' | sudo tee /proc/sys/kernel/core_pattern
+      # PROOF BRANCH ONLY: the core under test (r78/linux-int) instead of the pinned one
+      - name: the core under test
+        run: |
+          python3 -m pip wheel -q --no-deps -w /tmp/core "git+https://github.com/oss-invisible/core@14b33711d364eb994760860fb348b64119849c26"
+          echo "INVPW_CORE_WHEEL=$(ls /tmp/core/*.whl)" >> "$GITHUB_ENV"
       - name: the user's image, our browser and the official one
         env:
           GITHUB_TOKEN: ${{ github.token }}
