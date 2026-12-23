@@ -110,7 +110,7 @@ class _Inj:
     def dispose(self, f, element):
         self.disposed.append(element)
 
-    def element_states(self, f, element, states):
+    def element_states(self, f, element, states, unless_hidden=False):
         return {"ok": True}
 
     def scroll_into_view(self, f, element, rect=None):
