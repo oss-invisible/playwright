@@ -22,6 +22,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `element_handle.owner_frame()` answers the frame of the element's own document, also for a handle taken in another frame.
 - `locator.normalize()` answers the selector Playwright generates for the element and for each `<iframe>` above it, and fails when nothing
   matches. It answered the selector it was given.
+- After `selectors.set_test_id_attribute()`, the selectors Playwright writes (a strict mode violation, `locator.normalize()`) name test ids
+  by that attribute, not by `data-testid`.
 
 ### Known limits
 - `storage_state()` answers an empty `origins` list: the `localStorage` of the origins is not saved, and `set_storage_state()` refuses a state
