@@ -55,6 +55,7 @@ from .exit_follow import ExitFollow
 from ._threads import ThreadStarterLease
 from .pointer import Pointer
 from .dispatcher import (Announcements, Dispatcher, ExpectNotMet, ProtocolException,
+                         _target_is_gone,
                          Server, current_call)
 from invisible_core.juggler.injected import (ContextDestroyed, EvaluationError,
                                              InjectedScript, js_truthy)
@@ -3476,12 +3477,6 @@ def _viewport_as_told(viewport: Optional[Dict[str, Any]]) -> Optional[Dict[str, 
     return {"width": viewport["width"], "height": viewport["height"]}
 
 
-def _target_is_gone(error: BaseException) -> bool:
-    """Whether a failed command failed because the target or its session no longer exists (the engine closed the tab under it)."""
-    if isinstance(error, juggler.TargetClosedError):
-        return True
-    text = str(error).lower()
-    return "cannot find session" in text or "target closed" in text or "session closed" in text
 class BindingCallDispatcher(Dispatcher):
     """One call of an exposed function, waiting for the client's answer.
 

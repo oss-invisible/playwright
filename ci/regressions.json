@@ -2631,6 +2631,17 @@
   "added": "2026-12-20"
  },
  {
+  "test": "tests/test_a_command_on_a_closed_target_says_playwrights_error.py::test_a_target_that_is_gone_is_said_as_playwright_says_it",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a command whose page, context or browser closed under it failed with the engine's own words (cannot find session) instead of Playwright's TargetClosedError",
+  "fix": "oss-invisible/playwright@b90658202db9d3467215dc3101630f4ea0af0b7e",
+  "pr": "oss-invisible/playwright#780",
+  "added": "2026-12-23"
+ },
+ {
   "test": "tests/test_the_h3_line_helpers.py::test_an_answer_that_meets_the_end_of_its_association_is_dropped_and_recorded_not_a_send_error",
   "os": [
    "linux",

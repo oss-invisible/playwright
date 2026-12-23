@@ -499,6 +499,7 @@
    "tests/test_a_closed_context_leaves_nothing_in_the_registry.py",
    "tests/test_a_closed_page_says_nothing.py",
    "tests/test_a_closed_pipe_is_a_closed_target.py",
+   "tests/test_a_command_on_a_closed_target_says_playwrights_error.py",
    "tests/test_a_commit_at_any_point_of_the_hand_over_reaches_the_client_once.py",
    "tests/test_a_context_of_a_client_that_left_is_closed.py",
    "tests/test_a_context_proxy_carries_its_measured_udp_exit.py",
@@ -1014,6 +1015,7 @@
    "tests/test_a_closed_context_leaves_nothing_in_the_registry.py",
    "tests/test_a_closed_page_says_nothing.py",
    "tests/test_a_closed_pipe_is_a_closed_target.py",
+   "tests/test_a_command_on_a_closed_target_says_playwrights_error.py",
    "tests/test_a_commit_at_any_point_of_the_hand_over_reaches_the_client_once.py",
    "tests/test_a_context_of_a_client_that_left_is_closed.py",
    "tests/test_a_context_proxy_carries_its_measured_udp_exit.py",
@@ -1847,6 +1849,7 @@
   "min_tests": 128,
   "exact": true,
   "tests": [
+   "tests/test_a_call_in_flight_at_a_close_raises_playwrights_error_e2e.py",
    "tests/test_a_click_in_an_iframe_lands_at_the_frames_own_screen_origin_e2e.py",
    "tests/test_a_context_route_leaves_the_cache_on_e2e.py",
    "tests/test_a_declared_webgl_extension_survives_its_use_e2e.py",
@@ -2213,6 +2216,7 @@
   ],
   "exact": true,
   "tests": [
+   "tests/test_a_call_in_flight_at_a_close_raises_playwrights_error_e2e.py",
    "tests/test_a_context_closed_while_its_popup_is_built_leaves_the_client_whole_e2e.py",
    "tests/test_a_field_is_typed_after_a_pause.py",
    "tests/test_a_turn_name_over_tcp_goes_through_the_proxy_of_the_context_e2e.py",
