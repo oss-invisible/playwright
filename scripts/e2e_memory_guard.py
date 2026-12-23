@@ -87,13 +87,20 @@ def parse_stat_state(text: str) -> str:
 
 
 def descendants(root: int, procs: list[Proc]) -> list[int]:
-    """The pids below `root` (children, grandchildren, ...), found by PPid, not including `root`."""
+    """The pids below `root` (children, grandchildren, ...), found by PPid, not including `root`, each once.
+
+    A PPid can name a process that is not the parent: Windows keeps the pid of a parent that ended and gives that pid to a new process. The links of a list
+    can then close a cycle through `root`, so a pid already seen is not walked again.
+    """
     children: dict[int, list[int]] = {}
     for proc in procs:
         children.setdefault(proc.ppid, []).append(proc.pid)
-    found, queue = [], [root]
+    found, queue, seen = [], [root], {root}
     while queue:
         for child in children.get(queue.pop(), []):
+            if child in seen:
+                continue
+            seen.add(child)
             found.append(child)
             queue.append(child)
     return found
