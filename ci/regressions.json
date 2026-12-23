@@ -88,6 +88,17 @@
   "added": "2026-12-08"
  },
  {
+  "test": "tests/test_an_element_handle_serves_every_method_of_the_client_e2e.py::test_wait_for_selector_sees_only_what_is_inside_the_element",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "ElementHandle.wait_for_selector was answered as a method this server does not have",
+  "fix": "oss-invisible/playwright@49a4725723db0fb61e47fd050ec61dbdf7d9c702",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-23"
+ },
+ {
   "test": "tests/test_an_exception_inside_an_expect_block_leaves_no_callback.py::test_the_wait_of_a_block_that_raised_resumes_nothing",
   "os": [
    "linux",
