@@ -13,8 +13,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   value was ignored without a word and a page read the seed's screen. Leave `screen` out, or pin the screen at launch.
 
 ### Fixed
-- On Windows, a profile folder whose full path is longer than 208 characters is refused at the launch with an error that names the limit
-  and the path. Firefox does not start with such a folder, and the launch used to fail two seconds in without saying why.
 - With `humanize`, a click, double click, hover, check or uncheck on an element below the fold, or one that appears after the call,
   walks the pointer to it like on an element in view. The page read a single `pointermove` onto the exact centre of the box (#764).
   Such a call now scrolls first and then walks, so it takes about 0.6 s longer.
