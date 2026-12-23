@@ -7,7 +7,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(__file__)), "scripts"))
-from _coherence import DOCUMENT_ROADS, ROADS, disagreements, shape_differences, undeclared, verdicts  # noqa: E402
+from _coherence import DOCUMENT_ROADS, ROADS, SEEDS, disagreements, names_of, shape_differences, undeclared, unread, verdicts  # noqa: E402
 
 
 def _reads():
@@ -57,12 +57,41 @@ def test_a_value_every_machine_shares_is_the_retail_one():
     assert {name for name, _, _, _ in shape_differences(ours, retail)} == {"gzip.os"}
 
 
-def test_the_linux_judge_is_red_without_both_readings_and_names_the_seed(tmp_path):
+def test_a_road_that_did_not_read_a_name_is_named():
+    reads = {road: {name: 1 for name in names_of(road)} for road in ROADS}
+    assert unread(reads) == []
+    del reads["worker"]["gl.params"]
+    reads["popup"] = {}
+    assert unread(reads) == [("popup", name) for name in names_of("popup")] + [("worker", "gl.params")]
+
+
+def test_the_retail_excuses_only_a_disagreement_of_the_same_shape():
+    retail, ours = _reads(), _reads()
+    retail["header"]["nav.language"] = "|it-IT"
+    ours["header"]["nav.language"] = "xx"
+    assert any(line.startswith("disagreement nav.language in header") for line in verdicts(ours, retail))
+    ours["header"]["nav.language"] = "|it-IT"
+    assert verdicts(ours, retail) == []
+
+
+def test_the_linux_judge_is_red_without_every_reading_names_the_seed_and_takes_the_last_attempt(tmp_path):
     from coherence_judge import judge
 
+    full = {road: {name: "it-IT" for name in names_of(road)} for road in ROADS}
+
+    def keep(attempt, name, reads):
+        folder = tmp_path / ("invpw-evidence-linux-6-77-%d" % attempt)
+        folder.mkdir(exist_ok=True)
+        (folder / name).write_text(json.dumps(reads), encoding="utf-8")
+
+    keep(1, "retail-windows.json", full)
+    keep(1, "ours-linux-%d.json" % SEEDS[0][0], full)
     assert "no comparison" in judge(tmp_path)[0]
-    ours = _reads()
-    ours["worker"]["nav.language"] = "en-US"
-    (tmp_path / "retail-windows.json").write_text(json.dumps(_reads()), encoding="utf-8")
-    (tmp_path / "ours-linux-42.json").write_text(json.dumps(ours), encoding="utf-8")
-    assert judge(tmp_path)[0].startswith("ours-linux-42: disagreement nav.language in worker")
+    wrong = json.loads(json.dumps(full))
+    wrong["worker"]["nav.language"] = "en-US"
+    for seed, _ in SEEDS:
+        keep(1, "ours-linux-%d.json" % seed, wrong)
+    assert judge(tmp_path)[0].startswith("ours-linux-%d: disagreement nav.language in worker" % SEEDS[0][0])
+    for seed, _ in SEEDS:
+        keep(2, "ours-linux-%d.json" % seed, full)
+    assert judge(tmp_path) == []

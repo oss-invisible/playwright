@@ -14,6 +14,9 @@ import json
 
 from _fission_frames import Sites
 
+#: Seed and language of each launch of a pull request. The Linux judge wants the readings of every one.
+SEEDS = ((42, "it-IT"), (7, "en-AU"), (1234, "fr-FR"))
+
 #: Read in the document and in workers: a road that gives none of these gave nothing, it did not agree.
 EVERYWHERE = (
     "nav.userAgent", "nav.appVersion", "nav.appCodeName", "nav.product", "nav.platform", "nav.language", "nav.languages",
@@ -39,7 +42,8 @@ ROADS = DOCUMENT_ROADS + WORKER_ROADS + (OFFSCREEN_ROAD, HEADER_ROAD)
 #: The names whose VALUE is the same on every machine: ours is the retail Firefox's, not only of its shape.
 VALUES_AS_RETAIL = ("math.values", "gzip.os", "nav.appCodeName", "nav.product", "nav.platform", "nav.oscpu", "nav.appVersion", "nav.userAgent",
                     "screen.depth", "page.persisted")
-#: Lists whose length belongs to the person or the card, compared by the declared verdict and not by the shape one.
+#: Lists whose length belongs to the person or the card: against the retail only the types of their items are compared; their values are
+#: compared among the roads of one browser.
 LENGTH_OF_THE_PERSON = ("nav.languages", "gl.extensions")
 
 LIB_JS = r"""
@@ -195,19 +199,27 @@ def _route(sites) -> str:
     return sites.url("A", "/")
 
 
+def names_of(road: str) -> tuple:
+    """Every name a road has to give."""
+    if road == OFFSCREEN_ROAD:
+        return OFFSCREEN_NAMES
+    if road == HEADER_ROAD:
+        return HEADER_NAMES
+    return EVERYWHERE + (DOCUMENTS_ONLY if road in DOCUMENT_ROADS else ())
+
+
+def unread(reads: dict) -> list:
+    """``[(road, name)]``: every name a road did not give. A road that gives nothing does not agree with anything."""
+    return [(road, name) for road in ROADS for name in names_of(road) if name not in (reads.get(road) or {})]
+
+
 def disagreements(reads: dict) -> list:
     """``[(name, road, value, value_of_the_document)]``: every road that says something else than the document, or nothing at all."""
     out = []
     first = reads.get("document") or {}
     for road in ROADS:
-        if road == OFFSCREEN_ROAD:
-            names = OFFSCREEN_NAMES
-        elif road == HEADER_ROAD:
-            names = HEADER_NAMES
-        else:
-            names = EVERYWHERE + (DOCUMENTS_ONLY if road in DOCUMENT_ROADS else ())
         got = reads.get(road) or {}
-        for name in names:
+        for name in names_of(road):
             if name not in first and name not in got:
                 continue  # neither has it: the shape comparison with the retail Firefox says whether that is right
             if name not in got or name not in first or got[name] != first[name]:
@@ -234,6 +246,13 @@ def _shape(value):
     return type(value).__name__
 
 
+def _form(value):
+    """The shape of a reading as a key: a part of a header that is empty is not the shape of one that is not."""
+    if isinstance(value, str):
+        return (_shape(value), tuple(bool(part) for part in value.split("|")))
+    return repr(_shape(value))
+
+
 def shape_differences(ours: dict, retail: dict) -> list:
     """``[(name, road, ours, retail)]``: presence, type and length of every reading against the same road of the retail Firefox,
     and the value itself for the names of ``VALUES_AS_RETAIL``."""
@@ -251,9 +270,13 @@ def shape_differences(ours: dict, retail: dict) -> list:
 
 
 def verdicts(ours: dict, retail: dict) -> list:
-    """The two verdicts that need the retail Firefox: (a) a road that disagrees where the retail does not, (c) the shape."""
-    excused = {(name, road) for name, road, _, _ in disagreements(retail)}
-    found = ["disagreement %s in %s: %r, the document reads %r" % row for row in disagreements(ours) if (row[0], row[1]) not in excused]
+    """The two verdicts that need the retail Firefox: (a) a road that disagrees where the retail does not, (c) the shape.
+
+    A disagreement is the retail's too only when the retail has it on the same road for the same name AND ours reads, on the road and in
+    the document, the shape the retail reads there: a road where the retail gives nothing does not excuse any value of ours."""
+    excused = {(name, road, _form(value), _form(first)) for name, road, value, first in disagreements(retail)}
+    found = ["disagreement %s in %s: %r, the document reads %r" % (name, road, value, first)
+             for name, road, value, first in disagreements(ours) if (name, road, _form(value), _form(first)) not in excused]
     found += ["not as retail %s in %s: %r, retail %r" % row for row in shape_differences(ours, retail)]
     return found
 

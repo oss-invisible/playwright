@@ -15,13 +15,12 @@ import sys
 import pytest
 
 sys.path.insert(0, os.path.dirname(__file__))
-from _coherence import ROADS, disagreements, served, undeclared, verdicts, walk  # noqa: E402
+from _coherence import SEEDS, disagreements, served, undeclared, unread, verdicts, walk  # noqa: E402
 from _retail_reference import PlaywrightDriver, RetailDriver, RetailSession, retail_executable  # noqa: E402
 
 pytestmark = pytest.mark.e2e
 
-#: Seed and language of each launch of a pull request. The zone is one for all, and is not the runner's.
-SEEDS = ((42, "it-IT"), (7, "en-AU"), (1234, "fr-FR"))
+#: The zone of every launch, which is not the runner's.
 ZONE = "Asia/Tokyo"
 #: Site isolation passed explicitly: the iframe and the other page run in processes of their own.
 ISOLATION_PREFS = {"fission.autostart": True, "fission.webContentIsolationStrategy": 1}
@@ -54,7 +53,10 @@ def _declared(seed: int, locale: str) -> dict:
 
     profile = generate_profile(seed=seed)
     screen = profile.screen
+    # The GPU is not here: the renderer string a page reads is Firefox's own rendering of the declared card, not the declared string.
     return {"screen.size": [screen.width, screen.height], "win.dpr": screen.dpr,
+            "screen.avail": [screen.avail_width, screen.avail_height, 0, 0], "screen.depth": [screen.color_depth, screen.color_depth],
+            "nav.webdriver": False, "nav.maxTouchPoints": profile.hardware.max_touch_points,
             "nav.hardwareConcurrency": profile.hardware.concurrency,
             "nav.language": locale, "tz.zone": ZONE}
 
@@ -71,7 +73,7 @@ def _keep(name: str, reads: dict) -> None:
 
 
 def _read(firefox_binary, seed: int, locale: str, init_script: str = None) -> dict:
-    """One launch and one walk of the page."""
+    """One launch and one walk of the page. A falsified road still gives every name."""
     from invisible_playwright import InvisiblePlaywright
 
     with served() as (sites, top):
@@ -81,8 +83,7 @@ def _read(firefox_binary, seed: int, locale: str, init_script: str = None) -> di
             if init_script:
                 context.add_init_script(init_script)
             reads = walk(PlaywrightDriver(context.new_page(), None), sites, top)
-    missing = [road for road in ROADS if road not in reads]
-    assert not missing, "these roads were not read: %r" % missing
+    assert not unread(reads), "(road, name) not read: %r" % unread(reads)
     return reads
 
 
@@ -94,6 +95,7 @@ def retail():
         with served() as (sites, top):
             with RetailSession(retail_executable(), 1.0) as session:
                 reads = walk(RetailDriver(session), sites, top)
+        assert not unread(reads), "(road, name) the retail did not read: %r" % unread(reads)
         _keep("retail-windows", reads)
     return reads
 
@@ -121,10 +123,13 @@ def test_every_road_reads_what_the_core_declares(walked):
 
 
 def test_a_value_falsified_in_one_road_is_named_with_that_road(firefox_binary):
-    """The judge fails when it should: the reds it must report are exactly one road's."""
+    """The judge fails when it should: every falsified value is named in the falsified document, and in no other road."""
     reads = _read(firefox_binary, 42, "it-IT", init_script=FALSIFY_JS)
     found = {(name, road) for name, road, _, _ in disagreements(reads)}
     expected = {(name, "frame_cross") for name in FALSIFIED}
     assert expected <= found, "the judge did not name %r; it named %r" % (sorted(expected - found), sorted(found))
+    # `process` is the other site too: the same document script runs there.
+    elsewhere = {(name, road) for name, road in found if name in FALSIFIED and road not in ("frame_cross", "process")}
+    assert not elsewhere, "roads that were not falsified: %r" % sorted(elsewhere)
     declared = {(name, road) for name, road, _, _ in undeclared(reads, _declared(42, "it-IT"))}
     assert {("nav.language", "frame_cross"), ("screen.size", "frame_cross")} <= declared, sorted(declared)
