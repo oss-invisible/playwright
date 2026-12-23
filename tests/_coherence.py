@@ -9,7 +9,10 @@ the core declares for the seed (:func:`undeclared`), and in the same shape as a 
 """
 from __future__ import annotations
 
+import contextlib
 import json
+
+from _fission_frames import Sites
 
 #: Read in the document and in workers: a road that gives none of these gave nothing, it did not agree.
 EVERYWHERE = (
@@ -166,8 +169,14 @@ def reporting_page(road: str) -> str:
     return page("<script>readHere(false).then(v => (window.opener || window.parent).postMessage({road: %s, values: v}, '*'));</script>" % json.dumps(road))
 
 
-def serve(sites) -> str:
-    """The routes of the bench on the three sites of ``_fission_frames.Sites``; returns the url of the top document."""
+@contextlib.contextmanager
+def served():
+    """``(sites, url of the top document)``: the three sites of ``_fission_frames`` with the routes of the bench on them."""
+    with Sites() as sites:
+        yield sites, _route(sites)
+
+
+def _route(sites) -> str:
     js = "application/javascript; charset=utf-8"
     for site in ("A", "C"):
         sites.route(site, "/lib.js", LIB_JS, ctype=js)
@@ -178,9 +187,11 @@ def serve(sites) -> str:
     sites.route("C", "/frame", reporting_page("frame_cross"))
     sites.route("A", "/popup", reporting_page("popup"))
     sites.route("A", "/", page("<button id='open' onclick=\"window.open('/popup', 'p', 'width=400,height=300')\">popup</button>"
+                               "<button id='reload' onclick='location.reload()'>reload</button>"
                                "<script src='/top.js'></script><script>run(%s).then(() => { window.__state = 'ran'; }, e => { window.__state = 'failed: ' + e; });</script>"
                                % json.dumps(sites.url("C", "/frame"))))
-    sites.route("C", "/elsewhere", page("<script>readHere(false).then(v => { window.__values = v; });</script>"))
+    sites.route("C", "/elsewhere", page("<button id='back' onclick='history.back()'>back</button>"
+                                             "<script>readHere(false).then(v => { window.__values = v; });</script>"))
     return sites.url("A", "/")
 
 
@@ -263,17 +274,22 @@ def walk(driver, sites, top: str) -> dict:
     seen = len(sites.requests)
     driver.goto(top)
     until("window.__state === 'ran'")
-    x, y = driver.eval("(r => [r.x + r.width / 2, r.y + r.height / 2])(document.getElementById('open').getBoundingClientRect())")
-    driver.click(x, y)
+    def press(button):
+        """A click of the person on a button of the page: what it starts (a popup, a reload, a back) is started by the page."""
+        x, y = driver.eval("(r => [r.x + r.width / 2, r.y + r.height / 2])(document.getElementById('%s').getBoundingClientRect())" % button)
+        driver.click(x, y)
+
+    press("open")
     until("%s.every(n => n in window.__reads)" % json.dumps(list(GATHERED)))
     reads = driver.eval("window.__reads")
-    driver.eval("(window.__old = 1, setTimeout(() => location.reload(), 0), 1)")
+    driver.eval("(window.__old = 1, 1)")
+    press("reload")
     until("window.__old === undefined && window.__state === 'ran'")
     reads["reload"] = driver.eval("window.__reads.document")
     driver.goto(sites.url("C", "/elsewhere"))
     until("!!window.__values")
     reads["process"] = driver.eval("window.__values")
-    driver.eval("(setTimeout(() => history.back(), 0), 1)")
+    press("back")
     until("window.__state === 'ran' && !window.__values")
     driver.eval("(readHere(false).then(v => { window.__again = v; }), 1)")
     until("!!window.__again")

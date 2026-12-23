@@ -15,8 +15,7 @@ import sys
 import pytest
 
 sys.path.insert(0, os.path.dirname(__file__))
-from _coherence import ROADS, disagreements, serve, undeclared, verdicts, walk  # noqa: E402
-from _fission_frames import Sites  # noqa: E402
+from _coherence import ROADS, disagreements, served, undeclared, verdicts, walk  # noqa: E402
 from _retail_reference import PlaywrightDriver, RetailDriver, RetailSession, retail_executable  # noqa: E402
 
 pytestmark = pytest.mark.e2e
@@ -75,8 +74,7 @@ def _read(firefox_binary, seed: int, locale: str, init_script: str = None) -> di
     """One launch and one walk of the page."""
     from invisible_playwright import InvisiblePlaywright
 
-    with Sites() as sites:
-        top = serve(sites)
+    with served() as (sites, top):
         with InvisiblePlaywright(seed=seed, binary_path=firefox_binary, humanize=False, headless=True,
                                  locale=locale, timezone=ZONE, extra_prefs=ISOLATION_PREFS) as browser:
             context = browser.new_context()
@@ -93,8 +91,7 @@ def retail():
     """The readings of the retail Firefox on Windows; None elsewhere, where the job of e2e.yml judges against them."""
     reads = None
     if sys.platform == "win32":
-        with Sites() as sites:
-            top = serve(sites)
+        with served() as (sites, top):
             with RetailSession(retail_executable(), 1.0) as session:
                 reads = walk(RetailDriver(session), sites, top)
         _keep("retail-windows", reads)
