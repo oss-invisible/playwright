@@ -36,7 +36,9 @@ NAMES = ("sin", "cos", "tan", "sinf", "cosf", "tanf", "powf", "hypot", "sincos",
          "atanf", "atan2f", "hypotf", "cbrt", "cbrtf", "log2")
 #: IEEE 754 fixes these results to the last bit: every libm gives the same.
 EXACT = ("ceil", "ceilf", "floor", "floorf", "fma", "fmaf", "fmod", "fmodf", "frexp", "frexpf", "ldexp", "ldexpf", "llrint", "llround", "llroundf", "lrint", "lrintf", "lround", "lroundf",
-         "modf", "modff", "nearbyint", "nearbyintf", "nextafter", "nextafterf", "remainder", "remainderf", "rint", "rintf", "round", "roundf", "scalbn", "scalbnf", "sqrt", "sqrtf", "trunc", "truncf")
+         "modf", "modff", "nearbyint", "nearbyintf", "nextafter", "nextafterf", "nexttoward", "remainder", "remainderf", "rint", "rintf", "round", "roundf", "scalbn", "scalbnf", "sqrt", "sqrtf", "trunc", "truncf")
+#: No result of math: fegetround only reads the rounding mode of the processor (libxul: GetFPUControlState of nsUserCharacteristics.cpp, std::fegetround).
+MODE = ("fegetround",)
 #: Not ported: no caller in libxul that a page can read was found (Math.sinh and the others are SpiderMonkey's fdlibm). A new page-readable caller means porting the function.
 NOT_PORTED = ("acosh", "acoshf", "asinh", "asinhf", "atanh", "atanhf", "cosh", "coshf", "exp2", "exp2f", "expm1", "expm1f", "log10", "log10f", "log1p", "log1pf", "log2f", "sinh", "sinhf",
               "tanh", "tanhf")
@@ -160,5 +162,5 @@ def test_libxul_takes_no_math_of_the_host_a_page_could_read(firefox_binary):
     assert any(library.startswith("libm.so") for _, defined, library in symbols if not defined), "BROKEN CONTROL, no finding about ours: no import of libm read, the table was not parsed"
     bad = ["%s is %s" % (name, "exported" if defined else "imported: a reference binds to the host libm") for name, defined, _ in symbols if name in NAMES]
     bad += ["%s is imported from %s and is neither exact nor listed as unread by a page" % (name, library)
-            for name, defined, library in symbols if not defined and library.startswith("libm.so") and name not in NAMES + EXACT + NOT_PORTED]
+            for name, defined, library in symbols if not defined and library.startswith("libm.so") and name not in NAMES + EXACT + MODE + NOT_PORTED]
     assert not bad, "\n".join(sorted(bad))
