@@ -74,11 +74,6 @@ DELIBERATE = {
     "recordHar": "HAR is outside the perimeter (section 5.4).",
     "selectorEngine": "custom selector engines are not implemented; the "
                       "refusal layer names the feature.",
-    "selectorEngines": "the same feature, plural: the client registers its "
-                       "custom engines at context creation. None of the "
-                       "built-in selectors travel in this field - they are "
-                       "resolved by the injected script - so ignoring it "
-                       "loses `selectors.register()` and nothing else.",
     "strictSelectors": "the client enforces strictness on its own side "
                        "before the call ever reaches here.",
     "serviceWorkers": "always 'allow' here: the engine has no switch for it "
