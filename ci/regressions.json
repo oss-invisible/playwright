@@ -5765,5 +5765,16 @@
   "fix": "oss-invisible/playwright@6ea00e5c378bd9a05662589e14047f7f638de5a1",
   "pr": "oss-invisible/playwright#777",
   "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_the_e2e_memory_guard.py::test_a_parent_pid_given_again_to_a_descendant_does_not_walk_for_ever",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the e2e memory guard walked the process tree with no record of the processes already seen, so a parent pid given again to a descendant made the walk grow until MemoryError",
+  "fix": "oss-invisible/playwright@cc53537f731da2143070db3562bf63108ec33038",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-23"
  }
 ]
