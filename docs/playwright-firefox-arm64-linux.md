@@ -44,7 +44,7 @@ Most current Debian and Ubuntu base images are published as multi-architecture m
 ```dockerfile
 FROM --platform=linux/arm64 debian:bookworm-slim
 COPY --from=ghcr.io/astral-sh/uv:0.12.10 /uv /uvx /bin/
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates xvfb libgtk-3-0 libasound2
 RUN uv venv --python ">=3.11" /opt/venv
 ENV VIRTUAL_ENV=/opt/venv PATH="/opt/venv/bin:$PATH"
 RUN uv pip install --no-cache invisible-playwright
