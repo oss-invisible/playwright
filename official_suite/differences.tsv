@@ -1,5 +1,6 @@
 test	system	group
 tests.async.test_assertions::test_assertions_locator_to_have_js_property[firefox]	linux	F178p
+tests.async.test_emulation_focus::test_should_not_affect_mouse_event_target_page[firefox]	linux	F280
 tests.async.test_assertions::test_assertions_locator_to_have_js_property[firefox]	windows	F178p
 tests.async.test_assertions::test_assertions_response_is_ok_fail[firefox]	linux	F178-3x
 tests.async.test_assertions::test_assertions_response_is_ok_fail[firefox]	windows	F178-3x
