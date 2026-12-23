@@ -14,7 +14,8 @@ it with the Linux retail. One listed for linux is not compared on Linux either.
 - a line of unstable.tsv gives retail one outcome only over its studies or MISSING, its times do not count outcomes over the passes of a study,
   or it names a sub-test of differences.tsv;
 - a line of unstable.tsv comes from a study that the table does not name, or from a study of another suite, retail build or runner image;
-- in one of its studies ours fails the sub-test of a line of unstable.tsv more often than retail (Fisher, p < 0.001);
+- in one of its studies, or over the sum of its studies of one suite and retail build, ours fails the sub-test of a line of unstable.tsv
+  more often than retail (Fisher, p < 0.001);
 - against <base>, on the same suite and retail, differences.tsv, muted.tsv, not_comparable.tsv or unstable.tsv gained a line, or a sub-test of
   unstable.tsv an outcome of retail: the lists may only shorten.
 
@@ -250,6 +251,25 @@ def apart(stock: dict, ours: dict) -> float:
     return min(worse(stock, ours), worse(ours, stock))
 
 
+def over_studies(counted: list):
+    """(p, how, ours, reference) for the sum of several studies of one sub-test, one suite and one retail build, <counted> being
+    (retail, ours, Linux retail) per study: a difference too small for one study shows in their sum. The studies that count the
+    Linux retail of the runner are summed against it, the others against retail."""
+    for stock_counted in (False, True):
+        part = [(stock if stock_counted else retail, ours) for retail, ours, stock in counted if bool(stock) == stock_counted]
+        if len(part) < 2:
+            continue
+        reference, ours = (sum(map(collections.Counter, column), collections.Counter()) for column in zip(*part))
+        if stock_counted:
+            yield apart(reference, ours), "ours and the Linux retail of the runner do not fail as often", ours, reference
+        else:
+            yield worse(reference, ours), "ours fails more often than retail", ours, reference
+
+
+def failed_of(counts: dict) -> str:
+    return "{} of {}".format(sum(n for status, n in counts.items() if status not in SUCCESS), sum(counts.values()))
+
+
 def unstable_reds(lists: dict, got: dict) -> list:
     """The reds of unstable.tsv: every line comes from a study of the retail build and the runner image of this round, retail did not
     settle its sub-test, and ours does not fail it more often than retail did in that study. A Linux page judged against Windows retail
@@ -265,6 +285,7 @@ def unstable_reds(lists: dict, got: dict) -> list:
             reds.append("{}: unstable.tsv admits MISSING, which is not an outcome of retail".format(name))
         if key in lists["differences"]:
             reds.append("{}: listed in differences.tsv and in unstable.tsv".format(name))
+        together = collections.defaultdict(list)
         for study, (retail, ours) in sorted(by_study.items()):
             if study not in lists["studies"]:
                 reds.append("{}: unstable.tsv does not name its study {}: a header line '# study <run id> suite <sha> retail <version> linux <image> windows <image>'".format(name, study))
@@ -280,6 +301,8 @@ def unstable_reds(lists: dict, got: dict) -> list:
                         name, study, system, images[system], "/".join(sorted(got["images"].get(system, {""})))))
             linux = lists.get("stock", {}).get((*key, study))
             counts = tally(retail), tally(ours)
+            if None not in counts:
+                together[suite, version].append((*counts, tally(linux) or {} if linux is not None and where != key[0] else {}))
             if linux is not None and (where == key[0] or sum((tally(linux) or {}).values()) != STUDY_PASSES):
                 reds.append("{}: unstable.tsv counts '{}' for the Linux retail of study {}: the column is for all the {} passes of a Linux page judged against Windows retail".format(
                     name, linux, study, STUDY_PASSES))
@@ -292,6 +315,9 @@ def unstable_reds(lists: dict, got: dict) -> list:
             elif worse(*counts) < SIGNIFICANT:
                 reds.append("{}: in study {} ours fails more often than retail, {} against {} (p {:.2g}): a defect, not unstable".format(
                     name, study, ours, retail, worse(*counts)))
+        for counted in together.values():
+            reds += ["{}: over its studies {}, failed {} against {} (p {:.2g}): not unstable".format(name, how, failed_of(ours), failed_of(reference), p)
+                     for p, how, ours, reference in over_studies(counted) if p < SIGNIFICANT]
     return reds
 
 
@@ -352,6 +378,7 @@ def studied(lists: dict, studies: list) -> tuple:
     outcome. Ours: both count, so that a hang of ours is a failure of ours. For a Linux page judged against Windows retail that
     unstable.tsv already holds, the frequency is compared with the Linux retail of the study (the last column, "-" otherwise)."""
     found, notes = collections.defaultdict(dict), []
+    builds = {study: (min(got["suite"]), min(got["retail"])) for study, got in studies}
     listed = {key[:2] for key in lists["unstable"]}
     for study, got in studies:
         for system, url in sorted(got["pages"]):
@@ -381,6 +408,15 @@ def studied(lists: dict, studies: list) -> tuple:
         bad = [(how, study, p) for study, (p, how) in sorted(found_p.items()) if p < SIGNIFICANT]
         if bad:
             notes.append("{}: not admitted, ours fails {} in study {} (p {:.2g}): a defect".format(" ".join(key), *bad[0]))
+            continue
+        together = collections.defaultdict(list)
+        for study, counted in sorted(by_study.items()):
+            together[builds[study]].append(counted)
+        summed = [(how, ours, reference, p) for counted in together.values() for p, how, ours, reference in over_studies(counted) if p < SIGNIFICANT]
+        if summed:
+            how, ours, reference, p = summed[0]
+            notes.append("{}: not admitted, over its studies {}, failed {} against {} (p {:.2g}): a defect".format(
+                " ".join(key), how, failed_of(ours), failed_of(reference), p))
             continue
         written_as = lambda counts: " ".join(f"{status}:{counts[status]}/{STUDY_PASSES}" for status in sorted(counts))  # noqa: E731
         rows += [(*key, study, written_as(retail), written_as(ours), written_as(stock) or "-") for study, (retail, ours, stock) in sorted(by_study.items())]

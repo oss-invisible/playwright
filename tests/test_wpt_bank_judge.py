@@ -403,3 +403,37 @@ def test_a_linux_retail_that_did_not_answer_every_pass_does_not_replace_windows(
 def test_a_line_of_the_base_may_not_move_its_frequency_to_the_linux_retail():
     assert "moved to the Linux retail" in judge.shortened(borrowed_line(linux=None), borrowed_line())[0]
     assert judge.shortened(borrowed_line(), borrowed_line()) == []
+
+
+HALF = "FAIL:6/11 PASS:5/11"  # against FAIL:11/11 one study gives p 0.018, the sum of two p 0.0003
+
+
+def test_a_difference_too_small_for_one_study_is_red_over_the_sum_of_the_studies():
+    one = lists(unstable=row(HALF, "FAIL:11/11"))
+    assert reds(one, round_of(FAIL, FAIL)) == []
+    two = lists(unstable=[(KEY, {"1": (HALF, "FAIL:11/11"), "2": (HALF, "FAIL:11/11")})])
+    found = reds(two, round_of(FAIL, FAIL))
+    assert len(found) == 1 and "over its studies ours fails more often than retail, failed 22 of 22 against 12 of 22" in found[0], found
+
+
+def test_studies_of_another_build_are_not_added_up():
+    two = lists(unstable=[(KEY, {"1": (HALF, "FAIL:11/11"), "2": (HALF, "FAIL:11/11")})])
+    two["studies"]["2"] = (SUITE, "158.0", IMAGES)
+    found = reds(two, round_of(FAIL, FAIL))
+    assert found and not any("over its studies" in red for red in found), found
+
+
+def test_the_linux_frequency_is_added_up_over_the_studies_too():
+    value = ("FAIL:1/11 PASS:10/11", "FAIL:11/11")
+    two = lists(unstable=[(LINUX_KEY, {"1": value, "2": value})])
+    two["stock"] = {(*LINUX_KEY, study): HALF for study in ("1", "2")}
+    found = reds(two, two_systems(PASS, PASS, PASS))
+    assert len(found) == 1 and "over its studies ours and the Linux retail of the runner do not fail as often" in found[0], found
+
+
+def test_a_study_refuses_what_ours_fails_more_often_than_retail_over_the_sum_of_the_studies():
+    half = [FAIL] * 6 + [PASS] * 5
+    rows, notes = judge.studied(lists(), [studied_of(half, ours=[FAIL] * 11)])
+    assert [found[3] for found in rows] == ["1"] and notes == []
+    rows, notes = judge.studied(lists(), [studied_of(half, ours=[FAIL] * 11), studied_of(half, ours=[FAIL] * 11, run="2")])
+    assert rows == [] and "over its studies ours fails more often than retail" in notes[0], notes
