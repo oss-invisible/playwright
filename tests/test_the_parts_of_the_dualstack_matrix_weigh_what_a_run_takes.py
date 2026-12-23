@@ -150,11 +150,13 @@ def test_the_division_the_windows_job_ran_before_is_over_the_limit_of_the_job_so
 #: longer (``SLOW_DOWNLOADS_S``).
 PAIR_LIMIT_SECONDS = 12 * 60
 LINUX_JOB = "e2e-dualstack-linux"
-#: The files the four steps made once for the system run (one step each), in the entries of the matrix that are no pair of parts (``extras-a``, ``extras-b``, ``extras-c``).
+#: The files the six steps made once for the system run (one step each), in the entries of the matrix that are no pair of parts (``extras-a``, ``extras-b``, ``extras-c``).
 EXTRAS_FILES = ("tests/test_a_page_loads_behind_a_proxy_that_takes_the_name_when_the_lookup_of_the_name_gets_no_answer_e2e.py",
                 "tests/test_a_new_context_behind_a_proxy_finds_its_doh_connection_open_e2e.py",
                 "tests/test_closing_a_context_ends_the_doh_lookups_it_holds_e2e.py",
-                "tests/test_the_proxy_sees_one_request_without_credentials_for_the_captive_portal_e2e.py")
+                "tests/test_the_proxy_sees_one_request_without_credentials_for_the_captive_portal_e2e.py",
+                "tests/test_a_refused_h3_address_leaves_nothing_of_the_attempt_behind_the_proxy_e2e.py",
+                "tests/test_a_refused_preconnect_to_a_local_address_keeps_its_attempt_e2e.py")
 MATRIX_FILE = "tests/test_dualstack_matrix_e2e.py"
 
 
@@ -269,7 +271,7 @@ def test_each_extras_entry_of_the_linux_job_stays_in_the_limit_of_a_pair_with_th
         total += len(limits)
         assert 60 * sum(minutes for _name, minutes in limits) + JOB_AROUND_THE_RUNS_S <= PAIR_LIMIT_SECONDS, "the limits of the steps of the entry %r (%r) and %d s around them are over the %d s of a pair" % (
             entry, limits, JOB_AROUND_THE_RUNS_S, PAIR_LIMIT_SECONDS)
-    assert total == len(EXTRAS_FILES), "each of the four steps is in one entry"
+    assert total == len(EXTRAS_FILES), "each of the six steps is in one entry"
 
 
 def test_a_dualstack_job_has_the_time_of_its_work_and_of_the_slowest_downloads_seen():
@@ -322,10 +324,10 @@ def test_no_step_of_the_entries_that_are_no_pair_reads_the_number_of_a_pair_and_
     assert "needs: [core-on-index, e2e-dualstack-linux]" in job and "needs.e2e-dualstack-linux.result != 'skipped'" in job and "always()" in job
 
 
-def test_the_four_steps_made_once_for_the_system_count_their_tests_exactly_and_are_red_for_a_failure_an_error_or_a_skip():
+def test_the_six_steps_made_once_for_the_system_count_their_tests_exactly_and_are_red_for_a_failure_an_error_or_a_skip():
     """The numbers are those of the steps as they were in the job of pair 1 (the page behind a proxy that takes the name 2 tests, 4 since 1c2726ed added the two variants whose DoH CONNECT is accepted and mute; a new context behind a proxy 16, closing a context 1) and the one of the captive portal that is new (4: ours and retail, behind an HTTP and an HTTPS proxy): the same files and the same exact
     counts, with no failure, error or skip allowed, so no test of them leaves the verdict and none enters it."""
-    expected = {EXTRAS_FILES[0]: 4, EXTRAS_FILES[1]: 16, EXTRAS_FILES[2]: 1, EXTRAS_FILES[3]: 4}
+    expected = {EXTRAS_FILES[0]: 4, EXTRAS_FILES[1]: 16, EXTRAS_FILES[2]: 1, EXTRAS_FILES[3]: 4, EXTRAS_FILES[4]: 3, EXTRAS_FILES[5]: 2}
     for file, count in expected.items():
         (step,) = [s for s in linux_steps() if "-m pytest %s " % file in s["text"]]
         assert 'counts == {"tests": %d, "failures": 0, "errors": 0, "skipped": 0}' % count in step["text"], file
