@@ -61,15 +61,15 @@ jobs:
         timeout-minutes: 15
       - name: Fetch the published firefox binary
         run: echo "INVPW_BINARY_PATH=$(python -m invisible_playwright fetch | tail -1)" >> "$GITHUB_ENV"
-      - name: A post from the drawing handler and one from a timer after it
+      - name: The stretches from the post of the worker to the read of the page, under the profiler
         env:
           PYTHONUNBUFFERED: "1"
-          F125_EVIDENCE: f183-late-post.json
+          F125_EVIDENCE: f183-segments.json
         run: |
-          if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a python scripts/f183_late_post.py; else python scripts/f183_late_post.py; fi
+          if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a python scripts/f183_segments.py; else python scripts/f183_segments.py; fi
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: f125-${{ matrix.os }}
-          path: f183-late-post.json
+          path: f183-segments.json
           if-no-files-found: warn
