@@ -134,7 +134,7 @@ def test_a_web_font_has_directwrites_x_height_and_cap_height(page):
     assert not wrong, "got, expected: %r" % wrong
 
 
-OVERRIDE_SIZES = (16.0, 40.0, 72.0)
+OVERRIDE_SIZES = (16.0, 20.0, 37.0, 40.0, 72.0)
 #            ascent, descent, line gap as fractions of the size; one box taller than the em, one shorter
 OVERRIDES = {"tall": (1.5, 0.5, 0.25), "short": (0.5, 0.25, 0.125)}
 
@@ -152,7 +152,7 @@ def test_a_web_font_with_metric_overrides_answers_them(page):
             em_ascent = size * own_ascent / (own_ascent + own_descent)
             line = size + max(ascent + descent - size, 0) + gap
             want = {"ascent": ascent, "descent": descent, "emAscent": em_ascent, "emDescent": size - em_ascent, "ideographic": -descent,
-                    "lineBox": line, "baseline": ascent + (line - ascent - descent) / 2}
+                    "lineBox": line, "baseline": _round(ascent) + (line - _round(ascent) - _round(descent)) / 2}      # layout places the baseline with whole pixels
             off = {key: (got[key], want[key]) for key in want if abs(got[key] - want[key]) > (1 / 60 if key in ("lineBox", "baseline") else 1e-4)}
             if off:
                 wrong["%s %s" % (name, size)] = off

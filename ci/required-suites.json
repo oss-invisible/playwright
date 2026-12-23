@@ -1760,7 +1760,7 @@
   "os": [
    "linux"
   ],
-  "min_tests": 130,
+  "min_tests": 133,
   "exact": true,
   "tests": [
    "tests/test_a_click_in_an_iframe_lands_at_the_frames_own_screen_origin_e2e.py",
@@ -1997,7 +1997,7 @@
   "os": [
    "windows"
   ],
-  "min_tests": 180,
+  "min_tests": 183,
   "exact": true,
   "tests": [
    "tests/test_a_frame_reads_only_declared_origins_while_it_loads_e2e.py",
