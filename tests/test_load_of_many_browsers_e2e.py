@@ -11,6 +11,7 @@ import threading
 import pytest
 
 import _load
+from _slow_machine import slow_machine
 
 pytestmark = pytest.mark.e2e
 
@@ -69,3 +70,42 @@ def test_browsers_of_one_loop_finish_every_action(firefox_binary):
 
     with _load.Site() as base:
         asyncio.run(many(base))
+
+
+def test_every_action_finishes_and_arrives_whole_on_a_slow_machine(firefox_binary):
+    errors = []
+    typed = "the whole line arrives, key by key"
+
+    def one(base):
+        def use(launch):
+            with launch() as browser:
+                for _ in range(CYCLES):
+                    context = browser.new_context()
+                    try:
+                        # A goto right after new_page, then a person's visit, typing and a long movement of the mouse.
+                        page = context.new_page()
+                        _load.visit(page, base)
+                        page.evaluate("() => { document.body.insertAdjacentHTML('afterbegin', '<input id=line>');"
+                                      " window.moves = 0; addEventListener('mousemove', () => window.moves++); }")
+                        page.click("#line")
+                        page.keyboard.type(typed)
+                        assert page.input_value("#line") == typed
+                        page.mouse.move(5, 5)
+                        page.evaluate("() => { window.moves = 0; }")
+                        page.mouse.move(600, 400)
+                        page.wait_for_function("() => window.moves > 1")
+                    finally:
+                        context.close()
+
+        try:
+            _load.on_side("ours", firefox_binary, use)
+        except BaseException as error:
+            errors.append(error)
+
+    with slow_machine(), _load.Site() as base:
+        threads = [threading.Thread(target=one, args=(base,)) for _ in range(2)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+    assert errors == []

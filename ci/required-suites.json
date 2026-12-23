@@ -358,7 +358,7 @@
    "linux",
    "windows"
   ],
-  "min_tests": 5,
+  "min_tests": 6,
   "exact": true,
   "tests": [
    "tests/test_length_of_a_session_e2e.py",
