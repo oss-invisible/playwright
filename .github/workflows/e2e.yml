@@ -622,10 +622,17 @@ jobs:
         with:
           core-source: ${{ needs.core-on-index.outputs.source }}
           core-sha: ${{ needs.core-on-index.outputs.core_sha }}
-      - name: The keyboard shortcut selects all (the browser opens on the runner's desktop, as in e2e-hunt.yml)
+      # MEASUREMENT ONLY, never merged: the popup blocker twin alone, ours against retail Firefox 159, on this job.
+      - name: The retail Firefox 159.0 (fetched, signature and sha256 verified, never installed)
+        timeout-minutes: 8
+        uses: ./.github/actions/retail-firefox
+      - name: The GeoIP database (made by the repository)
+        run: python scripts/ci_lab_geoip.py build
+      - name: The popup blocker twin
+        timeout-minutes: 8
         env:
           PYTHONUNBUFFERED: "1"
-        run: INVPW_BINARY_PATH="$FF" python -u -m pytest -m e2e -p no:cacheprovider -v tests/test_control_a_selects_all_in_a_field_e2e.py
+        run: INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest -m e2e -p no:cacheprovider -vv tests/test_a_window_opens_only_after_a_gesture_as_on_retail_e2e.py
       - name: What Windows Error Reporting kept of a crashing python.exe (size, faulting module, in the evidence)
         if: always()
         shell: bash
