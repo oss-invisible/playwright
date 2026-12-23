@@ -4,6 +4,7 @@ Every fact is printed as one `FACT {json}` line on stdout, so a read-only contai
 script with a deadline that only says "blocked", never a comparison.
 """
 import base64
+import ctypes
 import http.server
 import json
 import os
@@ -27,8 +28,20 @@ PAGE = ("<!doctype html><meta charset=utf-8><style>body{margin:0;background:#c00
 CANVAS_JS = ("const c=document.getElementById('c').getContext('2d');c.fillStyle='rgb(0,128,0)';c.fillRect(0,0,40,40);"
              "return Array.from(c.getImageData(5,5,1,1).data).join(',')")
 CANVAS_OK = "0,128,0,255"
+AVC1_JS = "async () => (await VideoEncoder.isConfigSupported({codec: 'avc1.42001f', width: 640, height: 480})).supported"
 #: Where the lab's host writes the cores (`kernel.core_pattern`, set by the workflow): inside the container's own /tmp.
 CORES = "/tmp/census-cores"
+#: An H.264 video with an AAC track (the sample of Firefox's media tests), and whether it plays to its end and its sound decodes.
+PLAY_JS = """async () => {
+  const video = document.createElement('video');
+  video.muted = true;
+  const ended = new Promise(done => { video.onended = () => done(video.currentTime > 0.2); video.onerror = () => done(false); });
+  video.src = '/v.mp4';
+  video.play().catch(() => {});
+  if (!await ended) return false;
+  const bytes = await (await fetch('/v.mp4')).arrayBuffer();
+  return new OfflineAudioContext(1, 1, 44100).decodeAudioData(bytes).then(buffer => buffer.length > 0, () => false);
+}"""
 #: Our own tap of Xvfb's stderr, beside the cores: a file of the probe, not one the browser leaves.
 XVFB_LOG = "xvfb-%d.err"
 DEADLINE = int(os.environ.get("PROBE_DEADLINE", "420"))
@@ -40,6 +53,15 @@ def fact(**kw):
 
 class Handler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
+        if self.path == "/v.mp4":
+            with open(os.path.join(ROOT, "v.mp4"), "rb") as handle:
+                video = handle.read()
+            self.send_response(200)
+            self.send_header("Content-Type", "video/mp4")
+            self.send_header("Content-Length", str(len(video)))
+            self.end_headers()
+            self.wfile.write(video)
+            return
         body, extra = (PAYLOAD, {"Content-Type": "application/octet-stream", "Content-Disposition": "attachment; filename=probe.bin"}) \
             if self.path == "/file" else (PAGE, {"Content-Type": "text/html; charset=utf-8"})
         self.send_response(200)
@@ -91,6 +113,17 @@ def colours(png):
         if y % 8 == 0:
             seen.update(bytes(line[i:i + bpp]) for i in range(0, stride, bpp * 8))
     return len(seen)
+
+
+def host_libavcodec():
+    """True when a libavcodec that Firefox can open is on this system: it opens it by soname (libavcodec.so.53 and later)."""
+    for major in range(53, 70):
+        try:
+            ctypes.CDLL("libavcodec.so.%d" % major)
+            return True
+        except OSError:
+            pass
+    return False
 
 
 def judge(seen):
@@ -296,6 +329,12 @@ def run_ours(url, launch):
             seen["canvas"] = page.evaluate("() => {%s}" % CANVAS_JS)
             step = "lock"
             seen["lock"] = profile_lock(given.get("binary_path") or our_binary())
+            step = "h264 encoder"
+            fact(browser="ours", avc1_encoder=page.evaluate(AVC1_JS), libavcodec=host_libavcodec())
+            step = "h264 playback"
+            from invisible_core.seal import active_seal
+            major = int(re.search(r"firefox-(\d+)", active_seal().tag).group(1))  # the engine's release, not the User-Agent's version
+            fact(browser="ours", engine_major=major, h264_aac_plays=page.evaluate(PLAY_JS))
             step = "screenshot"
             seen["colours"] = colours(page.screenshot())
             step = "download"

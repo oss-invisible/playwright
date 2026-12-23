@@ -25,4 +25,5 @@ COPY ["engine/", "${ROOT}/engine/"]
 RUN --mount=type=secret,id=gh if [ -e "$ROOT/engine/firefox" ]; then : > "$ROOT/fetch.log"; echo 0 > "$ROOT/fetch.rc"; else GITHUB_TOKEN="$(cat /run/secrets/gh)" "$ROOT/venv/bin/python" -m invisible_playwright fetch > "$ROOT/fetch.log" 2>&1; echo $? > "$ROOT/fetch.rc"; fi
 COPY ["ref/", "${ROOT}/ref/"]
 COPY ["probe.py", "${ROOT}/probe.py"]
+COPY ["v.mp4", "${ROOT}/v.mp4"]
 RUN chmod -R a+rwX "$ROOT"
