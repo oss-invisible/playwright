@@ -2051,6 +2051,16 @@
   "added": "2026-12-19"
  },
  {
+  "test": "tests/test_the_construction_of_a_popup_has_no_bound_of_its_own.py::test_a_popup_whose_commands_are_answered_after_45_s_is_reported",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a popup the engine built slowly lost its page event: its construction had bounds of its own where Playwright has none",
+  "fix": "oss-invisible/playwright@a46f6bcc69ad1c7bab6cc14273af588715287ab8",
+  "added": "2026-12-23"
+ },
+ {
   "test": "tests/test_the_names_a_browser_resolves_are_the_labs_own.py::test_a_name_the_lab_doh_answered_after_the_nxdomain_of_its_dns_is_a_name_the_lab_answered",
   "os": [
    "linux",
