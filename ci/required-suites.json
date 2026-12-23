@@ -442,14 +442,15 @@
    "linux",
    "windows"
   ],
-  "min_tests": 2,
+  "min_tests": 3,
   "exact": true,
   "tests": [
-   "tests/test_a_fetch_of_another_site_that_the_engine_sniffs_settles_as_on_stock_e2e.py"
+   "tests/test_a_fetch_of_another_site_that_the_engine_sniffs_settles_as_on_stock_e2e.py",
+   "tests/test_a_request_ends_once_and_gives_its_body_as_on_stock_e2e.py"
   ],
   "marker": "e2e",
   "needs_root": false,
-  "note": "A no-cors fetch of a small text/plain of another site settles as on stock Firefox, with and without a route: the engine holds such a response until its check of the body answers. The same steps first on Playwright's own Firefox (stock_firefox), driven by the stock Playwright client, and second on ours. The file is in no whole-suite row: the reference is installed only for this row's legs.",
+  "note": "A no-cors fetch of a small text/plain of another site settles as on stock Firefox, with and without a route: the engine holds such a response until its check of the body answers. Second file: every request of a page (redirect, 204, abort, fulfill, held and cancelled, no-cors of another site) ends once, with its body. The same steps first on Playwright's own Firefox (stock_firefox), driven by the stock Playwright client, and second on ours. The file is in no whole-suite row: the reference is installed only for this row's legs.",
   "stock_firefox": true
  },
  {
