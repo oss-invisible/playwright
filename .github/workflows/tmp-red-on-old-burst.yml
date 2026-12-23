@@ -42,6 +42,9 @@ jobs:
           FF="$(find "$D/engine" -name firefox.exe | head -1)"
           python -m invisible_core seal --binary "$FF" --tag ${{ matrix.tag }} -o "$D/engine.seal.json"
           { echo "INVPW_BINARY_PATH=$FF"; echo "STEALTHFOX_E2E_BINARY=$FF"; echo "INVISIBLE_SEAL_FILE=$D/engine.seal.json"; } >> "$GITHUB_ENV"
+      - name: The retail Firefox 159.0
+        timeout-minutes: 10
+        uses: ./.github/actions/retail-firefox
       - name: The burst test
         run: |
           python -u -m pytest "tests/test_a_refused_first_doh_connect_is_retried_e2e.py::test_a_burst_of_refused_doh_connects_on_a_slow_proxy_is_retried" -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rs -vv

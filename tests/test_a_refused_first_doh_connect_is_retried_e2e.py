@@ -178,7 +178,7 @@ def test_two_refused_doh_connects_after_the_first_exchange_are_retried(kind, lab
     so both refused CONNECTs are DoH requests of the visit. [http] and [https] are red on an engine with no retry of the lookup and green on one that retries it (also by the channel of the last
     request: the AAAA check meets the second refusal). [socks5] exercises Mozilla's retry of a refused connection with the other address family, never the retry of the lookup: it loads with or
     without the fix (the module's docstring)."""
-    engine_at_least("firefox-73")
+    engine_at_least("firefox-74")
     for which, reading in zip(("first", "second"), retail_loaded_after_one_exchange):
         if "error" in reading:
             raise BrokenControl("BROKEN CONTROL, no finding about ours: retail Firefox 159, connected directly with DNS over HTTPS to the FakeDoh, did not load the %s new name of the visit "
@@ -263,7 +263,7 @@ def test_a_burst_of_refused_doh_connects_on_a_slow_proxy_is_retried(kind, lab, r
     The controls of the first test hold here too: retail loads the page (BROKEN CONTROL if not), the lab refused, and the page's context was alone behind P2 during the visit. Then the visit met the burst, on
     the lab's own record: every DoH CONNECT of the arming that arrived before its first answer was refused, and the arming had a first answer; the page went to the proxy by address (a page that goes by the
     name needs no lookup: a LAB FAILURE); the page loaded; and the lookup went on a new tunnel (a DoH CONNECT arrived after the first answer, was served, and the FakeDoh received the A question of the name)."""
-    engine_at_least("firefox-74")
+    engine_at_least("firefox-73")
     if "error" in retail_loaded_top_level:
         raise BrokenControl("BROKEN CONTROL, no finding about ours: retail Firefox 159, connected directly with DNS over HTTPS to the FakeDoh, did not load the https page of a new name: %s (after %d ms)"
                             % (retail_loaded_top_level["error"], retail_loaded_top_level["ms"]))
