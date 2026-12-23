@@ -5834,7 +5834,7 @@
  {
   "test": "tests/test_every_job_that_runs_pytest_has_a_ceiling.py::test_every_job_that_runs_pytest_declares_timeout_minutes",
   "defect": "the unit and publish jobs that run pytest declared no timeout-minutes: a hung py3.13 leg cost 44 minutes of a round (run 51255115203) and would have lasted six hours, keeping no log; every job that runs pytest now has a ceiling and a test still running after 300 s writes the stack of every thread",
-  "fix": "oss-invisible/playwright@cc4d9a0bdba82b6a92a6d71aa29a6355272580b5",
+  "fix": "oss-invisible/playwright@a78a080ebd299df90039059acfb5af7407b685ea",
   "pr": "oss-invisible/playwright#792",
   "added": "2026-12-23"
  }
