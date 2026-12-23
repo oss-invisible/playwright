@@ -41,7 +41,7 @@ EXPECTED = {
     "wrapper.e2e.stock_twin.intersection": {"stock_firefox": True},
     "wrapper.e2e.suite.linux.1": {"run": "suite_run"},
     "wrapper.e2e.suite.linux.2": {"run": "suite_run"},
-    "wrapper.e2e.suite.linux.3": {"run": "suite_run"},
+    "wrapper.e2e.suite.linux.3": {"run": "suite_run", "needs_retail": ["linux"]},
     "wrapper.e2e.suite.linux.4": {"run": "suite_run"},
     "wrapper.e2e.suite.linux.5": {"run": "suite_run"},
     "wrapper.e2e.suite.linux.6": {"run": "suite_run"},
