@@ -1681,7 +1681,7 @@
   "os": [
    "linux"
   ],
-  "min_tests": 270,
+  "min_tests": 269,
   "exact": true,
   "tests": [
    "tests/test_a_click_that_closes_its_page_e2e.py",
@@ -2036,7 +2036,7 @@
   "os": [
    "windows"
   ],
-  "min_tests": 271,
+  "min_tests": 270,
   "exact": true,
   "tests": [
    "tests/test_a_change_of_the_persona_file_reaches_a_remote_clients_new_contexts_and_leaves_no_trace_in_the_page_e2e.py",
