@@ -69,32 +69,28 @@ def main():
     results = {}
     with t.lab_resolver() as dns:
         asked = dns.asked = Timed()
-        for who, prefs in (("retail-as-test", base), ("retail-connectivity-on", dict(base, **{CONNECTIVITY: True}))):
+        for who in ("retail-as-test", "ours", "ours-happy-eyeballs-off"):
             rows = results[who] = []
-            for launch in range(LAUNCHES):
-                with t.cells.CellRetailSession(executable, prefs, {}, marionette_recommended=True) as session:
-                    driver = t.retail.RetailDriver(session)
-                    for index in range(NAMES_PER_LAUNCH):
-                        visit(who, launch, index, dns, asked, driver.goto, driver.eval, rows)
-        for who, extra in (("ours", {}), ("ours-connectivity-off", {CONNECTIVITY: False})):
-            rows = results[who] = []
-            for launch in range(LAUNCHES):
-                log = None
-                if launch == 0:
-                    # the lab has no proxy and no credential: the HTTP and resolver modules print only its own names
-                    log = os.path.join(tempfile.mkdtemp(), "moz")
-                    os.environ["MOZ_LOG"] = "timestamp,sync,nsHttp:5,nsHostResolver:5"
-                    os.environ["MOZ_LOG_FILE"] = log
-                try:
+            log = os.path.join(tempfile.mkdtemp(), "moz")
+            # the lab has no proxy and no credential: these modules print only its own names
+            os.environ["MOZ_LOG"] = "timestamp,sync,nsHttp:5,nsHostResolver:5,nsSocketTransport:5"
+            os.environ["MOZ_LOG_FILE"] = log
+            try:
+                if who.startswith("retail"):
+                    with t.cells.CellRetailSession(executable, base, {}, marionette_recommended=True) as session:
+                        driver = t.retail.RetailDriver(session)
+                        for index in range(NAMES_PER_LAUNCH):
+                            visit(who, 0, index, dns, asked, driver.goto, driver.eval, rows)
+                else:
+                    extra = {"network.http.happy_eyeballs_enabled": False} if who.endswith("off") else {}
                     with InvisiblePlaywright(seed=t.SEED, binary_path=os.environ["INVPW_BINARY_PATH"], headless=True, extra_prefs=extra) as browser:
                         page = browser.new_context().new_page()
                         for index in range(NAMES_PER_LAUNCH):
-                            visit(who, launch, index, dns, asked, page.goto, page.evaluate, rows)
-                finally:
-                    os.environ.pop("MOZ_LOG", None)
-                    os.environ.pop("MOZ_LOG_FILE", None)
-                if log:
-                    print_log(who, os.path.dirname(log))
+                            visit(who, 0, index, dns, asked, page.goto, page.evaluate, rows)
+            finally:
+                os.environ.pop("MOZ_LOG", None)
+                os.environ.pop("MOZ_LOG_FILE", None)
+            print_log(who, os.path.dirname(log))
 
     print("\nSUMMARY side | visits | AAAA missing at load | AAAA never (10 s) | first visit of a launch missing at load | median ms load / A / AAAA")
     for who, rows in results.items():
@@ -109,10 +105,15 @@ def main():
 def print_log(who, directory):
     shown = 0
     for name in sorted(os.listdir(directory)):
-        with open(os.path.join(directory, name), encoding="utf-8", errors="replace") as stream:
+        path = os.path.join(directory, name)
+        print("FILE", who, name, os.path.getsize(path), flush=True)
+        if "child" in name:
+            continue
+        with open(path, encoding="utf-8", errors="replace") as stream:
             for line in stream:
-                if ("%s-0-0-" % who in line or "HappyEyeballs" in line or "SetupDnsFlags" in line or "dnsFlags=" in line or "ipPref" in line) and shown < 250:
-                    print("LOG", who, line.rstrip()[:260])
+                keep = ("%s-0-0-" % who in line or "dnsFlags=" in line or "ipPref" in line or "CreateHappyEyeballs" in line or "Prefetch" in line)
+                if keep and shown < 220:
+                    print("LOG", who, line.rstrip()[:250])
                     shown += 1
 
 
