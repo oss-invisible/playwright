@@ -660,8 +660,6 @@ tests.async.test_launcher::test_browser_type_executable_path_should_work[firefox
 tests.async.test_launcher::test_browser_type_launch_should_reject_all_promises_when_browser_is_closed[firefox]	linux	F178g
 tests.async.test_launcher::test_browser_type_launch_should_reject_if_executable_path_is_invalid[firefox]	linux	F178-4
 tests.async.test_launcher::test_browser_type_launch_should_reject_if_executable_path_is_invalid[firefox]	windows	F178-4
-tests.async.test_locators::test_drag_to_with_position[firefox]	linux	F178f
-tests.async.test_locators::test_drag_to_with_position[firefox]	windows	F178f
 tests.async.test_locators::test_drop_should_drop_a_file_by_local_path[firefox]	linux	F178p
 tests.async.test_locators::test_drop_should_drop_a_file_by_local_path[firefox]	windows	F178p
 tests.async.test_locators::test_drop_should_drop_a_file_payload[firefox]	linux	F178p
@@ -688,7 +686,6 @@ tests.async.test_navigation::test_frame_goto_should_continue_after_client_redire
 tests.async.test_navigation::test_frame_goto_should_continue_after_client_redirect[firefox]	windows	F178e
 tests.async.test_navigation::test_frame_goto_should_reject_when_frame_detaches[firefox]	linux	F178z
 tests.async.test_navigation::test_frame_goto_should_reject_when_frame_detaches[firefox]	windows	F178z
-tests.async.test_navigation::test_frame_wait_for_nav_should_fail_when_frame_detaches[firefox]	windows	F178e
 tests.async.test_navigation::test_goto_should_fail_when_exceeding_browser_context_navigation_timeout[firefox]	linux	F178e
 tests.async.test_navigation::test_goto_should_fail_when_exceeding_browser_context_navigation_timeout[firefox]	windows	F178e
 tests.async.test_navigation::test_goto_should_fail_when_exceeding_browser_context_timeout[firefox]	linux	F178e
@@ -753,8 +750,6 @@ tests.async.test_page::test_close_should_reject_all_promises[firefox]	linux	F178
 tests.async.test_page::test_close_should_reject_all_promises[firefox]	windows	F178d
 tests.async.test_page::test_close_should_run_beforeunload_if_asked_for[firefox]	linux	F178d
 tests.async.test_page::test_close_should_run_beforeunload_if_asked_for[firefox]	windows	F178d
-tests.async.test_page::test_drag_and_drop_with_position[firefox]	linux	F178f
-tests.async.test_page::test_drag_and_drop_with_position[firefox]	windows	F178f
 tests.async.test_page::test_drag_and_drop_with_tweened_mouse_movement[firefox]	linux	F178f
 tests.async.test_page::test_drag_and_drop_with_tweened_mouse_movement[firefox]	windows	F178f
 tests.async.test_page::test_expose_binding_should_serialize_cycles[firefox]	linux	F178a
@@ -1169,7 +1164,9 @@ tests.async.test_screenshot::test_should_screenshot_with_mask[firefox]	linux	F17
 tests.async.test_screenshot::test_should_screenshot_with_mask[firefox]	windows	F178-3y
 tests.async.test_selector_generator::test_should_use_data_test_id_in_strict_errors[firefox]	linux	F178z
 tests.async.test_selector_generator::test_should_use_data_test_id_in_strict_errors[firefox]	windows	F178z
+tests.async.test_selectors_misc::test_should_throw_already_registered_error_when_registering[firefox]	linux	F178-3x
 tests.async.test_tap::test_locators_tap[firefox]	linux	F178r
+tests.async.test_selectors_misc::test_should_throw_already_registered_error_when_registering[firefox]	windows	F178-3x
 tests.async.test_tap::test_locators_tap[firefox]	windows	F178r
 tests.async.test_tap::test_should_not_send_mouse_events_touchend_is_canceled[firefox]	linux	F178r
 tests.async.test_tap::test_should_not_send_mouse_events_touchend_is_canceled[firefox]	windows	F178r
