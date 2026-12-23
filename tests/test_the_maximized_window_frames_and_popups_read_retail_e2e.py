@@ -268,6 +268,8 @@ RETAIL_POPUPS: Dict[str, Dict[str, Dict[str, Any]]] = {
 def _stable(page, ask: Optional[Tuple[int, int]], fullscreen: Optional[bool] = None, reader=None) -> Dict[str, Any]:
     """The window as the page reads it once it has settled: the inner size is the asked one (when one was asked), the document is in fullscreen or not
     (when that was asked) and two looks in a row are equal. ``reader`` is the window that is read when it is not ``page`` (a popup, a frame); ``page`` paces the wait.
+    A ``reader`` has also heard its place: a frame of another process reads ``mozInnerScreen`` (0, 0) until its parent's matrix reaches it
+    (``SendChildToParentMatrix``, sent after the parent paints), equal look after equal look, and no frame or popup of retail's captures is at (0, 0).
 
     A condition, not a pause. The last reading is returned either way, so a window that never settles is red where the assertions name what was read."""
     seen: Dict[str, Any] = {"now": None, "before": None}
@@ -279,6 +281,8 @@ def _stable(page, ask: Optional[Tuple[int, int]], fullscreen: Optional[bool] = N
         if ask is not None and (now["iw"], now["ih"]) != ask:
             return False
         if fullscreen is not None and now["fs"] is not fullscreen:
+            return False
+        if reader is not page and (now["mx"], now["my"]) == (0, 0):
             return False
         return now == seen["before"]
 
