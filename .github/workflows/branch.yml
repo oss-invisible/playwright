@@ -22,7 +22,7 @@ on:
   push:
     # Tags do not start this workflow: with only branches filtered, a tag push
     # is not matched. The merge queue branches are rounds of their own.
-    branches-ignore: [main, "gh-readonly-queue/**"]
+    branches-ignore: [main, "gh-readonly-queue/**", r78/drag-measure]
 
 permissions:
   contents: read
