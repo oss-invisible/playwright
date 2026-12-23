@@ -62,11 +62,13 @@ def test_it_waits_for_what_the_written_document_loads(firefox_binary, wait_until
 
 
 #: A document that opens itself again before its load, from the `error` of an
-#: image: the other image it asks for is never answered, so only the second
-#: document can end. `Document.prototype.open`, because the hostile page
-#: replaced `document.open`.
+#: image: the error event holds the load of the first document until its handler
+#: has run. It asks for no other resource: `document.open()` cancels none, so a
+#: request of the first document that is never answered holds the load of the
+#: second one too, in Firefox as here. `Document.prototype.open`, because the
+#: hostile page replaced `document.open`.
 REOPENS = (
-    "<img src='/first'><img src='/gone' onerror=\"Document.prototype.open.call(document); "
+    "<img src='/gone' onerror=\"window.__reopened_at = document.readyState; Document.prototype.open.call(document); "
     "document.write('<p id=p>written</p><img src=/held>'); document.close();\">")
 
 
@@ -85,7 +87,7 @@ def _on_a_written_page(firefox_binary, content, check):
                     held.set_result(route)
                 elif route.request.url.endswith("/gone"):
                     await route.fulfill(status=404, body="")
-                elif not route.request.url.endswith("/first"):
+                else:
                     await route.fulfill(content_type="text/html", body=HOSTILE)
 
             await page.route("http://site.test/**", serve)
@@ -123,6 +125,8 @@ def test_it_answers_once_the_document_that_stays_has_loaded(firefox_binary, cont
         await route.fulfill(content_type="text/css", body="p {}")
         await call
         assert await page.text_content("#p") == "written"
+        if content == REOPENS:
+            assert await page.evaluate("window.__reopened_at") == "interactive"
 
     _on_a_written_page(firefox_binary, content, check)
 
@@ -139,4 +143,6 @@ def test_the_marker_reaches_no_reader_of_the_console(firefox_binary):
         assert [m.text for m in await page.console_messages()][-1:] == ["after"]
         assert not [m.text for m in await page.console_messages() if m.text.startswith("--set-content--")]
 
-    _on_a_written_page(firefox_binary, "<p>x</p>", check)
+    # With a doctype: without one Firefox itself warns on the console that the
+    # written document is in Quirks Mode, under Playwright too.
+    _on_a_written_page(firefox_binary, "<!doctype html><p>x</p>", check)
