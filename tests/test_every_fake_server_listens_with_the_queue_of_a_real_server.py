@@ -12,7 +12,9 @@ connection:
   TCP side, the wire capture, the page servers of the locale probe, the TURN chain and the `local_https_page` fixture;
 * no helper of `tests/` (`_*.py`, `conftest.py`) asks for a queue of its own: a `listen(<number>)`, a `request_queue_size = <number>`, a `socketserver`
   class that leaves the default of 5, or a direct `TCPServer`/`HTTPServer` is named with its line and the fix, so the next fake server cannot be written
-  with a small queue again; the scan is proved on small synthetic sources.
+  with a small queue again; the scan is proved on small synthetic sources;
+* no `test_*.py` calls `listen` with anything but `LISTEN_QUEUE`, nor sets a `request_queue_size` of its own. The servers of the standard library
+  that the test files still build (a queue of 5) are counted file by file in a list that only shrinks, so a new one is red.
 
 Known-bad input: `listen(16)`, `listen(32)`, a `ThreadingTCPServer` that leaves the 5 of `socketserver`, a `ThreadingHTTPServer(...)`. The green case is
 `listen(LISTEN_QUEUE)` and `LocalServer`.
@@ -269,6 +271,96 @@ def test_no_fake_server_of_the_helpers_listens_with_a_number_of_its_own():
             problems.append("%s: the exception names a file that does not exist: remove it from the list" % name)
     assert not problems, "\n".join(problems) + "\n" + THE_RULE
     assert positives >= 1, "the scan found no listen(LISTEN_QUEUE) in the helpers: it reads nothing it should read (%s)" % THE_RULE
+
+
+#: Debt of the test files: how many servers of the standard library (a queue of 5) each one builds TODAY. A count that grows, or that shrinks
+#: without this list shrinking with it, is red. A `listen` or a `request_queue_size` of its own is never owed.
+TEST_FILE_SERVERS_DEBT: Dict[str, int] = {
+    "test_a_click_that_closes_its_page_e2e.py": 1,
+    "test_a_click_waits_for_the_navigation_it_plans_e2e.py": 1,
+    "test_a_context_route_leaves_the_cache_on_e2e.py": 1,
+    "test_a_goto_to_a_response_with_no_document_ends_e2e.py": 1,
+    "test_a_launch_without_a_session_gets_one_e2e.py": 1,
+    "test_a_navigation_that_moved_is_told_by_the_engine_e2e.py": 1,
+    "test_a_page_cannot_probe_the_juggler_e2e.py": 1,
+    "test_a_page_over_ipv6_gathers_on_a_machine_declared_without_it_e2e.py": 1,
+    "test_a_page_that_moves_on_e2e.py": 1,
+    "test_a_port_number_is_held_until_it_is_used.py": 1,
+    "test_a_request_says_what_it_is_e2e.py": 1,
+    "test_a_tiny_download_on_a_served_browser_is_saved_e2e.py": 1,
+    "test_ab_network.py": 1,
+    "test_an_isolated_page_and_the_next_e2e.py": 1,
+    "test_bypass_csp_e2e.py": 1,
+    "test_canvas_reads_as_drawn.py": 1,
+    "test_ci_host_gate_ab.py": 1,
+    "test_context_locale_e2e.py": 1,
+    "test_cross_origin_iframe.py": 2,
+    "test_download_is_intercepted_e2e.py": 2,
+    "test_expose_binding_e2e.py": 1,
+    "test_fission_iframe_crash_e2e.py": 1,
+    "test_frames_outlive_the_back_forward_cache_e2e.py": 1,
+    "test_geolocation_reads_nothing_of_the_host_windows_e2e.py": 1,
+    "test_goto_and_every_way_it_is_stopped_e2e.py": 1,
+    "test_goto_networkidle_after_spa_e2e.py": 1,
+    "test_goto_script_redirect_e2e.py": 1,
+    "test_long_session_e2e.py": 1,
+    "test_mouse_events_keep_their_values_e2e.py": 1,
+    "test_navigation_response.py": 1,
+    "test_nested_frame_actions.py": 1,
+    "test_networkidle_reaches_the_client_e2e.py": 1,
+    "test_nothing_of_a_context_leaves_the_windows_and_the_ocsp_e2e.py": 1,
+    "test_oop_frame_element.py": 1,
+    "test_oop_frame_geometry.py": 1,
+    "test_page_number_follows_the_call.py": 1,
+    "test_popup_destinations_e2e.py": 1,
+    "test_popup_pages.py": 1,
+    "test_popups_reach_the_client_e2e.py": 1,
+    "test_requestless_navigation.py": 1,
+    "test_route_abort_code.py": 1,
+    "test_route_e2e.py": 1,
+    "test_route_post_data_e2e.py": 1,
+    "test_route_sends_a_navigation_elsewhere_e2e.py": 1,
+    "test_route_superseded_e2e.py": 1,
+    "test_same_document_goto_e2e.py": 1,
+    "test_same_document_navigation.py": 1,
+    "test_scroll_only_if_needed_e2e.py": 1,
+    "test_service_workers_blocked.py": 1,
+    "test_set_offline_e2e.py": 1,
+    "test_software_compositing_is_declared_e2e.py": 1,
+    "test_the_callers_code_runs_once_e2e.py": 1,
+    "test_the_device_enumeration_takes_the_declared_time_e2e.py": 2,
+    "test_the_favicon_stays_out_of_sight_e2e.py": 1,
+    "test_the_host_fontconfig_rules_do_not_reach_the_text_pixels_linux_e2e.py": 1,
+    "test_the_http_proxy_helper_asks_for_credentials.py": 1,
+    "test_the_shutdown_ping_leaves_by_the_background_task_e2e.py": 1,
+    "test_turn_over_tcp_is_tried_for_real_e2e.py": 1,
+    "test_ua_widget_not_selectable.py": 1,
+}
+
+
+def test_no_test_file_listens_with_a_number_of_its_own():
+    files = sorted(TESTS.glob("test_*.py"))
+    assert len(files) > 100 and pathlib.Path(__file__).resolve() in files, len(files)
+    problems: List[str] = []
+    positives = 0
+    for path in files:
+        source = path.read_text(encoding="utf-8")
+        positives += _positives(source)
+        servers = []
+        for finding in scan(source):
+            if finding.what.startswith(("a listen", "a request_queue_size")):
+                problems.append("%s:%d: %s (%s): %s" % (path.name, finding.line, finding.what, finding.text, finding.fix))
+            else:
+                servers.append(finding)
+        owed = TEST_FILE_SERVERS_DEBT.get(path.name, 0)
+        if len(servers) != owed:
+            problems.append("%s: %d servers that keep the queue of 5, the list says %d (lines %s): make a _servers.LocalServer, or shrink the list"
+                            % (path.name, len(servers), owed, [f.line for f in servers]))
+    for name in TEST_FILE_SERVERS_DEBT:
+        if not (TESTS / name).exists():
+            problems.append("%s: the exception names a file that does not exist: remove it from the list" % name)
+    assert not problems, "\n".join(problems) + "\n" + THE_RULE
+    assert positives >= 1, "the scan found no listen(LISTEN_QUEUE) in the test files: it reads nothing it should read (%s)" % THE_RULE
 
 
 # -------------------------------------------------------------------------------------------------------------- the scan, on small sources of its own

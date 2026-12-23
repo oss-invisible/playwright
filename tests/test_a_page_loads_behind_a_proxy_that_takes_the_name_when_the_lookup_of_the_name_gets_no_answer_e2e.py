@@ -61,6 +61,7 @@ import _retail_reference as retail
 from _proxy_lab import DOH_PROVIDER_HOSTS, RETAIL_PREFS
 from _session_end import EndingPlaywright
 from _stock_twin import BrokenControl
+from _servers import LISTEN_QUEUE
 from invisible_playwright.sync_api import TimeoutError as PlaywrightTimeout
 
 pytestmark = pytest.mark.e2e
@@ -147,7 +148,7 @@ class _MuteServer:
     def __init__(self) -> None:
         self._socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         self._socket.bind(("127.0.0.1", 0))
-        self._socket.listen(64)
+        self._socket.listen(LISTEN_QUEUE)
         self.port = self._socket.getsockname()[1]
 
     def close(self) -> None:

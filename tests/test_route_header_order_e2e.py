@@ -18,6 +18,7 @@ import threading
 import pytest
 
 from invisible_playwright import InvisiblePlaywright
+from _servers import LISTEN_QUEUE
 
 pytestmark = pytest.mark.e2e
 
@@ -35,7 +36,7 @@ class _RawServer:
         self.seen = []
         self.sock = socket.socket()
         self.sock.bind(("127.0.0.1", 0))
-        self.sock.listen(16)
+        self.sock.listen(LISTEN_QUEUE)
         self.port = self.sock.getsockname()[1]
         threading.Thread(target=self._accept, daemon=True).start()
 

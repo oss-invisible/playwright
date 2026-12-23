@@ -10,6 +10,7 @@ import threading
 import pytest
 
 from invisible_playwright import InvisiblePlaywright
+from _servers import LISTEN_QUEUE
 
 TITLE = b"secure-ok"
 
@@ -44,7 +45,7 @@ def _serve_https(cert_path, key_path, hits):
     ctx.load_cert_chain(str(cert_path), str(key_path))
     s = socket.socket()
     s.bind(("127.0.0.1", 0))
-    s.listen(16)
+    s.listen(LISTEN_QUEUE)
 
     def one(conn):
         try:
