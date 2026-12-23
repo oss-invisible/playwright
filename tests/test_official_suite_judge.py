@@ -89,6 +89,53 @@ def test_stock_alone_failing_is_said_and_is_not_red():
     assert len(notes) == 1 and "m::b" in notes[0]
 
 
+def test_stock_failing_a_listed_failure_of_ours_is_said_and_is_not_red():
+    listed = {("linux", "m::b"): "F178z"}
+    results = ours(b=("failed", "x"))
+    results[("stock", "linux")] = {"m::a": ("passed", ""), "m::b": ("failed", "")}
+    notes = []
+    assert reds(listed, results, fresh_stock=True, notes=notes) == []
+    assert len(notes) == 1 and "m::b" in notes[0]
+    results[("ours", "linux")]["m::b"] = ("skipped", "")
+    assert any("stock.tsv says passed, stock gave failed" in r for r in reds(listed, results, fresh_stock=True))
+
+
+def test_a_listed_failure_that_stock_is_recorded_to_share_stays_red_when_stock_passes():
+    recorded = {("linux", "m::a"): "passed", ("linux", "m::b"): "failed"}
+    results = ours(b=("passed", ""))
+    results[("stock", "linux")] = {"m::a": ("passed", ""), "m::b": ("passed", "")}
+    assert any("stock.tsv says failed, stock gave passed" in r for r in reds({("linux", "m::b"): "F178z"}, results, stock=recorded, fresh_stock=True))
+
+
+def late(numbers):
+    return "AssertionError: should return last errors assert [%s..." % ", ".join(f"'error{n}'" for n in numbers)
+
+
+def test_page_errors_missing_only_the_last_ones_count_as_passed_on_both_sides():
+    name = judge.LATE_ERRORS_TESTS[0]
+    results = {(side, "linux"): {name: ("failed", late(range(177, 198)) + ", 'error19")} for side in ("ours", "stock")}
+    notes = []
+    judge.settle(results, notes)
+    assert [results[(side, "linux")][name] for side in ("ours", "stock")] == [("passed", "")] * 2
+    assert len(notes) == 2
+
+
+def test_any_other_ending_of_the_page_errors_test_stays_as_it_is():
+    name = judge.LATE_ERRORS_TESTS[1]
+    others = [
+        (name, late([177, 178, 180])),
+        (name, late([179, 178, 177])),
+        (name, late(range(202, 210))),
+        (name, late([177])),
+        (name, "AssertionError: should be at least 100 errors assert 0 >= 100 + where 0 = len([])"),
+        ("m::b", late(range(177, 198))),
+    ]
+    for test, message in others:
+        results = {("ours", "linux"): {test: ("failed", message)}}
+        judge.settle(results, [])
+        assert results[("ours", "linux")][test] == ("failed", message)
+
+
 def test_the_lists_only_shorten():
     assert judge.shortened(STOCK, STOCK, {("linux", "m::a"): "F178a"}, {}) == []
     assert len(judge.shortened(STOCK, {}, {}, {("linux", "m::a"): "F178a"})) == 3

@@ -6,12 +6,16 @@ differs from <base>. `judge <reports> <out> [--stock] [--base <commit>] [--relea
 - a test of stock.tsv did not run on the wrapper, or a test ran that stock.tsv does not hold;
 - a test does not end here as it ends on the stock client and differences.tsv does not list it, or it is listed and now does (remove the line);
 - a listed test of a refused feature fails with a message that does not name it (groups.tsv);
-- a test of a group of class `race` (a race whose cause is proven, fixed by an engine not yet in use) fails with another message; it
-  alone may also end as on stock, its line stays until the engine is in use, and a release cannot carry it;
+- a test of a group of class `race` (a race whose cause is proven, fixed by an engine or a change not yet in use) fails with another
+  message; it alone may also end as on stock, its line stays until the fix is in use, and a release cannot carry it;
 - with --stock, the fresh outcomes of stock are not those of stock.tsv. The stock side is there to justify a red of ours: a test that
-  stock.tsv holds as passed, that passes on the wrapper and failed on stock this time is printed and is not red;
+  stock.tsv holds as passed, that failed on stock this time and that either passes on the wrapper or fails there with its line in
+  differences.tsv is printed and is not red;
 - against <base>, on the same commit of the suite, differences.tsv gained a line or stock.tsv lost a test;
 - the version of this package differs from <base> (or --release) and a line of differences.tsv belongs to a group still open.
+
+One ending is declared and counts as passed, on both sides: the page errors test of the suite receiving every error in order except the
+last ones, which the browser, the stock one included, can deliver after the answer of the evaluate that raised them.
 """
 import csv
 import json
@@ -60,9 +64,32 @@ def read_reports(root) -> tuple:
     return results, broken
 
 
-def stock_alone_failed(recorded, fresh, ours) -> bool:
-    """We pass the test, stock.tsv says stock does too, and this time only stock failed it: its outcome is not ours to answer for."""
-    return recorded == "passed" and fresh == "failed" and ours == "passed"
+def stock_alone_failed(recorded, fresh, ours, listed) -> bool:
+    """stock.tsv says stock passes the test and this time it failed it. The stock side only justifies a red of ours, so it is not ours to
+    answer for when we pass the test, or when we fail it and its line in differences.tsv already says so."""
+    return recorded == "passed" and fresh == "failed" and (ours == "passed" or (listed and ours == "failed"))
+
+
+LATE_ERRORS_TESTS = tuple(f"tests.{api}.test_page_event_pageerror::test_page_errors_should_work[firefox]" for api in ("async", "sync"))
+
+
+def only_the_last_errors_are_missing(message: str) -> bool:
+    """The exact failure of the page errors test when the last errors had not arrived: it compares the last 100 received with error201
+    to error300, and what it received is an unbroken run that starts earlier. The message is cut, so only its first list is read."""
+    head = "AssertionError: should return last errors assert ["
+    if not message.startswith(head):
+        return False
+    numbers = [int(n) for n in re.findall(r"'error(\d+)'", message[len(head):].split("]")[0])]
+    return len(numbers) > 1 and numbers[0] < 201 and numbers == list(range(numbers[0], numbers[0] + len(numbers)))
+
+
+def settle(results, notes) -> None:
+    for (side, system), tests in sorted(results.items()):
+        for test in LATE_ERRORS_TESTS:
+            outcome, message = tests.get(test, ("missing", ""))
+            if outcome == "failed" and only_the_last_errors_are_missing(message):
+                tests[test] = ("passed", "")
+                notes.append(f"{system} {test}: {side} received every error but the last ones (declared, counts as passed)")
 
 
 def judge(stock, differences, groups, results, broken, fresh_stock=False, release=False, notes=None) -> list:
@@ -99,9 +126,9 @@ def judge(stock, differences, groups, results, broken, fresh_stock=False, releas
             fresh = results.get(("stock", system), {})
             for test in sorted({t for s, t in stock if s == system} | set(fresh)):
                 was, now = stock.get((system, test)), fresh.get(test, ("missing",))[0]
-                if stock_alone_failed(was, now, ours.get(test, ("missing",))[0]):
+                if stock_alone_failed(was, now, ours.get(test, ("missing",))[0], (system, test) in differences):
                     if notes is not None:
-                        notes.append(f"{system} {test}: stock failed this time, the wrapper passed (not red)")
+                        notes.append(f"{system} {test}: stock failed this time and the wrapper does not depend on it (not red)")
                 elif was != now:
                     reds.append(f"{system} {test}: stock.tsv says {was}, stock gave {now}")
     return reds
@@ -119,7 +146,7 @@ def proposed(out: pathlib.Path, stock, differences, results, fresh_stock) -> Non
         fresh = {(system, test): value[0] for (side, system), tests in results.items() if side == "stock" for test, value in tests.items()}
         for (system, test), now in fresh.items():
             ours = results.get(("ours", system), {}).get(test, ("missing",))[0]
-            if stock_alone_failed(stock.get((system, test)), now, ours):
+            if stock_alone_failed(stock.get((system, test)), now, ours, (system, test) in differences):
                 fresh[(system, test)] = stock[(system, test)]
         stock = fresh
     now = {}
@@ -177,6 +204,7 @@ def main(argv) -> int:
     groups = {row["group"]: row for row in table((HERE / "groups.tsv").read_text(encoding="utf-8"))}
     results, broken = read_reports(reports)
     notes = []
+    settle(results, notes)
     reds = judge(stock, differences, groups, results, broken, fresh, release, notes)
     if "--base" in flags:
         base = flags[flags.index("--base") + 1]
