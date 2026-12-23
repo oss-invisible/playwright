@@ -88,6 +88,9 @@ class FakeInjected:
     def bounding_box(self, frame_id, element):
         return dict(self._page.box) if self._page.box else None
 
+    def border_widths(self, frame_id, element):
+        return (0.0, 0.0)
+
     def dispose(self, frame_id, element):
         self._page.disposed.append(element)
 

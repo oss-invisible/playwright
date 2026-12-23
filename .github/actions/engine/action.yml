@@ -20,6 +20,9 @@ outputs:
   ff:
     description: The path of the browser of the engine of the round.
     value: ${{ steps.published.outputs.ff || steps.candidate.outputs.ff }}
+  mode:
+    description: Which engine this is, "published" or "candidate" (the answer of scripts/ci_engine_candidate.py).
+    value: ${{ steps.resolve.outputs.mode }}
 runs:
   using: composite
   steps:
