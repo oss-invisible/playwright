@@ -68,7 +68,15 @@ def state():
 LOG = []
 
 
+SITES = None  # the sites of the round in progress
+
+
 class RecordingMouse(control._SystemMouse):
+    """The retail mouse of the control, as a hand moves it while a button is held: a first move past the drag threshold, then, once the page has said dragstart, ten distinct moves to the
+    point asked for, one every 16 ms. The loop of the system calls DragOver on a new mouse message: one move alone gives it none."""
+
+    down, last, fast = False, (0.0, 0.0), False
+
     def _send(self, flags, dx=0, dy=0):
         before = state()
         error = None
@@ -79,19 +87,51 @@ class RecordingMouse(control._SystemMouse):
             raise
         finally:
             after = state()
-            time.sleep(0.2)  # a study: the state once the system has had time to deliver the input
-            LOG.append({"flags": flags, "dx": dx, "dy": dy, "sendinput": error or 1, "before": before, "after": after, "later": state()})
+            if not self.fast:
+                time.sleep(0.2)  # a study: the state once the system has had time to deliver the input
+            LOG.append({"flags": flags, "dx": dx, "dy": dy, "sendinput": error or 1, "before": before, "after": after, "later": None if self.fast else state()})
+
+    def button(self, step, count):
+        super().button(step, count)
+        self.down = step == ("down", "left")
+
+    def move(self, x, y):
+        if not self.down:
+            super().move(x, y)
+            self.last = (x, y)
+            return
+        self.fast = True
+        try:
+            if not any(seen["query"]["type"] == ["dragstart"] for seen in SITES.seen("A", "/drag")):
+                super().move(self.last[0] + 8, self.last[1] + 8)
+                for _ in range(300):
+                    if any(seen["query"]["type"] == ["dragstart"] for seen in SITES.seen("A", "/drag")):
+                        break
+                    time.sleep(0.016)
+                else:
+                    LOG.append({"note": "the server never heard dragstart"})
+            for left in range(10, -1, -1):  # eleven positions, one pixel apart, ending at the point asked for
+                super().move(x - left, y)
+                time.sleep(0.016)
+        finally:
+            self.fast = False
+        self.last = (x, y)
 
 
 control._SystemMouse = RecordingMouse
 os.environ["MOZ_REMOTE_ALLOW_SYSTEM_ACCESS"] = "1"
+# the page of the control, which also tells the server of dragstart (the test tells only dragover and drop)
+TOLD = "(type === 'dragover' || type === 'drop')"
+assert TOLD in control.PAGE
+PAGE = control.PAGE.replace(TOLD, "(type === 'dragover' || type === 'drop' || type === 'dragstart')")
 rounds = []
 for number in range(ROUNDS):
     del LOG[:]
     with Sites() as sites:
+        SITES = sites
         sites.route("B", "/frame", control.FRAME)
         sites.route("A", "/drag", "")
-        sites.route("A", "/page", control.PAGE.replace("@FRAME@", sites.url("B", "/frame")))
+        sites.route("A", "/page", PAGE.replace("@FRAME@", sites.url("B", "/frame")))
         outcome = "passed"
         try:
             records = control._retail(sites.url("A", "/page"), sites)
