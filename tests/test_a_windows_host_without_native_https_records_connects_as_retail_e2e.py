@@ -39,6 +39,8 @@ FIRST_BUILD_WITH_NATIVE_HTTPS = 22000
 SEED = 6023
 SUFFIX = ".hostfloor.test"
 LOOPBACK = "127.0.0.1"
+#: The system resolver of the host asks this port and no other.
+DNS_PORT = 53
 #: An HTTPS record with priority 1, target "." and no parameter: its presence alone makes a browser that reads it go to https.
 HTTPS_RDATA = b"\x00\x01\x00"
 RULE_COMMENT = "invisible host floor test"
@@ -51,7 +53,7 @@ class LabDns:
     def __init__(self) -> None:
         self.asked = []
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        self.sock.bind((LOOPBACK, 53))
+        self.sock.bind((LOOPBACK, DNS_PORT))
         ignore_port_unreachable(self.sock)
         self.thread = threading.Thread(target=self._serve, daemon=True)
         self.thread.start()

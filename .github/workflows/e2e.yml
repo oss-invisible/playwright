@@ -1124,6 +1124,23 @@ jobs:
           print(counts)
           sys.exit(0 if counts == {"tests": 4, "failures": 0, "errors": 0, "skipped": 0} else 1)
           PY
+      # The source of the entry of a name whose lookup fails on the name road of a SOCKS5 proxy (the row wrapper.e2e.doh, one file, one test): the CONNECT goes on by name, so the page loads as behind that proxy on a retail Firefox.
+      # The limit of the step, 2 minutes, is provisional: the step has not run yet, and it is derived again from the first measured run. Part 6 of this job.
+      - name: Run a name whose lookup fails on the name road of a SOCKS5 proxy
+        if: matrix.part == 6
+        timeout-minutes: 2
+        env:
+          PYTHONUNBUFFERED: "1"
+        run: |
+          xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" env -u PYTEST_ADDOPTS INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_a_failed_lookup_on_the_name_road_goes_on_by_name_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rfEs -v --junitxml="$RUNNER_TEMP/name-road-fallback-e2e.xml"
+          python - "$RUNNER_TEMP/name-road-fallback-e2e.xml" <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          root = ET.parse(sys.argv[1]).getroot()
+          suite = root if root.tag == "testsuite" else root.find("testsuite")
+          counts = {k: int(suite.get(k, 0)) for k in ("tests", "failures", "errors", "skipped")}
+          print(counts)
+          sys.exit(0 if counts == {"tests": 1, "failures": 0, "errors": 0, "skipped": 0} else 1)
+          PY
       # The source of the entry of a page behind a proxy whose DoH does not answer (the row wrapper.e2e.doh, one file, eight cases): retail Firefox 159 behind the same proxy and provider is the control of every case. Part 7 of this job.
       # The limit of the step, 8 minutes, is provisional: the step has not run yet, and it is derived again from the first measured run (the double of its longest duration, rounded up to a whole minute).
       - name: Run a page behind a proxy whose DoH does not answer, retail and ours
@@ -1160,6 +1177,7 @@ jobs:
             ${{ runner.temp }}/speak-e2e.xml
             ${{ runner.temp }}/connect-https-rr-e2e.xml
             ${{ runner.temp }}/lookup-on-a-new-connection-e2e.xml
+            ${{ runner.temp }}/name-road-fallback-e2e.xml
             ${{ runner.temp }}/doh-no-answer-e2e.xml
           if-no-files-found: ignore
           retention-days: 14
