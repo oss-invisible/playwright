@@ -68,7 +68,7 @@ class _Connection:
 def test_a_removal_made_before_the_browser_had_exited_is_made_again():
     for reaper in (_Reaper(), None):
         removed = []
-        removal = SessionRemoval(lambda: removed.append(1))
+        removal = SessionRemoval(lambda removed=removed: removed.append(1))
         removal.after_shutdown()
         removal.close(_Connection(reaper))
         assert len(removed) == 2, reaper
