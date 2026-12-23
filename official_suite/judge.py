@@ -109,14 +109,15 @@ LATE_ERRORS_TESTS = tuple(f"tests.{api}.test_page_event_pageerror::test_page_err
 UNRELATED = ("zq 0", "AssertionError: kx")
 
 
-def accepts_any_failure(message: str) -> bool:
-    return message != "-" and all(re.fullmatch(message, sentence) for sentence in UNRELATED)
-
-
 def named(group, message: str) -> bool:
     """Whether the message is the one of the group: a decided difference states the whole message, the others a part of it."""
     find = re.fullmatch if RETAIL_SOURCE.match(group.get("source", "")) else re.search
     return find(group["message"], message) is not None
+
+
+def accepts_any_failure(group) -> bool:
+    """Read as `named` reads it: an empty message, `.` or `^` take any failure where only a part has to match."""
+    return group.get("message", "-") != "-" and all(named(group, sentence) for sentence in UNRELATED)
 
 
 def only_the_last_errors_are_missing(message: str) -> bool:
@@ -138,7 +139,7 @@ def judge(stock, differences, groups, results, broken, fresh_stock=False, releas
     reds += [f"group {name}: fixed_by names the engine that fixes a race: it takes class race, a message, a source and firefox-<n>"
              for name, group in sorted(groups.items()) if group.get("fixed_by") and fixing_engine(group) is None]
     reds += [f"group {name}: its message accepts any failure, it has to name the failure it stands for"
-             for name, group in sorted(groups.items()) if accepts_any_failure(group.get("message") or "-")]
+             for name, group in sorted(groups.items()) if accepts_any_failure(group)]
     engine = engine_in_use() if engine is None else engine
     for key, group in sorted(differences.items()):
         fixer = fixing_engine(groups[group]) if group in groups else None
