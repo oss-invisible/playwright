@@ -16,10 +16,11 @@ class _Context:
 
 
 class _Browser:
-    def __init__(self, events: List[str]) -> None:
-        self._events = events
+    def __init__(self, events: List[str], contexts: List[Dict[str, Any]]) -> None:
+        self._events, self._contexts = events, contexts
 
     def new_context(self, **kwargs: Any) -> _Context:
+        self._contexts.append(kwargs)
         return _Context()
 
     def close(self) -> None:
@@ -27,20 +28,20 @@ class _Browser:
 
 
 class _Firefox:
-    def __init__(self, launches: List[Dict[str, Any]], events: List[str], fail: bool) -> None:
-        self._launches, self._events, self._fail = launches, events, fail
+    def __init__(self, launches: List[Dict[str, Any]], events: List[str], fail: bool, contexts: List[Dict[str, Any]]) -> None:
+        self._launches, self._events, self._fail, self._contexts = launches, events, fail, contexts
 
     def launch(self, **kwargs: Any) -> _Browser:
         self._events.append("launch")
         self._launches.append(kwargs)
         if self._fail:
             raise RuntimeError("the launch fails")
-        return _Browser(self._events)
+        return _Browser(self._events, self._contexts)
 
 
 class _Playwright:
-    def __init__(self, launches: List[Dict[str, Any]], events: List[str], fail: bool) -> None:
-        self.firefox = _Firefox(launches, events, fail)
+    def __init__(self, launches: List[Dict[str, Any]], events: List[str], fail: bool, contexts: List[Dict[str, Any]]) -> None:
+        self.firefox = _Firefox(launches, events, fail, contexts)
 
     def __enter__(self) -> "_Playwright":
         return self
@@ -49,10 +50,11 @@ class _Playwright:
         return False
 
 
-def install(monkeypatch, events: List[str] = None, fail: bool = False) -> List[Dict[str, Any]]:
-    """``_stock_twin._on_stock`` on a client that records its launches (the keywords of each) in the list returned, and its steps in ``events``."""
+def install(monkeypatch, events: List[str] = None, fail: bool = False, contexts: List[Dict[str, Any]] = None) -> List[Dict[str, Any]]:
+    """``_stock_twin._on_stock`` on a client that records its launches (the keywords of each) in the list returned, and its steps in ``events``, the keywords of each context in ``contexts``."""
     launches: List[Dict[str, Any]] = []
     events = [] if events is None else events
-    monkeypatch.setattr(_stock_twin, "stock_client", lambda: (lambda: _Playwright(launches, events, fail)))
+    contexts = [] if contexts is None else contexts
+    monkeypatch.setattr(_stock_twin, "stock_client", lambda: (lambda: _Playwright(launches, events, fail, contexts)))
     monkeypatch.setattr(_stock_twin, "Chrome", type("FakeChrome", (), {"__init__": lambda self, page: None, "close": lambda self: None}))
     return launches
