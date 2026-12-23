@@ -21,14 +21,15 @@ QUOTA = CAPACITY_KIB * 1024 // 2 // 5
 MIB = 1024 * 1024
 BLOCK = 4 * MIB
 
-WRITE = """async (block) => {
+#: Puts blocks of one cache until one is refused, from block `start` on; `written` is the count of blocks the cache holds. The cache is never deleted: its
+#: bytes are counted until the garbage collector releases it, at a time no test decides.
+WRITE = """async ([block, start]) => {
   const quota = (await navigator.storage.estimate()).quota;
   const cache = await caches.open('quota');
-  let written = 0, refused = null;
+  let written = start, refused = null;
   for (; written < 14 && !refused; written++) {
     try { await cache.put('/block-' + written, new Response(new Uint8Array(block))); } catch (e) { refused = e.name; break; }
   }
-  await caches.delete('quota');
   return {quota, written, refused};
 }"""
 
@@ -40,7 +41,7 @@ def test_the_quota_a_page_reads_is_the_one_a_write_meets(firefox_binary, fixture
                              extra_prefs={DISK_KIB: CAPACITY_KIB}) as browser:
         page = browser.new_page()
         page.goto(fixture_server + PAGE, timeout=60_000)
-        read = page.evaluate(WRITE, BLOCK)
+        read = page.evaluate(WRITE, [BLOCK, 0])
     assert read == {"quota": QUOTA, "written": QUOTA // BLOCK, "refused": "QuotaExceededError"}, read
 
 
@@ -58,13 +59,13 @@ def test_a_change_of_the_quota_in_the_persona_file_moves_the_limit_a_write_meets
                           pin={"hardware.storage_quota_mb": BORN_MB}) as context:
         page = context.new_page()
         page.goto(fixture_server + PAGE, timeout=60_000)
-        born = page.evaluate(WRITE, BLOCK)
+        born = page.evaluate(WRITE, [BLOCK, 0])
         edit(profile, storage_quota_mb=NEW_MB)
 
         def moved():
             return page.evaluate(ESTIMATE) == NEW_MB * MIB
 
         assert wait_until(moved, DEADLINE_S, lambda: page.wait_for_timeout(50)), (born, page.evaluate(ESTIMATE))
-        after = page.evaluate(WRITE, BLOCK)
+        after = page.evaluate(WRITE, [BLOCK, born["written"]])
     assert born == {"quota": BORN_MB * MIB, "written": BORN_MB * MIB // BLOCK, "refused": "QuotaExceededError"}, born
     assert after == {"quota": NEW_MB * MIB, "written": NEW_MB * MIB // BLOCK, "refused": "QuotaExceededError"}, after
