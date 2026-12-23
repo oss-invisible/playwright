@@ -120,7 +120,7 @@ async function readHere(offscreen) {
     const root = await n.storage.getDirectory();
     await root.getFileHandle('a\\b', {create: true});
     out['opfs.backslash'] = 'created';
-    await root.removeEntry('a\\b');
+    await root.removeEntry('a\\b').catch(() => {});
   } catch (e) { out['opfs.backslash'] = 'error:' + e.name; }
   if (__inWindow && !offscreen) {
     __try(out, 'screen.size', () => [screen.width, screen.height]);
@@ -280,23 +280,31 @@ def _form(value):
     return repr(_shape(value))
 
 
-def shape_differences(ours: dict, retail: dict) -> list:
+#: What Linux reads, where the retail of Windows refuses the name, with an engine before firefox-78 (the engine 78 refuses it too).
+BEFORE_78_ON_LINUX = {"opfs.backslash": "created"}
+
+
+def shape_differences(ours: dict, retail: dict, before: dict = None) -> list:
     """``[(name, road, ours, retail)]``: presence, type and length of every reading against the same road of the retail Firefox,
-    and the value itself for the names of ``VALUES_AS_RETAIL``."""
+    and the value itself for the names of ``VALUES_AS_RETAIL``. A name of ``before`` is expected as it says where the retail
+    refuses it, and only that: the same value as the retail's is a difference too."""
     out = []
     for road in sorted(set(ours) | set(retail)):
         a, b = ours.get(road) or {}, retail.get(road) or {}
         for name in sorted(set(a) | set(b)):
+            expected = b.get(name, "<absent>")
+            if before and name in before and expected == "error:TypeError":
+                expected = before[name]
             left = _shape(a[name]) if name in a else "<absent>"
-            right = _shape(b[name]) if name in b else "<absent>"
+            right = _shape(expected) if name in b else "<absent>"
             if name in LENGTH_OF_THE_PERSON and isinstance(left, list) and isinstance(right, list):
                 left, right = sorted(set(left)), sorted(set(right))
-            if left != right or (name in VALUES_AS_RETAIL and a.get(name) != b.get(name)):
+            if left != right or (name in VALUES_AS_RETAIL and a.get(name, "<absent>") != expected):
                 out.append((name, road, a.get(name, "<absent>"), b.get(name, "<absent>")))
     return out
 
 
-def verdicts(ours: dict, retail: dict) -> list:
+def verdicts(ours: dict, retail: dict, before: dict = None) -> list:
     """The two verdicts that need the retail Firefox: (a) a road that disagrees where the retail does not, (c) the shape.
 
     A disagreement is the retail's too only when the retail has it on the same road for the same name AND ours reads, on the road and in
@@ -304,7 +312,7 @@ def verdicts(ours: dict, retail: dict) -> list:
     excused = {(name, road, _form(value), _form(first)) for name, road, value, first in disagreements(retail)}
     found = ["disagreement %s in %s: %r, the document reads %r" % (name, road, value, first)
              for name, road, value, first in disagreements(ours) if (name, road, _form(value), _form(first)) not in excused]
-    found += ["not as retail %s in %s: %r, retail %r" % row for row in shape_differences(ours, retail)]
+    found += ["not as retail %s in %s: %r, retail %r" % row for row in shape_differences(ours, retail, before)]
     return found
 
 

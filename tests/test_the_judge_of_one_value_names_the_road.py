@@ -7,7 +7,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(__file__)), "scripts"))
-from _coherence import DOCUMENT_ROADS, ROADS, SEEDS, disagreements, names_of, shape_differences, undeclared, unread, verdicts  # noqa: E402
+from _coherence import BEFORE_78_ON_LINUX, DOCUMENT_ROADS, ROADS, SEEDS, disagreements, names_of, shape_differences, undeclared, unread, verdicts  # noqa: E402
 
 
 def _reads():
@@ -47,6 +47,15 @@ def test_a_pressure_of_the_click_that_is_not_the_retail_s_is_named():
     retail["input"] = {"pointer.events": ["pointerdown 0.5 mouse 0 0 1 0"]}
     ours["input"] = {"pointer.events": ["pointerdown 0 mouse 0 0 1 0"]}
     assert [(name, road) for name, road, _, _ in shape_differences(ours, retail)] == [("pointer.events", "input")]
+
+
+def test_a_name_declared_for_an_engine_before_78_is_expected_as_declared_and_only_so():
+    retail, ours = _reads(), _reads()
+    retail["worker"]["opfs.backslash"], ours["worker"]["opfs.backslash"] = "error:TypeError", "created"
+    assert shape_differences(ours, retail, BEFORE_78_ON_LINUX) == []
+    assert [(name, road) for name, road, _, _ in shape_differences(ours, retail)] == [("opfs.backslash", "worker")]
+    ours["worker"]["opfs.backslash"] = "error:TypeError"
+    assert [(name, road) for name, road, _, _ in shape_differences(ours, retail, BEFORE_78_ON_LINUX)] == [("opfs.backslash", "worker")]
 
 
 def test_a_difference_between_two_roads_that_the_retail_also_has_is_not_reported():
@@ -94,6 +103,8 @@ def test_the_linux_judge_is_red_without_every_reading_names_the_seed_and_takes_t
     for seed, _ in SEEDS:
         keep(1, "retail-windows-%d.json" % seed, full)
     keep(1, "ours-linux-%d.json" % SEEDS[0][0], full)
+    for seed, _ in SEEDS:
+        keep(1, "expected-linux-%d.json" % seed, {})
     assert "no comparison" in judge(tmp_path)[0]
     wrong = json.loads(json.dumps(full))
     wrong["worker"]["nav.language"] = "en-US"

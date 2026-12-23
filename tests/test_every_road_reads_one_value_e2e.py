@@ -15,7 +15,7 @@ import sys
 import pytest
 
 sys.path.insert(0, os.path.dirname(__file__))
-from _coherence import PREFS, SEEDS, disagreements, served, undeclared, unread, verdicts, walk  # noqa: E402
+from _coherence import BEFORE_78_ON_LINUX, PREFS, SEEDS, disagreements, served, undeclared, unread, verdicts, walk  # noqa: E402
 from _retail_reference import PlaywrightDriver, RetailDriver, RetailSession, retail_executable  # noqa: E402
 
 pytestmark = pytest.mark.e2e
@@ -120,10 +120,11 @@ def retail_at():
 
 
 @pytest.fixture(scope="module", params=SEEDS, ids=["seed%d_%s" % pair for pair in SEEDS])
-def walked(request, firefox_binary):
+def walked(request, firefox_binary, engine_reaches):
     seed, locale = request.param
     reads = _read(firefox_binary, seed, locale)
     _keep("ours-%s-%d" % (sys.platform, seed), reads)
+    _keep("expected-%s-%d" % (sys.platform, seed), {} if engine_reaches("firefox-78") else BEFORE_78_ON_LINUX)
     return seed, locale, reads
 
 

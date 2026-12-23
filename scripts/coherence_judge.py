@@ -3,7 +3,8 @@
     python scripts/coherence_judge.py <folder of the artifacts>
 
 The e2e of the coherence bench (tests/test_every_road_reads_one_value_e2e.py) writes its readings under invpw-evidence/coherence:
-`retail-windows-<seed>.json` (the retail at the scale of that seed) by the Windows leg, `ours-linux-<seed>.json` by the Linux one. A missing file is red: nothing was compared.
+`retail-windows-<seed>.json` (the retail at the scale of that seed) by the Windows leg, `ours-linux-<seed>.json` by the Linux one, with
+`expected-linux-<seed>.json` beside it (what its engine is declared to read unlike the retail). A missing file is red: nothing was compared.
 Where a re-run left the same file twice, the one of the last attempt is judged.
 """
 from __future__ import annotations
@@ -34,7 +35,7 @@ def _latest(folder: Path, name: str):
 
 def judge(folder: Path) -> list:
     """The lines of the red; empty is green."""
-    wanted = [name % seed for seed, _ in SEEDS for name in ("retail-windows-%d.json", "ours-linux-%d.json")]
+    wanted = [name % seed for seed, _ in SEEDS for name in ("retail-windows-%d.json", "ours-linux-%d.json", "expected-linux-%d.json")]
     paths = {name: _latest(folder, name) for name in wanted}
     missing = [name for name, path in paths.items() if path is None]
     if missing:
@@ -45,7 +46,7 @@ def judge(folder: Path) -> list:
         stem, ref_stem = "ours-linux-%d" % seed, "retail-windows-%d" % seed
         mine, reference = reads[stem + ".json"], reads[ref_stem + ".json"]
         found += ["%s: not read: %s in %s" % (stem, what, road) for road, what in unread(mine)]
-        found += ["%s: %s" % (stem, line) for line in verdicts(mine, reference)]
+        found += ["%s: %s" % (stem, line) for line in verdicts(mine, reference, reads["expected-linux-%d.json" % seed])]
         found += ["%s: not read: %s in %s" % (ref_stem, what, road) for road, what in unread(reference)]
     return found
 
