@@ -24,6 +24,7 @@ from __future__ import annotations
 import ast
 import pathlib
 import socket
+import socketserver
 from typing import Callable, Dict, List, NamedTuple, Optional, Tuple
 
 import pytest
@@ -140,6 +141,8 @@ CASES = {
 def test_every_fake_server_listens_with_the_queue_of_a_real_server(name, request, monkeypatch, tmp_path):
     monkeypatch.setenv("RUNNER_TEMP", str(tmp_path))
     calls: List[Tuple[Optional[int], Optional[int]]] = []
+    # conftest.py gives every server of the standard library the queue; here the 5 is back, so the class under test must set its own.
+    monkeypatch.setattr(socketserver.TCPServer, "request_queue_size", 5)
     original = socket.socket.listen
 
     def recording_listen(self, *args, **kwargs):
