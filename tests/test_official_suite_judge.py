@@ -238,6 +238,8 @@ def test_a_new_line_is_red_when_the_test_fails_with_another_message():
     [
         (".*", True),
         (".+", True),
+        (".", True),
+        ("", True),
         ("(?s).*|theFrameName", True),
         ("-", False),
         ("assert 0 == 1|^AssertionError$", False),
