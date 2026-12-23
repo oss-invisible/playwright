@@ -93,7 +93,9 @@ jobs:
       - name: The requirements of the suite
         env:
           GITHUB_TOKEN: ""
-        run: python -m pip install -r suite/requirements.txt -r suite/local-requirements.txt
+        run: |
+          python -m pip install "pip==26.2"
+          python -m pip install -r suite/requirements.txt -r suite/local-requirements.txt
       - name: The probe
         timeout-minutes: 25
         env:
