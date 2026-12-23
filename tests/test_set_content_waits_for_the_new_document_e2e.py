@@ -61,6 +61,17 @@ def test_it_waits_for_what_the_written_document_loads(firefox_binary, wait_until
     asyncio.run(go())
 
 
+#: A document that opens itself again before its load, from the `error` of an
+#: image: the error event holds the load of the first document until its handler
+#: has run. It asks for no other resource: `document.open()` cancels none, so a
+#: request of the first document that is never answered holds the load of the
+#: second one too, in Firefox as here. `Document.prototype.open`, because the
+#: hostile page replaced `document.open`.
+REOPENS = (
+    "<img src='/gone' onerror=\"window.__reopened_at = document.readyState; Document.prototype.open.call(document); "
+    "document.write('<p id=p>written</p><img src=/held>'); document.close();\">")
+
+
 def _on_a_written_page(firefox_binary, content, check):
     """Open the hostile page, then hand `check` the page, the `set_content`
     arguments it wants and the route that holds `/held`."""
@@ -76,7 +87,7 @@ def _on_a_written_page(firefox_binary, content, check):
                     held.set_result(route)
                 elif route.request.url.endswith("/gone"):
                     await route.fulfill(status=404, body="")
-                elif not route.request.url.endswith("/first"):
+                else:
                     await route.fulfill(content_type="text/html", body=HOSTILE)
 
             await page.route("http://site.test/**", serve)
@@ -105,16 +116,19 @@ def test_a_wait_after_commit_is_for_the_written_document(firefox_binary, state):
     _on_a_written_page(firefox_binary, SHEET, check)
 
 
-def test_it_answers_once_the_written_document_has_loaded_without_a_timeout(firefox_binary):
+@pytest.mark.parametrize("content", [SHEET, REOPENS], ids=["timeout_0", "reopened_before_load"])
+def test_it_answers_once_the_document_that_stays_has_loaded(firefox_binary, content):
     async def check(page, content, held):
-        call = asyncio.create_task(page.set_content(content, timeout=0))
+        call = asyncio.create_task(page.set_content(content, timeout=0 if content == SHEET else None))
         route = await held
         await _still_waiting(page, call)
         await route.fulfill(content_type="text/css", body="p {}")
         await call
         assert await page.text_content("#p") == "written"
+        if content == REOPENS:
+            assert await page.evaluate("window.__reopened_at") == "interactive"
 
-    _on_a_written_page(firefox_binary, SHEET, check)
+    _on_a_written_page(firefox_binary, content, check)
 
 
 def test_the_marker_reaches_no_reader_of_the_console(firefox_binary):
@@ -129,4 +143,6 @@ def test_the_marker_reaches_no_reader_of_the_console(firefox_binary):
         assert [m.text for m in await page.console_messages()][-1:] == ["after"]
         assert not [m.text for m in await page.console_messages() if m.text.startswith("--set-content--")]
 
+    # With a doctype: without one Firefox itself warns on the console that the
+    # written document is in Quirks Mode, under Playwright too.
     _on_a_written_page(firefox_binary, "<!doctype html><p>x</p>", check)
