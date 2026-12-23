@@ -2561,11 +2561,12 @@
   "os": [
    "windows"
   ],
-  "min_tests": 3,
+  "min_tests": 4,
   "exact": true,
   "tests": [
    "tests/test_css_generics_are_the_windows_font_prefs_e2e.py",
    "tests/test_the_font_names_are_those_of_retail_e2e.py",
+   "tests/test_the_synthetic_bold_is_that_of_retail_e2e.py",
    "tests/test_the_text_metrics_are_those_of_retail_e2e.py"
   ],
   "marker": "e2e",

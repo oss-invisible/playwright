@@ -128,6 +128,6 @@ def test_the_font_names_are_those_of_retail(firefox_binary, monkeypatch, page_ur
         "retail no longer changes its answer after %r: the two states declared at the top of this test are stale, read them again" % TRIGGER)
     assert ours["before"] == ours["after"], "ours changes its answer between the two reads: %r -> %r" % (ours["before"], ours["after"])
     local = {n: (retail["after"][n], ours["after"][n]) for n in LOCAL_NAMES if retail["after"][n] != ours["after"][n]}
-    assert not local, "local() differs from retail after its loader (retail, ours): %r" % local
+    assert not local, "local() answers otherwise than retail after its loader (retail, ours): %r" % local
     differing = {n: (retail["names"][n], ours["names"][n]) for n in FAMILIES + ALIASES if retail["names"][n] != ours["names"][n]}
     assert not differing, "%d names differ from retail ([local, width] retail, ours): %r" % (len(differing), differing)
