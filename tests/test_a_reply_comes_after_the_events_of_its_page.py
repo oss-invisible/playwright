@@ -17,7 +17,7 @@ from typing import Any, Dict, List
 import pytest
 
 from invisible_playwright._juggler.dispatcher import Deferred, Server, may_answer_later
-from invisible_playwright._juggler.server import PageDispatcher
+from invisible_playwright._juggler.server import BrowserContextDispatcher, BrowserDispatcher, PageDispatcher
 
 pytestmark = pytest.mark.unit
 
@@ -194,6 +194,37 @@ def test_a_command_answered_at_once_does_not_hold_a_worker_to_wait():
     with may_answer_later():
         answer = server.handle({"guid": "page@1", "method": "requests", "params": {}})
     assert isinstance(answer, Deferred)
+    engine.answers[0].set()
+
+
+def test_closing_the_browser_ends_the_wait_for_an_event_that_never_comes():
+    """`Browser.close` says every page closed, and a closed page says nothing more: a command that waits for one of its events is
+    answered, and the close does not wait for it. The connection here stays open, so nothing but the announcement ends the wait."""
+    server, wire, engine, page = _page()
+    browser = BrowserDispatcher.__new__(BrowserDispatcher)
+    context = BrowserContextDispatcher.__new__(BrowserContextDispatcher)
+    for made, guid, parent in ((browser, "browser@1", None), (context, "context@1", browser)):
+        made.server, made.guid, made.parent, made.disposed = server, guid, parent, False
+        server.register(made)
+    browser.conn = page.context.browser.conn
+    browser.conn.close = lambda: None
+    browser._starter = page.context.browser.thread_starter
+    browser.contexts = [context]
+    browser.stop_persona_watch = lambda: None
+    browser.begin_closing = browser.end_waits_of = lambda closing: None
+    context.browser, context.pages, context._exposed = browser, [page], {}
+    context.released = lambda: None
+    page.context, page.parent = context, context
+    page._close_lock, page._announced_closed, page._ended = threading.RLock(), False, threading.Event()
+    page._detach_listeners = lambda: None
+    _calls(page)
+    command = _Command(server, wire)
+    assert not command.replied(0.3)
+    closing = threading.Thread(target=browser.op_close, args=({},), daemon=True)
+    closing.start()
+    closing.join(5)
+    assert not closing.is_alive()
+    assert command.replied()
     engine.answers[0].set()
 
 

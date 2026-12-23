@@ -77,7 +77,8 @@ def test_the_release_checks_the_real_database_before_it_uploads_and_makes_no_lab
     text = (WORKFLOWS / "publish.yml").read_text(encoding="utf-8")
     assert text.count("python " + REAL) == 1 and BUILD not in text
     assert "  real-geoip-database:\n" in text
-    assert "needs: [already-published, gate, real-geoip-database]" in text, "the upload does not wait for the real database"
+    upload = re.search(r"(?m)^  upload:\n(?:    #.*\n)*    needs: \[([^\]]*)\]", text)
+    assert upload and {"already-published", "gate", "real-geoip-database"} <= set(upload.group(1).split(", ")), "the upload does not wait for the real database"
     # and no other workflow runs the real checks
     for other in sorted(WORKFLOWS.glob("*.yml")):
         if other.name != "publish.yml":
