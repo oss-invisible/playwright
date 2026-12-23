@@ -42,10 +42,13 @@ if (location.hostname === '127.0.0.2') {
   CanvasRenderingContext2D.prototype.getImageData = () => ({data: [1]});
   window.matchMedia = () => ({matches: false});
   window.getComputedStyle = () => ({color: 'xx'});
+  WebGLRenderingContext.prototype.readPixels = () => {};
+  FileSystemDirectoryHandle.prototype.getFileHandle = async () => { throw new DOMException('xx', 'xx'); };
 }
 """
 FALSIFIED = ("nav.language", "nav.userAgent", "math.values", "media.decoding", "font.widths", "gl.unmaskedRenderer", "screen.size",
-             "nav.hardwareConcurrency", "tz.offsets", "canvas.hash", "css.media", "css.colors")
+             "nav.hardwareConcurrency", "tz.offsets", "canvas.hash", "css.media", "css.colors",
+             "media.webrtc", "gl.pixels", "opfs.backslash")
 
 
 def _declared(seed: int, locale: str) -> dict:

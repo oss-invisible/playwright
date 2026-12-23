@@ -42,6 +42,13 @@ def test_the_shape_is_compared_road_by_road():
     assert [(name, road) for name, road, _, _ in shape_differences(ours, retail)] == [("gl.params", "popup")]
 
 
+def test_a_pressure_of_the_click_that_is_not_the_retail_s_is_named():
+    retail, ours = _reads(), _reads()
+    retail["input"] = {"pointer.events": ["pointerdown 0.5 mouse 0 0 1 0"]}
+    ours["input"] = {"pointer.events": ["pointerdown 0 mouse 0 0 1 0"]}
+    assert [(name, road) for name, road, _, _ in shape_differences(ours, retail)] == [("pointer.events", "input")]
+
+
 def test_a_difference_between_two_roads_that_the_retail_also_has_is_not_reported():
     retail, ours = _reads(), _reads()
     retail["worker"]["nav.language"] = ours["worker"]["nav.language"] = "en-US"
