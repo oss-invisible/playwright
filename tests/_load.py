@@ -15,9 +15,11 @@ import gc
 import http.server
 import json
 import os
+import re
 import tempfile
 import threading
 import time
+from collections import Counter
 from typing import Any, Callable, Dict, List
 
 import psutil
@@ -25,6 +27,7 @@ import psutil
 from _popup_geometry import in_a_thread_of_its_own
 from _servers import LocalServer
 from _stock_twin import OwnDisplay, stock_client
+from _waits import open_by_key
 
 #: Seconds a whole side may run before the bench calls it stuck. A guard: it decides no outcome of a healthy run.
 GUARD_S = 900.0
@@ -82,7 +85,7 @@ def visit(page: Any, base: str) -> None:
     page.goto(base + "/again")
     page.wait_for_selector("body[data-data]")
     with page.expect_popup() as popup:
-        page.click("#open")
+        open_by_key(page, "#open")
     popup.value.wait_for_load_state()
     popup.value.close()
     with page.expect_download() as download:
@@ -111,34 +114,56 @@ def _of(process: psutil.Process) -> Dict[str, int]:
     return out
 
 
-def _temp_files() -> int:
-    count = 0
-    for _root, _dirs, files in os.walk(tempfile.gettempdir(), onerror=lambda error: None):
-        count += len(files)
-    return count
+def _temp_names() -> List[str]:
+    return [os.path.join(root, name) for root, _dirs, files in os.walk(tempfile.gettempdir(), onerror=lambda error: None) for name in files]
 
 
-def sample() -> Dict[str, int]:
-    """What this process and everything below it holds now: ``all_*`` for the whole tree, ``browser_*`` for the processes of Firefox."""
+def _open_fds(process: psutil.Process) -> List[str]:
+    """What each descriptor of a process points at, where the system says it (Linux): the name of a leaked one is the first fact of its cause."""
+    folder = "/proc/%d/fd" % process.pid
+    out = []
+    try:
+        for fd in os.listdir(folder):
+            out.append("fd %s %s" % (process.name(), os.readlink(os.path.join(folder, fd))))
+    except (OSError, psutil.Error):
+        pass
+    return out
+
+
+def sample() -> Dict[str, Any]:
+    """What this process and everything below it holds now: ``all_*`` for the whole tree, ``browser_*`` for the processes of Firefox. ``names``
+    are the temporary files and (on Linux) the targets of the open descriptors."""
     gc.collect()
     me = psutil.Process()
-    out: Dict[str, int] = {}
+    out: Dict[str, Any] = {}
+    names: List[str] = []
     for process in [me] + me.children(recursive=True):
         held = _of(process)
         try:
             name = process.name().lower()
         except psutil.Error:
             continue
+        names.extend(_open_fds(process))
         for key, value in held.items():
             out["all_" + key] = out.get("all_" + key, 0) + value
             if "firefox" in name:
                 out["browser_" + key] = out.get("browser_" + key, 0) + value
-    out["temp_files"] = _temp_files()
+    temp = _temp_names()
+    out["temp_files"] = len(temp)
+    out["names"] = names + ["temp " + os.path.relpath(path, tempfile.gettempdir()) for path in temp]
     return out
 
 
-def growth(before: Dict[str, int], after: Dict[str, int], actions: int) -> Dict[str, float]:
-    return {key: (after.get(key, 0) - before.get(key, 0)) / actions for key in sorted(set(before) | set(after))}
+def _kind(name: str) -> str:
+    """A name with every run of letters and digits that holds a digit replaced by N: the names of one kind of thing count together."""
+    return re.sub(r"[0-9A-Za-z_]*[0-9][0-9A-Za-z_]*", "N", name)
+
+
+def growth(before: Dict[str, Any], after: Dict[str, Any], actions: int) -> Dict[str, Any]:
+    out: Dict[str, Any] = {key: (after.get(key, 0) - before.get(key, 0)) / actions for key in sorted(set(before) | set(after)) if key != "names"}
+    new = Counter(_kind(name) for name in after["names"]) - Counter(_kind(name) for name in before["names"])
+    out["new"] = dict(new.most_common(25))
+    return out
 
 
 def on_side(side: str, firefox_binary: str, use: Callable[[Callable[[], Any]], Any]) -> Any:
@@ -172,12 +197,15 @@ def judge(name: str, runs: List[Dict[str, Any]]) -> List[str]:
     """``runs``: the growth per action of each entry of ``SIDES``, in order. Prints the table; returns the keys on which ours passes stock."""
     print("\n%s: growth per action (stock, ours, stock, ours)" % name)
     over = []
-    for key in sorted(set().union(*runs)):
+    for side, run in zip(SIDES, runs):
+        print("  new names held at the end, %s: %s" % (side, json.dumps(run.get("new", {}), sort_keys=True)))
+    for key in sorted(set().union(*runs) - {"new"}):
         stock = [run.get(key, 0.0) for side, run in zip(SIDES, runs) if side == "stock"]
         ours = [run.get(key, 0.0) for side, run in zip(SIDES, runs) if side == "ours"]
         print("  %-20s stock %14.2f %14.2f   ours %14.2f %14.2f" % (key, stock[0], stock[1], ours[0], ours[1]))
         limit = max(stock) + abs(stock[0] - stock[1])
-        if sum(ours) / len(ours) > limit:
+        # A negative or zero growth holds nothing more, whatever stock does.
+        if sum(ours) / len(ours) > max(limit, 0.0):
             over.append("%s: ours %.2f per action, stock at most %.2f" % (key, sum(ours) / len(ours), limit))
     if os.environ.get("RUNNER_TEMP"):
         evidence = os.path.join(os.environ["RUNNER_TEMP"], "invpw-evidence", "load")

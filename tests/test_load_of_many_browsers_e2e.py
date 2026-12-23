@@ -52,7 +52,8 @@ def test_browsers_of_one_loop_finish_every_action(firefox_binary):
         await page.goto(base + "/again")
         await page.wait_for_selector("body[data-data]")
         async with page.expect_popup() as popup:
-            await page.click("#open")
+            await page.focus("#open")
+            await page.keyboard.press("Enter")
         await (await popup.value).close()
         async with page.expect_download() as download:
             await page.click("#dl")
