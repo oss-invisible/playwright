@@ -1,0 +1,48 @@
+name: f201 measure
+
+# A measurement on the branch e78/measure-f201 only: which page the first input after a goto reaches.
+on:
+  push:
+    branches: [e78/measure-f201]
+
+permissions:
+  contents: read
+
+env:
+  GITHUB_TOKEN: ${{ github.token }}
+
+jobs:
+  measure:
+    runs-on: windows-2025
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { fetch-depth: 1 }
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with: { python-version: '3.11' }
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install ".[dev]"
+          python -m pip install "playwright==$(cat scripts/playwright_pin.txt)"
+          python -m invisible_playwright fetch
+      - name: Measure
+        env:
+          PYTHONUNBUFFERED: "1"
+          PYTHONIOENCODING: "utf-8"
+        run: |
+          for left in iframe plain; do
+            for action in move click; do
+              timeout 600 python study/f201_layers.py $action $left 30 | grep -E '^(RESULT|LOGLINES|CASE)' || echo "FAILED $action $left"
+            done
+          done
+          HEADED=1 timeout 600 python study/f201_layers.py move iframe 20 | grep -E '^(RESULT|LOGLINES)' || echo "FAILED headed"
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: f201-logs
+          path: f201-out
+          if-no-files-found: warn
