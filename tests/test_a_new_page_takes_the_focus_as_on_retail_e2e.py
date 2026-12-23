@@ -16,12 +16,25 @@ from typing import Any, List
 import pytest
 from _fission_frames import Sites
 from _retail_reference import RetailSession, retail_executable
+from _waits import wait_until
 from _window_origin import launch_case, wait_for
 
 pytestmark = pytest.mark.e2e
 
 CASE = "1920x1080-dpr1.0"
 DEADLINE_S = 20.0
+
+#: How long a window that must read no event is given to read one.
+QUIET_S = 1.0
+
+
+def _pause() -> None:
+    time.sleep(0.1)
+
+
+def _stay_quiet() -> None:
+    time.sleep(QUIET_S)
+
 
 PAGE = """<!doctype html><meta charset=utf-8><title>%s</title>
 <script>
@@ -81,12 +94,9 @@ def test_retail_reads_the_same(sites):
         def read(expected: Any) -> Any:
             """What the first page reads, once it is ``expected`` or at the deadline."""
             call("WebDriver:SwitchToWindow", handle=first, focus=False)
-            end = time.monotonic() + DEADLINE_S
-            while True:
-                seen = json.loads(script("const w = window.wrappedJSObject || window; return JSON.stringify([document.hasFocus(), document.visibilityState, w.__log])"))
-                if seen == expected or time.monotonic() > end:
-                    return seen
-                time.sleep(0.1)
+            look = "const w = window.wrappedJSObject || window; return JSON.stringify([document.hasFocus(), document.visibilityState, w.__log])"
+            wait_until(lambda: json.loads(script(look)) == expected, DEADLINE_S, _pause)
+            return json.loads(script(look))
 
         first = call("WebDriver:GetWindowHandle")["value"]
         call("WebDriver:Navigate", url=sites.url("A", "/first"))
@@ -110,8 +120,6 @@ BEHIND: List[Any] = [False, "visible", []]
 BACK: List[Any] = [True, "visible", ["focus:true:visible"]]
 #: One key and one click, each with the document focused.
 ONCE = ["keydown:true", "click:true"]
-#: How long a window that must read no event is given to read one.
-QUIET_S = 1.0
 
 
 class Ours:
@@ -189,12 +197,9 @@ class Retail:
 
     def read(self, handle: str, expected: Any, what: str = READ) -> Any:
         self.switch(handle)
-        end = time.monotonic() + DEADLINE_S
-        while True:
-            seen = json.loads(self.script("return JSON.stringify(%s)" % what.replace("window.__", "w.__")))
-            if seen == expected or time.monotonic() > end:
-                return seen
-            time.sleep(0.1)
+        look = "return JSON.stringify(%s)" % what.replace("window.__", "w.__")
+        wait_until(lambda: json.loads(self.script(look)) == expected, DEADLINE_S, _pause)
+        return json.loads(self.script(look))
 
     def actions(self, kind: str, *steps: Any) -> None:
         source = {"type": kind, "id": kind, "actions": list(steps)}
@@ -210,12 +215,9 @@ class Retail:
         before = set(self.call("WebDriver:GetWindowHandles"))
         self.switch(opener)
         self.click(110, 34)
-        end = time.monotonic() + DEADLINE_S
-        while True:
-            opened = [h for h in self.call("WebDriver:GetWindowHandles") if h not in before]
-            if opened or time.monotonic() > end:
-                break
-            time.sleep(0.1)
+        new = lambda: [h for h in self.call("WebDriver:GetWindowHandles") if h not in before]
+        wait_until(new, DEADLINE_S, _pause)
+        opened = new()
         assert opened, "retail opened no popup"
         return opened[0]
 
@@ -232,7 +234,7 @@ def _close_behind(windows: Any) -> None:
     windows.front(second)
     windows.clear(second)
     windows.close(first)
-    time.sleep(QUIET_S)
+    _stay_quiet()
     seen = windows.read(second, UNTOUCHED)
     assert seen == UNTOUCHED, "the window in front after the one behind it closed: %r" % seen
 
@@ -262,7 +264,7 @@ def _type_after_the_popup_closes(windows: Any) -> None:
     windows.clear(opener)
     windows.close(popup)
     windows.key_and_click(opener)
-    time.sleep(QUIET_S)
+    _stay_quiet()
     seen = windows.read(opener, ONCE, "window.__in")
     assert seen == ONCE, "the key and the click sent right after the popup closed: %r" % seen
 
