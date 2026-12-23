@@ -1,11 +1,15 @@
 """The judge of the web-platform-tests bank (wpt_bank/judge.py): what is red, what is green, and that the lists only shorten."""
+import importlib.util
 import sys
 from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "wpt_bank"))
-import judge
+# Loaded under a name of its own: official_suite holds a judge.py too, and one process imports both.
+_SPEC = importlib.util.spec_from_file_location("wpt_bank_judge", Path(__file__).resolve().parents[1] / "wpt_bank" / "judge.py")
+judge = importlib.util.module_from_spec(_SPEC)
+sys.modules[_SPEC.name] = judge
+_SPEC.loader.exec_module(judge)
 
 pytestmark = pytest.mark.unit
 
