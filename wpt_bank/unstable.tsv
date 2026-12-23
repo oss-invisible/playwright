@@ -1,1 +1,53 @@
+# suite 0364154f9175aa87045a6647869641901b2efceb retail 159.0
+# study 51376179612
 system	url	subtest	retail	times
+linux	/content-security-policy/frame-ancestors/frame-ancestors-path-ignored.window.html	A 'frame-ancestors' CSP directive with a URL that includes a path should be ignored.	FAIL/PASS	FAIL:10/11 PASS:1/11
+linux	/content-security-policy/img-src/img-src-none-blocks-css-background-image.html	Test that spv event is fired	FAIL/PASS	FAIL:2/11 PASS:9/11
+linux	/css/mediaqueries/mq-non-matching-lazy-load.tentative.html	Ensure browser renders the page without waiting for non matching @import style	FAIL/PASS	FAIL:4/11 PASS:7/11
+linux	/fetch/fetch-later/quota/cross-origin-iframe/empty-payload.https.window.html	(harness)	ERROR/OK	ERROR:9/11 OK:2/11
+linux	/fetch/fetch-later/quota/cross-origin-iframe/multiple-iframes.https.window.html	(harness)	ERROR/OK	ERROR:7/11 OK:4/11
+linux	/hr-time/navigation-start-post-before-unload.html	timeOrigin should be set after beforeunload	FAIL/PASS	FAIL:9/11 PASS:2/11
+linux	/hr-time/timeOrigin.html	Window and worker timeOrigins are close when created one after another.	FAIL/PASS	FAIL:1/11 PASS:10/11
+linux	/hr-time/timing-attack.html	(harness)	OK/TIMEOUT/TimeoutError	OK:3/11 TIMEOUT:5/11 TimeoutError:3/11
+linux	/html/semantics/embedded-content/media-elements/loading-the-media-resource/resource-selection-invoke-in-sync-event.html	await a stable state and sync event handlers	FAIL/PASS	FAIL:9/11 PASS:2/11
+linux	/html/webappapis/scripting/events/compile-event-handler-settings-objects.html	The incumbent settings object while executing the compiled callback via Web IDL's invoke must be that of the node document	FAIL/PASS	FAIL:6/11 PASS:5/11
+linux	/html/webappapis/update-rendering/child-document-raf-order.html	Ordering of steps in "Update the Rendering" - child document requestAnimationFrame order	FAIL/PASS	FAIL:6/11 PASS:5/11
+linux	/navigation-api/navigation-methods/traverseTo-with-cross-origin-in-history.html	navigation.traverseTo() should work in an iframe that has navigated across origins	FAIL/PASS	FAIL:1/11 PASS:10/11
+linux	/navigation-api/precommit-handler/precommitHandler-redirect-throws.html	(harness)	OK/TIMEOUT	OK:9/11 TIMEOUT:2/11
+linux	/navigation-api/precommit-handler/precommitHandler-redirect-throws.html	redirect() traverse	PASS/TIMEOUT	PASS:9/11 TIMEOUT:2/11
+linux	/navigation-timing/nav2-test-redirect-server.html	Navigation Timing 2 WPT	FAIL/PASS	FAIL:6/11 PASS:5/11
+linux	/navigation-timing/test-timing-attributes-dependent-on-document-load.html	Navigation Timing 2 WPT	FAIL/PASS	FAIL:8/11 PASS:3/11
+linux	/resource-timing/buffer-full-decrease-buffer-during-callback.html	Test that decreasing the buffer limit during the callback does not drop entries	FAIL/PASS	FAIL:10/11 PASS:1/11
+linux	/resource-timing/buffered-flag.any.html	PerformanceObserver with buffered flag sees previous resource entries.	FAIL/PASS	FAIL:7/11 PASS:4/11
+linux	/resource-timing/cors-preflight.any.html	(harness)	ERROR/OK	ERROR:10/11 OK:1/11
+linux	/resource-timing/cors-preflight.any.html	PerformanceResourceTiming sizes fetch with preflight test	FAIL/PASS	FAIL:10/11 PASS:1/11
+linux	/resource-timing/resource_timing_content_length.html	encodedBodySize should be equal to the actual byte size of the content when header value is higher than actual content	FAIL/PASS	FAIL:3/11 PASS:8/11
+linux	/resource-timing/resource_timing_content_length.html	encodedBodySize should be equal to the actual byte size of the content when header value is lower than actual content	FAIL/PASS	FAIL:3/11 PASS:8/11
+linux	/resource-timing/resource_timing_content_length.html	encodedBodySize should be equal to the actual byte size of the content when no header present	FAIL/PASS	FAIL:3/11 PASS:8/11
+linux	/webrtc/RTCPeerConnection-getStats-timestamp.https.html	(harness)	OK/TIMEOUT	OK:1/11 TIMEOUT:10/11
+linux	/webrtc/RTCPeerConnection-getStats-timestamp.https.html	RTCRemoteInboundRtpStats.timestamp is expressed as Performance time	PASS/TIMEOUT	PASS:1/11 TIMEOUT:10/11
+windows	/content-security-policy/frame-ancestors/frame-ancestors-path-ignored.window.html	A 'frame-ancestors' CSP directive with a URL that includes a path should be ignored.	FAIL/PASS	FAIL:10/11 PASS:1/11
+windows	/content-security-policy/img-src/img-src-none-blocks-css-background-image.html	Test that spv event is fired	FAIL/PASS	FAIL:2/11 PASS:9/11
+windows	/css/mediaqueries/mq-non-matching-lazy-load.tentative.html	Ensure browser renders the page without waiting for non matching @import style	FAIL/PASS	FAIL:4/11 PASS:7/11
+windows	/fetch/fetch-later/quota/cross-origin-iframe/empty-payload.https.window.html	(harness)	ERROR/OK	ERROR:9/11 OK:2/11
+windows	/fetch/fetch-later/quota/cross-origin-iframe/multiple-iframes.https.window.html	(harness)	ERROR/OK	ERROR:7/11 OK:4/11
+windows	/hr-time/navigation-start-post-before-unload.html	timeOrigin should be set after beforeunload	FAIL/PASS	FAIL:9/11 PASS:2/11
+windows	/hr-time/timeOrigin.html	Window and worker timeOrigins are close when created one after another.	FAIL/PASS	FAIL:1/11 PASS:10/11
+windows	/hr-time/timing-attack.html	(harness)	OK/TIMEOUT/TimeoutError	OK:3/11 TIMEOUT:5/11 TimeoutError:3/11
+windows	/html/semantics/embedded-content/media-elements/loading-the-media-resource/resource-selection-invoke-in-sync-event.html	await a stable state and sync event handlers	FAIL/PASS	FAIL:9/11 PASS:2/11
+windows	/html/webappapis/scripting/events/compile-event-handler-settings-objects.html	The incumbent settings object while executing the compiled callback via Web IDL's invoke must be that of the node document	FAIL/PASS	FAIL:6/11 PASS:5/11
+windows	/html/webappapis/update-rendering/child-document-raf-order.html	Ordering of steps in "Update the Rendering" - child document requestAnimationFrame order	FAIL/PASS	FAIL:6/11 PASS:5/11
+windows	/navigation-api/navigation-methods/traverseTo-with-cross-origin-in-history.html	navigation.traverseTo() should work in an iframe that has navigated across origins	FAIL/PASS	FAIL:1/11 PASS:10/11
+windows	/navigation-api/precommit-handler/precommitHandler-redirect-throws.html	(harness)	OK/TIMEOUT	OK:9/11 TIMEOUT:2/11
+windows	/navigation-api/precommit-handler/precommitHandler-redirect-throws.html	redirect() traverse	PASS/TIMEOUT	PASS:9/11 TIMEOUT:2/11
+windows	/navigation-timing/nav2-test-redirect-server.html	Navigation Timing 2 WPT	FAIL/PASS	FAIL:6/11 PASS:5/11
+windows	/navigation-timing/test-timing-attributes-dependent-on-document-load.html	Navigation Timing 2 WPT	FAIL/PASS	FAIL:8/11 PASS:3/11
+windows	/resource-timing/buffer-full-decrease-buffer-during-callback.html	Test that decreasing the buffer limit during the callback does not drop entries	FAIL/PASS	FAIL:10/11 PASS:1/11
+windows	/resource-timing/buffered-flag.any.html	PerformanceObserver with buffered flag sees previous resource entries.	FAIL/PASS	FAIL:7/11 PASS:4/11
+windows	/resource-timing/cors-preflight.any.html	(harness)	ERROR/OK	ERROR:10/11 OK:1/11
+windows	/resource-timing/cors-preflight.any.html	PerformanceResourceTiming sizes fetch with preflight test	FAIL/PASS	FAIL:10/11 PASS:1/11
+windows	/resource-timing/resource_timing_content_length.html	encodedBodySize should be equal to the actual byte size of the content when header value is higher than actual content	FAIL/PASS	FAIL:3/11 PASS:8/11
+windows	/resource-timing/resource_timing_content_length.html	encodedBodySize should be equal to the actual byte size of the content when header value is lower than actual content	FAIL/PASS	FAIL:3/11 PASS:8/11
+windows	/resource-timing/resource_timing_content_length.html	encodedBodySize should be equal to the actual byte size of the content when no header present	FAIL/PASS	FAIL:3/11 PASS:8/11
+windows	/webrtc/RTCPeerConnection-getStats-timestamp.https.html	(harness)	OK/TIMEOUT	OK:1/11 TIMEOUT:10/11
+windows	/webrtc/RTCPeerConnection-getStats-timestamp.https.html	RTCRemoteInboundRtpStats.timestamp is expressed as Performance time	PASS/TIMEOUT	PASS:1/11 TIMEOUT:10/11
