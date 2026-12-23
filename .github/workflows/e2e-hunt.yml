@@ -108,7 +108,7 @@ jobs:
           set -euo pipefail
           python -m venv "$RUNNER_TEMP/v77"
           env -u INVISIBLE_SEAL_FILE -u INVISIBLE_CORE_PIN "$RUNNER_TEMP/v77/bin/python" -m pip install --quiet invisible-playwright==77.65.2 invisible-core==77.91.0
-          env -u INVISIBLE_SEAL_FILE -u INVISIBLE_CORE_PIN "$RUNNER_TEMP/v77/bin/python" -m invisible_core fetch | tail -3
+          env -u INVISIBLE_SEAL_FILE -u INVISIBLE_CORE_PIN "$RUNNER_TEMP/v77/bin/python" -m invisible_playwright fetch | tail -3
       - name: The window in each cell
         run: |
           set -u
