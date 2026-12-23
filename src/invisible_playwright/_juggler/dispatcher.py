@@ -165,7 +165,8 @@ class Deferred:
         if not server._deferred_begun(self):
             self.finished.set()        # the session is ending: there is nobody to answer
             return
-        if not server.answer_pool.submit(run, could_not_begin):
+        run()  # deliberate fault (T10 row 89): the work holds the worker
+        if False:
             could_not_begin("the session is ending")
 
 
