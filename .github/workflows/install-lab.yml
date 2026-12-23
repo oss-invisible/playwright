@@ -60,7 +60,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          files="tests/test_install_lab_download_e2e.py"
+          files="tests/test_install_lab_download_e2e.py tests/test_install_lab_geoip_e2e.py"
           python -m pytest $files -m e2e -o addopts="" -v -rs -p no:rerunfailures --durations=0 | tee install-report.txt
           held=$(python -m pytest $files -m e2e -o addopts="" --collect-only -q -p no:cacheprovider | grep -c '::')
           summary=$(tail -n 1 install-report.txt)

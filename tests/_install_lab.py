@@ -26,7 +26,7 @@ NAMES = ("github.com", "api.github.com")
 HOSTS = Path(r"C:\Windows\System32\drivers\etc\hosts") if os.name == "nt" else Path("/etc/hosts")
 
 #: What a fault returns: None serves the asset well.
-GATEWAY, CUT, TRICKLE = "504", "cut", "trickle"
+GATEWAY, CUT, TRICKLE, HOLD = "504", "cut", "trickle", "hold"
 
 
 class Release:
@@ -112,6 +112,7 @@ class FakeGitHub(ThreadingHTTPServer):
         self.log: "list[tuple[str, str, str]]" = []
         self.hits: "dict[tuple[str, str], int]" = {}
         self.stopping = threading.Event()
+        self.held, self.release = threading.Event(), threading.Event()     # a HOLD answer has arrived / may now be given
         self.lock = threading.Lock()
         super().__init__(("127.0.0.1", 443), _Handler)
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
@@ -122,6 +123,8 @@ class FakeGitHub(ThreadingHTTPServer):
         with self.lock:
             self.fault = fault or (lambda release, asset, route, hit: None)
             self.log, self.hits = [], {}
+        self.held.clear()
+        self.release.clear()
 
     def handle_error(self, request, client_address) -> None:
         pass                                    # a client that gave up mid-body is what several tests are about
@@ -187,6 +190,9 @@ class _Handler(BaseHTTPRequestHandler):
             return self._send(504, b"gateway time-out", head)
         path = release.files[name]
         size = path.stat().st_size
+        if how == HOLD:
+            self.server.held.set()
+            self.server.release.wait(600)
         self.send_response(200)
         self.send_header("Content-Type", "application/octet-stream")
         self.send_header("Content-Length", str(size))
@@ -237,5 +243,6 @@ def serving(releases: "list[Release]", cert: Path, key: Path):
         yield server
     finally:
         server.stopping.set()
+        server.release.set()
         server.shutdown()
         server.server_close()
