@@ -18,7 +18,7 @@ code wanted from a bad access. The core can: `gMozCrashReason` says the reason o
   a passing test beside a failing one deleted the cores it saw unread, the failing test's own among them: in run 47733526136 (playwright PR 626, Linux
   part 1) the bare launch's browser crashed in a thread `pool`, and gdb found `core.pool.87315` gone while it opened it.
 * A CORE A TEST MADE FOR ITSELF IS ITS OWN. A test that crashes a process on purpose names the crashing thread `own-<something>` and sets `$INVPW_CORE_OWNER` to
-  that name: only a phase run with that value sees the core. Without it the teardown of a passing test of another worker took it before the failing phase looked:
+  that name: only a phase run with that value sees the core, and it sees no other, so the test takes no core of another worker either. Without it the teardown of a passing test of another worker took it before the failing phase looked:
   in run 51347071607 (gate, wrapper.unit.all.linux) the core of the fake engine (`core.python.34038`) was read after a passing test and the test that made it
   found none.
 * `gdb_text(core, into)`: the one gdb path of the tests: the executable is the one the core's header names (else `$INVPW_BINARY_PATH`), and the text holds the
@@ -134,9 +134,11 @@ def _cores():
 
 
 def _visible_to(name, owner):
-    """False for the core another test made for itself: its thread name starts with `OWNED` and is not `owner`."""
+    """A test with its own name (`owner`) sees only its cores, a test without one every core but those. A core name without a thread name (`core`, `core.<pid>`) is seen by both."""
     parts = name.split(".")
-    return len(parts) < 2 or not parts[1].startswith(OWNED) or parts[1] == owner
+    if len(parts) < 2 or parts[1].isdigit():
+        return True
+    return parts[1] == owner if owner else not parts[1].startswith(OWNED)
 
 
 def executable_of(core, command):

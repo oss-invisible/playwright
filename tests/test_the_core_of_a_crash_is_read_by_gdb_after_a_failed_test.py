@@ -237,5 +237,8 @@ def test_a_core_a_test_made_for_itself_is_not_taken_by_a_test_beside_it(fake, mo
     _crash_cores.after_the_report(other, "teardown", False)
     assert own.is_file() and not _calls(fake), "a passing test beside it took the core a test made for itself"
     monkeypatch.setenv("INVPW_CORE_OWNER", "own-gw3")
+    foreign = fake.cores / CORE
+    foreign.write_bytes(b"\x7fELF fake core")
     _crash_cores.after_the_report(NODEID, "call", True)
+    assert foreign.is_file(), "a test with its own core took the core of another worker"
     assert (fake.folder / (own.name + ".gdb.txt")).is_file() and not own.exists(), "the test that made the core did not read it"
