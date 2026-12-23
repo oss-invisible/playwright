@@ -14,6 +14,8 @@ import pytest
 
 from invisible_playwright import InvisiblePlaywright
 
+from _waits import GESTURE_NEVER_EXPIRES
+
 pytestmark = pytest.mark.e2e
 
 
@@ -51,7 +53,8 @@ def site():
 
 @pytest.mark.parametrize("handler", ["onclick", "onmouseup", "onmousedown"])
 def test_the_click_ends_with_the_page(firefox_binary, site, handler):
-    with InvisiblePlaywright(seed=4245, binary_path=firefox_binary, headless=True) as browser:
+    with InvisiblePlaywright(seed=4245, binary_path=firefox_binary, headless=True,
+                             extra_prefs=GESTURE_NEVER_EXPIRES) as browser:
         page = browser.new_page()
         page.goto(site)
         page.evaluate("kind => document.getElementById('o').dataset.w = kind", handler)
@@ -69,7 +72,8 @@ def test_the_click_ends_with_the_page(firefox_binary, site, handler):
 def test_a_goto_in_flight_ends_with_the_page(firefox_binary, site):
     _ASKED.clear()
     _ENDED.clear()
-    with InvisiblePlaywright(seed=4245, binary_path=firefox_binary, headless=True) as browser:
+    with InvisiblePlaywright(seed=4245, binary_path=firefox_binary, headless=True,
+                             extra_prefs=GESTURE_NEVER_EXPIRES) as browser:
         page = browser.new_page()
         page.goto(site)
         with page.expect_popup() as opened:
