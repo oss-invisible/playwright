@@ -51,6 +51,7 @@
   },
   "firefox-78": {
     "carries": [
+      "a WebGL canvas drawn in a worker is read upside down no more often than on retail",
       "behind a proxy the lookup of a name holds the new connection that needs it, not the request, and is that connection's DNS phase, on the name road too",
       "a proxy that starts to refuse the credentials of the CONNECT to the DoH server ends the lookup, after one more try, with no loop",
       "a click, a hover and a check reach an element that a scrolling box hides",
@@ -77,6 +78,7 @@
       "tests/test_a_click_reaches_an_element_a_scrolling_box_hides_e2e.py": "a click, a hover and a check scroll a scrolling box to the element it hides and reach it, and an element its box shows is left where it is with no scroll event; on an older engine every hidden case times out",
       "tests/test_audio_context_values_are_declared_e2e.py": "an AudioContext reads the declared latency and channel count and an offline context has the channels it was asked for; on an older engine the latency and channels are read before any stream plays (it has no silent output, so a host with no audio device never runs a context) and an offline context answers the declared card",
       "tests/test_copied_html_is_shaped_as_on_windows_e2e.py": "a paste event, beforeinput, clipboard.read() and dragstart read the HTML retail Firefox on Windows gives; on an older engine a Linux host has no CF_HTML envelope and writes other line breaks",
+      "tests/test_a_webgl_canvas_drawn_in_a_worker_is_not_read_upside_down_e2e.py": "a WebGL canvas drawn in a worker is read upside down no more often than on retail; on an older engine the rate is only printed (Juggler delayed the commit of the worker)",
       "tests/test_opfs_names_refuse_a_backslash_e2e.py": "getFileHandle of a name with a backslash is rejected with a TypeError on Linux and Windows; on an older engine it is only printed",
       "tests/test_a_repeated_response_header_keeps_its_lines_e2e.py": "headers_array() keeps the two lines of a repeated header, on a first load and on the cached response a 304 updated; on an older engine they are one line",
       "tests/test_an_inserted_text_is_born_before_the_page_sees_it_e2e.py": "the events of insert_text() carry a time of before the handler that reads them; on an older engine they are born at their delivery",
