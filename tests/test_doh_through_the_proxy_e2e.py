@@ -515,3 +515,54 @@ def test_a_session_without_a_proxy_resolves_with_the_system_resolver(firefox_bin
     assert watcher.watched_pids, "the watcher never saw a browser process: %s" % watcher.process_names
     assert _direct_to_the_doh(watcher) == [], (
         "a session with no proxy reached a DoH (or a DNS server) instead of the system resolver: %s" % watcher.describe())
+
+
+# ----------------------------------------------------------------------------------------- a DoH that is slow to confirm
+#: Longer than a lookup is given (network.trr.request_timeout_ms, 1500), shorter than the confirmation of Firefox is given (network.trr.confirmation_timeout_ms, 6000).
+SLOW_S = 3.0
+#: Longer than any time the browser gives a DoH: the answer is never sent.
+NEVER_S = 600.0
+
+
+def _load_page_a(firefox_binary, gw, pages):
+    with _launch(firefox_binary, gw.proxy) as browser:
+        context, page = _page_in(browser)
+        page.goto(pages.url("page-a.test"), wait_until="load", timeout=30000)
+        text = _text(page)
+        context.close()
+    return text
+
+
+def _named_for_the_pages(gw, pages):
+    """The hosts the browser named to the gateway for the pages (the CONNECTs to their port)."""
+    return {host for host, port in gw.connects if port == pages.port}
+
+
+def test_a_doh_slow_only_to_open_its_first_connection_leaves_the_road_by_address(firefox_binary, doh, pages, gateway, watcher):
+    """The confirmation is the first question, so it pays for the CONNECT, TLS and h2 that no lookup after it pays. A DoH that is slow only there is confirmed, and the road takes addresses."""
+    gw1 = gateway("gw1", first_doh_connect_delay=SLOW_S)
+    text = _load_page_a(firefox_binary, gw1, pages)
+    watcher.stop()
+
+    why = _why(doh, gw1)
+    assert "HOST=page-a.test:%d" % pages.port in text, "the page did not load through the proxy: %r" % text
+    assert ds.confirmation_ns() in [q.name for q in doh.queries], "the DoH was never asked to confirm itself" + why
+    named = _named_for_the_pages(gw1, pages)
+    assert named == {"127.0.0.1"}, "the page must be reached by address: only the first connection to the DoH was slow; the gateway was asked for %s" % sorted(named) + why
+    assert watcher.direct == [], "the browser connected past the gateway: %s" % watcher.describe()
+
+
+@pytest.mark.parametrize("delay_s", [SLOW_S, NEVER_S], ids=["every-answer-slow", "never-answers"])
+def test_a_doh_that_would_fail_the_lookups_leaves_the_name_to_the_proxy(firefox_binary, doh, pages, gateway, watcher, delay_s):
+    """A DoH whose every answer is slower than a lookup is given, or that never answers, is not confirmed: the proxy is given the name."""
+    doh.delay_s = delay_s
+    gw1 = gateway("gw1")
+    text = _load_page_a(firefox_binary, gw1, pages)
+    watcher.stop()
+
+    why = _why(doh, gw1)
+    assert "HOST=page-a.test:%d" % pages.port in text, "the page did not load through the proxy: %r" % text
+    assert ds.confirmation_ns() in [q.name for q in doh.queries], "the DoH was never asked to confirm itself" + why
+    named = _named_for_the_pages(gw1, pages)
+    assert named == {"page-a.test"}, "the page must be reached by name: a lookup would not be answered in time; the gateway was asked for %s" % sorted(named) + why
+    assert watcher.direct == [], "the browser connected past the gateway: %s" % watcher.describe()
