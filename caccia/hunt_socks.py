@@ -52,7 +52,7 @@ class _Recorder(T._Socks5AuthRecorder):
 
 @pytest.mark.e2e
 @pytest.mark.parametrize("i", range(250))
-def test_hunt(i, firefox_binary, local_http, monkeypatch, tmp_path):
+def test_hunt(i, firefox_binary, local_http, monkeypatch, tmp_path):  # noqa: F811
     monkeypatch.setenv("MOZ_LOG", "timestamp,sync,nsSocketTransport:5,SOCKS:5")
     monkeypatch.setenv("MOZ_LOG_FILE", str(tmp_path / "moz"))
     real = socket.create_connection
