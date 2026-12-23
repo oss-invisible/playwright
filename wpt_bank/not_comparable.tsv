@@ -1,12 +1,9 @@
 system	url	reason
 windows	/html/canvas/offscreen/manual/the-offscreen-canvas/offscreencanvas.getcontext.html	retail on the Windows runner has no WebGL (no GPU)
 windows	/html/canvas/offscreen/manual/the-offscreen-canvas/offscreencanvas.getcontext.worker.html	retail on the Windows runner has no WebGL (no GPU)
-windows	/mediacapture-streams/MediaDevices-enumerateDevices-not-allowed-camera.https.html	the Windows runner has no camera and no sound device
 windows	/mediacapture-streams/MediaDevices-enumerateDevices-not-allowed-mic.https.html	the Windows runner has no sound device
-windows	/mediacapture-streams/MediaStreamTrack-transfer-video.https.html	the Windows runner has no camera and no sound device
 windows	/mediacapture-streams/idlharness.https.window.html	the Windows runner has no sound device
 windows	/webaudio/the-audio-api/the-audiocontext-interface/audiocontext-sinkid-constructor.https.html	the Windows runner has no sound device
-windows	/webaudio/the-audio-api/the-audiocontext-interface/audiocontext-sinkid-setsinkid.https.html	the Windows runner has no sound device
 windows	/webaudio/the-audio-api/the-audiocontext-interface/audiocontext-sinkid-state-change.https.html	the Windows runner has no sound device
 windows	/webaudio/the-audio-api/the-audiocontext-interface/audiocontextoptions.html	the Windows runner has no sound device
 windows	/webaudio/the-audio-api/the-biquadfilternode-interface/biquad-getFrequencyResponse.html	the Windows runner has no sound device
@@ -18,6 +15,6 @@ windows	/webrtc/RTCRtpTransceiver-stopping.https.html?rest	the Windows runner ha
 windows	/webrtc/RTCRtpTransceiver.https.html?interop-2026	the Windows runner has no sound device
 windows	/webrtc/RTCRtpTransceiver.https.html?rest	the Windows runner has no sound device
 windows	/webrtc/RollbackEvents.https.html	the Windows runner has no sound device
-windows	/webrtc/protocol/h264-profile-levels.https.html?interop-2026	the Windows runner has no camera and no sound device
-windows	/webrtc/protocol/h264-profile-levels.https.html?rest	the Windows runner has no camera and no sound device
+windows	/webrtc/protocol/h264-profile-levels.https.html?interop-2026	retail on the Windows runner has no H.264: a fresh profile holds no OpenH264
+windows	/webrtc/protocol/h264-profile-levels.https.html?rest	retail on the Windows runner has no H.264: a fresh profile holds no OpenH264
 windows	/webrtc/protocol/video-codecs.https.html	retail on the Windows runner has no H.264 encoder

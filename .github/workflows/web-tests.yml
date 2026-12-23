@@ -56,7 +56,7 @@ jobs:
       SYSTEM: ${{ startsWith(matrix.os, 'windows') && 'windows' || 'linux' }}
       TEMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
       TMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
-    timeout-minutes: ${{ inputs.pages != '' && 95 || 45 }}
+    timeout-minutes: ${{ inputs.pages != '' && 95 || 30 }}
     strategy:
       fail-fast: false
       matrix:
@@ -187,10 +187,9 @@ jobs:
           sudo swapon /mnt/wpt-swap
           free -h
       - name: This part, on both sides
-        timeout-minutes: ${{ inputs.pages != '' && 90 || 40 }}
+        timeout-minutes: ${{ inputs.pages != '' && 90 || 25 }}
         env:
           PAGES: ${{ inputs.pages }}
-          WPT_STUDY_DEVICES: ${{ inputs.pages != '' && '1' || '' }}
           SHARDS: ${{ inputs.pages != '' && 10 || (startsWith(matrix.os, 'windows') && 24 || 28) }}
         run: |
           RUN=(python -u wpt_bank/run.py --wpt wpt --manifest "$RUNNER_TEMP/MANIFEST.json" --venv "$RUNNER_TEMP/venv" --out out
