@@ -81,8 +81,10 @@ class Site:
         self._server.server_close()
 
 
-def visit(page: Any, base: str) -> None:
-    """One visit of a person: a page with its resources, the same through an interception, a popup, a download."""
+def visit(page: Any, base: str, downloads_to: str = "") -> None:
+    """One visit of a person: a page with its resources, the same through an interception, a popup, a download.
+
+    ``downloads_to``: the folder a client of a served browser saves its download in (it has no path of the server's file)."""
     page.goto(base + "/")
     page.route("**/again*", lambda route: route.continue_())
     page.goto(base + "/again")
@@ -93,7 +95,12 @@ def visit(page: Any, base: str) -> None:
     popup.value.close()
     with page.expect_download() as download:
         page.click("#dl")
-    assert os.path.getsize(download.value.path()) == 65536
+    if downloads_to:
+        saved = os.path.join(downloads_to, "f-%d.bin" % threading.get_ident())
+        download.value.save_as(saved)
+    else:
+        saved = download.value.path()
+    assert os.path.getsize(saved) == 65536
 
 
 def context_cycle(browser: Any, base: str) -> None:
