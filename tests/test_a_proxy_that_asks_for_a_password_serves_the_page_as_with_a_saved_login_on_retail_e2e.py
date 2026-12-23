@@ -82,7 +82,7 @@ def _retail(lab: Lab, url: str, port: int) -> tuple:
 def _ours(lab: Lab, url: str, port: int, profile) -> tuple:
     proxy = _start_proxy(lab, "http", "ours-http-password", credentials=CREDENTIALS)
     try:
-        options = dict(proxy={"server": "http://127.0.0.1:%d" % proxy.port, "username": CREDENTIALS[0], "password": CREDENTIALS[1]}, headless=False, timezone="America/New_York", locale="en-US",
+        options = dict(proxy={"server": "http://127.0.0.1:%d" % proxy.port}, headless=False, timezone="America/New_York", locale="en-US",
                        extra_prefs=lab.provider_prefs(), binary_path=os.environ.get("INVPW_BINARY_PATH") or None, profile_dir=cells.copy_trust_model(lab.trust_model(), profile))
         with mock.patch.dict(os.environ, {cells.CA_BUNDLE_VARIABLE: str(lab.echo_trust())}):
             try:
