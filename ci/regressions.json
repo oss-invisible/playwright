@@ -5932,5 +5932,16 @@
   "fix": "oss-invisible/playwright@ffe9508b84af11a239d869ff6aff5060552d5e1e",
   "pr": "oss-invisible/playwright#791",
   "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_content_reads_as_on_stock_e2e.py::test_content_reads_as_on_stock",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "page.content() copied the root element with cloneNode, so on a page with a customized built-in root element it ran the page's constructor at every call",
+  "fix": "oss-invisible/core@9575c347f47a8f0cba087dd11130767e5f89f2ec",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-23"
  }
 ]
