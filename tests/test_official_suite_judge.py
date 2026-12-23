@@ -46,6 +46,26 @@ def test_a_refused_feature_has_to_be_named():
     assert "does not name" in reds(listed, ours(b=("failed", "assert 1 == 2")))[0]
 
 
+@pytest.mark.parametrize("call", ["Error: load not reached in 45s", "TimeoutError: Page.goto: Timeout 30000ms exceeded."])
+def test_the_teardown_names_a_refusal_when_the_call_only_timed_out(call):
+    listed = {("linux", "m::b"): "F178-3x"}
+    assert reds(listed, ours(b=("failed", f"{call} | teardown: Error: Clock is not served"))) == []
+
+
+def test_the_teardown_does_not_name_a_refusal_when_the_call_failed_for_another_reason():
+    listed = {("linux", "m::b"): "F178-3x"}
+    said = reds(listed, ours(b=("failed", "assert 1 == 2 | teardown: Error: Clock is not served after Timeout 5ms exceeded")))
+    assert len(said) == 1 and "does not name" in said[0], said
+
+
+def test_a_race_is_not_named_by_its_teardown():
+    groups = {"F215": {"class": "race", "open": "yes", "message": "theFrameName"}}
+    listed = {("linux", "m::b"): "F215"}
+    message = "TimeoutError: Timeout 30000ms exceeded. | teardown: AssertionError: assert '' == 'theFrameName'"
+    said = judge.judge(STOCK, listed, groups, ours(b=("failed", message)), [])
+    assert len(said) == 1 and "does not name" in said[0], said
+
+
 def test_a_listed_race_may_end_either_way_and_only_with_its_own_message():
     groups = {"F215": {"class": "race", "open": "yes", "message": "theFrameName"}}
     listed = {("linux", "m::b"): "F215"}

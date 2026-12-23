@@ -5,9 +5,10 @@ differs from <base>. `judge <reports> <out> [--stock] [--base <commit>] [--relea
 
 - a test of stock.tsv did not run on the wrapper, or a test ran that stock.tsv does not hold;
 - a test does not end here as it ends on the stock client and differences.tsv does not list it, or it is listed and now does (remove the line);
-- a listed test of a refused feature fails with a message that does not name it (groups.tsv);
+- a listed test of a refused feature fails with a message that does not name it (groups.tsv). The message of the call is read; the one of the
+  teardown only when the call ended in a timeout;
 - a test of a group of class `race` (a race whose cause is proven, fixed by an engine or a change not yet in use) fails with another
-  message; it alone may also end as on stock, its line stays until the fix is in use, and a release cannot carry it;
+  message of the call; it alone may also end as on stock, its line stays until the fix is in use, and a release cannot carry it;
 - with --stock, the fresh outcomes of stock are not those of stock.tsv. The stock side is there to justify a red of ours: a test that
   stock.tsv holds as passed, that failed or ended in error on stock this time and that either passes on the wrapper or fails or
   ends in error there with its line in differences.tsv is printed and is not red;
@@ -28,6 +29,12 @@ HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parent
 SYSTEMS = ("linux", "windows")
 LISTS = ("SHA", "differences.tsv", "groups.tsv", "stock.tsv")
+#: plugin_log writes a test that failed in its call and then in its teardown as "<call> | teardown: <teardown>".
+TEARDOWN = " | teardown: "
+#: A call that only says it waited too long: what the client refused can be named by the teardown alone (an event listener raises, the call
+#: waits for the event, the close raises the refusal again). "load not reached" is the text of the client before F178z, which says
+#: "Timeout Nms exceeded" as stock does: that branch goes when the suite no longer runs a core that writes the old text.
+WAITED = r"load not reached in \d+s|Timeout \d+ms exceeded"
 
 
 def table(text: str):
@@ -87,6 +94,14 @@ def settle(results, notes) -> None:
                 notes.append(f"{system} {test}: {side} received every error but the last ones (declared, counts as passed)")
 
 
+def names(group, message: str) -> bool:
+    """The failure is the one the group is listed for. A race is read in the call alone."""
+    call, _, teardown = message.partition(TEARDOWN)
+    if re.search(group["message"], call):
+        return True
+    return group.get("class") != "race" and bool(re.search(WAITED, call) and re.search(group["message"], teardown))
+
+
 def judge(stock, differences, groups, results, broken, fresh_stock=False, release=False, notes=None) -> list:
     reds = [f"broken: {line}" for line in broken]
     for key, group in sorted(differences.items()):
@@ -114,7 +129,7 @@ def judge(stock, differences, groups, results, broken, fresh_stock=False, releas
             elif outcome == expected:
                 if groups.get(group, {}).get("class") != "race":
                     reds.append(f"{system} {test}: {outcome} as stock: remove its line from differences.tsv")
-            elif group in groups and groups[group]["message"] != "-" and not re.search(groups[group]["message"], message):
+            elif group in groups and groups[group]["message"] != "-" and not names(groups[group], message):
                 reds.append(f"{system} {test}: listed as {group} and the message does not name the refused feature: {message}")
         reds += [f"{system} {test}: ran and is not in stock.tsv" for test in sorted(ours) if (system, test) not in stock]
         if fresh_stock:
