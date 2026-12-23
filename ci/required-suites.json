@@ -1874,6 +1874,7 @@
    "tests/test_closing_one_of_four_browsers_does_not_hold_the_loop_e2e.py",
    "tests/test_context_proxy_only_resolves_by_doh_e2e.py",
    "tests/test_declared_host_network_e2e.py",
+   "tests/test_drm_decoding_info_is_the_declared_one_e2e.py",
    "tests/test_every_page_draws_its_own_acts.py",
    "tests/test_fission_frames_tree_input_and_pixels_e2e.py",
    "tests/test_juggler_connection.py",
@@ -1895,7 +1896,8 @@
    "tests/test_the_shutdown_ping_task_starts_no_socket_process_e2e.py",
    "tests/test_trial_does_not_act.py",
    "tests/test_typing_a_character_without_a_key_e2e.py",
-   "tests/test_wait_for_timeout.py"
+   "tests/test_wait_for_timeout.py",
+   "tests/test_webgl_declared_limits_e2e.py"
   ],
   "marker": "e2e",
   "needs_root": false,
@@ -2209,6 +2211,7 @@
    "tests/test_an_exit_with_no_country_speaks_the_language_of_the_declared_zone_e2e.py",
    "tests/test_doh_through_the_proxy_e2e.py",
    "tests/test_dom_iterables_from_evaluate_e2e.py",
+   "tests/test_drm_decoding_info_is_the_declared_one_e2e.py",
    "tests/test_every_argument_reaches_the_page_e2e.py",
    "tests/test_expose_binding_e2e.py",
    "tests/test_first_launch_from_a_new_path.py",
@@ -2226,7 +2229,8 @@
    "tests/test_requestless_navigation.py",
    "tests/test_same_document_goto_e2e.py",
    "tests/test_the_windowless_viewport_and_screen_origin_read_retail_e2e.py",
-   "tests/test_voices_as_retail_e2e.py"
+   "tests/test_voices_as_retail_e2e.py",
+   "tests/test_webgl_declared_limits_e2e.py"
   ],
   "marker": "e2e",
   "needs_root": false,
