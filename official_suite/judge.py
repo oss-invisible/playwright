@@ -251,7 +251,7 @@ def shortened(base_stock, stock, base_differences, differences, base_groups, gro
             was_fixable = base_differences[key] == name and (base_groups.get(name) or {}).get("class") in FIXABLE
             if was_fixable or (groups.get(name) or {}).get("class") not in FIXABLE:
                 continue
-            what = f"a line of differences.tsv moved to a {groups[name]['class']}"
+            what = "a line of differences.tsv moved to " + ("a race" if groups[name]["class"] == "race" else "an engine gap")
         tests = {test for (_system, test), group in differences.items() if group == name}
         why = not_a_decided_difference(name, base_groups, groups, len(tests), engine)
         if why:

@@ -112,6 +112,23 @@ def test_a_gap_only_the_engine_closes_is_carried_until_that_engine_and_is_not_a_
     assert "as stock: remove its line" in fixed_later(gap, 77)[0]
 
 
+def test_a_gap_of_the_engine_is_not_named_by_its_teardown():
+    gap = race(**{"class": "engine"})
+    message = "Timeout 30000ms exceeded." + judge.TEARDOWN + "theFrameName"
+    assert not judge.named(gap, message)
+    assert judge.named(dict(gap, **{"class": "3"}), message)
+
+
+@pytest.mark.parametrize("group", ["F178za", "F178zb"])
+def test_the_gap_of_the_saved_local_storage_accepts_only_its_own_message(group):
+    groups = {row["group"]: row for row in judge.table((judge.HERE / "groups.tsv").read_text(encoding="utf-8"))}
+    listed = {("linux", "m::b"): group}
+    real = MESSAGES_OF_THE_PROVEN_RACES[group]
+    assert judge.judge(STOCK, listed, groups, ours(b=("failed", real)), [], engine=77) == []
+    for other in ("assert 1 == 2 + where 1 = len([{}])", real + " and another thing"):
+        assert "does not name" in judge.judge(STOCK, listed, groups, ours(b=("failed", other)), [], engine=77)[0]
+
+
 @pytest.mark.parametrize("pointer,engine", [(None, 77), ("firefox-78-candidate", 78), ("firefox-76-candidate", 77)])
 def test_the_engine_of_a_round_is_the_package_or_its_newer_candidate(tmp_path, monkeypatch, pointer, engine):
     (tmp_path / "pyproject.toml").write_text('version = "77.65.2"\n', encoding="utf-8")
@@ -356,6 +373,35 @@ def test_a_line_of_the_base_that_moves_to_a_race_needs_the_proof_of_a_new_one(so
     assert bool(got) == red
 
 
+ENGINE_GAP = dict(PROVEN, **{"class": "engine"})
+
+
+@pytest.mark.parametrize("state", ["yes", "no"])
+def test_a_new_line_of_a_proven_gap_of_the_engine_comes_with_its_new_group(state):
+    assert raced(dict(ENGINE_GAP, open=state)) == []
+
+
+def test_a_new_line_of_a_gap_of_the_engine_without_its_proof_is_red():
+    got = raced(dict(ENGINE_GAP, open="no", source="juggler/content/PageAgent.js:116"))
+    assert len(got) == 1 and "proof of the cause" in got[0]
+
+
+def test_a_line_of_the_base_that_moves_to_a_gap_of_the_engine_needs_the_proof_of_a_new_one():
+    before = {("linux", "m::a"): "F178a"}
+    after = {("linux", "m::a"): "F236"}
+    bad = dict(ENGINE_GAP, source="juggler/content/PageAgent.js:116")
+    got = judge.shortened(STOCK, STOCK, before, after, {"F178a": {}}, {"F178a": {}, "F236": bad}, engine=77)
+    assert len(got) == 1 and "moved to an engine gap" in got[0]
+
+
+@pytest.mark.parametrize("was, red", [("3", True), ("engine", False)])
+def test_a_group_of_the_base_that_becomes_a_gap_of_the_engine_is_judged_again(was, red):
+    listed = {("linux", "m::a"): "F236"}
+    before = {"F236": dict(ENGINE_GAP, **{"class": was})}
+    got = judge.shortened(STOCK, STOCK, listed, listed, before, {"F236": ENGINE_GAP}, engine=77)
+    assert bool(got) == red
+
+
 def test_a_new_line_of_a_race_in_a_group_of_the_base_is_red():
     got = judge.shortened(STOCK, STOCK, {}, {("linux", "m::a"): "F236"}, {"F236": PROVEN}, {"F236": PROVEN}, engine=77)
     assert len(got) == 1 and "is not new" in got[0]
@@ -386,6 +432,18 @@ def test_a_message_that_takes_two_unrelated_failures_is_refused(message, refused
     assert any("accepts any failure" in r for r in judge.judge(STOCK, {}, groups, ours(), [])) is refused
 
 
+# The whole message the suite wrote for each proven race, copied from a run: `named` reads such a group with a full match, so a part is not enough.
+MESSAGES_OF_THE_PROVEN_RACES = {
+    "F229b": "assert [True] == [] Left contains one more item: True Full diff: - [] + [ + True, + ]",
+    "F280": ("invisible_playwright._pw._impl._errors.Error: Mouse.click: Page.dispatchMouseEvent: "
+             "the page did not handle mouse event 3 within 5 s"),
+    "F229c": "assert None",
+    "F229d": "AssertionError",
+    "F178za": "assert 0 == 2 + where 0 = len([])",
+    "F178zb": "assert []",
+}
+
+
 def test_the_lists_of_this_tree_hold_together():
     stock = judge.read_stock((judge.HERE / "stock.tsv").read_text(encoding="utf-8"))
     differences = judge.read_differences((judge.HERE / "differences.tsv").read_text(encoding="utf-8"))
@@ -394,6 +452,9 @@ def test_the_lists_of_this_tree_hold_together():
     assert not set(differences) - set(stock)
     assert set(differences.values()) <= set(groups)
     assert all(row["open"] in ("yes", "no") and row["source"] and row["reason"] for row in groups.values())
+    proven = {name for name, group in groups.items() if judge.RACE_PROOF.match(group["source"])}
+    assert proven == set(MESSAGES_OF_THE_PROVEN_RACES)
+    assert [name for name in sorted(proven) if not judge.named(groups[name], MESSAGES_OF_THE_PROVEN_RACES[name])] == []
 
 
 def test_every_file_is_in_one_part():
