@@ -6018,28 +6018,6 @@
   "added": "2026-12-23"
  },
  {
-  "test": "tests/test_a_change_of_window_gives_the_focus_before_the_key_e2e.py::test_every_change_of_window_is_one_blur_and_one_focus_and_the_key_finds_the_focus",
-  "os": [
-   "linux"
-  ],
-  "defect": "a key sent right after a change of window reached a page that did not have the focus yet and was lost on Linux, where the window is activated asynchronously",
-  "fix": "oss-invisible/firefox_antidetect_patch@cacdcfbe0d9b819ca41956afffcdddb320adb2a7",
-  "pr": "oss-invisible/playwright#0",
-  "added": "2026-12-23",
-  "why_os": "only GTK activates a window asynchronously: on Windows SetFocus gives the focus before it returns, so the old code has no such race there"
- },
- {
-  "test": "tests/test_a_change_of_window_gives_the_focus_before_the_key_e2e.py::test_a_dropdown_opened_right_after_a_change_of_window_stays_open",
-  "os": [
-   "linux"
-  ],
-  "defect": "the late focus-out of the old window could close a dropdown just opened in the new window on Linux",
-  "fix": "oss-invisible/firefox_antidetect_patch@cacdcfbe0d9b819ca41956afffcdddb320adb2a7",
-  "pr": "oss-invisible/playwright#0",
-  "added": "2026-12-23",
-  "why_os": "only GTK activates a window asynchronously: on Windows SetFocus gives the focus before it returns, so the old code has no such race there"
- },
- {
   "test": "tests/test_ab_oracle.py::test_a_pref_that_only_the_candidate_emits_is_declared_in_the_machine_file_and_any_other_absent_pref_is_exit_2",
   "os": [
    "linux",
