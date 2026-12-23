@@ -5891,5 +5891,16 @@
   "fix": "oss-invisible/playwright@fd23785e7643619e7ce402acb6afd9abee1ff789",
   "pr": "oss-invisible/playwright#771",
   "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_the_tests_that_ask_for_the_address_form_confirm_the_doh_under_any_load.py::test_every_browser_test_that_asks_for_the_address_form_confirms_the_doh_under_any_load",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a test that demands the address form behind a proxy took the product's 1500 ms confirmation of the DoH: on a loaded runner the confirmation ran out, the first page of the road went to the proxy by name, and the test failed for the load of the runner and not for the product (run 51267375346, job 158364397550)",
+  "fix": "oss-invisible/playwright@1699782cca5241ff0088b42196bc2838ef4c1b81",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-23"
  }
 ]
