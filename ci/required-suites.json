@@ -452,6 +452,26 @@
   "note": "One file, one leg. The twin of what a page reads while the client holds the bodies of its responses (one display case), measured against RETAIL Firefox 159 driven by Marionette alone, headed (the leg sets INVPW_RETAIL_FIREFOX to its firefox.exe), the reference first and ours second, one browser at a time, on a local server of the test: storage.estimate() and the cache hit of a resource before and after the page takes 100 responses of 1 MiB must read as on the reference (the duration of the hit too: the mean of the lowest 90% of 200 hits the page makes alone must be less than the reference's plus one tick of the page's clock, 1 ms), and the load of the SMALL page of 100 scripts of 1 KiB (load_SMALL) on Linux and Windows, and the median time a body of 1 MiB takes to arrive (y) on Linux, must be longer on ours than on the reference over the 18 rounds by an exact one-sided rank-sum p of at most 1/1000, as the difference of the engine's network observer is declared (closes in 76); x, what 100 MiB of bodies add to a load, and, on Windows, y are recorded, not judged; a judged reading with p above 1/1000 is red, naming it, \"the difference is closed, take its declaration out of this test\"; the server makes every body before the browsers are launched. The verdict is 'the same as the reference' (tests/_stock_twin.py, tests/_retail_reference.py); the two records, with every raw time, are kept in invpw-evidence. The file is in no whole-suite row: the reference is installed only for this row's legs."
  },
  {
+  "id": "wrapper.e2e.stock_twin.worker_canvas",
+  "giro": "G2",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "min_tests": 1,
+  "needs_retail": [
+   "linux",
+   "windows"
+  ],
+  "exact": true,
+  "tests": [
+   "tests/test_a_webgl_canvas_drawn_in_a_worker_is_not_read_upside_down_e2e.py"
+  ],
+  "marker": "e2e",
+  "needs_root": false,
+  "note": "One file, one leg. How often a page reads upside down the WebGL2 canvas a worker drew, 6 launches of 12 readings on retail Firefox 159 and on ours: red when ours is above retail with Fisher p < 0.001 (from firefox-78). The reference is installed only for this row's legs; the file is in no whole-suite row."
+ },
+ {
   "id": "wrapper.e2e.fontconfig",
   "giro": "G2",
   "os": [

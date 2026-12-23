@@ -35,7 +35,7 @@ onmessage = (ev) => {
   gl.readPixels(0, 0, 64, 64, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(64 * 64 * 4));
   postMessage("drawn");
 };`;
-const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+const frame = () => new Promise(r => requestAnimationFrame(r));
 function classify(src) {
   const c = document.createElement("canvas");
   c.width = c.height = SIZE;
@@ -66,7 +66,7 @@ async function iteration() {
     for (;;) {
       result = classify(placeholder);
       if (result !== "empty" || performance.now() - t0 >= 8000) break;
-      await sleep(100);
+      await frame();
     }
   }
   w.terminate();
@@ -76,7 +76,7 @@ async function iteration() {
 window.results = null;
 const results = [];
 try {
-  for (let i = 0; i < ITERATIONS; i++) { results.push(await iteration()); await sleep(50); }
+  for (let i = 0; i < ITERATIONS; i++) { results.push(await iteration()); await frame(); }
 } catch (e) { results.push("error " + e); }
 window.results = results;
 </script></body>
