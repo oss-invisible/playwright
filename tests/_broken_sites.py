@@ -58,6 +58,8 @@ PRINT_GOTO_S = 30.0
 MODES = ("goto-commit", "goto-dcl", "goto-load", "click", "open", "iframe")
 #: The ways of the two pages that call ``window.print()``: during the load, or from a click; then the client goes to another page.
 PRINT_WAYS = ("print", "print-timer")
+#: The way of the pages that show their own button and take one press of it, with no launcher in front.
+PRESS_WAYS = ("press",)
 #: A reading of ``nav`` or ``requests`` that differs is taken this many times on both sides, each time on a name of its own: retail Firefox itself does not always give the same one (a race of the network stack).
 REPEATS = 10
 _RACY = ("nav", "requests")
@@ -887,8 +889,8 @@ class Road:
         closed.bind(("127.0.0.1", 0))
         self.closed_port = closed.getsockname()[1]
         self.closers.append(closed.close)
-        self.hosts = self._names_of(ROWS, MODES + PRINT_WAYS)
-        again = ["%s-%d" % (way, n) for way in MODES + PRINT_WAYS for n in range(1, SHARE_READINGS)]
+        self.hosts = self._names_of(ROWS, MODES + PRINT_WAYS + PRESS_WAYS)
+        again = ["%s-%d" % (way, n) for way in MODES + PRINT_WAYS + PRESS_WAYS for n in range(1, SHARE_READINGS)]
         self.again = {row: self._names_of([row], again) for row in ROWS}
         #: The row whose extra names the direct road resolves now ("" for the names of the table): the preference that lists them is not one to fill with every row's.
         self.repeating = ""
