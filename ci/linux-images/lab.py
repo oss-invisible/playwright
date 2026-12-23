@@ -13,6 +13,7 @@ import hashlib
 import itertools
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -150,6 +151,27 @@ def fails_like_the_official(result, errors):
         line in (printed.strip() for printed in error.splitlines()) for error in errors)
 
 
+#: What the product writes by name in the state directory it uses when its cache cannot be written: the geoip database, its download lock,
+#: the state of its update check and the font list. A directory ends with "/".
+STATE_WRITTEN = re.compile(r"geoip/(\.download\.lock|\.last-check\.json|[^/]+/(geoip-aio-all\.mmdb)?)?|fonts/(bundle-fonts-[0-9a-f]+\.list)?")
+
+
+def may_keep_state(conditions):
+    """True in the cells where the product cannot keep that state in its cache (a read-only filesystem) or has no home of its own to write."""
+    return conditions["rootfs"] == "ro" or conditions["home"] in ("unwritable", "unset")
+
+
+def state_left(result, state):
+    """The state directory as a residue, or nothing: allowed only where the conditions of the cell say so, and only when it is a directory of
+    mode 0700, owned by the user, holding nothing but what the product writes."""
+    if not state:
+        return []
+    if (may_keep_state(result["spec"]["conditions"]) and state["directory"] and state["mode"] == 0o700 and state["owner"] == state["uid"]
+            and all(STATE_WRITTEN.fullmatch(entry) for entry in state["entries"])):
+        return []
+    return ["%s (mode %o, owner %d, user %d: %s)" % (state["dir"], state["mode"], state["owner"], state["uid"], ", ".join(state["entries"]))]
+
+
 def judge(result):
     """The reasons one cell is red; none when it is green."""
     facts = result["facts"]
@@ -167,8 +189,9 @@ def judge(result):
         elif len(errors) != 2 or not (all(says_what_is_missing(e) for e in errors) or fails_like_the_official(result, errors)):
             bad.append("neither browser works and ours does not say what is missing")
     left = next((f for f in facts if f.get("browser") == "ours" and f.get("leftovers")), None)
-    if left is None or left["processes"] or left["files"]:
-        bad.append("left behind: %s" % (left and (left["processes"] + left["files"])))
+    found = left and left["processes"] + left["files"] + state_left(result, left.get("state"))
+    if left is None or found:
+        bad.append("left behind: %s" % found)
     return bad
 
 
