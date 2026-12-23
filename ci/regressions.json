@@ -5847,5 +5847,12 @@
   "fix": "oss-invisible/firefox_antidetect_patch@38a31424c4ea13111b4eee1ddd0010117eae8075",
   "pr": "oss-invisible/playwright#790",
   "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_a_branch_round_runs_the_unit_suite_on_the_core_of_its_branch.py::test_the_images_of_the_linux_suite_install_the_core_of_the_branch",
+  "defect": "the Linux images suite did not build the core of the branch: with a pin that the index does not have yet, every cell was red on pip install (run 51285689566)",
+  "fix": "oss-invisible/playwright@16818c0bb9d572249450ad26a80d70ddc6fe0a12",
+  "pr": "oss-invisible/playwright#790",
+  "added": "2026-12-23"
  }
 ]
