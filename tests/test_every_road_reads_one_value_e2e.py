@@ -101,17 +101,17 @@ def retail_at():
     by_scale = {}
 
     def read(seed: int):
-        if sys.platform != "win32":
-            return None
-        scale = _declared(seed, "en-US")["win.dpr"]
-        if scale not in by_scale:
-            with served() as (sites, top):
-                with RetailSession(retail_executable(), scale, RETAIL_PREFS) as session:
-                    by_scale[scale] = walk(RetailDriver(session), sites, top)
-        reads = by_scale[scale]
-        assert not unread(reads), "(road, name) the retail did not read: %r" % unread(reads)
-        _keep("retail-windows-%d" % seed, reads)
-        return reads
+        if sys.platform == "win32":
+            scale = _declared(seed, "en-US")["win.dpr"]
+            if scale not in by_scale:
+                with served() as (sites, top):
+                    with RetailSession(retail_executable(), scale, RETAIL_PREFS) as session:
+                        by_scale[scale] = walk(RetailDriver(session), sites, top)
+            reads = by_scale[scale]
+            assert not unread(reads), "(road, name) the retail did not read: %r" % unread(reads)
+            _keep("retail-windows-%d" % seed, reads)
+            return reads
+        return None
 
     return read
 
