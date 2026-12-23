@@ -48,7 +48,7 @@ pytestmark = pytest.mark.e2e
 WAIT_S = 15.0
 SETTLE_S = 5.0
 HOLD = {"race": None, "opener-held": "opener_gone", "context-held": "context_gone"}
-ROUNDS = {"race": 40, "opener-held": 3, "context-held": 3}
+ROUNDS = {"race": 40, "opener-held": 700, "context-held": 3}
 
 
 class _Handler(BaseHTTPRequestHandler):
@@ -354,6 +354,15 @@ class _Rig:
         patch.setattr(StockConnection, "dispatch", self.wrap_dispatch("stock", StockConnection.dispatch))
 
 
+def _dump_stacks():
+    import sys
+    import traceback
+    names = {t.ident: t.name for t in threading.enumerate()}
+    for ident, frame in sys._current_frames().items():
+        print("PROBE thread", names.get(ident, ident), flush=True)
+        print("".join(traceback.format_stack(frame)), flush=True)
+
+
 def _rounds(rig, case, site, new_context):
     """N rounds: a context, a page, the click that makes the site open a popup 100 ms later, the wait for the popup's adoption, the close."""
     for number in range(1, ROUNDS[case] + 1):
@@ -370,6 +379,8 @@ def _rounds(rig, case, site, new_context):
                 rig.finding(label, "the popup's adoption never started" + rig.what_the_hook_saw(this))
             elif HOLD[case] is not None and not this.parked.wait(WAIT_S):
                 # The close of a held case waits for the thread to be parked: it is what makes every round held, whatever the order of the threads.
+                print("PROBE stacks at", label, flush=True)
+                _dump_stacks()
                 rig.finding(label, "[hook] the popup's adoption started but its build never reached the hold of its main frame within %.0f s "
                             "(adoption thread ended: %s, opener disposed: %s, context disposed: %s)"
                             % (WAIT_S, this.finished.is_set(), this.opener_gone.is_set(), this.context_gone.is_set()))
@@ -379,6 +390,10 @@ def _rounds(rig, case, site, new_context):
             return
         # Let the popup's adoption thread end before the next round, so what it sends is told in its own round (bounded; no verdict).
         this.finished.wait(SETTLE_S)
+        if number % 50 == 0 or any(who == label for who, _ in rig.lines):
+            print("PROBE", label, "findings:", len(rig.lines), flush=True)
+        if len(rig.lines) >= 3:
+            return
 
 
 def _drive(mode, firefox_binary, rig, case, site, rounds=None):
@@ -555,6 +570,10 @@ def _failed_download_rounds(rig, case, site, new_context):
         return
     if this.entered.is_set():
         this.finished.wait(SETTLE_S)
+        if number % 50 == 0 or any(who == label for who, _ in rig.lines):
+            print("PROBE", label, "findings:", len(rig.lines), flush=True)
+        if len(rig.lines) >= 3:
+            return
 
     for number in range(1, DL_ROUNDS + 1):
         if rig.hits >= DL_HITS:
@@ -587,6 +606,10 @@ def _failed_download_rounds(rig, case, site, new_context):
         # Let an adoption that started end before the next round, so what it sends is told in its own round (bounded; no verdict).
         if this.entered.is_set():
             this.finished.wait(SETTLE_S)
+        if number % 50 == 0 or any(who == label for who, _ in rig.lines):
+            print("PROBE", label, "findings:", len(rig.lines), flush=True)
+        if len(rig.lines) >= 3:
+            return
 
 
 @pytest.mark.parametrize("mode", ["in-process", "served"])
