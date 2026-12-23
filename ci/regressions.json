@@ -5721,6 +5721,17 @@
   "added": "2026-12-22"
  },
  {
+  "test": "tests/test_a_step_registered_after_the_shutdown_runs_at_once.py::test_a_step_registered_after_the_shutdown_runs_at_once_and_once",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "A launch cancelled as the browser started registered its shutdown steps after the shutdown had run: the persona watcher thread and the engine stayed.",
+  "fix": "oss-invisible/playwright@3dea799885b4d5d54f6a5f397d69297287e1e2c9",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-23"
+ },
+ {
   "test": "tests/test_dualstack_matrix_verdict.py::test_both_browsers_of_every_preconnect_run_open_a_second_family_only_when_the_first_one_fails",
   "os": [
    "linux",
