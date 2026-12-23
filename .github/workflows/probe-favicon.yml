@@ -2,7 +2,7 @@ name: probe-favicon
 
 on:
   push:
-    branches: [probe/favicon-transport]
+    branches: [probe/favicon-tail]
 
 permissions:
   contents: read
