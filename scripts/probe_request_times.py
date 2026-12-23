@@ -20,6 +20,8 @@ LOADS, ROUNDS, WARM, COLD = int(os.environ.get("PROBE_LOADS", "30")), 3, 20, 10
 OUT = Path(os.environ.get("PROBE_OUT", "probe-out"))
 #: PROBE_LOG: the same walk with the HTTP log of the main process on (the lab has no credential anywhere; never the "proxy" module), to see between which two lines the time goes.
 LOG = os.environ.get("PROBE_LOG") == "1"
+#: Happy Eyeballs pinned on every side (a user pref wins over Mozilla's rollout, which turns it on at run time).
+HE = {"network.http.happy_eyeballs_enabled": os.environ.get("PROBE_HE", "off") == "on"}
 PROTOCOLS = ("http", "h1") if LOG else ("http", "h1", "h2")
 
 
@@ -73,8 +75,8 @@ class Lab:
 
     def retail_prefs(self):
         if ROAD == "direct":
-            return {"network.dns.localDomains": ",".join(sorted(self.names))}
-        prefs = {"network.proxy.type": 1, "network.proxy.allow_hijacking_localhost": True, "network.proxy.no_proxies_on": ""}
+            return {"network.dns.localDomains": ",".join(sorted(self.names)), **HE}
+        prefs = {**HE, "network.proxy.type": 1, "network.proxy.allow_hijacking_localhost": True, "network.proxy.no_proxies_on": ""}
         port = int(self.proxy.server.rsplit(":", 1)[1])
         if ROAD == "http":
             prefs.update({"network.proxy.http": "127.0.0.1", "network.proxy.http_port": port, "network.proxy.ssl": "127.0.0.1", "network.proxy.ssl_port": port})
@@ -137,7 +139,7 @@ def run(lab: Lab, sink):
                                environment=moz_log("retail"))
     theirs.__enter__()
     launch = {"extra_prefs": lab.retail_prefs()} if ROAD == "direct" else {
-        "proxy": lab.proxy.proxy, "extra_prefs": {"network.proxy.allow_hijacking_localhost": True, "network.proxy.no_proxies_on": "", **DOH_PROVIDER_PREFS}}
+        "proxy": lab.proxy.proxy, "extra_prefs": {**HE, "network.proxy.allow_hijacking_localhost": True, "network.proxy.no_proxies_on": "", **DOH_PROVIDER_PREFS}}
     session = EndingPlaywright(seed=42, binary_path=os.environ["FF"], headless=True, humanize=False, timezone="America/New_York", locale="en-US", profile_dir=lab.profile(), **launch)
     os.environ.update(moz_log("ours"))
     browser = session.__enter__().browser
@@ -148,7 +150,7 @@ def run(lab: Lab, sink):
     def stock(urls):
         with stock_client()() as playwright:
             options = {} if ROAD == "direct" else {"proxy": lab.proxy.proxy}
-            prefs = lab.retail_prefs() if ROAD == "direct" else {"network.proxy.allow_hijacking_localhost": True, "network.proxy.no_proxies_on": ""}
+            prefs = lab.retail_prefs() if ROAD == "direct" else {**HE, "network.proxy.allow_hijacking_localhost": True, "network.proxy.no_proxies_on": ""}
             context = playwright.firefox.launch_persistent_context(str(lab.profile()), headless=True, locale="en-US", timezone_id="America/New_York", firefox_user_prefs=prefs, env={**os.environ, **moz_log("stock")}, **options)
             try:
                 return list(by_client(context, urls))
@@ -157,7 +159,7 @@ def run(lab: Lab, sink):
 
     def record(side, readings):
         for protocol, label, got in readings:
-            sink.write(json.dumps({"road": ROAD, "side": side, "protocol": protocol, "load": label, **got}) + "\n")
+            sink.write(json.dumps({"road": ROAD, "he": HE["network.http.happy_eyeballs_enabled"], "side": side, "protocol": protocol, "load": label, **got}) + "\n")
             sink.flush()
 
     try:
