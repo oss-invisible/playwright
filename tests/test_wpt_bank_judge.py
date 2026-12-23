@@ -101,6 +101,13 @@ def test_the_lists_only_shorten_for_the_same_suite_and_retail():
     assert judge.shortened(dict(base, header="# suite old retail 1"), more) == []
 
 
+def test_a_page_that_kept_retail_busy_gets_ours_the_time_too():
+    page = {"url": "/a.html", "timeout": None}
+    assert judge.guard(page, {}) == 30.0
+    assert judge.guard(page, {"/a.html": 2.0}) == 30.0
+    assert judge.guard(page, {"/a.html": 147.0}) == 294.0
+
+
 def test_the_lists_of_this_tree_hold_together():
     held = judge.read_lists(lambda name: (judge.HERE / name).read_text(encoding="utf-8"))
     assert {value[2] for value in held["differences"].values()} <= set(held["classes"])

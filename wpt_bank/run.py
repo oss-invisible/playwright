@@ -40,7 +40,6 @@ from _stock_twin import MARIONETTE_ARGS, OwnDisplay
 SEED = 1
 REPEATS = 3
 UNKNOWN_S = 0.3
-GUARD_S = {None: 30.0, "long": 90.0}
 ZONE = "America/Los_Angeles"  # the time zone ours declares; the workflow sets the runner to it, so retail reads the same
 LANGUAGE = "en-US"  # the language of the retail build, and the one ours declares
 
@@ -226,7 +225,7 @@ def free_memory() -> str:
     return next((f"{int(line.split()[1]) // 1024} MiB" for line in lines if line.startswith("MemAvailable:")), "unknown")
 
 
-def one_pass(side: str, tests: list, trust_model: Path, dpr: float, reports: Path, record) -> None:
+def one_pass(side: str, tests: list, trust_model: Path, dpr: float, reports: Path, record, retail_seconds: dict) -> None:
     rest = list(tests)
     while rest:
         with contextlib.ExitStack() as stack:
@@ -241,7 +240,7 @@ def one_pass(side: str, tests: list, trust_model: Path, dpr: float, reports: Pat
                 outcome = None
                 try:
                     go(address(test["url"]))
-                    end = started + GUARD_S[test["timeout"]]
+                    end = started + judge.guard(test, retail_seconds)
                     while time.monotonic() < end and not report.exists():
                         time.sleep(0.02)
                 except Exception as failure:  # noqa: BLE001  the failure of one page is its outcome
@@ -299,6 +298,7 @@ def main() -> int:
             dpr = page.evaluate("devicePixelRatio")
         print(f"device pixel ratio of ours: {dpr}", flush=True)
         seen: dict = {}
+        retail_seconds: dict = {}
 
         def run(side, number, pages):
             if not pages:
@@ -311,8 +311,10 @@ def main() -> int:
                 results.flush()
                 if number == 0:
                     seen[side, url] = judge.outcomes(line)
+                    if side == "retail" and report is not None:
+                        retail_seconds[url] = seconds
 
-            one_pass(side, pages, trust_model, dpr, reports, record)
+            one_pass(side, pages, trust_model, dpr, reports, record, retail_seconds)
             print(f"pass {number} {side}: {len(pages)} pages, {time.monotonic() - begun:.0f} s", flush=True)
 
         def statuses(side, url):

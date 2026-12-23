@@ -29,6 +29,13 @@ HARNESS = {0: "OK", 1: "ERROR", 2: "TIMEOUT", 3: "PRECONDITION_FAILED"}
 # the test server hands out ports of its own, and some sub-tests carry them in their name
 PORT = re.compile(r"(\bport |:)\d{4,5}\b")
 
+GUARD_S = {None: 30.0, "long": 90.0}  # seconds of silence after which a page has no result
+
+
+def guard(test: dict, retail_seconds: dict) -> float:
+    """How long a page may stay silent. Retail answers first: a page that kept it busy gets twice that time on either side."""
+    return max(GUARD_S[test["timeout"]], 2 * retail_seconds.get(test["url"], 0.0))
+
 
 def outcomes(line: dict) -> dict:
     """sub-test name -> (status, message) of one page in one pass."""
