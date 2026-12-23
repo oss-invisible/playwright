@@ -1,0 +1,41 @@
+name: probe-hosts
+# Probe, never merged: the hosts file without a proxy, ours beside retail Firefox in one job.
+on:
+  push:
+    branches: [e78/probe-hosts]
+permissions:
+  contents: read
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: install the published wrapper and its engine
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          pip install -q invisible-playwright
+          [ "$RUNNER_OS" = Linux ] && sudo env "PATH=$PATH" python -m playwright install-deps firefox >/dev/null
+          python -m invisible_playwright fetch
+          pip list 2>/dev/null | grep -i invisible
+      - name: write the hosts file before any browser starts
+        shell: bash
+        run: |
+          f=/etc/hosts; [ "$RUNNER_OS" = Windows ] && f=/c/Windows/System32/drivers/etc/hosts
+          s=; [ "$RUNNER_OS" = Linux ] && s=sudo
+          printf '\n127.0.0.1 hostsprobe.test\n127.0.0.1 example.org\n' | $s tee -a $f
+      - name: probe
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a python ci/probe_hosts.py; else python ci/probe_hosts.py; fi
