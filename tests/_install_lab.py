@@ -20,6 +20,8 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from _servers import LISTEN_QUEUE
+
 NAMES = ("github.com", "api.github.com")
 HOSTS = Path(r"C:\Windows\System32\drivers\etc\hosts") if os.name == "nt" else Path("/etc/hosts")
 
@@ -102,6 +104,7 @@ class FakeGitHub(ThreadingHTTPServer):
     """
 
     daemon_threads = True
+    request_queue_size = LISTEN_QUEUE
 
     def __init__(self, releases: "list[Release]", cert: Path, key: Path) -> None:
         self.releases = {r.repo: r for r in releases}
@@ -216,8 +219,10 @@ def redirected(address: str = "127.0.0.1"):
     assert os.environ.get("CI"), "this edits the machine's hosts file: it runs on a throwaway CI runner only"
     before = HOSTS.read_bytes()
     lines = "".join("%s %s\n" % (address, name) for name in NAMES)
+    # A name listed twice resolves to both addresses, and a client refused by the first walks on to the second: drop the earlier lines of these names.
+    kept = b"".join(line for line in before.splitlines(keepends=True) if not set(line.split(b"#")[0].split()[1:]) & {n.encode() for n in NAMES})
     try:
-        _hosts_write(lines.encode() + before)   # first: the first line that names a host is the one both systems read
+        _hosts_write(lines.encode() + kept)
         yield
     finally:
         _hosts_write(before)
