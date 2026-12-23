@@ -57,7 +57,8 @@
       "a private file system name with a backslash is refused on every host",
       "behind a proxy, a DoH that did not answer at the birth of a road is asked again at the start of a navigation",
       "a response header the server sent on two lines reaches the client on two lines, the value in force where a cached response was updated",
-      "the events of an inserted text are born before the page handles them"
+      "the events of an inserted text are born before the page handles them",
+      "behind a proxy, a page of a context that alone believes the certificate of the DoH server is asked of the proxy by its name"
     ],
     "files": {
       "tests/test_doh_through_the_proxy_e2e.py": "behind a proxy whose DoH only a context made with ignore_https_errors believes, the CONNECT of its page carries the name; on an older engine the hosts of the CONNECT are printed",
