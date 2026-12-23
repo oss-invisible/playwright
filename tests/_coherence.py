@@ -143,14 +143,14 @@ async function readHere(offscreen) {
     __try(out, 'css.media', () => ['(pointer: fine)', '(hover: hover)', '(any-pointer: coarse)', '(prefers-color-scheme: dark)', '(prefers-reduced-motion: reduce)',
       '(prefers-contrast: more)', '(forced-colors: active)', '(color-gamut: p3)', '(dynamic-range: high)', '(device-width: ' + screen.width + 'px)',
       '(device-height: ' + screen.height + 'px)', '(resolution: ' + devicePixelRatio + 'dppx)'].map(q => matchMedia(q).matches));
-    const within = promise => Promise.race([promise, new Promise((_, no) => setTimeout(() => no(new DOMException('no answer', 'TimeoutError')), 15000))]);
     try {
       // a process that never asked has no list yet: it comes with `voiceschanged`
-      if (!speechSynthesis.getVoices().length) await within(new Promise(r => speechSynthesis.addEventListener('voiceschanged', r, {once: true}))).catch(() => {});
+      // no timer here: a list that never comes leaves the page without its readings, and the walk's deadline names the road
+      if (!speechSynthesis.getVoices().length) await new Promise(r => speechSynthesis.addEventListener('voiceschanged', r, {once: true}));
       out['speech.voices'] = speechSynthesis.getVoices().map(v => [v.name, v.lang, +v.default, +v.localService].join('|'));
     } catch (e) { out['speech.voices'] = 'error:' + e.name; }
     try {
-      out['media.devices'] = (await within(n.mediaDevices.enumerateDevices())).map(d => d.kind + '|' + d.label).sort();
+      out['media.devices'] = (await n.mediaDevices.enumerateDevices()).map(d => d.kind + '|' + d.label).sort();
     } catch (e) { out['media.devices'] = 'error:' + e.name; }
     __try(out, 'css.colors', () => {
       const el = document.createElement('div');
