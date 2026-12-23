@@ -70,10 +70,14 @@ def test_the_times_of_decoded_h264_frames_are_those_of_retail_on_windows(firefox
         finally:
             server.shutdown()
 
+    # Every stream is read before the verdict, so one round names all the streams that differ.
+    wrong = []
     for stream in STREAMS:
         answer = got[stream["name"]]
-        assert not answer["errors"], (stream["name"], answer)
         if engine_reaches("firefox-78"):
-            assert answer["times"] == stream["retail_times"], (stream["name"], answer)
+            times_hold = answer["times"] == stream["retail_times"]
         else:
-            assert len(answer["times"]) == len(stream["chunks"]), (stream["name"], answer)
+            times_hold = len(answer["times"]) == len(stream["chunks"])
+        if answer["errors"] or not times_hold:
+            wrong.append((stream["name"], answer["errors"], answer["times"]))
+    assert not wrong, wrong
