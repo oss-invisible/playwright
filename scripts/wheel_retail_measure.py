@@ -125,6 +125,22 @@ def windows_seen():
             "foreground": name(user32.GetForegroundWindow()), "wheelRouting": routing.value}
 
 
+def clear_the_desktop():
+    """The runner's console covers the browser and takes the wheel: minimise it. Only on a CI runner."""
+    assert os.environ.get("GITHUB_ACTIONS") == "true", "this minimises windows: a CI runner only"
+    proc = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+
+    def each(hwnd, _):
+        text = ctypes.create_unicode_buffer(128)
+        user32.GetClassNameW(wintypes.HWND(hwnd), text, 128)
+        if text.value in ("ConsoleWindowClass", "CASCADIA_HOSTING_WINDOW_CLASS"):
+            user32.ShowWindow(wintypes.HWND(hwnd), 6)  # SW_MINIMIZE
+        return True
+
+    user32.EnumWindows(proc(each), 0)
+    time.sleep(1)
+
+
 def retail(url, label):
     report = {"clientAreaAnimation": system(SPI_GETCLIENTAREAANIMATION), "wheelScrollLines": system(SPI_GETWHEELSCROLLLINES), "cases": {}}
     print("retail, %s: clientAreaAnimation %d, wheelScrollLines %d" % (label, report["clientAreaAnimation"], report["wheelScrollLines"]))
@@ -139,6 +155,7 @@ const b = win.gBrowser.selectedBrowser.getBoundingClientRect();
 return JSON.stringify({x: win.mozInnerScreenX + b.left, y: win.mozInnerScreenY + b.top, dpr: win.devicePixelRatio});
 """)
         dpr = origin["dpr"]
+        clear_the_desktop()
         mouse_click((origin["x"] + 700) * dpr, (origin["y"] + 450) * dpr)
         time.sleep(1)
         report["origin"] = origin
