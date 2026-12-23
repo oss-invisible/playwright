@@ -1601,7 +1601,7 @@
   "os": [
    "linux"
   ],
-  "min_tests": 265,
+  "min_tests": 268,
   "exact": true,
   "tests": [
    "tests/test_a_closed_browser_leaves_the_others_alone_e2e.py",
@@ -2140,7 +2140,7 @@
   "os": [
    "windows"
   ],
-  "min_tests": 205,
+  "min_tests": 208,
   "exact": true,
   "tests": [
    "tests/test_a_change_of_the_language_in_the_persona_file_is_one_languagechange_in_a_window_and_a_dedicated_worker_e2e.py",
