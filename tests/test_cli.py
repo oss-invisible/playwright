@@ -12,7 +12,7 @@ def _fetch_does_not_download_the_security_state(monkeypatch):
     """`fetch` also looks for a newer security state (`update_security_state`), which reaches Mozilla and runs the engine, and for the GeoIP database, which
     reaches GitHub: a test that is not about them does not."""
     monkeypatch.setattr("invisible_playwright.cli.update_security_state", lambda *a, **k: (None, False))
-    monkeypatch.setattr("invisible_playwright.cli.ensure_geoip_mmdb", lambda: None)
+    monkeypatch.setattr("invisible_playwright.cli.ensure_geoip_mmdb", lambda: None, raising=False)
 
 
 @pytest.mark.unit
@@ -155,7 +155,7 @@ def test_fetch_brings_the_geoip_database_too(tmp_path, monkeypatch, capsys):
     fake.write_text("x")
     calls = []
     monkeypatch.setattr("invisible_playwright.cli.ensure_binary", lambda: fake)
-    monkeypatch.setattr("invisible_playwright.cli.ensure_geoip_mmdb", lambda: calls.append("geoip"))
+    monkeypatch.setattr("invisible_playwright.cli.ensure_geoip_mmdb", lambda: calls.append("geoip"), raising=False)
     monkeypatch.setattr("invisible_core.download.iter_cached_engines", lambda: [])
 
     assert cli.main(["fetch"]) == 0
