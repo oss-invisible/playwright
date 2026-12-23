@@ -10,6 +10,7 @@ A side is the whole tree below this process plus the process itself: the stock c
 """
 from __future__ import annotations
 
+import contextlib
 import functools
 import gc
 import http.server
@@ -106,8 +107,9 @@ def visit(page: Any, base: str, downloads_to: str = "") -> None:
         except Exception as error:
             # Late or lost: what the page had received when the click gave up, and ten seconds after.
             then = page.evaluate(_RECEIVED)
-            page.wait_for_timeout(10000)
-            raise AssertionError("%s; the page had %s; ten seconds later %s" % (error, then, page.evaluate(_RECEIVED))) from error
+            with contextlib.suppress(Exception):
+                page.wait_for_function("() => window.seen.some(one => one.startsWith('click '))", timeout=30000)
+            raise AssertionError("%s; the page had %s; once it had the click or thirty seconds had passed %s" % (error, then, page.evaluate(_RECEIVED))) from error
     if downloads_to:
         saved = os.path.join(downloads_to, "f-%d.bin" % threading.get_ident())
         download.value.save_as(saved)
