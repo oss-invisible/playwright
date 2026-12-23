@@ -1,5 +1,5 @@
 {
- "wrapper.e2e.suite.linux.6": 19,
- "wrapper.e2e.suite.windows.3": 21,
- "wrapper.e2e.fakeweb": 1
+ "wrapper.e2e.suite.linux.6": 6,
+ "wrapper.e2e.suite.windows.3": 8,
+ "wrapper.e2e.fakeweb": 14
 }
