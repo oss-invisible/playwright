@@ -11,9 +11,10 @@ it with the Linux retail. One listed for linux is not compared on Linux either.
 - an outcome differs between the two sides and differences.tsv does not list it, lists other outcomes, or lists one that no longer differs (remove the line);
 - a line names a class that classes.tsv does not hold, or, on a release, a class that is still open;
 - a page listed for windows in not_comparable.tsv is neither judged on Linux nor listed for linux;
-- a line of unstable.tsv holds one outcome only, is not for this suite and retail, or names a sub-test of differences.tsv;
-- against <base>, on the same suite and retail, differences.tsv, muted.tsv, not_comparable.tsv or unstable.tsv gained a line: the lists
-  may only shorten.
+- a line of unstable.tsv holds one outcome only or MISSING, its times do not count those outcomes over the passes of a study, or it names
+  a sub-test of differences.tsv; or the table is for another suite or retail, or does not name its study;
+- against <base>, on the same suite and retail, differences.tsv, muted.tsv, not_comparable.tsv or unstable.tsv gained a line, or a line of unstable.tsv
+  an outcome: the lists may only shorten.
 
 unstable.tsv holds the sub-tests whose outcome retail itself does not settle, with the outcomes retail gave in a study of repeated runs
 and how often each: there ours is not red as long as every outcome it gives is one of those of retail. Nothing of ours enters the table;
@@ -37,6 +38,7 @@ SYSTEMS = ("linux", "windows")
 
 SUBTEST = {0: "PASS", 1: "FAIL", 2: "TIMEOUT", 3: "NOTRUN", 4: "PRECONDITION_FAILED"}
 HARNESS = {0: "OK", 1: "ERROR", 2: "TIMEOUT", 3: "PRECONDITION_FAILED"}
+STUDY_PASSES = 11  # a study runs a page once and ten times more
 # the test server hands out ports of its own, and some sub-tests carry them in their name
 PORT = re.compile(r"(\bport |:)\d{4,5}\b")
 
@@ -95,6 +97,7 @@ def read_lists(read) -> dict:
     unstable_head, unstable = table(read("unstable.tsv"))
     return {
         "unstable_header": unstable_head[0] if unstable_head else "",
+        "study": next((line for line in unstable_head[1:] if re.fullmatch(r"# study \d+", line)), ""),
         "unstable": {(system, url, name): (retail, counts) for system, url, name, retail, counts in unstable},
         "header": muted_head[0] if muted_head else "",
         "muted": {(system, url): reason for system, url, reason in muted},
@@ -193,6 +196,13 @@ def admitted(lists: dict, key: tuple, ours: str) -> bool:
     return found is not None and set(ours.split("/")) <= set(found[0].split("/"))
 
 
+def counted(times: str, outcomes_of_retail: set) -> bool:
+    """True if `times` ("FAIL:4/11 PASS:7/11") counts each admitted outcome at least once, over the passes of a study."""
+    found = [re.fullmatch(r"(\w+):([1-9]\d*)/(\d+)", part) for part in times.split()]
+    return (all(found) and {m[1] for m in found} == outcomes_of_retail and len(found) == len(outcomes_of_retail)
+            and all(int(m[3]) == STUDY_PASSES for m in found) and sum(int(m[2]) for m in found) <= STUDY_PASSES)
+
+
 def judge(lists: dict, got: dict, release: bool = False) -> tuple:
     """(the reds, the differences, the pages that gave nothing)"""
     differences, mute, judged, missing = compare(got, lists)
@@ -221,9 +231,16 @@ def judge(lists: dict, got: dict, release: bool = False) -> tuple:
             reds.append("{}: no longer differs: remove its line from differences.tsv".format(" ".join(key)))
     if lists["unstable"] and lists["unstable_header"] != now:
         reds.append("unstable.tsv is for '{}', this round is '{}': study the pages again".format(lists["unstable_header"], now))
-    for key, (retail, _) in sorted(lists["unstable"].items()):
-        if len(set(retail.split("/"))) < 2:
+    if lists["unstable"] and not lists["study"]:
+        reds.append("unstable.tsv does not name its study: its second line is '# study <run id>'")
+    for key, (retail, times) in sorted(lists["unstable"].items()):
+        outcomes_of_retail = set(retail.split("/"))
+        if len(outcomes_of_retail) < 2:
             reds.append("{}: unstable.tsv gives retail one outcome only, {}".format(" ".join(key), retail))
+        if "MISSING" in outcomes_of_retail:
+            reds.append("{}: unstable.tsv admits MISSING, which is not an outcome of retail".format(" ".join(key)))
+        if not counted(times, outcomes_of_retail):
+            reds.append("{}: unstable.tsv counts '{}', not the times of {} over {} passes".format(" ".join(key), times, retail, STUDY_PASSES))
         if key in lists["differences"]:
             reds.append("{}: listed in differences.tsv and in unstable.tsv".format(" ".join(key)))
     if "linux" in got["systems"]:
@@ -239,21 +256,30 @@ def shortened(base: dict, lists: dict) -> list:
     if base["header"] != lists["header"]:
         return []
     names = ["differences", "muted", "not_comparable"] + (["unstable"] if base["unstable_header"] else [])
-    return [f"{key}: a new line of {name}.tsv: the list may only shorten" for name in names for key in sorted(set(lists[name]) - set(base[name]))]
+    reds = [f"{key}: a new line of {name}.tsv: the list may only shorten" for name in names for key in sorted(set(lists[name]) - set(base[name]))]
+    if base["unstable_header"]:
+        reds += [f"{key}: a new outcome in its line of unstable.tsv: the list may only shorten" for key, (retail, _) in sorted(lists["unstable"].items())
+                 if key in base["unstable"] and not set(retail.split("/")) <= set(base["unstable"][key][0].split("/"))]
+    return reds
 
 
-def studied(lists: dict, got: dict) -> list:
+def studied(lists: dict, got: dict) -> tuple:
     """The rows of unstable.tsv a study gives: every sub-test with more than one outcome in retail, Windows retail for a Linux page
-    that is judged against it, with the times each outcome came."""
-    rows = []
+    that is judged against it, with the times each outcome came; and the pages left out because their retail did not run all the passes.
+    A pass where retail gave no result tells nothing, and a sub-test that is absent is not an outcome."""
+    rows, short = [], []
     for system, url in sorted(got["pages"]):
         where = "windows" if system == "linux" and borrows(url, lists, got["muted"]) else system
         found = [result for (side, _), result in sorted(got["results"].get((where, url), {}).items()) if side == "retail"]
+        if len(found) != STUDY_PASSES:
+            short.append(f"{system} {url}: {len(found)} passes of retail")
+            continue
+        found = [result for result in found if answered(result)]
         for name in sorted({name for result in found for name in result}):
-            seen = collections.Counter(result.get(name, ("MISSING", ""))[0] for result in found)
+            seen = collections.Counter(result[name][0] for result in found if name in result)
             if len(seen) > 1:
-                rows.append((system, url, name, "/".join(sorted(seen)), " ".join(f"{status}:{seen[status]}/{len(found)}" for status in sorted(seen))))
-    return rows
+                rows.append((system, url, name, "/".join(sorted(seen)), " ".join(f"{status}:{seen[status]}/{STUDY_PASSES}" for status in sorted(seen))))
+    return rows, short
 
 
 def proposed(out: pathlib.Path, lists: dict, got: dict, differences: dict, mute: dict) -> None:
@@ -305,11 +331,14 @@ def main(argv) -> int:
         print("no job wrote its list of pages")
         return 1
     if "--study" in flags:
+        if len(got["suite"]) != 1 or len(got["retail"]) != 1:
+            print("the jobs do not name one suite and one retail: {} {}".format(sorted(got["suite"]), sorted(got["retail"])))
+            return 1
         out.mkdir(parents=True, exist_ok=True)
-        rows = studied(lists, got)
+        rows, short = studied(lists, got)
         write(out / "unstable.tsv", [header(min(got["suite"]), min(got["retail"])), "# study " + flags[flags.index("--study") + 1]],
               ("system", "url", "subtest", "retail", "times"), rows)
-        print(f"{len(rows)} sub-tests that retail does not settle")
+        print("\n".join(short + [f"{len(rows)} sub-tests that retail does not settle"]))
         return 0
     reds, differences, mute = judge(lists, got, release)
     if base is not None and at(base, "wpt_bank/muted.tsv") is not None:
