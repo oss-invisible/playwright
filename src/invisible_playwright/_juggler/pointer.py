@@ -29,6 +29,15 @@ used to answer, carried over unchanged):
   arrive as the same kind of stroke;
 * NOT `dragAndDrop`, whose travel the core's `Actions` already draws.
 
+THE ORDER IS A HAND'S: the element is there, the page scrolls, the hand goes to
+it, presses. When there is nothing to walk to yet (no element, a point outside
+the window, a point that does not land on the element) the action's own loop
+runs first as a `trial` (it waits, scrolls with the engine's command, checks the
+target and touches nothing), and then the hand walks. There is one definition of
+"ready and in view", the loop's: nothing here waits or scrolls. Until 77.66.0 the
+hand gave up in that case and the page saw ONE `mousemove`, onto the exact centre
+(oss-invisible/playwright#764).
+
 HOW IT STAYS THE SAME AS THE CLIENT WAS. The stroke generator, the planners
 (`_behaviour`) and the discipline events are delivered under (`Pacer`) are the
 core's, unchanged; the page's motion seed is `_cursor.page_motion_seed(session
@@ -40,7 +49,8 @@ millisecond.
 
 ⛔ NOTHING HERE MAY FAIL AN ACTION THAT WOULD HAVE SUCCEEDED. A probe that finds
 the element gone, a planner that raises, a viewport that cannot be read: the
-action runs exactly as the caller wrote it. Only a broken install says so, once
+action runs exactly as the caller wrote it. The `trial` is the action itself:
+what it raises is the action's error, raised once. Only a broken install says so, once
 per process.
 """
 from __future__ import annotations
@@ -307,6 +317,8 @@ class _Aim:
     box: Dict[str, float]
     landing: tuple
     override: Optional[Dict[str, float]]
+    #: Does the point fall on the element now? A point that does not is not one to walk to before the action is ready.
+    lands: bool = True
 
     @property
     def rect(self) -> tuple:
@@ -489,8 +501,8 @@ class Pointer:
                 # The caller aimed explicitly. Honour it exactly and override
                 # nothing: choosing our own point here would silently move a
                 # click the caller had every reason to think was pinned.
-                return _Aim(box, (box["x"] + float(position["x"]),
-                                  box["y"] + float(position["y"])), None)
+                pinned = (box["x"] + float(position["x"]), box["y"] + float(position["y"]))
+                return _Aim(box, pinned, None, self._hits(frame_id, handle, *pinned))
 
             landing = landing_point(
                 (box["x"], box["y"], box["width"], box["height"]),
@@ -509,8 +521,8 @@ class Pointer:
             # or it is too small for the spread to be safe). Fall back to the
             # centre and do NOT override: an override naming a point that
             # misses would turn a working click into a failing one.
-            return _Aim(box, (box["x"] + box["width"] / 2.0,
-                              box["y"] + box["height"] / 2.0), None)
+            centre = (box["x"] + box["width"] / 2.0, box["y"] + box["height"] / 2.0)
+            return _Aim(box, centre, None, self._hits(frame_id, handle, *centre))
         finally:
             if element is None:  # a node the caller holds stays the caller's
                 self._dispose(frame_id, handle)
@@ -620,10 +632,16 @@ class Pointer:
 
     def approach(self, frame_id: str, selector: str, position: Optional[dict],
                  trial: bool = False,
-                 element: Optional[str] = None) -> Optional[Dict[str, float]]:
+                 element: Optional[str] = None,
+                 ready: Optional[Callable[[], Any]] = None) -> Optional[Dict[str, float]]:
         """Walk the pointer onto the element this action is about to touch.
 
         Returns the `position` the action should run with, or None.
+
+        `ready()` is the action's own loop as a `trial`. It runs when there is
+        nothing to walk to (no element, a point outside the window or one that
+        does not land on the element), and then the aim is taken again. What it
+        raises comes out: it is the action's own error.
 
         ⛔ A TRIAL RUN performs the actionability checks without touching
         anything, so it must not move the pointer either. It is honoured in
@@ -636,22 +654,45 @@ class Pointer:
         hand.busy = True
         hand.action += 1
         try:
-            aim = self._choose_landing(frame_id, selector, position, element)
-            if aim is None:
+            # A page that does not say its size, in a session that declared none, has nothing to plan inside: no trial and no walk,
+            # and the action runs as the caller wrote it (the answer is `ViewportUnknown`, said once).
+            if self._quietly(self._bounds) is None:
                 return None
-            w, h = self._viewport()
-            if not _inside(aim.landing[0], aim.landing[1], w, h):
-                # The element is off-screen; the action is about to scroll it
-                # into view and we would be aiming at where it used to be. Let
-                # the action place the pointer itself this once.
+            aim = self._quietly(lambda: self._choose_landing(frame_id, selector, position, element))
+            if ready is not None and not (aim is not None and self._in_window(aim) and aim.lands):
+                ready()
+                aim = self._quietly(lambda: self._choose_landing(frame_id, selector, position, element))
+
+            if aim is None or not self._in_window(aim):
                 return None
-            self._walk_onto(aim)
+            # The point is chosen before the hand walks, so a walk the engine
+            # stops half way does not give it back: the action goes to it from
+            # where the pointer got, never to the centre of the box instead.
+            self._quietly(lambda: self._walk_onto(aim))
             return aim.override
         finally:
             hand.busy = False
 
+    def _in_window(self, aim: _Aim) -> bool:
+        w, h = self._viewport()
+        return _inside(aim.landing[0], aim.landing[1], w, h)
+
+    def _quietly(self, move: Callable[[], Any]) -> Any:
+        """`move()`, or None when the engine or the page refuses it: motion never fails an action for what they answer (a bug of
+        ours is not that, and comes out)."""
+        try:
+            return move()
+        except _PROBE_ERRORS as exc:
+            _cursor._warn_once(
+                "approach-failed",
+                "the cursor approach raised (%s: %s); the action itself is "
+                "unaffected and ran normally. Please report this."
+                % (type(exc).__name__, exc),
+            )
+            return None
+
     def act(self, frame_id: str, selector: str, position: Optional[dict],
-            timeout: Optional[float], run: Callable[[Optional[dict], Optional[float]], Any],
+            timeout: Optional[float], run: Callable[..., Any],
             *, trial: bool = False, element: Optional[str] = None) -> Any:
         """Run a pointer action on an element the way a hand would.
 
@@ -659,22 +700,25 @@ class Pointer:
         ElementHandle): the walk aims at THAT node and `selector` is not looked up.
 
         `run(position, timeout)` performs the plain action with those two
-        arguments. The approach comes first; if it chose a landing point the
+        arguments, and `run(position, timeout, trial=True)` runs its loop without
+        acting. The approach comes first (`approach`: after that trial when the
+        element is not ready to be walked to); if it chose a landing point the
         action is told to click it, within a bounded slice of the caller's
         time, and if that point is not actionable the caller's own call is made
         with what is left of its time, so a call that would have succeeded
         still does.
+
+        The caller's time covers the trial and the action, not the walk.
         """
-        override = None
-        try:
-            override = self.approach(frame_id, selector, position, trial, element)
-        except _PROBE_ERRORS as exc:  # motion never fails an action for what the engine or the page answers; a bug of ours is not that
-            _cursor._warn_once(
-                "approach-failed",
-                "the cursor approach raised (%s: %s); the action itself is "
-                "unaffected and ran normally. Please report this."
-                % (type(exc).__name__, exc),
-            )
+        left = [timeout]
+
+        def ready() -> None:
+            waiting = Deadline(timeout)
+            run(position, timeout, trial=True)
+            left[0] = None if timeout is None else waiting.left(floor=0.05)
+
+        override = self.approach(frame_id, selector, position, trial, element, ready)
+        timeout = left[0]
         if not override:
             return run(position, timeout)
         deadline = Deadline(timeout)
