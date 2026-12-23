@@ -64,6 +64,7 @@ jobs:
       - name: Install wrapper + test deps (+ Playwright ONLY as a system tool)
         run: |
           python -m pip install --upgrade pip
+          python -m pip install "invisible-core @ git+https://github.com/oss-invisible/core@0ff6b6e09c8289bb121850946c6e7cd92cbdc4d1"
           python -m pip install ".[dev]"
           python -m pip install "playwright==$(cat scripts/playwright_pin.txt)"
       - name: The core a dispatch names, instead of the one of the branch
