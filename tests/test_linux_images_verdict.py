@@ -12,16 +12,30 @@ _SPEC.loader.exec_module(lab)
 ADVICE = "RuntimeError: missing libraries: libgtk-3.so.0\n  Install what the browser needs: sudo apt-get install -y libgtk-3-0"
 
 
-def cell(ours=True, ref=True, error="", processes=(), files=(), done=True, pip=0, name="debian-12.deps"):
+def cell(ours=True, ref=True, error="", processes=(), files=(), done=True, pip=0, name="debian-12.deps", home="ok"):
     facts = [{"env": True, "pip": {"rc": pip}, "fetch": {"rc": 0}}]
     for browser, ok in (("ref-headless", ref), ("ours", ours)):
         facts += [{"browser": browser, "launch": n, "ok": ok, "error": "" if ok else error} for n in (1, 2)]
     facts.append({"browser": "ours", "leftovers": True, "processes": list(processes), "files": list(files)})
-    return {"cell": name, "exit": 0, "facts": facts + ([{"done": True}] if done else [])}
+    return {"cell": name, "exit": 0, "spec": {"conditions": {"home": home}}, "facts": facts + ([{"done": True}] if done else [])}
 
 
 BARE = "debian-12.bare"  # no libraries: the official Firefox does not open
 CLOSED = "cond.pair-02"  # a condition the official Firefox does not open in
+NO_HOME = "Could not determine HOME directory"
+OURS = "Error: the browser exited during startup.\n  it printed:\n    " + NO_HOME
+
+
+def by_hand(result, headless, xvfb):
+    """The same cell, with what the official Firefox printed when started by hand."""
+    fact = next(f for f in result["facts"] if f.get("browser") == "ours" and "launch" in f)
+    fact["by_hand"] = {"ref-headless": headless, "ref-xvfb": xvfb}
+    return result
+
+
+def without_home(said, error=OURS, home="unset", ref_hand=None):
+    hand = ref_hand or "exit 1; windows []\n[495] a warning\n" + said
+    return by_hand(cell(ours=False, ref=False, error=error, name=CLOSED, home=home), hand, hand)
 
 
 @pytest.mark.parametrize("result", [
@@ -31,6 +45,7 @@ CLOSED = "cond.pair-02"  # a condition the official Firefox does not open in
     cell(ours=False, ref=False, error=ADVICE, name=CLOSED),
     cell(ours=False, ref=False, error="Install what the browser needs: apt-get install xvfb (Xvfb was not found)", name=BARE),
     cell(ours=False, ref=False, error="the browser cannot run on this system: it uses musl", name=BARE),
+    without_home(NO_HOME),                                     # no HOME: ours reports the line the official one printed
 ])
 def test_a_green_cell(result):
     assert lab.judge(result) == []
@@ -47,6 +62,11 @@ def test_a_green_cell(result):
     cell(files=["/tmp/x"]),
     cell(done=False),
     cell(pip=1),
+    without_home("Another reason"),                            # the official one gave a different line
+    without_home(NO_HOME, error="TargetClosedError"),          # ours does not report it
+    without_home(NO_HOME, home="ok"),                          # a HOME is set
+    without_home(NO_HOME, ref_hand="still running; windows []\n" + NO_HOME),
+    without_home(NO_HOME, ref_hand="not run: no binary"),
 ])
 def test_a_red_cell(result):
     assert lab.judge(result)
