@@ -5424,5 +5424,16 @@
   "fix": "oss-invisible/playwright@3cbe38e23f6817434f273dfc559333d6bcf595ea",
   "pr": "oss-invisible/playwright#748",
   "added": "2026-12-22"
+ },
+ {
+  "test": "tests/unit/test_the_lab_names_its_own_connections_and_its_own_ca.py::test_a_connection_opened_for_a_name_is_one_of_the_gateway",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the lab's exit gateway recorded the local port only of the connections opened for an address: a connection the browser asked for by name, as on a road whose DoH did not answer, was counted as one that had left without the proxy (suite.windows.4, job 158090832191)",
+  "fix": "oss-invisible/playwright@ca198ac061d11dc6293c36280b866d4a7d47542d",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-23"
  }
 ]

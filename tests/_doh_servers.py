@@ -871,6 +871,7 @@ class FakeDoh:
 
     def close(self) -> None:
         self._closed = True
+        _SERVING_THE_SESSION_CA.discard(self)
         try:
             self._listener.close()
         except OSError:
