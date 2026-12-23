@@ -3223,6 +3223,10 @@ jobs:
           print(counts)
           sys.exit(0 if counts == {"tests": 3, "failures": 0, "errors": 0, "skipped": 0} else 1)
           PY
+      # Two Windows jobs of this matrix were canceled by themselves while every other one passed: what the program of GitHub wrote about renewing the job (times and host names only).
+      - name: What the program of GitHub wrote about renewing this job
+        if: always()
+        run: python scripts/runner_renewals.py
       # The page behind a proxy that takes the name, once for the system (the first part): tests/test_a_page_loads_behind_a_proxy_that_takes_the_name_when_the_lookup_of_the_name_gets_no_answer_e2e.py, a file of the row
       # wrapper.e2e.doh, which no other job of this file runs. Retail Firefox 159 and ours behind the same class of proxy, on loopback, on the engine the core of the lab seals (the input `core_ref` of a dispatch names
       # another core, and with it another engine). Its verdict is its own: it runs whatever the matrix said, and its own GeoIP record keeps the record of the part apart.

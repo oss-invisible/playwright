@@ -28,6 +28,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
 import e2e_is_green as gate  # noqa: E402
+from _module_time import own_time
 
 GIT_ON_THE_NETWORK = re.compile(r"\bgit\s+(?:-[cC]\s+\S+\s+|--\S+\s+)*(?:fetch|clone|ls-remote|pull)\b")
 THROUGH = "python scripts/ci_git_network.py "
@@ -169,7 +170,7 @@ def _ask(monkeypatch, answers, minutes="30"):
         return answer
 
     monkeypatch.setattr(gate, "fetch", fetch)
-    monkeypatch.setattr(gate.time, "sleep", lambda s: None)
+    own_time(monkeypatch, gate, sleep=lambda s: None)
     monkeypatch.setenv("GITHUB_TOKEN", "token-of-the-run")
     return gate.main(["--repo", "o/r", "--sha", "a" * 40, "--wait-minutes", minutes]), len(asked)
 
