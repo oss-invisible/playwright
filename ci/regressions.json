@@ -5825,5 +5825,25 @@
   "fix": "oss-invisible/playwright@fd23785e7643619e7ce402acb6afd9abee1ff789",
   "pr": "oss-invisible/playwright#771",
   "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_the_engine_starts_on_linux_distributions_e2e.py::test_the_engine_starts_in_part_2[rhel-9]",
+  "os": [
+   "linux"
+  ],
+  "defect": "on a distribution whose GTK/Pango has no fonts of its own (RHEL 9) the browser crashed at start, because the empty fontconfig configuration left GTK with no font for its default",
+  "fix": "oss-invisible/firefox_antidetect_patch@8ed1d7cf19d0693171c8bb919fcfccb4cfe93843",
+  "pr": "oss-invisible/playwright#790",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_the_engine_starts_on_linux_distributions_e2e.py::test_the_engine_starts_in_part_3[debian-11]",
+  "os": [
+   "linux"
+  ],
+  "defect": "the engine did not start on Debian 11, because the Linux build did not link the C++ runtime symbols the way the official build does (MOZ_STDCXX_COMPAT)",
+  "fix": "oss-invisible/firefox_antidetect_patch@38a31424c4ea13111b4eee1ddd0010117eae8075",
+  "pr": "oss-invisible/playwright#790",
+  "added": "2026-12-23"
  }
 ]
