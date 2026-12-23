@@ -159,9 +159,9 @@ def test_what_the_page_receives_came_through_the_proxy(firefox_binary, doh, page
     """
     from invisible_playwright import InvisiblePlaywright
 
-    from _doh_servers import DOH_PROVIDER_PREFS
+    from _doh_servers import provider_prefs_confirmed_under_any_load
 
-    prefs = {"network.proxy.allow_hijacking_localhost": True, "network.proxy.no_proxies_on": "", **DOH_PROVIDER_PREFS}
+    prefs = {"network.proxy.allow_hijacking_localhost": True, "network.proxy.no_proxies_on": "", **provider_prefs_confirmed_under_any_load()}
     with InvisiblePlaywright(seed=42, binary_path=firefox_binary, humanize=False, timezone="UTC",
                              proxy=http_proxy.proxy, extra_prefs=prefs) as browser:
         context = browser.new_context(ignore_https_errors=True)
@@ -185,9 +185,9 @@ def test_a_context_proxy_is_the_road_that_context_goes_out_on(firefox_binary, do
     """
     from invisible_playwright import InvisiblePlaywright
 
-    from _doh_servers import DOH_PROVIDER_PREFS
+    from _doh_servers import provider_prefs_confirmed_under_any_load
 
-    prefs = {"network.proxy.allow_hijacking_localhost": True, "network.proxy.no_proxies_on": "", **DOH_PROVIDER_PREFS}
+    prefs = {"network.proxy.allow_hijacking_localhost": True, "network.proxy.no_proxies_on": "", **provider_prefs_confirmed_under_any_load()}
     with InvisiblePlaywright(seed=42, binary_path=firefox_binary, humanize=False, timezone="UTC",
                              extra_prefs=prefs) as browser:
         context = browser.new_context(proxy=http_proxy.proxy, ignore_https_errors=True)
@@ -232,11 +232,11 @@ def test_socks_still_goes_out_through_the_proxy_after_the_roads_were_merged(fire
     """
     from invisible_playwright import InvisiblePlaywright
 
-    from _doh_servers import DOH_PROVIDER_PREFS, QTYPE_A, doh_server_problems, page_target, road_form_problems
+    from _doh_servers import provider_prefs_confirmed_under_any_load, QTYPE_A, doh_server_problems, page_target, road_form_problems
 
     gw = gateway("gw1")
     declare_exit(gw.server, EXIT)        # the question of the exit crosses the gateway to the echo of the lab, which answers this exit
-    prefs = {"network.proxy.allow_hijacking_localhost": True, "network.proxy.no_proxies_on": "", **DOH_PROVIDER_PREFS}
+    prefs = {"network.proxy.allow_hijacking_localhost": True, "network.proxy.no_proxies_on": "", **provider_prefs_confirmed_under_any_load()}
     with InvisiblePlaywright(seed=42, binary_path=firefox_binary, humanize=False, timezone="UTC", headless=True,
                              proxy=gw.proxy, extra_prefs=prefs) as browser:
         context = browser.new_context(ignore_https_errors=True)
