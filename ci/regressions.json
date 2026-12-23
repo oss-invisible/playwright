@@ -2403,6 +2403,16 @@
   "added": "2026-12-19"
  },
  {
+  "test": "tests/test_the_engine_is_born_in_the_job_e2e.py::test_a_closed_launch_leaves_no_job_handle",
+  "os": [
+   "windows"
+  ],
+  "defect": "On Windows every launch left a job object handle open in the client for as long as the process lived",
+  "fix": "oss-invisible/playwright@6f437106b221979b0598155e482856b60f288848",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-23"
+ },
+ {
   "test": "tests/test_the_dns_timing_lab_holds.py::test_the_connection_accepted_first_is_held_until_the_second_connect_arrives",
   "os": [
    "linux",
