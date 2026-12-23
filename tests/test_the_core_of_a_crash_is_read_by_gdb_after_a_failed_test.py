@@ -19,7 +19,9 @@ it was called and answers like gdb), so it is proved on every system, no browser
   hard one, elsewhere lifting it is a no-op that does not raise;
 * a core named with a character the upload of an artifact refuses has its text under a name the upload accepts, with the core's own name as its first line.
   In run 50440682521 (gate, wrapper.e2e.ab_host_crash-linux-x86_64) the suite was green and the upload failed on
-  `core.sqldb:d~lite #1.4029.1797655899.gdb.txt`: the kernel names a core after the thread that fell, and a thread names itself with any character.
+  `core.sqldb:d~lite #1.4029.1797655899.gdb.txt`: the kernel names a core after the thread that fell, and a thread names itself with any character;
+* a core a test made for itself (thread name `own-...`) is left by the teardown of a test beside it and read by the test whose `$INVPW_CORE_OWNER` names it. In
+  run 51347071607 (gate, wrapper.unit.all.linux) a passing test of another worker read the core of a fake engine before the test that crashed it looked.
 """
 from __future__ import annotations
 
@@ -225,3 +227,15 @@ def test_a_core_named_with_a_character_the_upload_refuses_is_read_under_a_name_i
     refused = set(REFUSED) - {"/"}
     named = [path.relative_to(fake.evidence).as_posix() for path in fake.evidence.rglob("*")]
     assert named and not [name for name in named if refused & set(name)], named
+
+
+def test_a_core_a_test_made_for_itself_is_not_taken_by_a_test_beside_it(fake, monkeypatch):
+    own = fake.cores / "core.own-gw3.4242.1797655899"
+    fake.core.rename(own)
+    monkeypatch.delenv("INVPW_CORE_OWNER", raising=False)
+    other = "tests/test_another_worker_e2e.py::test_that_passed"
+    _crash_cores.after_the_report(other, "teardown", False)
+    assert own.is_file() and not _calls(fake), "a passing test beside it took the core a test made for itself"
+    monkeypatch.setenv("INVPW_CORE_OWNER", "own-gw3")
+    _crash_cores.after_the_report(NODEID, "call", True)
+    assert (fake.folder / (own.name + ".gdb.txt")).is_file() and not own.exists(), "the test that made the core did not read it"
