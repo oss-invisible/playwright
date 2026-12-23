@@ -5340,6 +5340,17 @@
   "added": "2026-12-22"
  },
  {
+  "test": "tests/test_a_context_that_closes_takes_its_downloads.py::test_the_downloads_of_a_context_go_when_it_closes_and_only_its_own",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a closed context left every file it had downloaded on disk until the end of the session, so a long session that opens and closes contexts grew without limit; Playwright removes them with the context",
+  "fix": "oss-invisible/playwright@2b730538984864fa902835ef9b49deaa95fa36cc",
+  "pr": "oss-invisible/playwright#800",
+  "added": "2026-12-23"
+ },
+ {
   "test": "tests/test_a_context_that_closes_walks_a_copy_of_its_downloads.py::test_a_download_announced_during_the_walk_does_not_break_the_close",
   "os": [
    "linux",
