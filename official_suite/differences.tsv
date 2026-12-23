@@ -1,5 +1,6 @@
 test	system	group
 tests.async.test_assertions::test_assertions_locator_to_have_js_property[firefox]	linux	F178p
+tests.async.test_emulation_focus::test_should_not_affect_mouse_event_target_page[firefox]	linux	F280
 tests.async.test_assertions::test_assertions_locator_to_have_js_property[firefox]	windows	F178p
 tests.async.test_assertions::test_assertions_response_is_ok_fail[firefox]	linux	F178-3x
 tests.async.test_assertions::test_assertions_response_is_ok_fail[firefox]	windows	F178-3x
@@ -776,8 +777,8 @@ tests.async.test_page::test_page_pause_should_reset_custom_timeouts[firefox]	lin
 tests.async.test_page::test_page_pause_should_reset_custom_timeouts[firefox]	windows	F178e
 tests.async.test_page::test_page_pause_should_reset_default_timeouts[firefox]	linux	F178e
 tests.async.test_page::test_page_pause_should_reset_default_timeouts[firefox]	windows	F178e
-tests.async.test_page::test_set_content_should_await_resources_to_load[firefox]	linux	F178b
-tests.async.test_page::test_set_content_should_await_resources_to_load[firefox]	windows	F178b
+tests.async.test_page::test_set_content_should_await_resources_to_load[firefox]	linux	F229b
+tests.async.test_page::test_set_content_should_await_resources_to_load[firefox]	windows	F229b
 tests.async.test_page::test_set_content_should_respect_default_navigation_timeout[firefox]	linux	F178b
 tests.async.test_page::test_set_content_should_respect_default_navigation_timeout[firefox]	windows	F178b
 tests.async.test_page::test_set_content_should_respect_timeout[firefox]	linux	F178b
