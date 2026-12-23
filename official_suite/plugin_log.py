@@ -9,7 +9,8 @@ import re
 
 import pytest
 
-RANK = {"passed": 0, "skipped": 1, "failed": 2, "error": 3}
+#: A test that failed in its call and then in its teardown is "failed" with the message of the call: the teardown's is the aftermath.
+RANK = {"passed": 0, "skipped": 1, "error": 2, "failed": 3}
 _seen = {}
 
 
