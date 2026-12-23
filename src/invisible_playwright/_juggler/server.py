@@ -2600,11 +2600,49 @@ class FrameDispatcher(Dispatcher):
         raise ProtocolException(perimeter.SELECTOR_ENGINES_REFUSED)
 
     def op_resolve_selector(self, params: Dict) -> Any:
-        """`locator.normalize()`: one key, as the protocol has it, because the
-        client takes the one value and builds `Locator(frame, value)`. The
-        selector stays whole, frame hops included: that locator resolves it
-        from this same frame."""
-        return {"resolvedSelector": params.get("selector") or ""}
+        """`locator.normalize()`: stock's `Frame.resolveSelector`. The first
+        match gets the selector the injected script writes for it, then each
+        frame on the way up gets one for its `<iframe>`, joined by the frame
+        hop. One attempt: nothing there is an error."""
+        selector = params.get("selector") or ""
+        missing = ProtocolException("No element matching %s" % selector)
+        try:
+            frame_id, tail = self.enter_frames(selector)
+        except ProtocolException as error:
+            if getattr(error, "owner_missing", False):
+                raise missing
+            raise
+        element = self.injected.query_selector(
+            frame_id, tail, strict=self._act_opts(params)["strict"])
+        if not element:
+            raise missing
+        frame = self.page.frame_for(frame_id)
+        chunks = [self._generated_selector(frame.frame_id, element, selector)]
+        while frame.parent_frame is not None:
+            parent = frame.parent_frame
+            owner = self.injected.adopt(frame.frame_id, into=parent.frame_id)
+            if owner:
+                chunks.append(self._generated_selector(
+                    parent.frame_id, owner, selector))
+            frame = parent
+        return {"resolvedSelector":
+                (" %s " % self.ENTER_FRAME.strip()).join(reversed(chunks))}
+
+    def _generated_selector(self, frame_id: str, element: str,
+                            asked: str) -> str:
+        """The selector the injected script writes for `element`, which is
+        released here."""
+        try:
+            generated = self.injected.call(
+                frame_id,
+                "(injected, node) => injected.generateSelectorSimple(node)",
+                {"objectId": element})
+        finally:
+            self.injected.dispose(frame_id, element)
+        if not generated:
+            raise ProtocolException(
+                "Unable to generate locator for %s" % asked)
+        return generated
 
     def op_wait_for_element_state(self, params: Dict) -> Any:
         frame_id, selector = self.enter_frames(params["selector"])
