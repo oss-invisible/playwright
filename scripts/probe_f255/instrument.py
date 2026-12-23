@@ -48,7 +48,10 @@ def add(text, anchor, after="", before=""):
 
 def instrumented(text):
     text = add(text, "  _onGlobalCreated() {\n", after="    this._f255('window-created');\n")
-    text = add(text, "    const navigationId = frame._pendingNavigationId;\n", after="    frame._f255('DOMDocElementInserted');\n")
+    # the line is in three methods: the one of onWindowEvent is the first after its header
+    anchor = "    const navigationId = frame._pendingNavigationId;\n"
+    at = text.index(anchor, text.index("  onWindowEvent(event) {\n")) + len(anchor)
+    text = text[:at] + "    frame._f255('DOMDocElementInserted');\n" + text[at:]
     return add(text, "  _onGlobalObjectCleared() {\n", after="    this._f255('cleared');\n", before=SAY)
 
 
