@@ -177,9 +177,11 @@ EXCLUDED = {
         (("linux",), "skips on Linux: the engine declares the version of Windows only on Windows (the process environment block is a Windows structure), and its refusal of a missing declaration is a Windows start"),
     "tests/test_a_windows_host_below_the_declared_builds_opens_a_page_e2e.py":
         (_BOTH, "wrapper.e2e.host_floor: needs a Windows host below build 26100 (windows-2022), so it has its own row; Linux has no Windows build"),
+    "tests/test_a_windows_host_without_native_https_records_connects_as_retail_e2e.py":
+        (_BOTH, "wrapper.e2e.host_floor: needs a Windows host below build 22000 (windows-2022), so it has its own row; Linux has no Windows resolver"),
 }
 #: Changed by hand, together with the list above: an exclusion is a test the candidate does not run, and it may not be added in silence.
-EXCLUDED_COUNT = 61
+EXCLUDED_COUNT = 62
 
 
 @functools.lru_cache(maxsize=None)
