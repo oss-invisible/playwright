@@ -5591,6 +5591,17 @@
   "added": "2026-12-22"
  },
  {
+  "test": "tests/test_a_screen_other_than_the_seeds_is_refused.py::test_another_screen_is_refused_and_nothing_reaches_the_engine",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "A screen given to new_context that is not the seed's was ignored without a word.",
+  "fix": "oss-invisible/playwright@9baee373f186a12a41d57f76a586e91d275e5804",
+  "pr": "oss-invisible/playwright#762",
+  "added": "2026-12-22"
+ },
+ {
   "test": "tests/test_the_dualstack_control_of_the_network_that_holds_nothing.py::test_a_held_answer_is_beyond_the_wait_when_it_comes_after_the_timer_that_counts_from_the_first_answer_of_the_attempt",
   "os": [
    "linux",
