@@ -31,6 +31,7 @@ import _dualstack_lab as lab
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 import dualstack_probe as probe  # noqa: E402
+from _module_time import own_time
 
 pytestmark = pytest.mark.unit
 
@@ -971,7 +972,7 @@ def _silent_listener(monkeypatch: pytest.MonkeyPatch, deadline: float) -> list:
     monkeypatch.setattr(probe, "UDP_DEADLINE_S", deadline)
     monkeypatch.setattr(lab, "run", lambda argv, check=True, timeout=120.0: subprocess.CompletedProcess(argv, 0, "", ""))
     monkeypatch.setattr(lab, "read_jsonl", lambda path: [])
-    monkeypatch.setattr(probe.time, "sleep", lambda seconds: None)
+    own_time(monkeypatch, probe, sleep=lambda seconds: None)
     return probe.udp_rows(lambda label: [], 9, Path("udp-log.jsonl"))
 
 

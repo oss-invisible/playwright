@@ -93,9 +93,13 @@ def test_a_run_of_the_network_that_holds_nothing_with_the_a_alone_has_no_two_ans
 
 
 def test_the_default_network_of_a_cell_and_of_a_reference_holds_nothing_and_only_the_twin_holds_the_aaaa(tmp_path):
+    """Two cells hold the AAAA: the twin, and the late one, whose network also holds the TLS of the IPv4 connection."""
     cells = matrix.cells_catalogue()
     twin = next(c for c in cells if c.id == "held-aaaa-cli46")
-    others = [c for c in cells if c.id != twin.id]
+    late = next(c for c in cells if c.id == "late-aaaa-cli46")
+    others = [c for c in cells if c.id not in (twin.id, late.id)]
+    assert late.held == he.HELD_AAAA and late.ref_family.id.endswith("/held=AAAA/tls-after-ipv6") and late.tls_after_ipv6 and not twin.tls_after_ipv6
+    assert not any(c.tls_after_ipv6 or any(r.tls_after_ipv6 for r in c.references) for c in others + [twin])
     assert twin.held == he.HELD_AAAA and twin.ref_family.held == he.HELD_AAAA and twin.ref_family.id.endswith("/held=AAAA")
     assert all(c.held is None and all(r.held is None for r in c.references) for c in others)
     assert not any("held=" in c.id or any("held=" in r.id for r in c.references) for c in others), "the ids of the other cells and of their references are what they were"
@@ -169,8 +173,19 @@ def test_an_aaaa_held_until_the_ipv4_connection_reaches_happy_eyeballs_beyond_th
     late = 0.080
     path = served(tmp_path, started, {"A": BEFORE, "AAAA": late}, TIMER_MS)
     assert he.control("ours", "AAAA", [HOST], lab_log(started, "AAAA", late), path, happy_eyeballs=True) == []
-    short = served_in(tmp_path, "s", {"A": BEFORE, "AAAA": BEFORE + TIMER_S})
+    short = served_in(tmp_path, "s", {"A": BEFORE, "AAAA": TIMER_S})
     assert he.control("ours", "AAAA", [HOST], lab_log(started, "AAAA", late), short, happy_eyeballs=True), "an AAAA no later than the timer is red on the twin"
+
+
+def test_a_held_answer_is_beyond_the_wait_when_it_comes_after_the_timer_that_counts_from_the_first_answer_of_the_attempt(tmp_path):
+    """The times of e2e run 51181972353 (cell late-aaaa-cli46), from the HTTPS record, which completed first and set the timer of 24 ms: the A at +4.594 ms, the held AAAA at +28.115 ms. The AAAA came 23.5 ms after the A, less than
+    the length of the timer, and 4.1 ms after the timer ran out (``happy-eyeballs`` ``delay``: the time left of ``resolution_delay`` since the first query completed), so Happy Eyeballs went on without it."""
+    measured = served_in(tmp_path, "m", {"A": 0.004594, "AAAA": 0.028115}, https=0.0)
+    assert he.control("retail", "AAAA", [HOST], lab_log(STARTED, "AAAA", 0.028), measured, happy_eyeballs=True) == []
+    for name, late in (("exact", TIMER_S), ("before", 0.020)):
+        inside = he.control("retail", "AAAA", [HOST], lab_log(STARTED, "AAAA", late), served_in(tmp_path, name, {"A": 0.004594, "AAAA": late}, https=0.0), happy_eyeballs=True)
+        assert len(inside) == 1 and "reached Happy Eyeballs at %+.0f ms" % (late * 1000.0) in inside[0], (name, inside)
+        assert "from the first answer of the attempt (+0 ms): the timer ran out at +24 ms" in inside[0], (name, inside)
 
 
 def test_the_lab_that_released_the_held_answer_by_the_accept_is_not_red_and_one_that_did_not_say_so_or_ran_out_of_its_guard_is(tmp_path):

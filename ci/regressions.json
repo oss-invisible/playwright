@@ -132,6 +132,17 @@
   "added": "2026-12-08"
  },
  {
+  "test": "tests/test_a_response_body_is_read_however_late_the_response_ends.py::test_the_body_of_a_response_that_ends_late_is_read",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "response.body() waited only 10 seconds for the end of the response and then failed with the engine's 'request not found', where Playwright waits with no limit",
+  "fix": "oss-invisible/playwright@b961a411229cab5a3160730a0527bb62aebe4b64",
+  "pr": "oss-invisible/playwright#756",
+  "added": "2026-12-22"
+ },
+ {
   "test": "tests/test_page_close_ends_at_the_engine_s_detach.py::test_an_event_between_the_reply_and_the_detach_reaches_the_page_and_close_returns_after_the_detach",
   "os": [
    "linux",
@@ -889,6 +900,17 @@
   "fix": "oss-invisible/playwright@3be2c3db0b3649049afbe582dff7adae733d0586",
   "pr": "oss-invisible/playwright#689",
   "added": "2026-12-16"
+ },
+ {
+  "test": "tests/test_a_context_of_a_client_that_left_is_closed.py::test_a_context_born_after_its_client_left_is_closed",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "A context made for a client that left while it was being made stayed open in the served browser.",
+  "fix": "oss-invisible/playwright@349adbceaf8bd0c75c4d88b6a80b80e2ecc52613",
+  "pr": "oss-invisible/playwright#761",
+  "added": "2026-12-22"
  },
  {
   "test": "tests/test_nothing_is_announced_under_a_parent_that_is_gone.py::test_an_event_is_sent_before_the_dispose_of_its_object_or_not_at_all[object]",
@@ -4203,6 +4225,17 @@
   "added": "2026-12-21"
  },
  {
+  "test": "tests/test_the_exit_check_of_a_served_browser_holds_no_worker.py::test_the_worker_of_a_new_page_is_free_while_the_exit_is_checked",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "A served browser checked its exit on a worker of the transport, up to 20 s, and every command behind it waited.",
+  "fix": "oss-invisible/playwright@03c3da90b92ae4b9582467601d91bb8484831572",
+  "pr": "oss-invisible/playwright#761",
+  "added": "2026-12-22"
+ },
+ {
   "test": "tests/test_the_seconds_of_the_linux_dualstack_runs_hold_the_first_startup_wait_and_the_rows_fit_a_gate_leg.py::test_a_retail_run_behind_a_proxy_takes_in_the_file_the_wait_of_the_first_startup",
   "os": [
    "linux",
@@ -5424,5 +5457,181 @@
   "fix": "oss-invisible/playwright@3cbe38e23f6817434f273dfc559333d6bcf595ea",
   "pr": "oss-invisible/playwright#748",
   "added": "2026-12-22"
+ },
+ {
+  "test": "tests/test_the_seconds_of_the_linux_dualstack_runs_hold_the_first_startup_wait_and_the_rows_fit_a_gate_leg.py::test_the_rows_of_a_system_give_a_leg_of_the_gate_the_time_the_job_of_e2e_yml_has[linux]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the Linux dual-stack rows of the registry kept the 15 minutes of the work alone after the job of e2e.yml got 30: a leg of the gate, which reads the row, is cancelled in the middle of a test when the downloads are slow",
+  "fix": "oss-invisible/playwright@bffdf318354f615e0b933bb01dcacb9f253db795",
+  "pr": "oss-invisible/playwright#751",
+  "added": "2026-12-22"
+ },
+ {
+  "test": "tests/test_the_seconds_of_the_linux_dualstack_runs_hold_the_first_startup_wait_and_the_rows_fit_a_gate_leg.py::test_the_rows_of_a_system_give_a_leg_of_the_gate_the_time_the_job_of_e2e_yml_has[windows]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the Windows dual-stack rows of the registry kept the 15 minutes of the work alone after the job of e2e.yml got 30: a leg of the gate, which reads the row, is cancelled in the middle of a test when the downloads are slow",
+  "fix": "oss-invisible/playwright@bffdf318354f615e0b933bb01dcacb9f253db795",
+  "pr": "oss-invisible/playwright#751",
+  "added": "2026-12-22"
+ },
+ {
+  "test": "tests/test_ci_regressions_prove.py::test_the_gate_requires_the_proof_on_a_pull_request_and_on_a_branch",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "nothing checked that the test of a row added to the registry fails on the code before its fix: a row that runs only on Windows could be green without the fix and nobody would know",
+  "fix": "oss-invisible/playwright@efd5935527de5fa3f81355ae001da2b7bf265ea8",
+  "pr": "oss-invisible/playwright#753",
+  "added": "2026-12-22"
+ },
+ {
+  "test": "tests/test_the_late_aaaa_network_holds_the_ipv4_tls_until_the_ipv6_one_completed.py::test_the_ipv4_handshake_completes_after_the_ipv6_one_of_the_same_client",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the dual-stack lab released a late AAAA at the accept of the IPv4 connection and left the two handshakes to race: the family a page read depended on whether the IPv6 one finished within the 50 ms between two attempts of Happy Eyeballs",
+  "fix": "oss-invisible/playwright@c1727ad0875f32037d65f04e33221944feba979c",
+  "pr": "oss-invisible/playwright#752",
+  "added": "2026-12-22"
+ },
+ {
+  "test": "tests/test_ab_host.py::test_a_session_that_records_no_process_is_a_lab_error_and_not_an_engine_that_differs",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the host comparison sometimes recorded no process for the whole tree when the trace lost the launch, and said the engine differs from itself with 0 differences instead of a lab error",
+  "fix": "oss-invisible/playwright@f072299a0bf4a64bb3dea9882b9b05fa4de676ad",
+  "pr": "oss-invisible/playwright#754",
+  "added": "2026-12-22"
+ },
+ {
+  "test": "tests/test_the_numbers_of_the_stun_pairs_are_owed_one_per_address.py::test_the_same_number_on_the_two_addresses_is_accepted_and_twice_on_one_address_is_not",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the test of the STUN at the fixed ports bound each address and port 0 pair on its own socket and asked all six numbers to differ: the system may give the same number to 127.0.0.1 and ::1, and the round was red with five distinct numbers",
+  "fix": "oss-invisible/playwright@c7d9b94ea53c05191ddca178befa5ef07e826cb5",
+  "pr": "oss-invisible/playwright#767",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_a_popup_opened_by_a_click_is_not_judged_by_a_clock_of_the_gesture.py::test_no_e2e_file_opens_a_popup_by_a_click_that_the_clock_of_the_gesture_can_lose",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "twelve e2e files opened a popup with a click under the engine's 5 s clock of the user gesture, so a browser that stood still between the press and the release made no popup and the test was red for the machine (runs 51046901633 and 51057818494)",
+  "fix": "oss-invisible/playwright@11c03d14b5460e213621298ae7b14e8fd35db6e9",
+  "pr": "oss-invisible/playwright#768",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_no_test_replaces_a_function_of_the_time_module.py::test_no_file_of_the_tests_replaces_a_function_of_the_time_module",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a test replaced a function of the time module on the system module, so its fake clock was the clock of the whole process and a test could fail by chance",
+  "fix": "oss-invisible/playwright@ac048ca8535340254682ddbe83819cb5a3762972",
+  "pr": "oss-invisible/playwright#758",
+  "added": "2026-12-22"
+ },
+ {
+  "test": "tests/test_the_runner_names_of_the_closed_lab_are_what_the_diagnostic_run_saw.py::test_every_name_of_the_wildcard_github_declares_essential_is_covered",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the closed Windows dual-stack lab kept the runner's resolvers for one name of actions.githubusercontent.com, the one a diagnostic run saw: a job that had to resolve run-actions-* to renew its lock was sent to the lab's DNS, which refuses it",
+  "fix": "oss-invisible/playwright@2f55919524327bba7e7f225210b0368be0bb3b4d",
+  "pr": "oss-invisible/playwright#766",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_node_is_timed_from_the_first_line_of_its_script.py::test_no_test_runs_node_without_the_helper",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the tests gave a script of node 60 s counted from the launch of node: two expired in run 51153725669, job 157980936008",
+  "fix": "oss-invisible/playwright@ccea62d8a36fc8a2697310bef5fcb44d1c984936",
+  "pr": "oss-invisible/playwright#760",
+  "added": "2026-12-22"
+ },
+ {
+  "test": "tests/test_the_unit_job_judges_the_exact_counts_of_the_gate.py::test_the_unit_job_judges_the_exact_count_of_the_row_with_the_judge_of_main",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the unit job read main by name after the suite had run, so a pull request merged in the meantime raised the floors and the judge was red with no failed test",
+  "fix": "oss-invisible/playwright@f49ff2a73d67cda4474533cbf378245d605aa3e7",
+  "pr": "oss-invisible/playwright#760",
+  "added": "2026-12-22"
+ },
+ {
+  "test": "tests/test_a_row_that_runs_a_test_of_the_retail_declares_it.py::test_every_row_declares_the_systems_on_which_its_files_ask_for_the_retail",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "which rows of the gate need the retail Firefox was written by suite name in the workflow and nowhere in the list, so a row that added a test of the retail ran without it",
+  "fix": "oss-invisible/playwright@bd28c16c3e6bf038c1a63dee817bd95464ccbbfe",
+  "pr": "oss-invisible/playwright#760",
+  "added": "2026-12-22"
+ },
+ {
+  "test": "tests/test_the_dualstack_control_of_the_network_that_holds_nothing.py::test_a_held_answer_is_beyond_the_wait_when_it_comes_after_the_timer_that_counts_from_the_first_answer_of_the_attempt",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the dual-stack control measured a held DNS answer from the other address answer, not from the timer Happy Eyeballs waited, and gave a lab error for a run of retail whose AAAA came after the timer ran out",
+  "fix": "oss-invisible/playwright@4c40f951ec049fb7c496af2411a9472d17b4cd14",
+  "pr": "oss-invisible/playwright#765",
+  "added": "2026-12-22"
+ },
+ {
+  "test": "tests/test_the_questions_to_the_resolver_of_the_machine_are_read_by_the_processes_of_each_run.py::test_a_run_of_ours_whose_ping_processes_opened_no_connection_to_the_proxy_is_red_with_what_was_read",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the Windows lab read the DNS channel right after the last ping process left and kept no connection of the proxy: a by-name run with no question of the ping processes did not say whether the ping stopped before the network or the channel was read too early (runs c16 and c17 of by-name-socks5-context)",
+  "fix": "oss-invisible/playwright@b7bbb5c153a8da4baad05cd7b3dcf6a1eeae2fd8",
+  "pr": "oss-invisible/playwright#757",
+  "added": "2026-12-22"
+ },
+ {
+  "test": "tests/test_runner_renewals_print_no_line_of_the_logs.py::test_the_program_of_github_is_found_with_and_without_the_suffix_of_windows",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the report of the renewals looked for runner.listener.exe and runner.worker.exe only, so on a Linux runner it said that no _diag folder was found and a canceled job of the dual-stack cell of the engine's gate left no line about its cancel",
+  "fix": "oss-invisible/playwright@f9ff870d9124245418ced106c7038c35501c697e",
+  "pr": "oss-invisible/playwright#757",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_runner_renewals_print_no_line_of_the_logs.py::test_a_cancel_of_the_job_is_named_with_the_words_of_the_pattern_and_nothing_else_of_its_line",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a lock event of the report gave only time and level, so a canceled job did not say whether the lock ran out, the job was cancelled or the runner was told to shut down",
+  "fix": "oss-invisible/playwright@f9ff870d9124245418ced106c7038c35501c697e",
+  "pr": "oss-invisible/playwright#757",
+  "added": "2026-12-23"
  }
 ]
