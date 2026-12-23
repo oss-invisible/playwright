@@ -99,6 +99,17 @@
   "added": "2026-12-23"
  },
  {
+  "test": "tests/test_an_engine_that_dies_ends_the_browser.py::test_the_client_is_told_the_page_the_context_and_the_browser_closed_in_that_order[launched]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "An engine that died said nothing to the client: disconnected never fired and a wait on a download never ended.",
+  "fix": "oss-invisible/playwright@59b40fb35e2bfe2fcf460c0ee30189f9880424f7",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-23"
+ },
+ {
   "test": "tests/test_an_exception_inside_an_expect_block_leaves_no_callback.py::test_the_wait_of_a_block_that_raised_resumes_nothing",
   "os": [
    "linux",
