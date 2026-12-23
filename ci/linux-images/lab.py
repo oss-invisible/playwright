@@ -140,6 +140,15 @@ def h264_encoder(facts):
                    for f in seen if f["avc1_encoder"] is not f["libavcodec"]})
 
 
+def h264_aac_playback(facts):
+    """From firefox-78 the engine brings its own H.264 and AAC decoders: the video plays on every image, with or without a system libavcodec."""
+    seen = [f for f in facts if f.get("browser") == "ours" and "h264_aac_plays" in f]
+    if not seen:
+        return ["no H.264 playback reading"]
+    return sorted({"H.264 with AAC does not play on firefox-%d" % f["engine_major"] for f in seen
+                   if f["engine_major"] >= 78 and not f["h264_aac_plays"]})
+
+
 def judge(result):
     """The reasons one cell is red; none when it is green."""
     facts = result["facts"]
@@ -157,7 +166,7 @@ def judge(result):
         elif len(errors) != 2 or not all(says_what_is_missing(e) for e in errors):
             bad.append("neither browser works and ours does not say what is missing")
     else:
-        bad += h264_encoder(facts)
+        bad += h264_encoder(facts) + h264_aac_playback(facts)
     left = next((f for f in facts if f.get("browser") == "ours" and f.get("leftovers")), None)
     if left is None or left["processes"] or left["files"]:
         bad.append("left behind: %s" % (left and (left["processes"] + left["files"])))
@@ -190,6 +199,7 @@ def cell(cell_id, out, engine=None, seal=None, core=None):
         subprocess.run(["tar", "-xf", archive, "-C", ref], check=True)
     for name in ("probe.py", "Dockerfile"):
         shutil.copy(os.path.join(HERE, name), context)
+    shutil.copy(os.path.join(HERE, "..", "..", "tests", "data", "bundled_codecs", "gizmo-short.mp4"), os.path.join(context, "v.mp4"))
     package = os.path.join(context, "package")
     shutil.copytree(os.path.dirname(os.path.dirname(HERE)), package, ignore=shutil.ignore_patterns(".git", "__pycache__", "tests", "docs", "ci"))
     if engine:

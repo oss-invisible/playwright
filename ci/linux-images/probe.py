@@ -29,6 +29,17 @@ CANVAS_OK = "0,128,0,255"
 AVC1_JS = "async () => (await VideoEncoder.isConfigSupported({codec: 'avc1.42001f', width: 640, height: 480})).supported"
 #: Where the lab's host writes the cores (`kernel.core_pattern`, set by the workflow): inside the container's own /tmp.
 CORES = "/tmp/census-cores"
+#: An H.264 video with an AAC track (the sample of Firefox's media tests), and whether it plays to its end and its sound decodes.
+PLAY_JS = """async () => {
+  const video = document.createElement('video');
+  video.muted = true;
+  const ended = new Promise(done => { video.onended = () => done(video.currentTime > 0.2); video.onerror = () => done(false); });
+  video.src = '/v.mp4';
+  video.play().catch(() => {});
+  if (!await ended) return false;
+  const bytes = await (await fetch('/v.mp4')).arrayBuffer();
+  return new OfflineAudioContext(1, 1, 44100).decodeAudioData(bytes).then(buffer => buffer.length > 0, () => false);
+}"""
 #: Our own tap of Xvfb's stderr, beside the cores: a file of the probe, not one the browser leaves.
 XVFB_LOG = "xvfb-%d.err"
 DEADLINE = int(os.environ.get("PROBE_DEADLINE", "420"))
@@ -40,6 +51,15 @@ def fact(**kw):
 
 class Handler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
+        if self.path == "/v.mp4":
+            with open(os.path.join(ROOT, "v.mp4"), "rb") as handle:
+                video = handle.read()
+            self.send_response(200)
+            self.send_header("Content-Type", "video/mp4")
+            self.send_header("Content-Length", str(len(video)))
+            self.end_headers()
+            self.wfile.write(video)
+            return
         body, extra = (PAYLOAD, {"Content-Type": "application/octet-stream", "Content-Disposition": "attachment; filename=probe.bin"}) \
             if self.path == "/file" else (PAGE, {"Content-Type": "text/html; charset=utf-8"})
         self.send_response(200)
@@ -280,6 +300,9 @@ def run_ours(url, launch):
             seen["canvas"] = page.evaluate("() => {%s}" % CANVAS_JS)
             step = "h264 encoder"
             fact(browser="ours", avc1_encoder=page.evaluate(AVC1_JS), libavcodec=host_libavcodec())
+            step = "h264 playback"
+            major = int(page.evaluate("() => navigator.userAgent").rsplit("Firefox/", 1)[1].split(".")[0])
+            fact(browser="ours", engine_major=major, h264_aac_plays=page.evaluate(PLAY_JS))
             step = "screenshot"
             seen["colours"] = colours(page.screenshot())
             step = "download"

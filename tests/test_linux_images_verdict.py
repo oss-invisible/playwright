@@ -12,12 +12,14 @@ _SPEC.loader.exec_module(lab)
 ADVICE = "RuntimeError: missing libraries: libgtk-3.so.0\n  Install what the browser needs: sudo apt-get install -y libgtk-3-0"
 
 
-def cell(ours=True, ref=True, error="", processes=(), files=(), done=True, pip=0, name="debian-12.deps", avc1=False, libavcodec=False):
+def cell(ours=True, ref=True, error="", processes=(), files=(), done=True, pip=0, name="debian-12.deps", avc1=False, libavcodec=False, major=78, plays=True):
     facts = [{"env": True, "pip": {"rc": pip}, "fetch": {"rc": 0}}]
     for browser, ok in (("ref-headless", ref), ("ours", ours)):
         facts += [{"browser": browser, "launch": n, "ok": ok, "error": "" if ok else error} for n in (1, 2)]
     if ours and avc1 is not None:
         facts.append({"browser": "ours", "avc1_encoder": avc1, "libavcodec": libavcodec})
+    if ours and plays is not None:
+        facts.append({"browser": "ours", "engine_major": major, "h264_aac_plays": plays})
     facts.append({"browser": "ours", "leftovers": True, "processes": list(processes), "files": list(files)})
     return {"cell": name, "exit": 0, "facts": facts + ([{"done": True}] if done else [])}
 
@@ -30,6 +32,7 @@ CLOSED = "cond.pair-02"  # a condition the official Firefox does not open in
     cell(),
     cell(avc1=True, libavcodec=True),
     cell(ref=False, name=BARE),
+    cell(major=77, plays=False),                               # an engine without its own decoders
     cell(ours=False, ref=False, error=ADVICE, name=BARE),
     cell(ours=False, ref=False, error=ADVICE, name=CLOSED),
     cell(ours=False, ref=False, error="Install what the browser needs: apt-get install xvfb (Xvfb was not found)", name=BARE),
@@ -53,6 +56,8 @@ def test_a_green_cell(result):
     cell(avc1=True),                                           # the declared H.264 difference is gone where it is declared
     cell(libavcodec=True),                                     # and shows where it is not
     cell(avc1=None),                                           # no reading at all
+    cell(plays=False),                                         # H.264 does not play on an engine that brings its decoders
+    cell(plays=None),                                          # no reading at all
 ])
 def test_a_red_cell(result):
     assert lab.judge(result)
