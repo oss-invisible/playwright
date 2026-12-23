@@ -87,3 +87,47 @@ def test_a_web_font_has_directwrites_vertical_metrics(page):
             if off:
                 wrong["%s %s" % (name, size)] = off
     assert not wrong, "got, expected: %r" % wrong
+
+
+#        extra glyphs ((codepoint, height), ...)   OS/2 version   sxHeight   sCapHeight
+HEIGHTS = {
+    "stated": (((0x78, 431), (0x48, 653)), 4, 500, 700),
+    "old_table": (((0x78, 420), (0x48, 640)), 1, 0, 0),
+    "zero": (((0x78, 420), (0x48, 640)), 4, 0, 0),
+    "no_glyphs": ((), 4, 0, 0),
+    "x_only": (((0x78, 420),), 1, 0, 0),
+    "h_only": (((0x48, 640),), 1, 0, 0),
+}
+
+READ_UNITS = """async ([name, url, sizes]) => {
+  const face = new FontFace(name, "url(" + url + ")");
+  await face.load();
+  document.fonts.add(face);
+  return sizes.map(size => {
+    const box = document.createElement("div");
+    box.style.cssText = "position:absolute;font:" + size + "px " + name;
+    box.innerHTML = '<div style="width:10ex"></div><div style="width:10cap"></div>';
+    document.body.appendChild(box);
+    const out = {ex: box.firstChild.getBoundingClientRect().width, cap: box.lastChild.getBoundingClientRect().width};
+    box.remove();
+    return out;
+  });
+}"""
+
+
+def test_a_web_font_has_directwrites_x_height_and_cap_height(page):
+    """``ex`` and ``cap``: the OS/2 field when stated, else the top of the ``x`` or ``H`` outline, else half the em and seven tenths of it."""
+    wrong: Dict[str, Any] = {}
+    for name, (glyphs, version, xh, caph) in HEIGHTS.items():
+        data = build_font(name, hhea=(700, -300, 0), typo=(600, -400, 0), win=(1100, 500), use_typo=False, extra=glyphs, version=version, xh=xh, caph=caph)
+        url = "data:font/ttf;base64," + base64.b64encode(data).decode()
+        tops = dict(glyphs)
+        units = {"ex": (xh if version >= 2 else 0) or tops.get(0x78) or UPEM // 2,
+                 "cap": (caph if version >= 2 else 0) or tops.get(0x48) or UPEM * 7 // 10}
+        for size, got in zip(SIZES, page.evaluate(READ_UNITS, ["h_" + name, url, list(SIZES)])):
+            want = {key: 10 * size * value / UPEM for key, value in units.items()}
+            # Layout rounds one unit to sixtieths of a CSS pixel before the ten.
+            off = {key: (got[key], want[key]) for key in want if abs(got[key] - want[key]) > 10 / 60}
+            if off:
+                wrong["%s %s" % (name, size)] = off
+    assert not wrong, "got, expected: %r" % wrong
