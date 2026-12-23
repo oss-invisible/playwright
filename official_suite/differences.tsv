@@ -685,6 +685,8 @@ tests.async.test_navigation::test_frame_goto_should_continue_after_client_redire
 tests.async.test_navigation::test_frame_goto_should_continue_after_client_redirect[firefox]	windows	F178e
 tests.async.test_navigation::test_frame_goto_should_reject_when_frame_detaches[firefox]	linux	F178z
 tests.async.test_navigation::test_frame_goto_should_reject_when_frame_detaches[firefox]	windows	F178z
+tests.async.test_navigation::test_frame_wait_for_nav_should_fail_when_frame_detaches[firefox]	linux	F230
+tests.async.test_navigation::test_frame_wait_for_nav_should_fail_when_frame_detaches[firefox]	windows	F230
 tests.async.test_navigation::test_goto_should_fail_when_exceeding_browser_context_navigation_timeout[firefox]	linux	F178e
 tests.async.test_navigation::test_goto_should_fail_when_exceeding_browser_context_navigation_timeout[firefox]	windows	F178e
 tests.async.test_navigation::test_goto_should_fail_when_exceeding_browser_context_timeout[firefox]	linux	F178e
@@ -1105,14 +1107,6 @@ tests.async.test_queryselector::test_selectors_register_should_work_in_main_and_
 tests.async.test_queryselector::test_selectors_register_should_work_in_main_and_isolated_world[firefox]	windows	F178p
 tests.async.test_queryselector::test_selectors_register_should_work_with_path[firefox]	linux	F178p
 tests.async.test_queryselector::test_selectors_register_should_work_with_path[firefox]	windows	F178p
-tests.async.test_request_continue::test_continue_should_not_change_multipart_form_data_body[firefox]	linux	F178c
-tests.async.test_request_continue::test_continue_should_not_change_multipart_form_data_body[firefox]	windows	F178c
-tests.async.test_request_continue::test_should_amend_binary_post_data[firefox]	linux	F178c
-tests.async.test_request_continue::test_should_amend_binary_post_data[firefox]	windows	F178c
-tests.async.test_request_continue::test_should_amend_utf8_post_data[firefox]	linux	F178c
-tests.async.test_request_continue::test_should_amend_utf8_post_data[firefox]	windows	F178c
-tests.async.test_request_continue::test_should_raise_except[firefox]	linux	F178c
-tests.async.test_request_continue::test_should_raise_except[firefox]	windows	F178c
 tests.async.test_request_fulfill::test_should_fetch_original_request_and_fulfill[firefox]	linux	F178-3x
 tests.async.test_request_fulfill::test_should_fetch_original_request_and_fulfill[firefox]	windows	F178-3x
 tests.async.test_request_fulfill::test_should_fulfill_json_overriding_existing_response[firefox]	linux	F178-3x
