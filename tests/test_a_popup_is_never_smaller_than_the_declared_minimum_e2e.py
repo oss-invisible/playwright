@@ -115,3 +115,25 @@ def test_a_popup_is_opened_and_resized_no_smaller_than_the_minimum(firefox_binar
             for features in FEATURES:
                 for step in ("opened", "to", "normal", "by"):
                     assert ours[features][step] == retail[features][step], "%s %s: ours %r, retail %r" % (features, step, ours[features][step], retail[features][step])
+
+
+def test_a_popup_the_client_resizes_keeps_its_frame(firefox_binary):
+    """``set_viewport_size`` resizes a popup from the browser window, not through its page: the outer size follows the inner one and the frame stays."""
+    with Sites() as sites:
+        sites.route("A", "/main", MAIN)
+        sites.route("A", "/popup", "<!doctype html><title>popup</title>")
+        with launch_case(firefox_binary, "1920x1080-dpr1.0") as browser:
+            page = browser.new_page()
+            page.goto("%s?%s" % (sites.url("A", "/main"), "width=500,height=400"))
+            with page.expect_popup() as opened:
+                page.click("#b")
+            popup = opened.value
+            popup.wait_for_load_state()
+            read = "() => [innerWidth, innerHeight, outerWidth - innerWidth, outerHeight - innerHeight]"
+            born = popup.evaluate(read)
+            assert born[2] >= 0 and born[3] >= 0, born
+            for width, height in ((300, 200), (700, 500)):
+                popup.set_viewport_size({"width": width, "height": height})
+                popup.wait_for_function("([w, h]) => innerWidth === w && innerHeight === h", arg=[width, height])
+                seen = popup.evaluate(read)
+                assert seen == [width, height, born[2], born[3]], "a popup born %r reads %r at %dx%d" % (born, seen, width, height)
