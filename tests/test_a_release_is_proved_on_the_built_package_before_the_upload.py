@@ -173,7 +173,7 @@ def test_a_release_asked_on_a_core_that_is_not_on_the_index_is_refused(tmp_path,
 
 
 def test_the_upgrade_before_the_upload_goes_from_the_index_to_the_built_wheel():
-    from tests.test_upgrade_e2e import _upgrade_plan
+    from test_upgrade_e2e import _upgrade_plan
 
     previous, latest, requirement = _upgrade_plan(["77.7.0", "77.8.0"], "dist/" + WHEEL, None)
     assert (previous, latest) == ("77.8.0", "77.9.0") and requirement == (Path("dist") / WHEEL).resolve().as_posix()
