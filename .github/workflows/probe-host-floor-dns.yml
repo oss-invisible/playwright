@@ -1,0 +1,62 @@
+name: probe-host-floor-dns
+
+on:
+  push:
+    branches: [probe/host-floor-aaaa]
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  probe:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    env:
+      CORE_SHA: 58973ab3e46d8597ede04c1d0f5130627b149c32
+      INVISIBLE_CORE_AUTOFIX: "off"
+      INVISIBLE_CORE_PIN: allow
+      PYTHONUNBUFFERED: "1"
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { fetch-depth: 1 }
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with: { python-version: '3.11' }
+      - name: The core of the red candidate and the wrapper of this branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip install --upgrade pip
+          python -m pip install "git+https://github.com/oss-invisible/core@$CORE_SHA"
+          python -m pip install ".[dev]"
+      - name: The security state (a fixed directory of the repository)
+        shell: bash
+        run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
+      - name: The engine of the red candidate (run 51301031643)
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TEMP_DIR="$(cygpath -m "$RUNNER_TEMP")"
+          python scripts/ci_engine_candidate.py set --run-id 51301031643 --line probe --core-sha "$CORE_SHA" --pointer "$TEMP_DIR/pointer.json"
+          python scripts/ci_engine_candidate.py resolve --os windows --core-source branch --core-sha "$CORE_SHA" --pointer "$TEMP_DIR/pointer.json" --out "$TEMP_DIR/plan.json" | tee "$TEMP_DIR/resolve.txt"
+          SEAL_TAG="$(sed -n 's/^seal_tag=//p' "$TEMP_DIR/resolve.txt" | tr -d '\r')"
+          FF="$(python scripts/ci_engine_candidate.py download --plan "$TEMP_DIR/plan.json" --dest "$TEMP_DIR/engine" | tail -n 1 | tr -d '\r')"
+          [ -f "$FF" ]
+          python -m invisible_core seal --binary "$FF" --tag "$SEAL_TAG" -o "$TEMP_DIR/engine.seal.json"
+          {
+            echo "INVPW_BINARY_PATH=$FF"
+            echo "STEALTHFOX_E2E_BINARY=$FF"
+            echo "INVISIBLE_SEAL_FILE=$TEMP_DIR/engine.seal.json"
+          } >> "$GITHUB_ENV"
+      - name: The GeoIP database (made by the repository, same bytes every run)
+        shell: bash
+        run: python scripts/ci_lab_geoip.py build
+      - name: The retail Firefox 159.0 the sites are compared with
+        timeout-minutes: 10
+        uses: ./.github/actions/retail-firefox
+      - name: The probe
+        timeout-minutes: 15
+        shell: bash
+        run: python -u scripts/probe_host_floor_dns.py
