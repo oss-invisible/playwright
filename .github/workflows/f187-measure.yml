@@ -17,3 +17,19 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
       - run: python scripts/f187_https_record.py
+  vm-feasibility:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: KVM, disk and the official evaluation images (headers only)
+        run: |
+          ls -l /dev/kvm || echo "no /dev/kvm"
+          nproc; free -g | head -2; df -h / /mnt
+          base=https://software-static.download.prss.microsoft.com
+          for url in \
+            "https://go.microsoft.com/fwlink/p/?linkid=2195685&clcid=0x409&culture=en-us&country=us" \
+            "$base/dbazure/988969d5-f34g-4e03-ac9d-1f9786c66750/19044.1288.211006-0501.21h2_release_svc_refresh_CLIENT_LTSC_EVAL_x64FRE_en-us.iso" \
+            "$base/dbazure/889969d5-f34g-4e03-ac9d-1f9786c66749/17763.3650.221105-1748.rs5_release_svc_refresh_SERVER_EVAL_x64FRE_en-us.iso"; do
+            echo "== $url"
+            curl -sIL --max-time 60 "$url" | grep -iE '^(HTTP|content-length|location)' || echo "no answer"
+          done
