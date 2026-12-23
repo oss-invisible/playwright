@@ -797,7 +797,14 @@ class Server:
         with self._lock:
             obj = self._objects.get(guid)
         if obj is None:
-            # ⛔ THE PERIMETER IS CHECKED FIRST, and this is the case the
+            # A guid this server made and disposed is a closed target whatever is asked of it: an artifact's `pathAfterFinished` after its
+            # context closed is one, and its name is also on the perimeter (tracing hands back an artifact too).
+            with self._lock:
+                gone = guid in self._disposed
+            if gone:
+                raise TargetClosedError(
+                    "Target page, context or browser has been closed")
+            # ⛔ THEN THE PERIMETER, and this is the case the
             # refusal layer exists for. An out-of-perimeter call lands on a
             # guid that was never created, so without this the answer is `no
             # object 'artifact@3' to answer 'read'` - true, unreadable, and
@@ -805,11 +812,6 @@ class Server:
             outside = perimeter.refusal(method)
             if outside:
                 raise ProtocolException(outside)
-            with self._lock:
-                gone = guid in self._disposed
-            if gone:
-                raise TargetClosedError(
-                    "Target page, context or browser has been closed")
             raise ProtocolException(
                 "no object %r to answer %r: it was never created"
                 % (guid, method))
