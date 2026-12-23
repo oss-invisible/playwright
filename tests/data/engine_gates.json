@@ -60,6 +60,7 @@
       "behind a proxy, a DoH that did not answer at the birth of a road is asked again at the start of a navigation",
       "a response header the server sent on two lines reaches the client on two lines, the value in force where a cached response was updated",
       "the events of an inserted text are born before the page handles them",
+      "the times a page reads on the frames of a decoded H.264 stream are those of retail Firefox on Windows",
       "the lookup that failed is the DNS phase of the connection",
       "audio runs and the browser closes on a host with no audio device",
       "presses close in time and place count as on Windows",
@@ -78,17 +79,13 @@
       "tests/test_opfs_names_refuse_a_backslash_e2e.py": "getFileHandle of a name with a backslash is rejected with a TypeError on Linux and Windows; on an older engine it is only printed",
       "tests/test_a_repeated_response_header_keeps_its_lines_e2e.py": "headers_array() keeps the two lines of a repeated header, on a first load and on the cached response a 304 updated; on an older engine they are one line",
       "tests/test_an_inserted_text_is_born_before_the_page_sees_it_e2e.py": "the events of insert_text() carry a time of before the handler that reads them; on an older engine they are born at their delivery",
+      "tests/test_webcodecs_h264_times_are_those_of_windows_e2e.py": "the frames of a WebCodecs H.264 decode carry the timestamps retail Firefox on Windows gives; on an older engine every chunk still gives one frame and no error",
       "tests/test_a_failed_lookup_on_the_name_road_goes_on_by_name_e2e.py": "from firefox-78 the lookup that failed is the DNS phase of the fetch; on an older engine only the load by name is asserted",
       "tests/test_audio_plays_without_a_device_e2e.py": "an AudioContext runs, plays and ends and the browser closes at once with no device; on an older engine the context may stay suspended",
       "tests/test_close_clicks_count_as_on_windows_e2e.py": "four presses on one point count 1, 2, 3, 2 and two click calls are a double click; on an older engine every press counts 1",
-      "tests/test_css_media_reads_the_declared_screen_and_pointer_e2e.py": "a context with has_touch reads the declared fine pointer with a coarse one among the others; on an older engine the override of the context wins",
+      "tests/test_css_media_reads_the_declared_screen_and_pointer_e2e.py": "a context with has_touch reads the pointer of the declared machine (no call turns the touch on); on an older engine the override wins and it reads a coarse pointer",
       "tests/test_drm_decoding_info_is_the_declared_one_e2e.py": "decodingInfo with a key system answers as the plain call does; on an older engine only the access is asserted",
       "tests/test_webgl_declared_limits_e2e.py": "a call past a declared limit is refused with the retail error; on an older engine the context takes it"
-    }
-  },
-  "firefox-78": {
-    "files": {
-      "tests/test_css_media_reads_the_declared_screen_and_pointer_e2e.py": "a context with has_touch reads the pointer of the declared machine (no call turns the touch on); on an older engine the override wins and it reads a coarse pointer"
     }
   }
 }

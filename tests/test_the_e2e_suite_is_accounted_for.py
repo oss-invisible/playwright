@@ -74,6 +74,8 @@ EXCLUDED = {
         (_BOTH, "wrapper.e2e.stock_twin.dnd (third file): the same steps on Playwright's own Firefox and on ours, which only the legs of that row install; the whole-suite rows have no reference"),
     "tests/test_a_press_outside_an_open_datalist_list_ends_as_on_stock_e2e.py":
         (_BOTH, "wrapper.e2e.stock_twin.dnd (second file): the same steps on a reference (Playwright's own Firefox, or retail Firefox 159 for the chrome popups) and on ours, which only the legs of that row install; the whole-suite rows have neither"),
+    "tests/test_an_h264_stream_that_declares_a_reorder_depth_over_sixteen_ends_as_on_stock_e2e.py":
+        (_BOTH, "wrapper.e2e.stock_twin.dnd (third file): the same stream on Playwright's own Firefox and on ours, which only the legs of that row install; the whole-suite rows have no reference"),
     "tests/test_intersection_and_lazy_loading_in_a_frame_of_another_site_e2e.py":
         (_BOTH, "wrapper.e2e.stock_twin.intersection: the same steps on a reference (Playwright's own Firefox, or retail Firefox 159 for the chrome popups) and on ours, which only the legs of that row install; the whole-suite rows have neither"),
     "tests/test_the_response_bodies_the_client_holds_are_not_read_by_a_page_e2e.py":
@@ -185,7 +187,7 @@ EXCLUDED = {
         (_BOTH, "wrapper.e2e.host_floor: needs a Windows host below build 22000 (windows-2022), so it has its own row; Linux has no Windows resolver"),
 }
 #: Changed by hand, together with the list above: an exclusion is a test the candidate does not run, and it may not be added in silence.
-EXCLUDED_COUNT = 64
+EXCLUDED_COUNT = 65
 
 
 @functools.lru_cache(maxsize=None)
