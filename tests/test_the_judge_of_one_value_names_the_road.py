@@ -84,7 +84,8 @@ def test_the_linux_judge_is_red_without_every_reading_names_the_seed_and_takes_t
         folder.mkdir(exist_ok=True)
         (folder / name).write_text(json.dumps(reads), encoding="utf-8")
 
-    keep(1, "retail-windows.json", full)
+    for seed, _ in SEEDS:
+        keep(1, "retail-windows-%d.json" % seed, full)
     keep(1, "ours-linux-%d.json" % SEEDS[0][0], full)
     assert "no comparison" in judge(tmp_path)[0]
     wrong = json.loads(json.dumps(full))

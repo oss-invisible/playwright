@@ -22,6 +22,9 @@ pytestmark = pytest.mark.e2e
 
 #: The zone of every launch, which is not the runner's.
 ZONE = "Asia/Tokyo"
+#: The retail's profile: a runner has no GPU, and without the force the retail makes no WebGL context there at all, which a user's PC does
+#: (the same pref as tests/_page_bytes_stock.py).
+RETAIL_PREFS = {**PREFS, "webgl.force-enabled": True}
 
 #: What the falsified road says, each in the iframe of the other site only: one value of every group of the bench.
 FALSIFY_JS = r"""
@@ -91,16 +94,26 @@ def _read(firefox_binary, seed: int, locale: str, init_script: str = None) -> di
 
 
 @pytest.fixture(scope="module")
-def retail():
-    """The readings of the retail Firefox on Windows; None elsewhere, where the job of e2e.yml judges against them."""
-    reads = None
-    if sys.platform == "win32":
-        with served() as (sites, top):
-            with RetailSession(retail_executable(), 1.0, PREFS) as session:
-                reads = walk(RetailDriver(session), sites, top)
+def retail_at():
+    """``seed -> the readings`` of the retail Firefox on Windows, at the scale the seed declares (the glyph advances of a document follow
+    the scale and those of a worker do not, so a disagreement is the retail's only at the same scale); None elsewhere, where the job of
+    e2e.yml judges against them."""
+    by_scale = {}
+
+    def read(seed: int):
+        if sys.platform != "win32":
+            return None
+        scale = _declared(seed, "en-US")["win.dpr"]
+        if scale not in by_scale:
+            with served() as (sites, top):
+                with RetailSession(retail_executable(), scale, RETAIL_PREFS) as session:
+                    by_scale[scale] = walk(RetailDriver(session), sites, top)
+        reads = by_scale[scale]
         assert not unread(reads), "(road, name) the retail did not read: %r" % unread(reads)
-        _keep("retail-windows", reads)
-    return reads
+        _keep("retail-windows-%d" % seed, reads)
+        return reads
+
+    return read
 
 
 @pytest.fixture(scope="module", params=SEEDS, ids=["seed%d_%s" % pair for pair in SEEDS])
@@ -111,8 +124,9 @@ def walked(request, firefox_binary):
     return seed, locale, reads
 
 
-def test_every_road_reads_one_value_as_the_retail_does(walked, retail):
+def test_every_road_reads_one_value_as_the_retail_does(walked, retail_at):
     seed, _, reads = walked
+    retail = retail_at(seed)
     if retail is None:
         return  # judged by the job `coherence` of e2e.yml, on the file kept above
     found = verdicts(reads, retail)
