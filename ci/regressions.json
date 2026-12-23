@@ -5347,6 +5347,17 @@
   "added": "2026-12-22"
  },
  {
+  "test": "tests/test_a_context_that_closes_walks_a_copy_of_its_downloads.py::test_a_download_announced_during_the_walk_does_not_break_the_close",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "closing a context could fail with 'dictionary changed size during iteration': the closing thread walked the map of the announced downloads while the reader thread added one",
+  "fix": "oss-invisible/playwright@dc728c27faca1a58a4b9267185d24f5509dfcc2f",
+  "pr": "oss-invisible/playwright#800",
+  "added": "2026-12-23"
+ },
+ {
   "test": "tests/test_a_page_whose_tab_closes_sends_only_what_firefox_carries_out.py::test_the_wait_of_the_closed_tab_is_not_ended_by_a_request_another_page_sends_late",
   "os": [
    "linux",
