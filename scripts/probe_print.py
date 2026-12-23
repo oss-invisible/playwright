@@ -1,62 +1,53 @@
-"""Probe (not part of the suite): which part of the bench makes the page of the row print-after-load read visibilityState 'hidden' in ours. The bench's own Road, direct."""
-import os, pathlib, sys, tempfile, time
-from collections import Counter
+"""Probe (not part of the suite): with no viewport emulation, is the content area of our window the viewport the core declares, at every Windows scale?"""
+import http.server, os, pathlib, sys, threading
 
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "tests"))
-
-import _broken_sites as bench
-
-ROW, WAY, READINGS = bench.ROWS["print-after-load"], "print-timer", 6
+PAGE = (b"<!doctype html><title>size</title><script>window.done=new Promise(function(ok){addEventListener('load',function(){"
+        b"requestAnimationFrame(function(){requestAnimationFrame(function(){ok([innerWidth,innerHeight,outerWidth,outerHeight,devicePixelRatio])})})})})</script>")
 
 
-class NoRetail:
-    """In the place of the retail session: nothing else is running beside our browser."""
-
-    def __init__(self, *a, **k):
+class Handler(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *a):
         pass
 
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *a):
-        pass
-
-
-def beacons(reading):
-    return " ".join(q[3][4:] for q in reading.get("requests", []) if q[3].startswith("/ev/"))
+    def do_GET(self):
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html")
+        self.send_header("Content-Length", str(len(PAGE)))
+        self.end_headers()
+        self.wfile.write(PAGE)
 
 
-def run(name, retail_beside, retail_reads, other_name=False):
-    real = bench.CellRetailSession
-    if not retail_beside:
-        bench.CellRetailSession = NoRetail
-    road = bench.Road("direct", os.environ["FF"], pathlib.Path(tempfile.mkdtemp(prefix="probe-print-bank-")))
-    count = Counter()
-    try:
-        road.repeating = ROW.name
-        for n in range(READINGS):
-            try:
-                after = None
-                if retail_reads:
-                    print("READING", name, n, "retail", beacons(road.theirs(ROW, WAY, n)), flush=True)
-                    after = road.sites.mark()
-                # Ours asks another name than the retail did: what still arrives on the retail's name after its reading is the retail's own page.
-                mine = n + 10 if other_name else n
-                got = beacons(road.ours(ROW, WAY, mine))
-                time.sleep(3)
-                print("READING", name, n, "ours", got, flush=True)
-                if after is not None and other_name:
-                    late = sorted(q[3][4:] for q in road.sites.seen(road.addresses(ROW, WAY, n)[0], after) if q[3].startswith("/ev/"))
-                    print("READING", name, n, "late on the retail's name:", " ".join(late), flush=True)
-            except Exception as error:      # noqa: BLE001
-                got = "error-%s" % str(error).splitlines()[0][:200]
-                print("READING", name, n, got, flush=True)
-            count["hidden" if "visibility-hidden" in got else "other"] += 1
-    finally:
-        road.close()
-        bench.CellRetailSession = real
-    print("TOTAL", name, dict(count), flush=True)
+server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+threading.Thread(target=server.serve_forever, daemon=True).start()
+URL = "http://127.0.0.1:%d/" % server.server_port
 
+from invisible_playwright import InvisiblePlaywright
+from invisible_playwright._session import profile_for_launch
+from invisible_core.prefs import context_geometry
 
-run("retail-reads-first", True, True)
-run("retail-reads-first-two-names", True, True, True)
+SYSTEM = sys.platform
+print("engine", os.environ["FF"], flush=True)
+total, different = 0, 0
+for scale in (1.0, 1.25, 1.5, 1.75):
+    for seed, headless in [(s, True) for s in (1, 2, 3, 5, 8, 13)] + [(42, False), (77, False)]:
+        cell = "SIZE %s scale=%s seed=%d %s" % (SYSTEM, scale, seed, "headless" if headless else "headed")
+        try:
+            pin = {"screen.dpr": scale}
+            declared = context_geometry(profile_for_launch(seed, pin, None))["viewport"]
+            want = [declared["width"], declared["height"]]
+            with InvisiblePlaywright(seed=seed, pin=pin, binary_path=os.environ["FF"], headless=headless, humanize=False, timezone="America/New_York", locale="en-US") as browser:
+                got = {}
+                for name, args in (("no_viewport", {"no_viewport": True}), ("default", {})):
+                    page = browser.new_page(**args)
+                    page.goto(URL)
+                    got[name] = page.evaluate("window.done")
+                    page.close()
+            same = got["no_viewport"][:2] == want and got["default"][:2] == want
+            total += 1
+            different += not same
+            print(cell, "declared=%s no_viewport=%s default=%s %s" % (want, got["no_viewport"], got["default"], "same" if same else "DIFFERENT"), flush=True)
+        except Exception as error:      # noqa: BLE001
+            total += 1
+            different += 1
+            print(cell, "error", str(error).splitlines()[0][:200], flush=True)
+print("TOTAL %s cells=%d different-or-error=%d" % (SYSTEM, total, different), flush=True)
