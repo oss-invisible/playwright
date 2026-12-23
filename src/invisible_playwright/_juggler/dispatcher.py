@@ -204,6 +204,12 @@ def may_answer_later():
         _CAN_ANSWER_LATER.reset(token)
 
 
+#: A key of a message no client can write (it is not a string): what the server's own endpoint puts under it is a `prepare(message) -> message`
+#: that can wait (a served browser measures the exit through the proxy before a page or a context). `Server.handle` runs it as part of the work
+#: of the answer, so it is on the thread of a `Deferred` when there is one and never holds the worker.
+PREPARE = object()
+
+
 def current_call() -> CallLog:
     """The log of the call being answered, or a fresh one outside a call."""
     return _CURRENT_CALL.get(None) or CallLog("")
@@ -746,8 +752,18 @@ class Server:
         metadata = message.get("metadata") or {}
         # ⛔ THE VERSIONS OF THE PROTOCOL ARE FOLDED HERE, once, before any
         # operation reads a parameter: see `variants.py`. A refusal of a
-        # command this server does not serve is raised from there.
-        params = variants.to_internal(method, params, metadata)
+        # command this server does not serve is raised from there. With a
+        # `PREPARE` the parameters are folded after it, on what it returns.
+        prepare = message.get(PREPARE)
+        if prepare is None:
+            params = variants.to_internal(method, params, metadata)
+
+            def work() -> Any:
+                return obj.call(method, params)
+        else:
+            def work() -> Any:
+                prepared = prepare(message).get("params") or {}
+                return obj.call(method, variants.to_internal(method, prepared, metadata))
         # Only a caller that can post a reply from another thread (a transport's worker) is given a `Deferred`; a direct caller
         # gets the answer itself. And the work of a `Deferred` is never itself one: the flag is down while it runs.
         defers = _CAN_ANSWER_LATER.get()
@@ -755,8 +771,8 @@ class Server:
         token = _CURRENT_CALL.set(CallLog(metadata.get("title") or method or ""))
         try:
             if defers and obj.answers_later(method, params):
-                return self.later(lambda: obj.call(method, params))
-            return obj.call(method, params)
+                return self.later(work)
+            return work()
         finally:
             _CURRENT_CALL.reset(token)
             _CAN_ANSWER_LATER.reset(flag)

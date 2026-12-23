@@ -13,6 +13,7 @@ condition never holds, and it says what it saw on the way, so a red run tells a 
 * :func:`quiet_problem` judges a `networkidle` from the server's own stamps of each request.
 * :func:`spare_processes` is the pool of preallocated content processes retail Firefox keeps (see its docstring).
 * :data:`GESTURE_NEVER_EXPIRES` takes away a clock of the engine itself, for a test that opens a popup with a click.
+* :func:`open_by_key` opens one with no clock of the engine and no preference, for a test that compares with retail.
 """
 from __future__ import annotations
 
@@ -25,6 +26,16 @@ from typing import Any, Callable, Iterable, List, Optional, Tuple
 #: that stands still for longer between the press and the release (5.75 s and 5.94 s, seen on loaded Windows runners) makes no popup at all,
 #: and the test would judge the machine. With 0 the gesture counts until a popup uses it.
 GESTURE_NEVER_EXPIRES = {"dom.user_activation.transient.timeout": 0}
+
+
+def open_by_key(page: Any, selector: str) -> None:
+    """Opens the popup of a button with the keyboard: Enter on the focused button, so that the page runs ``window.open`` while it handles the key.
+
+    A popup opened by a click must be asked for within 5 s of the PRESS of the mouse (see :data:`GESTURE_NEVER_EXPIRES`), and a browser that
+    stands still between the press and the release makes none. Enter activates a button on the key press itself, with nothing to wait for. It is
+    what a user of the keyboard does, and it sets no preference, so it is the way of a test that compares what a page reads with retail Firefox."""
+    page.focus(selector)
+    page.keyboard.press("Enter")
 
 
 class Watch:
