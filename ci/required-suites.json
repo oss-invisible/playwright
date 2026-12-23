@@ -1612,6 +1612,7 @@
    "tests/test_the_server_reads_every_field_the_client_sends_e2e.py",
    "tests/test_the_windowless_viewport_and_screen_origin_read_retail_e2e.py",
    "tests/test_voices_as_retail_e2e.py",
+   "tests/test_waiting_for_hidden_with_no_element_returns_at_once_e2e.py",
    "tests/test_webgl_draws_on_the_engine_s_own_gl_e2e.py",
    "tests/test_webgl_shader_language_e2e.py"
   ],
@@ -2075,6 +2076,7 @@
    "tests/test_the_association_is_ready_when_the_peerconnection_is_born_e2e.py",
    "tests/test_the_parent_methods_of_the_window_origin_are_not_exposed_to_a_page_e2e.py",
    "tests/test_the_windows_version_is_the_declared_one_e2e.py",
+   "tests/test_waiting_for_hidden_with_no_element_returns_at_once_e2e.py",
    "tests/test_webgl_declared_parameters_e2e.py"
   ],
   "marker": "e2e",
