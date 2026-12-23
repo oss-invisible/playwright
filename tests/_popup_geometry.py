@@ -14,7 +14,7 @@ import threading
 from typing import Any, Callable, Dict, Optional
 
 from _fission_frames import Sites, wait_frame
-from _waits import wait_until
+from _waits import open_by_key, wait_until
 
 #: The scale at which the declared window frame is the one of `WINDOW_FRAME_BY_DPR[1.0]`: border 8, popup UI 72, default
 #: position 4 (device pixels, and CSS pixels at 1.0). The screen is the one the other surface tests pin.
@@ -77,7 +77,7 @@ def _plausible(reading: Dict[str, Any]) -> bool:
 def read_popup(binary: str, extra_prefs: Optional[Dict[str, Any]] = None, iframe: bool = False,
                ready: Optional[Callable[[Dict[str, Any]], bool]] = None,
                features: str = "width=500,height=400") -> Dict[str, Any]:
-    """Open `window.open(url, 'p', features)` (default `width=500,height=400`) from a click and read it.
+    """Open `window.open(url, 'p', features)` (default `width=500,height=400`) from the keyboard on a button and read it.
 
     Returns `{"popup": {...}, "frame": {...} or None}` with `iw ih ow oh sx sy mx my` (innerWidth, innerHeight,
     outerWidth, outerHeight, screenX, screenY, mozInnerScreenX, mozInnerScreenY) of the popup and, with `iframe`, of its
@@ -97,7 +97,7 @@ def read_popup(binary: str, extra_prefs: Optional[Dict[str, Any]] = None, iframe
             page = browser.new_page()
             page.goto(s.url("A", "/main"), wait_until="load", timeout=30000)
             with page.expect_popup(timeout=30000) as info:
-                page.click("#open", timeout=30000)
+                open_by_key(page, "#open")
             popup = info.value
             popup.wait_for_load_state("load", timeout=30000)
             frame = wait_frame(popup, s.origin["B"], "/frame", seconds=30) if iframe else None

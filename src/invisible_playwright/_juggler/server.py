@@ -7189,6 +7189,19 @@ class BrowserDispatcher(Dispatcher):
             scale_percent=int(round(float(screen["scale"]) * 100)),
             screen_width=int(screen["screen"]["width"]), screen_height=int(screen["screen"]["height"]))
 
+    def screen_other_than_declared(self, screen: Optional[Dict[str, Any]]) -> Optional[Dict[str, int]]:
+        """The fields of the refusal of a `screen` that is not the one the session declares, or None when it is (or none was asked, or
+        none declared). The engine takes `screenSize` and ignores it (juggler's `Protocol.js`): a page reads the screen of the seed whatever is
+        asked, so a different one is refused and never dropped in silence."""
+        if self.declared_screen is None or not screen:
+            return None
+        declared = self.declared_screen["screen"]
+        width, height = int(screen["width"]), int(screen["height"])
+        if width == int(declared["width"]) and height == int(declared["height"]):
+            return None
+        return dict(screen_width=width, screen_height=height,
+                    declared_width=int(declared["width"]), declared_height=int(declared["height"]))
+
     def op_new_context(self, params: Dict) -> Any:
         # ⛔ NO BOUND OF ITS OWN, on this or on any option below, for the
         # reason `op_new_page` gives (#321): Playwright's newContext carries no
@@ -7252,6 +7265,9 @@ class BrowserDispatcher(Dispatcher):
             outside = self.viewport_outside_the_screen(params.get("viewport"))
             if outside is not None:
                 _refuse_parameter("new_context", "viewport", **outside)
+        other_screen = self.screen_other_than_declared(params.get("screen"))
+        if other_screen is not None:
+            _refuse_parameter("new_context", "screen", **other_screen)
         if params.get("proxy"):
             try:
                 own_proxy, options = own_proxy_context(params, self.udp_stun_servers, self.exit_cache, self.geo_seed,
@@ -7375,10 +7391,10 @@ class BrowserDispatcher(Dispatcher):
                             "permissions": _engine_permissions(permissions)})
         viewport = None if _context_has_no_viewport(params) else params.get("viewport")
         if viewport:
-            # ⛔ `screen` is a SEPARATE option from `viewport` and rides in
-            # the same command. Without it the page reports a screen the size
-            # of its own window, which no real desktop has ever done and which
-            # this project spends a pref on getting right.
+            # `screen` is a SEPARATE option from `viewport` and rides in the
+            # same command. The engine takes it and does nothing with it: the
+            # screen a page reads is the one the prefs of the seed declare, and
+            # one that differs from it was refused above.
             wanted: Dict[str, Any] = {"viewportSize": {
                 "width": viewport["width"], "height": viewport["height"]}}
             # ⛔ ONE BIT: the size is the core's declaration for the main window, not the user's. The engine pins a tab to it either way;

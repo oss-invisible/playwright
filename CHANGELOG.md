@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+- `new_context(screen=...)` with a screen other than the one the seed declares is now refused with an error naming both sizes. Before, the
+  value was ignored without a word and a page read the seed's screen. Leave `screen` out, or pin the screen at launch.
+
 ### Fixed
 - An exception inside a `with page.expect_...()` block of the sync API no longer leaves the event loop marked as running, so the next
   `sync_playwright()` in the same thread starts.
