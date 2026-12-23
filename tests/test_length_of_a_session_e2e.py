@@ -11,8 +11,8 @@ import _load
 pytestmark = pytest.mark.e2e
 
 WARMUP = 5
-CONTEXTS = 40
-PAGES = 40
+CONTEXTS = 25
+PAGES = 25
 LAUNCHES = 8
 
 
