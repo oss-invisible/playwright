@@ -4,8 +4,9 @@
 about a load from a listener it had on that window: after `page.set_content`, the client never saw the `load`
 event of the page.
 
-A page's own `document.open()` says no second `load` to the client, as stock Playwright: its server keeps the
-states a frame has already told (`frames.js`, `onLifecycleEvent`), and only `set_content` clears them.
+A page's own `document.open()` says no second `load` to the client, as stock Playwright 1.61.0: in
+`driver/package/lib/coreBundle.js`, `Frame.onLifecycleEvent` drops a state the frame has already told, and only
+`Frame._onClearLifecycle`, which `setContent` calls, forgets them.
 """
 import pytest
 
@@ -25,3 +26,17 @@ def test_set_content_tells_the_load_of_the_new_document(page):
     with page.expect_event("load", timeout=30000):
         page.set_content("<p>after</p>")
 
+
+def test_the_pages_own_document_open_tells_no_second_load(page):
+    loads = []
+    page.on("load", lambda _: loads.append(page.url))
+    page.goto("data:text/html,<p>before</p>")
+    # The page logs from the load of the reopened document: the client hears it after that load has happened.
+    with page.expect_console_message(lambda message: message.text == "the reopened document loaded"):
+        page.evaluate(
+            "() => requestAnimationFrame(() => { document.open();"
+            " addEventListener('load', () => setTimeout(() => console.log('the reopened document loaded')));"
+            " document.write('<p>after</p>'); document.close(); })"
+        )
+    page.evaluate("1")  # one round trip: every event the browser sent before this answer has reached the client
+    assert loads == ["data:text/html,<p>before</p>"]
