@@ -12,6 +12,7 @@ so that the threads of the loop's executor are not counted as the product's.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import os
 import sys
 import tempfile
@@ -50,6 +51,82 @@ def _describe(proc):
         return None
 
 
+def content_of(session):
+    """The processes of the web pages of a session: the content processes of kind "tab" among those of its launch."""
+    from invisible_core.process import find_processes
+
+    found = []
+    for proc in find_processes(session._session_token):
+        try:
+            line = proc.cmdline()
+        except psutil.Error:
+            continue
+        if "-contentproc" in line and line[-1] == "tab":
+            found.append(proc)
+    assert found, "no content process of a page among the processes of the launch"
+    return found
+
+
+class Site:
+    """A server of the cell's own loop. `/` answers a page with a link to a download, `/hang` never answers, `/file` sends
+    the headers and a first piece of a download and never ends. `asked(path)` returns when the path has been requested."""
+
+    PAGE = (b'<!doctype html><title>site</title><a id=get href="/file">get</a>'
+            b'<a id=popup href="/hang" target=_blank>popup</a><input id=text><div id=hidden style="display:none">x</div>')
+
+    def __init__(self) -> None:
+        self.url = ""
+        self._asked = {}
+        self._writers = set()
+        self._serving = set()
+
+    async def asked(self, path: str) -> None:
+        await asyncio.wait_for(self._event(path).wait(), NET_S)
+
+    def _event(self, path: str) -> asyncio.Event:
+        return self._asked.setdefault(path, asyncio.Event())
+
+    async def _serve(self, reader, writer) -> None:
+        self._serving.add(asyncio.current_task())
+        self._writers.add(writer)
+        try:
+            while True:
+                head = await reader.readuntil(b"\r\n\r\n")
+                path = head.split(b" ", 2)[1].decode("ascii")
+                self._event(path).set()
+                if path == "/":
+                    writer.write(b"HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: %d\r\n\r\n%s"
+                                 % (len(self.PAGE), self.PAGE))
+                elif path == "/file":
+                    writer.write(b"HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\n"
+                                 b'Content-Disposition: attachment; filename="part.bin"\r\n'
+                                 b"Content-Length: 1048576\r\n\r\n" + b"x" * 65536)
+                elif path != "/hang":
+                    writer.write(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n")
+                await writer.drain()
+        except (asyncio.IncompleteReadError, ConnectionError):
+            pass
+        finally:
+            writer.close()
+
+
+@contextlib.asynccontextmanager
+async def serving():
+    site = Site()
+    server = await asyncio.start_server(site._serve, "127.0.0.1", 0)
+    site.url = "http://127.0.0.1:%d" % server.sockets[0].getsockname()[1]
+    try:
+        yield site
+    finally:
+        server.close()
+        for writer in list(site._writers):
+            writer.close()
+        for task in list(site._serving):
+            task.cancel()
+        await asyncio.gather(*site._serving, return_exceptions=True)
+        await server.wait_closed()
+
+
 def engine_of(session):
     """The process of the engine of a session, found by the token of its launch: not a content process of it."""
     from invisible_core.process import find_processes
@@ -73,7 +150,11 @@ class Bench:
         self._tokens = []
         self._x_servers = []  # (display number, pid of the X server that took it)
         self._desktops = []
+        #: A cell may set these: called in the thread that starts the display, and in the one that started the engine.
+        self.on_display = None
+        self.on_spawn = None
         self._watch_displays(monkeypatch)
+        self._watch_spawns(monkeypatch)
         self._warm_up()
         self.temp = tmp_path / "temp"
         self.temp.mkdir()
@@ -168,6 +249,8 @@ class Bench:
             def watched(display, *args, **kwargs):
                 result = start(display, *args, **kwargs)
                 bench._desktops.append(display._name)
+                if bench.on_display:
+                    bench.on_display()
                 return result
         else:
             cls = _headless._LinuxVirtualDisplay
@@ -176,8 +259,26 @@ class Bench:
             def watched(display, *args, **kwargs):
                 result = start(display, *args, **kwargs)
                 bench._x_servers.append((int(str(display._display).lstrip(":")), display._proc.pid))
+                if bench.on_display:
+                    bench.on_display()
                 return result
         monkeypatch.setattr(cls, "start", watched)
+
+    def _watch_spawns(self, monkeypatch) -> None:
+        """The engine process has been created and nothing has been said to it yet: the product's own spawn runs unchanged."""
+        from invisible_core.juggler import connection
+
+        bench = self
+        name = "_spawn_windows" if sys.platform == "win32" else "_spawn_posix"
+        spawn = getattr(connection, name)
+
+        def watched(*args, **kwargs):
+            to_browser, from_browser, process = spawn(*args, **kwargs)
+            if bench.on_spawn:
+                bench.on_spawn(process)
+            return to_browser, from_browser, process
+
+        monkeypatch.setattr(connection, name, watched)
 
     def _warm_up(self) -> None:
         """One launch per test process before any count: what the product keeps for the life of the process (its thread
