@@ -495,6 +495,7 @@
   "exact": true,
   "tests": [
    "tests/test_a_162_message_is_read_like_a_161_one.py",
+   "tests/test_a_bare_launch_is_the_machine_of_its_prefs.py",
    "tests/test_a_branch_round_runs_the_unit_suite_on_the_core_of_its_branch.py",
    "tests/test_a_cell_of_a_class_is_a_lab_error_when_its_rule_did_not_fire.py",
    "tests/test_a_click_makes_one_mousemove_at_its_point.py",
@@ -1016,6 +1017,7 @@
   "exact": true,
   "tests": [
    "tests/test_a_162_message_is_read_like_a_161_one.py",
+   "tests/test_a_bare_launch_is_the_machine_of_its_prefs.py",
    "tests/test_a_branch_round_runs_the_unit_suite_on_the_core_of_its_branch.py",
    "tests/test_a_cell_of_a_class_is_a_lab_error_when_its_rule_did_not_fire.py",
    "tests/test_a_click_makes_one_mousemove_at_its_point.py",
@@ -1866,6 +1868,7 @@
    "tests/test_a_context_route_leaves_the_cache_on_e2e.py",
    "tests/test_a_declared_webgl_extension_survives_its_use_e2e.py",
    "tests/test_a_page_covered_by_other_tabs_is_brought_forward_before_it_is_waited_on_e2e.py",
+   "tests/test_a_viewport_asked_of_the_core_alone_chooses_the_screen_e2e.py",
    "tests/test_accept_language_on_the_wire_e2e.py",
    "tests/test_an_isolated_page_and_the_next_e2e.py",
    "tests/test_context_locale_e2e.py",
@@ -2109,6 +2112,7 @@
    "tests/test_a_page_over_ipv6_gathers_on_a_machine_declared_without_it_e2e.py",
    "tests/test_a_popup_of_a_link_reaches_the_client_e2e.py",
    "tests/test_a_popup_reads_the_retail_sizes_of_a_maximized_main_window_e2e.py",
+   "tests/test_a_viewport_asked_of_the_core_alone_chooses_the_screen_e2e.py",
    "tests/test_canvas_render_stealth.py",
    "tests/test_closing_the_browser_closes_its_pages_and_contexts_e2e.py",
    "tests/test_context_locale_e2e.py",
