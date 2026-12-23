@@ -7,6 +7,8 @@ The refusal now reaches the attempt as a failed connection on the next turn of t
 What a page reads, against retail. A ``fetch`` of the same URL, from a page of the lab: retail Firefox 159 on a host with no IPv6 route (the runners have none: the send to the address fails with ``ENETUNREACH``) is the user at home whose road has no IPv6,
 and ours must read what it reads. That is measured here, not declared.
 
+Both browsers run with Happy Eyeballs on (the pref of the rollout of a release Firefox): without it there is no connection attempt that can leak.
+
 The road. A name with an AAAA record only (``2001:db8::7``, a documentation address, so no server has to answer and no datagram may leave) and an HTTPS record ``1 . alpn=h3 port=<port>``; the lab SOCKS5 proxy declares an IPv4 exit and no IPv6 one, and its relay
 is whole (the STUN server of the lab), so the engine is allowed HTTP/3 behind it. A server on the address would be reached by nothing: the refusal is before the first datagram.
 
@@ -43,6 +45,8 @@ ADDRESS = "2001:db8::7"
 PORT = 8443
 #: The SOCKS5 address type of an IPv6 destination: the relay records the destination of a datagram outside the lab by its type, not by its address.
 ATYP_IPV6 = 4
+#: Happy Eyeballs, which a release Firefox has off by default and a user of its rollout has on: the connection attempt that leaked exists only with it, so both browsers run with it.
+HAPPY_EYEBALLS = {"network.http.happy_eyeballs_enabled": True}
 #: The pages that are opened, fetch the site and are closed.
 PAGES = 3
 #: The collections asked before the counts are read as they are: a number of round trips, not a time.
@@ -131,7 +135,7 @@ def test_a_refused_ipv6_address_of_an_h3_site_leaves_no_attempt_channel_or_windo
         url = "https://%s:%d/" % (name, PORT)
         lab.doh.names[name] = ADDRESS
         lab.doh.records[(shared.https_question(PORT, name), QTYPE_HTTPS)] = encode_https("1 . alpn=h3 port=%d" % PORT)
-        with retail_tab(lab, dict(shared.RETAIL_USER_PREFS, **HTTP3_PREFS)) as (evaluate, _pause, goto):
+        with retail_tab(lab, dict(shared.RETAIL_USER_PREFS, **HTTP3_PREFS, **HAPPY_EYEBALLS)) as (evaluate, _pause, goto):
             goto(lab.page_url())
             retail = evaluate(FETCH % url)
         assert lab.doh.queries_for(name), "retail never asked the FakeDoh for %s" % name
@@ -143,7 +147,7 @@ def test_a_refused_ipv6_address_of_an_h3_site_leaves_no_attempt_channel_or_windo
         monkeypatch.setenv("MOZ_LOG_FILE", str(logs / "moz-%PID"))
         opened: List[Any] = []
         ours: List[str] = []
-        with ours_tab(lab, "socks5", lab.trust_model(), tmp_path, extra_prefs=HTTP3_PREFS, udp_stun_servers=["%s:%d" % stun.address], pages=opened) as (_evaluate, _pause, goto, _proxy):
+        with ours_tab(lab, "socks5", lab.trust_model(), tmp_path, extra_prefs=dict(HTTP3_PREFS, **HAPPY_EYEBALLS), udp_stun_servers=["%s:%d" % stun.address], pages=opened) as (_evaluate, _pause, goto, _proxy):
             stays = opened[0]
             goto(lab.page_url())
             windows_before = _all_windows(_parent_log(logs))
