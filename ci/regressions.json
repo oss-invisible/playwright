@@ -5962,7 +5962,7 @@
    "windows"
   ],
   "defect": "behind a proxy that carries both families, every cell that reaches the dual-stack name leaves the order of the two TLS handshakes to the machine's time, so under load either side can read IPv4; only the two cells without UDP held it, and a cell ending at its outcome said nothing of a handshake held and never released",
-  "fix": "oss-invisible/playwright@983bfece9af545be7ce64b930ca5c16adb5048c6",
+  "fix": "oss-invisible/playwright@a09d4f5cf46a5ae36f36fcd192bd6428b23f6815",
   "pr": "oss-invisible/playwright#794",
   "added": "2026-12-23"
  }
