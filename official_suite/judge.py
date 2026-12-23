@@ -39,7 +39,7 @@ ROOT = HERE.parent
 SYSTEMS = ("linux", "windows")
 LISTS = ("SHA", "differences.tsv", "groups.tsv", "stock.tsv")
 # How many tests of one system may be read as "stock failed this time" in one run. With more, the stock side is what broke and the run compares
-# nothing. The most seen in the 65 branch runs with a verdict from 23 December, once the notes existed: 1 on linux (run 51400527787), 1 on
+# nothing. The most seen in the 64 branch runs with a verdict from 23 December, once the notes existed: 1 on linux (run 51400527787), 1 on
 # windows (run 51343695078). The number only goes down.
 MOST_STOCK_ALONE_FAILED = {"linux": 1, "windows": 1}
 
