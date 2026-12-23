@@ -13,6 +13,8 @@ goes to the old target with or without the fix. Each round of the wheel therefor
 """
 from __future__ import annotations
 
+from functools import partial
+
 import pytest
 from _fission_frames import Sites, launch, new_page, wait_for
 
@@ -72,7 +74,7 @@ def test_the_first_gesture_after_a_navigation_reaches_the_new_page(firefox_binar
                     page.go_back(wait_until="load")
                 _gesture(page, kind, 100 + (round_number % 7) * 20)
 
-                if not wait_for(page, lambda: _heard(page, EVENTS[kind]), 2):
+                if not wait_for(page, partial(_heard, page, EVENTS[kind]), 2):
                     lost.append(round_number)
                     continue
                 if way == "goto" and kind in ("click", "move"):
