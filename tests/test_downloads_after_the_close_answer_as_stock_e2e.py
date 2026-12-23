@@ -66,13 +66,13 @@ def _steps(context, url, target, before_close=None):
     }, folder
 
 
-def _on_stock(target):
+def _on_stock(target, before_close=None):
     srv, url, release = _serve_held()
     try:
         with stock_playwright()() as p:
             browser = p.firefox.launch()
             try:
-                return _steps(browser.new_context(accept_downloads=True), url, target)[0]
+                return _steps(browser.new_context(accept_downloads=True), url, target, before_close)[0]
             finally:
                 browser.close()
     finally:
@@ -100,10 +100,10 @@ def test_the_downloads_go_with_their_context_as_on_stock(firefox_binary, tmp_pat
     assert left is None, "the folder of the closed context is left: %s" % left
 
 
-def test_a_context_closed_while_a_download_is_in_progress_leaves_nothing_and_says_nothing(firefox_binary, tmp_path):
+def test_a_context_closed_while_a_download_is_in_progress_ends_as_on_stock(firefox_binary, tmp_path):
     from invisible_playwright import InvisiblePlaywright
 
-    stock = in_a_thread_of_its_own(lambda: _on_stock(str(tmp_path / "stock.bin")))
+    stock = in_a_thread_of_its_own(lambda: _on_stock(str(tmp_path / "stock.bin"), _being_written))
     srv, url, release = _serve_held()
     try:
         with InvisiblePlaywright(seed=4261, binary_path=firefox_binary, headless=True) as running:
@@ -115,5 +115,6 @@ def test_a_context_closed_while_a_download_is_in_progress_leaves_nothing_and_say
         release.set()
         srv.shutdown()
     assert ours == stock, "ours %r, stock %r" % (ours, stock)
-    assert left is None, "the folder of the closed context is left: %s" % left
+    # Stock removes what it can and says nothing: where the browser still holds the file being written, both leave it ("files left beside it" above).
+    assert left is None or stock["files left beside it"], "the folder of the closed context is left: %s" % left
     assert [str(w.message) for w in said if "downloads of a closed context" in str(w.message)] == []
