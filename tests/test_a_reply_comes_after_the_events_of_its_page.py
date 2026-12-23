@@ -11,7 +11,6 @@ from __future__ import annotations
 import json
 import queue
 import threading
-import time
 from types import SimpleNamespace
 from typing import Any, Dict, List
 
@@ -119,7 +118,6 @@ def test_the_binding_call_reaches_the_client_before_the_reply(method):
     assert not command.replied(0.3)
     engine.answers[0].set()
     assert command.replied()
-    time.sleep(0.2)
     assert _order(wire) == ["bindingCall", "REPLY"]
 
 
@@ -135,7 +133,6 @@ def test_an_error_reply_comes_after_the_events_too():
     assert not command.replied(0.3)
     engine.answers[0].set()
     assert command.replied()
-    time.sleep(0.2)
     assert _order(wire) == ["bindingCall", "ERROR"]
 
 
@@ -214,5 +211,4 @@ def test_the_file_chooser_reaches_the_client_before_the_reply():
     assert not command.replied(0.3)
     heard.set()
     assert command.replied()
-    time.sleep(0.2)
     assert _order(wire) == ["bindingCall", "REPLY"]

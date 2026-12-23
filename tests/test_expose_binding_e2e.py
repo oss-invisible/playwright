@@ -11,6 +11,7 @@ looks like a function the page defined itself (name, length, descriptor, own pro
 """
 from __future__ import annotations
 
+import asyncio
 import http.server
 import threading
 
@@ -295,25 +296,37 @@ def test_a_worker_gets_nothing(browser, url):
     assert seen == base and seen["foo"] == "undefined"
 
 
-def test_a_function_that_drives_the_browser_while_the_command_that_called_it_waits(browser, url):
+def test_a_function_that_drives_the_browser_while_the_command_that_called_it_waits(firefox_binary, url):
     """The reply of a command comes after the events the command caused: the function the page called is announced before that reply,
-    and what the function then asks of the browser, the same page, another one, a dialog, must not wait for it."""
-    context = browser.new_context()
-    page, other = context.new_page(), context.new_page()
-    page.goto(url, wait_until="load")
-    other.goto(url, wait_until="load")
-    page.on("dialog", lambda dialog: dialog.accept())
-    seen = []
+    and what the function then asks of the browser, the same page, another one, a dialog, must not wait for it. With the async
+    client: in the sync one a call to the browser from inside an exposed function never returns, as in Playwright's own client
+    (its `_sync` switches to the fiber it is already on)."""
+    from invisible_playwright.async_api import InvisiblePlaywright
 
-    def work():
-        seen.append(page.evaluate("1 + 1"))
-        seen.append(other.evaluate("2 + 2"))
-        seen.append(page.evaluate("confirm('go on?')"))
-        return "done"
+    async def go():
+        async with InvisiblePlaywright(seed=4264, binary_path=firefox_binary, headless=True) as browser:
+            context = await browser.new_context()
+            page, other = await context.new_page(), await context.new_page()
+            await page.goto(url, wait_until="load")
+            await other.goto(url, wait_until="load")
 
-    page.expose_function("work", work)
-    assert page.evaluate("work()") == "done"
-    assert seen == [2, 4, True]
+            async def accept(dialog):
+                await dialog.accept()
+
+            page.on("dialog", accept)
+            seen = []
+
+            async def work():
+                seen.append(await page.evaluate("1 + 1"))
+                seen.append(await other.evaluate("2 + 2"))
+                seen.append(await page.evaluate("confirm('go on?')"))
+                return "done"
+
+            await page.expose_function("work", work)
+            assert await page.evaluate("work()") == "done"
+            assert seen == [2, 4, True]
+
+    asyncio.run(go())
 
 
 def test_the_function_has_run_when_the_command_that_called_it_returns(browser, url):
