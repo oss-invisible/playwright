@@ -248,7 +248,11 @@ def _expect_in_a_frame(page, owners):
 
 def test_expect_waits_for_the_owner_of_a_frame_that_is_not_there_yet(page):
     params = _expect_in_a_frame(page, [None, None, "owner"])
-    assert page.frame.op_expect(params) is None
+    try:
+        answer = page.frame.op_expect(params)
+    except ProtocolException as error:
+        answer = str(error)
+    assert answer is None
     assert page.injected.query_selector.call_count == 3
 
 
