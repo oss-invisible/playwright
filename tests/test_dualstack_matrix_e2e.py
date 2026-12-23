@@ -607,8 +607,13 @@ def machine_questions(world: World, net: str, marks: Dict[Path, int], mark_id: i
                     return psutil.Process(pid).name()
                 except psutil.Error:
                     return None
-            found = machine_questions_read.windows_record(machine_questions_read.read_queries(mark_id), tree, os.getpid(), probe, world.since(marks, world.dns_log) if world.dns_log is not None else [], name_of,
+            events = machine_questions_read.read_until(mark_id, machine_questions_read.send_end_probes())      # after the exit of the last process of the run, one question on every processor: the channel is read when it holds them all
+            found = machine_questions_read.windows_record(events, tree, os.getpid(), probe, world.since(marks, world.dns_log) if world.dns_log is not None else [], name_of,
                                                           machine_questions_read.read_channel(), roles, process_counts)
+            pings = sorted(pid for pid, role in (roles or {}).items() if role == machine_questions_read.ROLE_PING)
+            found["ping_pids"] = pings
+            found["ping_questions"] = [{key: event.get(key) for key in ("name", "type", "pid", "time")} for event in events if event["pid"] in pings]
+            found["ping_connections"] = machine_questions_read.connections_of([record for path in world.proxy_logs for record in world.since(marks, path)])
         else:
             log = world.trap_log if net == lab.PROXY_CLIENT else world.dns_log
             if log is None:
