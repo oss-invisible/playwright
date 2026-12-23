@@ -75,6 +75,21 @@
         "diff": "diff.json",
         "diff_sha256": "bb5cd1d4a95f06695760eee245c55e9f36e7ec9e50ebb8439e63230cc0171b9a"
       }
+    },
+    {
+      "id": "windows-file-c-windows-system32-drivers-etc-hosts",
+      "os": "windows",
+      "category": "file",
+      "name": "c:\\windows\\system32\\drivers\\etc\\hosts",
+      "published": "absent",
+      "candidate": "present",
+      "reason": "host only",
+      "note": "only the host reads it (the hosts file of Windows, opened by the parent process and by pingsender of the candidate, as by retail Firefox 159: a name of the file counts for a lookup without a proxy; the published engine does not open it), no page can read which files a process opens; where the names of the file count is compared by tests/test_the_hosts_file_of_the_host_is_never_read_e2e.py; first seen in run 51301031643",
+      "source": {
+        "run_id": "51301031643",
+        "diff": "diff.json",
+        "diff_sha256": "a26f977a0384737e60a88bab42dcffef208711fe43c77306349e088873f77e3d"
+      }
     }
   ]
 }

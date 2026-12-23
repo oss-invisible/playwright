@@ -4782,6 +4782,9 @@ COLOR_FILES = ["c:\\windows\\system32\\mscms.dll", "c:\\windows\\system32\\spool
 LOCAL_DIFF = Path(__file__).resolve().parent / "data" / "ab_host_windows" / "diff-51228374371.json"
 LOCAL_RUN = "51228374371"
 LOCAL_FOLDER = "<profile>\\appdata\\local\\mozilla\\firefox"
+HOSTS_DIFF = Path(__file__).resolve().parent / "data" / "ab_host_windows" / "diff-51301031643.json"
+HOSTS_RUN = "51301031643"
+HOSTS_FILE = "c:\\windows\\system32\\drivers\\etc\\hosts"
 
 
 def windows_diff():
@@ -4827,9 +4830,11 @@ def test_the_live_rows_of_windows_are_what_the_script_writes_from_the_diff_of_th
     diff = json.loads(COLOR_DIFF.read_text(encoding="utf-8"))
     derived, refused = retail.derive_host_only(diff, COLOR_RUN, retail.sha256_file(COLOR_DIFF), os_name="windows")
     local, local_refused = retail.derive_host_only(json.loads(LOCAL_DIFF.read_text(encoding="utf-8")), LOCAL_RUN, retail.sha256_file(LOCAL_DIFF), os_name="windows")
+    hosts, hosts_refused = retail.derive_host_only(json.loads(HOSTS_DIFF.read_text(encoding="utf-8")), HOSTS_RUN, retail.sha256_file(HOSTS_DIFF), os_name="windows")
     every = host.load_expected(LIVE_ROWS)
-    assert refused == [] and local_refused == [] and derived + local == every, "the live rows are the script's output on the diff of each run: rerun `ci_ab_retail.py host-only --os windows --write` on each"
-    assert [r["name"] for r in every] == COLOR_FILES + [LOCAL_FOLDER]
+    assert refused == [] and local_refused == [] and hosts_refused == [] and derived + local + hosts == every, "the live rows are the script's output on the diff of each run: rerun `ci_ab_retail.py host-only --os windows --write` on each"
+    assert [r["name"] for r in every] == COLOR_FILES + [LOCAL_FOLDER, HOSTS_FILE]
+    assert retail.sha256_file(HOSTS_DIFF) == "a26f977a0384737e60a88bab42dcffef208711fe43c77306349e088873f77e3d", "the fixture is the diff.json of the run with the reduction of tests/data/ab_host_windows/SOURCES.md"
     live = derived
     assert {(r["os"], r["published"], r["candidate"], r["reason"], r["note"]) for r in live} == {("windows", "present", "absent", "host only", retail.NOTE_COLOR_PROFILE)}
     assert retail.sha256_file(COLOR_DIFF) == "cf0116e4f02f089198185b393467d75a728e2b30d7ce243e6804a63fea5c152e", "the fixture is the diff.json of the run with the reduction of tests/data/ab_host_windows/SOURCES.md"

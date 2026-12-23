@@ -246,6 +246,16 @@ jobs:
         shell: bash
         run: python scripts/ci_lab_addon.py fetch
 
+      # A test of parts 3 and 5 compares with retail Firefox (their rows declare needs_retail). One step per part: the guard of the step limits counts a step held to one part
+      # in that part only.
+      - name: The retail Firefox 159.0 for part 3 (fetched, signature and sha256 verified, never installed)
+        if: matrix.part == 3
+        timeout-minutes: 8
+        uses: ./.github/actions/retail-firefox
+      - name: The retail Firefox 159.0 for part 5 (fetched, signature and sha256 verified, never installed)
+        if: matrix.part == 5
+        timeout-minutes: 8
+        uses: ./.github/actions/retail-firefox
       # test_release_e2e.py and test_upgrade_e2e.py (pip, uv, PyPI, the GitHub release) are NOT in this run or in the Windows legs below: tests/conftest.py leaves
       # them out of every run that does not name their file, and user-install.yml (the round after the publication) names it. tests/_post_publication.py.
       # The files of the part are the row `wrapper.e2e.suite.linux.N` of ci/required-suites.json (files, and node ids where a file has tests that skip on
@@ -397,11 +407,11 @@ jobs:
           if counts["tests"] != int(os.environ["SANDBOX_TESTS"]) or counts["failures"] or counts["errors"] or counts["skipped"]:
               sys.exit("the sandbox e2e must be exactly %s tests, all passed: %s" % (os.environ["SANDBOX_TESTS"], counts))
           PY
-      # THE TESTS OF THE CONTEXT ROWS THAT ASK FOR THE RESOLVER TRAP, again as root, in part 3 (the part that runs most of them as the runner user, where the trap is missing in
-      # silence): the same recipe as the root step of part 1, with a junit and an exact count of their own. The rows of the parts keep these tests; this step runs them once more
+      # THE TESTS OF THE CONTEXT ROWS THAT ASK FOR THE RESOLVER TRAP, again as root, in part 4 (as the runner user the trap is missing in silence; part 3, which runs most of
+      # them, has no room for this step next to its fetch of the retail build within the limit of the job): the same recipe as the root step of part 1, with a junit and an exact count of their own. The rows of the parts keep these tests; this step runs them once more
       # where the trap can run and is required (INVPW_REQUIRE_TRAP=1). After the run of the runner user, like the root step.
       - name: The e2e of the context rows that ask for the resolver trap, as root, with the trap required
-        if: matrix.part == 3 && (success() || failure())
+        if: matrix.part == 4 && (success() || failure())
         # The limit of this step is 12 minutes: about 2.5 times what it took in run 50515832747 (linux, part 3, job 155870524515): 5 min 19 s for 49 tests. It ends a stuck run before
         # the job does, so that the steps with `if: always()` still upload the evidence. The limits of the steps of a part, with 2 minutes for the steps that have none, add up to at
         # most the 40 minutes of the job (tests/test_every_e2e_run_has_a_step_timeout_and_a_memory_guard.py).

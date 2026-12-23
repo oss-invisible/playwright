@@ -1872,6 +1872,9 @@
   "os": [
    "linux"
   ],
+  "needs_retail": [
+   "linux"
+  ],
   "min_tests": 183,
   "exact": true,
   "tests": [
@@ -2265,6 +2268,9 @@
   "id": "wrapper.e2e.suite.windows.5",
   "giro": "G2",
   "os": [
+   "windows"
+  ],
+  "needs_retail": [
    "windows"
   ],
   "min_tests": 185,
