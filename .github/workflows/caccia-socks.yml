@@ -12,14 +12,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {os: windows, runner: windows-2022, n: 1}
-          - {os: windows, runner: windows-2022, n: 2}
-          - {os: windows, runner: windows-2022, n: 3}
-          - {os: windows, runner: windows-2022, n: 4}
-          - {os: windows, runner: windows-2022, n: 5}
-          - {os: windows, runner: windows-2022, n: 6}
-          - {os: windows, runner: windows-2022, n: 7}
-          - {os: windows, runner: windows-2022, n: 8}
+          - {os: windows, runner: windows-latest, n: 1}
+          - {os: windows, runner: windows-latest, n: 2}
+          - {os: windows, runner: windows-latest, n: 3}
+          - {os: windows, runner: windows-latest, n: 4}
+          - {os: windows, runner: windows-latest, n: 5}
+          - {os: windows, runner: windows-latest, n: 6}
+          - {os: windows, runner: windows-latest, n: 7}
+          - {os: windows, runner: windows-latest, n: 8}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 50
     defaults:
