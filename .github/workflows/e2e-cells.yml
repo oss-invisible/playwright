@@ -25,7 +25,7 @@ jobs:
   plan:
     name: plan (not a gate)
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     outputs:
       linux: ${{ steps.plan.outputs.linux }}
     steps:
