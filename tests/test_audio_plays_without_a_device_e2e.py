@@ -5,6 +5,9 @@ machine with no sound server left `AudioContext` suspended and `<audio>` without
 card. A page reads that from `resume()` never settling and from `currentTime` standing still. The engine now runs a silent
 output with a real clock when an output latency is declared and the host cannot open a device.
 
+The first stream of a browser takes a while to start, as a first WASAPI stream does (retail: 137 to 552 ms from `resume()`
+to running on a warm machine, `oss-invisible/RetailCaptures` bdc09d5), and a later context starts at once.
+
 The page is started by a click, as the autoplay policy of Firefox wants. The same page then reads: the context runs, its
 `currentTime` advances with the clock, a one-second `<audio>` ends. The browser is then closed with the context still running:
 the thread of the silent output is joined there, and a close that waits for a thread that never ends does not return.
@@ -29,20 +32,27 @@ const wav = () => {
   b.setUint16(32, 2, true); b.setUint16(34, 16, true); text(36, 'data'); b.setUint32(40, n * 2, true);
   return URL.createObjectURL(new Blob([b.buffer], {type: 'audio/wav'}));
 };
-const wait = ms => new Promise(r => setTimeout(r, ms));
+const until = pred => new Promise(r => {
+  const frame = () => pred() ? r(true) : requestAnimationFrame(frame);
+  frame();
+});
+window.got = {};
 document.getElementById('go').onclick = () => {
   const ctx = window.ctx = new AudioContext();
   const audio = new Audio(wav());
-  const ended = new Promise(r => audio.addEventListener('ended', () => r(true)));
-  const played = audio.play().then(() => true, e => String(e));
-  window.result = (async () => {
-    const running = await Promise.race([ctx.resume().then(() => ctx.state), wait(20000).then(() => 'no answer')]);
+  audio.addEventListener('ended', () => { got.ended = true; });
+  audio.play().then(() => { got.played = true; }, e => { got.played = String(e); });
+  const t = performance.now();
+  ctx.resume().then(async () => {
+    got.first = performance.now() - t;
+    got.running = ctx.state;
     const t0 = ctx.currentTime, w0 = performance.now();
-    await wait(1000);
-    const rate = (ctx.currentTime - t0) / ((performance.now() - w0) / 1000);
-    return {running, rate, played: await Promise.race([played, wait(20000).then(() => 'no answer')]),
-            ended: await Promise.race([ended, wait(20000).then(() => false)])};
-  })();
+    await until(() => ctx.currentTime >= t0 + 1);
+    got.rate = (ctx.currentTime - t0) / ((performance.now() - w0) / 1000);
+    const again = new AudioContext(), s = performance.now();
+    await again.resume();
+    got.second = performance.now() - s;
+  });
 };
 </script>"""
 
@@ -58,11 +68,14 @@ def test_audio_runs_and_the_browser_closes_where_the_host_has_no_device(firefox_
         if not engine_reaches("firefox-78"):
             assert page.evaluate("() => ctx.state") in ("suspended", "running")
             return
-        result = page.evaluate("() => result")
+        page.wait_for_function("() => got.running && got.rate && got.second !== undefined && got.played && got.ended", timeout=60_000)
+        result = page.evaluate("() => got")
         closing = time.monotonic()
     closed_in = time.monotonic() - closing
 
     assert result["running"] == "running", result
+    assert 100 < result["first"] < 700, result
+    assert result["second"] < 60, result
     assert 0.8 < result["rate"] < 1.2, result
     assert result["played"] is True, result
     assert result["ended"] is True, result
