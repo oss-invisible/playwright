@@ -1,7 +1,7 @@
 """Probe (not part of the suite): the time between the birth of a request and its writing, as Resource Timing tells a page, in our browser, retail Firefox and stock Playwright on the same machine.
 
 PROBE_ROAD = direct | http | socks5. PROBE_LOADS page loads a side and protocol, each of WARM requests one after another on a warm connection and COLD requests each on a new one."""
-import functools, json, math, os, subprocess, sys, tempfile, time, shutil
+import functools, json, math, os, re, subprocess, sys, tempfile, time, shutil
 from pathlib import Path
 
 sys.path.insert(0, "tests")
@@ -18,7 +18,13 @@ from _stock_twin import stock_client  # noqa: E402
 ROAD = os.environ.get("PROBE_ROAD", "direct")
 LOADS, ROUNDS, WARM, COLD = int(os.environ.get("PROBE_LOADS", "30")), 3, 20, 10
 OUT = Path(os.environ.get("PROBE_OUT", "probe-out"))
-PROTOCOLS = ("http", "h1", "h2")
+#: PROBE_LOG: the same walk with the HTTP log of the main process on (the lab has no credential anywhere; never the "proxy" module), to see between which two lines the time goes.
+LOG = os.environ.get("PROBE_LOG") == "1"
+PROTOCOLS = ("http", "h1") if LOG else ("http", "h1", "h2")
+
+
+def moz_log(side):
+    return {"MOZ_LOG": "timestamp,sync,nsHttp:5", "MOZ_LOG_FILE": str((OUT / ("moz-" + side)).resolve())} if LOG else {}
 SIDES = ("ours", "retail", "stock")
 
 PAGE = """<!doctype html><meta charset=utf-8><link rel=icon href=data:,><title>probe</title><script>(async()=>{
@@ -127,19 +133,23 @@ def by_retail(session, urls):
 
 
 def run(lab: Lab, sink):
-    theirs = CellRetailSession(retail.retail_executable(), lab.retail_prefs(), {}, trust_model=lab.model, session_parameters={"pageLoadStrategy": "none"})
+    theirs = CellRetailSession(retail.retail_executable(), lab.retail_prefs(), {}, trust_model=lab.model, session_parameters={"pageLoadStrategy": "none"},
+                               environment=moz_log("retail"))
     theirs.__enter__()
     launch = {"extra_prefs": lab.retail_prefs()} if ROAD == "direct" else {
         "proxy": lab.proxy.proxy, "extra_prefs": {"network.proxy.allow_hijacking_localhost": True, "network.proxy.no_proxies_on": "", **DOH_PROVIDER_PREFS}}
     session = EndingPlaywright(seed=42, binary_path=os.environ["FF"], headless=True, humanize=False, timezone="America/New_York", locale="en-US", profile_dir=lab.profile(), **launch)
+    os.environ.update(moz_log("ours"))
     browser = session.__enter__().browser
+    for name in moz_log("ours"):
+        os.environ.pop(name)
     session._patch_new_context_defaults(browser)
 
     def stock(urls):
         with stock_client()() as playwright:
             options = {} if ROAD == "direct" else {"proxy": lab.proxy.proxy}
             prefs = lab.retail_prefs() if ROAD == "direct" else {"network.proxy.allow_hijacking_localhost": True, "network.proxy.no_proxies_on": ""}
-            context = playwright.firefox.launch_persistent_context(str(lab.profile()), headless=True, locale="en-US", timezone_id="America/New_York", firefox_user_prefs=prefs, **options)
+            context = playwright.firefox.launch_persistent_context(str(lab.profile()), headless=True, locale="en-US", timezone_id="America/New_York", firefox_user_prefs=prefs, env={**os.environ, **moz_log("stock")}, **options)
             try:
                 return list(by_client(context, urls))
             finally:
@@ -221,6 +231,47 @@ def report(path: Path):
                 print("%-30s %-24s %-24s %-24s %9s %9s" % (name, *cells, *p))
 
 
+STAMP = re.compile(r"^\d{4}-\d\d-\d\d (\d\d):(\d\d):(\d\d\.\d+) UTC - \[([^\]]*)\]: \w/(\w+) (.*)$")
+
+
+def log_report(kind: str):
+    """For each side: the warm requests (``kind``) of the main process's log, each from its channel's Init to the next one, and the median time of the first occurrence of every message since AsyncOpen."""
+    for side in SIDES:
+        windows, now = [], None
+        for path in sorted(OUT.glob("moz-%s*" % side)):
+            if ".child" in path.name:
+                continue
+            entries = []
+            for line in path.read_text(errors="replace").splitlines():
+                m = STAMP.match(line)
+                if m:
+                    entries.append([int(m[1]) * 3600 + int(m[2]) * 60 + float(m[3]), m[4].split(": ")[-1], m[6]])
+                elif entries:
+                    entries[-1][2] += " " + line.strip()
+            for at, thread, text in entries:
+                if "uri=" in text and "probe.test" in text:
+                    now = [] if "/%s?" % kind in text and "%s.probe.test" % "h1" in text else None
+                    if now is not None:
+                        windows.append(now)
+                if now is not None:
+                    now.append((at, thread, re.sub(r"0x[0-9a-f]+|\b[0-9a-f]{8,}\b|\d+", "#", text)[:90]))
+        seen = {}
+        for window in windows:
+            origin = next((at for at, _, text in window if text.startswith("nsHttpChannel::AsyncOpen [")), None)
+            if origin is None:
+                continue
+            first = {}
+            for at, thread, text in window:
+                first.setdefault((thread, text), (at - origin) * 1000)
+            for key, value in first.items():
+                seen.setdefault(key, []).append(value)
+        print("\n== log side=%s h1 /%s windows=%d" % (side, kind, len(windows)))
+        for (thread, text), values in sorted(seen.items(), key=lambda item: sorted(item[1])[len(item[1]) // 2]):
+            middle = sorted(values)[len(values) // 2]
+            if len(values) >= 0.7 * len(windows) and -2 <= middle <= 20:
+                print("%8.3f %4d %-14.14s %s" % (middle, len(values), thread, text))
+
+
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
     path = OUT / ("times-%s.jsonl" % ROAD)
@@ -234,6 +285,8 @@ def main():
         shutil.rmtree(work, ignore_errors=True)
         if path.exists():
             report(path)
+        if LOG:
+            log_report("s")
 
 
 if __name__ == "__main__":
