@@ -26,6 +26,8 @@ import threading
 
 import pytest
 
+from _waits import GESTURE_NEVER_EXPIRES
+
 TOP = (b"<title>top</title>"
        b"<a id='next' href='/next'>next</a>"
        b"<a id='cancelled' href='/cancelled' onclick='event.preventDefault()'>cancelled</a>"
@@ -72,7 +74,8 @@ def _page(firefox_binary):
     from invisible_playwright import InvisiblePlaywright
 
     with _site() as (url, posts), InvisiblePlaywright(
-            seed=4242, binary_path=firefox_binary, headless=True) as browser:
+            seed=4242, binary_path=firefox_binary, headless=True,
+            extra_prefs=GESTURE_NEVER_EXPIRES) as browser:
         page = browser.new_context().new_page()
         page.goto(url, wait_until="load", timeout=30_000)
         yield page, url, posts

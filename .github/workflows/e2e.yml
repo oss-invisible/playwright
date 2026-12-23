@@ -365,6 +365,8 @@ jobs:
           # The tests that ask for the resolver trap, as root too, in a run and a junit of their own: both runs end before the count is read, so a red of one does not hide the other.
           TRAP_JUNIT="${RUNNER_TEMP}/root-trap-e2e.xml"
           sudo -H -E env -u PYTEST_ADDOPTS -u XDG_RUNTIME_DIR INVPW_REQUIRE_TRAP=1 "PATH=$PATH" INVPW_BINARY_PATH="$ROOT_FF" STEALTHFOX_E2E_BINARY="$ROOT_FF" bash scripts/ci_run_in_private_resolver.sh python -m pytest $TRAP_NODES -m e2e -o addopts='' -o junit_family=xunit2 -q -p no:cacheprovider -p no:rerunfailures -rfEs --junitxml="$TRAP_JUNIT" || true
+          # What root wrote in the evidence folder is handed back, or the later steps of this job (which run as the runner user) cannot write into it.
+          if [ -d "${RUNNER_TEMP}/invpw-evidence" ]; then sudo chown -R "$(id -u):$(id -g)" "${RUNNER_TEMP}/invpw-evidence"; fi
           python - <<'PY'
           import os, sys, xml.etree.ElementTree as ET
           bad = []
