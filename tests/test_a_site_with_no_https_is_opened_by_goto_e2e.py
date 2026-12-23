@@ -207,7 +207,9 @@ class _Lab:
             self.closers.append(self.gateway.close)
             self.launch = {"proxy": self.gateway.proxy, "extra_prefs": dict(PROXY_PREFS)}
             return
-        self.launch = {"extra_prefs": {"network.dns.localDomains": site,
+        # Every other name resolves to a name that does not exist (RFC 6761), so the browser's own services fail at once: with forcePort alone they sent a SYN nobody answered, and new_page waited 30 s for it.
+        # A name in localDomains is taken first, so the site is not touched.
+        self.launch = {"extra_prefs": {"network.dns.localDomains": site, "network.dns.forceResolve": "nx.invalid",
                                        "network.socket.forcePort": "80=%d;443=%d" % (plain.server_address[1], tls_port)}}
 
     def browser(self, binary):
