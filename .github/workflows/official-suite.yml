@@ -1,0 +1,194 @@
+# The upstream test suite of microsoft/playwright-python (the tag of our client, the commit in official_suite/SHA) on this wrapper, judged
+# against stock playwright on the same tests. The suite is downloaded, never edited, and no test runs twice. official_suite/judge.py gives
+# the one verdict: a test whose outcome here is not the outcome on the stock client is red unless official_suite/differences.tsv lists it, a listed one that passes is red,
+# and the list may only shorten. The stock side runs only when the version of this package, the commit of the suite or a list changes;
+# in every other round its outcomes are those of official_suite/stock.tsv. Called by tests.yml, whose `gate` needs it.
+name: official-suite
+
+on:
+  workflow_call:
+    inputs:
+      core_artifact:
+        description: The `artifact` output of core-on-index.yml.
+        type: string
+        required: false
+        default: ''
+      core_source:
+        description: The `source` output of core-on-index.yml.
+        type: string
+        required: true
+      core_sha:
+        description: The `core_sha` output of core-on-index.yml.
+        type: string
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+  actions: read
+
+# For the engine download. official_suite/run.py takes it out of the environment of the downloaded tests.
+env:
+  GITHUB_TOKEN: ${{ github.token }}
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      sides: ${{ steps.plan.outputs.sides }}
+      base: ${{ steps.base.outputs.base }}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { fetch-depth: 1, persist-credentials: true }
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with: { python-version: '3.11' }
+      - name: The commit this change is compared with
+        id: base
+        env:
+          REF: ${{ github.event.pull_request.base.sha || (github.ref == 'refs/heads/main' && github.event.before) || 'main' }}
+        run: |
+          python scripts/ci_git_network.py git fetch --quiet --depth=1 origin "$REF"
+          echo "base=$(git rev-parse FETCH_HEAD)" >> "$GITHUB_OUTPUT"
+      - name: The sides of the round
+        id: plan
+        run: python official_suite/judge.py plan "${{ steps.base.outputs.base }}" | tee -a "$GITHUB_OUTPUT"
+
+  linux-deps:
+    uses: ./.github/workflows/linux-deps.yml
+    with:
+      name: official
+      packages: xvfb libnss3-tools
+      playwright_wrapper_ref: ${{ github.sha }}
+
+  part:
+    name: ${{ matrix.side }} ${{ startsWith(matrix.os, 'windows') && 'windows' || 'linux' }} part ${{ matrix.part }}
+    needs: [plan, linux-deps]
+    runs-on: ${{ matrix.os }}
+    env:
+      SYSTEM: ${{ startsWith(matrix.os, 'windows') && 'windows' || 'linux' }}
+      TEMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
+      TMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        side: ${{ fromJSON(needs.plan.outputs.sides) }}
+        os: [ubuntu-24.04, windows-latest]
+        # The number of parts is --parts below.
+        part: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { fetch-depth: 1, persist-credentials: false }
+      - name: The screen of the Windows runner (as e2e.yml)
+        if: env.SYSTEM == 'windows'
+        shell: pwsh
+        run: |
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with: { python-version: '3.11' }
+      - name: The commit of the suite
+        id: suite
+        run: echo "sha=$(tr -d '[:space:]' < official_suite/SHA)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          repository: microsoft/playwright-python
+          ref: ${{ steps.suite.outputs.sha }}
+          path: suite
+          persist-credentials: false
+          sparse-checkout: |
+            tests
+            pyproject.toml
+            local-requirements.txt
+            requirements.txt
+          sparse-checkout-cone-mode: false
+      - name: the core built from the branch (a branch round whose pin is not on the index yet)
+        if: matrix.side == 'ours'
+        uses: ./.github/actions/core-from-branch
+        with:
+          artifact: ${{ inputs.core_artifact }}
+      - name: The client of the side
+        env:
+          GITHUB_TOKEN: ""  # the requirements of the downloaded suite are installed here
+        run: |
+          # pip 26.3 refuses the sdist of autobahn 23.1.2 (a direct URL in an extra nobody asks for), which the suite pins: the pip of before it.
+          python -m pip install "pip==26.2"
+          if [ "${{ matrix.side }}" = ours ]; then python -m pip install .; else python -m pip install "playwright==1.61.0"; fi
+          python -m pip install -r suite/requirements.txt -r suite/local-requirements.txt
+      - name: The Linux packages (the run's linux-deps job)
+        if: env.SYSTEM == 'linux'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: ${{ needs.linux-deps.outputs.artifact }}
+          path: /tmp/linux-deps
+      - name: System deps
+        if: env.SYSTEM == 'linux'
+        run: |
+          set -euo pipefail
+          sudo mkdir -p /tmp/linux-deps-apt/lists/partial /tmp/linux-deps-apt/parts
+          echo "deb [trusted=yes] file:/tmp/linux-deps ./" | sudo tee /tmp/linux-deps-apt/sources.list >/dev/null
+          APT="-o Dir::Etc::SourceList=/tmp/linux-deps-apt/sources.list -o Dir::Etc::SourceParts=/tmp/linux-deps-apt/parts -o Dir::State::Lists=/tmp/linux-deps-apt/lists -o Acquire::Languages=none"
+          sudo apt-get $APT update
+          sudo cp /tmp/linux-deps/*.deb /var/cache/apt/archives/
+          sudo apt-get $APT install -y --no-download --no-install-recommends $(cat /tmp/linux-deps/roots.txt)
+      - name: The security state (a fixed directory of the repository)
+        if: matrix.side == 'ours'
+        run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
+      - name: The engine of the round
+        if: matrix.side == 'ours'
+        uses: ./.github/actions/engine
+        with:
+          core-source: ${{ inputs.core_source }}
+          core-sha: ${{ inputs.core_sha }}
+      - name: The Firefox of stock
+        if: matrix.side == 'stock'
+        run: python -m playwright install firefox
+      - name: This part of the suite
+        timeout-minutes: 25
+        run: |
+          RUN=(python official_suite/run.py --side "${{ matrix.side }}" --part "${{ matrix.part }}" --parts 14 --suite suite --out out)
+          if [ "$SYSTEM" = linux ]; then xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" "${RUN[@]}"; else "${RUN[@]}"; fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: r-${{ matrix.side }}-${{ env.SYSTEM }}-${{ matrix.part }}
+          path: out
+          if-no-files-found: warn
+
+  verdict:
+    needs: [plan, part]
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { fetch-depth: 1, persist-credentials: true }
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with: { python-version: '3.11' }
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: r-*
+          path: reports
+      - name: The verdict
+        if: always()
+        env:
+          BASE: ${{ needs.plan.outputs.base }}
+          SIDES: ${{ needs.plan.outputs.sides }}
+        run: |
+          [ -n "$BASE" ] || { echo "the plan job gave no base commit"; exit 1; }
+          python scripts/ci_git_network.py git fetch --quiet --depth=1 origin "$BASE"
+          FLAGS=(--base "$BASE")
+          case "$SIDES" in *stock*) FLAGS+=(--stock) ;; esac
+          python official_suite/judge.py judge reports verdict "${FLAGS[@]}"
+      - name: Every part ran to its end
+        if: always()
+        env:
+          PART: ${{ needs.part.result }}
+        run: |
+          [ "$PART" = success ] || { echo "a part of the suite did not end: $PART"; exit 1; }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: official-verdict
+          path: verdict
