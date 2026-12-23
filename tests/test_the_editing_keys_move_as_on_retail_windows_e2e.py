@@ -3,13 +3,12 @@
 A page reads the caret, the selection and the text after a key. Firefox picks the rows of its shortcut table and the native key bindings by the system it was built for,
 so a Linux build moved the caret where no Windows browser does (Ctrl+Up and Ctrl+Down in a textarea), whatever Windows the product declares.
 
-THE SOURCE OF THE EXPECTATION is retail Firefox 159 for Windows. Its readings are in ``data/editing_keys_retail_windows.json``, written by this file run as a program on a Windows
-runner (``python tests/<this file> OUT.json``, with ``INVPW_RETAIL_FIREFOX``), with the build it was read from. On Windows the test reads retail again in the same run and holds the file to it.
+THE SOURCE OF THE EXPECTATION is retail Firefox 159 for Windows. Its readings are in ``data/editing_keys_retail_windows.json``, read from the official
+build on a Windows runner (its ``build`` field names the installer and its sha256). On Windows the test reads retail again in the same run and holds the file to it.
 """
 from __future__ import annotations
 
 import json
-import os
 import sys
 from pathlib import Path
 
@@ -106,11 +105,3 @@ def test_the_editing_keys_move_the_caret_as_on_retail_windows(firefox_binary, mo
             monkeypatch.setenv("MOZ_REMOTE_ALLOW_SYSTEM_ACCESS", "1")
             assert _differences(_retail(url), expected) == {}, "the record is not what this retail build does"
         assert _differences(_ours(firefox_binary, url), expected) == {}
-
-
-if __name__ == "__main__":
-    os.environ["MOZ_REMOTE_ALLOW_SYSTEM_ACCESS"] = "1"
-    with Sites() as served:
-        record = {"firefox": "159.0", "build": os.environ.get("RETAIL_BUILD", ""), "readings": _retail(_served(served))}
-    Path(sys.argv[1]).write_text(json.dumps(record, indent=1, sort_keys=True) + "\n", encoding="utf-8")
-    print("RECORD " + json.dumps(record, sort_keys=True))
