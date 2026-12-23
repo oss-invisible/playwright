@@ -54,9 +54,11 @@
       "a click, a hover and a check reach an element that a scrolling box hides",
       "an AudioContext reads the declared output latency and channel count where Firefox asks the audio device, so an offline context and a context with no output stream read as on retail",
       "copied and dragged HTML is shaped as a Windows Firefox shapes it, on every host",
-      "a private file system name with a backslash is refused on every host"
+      "a private file system name with a backslash is refused on every host",
+      "behind a proxy, a DoH that did not answer at the birth of a road is asked again at the start of a navigation"
     ],
     "files": {
+      "tests/test_a_refused_first_doh_connect_is_retried_e2e.py": "behind a SOCKS5 proxy that holds the DoH longer than the engine waits at the birth of a context, a later navigation of the context asks the DoH again and goes by the address; on an older engine the road keeps the name for the life of the context",
       "tests/test_a_request_waits_for_the_lookup_of_its_name_only_when_it_opens_a_connection_e2e.py": "behind a proxy a page reads as many requests with a DNS phase of the lookup, and as many with a wait after it, as retail connected directly, and a request on an open connection waits for no lookup; on an older engine the arms run and print what they read",
       "tests/test_a_proxy_that_stops_taking_the_credentials_ends_the_lookup_e2e.py": "a proxy that answers 407 to the CONNECT of the DoH server in the middle of a session ends the lookup and the navigation; a new page loads when it takes the credentials again",
       "tests/test_a_new_name_costs_dns_time_behind_a_proxy_e2e.py": "from firefox-78 a visit with the numbers of the name road (a DNS phase of nothing) is a finding again; on an older engine the report prints the count",
