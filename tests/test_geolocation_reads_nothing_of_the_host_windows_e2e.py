@@ -233,7 +233,10 @@ def _location_switched_off():
 def _retail_state(url: str) -> str:
     from _retail_reference import RetailDriver, RetailSession, retail_executable
 
-    with RetailSession(retail_executable(), 1.0, prefs={"permissions.default.geo": 1}) as session:
+    # Marionette writes its recommended prefs into the browser it drives, among them dom.permissions.testing.enabled and
+    # geo.prompt.open_system_prefs=false, and with either retail answers "granted" whatever the switch says.
+    prefs = {"permissions.default.geo": 1, "remote.prefs.recommended": False}
+    with RetailSession(retail_executable(), 1.0, prefs=prefs) as session:
         driver = RetailDriver(session)
         driver.goto(url + "state")
         read = "document.documentElement.dataset.state || null"
