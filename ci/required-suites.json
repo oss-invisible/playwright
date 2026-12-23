@@ -1676,7 +1676,7 @@
   "os": [
    "linux"
   ],
-  "min_tests": 268,
+  "min_tests": 270,
   "exact": true,
   "tests": [
    "tests/test_a_click_that_closes_its_page_e2e.py",
@@ -1707,6 +1707,7 @@
    "tests/test_networkidle_through_a_served_browser_with_routes_e2e.py",
    "tests/test_popup_destinations_e2e.py",
    "tests/test_same_document_goto_e2e.py",
+   "tests/test_the_load_of_a_document_written_with_document_open_reaches_the_client_e2e.py",
    "tests/test_the_maximized_window_frames_and_popups_read_retail_e2e.py",
    "tests/test_the_name_of_a_frame_is_what_its_element_says_e2e.py",
    "tests/test_the_sample_counts_of_a_webgl2_renderbuffer_are_the_retails_e2e.py",
@@ -2021,7 +2022,7 @@
   "os": [
    "windows"
   ],
-  "min_tests": 268,
+  "min_tests": 270,
   "exact": true,
   "tests": [
    "tests/test_a_change_of_the_persona_file_reaches_a_remote_clients_new_contexts_and_leaves_no_trace_in_the_page_e2e.py",
@@ -2067,6 +2068,7 @@
    "tests/test_service_workers_blocked.py",
    "tests/test_the_callers_code_is_not_counted_e2e.py",
    "tests/test_the_coverage_levels_of_a_multisample_edge_follow_the_count_the_host_allocates_e2e.py",
+   "tests/test_the_load_of_a_document_written_with_document_open_reaches_the_client_e2e.py",
    "tests/test_the_sample_counts_of_a_webgl2_renderbuffer_are_the_retails_e2e.py",
    "tests/test_turn_over_tcp_is_tried_for_real_e2e.py",
    "tests/test_web_fonts_of_closed_contexts_e2e.py",
