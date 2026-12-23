@@ -30,7 +30,7 @@ class _Site(http.server.BaseHTTPRequestHandler):
             _ASKED.wait()
         handler = self.path.partition("?")[2]
         body = ('<button id=c %s="window.close()">close</button>' % handler if handler
-                else "<button id=o onclick=\"window.open('?' + this.dataset.w)\">open</button>")
+                else "<button id=o onclick=\"window.w = window.open('?' + this.dataset.w)\">open</button>")
         self.send_response(200)
         self.send_header("Content-Type", "text/html")
         self.end_headers()
@@ -76,8 +76,9 @@ def test_a_goto_in_flight_ends_with_the_page(firefox_binary, site):
             page.click("#o")
         child = opened.value
         child.wait_for_selector("#c")
-        # The page closes itself once the server has the request of the goto below.
-        child.evaluate("() => { fetch('/asked').then(() => window.close()); }")
+        # The page that opened it closes it once the server has the request of the goto below. A page that is loading
+        # another document does not close itself from its own fetch, in Playwright's Firefox as in ours.
+        page.evaluate("() => { fetch('/asked').then(() => window.w.close()); }")
         try:
             with pytest.raises(Exception) as raised:
                 child.goto(site + "slow")
