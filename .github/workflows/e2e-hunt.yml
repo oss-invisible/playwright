@@ -103,22 +103,35 @@ jobs:
           echo "INVISIBLE_SEAL_FILE=$PWD/gate.seal.json" >> "$GITHUB_ENV"
           python engine-ci/platform/ci/src/scripts/ci/retail_ref.py verify --core core-retail --version 159.0 --platform ${{ matrix.platform }} \
             --house "$RUNNER_TEMP/retail-house" --work "$RUNNER_TEMP/retail" --env INVPW_RETAIL_FIREFOX
-      - name: The popup with the widget log
+      - name: The released 77 packages and engine
+        run: |
+          set -euo pipefail
+          python -m venv "$RUNNER_TEMP/v77"
+          env -u INVISIBLE_SEAL_FILE -u INVISIBLE_CORE_PIN "$RUNNER_TEMP/v77/bin/python" -m pip install --quiet invisible-playwright==77.65.2 invisible-core==77.91.0
+          env -u INVISIBLE_SEAL_FILE -u INVISIBLE_CORE_PIN "$RUNNER_TEMP/v77/bin/python" -m invisible_core fetch | tail -3
+      - name: The window in each cell
         run: |
           set -u
-          export INVISIBLE_CORE_AUTOFIX=off INVISIBLE_CORE_PIN=allow INVPW_BINARY_PATH="$FF_EXE" STEALTHFOX_E2E_BINARY="$FF_EXE" PYTHONUNBUFFERED=1
-          cp probe/widget_probe.py tests/_probe_widget_test.py
-          run() {
-            mkdir -p "logs/$1"
-            MOZ_LOG="timestamp,sync,Widget:5,WidgetPopup:5" MOZ_LOG_FILE="$PWD/logs/$1/moz-%PID.log" GEO_LABEL="$1" \
-              xvfb-run -a -s "-screen 0 1920x1080x24 -noreset" bash -c "$2 python -m pytest tests/_probe_widget_test.py -k 'dpr1.0 or dpr1.25' -m e2e -o addopts= -q -s -p no:cacheprovider" 2>&1 \
-              | grep -a -E "^GEO|passed|failed|^E " | tee -a logs/geo.txt | cut -c1-600
+          export INVISIBLE_CORE_AUTOFIX=off PYTHONUNBUFFERED=1
+          mkdir -p logs
+          cell() {
+            engine=$1; mode=$2; page=$3; label="$engine-$mode-$page"
+            mkdir -p "logs/$label"
+            if [ "$engine" = e78 ]; then set -- env INVISIBLE_CORE_PIN=allow PROBE_BINARY="$FF_EXE" python
+            else set -- env -u INVISIBLE_SEAL_FILE -u INVISIBLE_CORE_PIN -u PROBE_BINARY "$RUNNER_TEMP/v77/bin/python"; fi
+            MOZ_LOG="timestamp,sync,Widget:5" MOZ_LOG_FILE="$PWD/logs/$label/moz-%PID.log" \
+              timeout 300 xvfb-run -a -s "-screen 0 1920x1080x24 -noreset" "$@" probe/window_probe.py "$mode" "$page" "$label" 2>&1 \
+              | grep -a -E "^CELL|Error|rror:" | tee -a logs/cells.txt | cut -c1-700
           }
-          run nowm ""
-          run openbox "openbox & sleep 2;"
+          for engine in e78 r77; do
+            cell $engine headed default
+            cell $engine headed noview
+            cell $engine headless default
+            cell $engine headless noview
+          done
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
-          name: widget-${{ matrix.os }}
+          name: cells-${{ matrix.os }}
           path: logs
           retention-days: 7
