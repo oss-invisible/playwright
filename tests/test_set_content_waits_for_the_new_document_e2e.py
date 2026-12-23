@@ -61,11 +61,13 @@ def test_it_waits_for_what_the_written_document_loads(firefox_binary, wait_until
     asyncio.run(go())
 
 
-#: A document that opens itself again from a timer, before its load: the image
-#: the first one asks for is never answered, so only the second one can end.
+#: A document that opens itself again before its load, from the `error` of an
+#: image: the other image it asks for is never answered, so only the second
+#: document can end. `Document.prototype.open`, because the hostile page
+#: replaced `document.open`.
 REOPENS = (
-    "<img src='/first'><script>setTimeout(() => { document.open(); "
-    "document.write(\"<p id='p'>written</p><img src='/held'>\"); document.close(); }, 0)</script>")
+    "<img src='/first'><img src='/gone' onerror=\"Document.prototype.open.call(document); "
+    "document.write('<p id=p>written</p><img src=/held>'); document.close();\">")
 
 
 def _on_a_written_page(firefox_binary, content, check):
@@ -81,6 +83,8 @@ def _on_a_written_page(firefox_binary, content, check):
             async def serve(route):
                 if route.request.url.endswith("/held"):
                     held.set_result(route)
+                elif route.request.url.endswith("/gone"):
+                    await route.fulfill(status=404, body="")
                 elif not route.request.url.endswith("/first"):
                     await route.fulfill(content_type="text/html", body=HOSTILE)
 
@@ -110,7 +114,7 @@ def test_a_wait_after_commit_is_for_the_written_document(firefox_binary, state):
     _on_a_written_page(firefox_binary, SHEET, check)
 
 
-@pytest.mark.parametrize("content", [SHEET, REOPENS], ids=["timeout_0", "reopened_by_a_timer"])
+@pytest.mark.parametrize("content", [SHEET, REOPENS], ids=["timeout_0", "reopened_before_load"])
 def test_it_answers_once_the_document_that_stays_has_loaded(firefox_binary, content):
     async def check(page, content, held):
         call = asyncio.create_task(page.set_content(content, timeout=0 if content == SHEET else None))
