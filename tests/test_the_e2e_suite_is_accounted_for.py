@@ -179,7 +179,7 @@ EXCLUDED = {
         (_BOTH, "wrapper.e2e.distributions.linux.1 to .6: the cells of ci/linux-images with the package of the checkout and the engine under test, split in six parts, one test function each, in jobs of their own; the whole-suite rows have no images"),
 }
 #: Changed by hand, together with the list above: an exclusion is a test the candidate does not run, and it may not be added in silence.
-EXCLUDED_COUNT = 60
+EXCLUDED_COUNT = 61
 
 
 @functools.lru_cache(maxsize=None)
