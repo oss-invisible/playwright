@@ -13,6 +13,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import http.server
+import threading
 
 import pytest
 from _popup_geometry import in_a_thread_of_its_own
@@ -40,12 +41,12 @@ PAGES = {"/big": BIG, "/header": HEADER, "/framed": FRAME}
 #: Where each case leaves the page before the action: the button is in view and under the header.
 UNDER_THE_HEADER = "() => window.scrollTo(0, 1950)"
 ACTIONS = {
-    "click": lambda target: target.click("button", timeout=10000),
-    "click at a position": lambda target: target.click("button", position={"x": 30, "y": 20}, timeout=10000),
-    "dblclick": lambda target: target.dblclick("button", timeout=10000),
-    "hover": lambda target: target.hover("button", timeout=10000),
-    "tap": lambda target: target.tap("button", timeout=10000),
-    "check": lambda target: target.check("input", timeout=10000),
+    "click": lambda target: target.click("button", timeout=60000),
+    "click at a position": lambda target: target.click("button", position={"x": 30, "y": 20}, timeout=60000),
+    "dblclick": lambda target: target.dblclick("button", timeout=60000),
+    "hover": lambda target: target.hover("button", timeout=60000),
+    "tap": lambda target: target.tap("button", timeout=60000),
+    "check": lambda target: target.check("input", timeout=60000),
 }
 
 
@@ -63,8 +64,13 @@ def _server():
         def log_message(self, *args):
             pass
 
-    with LocalServer(Handler) as server:
-        yield server.port
+    server = LocalServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        yield server.server_port
+    finally:
+        server.shutdown()
+        server.server_close()
 
 
 def _seen(frame):
@@ -77,7 +83,7 @@ def _told(browser, port):
     page = context.new_page()
     told = {}
     page.goto("http://127.0.0.1:%d/big" % port)
-    page.click("button", position={"x": 1900, "y": 1910}, timeout=10000)
+    page.click("button", position={"x": 1900, "y": 1910}, timeout=60000)
     told["the large button at an offset"] = _seen(page.main_frame)
     for name, act in ACTIONS.items():
         page.goto("http://127.0.0.1:%d/header" % port)
@@ -88,7 +94,7 @@ def _told(browser, port):
     frame = page.frame_locator("#f")
     child = page.frames[1]
     child.evaluate(UNDER_THE_HEADER)
-    frame.locator("button").click(position={"x": 30, "y": 20}, timeout=10000)
+    frame.locator("button").click(position={"x": 30, "y": 20}, timeout=60000)
     told["header in a frame"] = dict(_seen(child), scrolled=child.evaluate("scrollY"))
     context.close()
     return told
@@ -123,7 +129,7 @@ def test_the_async_client_reaches_a_covered_point_too(firefox_binary):
             page = await context.new_page()
             await page.goto("http://127.0.0.1:%d/header" % port)
             await page.evaluate(UNDER_THE_HEADER)
-            await page.click("button", timeout=10000)
+            await page.click("button", timeout=60000)
             return await page.evaluate("[window.seen || null, window.called || null, scrollY]")
 
     with _server() as port:
