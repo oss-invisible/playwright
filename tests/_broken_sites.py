@@ -657,35 +657,51 @@ def _popup_bar(r: Request) -> bool:
     if r.path == "/popup":
         return r.page(title="popup")
     # The bar of a blocked popup takes height from the page: the button comes with that resize, and its click says where in the button it fell.
+    # The popup is asked for when a fetch after the load answers, with no gesture and no timer.
     return r.page("<script>addEventListener('resize',function(){var b=document.createElement('button');b.id='t';b.textContent='t';"
                   "b.style.cssText='position:fixed;left:0;bottom:0;width:200px;height:20px';b.onclick=function(e){var r=b.getBoundingClientRect();"
                   "window.__log('at:'+Math.round(e.clientX-r.left)+','+Math.round(e.clientY-r.top));window.__log('mark')};document.body.appendChild(b)},{once:true});"
-                  "addEventListener('load',function(){setTimeout(function(){window.open('/popup')},100)})</script>")
+                  "addEventListener('load',function(){fetch('/go').then(function(){window.open('/popup')})})</script>")
 
 
 def _four_popups(r: Request) -> bool:
     if r.path.startswith("/popup"):
-        return r.page(title="popup")
-    return r.page("<button id=t>t</button><script>document.getElementById('t').onclick=function(){var w=[1,2,3,4].map(function(n){"
-                  "return window.open('/popup'+n,'_blank','left=100,top=100,width=300,height=200')});setTimeout(function(){w.forEach(function(x){"
-                  "window.__log(x?[x.innerWidth,x.innerHeight,x.screenX,x.screenY].join('x'):'null')});window.__log('mark')},1500)}</script>")
+        return r.page("<script>addEventListener('load',function(){opener.postMessage('up','*')})</script>", "popup")
+    return r.page("<button id=t>t</button><script>var w=[],up=0;addEventListener('message',function(){if(++up<w.filter(Boolean).length)return;"
+                  "w.forEach(function(x){window.__log(x?[x.innerWidth,x.innerHeight,x.screenX,x.screenY].join('x'):'null')});window.__log('mark')});"
+                  "document.getElementById('t').onclick=function(){w=[1,2,3,4].map(function(n){return window.open('/popup'+n,'_blank','left=100,top=100,width=300,height=200')})}</script>")
+
+
+#: Set when the navigation that is stopped has reached the server, one for each host.
+_REACHED: Dict[str, threading.Event] = {}
 
 
 def _stopped_navigation(r: Request) -> bool:
+    reached = _REACHED.setdefault(r.host, threading.Event())
     if r.path == "/held-nav":
+        reached.set()
         return r.hold()
-    return r.page("<script>addEventListener('load',function(){setTimeout(function(){location.href='/held-nav';setTimeout(function(){window.stop();window.__log('mark')},500)},100)})</script>")
+    if r.path == "/reached":
+        reached.wait(GUARD_S)
+        return r.page()
+    # Retail and ours open the same name one after the other: each load of the page starts with the navigation not arrived.
+    reached.clear()
+    return r.page("<script>addEventListener('load',function(){location.href='/held-nav';fetch('/reached').then(function(){window.stop();window.__log('mark')})})</script>")
 
 
 def _nested_late(r: Request) -> bool:
     if r.path == "/a":
-        return r.page("<script>setTimeout(function(){var f=document.createElement('iframe');f.src='/b';document.body.appendChild(f)},300)</script>", "a")
+        return r.page("<script>fetch('/quiet').then(function(){var f=document.createElement('iframe');f.src='/b';document.body.appendChild(f)})</script>", "a")
     if r.path == "/b":
         return r.page("<img src=/slow>", "b")
     if r.path == "/slow":
         r.stop.wait(1.0)
         return r.reply(body=b"", content_type="image/png")
-    return r.page("<script>addEventListener('load',function(){setTimeout(function(){var f=document.createElement('iframe');f.src='/a';document.body.appendChild(f);window.__log('mark')},200)})</script>")
+    if r.path == "/quiet":
+        # The server holds the answer: the frame below comes after a quiet time, with no timer in the page.
+        r.stop.wait(0.3)
+        return r.page()
+    return r.page("<script>addEventListener('load',function(){fetch('/quiet').then(function(){var f=document.createElement('iframe');f.src='/a';document.body.appendChild(f);window.__log('mark')})})</script>")
 
 
 def _pending_load(r: Request) -> bool:
@@ -713,7 +729,7 @@ def _reads_response(path: str, of: Callable[[Any], Any]) -> Callable[[Any, str],
 
 
 def _reads_frames(page: Any, url: str) -> Callable[[], str]:
-    return lambda: _said(lambda: [frame.wait_for_function("() => document.title", timeout=10000).json_value() for frame in page.frames[1:]])
+    return lambda: _said(lambda: [frame.wait_for_function("() => document.title", timeout=CLIENT_S * 1000).json_value() for frame in page.frames[1:]])
 
 
 def _reads_events(page: Any, url: str) -> Callable[[], str]:
@@ -725,7 +741,7 @@ def _reads_events(page: Any, url: str) -> Callable[[], str]:
 
 
 def _reads_networkidle(page: Any, url: str) -> Callable[[], str]:
-    return lambda: _said(lambda: (page.goto(url, wait_until="networkidle", timeout=20000), [frame.url.rpartition("/")[2] for frame in page.frames])[1])
+    return lambda: _said(lambda: (page.goto(url, wait_until="networkidle", timeout=CLIENT_S * 1000), [frame.url.rpartition("/")[2] for frame in page.frames])[1])
 
 
 def _reads_goto_over_load(page: Any, url: str) -> Callable[[], str]:
