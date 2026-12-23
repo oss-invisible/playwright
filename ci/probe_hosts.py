@@ -72,7 +72,7 @@ ours("ours-trr-off", extra_prefs={"network.trr.mode": 5})
 ours("ours-no-doh-uri", extra_prefs={"network.trr.uri": ""})
 
 # HTTPS with nothing listening on 443: where does each browser connect for a name the hosts file maps?
-MOZ = "timestamp,sync,nsSocketTransport:5,nsHostResolver:5,nsHttp:3"
+MOZ = "timestamp,sync,nsSocketTransport:5,nsHostResolver:5,nsHttp:5"
 VARIANTS = {"ours": {}, "ours-no-doh-uri": {"network.trr.uri": ""}, "ours-no-https-rr": {"network.dns.native_https_query": False}, "ours-no-h3": {"network.http.http3.enable": False}}
 URLS = [f"https://{n}/" for n in NAMES]
 
@@ -85,16 +85,15 @@ def addresses(log_dir, label, name):
             for line in fh:
                 total += 1
                 low = line.lower()
-                hit_name = name in low and any(k in low for k in ("resolving host", "caching host", "httpssvc", "httpsrr", "dns record", "lookup"))
-                if "trying address" in low or hit_name or "httpssvc" in low or "with trr" in low:
-                    text = line.split(": ", 1)[-1].strip()[:220]
-                    seen.setdefault(text.split("[this=")[0], text)
+                if any(k in low for k in ("trying address", "104.20.", "172.66.", "ip hint", "iphint", "httpssvc", "httpsrr", "https rr", "https record")) or (name in low and any(k in low for k in ("resolving host", "caching host", "completelookup", "connectioninfo", "dnsandsock", "dnsandconnect", "connection_refused", "804b000d", "errortype"))):
+                    text = line.split(": ", 1)[-1].strip()[:200]
+                    seen.setdefault(re.sub(r"[0-9a-fA-F]{8,}", "X", text), text)
     print(f"{label} log lines total {total}", flush=True)
-    for line in list(seen.values())[:60]:
+    for line in list(seen.values())[:110]:
         print(f"{label} log: {line}", flush=True)
 
 
-for name in NAMES:
+for name in ["example.com"]:
     url = f"https://{name}/"
     d = tempfile.mkdtemp()
     os.environ.update(MOZ_LOG=MOZ, MOZ_LOG_FILE=os.path.join(d, "moz"))
@@ -105,7 +104,7 @@ for name in NAMES:
         print("retail https timeout", url)
     print(f"retail {url}: screenshot bytes {os.path.getsize(shot) if os.path.exists(shot) else None}", flush=True)
     addresses(d, f"retail {url}", name)
-    for label, prefs in VARIANTS.items():
+    for label, prefs in {k: VARIANTS[k] for k in ("ours", "ours-no-https-rr")}.items():
         d = tempfile.mkdtemp()
         os.environ.update(MOZ_LOG=MOZ, MOZ_LOG_FILE=os.path.join(d, "moz"))
         from invisible_playwright import InvisiblePlaywright
