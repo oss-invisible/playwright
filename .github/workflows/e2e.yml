@@ -1105,7 +1105,7 @@ jobs:
           print(counts)
           sys.exit(0 if counts == {"tests": 2, "failures": 0, "errors": 0, "skipped": 0} else 1)
           PY
-      # A proxy that asks for a user and a password (the row wrapper.e2e.doh, one test): retail Firefox 159 with the password saved and ours, headed with a profile, load the same page behind the same lab proxy. Part 1 of this job. The limit of the step, 2 minutes, is
+      # A proxy that asks for a user and a password (the row wrapper.e2e.doh, two tests): retail Firefox 159 with the password saved and ours, headed with a profile, load the same page behind the same lab proxy; then the pings of the close of ours send that proxy no CONNECT without the credentials. Part 1 of this job. The limit of the step, 2 minutes, is
       # to be measured on the first run: there is no measured duration of this step yet (docs/decisions/ci-release-19: about the double of its normal duration).
       - name: Run a proxy that asks for a password, retail with a saved login and ours
         if: matrix.part == 1
@@ -1120,7 +1120,7 @@ jobs:
           suite = root if root.tag == "testsuite" else root.find("testsuite")
           counts = {k: int(suite.get(k, 0)) for k in ("tests", "failures", "errors", "skipped")}
           print(counts)
-          sys.exit(0 if counts == {"tests": 1, "failures": 0, "errors": 0, "skipped": 0} else 1)
+          sys.exit(0 if counts == {"tests": 2, "failures": 0, "errors": 0, "skipped": 0} else 1)
           PY
       # The source of the entry of an http page in a CONNECT to its origin (the row wrapper.e2e.doh, one file, one test): a page of an http origin that has an HTTPS record, loaded behind an HTTP lab proxy that accepts a CONNECT to the origin's port, reads what retail Firefox 159
       # reads when it sends the same request to the same proxy in the absolute form (location.protocol and the servers that answered), with retail connected directly in TRR mode 3 as the control of the lab. The retail build is the one fetched above. Part 5 of this job.
@@ -1489,7 +1489,7 @@ jobs:
           print(counts)
           sys.exit(0 if counts == {"tests": 2, "failures": 0, "errors": 0, "skipped": 0} else 1)
           PY
-      # A proxy that asks for a user and a password (the row wrapper.e2e.doh, one test): retail Firefox 159 with the password saved and ours, headed with a profile, load the same page behind the same lab proxy. Part 1 of this job. The limit of the step, 2 minutes, is
+      # A proxy that asks for a user and a password (the row wrapper.e2e.doh, two tests): retail Firefox 159 with the password saved and ours, headed with a profile, load the same page behind the same lab proxy; then the pings of the close of ours send that proxy no CONNECT without the credentials. Part 1 of this job. The limit of the step, 2 minutes, is
       # to be measured on the first run: there is no measured duration of this step yet (docs/decisions/ci-release-19: about the double of its normal duration).
       - name: Run a proxy that asks for a password, retail with a saved login and ours
         if: matrix.part == 1
@@ -1504,7 +1504,7 @@ jobs:
           suite = root if root.tag == "testsuite" else root.find("testsuite")
           counts = {k: int(suite.get(k, 0)) for k in ("tests", "failures", "errors", "skipped")}
           print(counts)
-          sys.exit(0 if counts == {"tests": 1, "failures": 0, "errors": 0, "skipped": 0} else 1)
+          sys.exit(0 if counts == {"tests": 2, "failures": 0, "errors": 0, "skipped": 0} else 1)
           PY
       # The source of the entry of an http page in a CONNECT to its origin (the row wrapper.e2e.doh, one file, one test): a page of an http origin that has an HTTPS record, loaded behind an HTTP lab proxy that accepts a CONNECT to the origin's port, reads what retail Firefox 159
       # reads when it sends the same request to the same proxy in the absolute form (location.protocol and the servers that answered), with retail connected directly in TRR mode 3 as the control of the lab. The retail build is the one fetched above. Part 5 of this job.

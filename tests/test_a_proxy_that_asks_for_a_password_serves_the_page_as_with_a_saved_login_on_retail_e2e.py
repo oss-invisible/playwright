@@ -106,3 +106,27 @@ def test_a_proxy_that_asks_for_a_password_serves_the_page_as_on_retail_with_a_sa
     ours = _ours(lab, url, port, tmp_path / "profile")
     assert ours == stock, ("behind the HTTP proxy that asks for a password, (outcome, answers of the proxy to the port of the page) of ours %r, of retail %r. How to fix: the credentials of the launch answer the 407 of the proxy, "
                            "as the saved login of a user does." % (ours, stock))
+
+
+#: The host of the pings of Firefox (toolkit.telemetry.server): the pings of the close of ours leave by the proxy of the session, from a process of their own.
+PING_HOST = "incoming.telemetry.mozilla.org"
+
+
+def test_the_ping_of_the_close_sends_the_proxy_no_connect_without_the_credentials(lab):
+    """Retail Firefox sends its pings by ``pingsender``, which does not read the proxy of the profile, so a proxy that asks for a password sees from retail no CONNECT without credentials for the pings; ours sends them by the proxy, from a
+    process with an empty memory of credentials, and must send none without them either."""
+    proxy = _start_proxy(lab, "http", "ours-http-password-ping", credentials=CREDENTIALS)
+    try:
+        options = dict(proxy={"server": "http://127.0.0.1:%d" % proxy.port, "username": CREDENTIALS[0], "password": CREDENTIALS[1]}, headless=True, timezone="America/New_York", locale="en-US",
+                       extra_prefs=lab.provider_prefs(), binary_path=os.environ.get("INVPW_BINARY_PATH") or None)
+        with mock.patch.dict(os.environ, {cells.CA_BUNDLE_VARIABLE: str(lab.echo_trust())}):
+            # the exit of this block is the end of the session, the processes of the pings included (``_session_end``)
+            with EndingPlaywright(42, **options) as launched:
+                page = launched.new_page(ignore_https_errors=True)
+                page.goto(lab.new_url(lab.h2_site.port), wait_until="load", timeout=GOTO_TIMEOUT_MS)
+        asked = [record.get("outcome") for record in list(proxy.records) if record.get("command") == "CONNECT" and record.get("target") == PING_HOST]
+    finally:
+        proxy.stop()
+    if not asked:
+        raise BrokenControl("BROKEN CONTROL, no finding about the credentials: no ping of the close reached the proxy")
+    assert dsp.AUTH_FAILED not in asked, ("the proxy that asks for a password saw CONNECTs without the credentials for the pings of the close: %r. How to fix: the process of the pings answers the proxy in advance, as the session does." % (asked,))
