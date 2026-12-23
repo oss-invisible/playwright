@@ -44,6 +44,8 @@ def test_a_refused_subscription_is_kept_and_the_page_answers(firefox_binary, mon
     with InvisiblePlaywright(binary_path=firefox_binary, headless=True, seed=1) as browser:
         page = browser.new_page()
         page.on("filechooser", lambda chooser: None)
+        # The subscription has no reply: a call that has one, made after it, says the server has taken it.
+        page.evaluate("1")
         assert answered.wait(GUARD_S), "BLOCKED: the engine never answered the subscription"
         kept = list(conns[0].handler_errors)
         assert page.evaluate("1 + 1") == 2
