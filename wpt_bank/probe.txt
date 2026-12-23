@@ -1,5 +1,4 @@
 /mediacapture-streams/MediaDevices-enumerateDevices-not-allowed-camera.https.html
-/webaudio/the-audio-api/the-audiocontext-interface/audiocontext-sinkid-setsinkid.https.html
 /content-security-policy/frame-ancestors/frame-ancestors-path-ignored.window.html
 /content-security-policy/img-src/img-src-none-blocks-css-background-image.html
 /css/mediaqueries/mq-non-matching-lazy-load.tentative.html
@@ -11,9 +10,7 @@
 /html/webappapis/dynamic-markup-insertion/opening-the-input-stream/abort-refresh-immediate.window.html
 /navigation-timing/nav2-test-redirect-server.html
 /resource-timing/object-not-found-after-TAO-cross-origin-redirect.html
-/html/semantics/embedded-content/media-elements/track/track-element/track-remove-track-inband.html
 /resource-timing/resource_timing.worker.html
-/webtransport/back-forward-cache-with-open-webtransport-connection-ccns.https.tentative.window.html
 /css/cssom-view/scroll-behavior-element.html
 /css/cssom-view/scroll-behavior-main-frame-root.html
 /fetch/api/request/request-keepalive-quota.html?include=slow-1
@@ -45,10 +42,7 @@
 /resource-timing/buffer-full-add-entries-during-callback-that-drop.html
 /webrtc/RTCDataChannel-close.html
 /webtransport/datagram-bad-chunk.https.any.html
-/mediacapture-record/MediaRecorder-events-and-exceptions.html?mimeType=video/webm;codecs=vp8,opus
-/webaudio/the-audio-api/media-playback-while-not-visible-permission-policy/interrupt-when-created-hidden.tentative.sub.html?origin=cross-origin&frame=direct&visibility=display
-/webaudio/the-audio-api/media-playback-while-not-visible-permission-policy/interrupt-when-created-hidden.tentative.sub.html?origin=same-origin&frame=direct&visibility=visibility
-/webaudio/the-audio-api/the-analysernode-interface/test-analyser-resume-after-suspended.html
-/webaudio/the-audio-api/the-audioworklet-interface/audioworklet-denormals.https.window.html
-/webaudio/the-audio-api/the-convolvernode-interface/realtime-conv.html
-/webrtc/back-forward-cache-with-closed-webrtc-connection-ccns.https.tentative.window.html
+/html/canvas/offscreen/text/2d.text.drawing.style.reset.fontKerning.none.worker.html
+/resource-timing/buffer-full-increase-buffer-during-callback.html
+/workers/Worker-postMessage-happens-in-parallel.https.html
+/html/semantics/embedded-content/media-elements/track/track-element/track-mode-disabled.html
