@@ -552,6 +552,7 @@
    "tests/test_a_response_body_is_read_however_late_the_response_ends.py",
    "tests/test_a_retail_session_ends_the_browser_its_launcher_leaves_behind.py",
    "tests/test_a_row_that_runs_a_test_of_the_retail_declares_it.py",
+   "tests/test_a_screen_other_than_the_seeds_is_refused.py",
    "tests/test_a_screenshot_refuses_what_would_touch_the_page.py",
    "tests/test_a_screenshot_sends_its_scale_to_the_engine.py",
    "tests/test_a_served_browser_keeps_the_udp_verdicts_of_its_proxies.py",
@@ -1058,6 +1059,7 @@
    "tests/test_a_response_body_is_read_however_late_the_response_ends.py",
    "tests/test_a_retail_session_ends_the_browser_its_launcher_leaves_behind.py",
    "tests/test_a_row_that_runs_a_test_of_the_retail_declares_it.py",
+   "tests/test_a_screen_other_than_the_seeds_is_refused.py",
    "tests/test_a_screenshot_refuses_what_would_touch_the_page.py",
    "tests/test_a_screenshot_sends_its_scale_to_the_engine.py",
    "tests/test_a_served_browser_keeps_the_udp_verdicts_of_its_proxies.py",
@@ -1634,6 +1636,7 @@
   "tests": [
    "tests/test_a_change_of_the_language_in_the_persona_file_is_one_languagechange_in_a_window_and_a_dedicated_worker_e2e.py",
    "tests/test_a_change_of_the_persona_file_reaches_a_remote_clients_new_contexts_and_leaves_no_trace_in_the_page_e2e.py",
+   "tests/test_a_click_that_must_scroll_or_wait_walks_like_any_other_e2e.py",
    "tests/test_a_click_under_the_login_autocomplete_list_reaches_the_page_e2e.py",
    "tests/test_a_click_waits_for_the_navigation_it_plans_e2e.py",
    "tests/test_a_context_that_ends_leaves_no_process_e2e.py",
@@ -2054,6 +2057,7 @@
   "min_tests": 179,
   "exact": true,
   "tests": [
+   "tests/test_a_click_that_must_scroll_or_wait_walks_like_any_other_e2e.py",
    "tests/test_a_frame_reads_only_declared_origins_while_it_loads_e2e.py",
    "tests/test_a_handle_action_walks_like_a_selector_action_e2e.py",
    "tests/test_a_page_over_ipv6_gathers_on_a_machine_declared_without_it_e2e.py",
