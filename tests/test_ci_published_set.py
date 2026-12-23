@@ -473,6 +473,14 @@ def _wheel(folder: Path, name: str, who: str, requires: str = "") -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def test_the_tiny_wheel_of_these_tests_carries_no_time_of_its_writing(tmp_path):
+    import zipfile
+
+    _wheel(tmp_path, "invisible_core", "published")
+    with zipfile.ZipFile(next(tmp_path.glob("*.whl"))) as z:
+        assert [entry.date_time for entry in z.infolist()] == [(1980, 1, 1, 0, 0, 0)] * 4
+
+
 NAMES = ("invisible_core", "invisible_playwright")
 
 
