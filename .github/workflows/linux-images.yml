@@ -79,6 +79,8 @@ jobs:
       - if: always() && needs.engine.result != 'success' && needs.engine.result != 'skipped'
         run: exit 1
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        # a red verdict is when the table is needed
+        if: always()
         with:
           name: table
           path: table.md
