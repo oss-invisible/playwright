@@ -42,7 +42,9 @@ jobs:
           cp -a "$(dirname "$FF")" "$RUNNER_TEMP/patched"
           P="$GITHUB_WORKSPACE/scripts/probe_f216"
           jar=$(python -I "$P/find_in_omni.py" "$RUNNER_TEMP/patched" "$RUNNER_TEMP/original.js")
-          python -I "$P/release_the_chain.py" "$RUNNER_TEMP/original.js" "$RUNNER_TEMP/corrected.js"
+          cp "$RUNNER_TEMP/original.js" "$RUNNER_TEMP/corrected.js"
+          patch --fuzz=0 "$RUNNER_TEMP/corrected.js" "$P/f216-final.patch"
+          ! cmp -s "$RUNNER_TEMP/original.js" "$RUNNER_TEMP/corrected.js"
           python -I "$P/swap_in_omni.py" "$jar" "$RUNNER_TEMP/new.ja" "$RUNNER_TEMP/corrected.js"
           mv "$RUNNER_TEMP/new.ja" "$jar"
           INVISIBLE_CORE_AUTOFIX=off INVISIBLE_CORE_PIN=allow python -m invisible_core seal --binary "$RUNNER_TEMP/patched/$(basename "$FF")" --tag firefox-77 -o "$RUNNER_TEMP/patched.seal.json"
