@@ -1,0 +1,3257 @@
+{
+ "retail": {
+  "BuildID": "20261022150525",
+  "Version": "159.0",
+  "xul.dll sha256": "fec21f3e7c281c836ff4fb9658bf321857e101750bc4a6280d1b419996ce7e29"
+ },
+ "rows": {
+  "am (none)": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial",
+    "Courier New",
+    "Microsoft Sans Serif",
+    "Wingdings"
+   ]
+  },
+  "am cursive": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial",
+    "Courier New",
+    "Microsoft Sans Serif",
+    "Wingdings"
+   ]
+  },
+  "am fantasy": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial",
+    "Courier New",
+    "Microsoft Sans Serif",
+    "Wingdings"
+   ]
+  },
+  "am math": {
+   "latin": [
+    "Cambria Math"
+   ],
+   "script": [
+    "Cambria Math",
+    "Bahnschrift",
+    "Gabriola",
+    "MS Gothic",
+    "MS PGothic",
+    "MS UI Gothic",
+    "Marlett",
+    "Microsoft Himalaya",
+    "Microsoft Yi Baiti",
+    "MingLiU_HKSCS-ExtB",
+    "MingLiU_MSCS-ExtB",
+    "NSimSun",
+    "Nirmala Text",
+    "Nirmala Text Semilight",
+    "Segoe Fluent Icons",
+    "Segoe MDL2 Assets",
+    "SimSun-ExtB",
+    "SimSun-ExtG",
+    "Sitka Text",
+    "Twemoji Mozilla",
+    "Webdings"
+   ]
+  },
+  "am monospace": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial",
+    "Courier New",
+    "Microsoft Sans Serif",
+    "Wingdings"
+   ]
+  },
+  "am sans-serif": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial",
+    "Courier New",
+    "Microsoft Sans Serif",
+    "Wingdings"
+   ]
+  },
+  "am serif": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial",
+    "Courier New",
+    "Microsoft Sans Serif",
+    "Wingdings"
+   ]
+  },
+  "am system-ui": {
+   "latin": [
+    "Ebrima",
+    "Gadugi",
+    "Segoe UI",
+    "Yu Gothic UI"
+   ],
+   "script": [
+    "Ebrima",
+    "Gadugi",
+    "Segoe UI",
+    "Yu Gothic UI",
+    "Leelawadee UI",
+    "Leelawadee UI Semilight",
+    "Malgun Gothic",
+    "Malgun Gothic Semilight",
+    "Microsoft JhengHei",
+    "Microsoft JhengHei Light",
+    "Microsoft YaHei",
+    "Nirmala UI",
+    "Nirmala UI Semilight",
+    "Segoe UI Black",
+    "Segoe UI Emoji",
+    "Segoe UI Historic",
+    "Segoe UI Symbol",
+    "Yu Gothic UI Light",
+    "Yu Gothic UI Semibold",
+    "Yu Gothic UI Semilight"
+   ]
+  },
+  "ar (none)": {
+   "latin": [
+    "Ebrima",
+    "Gadugi",
+    "Segoe UI",
+    "Yu Gothic UI"
+   ],
+   "script": [
+    "Ebrima",
+    "Gadugi",
+    "Segoe UI",
+    "Yu Gothic UI",
+    "Leelawadee UI",
+    "Leelawadee UI Semilight",
+    "Malgun Gothic",
+    "Malgun Gothic Semilight",
+    "Microsoft JhengHei",
+    "Microsoft JhengHei Light",
+    "Microsoft YaHei",
+    "Nirmala UI",
+    "Nirmala UI Semilight",
+    "Segoe UI Black",
+    "Segoe UI Emoji",
+    "Segoe UI Historic",
+    "Segoe UI Symbol",
+    "Yu Gothic UI Light",
+    "Yu Gothic UI Semibold",
+    "Yu Gothic UI Semilight"
+   ]
+  },
+  "ar cursive": {
+   "latin": [
+    "Comic Sans MS"
+   ]
+  },
+  "ar fantasy": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial"
+   ]
+  },
+  "ar math": {
+   "latin": [
+    "Cambria Math"
+   ]
+  },
+  "ar monospace": {
+   "latin": [
+    "Consolas"
+   ]
+  },
+  "ar sans-serif": {
+   "latin": [
+    "Ebrima",
+    "Gadugi",
+    "Segoe UI",
+    "Yu Gothic UI"
+   ],
+   "script": [
+    "Ebrima",
+    "Gadugi",
+    "Segoe UI",
+    "Yu Gothic UI",
+    "Leelawadee UI",
+    "Leelawadee UI Semilight",
+    "Malgun Gothic",
+    "Malgun Gothic Semilight",
+    "Microsoft JhengHei",
+    "Microsoft JhengHei Light",
+    "Microsoft YaHei",
+    "Nirmala UI",
+    "Nirmala UI Semilight",
+    "Segoe UI Black",
+    "Segoe UI Emoji",
+    "Segoe UI Historic",
+    "Segoe UI Symbol",
+    "Yu Gothic UI Light",
+    "Yu Gothic UI Semibold",
+    "Yu Gothic UI Semilight"
+   ]
+  },
+  "ar serif": {
+   "latin": [
+    "Times New Roman"
+   ],
+   "script": [
+    "Times New Roman"
+   ]
+  },
+  "ar system-ui": {
+   "latin": [
+    "Ebrima",
+    "Gadugi",
+    "Segoe UI",
+    "Yu Gothic UI"
+   ],
+   "script": [
+    "Ebrima",
+    "Gadugi",
+    "Segoe UI",
+    "Yu Gothic UI",
+    "Leelawadee UI",
+    "Leelawadee UI Semilight",
+    "Malgun Gothic",
+    "Malgun Gothic Semilight",
+    "Microsoft JhengHei",
+    "Microsoft JhengHei Light",
+    "Microsoft YaHei",
+    "Nirmala UI",
+    "Nirmala UI Semilight",
+    "Segoe UI Black",
+    "Segoe UI Emoji",
+    "Segoe UI Historic",
+    "Segoe UI Symbol",
+    "Yu Gothic UI Light",
+    "Yu Gothic UI Semibold",
+    "Yu Gothic UI Semilight"
+   ]
+  },
+  "bn (none)": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial",
+    "Courier New",
+    "Microsoft Sans Serif",
+    "Wingdings"
+   ]
+  },
+  "bn cursive": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial",
+    "Courier New",
+    "Microsoft Sans Serif",
+    "Wingdings"
+   ]
+  },
+  "bn fantasy": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial",
+    "Courier New",
+    "Microsoft Sans Serif",
+    "Wingdings"
+   ]
+  },
+  "bn math": {
+   "latin": [
+    "Cambria Math"
+   ],
+   "script": [
+    "Cambria Math",
+    "Bahnschrift",
+    "Gabriola",
+    "MS Gothic",
+    "MS PGothic",
+    "MS UI Gothic",
+    "Marlett",
+    "Microsoft Himalaya",
+    "Microsoft Yi Baiti",
+    "MingLiU_HKSCS-ExtB",
+    "MingLiU_MSCS-ExtB",
+    "NSimSun",
+    "Nirmala Text",
+    "Segoe Fluent Icons",
+    "Segoe MDL2 Assets",
+    "SimSun-ExtB",
+    "SimSun-ExtG",
+    "Sitka Text",
+    "Twemoji Mozilla",
+    "Webdings"
+   ]
+  },
+  "bn monospace": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial",
+    "Courier New",
+    "Microsoft Sans Serif",
+    "Wingdings"
+   ]
+  },
+  "bn sans-serif": {
+   "latin": [
+    "Nirmala Text"
+   ],
+   "script": [
+    "Nirmala Text",
+    "Bahnschrift",
+    "Cambria Math",
+    "Gabriola",
+    "MS Gothic",
+    "MS PGothic",
+    "MS UI Gothic",
+    "Marlett",
+    "Microsoft Himalaya",
+    "Microsoft Yi Baiti",
+    "MingLiU_HKSCS-ExtB",
+    "MingLiU_MSCS-ExtB",
+    "NSimSun",
+    "Segoe Fluent Icons",
+    "Segoe MDL2 Assets",
+    "SimSun-ExtB",
+    "SimSun-ExtG",
+    "Sitka Text",
+    "Twemoji Mozilla",
+    "Webdings"
+   ]
+  },
+  "bn serif": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial",
+    "Courier New",
+    "Microsoft Sans Serif",
+    "Wingdings"
+   ]
+  },
+  "bn system-ui": {
+   "latin": [
+    "Ebrima",
+    "Gadugi",
+    "Segoe UI",
+    "Yu Gothic UI"
+   ],
+   "script": [
+    "Ebrima",
+    "Gadugi",
+    "Segoe UI",
+    "Yu Gothic UI",
+    "Leelawadee UI",
+    "Leelawadee UI Semilight",
+    "Malgun Gothic",
+    "Malgun Gothic Semilight",
+    "Microsoft JhengHei",
+    "Microsoft JhengHei Light",
+    "Microsoft YaHei",
+    "Nirmala UI",
+    "Segoe UI Black",
+    "Segoe UI Emoji",
+    "Segoe UI Historic",
+    "Segoe UI Symbol",
+    "Yu Gothic UI Light",
+    "Yu Gothic UI Semibold",
+    "Yu Gothic UI Semilight"
+   ]
+  },
+  "bo (none)": {
+   "latin": [
+    "Microsoft Himalaya"
+   ],
+   "script": [
+    "Microsoft Himalaya",
+    "Bahnschrift",
+    "Cambria Math",
+    "Gabriola",
+    "MS Gothic",
+    "MS PGothic",
+    "MS UI Gothic",
+    "Marlett",
+    "Microsoft Yi Baiti",
+    "MingLiU_HKSCS-ExtB",
+    "MingLiU_MSCS-ExtB",
+    "NSimSun",
+    "Nirmala Text",
+    "Nirmala Text Semilight",
+    "Segoe Fluent Icons",
+    "Segoe MDL2 Assets",
+    "SimSun-ExtB",
+    "SimSun-ExtG",
+    "Sitka Text",
+    "Twemoji Mozilla",
+    "Webdings"
+   ]
+  },
+  "bo cursive": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial",
+    "Courier New",
+    "Microsoft Sans Serif",
+    "Wingdings"
+   ]
+  },
+  "bo fantasy": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial",
+    "Courier New",
+    "Microsoft Sans Serif",
+    "Wingdings"
+   ]
+  },
+  "bo math": {
+   "latin": [
+    "Cambria Math"
+   ],
+   "script": [
+    "Cambria Math",
+    "Bahnschrift",
+    "Gabriola",
+    "MS Gothic",
+    "MS PGothic",
+    "MS UI Gothic",
+    "Marlett",
+    "Microsoft Himalaya",
+    "Microsoft Yi Baiti",
+    "MingLiU_HKSCS-ExtB",
+    "MingLiU_MSCS-ExtB",
+    "NSimSun",
+    "Nirmala Text",
+    "Nirmala Text Semilight",
+    "Segoe Fluent Icons",
+    "Segoe MDL2 Assets",
+    "SimSun-ExtB",
+    "SimSun-ExtG",
+    "Sitka Text",
+    "Twemoji Mozilla",
+    "Webdings"
+   ]
+  },
+  "bo monospace": {
+   "latin": [
+    "Microsoft Himalaya"
+   ],
+   "script": [
+    "Microsoft Himalaya",
+    "Bahnschrift",
+    "Cambria Math",
+    "Gabriola",
+    "MS Gothic",
+    "MS PGothic",
+    "MS UI Gothic",
+    "Marlett",
+    "Microsoft Yi Baiti",
+    "MingLiU_HKSCS-ExtB",
+    "MingLiU_MSCS-ExtB",
+    "NSimSun",
+    "Nirmala Text",
+    "Nirmala Text Semilight",
+    "Segoe Fluent Icons",
+    "Segoe MDL2 Assets",
+    "SimSun-ExtB",
+    "SimSun-ExtG",
+    "Sitka Text",
+    "Twemoji Mozilla",
+    "Webdings"
+   ]
+  },
+  "bo sans-serif": {
+   "latin": [
+    "Microsoft Himalaya"
+   ],
+   "script": [
+    "Microsoft Himalaya",
+    "Bahnschrift",
+    "Cambria Math",
+    "Gabriola",
+    "MS Gothic",
+    "MS PGothic",
+    "MS UI Gothic",
+    "Marlett",
+    "Microsoft Yi Baiti",
+    "MingLiU_HKSCS-ExtB",
+    "MingLiU_MSCS-ExtB",
+    "NSimSun",
+    "Nirmala Text",
+    "Nirmala Text Semilight",
+    "Segoe Fluent Icons",
+    "Segoe MDL2 Assets",
+    "SimSun-ExtB",
+    "SimSun-ExtG",
+    "Sitka Text",
+    "Twemoji Mozilla",
+    "Webdings"
+   ]
+  },
+  "bo serif": {
+   "latin": [
+    "Microsoft Himalaya"
+   ],
+   "script": [
+    "Microsoft Himalaya",
+    "Bahnschrift",
+    "Cambria Math",
+    "Gabriola",
+    "MS Gothic",
+    "MS PGothic",
+    "MS UI Gothic",
+    "Marlett",
+    "Microsoft Yi Baiti",
+    "MingLiU_HKSCS-ExtB",
+    "MingLiU_MSCS-ExtB",
+    "NSimSun",
+    "Nirmala Text",
+    "Nirmala Text Semilight",
+    "Segoe Fluent Icons",
+    "Segoe MDL2 Assets",
+    "SimSun-ExtB",
+    "SimSun-ExtG",
+    "Sitka Text",
+    "Twemoji Mozilla",
+    "Webdings"
+   ]
+  },
+  "bo system-ui": {
+   "latin": [
+    "Ebrima",
+    "Gadugi",
+    "Segoe UI",
+    "Yu Gothic UI"
+   ],
+   "script": [
+    "Ebrima",
+    "Gadugi",
+    "Segoe UI",
+    "Yu Gothic UI",
+    "Leelawadee UI",
+    "Leelawadee UI Semilight",
+    "Malgun Gothic",
+    "Malgun Gothic Semilight",
+    "Microsoft JhengHei",
+    "Microsoft JhengHei Light",
+    "Microsoft YaHei",
+    "Nirmala UI",
+    "Nirmala UI Semilight",
+    "Segoe UI Black",
+    "Segoe UI Emoji",
+    "Segoe UI Historic",
+    "Segoe UI Symbol",
+    "Yu Gothic UI Light",
+    "Yu Gothic UI Semibold",
+    "Yu Gothic UI Semilight"
+   ]
+  },
+  "el (none)": {
+   "latin": [
+    "Times New Roman"
+   ],
+   "script": [
+    "Times New Roman"
+   ]
+  },
+  "el cursive": {
+   "latin": [
+    "Comic Sans MS"
+   ],
+   "script": [
+    "Comic Sans MS"
+   ]
+  },
+  "el fantasy": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial"
+   ]
+  },
+  "el math": {
+   "latin": [
+    "Cambria Math"
+   ],
+   "script": [
+    "Cambria Math"
+   ]
+  },
+  "el monospace": {
+   "latin": [
+    "Consolas"
+   ],
+   "script": [
+    "Consolas"
+   ]
+  },
+  "el sans-serif": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial"
+   ]
+  },
+  "el serif": {
+   "latin": [
+    "Times New Roman"
+   ],
+   "script": [
+    "Times New Roman"
+   ]
+  },
+  "el system-ui": {
+   "latin": [
+    "Ebrima",
+    "Gadugi",
+    "Segoe UI",
+    "Yu Gothic UI"
+   ],
+   "script": [
+    "Segoe UI",
+    "Yu Gothic UI",
+    "Segoe UI Symbol"
+   ]
+  },
+  "emoji": {
+   "script": [
+    "Segoe UI Emoji",
+    "Arial",
+    "Arial Black",
+    "Bahnschrift",
+    "Calibri",
+    "Calibri Light",
+    "Cambria",
+    "Cambria Math",
+    "Candara",
+    "Candara Light",
+    "Comic Sans MS",
+    "Consolas",
+    "Constantia",
+    "Corbel",
+    "Corbel Light",
+    "Courier New",
+    "Ebrima",
+    "Franklin Gothic",
+    "Franklin Gothic Medium",
+    "Gabriola",
+    "Gadugi",
+    "Georgia",
+    "Impact",
+    "Ink Free",
+    "Javanese Text",
+    "Leelawadee UI",
+    "Leelawadee UI Semilight",
+    "Lucida Console",
+    "Lucida Sans Unicode",
+    "MS Gothic",
+    "MS PGothic",
+    "MS UI Gothic",
+    "MV Boli",
+    "Malgun Gothic",
+    "Malgun Gothic Semilight",
+    "Marlett",
+    "Microsoft Himalaya",
+    "Microsoft JhengHei",
+    "Microsoft JhengHei Light",
+    "Microsoft JhengHei UI",
+    "Microsoft JhengHei UI Light",
+    "Microsoft New Tai Lue",
+    "Microsoft PhagsPa",
+    "Microsoft Sans Serif",
+    "Microsoft Tai Le",
+    "Microsoft YaHei",
+    "Microsoft YaHei Light",
+    "Microsoft YaHei UI",
+    "Microsoft YaHei UI Light",
+    "Microsoft Yi Baiti",
+    "MingLiU-ExtB",
+    "MingLiU_HKSCS-ExtB",
+    "MingLiU_MSCS-ExtB",
+    "Mongolian Baiti",
+    "Myanmar Text",
+    "NSimSun",
+    "Nirmala Text",
+    "Nirmala Text Semilight",
+    "Nirmala UI",
+    "Nirmala UI Semilight",
+    "PMingLiU-ExtB",
+    "Palatino Linotype",
+    "Sans Serif Collection",
+    "Segoe Fluent Icons",
+    "Segoe MDL2 Assets",
+    "Segoe Print",
+    "Segoe Script",
+    "Segoe UI",
+    "Segoe UI Black",
+    "Segoe UI Historic",
+    "SimSun",
+    "SimSun-ExtB",
+    "SimSun-ExtG",
+    "Sitka Text",
+    "Sylfaen",
+    "Symbol",
+    "Tahoma",
+    "Times New Roman",
+    "Trebuchet MS",
+    "Verdana",
+    "Webdings",
+    "Wingdings",
+    "Yu Gothic",
+    "Yu Gothic Light",
+    "Yu Gothic Medium",
+    "Yu Gothic UI",
+    "Yu Gothic UI Light",
+    "Yu Gothic UI Semibold",
+    "Yu Gothic UI Semilight"
+   ]
+  },
+  "en (none)": {
+   "latin": [
+    "Times New Roman"
+   ],
+   "script": [
+    "Times New Roman"
+   ]
+  },
+  "en cursive": {
+   "latin": [
+    "Comic Sans MS"
+   ],
+   "script": [
+    "Comic Sans MS"
+   ]
+  },
+  "en fantasy": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial"
+   ]
+  },
+  "en math": {
+   "latin": [
+    "Cambria Math"
+   ],
+   "script": [
+    "Cambria Math"
+   ]
+  },
+  "en monospace": {
+   "latin": [
+    "Consolas"
+   ],
+   "script": [
+    "Consolas"
+   ]
+  },
+  "en sans-serif": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial"
+   ]
+  },
+  "en serif": {
+   "latin": [
+    "Times New Roman"
+   ],
+   "script": [
+    "Times New Roman"
+   ]
+  },
+  "en system-ui": {
+   "latin": [
+    "Ebrima",
+    "Gadugi",
+    "Segoe UI",
+    "Yu Gothic UI"
+   ],
+   "script": [
+    "Ebrima",
+    "Segoe UI",
+    "Leelawadee UI"
+   ]
+  },
+  "gu (none)": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial",
+    "Courier New",
+    "Microsoft Sans Serif",
+    "Wingdings"
+   ]
+  },
+  "gu cursive": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial",
+    "Courier New",
+    "Microsoft Sans Serif",
+    "Wingdings"
+   ]
+  },
+  "gu fantasy": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial",
+    "Courier New",
+    "Microsoft Sans Serif",
+    "Wingdings"
+   ]
+  },
+  "gu math": {
+   "latin": [
+    "Cambria Math"
+   ],
+   "script": [
+    "Cambria Math",
+    "Bahnschrift",
+    "Gabriola",
+    "MS Gothic",
+    "MS PGothic",
+    "MS UI Gothic",
+    "Marlett",
+    "Microsoft Himalaya",
+    "Microsoft Yi Baiti",
+    "MingLiU_HKSCS-ExtB",
+    "MingLiU_MSCS-ExtB",
+    "NSimSun",
+    "Nirmala Text",
+    "Segoe Fluent Icons",
+    "Segoe MDL2 Assets",
+    "SimSun-ExtB",
+    "SimSun-ExtG",
+    "Sitka Text",
+    "Twemoji Mozilla",
+    "Webdings"
+   ]
+  },
+  "gu monospace": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial",
+    "Courier New",
+    "Microsoft Sans Serif",
+    "Wingdings"
+   ]
+  },
+  "gu sans-serif": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial",
+    "Courier New",
+    "Microsoft Sans Serif",
+    "Wingdings"
+   ]
+  },
+  "gu serif": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial",
+    "Courier New",
+    "Microsoft Sans Serif",
+    "Wingdings"
+   ]
+  },
+  "gu system-ui": {
+   "latin": [
+    "Ebrima",
+    "Gadugi",
+    "Segoe UI",
+    "Yu Gothic UI"
+   ],
+   "script": [
+    "Ebrima",
+    "Gadugi",
+    "Segoe UI",
+    "Yu Gothic UI",
+    "Leelawadee UI",
+    "Leelawadee UI Semilight",
+    "Malgun Gothic",
+    "Malgun Gothic Semilight",
+    "Microsoft JhengHei",
+    "Microsoft JhengHei Light",
+    "Microsoft YaHei",
+    "Nirmala UI",
+    "Segoe UI Black",
+    "Segoe UI Emoji",
+    "Segoe UI Historic",
+    "Segoe UI Symbol",
+    "Yu Gothic UI Light",
+    "Yu Gothic UI Semibold",
+    "Yu Gothic UI Semilight"
+   ]
+  },
+  "he (none)": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial",
+    "Wingdings"
+   ]
+  },
+  "he cursive": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial",
+    "Wingdings"
+   ]
+  },
+  "he fantasy": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial",
+    "Wingdings"
+   ]
+  },
+  "he math": {
+   "latin": [
+    "Cambria Math"
+   ]
+  },
+  "he monospace": {
+   "latin": [
+    "Consolas"
+   ]
+  },
+  "he sans-serif": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial",
+    "Wingdings"
+   ]
+  },
+  "he serif": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial",
+    "Wingdings"
+   ]
+  },
+  "he system-ui": {
+   "latin": [
+    "Ebrima",
+    "Gadugi",
+    "Segoe UI",
+    "Yu Gothic UI"
+   ],
+   "script": [
+    "Segoe UI"
+   ]
+  },
+  "hi (none)": {
+   "latin": [
+    "Leelawadee UI",
+    "Nirmala UI"
+   ],
+   "script": [
+    "Leelawadee UI",
+    "Nirmala UI",
+    "Ebrima",
+    "Gadugi",
+    "Leelawadee UI Semilight",
+    "Malgun Gothic",
+    "Malgun Gothic Semilight",
+    "Microsoft JhengHei",
+    "Microsoft JhengHei Light",
+    "Microsoft YaHei",
+    "Segoe UI",
+    "Segoe UI Black",
+    "Segoe UI Emoji",
+    "Segoe UI Historic",
+    "Segoe UI Symbol",
+    "Yu Gothic UI",
+    "Yu Gothic UI Light",
+    "Yu Gothic UI Semibold",
+    "Yu Gothic UI Semilight"
+   ]
+  },
+  "hi cursive": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial",
+    "Courier New",
+    "Microsoft Sans Serif",
+    "Wingdings"
+   ]
+  },
+  "hi fantasy": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial",
+    "Courier New",
+    "Microsoft Sans Serif",
+    "Wingdings"
+   ]
+  },
+  "hi math": {
+   "latin": [
+    "Cambria Math"
+   ],
+   "script": [
+    "Cambria Math",
+    "Bahnschrift",
+    "Gabriola",
+    "MS Gothic",
+    "MS PGothic",
+    "MS UI Gothic",
+    "Marlett",
+    "Microsoft Himalaya",
+    "Microsoft Yi Baiti",
+    "MingLiU_HKSCS-ExtB",
+    "MingLiU_MSCS-ExtB",
+    "NSimSun",
+    "Nirmala Text",
+    "Segoe Fluent Icons",
+    "Segoe MDL2 Assets",
+    "SimSun-ExtB",
+    "SimSun-ExtG",
+    "Sitka Text",
+    "Twemoji Mozilla",
+    "Webdings"
+   ]
+  },
+  "hi monospace": {
+   "latin": [
+    "Leelawadee UI",
+    "Nirmala UI"
+   ],
+   "script": [
+    "Leelawadee UI",
+    "Nirmala UI",
+    "Ebrima",
+    "Gadugi",
+    "Leelawadee UI Semilight",
+    "Malgun Gothic",
+    "Malgun Gothic Semilight",
+    "Microsoft JhengHei",
+    "Microsoft JhengHei Light",
+    "Microsoft YaHei",
+    "Segoe UI",
+    "Segoe UI Black",
+    "Segoe UI Emoji",
+    "Segoe UI Historic",
+    "Segoe UI Symbol",
+    "Yu Gothic UI",
+    "Yu Gothic UI Light",
+    "Yu Gothic UI Semibold",
+    "Yu Gothic UI Semilight"
+   ]
+  },
+  "hi sans-serif": {
+   "latin": [
+    "Leelawadee UI",
+    "Nirmala UI"
+   ],
+   "script": [
+    "Leelawadee UI",
+    "Nirmala UI",
+    "Ebrima",
+    "Gadugi",
+    "Leelawadee UI Semilight",
+    "Malgun Gothic",
+    "Malgun Gothic Semilight",
+    "Microsoft JhengHei",
+    "Microsoft JhengHei Light",
+    "Microsoft YaHei",
+    "Segoe UI",
+    "Segoe UI Black",
+    "Segoe UI Emoji",
+    "Segoe UI Historic",
+    "Segoe UI Symbol",
+    "Yu Gothic UI",
+    "Yu Gothic UI Light",
+    "Yu Gothic UI Semibold",
+    "Yu Gothic UI Semilight"
+   ]
+  },
+  "hi serif": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial",
+    "Courier New",
+    "Microsoft Sans Serif",
+    "Wingdings"
+   ]
+  },
+  "hi system-ui": {
+   "latin": [
+    "Ebrima",
+    "Gadugi",
+    "Segoe UI",
+    "Yu Gothic UI"
+   ],
+   "script": [
+    "Ebrima",
+    "Gadugi",
+    "Segoe UI",
+    "Yu Gothic UI",
+    "Leelawadee UI",
+    "Leelawadee UI Semilight",
+    "Malgun Gothic",
+    "Malgun Gothic Semilight",
+    "Microsoft JhengHei",
+    "Microsoft JhengHei Light",
+    "Microsoft YaHei",
+    "Nirmala UI",
+    "Segoe UI Black",
+    "Segoe UI Emoji",
+    "Segoe UI Historic",
+    "Segoe UI Symbol",
+    "Yu Gothic UI Light",
+    "Yu Gothic UI Semibold",
+    "Yu Gothic UI Semilight"
+   ]
+  },
+  "hy (none)": {
+   "latin": [
+    "Sylfaen"
+   ],
+   "script": [
+    "Sylfaen",
+    "Microsoft YaHei UI Light"
+   ]
+  },
+  "hy cursive": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial"
+   ]
+  },
+  "hy fantasy": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial"
+   ]
+  },
+  "hy math": {
+   "latin": [
+    "Cambria Math"
+   ],
+   "script": [
+    "Cambria Math"
+   ]
+  },
+  "hy monospace": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial"
+   ]
+  },
+  "hy sans-serif": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial"
+   ]
+  },
+  "hy serif": {
+   "latin": [
+    "Sylfaen"
+   ],
+   "script": [
+    "Sylfaen",
+    "Microsoft YaHei UI Light"
+   ]
+  },
+  "hy system-ui": {
+   "latin": [
+    "Ebrima",
+    "Gadugi",
+    "Segoe UI",
+    "Yu Gothic UI"
+   ],
+   "script": [
+    "Segoe UI"
+   ]
+  },
+  "iu (none)": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial",
+    "Courier New",
+    "Microsoft Sans Serif",
+    "Wingdings"
+   ]
+  },
+  "iu cursive": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial",
+    "Courier New",
+    "Microsoft Sans Serif",
+    "Wingdings"
+   ]
+  },
+  "iu fantasy": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial",
+    "Courier New",
+    "Microsoft Sans Serif",
+    "Wingdings"
+   ]
+  },
+  "iu math": {
+   "latin": [
+    "Cambria Math"
+   ],
+   "script": [
+    "Cambria Math",
+    "Bahnschrift",
+    "Gabriola",
+    "MS Gothic",
+    "MS PGothic",
+    "MS UI Gothic",
+    "Marlett",
+    "Microsoft Himalaya",
+    "Microsoft Yi Baiti",
+    "MingLiU_HKSCS-ExtB",
+    "MingLiU_MSCS-ExtB",
+    "NSimSun",
+    "Nirmala Text",
+    "Nirmala Text Semilight",
+    "Segoe Fluent Icons",
+    "Segoe MDL2 Assets",
+    "SimSun-ExtB",
+    "SimSun-ExtG",
+    "Sitka Text",
+    "Twemoji Mozilla",
+    "Webdings"
+   ]
+  },
+  "iu monospace": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial",
+    "Courier New",
+    "Microsoft Sans Serif",
+    "Wingdings"
+   ]
+  },
+  "iu sans-serif": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial",
+    "Courier New",
+    "Microsoft Sans Serif",
+    "Wingdings"
+   ]
+  },
+  "iu serif": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial",
+    "Courier New",
+    "Microsoft Sans Serif",
+    "Wingdings"
+   ]
+  },
+  "iu system-ui": {
+   "latin": [
+    "Ebrima",
+    "Gadugi",
+    "Segoe UI",
+    "Yu Gothic UI"
+   ],
+   "script": [
+    "Ebrima",
+    "Gadugi",
+    "Segoe UI",
+    "Yu Gothic UI",
+    "Leelawadee UI",
+    "Leelawadee UI Semilight",
+    "Malgun Gothic",
+    "Malgun Gothic Semilight",
+    "Microsoft JhengHei",
+    "Microsoft JhengHei Light",
+    "Microsoft YaHei",
+    "Nirmala UI",
+    "Nirmala UI Semilight",
+    "Segoe UI Black",
+    "Segoe UI Emoji",
+    "Segoe UI Historic",
+    "Segoe UI Symbol",
+    "Yu Gothic UI Light",
+    "Yu Gothic UI Semibold",
+    "Yu Gothic UI Semilight"
+   ]
+  },
+  "ja (none)": {
+   "latin": [
+    "Yu Gothic"
+   ],
+   "script": [
+    "Yu Gothic",
+    "Microsoft PhagsPa",
+    "Microsoft YaHei Light",
+    "Yu Gothic Light",
+    "Yu Gothic Medium"
+   ]
+  },
+  "ja cursive": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial",
+    "Courier New",
+    "Microsoft Sans Serif",
+    "Wingdings"
+   ]
+  },
+  "ja fantasy": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial",
+    "Courier New",
+    "Microsoft Sans Serif",
+    "Wingdings"
+   ]
+  },
+  "ja math": {
+   "latin": [
+    "Cambria Math"
+   ],
+   "script": [
+    "Cambria Math",
+    "Bahnschrift",
+    "Gabriola",
+    "MS Gothic",
+    "Microsoft Himalaya",
+    "Microsoft Yi Baiti",
+    "MingLiU_HKSCS-ExtB",
+    "MingLiU_MSCS-ExtB",
+    "NSimSun",
+    "Nirmala Text",
+    "Nirmala Text Semilight",
+    "SimSun-ExtB",
+    "SimSun-ExtG",
+    "Sitka Text",
+    "Twemoji Mozilla",
+    "Webdings"
+   ]
+  },
+  "ja monospace": {
+   "latin": [
+    "MS Gothic",
+    "MingLiU_HKSCS-ExtB",
+    "MingLiU_MSCS-ExtB",
+    "NSimSun",
+    "SimSun-ExtB",
+    "SimSun-ExtG"
+   ],
+   "script": [
+    "MS Gothic",
+    "MingLiU_HKSCS-ExtB",
+    "MingLiU_MSCS-ExtB",
+    "NSimSun",
+    "SimSun-ExtB",
+    "SimSun-ExtG",
+    "Bahnschrift",
+    "Cambria Math",
+    "Gabriola",
+    "Microsoft Himalaya",
+    "Microsoft Yi Baiti",
+    "Nirmala Text",
+    "Nirmala Text Semilight",
+    "Sitka Text",
+    "Twemoji Mozilla",
+    "Webdings"
+   ]
+  },
+  "ja sans-serif": {
+   "latin": [
+    "Yu Gothic"
+   ],
+   "script": [
+    "Yu Gothic",
+    "Microsoft PhagsPa",
+    "Microsoft YaHei Light",
+    "Yu Gothic Light",
+    "Yu Gothic Medium"
+   ]
+  },
+  "ja serif": {
+   "latin": [
+    "Yu Gothic"
+   ],
+   "script": [
+    "Yu Gothic",
+    "Microsoft PhagsPa",
+    "Microsoft YaHei Light",
+    "Yu Gothic Light",
+    "Yu Gothic Medium"
+   ]
+  },
+  "ja system-ui": {
+   "latin": [
+    "Ebrima",
+    "Gadugi",
+    "Segoe UI",
+    "Yu Gothic UI"
+   ],
+   "script": [
+    "Ebrima",
+    "Gadugi",
+    "Segoe UI",
+    "Leelawadee UI",
+    "Leelawadee UI Semilight",
+    "Malgun Gothic",
+    "Malgun Gothic Semilight",
+    "Microsoft JhengHei",
+    "Microsoft JhengHei Light",
+    "Microsoft YaHei",
+    "Nirmala UI",
+    "Nirmala UI Semilight",
+    "Segoe UI Black",
+    "Segoe UI Emoji",
+    "Segoe UI Historic",
+    "Segoe UI Symbol"
+   ]
+  },
+  "ka (none)": {
+   "latin": [
+    "Sylfaen"
+   ],
+   "script": [
+    "Sylfaen",
+    "Microsoft YaHei UI Light"
+   ]
+  },
+  "ka cursive": {
+   "latin": [
+    "Arial"
+   ]
+  },
+  "ka fantasy": {
+   "latin": [
+    "Arial"
+   ]
+  },
+  "ka math": {
+   "latin": [
+    "Cambria Math"
+   ]
+  },
+  "ka monospace": {
+   "latin": [
+    "Arial"
+   ]
+  },
+  "ka sans-serif": {
+   "latin": [
+    "Arial"
+   ]
+  },
+  "ka serif": {
+   "latin": [
+    "Sylfaen"
+   ],
+   "script": [
+    "Sylfaen",
+    "Microsoft YaHei UI Light"
+   ]
+  },
+  "ka system-ui": {
+   "latin": [
+    "Ebrima",
+    "Gadugi",
+    "Segoe UI",
+    "Yu Gothic UI"
+   ],
+   "script": [
+    "Segoe UI"
+   ]
+  },
+  "km (none)": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial",
+    "Courier New",
+    "Microsoft Sans Serif",
+    "Wingdings"
+   ]
+  },
+  "km cursive": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial",
+    "Courier New",
+    "Microsoft Sans Serif",
+    "Wingdings"
+   ]
+  },
+  "km fantasy": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial",
+    "Courier New",
+    "Microsoft Sans Serif",
+    "Wingdings"
+   ]
+  },
+  "km math": {
+   "latin": [
+    "Cambria Math"
+   ],
+   "script": [
+    "Cambria Math",
+    "Bahnschrift",
+    "Gabriola",
+    "MS Gothic",
+    "MS PGothic",
+    "MS UI Gothic",
+    "Marlett",
+    "Microsoft Himalaya",
+    "Microsoft Yi Baiti",
+    "MingLiU_HKSCS-ExtB",
+    "MingLiU_MSCS-ExtB",
+    "NSimSun",
+    "Nirmala Text",
+    "Nirmala Text Semilight",
+    "Segoe Fluent Icons",
+    "Segoe MDL2 Assets",
+    "SimSun-ExtB",
+    "SimSun-ExtG",
+    "Sitka Text",
+    "Twemoji Mozilla",
+    "Webdings"
+   ]
+  },
+  "km monospace": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial",
+    "Courier New",
+    "Microsoft Sans Serif",
+    "Wingdings"
+   ]
+  },
+  "km sans-serif": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial",
+    "Courier New",
+    "Microsoft Sans Serif",
+    "Wingdings"
+   ]
+  },
+  "km serif": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial",
+    "Courier New",
+    "Microsoft Sans Serif",
+    "Wingdings"
+   ]
+  },
+  "km system-ui": {
+   "latin": [
+    "Ebrima",
+    "Gadugi",
+    "Segoe UI",
+    "Yu Gothic UI"
+   ],
+   "script": [
+    "Ebrima",
+    "Gadugi",
+    "Segoe UI",
+    "Yu Gothic UI",
+    "Leelawadee UI",
+    "Leelawadee UI Semilight",
+    "Malgun Gothic",
+    "Malgun Gothic Semilight",
+    "Microsoft JhengHei",
+    "Microsoft JhengHei Light",
+    "Microsoft YaHei",
+    "Nirmala UI",
+    "Nirmala UI Semilight",
+    "Segoe UI Black",
+    "Segoe UI Emoji",
+    "Segoe UI Historic",
+    "Segoe UI Symbol",
+    "Yu Gothic UI Light",
+    "Yu Gothic UI Semibold",
+    "Yu Gothic UI Semilight"
+   ]
+  },
+  "kn (none)": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial",
+    "Courier New",
+    "Microsoft Sans Serif",
+    "Wingdings"
+   ]
+  },
+  "kn cursive": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial",
+    "Courier New",
+    "Microsoft Sans Serif",
+    "Wingdings"
+   ]
+  },
+  "kn fantasy": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial",
+    "Courier New",
+    "Microsoft Sans Serif",
+    "Wingdings"
+   ]
+  },
+  "kn math": {
+   "latin": [
+    "Cambria Math"
+   ],
+   "script": [
+    "Cambria Math",
+    "Bahnschrift",
+    "Gabriola",
+    "MS Gothic",
+    "MS PGothic",
+    "MS UI Gothic",
+    "Marlett",
+    "Microsoft Himalaya",
+    "Microsoft Yi Baiti",
+    "MingLiU_HKSCS-ExtB",
+    "MingLiU_MSCS-ExtB",
+    "NSimSun",
+    "Nirmala Text",
+    "Segoe Fluent Icons",
+    "Segoe MDL2 Assets",
+    "SimSun-ExtB",
+    "SimSun-ExtG",
+    "Sitka Text",
+    "Twemoji Mozilla",
+    "Webdings"
+   ]
+  },
+  "kn monospace": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial",
+    "Courier New",
+    "Microsoft Sans Serif",
+    "Wingdings"
+   ]
+  },
+  "kn sans-serif": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial",
+    "Courier New",
+    "Microsoft Sans Serif",
+    "Wingdings"
+   ]
+  },
+  "kn serif": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial",
+    "Courier New",
+    "Microsoft Sans Serif",
+    "Wingdings"
+   ]
+  },
+  "kn system-ui": {
+   "latin": [
+    "Ebrima",
+    "Gadugi",
+    "Segoe UI",
+    "Yu Gothic UI"
+   ],
+   "script": [
+    "Ebrima",
+    "Gadugi",
+    "Segoe UI",
+    "Yu Gothic UI",
+    "Leelawadee UI",
+    "Leelawadee UI Semilight",
+    "Malgun Gothic",
+    "Malgun Gothic Semilight",
+    "Microsoft JhengHei",
+    "Microsoft JhengHei Light",
+    "Microsoft YaHei",
+    "Nirmala UI",
+    "Segoe UI Black",
+    "Segoe UI Emoji",
+    "Segoe UI Historic",
+    "Segoe UI Symbol",
+    "Yu Gothic UI Light",
+    "Yu Gothic UI Semibold",
+    "Yu Gothic UI Semilight"
+   ]
+  },
+  "ko (none)": {
+   "latin": [
+    "Malgun Gothic"
+   ],
+   "script": [
+    "Malgun Gothic",
+    "Ebrima",
+    "Gadugi",
+    "Leelawadee UI",
+    "Leelawadee UI Semilight",
+    "Malgun Gothic Semilight",
+    "Microsoft JhengHei",
+    "Microsoft JhengHei Light",
+    "Microsoft YaHei",
+    "Nirmala UI",
+    "Nirmala UI Semilight",
+    "Segoe UI",
+    "Segoe UI Black",
+    "Segoe UI Emoji",
+    "Segoe UI Historic",
+    "Segoe UI Symbol",
+    "Yu Gothic UI",
+    "Yu Gothic UI Light",
+    "Yu Gothic UI Semibold",
+    "Yu Gothic UI Semilight"
+   ]
+  },
+  "ko cursive": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial",
+    "Courier New",
+    "Microsoft Sans Serif",
+    "Wingdings"
+   ]
+  },
+  "ko fantasy": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial",
+    "Courier New",
+    "Microsoft Sans Serif",
+    "Wingdings"
+   ]
+  },
+  "ko math": {
+   "latin": [
+    "Cambria Math"
+   ],
+   "script": [
+    "Cambria Math",
+    "Bahnschrift",
+    "Gabriola",
+    "MS Gothic",
+    "MS PGothic",
+    "MS UI Gothic",
+    "Marlett",
+    "Microsoft Himalaya",
+    "Microsoft Yi Baiti",
+    "MingLiU_HKSCS-ExtB",
+    "MingLiU_MSCS-ExtB",
+    "NSimSun",
+    "Nirmala Text",
+    "Nirmala Text Semilight",
+    "Segoe Fluent Icons",
+    "Segoe MDL2 Assets",
+    "SimSun-ExtB",
+    "SimSun-ExtG",
+    "Sitka Text",
+    "Twemoji Mozilla",
+    "Webdings"
+   ]
+  },
+  "ko monospace": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial",
+    "Courier New",
+    "Microsoft Sans Serif",
+    "Wingdings"
+   ]
+  },
+  "ko sans-serif": {
+   "latin": [
+    "Malgun Gothic"
+   ],
+   "script": [
+    "Malgun Gothic",
+    "Ebrima",
+    "Gadugi",
+    "Leelawadee UI",
+    "Leelawadee UI Semilight",
+    "Malgun Gothic Semilight",
+    "Microsoft JhengHei",
+    "Microsoft JhengHei Light",
+    "Microsoft YaHei",
+    "Nirmala UI",
+    "Nirmala UI Semilight",
+    "Segoe UI",
+    "Segoe UI Black",
+    "Segoe UI Emoji",
+    "Segoe UI Historic",
+    "Segoe UI Symbol",
+    "Yu Gothic UI",
+    "Yu Gothic UI Light",
+    "Yu Gothic UI Semibold",
+    "Yu Gothic UI Semilight"
+   ]
+  },
+  "ko serif": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial",
+    "Courier New",
+    "Microsoft Sans Serif",
+    "Wingdings"
+   ]
+  },
+  "ko system-ui": {
+   "latin": [
+    "Ebrima",
+    "Gadugi",
+    "Segoe UI",
+    "Yu Gothic UI"
+   ],
+   "script": [
+    "Ebrima",
+    "Gadugi",
+    "Segoe UI",
+    "Yu Gothic UI",
+    "Leelawadee UI",
+    "Leelawadee UI Semilight",
+    "Malgun Gothic",
+    "Malgun Gothic Semilight",
+    "Microsoft JhengHei",
+    "Microsoft JhengHei Light",
+    "Microsoft YaHei",
+    "Nirmala UI",
+    "Nirmala UI Semilight",
+    "Segoe UI Black",
+    "Segoe UI Emoji",
+    "Segoe UI Historic",
+    "Segoe UI Symbol",
+    "Yu Gothic UI Light",
+    "Yu Gothic UI Semibold",
+    "Yu Gothic UI Semilight"
+   ]
+  },
+  "ml (none)": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial",
+    "Courier New",
+    "Microsoft Sans Serif",
+    "Wingdings"
+   ]
+  },
+  "ml cursive": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial",
+    "Courier New",
+    "Microsoft Sans Serif",
+    "Wingdings"
+   ]
+  },
+  "ml fantasy": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial",
+    "Courier New",
+    "Microsoft Sans Serif",
+    "Wingdings"
+   ]
+  },
+  "ml math": {
+   "latin": [
+    "Cambria Math"
+   ],
+   "script": [
+    "Cambria Math",
+    "Bahnschrift",
+    "Gabriola",
+    "MS Gothic",
+    "MS PGothic",
+    "MS UI Gothic",
+    "Marlett",
+    "Microsoft Himalaya",
+    "Microsoft Yi Baiti",
+    "MingLiU_HKSCS-ExtB",
+    "MingLiU_MSCS-ExtB",
+    "NSimSun",
+    "Nirmala Text",
+    "Segoe Fluent Icons",
+    "Segoe MDL2 Assets",
+    "SimSun-ExtB",
+    "SimSun-ExtG",
+    "Sitka Text",
+    "Twemoji Mozilla",
+    "Webdings"
+   ]
+  },
+  "ml monospace": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial",
+    "Courier New",
+    "Microsoft Sans Serif",
+    "Wingdings"
+   ]
+  },
+  "ml sans-serif": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial",
+    "Courier New",
+    "Microsoft Sans Serif",
+    "Wingdings"
+   ]
+  },
+  "ml serif": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial",
+    "Courier New",
+    "Microsoft Sans Serif",
+    "Wingdings"
+   ]
+  },
+  "ml system-ui": {
+   "latin": [
+    "Ebrima",
+    "Gadugi",
+    "Segoe UI",
+    "Yu Gothic UI"
+   ],
+   "script": [
+    "Ebrima",
+    "Gadugi",
+    "Segoe UI",
+    "Yu Gothic UI",
+    "Leelawadee UI",
+    "Leelawadee UI Semilight",
+    "Malgun Gothic",
+    "Malgun Gothic Semilight",
+    "Microsoft JhengHei",
+    "Microsoft JhengHei Light",
+    "Microsoft YaHei",
+    "Nirmala UI",
+    "Segoe UI Black",
+    "Segoe UI Emoji",
+    "Segoe UI Historic",
+    "Segoe UI Symbol",
+    "Yu Gothic UI Light",
+    "Yu Gothic UI Semibold",
+    "Yu Gothic UI Semilight"
+   ]
+  },
+  "or (none)": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial",
+    "Courier New",
+    "Microsoft Sans Serif",
+    "Wingdings"
+   ]
+  },
+  "or cursive": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial",
+    "Courier New",
+    "Microsoft Sans Serif",
+    "Wingdings"
+   ]
+  },
+  "or fantasy": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial",
+    "Courier New",
+    "Microsoft Sans Serif",
+    "Wingdings"
+   ]
+  },
+  "or math": {
+   "latin": [
+    "Cambria Math"
+   ],
+   "script": [
+    "Cambria Math",
+    "Bahnschrift",
+    "Gabriola",
+    "MS Gothic",
+    "MS PGothic",
+    "MS UI Gothic",
+    "Marlett",
+    "Microsoft Himalaya",
+    "Microsoft Yi Baiti",
+    "MingLiU_HKSCS-ExtB",
+    "MingLiU_MSCS-ExtB",
+    "NSimSun",
+    "Nirmala Text",
+    "Segoe Fluent Icons",
+    "Segoe MDL2 Assets",
+    "SimSun-ExtB",
+    "SimSun-ExtG",
+    "Sitka Text",
+    "Twemoji Mozilla",
+    "Webdings"
+   ]
+  },
+  "or monospace": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial",
+    "Courier New",
+    "Microsoft Sans Serif",
+    "Wingdings"
+   ]
+  },
+  "or sans-serif": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial",
+    "Courier New",
+    "Microsoft Sans Serif",
+    "Wingdings"
+   ]
+  },
+  "or serif": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial",
+    "Courier New",
+    "Microsoft Sans Serif",
+    "Wingdings"
+   ]
+  },
+  "or system-ui": {
+   "latin": [
+    "Ebrima",
+    "Gadugi",
+    "Segoe UI",
+    "Yu Gothic UI"
+   ],
+   "script": [
+    "Ebrima",
+    "Gadugi",
+    "Segoe UI",
+    "Yu Gothic UI",
+    "Leelawadee UI",
+    "Leelawadee UI Semilight",
+    "Malgun Gothic",
+    "Malgun Gothic Semilight",
+    "Microsoft JhengHei",
+    "Microsoft JhengHei Light",
+    "Microsoft YaHei",
+    "Nirmala UI",
+    "Segoe UI Black",
+    "Segoe UI Emoji",
+    "Segoe UI Historic",
+    "Segoe UI Symbol",
+    "Yu Gothic UI Light",
+    "Yu Gothic UI Semibold",
+    "Yu Gothic UI Semilight"
+   ]
+  },
+  "pa (none)": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial",
+    "Courier New",
+    "Microsoft Sans Serif",
+    "Wingdings"
+   ]
+  },
+  "pa cursive": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial",
+    "Courier New",
+    "Microsoft Sans Serif",
+    "Wingdings"
+   ]
+  },
+  "pa fantasy": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial",
+    "Courier New",
+    "Microsoft Sans Serif",
+    "Wingdings"
+   ]
+  },
+  "pa math": {
+   "latin": [
+    "Cambria Math"
+   ],
+   "script": [
+    "Cambria Math",
+    "Bahnschrift",
+    "Gabriola",
+    "MS Gothic",
+    "MS PGothic",
+    "MS UI Gothic",
+    "Marlett",
+    "Microsoft Himalaya",
+    "Microsoft Yi Baiti",
+    "MingLiU_HKSCS-ExtB",
+    "MingLiU_MSCS-ExtB",
+    "NSimSun",
+    "Nirmala Text",
+    "Segoe Fluent Icons",
+    "Segoe MDL2 Assets",
+    "SimSun-ExtB",
+    "SimSun-ExtG",
+    "Sitka Text",
+    "Twemoji Mozilla",
+    "Webdings"
+   ]
+  },
+  "pa monospace": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial",
+    "Courier New",
+    "Microsoft Sans Serif",
+    "Wingdings"
+   ]
+  },
+  "pa sans-serif": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial",
+    "Courier New",
+    "Microsoft Sans Serif",
+    "Wingdings"
+   ]
+  },
+  "pa serif": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial",
+    "Courier New",
+    "Microsoft Sans Serif",
+    "Wingdings"
+   ]
+  },
+  "pa system-ui": {
+   "latin": [
+    "Ebrima",
+    "Gadugi",
+    "Segoe UI",
+    "Yu Gothic UI"
+   ],
+   "script": [
+    "Ebrima",
+    "Gadugi",
+    "Segoe UI",
+    "Yu Gothic UI",
+    "Leelawadee UI",
+    "Leelawadee UI Semilight",
+    "Malgun Gothic",
+    "Malgun Gothic Semilight",
+    "Microsoft JhengHei",
+    "Microsoft JhengHei Light",
+    "Microsoft YaHei",
+    "Nirmala UI",
+    "Segoe UI Black",
+    "Segoe UI Emoji",
+    "Segoe UI Historic",
+    "Segoe UI Symbol",
+    "Yu Gothic UI Light",
+    "Yu Gothic UI Semibold",
+    "Yu Gothic UI Semilight"
+   ]
+  },
+  "ru (none)": {
+   "latin": [
+    "Times New Roman"
+   ],
+   "script": [
+    "Times New Roman"
+   ]
+  },
+  "ru cursive": {
+   "latin": [
+    "Comic Sans MS"
+   ],
+   "script": [
+    "Comic Sans MS"
+   ]
+  },
+  "ru fantasy": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial"
+   ]
+  },
+  "ru math": {
+   "latin": [
+    "Cambria Math"
+   ],
+   "script": [
+    "Cambria Math"
+   ]
+  },
+  "ru monospace": {
+   "latin": [
+    "Consolas"
+   ],
+   "script": [
+    "Consolas"
+   ]
+  },
+  "ru sans-serif": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial"
+   ]
+  },
+  "ru serif": {
+   "latin": [
+    "Times New Roman"
+   ],
+   "script": [
+    "Times New Roman"
+   ]
+  },
+  "ru system-ui": {
+   "latin": [
+    "Ebrima",
+    "Gadugi",
+    "Segoe UI",
+    "Yu Gothic UI"
+   ],
+   "script": [
+    "Segoe UI",
+    "Yu Gothic UI"
+   ]
+  },
+  "si (none)": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial",
+    "Courier New",
+    "Microsoft Sans Serif",
+    "Wingdings"
+   ]
+  },
+  "si cursive": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial",
+    "Courier New",
+    "Microsoft Sans Serif",
+    "Wingdings"
+   ]
+  },
+  "si fantasy": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial",
+    "Courier New",
+    "Microsoft Sans Serif",
+    "Wingdings"
+   ]
+  },
+  "si math": {
+   "latin": [
+    "Cambria Math"
+   ],
+   "script": [
+    "Cambria Math",
+    "Bahnschrift",
+    "Gabriola",
+    "MS Gothic",
+    "MS PGothic",
+    "MS UI Gothic",
+    "Marlett",
+    "Microsoft Himalaya",
+    "Microsoft Yi Baiti",
+    "MingLiU_HKSCS-ExtB",
+    "MingLiU_MSCS-ExtB",
+    "NSimSun",
+    "Nirmala Text",
+    "Segoe Fluent Icons",
+    "Segoe MDL2 Assets",
+    "SimSun-ExtB",
+    "SimSun-ExtG",
+    "Sitka Text",
+    "Twemoji Mozilla",
+    "Webdings"
+   ]
+  },
+  "si monospace": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial",
+    "Courier New",
+    "Microsoft Sans Serif",
+    "Wingdings"
+   ]
+  },
+  "si sans-serif": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial",
+    "Courier New",
+    "Microsoft Sans Serif",
+    "Wingdings"
+   ]
+  },
+  "si serif": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial",
+    "Courier New",
+    "Microsoft Sans Serif",
+    "Wingdings"
+   ]
+  },
+  "si system-ui": {
+   "latin": [
+    "Ebrima",
+    "Gadugi",
+    "Segoe UI",
+    "Yu Gothic UI"
+   ],
+   "script": [
+    "Ebrima",
+    "Gadugi",
+    "Segoe UI",
+    "Yu Gothic UI",
+    "Leelawadee UI",
+    "Leelawadee UI Semilight",
+    "Malgun Gothic",
+    "Malgun Gothic Semilight",
+    "Microsoft JhengHei",
+    "Microsoft JhengHei Light",
+    "Microsoft YaHei",
+    "Nirmala UI",
+    "Segoe UI Black",
+    "Segoe UI Emoji",
+    "Segoe UI Historic",
+    "Segoe UI Symbol",
+    "Yu Gothic UI Light",
+    "Yu Gothic UI Semibold",
+    "Yu Gothic UI Semilight"
+   ]
+  },
+  "ta (none)": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial",
+    "Courier New",
+    "Microsoft Sans Serif",
+    "Wingdings"
+   ]
+  },
+  "ta cursive": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial",
+    "Courier New",
+    "Microsoft Sans Serif",
+    "Wingdings"
+   ]
+  },
+  "ta fantasy": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial",
+    "Courier New",
+    "Microsoft Sans Serif",
+    "Wingdings"
+   ]
+  },
+  "ta math": {
+   "latin": [
+    "Cambria Math"
+   ],
+   "script": [
+    "Cambria Math",
+    "Bahnschrift",
+    "Gabriola",
+    "MS Gothic",
+    "MS PGothic",
+    "MS UI Gothic",
+    "Marlett",
+    "Microsoft Himalaya",
+    "Microsoft Yi Baiti",
+    "MingLiU_HKSCS-ExtB",
+    "MingLiU_MSCS-ExtB",
+    "NSimSun",
+    "Nirmala Text",
+    "Segoe Fluent Icons",
+    "Segoe MDL2 Assets",
+    "SimSun-ExtB",
+    "SimSun-ExtG",
+    "Sitka Text",
+    "Twemoji Mozilla",
+    "Webdings"
+   ]
+  },
+  "ta monospace": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial",
+    "Courier New",
+    "Microsoft Sans Serif",
+    "Wingdings"
+   ]
+  },
+  "ta sans-serif": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial",
+    "Courier New",
+    "Microsoft Sans Serif",
+    "Wingdings"
+   ]
+  },
+  "ta serif": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial",
+    "Courier New",
+    "Microsoft Sans Serif",
+    "Wingdings"
+   ]
+  },
+  "ta system-ui": {
+   "latin": [
+    "Ebrima",
+    "Gadugi",
+    "Segoe UI",
+    "Yu Gothic UI"
+   ],
+   "script": [
+    "Ebrima",
+    "Gadugi",
+    "Segoe UI",
+    "Yu Gothic UI",
+    "Leelawadee UI",
+    "Leelawadee UI Semilight",
+    "Malgun Gothic",
+    "Malgun Gothic Semilight",
+    "Microsoft JhengHei",
+    "Microsoft JhengHei Light",
+    "Microsoft YaHei",
+    "Nirmala UI",
+    "Segoe UI Black",
+    "Segoe UI Emoji",
+    "Segoe UI Historic",
+    "Segoe UI Symbol",
+    "Yu Gothic UI Light",
+    "Yu Gothic UI Semibold",
+    "Yu Gothic UI Semilight"
+   ]
+  },
+  "te (none)": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial",
+    "Courier New",
+    "Microsoft Sans Serif",
+    "Wingdings"
+   ]
+  },
+  "te cursive": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial",
+    "Courier New",
+    "Microsoft Sans Serif",
+    "Wingdings"
+   ]
+  },
+  "te fantasy": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial",
+    "Courier New",
+    "Microsoft Sans Serif",
+    "Wingdings"
+   ]
+  },
+  "te math": {
+   "latin": [
+    "Cambria Math"
+   ],
+   "script": [
+    "Cambria Math",
+    "Bahnschrift",
+    "Gabriola",
+    "MS Gothic",
+    "MS PGothic",
+    "MS UI Gothic",
+    "Marlett",
+    "Microsoft Himalaya",
+    "Microsoft Yi Baiti",
+    "MingLiU_HKSCS-ExtB",
+    "MingLiU_MSCS-ExtB",
+    "NSimSun",
+    "Nirmala Text",
+    "Segoe Fluent Icons",
+    "Segoe MDL2 Assets",
+    "SimSun-ExtB",
+    "SimSun-ExtG",
+    "Sitka Text",
+    "Twemoji Mozilla",
+    "Webdings"
+   ]
+  },
+  "te monospace": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial",
+    "Courier New",
+    "Microsoft Sans Serif",
+    "Wingdings"
+   ]
+  },
+  "te sans-serif": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial",
+    "Courier New",
+    "Microsoft Sans Serif",
+    "Wingdings"
+   ]
+  },
+  "te serif": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial",
+    "Courier New",
+    "Microsoft Sans Serif",
+    "Wingdings"
+   ]
+  },
+  "te system-ui": {
+   "latin": [
+    "Ebrima",
+    "Gadugi",
+    "Segoe UI",
+    "Yu Gothic UI"
+   ],
+   "script": [
+    "Ebrima",
+    "Gadugi",
+    "Segoe UI",
+    "Yu Gothic UI",
+    "Leelawadee UI",
+    "Leelawadee UI Semilight",
+    "Malgun Gothic",
+    "Malgun Gothic Semilight",
+    "Microsoft JhengHei",
+    "Microsoft JhengHei Light",
+    "Microsoft YaHei",
+    "Nirmala UI",
+    "Segoe UI Black",
+    "Segoe UI Emoji",
+    "Segoe UI Historic",
+    "Segoe UI Symbol",
+    "Yu Gothic UI Light",
+    "Yu Gothic UI Semibold",
+    "Yu Gothic UI Semilight"
+   ]
+  },
+  "th (none)": {
+   "latin": [
+    "Tahoma"
+   ],
+   "script": [
+    "Tahoma",
+    "Verdana"
+   ]
+  },
+  "th cursive": {
+   "latin": [
+    "Tahoma"
+   ],
+   "script": [
+    "Tahoma",
+    "Verdana"
+   ]
+  },
+  "th fantasy": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial",
+    "Courier New",
+    "Wingdings"
+   ]
+  },
+  "th math": {
+   "latin": [
+    "Cambria Math"
+   ],
+   "script": [
+    "Cambria Math",
+    "Bahnschrift",
+    "Gabriola",
+    "MS Gothic",
+    "MS PGothic",
+    "MS UI Gothic",
+    "Marlett",
+    "Microsoft Himalaya",
+    "Microsoft Yi Baiti",
+    "MingLiU_HKSCS-ExtB",
+    "MingLiU_MSCS-ExtB",
+    "NSimSun",
+    "Nirmala Text",
+    "Nirmala Text Semilight",
+    "Segoe Fluent Icons",
+    "Segoe MDL2 Assets",
+    "SimSun-ExtB",
+    "SimSun-ExtG",
+    "Sitka Text",
+    "Twemoji Mozilla",
+    "Webdings"
+   ]
+  },
+  "th monospace": {
+   "latin": [
+    "Tahoma"
+   ],
+   "script": [
+    "Tahoma",
+    "Verdana"
+   ]
+  },
+  "th sans-serif": {
+   "latin": [
+    "Tahoma"
+   ],
+   "script": [
+    "Tahoma",
+    "Verdana"
+   ]
+  },
+  "th serif": {
+   "latin": [
+    "Tahoma"
+   ],
+   "script": [
+    "Tahoma",
+    "Verdana"
+   ]
+  },
+  "th system-ui": {
+   "latin": [
+    "Ebrima",
+    "Gadugi",
+    "Segoe UI",
+    "Yu Gothic UI"
+   ],
+   "script": [
+    "Ebrima",
+    "Gadugi",
+    "Segoe UI",
+    "Yu Gothic UI",
+    "Malgun Gothic",
+    "Malgun Gothic Semilight",
+    "Microsoft JhengHei",
+    "Microsoft JhengHei Light",
+    "Microsoft YaHei",
+    "Nirmala UI",
+    "Nirmala UI Semilight",
+    "Segoe UI Black",
+    "Segoe UI Emoji",
+    "Segoe UI Historic",
+    "Segoe UI Symbol",
+    "Yu Gothic UI Light",
+    "Yu Gothic UI Semibold",
+    "Yu Gothic UI Semilight"
+   ]
+  },
+  "zh-CN (none)": {
+   "latin": [
+    "Microsoft YaHei"
+   ],
+   "script": [
+    "Microsoft YaHei",
+    "Ebrima",
+    "Gadugi",
+    "Leelawadee UI",
+    "Leelawadee UI Semilight",
+    "Malgun Gothic",
+    "Malgun Gothic Semilight",
+    "Microsoft JhengHei",
+    "Microsoft JhengHei Light",
+    "Nirmala UI",
+    "Nirmala UI Semilight",
+    "Segoe UI",
+    "Segoe UI Black",
+    "Segoe UI Emoji",
+    "Segoe UI Historic",
+    "Segoe UI Symbol",
+    "Yu Gothic UI",
+    "Yu Gothic UI Light",
+    "Yu Gothic UI Semibold",
+    "Yu Gothic UI Semilight"
+   ]
+  },
+  "zh-CN cursive": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial",
+    "Courier New",
+    "Microsoft Sans Serif",
+    "Wingdings"
+   ]
+  },
+  "zh-CN fantasy": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial",
+    "Courier New",
+    "Microsoft Sans Serif",
+    "Wingdings"
+   ]
+  },
+  "zh-CN math": {
+   "latin": [
+    "Cambria Math"
+   ],
+   "script": [
+    "Cambria Math",
+    "Bahnschrift",
+    "Gabriola",
+    "MS Gothic",
+    "MS PGothic",
+    "MS UI Gothic",
+    "Marlett",
+    "Microsoft Himalaya",
+    "Microsoft Yi Baiti",
+    "MingLiU_HKSCS-ExtB",
+    "MingLiU_MSCS-ExtB",
+    "NSimSun",
+    "Nirmala Text",
+    "Nirmala Text Semilight",
+    "Segoe Fluent Icons",
+    "Segoe MDL2 Assets",
+    "SimSun-ExtB",
+    "SimSun-ExtG",
+    "Sitka Text",
+    "Twemoji Mozilla",
+    "Webdings"
+   ]
+  },
+  "zh-CN monospace": {
+   "latin": [
+    "MingLiU-ExtB",
+    "SimSun"
+   ],
+   "script": [
+    "MingLiU-ExtB",
+    "SimSun",
+    "PMingLiU-ExtB"
+   ]
+  },
+  "zh-CN sans-serif": {
+   "latin": [
+    "Microsoft YaHei"
+   ],
+   "script": [
+    "Microsoft YaHei",
+    "Ebrima",
+    "Gadugi",
+    "Leelawadee UI",
+    "Leelawadee UI Semilight",
+    "Malgun Gothic",
+    "Malgun Gothic Semilight",
+    "Microsoft JhengHei",
+    "Microsoft JhengHei Light",
+    "Nirmala UI",
+    "Nirmala UI Semilight",
+    "Segoe UI",
+    "Segoe UI Black",
+    "Segoe UI Emoji",
+    "Segoe UI Historic",
+    "Segoe UI Symbol",
+    "Yu Gothic UI",
+    "Yu Gothic UI Light",
+    "Yu Gothic UI Semibold",
+    "Yu Gothic UI Semilight"
+   ]
+  },
+  "zh-CN serif": {
+   "latin": [
+    "MingLiU-ExtB",
+    "SimSun"
+   ],
+   "script": [
+    "MingLiU-ExtB",
+    "SimSun",
+    "PMingLiU-ExtB"
+   ]
+  },
+  "zh-CN system-ui": {
+   "latin": [
+    "Ebrima",
+    "Gadugi",
+    "Segoe UI",
+    "Yu Gothic UI"
+   ],
+   "script": [
+    "Ebrima",
+    "Gadugi",
+    "Segoe UI",
+    "Yu Gothic UI",
+    "Leelawadee UI",
+    "Leelawadee UI Semilight",
+    "Malgun Gothic",
+    "Malgun Gothic Semilight",
+    "Microsoft JhengHei",
+    "Microsoft JhengHei Light",
+    "Microsoft YaHei",
+    "Nirmala UI",
+    "Nirmala UI Semilight",
+    "Segoe UI Black",
+    "Segoe UI Emoji",
+    "Segoe UI Historic",
+    "Segoe UI Symbol",
+    "Yu Gothic UI Light",
+    "Yu Gothic UI Semibold",
+    "Yu Gothic UI Semilight"
+   ]
+  },
+  "zh-HK (none)": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial",
+    "Courier New",
+    "Microsoft Sans Serif",
+    "Wingdings"
+   ]
+  },
+  "zh-HK cursive": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial",
+    "Courier New",
+    "Microsoft Sans Serif",
+    "Wingdings"
+   ]
+  },
+  "zh-HK fantasy": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial",
+    "Courier New",
+    "Microsoft Sans Serif",
+    "Wingdings"
+   ]
+  },
+  "zh-HK math": {
+   "latin": [
+    "Cambria Math"
+   ],
+   "script": [
+    "Cambria Math",
+    "Bahnschrift",
+    "Gabriola",
+    "MS Gothic",
+    "MS PGothic",
+    "MS UI Gothic",
+    "Marlett",
+    "Microsoft Himalaya",
+    "Microsoft Yi Baiti",
+    "MingLiU_HKSCS-ExtB",
+    "MingLiU_MSCS-ExtB",
+    "NSimSun",
+    "Nirmala Text",
+    "Nirmala Text Semilight",
+    "Segoe Fluent Icons",
+    "Segoe MDL2 Assets",
+    "SimSun-ExtB",
+    "SimSun-ExtG",
+    "Sitka Text",
+    "Twemoji Mozilla",
+    "Webdings"
+   ]
+  },
+  "zh-HK monospace": {
+   "latin": [
+    "MS Gothic",
+    "MingLiU_HKSCS-ExtB",
+    "MingLiU_MSCS-ExtB",
+    "NSimSun",
+    "SimSun-ExtB",
+    "SimSun-ExtG"
+   ],
+   "script": [
+    "MS Gothic",
+    "MingLiU_HKSCS-ExtB",
+    "MingLiU_MSCS-ExtB",
+    "NSimSun",
+    "SimSun-ExtB",
+    "SimSun-ExtG",
+    "Bahnschrift",
+    "Cambria Math",
+    "Gabriola",
+    "MS PGothic",
+    "MS UI Gothic",
+    "Marlett",
+    "Microsoft Himalaya",
+    "Microsoft Yi Baiti",
+    "Nirmala Text",
+    "Nirmala Text Semilight",
+    "Segoe Fluent Icons",
+    "Segoe MDL2 Assets",
+    "Sitka Text",
+    "Twemoji Mozilla",
+    "Webdings"
+   ]
+  },
+  "zh-HK sans-serif": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial",
+    "Courier New",
+    "Microsoft Sans Serif",
+    "Wingdings"
+   ]
+  },
+  "zh-HK serif": {
+   "latin": [
+    "Times New Roman"
+   ],
+   "script": [
+    "Times New Roman"
+   ]
+  },
+  "zh-HK system-ui": {
+   "latin": [
+    "Ebrima",
+    "Gadugi",
+    "Segoe UI",
+    "Yu Gothic UI"
+   ],
+   "script": [
+    "Ebrima",
+    "Gadugi",
+    "Segoe UI",
+    "Yu Gothic UI",
+    "Leelawadee UI",
+    "Leelawadee UI Semilight",
+    "Malgun Gothic",
+    "Malgun Gothic Semilight",
+    "Microsoft JhengHei",
+    "Microsoft JhengHei Light",
+    "Microsoft YaHei",
+    "Nirmala UI",
+    "Nirmala UI Semilight",
+    "Segoe UI Black",
+    "Segoe UI Emoji",
+    "Segoe UI Historic",
+    "Segoe UI Symbol",
+    "Yu Gothic UI Light",
+    "Yu Gothic UI Semibold",
+    "Yu Gothic UI Semilight"
+   ]
+  },
+  "zh-TW (none)": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial"
+   ]
+  },
+  "zh-TW cursive": {
+   "script": [
+    "Courier New",
+    "SimSun-ExtG",
+    "Twemoji Mozilla"
+   ]
+  },
+  "zh-TW fantasy": {
+   "script": [
+    "Courier New",
+    "SimSun-ExtG",
+    "Twemoji Mozilla"
+   ]
+  },
+  "zh-TW math": {
+   "script": [
+    "Gabriola",
+    "MS Gothic",
+    "MS PGothic",
+    "MS UI Gothic",
+    "Microsoft Himalaya",
+    "SimSun-ExtB",
+    "Sitka Text"
+   ]
+  },
+  "zh-TW monospace": {
+   "latin": [
+    "MingLiU-ExtB",
+    "MingLiU_HKSCS-ExtB",
+    "MingLiU_MSCS-ExtB",
+    "SimSun"
+   ],
+   "script": [
+    "MingLiU-ExtB",
+    "MingLiU_HKSCS-ExtB",
+    "MingLiU_MSCS-ExtB",
+    "SimSun",
+    "Cambria Math",
+    "Lucida Console",
+    "PMingLiU-ExtB",
+    "Webdings"
+   ]
+  },
+  "zh-TW sans-serif": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial"
+   ]
+  },
+  "zh-TW serif": {
+   "latin": [
+    "Times New Roman"
+   ],
+   "script": [
+    "Times New Roman"
+   ]
+  },
+  "zh-TW system-ui": {
+   "latin": [
+    "Ebrima",
+    "Gadugi",
+    "Microsoft PhagsPa",
+    "Segoe UI"
+   ],
+   "script": [
+    "Ebrima",
+    "Gadugi",
+    "Microsoft PhagsPa",
+    "Segoe UI",
+    "Leelawadee UI",
+    "Leelawadee UI Semilight",
+    "Microsoft JhengHei",
+    "Microsoft JhengHei Light",
+    "Palatino Linotype",
+    "Segoe UI Black",
+    "Segoe UI Emoji",
+    "Segoe UI Historic",
+    "Segoe UI Symbol"
+   ]
+  }
+ }
+}

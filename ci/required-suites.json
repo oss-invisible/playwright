@@ -2571,7 +2571,7 @@
   "marker": "e2e",
   "needs_root": false,
   "linux_twin": "wrapper.e2e.suite.linux.1",
-  "note": "The font names a page asks, the canvas text metrics and the CSS generics, on ours and on retail Firefox 159 on the same Windows, on a windows-11-arm runner: the font files of its image are those of the reference set, and the engine there is the x64 one in emulation. Linux has no retail reference for Windows text.",
+  "note": "The font names a page asks and the canvas text metrics, on ours and on retail Firefox 159 on the same Windows, and the CSS generics against the record of that retail, on a windows-11-arm runner: the font files of its image are those of the reference set, and the engine there is the x64 one in emulation. Linux has no retail reference for Windows text.",
   "run": "suite_run"
  }
 ]

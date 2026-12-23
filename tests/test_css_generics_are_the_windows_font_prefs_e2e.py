@@ -1,94 +1,101 @@
-"""A CSS generic draws with the family Windows Firefox chooses for it, in every language group of ``greprefs.js``.
+"""A CSS generic draws with the family retail Firefox 159 for Windows draws it with, in every language group of Firefox's font preferences.
 
-A page asks ``serif``, ``sans-serif``, ``monospace``, ``cursive``, ``fantasy``, ``math`` or nothing at all, under a ``lang``, and reads the width of its text. Firefox takes
-``font.name.<generic>.<group>`` and then ``font.name-list.<generic>.<group>`` from the default prefs, which on Windows are the ones of ``greprefs.js``. The expectation is that list written
-as a CSS ``font-family`` under the same ``lang``: the first family the machine has draws both. The prefs are read from the ``omni.ja`` of the browser under test, which the engine builds with
-the Windows values on every host; the same page holds on retail Firefox for Windows.
+A page asks ``serif``, ``sans-serif``, ``monospace``, ``cursive``, ``fantasy``, ``system-ui``, ``math`` or nothing at all, under a ``lang``, or writes an emoji, and reads the size of its text.
+The expectation is a record of retail: ``data/css_generics_retail_159.json`` names, for each of those, the Windows families that draw exactly what retail drew with the generic, once on a Latin
+string and once on a string of the script of the language (two strings, because a family can draw the one and leave the other to a fallback). The record names families, not sizes, so it holds on
+every host: the generic and the family are measured in the same browser.
 
-A row whose list names no family the machine has says nothing and is left out: a family list in CSS then ends on the default of the language, the generic does not (retail does the same).
+The record is written from a retail Firefox, never by hand: ``python tests/test_css_generics_are_the_windows_font_prefs_e2e.py <retail firefox.exe>``, on a Windows with the fonts of the reference.
 """
 from __future__ import annotations
 
+import hashlib
+import http.server
 import json
-import re
-import struct
-import zlib
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import time
 from pathlib import Path
-from typing import Dict, List
+from typing import Any, Dict, List
 
 import pytest
+from _font_families import FAMILIES
 
 pytestmark = pytest.mark.e2e
 
-#: A language tag Gecko puts in each language group.
+RECORD = Path(__file__).resolve().parent / "data" / "css_generics_retail_159.json"
+
+#: A language tag Gecko puts in each language group, and a string of its script.
 LANGS = {
-    "ar": "ar", "el": "el", "he": "he", "ja": "ja", "ko": "ko", "th": "th", "x-armn": "hy", "x-beng": "bn", "x-cans": "iu", "x-cyrillic": "ru", "x-devanagari": "hi",
-    "x-ethi": "am", "x-geor": "ka", "x-gujr": "gu", "x-guru": "pa", "x-khmr": "km", "x-knda": "kn", "x-mlym": "ml", "x-orya": "or", "x-sinh": "si", "x-tamil": "ta",
-    "x-telu": "te", "x-tibt": "bo", "x-western": "en", "zh-CN": "zh-CN", "zh-HK": "zh-HK", "zh-TW": "zh-TW",
+    "ar": "العربية", "el": "αβγδεζηθ", "he": "אבגדהוז", "ja": "日本語かなカナ", "ko": "한글가나다", "th": "ภาษาไทย", "hy": "հայերեն", "bn": "বাংলা", "iu": "ᐃᓄᒃᑎᑐᑦ",
+    "ru": "привет мир", "hi": "हिन्दी", "am": "አማርኛ", "ka": "ქართული", "gu": "ગુજરાતી", "pa": "ਪੰਜਾਬੀ", "km": "ភាសាខ្មែរ", "kn": "ಕನ್ನಡ", "ml": "മലയാളം", "or": "ଓଡ଼ିଆ", "si": "සිංහල", "ta": "தமிழ்",
+    "te": "తెలుగు", "bo": "བོད་ཡིག", "en": "∑∫√π≈≠", "zh-CN": "中文简体字", "zh-HK": "中文繁體字", "zh-TW": "中文繁體字",
 }
-GENERICS = ("serif", "sans-serif", "monospace", "cursive", "fantasy")
-SAMPLE = "mmmmWWWWlli0123 The quick brown fox jumps"
+#: The empty generic is a text with no ``font-family``: the default of the language.
+GENERICS = ("serif", "sans-serif", "monospace", "cursive", "fantasy", "system-ui", "math", "")
+LATIN = "mmmmWWWWlli0123 The quick brown fox jumps"
+EMOJI = "😀👍🏽🎉❤️"
 
-PREF = re.compile(r'^\s*pref\(\s*"(font\.[^"]+)"\s*,\s*(.*?)\s*\)\s*;\s*(?://.*)?$', re.M)
+#: [row name, lang, generic, script string]
+ROWS = [["%s %s" % (lang, generic or "(none)"), lang, generic, script] for lang, script in LANGS.items() for generic in GENERICS] + [["emoji", "en", "", EMOJI]]
 
-#: Per row: the width the generic draws, the width the list draws, and whether the machine has a family of the list (the list then differs from some generic put after it).
-MEASURE = """rows => rows.map(([lang, generic, expected]) => {
-  const width = (family, under = lang) => {
-    const span = document.createElement("span");
-    span.lang = under;
-    span.style.cssText = "font-size:64px;white-space:pre";
-    if (family) span.style.fontFamily = family;
-    span.textContent = %s;
-    document.body.appendChild(span);
-    const out = span.getBoundingClientRect().width;
-    span.remove();
-    return out;
-  };
-  // Under "en" the three generics are three different fonts, so a list with a present family differs from at least one of them.
-  const present = ["serif", "sans-serif", "monospace"].some(after => width(expected + ", " + after, "en") !== width(after, "en"));
-  return [width(generic), width(expected), present];
-})""" % json.dumps(SAMPLE)
+#: Size of a span of ``text`` under ``lang`` with ``family`` (empty: no ``font-family``). For the emoji only the width: the height is the primary font's line, which the emoji do not come from.
+SIZE = """
+const size = (lang, family, text) => {
+  const span = document.createElement("span");
+  span.lang = lang;
+  span.style.cssText = "font-size:64px;white-space:pre";
+  if (family) span.style.fontFamily = family;
+  span.textContent = text;
+  document.body.appendChild(span);
+  const box = span.getBoundingClientRect();
+  span.remove();
+  return text === %s ? String(box.width) : box.width + "x" + box.height;
+};
+// Under "en" the three generics are three different fonts, so a list with a present family differs from at least one of them.
+const present = family => ["serif", "sans-serif", "monospace"].some(after => size("en", '"' + family + '", ' + after, %s) !== size("en", after, %s));
+""" % (json.dumps(EMOJI), json.dumps(LATIN), json.dumps(LATIN))
 
-#: Rows that say something with the Windows 11 font set of the package: retail 159 has a family of the list for these.
-CHECKED_AT_LEAST = 60
+#: The families of the record a browser does not have, and every row whose generic does not draw as the first family recorded for it.
+COMPARE = """([rows, record, latin]) => {
+  %s
+  const missing = new Set(), wrong = {};
+  let compared = 0;
+  for (const [name, lang, generic, script] of rows) {
+    for (const [key, text] of [["latin", latin], ["script", script]]) {
+      const families = (record[name] || {})[key];
+      if (!families) continue;
+      compared++;
+      if (!present(families[0])) missing.add(families[0]);
+      const got = size(lang, generic, text), want = size(lang, '"' + families[0] + '"', text);
+      if (got !== want) wrong[name + " " + key] = [got, want, families[0]];
+    }
+  }
+  return {compared, missing: [...missing], wrong};
+}""" % SIZE
 
-
-def jar_member(data: bytes, name: str) -> bytes:
-    """One member of a Mozilla jar. ``zipfile`` cannot read an optimised ``omni.ja`` (its central directory comes first), so the record of the member is searched directly."""
-    at = data.find(b"PK\x01\x02")
-    while at >= 0:
-        method, size = struct.unpack_from("<H", data, at + 10)[0], struct.unpack_from("<I", data, at + 20)[0]
-        name_len, local = struct.unpack_from("<H", data, at + 28)[0], struct.unpack_from("<I", data, at + 42)[0]
-        if data[at + 46:at + 46 + name_len] == name.encode():
-            local_name, local_extra = struct.unpack_from("<HH", data, local + 26)
-            start = local + 30 + local_name + local_extra
-            raw = data[start:start + size]
-            return zlib.decompress(raw, -15) if method == 8 else raw
-        at = data.find(b"PK\x01\x02", at + 4)
-    raise KeyError(name)
-
-
-def font_prefs(install: Path) -> Dict[str, str]:
-    """name -> value of the ``font.*`` string prefs of the build's ``greprefs.js``, the last line winning, as Firefox reads it."""
-    text = jar_member((install / "omni.ja").read_bytes(), "greprefs.js").decode("utf-8", "replace")
-    return {name: value[1:-1] for name, value in PREF.findall(text) if value.startswith('"')}
-
-
-def rows(prefs: Dict[str, str]) -> List[list]:
-    """[lang, the CSS generic (empty: no ``font-family``), the family list the prefs give it] for every group and generic the prefs name."""
-    def families(generic: str, group: str) -> str:
-        names = [prefs.get("font.name.%s.%s" % (generic, group), "")] + prefs.get("font.name-list.%s.%s" % (generic, group), "").split(",")
-        return ", ".join(json.dumps(n.strip()) for n in names if n.strip())
-
-    out = []
-    for group, lang in LANGS.items():
-        for generic in GENERICS:
-            expected = families(generic, group)
-            if expected:
-                out.append([lang, generic, expected])
-        out.append([lang, "", families(prefs.get("font.default.%s" % group, "serif"), group)])
-    out.append(["en", "math", families("serif", "x-math")])
-    return [row for row in out if row[2]]
+#: Run on retail to write the record.
+CAPTURE = """([rows, families, latin]) => {
+  %s
+  const there = families.filter(present), record = {};
+  for (const [name, lang, generic, script] of rows) {
+    for (const [key, text] of [["latin", latin], ["script", script]]) {
+      const got = size(lang, generic, text);
+      if (name === "emoji" && key === "latin") continue;
+      const same = there.filter(family => size(lang, '"' + family + '"', text) === got);
+      if (same.length) (record[name] = record[name] || {})[key] = same;
+    }
+    // The test draws the first family: the one that also draws the Latin string (a family without the script draws it by the same fallback as
+    // the generic, and says nothing about which font the generic took), and for the emoji an emoji font.
+    const answers = record[name] || {}, rank = family => (name === "emoji" ? !family.includes("Emoji") : !(answers.latin || []).includes(family)) ? 1 : 0;
+    if (answers.script) answers.script.sort((a, b) => rank(a) - rank(b));
+  }
+  return record;
+}""" % SIZE
 
 
 @pytest.fixture(scope="module")
@@ -99,10 +106,64 @@ def page(firefox_binary):
         yield browser.new_page()
 
 
-def test_every_css_generic_draws_with_the_windows_family(page, firefox_binary):
-    table = rows(font_prefs(Path(firefox_binary).parent))
-    assert {lang for lang, _, _ in table} == set(LANGS.values()), "a language group with no family list at all"
-    measured = [(row, got, want) for row, (got, want, present) in zip(table, page.evaluate(MEASURE, table)) if present]
-    assert len(measured) >= CHECKED_AT_LEAST, "only %d rows have a family on this machine" % len(measured)
-    wrong = {"%s %s" % (lang, generic or "(none)"): (got, want, expected) for (lang, generic, expected), got, want in measured if got != want}
-    assert not wrong, "the generic is not drawn with the family list of the prefs: %r" % wrong
+def test_every_css_generic_draws_with_the_family_of_retail(page):
+    record = json.loads(RECORD.read_text(encoding="utf-8"))["rows"]
+    out = page.evaluate(COMPARE, [ROWS, record, LATIN])
+    expected = sum(len(record.get(name, {})) for name, *_ in ROWS)
+    assert set(record) <= {name for name, *_ in ROWS}, "the record names rows the test does not measure"
+    assert out["compared"] == expected, "%d of %d recorded answers compared" % (out["compared"], expected)
+    assert not out["missing"], "families retail draws a generic with are not installed: %r" % out["missing"]
+    assert not out["wrong"], "%d generics do not draw as on retail (generic, family, family name): %r" % (len(out["wrong"]), out["wrong"])
+
+
+def capture(retail: str) -> None:
+    """Writes RECORD from the retail Firefox at ``retail``: a page on 127.0.0.1 measures and posts its answer back."""
+    answer: List[bytes] = []
+    done = threading.Event()
+    page_html = ('<!doctype html><meta charset="utf-8"><body><script>const run = %s;\n'
+                 'fetch("/", {method: "POST", body: JSON.stringify(run(%s))});</script>' % (CAPTURE, json.dumps([ROWS, FAMILIES, LATIN]))).encode("utf-8")
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):  # noqa: N802
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(page_html)))
+            self.end_headers()
+            self.wfile.write(page_html)
+
+        def do_POST(self):  # noqa: N802
+            answer.append(self.rfile.read(int(self.headers["Content-Length"])))
+            self.send_response(204)
+            self.end_headers()
+            done.set()
+
+        def log_message(self, *args):
+            pass
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    profile = tempfile.mkdtemp(prefix="generics-record-")
+    with open(os.path.join(profile, "user.js"), "w", encoding="utf-8") as fh:
+        for name, value in (("browser.shell.checkDefaultBrowser", "false"), ("browser.aboutwelcome.enabled", "false"),
+                            ("datareporting.policy.dataSubmissionEnabled", "false"), ("app.update.disabledForTesting", "true")):
+            fh.write('user_pref("%s", %s);\n' % (name, value))
+    process = subprocess.Popen([retail, "-headless", "-no-remote", "-wait-for-browser", "-profile", profile, "http://127.0.0.1:%d/" % server.server_port],
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        if not done.wait(300):
+            raise SystemExit("retail did not answer")
+    finally:
+        subprocess.run(["taskkill", "/T", "/F", "/PID", str(process.pid)], capture_output=True)
+        time.sleep(2)
+        shutil.rmtree(profile, ignore_errors=True)
+        server.shutdown()
+    rows: Dict[str, Any] = json.loads(answer[0])
+    ini = (Path(retail).parent / "application.ini").read_text(encoding="utf-8")
+    build = {key: next(line.split("=", 1)[1] for line in ini.splitlines() if line.startswith(key + "=")) for key in ("Version", "BuildID")}
+    build["xul.dll sha256"] = hashlib.sha256((Path(retail).parent / "xul.dll").read_bytes()).hexdigest()
+    RECORD.write_text(json.dumps({"retail": build, "rows": rows}, ensure_ascii=False, indent=1, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
+    print("%d rows with a family, %d without: %s" % (len(rows), len(ROWS) - len(rows), [name for name, *_ in ROWS if name not in rows]))
+
+
+if __name__ == "__main__":
+    capture(sys.argv[1])
