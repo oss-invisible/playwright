@@ -275,7 +275,8 @@
    "tests/test_route_superseded_e2e.py",
    "tests/test_closing_one_of_four_browsers_does_not_hold_the_loop_e2e.py",
    "tests/test_a_drag_keeps_its_buttons_pressed_e2e.py",
-   "tests/test_a_context_closed_while_its_popup_is_built_leaves_the_client_whole_e2e.py"
+   "tests/test_a_context_closed_while_its_popup_is_built_leaves_the_client_whole_e2e.py",
+   "tests/test_a_click_that_closes_its_page_e2e.py"
   ],
   "marker": "e2e",
   "needs_root": false,
@@ -597,6 +598,7 @@
    "tests/test_a_closed_context_leaves_nothing_in_the_registry.py",
    "tests/test_a_closed_page_says_nothing.py",
    "tests/test_a_closed_pipe_is_a_closed_target.py",
+   "tests/test_a_command_on_a_closed_target_says_playwrights_error.py",
    "tests/test_a_commit_at_any_point_of_the_hand_over_reaches_the_client_once.py",
    "tests/test_a_context_of_a_client_that_left_is_closed.py",
    "tests/test_a_context_proxy_carries_its_measured_udp_exit.py",
@@ -604,6 +606,7 @@
    "tests/test_a_context_that_closes_owes_only_its_keepalive.py",
    "tests/test_a_context_with_a_proxy_of_its_own_follows_the_exit_of_that_proxy.py",
    "tests/test_a_context_with_its_own_proxy_follows_its_exit_mid_session.py",
+   "tests/test_a_crash_that_starts_no_reporter_is_not_a_reporter_missed.py",
    "tests/test_a_detached_frame_answers_detached.py",
    "tests/test_a_dialog_is_a_protocol_object.py",
    "tests/test_a_dialog_is_answered_after_a_pause.py",
@@ -1114,6 +1117,7 @@
    "tests/test_a_closed_context_leaves_nothing_in_the_registry.py",
    "tests/test_a_closed_page_says_nothing.py",
    "tests/test_a_closed_pipe_is_a_closed_target.py",
+   "tests/test_a_command_on_a_closed_target_says_playwrights_error.py",
    "tests/test_a_commit_at_any_point_of_the_hand_over_reaches_the_client_once.py",
    "tests/test_a_context_of_a_client_that_left_is_closed.py",
    "tests/test_a_context_proxy_carries_its_measured_udp_exit.py",
@@ -1121,6 +1125,7 @@
    "tests/test_a_context_that_closes_owes_only_its_keepalive.py",
    "tests/test_a_context_with_a_proxy_of_its_own_follows_the_exit_of_that_proxy.py",
    "tests/test_a_context_with_its_own_proxy_follows_its_exit_mid_session.py",
+   "tests/test_a_crash_that_starts_no_reporter_is_not_a_reporter_missed.py",
    "tests/test_a_detached_frame_answers_detached.py",
    "tests/test_a_dialog_is_a_protocol_object.py",
    "tests/test_a_dialog_is_answered_after_a_pause.py",
@@ -1643,6 +1648,7 @@
   "min_tests": 268,
   "exact": true,
   "tests": [
+   "tests/test_a_click_that_closes_its_page_e2e.py",
    "tests/test_a_click_whose_release_the_client_holds_keeps_its_activation_e2e.py",
    "tests/test_a_context_language_is_the_accept_language_of_every_request_e2e.py",
    "tests/test_a_frame_of_another_site_answers_after_its_top_page_held_its_thread_e2e.py",
@@ -1915,6 +1921,7 @@
   "min_tests": 134,
   "exact": true,
   "tests": [
+   "tests/test_a_call_in_flight_at_a_close_raises_playwrights_error_e2e.py",
    "tests/test_a_click_in_an_iframe_lands_at_the_frames_own_screen_origin_e2e.py",
    "tests/test_a_click_reaches_an_element_a_scrolling_box_hides_e2e.py",
    "tests/test_a_context_route_leaves_the_cache_on_e2e.py",
@@ -1977,6 +1984,7 @@
   "exact": true,
   "tests": [
    "tests/test_a_change_of_the_persona_file_reaches_a_remote_clients_new_contexts_and_leaves_no_trace_in_the_page_e2e.py",
+   "tests/test_a_click_that_closes_its_page_e2e.py",
    "tests/test_a_click_under_the_login_autocomplete_list_reaches_the_page_e2e.py",
    "tests/test_a_context_that_ends_leaves_no_process_e2e.py",
    "tests/test_a_file_chooser_reaches_every_client_e2e.py",
@@ -2298,6 +2306,7 @@
   ],
   "exact": true,
   "tests": [
+   "tests/test_a_call_in_flight_at_a_close_raises_playwrights_error_e2e.py",
    "tests/test_a_context_closed_while_its_popup_is_built_leaves_the_client_whole_e2e.py",
    "tests/test_a_field_is_typed_after_a_pause.py",
    "tests/test_a_mouse_has_no_pressure_as_a_real_mouse_e2e.py",

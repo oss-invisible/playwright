@@ -55,6 +55,7 @@ from .exit_follow import ExitFollow
 from ._threads import ThreadStarterLease
 from .pointer import Pointer
 from .dispatcher import (Announcements, Dispatcher, ExpectNotMet, ProtocolException,
+                         _target_is_gone,
                          Server, current_call)
 from invisible_core.juggler.injected import (ContextDestroyed, EvaluationError,
                                              InjectedScript, js_truthy)
@@ -869,6 +870,7 @@ class ElementHandleDispatcher(Dispatcher):
         "isDisabled": "op_is_disabled",
         "isChecked": "op_is_checked",
         "isEditable": "op_is_editable",
+        "waitForSelector": "op_wait_for_selector",
         "waitForElementState": "op_wait_for_element_state",
         "dblclick": "op_dblclick",
         "tap": "op_tap",
@@ -1032,6 +1034,9 @@ class ElementHandleDispatcher(Dispatcher):
     # selector is resolved, entering frames included.
     def op_query_selector(self, params: Dict) -> Any:
         return self.frame._query_selector(params, root=self.object_id)
+
+    def op_wait_for_selector(self, params: Dict) -> Any:
+        return self.frame.op_wait_for_selector(params, root=self.object_id)
 
     def op_query_selector_all(self, params: Dict) -> Any:
         return self.frame._query_selector_all(params, root=self.object_id)
@@ -2197,12 +2202,15 @@ class FrameDispatcher(Dispatcher):
             timeout=self._timeout(params))
         return None
 
-    def op_wait_for_selector(self, params: Dict) -> Any:
-        frame_id, selector = self.enter_frames(params["selector"])
+    def op_wait_for_selector(self, params: Dict, root: Optional[str] = None) -> Any:
+        """`waitForSelector` of the frame (`root` None) or of an element handle (`root`: its objectId, so the wait looks inside it)."""
+        frame_id, selector = self._enter(params["selector"], root)
         state = params.get("state") or "visible"
+        scope = self._scope(frame_id, root)
         object_id = self.actions.wait_for_selector(
             selector, state=state, timeout=self._timeout(params),
-            frame_id=frame_id, strict=self._act_opts(params)["strict"])
+            frame_id=frame_id, strict=self._act_opts(params)["strict"],
+            **({"root": scope} if scope else {}))
         if object_id is None:
             return {"element": None}
         handle = ElementHandleDispatcher(
@@ -3469,12 +3477,6 @@ def _viewport_as_told(viewport: Optional[Dict[str, Any]]) -> Optional[Dict[str, 
     return {"width": viewport["width"], "height": viewport["height"]}
 
 
-def _target_is_gone(error: BaseException) -> bool:
-    """Whether a failed command failed because the target or its session no longer exists (the engine closed the tab under it)."""
-    if isinstance(error, juggler.TargetClosedError):
-        return True
-    text = str(error).lower()
-    return "cannot find session" in text or "target closed" in text or "session closed" in text
 class BindingCallDispatcher(Dispatcher):
     """One call of an exposed function, waiting for the client's answer.
 
