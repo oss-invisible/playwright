@@ -25,11 +25,19 @@ pytestmark = [pytest.mark.e2e, pytest.mark.wall_clock]
 _SEED = 42
 
 
+#: The button asks for an audio output inside its own click, so the call has the
+#: page's own user activation, and leaves the answer in the title.
+_BODY = (b"<!doctype html><title>e</title><button id=s>s</button><script>"
+         b"s.onclick = () => navigator.mediaDevices.selectAudioOutput().then("
+         b"d => document.title = 'ok ' + d.kind,"
+         b"e => document.title = 'rejected ' + e.name)</script>")
+
+
 class _Page(http.server.BaseHTTPRequestHandler):
     """A page on 127.0.0.1: a potentially trustworthy origin, so mediaDevices exists."""
 
     def do_GET(self):
-        body = b"<!doctype html><title>e</title>"
+        body = _BODY
         self.send_response(200)
         self.send_header("Content-Type", "text/html")
         self.send_header("Content-Length", str(len(body)))
@@ -67,8 +75,11 @@ MEASURE ="""async () => {
 }"""
 
 
-def test_the_first_enumeration_takes_the_declared_time(firefox_binary):
+def test_the_first_enumeration_takes_the_declared_time(firefox_binary, record_property):
     (first, kinds), *later = _measure(firefox_binary)
+    # Recorded, not bounded: what two builds of the engine are compared by.
+    record_property("first_enumeration_ms", round(first))
+    print("first enumeration: %d ms" % first)
     from invisible_core._fpforge import generate_profile
     declared = generate_profile(_SEED).hardware.media_enumeration_ms
     assert kinds == "audioinput,videoinput"
@@ -188,3 +199,49 @@ def test_the_camera_only_enumeration_never_asks_the_host_speakers(
     assert "videoinput" in kinds, kinds
     assert "host speakers asked: yes" not in declared, declared[-2000:]
     assert "host speakers asked: yes" in undeclared, undeclared[-2000:]
+
+
+# --- what a page can ask of the audio outputs, and be told about changes -----
+
+#: The devicechange events a page receives while it only lists the devices.
+CHANGES = """async () => {
+  let changes = 0;
+  navigator.mediaDevices.addEventListener('devicechange', () => changes++);
+  for (let i = 0; i < 3; i++) await navigator.mediaDevices.enumerateDevices();
+  await new Promise(done => setTimeout(done, 1500));
+  return changes;
+}"""
+
+#: setSinkId with the default output and with an output that does not exist.
+SINKS = """async () => {
+  const audio = new Audio();
+  const out = [];
+  for (const id of ['', 'no-such-output']) {
+    out.push(await audio.setSinkId(id).then(() => 'ok', e => e.name));
+  }
+  return out;
+}"""
+
+
+def test_a_declared_session_reports_no_device_change_and_answers_the_outputs_as_one_without_speakers(
+        firefox_binary):
+    """The declared session lists no audio output: no devicechange while it
+    lists, setSinkId accepts the default output and no other, and
+    selectAudioOutput finds none."""
+    from invisible_playwright import InvisiblePlaywright
+
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _Page)
+    srv.daemon_threads = True
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        with InvisiblePlaywright(seed=_SEED, binary_path=firefox_binary,
+                                 headless=True) as browser:
+            page = browser.new_page()
+            page.goto("http://127.0.0.1:%d/" % srv.server_address[1])
+            assert page.evaluate(CHANGES) == 0
+            assert page.evaluate(SINKS) == ["ok", "NotFoundError"]
+            page.click("#s")
+            page.wait_for_function("() => document.title !== 'e'")
+            assert page.title() == "rejected NotFoundError"
+    finally:
+        srv.shutdown()
