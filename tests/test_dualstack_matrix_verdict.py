@@ -1945,6 +1945,10 @@ HTTPS_QUESTION_SOCKS5_CELLS_ON_WINDOWS = (("proxy-socks5-none-v4first", "proxy-s
 CLOSES_76_WINDOWS = "76: the Windows reference of the matrix runs on a host of build 26100"      # the entries of the HTTPS question that exist because the reference of the matrix runs on a Windows below 22000 close when it runs on build 26100
 
 
+#: Behind a proxy that takes names only the session's own lookup asks both address families, where retail leaves the name to the proxy (project decision of 2026-12-21): one entry, on Windows, where the cell runs (candidate run 51243429625).
+PRE_NAMES_ONLY_DNS = ("preconnect-socks5", "preconnect.dns ours=A+AAAA retail=A", "windows")
+
+
 def test_the_entries_of_the_file_that_name_an_os_are_ones_the_system_runs_and_write_the_difference_the_comparison_writes():
     known = m.read_known()["differences"]
     named = [e for e in known if "os" in e]
@@ -1954,9 +1958,13 @@ def test_the_entries_of_the_file_that_name_an_os_are_ones_the_system_runs_and_wr
     assert {(e["cell"], e["signature"], e["os"]) for e in named} == (
         {("direct-cli46", "webrtc.ports ours=consecutive retail=apart", "linux"), ("e1-permission", "webrtc.host -rel:ports_consecutive=False +rel:ports_consecutive=True", "linux")}
         | {(c, m.difference_of("https_rr.h3hint", "no", "yes").signature, "linux") for c in HTTPS_QUESTION_PROXY_CELLS}      # behind an HTTP or an HTTPS proxy ours asks no HTTPS question until the engine 75 (the entries have until_engine 75)
-        | {(c, m.difference_of("https_rr.pre", "no", "yes").signature, "linux") for c in PRE_HTTPS_QUESTION_PROXY_CELLS})
+        | {(c, m.difference_of("https_rr.pre", "no", "yes").signature, "linux") for c in PRE_HTTPS_QUESTION_PROXY_CELLS}
+        | {PRE_NAMES_ONLY_DNS})
     for e in named:
         assert m.perimeter(m.cell_by_id(e["cell"]), e["os"]).runs, e
+        if (e["cell"], e["signature"], e["os"]) == PRE_NAMES_ONLY_DNS:
+            assert e["closes"].startswith("78: intended difference") and "until_engine" not in e and e["why"].strip(), e
+            continue
         until_75 = e.get("until_engine") == 75 and e["os"] == "linux"
         assert e["closes"].startswith("75: " if e["os"] == "windows" or until_75 else "74: E1, intended difference") and e["why"].strip(), e
         assert until_75 == (e["signature"].startswith(("https_rr.h3hint ours=no", "https_rr.pre ours=no"))), e
@@ -3801,7 +3809,7 @@ def test_the_lookup_limited_to_ipv4_is_declared_nowhere_since_the_engine_asks_a_
     assert not [e for e in known if e["signature"] in (DOH_ENTRY, PRE_DNS_ENTRY)], "nothing declares an A-only lookup"
     assert not [e for e in known if e["signature"].startswith("doh.types ours=A+AAAA expected=A")], "nor one that said retail asks A only: it asks A and AAAA"
     assert not [e for e in known if e["signature"].startswith("doh.types")], "the three exits with only IPv6 declare nothing either: the DoH is reached by its name, which the exit resolves, and the types are asked as retail asks them"
-    assert not [e for e in known if e["signature"].startswith("preconnect.dns")], "behind an HTTP or an HTTPS proxy the proxy resolves, and behind SOCKS the lookup asks both: no entry"
+    assert [(e["cell"], e["signature"], e["os"]) for e in known if e["signature"].startswith("preconnect.dns")] == [PRE_NAMES_ONLY_DNS], "behind an HTTP or an HTTPS proxy the proxy resolves, and behind SOCKS the lookup asks both: the one entry is that of the proxy that takes names only, where retail asks no lookup of its own"
 
 
 @pytest.mark.parametrize("cell_id, signature", [(c, DOH_ENTRY) for c in ("proxy-socks5-both-v4", "proxy-socks4-v4first")] + [(c, PRE_DNS_ENTRY) for c in ("preconnect-socks4-proxy", "preconnect-socks4-proxy-plain")])
