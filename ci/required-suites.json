@@ -351,7 +351,8 @@
   "exact": true,
   "tests": [
    "tests/test_a_drag_from_the_top_into_a_frame_of_another_site_e2e.py",
-   "tests/test_a_press_outside_an_open_datalist_list_ends_as_on_stock_e2e.py"
+   "tests/test_a_press_outside_an_open_datalist_list_ends_as_on_stock_e2e.py",
+    "tests/test_an_h264_stream_that_declares_a_reorder_depth_over_sixteen_ends_as_on_stock_e2e.py"
   ],
   "marker": "e2e",
   "needs_root": false,
