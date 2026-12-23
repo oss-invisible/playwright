@@ -159,7 +159,22 @@ def _run(events, placement):
         try:
             context = server.object(server.handle({"guid": browser.guid, "method": "newContext", "params": {}})["context"]["guid"])
             # the opener, built with no gate (the gates only stop the popup's own thread)
-            server.handle({"guid": context.guid, "method": "newPage", "params": {"pageNumber": 1}})
+            try:
+                server.handle({"guid": context.guid, "method": "newPage", "params": {"pageNumber": 1}})
+            except Exception as failure:
+                import faulthandler, sys
+                from invisible_playwright._juggler._threads import ThreadStarter
+                out = sys.__stderr__
+                print("HUNT failure: %r" % failure, file=out)
+                print("HUNT events %r placement %r" % (events, placement), file=out)
+                print("HUNT enabled=%r adoptions=%r" % (browser._adopt_enabled, {k: a.trace_text() for k, a in browser._adoptions.items()}), file=out)
+                print("HUNT pages=%r dropped=%r errors=%r" % (list(browser._page_targets), list(browser._dropped), browser._adopt_errors), file=out)
+                print("HUNT unanswered=%r numbers=%r" % (browser._unanswered, browser._answered_numbers), file=out)
+                print("HUNT handler_errors=%r" % (getattr(conn, "handler_errors", None),), file=out)
+                print("HUNT starters=%d threads=%d" % (len(ThreadStarter.open_starters()), threading.active_count()), file=out, flush=True)
+                faulthandler.dump_traceback(file=out, all_threads=True)
+                out.flush()
+                raise
             opener_target = next(t for t in conn.sessions if t != TARGET)
             del trace[:]          # the opener's own page event is not the popup's
 
