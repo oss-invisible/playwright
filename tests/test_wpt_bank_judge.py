@@ -389,3 +389,17 @@ def test_a_study_compares_the_linux_frequency_only_for_a_page_unstable_already_h
     assert [row for row in rows if row[0] == "linux"] == [] and "more often than retail" in notes[0]
     rows, notes = judge.studied(held, [linux_study([PASS] * 11, [FAIL] * 11, windows)])
     assert [row for row in rows if row[0] == "linux"] == [] and "not as often as the Linux retail" in notes[0]
+
+
+def test_a_linux_retail_that_did_not_answer_every_pass_does_not_replace_windows():
+    found = reds(borrowed_line(ours="FAIL:11/11", retail="FAIL:1/11 PASS:10/11", linux="PASS:1/11"), two_systems(PASS, PASS, PASS))
+    assert len(found) == 1 and "all the 11 passes" in found[0], found
+    held = lists(unstable=[(("linux", "/a.html", "other"), {"1": ("FAIL:1/11 PASS:10/11", "PASS:11/11")})])
+    few = [PASS] + [{"(harness)": ("NO_RESULT", "NO_RESULT")}] * 10
+    rows, notes = judge.studied(held, [linux_study(few, [FAIL] * 11, [PASS] * 10 + [FAIL])])
+    assert [row for row in rows if row[0] == "linux"] == [] and "more often than retail" in notes[0]
+
+
+def test_a_line_of_the_base_may_not_move_its_frequency_to_the_linux_retail():
+    assert "moved to the Linux retail" in judge.shortened(borrowed_line(linux=None), borrowed_line())[0]
+    assert judge.shortened(borrowed_line(), borrowed_line()) == []

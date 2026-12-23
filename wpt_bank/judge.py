@@ -280,8 +280,9 @@ def unstable_reds(lists: dict, got: dict) -> list:
                         name, study, system, images[system], "/".join(sorted(got["images"].get(system, {""})))))
             linux = lists.get("stock", {}).get((*key, study))
             counts = tally(retail), tally(ours)
-            if linux is not None and (where == key[0] or tally(linux) is None):
-                reds.append("{}: unstable.tsv counts '{}' for the Linux retail of study {}, which is for the passes of a Linux page judged against Windows retail".format(name, linux, study))
+            if linux is not None and (where == key[0] or sum((tally(linux) or {}).values()) != STUDY_PASSES):
+                reds.append("{}: unstable.tsv counts '{}' for the Linux retail of study {}: the column is for all the {} passes of a Linux page judged against Windows retail".format(
+                    name, linux, study, STUDY_PASSES))
             elif None in counts:
                 reds.append("{}: unstable.tsv counts '{}' and '{}', not the times of retail and ours over {} passes".format(name, retail, ours, STUDY_PASSES))
             elif linux is not None:
@@ -338,6 +339,8 @@ def shortened(base: dict, lists: dict) -> list:
     if base["studies"]:
         reds += [f"{key}: a new outcome in its lines of unstable.tsv: the list may only shorten" for key, by_study in sorted(lists["unstable"].items())
                  if key in base["unstable"] and not retail_outcomes(by_study) <= retail_outcomes(base["unstable"][key])]
+        reds += [f"{key}: its frequency moved to the Linux retail in unstable.tsv: the list may only shorten"
+                 for key in sorted({line[:3] for line in lists.get("stock", {})} - {line[:3] for line in base.get("stock", {})}) if key in base["unstable"]]
     return reds
 
 
@@ -366,8 +369,9 @@ def studied(lists: dict, studies: list) -> tuple:
             for name in sorted({name for result in retail for name in result}):
                 ours = collections.Counter(
                     result["(harness)"][0] if not answered(result) else result.get(name, ("MISSING", ""))[0] for result in sides["ours"])
+                of_stock = collections.Counter(result[name][0] for result in stock if name in result)
                 found[system, url, name][study] = (collections.Counter(result[name][0] for result in retail if name in result), ours,
-                                                  collections.Counter(result[name][0] for result in stock if name in result))
+                                                  of_stock if sum(of_stock.values()) == STUDY_PASSES else collections.Counter())  # a few passes cannot show a difference
     rows = []
     for key, by_study in sorted(found.items()):
         if len({status for retail, _, _ in by_study.values() for status in retail}) < 2:
