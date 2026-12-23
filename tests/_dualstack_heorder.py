@@ -18,7 +18,7 @@ The control reads two things of each run that resolved the names itself (a direc
 * the Firefox log (``MOZ_LOG`` ``nsHttp``): in the first Happy Eyeballs attempt of the name, on the network that holds nothing, the answer of the family the attempt PREFERS (``CreateHappyEyeballs ipPref``: the AAAA for ``PREFER_V6``, the
   A for ``PREFER_V4``; with an attempt for one family only there is no race) reached Happy Eyeballs before the other one or before the timer Happy Eyeballs had set for its own wait ran out (``timer_deadline``); a preferred answer that
   reached it after both is a lab error (``lab error: <side> was outside the conditions of the lab``): the network gave Happy Eyeballs a race it did not order. An attempt with no ``ipPref`` line is not measured; on the
-  network that holds a type, the answer of the OTHER type reached it before the held one (a held answer that never reached it before the attempt ended is the same fact), and when both reached it, more than the timer apart. In a run
+  network that holds a type, the answer of the OTHER type reached it before the held one (a held answer that never reached it before the attempt ended is the same fact), and when both reached it, the held one after the timer had run out (``timer_deadline``: the timer counts from the first answer to complete, the HTTPS record included). In a run
   that has Happy Eyeballs the first connection to the name is made by it: a ``Creating DnsAndConnectSocket`` of the name before the first attempt (or with none) is a connection set up without it, and red (retail writes none).
 
 An attempt whose first connection started from the address hints of the HTTPS record (no address answer had reached Happy Eyeballs: ``connected_from_hint``) is a third source of the address, next to the A and the AAAA: the
@@ -60,6 +60,8 @@ PREFERRED_TYPE = {PREFER_V6: HELD_AAAA, PREFER_V4: HELD_A}
 ONE_FAMILY = (ONLY_V6, ONLY_V4)
 #: What the record of a held answer of the lab says released it, and what the record of an A answer that follows the AAAA says (``_dualstack_latency``).
 RELEASED_BY_ACCEPT, RELEASED_BY_GUARD, ORDER_AFTER_AAAA = "accept", "guard", "after-aaaa"
+#: The record of the site of an IPv4 TLS handshake the network held, and what released it (``_dualstack_latency``).
+TLS_HELD, RELEASED_BY_IPV6_HANDSHAKE = "tls-held", "ipv6-handshake"
 #: The type of the question the lab holds for a name that sends the AAAA first (``_dualstack_latency``), and the form its name can have: the bare name (``dual.test``) or the port form ``_<port>._https.<name>`` (RFC 9460, seen on Windows:
 #: ``_50283._https.dual.test``). Both are about the base name.
 HTTPS_TYPE = "HTTPS"
@@ -448,6 +450,16 @@ def https_problems(side: str, host: str, dns_log: Sequence[Dict[str, Any]], aaaa
     return out
 
 
+def tls_hold_problems(side: str, host: str, site_log: Sequence[Dict[str, Any]]) -> List[str]:
+    """The problems of the lab's part of a network that holds the TLS of the IPv4 connection until the IPv6 one completed (``_dualstack_latency.Profile.tls_after_ipv6``): the site's record says it held a handshake of ``host``, and every
+    one it held was released by that event. A guard that ran out is a lab BLOCKED; no record at all is a lab that did not keep its condition."""
+    held = [r for r in site_log if r.get("event") == TLS_HELD and r.get("host") == host]
+    if not held:
+        return ["%s %s: lab error: the network was to hold the TLS of the IPv4 connection until IPv6 completed its own, and the site's records of the run say it held no handshake for the name" % (side, host)]
+    return ["%s %s: blocked: the guard of the lab ran out and the IPv4 handshake of the connection %s of the client %s went on: no IPv6 handshake of that client for the name completed" % (side, host, r.get("conn"), r.get("client", "unknown"))
+            for r in held if r.get("released_on") != RELEASED_BY_IPV6_HANDSHAKE]
+
+
 def order_problems(side: str, host: str, lab: Dict[str, Optional[Dict[str, Any]]], aaaa_first: bool, inputs: str) -> List[str]:
     """The problems of the lab's part of a network that holds nothing, about the ORDER of its answers: a guard that ran out is a lab BLOCKED (``blocked_problems``), whether the network said ``aaaa_first`` or not; on a network
     that says it (``aaaa_first``) the A answer says it was sent after the AAAA answer (``order`` ``after-aaaa``)."""
@@ -538,9 +550,10 @@ def control(side: str, held: Optional[str], hosts: Sequence[str], dns_log: Seque
         first, behind = attempt.answers.get(OTHER[held]), attempt.answers.get(held)
         if behind is not None and (first is None or behind[0] <= first[0]):
             problems.append("%s %s: the %s answer reached Happy Eyeballs before the %s answer (%s)" % (side, host, held, OTHER[held], with_path()))
-        elif behind is not None and first is not None and behind[0] - first[0] <= timer:
-            problems.append("%s %s: the %s answer reached Happy Eyeballs only %.0f ms after the %s answer, within the %.0f ms Happy Eyeballs waits (%s)"
-                            % (side, host, held, (behind[0] - first[0]) * 1000.0, OTHER[held], timer * 1000.0, with_path()))
+        elif behind is not None and first is not None and behind[0] <= timer_deadline(attempt):
+            completed = min(at for at, _ok in attempt.answers.values())      # the answer the timer of Happy Eyeballs counts from, the HTTPS record included
+            problems.append("%s %s: the %s answer reached Happy Eyeballs at %s, within the %.0f ms Happy Eyeballs waits from the first answer of the attempt (%s): the timer ran out at %s (%s)"
+                            % (side, host, held, _ms(behind[0], attempt.started), timer * 1000.0, _ms(completed, attempt.started), _ms(timer_deadline(attempt), attempt.started), with_path()))
         elif first is None and behind is None:
             problems.append("%s %s: neither address answer reached Happy Eyeballs (%s)" % (side, host, with_path()))
     return problems

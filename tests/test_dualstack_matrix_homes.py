@@ -342,9 +342,9 @@ class Session:
         self.events.append(("model", world.home, side))
         return e2e.Model(side, self.tmp_path / ("model-%s-%s" % (side, world.home)), {"name": "pref", "branch": "default", "value": True})
 
-    def execute(self, world: e2e.World, run_id: str, executor: str, side: str, case: Dict[str, Any], net: str, roads: Any, watch: bool, observed: bool = False, held: Optional[str] = None, aaaa_first: bool = False, probe_udp: bool = False, probe_relay_of: Any = None, doh_aaaa_first: bool = False) -> matrix.RunData:
+    def execute(self, world: e2e.World, run_id: str, executor: str, side: str, case: Dict[str, Any], net: str, roads: Any, watch: bool, observed: bool = False, held: Optional[str] = None, aaaa_first: bool = False, probe_udp: bool = False, probe_relay_of: Any = None, doh_aaaa_first: bool = False, tls_after_ipv6: bool = False) -> matrix.RunData:
         self.events.append(("run", world.home, run_id))
-        self.runs[run_id] = {"home": world.home, "case": case, "side": side, "held": held, "aaaa_first": aaaa_first, "doh_aaaa_first": doh_aaaa_first}
+        self.runs[run_id] = {"home": world.home, "case": case, "side": side, "held": held, "aaaa_first": aaaa_first, "doh_aaaa_first": doh_aaaa_first, "tls_after_ipv6": tls_after_ipv6}
         return matrix.RunData(record={"launch": {"ok": True}, "errors": []})
 
     def run(self, total: int = 3) -> e2e.Measured:
@@ -397,6 +397,8 @@ def test_each_run_is_given_the_network_its_reference_or_cell_declares_what_it_ho
     held = session.runs[e2e._run_name("ours-held-aaaa-cli46")]
     assert (held["held"], held["aaaa_first"]) == ("AAAA", False), "a network that holds the AAAA back declares no order of its own"
     assert session.runs[e2e._run_name("retail-" + matrix.Reference("cli46", "dual-only", held="AAAA").id)]["aaaa_first"] is False
+    late = [e2e._run_name("ours-late-aaaa-cli46"), e2e._run_name("retail-" + matrix.Reference("cli46", "dual-only", held="AAAA", tls_after_ipv6=True).id)]
+    assert sorted(name for name, r in session.runs.items() if r["tls_after_ipv6"]) == sorted(late), "only the late cell and its reference hold the TLS of the IPv4 connection"
     assert session.runs[e2e._run_name("ours-direct-cli4")]["aaaa_first"] is False and session.runs[e2e._run_name("retail-" + matrix.Reference("cli4", "standard").id)]["aaaa_first"] is False, "no IPv6 at the client"
     assert session.runs[e2e._run_name("ours-proxy-socks5-both-v6first")]["aaaa_first"] is False, "a run through a road: the family is the proxy's"
     assert session.runs[e2e._run_name("ours-proxy-socks5-both-v6first")]["doh_aaaa_first"] is True, "ours resolves with the DoH behind the road: it sends the AAAA first"
@@ -413,9 +415,11 @@ def test_the_network_of_a_run_is_written_with_what_it_holds_back_and_the_order_o
     world.set_network(None, True)
     world.set_network("AAAA", False)
     world.set_network(None, False, True)
+    world.set_network("AAAA", False, tls_after_ipv6=True)
     names = [matrix.destination_host(d) for d in matrix.HE_DESTINATIONS]
     assert written == [(world.latency, None, names, {"aaaa_first": True, "doh_aaaa_first": False}), (world.latency, "AAAA", names, {"aaaa_first": False, "doh_aaaa_first": False}),
-                       (world.latency, None, names, {"aaaa_first": False, "doh_aaaa_first": True})]
+                       (world.latency, None, names, {"aaaa_first": False, "doh_aaaa_first": True}),
+                       (world.latency, "AAAA", names, {"aaaa_first": False, "doh_aaaa_first": False, "tls_after_ipv6": True})]
 
 
 def test_the_lab_of_cli4_makes_its_own_models_because_a_model_profile_trusts_the_ca_of_the_lab_it_was_made_in(session: Session) -> None:

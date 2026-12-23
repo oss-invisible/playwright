@@ -18,7 +18,7 @@
   "ElementHandleDispatcher.ownerFrame": "reads the frame the handle was made in: bookkeeping",
   "FrameDispatcher.drop": "refuses at once: no engine command exists for it",
   "FrameDispatcher.registerSelectorEngine": "refuses at once: the engines are baked into the injected script",
-  "FrameDispatcher.setTestIdAttributeName": "refuses at once: the attribute is baked into the injected script",
+  "FrameDispatcher.setTestIdAttributeName": "refuses at once: no client sends it to a Frame",
   "LocalUtilsDispatcher.addStackToTracingNoReply": "answers nothing: bookkeeping",
   "LocalUtilsDispatcher.traceDiscarded": "answers nothing: bookkeeping",
   "PageDispatcher.__waitInfo__": "answers nothing: bookkeeping",

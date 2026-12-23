@@ -51,6 +51,8 @@ from ci_ab_pr_seeds import pr_seed_count  # noqa: E402
 TIMEOUT_S = 35 * 60  # the job of its own (e2e-host, e2e-host-windows) has 45 minutes
 #: The seeds of the A/A on a pull request: the first two of the candidate set, or every one when the pull request touches this oracle (AB_HOST_PR_SEEDS).
 PR_SEEDS = 2
+#: ``i/n``: this job runs the seeds of one part of the split run with every engine and judges nothing; the job that joins the parts (``ci_ab_host.py ab-join``) judges them. Set by the gate's leg.
+PART_ENV = "AB_HOST_PART"
 
 
 def expected_footprints(candidate: bool, platform: str) -> list:
@@ -88,8 +90,9 @@ def test_the_engine_leaves_the_same_footprint_on_the_host_after_the_same_journey
     out = _evidence_dir(tmp_path)
     out.mkdir(parents=True, exist_ok=True)
     leg = "win-x86_64" if sys.platform == "win32" else "linux-x86_64"
+    part = os.environ.get(PART_ENV) if candidate else None
     if candidate:
-        argv = [binary, "--candidate-seal", seal]
+        argv = [binary, "--candidate-seal", seal] + (["--part", part] if part else [])
     else:
         seeds = host.default_seeds()[:pr_seed_count("AB_HOST_PR_SEEDS", PR_SEEDS)]
         argv = ["--published-binary", binary, "--seeds", ",".join(str(x) for x in seeds)]
@@ -100,9 +103,14 @@ def test_the_engine_leaves_the_same_footprint_on_the_host_after_the_same_journey
     (out / "ab-host.log").write_text(done.stdout + "\n--- stderr\n" + done.stderr, encoding="utf-8")
     assert not done.timed_out, done.timeout_message("the host oracle", TIMEOUT_S) + ":\n" + "\n".join(done.stdout.splitlines()[-30:]) + "\n" + done.stderr[-1500:]
     verdict = [line for line in done.stdout.splitlines()
-               if line.startswith(("DIFF ", "FAIL ", "DECLARED ", "OURS ", "AB HOST", "BROKEN CONTROL", "seed ", "---", "NOT JUDGED", "WATCH "))]
+               if line.startswith(("DIFF ", "FAIL ", "DECLARED ", "OURS ", "AB HOST", "BROKEN CONTROL", "LAB ERROR", "seed ", "---", "NOT JUDGED", "WATCH "))]
+    if part:
+        # A part judges nothing: it has to have written its footprints and its manifest; the job that joins the parts runs the comparisons (`ci_ab_host.py ab-join`).
+        assert done.returncode == 0 and (out / host.PART_FILE).is_file(), "the part did not run to its end (exit %s):\n%s\n%s" % (done.returncode, "\n".join(verdict[:40]), done.stderr[-1500:])
+        assert sorted(p.name for p in out.glob("footprint-*.json")) == expected_footprints(candidate, sys.platform)
+        return
     control = json.loads((out / "diff-a-a.json").read_text(encoding="utf-8")) if (out / "diff-a-a.json").exists() else {}
-    assert done.returncode != 2, "the control is broken: the engine differs from itself, what is compared is not stable (nothing is excused: a difference between two traces of one engine is a defect of the comparison)\n" + "\n".join(verdict[:80])
+    assert done.returncode != 2, "the control is broken: the engine differs from itself, or a trace of the host could not be taken (LAB ERROR below); nothing is excused\n" + "\n".join(verdict[:80])
     assert done.returncode == 0, "the host footprint differs:\n" + "\n".join(verdict[:80]) + "\n" + done.stderr[-1500:]
     assert control.get("verdict") == "green" and control.get("differences") == [] and control.get("problems") == []
     names = sorted(p.name for p in out.glob("footprint-*.json"))
