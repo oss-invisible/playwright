@@ -52,6 +52,7 @@ def arm_page(lab, arm, he, model, directory):
 
 def main(out: Path, reps: int) -> None:
     root = Path(tempfile.mkdtemp())
+    (root / "lab").mkdir()
     lab = Lab(root / "lab", case.DELAY_S)
     lab.closing_hold_s = case.HOLD_S
     model = lab.trust_model()
