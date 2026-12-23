@@ -822,7 +822,6 @@ class ElementHandleDispatcher(Dispatcher):
     TYPE = "ElementHandle"
     #: The methods answered on the worker that takes them, each with why (`Dispatcher.AT_ONCE`); every other one of METHODS answers later.
     AT_ONCE = {
-        "ownerFrame": "reads the frame the handle was made in: bookkeeping",
     }
 
     METHODS = {
@@ -1239,7 +1238,16 @@ class ElementHandleDispatcher(Dispatcher):
         return page.op_screenshot(dict(params, clip=clip))
 
     def op_owner_frame(self, params: Dict) -> Any:
-        return {"frame": self.frame.channel}
+        """The frame of the node's own document, which the engine names: a
+        handle made in one frame can point into the document of another
+        (`iframe.contentWindow.document.body`). Null when it has none."""
+        result = self.page.send("Page.describeNode",
+                                {"frameId": self.frame.frame_id,
+                                 "objectId": self.object_id}) or {}
+        owner_frame_id = result.get("ownerFrameId")
+        if not owner_frame_id:
+            return {"frame": None}
+        return {"frame": self.page.frame_for(owner_frame_id).channel}
 
     def op_content_frame(self, params: Dict) -> Any:
         """The frame this element CONTAINS, for an iframe.
@@ -1820,6 +1828,10 @@ class FrameDispatcher(Dispatcher):
     def enter_frames(self, selector: str, root: Optional[str] = None):
         """`(frame_id, tail)` for a selector that crosses into an iframe.
 
+        The error for an owner that matches nothing carries `owner_missing`:
+        `expect` waits for that frame, as stock's `resolveFrameForSelector`
+        answers null there.
+
         `root` is the element an element handle looks inside: the owner of the
         FIRST frame is looked for in it, and nothing after (stock's
         `scope: i === 0 ? scope : undefined`).
@@ -1847,9 +1859,11 @@ class FrameDispatcher(Dispatcher):
             owner = frame._first(frame.frame_id, head, root)
             root = None
             if not owner:
-                raise ProtocolException(
+                error = ProtocolException(
                     "the frame owner %r matched nothing, so there is nothing "
                     "to enter" % head)
+                error.owner_missing = True
+                raise error
             try:
                 described = frame.page.send(
                     "Page.describeNode",
@@ -2518,10 +2532,16 @@ class FrameDispatcher(Dispatcher):
                 "as the expected value is not implemented yet: the page's value "
                 "lives in another realm, and comparing it would always say it "
                 "differs. A primitive value is compared.")
+        # A frame owner that is not there yet: nothing matches, and the reading
+        # is made in this frame with no element, as stock's `_expectInternal`
+        # does, so the condition is retried until the expect's own timeout.
+        frame_id, sel = self.frame_id, None
         if selector:
-            frame_id, sel = self.enter_frames(selector)
-        else:
-            frame_id, sel = self.frame_id, None
+            try:
+                frame_id, sel = self.enter_frames(selector)
+            except ProtocolException as error:
+                if not getattr(error, "owner_missing", False):
+                    raise
         options = {k: params[k] for k in self._EXPECT_OPTIONS if k in params}
         if params.get("expectedValue") is not None:
             refuse_handles(params["expectedValue"], "expect's expectedValue",
@@ -2580,9 +2600,11 @@ class FrameDispatcher(Dispatcher):
         raise ProtocolException(perimeter.SELECTOR_ENGINES_REFUSED)
 
     def op_resolve_selector(self, params: Dict) -> Any:
-        """The frame and selector a locator finally points at."""
-        frame_id, selector = self.enter_frames(params.get("selector") or "")
-        return {"frame": self.page.frame_for(frame_id).channel, "selector": selector}
+        """`locator.normalize()`: one key, as the protocol has it, because the
+        client takes the one value and builds `Locator(frame, value)`. The
+        selector stays whole, frame hops included: that locator resolves it
+        from this same frame."""
+        return {"resolvedSelector": params.get("selector") or ""}
 
     def op_wait_for_element_state(self, params: Dict) -> Any:
         frame_id, selector = self.enter_frames(params["selector"])
