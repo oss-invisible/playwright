@@ -51,9 +51,17 @@ jobs:
           PYTHONUNBUFFERED: "1"
           PYTHONIOENCODING: "utf-8"
         run: timeout 1500 python scripts/ime_retail_measure.py
+      - name: The same page in the published browser of ours
+        env:
+          PYTHONIOENCODING: "utf-8"
+        run: |
+          python -m invisible_playwright fetch
+          timeout 600 python scripts/ime_retail_measure.py ours
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: ime-${{ matrix.os }}
-          path: ime-measure.json
+          path: |
+            ime-measure.json
+            ime-ours.json
           if-no-files-found: warn

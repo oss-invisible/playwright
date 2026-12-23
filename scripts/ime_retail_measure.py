@@ -260,10 +260,43 @@ class Page(http.server.BaseHTTPRequestHandler):
         pass
 
 
-def main():
+OURS = [
+    ("insert emoji", lambda page: page.keyboard.insert_text("\U0001F60A")),
+    ("insert chinese", lambda page: page.keyboard.insert_text("\u4f60\u597d")),
+    ("type chinese", lambda page: page.keyboard.type("\u4f60\u597d")),
+    ("type russian", lambda page: page.keyboard.type("\u043f\u0440\u0438\u0432\u0435\u0442 ")),
+    ("type korean", lambda page: page.keyboard.type("\ud55c\uae00 ")),
+]
+
+
+def ours():
+    """The same page in the published browser of ours: what the client's text calls make a page hear."""
+    from invisible_playwright import InvisiblePlaywright
+
+    url = serve()
+    report = {}
+    with InvisiblePlaywright(headless=True) as browser:
+        page = browser.new_context().new_page()
+        page.goto(url, wait_until="load")
+        for name, run in OURS:
+            page.click("#t")
+            page.evaluate("() => window.clearLog()")
+            run(page)
+            page.wait_for_timeout(1000)
+            lines = page.evaluate("() => document.getElementById('log').textContent")
+            report[name] = {"events": [json.loads(line) for line in lines.splitlines()], "value": page.evaluate("() => document.getElementById('t').value")}
+    with open("ime-ours.json", "w", encoding="utf-8") as fh:
+        json.dump(report, fh, indent=1)
+
+
+def serve():
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Page)
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    url = "http://127.0.0.1:%d/" % server.server_address[1]
+    return "http://127.0.0.1:%d/" % server.server_address[1]
+
+
+def main():
+    url = serve()
     user32.SetProcessDPIAware()
     report = {}
     # one retail process per case: a layout or an open IME of one case cannot reach the next one
@@ -305,4 +338,4 @@ return JSON.stringify({x: win.mozInnerScreenX + b.left, y: win.mozInnerScreenY +
 
 
 if __name__ == "__main__":
-    main()
+    ours() if sys.argv[1:] == ["ours"] else main()
