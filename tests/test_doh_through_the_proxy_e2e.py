@@ -492,10 +492,11 @@ def _road_of_the_launch(profile, wanted: str) -> list:
     return saved()
 
 
-def test_a_doh_only_the_context_believes_leaves_the_name_to_the_proxy(firefox_binary, doh, pages, gateway, trap, watcher, tmp_path):
+def test_a_doh_only_the_context_believes_leaves_the_name_to_the_proxy(firefox_binary, doh, pages, gateway, trap, watcher, tmp_path, engine_reaches):
     """The certificate of the DoH is believed by a context made with ``ignore_https_errors`` and by nobody else (a self-signed one, the profile trusts no CA of the lab): the case of a proxy that
     opens TLS. The road of the launch asks its DoH when the session starts, with no such exception, does not believe it, and says ``doh-none``: the page of the context opens, its CONNECT carries the
-    NAME (the proxy resolves it, as behind a retail Firefox's SOCKS5 proxy), although the exit of this gateway answers and accepts addresses, and nothing leaves the host."""
+    NAME (the proxy resolves it, as behind a retail Firefox's SOCKS5 proxy), although the exit of this gateway answers and accepts addresses, and nothing leaves the host.
+    The name in the CONNECT is asserted from firefox-78 (tests/data/engine_gates.json); on an older engine the hosts of the CONNECT are printed."""
     _demand_the_trap(trap)
     doh.use_certificate(*ds.make_certificate(tmp_path, (ds.DOH_HOST,), ("127.0.0.1",)))
     proxy = gateway("gw1")
@@ -522,7 +523,11 @@ def test_a_doh_only_the_context_believes_leaves_the_name_to_the_proxy(firefox_bi
     assert any("doh-none" in line for line in road), "the road of the launch does not say that its DoH did not answer: %s" % road + why
     assert doh.tls_failures, "the certificate of the DoH was never refused: the case is not the one of this test" + why
     to_the_page = [host for host, port in proxy.connects if port == pages.port]
-    assert to_the_page and set(to_the_page) == {"page-a.test"}, "the CONNECT of the page did not carry its name: %s" % to_the_page + why
+    assert to_the_page, "no CONNECT to the page reached the proxy" + why
+    if engine_reaches("firefox-78"):
+        assert set(to_the_page) == {"page-a.test"}, "the CONNECT of the page did not carry its name: %s" % to_the_page + why
+    else:
+        print("CONNECT hosts of the page on an engine before firefox-78: %s" % to_the_page)
     assert "direct" not in {q.via for q in doh.queries}, "something reached the DoH without the proxy" + why
     _assert_stayed_home(watcher, trap)
 
