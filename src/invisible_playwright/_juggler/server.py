@@ -3128,10 +3128,10 @@ class ResponseDispatcher(Dispatcher):
         # the JSON and the script came back and the document answered
         # `Request "17" is not found`.
         #
-        # The deadline is short and its expiry is not fatal: the send below
-        # runs anyway, and a genuine absence still surfaces as the engine's
-        # error rather than as a hang.
-        self.request.wait_end(10.0)
+        # No time limit, as in Playwright: a response that streams for longer than
+        # any number of seconds is still read at its end. The wait also ends when
+        # the request can no longer end (its page is gone, or the connection).
+        self.request.wait_end()
         rid = self.request.request_id
 
         # ⛔ `page.send`, NOT `page.conn.send`: the command lives on
