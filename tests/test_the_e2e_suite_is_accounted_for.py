@@ -80,6 +80,8 @@ EXCLUDED = {
         (_BOTH, "wrapper.e2e.stock_twin.intersection: the same steps on a reference (Playwright's own Firefox, or retail Firefox 159 for the chrome popups) and on ours, which only the legs of that row install; the whole-suite rows have neither"),
     "tests/test_a_webgl_canvas_drawn_in_a_worker_is_not_read_upside_down_e2e.py":
         (_BOTH, "wrapper.e2e.stock_twin.worker_canvas: the same readings on retail Firefox 159 and on ours, which only the legs of that row install; the whole-suite rows have no reference"),
+    "tests/test_the_text_of_a_2d_canvas_is_the_retail_windows_one_except_the_declared_linux_pixels_e2e.py":
+        (_BOTH, "wrapper.e2e.stock_twin.worker_canvas (second file): the text of a 2D canvas against retail Firefox 159, which only the legs of that row install; the whole-suite rows have no reference"),
     "tests/test_the_response_bodies_the_client_holds_are_not_read_by_a_page_e2e.py":
         (_BOTH, "wrapper.e2e.stock_twin.bodies: the same steps on retail Firefox 159 and on ours, which only the legs of that row install; the whole-suite rows have no reference"),
     "tests/test_a_new_name_costs_dns_time_behind_a_proxy_e2e.py":

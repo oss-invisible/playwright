@@ -46,6 +46,7 @@ HASHING_TESTS = {
     "test_the_vendored_bundles_are_listed_with_their_hash.py": "the rows of tests/vendor/README.md",
     "test_differences_have_a_stock_test.py": "scripts/ci_differences_have_a_stock_test.py, the copy of the core's reference script, whose sha256 the test pins (PINNED_BY_BYTES, `-text` in .gitattributes)",
     "test_ci_published_set.py": "a wheel the test builds in tmp_path: no fixture of the repository",
+    "test_the_text_of_a_2d_canvas_is_the_retail_windows_one_except_the_declared_linux_pixels_e2e.py": "the retail firefox.exe the row installs, hashed into the evidence of the run: no fixture of the repository",
     "test_the_retail_password_mask_width_is_extracted_from_the_capture_not_typed.py": "tests/data/password_mask_page.html, the page of the retail capture (PINNED_BY_BYTES, `-text` in .gitattributes); the capture itself is built in tmp_path",
     "test_the_retail_popup_moves_and_resizes_are_extracted_from_the_capture_not_typed.py": "files the test builds in tmp_path (a small capture and its meta.json): no fixture of the repository",
     "test_the_host_gate_system_colors_are_extracted_from_the_retail_captures_not_typed.py": "files the test builds in tmp_path (two small captures with their result.json and meta.json): no fixture of the repository",
