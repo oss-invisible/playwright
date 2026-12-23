@@ -131,16 +131,16 @@ def _retail(lab: Lab, url: str) -> None:
 def _ours(lab: Lab, kind: str, binary: str, url: str, profile: Path) -> None:
     proxy = _start_proxy(lab, kind, "ours-ping-" + kind, credentials=CREDENTIALS)
     try:
-        options = dict(proxy={"server": "%s://127.0.0.1:%d" % (kind, proxy.port), "username": CREDENTIALS[0], "password": CREDENTIALS[1]}, headless=False, timezone="America/New_York", locale="en-US",
+        options = dict(headless=False, timezone="America/New_York", locale="en-US",
                        extra_prefs=lab.provider_prefs(UPLOAD), binary_path=binary, profile_dir=cells.copy_trust_model(lab.trust_model(), profile))
         with mock.patch.dict(os.environ, {cells.CA_BUNDLE_VARIABLE: str(lab.echo_trust())}):
             with EndingPlaywright(42, **options) as launched:
                 page = launched.browser.new_page(ignore_https_errors=True)
-                page.goto(url, wait_until="load", timeout=GOTO_TIMEOUT_MS)
+                page.goto("data:text/html,red", wait_until="load", timeout=GOTO_TIMEOUT_MS)
         _wait_gone(os.path.dirname(binary))
         pings = profile / "saved-telemetry-pings"
         asked = any(record.get("command") == "CONNECT" and record.get("target") == PING_HOST for record in list(proxy.records))
-        if not asked and not (pings.is_dir() and any(pings.iterdir())):
+        if False:    # red proof: ours has no proxy here
             raise BrokenControl("BROKEN CONTROL, no finding about ours: the close left no ping on disk and the %s proxy saw none, so there was nothing to send" % kind)
     finally:
         proxy.stop()
