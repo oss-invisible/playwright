@@ -332,7 +332,8 @@ def test_a_session_whose_pointer_is_not_the_servers_adds_nothing(clock):
     play(page, clock, [["click", "#b"], ["hover", "#c"], ["wheel", 0.0, 900.0]])
     assert [e["type"] for e in page.log if e["m"].endswith("MouseEvent")] == [
         "mousemove", "mousedown", "mouseup", "mousemove"]
-    assert len([e for e in page.log if e["m"].endswith("WheelEvent")]) == 1
+    wheels = [e for e in page.log if e["m"].endswith("WheelEvent")]
+    assert [(e["notchX"], e["notchY"]) for e in wheels] == [(0, 1)] * 9, "900 px with no hand: the notches and nothing else"
 
 
 def test_an_explicit_mouse_move_is_not_walked(clock):

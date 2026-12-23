@@ -877,9 +877,12 @@ class Pointer:
             self.hand.synced = getattr(self.actions, "position", None)
 
     def wheel(self, dx: float, dy: float) -> bool:
-        """`Mouse.wheel` as a burst of detents with the hand on the mouse.
-        True when it was done here; False means the caller sends the plain
-        wheel event."""
+        """`Mouse.wheel` with the hand on the mouse. True when it was done here;
+        False means the caller sends the wheel with no hand.
+
+        The notches are the core's (`Actions.wheel`): the hand only draws the
+        rhythm and the creeping pointer of each series. An error of a wheel
+        command is the call's: falling back would turn the wheel a second time."""
         hand = self.hand
         if hand is None or hand.busy:
             return False
@@ -887,66 +890,33 @@ class Pointer:
             hand.busy = True
             hand.action += 1
             try:
-                plan = self._scroll_plan(float(dx), float(dy))
-                if plan:
-                    self._run_steps(plan, budget_s=hand.max_seconds)
-                    return True
-            finally:
-                hand.busy = False
-        except _PROBE_ERRORS as exc:  # what the engine or the page answers, not a bug of ours (see `_PROBE_ERRORS`)
-            _cursor._warn_once(
-                "wheel-failed",
-                "the scroll planner raised (%s: %s); the scroll itself is "
-                "unaffected. Please report this." % (type(exc).__name__, exc),
-            )
-        return False
+                bounds = self._bounds()
+                origin = self._here()
+            except _PROBE_ERRORS as exc:  # what the engine or the page answers, not a bug of ours (see `_PROBE_ERRORS`)
+                _cursor._warn_once(
+                    "wheel-failed",
+                    "the scroll planner could not read the page (%s: %s); the "
+                    "scroll itself is unaffected. Please report this." % (type(exc).__name__, exc),
+                )
+                return False
 
-    def _scroll_plan(self, delta_x: float, delta_y: float) -> List[Any]:
-        """A wheel burst carrying exactly (delta_x, delta_y), with the hand on it.
+            def plan(ticks: int, series: int) -> List[Any]:
+                return plan_scroll(
+                    hand.seed, hand.persona, origin, bounds, ticks=ticks,
+                    nonce=hand.action * 2 + series,
+                    render=hand.renderer(bounds),
+                )
 
-        One protocol-level wheel event of 900 px is not a scroll a person
-        performs; a notched wheel produces detents. The number of detents is
-        bounded by the movement budget, and the deltas are rescaled so the burst
-        sums EXACTLY to what the caller asked for - a scroll that lands
-        somewhere else is a broken call, not a subtle one.
-        """
-        hand = self.hand
-        total = abs(delta_x) + abs(delta_y)
-        if total < 1.0:
-            return []
-        notch = 100.0
-        max_ticks = max(1, int(hand.max_seconds * 1000.0 / 90.0))
-        ticks = int(max(1, min(round(total / notch), max_ticks, 24)))
-        if ticks < 2:
-            return []
-        bounds = self._bounds()
-        steps = plan_scroll(
-            hand.seed, hand.persona, self._here(), bounds,
-            ticks=ticks, tick_dy=1.0, nonce=hand.action,
-            render=hand.renderer(bounds),
-        )
-        shares = [s.dy for s in steps if s.kind == "wheel"]
-        tot = sum(shares)
-        if not shares or tot <= 0:
-            return []
-        out: List[Any] = []
-        used_x = used_y = 0.0
-        seen = 0
-        for s in steps:
-            if s.kind != "wheel":
-                out.append(s)
-                continue
-            seen += 1
-            if seen == len(shares):  # the last notch absorbs the rounding
-                dx, dy = delta_x - used_x, delta_y - used_y
-            else:
-                frac = s.dy / tot
-                dx, dy = delta_x * frac, delta_y * frac
-            used_x += dx
-            used_y += dy
-            out.append(Step(x=s.x, y=s.y, delay_ms=s.delay_ms,
-                            kind="wheel", dx=dx, dy=dy))
-        return out
+            self.actions.wheel(dx, dy, plan=plan, budget_s=hand.max_seconds,
+                               now=_CLOCK.now, sleep=_CLOCK.sleep)
+            now = getattr(self.actions, "position", None)
+            hand.synced = now
+            if now is not None:
+                hand.x, hand.y = float(now[0]), float(now[1])
+            hand.last_event_at = _CLOCK.now()
+            return True
+        finally:
+            hand.busy = False
 
     def move(self, x: float, y: float) -> None:
         """An explicit `Mouse.move` the in-process client asked to be walked.
