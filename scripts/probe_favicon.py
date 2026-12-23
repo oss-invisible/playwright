@@ -68,7 +68,7 @@ os.environ["INVPW_RETAIL_FIREFOX"] = str(retail_copy)
 
 import _broken_sites as sites  # noqa: E402
 
-# The transport's own account of each side: MOZ_LOG of nsHttp alone (never the proxy module; the lab proxies carry no credentials), one file per browser, set just before that browser starts.
+# The transport's own account of each side: MOZ_LOG of nsHttp and RequestContext alone (never the proxy module; the lab proxies carry no credentials), one file per browser, set just before that browser starts.
 MOZ_LOGS = Path(os.environ["MOZLOG_DIR"])
 MOZ_LOGS.mkdir(parents=True, exist_ok=True)
 
@@ -77,7 +77,7 @@ def logged(cls, side):
     enter = cls.__enter__
 
     def with_log(self, *a, **k):
-        os.environ["MOZ_LOG"] = "timestamp,sync,nsHttp:3"
+        os.environ["MOZ_LOG"] = "timestamp,sync,nsHttp:5,RequestContext:5"
         os.environ["MOZ_LOG_FILE"] = str(MOZ_LOGS / ("%s-%s-%%PID" % (os.environ["PROBE_ROAD"], side)))  # one file per process: a later process of the same browser must not truncate it
         try:
             return enter(self, *a, **k)
