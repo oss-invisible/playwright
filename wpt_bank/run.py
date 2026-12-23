@@ -327,8 +327,11 @@ def main() -> int:
         def answered(url):
             return ("retail", url) in seen and judge.answered(seen["retail", url])
 
+        current = lists["header"] == judge.header(suite, version)
+        listed_muted = set(lists["muted"]) if current else set()
+
         def borrowed(url):  # on Linux the reference is Windows retail, which another job runs
-            return system == "linux" and ("windows", url) not in lists["not_comparable"]
+            return system == "linux" and judge.borrows(url, lists, listed_muted)
 
         run("retail", 0, [test for test in mine if test["url"] not in unasked])
         heard = [test for test in mine if args.pages or borrowed(test["url"]) or answered(test["url"])]

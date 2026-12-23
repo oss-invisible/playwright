@@ -1,4 +1,4 @@
-# Temporary, on the branch that builds the bank: the pages of wpt_bank/probe.txt five times on each side. Removed before the pull request.
+# Temporary, on the branch that builds the bank: the pages of wpt_bank/probe.txt ten times on each side. Removed before the pull request.
 name: web-tests-study
 
 on:

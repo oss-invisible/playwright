@@ -123,8 +123,14 @@ def skipped(lists: dict, system: str, current: bool) -> tuple:
     if system == "windows":
         return muted["windows"] | unfit["windows"], muted["windows"] | unfit["windows"]
     # Linux follows the reference: Windows retail, or its own where the Windows runner cannot answer
-    nothing = (muted["windows"] - unfit["windows"]) | (muted["linux"] & unfit["windows"]) | unfit["linux"]
+    nothing = (muted["linux"] & (muted["windows"] | unfit["windows"])) | unfit["linux"]
     return nothing, nothing | muted["linux"]
+
+
+def borrows(url: str, lists: dict, muted: set) -> bool:
+    """True if the Linux page is judged against Windows retail: the Windows runner can answer it (no line of not_comparable.tsv)
+    and its retail does (no line of muted.tsv, as <muted> of (system, url) holds them). Otherwise Linux retail is the reference."""
+    return ("windows", url) not in lists["not_comparable"] and ("windows", url) not in muted
 
 
 def compare(got: dict, lists: dict) -> tuple:
@@ -136,12 +142,12 @@ def compare(got: dict, lists: dict) -> tuple:
         if first is not None and not answered(first):
             mute[system, url] = "no result" if first["(harness)"][0] == "NO_RESULT" else "times out"
         numbers = range(1 + repeats) if (system, url) in got["again"] else range(1)
-        borrowed = system == "linux" and ("windows", url) not in lists["not_comparable"]
+        borrowed = system == "linux" and borrows(url, lists, got["muted"])
         if borrowed:
             there = got["results"].get(("windows", url), {})
             reference = [result for (side, _), result in sorted(there.items()) if side == "retail"]
-            if ("windows", url) in got["muted"] or (reference and not answered(reference[0])):
-                continue  # Windows retail gives nothing: its line of muted.tsv says so
+            if reference and not answered(reference[0]):
+                continue  # Windows retail gives nothing: red until muted.tsv says so, then Linux retail is the reference
             if not reference:
                 missing.append(f"{system} {url}: Windows retail did not run")
                 continue
@@ -193,6 +199,8 @@ def judge(lists: dict, got: dict, release: bool = False) -> tuple:
     if "linux" in got["systems"]:
         reds += [f"{url}: listed for windows in not_comparable.tsv and not judged on Linux" for system, url in sorted(lists["not_comparable"])
                  if system == "windows" and ("linux", url) not in judged and ("linux", url) not in lists["not_comparable"]]
+    reds += [f"{url}: listed for linux in not_comparable.tsv and not for windows, and Linux is judged against Windows retail"
+             for system, url in sorted(lists["not_comparable"]) if system == "linux" and ("windows", url) not in lists["not_comparable"]]
     return reds, differences, mute
 
 

@@ -22,7 +22,7 @@ on:
         required: false
         default: ''
       pages:
-        description: A file of page addresses to study alone, five times each on each side, in one job per system. No verdict.
+        description: A file of page addresses to study alone, ten times each on each side, in one job per system. No verdict.
         type: string
         required: false
         default: ''
@@ -56,7 +56,7 @@ jobs:
       SYSTEM: ${{ startsWith(matrix.os, 'windows') && 'windows' || 'linux' }}
       TEMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
       TMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
-    timeout-minutes: 45
+    timeout-minutes: ${{ inputs.pages != '' && 95 || 45 }}
     strategy:
       fail-fast: false
       matrix:
@@ -187,14 +187,14 @@ jobs:
           sudo swapon /mnt/wpt-swap
           free -h
       - name: This part, on both sides
-        timeout-minutes: 40
+        timeout-minutes: ${{ inputs.pages != '' && 90 || 40 }}
         env:
           PAGES: ${{ inputs.pages }}
           SHARDS: ${{ inputs.pages != '' && 1 || (startsWith(matrix.os, 'windows') && 24 || 28) }}
         run: |
           RUN=(python -u wpt_bank/run.py --wpt wpt --manifest "$RUNNER_TEMP/MANIFEST.json" --venv "$RUNNER_TEMP/venv" --out out
                --shard ${{ matrix.shard }} --shards "$SHARDS")
-          if [ -n "$PAGES" ]; then mkdir -p out; RUN+=(--pages "$PAGES" --repeats 5); export INVPW_KEEP_LOG="$PWD/out"; fi
+          if [ -n "$PAGES" ]; then mkdir -p out; RUN+=(--pages "$PAGES" --repeats 10); export INVPW_KEEP_LOG="$PWD/out"; fi
           if [ "$SYSTEM" = linux ]; then xvfb-run -a -s "-screen 0 1920x1080x24 -noreset" "${RUN[@]}"; else "${RUN[@]}"; fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()

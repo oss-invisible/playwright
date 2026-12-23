@@ -128,13 +128,34 @@ def test_a_page_windows_did_not_run_is_red_on_linux():
     assert any("Windows retail did not run" in line for line in reds(lists(), got))
 
 
+def test_a_page_windows_retail_is_silent_on_is_judged_against_linux_retail():
+    silent = [("windows", "/a.html")]
+    got = two_systems(FAIL, PASS, PASS, muted=silent)
+    del got["pages"]["windows", "/a.html"], got["results"]["windows", "/a.html"]
+    got["systems"] = {"linux"}
+    assert "ours FAIL, retail PASS" in reds(lists(muted=silent), got)[0]
+
+
+def test_a_missing_pass_of_ours_on_a_borrowed_page_is_red():
+    got = two_systems(PASS, PASS, PASS)
+    del got["results"]["linux", "/a.html"]["ours", 0]
+    assert any(line.startswith("missing: linux") for line in reds(lists(), got))
+
+
+def test_a_linux_line_of_not_comparable_without_its_windows_line_is_red():
+    got = round_of(PASS, PASS)
+    got["systems"] = {"linux"}
+    got["pages"], got["results"] = {}, {}
+    assert any("and not for windows" in line for line in reds(lists(not_comparable=[("linux", "/b.html")]), got))
+
+
 def test_which_pages_a_job_does_not_run():
     held = lists(muted=[("linux", "/linux-mute.html"), ("windows", "/windows-mute.html"), ("linux", "/both.html")],
                  not_comparable=[("windows", "/unfit.html"), ("windows", "/both.html"), ("linux", "/nowhere.html")])
     windows = {"/windows-mute.html", "/unfit.html", "/both.html"}
     assert judge.skipped(held, "windows", True) == (windows, windows)
     unrun, unasked = judge.skipped(held, "linux", True)
-    assert unrun == {"/windows-mute.html", "/both.html", "/nowhere.html"}
+    assert unrun == {"/both.html", "/nowhere.html"}
     assert unasked == unrun | {"/linux-mute.html"}
     assert judge.skipped(held, "linux", False) == ({"/nowhere.html"}, {"/nowhere.html"})
 
