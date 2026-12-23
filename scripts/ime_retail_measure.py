@@ -263,8 +263,7 @@ return JSON.stringify({x: win.mozInnerScreenX + b.left, y: win.mozInnerScreenY +
                 mouse_click((origin["x"] + 200) * origin["dpr"], (origin["y"] + 80) * origin["dpr"])
                 time.sleep(1)
                 set_layout(klid)
-                driver.chrome.script("return JSON.stringify({});")
-                session.call("content", "WebDriver:ExecuteScript", {"script": "window.wrappedJSObject.clearLog();", "args": []})
+                session.call("content", "WebDriver:ExecuteScript", {"script": "window.clearLog();", "args": []})
                 out["before"] = window()
                 during = run()
                 if during:
