@@ -60,7 +60,9 @@ class Retail(retail.RetailSession):
         super().__exit__(*exc)
 
     def go(self, url: str) -> None:
-        """The page in a tab of its own: what a page leaves behind (history, session storage, focus) does not reach the next one."""
+        """The page in a tab of its own, with no cookie of an earlier page: what a page leaves behind (history, session storage, focus,
+        cookies) does not reach the next one. The order of the pages differs between the two systems, so a leftover would be a difference."""
+        self.call("chrome", "WebDriver:ExecuteScript", {"script": "Services.cookies.removeAll();", "args": []})
         tab = self.call("content", "WebDriver:NewWindow", {"type": "tab", "focus": True})["handle"]
         self.call("content", "WebDriver:CloseWindow", {})
         self.call("content", "WebDriver:SwitchToWindow", {"handle": tab, "focus": True})
@@ -101,6 +103,7 @@ def ours(trust_model: Path, dpr: float):
 
             def go(url):
                 nonlocal open_page
+                context.clear_cookies()
                 page = context.new_page()
                 open_page.close()
                 open_page = page
@@ -183,7 +186,7 @@ def server(root: Path, venv: Path, reports: Path, log_path: Path):
     shutil.copyfile(HERE / "opening.https.html", root / "_invpw" / "opening.https.html")  # our own page of readings, for --pages
     env = dict(os.environ, INVPW_WPT_REPORTS=str(reports))
     with open(log_path, "wb") as log:
-        process = subprocess.Popen([sys.executable, "wpt", "--skip-venv-setup", "--venv", str(venv), "serve"], cwd=root, env=env, stdout=log, stderr=log, start_new_session=True)
+        process = subprocess.Popen([sys.executable, "wpt", "--skip-venv-setup", "--venv", str(venv), "serve", "--webtransport-h3"], cwd=root, env=env, stdout=log, stderr=log, start_new_session=True)
         try:
             end = time.monotonic() + 120
             while True:
