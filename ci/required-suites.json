@@ -1936,7 +1936,7 @@
   "os": [
    "linux"
   ],
-  "min_tests": 148,
+  "min_tests": 149,
   "exact": true,
   "tests": [
    "tests/test_a_call_in_flight_at_a_close_raises_playwrights_error_e2e.py",
@@ -2330,7 +2330,7 @@
   "os": [
    "windows"
   ],
-  "min_tests": 188,
+  "min_tests": 189,
   "needs_retail": [
    "windows"
   ],

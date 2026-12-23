@@ -13,6 +13,7 @@ goes to the old target with or without the fix. Each round of the wheel therefor
 """
 from __future__ import annotations
 
+import asyncio
 from functools import partial
 
 import pytest
@@ -22,6 +23,8 @@ pytestmark = pytest.mark.e2e
 
 #: Each loss is a matter of one paint: the old engine lost from a quarter to half of the rounds.
 ROUNDS = 12
+#: Rounds of the three pages driven together.
+ROUNDS_TOGETHER = 20
 CACHEABLE = [("Cache-Control", "max-age=0")]
 
 #: Every event the document hears, with its timeStamp. The list is emptied by ``pageshow``, so a document restored from the cache starts again.
@@ -82,3 +85,35 @@ def test_the_first_gesture_after_a_navigation_reaches_the_new_page(firefox_binar
                     first = _heard(page, EVENTS[kind])[0]
                     assert painted and first >= painted[0], "round %d: the %s is stamped %r, before the first paint %r" % (round_number, kind, first, painted)
         assert not lost, "the new page did not hear the %s after %s in rounds %r of %d" % (kind, way, lost, ROUNDS)
+
+
+def test_pages_driven_together_each_hear_their_first_click(firefox_binary):
+    """The wait of the gesture is taken inside the chain that serializes the gestures of every page: three pages driven together, two of them tabs of one context,
+    must each hear their first click, round after round."""
+    with Sites() as sites:
+        sites.route("B", "/child", "<!doctype html>child", headers=CACHEABLE)
+        sites.route("A", "/framed", lambda handler: (PAGE + "<iframe src='%s'></iframe>") % sites.url("B", "/child"), headers=CACHEABLE)
+        sites.route("C", "/plain", PAGE, headers=CACHEABLE)
+        asyncio.run(_three_pages(firefox_binary, sites.url("A", "/framed"), sites.url("C", "/plain")))
+
+
+async def _three_pages(binary, left, reached):
+    from invisible_playwright.async_api import Error, InvisiblePlaywright
+
+    async with InvisiblePlaywright(seed=42, binary_path=binary, headless=True, humanize=False) as browser:
+        first, second = await browser.new_context(), await browser.new_context()
+        pages = [await first.new_page(), await first.new_page(), await second.new_page()]
+        lost = []
+
+        async def drive(number, page, round_number):
+            await page.goto(left, wait_until="load")
+            await page.goto(reached, wait_until="load")
+            try:
+                await page.mouse.click(100 + (round_number % 7) * 20, 400)
+                await page.wait_for_function("window.__seen.some(e => e[0] === 'click')", timeout=30000)
+            except Error as error:
+                lost.append((round_number, number, str(error).splitlines()[0]))
+
+        for round_number in range(ROUNDS_TOGETHER):
+            await asyncio.gather(*(drive(number, page, round_number) for number, page in enumerate(pages)))
+        assert not lost, "clicks not heard, as (round, page, error): %r" % lost
