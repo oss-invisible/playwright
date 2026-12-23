@@ -8,7 +8,8 @@ R, G and B of edge pixels, from the noise seed). Two other roads read what the G
   page) answers as on a retail Firefox; noise there would show with one draw and would break real pages.
 * ``copyTextureToBuffer`` of the texture of a WebGPU canvas. The same canvas read with ``toDataURL`` is noised, so a page that compares the two
   roads reads that they differ on edge pixels, where a retail Firefox reads them equal. The retail reading is
-  the leg with the noise declared off: Mozilla's code, the two roads equal.
+  the leg with the noise declared off: our engine running Mozilla's code on both roads, the two equal. That leg is a control,
+  not a measure on a retail or stock Firefox.
   stock-test: tests/test_reads_outside_rgba8_are_not_noised_e2e.py::test_a_webgpu_canvas_copied_to_a_buffer_differs_from_its_todataurl_only_in_the_noise_of_edge_pixels
 
 Each test is red if what it declares changes: a float read that starts to depend on the noise seed, a copy that stops being exact, or a
