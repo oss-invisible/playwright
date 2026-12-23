@@ -85,7 +85,7 @@ def serve(c):
             if host in LOOP:
                 SEEN.append(f"CONNECT {target}")
                 return answer(c, "502 Bad Gateway")
-            if host == "example.com":
+            if host == "example.com" or port == c.getsockname()[1]:  # ours gives the proxy the address it resolved by DoH
                 c.sendall(b"HTTP/1.1 200 Connection established\r\n\r\n")
                 head, rest = head_of(c)
                 print(f"proxy got in the tunnel to {target}: {(head or 'nothing')[:100]!r}", flush=True)
