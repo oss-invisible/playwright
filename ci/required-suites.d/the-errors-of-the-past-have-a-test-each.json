@@ -3,7 +3,6 @@
  "wrapper.unit.all.windows": 1,
  "wrapper.e2e.suite.linux.3": 2,
  "wrapper.e2e.suite.windows.2": 2,
- "wrapper.e2e.suite.linux.4": 10,
- "wrapper.e2e.suite.windows.4": 10,
- "wrapper.e2e.doh": 1
+ "wrapper.e2e.suite.linux.4": 11,
+ "wrapper.e2e.suite.windows.4": 11
 }

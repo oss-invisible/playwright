@@ -10,7 +10,7 @@ from __future__ import annotations
 import pytest
 from playwright.sync_api import Error as PlaywrightError
 
-from _fission_frames import Sites, launch
+from _fission_frames import launch
 from _ipv6_documentation import V6_EXIT, V6_OTHER_EXIT
 from _socks_servers import EXIT, SECOND_EXIT, coherent
 from _udp_line import measure_servers
@@ -35,7 +35,7 @@ def test_a_road_the_engine_refuses_reaches_the_caller_and_is_sent_again(firefox_
         return real(self, method, params, *args, **kwargs)
 
     monkeypatch.setattr(Connection, "send", send)
-    with Sites() as sites, coherent(exit_ip=EXIT, exit_ip6=V6_EXIT) as gateway:
+    with coherent(exit_ip=EXIT, exit_ip6=V6_EXIT) as gateway:
         session = launch(firefox_binary, proxy=gateway.proxy, udp_stun_servers=measure_servers(gateway), timezone="auto")
         with session as browser:
             sent.clear()
