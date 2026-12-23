@@ -93,6 +93,62 @@ def test_a_stock_that_idled_and_ours_that_did_not_is_still_a_fail():
     assert len(fails) == 1 and broken == [] and unsettled == []
 
 
+def _aborted_before_the_site(**facts):
+    """The stock record of job 158211567718 (run 51221244935): cab0 aborted by the page at 1 ms, the site never received it, the client never heard its end."""
+    cab0 = CAB6["url"].replace("cab6", "cab0")
+    f = {"committed": True, "timed_out": True, "open": [cab0], "unheard": [], "received": 0, "silence_s": 59.9, "aborted": ["cab2", "cab0"]}
+    f.update(facts)
+    return _stock_round_6(hung="neither networkidle nor an unsettled request", err="neither networkidle nor an unsettled request", hung_facts=f, in_flight=[CAB6])
+
+
+def test_a_stock_load_hung_on_a_fetch_the_page_aborted_before_the_site_got_it_is_unsettled():
+    fails, broken, unsettled = profile_p2.verdict([_ours(True)], [_aborted_before_the_site()], DECLARED, MAY_LOSE)
+    assert broken == [] and fails == []
+    assert [key for key, _err in unsettled] == [(6, "cancel_among_beacons", False, None)]
+
+
+def test_the_same_hung_load_on_our_side_is_red():
+    ours = dict(_aborted_before_the_site())
+    stock = [_stock_round_6(idle=True, err=None, in_flight=None)]
+    fails, broken, unsettled = profile_p2.verdict([ours], stock, DECLARED, MAY_LOSE)
+    assert [key for key, _err in fails] == [(6, "cancel_among_beacons", False, None)]
+    assert broken == [] and unsettled == []
+    fails, broken, unsettled = profile_p2.verdict([ours], [_aborted_before_the_site()], DECLARED, MAY_LOSE)
+    assert [key for key, _err in fails] == [(6, "cancel_among_beacons", False, None)]
+
+
+@pytest.mark.parametrize("facts", [
+    {"aborted": ["cab2"]}, {"aborted": None}, {"received": 1}, {"received": None}, {"unheard": [["http://127.0.0.1:59785/beacon?n=3", 1, 0]]},
+    {"open": [CAB6["url"], BEACON["url"]]}, {"open": [BEACON["url"]]}, {"committed": False}, {"timed_out": False},
+], ids=["abort-of-another", "page-not-asked", "site-got-it", "site-unknown", "an-end-unheard", "two-open", "not-an-aborted-fetch", "not-committed", "not-the-guard"])
+def test_a_hung_stock_load_missing_one_of_the_facts_is_a_broken_control(facts):
+    fails, broken, unsettled = profile_p2.verdict([_ours(True)], [_aborted_before_the_site(**facts)], DECLARED, MAY_LOSE)
+    assert len(broken) == 1 and unsettled == [] and fails == []
+
+
+def test_the_page_records_the_abort_of_each_fetch_where_the_load_reads_it():
+    js = sites.PATTERNS["cancel_among_beacons"][1]
+    assert "window.abortedFetches.push('cab' + i)" in js and "e.name === 'AbortError'" in js
+    asked = []
+
+    class Handle:
+        def json_value(self):
+            return ["cab0"]
+
+    class Page:
+        def wait_for_function(self, expression, timeout):
+            asked.append((expression, timeout))
+            return Handle()
+
+    class Hung(Page):
+        def wait_for_function(self, expression, timeout):
+            raise RuntimeError("Timeout %dms exceeded." % timeout)
+
+    assert profile_p2.page_aborted(Page(), 1234) == ["cab0"]
+    assert "window.abortedFetches" in asked[0][0] and asked[0][1] == 1234
+    assert profile_p2.page_aborted(Hung()) is None
+
+
 def test_every_may_lose_entry_is_a_page_stock_declares_idle_and_its_url_names_the_aborted_fetch_only():
     assert MAY_LOSE, "the list this test holds is empty"
     for pattern, entry in MAY_LOSE.items():
