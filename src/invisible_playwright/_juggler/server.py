@@ -1297,28 +1297,28 @@ class ElementHandleDispatcher(Dispatcher):
     def op_click(self, params: Dict) -> Any:
         pointer = self.frame._pointer(params)
         self.frame._waiting_after(params, lambda: self._by_hand(
-            params, lambda position, timeout: self.frame.actions.click(
-                _HANDLE, **{**self._act_args(params), "timeout": timeout},
+            params, lambda position, timeout, **over: self.frame.actions.click(
+                _HANDLE, **{**self._act_args(params), "timeout": timeout, **over},
                 position=position, **pointer)))
         return None
 
     def op_hover(self, params: Dict) -> Any:
-        self._by_hand(params, lambda position, timeout: self.frame.actions.hover(
-            _HANDLE, **{**self._act_args(params), "timeout": timeout}, position=position))
+        self._by_hand(params, lambda position, timeout, **over: self.frame.actions.hover(
+            _HANDLE, **{**self._act_args(params), "timeout": timeout, **over}, position=position))
         return None
 
     def op_dblclick(self, params: Dict) -> Any:
         pointer = self.frame._pointer(params)
         # dblclick sets its own clickCount; the caller's is not a second one.
         pointer.pop("clicks", None)
-        self._by_hand(params, lambda position, timeout: self.frame.actions.dblclick(
-            _HANDLE, **{**self._act_args(params), "timeout": timeout},
+        self._by_hand(params, lambda position, timeout, **over: self.frame.actions.dblclick(
+            _HANDLE, **{**self._act_args(params), "timeout": timeout, **over},
             position=position, **pointer))
         return None
 
     def op_tap(self, params: Dict) -> Any:
-        self._by_hand(params, lambda position, timeout: self.frame.actions.tap(
-            _HANDLE, **{**self._act_args(params), "timeout": timeout}, position=position))
+        self._by_hand(params, lambda position, timeout, **over: self.frame.actions.tap(
+            _HANDLE, **{**self._act_args(params), "timeout": timeout, **over}, position=position))
         return None
 
     def op_select_text(self, params: Dict) -> Any:
@@ -1332,13 +1332,13 @@ class ElementHandleDispatcher(Dispatcher):
         return None
 
     def op_check(self, params: Dict) -> Any:
-        self._by_hand(params, lambda position, timeout: self.frame.actions.check(
-            _HANDLE, **{**self._act_args(params), "timeout": timeout}, position=position))
+        self._by_hand(params, lambda position, timeout, **over: self.frame.actions.check(
+            _HANDLE, **{**self._act_args(params), "timeout": timeout, **over}, position=position))
         return None
 
     def op_uncheck(self, params: Dict) -> Any:
-        self._by_hand(params, lambda position, timeout: self.frame.actions.uncheck(
-            _HANDLE, **{**self._act_args(params), "timeout": timeout}, position=position))
+        self._by_hand(params, lambda position, timeout, **over: self.frame.actions.uncheck(
+            _HANDLE, **{**self._act_args(params), "timeout": timeout, **over}, position=position))
         return None
 
     def op_fill(self, params: Dict) -> Any:
@@ -1984,9 +1984,9 @@ class FrameDispatcher(Dispatcher):
         frame_id, selector = self.enter_frames(params["selector"])
         self._waiting_after(params, lambda: self._by_hand(
             params, frame_id, selector,
-            lambda position, timeout: self.actions.click(
+            lambda position, timeout, **over: self.actions.click(
                 selector, timeout=timeout, frame_id=frame_id,
-                **self._act_opts(params), position=position,
+                **{**self._act_opts(params), **over}, position=position,
                 **self._pointer(params))))
         return None
 
@@ -1996,18 +1996,18 @@ class FrameDispatcher(Dispatcher):
         # dblclick sets its own clickCount; the caller's is not a second one.
         pointer.pop("clicks", None)
         self._by_hand(params, frame_id, selector,
-                      lambda position, timeout: self.actions.dblclick(
+                      lambda position, timeout, **over: self.actions.dblclick(
                           selector, timeout=timeout, frame_id=frame_id,
-                          **self._act_opts(params), position=position,
+                          **{**self._act_opts(params), **over}, position=position,
                           **pointer))
         return None
 
     def op_hover(self, params: Dict) -> Any:
         frame_id, selector = self.enter_frames(params["selector"])
         self._by_hand(params, frame_id, selector,
-                      lambda position, timeout: self.actions.hover(
+                      lambda position, timeout, **over: self.actions.hover(
                           selector, timeout=timeout, frame_id=frame_id,
-                          **self._act_opts(params), position=position))
+                          **{**self._act_opts(params), **over}, position=position))
         return None
 
     def op_fill(self, params: Dict) -> Any:
@@ -2020,17 +2020,17 @@ class FrameDispatcher(Dispatcher):
     def op_check(self, params: Dict) -> Any:
         frame_id, selector = self.enter_frames(params["selector"])
         self._by_hand(params, frame_id, selector,
-                      lambda position, timeout: self.actions.check(
+                      lambda position, timeout, **over: self.actions.check(
                           selector, timeout=timeout, frame_id=frame_id,
-                          **self._act_opts(params), position=position))
+                          **{**self._act_opts(params), **over}, position=position))
         return None
 
     def op_uncheck(self, params: Dict) -> Any:
         frame_id, selector = self.enter_frames(params["selector"])
         self._by_hand(params, frame_id, selector,
-                      lambda position, timeout: self.actions.uncheck(
+                      lambda position, timeout, **over: self.actions.uncheck(
                           selector, timeout=timeout, frame_id=frame_id,
-                          **self._act_opts(params), position=position))
+                          **{**self._act_opts(params), **over}, position=position))
         return None
 
     def op_focus(self, params: Dict) -> Any:
@@ -2097,9 +2097,9 @@ class FrameDispatcher(Dispatcher):
                 "The page does not support tap. Use hasTouch context option to enable touch support.")
         frame_id, selector = self.enter_frames(params["selector"])
         self._by_hand(params, frame_id, selector,
-                      lambda position, timeout: self.actions.tap(
+                      lambda position, timeout, **over: self.actions.tap(
                           selector, timeout=timeout, frame_id=frame_id,
-                          **self._act_opts(params), position=position))
+                          **{**self._act_opts(params), **over}, position=position))
         return None
 
     def op_dispatch_event(self, params: Dict) -> Any:
