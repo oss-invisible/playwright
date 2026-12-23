@@ -108,6 +108,9 @@ class FakeInjected:
         self.measured.append(el)
         return dict(self.conn.box)
 
+    def border_widths(self, f, el):
+        return (0.0, 0.0)
+
     def dispose(self, f, el):
         self.disposed.append(el)
 
