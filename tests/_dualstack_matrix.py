@@ -2663,6 +2663,9 @@ def compare_connect_form(ours_log: Sequence[Dict[str, Any]], retail_log: Sequenc
 CONNECT_START_COLUMN = "connect."
 #: The prefix of the columns that the module of a class adds to the readings of a leg (``readings`` of ``_proxy_classes``): ``judge_cell`` keeps them with the readings of a green cell. It is not ``CONNECT_START_COLUMN``, whose columns are the time of the page and are judged.
 CLASS_READINGS_COLUMN = "double."
+#: The cell whose run of ours is red when no ping process opened a connection to the proxy of the launch (``_dualstack_machine_resolver.ping_road_problem``).
+PING_ROAD_CELL = "by-name-socks5-context"
+
 #: The columns of the outcome that ``judge_cell`` shows with the readings, never compared.
 SHOWN_WITH_THE_READINGS = (CONNECT_START_COLUMN, NAME_ADDRESS_COLUMN, NAME_QUESTIONS_COLUMN, CLASS_READINGS_COLUMN, machine_resolver.COLUMN)
 
@@ -3964,6 +3967,10 @@ def _judge_cell(cell: Cell, ours: RunData, references: Dict[str, RunData], ports
         if cell.road is not None and cell.road.kind in proxies.KINDS and outcome_run is not None:      # the questions the processes of each run put to the resolver of the machine, read against retail through the same proxy (a run of it that was not made is the problem ``judge_outcome`` says)
             found, broken, asked_ours, asked_retail = machine_resolver.check(ours.record.get("machine_resolver"), outcome_run.record.get("machine_resolver"), machine_expectation(cell, ports), not reference_problems_of_the_outcome)
             result.differences += found
+            if cell.id == PING_ROAD_CELL:      # the ping of the close of ours goes through the proxy of the launch: a run whose ping processes opened no connection to it is red, with what was read
+                unreached = machine_resolver.ping_road_problem(ours.record.get("machine_resolver"))
+                if unreached is not None:
+                    result.differences.append(Difference(machine_resolver.COLUMN + ".ping-road", unreached))
             result.reference_problems += [problem for problem in broken if problem not in result.reference_problems]
             result.readings_ours.update(asked_ours)
             result.readings_retail.update(asked_retail)

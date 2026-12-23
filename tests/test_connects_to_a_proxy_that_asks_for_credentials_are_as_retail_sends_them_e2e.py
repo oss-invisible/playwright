@@ -485,6 +485,11 @@ def _visit_with_the_login_saved(lab: Lab, kind: str, proxy: Any, model: Path, to
             raise retail_failure(kind, failure, SECOND_LAUNCH, _open_dialog(driver.session)) from failure
 
 
+def _stage(what: str) -> None:
+    """A line of the log at the end of a stage (the step runs pytest with ``-s``, so the runner stamps its time): the step that was once three times its duration says where the time went."""
+    print("\nstage: %s" % what, flush=True)
+
+
 def _retail_arm(lab: Lab, kind: str, tops: Sequence[str], thirds: Sequence[str], preconnects: Sequence[str]) -> Dict[str, Any]:
     proxy = _start_proxy(lab, kind, "retail-" + kind, credentials=(USER, PASSWORD))
     try:
@@ -493,8 +498,11 @@ def _retail_arm(lab: Lab, kind: str, tops: Sequence[str], thirds: Sequence[str],
             model = Path(directory) / "profile"
             with _as_broken_control(kind, FIRST_LAUNCH):
                 _save_the_login(lab, kind, proxy, model)
+            _stage("%s: retail saved the login (first launch ended)" % kind)
             with _as_broken_control(kind, SECOND_LAUNCH):
-                return _visit_with_the_login_saved(lab, kind, proxy, model, tops, thirds, preconnects)
+                arm = _visit_with_the_login_saved(lab, kind, proxy, model, tops, thirds, preconnects)
+            _stage("%s: retail visited (second launch ended)" % kind)
+            return arm
     finally:
         proxy.stop()
 
@@ -502,7 +510,9 @@ def _retail_arm(lab: Lab, kind: str, tops: Sequence[str], thirds: Sequence[str],
 def _ours_arm(lab: Lab, kind: str, trust_model: Any, directory: Any, tops: Sequence[str], thirds: Sequence[str], preconnects: Sequence[str]) -> Dict[str, Any]:
     with _echoes(lab) as echoes:
         with ours_tab(lab, kind, trust_model, directory, credentials=(USER, PASSWORD), echoes=echoes, routes=number_the_birth) as (evaluate, pause, goto, proxy):
+            _stage("%s: ours launched" % kind)
             problems = _visit(evaluate, pause, goto, proxy, tops, thirds, preconnects)
+            _stage("%s: ours visited" % kind)
             arm = _read(proxy, lab, problems)
             arm["exit"] = exit_problem(list(proxy.records), list(echoes.records), list(echoes.failures))
             return arm
@@ -514,6 +524,7 @@ def lab(tmp_path_factory):
     import h2  # noqa: F401 - the dev extra installs it: a missing one is a failure, never a skip
 
     made = Lab(tmp_path_factory.mktemp("proxy-credentials"))
+    _stage("the lab is up")
     yield made
     made.close()
 
@@ -521,7 +532,9 @@ def lab(tmp_path_factory):
 @pytest.fixture(scope="module")
 def trust_model(lab):
     """The files of a profile that trusts the CA of the lab (``Lab.trust_model``) and copied into the profile of every launch of ours."""
-    return lab.trust_model()
+    model = lab.trust_model()
+    _stage("the trust model is made")
+    return model
 
 
 @pytest.fixture(scope="module")

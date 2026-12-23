@@ -205,8 +205,14 @@ def _p2_problems(candidate, stock, may_lose) -> List[str]:
     fails, broken, unsettled = profile_p2.verdict(candidate, stock, PAGES["stock_firefox"], may_lose, profile_p4.read_stock_idle_quiet_s())
     for key, why in unsettled:
         print("STOCK UNSETTLED  %s round %d: %s" % (key[1], key[0], why))
-    return (["ours, round %d %s%s: %s" % (key[0], key[1], " (canary after %s)" % key[3] if key[2] else "", err) for key, err in fails]
-            + ["BROKEN CONTROL, the control (Playwright's Firefox with the resolver settings of ours) did not idle on %s round %d: %s" % (key[1], key[0], err) for key, err in broken])
+    def saw(cells, key):
+        """The lines after the first of the message of a cell that hung: what the client heard and what the site saw."""
+        cell = next((c for c in cells if (c["round"], c["pattern"], c["canary"], c["after"]) == key), None)
+        return "".join("\n    " + line for line in (cell.get("hung") or "").splitlines()[1:]) if cell else ""
+
+    return (["ours, round %d %s%s: %s%s" % (key[0], key[1], " (canary after %s)" % key[3] if key[2] else "", err, saw(candidate, key)) for key, err in fails]
+            + ["BROKEN CONTROL, the control (Playwright's Firefox with the resolver settings of ours) did not idle on %s round %d: %s%s" % (key[1], key[0], err, saw(stock, key))
+               for key, err in broken])
 
 
 def _p4_problems(candidate, stock, logs, site_records) -> List[str]:
