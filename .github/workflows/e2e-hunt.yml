@@ -20,7 +20,7 @@ permissions:
 env:
   GITHUB_TOKEN: ${{ github.token }}
   BUILD_RUN: "51380919346"
-  CORE_REF: 0ff6b6e09c82
+  CORE_REF: 0ff6b6e09c8289bb121850946c6e7cd92cbdc4d1
 
 jobs:
   linux-deps-hunt:
