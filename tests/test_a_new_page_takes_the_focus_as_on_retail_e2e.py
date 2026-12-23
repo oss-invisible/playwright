@@ -5,6 +5,10 @@ one ``focus`` and true. Its ``visibilityState`` does not change, because the cov
 one in front of four gives the focus to the one that was active before, neither the first opened nor the last; and a key and a click sent to the opener right after its popup is closed each arrive
 once. The same steps run on RETAIL Firefox driven by Marionette (``_retail_reference``), which is held to the expected values too, so that they come from the reference.
 
+The reference is retail Firefox on WINDOWS, and ours reads its sequence on both systems. The retail closing cases run in the rows of Windows only: a stock Firefox on Linux is not that reference, and
+under an Xvfb display with no window manager two of the three are red on it (run 51428762047, ``test_retail_after_a_close[close_the_front_of_four]`` and
+``test_retail_after_a_close[type_after_the_popup_closes]``).
+
 Red on an engine whose window takes no focus when it is shown on a display without a window manager.
 """
 from __future__ import annotations
@@ -16,7 +20,7 @@ from typing import Any, List
 import pytest
 from _fission_frames import Sites
 from _retail_reference import RetailSession, retail_executable
-from _waits import wait_until
+from _waits import GESTURE_NEVER_EXPIRES, wait_until
 from _window_origin import launch_case, wait_for
 
 pytestmark = pytest.mark.e2e
@@ -278,7 +282,7 @@ SCENARIOS = [_close_behind, _close_the_front_of_four, _type_after_the_popup_clos
 
 @pytest.mark.parametrize("scenario", SCENARIOS, ids=lambda scenario: scenario.__name__.strip("_"))
 def test_ours_after_a_close(firefox_binary, sites, scenario):
-    with launch_case(firefox_binary, CASE) as browser:
+    with launch_case(firefox_binary, CASE, extra_prefs=GESTURE_NEVER_EXPIRES) as browser:
         scenario(Ours(browser.new_context(), sites))
 
 
