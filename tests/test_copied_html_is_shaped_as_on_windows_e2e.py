@@ -168,3 +168,36 @@ def test_copied_html_is_shaped_as_on_windows(firefox_binary, engine_reaches, pag
     assert got["dragstart"]["text/html"] == FRAGMENT.replace("\n", "\r\n"), got
     # Control: the plain text is the one of Windows already.
     assert got["dragstart"]["text/plain"] == "alpha\r\nbeta\r\n\r\none\r\ntwo", got
+
+
+def _paste_after_copy(firefox_binary, page_url, at):
+    """What the page read when a selection it copied was pasted at `at`."""
+    from invisible_playwright import InvisiblePlaywright
+
+    with InvisiblePlaywright(seed=42, binary_path=firefox_binary, headless=True) as browser:
+        page = browser.new_page()
+        page.goto(page_url)
+        page.evaluate("() => { window.step = 'copy'; window.done = window.pasted = ''; }")
+        page.mouse.click(50, 25)
+        page.wait_for_function("() => window.done === 'copy'")
+        page.mouse.click(*at)
+        page.keyboard.press("Control+V")
+        page.wait_for_function("() => window.pasted === 'copy'")
+        return page.evaluate("() => window.r")
+
+
+def test_a_contenteditable_reads_the_fragment_of_a_copy(firefox_binary, engine_reaches, page_url):
+    got = _paste_after_copy(firefox_binary, page_url, (410, 20))
+    if not engine_reaches("firefox-78"):
+        print("contenteditable on this engine: %r" % (got,))
+        return
+    assert got["editor_copy"] == FRAGMENT, got
+
+
+def test_the_types_of_a_paste_after_a_copy_are_those_of_windows(firefox_binary, engine_reaches, page_url):
+    got = _paste_after_copy(firefox_binary, page_url, (100, 85))
+    if not engine_reaches("firefox-78"):
+        print("paste types on this engine: %r" % (got,))
+        return
+    assert sorted(got["paste_copy"]) == ["text/html", "text/plain"], got
+    assert got["paste_copy"]["text/html"] == _envelope(FRAGMENT), got
