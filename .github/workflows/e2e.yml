@@ -632,7 +632,7 @@ jobs:
         timeout-minutes: 8
         env:
           PYTHONUNBUFFERED: "1"
-        run: INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest -m e2e -p no:cacheprovider -vv tests/test_a_window_opens_only_after_a_gesture_as_on_retail_e2e.py
+        run: INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest -m e2e -p no:cacheprovider -vv -rP tests/test_a_window_opens_only_after_a_gesture_as_on_retail_e2e.py
       - name: What Windows Error Reporting kept of a crashing python.exe (size, faulting module, in the evidence)
         if: always()
         shell: bash
