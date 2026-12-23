@@ -19,8 +19,6 @@ tests.async.test_browser::test_bind_should_return_endpoint_and_allow_unbind[fire
 tests.async.test_browser::test_bind_should_return_endpoint_and_allow_unbind[firefox]	windows	F178-3x
 tests.async.test_browsercontext::test_expose_binding_should_work[firefox]	linux	F178d
 tests.async.test_browsercontext::test_expose_binding_should_work[firefox]	windows	F178d
-tests.async.test_browsercontext::test_expose_function_should_be_callable_from_inside_add_init_script[firefox]	linux	F178d
-tests.async.test_browsercontext::test_expose_function_should_be_callable_from_inside_add_init_script[firefox]	windows	F178d
 tests.async.test_browsercontext::test_expose_function_should_work[firefox]	linux	F178d
 tests.async.test_browsercontext::test_expose_function_should_work[firefox]	windows	F178d
 tests.async.test_browsercontext::test_page_event_should_have_about_blank_for_empty_url_with_domcontentloaded[firefox]	linux	F178-2
@@ -187,16 +185,10 @@ tests.async.test_browsertype_connect::test_should_upload_large_file[firefox]	lin
 tests.async.test_browsertype_connect::test_should_upload_large_file[firefox]	windows	F178-3x
 tests.async.test_click::test_click_a_button_in_scrolling_container_with_offset[firefox]	linux	F178e
 tests.async.test_click::test_click_a_button_in_scrolling_container_with_offset[firefox]	windows	F178e
-tests.async.test_click::test_click_a_very_large_button_with_offset[firefox]	linux	F178e
-tests.async.test_click::test_click_a_very_large_button_with_offset[firefox]	windows	F178e
 tests.async.test_click::test_click_offscreen_buttons[firefox]	linux	F178e
 tests.async.test_click::test_click_offscreen_buttons[firefox]	windows	F178e
 tests.async.test_click::test_click_should_accept_timedelta_for_timeout[firefox]	linux	F178e
 tests.async.test_click::test_click_should_accept_timedelta_for_timeout[firefox]	windows	F178e
-tests.async.test_click::test_click_the_button_with_em_border_with_offset[firefox]	linux	F178e
-tests.async.test_click::test_click_the_button_with_em_border_with_offset[firefox]	windows	F178e
-tests.async.test_click::test_click_the_button_with_px_border_with_offset[firefox]	linux	F178e
-tests.async.test_click::test_click_the_button_with_px_border_with_offset[firefox]	windows	F178e
 tests.async.test_click::test_click_with_tweened_mouse_movement[firefox]	linux	F178e
 tests.async.test_click::test_click_with_tweened_mouse_movement[firefox]	windows	F178e
 tests.async.test_click::test_climb_dom_for_inner_label_with_pointer_events_none[firefox]	linux	F178e
@@ -533,9 +525,6 @@ tests.async.test_fetch_global::test_storage_state_should_round_trip_through_file
 tests.async.test_fetch_global::test_storage_state_should_round_trip_through_file[firefox]	windows	F178-3x
 tests.async.test_fetch_global::test_support_http_credentials_send_immediately[firefox]	linux	F178-3x
 tests.async.test_fetch_global::test_support_http_credentials_send_immediately[firefox]	windows	F178-3x
-tests.async.test_focus::test_should_emit_blur_event[firefox]	linux	F178u
-tests.async.test_focus::test_should_emit_blur_event[firefox]	windows	F178u
-tests.async.test_focus::test_should_emit_focus_event[firefox]	windows	F178u
 tests.async.test_frames::test_frame_element_throw_when_detached[firefox]	linux	F178g
 tests.async.test_frames::test_frame_element_throw_when_detached[firefox]	windows	F178g
 tests.async.test_frames::test_frame_name[firefox]	linux	F215
@@ -628,8 +617,6 @@ tests.async.test_input::test_should_be_able_to_read_selected_file[firefox]	linux
 tests.async.test_input::test_should_be_able_to_read_selected_file[firefox]	windows	F178d
 tests.async.test_input::test_should_be_able_to_reset_selected_files_with_empty_file_list[firefox]	linux	F178d
 tests.async.test_input::test_should_be_able_to_reset_selected_files_with_empty_file_list[firefox]	windows	F178d
-tests.async.test_input::test_should_emit_input_and_change_events[firefox]	linux	F178d
-tests.async.test_input::test_should_emit_input_and_change_events[firefox]	windows	F178d
 tests.async.test_input::test_should_not_accept_multiple_files_for_single_file_input[firefox]	linux	F178f
 tests.async.test_input::test_should_not_accept_multiple_files_for_single_file_input[firefox]	windows	F178f
 tests.async.test_input::test_should_return_the_same_file_chooser_when_there_are_many_watchdogs_simultaneously[firefox]	linux	F178d
@@ -668,12 +655,9 @@ tests.async.test_keyboard::test_should_send_proper_codes_while_typing[firefox]	l
 tests.async.test_keyboard::test_should_send_proper_codes_while_typing[firefox]	windows	F178q
 tests.async.test_keyboard::test_should_throw_unknown_keys[firefox]	linux	F178g
 tests.async.test_keyboard::test_should_throw_unknown_keys[firefox]	windows	F178g
-tests.async.test_launcher::test_browser_close_should_fire_close_event_for_all_contexts[firefox]	linux	F178d
-tests.async.test_launcher::test_browser_close_should_fire_close_event_for_all_contexts[firefox]	windows	F178d
 tests.async.test_launcher::test_browser_type_executable_path_should_work[firefox]	linux	F178-4
 tests.async.test_launcher::test_browser_type_executable_path_should_work[firefox]	windows	F178-4
 tests.async.test_launcher::test_browser_type_launch_should_reject_all_promises_when_browser_is_closed[firefox]	linux	F178g
-tests.async.test_launcher::test_browser_type_launch_should_reject_all_promises_when_browser_is_closed[firefox]	windows	F178g
 tests.async.test_launcher::test_browser_type_launch_should_reject_if_executable_path_is_invalid[firefox]	linux	F178-4
 tests.async.test_launcher::test_browser_type_launch_should_reject_if_executable_path_is_invalid[firefox]	windows	F178-4
 tests.async.test_locators::test_drag_to_with_position[firefox]	linux	F178f
@@ -698,8 +682,6 @@ tests.async.test_locators::test_locators_evaluate_handle_should_work[firefox]	li
 tests.async.test_locators::test_locators_evaluate_handle_should_work[firefox]	windows	F178o
 tests.async.test_locators::test_locators_has_does_not_encode_unicode[firefox]	linux	F178e
 tests.async.test_locators::test_locators_has_does_not_encode_unicode[firefox]	windows	F178e
-tests.async.test_locators::test_locators_should_focus_and_blur_a_button[firefox]	linux	F178u
-tests.async.test_locators::test_locators_should_focus_and_blur_a_button[firefox]	windows	F178u
 tests.async.test_locators::test_normalize_should_resolve_to_a_locator[firefox]	linux	F178z
 tests.async.test_locators::test_normalize_should_resolve_to_a_locator[firefox]	windows	F178z
 tests.async.test_navigation::test_frame_goto_should_continue_after_client_redirect[firefox]	linux	F178z
@@ -777,8 +759,6 @@ tests.async.test_page::test_drag_and_drop_with_tweened_mouse_movement[firefox]	l
 tests.async.test_page::test_drag_and_drop_with_tweened_mouse_movement[firefox]	windows	F178f
 tests.async.test_page::test_expose_binding_should_serialize_cycles[firefox]	linux	F178a
 tests.async.test_page::test_expose_binding_should_serialize_cycles[firefox]	windows	F178a
-tests.async.test_page::test_expose_function_should_be_callable_from_inside_add_init_script[firefox]	linux	F178d
-tests.async.test_page::test_expose_function_should_be_callable_from_inside_add_init_script[firefox]	windows	F178d
 tests.async.test_page::test_expose_function_should_throw_exception_in_page_context[firefox]	linux	F178d
 tests.async.test_page::test_expose_function_should_throw_exception_in_page_context[firefox]	windows	F178d
 tests.async.test_page::test_fill_should_throw_if_passed_a_non_string_value[firefox]	linux	F178g
@@ -1599,8 +1579,6 @@ tests.sync.test_har::test_should_update_har_zip_for_page_with_different_options[
 tests.sync.test_har::test_should_update_har_zip_for_page_with_different_options[firefox]	windows	F178-3x
 tests.sync.test_har::test_should_work[firefox]	linux	F178-3x
 tests.sync.test_har::test_should_work[firefox]	windows	F178-3x
-tests.sync.test_launcher::test_browser_close_should_fire_close_event_for_all_contexts[firefox]	linux	F178d
-tests.sync.test_launcher::test_browser_close_should_fire_close_event_for_all_contexts[firefox]	windows	F178d
 tests.sync.test_launcher::test_browser_type_executable_path_should_work[firefox]	linux	F178-4
 tests.sync.test_launcher::test_browser_type_executable_path_should_work[firefox]	windows	F178-4
 tests.sync.test_launcher::test_browser_type_launch_should_reject_if_executable_path_is_invalid[firefox]	linux	F178-4
@@ -1619,8 +1597,6 @@ tests.sync.test_locators::test_locators_evaluate_handle_should_work[firefox]	lin
 tests.sync.test_locators::test_locators_evaluate_handle_should_work[firefox]	windows	F178o
 tests.sync.test_locators::test_locators_has_does_not_encode_unicode[firefox]	linux	F178e
 tests.sync.test_locators::test_locators_has_does_not_encode_unicode[firefox]	windows	F178e
-tests.sync.test_locators::test_locators_should_focus_and_blur_a_button[firefox]	linux	F178u
-tests.sync.test_locators::test_locators_should_focus_and_blur_a_button[firefox]	windows	F178u
 tests.sync.test_network::test_response_server_addr[firefox]	linux	F178h
 tests.sync.test_network::test_response_server_addr[firefox]	windows	F178h
 tests.sync.test_network::test_should_fulfill_with_global_fetch_result[firefox]	linux	F178-3x
