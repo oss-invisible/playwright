@@ -7,6 +7,7 @@ import threading
 
 import test_the_marionette_helpers as helpers
 import webfont_probe
+from _servers import LISTEN_QUEUE
 
 
 def test_a_neighbour_that_arrives_right_before_the_dial_cannot_take_the_port(monkeypatch):
@@ -27,7 +28,7 @@ def test_a_neighbour_that_arrives_right_before_the_dial_cannot_take_the_port(mon
             thief.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         try:
             thief.bind(("127.0.0.1", port))
-            thief.listen(1)
+            thief.listen(LISTEN_QUEUE)
         except OSError:
             taken.append(False)
         else:

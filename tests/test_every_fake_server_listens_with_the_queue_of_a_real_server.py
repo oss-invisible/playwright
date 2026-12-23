@@ -12,7 +12,9 @@ connection:
   TCP side, the wire capture, the page servers of the locale probe, the TURN chain and the `local_https_page` fixture;
 * no helper of `tests/` (`_*.py`, `conftest.py`) asks for a queue of its own: a `listen(<number>)`, a `request_queue_size = <number>`, a `socketserver`
   class that leaves the default of 5, or a direct `TCPServer`/`HTTPServer` is named with its line and the fix, so the next fake server cannot be written
-  with a small queue again; the scan is proved on small synthetic sources.
+  with a small queue again; the scan is proved on small synthetic sources;
+* no `test_*.py` calls `listen` with anything but `LISTEN_QUEUE`, nor sets a `request_queue_size` of its own, and `conftest.py` gives that queue
+  to every server of the standard library the test files build.
 
 Known-bad input: `listen(16)`, `listen(32)`, a `ThreadingTCPServer` that leaves the 5 of `socketserver`, a `ThreadingHTTPServer(...)`. The green case is
 `listen(LISTEN_QUEUE)` and `LocalServer`.
@@ -22,6 +24,7 @@ from __future__ import annotations
 import ast
 import pathlib
 import socket
+import socketserver
 from typing import Callable, Dict, List, NamedTuple, Optional, Tuple
 
 import pytest
@@ -138,6 +141,8 @@ CASES = {
 def test_every_fake_server_listens_with_the_queue_of_a_real_server(name, request, monkeypatch, tmp_path):
     monkeypatch.setenv("RUNNER_TEMP", str(tmp_path))
     calls: List[Tuple[Optional[int], Optional[int]]] = []
+    # conftest.py gives every server of the standard library the queue; here the 5 is back, so the class under test must set its own.
+    monkeypatch.setattr(socketserver.TCPServer, "request_queue_size", 5)
     original = socket.socket.listen
 
     def recording_listen(self, *args, **kwargs):
@@ -269,6 +274,30 @@ def test_no_fake_server_of_the_helpers_listens_with_a_number_of_its_own():
             problems.append("%s: the exception names a file that does not exist: remove it from the list" % name)
     assert not problems, "\n".join(problems) + "\n" + THE_RULE
     assert positives >= 1, "the scan found no listen(LISTEN_QUEUE) in the helpers: it reads nothing it should read (%s)" % THE_RULE
+
+
+#: The line of conftest.py that gives the queue to every server of the standard library the tests make (`socketserver.TCPServer`,
+#: `HTTPServer`, the threading ones): they read this class attribute when they start to listen.
+CONFTEST_LINE = "socketserver.TCPServer.request_queue_size = LISTEN_QUEUE"
+
+
+def test_no_test_file_listens_with_a_number_of_its_own():
+    conftest = (TESTS / "conftest.py").read_text(encoding="utf-8")
+    assert CONFTEST_LINE in [ast.get_source_segment(conftest, node) for node in ast.parse(conftest).body], (
+        "tests/conftest.py no longer has the line `%s`: %s" % (CONFTEST_LINE, THE_RULE))
+    files = sorted(TESTS.glob("test_*.py"))
+    assert len(files) > 100 and pathlib.Path(__file__).resolve() in files, len(files)
+    problems: List[str] = []
+    positives = 0
+    for path in files:
+        source = path.read_text(encoding="utf-8")
+        positives += _positives(source)
+        for finding in scan(source):
+            # A server of the standard library built in a test file takes the queue from the line of conftest.py.
+            if finding.what.startswith(("a listen", "a request_queue_size")):
+                problems.append("%s:%d: %s (%s): %s" % (path.name, finding.line, finding.what, finding.text, finding.fix))
+    assert not problems, "\n".join(problems) + "\n" + THE_RULE
+    assert positives >= 1, "the scan found no listen(LISTEN_QUEUE) in the test files: it reads nothing it should read (%s)" % THE_RULE
 
 
 # -------------------------------------------------------------------------------------------------------------- the scan, on small sources of its own
