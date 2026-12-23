@@ -5932,5 +5932,16 @@
   "fix": "oss-invisible/playwright@ffe9508b84af11a239d869ff6aff5060552d5e1e",
   "pr": "oss-invisible/playwright#791",
   "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_every_file_of_a_row_that_e2e_yml_runs_by_name_is_named_in_a_step_there.py::test_the_real_rows_against_the_workflow_without_the_jobs_that_take_the_rows_name_the_files_nobody_names",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "22 files counted in the rows wrapper.e2e.doh, doh_native, stock_twin.* and host_floor were run by no job of the branch round (two new e2e did not start in run 51421661007, with no red): the guard covered only the rows the workflow ran by name and listed 19 files as a debt. Red on the e2e.yml of release/77.x at a49fbd3e: 22 files counted and not run",
+  "fix": "oss-invisible/playwright@4b3594301b959458eb3018bf1f1ca76d96ed7ee0",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-23"
  }
 ]
