@@ -2,13 +2,20 @@
 
 A job without ``timeout-minutes`` is cancelled by GitHub after six hours, and the log of a job cancelled that way is never uploaded:
 in run 51255115203 one py3.13 leg stood mute for 44 minutes against a median of 8.8. Every job that runs pytest declares a ceiling,
-and pytest dumps every thread's stack (``faulthandler_timeout``, which fails nothing) before the lowest of those ceilings.
+and a test still running after ``tests/_unit_watchdog.DEFAULT_S`` seconds writes the stack of every thread to the log, which fails nothing,
+before the lowest of those ceilings.
 """
+import os
 import re
+import subprocess
+import sys
+import time
 from pathlib import Path
 
 import pytest
 import yaml
+
+import _unit_watchdog
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOWS = sorted((ROOT / ".github" / "workflows").glob("*.yml"))
@@ -47,12 +54,37 @@ def test_every_job_that_runs_pytest_declares_timeout_minutes():
 
 
 def test_the_stacks_of_a_hung_test_are_dumped_before_the_lowest_ceiling():
-    configured = re.search(r"^faulthandler_timeout = (\d+)$", (ROOT / "pyproject.toml").read_text(encoding="utf-8"), re.M)
-    assert configured, "pyproject.toml declares no faulthandler_timeout: a hung job says nothing about where it hangs"
     ceilings = [job["timeout-minutes"] for _, document in _documents() for job in _pytest_jobs(document).values()
                 if isinstance(job.get("timeout-minutes"), int)]
     assert ceilings, "no job that runs pytest was found"
-    assert int(configured.group(1)) < 60 * min(ceilings), "the dump would come after the job is already cancelled"
+    assert _unit_watchdog.DEFAULT_S < 60 * min(ceilings), "the dump would come after the job is already cancelled"
+
+
+def test_the_child_that_hangs():
+    """Returns at once, unless the test below runs it in a pytest of its own and tells it which file releases it."""
+    release = os.environ.get("INVPW_CEILING_RELEASE")
+    if release:
+        deadline = time.monotonic() + 120
+        while not Path(release).exists() and time.monotonic() < deadline:
+            time.sleep(0.05)
+
+
+def test_a_test_that_hangs_writes_its_stacks_to_the_stderr_of_the_run_and_does_not_fail(tmp_path):
+    release = tmp_path / "release"
+    env = {**os.environ, "INVPW_UNIT_WATCHDOG_S": "0.2", "INVPW_CEILING_RELEASE": str(release)}
+    child = subprocess.Popen(
+        [sys.executable, "-m", "pytest", "%s::test_the_child_that_hangs" % Path(__file__), "-q", "-p", "no:cacheprovider", "-o", "addopts="],
+        cwd=ROOT, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, errors="replace")
+    seen = []
+    for line in child.stderr:
+        seen.append(line)
+        if "in test_the_child_that_hangs" in line:
+            release.touch()
+    code = child.wait()
+    said = "".join(seen)
+    assert "in test_the_child_that_hangs" in said, "no stack of the hung test reached the stderr of the run: %r" % said[-2000:]
+    assert "::test_the_child_that_hangs ---" in said, said[-2000:]
+    assert code == 0, (code, said[-2000:])
 
 
 @pytest.mark.parametrize("command", ["python -m pytest tests -q", "xvfb-run -a python -u -m pytest -m e2e", "python scripts/ci_regressions_prove.py --x", "python scripts/run_e2e.py -k x"])

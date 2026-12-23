@@ -155,9 +155,6 @@ markers = [
 # the release wiring, and it is the selection a push most needs.
 addopts = "-m 'not slow and not e2e' --strict-markers"
 
-# A test that hangs says where: after this many seconds every thread's stack is written to stderr. It fails nothing, and it comes
-# before the lowest ceiling of a job that runs pytest (tests/test_every_job_that_runs_pytest_has_a_ceiling.py).
-faulthandler_timeout = 300
 
 # ⛔ THE SUITE TESTS *THIS* CHECKOUT, not whatever the shared environment's
 # editable install happens to point at. Without this line the package comes
