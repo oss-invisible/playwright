@@ -200,12 +200,20 @@ def _heard(page: Any, want_events: List[List[Any]]) -> bool:
     return page.evaluate("() => window.__read()")["events"] == want_events
 
 
+def _past_the_double_click_time(page: Any) -> None:
+    """A second press within 500 ms and 4 pixels of the opening one is a WM_LBUTTONDBLCLK on Windows, which nsWindow::DealWithPopups does not take as a rollup (it lists the DOWN messages only). The retail records these cases
+    come from closed the popup with the second press, so their presses were further apart than that; the client's mouse waits the same."""
+    start = page.evaluate("performance.now()")
+    page.wait_for_function("start => performance.now() - start > 700", arg=start)  # past the declared double-click time
+
+
 def _open_select(page: Any, chrome: Chrome, at: Tuple[float, float] = ANCHOR_CENTRE) -> None:
     """Open the dropdown with a real click, wait for ``open`` in chrome and for the click's release to reach the page, then clear the page's events."""
     page.mouse.click(*at)
     assert wait_for(page, lambda: _states(chrome)["select"] == "open", DEADLINE_S), "the real click at %r did not open the dropdown (states %r)" % (at, _states(chrome))
     assert wait_for(page, lambda: any(row[0] == "click" for row in page.evaluate("() => window.__read()")["events"]), DEADLINE_S), (
         "the release of the click that opened the dropdown never reached the page (events %r)" % page.evaluate("() => window.__read()")["events"])
+    _past_the_double_click_time(page)
     page.evaluate("() => window.__reset()")
 
 
@@ -377,6 +385,7 @@ def test_a_press_on_the_input_of_an_open_datalist_reaches_the_page(firefox_binar
             page.mouse.click(*INPUT_CENTRE)
             page.keyboard.type("a")
             assert wait_for(page, lambda: _states(chrome)["autocomplete"] == "open", DEADLINE_S), "a click on the input and a typed letter did not open the datalist list (states %r)" % _states(chrome)
+            _past_the_double_click_time(page)
             page.evaluate("() => window.__reset()")
             want = {"events": ev(("pointerdown", "i"), ("mousedown", "i"), ("pointerup", "i"), ("mouseup", "i"), ("click", "i")), "active": "i"}
             problem = _press_case(page, chrome, "%s, a press on the input with the datalist open" % case, lambda: page.mouse.click(*INPUT_CENTRE), want)
@@ -401,6 +410,7 @@ def test_a_press_on_the_anchor_of_a_select_in_a_frame_of_another_site_is_heard_o
             page.mouse.click(*FRAME_ANCHOR_CENTRE)
             assert wait_for(page, lambda: _states(chrome)["select"] == "open", DEADLINE_S), "the real click on the select of the frame did not open the dropdown (states %r)" % _states(chrome)
             assert wait_for(page, lambda: any(row[0] == "click" for row in frame.evaluate("() => window.__read()")["events"]), DEADLINE_S), "the release of the opening click never reached the frame"
+            _past_the_double_click_time(page)
             page.evaluate("() => window.__reset()")
             frame.evaluate("() => window.__reset()")
 

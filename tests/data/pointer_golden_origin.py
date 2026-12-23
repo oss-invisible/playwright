@@ -121,7 +121,7 @@ class Injected:
             return "el"
         return None
 
-    def element_states(self, f, el, states):
+    def element_states(self, f, el, states, unless_hidden=False):
         return {"ok": True}
 
     def evaluate(self, f, expr, **kw):

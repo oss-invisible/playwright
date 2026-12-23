@@ -1,4 +1,121 @@
 {
- "format": "ab-oracle-expected/1",
- "differences": []
+  "format": "ab-oracle-expected/1",
+  "differences": [
+    {
+      "id": "linux-seed0-dpr1.0-ab.context.accept_language.empty:/ab/probe",
+      "os": "linux",
+      "seed": 0,
+      "dpr": 1.0,
+      "leaf": "ab.context.accept_language.empty:/ab/probe",
+      "published": [
+        "de-DE,de;q=0.9,en-US;q=0.8,en;q=0.7",
+        "ja-JP,ja;q=0.9,en-US;q=0.8,en;q=0.7"
+      ],
+      "candidate": [
+        "de-DE,de;q=0.9,en-US;q=0.8,en;q=0.7"
+      ],
+      "reason": "A context with its own locale (de-DE) sends only that language on every request it makes, the ones with no page of their own included (the service worker, the shared worker, a script of another realm, the empty document of a probe): the engine reads the language of the context from the map of the contexts (commit a008dd1b81), as retail sends one language per profile. The published engine also sent the language of the browser (ja-JP) on those requests. This leaf: ab.context.accept_language.empty:/ab/probe."
+    },
+    {
+      "id": "linux-seed0-dpr1.0-ab.context.accept_language.script:/ab/realm.js",
+      "os": "linux",
+      "seed": 0,
+      "dpr": 1.0,
+      "leaf": "ab.context.accept_language.script:/ab/realm.js",
+      "published": [
+        "de-DE,de;q=0.9,en-US;q=0.8,en;q=0.7",
+        "ja-JP,ja;q=0.9,en-US;q=0.8,en;q=0.7"
+      ],
+      "candidate": [
+        "de-DE,de;q=0.9,en-US;q=0.8,en;q=0.7"
+      ],
+      "reason": "A context with its own locale (de-DE) sends only that language on every request it makes, the ones with no page of their own included (the service worker, the shared worker, a script of another realm, the empty document of a probe): the engine reads the language of the context from the map of the contexts (commit a008dd1b81), as retail sends one language per profile. The published engine also sent the language of the browser (ja-JP) on those requests. This leaf: ab.context.accept_language.script:/ab/realm.js."
+    },
+    {
+      "id": "linux-seed0-dpr1.0-ab.context.accept_language.serviceworker:/ab/sw.js",
+      "os": "linux",
+      "seed": 0,
+      "dpr": 1.0,
+      "leaf": "ab.context.accept_language.serviceworker:/ab/sw.js",
+      "published": [
+        "ja-JP,ja;q=0.9,en-US;q=0.8,en;q=0.7"
+      ],
+      "candidate": [
+        "de-DE,de;q=0.9,en-US;q=0.8,en;q=0.7"
+      ],
+      "reason": "A context with its own locale (de-DE) sends only that language on every request it makes, the ones with no page of their own included (the service worker, the shared worker, a script of another realm, the empty document of a probe): the engine reads the language of the context from the map of the contexts (commit a008dd1b81), as retail sends one language per profile. The published engine also sent the language of the browser (ja-JP) on those requests. This leaf: ab.context.accept_language.serviceworker:/ab/sw.js."
+    },
+    {
+      "id": "linux-seed0-dpr1.0-ab.context.accept_language.sharedworker:/ab/shared.js",
+      "os": "linux",
+      "seed": 0,
+      "dpr": 1.0,
+      "leaf": "ab.context.accept_language.sharedworker:/ab/shared.js",
+      "published": [
+        "ja-JP,ja;q=0.9,en-US;q=0.8,en;q=0.7"
+      ],
+      "candidate": [
+        "de-DE,de;q=0.9,en-US;q=0.8,en;q=0.7"
+      ],
+      "reason": "A context with its own locale (de-DE) sends only that language on every request it makes, the ones with no page of their own included (the service worker, the shared worker, a script of another realm, the empty document of a probe): the engine reads the language of the context from the map of the contexts (commit a008dd1b81), as retail sends one language per profile. The published engine also sent the language of the browser (ja-JP) on those requests. This leaf: ab.context.accept_language.sharedworker:/ab/shared.js."
+    },
+    {
+      "id": "windows-seed0-dpr1.0-ab.context.accept_language.empty:/ab/probe",
+      "os": "windows",
+      "seed": 0,
+      "dpr": 1.0,
+      "leaf": "ab.context.accept_language.empty:/ab/probe",
+      "published": [
+        "de-DE,de;q=0.9,en-US;q=0.8,en;q=0.7",
+        "ja-JP,ja;q=0.9,en-US;q=0.8,en;q=0.7"
+      ],
+      "candidate": [
+        "de-DE,de;q=0.9,en-US;q=0.8,en;q=0.7"
+      ],
+      "reason": "A context with its own locale (de-DE) sends only that language on every request it makes, the ones with no page of their own included (the service worker, the shared worker, a script of another realm, the empty document of a probe): the engine reads the language of the context from the map of the contexts (commit a008dd1b81), as retail sends one language per profile. The published engine also sent the language of the browser (ja-JP) on those requests. This leaf: ab.context.accept_language.empty:/ab/probe."
+    },
+    {
+      "id": "windows-seed0-dpr1.0-ab.context.accept_language.script:/ab/realm.js",
+      "os": "windows",
+      "seed": 0,
+      "dpr": 1.0,
+      "leaf": "ab.context.accept_language.script:/ab/realm.js",
+      "published": [
+        "de-DE,de;q=0.9,en-US;q=0.8,en;q=0.7",
+        "ja-JP,ja;q=0.9,en-US;q=0.8,en;q=0.7"
+      ],
+      "candidate": [
+        "de-DE,de;q=0.9,en-US;q=0.8,en;q=0.7"
+      ],
+      "reason": "A context with its own locale (de-DE) sends only that language on every request it makes, the ones with no page of their own included (the service worker, the shared worker, a script of another realm, the empty document of a probe): the engine reads the language of the context from the map of the contexts (commit a008dd1b81), as retail sends one language per profile. The published engine also sent the language of the browser (ja-JP) on those requests. This leaf: ab.context.accept_language.script:/ab/realm.js."
+    },
+    {
+      "id": "windows-seed0-dpr1.0-ab.context.accept_language.serviceworker:/ab/sw.js",
+      "os": "windows",
+      "seed": 0,
+      "dpr": 1.0,
+      "leaf": "ab.context.accept_language.serviceworker:/ab/sw.js",
+      "published": [
+        "ja-JP,ja;q=0.9,en-US;q=0.8,en;q=0.7"
+      ],
+      "candidate": [
+        "de-DE,de;q=0.9,en-US;q=0.8,en;q=0.7"
+      ],
+      "reason": "A context with its own locale (de-DE) sends only that language on every request it makes, the ones with no page of their own included (the service worker, the shared worker, a script of another realm, the empty document of a probe): the engine reads the language of the context from the map of the contexts (commit a008dd1b81), as retail sends one language per profile. The published engine also sent the language of the browser (ja-JP) on those requests. This leaf: ab.context.accept_language.serviceworker:/ab/sw.js."
+    },
+    {
+      "id": "windows-seed0-dpr1.0-ab.context.accept_language.sharedworker:/ab/shared.js",
+      "os": "windows",
+      "seed": 0,
+      "dpr": 1.0,
+      "leaf": "ab.context.accept_language.sharedworker:/ab/shared.js",
+      "published": [
+        "ja-JP,ja;q=0.9,en-US;q=0.8,en;q=0.7"
+      ],
+      "candidate": [
+        "de-DE,de;q=0.9,en-US;q=0.8,en;q=0.7"
+      ],
+      "reason": "A context with its own locale (de-DE) sends only that language on every request it makes, the ones with no page of their own included (the service worker, the shared worker, a script of another realm, the empty document of a probe): the engine reads the language of the context from the map of the contexts (commit a008dd1b81), as retail sends one language per profile. The published engine also sent the language of the browser (ja-JP) on those requests. This leaf: ab.context.accept_language.sharedworker:/ab/shared.js."
+    }
+  ]
 }

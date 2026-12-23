@@ -21,8 +21,8 @@ What the page does and what is read (two schemes, as in ``test_nothing_leaves_bu
 * ``launch_and_context``: a launch gateway and a different one for the context. The name must reach the DoH by the gateway of the CONTEXT
   and by no other, and nothing at all may go direct or ask the resolver.
 
-Red on the defect: the DoH is never asked for the name (the lookup took the native road, or the default context's DoH request failed its
-handshake by design), and on Linux the trap heard the name.
+Red on the defect: the DoH is never asked for the name (the lookup took the native road, or left in the default context, whose road without
+a launch proxy is the machine's), and on Linux the trap heard the name.
 """
 from __future__ import annotations
 

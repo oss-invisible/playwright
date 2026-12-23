@@ -1,0 +1,200 @@
+# regressions-prove.yml - a row that a change adds to the registry is proved here: its test fails on the parent of its fix (scripts/ci_regressions_prove.py,
+# with the checker of the core's main). tests.yml calls it on the rounds of a pull request and of a branch and its gate reads the result. The browser rows need
+# the engine of the round, installed only when the change adds at least one for that system; a row that needs root, the browser sandbox or the dual-stack lab
+# is named as not provable here.
+name: regressions-prove
+
+on:
+  workflow_call:
+    inputs:
+      artifact:
+        description: the wheel of the core branch, empty when the pin is on the index
+        type: string
+        required: false
+      core-source:
+        type: string
+        required: true
+      core-sha:
+        type: string
+        required: false
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  GITHUB_TOKEN: ${{ github.token }}
+
+jobs:
+  prove-plan:
+    name: what it needs
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      engine_linux: ${{ steps.plan.outputs.engine_linux }}
+      engine_windows: ${{ steps.plan.outputs.engine_windows }}
+      stock_linux: ${{ steps.plan.outputs.stock_linux }}
+      stock_windows: ${{ steps.plan.outputs.stock_windows }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5 (v5.6.0)
+        with:
+          python-version: "3.12"
+      - name: The core's main (the regression checker)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
+        with:
+          repository: oss-invisible/core
+          ref: main
+          path: .core-main
+          sparse-checkout: |
+            scripts/ci_regressions.py
+            scripts/ci_skips.py
+          sparse-checkout-cone-mode: false
+      - name: The rows this change adds, and the systems that need the engine for them
+        id: plan
+        shell: bash
+        env:
+          BASE_BRANCH: ${{ github.base_ref || 'main' }}
+        run: |
+          set -euo pipefail
+          python scripts/ci_git_network.py git fetch --no-tags --depth=1 origin "$BASE_BRANCH:refs/remotes/origin/$BASE_BRANCH"
+          mkdir -p "$RUNNER_TEMP/core-main"
+          cp .core-main/scripts/ci_regressions.py .core-main/scripts/ci_skips.py "$RUNNER_TEMP/core-main/"
+          git show "origin/$BASE_BRANCH:ci/regressions.json" > "$RUNNER_TEMP/base-regressions.json" || {
+            echo "FAIL the base branch $BASE_BRANCH has no ci/regressions.json: the rows this change adds are not known"; exit 1; }
+          python scripts/ci_regressions_prove.py plan --checker "$RUNNER_TEMP/core-main/ci_regressions.py" \
+            --main-registry "$RUNNER_TEMP/base-regressions.json" --repo "$GITHUB_REPOSITORY"
+
+  linux-deps-prove:
+    name: linux-deps-prove
+    needs: prove-plan
+    if: needs.prove-plan.outputs.engine_linux == 'true'
+    uses: ./.github/workflows/linux-deps.yml
+    with:
+      name: prove
+      packages: xvfb strace gdb elfutils iproute2 nftables libnss3-tools
+      playwright_wrapper_ref: ${{ github.sha }}
+
+  regressions-prove:
+    name: prove (${{ matrix.os }})
+    needs: [prove-plan, linux-deps-prove]
+    if: always() && needs.prove-plan.result == 'success' && needs.linux-deps-prove.result != 'failure' && needs.linux-deps-prove.result != 'cancelled'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest]
+    env:
+      TEMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
+      TMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
+      NEEDS_ENGINE: ${{ startsWith(matrix.os, 'windows') && needs.prove-plan.outputs.engine_windows || needs.prove-plan.outputs.engine_linux }}
+      NEEDS_STOCK: ${{ startsWith(matrix.os, 'windows') && needs.prove-plan.outputs.stock_windows || needs.prove-plan.outputs.stock_linux }}
+    steps:
+      # The whole history: the parent of each fix is checked out next to the branch.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
+        with:
+          fetch-depth: 0
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5 (v5.6.0)
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: the third-party packages from the lock
+        run: python -m pip install --require-hashes -r ci/py-lock/gate.txt
+      - name: the core built from the branch (a branch round whose pin is not on the index yet)
+        uses: ./.github/actions/core-from-branch
+        with:
+          artifact: ${{ inputs.artifact }}
+      - name: Install package + dev extras
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+      # As the unit job of tests.yml: a unit row may read the hooks of the clone, and a row runs on the change before it runs on the parent.
+      - name: arm the pre-push gates
+        run: python -m invisible_core.hooks install
+      - name: The security state (a fixed directory of the repository)
+        shell: bash
+        run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
+      - name: The GeoIP database (made by the repository, same bytes every run)
+        shell: bash
+        run: python scripts/ci_lab_geoip.py build
+      - name: The core's main (the regression checker)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
+        with:
+          repository: oss-invisible/core
+          ref: main
+          path: .core-main
+          sparse-checkout: |
+            scripts/ci_regressions.py
+            scripts/ci_skips.py
+          sparse-checkout-cone-mode: false
+      - name: The run's linux-deps repository (xvfb and Firefox's runtime libs)
+        if: runner.os == 'Linux' && env.NEEDS_ENGINE == 'true'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: ${{ needs.linux-deps-prove.outputs.artifact }}
+          path: /tmp/linux-deps
+      - name: System deps (the repository of the linux-deps-prove job)
+        if: runner.os == 'Linux' && env.NEEDS_ENGINE == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The run's linux-deps repository and nothing else (see e2e.yml).
+          sudo mkdir -p /tmp/linux-deps-apt/lists/partial /tmp/linux-deps-apt/parts
+          echo "deb [trusted=yes] file:/tmp/linux-deps ./" | sudo tee /tmp/linux-deps-apt/sources.list >/dev/null
+          APT="-o Dir::Etc::SourceList=/tmp/linux-deps-apt/sources.list -o Dir::Etc::SourceParts=/tmp/linux-deps-apt/parts -o Dir::State::Lists=/tmp/linux-deps-apt/lists -o Acquire::Languages=none"
+          sudo apt-get $APT update
+          sudo cp /tmp/linux-deps/*.deb /var/cache/apt/archives/
+          sudo apt-get $APT install -y --no-download --no-install-recommends $(cat /tmp/linux-deps/roots.txt)
+      - name: The engine of the round
+        if: env.NEEDS_ENGINE == 'true'
+        uses: ./.github/actions/engine
+        with:
+          core-source: ${{ inputs.core-source }}
+          core-sha: ${{ inputs.core-sha }}
+      # The control of a row of a suite with stock_firefox: Playwright's own Firefox, at the pin, as e2e.yml installs it.
+      - name: Playwright's own Firefox
+        if: env.NEEDS_STOCK == 'true'
+        shell: bash
+        run: |
+          python -m pip install "playwright==$(cat scripts/playwright_pin.txt)"
+          python -m playwright install firefox
+      - name: The add-on of the lab
+        if: env.NEEDS_ENGINE == 'true'
+        shell: bash
+        run: python scripts/ci_lab_addon.py fetch
+      - name: Every row this change adds fails on the code before its fix
+        shell: bash
+        timeout-minutes: 20
+        env:
+          BASE_BRANCH: ${{ github.base_ref || 'main' }}
+          PROVE_OS: ${{ startsWith(matrix.os, 'windows') && 'windows' || 'linux' }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/core-main"
+          mkdir -p "$d"
+          cp .core-main/scripts/ci_regressions.py .core-main/scripts/ci_skips.py "$d/"
+          rm -rf .core-main
+          export INVISIBLE_CORE_MAIN_CHECKER="$d/ci_regressions.py"
+          git show "origin/$BASE_BRANCH:ci/regressions.json" > "$d/base-regressions.json" || {
+            echo "FAIL the base branch $BASE_BRANCH has no ci/regressions.json: the rows this change adds are not known"; exit 1; }
+          prove=(python scripts/ci_regressions_prove.py run --checker "$d/ci_regressions.py" --main-registry "$d/base-regressions.json"
+                 --repo "$GITHUB_REPOSITORY" --os "$PROVE_OS" --junit "$d/prove-$PROVE_OS.xml")
+          if [ "$NEEDS_ENGINE" = true ]; then
+            export INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF"
+            if [ "$PROVE_OS" = linux ]; then prove=(xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" "${prove[@]}"); fi
+          fi
+          "${prove[@]}"
+
+      # The proof ran with the pinned database (tests/geoip_used.py wrote what its pytests did). A change with no row runs no pytest and has no record of use;
+      # with the engine a browser row ran, so the record has to be there.
+      - name: The leg ran with the pinned GeoIP database
+        if: always()
+        shell: bash
+        run: |
+          used=()
+          if [ "$NEEDS_ENGINE" = true ] || [ -f "$GEOIP_USED_OUT" ]; then used=(--used "$GEOIP_USED_OUT"); fi
+          python scripts/ci_lab_geoip.py evidence --out "$(dirname "$GEOIP_USED_OUT")/geoip-evidence.json" > /dev/null
+          python scripts/ci_lab_geoip.py verify --evidence "$(dirname "$GEOIP_USED_OUT")/geoip-evidence.json" "${used[@]}"

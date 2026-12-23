@@ -21,6 +21,7 @@ condition with a deadline is green, a list that names an occurrence the sources 
 """
 from __future__ import annotations
 
+import functools
 import json
 import os
 import subprocess
@@ -36,6 +37,12 @@ ROOT = Path(__file__).resolve().parent.parent
 GATE = "tests/gates/e2e_clock_exceptions.json"
 
 
+@functools.lru_cache(maxsize=None)
+def _real_tree():
+    """One scan of the real tree for the three checks that read it."""
+    return tuple(clocks.scan())
+
+
 def rules_of(source: str, file: str = "test_fake_e2e.py"):
     return sorted({v.rule for v in clocks.analyze(source, file)})
 
@@ -48,7 +55,7 @@ def fake(body: str) -> str:
 #  The check on the real tree
 # ---------------------------------------------------------------------------------------------------------------------------------------------------------
 def test_no_occurrence_is_outside_the_reviewed_lists():
-    found = clocks.scan()
+    found = _real_tree()
     difference = clocks.compare(found, clocks.load())
     lines = {v.key: v for v in found}
     new = ["%s:%d  %s  [%s #%d]  %s" % (v.file, v.line, v.scope, v.rule, v.nth, v.text) for v in (lines[k] for k in difference["new"])]
@@ -59,7 +66,7 @@ def test_no_occurrence_is_outside_the_reviewed_lists():
 
 
 def test_a_stale_item_of_either_list_is_refused():
-    difference = clocks.compare(clocks.scan(), clocks.load())
+    difference = clocks.compare(_real_tree(), clocks.load())
     assert difference["stale_entries"] == [], (
         "these `entries` match no occurrence any more (the code changed): drop them with scripts/e2e_clock_exceptions.py --write --prune: %s" % difference["stale_entries"])
     assert difference["stale_debt"] == [], (
@@ -69,7 +76,7 @@ def test_a_stale_item_of_either_list_is_refused():
 
 def test_the_debt_on_disk_is_what_the_script_writes():
     document = clocks.load()
-    assert (ROOT / GATE).read_text(encoding="utf-8") == clocks.dump(clocks.regenerate(document, clocks.scan())), (
+    assert (ROOT / GATE).read_text(encoding="utf-8") == clocks.dump(clocks.regenerate(document, _real_tree())), (
         "the debt is not what scripts/e2e_clock_exceptions.py --write makes of the sources")
 
 
@@ -90,6 +97,23 @@ def test_an_entry_is_a_reviewed_sentence_of_a_closed_kind():
         assert item["rule"] in clocks.RULES and item["class"] == clocks.CLASS[item["rule"]], item
     problems = clocks.protocol_port_problems(document, clocks.scan())
     assert problems == [], "an entry of kind protocol-port is not exact:\n  " + "\n  ".join(problems)
+    problems = clocks.injected_delay_problems(document)
+    assert problems == [], "an entry of kind injected-delay is not exact:\n  " + "\n  ".join(problems)
+
+
+def test_an_injected_delay_entry_is_a_bound_of_the_wall_clock_lane_with_its_numbers(tmp_path):
+    (tmp_path / "test_lane.py").write_text("pytestmark = [pytest.mark.wall_clock]\n", encoding="utf-8")
+    (tmp_path / "test_other.py").write_text("pytestmark = [pytest.mark.e2e]\n", encoding="utf-8")
+    entry = {"file": "test_lane.py", "scope": "test_x", "rule": "bound", "nth": 1, "kind": "injected-delay", "reason": "Under 250 ms of the 500 ms the lab injects."}
+
+    def problems(**change):
+        return clocks.injected_delay_problems({"entries": [dict(entry, **change)]}, tmp_path)
+
+    assert problems() == []
+    assert len(problems(rule="sleep")) == 1 and "rule sleep" in problems(rule="sleep")[0]
+    assert len(problems(file="test_other.py")) == 1 and "wall_clock" in problems(file="test_other.py")[0]
+    assert len(problems(reason="Under half of the delay that the lab injects.")) == 1
+    assert problems(kind="stimulus", rule="sleep") == [], "the check is only of the kind injected-delay"
 
 
 def test_a_protocol_port_entry_is_on_the_rule_port_and_on_a_number_a_protocol_fixes():

@@ -397,8 +397,6 @@ def test_a_missing_element_says_so_as_playwright_does(page):
 def test_a_javascript_error_in_the_reading_ends_the_wait_with_its_message(page):
     """A strict-mode violation cannot start to hold later: upstream raises it at
     once as the message, and so does this, without spending the timeout."""
-    import time as _time
-
     from invisible_core.juggler.injected import EvaluationError
     from invisible_playwright._juggler.dispatcher import ExpectNotMet
 
@@ -407,11 +405,11 @@ def test_a_javascript_error_in_the_reading_ends_the_wait_with_its_message(page):
     page.frame._expect_probe = Mock(side_effect=EvaluationError(
         "Error: strict mode violation: locator('button') resolved to 2 elements\n"
         "    at strictModeViolationError"))
-    started = _time.monotonic()
     with pytest.raises(ExpectNotMet) as caught:
         page.frame.op_expect({"expression": "to.have.text", "selector": "button",
                               "timeout": 5000})
-    assert _time.monotonic() - started < 2
+    # raised at the first reading: a wait that went on to its 5000 ms would have read again
+    assert page.frame._expect_probe.call_count == 1
     assert caught.value.details == {
         "customErrorMessage": "strict mode violation: locator('button') resolved to 2 elements"}
     assert page.frame._expect_probe.call_count == 1

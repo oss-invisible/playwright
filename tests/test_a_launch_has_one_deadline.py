@@ -159,6 +159,7 @@ def test_context_options_have_no_bound_of_their_own(monkeypatch, lab_exit):
     seen = _launch(monkeypatch, engine)
     try:
         engine.bounds.clear()
+        seen["browser"].touch_points = 10   # a PC with a touch screen: `hasTouch` is refused otherwise, and its command is one of those held here
         seen["browser"].op_new_context({
             "proxy": PROXY, "timezoneId": "Europe/Berlin", "extraHTTPHeaders": [{"name": "a", "value": "b"}],
             "offline": True, "geolocation": {"latitude": 1, "longitude": 2},

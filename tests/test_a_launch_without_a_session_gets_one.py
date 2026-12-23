@@ -112,7 +112,8 @@ def test_a_composed_session_is_written_as_it_came(monkeypatch):
 
     monkeypatch.setattr(_session, "default_session", refuse)
     written = _user_js(monkeypatch, {COMPOSED_PREF: True, "only.this": 1})
-    assert written == {"only.this": 1}
+    # The one pref the core adds to every profile: the date of the security state it places, 0 when the launch has none.
+    assert written == {"only.this": 1, "zoom.stealth.securitystate.generated_at": 0}
 
 
 @pytest.mark.unit

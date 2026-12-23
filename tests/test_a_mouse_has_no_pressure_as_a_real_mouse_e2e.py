@@ -13,7 +13,6 @@ from __future__ import annotations
 import ctypes
 import json
 import sys
-import time
 from typing import Any, Dict, List, Tuple
 
 import pytest
@@ -31,6 +30,11 @@ const types = ['pointerover','pointerenter','pointerdown','pointermove','pointer
                'auxclick','contextmenu','dragstart','drag','dragenter','dragover','dragleave','drop','dragend'];
 for (const type of types)
   document.addEventListener(type, e => {
+    // a retail Firefox in a drag session answers no script, so the page tells the server where the drag is
+    if (window === top && (type === 'dragover' || type === 'drop')) {
+      const where = type + '&x=' + Math.round(e.clientX) + '&y=' + Math.round(e.clientY);
+      if (where !== window.told) navigator.sendBeacon('/drag?type=' + (window.told = where));
+    }
     if (type === 'dragover' || type === 'dragenter') e.preventDefault();
     if (type === 'drop') e.preventDefault();
     if (type === 'dragstart') e.dataTransfer.setData('text/plain', 'x');
@@ -95,16 +99,22 @@ class _SystemMouse:
         width, height = self._user32.GetSystemMetrics(0), self._user32.GetSystemMetrics(1)
         self._send(self.MOVE | self.ABSOLUTE, round(x * 65535 / (width - 1)), round(y * 65535 / (height - 1)))
 
-    def button(self, step: Tuple[str, str]) -> None:
-        self._send(self.BUTTONS[step])
+    def button(self, step: Tuple[str, str], count: int) -> None:
+        self._send(self.BUTTONS[step])  # the system counts the clicks itself
 
 
 def _records(text: str) -> List[List[Any]]:
     return [json.loads(line) for line in text.splitlines()]
 
 
-def _perform(evaluate, move, button, pump, pause=None) -> Dict[str, List[List[Any]]]:
-    """The events of each gesture: ``{name: [[type, pressure, mozPressure, buttons], ...]}``. Each step waits until the page has heard it, except in the drag session of a retail Firefox (``pause``)."""
+def _heard_at(sites: Any, kind: str, x: int, y: int) -> bool:
+    """Whether the page has told the server of a drag event ``kind`` at this point (CSS pixels, within the rounding of an absolute position of the system mouse)."""
+    return any(seen["query"]["type"] == [kind] and abs(int(seen["query"]["x"][0]) - x) <= 1 and abs(int(seen["query"]["y"][0]) - y) <= 1 for seen in sites.seen("A", "/drag"))
+
+
+def _perform(evaluate, move, button, pump, dragged=None, told=None) -> Dict[str, List[List[Any]]]:
+    """The events of each gesture: ``{name: [[type, pressure, mozPressure, buttons], ...]}``. Each step waits until the page has heard it; in the drag session of a retail Firefox the
+    page answers no script, and a move waits for the ``dragover`` the page tells the server of (``dragged``)."""
     out: Dict[str, List[List[Any]]] = {}
     for name, where, steps, end in GESTURES:
         for document in ("top", "frame"):
@@ -114,24 +124,34 @@ def _perform(evaluate, move, button, pump, pause=None) -> Dict[str, List[List[An
             return [row[0] for row in _records(evaluate(where, READ))]
 
         held = False
-        for step in steps:
+        for index, step in enumerate(steps):
             if held:
-                # a real mouse in a drag session: on Windows the browser is inside the system's modal loop (DoDragDrop) and answers no script until the release,
-                # so these steps are only paced; the drop is waited for after the last one
-                move(step[1], step[2]) if step[0] == "move" else button(step)
-                pause()
+                # a real mouse in a drag session: on Windows the browser is inside the system's modal loop (DoDragDrop) and answers no script until the release. The release is
+                # made only after the drag is over the point it is made at, or the drop is refused; the drop is waited for after the last step
+                if step[0] == "move":
+                    move(step[1], step[2])
+                    if not wait_until(lambda step=step: dragged("dragover", step[1], step[2]), _DEADLINE_S, pump):
+                        # the button is let go so that the page answers again, and the report says what reached the server only then
+                        button(("up", "left"), 1)
+                        wait_until(lambda: "dragend" in types(), _DEADLINE_S, pump)
+                        raise AssertionError("BROKEN CONTROL (retail, system mouse): no dragover at (%d, %d) while the drag lasted; after the release the server had heard %r and the page %r"
+                                             % (step[1], step[2], told(), types()))
+                else:
+                    button(step, 1)
                 continue
-            held = pause is not None and name == "drag and drop" and step[0] == "down"
+            held = dragged is not None and name == "drag and drop" and step[0] == "down"
             before = len(types())
             if step[0] == "move":
                 move(step[1], step[2])
                 assert wait_until(lambda before=before: len(types()) > before, _DEADLINE_S, pump), "the page never heard it (%s): %r" % (name, types())
             else:
-                button(step)
-                heard = HEARD[step]
+                # the second press of a double click and its release are the second click, as the system counts them
+                button(step, steps[:index + 1].count(step))
+                # the release that ends a drag and drop makes ``drop`` and ``dragend``, never ``mouseup``
+                heard = end if end == "drop" and step[0] == "up" else HEARD[step]
                 count = types()[:before].count(heard)
                 assert wait_until(lambda heard=heard, count=count: types().count(heard) > count, _DEADLINE_S, pump), "the page never heard it (%s): %r" % (name, types())
-        assert wait_until(lambda end=end: end in types(), _DEADLINE_S, pump), "%sthe gesture never ended (%s): %r" % ("BROKEN CONTROL (retail, system mouse): " if pause else "", name, types())
+        assert wait_until(lambda end=end: end in types(), _DEADLINE_S, pump), "%sthe gesture never ended (%s): %r" % ("BROKEN CONTROL (retail, system mouse): " if dragged else "", name, types())
         out[name] = _records(evaluate(where, READ))
     return out
 
@@ -164,7 +184,7 @@ def _values(records: Dict[str, List[List[Any]]]) -> Dict[Tuple[str, str, int], L
     return {key: sorted(value, key=repr) for key, value in out.items()}
 
 
-def _retail(url: str) -> Dict[str, List[List[Any]]]:
+def _retail(url: str, sites: Any) -> Dict[str, List[List[Any]]]:
     from _retail_reference import RetailDriver, RetailSession, retail_executable
 
     with RetailSession(retail_executable(), 1.0) as session:
@@ -179,12 +199,17 @@ const b = win.gBrowser.selectedBrowser.getBoundingClientRect();
 return JSON.stringify({x: win.mozInnerScreenX + b.left, y: win.mozInnerScreenY + b.top, dpr: win.devicePixelRatio});
 """)
         mouse = _SystemMouse()
+
+        def pump() -> None:
+            driver.wait_for_timeout(50)
+
         return _perform(
             lambda where, expression: driver.eval(expression) if where == "top" else driver.eval_in_frame(expression),
             lambda x, y: mouse.move((origin["x"] + x) * origin["dpr"], (origin["y"] + y) * origin["dpr"]),
             mouse.button,
-            lambda: driver.wait_for_timeout(50),
-            pause=lambda: time.sleep(0.2))
+            pump,
+            dragged=lambda kind, x, y: _heard_at(sites, kind, x, y),
+            told=lambda: [(seen["query"]["type"][0], seen["query"]["x"][0], seen["query"]["y"][0]) for seen in sites.seen("A", "/drag")])
 
 
 def _ours(firefox_binary: str, url: str, humanize: bool) -> Dict[str, List[List[Any]]]:
@@ -202,22 +227,26 @@ def _ours(firefox_binary: str, url: str, humanize: bool) -> Dict[str, List[List[
         def evaluate(where: str, expression: str):
             return (page if where == "top" else frame()).evaluate("() => (%s)" % expression)
 
-        def button(step: Tuple[str, str]) -> None:
-            (page.mouse.down if step[0] == "down" else page.mouse.up)(button=step[1])
+        def button(step: Tuple[str, str], count: int) -> None:
+            (page.mouse.down if step[0] == "down" else page.mouse.up)(button=step[1], click_count=count)
 
-        return _perform(evaluate, page.mouse.move, button, lambda: page.wait_for_timeout(50))
+        def pump() -> None:
+            page.wait_for_timeout(50)
+
+        return _perform(evaluate, page.mouse.move, button, pump)
 
 
 @pytest.mark.parametrize("humanize", [False, True], ids=["direct", "humanized"])
 def test_the_events_of_a_click_and_of_a_drag_carry_the_pressure_of_a_real_mouse(firefox_binary, monkeypatch, humanize):
     with Sites() as sites:
         sites.route("B", "/frame", FRAME)
+        sites.route("A", "/drag", "")
         sites.route("A", "/page", PAGE.replace("@FRAME@", sites.url("B", "/frame")))
         url = sites.url("A", "/page")
         retail = None
         if sys.platform == "win32":
             monkeypatch.setenv("MOZ_REMOTE_ALLOW_SYSTEM_ACCESS", "1")
-            retail = _retail(url)
+            retail = _retail(url, sites)
             assert not _wrong(retail), "BROKEN CONTROL: retail driven by the system mouse does not follow the rule: %r" % _wrong(retail)
         ours = _ours(firefox_binary, url, humanize)
     assert not _wrong(ours), "our mouse events do not carry the pressure of a real mouse: %r" % _wrong(ours)

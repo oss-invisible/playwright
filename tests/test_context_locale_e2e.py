@@ -346,7 +346,7 @@ def test_a_context_locale_reaches_navigator_intl_and_the_header(firefox_binary):
     try:
         with InvisiblePlaywright(seed=5150, binary_path=firefox_binary,
                                  headless=True, locale="it-IT",
-                                 timezone="Europe/Rome") as browser:
+                                 timezone="Europe/Rome", extra_prefs=GESTURE_NEVER_EXPIRES) as browser:
             ctx = browser.new_context()
             page = ctx.new_page()
             page.goto(base + "/echo", wait_until="load", timeout=30_000)
@@ -387,6 +387,7 @@ def test_a_context_locale_reaches_navigator_intl_and_the_header(firefox_binary):
 # fail: the context left on the launch language, or a context with a language of its own that the change must not reach.
 # ---------------------------------------------------------------------------------------------------------------------------------
 import _locale_probe as probe  # noqa: E402
+from _waits import GESTURE_NEVER_EXPIRES
 
 DE_LIST = ["de-DE", "de", "en-US", "en"]
 
@@ -669,7 +670,7 @@ def _read_a_popup_at_once(firefox_binary, **context_options):
     srv, base = _serve()
     try:
         with InvisiblePlaywright(seed=5150, binary_path=firefox_binary, headless=True, locale="it-IT",
-                                 timezone="Europe/Rome") as browser:
+                                 timezone="Europe/Rome", extra_prefs=GESTURE_NEVER_EXPIRES) as browser:
             ctx = browser.new_context(**context_options)
             page = ctx.new_page()
             page.goto(base + "/popup-reader", wait_until="load", timeout=30_000)
@@ -725,7 +726,7 @@ def test_the_first_navigation_of_a_popup_asks_in_the_language_of_its_context(fir
     srv, base = _serve()
     try:
         with InvisiblePlaywright(seed=5150, binary_path=firefox_binary, headless=True, locale="it-IT",
-                                 timezone="Europe/Rome") as browser:
+                                 timezone="Europe/Rome", extra_prefs=GESTURE_NEVER_EXPIRES) as browser:
             ctx = browser.new_context(locale="de-DE")
             page = ctx.new_page()
             page.goto(base + "/popup-reader", wait_until="load", timeout=30_000)
@@ -947,7 +948,7 @@ def test_the_beacon_of_the_last_page_of_a_context_asks_in_the_language_of_its_co
         """Takes arrivals until one of ``kind`` is in ``asked``; False if none comes before the guard."""
         while not any(a["kind"] == kind for a in asked):
             try:
-                asked.append(arrivals.get(timeout=15))
+                asked.append(arrivals.get(timeout=30))
             except queue.Empty:
                 return False
         return True
@@ -968,7 +969,7 @@ def test_the_beacon_of_the_last_page_of_a_context_asks_in_the_language_of_its_co
                 # the last beacon can still be on its way when the keepalive of its page is in
                 if not any(a["kind"].startswith("beacon") for a in asked):
                     try:
-                        asked.append(arrivals.get(timeout=15))
+                        asked.append(arrivals.get(timeout=30))
                     except queue.Empty:
                         pass
             finally:

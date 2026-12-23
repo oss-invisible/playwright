@@ -4,6 +4,23 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+- `has_touch=True` is refused when the browser declares a PC without a touch screen (`hardware.max_touch_points` is `0`, as for every
+  persona), and `tap()` is refused with a message: a tap is not yet made as a finger on a screen makes it, and use `click()` instead.
+- `new_context(screen=...)` with a screen other than the one the seed declares is now refused with an error naming both sizes. Before, the
+  value was ignored without a word and a page read the seed's screen. Leave `screen` out, or pin the screen at launch.
+
+### Fixed
+- With `humanize`, a click, double click, hover, check or uncheck on an element below the fold, or one that appears after the call,
+  walks the pointer to it like on an element in view. The page read a single `pointermove` onto the exact centre of the box (#764).
+  Such a call now scrolls first and then walks, so it takes about 0.6 s longer.
+- With `humanize`, when the browser does not confirm a movement of the walk, the action still goes to the point chosen for it, not to
+  the centre of the box.
+- On Windows the browser starts on any Windows 10 or later (build 10240 and up) again: the limit of 77.65.0, which refused a host below build 26100
+  (Windows 11 24H2), is gone. What the browser calls in Windows follows the build of the host; what a page reads still follows the seed.
+
 ## [77.65.2] - 2026-12-22
 
 77.65.1 was tagged but never published; its changes ship in 77.65.2. One of its tests let two threads decide the order of two commands,
