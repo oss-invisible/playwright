@@ -11,6 +11,7 @@ Three roads to the site, all on the loopback:
 * ``proxy``: an HTTP proxy of the lab that serves the plain pages itself, takes no tunnel to port 80 (a plain request goes in the absolute form) and answers the tunnel to port 443.
 
 Behind the proxy and the gateway the browser resolves the name itself, by DoH: the FakeDoh of this file holds both names of the site, at an address of its own, and the proxy and the gateway take the site by name or by that address.
+The DoH's certificate is signed by a CA of the lab that the profile of these two roads trusts: a lookup of a context does not ignore certificate errors (that would also accept the site's wrong certificate).
 
 And six kinds of 443: refused, reset after the connect, taken and never answered, a server that speaks no TLS, a certificate of another name, an ``https`` that answers 404.
 A name under an unknown suffix (``.test``) is not upgraded at all and answers with the ``http`` page at once. Each case writes the navigation events Juggler sent, with their ids, in a warning, which the log
@@ -21,7 +22,9 @@ The proof that the browser did upgrade is read on the server's side: a CONNECT t
 """
 from __future__ import annotations
 
+import contextlib
 import http.server
+import shutil
 import socket
 import ssl
 import struct
@@ -32,9 +35,9 @@ import warnings
 
 import pytest
 
-from _doh_servers import DOH_PROVIDER_PREFS, DohGateway, FakeDoh, relay
+from _doh_servers import DOH_HOST, DOH_PROVIDER_PREFS, DohGateway, FakeDoh, relay
 from _http_proxy import HttpProxy
-from _lab_pki import LabCa
+from _lab_pki import LabCa, add_ca_to_profile, launch_on_profile
 from _servers import LocalServer
 from _session_end import EndingPlaywright
 from _socks_servers import EXIT, declare_exit, forget_exit
@@ -187,10 +190,25 @@ def events(monkeypatch, request):
     warnings.warn("F166 %s: %s" % (request.node.name, " | ".join("+%.3f %s id=%s %s" % (t - seen[0][0], kind, nav, what) for t, kind, nav, what in seen)))
 
 
+@pytest.fixture(scope="module")
+def trust(firefox_binary, tmp_path_factory):
+    """The lab's CA, and a profile that trusts it, made once: each case launches on a copy."""
+    directory = tmp_path_factory.mktemp("trust")
+    ca = LabCa(directory)
+    add_ca_to_profile(firefox_binary, directory / "profile", ca.ca_b64, directory / "xpcshell")
+    return ca, directory / "profile"
+
+
 class _Lab:
-    def __init__(self, road, https, doh, tmp_path, site=SITE):
+    def __init__(self, road, https, doh, trust, tmp_path, site=SITE):
         self.road, self.https, self.site = road, https, site
         self.closers = []
+        ca, model = trust
+        self.profile = None
+        if road != "direct":
+            doh.use_certificate(*ca.leaf("doh", [DOH_HOST], ["127.0.0.1"], None))
+            self.profile = tmp_path / "profile"
+            shutil.copytree(model, self.profile)
         tls = None
         if https == "reset":
             tls = _serve(_Plain, server_class=_Resetting)
@@ -199,7 +217,7 @@ class _Lab:
         elif https == "no-tls":
             tls = _serve(_Plain, server_class=_Counting)
         elif https != "refused":
-            cert, key = LabCa(tmp_path).leaf("site", [site if https == "answers-404" else "other.test"], [], None)
+            cert, key = ca.leaf("site", [site if https == "answers-404" else "other.test"], [], None)
             context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
             context.load_cert_chain(str(cert), str(key))
             tls = _serve(_NotFound, context, _Counting)
@@ -233,8 +251,11 @@ class _Lab:
         self.launch = {"extra_prefs": {"network.dns.localDomains": site, "network.dns.forceResolve": "nx.invalid",
                                        "network.socket.forcePort": "80=%d;443=%d" % (plain.server_address[1], tls_port)}}
 
+    @contextlib.contextmanager
     def browser(self, binary):
-        return EndingPlaywright(seed=42, binary_path=binary, headless=True, timezone="America/New_York", locale="en-US", **self.launch)
+        on_profile = launch_on_profile(self.profile) if self.profile else contextlib.nullcontext()
+        with on_profile, EndingPlaywright(seed=42, binary_path=binary, headless=True, timezone="America/New_York", locale="en-US", **self.launch) as browser:
+            yield browser
 
     def page(self, browser):
         # A certificate error is what the "wrong-name" case is about; only the 404 case takes the lab's certificate.
@@ -257,8 +278,8 @@ class _Lab:
 
 
 @pytest.fixture
-def lab(request, site_doh, tmp_path):
-    made = _Lab(*request.param, site_doh, tmp_path)
+def lab(request, site_doh, trust, tmp_path):
+    made = _Lab(*request.param, site_doh, trust, tmp_path)
     try:
         yield made
     finally:
@@ -289,8 +310,8 @@ def test_goto_of_a_site_with_no_https_follows_it_at_every_wait(firefox_binary, l
 
 
 @pytest.mark.parametrize("road", ROADS)
-def test_goto_of_a_name_the_browser_does_not_upgrade_answers_with_the_http_page(firefox_binary, road, site_doh, tmp_path, events):
-    made = _Lab(road, "refused", site_doh, tmp_path, site=UNKNOWN_SUFFIX)
+def test_goto_of_a_name_the_browser_does_not_upgrade_answers_with_the_http_page(firefox_binary, road, site_doh, trust, tmp_path, events):
+    made = _Lab(road, "refused", site_doh, trust, tmp_path, site=UNKNOWN_SUFFIX)
     try:
         _goto_and_read(firefox_binary, made, "load")
     finally:
