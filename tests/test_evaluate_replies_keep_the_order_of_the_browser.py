@@ -1,4 +1,4 @@
-"""The replies of `evaluate` reach the client in the order the browser gave them (`_juggler.steps`).
+"""The replies of `evaluate`, of the queries and of `wait_for_function` reach the client in the order the browser gave them (`_juggler.steps`).
 
 Playwright's server writes two calls of a frame in the client's order and hands their replies back in the order the browser answered. A server
 that waits for each reply on a thread of its own wakes them in no order, and `evaluate('a')` could resolve after `evaluate('b')` that the
@@ -19,7 +19,7 @@ import threading
 import pytest
 
 from invisible_core.juggler.connection import Connection
-from invisible_core.juggler.injected import CALLER_WORLD, InjectedScript
+from invisible_core.juggler.injected import CALLER_WORLD, UTILITY_WORLD, InjectedScript
 from invisible_playwright._juggler.dispatcher import Server
 from invisible_playwright._juggler.server import FrameDispatcher
 from invisible_playwright._juggler.transport import InProcessTransport
@@ -86,10 +86,13 @@ def expression_of(command: dict) -> str:
 
 
 class APage:
-    """What a frame reads of its page here: the injected script."""
+    """What a frame reads of its page here: the injected script and its frames."""
 
-    def __init__(self, injected) -> None:
-        self.injected = injected
+    def __init__(self, injected, frames) -> None:
+        self.injected, self.frames = injected, frames
+
+    def frame_for(self, frame_id):
+        return self.frames[frame_id]
 
 
 class Session:
@@ -99,15 +102,21 @@ class Session:
         self.engine = Engine()
         self.server = Server()
         self.injected = InjectedScript(self.engine.connection, "session")
+        # The InjectedScript of a utility world is built already: what is under test is the command that uses it.
+        self.injected._script = lambda frame_id: (self.injected.contexts[(frame_id, UTILITY_WORLD)], "script-" + frame_id)
         self.frames = {}
+        page = APage(self.injected, self.frames)
         for name in ("one", "two"):
             frame = object.__new__(FrameDispatcher)
             frame.guid = "frame@" + name
             frame.frame_id = name
             frame.server = self.server
-            frame.page = APage(self.injected)
+            frame.page = page
             frame.detached = False
+            frame.disposed = False
+            frame.parent = None
             self.injected.contexts[(name, CALLER_WORLD)] = "context-" + name
+            self.injected.contexts[(name, UTILITY_WORLD)] = "utility-" + name
             self.server._objects[frame.guid] = frame
             self.frames[name] = frame
         self.replies: queue.Queue = queue.Queue()
@@ -123,12 +132,18 @@ class Session:
         self.transport = asyncio.run_coroutine_threadsafe(connect(), self.loop).result(BOUND_S)
 
     def send(self, identifier: int, expression: str, frame: str = "one") -> None:
-        message = {"id": identifier, "guid": "frame@" + frame, "method": "evaluateExpression",
-                   "params": {"expression": expression, "arg": NO_ARGUMENT}}
+        self.ask(identifier, "evaluateExpression", {"expression": expression, "arg": NO_ARGUMENT}, frame)
+
+    def ask(self, identifier: int, method: str, params: dict, frame: str = "one") -> None:
+        message = {"id": identifier, "guid": "frame@" + frame, "method": method, "params": params}
         self.loop.call_soon_threadsafe(self.transport.send, message)
 
     def reply(self) -> dict:
-        return self.replies.get(timeout=BOUND_S)
+        """The next reply; the events (a handle being created) are passed over."""
+        while True:
+            message = self.replies.get(timeout=BOUND_S)
+            if "id" in message:
+                return message
 
     def end(self) -> None:
         self.engine.close()
@@ -229,6 +244,7 @@ def test_every_call_in_the_line_ends_with_an_error_when_its_target_goes(session,
     for n in (1, 2, 3):
         session.send(n, "() => %d" % n)
     commands = [session.engine.next() for _ in range(3)]
+    stuck = threading.Event()
     if how == "refused":
         session.engine.answer(*[{"id": c["id"], "error": {"message": "Failed to find execution context"}} for c in commands])
     else:
@@ -236,6 +252,32 @@ def test_every_call_in_the_line_ends_with_an_error_when_its_target_goes(session,
     got = [session.reply() for _ in range(3)]
     assert sorted(r["id"] for r in got) == [1, 2, 3], got
     assert all("error" in r for r in got), got
+    if how == "refused":
+        return
+
+    # A step that never returns (call 4, on the pool) and a call behind it in the line of its frame (5): `shutdown` ends and answers both.
+    del session.injected.contexts[("two", CALLER_WORLD)]
+    entered = threading.Event()
+
+    def never(frame_id, **_):
+        entered.set()
+        stuck.wait(BOUND_S)
+        return "context-" + frame_id
+
+    session.injected.caller_context = never
+    session.server.DEFERRED_WAIT_S = 0.1
+    session.send(4, "a", frame="two")
+    session.send(5, "b", frame="two")
+    assert entered.wait(BOUND_S)
+    ended = threading.Event()
+    threading.Thread(target=lambda: (session.server.shutdown(), ended.set()), daemon=True).start()
+    try:
+        assert ended.wait(BOUND_S), "shutdown did not end while a step never returned"
+        got = [session.reply(), session.reply()]
+        assert sorted(r["id"] for r in got) == [4, 5], got
+        assert all("has been closed" in r["error"]["error"]["message"] for r in got), got
+    finally:
+        stuck.set()
 
 
 def test_an_answer_waiting_for_the_events_of_its_page_is_not_overtaken():
@@ -262,3 +304,92 @@ def test_an_answer_waiting_for_the_events_of_its_page_is_not_overtaken():
         line.stop()
         pool.stop()
         starter.stop()
+
+
+def nothing(command: dict) -> dict:
+    return {"id": command["id"], "result": {"result": {"type": "object", "subtype": "null", "value": None}}}
+
+
+def a_boolean(command: dict, value: bool) -> dict:
+    return {"id": command["id"], "result": {"result": {"type": "boolean", "value": value}}}
+
+
+#: The query calls of a frame: the method, its params, and what the browser answers to its one command.
+QUERIES = {
+    "querySelector": ({"selector": "div", "strict": False}, nothing),
+    "queryCount": ({"selector": "div"}, lambda command: number(command, 3)),
+    "evaluateExpression": ({"expression": "a", "arg": NO_ARGUMENT}, lambda command: number(command, 1)),
+    "waitForFunction": ({"expression": "window.ready", "arg": NO_ARGUMENT, "timeout": 30000},
+                        lambda command: a_boolean(command, True)),
+}
+
+
+@pytest.mark.parametrize("first,second", [("queryCount", "evaluateExpression"), ("querySelector", "queryCount"),
+                                          ("evaluateExpression", "querySelector"), ("waitForFunction", "evaluateExpression")])
+def test_the_replies_of_the_queries_reach_the_client_in_the_order_the_browser_answered(session, first, second):
+    wrong = []
+    for round_ in range(100):
+        for identifier, method in ((1, first), (2, second)):
+            session.ask(identifier, method, QUERIES[method][0])
+        one, two = session.engine.next(), session.engine.next()
+        session.engine.answer(QUERIES[second][1](two), QUERIES[first][1](one))
+        got = (session.reply()["id"], session.reply()["id"])
+        if got != (2, 1):
+            wrong.append((round_, got))
+    assert not wrong, "the browser answered the second call first, the client got another order in %d rounds of 100: %s" % (len(wrong), wrong[:5])
+
+
+def test_every_match_is_asked_for_and_a_call_answered_before_the_last_comes_first(session):
+    session.ask(1, "querySelectorAll", {"selector": "div"})
+    count = session.engine.next()
+    session.engine.answer(number(count, 2))
+    first = session.engine.next()
+    session.send(2, "a")
+    other = session.engine.next()
+    session.engine.answer(number(other, 1))
+    assert session.reply()["id"] == 2
+    session.engine.answer(nothing(first))
+    session.engine.answer(nothing(session.engine.next()))
+    reply = session.reply()
+    assert (reply["id"], reply["result"]) == (1, {"elements": []}), reply
+
+
+def test_a_wait_whose_predicate_is_false_does_not_hold_the_calls_behind_it(session):
+    session.ask(1, "waitForFunction", QUERIES["waitForFunction"][0])
+    session.send(2, "a")
+    turn, other = session.engine.next(), session.engine.next()
+    session.engine.answer(a_boolean(turn, False), number(other, 1))
+    assert session.reply()["id"] == 2
+    again = session.engine.next()
+    assert expression_of(again) == expression_of(turn)
+    session.engine.answer(a_boolean(again, True))
+    reply = session.reply()
+    assert reply["id"] == 1 and "handle" in reply["result"], reply
+
+
+@pytest.mark.parametrize("method,operation", [("querySelector", "op_query_selector"), ("queryCount", "op_query_count"),
+                                              ("querySelectorAll", "op_query_selector_all")])
+def test_the_line_sends_the_commands_the_blocking_call_sends(session, method, operation):
+    """The queries of the line carry their own declarations (`InjectedScript.call` of the core has no form that does not wait):
+    they must stay the ones the blocking call sends."""
+    params = {"selector": "div", "strict": False}
+
+    def answer(command: dict) -> dict:
+        if command["params"]["returnByValue"]:
+            return number(command, 1)
+        return nothing(command)
+
+    def commands_of(start) -> list:
+        sent = []
+        start()
+        for _ in range(2 if method == "querySelectorAll" else 1):
+            command = session.engine.next()
+            sent.append((command["method"], command["params"]))
+            session.engine.answer(answer(command))
+        return sent
+
+    line = commands_of(lambda: session.ask(1, method, params))
+    session.reply()
+    frame = session.frames["one"]
+    blocking = commands_of(lambda: threading.Thread(target=getattr(frame, operation), args=(params,), daemon=True).start())
+    assert line == blocking

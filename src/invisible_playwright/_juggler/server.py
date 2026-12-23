@@ -58,7 +58,7 @@ from .pointer import Pointer
 from .dispatcher import (Announcements, Dispatcher, ExpectNotMet, ProtocolException,
                          _target_is_gone,
                          Server, current_call)
-from invisible_core.juggler.injected import (CALLER_WORLD, ContextDestroyed, EvaluationError,
+from invisible_core.juggler.injected import (CALLER_WORLD, UTILITY_WORLD, ContextDestroyed, EvaluationError,
                                              InjectedScript, js_truthy)
 from invisible_core.juggler.keyboard import MODIFIER_MASK
 from invisible_core.juggler.keyboard import layouts_for as keyboard_layouts_for
@@ -72,7 +72,7 @@ from invisible_core.juggler.lifecycle import Lifecycle
 # tidy-up. One definition, two names to reach it. (The profile helpers and the
 # `user.js` writer are the core's since 0.30.0, and their tests are there.)
 from ._arguments import Argument, refuse_handles, split, _is_plain
-from .steps import Blocking, Call, Evaluate, run_blocking
+from .steps import Blocking, Call, Evaluate, World, run_blocking
 from ._marshal import (_js_number, _as_script, _button, _caller_timeout,
                        _console_text,
                        _deserialize, _guid_of,
@@ -642,6 +642,14 @@ _QUERY_IN = ("(injected, root, selector, strict) => injected.querySelector("
              "injected.parseSelector(selector), root, strict) || null")
 _QUERY_ALL_IN = ("(injected, root, selector) => injected.querySelectorAll("
                  "injected.parseSelector(selector), root)")
+#: The queries of a DOCUMENT as `InjectedScript.query_selector`, `count` and `query_selector_all` of the core say them, for the chains of the
+#: line (`FrameDispatcher._in_utility`). ⛔ Two copies of one declaration: tests/test_evaluate_replies_keep_the_order_of_the_browser.py
+#: compares the commands of the two.
+_QUERY_DOCUMENT = ("(injected, sel, strict) => {"
+                   "  const p = injected.parseSelector(sel);"
+                   "  return injected.querySelector(p, document, strict) || null; }")
+_COUNT_DOCUMENT = "(injected, sel) => injected.querySelectorAll(injected.parseSelector(sel), document).length"
+_AT_DOCUMENT = "(injected, sel, i) => injected.querySelectorAll(injected.parseSelector(sel), document)[i]"
 #: Playwright's own sentence for a node that is no longer in the document (`throwElementIsNotAttached`).
 _NOT_ATTACHED = "Element is not attached to the DOM"
 #: The waits between the turns of an action that retries, in seconds (`ElementHandle._retryAction`: 0, 20, 100, 100, then 500 ms for every turn after).
@@ -673,10 +681,7 @@ def _call_callers_function(injected: InjectedScript, context: str, function: str
 
 def _caller_world(injected: InjectedScript, frame_id: str):
     """A chain to the id of the caller's world of a frame: with no step when the world is already there, which is the usual call."""
-    context = injected.contexts.get((frame_id, CALLER_WORLD))
-    if context is None:
-        context = yield Blocking(lambda: injected.caller_context(frame_id))
-    return context
+    return (yield World(injected, frame_id, CALLER_WORLD))
 
 
 class _Predicate:
@@ -702,26 +707,30 @@ class _Predicate:
         self.argument: Optional[Argument] = None
 
     def turn(self) -> Optional[Dict]:
+        """`turn_chain`, waited for on this thread."""
+        return run_blocking(self.turn_chain())
+
+    def turn_chain(self):
         """The value as a RemoteObject when JavaScript judges it truthy, None
         when not; a falsy object is released here. `ContextDestroyed` passes
         through, and any other failure releases the function first."""
         injected = self.injected
-        context = injected.caller_context(self.frame_id)
+        context = yield from _caller_world(injected, self.frame_id)
         try:
             if self.function is None or self.function[0] != context:
                 self.function = None
                 self._drop_argument()
-                remote = injected.evaluate_raw(
-                    context, _as_script(self.params["expression"]))
+                remote = yield Evaluate(injected, context, _as_script(self.params["expression"]))
                 if remote.get("type") != "function":
                     return self._judged(context, remote)
                 self.function = (context, remote["objectId"])
             if self.argument is None:
-                self.argument = Argument(injected, context, self.frame_id,
-                                         self.params.get("arg"), self.objects)
-            return self._judged(context, _call_callers_function(
-                injected, context, self.function[1], (), self.argument,
-                by_value=False))
+                def build() -> Argument:
+                    return Argument(injected, context, self.frame_id, self.params.get("arg"), self.objects)
+
+                self.argument = build() if _is_plain(split(self.params.get("arg"))[0]) else (yield Blocking(build))
+            return self._judged(context, (yield Call(
+                injected, context, _CALL, _callers_arguments(self.function[1], (), self.argument), False)))
         except ContextDestroyed:
             self.function = None
             raise
@@ -1063,7 +1072,8 @@ class ElementHandleDispatcher(Dispatcher):
         return {"handle": (yield from self.frame._handle_of(remote)).channel}
 
     def chain_for(self, method: str, params: Dict) -> Optional[tuple]:
-        chain = {"evaluateExpression": self._evaluate, "evaluateExpressionHandle": self._evaluate_handle}.get(method)
+        chain = {"evaluateExpression": self._evaluate, "evaluateExpressionHandle": self._evaluate_handle,
+                 "querySelector": functools.partial(self.frame._query_selector_chain, root=self.object_id)}.get(method)
         return None if chain is None else (self.frame, functools.partial(chain, params))
 
     # ── the queries and the state of THIS element ───────────────────────────
@@ -2345,6 +2355,9 @@ class FrameDispatcher(Dispatcher):
             context=(yield from _caller_world(self.injected, self.frame_id)) if object_id else None)
 
     def op_wait_for_function(self, params: Dict) -> Any:
+        return run_blocking(self._wait_for_function(params))
+
+    def _wait_for_function(self, params: Dict):
         """Poll the CALLER'S expression until it is truthy.
 
         ⛔ IN THE CALLER'S WORLD, and it used to poll in the utility one.
@@ -2382,7 +2395,7 @@ class FrameDispatcher(Dispatcher):
             # truthy. A truthy value now IS the handle, and the caller's code
             # no longer runs a second time to get one.
             try:
-                remote = predicate.turn()
+                remote = yield from predicate.turn_chain()
             except ContextDestroyed:
                 remote = None
             if remote is not None:
@@ -2392,7 +2405,7 @@ class FrameDispatcher(Dispatcher):
                 # it is `AttributeError: 'NoneType' object has no attribute
                 # '_object'` raised inside the client on a call that had just
                 # succeeded. It stayed hidden while the poll timed out first.
-                return {"handle": self._handle_from_caller(remote).channel}
+                return {"handle": (yield from self._handle_of(remote)).channel}
             if deadline.passed():
                 predicate.release()
                 # A TimeoutError, which the client receives as Playwright's,
@@ -2400,7 +2413,7 @@ class FrameDispatcher(Dispatcher):
                 raise TimeoutError(
                     "the expression never became truthy in %.0fs: %s"
                     % (self._timeout(params), expression[:120]))
-            time.sleep(0.05)
+            yield Blocking(functools.partial(time.sleep, 0.05))
 
     def op_expect(self, params: Dict) -> Any:
         """`expect(...)`: the condition polled until it holds, within the
@@ -2748,6 +2761,74 @@ class FrameDispatcher(Dispatcher):
         return {"element": handle.channel}
 
     # ── selectors that answer many ──────────────────────────────────────────
+    # ── the queries as chains of commands, for the line (`steps`) ────────────
+    #
+    # The same commands the `op_` methods send, one `yield` each, so their replies leave in the order the browser answered. What has
+    # to wait (the utility world's script, entering a frame) is a `Blocking` step.
+    def _utility_world(self, frame_id: str):
+        """A chain to `(context, InjectedScript objectId)` of the utility world of a frame: with no step when it was asked before and the
+        world is still the same one."""
+        injected = self.injected
+        target = self if frame_id == self.frame_id else self.page.frame_for(frame_id)
+        built = getattr(target, "_utility", None)
+        if built is None or injected.contexts.get((frame_id, UTILITY_WORLD)) != built[0]:
+            def build() -> tuple:
+                while True:
+                    # The pair is of one world only when the world did not change while the script was asked for.
+                    before = injected.contexts.get((frame_id, UTILITY_WORLD))
+                    script = injected.handle(frame_id)
+                    if before is not None and before == injected.contexts.get((frame_id, UTILITY_WORLD)):
+                        return before, script
+
+            built = target._utility = yield Blocking(build)
+        return built
+
+    def _in_utility(self, frame_id: str, declaration: str, values: list, by_value: bool):
+        """`InjectedScript.call` of the core as a chain: the value, or the objectId."""
+        injected = self.injected
+        values = [v if isinstance(v, dict) and ("objectId" in v or "value" in v) else {"value": v} for v in values]
+        context, script = yield from self._utility_world(frame_id)
+        try:
+            remote = yield Call(injected, context, declaration, [{"objectId": script}] + values, by_value)
+        except ContextDestroyed:
+            if any("objectId" in v for v in values):
+                raise
+            # The world went under a read: the core makes it again in the next one, waiting.
+            return (yield Blocking(functools.partial(injected.call, frame_id, declaration, *values, by_value=by_value)))
+        return remote.get("value") if by_value else remote.get("objectId")
+
+    def _entered(self, selector: str, root: Optional[str]):
+        """`_enter` as a chain: a step only when the selector enters a frame."""
+        if self.ENTER_FRAME not in selector:
+            return self._enter(selector, root)
+        return (yield Blocking(functools.partial(self._enter, selector, root)))
+
+    def _query_selector_chain(self, params: Dict, root: Optional[str] = None):
+        frame_id, selector = yield from self._entered(params["selector"], root)
+        scope = self._scope(frame_id, root)
+        strict = self._act_opts(params)["strict"]
+        if scope is None:
+            object_id = yield from self._in_utility(frame_id, _QUERY_DOCUMENT, [selector, False], False)
+        else:
+            object_id = yield from self._in_utility(frame_id, _QUERY_IN, [{"objectId": scope}, selector, strict], False)
+        if not object_id:
+            return {"element": None}
+        return {"element": ElementHandleDispatcher(self.server, self.page.frame_for(frame_id), object_id).channel}
+
+    def _query_selector_all_chain(self, params: Dict):
+        frame_id, selector = yield from self._entered(params["selector"], None)
+        target = self.page.frame_for(frame_id)
+        ids = []
+        for index in range((yield from self._in_utility(frame_id, _COUNT_DOCUMENT, [selector], True))):
+            object_id = yield from self._in_utility(frame_id, _AT_DOCUMENT, [selector, index], False)
+            if object_id:
+                ids.append(object_id)
+        return {"elements": [ElementHandleDispatcher(self.server, target, oid).channel for oid in ids]}
+
+    def _query_count_chain(self, params: Dict):
+        frame_id, selector = yield from self._entered(params["selector"], None)
+        return {"value": (yield from self._in_utility(frame_id, _COUNT_DOCUMENT, [selector], True))}
+
     def op_query_count(self, params: Dict) -> Any:
         frame_id, selector = self.enter_frames(params["selector"])
         return {"value": self.injected.count(frame_id, selector)}
@@ -2828,7 +2909,9 @@ class FrameDispatcher(Dispatcher):
         # A detached frame refuses in `call`, and a `repeatable` read is made again in the next world, waiting: neither is a chain.
         if self.detached or params.get("repeatable") is True:
             return None
-        chain = {"evaluateExpression": self._evaluate, "evaluateExpressionHandle": self._evaluate_handle}.get(method)
+        chain = {"evaluateExpression": self._evaluate, "evaluateExpressionHandle": self._evaluate_handle,
+                 "querySelector": self._query_selector_chain, "querySelectorAll": self._query_selector_all_chain,
+                 "queryCount": self._query_count_chain, "waitForFunction": self._wait_for_function}.get(method)
         return None if chain is None else (self, functools.partial(chain, params))
 
 

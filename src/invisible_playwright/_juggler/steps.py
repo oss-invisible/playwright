@@ -15,10 +15,12 @@ from __future__ import annotations
 import collections
 import queue
 import threading
+from invisible_core.juggler.connection import TargetClosedError
 from typing import Any, Callable, Dict, Generator, Optional
 
 #: The methods of the protocol whose work is a chain, so whose messages a transport hands to the line in the client's order.
-STEPPED_METHODS = frozenset({"evaluateExpression", "evaluateExpressionHandle"})
+STEPPED_METHODS = frozenset({"evaluateExpression", "evaluateExpressionHandle", "querySelector", "querySelectorAll",
+                             "queryCount", "waitForFunction"})
 
 #: The bound of one command, as `evaluate_raw` and `call_raw` have it.
 _COMMAND_TIMEOUT = 30.0
@@ -29,6 +31,17 @@ class Blocking:
 
     def __init__(self, work: Callable[[], Any]) -> None:
         self.now = work
+
+
+class World(Blocking):
+    """The id of a world of a frame. It waits only for a world not born yet: walked on the line, one that is there costs no step."""
+
+    def __init__(self, injected: Any, frame_id: str, name: str) -> None:
+        super().__init__(lambda: injected.caller_context(frame_id))
+        self.injected, self.key = injected, (frame_id, name)
+
+    def ready(self) -> Optional[str]:
+        return self.injected.contexts.get(self.key)
 
 
 class Evaluate:
@@ -83,13 +96,20 @@ class _Run:
                  finished: Callable[[Any, Optional[BaseException]], None]) -> None:
         self.line, self.lane, self.context, self.chain, self.finished = line, lane, context, chain, finished
         self.holds_lane = True
+        self.done = False
 
     def advance(self, value: Any = None, failure: Optional[BaseException] = None) -> None:
+        if self.done:
+            return
         try:
-            if failure is None:
-                step = self.context.run(self.chain.send, value)
-            else:
-                step = self.context.run(self.chain.throw, failure)
+            while True:
+                if failure is None:
+                    step = self.context.run(self.chain.send, value)
+                else:
+                    step = self.context.run(self.chain.throw, failure)
+                value, failure = step.ready() if isinstance(step, World) else None, None
+                if value is None:
+                    break
         except StopIteration as done:
             self.end(done.value, None)
         except BaseException as error:  # noqa: BLE001 - the client is told; the line goes on
@@ -111,6 +131,8 @@ class _Run:
         self.line.post(lambda: self.settle(pending))
 
     def settle(self, pending: Any) -> None:
+        if self.done:
+            return
         try:
             if pending.closed():
                 # The error of a closed connection waits for the browser's last lines: not on the line.
@@ -138,8 +160,23 @@ class _Run:
             could_not_begin("the session is ending")
 
     def end(self, value: Any, failure: Optional[BaseException]) -> None:
+        self.done = True
+        self.line.live.discard(self)
         self.release()
         self.context.run(self.finished, value, failure)
+
+    def abandon(self) -> None:
+        """The line is stopping: this chain will not be walked any further, and its call is answered now. What a step still running on the pool
+        gives later is dropped."""
+        self.done = True
+        self.holds_lane = False
+        # A copy: a step running on the pool may be inside the chain's context right now.
+        context = self.context.copy()
+        try:
+            context.run(self.chain.close)
+        except Exception:  # noqa: BLE001 - its call is answered all the same
+            pass
+        context.run(self.finished, None, TargetClosedError("Target page, context or browser has been closed"))
 
     def release(self) -> None:
         if self.holds_lane:
@@ -160,6 +197,8 @@ class StepLine:
         self._queue: queue.Queue = queue.Queue()
         self._thread: Optional[threading.Thread] = None
         self._stopped = False
+        #: The chains not ended yet. Touched only on the line.
+        self.live: set = set()
         #: lane -> the chains waiting behind the one that holds it. Touched only on the line.
         self._lanes: Dict[Any, collections.deque] = {}
         #: page -> the answers waiting behind one whose events are still owed. Touched only on the line.
@@ -183,14 +222,36 @@ class StepLine:
     def post(self, job: Callable[[], None]) -> bool:
         """Queue `job` for the line. Never waits. False when there is no line."""
         self.start_thread()
-        if self._stopped:
-            return False
-        self._queue.put(job)
+        with self._lock:
+            if self._stopped:
+                return False
+            self._queue.put(job)
         return True
 
     def stop(self) -> None:
-        self._stopped = True
-        self._queue.put(None)
+        """What is queued is walked, then every chain still waiting is answered with the error of a closed target."""
+        with self._lock:
+            if self._stopped:
+                return
+            self._stopped = True
+            self._queue.put(self._abandon)
+            self._queue.put(None)
+
+    def _abandon(self) -> None:
+        live, self.live = self.live, set()
+        self._lanes.clear()
+        for run in live:
+            try:
+                run.abandon()
+            except Exception:  # noqa: BLE001 - the others are still answered
+                pass
+        boxes, self._outboxes = self._outboxes, {}
+        for box in boxes.values():
+            for _, say in box:
+                try:
+                    say()
+                except Exception:  # noqa: BLE001
+                    pass
 
     def _loop(self) -> None:
         while True:
@@ -239,6 +300,9 @@ class StepLine:
     def say_in_order(self, page: Any, wait: Optional[Callable[[], None]], say: Callable[[], None]) -> None:
         """On the line: `say()` after `wait()` (the events the page owes), and never before an answer of the same page that came first. A thread
         of the pool waits each `wait`; two of them end in no order, so the answers leave from here, in the order they arrived."""
+        if self._stopped:
+            say()        # nothing more to keep in order: the session is ending
+            return
         box = self._outboxes.get(page)
         if box is None:
             if wait is None:
@@ -284,6 +348,7 @@ class StepLine:
         return self.post(lambda: self._enter(entry))
 
     def _enter(self, entry: _Run) -> None:
+        self.live.add(entry)
         waiting = self._lanes.get(entry.lane)
         if waiting is not None:
             waiting.append(entry)
