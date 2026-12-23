@@ -130,6 +130,30 @@ def test_the_descendants_are_found_by_parent_and_the_root_is_not_among_them():
     assert sorted(guard.descendants(10, procs)) == [11, 12, 13]
 
 
+def test_a_parent_pid_given_again_to_a_descendant_does_not_walk_for_ever():
+    """The parent of the root ended and its pid went to a grandchild of the root: the links close a cycle through the root. The walk is stopped by a count of
+    the lines it runs, so the code that does not remember what it saw fails here at once and does not fill the memory."""
+    procs = [guard.Proc(10, 12, "root", 1), guard.Proc(11, 10, "child", 1), guard.Proc(12, 11, "grandchild with the pid of the dead parent", 1)]
+    lines = []
+
+    def count(frame, event, arg):
+        if frame.f_code is not guard.descendants.__code__:
+            return None
+        if event == "line":
+            lines.append(frame.f_lineno)
+            if len(lines) > 1000:
+                raise AssertionError("descendants() ran more than 1000 lines for 3 processes: it walks the cycle for ever")
+        return count
+
+    before = sys.gettrace()
+    sys.settrace(count)
+    try:
+        found = guard.descendants(10, procs)
+    finally:
+        sys.settrace(before)
+    assert sorted(found) == [11, 12], "found %r" % (found,)
+
+
 def test_taskkill_names_the_pids_it_ended_and_not_the_parent_each_line_names_after_its_process():
     english = ("SUCCESS: The process with PID 6004 (child process of PID 5252) has been terminated.\n"
                "SUCCESS: The process with PID 5252 (child process of PID 100) has been terminated.\n")
