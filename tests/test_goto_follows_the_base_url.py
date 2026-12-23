@@ -17,11 +17,10 @@ the two must agree on every one. No browser is involved.
 from __future__ import annotations
 
 import json
-import shutil
-import subprocess
 
 import pytest
 
+from _node import node_test, run_node
 from invisible_playwright._juggler.server import FrameDispatcher
 
 
@@ -118,7 +117,7 @@ CASES = [
 ]
 
 
-@pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
+@node_test
 def test_the_expression_resolves_exactly_as_playwright_does():
     frame = _Frame({"baseURL": "http://localhost:8000/"})
     frame._navigation_url("/x")
@@ -129,8 +128,7 @@ def test_the_expression_resolves_exactly_as_playwright_does():
         "console.log(JSON.stringify(cases.map(([given, base]) =>"
         " [ours(null, given, base), resolveBaseURL(base, given).resolved])));\n"
         % (declaration, json.dumps(CASES)))
-    out = subprocess.run(["node", "-e", script], capture_output=True, text=True,
-                         timeout=60, check=True).stdout
+    out = run_node(script)
     results = json.loads(out)
     assert len(results) == len(CASES)
     for (given, base), (ours, theirs) in zip(CASES, results):
