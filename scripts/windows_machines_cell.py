@@ -198,7 +198,7 @@ def child(path):
 
 
 def base_of(path, work):
-    """The directory of a cell's engine and temporary folder, by kind of path. The long one puts the files of a profile past 260 characters."""
+    """The directory of a cell's engine and temporary folder, by kind of path. The long one puts the engine's files near 260 characters."""
     if path == "spaces":
         return os.path.join(work, "Program Files (x86) of a person")
     if path == "non-latin":
@@ -208,13 +208,21 @@ def base_of(path, work):
     return os.path.join(work, "plain")
 
 
+def temp_of(path, name, work):
+    """A cell's temporary folder. Under a long path it stops short of the engine's depth: the retail Firefox 159.0 exits at once
+    with a profile directory past 260 characters (measured on windows-2022 and windows-2025), so no computer runs one there."""
+    if path == "long":
+        return os.path.join(work, *["a-folder-with-a-long-name-%d" % n for n in range(4)], "temp", name)
+    return os.path.join(base_of(path, work), "temp", name)
+
+
 def run_cell(cell, binary, url, work):
     """The sessions of one cell, started together on one temporary folder. Returns [(label, reading or None)] and the problems."""
     import windows_machines_host as host
 
     problems, answers = [], []
     base = base_of(cell["path"], work)
-    temp = os.path.join(base, "temp", cell["name"])
+    temp = temp_of(cell["path"], cell["name"], work)
     os.makedirs(temp, exist_ok=True)
     requests = []
     try:
