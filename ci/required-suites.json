@@ -1813,6 +1813,7 @@
   "exact": true,
   "tests": [
    "tests/test_a_click_in_an_iframe_lands_at_the_frames_own_screen_origin_e2e.py",
+   "tests/test_a_click_reaches_an_element_a_scrolling_box_hides_e2e.py",
    "tests/test_a_context_route_leaves_the_cache_on_e2e.py",
    "tests/test_a_declared_webgl_extension_survives_its_use_e2e.py",
    "tests/test_a_proxy_that_stops_taking_the_credentials_ends_the_lookup_e2e.py",
@@ -2054,6 +2055,7 @@
   "min_tests": 179,
   "exact": true,
   "tests": [
+   "tests/test_a_click_reaches_an_element_a_scrolling_box_hides_e2e.py",
    "tests/test_a_frame_reads_only_declared_origins_while_it_loads_e2e.py",
    "tests/test_a_handle_action_walks_like_a_selector_action_e2e.py",
    "tests/test_a_page_over_ipv6_gathers_on_a_machine_declared_without_it_e2e.py",
