@@ -432,8 +432,7 @@
   ],
   "marker": "e2e",
   "needs_root": false,
-  "note": "One file, one leg. The twin of the popup blocker: which window.open answers a window with no gesture of the user (onload, setTimeout, a script of the client, a script's click on a target=_blank link) and after real clicks (at once, a second one, within the activation, after it expired), measured against RETAIL Firefox 159 driven by Marionette alone (the leg sets INVPW_RETAIL_FIREFOX), ours first; the verdict is 'the same as the reference' (tests/_stock_twin.py, tests/_retail_reference.py). The file is in no whole-suite row: the reference is installed only for this row's legs.",
-  "stock_firefox": true
+  "note": "One file, one leg. The twin of the popup blocker: which window.open answers a window with no gesture of the user (onload, setTimeout, a script of the client, a script's click on a target=_blank link) and after real clicks (at once, a second one, within the activation, after it expired), measured against RETAIL Firefox 159 driven by Marionette alone (the leg sets INVPW_RETAIL_FIREFOX), ours first; the verdict is 'the same as the reference' (tests/_stock_twin.py, tests/_retail_reference.py). The file is in no whole-suite row: the reference is installed only for this row's legs."
  },
  {
   "id": "wrapper.e2e.stock_twin.intersection",
