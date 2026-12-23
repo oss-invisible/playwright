@@ -239,6 +239,12 @@ def _read(firefox_binary, prefs):
 #: the 120 of the declared GPU. A new name here is a new difference a page reads.
 KNOWN_SHORT = {"linux": ["feedback_interleaved"]}
 
+#: The session's own GPU declares 16384 for cube maps. On llvmpipe the upload of level 14, or 13, of a cube map
+#: whose base was never uploaded comes back OUT_OF_MEMORY (F237): Mesa's st_cb_texture.c guess_base_level_size
+#: takes a base of 1 << level and allocates the whole mipmap chain, which at 13 is already past llvmpipe's 2 GiB
+#: LP_MAX_TEXTURE_SIZE. An open defect, red also the day it is gone.
+KNOWN_SHORT_AT_THE_SESSION_LIMITS = {"linux": ["cube_map_size", "feedback_interleaved"]}
+
 
 def _passed_at_the_limit(probe):
     at = probe["at"]
@@ -274,7 +280,7 @@ def test_the_declared_webgl_limits_are_the_ones_the_context_enforces(firefox_bin
 def test_the_session_s_own_gpu_takes_every_call_at_the_limits_it_declares(firefox_binary, engine_reaches):
     got = _read(firefox_binary, {})
     short = sorted(name for name, p in got["probes"].items() if not _passed_at_the_limit(p))
-    known = KNOWN_SHORT.get(sys.platform, [])
+    known = KNOWN_SHORT_AT_THE_SESSION_LIMITS.get(sys.platform, [])
     if engine_reaches("firefox-78"):
         assert short == known
     else:
