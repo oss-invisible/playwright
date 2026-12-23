@@ -383,13 +383,13 @@ def test_a_new_name_costs_dns_time_behind_a_proxy(kind, lab, retail_arm, trust_m
 
 
 # ----------------------------------------------------------------------------------------------------------- the name road
-def test_a_new_name_given_by_name_to_a_socks5_proxy_reads_the_declared_difference_of_the_dns_phase(lab, retail_arm, trust_model, engine_at_least, tmp_path):
+def test_a_new_name_given_by_name_to_a_socks5_proxy_reads_the_declared_difference_of_the_dns_phase(lab, retail_arm, trust_model, engine_at_least, engine_reaches, tmp_path):
     """Behind a SOCKS5 proxy whose road is not measured (the exit has every form ``unmeasured``: the NAME road, the CONNECT carries the name, ATYP 3) a visit may read what NAME_ROAD_DIFFERENCE says: declared difference, closes with the correction of the DNS phase on the name road in the next engine: behind a SOCKS5 proxy whose road is not measured the name goes to the proxy and the transaction is held for the engine's own lookup, so in some visits the page reads a DNS phase of almost zero attached to connectStart (dns <= 1 and gap + dns < DELAY_MS - 1), where retail Firefox 159 connected directly reads the resolution as DNS time. stock-test: tests/test_a_new_name_costs_dns_time_behind_a_proxy_e2e.py::test_a_new_name_given_by_name_to_a_socks5_proxy_reads_the_declared_difference_of_the_dns_phase.
 
     That difference is intermittent (2 visits of 8 on Windows, candidate run 50425391584), so it is ADMITTED in every visit and never required: each visit must give one of the admitted outcomes (``_other_outcome`` for ``NAME_ROAD_ARM``: the prefetch's times, the
     connection's times, the serialized times, or ``NAME_ROAD_TIMES``, the numbers above), and any other result is red. The test is also red when (a) a visit shows no tunnel of its own or (b) no visit gives the prefetch's times (the rule of the arm, as in the
-    other arms). It is NOT red when no visit shows the numbers above: the report prints the count (k of ``VISITS``) and nothing more. The correction of the DNS phase on the name road is the open defect of the next engine: when it is in, this case is narrowed to the two
-    outcomes of retail and ``NAME_ROAD_TIMES`` is taken out. The control is the one of the other arms: retail connected directly first (``BrokenControl`` otherwise), and the lab must see what it needs in every visit (two tunnels to the site of which one is held, and the
+    other arms). It is NOT red when no visit shows the numbers above: the report prints the count (k of ``VISITS``) and nothing more. The correction of the DNS phase on the name road is in the engine from firefox-78: from there a visit with ``NAME_ROAD_TIMES`` is red.
+    The control is the one of the other arms: retail connected directly first (``BrokenControl`` otherwise), and the lab must see what it needs in every visit (two tunnels to the site of which one is held, and the
     type 65 question of the name); on top of that every CONNECT the proxy recorded to the site must carry the NAME (ATYP 3), else the case did not run the name road, a failure of the lab and never a finding about ours."""
     engine_at_least("firefox-74")
     _require_the_retail_control(lab, retail_arm)
@@ -406,6 +406,8 @@ def test_a_new_name_given_by_name_to_a_socks5_proxy_reads_the_declared_differenc
     if _wrong_road(connects, "name", NAME_ATYPS):
         pytest.fail("LAB FAILURE, no finding about ours: %s:%s" % (_wrong_road(connects, "name", NAME_ATYPS), _report(lab, NAME_ROAD_ARM)), pytrace=False)
     findings = ["visit %d: %s" % (n + 1, "; ".join(whys)) for n, whys in enumerate(arm["whys"]) if whys] + arm["arm_why"]
+    if engine_reaches("firefox-78"):      # the lookup holds the new connection and is its DNS phase: the numbers of the name road are a defect again
+        findings += ["visit %d: %s, that no engine from firefox-78 may give" % (n, NAME_ROAD_TIMES) for n in shown]
     assert not findings, ("a new name given by name to a SOCKS5 proxy whose road is not measured does not read what is admitted (every visit gives the prefetch's times, the connection's times, the serialized times or the numbers of the name road; "
                           "%d of %d visits show the numbers of the name road, which is never required; the lab holds each answer %d ms): %s%s"
                           % (len(shown), len(arm["visits"]), DELAY_MS, "; ".join(findings), _report(lab, NAME_ROAD_ARM)))

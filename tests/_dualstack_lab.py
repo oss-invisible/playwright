@@ -681,10 +681,12 @@ NRPT_COMMENT = "dualstack-lab"
 #: runner to runner: ``hosted-compute-*-<region>-<n>.githubapp.com``, ``<random>.dx.internal.cloudapp.net``, ``productionresultssa<n>.blob.core.windows.net``). THE RULE, from the diagnostic run 49792315354 of the e2e
 #: workflow (3 Windows jobs, ``tests/data/dualstack_runner_names/run-49792315354.json``, made by ``scripts/dualstack_runner_names.py``): the names asked by a process that is not firefox.exe in at least one job, minus (a) the names
 #: of the lab's zone (``services.build_zone()``), (b) the names firefox.exe also asks (archive.mozilla.org, github.com, release-assets.githubusercontent.com), (c) local names (a single label, ``..localmachine``, ``ip6.arpa``).
+#: A run sees only the names asked in its own minutes, so the list also holds, whole, the wildcard GitHub declares needed for the runner's essential operations (``*.actions.githubusercontent.com``:
+#: https://docs.github.com/en/actions/reference/runners/self-hosted-runners#accessible-domains-by-function).
 #: ``test_the_runner_names_of_the_closed_lab_are_what_the_diagnostic_run_saw.py`` recomputes the rule from the data and checks the list against it.
 RUNNER_NAMES: Tuple[str, ...] = (
     ".githubapp.com", ".internal.cloudapp.net", ".blob.core.windows.net",
-    "results-receiver.actions.githubusercontent.com", "time.windows.com", "dns.msftncsi.com", "ipv6.msftconnecttest.com", "crl.microsoft.com", "settings-win.data.microsoft.com", "login.live.com",
+    ".actions.githubusercontent.com", "time.windows.com", "dns.msftncsi.com", "ipv6.msftconnecttest.com", "crl.microsoft.com", "settings-win.data.microsoft.com", "login.live.com",
     "mobile.events.data.microsoft.com", "ecs.office.com", "www.microsoft.com", "api.github.com", "pypi.org", "files.pythonhosted.org",
 )
 

@@ -139,8 +139,13 @@ class FakeInjected:
     def dispose(self, f, el):
         self.disposed.append(el)
 
-    def scroll_into_view(self, *a, **k):
-        raise AssertionError("not expected")
+    def scroll_into_view(self, f, el, rect=None):
+        # The client asks on every turn and the engine decides whether to move.
+        # These boxes are on screen, so nothing moves; what is asked about is
+        # one point inside the element.
+        box = self.boxes[self.conn.current]
+        assert rect is not None and rect["width"] == rect["height"] == 0, rect
+        assert 0 <= rect["x"] <= box["width"] and 0 <= rect["y"] <= box["height"], rect
 
 
 class Life:
@@ -212,13 +217,23 @@ def _boxes_of(name):
     }
 
 
+def _tap_the_walk(page, params):
+    """The server refuses every tap; the golden session holds one, so it is drawn here as the server drew it: the frame's walk, then the core's tap."""
+    frame = page.frame
+    frame_id, selector = frame.enter_frames(params["selector"])
+    frame._by_hand(params, frame_id, selector, lambda position, timeout: page.actions.tap(
+        selector, timeout=timeout, frame_id=frame_id, **frame._act_opts(params), position=position))
+
+
 def play(page, clock, ops):
     """What a PLAIN protocol client sends, op by op, to the server."""
     for op in ops:
         kind = op[0]
         if kind == "wait":
             clock.t += op[1]
-        elif kind in ("click", "hover", "dblclick", "tap", "check"):
+        elif kind == "tap":
+            _tap_the_walk(page, {"selector": op[1], "noWaitAfter": True, **(op[2] if len(op) > 2 else {})})
+        elif kind in ("click", "hover", "dblclick", "check"):
             params = {"selector": op[1], "noWaitAfter": True}
             params.update(op[2] if len(op) > 2 else {})
             getattr(page.frame, "op_" + kind)(params)
@@ -390,6 +405,10 @@ def test_an_offscreen_target_is_left_to_the_action(clock):
     page = build_page(clock, boxes, seed=4242, number=0, budget=1.5)
     # the action would scroll it into view; the fake refuses that, which is how
     # this test sees that the walk added nothing before it
+    def refuse(*a, **k):
+        raise AssertionError("the action scrolls")
+
+    page.injected_fake.scroll_into_view = refuse
     with pytest.raises(AssertionError):
         page.frame.op_click({"selector": "#far", "noWaitAfter": True})
     assert page.log == []

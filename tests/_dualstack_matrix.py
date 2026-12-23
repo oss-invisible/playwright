@@ -218,6 +218,8 @@ class Reference:
     #: The type of answer the network of the run holds back for the names that have both families (``_dualstack_latency``): None is the network of the lab (nothing is held), ``AAAA`` its twin. A network that holds nothing, for a run
     #: whose client has both families, whose browser has IPv6 and that has no road and is not a race on purpose (``aaaa_first``), declares the order too: the AAAA answer arrives first (``AAAA_FIRST``, ``aaaa_first``), so the family of the first connection to such a name is declared by the network (``declared_family``), never read from the race of retail.
     held: Optional[str] = None
+    #: The site holds the TLS handshake of the IPv4 connection until the one of IPv6 completed (``Profile.tls_after_ipv6``): the order in which the two succeed is decided by that event. Only with ``held`` ``AAAA``.
+    tls_after_ipv6: bool = False
     #: Retail started on a NEW profile with the command-line flag ``-first-startup`` (``FirstStartup.sys.mjs``: the first window waits for the first Nimbus update). None (the default) is the rule of the core, written once in
     #: ``ours_starts_on_a_new_profile``: the flag goes on the run exactly when the browser of ours it is read against starts on a profile with no ``compatibility.ini``; a value written in the constructor says otherwise
     #: (``remote-cli46``). It is part of the id only where it is not what the rule gives: the run of a reference that could come back from a model and is started on a new profile is a run of its own, never shared with the
@@ -233,6 +235,8 @@ class Reference:
             parts.append(",".join("%s=%s" % pair for pair in self.prefs))
         if self.held is not None:
             parts.append("held=%s" % self.held)
+        if self.tls_after_ipv6:
+            parts.append("tls-after-ipv6")
         if self.first_startup != ours_starts_on_a_new_profile(self.executor, self.road, self.workload):
             parts.append(FIRST_STARTUP_ID if self.first_startup else "no-" + FIRST_STARTUP_ID)
         return "/".join(parts)
@@ -384,6 +388,8 @@ class Cell:
     #: (``ENGINE_WITH_STUN6``). A port of the list that the lab's STUN does not answer at (``_dualstack_services.STUN_FIXED_PORTS``) is refused. The cell measures the product, not a list of the catalogue. Set by the module of the class, never decided from
     #: the id of the cell; refused together with ``exit_stun_ports``. False: the launch of ours is given what ``exit_stun_ports``, ``exit_stun`` and the platform say.
     exit_stun_core: bool = False
+    #: The site holds the TLS of the IPv4 connection until the IPv6 one completed (``Reference.tls_after_ipv6``): its references are given the same network.
+    tls_after_ipv6: bool = False
     #: The type of answer the network of the cell holds back (``Reference.held``): its references are given the same network. None: nothing is held, and a cell that ``aaaa_first`` says so of (both families at its client, IPv6 on in its browser, no road, no road in a context, not ``sync``) is then given the order ``AAAA_FIRST`` (``Cell.aaaa_first``);
     #: Behind a road (its own or a context's), where nothing is held, the DoH of the lab alone sends the AAAA first (``doh_aaaa_first``).
     #: the family ours must read for a name of ``HE_DESTINATIONS`` is the one the condition of its reference declares (``declared_family``), whoever wins the race.
@@ -837,6 +843,10 @@ def _extra_cells() -> List[Cell]:
         #: in the network that holds nothing (the AAAA within the wait of Happy Eyeballs after the A or before it) by every other cell.
         Cell("held-aaaa-cli46", "held", "cli46", workload="dual-only", held=heorder.HELD_AAAA, ref_family=Reference("cli46", "dual-only", held=heorder.HELD_AAAA), expect_v6=True,
              checks=("declaration",)),
+        #: The same network with one order more (``Profile.tls_after_ipv6``): the AAAA arrives after the browser opened its IPv4 connection, the IPv6 attempt starts while that one is in progress, and the site completes the TLS of the IPv4
+        #: connection only after the IPv6 one, so IPv6 wins by that event, for ours as for retail. The delay between attempts stays the one of Firefox (``KEPT_TLS_HELD``).
+        Cell("late-aaaa-cli46", "held", "cli46", workload="dual-only", held=heorder.HELD_AAAA, tls_after_ipv6=True, ref_family=Reference("cli46", "dual-only", held=heorder.HELD_AAAA, tls_after_ipv6=True), expect_v6=True,
+             checks=("declaration",)),
         Cell("e4-sym", "e4", "cli46", workload="hint", prefs=HE_PREFS, declaration=declaration_text("cli46", True), ref_family=Reference("cli46", "hint", prefs=HE_PREFS), checks=(), sync=True),
         Cell("e4-v6off", "e4", "cli46", workload="hint", prefs=HE_PREFS, declaration=declaration_text("cli46", False), ref_family=Reference("cli4", "hint", prefs=HE_PREFS), checks=()),
         Cell("e1-permission", "e1", "cli46", workload="permission", ref_family=Reference("cli46", "permission"), expect_v6=True, checks=("declaration",), exit_stun=True,
@@ -930,13 +940,17 @@ ONE_ATTEMPT_AT_A_TIME = {ATTEMPT_DELAY_PREF: CLOCK_MS}
 KEPT_SYNC = "the run measures the race between the families: both clocks are what is measured"
 KEPT_HELD = ("the lab sends the answer it holds when the site accepts a connection of the other family, and the browser only opens that connection when its wait for the preferred address has run out: "
              "with a long wait the two would wait for each other")
+KEPT_TLS_HELD = ("the site holds the TLS of the IPv4 connection until the IPv6 one completed, and the IPv6 one starts only when the delay between attempts has run out: "
+                 "with a long delay the IPv4 handshake would wait out the guard of the lab")
 KEPT_NO_QUIC = ("UDP does not reach the site on this road: the QUIC attempt is never answered, and only the delay between attempts starts the TCP one")
 KEPT_UNANSWERED = "the proxy of this road takes a connection and never answers it: only the delay between attempts starts the one it serves, and that is what the cell measures"
 #: The classes of proxies whose double never answers some of the connections it takes (``tests/_proxy_class_unanswered.py``, ``ID``).
+#: The gateway whose name has several addresses (``tests/_proxy_class_several_addresses.py``) holds a reply too, the CONNECT towards the family its exit lacks. It is not listed: no other attempt serves that target, and the names
+#: with an A record are answered at once, so the delay between attempts decides nothing there.
 UNANSWERED_CLASSES = ("socks-reply-unanswered-within-three-seconds",)
 
 
-def clock_choice(held: Optional[str], sync: bool, quic: bool, road: Optional[Road] = None) -> Tuple[Dict[str, int], Dict[str, str]]:
+def clock_choice(held: Optional[str], sync: bool, quic: bool, road: Optional[Road] = None, tls_after_ipv6: bool = False) -> Tuple[Dict[str, int], Dict[str, str]]:
     """The one place the two clocks are chosen: ``(prefs given to the browser, {pref it keeps at the value of Firefox: why})``. Every run has each of the two in exactly one of them."""
     kept: Dict[str, str] = {}
     if sync:
@@ -944,7 +958,9 @@ def clock_choice(held: Optional[str], sync: bool, quic: bool, road: Optional[Roa
     else:
         if held is not None:
             kept[RESOLUTION_DELAY_PREF] = KEPT_HELD
-        if road is not None and road.klass in UNANSWERED_CLASSES:
+        if tls_after_ipv6:
+            kept[ATTEMPT_DELAY_PREF] = KEPT_TLS_HELD
+        elif road is not None and road.klass in UNANSWERED_CLASSES:
             kept[ATTEMPT_DELAY_PREF] = KEPT_UNANSWERED
         elif not quic:
             kept[ATTEMPT_DELAY_PREF] = KEPT_NO_QUIC
@@ -953,12 +969,12 @@ def clock_choice(held: Optional[str], sync: bool, quic: bool, road: Optional[Roa
 
 def cell_clocks(cell: "Cell") -> Tuple[Dict[str, int], Dict[str, str]]:
     """``clock_choice`` of the run of ours of ``cell``."""
-    return clock_choice(cell.held, cell.sync, quic_road(cell.udp_reference), cell.road)
+    return clock_choice(cell.held, cell.sync, quic_road(cell.udp_reference), cell.road, cell.tls_after_ipv6)
 
 
 def reference_clocks(ref: "Reference") -> Tuple[Dict[str, int], Dict[str, str]]:
     """``clock_choice`` of the retail run ``ref``."""
-    return clock_choice(ref.held, ref.id in sync_reference_ids(), quic_road(ref), ref.road)
+    return clock_choice(ref.held, ref.id in sync_reference_ids(), quic_road(ref), ref.road, ref.tls_after_ipv6)
 
 
 def holds_https(run: Any) -> bool:
@@ -2647,6 +2663,9 @@ def compare_connect_form(ours_log: Sequence[Dict[str, Any]], retail_log: Sequenc
 CONNECT_START_COLUMN = "connect."
 #: The prefix of the columns that the module of a class adds to the readings of a leg (``readings`` of ``_proxy_classes``): ``judge_cell`` keeps them with the readings of a green cell. It is not ``CONNECT_START_COLUMN``, whose columns are the time of the page and are judged.
 CLASS_READINGS_COLUMN = "double."
+#: The cell whose run of ours is red when no ping process opened a connection to the proxy of the launch (``_dualstack_machine_resolver.ping_road_problem``).
+PING_ROAD_CELL = "by-name-socks5-context"
+
 #: The columns of the outcome that ``judge_cell`` shows with the readings, never compared.
 SHOWN_WITH_THE_READINGS = (CONNECT_START_COLUMN, NAME_ADDRESS_COLUMN, NAME_QUESTIONS_COLUMN, CLASS_READINGS_COLUMN, machine_resolver.COLUMN)
 
@@ -3660,13 +3679,13 @@ def declared_family(reference: Reference) -> Optional[int]:
     if ipv6_off_in_the_browser(reference.prefs):
         return 4
     if reference.held == heorder.HELD_AAAA:
-        return 4
+        return 6 if reference.tls_after_ipv6 else 4
     return 6 if reference.held == heorder.HELD_A or reference.aaaa_first else None
 
 
 def condition_text(reference: Reference) -> str:
     """The condition of the network of ``reference`` in words, as the lab error says it."""
-    held = "the lab holds the %s answer back" % reference.held if reference.held is not None else ("nothing is held, %s" % AAAA_FIRST if reference.aaaa_first else "nothing is held")
+    held = "the lab holds the %s answer back%s" % (reference.held, ", and the TLS of the IPv4 connection until IPv6 completed its own" if reference.tls_after_ipv6 else "") if reference.held is not None else ("nothing is held, %s" % AAAA_FIRST if reference.aaaa_first else "nothing is held")
     return "network %s with the families %s, %s" % (reference.net, "+".join(str(f) for f in lab.client(reference.net).families), held)
 
 
@@ -3733,16 +3752,18 @@ def he_control(cell: Cell, ours: RunData, family_run: Optional[RunData]) -> Tupl
         return problems, readings[0], readings[1]
     hosts = he_hosts(cell.workload)
     reference = cell.ref_family
-    sides = (("ours", ours, cell.road, cell.held, cell.prefs, cell.aaaa_first, holds_https(cell)),
+    sides = (("ours", ours, cell.road, cell.held, cell.prefs, cell.aaaa_first, holds_https(cell), cell.tls_after_ipv6),
              ("retail", family_run, reference.road if reference is not None else None, reference.held if reference is not None else None, reference.prefs if reference is not None else (),
-              reference.aaaa_first if reference is not None else False, reference is not None and holds_https(reference)))
+              reference.aaaa_first if reference is not None else False, reference is not None and holds_https(reference), reference is not None and reference.tls_after_ipv6))
     found_by_side: Dict[str, List[str]] = {}
     sourced: Dict[str, Dict[str, Optional[str]]] = {}
-    for side, run, road, held, prefs, order, https_held in sides:
+    for side, run, road, held, prefs, order, https_held, tls_held in sides:
         if run is None or run.mozlog is None or road is not None or not hosts:
             continue
         attempts = heorder.read_files(run.mozlog) if run.mozlog else []
         found_by_side[side] = heorder.control(side, held, hosts, run.dns_log, run.mozlog, attempts, happy_eyeballs=heorder.happy_eyeballs_on(prefs), dns_path=run.dns_path, aaaa_first=order, holds_https=https_held)
+        if tls_held:
+            found_by_side[side] += [p for host in hosts for p in heorder.tls_hold_problems(side, host, run.site_log)]
         sourced[side] = heorder.sources(hosts, run.dns_log, run.mozlog, attempts, held)
     if len(sourced) == 2:      # each browser was given the network the lab says; was it given the same facts: the source of the first address is the one of retail
         found_by_side["ours"] += ["ours %s" % p for p in heorder.same_source_as_retail(hosts, sourced["ours"], sourced["retail"])]
@@ -3946,6 +3967,10 @@ def _judge_cell(cell: Cell, ours: RunData, references: Dict[str, RunData], ports
         if cell.road is not None and cell.road.kind in proxies.KINDS and outcome_run is not None:      # the questions the processes of each run put to the resolver of the machine, read against retail through the same proxy (a run of it that was not made is the problem ``judge_outcome`` says)
             found, broken, asked_ours, asked_retail = machine_resolver.check(ours.record.get("machine_resolver"), outcome_run.record.get("machine_resolver"), machine_expectation(cell, ports), not reference_problems_of_the_outcome)
             result.differences += found
+            if cell.id == PING_ROAD_CELL:      # the ping of the close of ours goes through the proxy of the launch: a run whose ping processes opened no connection to it is red, with what was read
+                unreached = machine_resolver.ping_road_problem(ours.record.get("machine_resolver"))
+                if unreached is not None:
+                    result.differences.append(Difference(machine_resolver.COLUMN + ".ping-road", unreached))
             result.reference_problems += [problem for problem in broken if problem not in result.reference_problems]
             result.readings_ours.update(asked_ours)
             result.readings_retail.update(asked_retail)

@@ -50,11 +50,13 @@ import struct
 import tempfile
 import threading
 import time
+import weakref
 from pathlib import Path
 from typing import Callable, Dict, Iterable, List, NamedTuple, Optional, Sequence, Set, Tuple, Union
 from urllib.parse import parse_qs, urlsplit
 
 from _lab_echo import NoRoute, connect, is_destination, route
+from _lab_pki import LabCa
 from _servers import LISTEN_QUEUE
 from _socks_servers import EXIT, UNKNOWN_NAME_REASON, Gateway, WEB_NAME, WHOAMI4, WHOAMI6, _REQUEST, echo_source_of
 from _tcp_nodelay import no_delay
@@ -225,6 +227,28 @@ def wait_until(predicate: Callable[[], object], timeout: float, step: float = 0.
 
 
 # ------------------------------------------------------------------------------------------------------ certificate
+#: The CA that signs the certificate of every ``FakeDoh``, one for the process (:func:`session_ca`), and the servers that still serve a leaf of it.
+_SESSION_CA: Optional[LabCa] = None
+_SESSION_CA_DIRECTORY: Optional[tempfile.TemporaryDirectory] = None
+_SERVING_THE_SESSION_CA: "weakref.WeakSet" = weakref.WeakSet()
+_LEAVES = itertools.count()
+
+
+def session_ca() -> LabCa:
+    """A real DoH provider has a certificate the browser trusts: the lab's is signed by this CA, which a launch behind a proxy finds in its
+    profile (``_lab_pki.trust_on_proxied_launches``)."""
+    global _SESSION_CA, _SESSION_CA_DIRECTORY
+    if _SESSION_CA is None:
+        _SESSION_CA_DIRECTORY = tempfile.TemporaryDirectory()
+        _SESSION_CA = LabCa(Path(_SESSION_CA_DIRECTORY.name), "lab DoH CA")
+    return _SESSION_CA
+
+
+def session_ca_in_use() -> Optional[LabCa]:
+    """The CA of the session while a ``FakeDoh`` that is open serves a leaf of it, else None."""
+    return _SESSION_CA if len(_SERVING_THE_SESSION_CA) else None
+
+
 def make_certificate(directory: Path, dns_names: Tuple[str, ...] = (DOH_HOST,),
                      ip_addresses: Tuple[str, ...] = ("127.0.0.1",)) -> Tuple[Path, Path]:
     """A self-signed certificate (EC P-256, 30 days) whose SAN covers ``dns_names`` and ``ip_addresses``.
@@ -385,7 +409,11 @@ class FakeDoh:
         #: The connections the server itself is ending (:meth:`drop`), marked BEFORE the socket is shut: what ends a connection of this set is the server, never the client.
         self._dropped: Set[ssl.SSLSocket] = set()
         self._dir = tempfile.TemporaryDirectory()
-        self.certificate_path, self._key_path = make_certificate(Path(self._dir.name))
+        authority = session_ca()
+        leaf, key = authority.leaf("doh-%d" % next(_LEAVES), [DOH_HOST], ["127.0.0.1"], None)
+        self.certificate_path, self._key_path = Path(self._dir.name) / "doh-cert.pem", key
+        #: The leaf, then the CA: a client that reads this file as its roots verifies the server.
+        self.certificate_path.write_bytes(leaf.read_bytes() + authority.ca_pem.read_bytes())
         self._context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         self._context.load_cert_chain(str(self.certificate_path), str(self._key_path))
         self._context.set_alpn_protocols(["h2", "http/1.1"] if self.offers_h2 else ["http/1.1"])
@@ -396,12 +424,14 @@ class FakeDoh:
         self.port: int = self._listener.getsockname()[1]
         self._closed = False
         threading.Thread(target=self._accept, daemon=True).start()
+        _SERVING_THE_SESSION_CA.add(self)
 
     def use_certificate(self, certificate: Path, key: Path) -> None:
         """Serve this certificate from now on (new connections): a test whose session must TRUST the DoH by its profile, not through
         ``ignore_https_errors`` (which would also switch off the check the test is about), has a CA of its own sign it."""
         self._context.load_cert_chain(str(certificate), str(key))
         self.certificate_path, self._key_path = Path(certificate), Path(key)
+        _SERVING_THE_SESSION_CA.discard(self)
 
     # --- what a test reads ------------------------------------------------------------------------------------
     def queries_for(self, name: str, qtype: Optional[int] = None) -> List[DohQuery]:
@@ -841,6 +871,7 @@ class FakeDoh:
 
     def close(self) -> None:
         self._closed = True
+        _SERVING_THE_SESSION_CA.discard(self)
         try:
             self._listener.close()
         except OSError:
@@ -1044,11 +1075,15 @@ class DohGateway(Gateway):
             return
         with self._live_lock:
             self._live.append(upstream)
+        self._opened(upstream)
         self._send(c, self._reply(0))
         try:
             relay(c, upstream, self.rtt / 2 if self.tcp_data_delay else 0.0)
         finally:
             upstream.close()
+
+    def _opened(self, upstream: socket.socket) -> None:
+        """A connection to a loopback server opened for a CONNECT by name, before the CONNECT is answered. ``ExitGateway`` notes it; here nobody does."""
 
     def _echo_route(self, host: str, port: int) -> Optional[Tuple[str, int]]:
         """Where the question of the exit goes when ``host``:``port`` is a destination of the echo of the lab and a test declared the exit of this gateway; else None. Raises ``NoRoute`` for an echo of a family the exit lacks."""

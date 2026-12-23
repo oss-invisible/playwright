@@ -301,6 +301,12 @@ GEO_SEED_PREF = "invisible.server.geo_seed"
 #: the browser (`BrowserDispatcher.declared_screen`): a viewport that is asked for after the launch and does not fit `area` is refused
 #: (`viewport_outside_the_screen`), and the places that need a size before a page can say its own take the viewport the session declares (`declared_viewport`).
 DECLARED_SCREEN_PREF = "invisible.server.declared_screen"
+#: The two refusals of a touch, the engine's own sentences (juggler's `Helper.requireTouchScreen` and `Page.dispatchTapEvent`): the touch screen is the
+#: declared machine's (`zoom.stealth.max_touch_points`), no call turns one on, and a tap a finger on the screen would not make is not made.
+NO_TOUCH_SCREEN = ("This browser declares a PC without a touch screen: use click(), or declare a touch screen in the persona "
+                   "(hardware.max_touch_points).")
+TAP_NOT_IMPLEMENTED = ("tap is not implemented: the browser cannot yet make a touch as a finger on the screen makes it; "
+                       "use click().")
 #: The persona's keyboards, as Windows writes its input profiles (LANGID:KLID
 #: joined by semicolons, the language's first), decided by the core from the
 #: session's language AND country (`keyboard.profiles_for`). Server-only, like
@@ -391,6 +397,12 @@ def session_declared_screen(prefs: Dict) -> Optional[Dict[str, Any]]:
     except (ValueError, KeyError, TypeError):
         return None
     return screen
+
+
+def _refuse_tap(context: Any) -> None:
+    """Every tap is refused: of a PC without a touch screen with that sentence, else with the one of a tap not yet made."""
+    points = getattr(getattr(context, "browser", None), "touch_points", None)
+    raise ProtocolException(NO_TOUCH_SCREEN if points is not None and points <= 0 else TAP_NOT_IMPLEMENTED)
 
 
 def session_exit(prefs: Dict) -> Optional[Exit]:
@@ -1317,9 +1329,7 @@ class ElementHandleDispatcher(Dispatcher):
         return None
 
     def op_tap(self, params: Dict) -> Any:
-        self._by_hand(params, lambda position, timeout: self.frame.actions.tap(
-            _HANDLE, **{**self._act_args(params), "timeout": timeout}, position=position))
-        return None
+        _refuse_tap(self.frame.page.context)
 
     def op_select_text(self, params: Dict) -> Any:
         self.frame.actions.select_text(_HANDLE, **self._act_args(params))
@@ -1396,7 +1406,7 @@ class FrameDispatcher(Dispatcher):
     AT_ONCE = {
         "drop": "refuses at once: no engine command exists for it",
         "registerSelectorEngine": "refuses at once: the engines are baked into the injected script",
-        "setTestIdAttributeName": "refuses at once: the attribute is baked into the injected script",
+        "setTestIdAttributeName": "refuses at once: no client sends it to a Frame",
     }
 
     METHODS = {
@@ -2095,12 +2105,7 @@ class FrameDispatcher(Dispatcher):
         if not self.page.context.options.get("hasTouch"):
             raise ProtocolException(
                 "The page does not support tap. Use hasTouch context option to enable touch support.")
-        frame_id, selector = self.enter_frames(params["selector"])
-        self._by_hand(params, frame_id, selector,
-                      lambda position, timeout: self.actions.tap(
-                          selector, timeout=timeout, frame_id=frame_id,
-                          **self._act_opts(params), position=position))
-        return None
+        _refuse_tap(self.page.context)
 
     def op_dispatch_event(self, params: Dict) -> Any:
         frame_id, selector = self.enter_frames(params["selector"])
@@ -2555,7 +2560,7 @@ class FrameDispatcher(Dispatcher):
             "is a pointer gesture and works")
 
     def op_register_selector_engine(self, params: Dict) -> Any:
-        """⛔ REFUSED for the same reason as `set_test_id_attribute`: the
+        """⛔ REFUSED: the
         engines are handed to the injected script AT CONSTRUCTION, in
         `customEngines`, and the script is built once per frame. Registering
         one afterwards would need every live InjectedScript rebuilt, and a
@@ -2579,11 +2584,11 @@ class FrameDispatcher(Dispatcher):
         return None
 
     def op_set_test_id(self, params: Dict) -> Any:
+        """A Frame is not sent this: the client sends it to each BrowserContext, without asking for a reply, and `set_test_id_attribute` needs
+        nothing from the server, because the client writes the attribute's name into every `get_by_test_id` selector it builds."""
         raise ProtocolException(
-            "set_test_id_attribute() cannot be honoured after the injected "
-            "script is built: the attribute name is baked into it at "
-            "construction. Pass it when the page is created instead of "
-            "changing it mid-session")
+            "a Frame has no setTestIdAttributeName: the attribute's name "
+            "travels in each get_by_test_id selector")
 
     # ── tags the page runs ──────────────────────────────────────────────────
     def _add_tag(self, params: Dict, tag: str) -> Any:
@@ -3123,10 +3128,10 @@ class ResponseDispatcher(Dispatcher):
         # the JSON and the script came back and the document answered
         # `Request "17" is not found`.
         #
-        # The deadline is short and its expiry is not fatal: the send below
-        # runs anyway, and a genuine absence still surfaces as the engine's
-        # error rather than as a hang.
-        self.request.wait_end(10.0)
+        # No time limit, as in Playwright: a response that streams for longer than
+        # any number of seconds is still read at its end. The wait also ends when
+        # the request can no longer end (its page is gone, or the connection).
+        self.request.wait_end()
         rid = self.request.request_id
 
         # ⛔ `page.send`, NOT `page.conn.send`: the command lives on
@@ -3306,6 +3311,11 @@ class RouteDispatcher(Dispatcher):
                        if params.get("headers") is not None else None,
             "postData": params.get("postData"),
         })
+        # ⛔ BEFORE THE COMMAND: a URL of another protocol (`file:` for an `http:` request) takes the engine down with it. Stock's server
+        # refuses it with this sentence, and the route stays unanswered, so the handler can still answer it.
+        new_url = params.get("url")
+        if new_url and urlsplit(new_url).scheme != urlsplit(self.request.url).scheme:
+            raise ProtocolException("New URL must have same protocol as overridden URL")
         # Before the command, not after: the document may commit before its
         # reply is read, and the lifecycle judges the commit by this.
         self.request.overridden(params)
@@ -3329,6 +3339,10 @@ class RouteDispatcher(Dispatcher):
         }))
 
     def op_redirect(self, params: Dict) -> Any:
+        # A redirect may go from `http` to `https` (a recorded one does); to any other protocol it is the command of `op_continue`.
+        scheme = urlsplit(params["url"]).scheme
+        if scheme not in ("http", "https", urlsplit(self.request.url).scheme):
+            raise ProtocolException("New URL must have same protocol as overridden URL")
         return self._send("Network.resumeInterceptedRequest",
                           {"url": params["url"]})
 
@@ -5122,14 +5136,7 @@ class PageDispatcher(Dispatcher):
         return None
 
     def op_touchscreen_tap(self, params: Dict) -> Any:
-        """⛔ It fires whether or not touch is enabled on the context, and that
-        is worth knowing: with touch off the event goes out and the page has no
-        `ontouchstart` to listen with, so the call SUCCEEDS and does nothing.
-        Touch is turned on at context creation with `hasTouch`."""
-        self.send("Page.dispatchTapEvent",
-                  {"x": params["x"], "y": params["y"],
-                   "modifiers": self.keyboard.modifier_mask()})
-        return None
+        _refuse_tap(self.context)
 
     def op_requests(self, params: Dict) -> Any:
         return {"requests": [r.channel for r in self._request_log]}
@@ -6333,7 +6340,8 @@ class BrowserDispatcher(Dispatcher):
                  layout: str = "us", pointer_draws: bool = False,
                  udp_stun_servers: Optional[list] = None,
                  geo_seed: Optional[int] = None,
-                 declared_screen: Optional[Dict[str, Any]] = None) -> None:
+                 declared_screen: Optional[Dict[str, Any]] = None,
+                 touch_points: Optional[int] = None) -> None:
         self.conn = conn
         # ⛔ THE EVENTS OF A SESSION GO THROUGH A GATE. A new page is handed the events it missed (`replay`) by the thread that builds it,
         # while the engine's reader goes on delivering the live ones to the same subscribers: a popup's destination committed (live) in the
@@ -6396,6 +6404,8 @@ class BrowserDispatcher(Dispatcher):
         #: The screen the session declares (`DECLARED_SCREEN_PREF`, see `session_declared_screen`); None for a browser built without
         #: a declaration, which holds no viewport to an area and has no size of its own to give (`declared_viewport`).
         self.declared_screen = declared_screen
+        #: The touch points the session declares (`zoom.stealth.max_touch_points`); None for a browser built without a declaration.
+        self.touch_points = touch_points
         #: The exits this served browser has measured, per proxy endpoint of any kind (the core's `ExitCache`, kept the way the
         #: core's own `Browser` keeps one): the first context given an endpoint waits for its measurement, the later ones reuse
         #: it, and every fact the context shows a page (IPv6, zone, language, position, UDP road) comes from that one exit.
@@ -7252,6 +7262,8 @@ class BrowserDispatcher(Dispatcher):
             outside = self.viewport_outside_the_screen(params.get("viewport"))
             if outside is not None:
                 _refuse_parameter("new_context", "viewport", **outside)
+        if params.get("hasTouch") and self.touch_points is not None and self.touch_points <= 0:
+            raise ProtocolException(NO_TOUCH_SCREEN)
         if params.get("proxy"):
             try:
                 own_proxy, options = own_proxy_context(params, self.udp_stun_servers, self.exit_cache, self.geo_seed,
@@ -7890,7 +7902,8 @@ class BrowserTypeDispatcher(Dispatcher):
                 # types on the Swiss keyboard).
                 layout=keyboard_layout, pointer_draws=pointer_draws,
                 udp_stun_servers=udp_stun_servers, geo_seed=geo_seed,
-                declared_screen=declared_screen)
+                declared_screen=declared_screen,
+                touch_points=int(prefs.get("zoom.stealth.max_touch_points") or 0))
         except BaseException:
             conn.close()
             raise

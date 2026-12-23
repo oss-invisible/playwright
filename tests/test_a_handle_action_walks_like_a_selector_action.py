@@ -126,8 +126,13 @@ class FakeInjected:
         inside = b["x"] <= point[0] < b["x"] + b["width"] and b["y"] <= point[1] < b["y"] + b["height"]
         return "done" if inside else "other"
 
-    def scroll_into_view(self, *a, **k):
-        raise AssertionError("not expected: the box is on screen")
+    def scroll_into_view(self, f, el, rect=None):
+        # The client asks on every turn and the engine decides whether to move.
+        # These boxes are on screen, so nothing moves; what is asked about is
+        # one point inside the element.
+        box = self.conn.box
+        assert rect is not None and rect["width"] == rect["height"] == 0, rect
+        assert 0 <= rect["x"] <= box["width"] and 0 <= rect["y"] <= box["height"], rect
 
 
 class Life:
@@ -226,7 +231,7 @@ def test_a_handle_press_is_preceded_by_a_walk_and_not_a_single_jump(kind):
         assert len(before) > 1, "seed %d: a handle %s made %d mousemove before its press: %r" % (seed, kind, len(before), before)
 
 
-@pytest.mark.parametrize("kind", ["click", "dblclick", "tap"])
+@pytest.mark.parametrize("kind", ["click", "dblclick"])
 def test_a_handle_press_does_not_land_on_the_exact_centre(kind):
     """The point a press lands on is the session's own landing point, not the centre of the quad that every install would share."""
     centred = []
@@ -271,7 +276,7 @@ def test_a_handle_and_a_selector_enter_the_box_alike_over_the_same_seeds_and_box
         dict(sorted(histograms["handle"].items())), dict(sorted(histograms["selector"].items())))
 
 
-@pytest.mark.parametrize("kind", ["click", "dblclick", "hover", "tap", "check"])
+@pytest.mark.parametrize("kind", ["click", "dblclick", "hover", "check"])
 def test_a_handle_action_draws_the_same_events_as_the_selector_action_of_the_name(kind):
     """One path, not two similar ones: same seed, same page, same box, the engine receives the same events at the same points."""
     for seed in (4242, 9, 31):

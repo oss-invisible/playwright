@@ -9,6 +9,9 @@ the NAMES only: the names ``firefox.exe`` asked and the names the other processe
 
 THE RULE of ``RUNNER_NAMES`` (``_dualstack_lab.RUNNER_NAMES``; ``kept``): the names asked by a process that is not ``firefox.exe`` in at least one job, minus (a) the names of the lab's zone (``_dualstack_services.build_zone``:
 the lab's DNS answers them), (b) the names ``firefox.exe`` also asks (a rule for them would send the browser's name to the resolvers of the runner), (c) local names (a single label, ``..localmachine``, ``ip6.arpa``).
+To those names the list adds what GitHub declares needed for the runner's essential operations, seen in the run or not: the run sees only the names of its own minutes, and the runner asks others later (a job renews its
+lock on ``run-actions-*.actions.githubusercontent.com`` when its connection has closed). The wildcard ``*.actions.githubusercontent.com``, from
+https://docs.github.com/en/actions/reference/runners/self-hosted-runners#accessible-domains-by-function.
 An entry of ``RUNNER_NAMES`` that starts with a dot is a suffix and stands for the names under it whose labels change from runner to runner (``wafj0o....dx.internal.cloudapp.net``).
 """
 from __future__ import annotations
