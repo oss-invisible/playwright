@@ -67,6 +67,44 @@ def test_a_target_that_moved_after_the_press_gets_the_offset_in_its_new_box(sess
     assert _ends(page)[-1] == ["b", 161, 93]
 
 
+def _off_centre(page, humanized):
+    (a, ax, ay), (b, bx, by) = _ends(page)
+    assert (a, b) == ("a", "b")
+    for x, y in ((ax, ay), (bx, by)):
+        assert 0 <= x < 200 and 0 <= y < 120
+        assert ((x, y) != (100, 60)) is humanized, (x, y)
+
+
+@pytest.mark.e2e
+def test_ends_that_appear_after_the_call_are_not_taken_at_their_centre(session):
+    page, humanized = session
+    page.evaluate("""() => {
+        a.style.display = b.style.display = 'none';
+        setTimeout(() => { a.style.display = 'block'; }, 300);
+        document.addEventListener('mousedown', () => setTimeout(() => { b.style.display = 'block'; }, 300));
+    }""")
+    page.drag_and_drop("#a", "#b")
+    _off_centre(page, humanized)
+
+
+@pytest.mark.e2e
+def test_a_target_in_a_panel_that_must_scroll_is_not_taken_at_its_centre(session):
+    page, humanized = session
+    page.evaluate("""() => {
+        const panel = document.createElement('div');
+        panel.style.cssText = 'position:absolute;left:400px;top:200px;width:220px;height:200px;overflow:auto';
+        const tall = document.createElement('div');
+        tall.style.cssText = 'position:relative;height:1500px';
+        b.style.left = '0px';
+        b.style.top = '900px';
+        tall.append(b);
+        panel.append(tall);
+        document.body.append(panel);
+    }""")
+    page.drag_and_drop("#a", "#b")
+    _off_centre(page, humanized)
+
+
 @pytest.mark.e2e
 def test_a_trial_neither_moves_nor_presses(session):
     page, _ = session
