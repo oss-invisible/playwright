@@ -19,7 +19,8 @@ def main(path: str) -> None:
 
     server = launch_server(port=options.get("port") or 0, path=options.get("wsPath"), seed=ours.SEED,
                            headless=bool(options.get("headless", True)), proxy=options.get("proxy"), extra_args=options.get("args"),
-                           extra_prefs=options.get("firefoxUserPrefs"), locale=ours.LOCALE, timezone=ours.TIMEZONE)
+                           extra_prefs=options.get("firefoxUserPrefs"), locale=ours.LOCALE, timezone=ours.TIMEZONE,
+                           **ours.engine())
     print(server.ws_endpoint, flush=True)
     threading.Event().wait()
 
