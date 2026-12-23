@@ -146,6 +146,16 @@ def seed_features(seed: int) -> tuple:
 READ_ONCE = (("invisible_core._webgl_personas", "_gpu_pool"), ("invisible_core.prefs", "_iana_zones"), ("invisible_core.prefs", "branding_archive"))
 
 
+def _reader(module_name: str):
+    """The module of the core that looks a name of READ_ONCE up: where invisible_core.prefs is a package, that is its session module."""
+    if module_name == "invisible_core.prefs":
+        try:
+            return importlib.import_module("invisible_core.prefs.session")
+        except ModuleNotFoundError:
+            pass
+    return importlib.import_module(module_name)
+
+
 @contextlib.contextmanager
 def _core_read_once():
     """READ_ONCE answered from a cache while the block runs, and the core's own functions back after it. The values are the ones the core gives:
@@ -153,7 +163,7 @@ def _core_read_once():
     saved = []
     try:
         for module_name, name in READ_ONCE:
-            module = importlib.import_module(module_name)
+            module = _reader(module_name)
             saved.append((module, name, getattr(module, name)))
             setattr(module, name, functools.lru_cache(maxsize=None)(getattr(module, name)))
         yield

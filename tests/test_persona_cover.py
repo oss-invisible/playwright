@@ -175,7 +175,8 @@ def test_the_candidate_is_the_smallest_set_and_the_smallest_seeds_of_that_size()
 def test_a_range_reads_the_core_once_and_leaves_it_as_it_was(monkeypatch):
     """What cannot change while a range is computed is read once a range, not once a seed (the recompute of 100000 seeds took the unit leg past five minutes),
     and the core's own functions are back after it: the other tests of this process use them."""
-    from invisible_core import _webgl_personas, prefs
+    from invisible_core import _webgl_personas
+    prefs = pc._reader("invisible_core.prefs")
     calls = {}
 
     def counted(module, name):
