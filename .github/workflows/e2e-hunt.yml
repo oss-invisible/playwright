@@ -114,21 +114,20 @@ jobs:
           set -u
           export INVISIBLE_CORE_AUTOFIX=off PYTHONUNBUFFERED=1
           mkdir -p logs
+          gcc -shared -fPIC -o "$RUNNER_TEMP/wm_shim.so" probe/wm_shim.c -ldl
           cell() {
-            engine=$1; mode=$2; page=$3; label="$engine-$mode-$page"
+            page=$1; label="e78-headed-$page"
             mkdir -p "logs/$label"
-            if [ "$engine" = e78 ]; then set -- env INVISIBLE_CORE_PIN=allow PROBE_BINARY="$FF_EXE" python
-            else set -- env -u INVISIBLE_SEAL_FILE -u INVISIBLE_CORE_PIN -u PROBE_BINARY "$RUNNER_TEMP/v77/bin/python"; fi
-            MOZ_LOG="timestamp,sync,Widget:5" MOZ_LOG_FILE="$PWD/logs/$label/moz-%PID.log" \
-              timeout 300 xvfb-run -a -s "-screen 0 1920x1080x24 -noreset" "$@" probe/window_probe.py "$mode" "$page" "$label" 2>&1 \
-              | grep -a -E "^CELL|Error|rror:" | tee -a logs/cells.txt | cut -c1-700
+            INVISIBLE_CORE_PIN=allow PROBE_BINARY="$FF_EXE" MOZ_LOG="timestamp,sync,Widget:5" MOZ_LOG_FILE="$PWD/logs/$label/moz-%PID.log" \
+              SHIM_LOG="$PWD/logs/$label/shim.log" \
+              timeout 300 xvfb-run -a -s "-screen 0 1920x1080x24 -noreset" sh -c \
+                'xprop -root _NET_SUPPORTING_WM_CHECK _NET_SUPPORTED; LD_PRELOAD="$0" exec python probe/window_probe.py headed "$1" "$2"' \
+                "$RUNNER_TEMP/wm_shim.so" "$page" "$label" 2>&1 \
+              | grep -a -E "^CELL|_NET|Error|rror:" | tee -a logs/cells.txt | cut -c1-700
+            echo "== $label"; grep -a SHIM "logs/$label/shim.log" | sort | uniq -c | head -20 || true
           }
-          for engine in e78 r77; do
-            cell $engine headed default
-            cell $engine headed noview
-            cell $engine headless default
-            cell $engine headless noview
-          done
+          cell noview
+          cell default
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
