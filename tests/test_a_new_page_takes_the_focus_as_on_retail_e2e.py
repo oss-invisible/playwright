@@ -2,7 +2,7 @@
 
 ``::ShowWindow`` activates the window it shows and Windows activates another one when that window is destroyed: the first page reads one ``blur`` and ``document.hasFocus()`` false, and after the close
 one ``focus`` and true. Its ``visibilityState`` does not change, because the covering window does not hide it. Closing a window that is behind changes nothing for the one in front; closing the
-one in front of three gives the focus to the one that was active before, not to the one opened first; and a key and a click sent to the opener right after its popup is closed each arrive
+one in front of four gives the focus to the one that was active before, neither the first opened nor the last; and a key and a click sent to the opener right after its popup is closed each arrive
 once. The same steps run on RETAIL Firefox driven by Marionette (``_retail_reference``), which is held to the expected values too, so that they come from the reference.
 
 Red on an engine whose window takes no focus when it is shown on a display without a window manager.
@@ -57,7 +57,7 @@ CLOSED: List[Any] = [True, "visible", ["blur:false:visible", "focus:true:visible
 @pytest.fixture
 def sites():
     with Sites() as served:
-        for name in ("first", "second", "third"):
+        for name in ("first", "second", "third", "fourth"):
             served.route("A", "/" + name, PAGE % name)
         yield served
 
@@ -185,7 +185,7 @@ class Retail:
 
     def front(self, handle: str) -> None:
         self.switch(handle, focus=True)
-        self.read(handle, True, "document.hasFocus()")
+        assert self.read(handle, True, "document.hasFocus()") is True, "a window brought to the front never had the focus"
 
     def clear(self, handle: str) -> None:
         self.switch(handle)
@@ -239,21 +239,25 @@ def _close_behind(windows: Any) -> None:
     assert seen == UNTOUCHED, "the window in front after the one behind it closed: %r" % seen
 
 
-def _close_the_front_of_three(windows: Any) -> None:
+def _close_the_front_of_four(windows: Any) -> None:
     first = windows.open("first")
     second = windows.open("second")
     third = windows.open("third")
+    fourth = windows.open("fourth")
     windows.front(second)
-    windows.front(first)
-    windows.clear(second)
-    windows.clear(third)
+    windows.front(fourth)
+    for behind in (first, second, third):
+        windows.clear(behind)
     seen = windows.read(second, BEHIND)
     assert seen == BEHIND, "the second window before the close: %r" % seen
-    windows.close(first)
+    windows.close(fourth)
+    _stay_quiet()
     seen = windows.read(second, BACK)
     assert seen == BACK, "the window that was active before, after the close: %r" % seen
+    seen = windows.read(first, BEHIND)
+    assert seen == BEHIND, "the window opened first, after the close: %r" % seen
     seen = windows.read(third, BEHIND)
-    assert seen == BEHIND, "the third window after the close: %r" % seen
+    assert seen == BEHIND, "the window opened last of those left, after the close: %r" % seen
 
 
 def _type_after_the_popup_closes(windows: Any) -> None:
@@ -269,7 +273,7 @@ def _type_after_the_popup_closes(windows: Any) -> None:
     assert seen == ONCE, "the key and the click sent right after the popup closed: %r" % seen
 
 
-SCENARIOS = [_close_behind, _close_the_front_of_three, _type_after_the_popup_closes]
+SCENARIOS = [_close_behind, _close_the_front_of_four, _type_after_the_popup_closes]
 
 
 @pytest.mark.parametrize("scenario", SCENARIOS, ids=lambda scenario: scenario.__name__.strip("_"))
