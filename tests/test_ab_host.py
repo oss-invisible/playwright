@@ -48,6 +48,7 @@ def stop_through_the_fake_tools(monkeypatch):
     """The stop of a session (ControlTraceW, in the oracle's process) goes to the `_tool` a test installs, as the command ["ControlTraceW", "stop", name]:
     the fakes of a Windows machine keep its sessions."""
     monkeypatch.setattr(host, "_stop_trace", lambda name: host._tool(["ControlTraceW", "stop", name]), raising=False)
+    monkeypatch.setattr(host, "_flush_trace", lambda name: host._tool(["ControlTraceW", "flush", name]), raising=False)
 
 
 @pytest.fixture(autouse=True)
@@ -2057,15 +2058,26 @@ def test_a_windows_session_that_cannot_add_the_process_provider_does_not_start(t
     fake = FakeTools(tmp_path, TREE, TREE_FILES)
 
     def refusing(argv, timeout=300.0):
-        if argv[:3] == ["logman", "update", "trace"]:
-            raise host.TraceError("logman update failed")
+        if argv[:3] == ["logman", "create", "trace"]:
+            raise host.TraceError("logman create failed")
         return fake(argv, timeout)
 
     monkeypatch.setattr(host, "_tool", refusing)
-    with pytest.raises(host.TraceError, match="logman update failed"):
+    with pytest.raises(host.TraceError, match="logman create failed"):
         host.WindowsTrace(tmp_path).start()
     trace, _fake = a_windows_run(tmp_path, monkeypatch, TREE_FILES)
     assert trace.exits_ok is True and trace.finish({100}, alive=lambda pid: False, sleep=lambda s: None)["exits_available"] is True
+
+
+def test_the_session_is_created_with_every_provider_by_one_command_and_never_updated(tmp_path, monkeypatch):
+    """Job 158304171434: the session was created and then `logman update -p` added the process provider, which failed with 0x80071068 (the update reads the
+    running session through WMI) and the run was a lab error. One `logman create -pf` names both providers, and no `logman update` is run."""
+    trace, fake = a_windows_run(tmp_path, monkeypatch, TREE_FILES)
+    created = [c for c in fake.calls if c[:2] == ["logman", "create"]]
+    assert len(created) == 1 and not any(c[:2] == ["logman", "update"] for c in fake.calls)
+    listed = Path(created[0][created[0].index("-pf") + 1]).read_text(encoding="utf-8").splitlines()
+    assert [line.split() for line in listed] == [["Microsoft-Windows-Kernel-File", "0x80", "0xff"], ["Microsoft-Windows-Kernel-Process", "0x10", "0xff"]]
+    assert trace.exits_ok is True
 
 
 # Two events of the session of run 51122545704 (the warm-up of "firefox-77 again", side B): the file provider recorded 10638 events and the process provider none.
@@ -2093,7 +2105,7 @@ def test_the_launch_waits_for_the_process_start_in_the_trace_and_not_for_a_time(
     sleep, now = a_clock()
     host.WindowsTrace(tmp_path).start(sleep=sleep, now=now, limit=60)
     reads = [c for c in fake.calls if c[0] == "tracerpt"]
-    assert len(reads) == 4 and len([c for c in fake.calls if "-fd" in c]) == 4, "one flush and one read for each canary, until the trace holds one"
+    assert len(reads) == 4 and len([c for c in fake.calls if c[:2] == ["ControlTraceW", "flush"]]) == 4, "one flush and one read for each canary, until the trace holds one"
     assert now() == 0.75
 
 
