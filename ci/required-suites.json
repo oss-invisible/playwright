@@ -1825,7 +1825,7 @@
   "os": [
    "linux"
   ],
-  "min_tests": 132,
+  "min_tests": 134,
   "exact": true,
   "tests": [
    "tests/test_a_click_in_an_iframe_lands_at_the_frames_own_screen_origin_e2e.py",
@@ -2069,7 +2069,7 @@
   "os": [
    "windows"
   ],
-  "min_tests": 183,
+  "min_tests": 185,
   "exact": true,
   "tests": [
    "tests/test_a_click_reaches_an_element_a_scrolling_box_hides_e2e.py",

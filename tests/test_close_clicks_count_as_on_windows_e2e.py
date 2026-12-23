@@ -91,6 +91,19 @@ def test_presses_on_one_point_count_one_two_three_two(page, engine_reaches):
     assert _details(rows, "dblclick") == ([2, 2] if engine_reaches("firefox-78") else []), rows
 
 
+def test_two_click_calls_at_one_point_are_a_double_click(page, engine_reaches):
+    rows = _counts(page, lambda: (page.mouse.click(100, 100), page.mouse.click(100, 100)), 2)
+    new = engine_reaches("firefox-78")
+    assert _details(rows, "mousedown") == ([1, 2] if new else [1, 1]), rows
+    assert _details(rows, "dblclick") == ([2] if new else []), rows
+
+
+def test_a_click_and_a_dblclick_count_one_two_three(page, engine_reaches):
+    rows = _counts(page, lambda: (page.mouse.click(100, 100), page.mouse.dblclick(100, 100)), 3)
+    assert _details(rows, "mousedown") == ([1, 2, 3] if engine_reaches("firefox-78") else [1, 1, 2]), rows
+    assert _details(rows, "dblclick") == [2], rows
+
+
 def test_a_press_after_the_double_click_time_is_the_first(page):
     page.mouse.move(100, 100)
     rows = _counts(page, lambda: (_press(page), _later(page), _press(page)), 2)
