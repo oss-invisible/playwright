@@ -215,6 +215,43 @@ def current_call() -> CallLog:
     return _CURRENT_CALL.get(None) or CallLog("")
 
 
+class Announcements:
+    """The events of a page that a thread of their own says, and not the engine's reader (`bindingCall`, `fileChooser`).
+
+    The engine writes what a command caused BEFORE the reply of that command, and a client of Playwright's server receives it in that
+    order. An event the reader says keeps the order by itself; one that waits for the engine before it can be said is left behind by the
+    reply. So each one takes a number when the reader hears it, and the reply of a command of the page waits until every number taken
+    by then has been said (`Server.handle`). Saying an event never waits for the client, so this wait cannot hold what it waits for."""
+
+    def __init__(self) -> None:
+        self._arrived = 0
+        self._pending: set = set()
+        self._said = threading.Condition()
+
+    def arrived(self) -> int:
+        with self._said:
+            self._arrived += 1
+            self._pending.add(self._arrived)
+            return self._arrived
+
+    def said(self, number: int) -> None:
+        """The event has been said, or will never be."""
+        with self._said:
+            self._pending.discard(number)
+            self._said.notify_all()
+
+    def owed(self) -> Optional[int]:
+        """The last number taken, when some event up to it is still to be said; else None."""
+        with self._said:
+            return self._arrived if self._pending else None
+
+    def wait_for(self, last: int, over: Callable[[], bool]) -> None:
+        """Until every event up to `last` is said, or `over()`: nothing more will be said."""
+        with self._said:
+            while any(number <= last for number in self._pending) and not over():
+                self._said.wait(0.05)
+
+
 class Dispatcher:
     """One protocol object.
 
@@ -333,6 +370,12 @@ class Dispatcher:
         ancestor's cascade (which does not call `dispose` on a descendant):
         where it lets go of what OTHER objects hold of it - an index, a list,
         a file. Runs once."""
+
+    def events_owed(self) -> Optional[Callable[[], None]]:
+        """The wait the reply of a command on this object owes to the events of its page, or None when there is nothing to wait for
+        (`Announcements`). A page overrides it; a frame, an element, a route or a dialog asks its page."""
+        page = getattr(self, "page", None)
+        return page.events_owed() if isinstance(page, Dispatcher) and page is not self else None
 
     # ── routing ─────────────────────────────────────────────────────────────
     def call(self, method: str, params: Dict) -> Any:
@@ -771,11 +814,36 @@ class Server:
         token = _CURRENT_CALL.set(CallLog(metadata.get("title") or method or ""))
         try:
             if defers and obj.answers_later(method, params):
-                return self.later(work)
-            return work()
+                return self.later(lambda: self._after_the_events(obj, work)())
+            if method in NO_REPLY_METHODS:
+                return work()
+            say = self._after_the_events(obj, work)
+            # A worker does not hold the wait (`Deferred`): a command answered at once whose page still owes an event is answered later.
+            return self.later(say) if defers and say.waits else say()
         finally:
             _CURRENT_CALL.reset(token)
             _CAN_ANSWER_LATER.reset(flag)
+
+    def _after_the_events(self, obj: Dispatcher, work: Callable[[], Any]) -> Callable[[], Any]:
+        """Do the call, and hand back its answer (result or error) as something to be said after the events the page owes by NOW, the
+        moment the engine has answered. `waits` says whether there is anything to wait for."""
+        result: Any = None
+        failure: Optional[BaseException] = None
+        try:
+            result = work()
+        except Exception as caught:  # noqa: BLE001 - raised again below: an error reply comes after the events too
+            failure = caught
+        wait = obj.events_owed()
+
+        def say() -> Any:
+            if wait is not None:
+                wait()
+            if failure is not None:
+                raise failure
+            return result
+
+        say.waits = wait is not None  # type: ignore[attr-defined]
+        return say
 
     def handle_root(self, method: str, params: Dict) -> Any:
         raise ProtocolException("the root has no method %r" % method)
