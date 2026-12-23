@@ -1752,7 +1752,7 @@
   "os": [
    "linux"
   ],
-  "min_tests": 265,
+  "min_tests": 266,
   "exact": true,
   "tests": [
    "tests/test_a_closed_browser_leaves_the_others_alone_e2e.py",
@@ -2347,7 +2347,7 @@
   "needs_retail": [
    "windows"
   ],
-  "min_tests": 185,
+  "min_tests": 186,
   "exact": true,
   "tests": [
    "tests/test_a_drag_keeps_its_buttons_pressed_e2e.py",
