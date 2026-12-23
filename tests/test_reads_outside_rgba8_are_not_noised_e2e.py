@@ -1,4 +1,5 @@
 """What a page reads of a canvas in a form other than RGBA8 carries no canvas noise: a declared difference from the RGBA8 reads (e2e, every OS).
+stock-test: tests/test_reads_outside_rgba8_are_not_noised_e2e.py::test_a_webgpu_canvas_copied_to_a_buffer_differs_from_its_todataurl_only_in_the_noise_of_edge_pixels
 
 The engine noises the pixels of a WebGL or WebGPU canvas where a page reads them as RGBA8 (``gfx::StealthProjectPixels``: the low bit of
 R, G and B of edge pixels, from the noise seed). Two other roads read what the GPU drew and are left as Firefox has them:
@@ -6,7 +7,9 @@ R, G and B of edge pixels, from the noise seed). Two other roads read what the G
 * ``readPixels`` of a format that is not RGBA8 (float here). An exact computation in the GPU (a copied float texture, a network run in the
   page) answers as on a retail Firefox; noise there would show with one draw and would break real pages.
 * ``copyTextureToBuffer`` of the texture of a WebGPU canvas. The same canvas read with ``toDataURL`` is noised, so a page that compares the two
-  roads reads that they differ on edge pixels, where a retail Firefox reads them equal.
+  roads reads that they differ on edge pixels, where a retail Firefox reads them equal. The retail reading is
+  the leg with the noise declared off: Mozilla's code, the two roads equal.
+  stock-test: tests/test_reads_outside_rgba8_are_not_noised_e2e.py::test_a_webgpu_canvas_copied_to_a_buffer_differs_from_its_todataurl_only_in_the_noise_of_edge_pixels
 
 Each test is red if what it declares changes: a float read that starts to depend on the noise seed, a copy that stops being exact, or a
 difference between the two WebGPU roads that grows beyond the low bit of the edge pixels, reaches the copy, or disappears.
@@ -187,6 +190,7 @@ def test_a_webgpu_canvas_copied_to_a_buffer_differs_from_its_todataurl_only_in_t
     assert copy_on == copy_off, "%d pixels of the texture copy change with the noise: the copy is declared not noised" % cr.differing_pixels(
         copy_on, copy_off)
     differing = [i // 4 for i in range(0, len(url_on), 4) if url_on[i:i + 4] != copy_on[i:i + 4]]
+    # stock-test: tests/test_reads_outside_rgba8_are_not_noised_e2e.py::test_a_webgpu_canvas_copied_to_a_buffer_differs_from_its_todataurl_only_in_the_noise_of_edge_pixels
     assert differing, "toDataURL reads the same pixels as the texture copy with the noise on: the declared difference is gone"
     beyond = cr.only_the_low_bit_of_rgb(url_on, copy_on)
     assert not beyond, "%d pixels differ by more than the low bit of R, G and B (first: %r)" % (len(beyond), beyond[:5])
