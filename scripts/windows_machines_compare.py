@@ -9,6 +9,10 @@ import json
 import os
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+from windows_machines_cell import SYSTEMS, labels  # noqa: E402
+
 
 def differences(first, other, path=""):
     if isinstance(first, dict) and isinstance(other, dict):
@@ -31,12 +35,18 @@ def judge(directory, cells):
             problems.append("%s: no readings (%s is missing)" % (cell, path))
             continue
         with open(path, encoding="utf-8") as handle:
-            runs = json.load(handle).get("runs") or []
+            data = json.load(handle)
+        runs = data.get("runs") or []
+        problems += data.get("problems") or []
+        names = data.get("labels") or ["launch %d" % n for n in range(1, len(runs) + 1)]
+        if cell in SYSTEMS and names != labels(cell):
+            problems.append("%s: its readings are %s, the plan is %s" % (cell, names, labels(cell)))
         if len(runs) < 2 or not all(runs):
-            problems.append("%s: %d launches with readings, 2 are expected" % (cell, sum(1 for run in runs if run)))
-            continue
-        for number, run in enumerate(runs, 1):
-            name = "%s launch %d" % (cell, number)
+            problems.append("%s: %d launches with readings, %d are expected" % (cell, sum(1 for run in runs if run), max(2, len(runs))))
+        for label, run in zip(names, runs):
+            if not run:
+                continue
+            name = "%s %s" % (cell, label)
             if reference is None:
                 reference, reference_name = run, name
                 continue

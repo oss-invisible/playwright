@@ -45,7 +45,7 @@ jobs:
       matrix:
         system: [windows-2022, windows-2025]
     runs-on: ${{ matrix.system }}
-    timeout-minutes: 15
+    timeout-minutes: 20
     env:
       TEMP: 'D:\a\_temp'
       TMP: 'D:\a\_temp'
@@ -72,8 +72,25 @@ jobs:
         with:
           core-source: ${{ needs.core-on-index.outputs.source }}
           core-sha: ${{ needs.core-on-index.outputs.core_sha }}
-      - name: The cell reads the page
-        run: python scripts/windows_machines_cell.py --binary "$FF" --cell "${{ matrix.system }}" --out "$RUNNER_TEMP/cells"
+      - name: The runner's screen is 1920x1080, which takes the scales 100 to 175
+        shell: pwsh
+        run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
+      # The standard user of the cells that run without administrator rights: its password is made here, masked, and lives as long as the runner.
+      - name: A local user that is not an administrator, with the folder of the cells
+        shell: pwsh
+        run: |
+          $password = "Aa1!" + [guid]::NewGuid().ToString("N")
+          "::add-mask::$password"
+          New-LocalUser -Name t9user -Password (ConvertTo-SecureString $password -AsPlainText -Force) | Out-Null
+          Add-LocalGroupMember -Group Users -Member t9user
+          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\t9" | Out-Null
+          icacls "$env:RUNNER_TEMP\t9" /grant "t9user:(OI)(CI)F" | Out-Null
+          "T9_USER=t9user" >> $env:GITHUB_ENV
+          "T9_PASSWORD=$password" >> $env:GITHUB_ENV
+      - name: The cells read the page
+        run: >
+          python scripts/windows_machines_cell.py --binary "$FF" --system "${{ matrix.system }}"
+          --work "$RUNNER_TEMP\t9" --out "$RUNNER_TEMP/cells"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: windows-machines-${{ matrix.system }}${{ inputs.copy }}

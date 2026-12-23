@@ -1,21 +1,34 @@
-"""One cell of the "different Windows computers" matrix: the same seed, launched twice, read by a local page.
+"""The cells of one system of the "different Windows computers" matrix: the same seed, read by a local page on a computer that
+differs in one way from the next (tests/test_ci_windows_machines_compare.py checks that every pair of values meets in a cell).
 
-    python scripts/windows_machines_cell.py --binary FF --cell NAME --out DIR
+    python scripts/windows_machines_cell.py --binary FF --system windows-2022 --out DIR
 
-Writes DIR/NAME.json with what the page read in both launches; scripts/windows_machines_compare.py compares the cells.
+Writes DIR/SYSTEM.json with what the page read in every cell; scripts/windows_machines_compare.py compares them all.
 """
 import argparse
 import http.server
 import json
 import os
 import platform
+import subprocess
+import sys
+import tempfile
 import threading
-
-from invisible_playwright import InvisiblePlaywright
+import traceback
 
 SEED = 4242
 
-PAGE = b"<!doctype html><meta charset=utf-8><title>cell</title><h1>local page</h1>"
+SYSTEMS = ("windows-2022", "windows-2025")
+SCALES = (100, 125, 150, 175)
+PATHS = ("plain", "spaces", "non-latin", "long")
+ENVIRONMENT = {"MOZ_HEADLESS": "1", "MOZ_HEADLESS_WIDTH": "800", "MOZ_HEADLESS_HEIGHT": "600", "MOZ_WEBRENDER": "0",
+               "MOZ_ACCELERATED": "0", "MOZ_FORCE_DISABLE_E10S": "1", "LIBGL_ALWAYS_SOFTWARE": "1", "GALLIUM_DRIVER": "softpipe",
+               "MOZ_GFX_SPOOF_DEVICE_ID": "0x0000", "TZ": "Asia/Tokyo", "LANG": "ja_JP.UTF-8"}
+
+PAGE = b"""<!doctype html><meta charset=utf-8><title>cell</title><h1>local page</h1><button id=b>open</button>
+<script>b.onclick = () => open('', '_blank', b.dataset.features);</script>"""
+
+POPUPS = ("width=10,height=10", "width=5000,height=5000", "width=300,height=300,left=-500,top=9000")
 
 READ = r"""async () => {
   const sha = async data => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', data)))
@@ -88,6 +101,18 @@ READ = r"""async () => {
   out.voices = voices.map(v => [v.name, v.lang, v.default, v.localService].join(' '));
   out.devices = (await navigator.mediaDevices.enumerateDevices()).map(d => d.kind);
   out.quota = (await navigator.storage.estimate()).quota;
+  const media = document.createElement('video');
+  out.canPlay = ['audio/mp4; codecs="mp4a.40.2"', 'video/mp4; codecs="avc1.42E01E"', 'video/mp4; codecs="hvc1.1.6.L93.B0"',
+    'video/webm; codecs="vp9"', 'video/mp4; codecs="av01.0.05M.08"', 'audio/ogg; codecs="opus"']
+    .map(t => t + ' ' + media.canPlayType(t));
+  out.encoders = RTCRtpSender.getCapabilities('video').codecs.map(c => c.mimeType + ' ' + (c.sdpFmtpLine || ''));
+  const box = document.body.appendChild(document.createElement('div'));
+  box.style.cssText = 'width:100px;height:100px;overflow:scroll';
+  const span = document.body.appendChild(document.createElement('span'));
+  span.textContent = 'mmmmmmmmmmlli Ww 0123';
+  out.page = {scrollbar: box.offsetWidth - box.clientWidth, button: getComputedStyle(b).fontSize,
+    text: [span.getBoundingClientRect().width, span.getBoundingClientRect().height], family: getComputedStyle(span).fontFamily};
+  box.remove(); span.remove();
   return out;
 }"""
 
@@ -104,29 +129,174 @@ class Page(http.server.BaseHTTPRequestHandler):
         pass
 
 
-def read_once(binary, url):
+
+# The unchanged computer, read twice.
+BASELINE = [{"name": "baseline%d" % n, "scale": 100, "path": "plain", "taskbar_hidden": False, "standard_user": False,
+             "environment": False, "desktop": False, "sessions": 1} for n in (1, 2)]
+
+
+def plan(system):
+    """The cells of `system`, a pairwise design: the scale and the path take their four values, and every other factor is an
+    exclusive-or of their bits, so that every pair of values of two factors meets in at least one cell of the two systems."""
+    cells = []
+    for number in range(16):
+        scale, path = number % 4, number // 4
+        a0, a1, b0, b1 = scale & 1, scale >> 1, path & 1, path >> 1
+        if SYSTEMS[a0 ^ b0] != system:
+            continue
+        cells.append({"name": "c%02d" % number, "scale": SCALES[scale], "path": PATHS[path], "taskbar_hidden": bool(a1 ^ b1),
+                      "standard_user": bool(a0 ^ b1), "environment": bool(a1 ^ b0), "desktop": bool(a0 ^ a1 ^ b0),
+                      "sessions": 1 + (a0 ^ a1 ^ b0 ^ b1)})
+    return cells
+
+
+def labels(system):
+    """The name of every reading that `system` must have: the two launches of the unchanged computer, and every session of every cell."""
+    return ["%s session %d" % (cell["name"], n) for cell in BASELINE + plan(system) for n in range(1, cell["sessions"] + 1)]
+
+
+def read_page(binary, url):
+    from invisible_playwright import InvisiblePlaywright
+
     with InvisiblePlaywright(seed=SEED, binary_path=binary, humanize=False, headless=False,
                              timezone="America/New_York", locale="en-US") as browser:
         page = browser.new_page()
         page.goto(url)
-        return page.evaluate(READ)
+        read = page.evaluate(READ)
+        read["popups"] = {}
+        for features in POPUPS:
+            page.evaluate("f => { b.dataset.features = f; }", features)
+            with page.context.expect_page() as opened:
+                page.click("#b")
+            popup = opened.value
+            popup.wait_for_load_state()
+            read["popups"][features] = popup.evaluate(
+                "async () => { for (let i = 0; i < 10; i++) await new Promise(requestAnimationFrame);"
+                " return [screenX, screenY, outerWidth, outerHeight, innerWidth, innerHeight, devicePixelRatio]; }")
+            popup.close()
+        return read
+
+
+def child(path):
+    """One session: apply what belongs to the person who is logged on, launch, read, write the answer next to the request."""
+    import windows_machines_host as host
+
+    with open(path, encoding="utf-8") as handle:
+        request = json.load(handle)
+    try:
+        os.environ["TEMP"] = os.environ["TMP"] = request["temp"]
+        tempfile.tempdir = None
+        if request["environment"]:
+            os.environ.update(ENVIRONMENT)
+        host.set_desktop(request["desktop"])
+        answer = {"read": read_page(request["binary"], request["url"])}
+    except Exception:
+        answer = {"error": traceback.format_exc()[-1500:]}
+    with open(path + ".answer", "w", encoding="utf-8") as handle:
+        json.dump(answer, handle)
+
+
+def base_of(path, work):
+    """The directory of a cell's engine and temporary folder, by kind of path. The long one puts the files of a profile past 260 characters."""
+    if path == "spaces":
+        return os.path.join(work, "Program Files (x86) of a person")
+    if path == "non-latin":
+        return os.path.join(work, "\u041f\u043e\u043b\u044c\u0437\u043e\u0432\u0430\u0442\u0435\u043b\u044c \u6f22\u5b57")
+    if path == "long":
+        return os.path.join(work, *["a-folder-with-a-long-name-%d" % n for n in range(7)])
+    return os.path.join(work, "plain")
+
+
+def run_cell(cell, binary, url, work):
+    """The sessions of one cell, started together on one temporary folder. Returns [(label, reading or None)] and the problems."""
+    import windows_machines_host as host
+
+    problems, answers = [], []
+    base = base_of(cell["path"], work)
+    temp = os.path.join(base, "temp", cell["name"])
+    os.makedirs(temp, exist_ok=True)
+    requests = []
+    try:
+        engine = host.engine_copy(binary, base)
+        host.set_scale(cell["scale"])
+        host.set_taskbar(cell["taskbar_hidden"])
+        for number in range(1, cell["sessions"] + 1):
+            request = os.path.join(work, "%s-%d.json" % (cell["name"], number))
+            with open(request, "w", encoding="utf-8") as handle:
+                json.dump({"binary": engine, "url": url, "temp": temp, "environment": cell["environment"],
+                           "desktop": cell["desktop"]}, handle)
+            requests.append(request)
+        said = {}
+
+        def session(request):
+            argv = [sys.executable, os.path.abspath(__file__), "--child", request]
+            try:
+                if cell["standard_user"]:
+                    said[request] = host.run_as_standard_user(argv, request, 150)
+                else:
+                    done = subprocess.run(argv, capture_output=True, text=True, errors="replace", timeout=150)
+                    said[request] = (done.returncode, done.stdout + done.stderr)
+            except Exception:
+                said[request] = (1, traceback.format_exc())
+
+        threads = [threading.Thread(target=session, args=(request,)) for request in requests]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+        for number, request in enumerate(requests, 1):
+            label = "%s session %d" % (cell["name"], number)
+            answer = {}
+            if os.path.isfile(request + ".answer"):
+                with open(request + ".answer", encoding="utf-8") as handle:
+                    answer = json.load(handle)
+            if "read" not in answer:
+                code, output = said.get(request, (None, ""))
+                problems.append("%s: no reading (exit %s): %s" % (label, code, answer.get("error") or output[-1500:]))
+            answers.append((label, answer.get("read")))
+        left = host.processes_under(base)
+        if left:
+            problems.append("%s: processes of the browser are still running after the close: %s" % (cell["name"], left))
+        files = sorted(os.listdir(temp))
+        if files:
+            problems.append("%s: the temporary folder is not empty after the close: %s" % (cell["name"], files[:10]))
+    except Exception:
+        problems.append("%s: %s" % (cell["name"], traceback.format_exc()[-1500:]))
+    return answers, problems
 
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--binary", required=True)
-    parser.add_argument("--cell", required=True)
-    parser.add_argument("--out", required=True)
+    parser.add_argument("--child")
+    parser.add_argument("--binary")
+    parser.add_argument("--system", choices=SYSTEMS)
+    parser.add_argument("--work")
+    parser.add_argument("--out")
     args = parser.parse_args()
+    if args.child:
+        return child(args.child)
+    import windows_machines_host as host
+
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Page)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     url = "http://127.0.0.1:%d/" % server.server_port
-    runs = [read_once(args.binary, url) for _ in range(2)]
+    os.makedirs(args.work, exist_ok=True)
+    names, runs, problems = [], [], []
+    for cell in BASELINE + plan(args.system):
+        answers, found = run_cell(cell, args.binary, url, args.work)
+        for label, read in answers:
+            names.append(label)
+            runs.append(read)
+        problems += found
+        print("%s %s: %d problems" % (cell["name"], {k: v for k, v in cell.items() if k != "name"}, len(found)), flush=True)
     os.makedirs(args.out, exist_ok=True)
-    host = "%s %s" % (platform.system(), platform.version())
-    with open(os.path.join(args.out, args.cell + ".json"), "w", encoding="utf-8") as handle:
-        json.dump({"cell": args.cell, "host": host, "runs": runs}, handle, indent=1, sort_keys=True)
-    print("cell %s on %s: %d launches read" % (args.cell, host, len(runs)))
+    described = "%s %s" % (platform.system(), platform.version())
+    with open(os.path.join(args.out, args.system + ".json"), "w", encoding="utf-8") as handle:
+        json.dump({"cell": args.system, "host": described, "labels": names, "runs": runs, "problems": problems}, handle,
+                  indent=1, sort_keys=True)
+    for problem in problems:
+        print("FAIL " + problem)
+    print("%s on %s: %d readings" % (args.system, described, len(runs)))
 
 
 if __name__ == "__main__":
