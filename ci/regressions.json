@@ -99,28 +99,6 @@
   "added": "2026-12-23"
  },
  {
-  "test": "tests/test_an_error_in_the_cursor_path_e2e.py::test_a_bug_of_ours_in_the_path_comes_out_of_the_click[element]",
-  "os": [
-   "linux",
-   "windows"
-  ],
-  "defect": "a bug of ours in the cursor's path (a TypeError) was swallowed with a warning and the click went out with no path before it",
-  "fix": "oss-invisible/playwright@e3f57b536f98bdc192c0c6f8fcd5d438f896bf5a",
-  "pr": "oss-invisible/playwright#517",
-  "added": "2026-12-23"
- },
- {
-  "test": "tests/test_an_error_in_the_cursor_path_e2e.py::test_a_bug_of_ours_in_the_path_comes_out_of_the_click[mouse]",
-  "os": [
-   "linux",
-   "windows"
-  ],
-  "defect": "a bug of ours in the cursor's path (a TypeError) was swallowed with a warning and the click went out with no path before it",
-  "fix": "oss-invisible/playwright@e3f57b536f98bdc192c0c6f8fcd5d438f896bf5a",
-  "pr": "oss-invisible/playwright#517",
-  "added": "2026-12-23"
- },
- {
   "test": "tests/test_an_exception_inside_an_expect_block_leaves_no_callback.py::test_the_wait_of_a_block_that_raised_resumes_nothing",
   "os": [
    "linux",

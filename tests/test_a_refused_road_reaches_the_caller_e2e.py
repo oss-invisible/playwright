@@ -8,7 +8,7 @@ command (a key its protocol does not declare) on a real launch behind the cohere
 from __future__ import annotations
 
 import pytest
-from playwright.sync_api import Error as PlaywrightError
+from invisible_playwright.sync_api import Error as PlaywrightError
 
 from _fission_frames import launch
 from _ipv6_documentation import V6_EXIT, V6_OTHER_EXIT
