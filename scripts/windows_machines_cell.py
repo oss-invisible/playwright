@@ -42,7 +42,16 @@ READ = r"""async () => {
   x.fillStyle = '#f60'; x.fillRect(10, 10, 100, 40);
   x.font = '18px Arial'; x.fillStyle = '#069'; x.fillText('Cell text 0123 \u{1F600}', 4, 40);
   x.beginPath(); x.arc(200, 40, 30, 0, 5); x.stroke();
-  out.canvas = await sha(new TextEncoder().encode(c.toDataURL()));
+  out.canvas = await sha(x.getImageData(0, 0, c.width, c.height).data);
+  // Firefox ends the PNG of a page served over HTTP with a `deBG` chunk that differs from one launch to the next, so it is left out of the file's hash.
+  const png = Uint8Array.from(atob(c.toDataURL().split(',')[1]), ch => ch.charCodeAt(0));
+  const kept = [];
+  for (let at = 8; at < png.length;) {
+    const end = at + 12 + new DataView(png.buffer).getUint32(at);
+    if (String.fromCharCode(...png.subarray(at + 4, at + 8)) !== 'deBG') kept.push(...png.subarray(at, end));
+    at = end;
+  }
+  out.canvasPng = await sha(new Uint8Array(kept));
   for (const kind of ['webgl', 'webgl2']) {
     const g = document.createElement('canvas').getContext(kind);
     if (!g) { out[kind] = null; continue; }
