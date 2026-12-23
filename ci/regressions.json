@@ -6168,6 +6168,17 @@
   "added": "2026-12-23"
  },
  {
+  "test": "tests/test_the_count_of_the_ping_processes_of_a_run_does_not_depend_on_the_polling_alone.py::test_a_process_seen_before_the_end_of_its_exec_is_read_again_until_it_has_its_own_line_and_a_zombie_stays_unread_with_its_state_and_seconds",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the dual-stack lab read the command line of a process once: a ping process seen before the end of its exec stayed unread, and its questions turned the cell red as not measured (run 51417491378)",
+  "fix": "oss-invisible/playwright@acaf70118321763ef0354bbf7e37d52b4f1e7466",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-23"
+ },
+ {
   "test": "tests/test_a_popup_of_a_download_reads_no_url_as_on_stock_e2e.py::test_the_url_of_a_popup_at_the_page_event_is_stocks",
   "os": [
    "linux",
