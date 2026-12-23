@@ -109,9 +109,8 @@ def _told(browser, port):
     for request, how in ends:
         body = None
         if how == "finished":
-            response = request.response()
-            try:
-                body = response.body()
+            try:  # the request of the closed page has no response to read any more, on either browser
+                body = request.response().body()
             except Exception as error:  # the text names a request id, which differs between the two browsers
                 body = type(error).__name__
         told.setdefault(request.url.replace(str(port), "PORT"), []).append((how, body))
