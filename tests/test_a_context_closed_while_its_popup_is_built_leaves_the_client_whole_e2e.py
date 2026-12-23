@@ -570,10 +570,6 @@ def _failed_download_rounds(rig, case, site, new_context):
         return
     if this.entered.is_set():
         this.finished.wait(SETTLE_S)
-        if number % 50 == 0 or any(who == label for who, _ in rig.lines):
-            print("PROBE", label, "findings:", len(rig.lines), flush=True)
-        if len(rig.lines) >= 3:
-            return
 
     for number in range(1, DL_ROUNDS + 1):
         if rig.hits >= DL_HITS:
@@ -606,10 +602,6 @@ def _failed_download_rounds(rig, case, site, new_context):
         # Let an adoption that started end before the next round, so what it sends is told in its own round (bounded; no verdict).
         if this.entered.is_set():
             this.finished.wait(SETTLE_S)
-        if number % 50 == 0 or any(who == label for who, _ in rig.lines):
-            print("PROBE", label, "findings:", len(rig.lines), flush=True)
-        if len(rig.lines) >= 3:
-            return
 
 
 @pytest.mark.parametrize("mode", ["in-process", "served"])
