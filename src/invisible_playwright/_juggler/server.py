@@ -5701,6 +5701,8 @@ class ArtifactDispatcher(Dispatcher):
         self.path = path
         self.finished = threading.Event()
         self.error: Optional[str] = None
+        #: Held while the file is being copied or opened: the end of the context waits for it before it removes the file.
+        self._reading = threading.Lock()
         super().__init__(server, parent, {"absolutePath": path})
 
     def report_finished(self, error: Optional[str]) -> None:
@@ -5712,6 +5714,16 @@ class ArtifactDispatcher(Dispatcher):
         every context for the life of the browser, the path and the Event
         with it."""
         self.parent.browser._artifacts.pop(self.uuid, None)
+
+    def wait_for_readers(self) -> None:
+        """Return once no `save_as` is copying the file and no stream of it is being opened. Called with the artifact already disposed, so a
+        reader that comes later is refused."""
+        with self._reading:
+            pass
+
+    def _refuse_if_gone(self) -> None:
+        if self.disposed:
+            raise ProtocolException("Target page, context or browser has been closed")
 
     def _until_finished(self) -> None:
         """Wait for the download to end, or for the target to go: a page, a context or a browser that closes ends the wait."""
@@ -5733,12 +5745,16 @@ class ArtifactDispatcher(Dispatcher):
         import shutil
         target = params["path"]
         os.makedirs(os.path.dirname(os.path.abspath(target)), exist_ok=True)
-        shutil.copyfile(self.path, target)
+        with self._reading:
+            self._refuse_if_gone()
+            shutil.copyfile(self.path, target)
         return None
 
     def op_save_as_stream(self, params: Dict) -> Any:
         self._wait()
-        return {"stream": StreamDispatcher(self.server, self, self.path).channel}
+        with self._reading:
+            self._refuse_if_gone()
+            return {"stream": StreamDispatcher(self.server, self, self.path).channel}
 
     def op_stream(self, params: Dict) -> Any:
         return self.op_save_as_stream(params)
@@ -5931,6 +5947,24 @@ class BrowserContextDispatcher(Dispatcher):
         if forget is not None:
             forget(self.context_id)
         self._remove_upload_folders()
+        # The default context is closed by closing the browser, which is still running here: `op_close` removes its downloads afterwards.
+        if self.context_id is not None:
+            self._remove_downloads(self.server.descendants_of(self))
+
+    def _remove_downloads(self, below: list) -> None:
+        """The files this context downloaded go with it, as with Playwright, once nobody is reading them: a `save_as` in course ends first,
+        and an open stream of one is closed (a Windows folder with an open file in it does not go).
+        `below` is what the context holds, its artifacts and their streams among them."""
+        remove = getattr(self.browser, "_remove_downloads_of", None)
+        if remove is None:
+            return
+        for artifact in below:
+            if isinstance(artifact, ArtifactDispatcher):
+                artifact.wait_for_readers()
+        for stream in below:
+            if isinstance(stream, StreamDispatcher):
+                stream.released()
+        remove(self.context_id)
 
     def op_create_temp_files(self, params: Dict) -> Any:
         """The streams a client on a remote connection copies its files into (`set_input_files` with a path, over `connect`).
@@ -6234,8 +6268,10 @@ class BrowserContextDispatcher(Dispatcher):
             # whose only context it is. `Browser.removeBrowserContext` on it
             # would make Juggler's `destroy()` unregister the default from its
             # maps and leave a browser that no command can address.
+            below = self.server.descendants_of(self)    # read before the dispose forgets them
             self.announce_closed()
             self.browser.op_close({})
+            self._remove_downloads(below)
             return None
         try:
             self.conn.send("Browser.removeBrowserContext",
@@ -7582,6 +7618,19 @@ class BrowserDispatcher(Dispatcher):
                 self._finished_early.pop(next(iter(self._finished_early)))
         # else: announced, and its artifact is gone (its context was already closed, or the client released it):
         # nobody can read this finish, so nothing is kept.
+
+    def _remove_downloads_of(self, context_id: Optional[str]) -> None:
+        """Remove the folder of one context's downloads, never the root (it goes with the session). A file that does not go (a Windows file
+        still open) is said and left to the end of the session: a `close()` does not fail for it."""
+        root = self._downloads_root
+        if root is None:
+            return
+        import shutil
+        folder = os.path.join(root, context_id or "default")
+        shutil.rmtree(folder, ignore_errors=True)
+        if os.path.exists(folder):
+            warnings.warn("invisible_playwright: the downloads of a closed context were not all removed, they go at the end of the "
+                          "session: %s" % folder, RuntimeWarning, stacklevel=2)
 
     def _forget_downloads_of(self, context_id: Optional[str]) -> None:
         """The end of a context: the downloads it announced and that never finished are forgotten with it."""
