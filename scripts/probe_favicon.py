@@ -78,7 +78,7 @@ def logged(cls, side):
 
     def with_log(self, *a, **k):
         os.environ["MOZ_LOG"] = "timestamp,sync,nsHttp:3"
-        os.environ["MOZ_LOG_FILE"] = str(MOZ_LOGS / ("%s-%s" % (os.environ["PROBE_ROAD"], side)))
+        os.environ["MOZ_LOG_FILE"] = str(MOZ_LOGS / ("%s-%s-%%PID" % (os.environ["PROBE_ROAD"], side)))  # one file per process: a later process of the same browser must not truncate it
         try:
             return enter(self, *a, **k)
         finally:
