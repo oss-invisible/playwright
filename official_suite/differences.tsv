@@ -759,10 +759,10 @@ tests.async.test_page::test_expose_function_should_throw_exception_in_page_conte
 tests.async.test_page::test_expose_function_should_throw_exception_in_page_context[firefox]	windows	F178d
 tests.async.test_page::test_fill_should_throw_if_passed_a_non_string_value[firefox]	linux	F178g
 tests.async.test_page::test_fill_should_throw_if_passed_a_non_string_value[firefox]	windows	F178g
-tests.async.test_page::test_frame_press_should_work[firefox]	linux	F178z
-tests.async.test_page::test_frame_press_should_work[firefox]	windows	F178z
-tests.async.test_page::test_frame_should_respect_url[firefox]	linux	F178z
-tests.async.test_page::test_frame_should_respect_url[firefox]	windows	F178z
+tests.async.test_page::test_frame_press_should_work[firefox]	linux	F229c
+tests.async.test_page::test_frame_press_should_work[firefox]	windows	F229c
+tests.async.test_page::test_frame_should_respect_url[firefox]	linux	F229d
+tests.async.test_page::test_frame_should_respect_url[firefox]	windows	F229d
 tests.async.test_page::test_locator_drag_to_with_tweened_mouse_movement[firefox]	linux	F178q
 tests.async.test_page::test_locator_drag_to_with_tweened_mouse_movement[firefox]	windows	F178q
 tests.async.test_page::test_opener_should_provide_access_to_the_opener_page[firefox]	linux	F178-2
