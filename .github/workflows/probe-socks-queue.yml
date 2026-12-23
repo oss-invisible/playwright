@@ -1,0 +1,114 @@
+name: probe socks auth queue
+
+# A study on the branch probe/socks-auth-queue only: the fake proxy of test_proxy_socks_auth_e2e and the CONNECTs a browser sends to it.
+on:
+  push:
+    branches: [probe/socks-auth-queue]
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  GITHUB_TOKEN: ${{ github.token }}
+  GH_TOKEN: ${{ github.token }}
+  PYTHONUNBUFFERED: "1"
+
+jobs:
+  queue:
+    name: queue ${{ matrix.queue }}
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      TEMP: 'D:\a\_temp'
+      TMP: 'D:\a\_temp'
+    strategy:
+      fail-fast: false
+      matrix:
+        queue: [16, 128]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { fetch-depth: 1 }
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with: { python-version: '3.11' }
+      - name: The wrapper of this branch and its engine
+        timeout-minutes: 15
+        run: |
+          python -m pip install -q ".[dev]" psutil
+          cd "$RUNNER_TEMP"
+          python -m invisible_playwright fetch | tail -1 > ff.txt
+      - name: The turns, four processes at once as the e2e part
+        timeout-minutes: 25
+        run: |
+          sed -i 's/self\._srv\.listen(16)/self._srv.listen(${{ matrix.queue }})/' tests/test_proxy_socks_auth_e2e.py
+          grep -n 'self._srv.listen' tests/test_proxy_socks_auth_e2e.py
+          FF="$(tr -d '\r' < "$RUNNER_TEMP/ff.txt")"
+          for w in 1 2 3 4; do python -u scripts/probe_queue/probe.py queue q${{ matrix.queue }} "$FF" 20 > "$RUNNER_TEMP/w$w.log" 2>&1 & done
+          wait
+          grep -H . "$RUNNER_TEMP"/w*.log | cut -c1-500
+
+  doh:
+    name: CONNECTs refused, ${{ matrix.engine }}
+    runs-on: windows-latest
+    timeout-minutes: 40
+    env:
+      TEMP: 'D:\a\_temp'
+      TMP: 'D:\a\_temp'
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [e77, e78, retail]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { fetch-depth: 1 }
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with: { python-version: '3.11' }
+      - name: The wrapper of this branch
+        timeout-minutes: 10
+        run: |
+          python -m pip install -q ".[dev]" psutil
+          sed -i 's/self\._srv\.listen(16)/self._srv.listen(128)/' tests/test_proxy_socks_auth_e2e.py
+      - name: The retail build
+        if: matrix.engine == 'retail'
+        timeout-minutes: 8
+        uses: ./.github/actions/retail-firefox
+      - name: The published engine of 77
+        if: matrix.engine == 'e77'
+        timeout-minutes: 10
+        run: |
+          cd "$RUNNER_TEMP"
+          echo "FF=$(python -m invisible_playwright fetch | tail -1 | tr -d '\r')" >> "$GITHUB_ENV"
+      - name: The engine and the core of the candidate run 51380919346
+        if: matrix.engine == 'e78'
+        timeout-minutes: 15
+        run: |
+          python -m pip install -q --no-deps --force-reinstall "git+https://github.com/oss-invisible/core@0ff6b6e09c8289bb121850946c6e7cd92cbdc4d1"
+          TEMP_DIR="$(cygpath -m "$RUNNER_TEMP")"
+          gh api repos/oss-invisible/firefox_antidetect_patch/actions/artifacts/17686901532/zip > "$TEMP_DIR/asset.zip"
+          python - "$TEMP_DIR" <<'PY'
+          import pathlib, sys, zipfile
+          root = pathlib.Path(sys.argv[1])
+          zipfile.ZipFile(root / "asset.zip").extractall(root / "asset")
+          for inner in list((root / "asset").rglob("*.zip")):
+              zipfile.ZipFile(inner).extractall(root / "engine")
+          found = list(root.glob("engine/**/firefox.exe")) or list(root.glob("asset/**/firefox.exe"))
+          (root / "ff.txt").write_text(found[0].as_posix())
+          print(found[0])
+          PY
+          FF="$(cat "$TEMP_DIR/ff.txt")"
+          INVISIBLE_CORE_AUTOFIX=off INVISIBLE_CORE_PIN=allow python -m invisible_core seal --binary "$FF" --tag firefox-78 -o "$TEMP_DIR/engine.seal.json"
+          { echo "FF=$FF"; echo "INVPW_BINARY_PATH=$FF"; echo "INVISIBLE_SEAL_FILE=$TEMP_DIR/engine.seal.json"; echo "INVISIBLE_CORE_AUTOFIX=off"; echo "INVISIBLE_CORE_PIN=allow"; } >> "$GITHUB_ENV"
+      - name: Five births each, ten seconds after the load
+        timeout-minutes: 12
+        run: |
+          if [ "${{ matrix.engine }}" = retail ]; then
+            for mode in 2 3; do python -u scripts/probe_queue/probe.py doh "retail-mode$mode" "$INVPW_RETAIL_FIREFOX" 5 | cut -c1-900; done
+          else
+            python -u scripts/probe_queue/probe.py doh "${{ matrix.engine }}" "$FF" 5 | cut -c1-900
+          fi
