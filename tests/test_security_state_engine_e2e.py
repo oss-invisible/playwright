@@ -13,7 +13,10 @@ What is proved here, on the engine in use:
   2. a normal launch declares no pref of the mode, leaves no result file and re-imports nothing (the filter and the delta in the profile are the ready directory's bytes);
   3. a certificate that Mozilla's CRLite test data say is revoked in a DELTA is refused at the FIRST navigation of the first page (SEC_ERROR_REVOKED_CERTIFICATE), and one that
      is not revoked loads. The same revoked certificate loads when the ready directory holds no data, so the refusal comes from the security state and from nothing else;
-  4. a launch with a ready directory that has no `security_state/`, or an empty one, starts and loads a page.
+  4. a launch with a ready directory that has no `security_state/`, or an empty one, starts and loads a page;
+  5. eight days after the data were made (`zoom.stealth.securitystate.generated_at`) the engine asks the attachments CDN, through the proxy of the launch, for the
+     intermediates bundle; one day after it does not. With 0 (Mozilla's own code from the start) a session this short does not either, since Mozilla's code takes the
+     bundle at the end of a poll of Remote Settings and no poll ends here: that case says only that 0 takes no bundle at startup.
 
 The CRLite data are Mozilla's own test data (`security/manager/ssl/tests/unit/test_crlite_filters/`: the filters, and the certificates they say are revoked), in
 `tests/data/security_state_crlite.json` (per file: Mozilla's path, sha256, base64; the sha256 is checked before use). The filters are keyed on the issuer's public key
@@ -34,13 +37,17 @@ import ssl
 import subprocess
 import sys
 import threading
+import time
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 
 import pytest
 
+from _doh_servers import DOH_PROVIDER_PREFS, FakeDoh
 from _generation_evidence import evidence_folder, save_what_the_failed_generation_left, the_core_s_generation_keeps_its_evidence
+from _http_proxy import HttpProxy
 from _servers import LocalServer
+from _socks_servers import EXIT, declare_exit, forget_exit
 
 pytestmark = pytest.mark.e2e
 
@@ -512,3 +519,126 @@ def test_a_launch_with_no_or_an_empty_security_state_starts(ff, tmp_path_factory
         monkeypatch.setenv("STEALTHFOX_SECURITY_STATE", str(ready))
         outcome = _browse(ff, tmp_path_factory.mktemp("start") / "profile", http_page)
         assert outcome == 200, "with %s the first page did not load: %r" % ("no security_state/ directory" if state is None else "an empty security_state/ directory", outcome)
+
+
+# --- when the sync goes back to Mozilla's code -------------------------------------------------------------------------------------------------------
+
+PREF_GENERATED_AT = "zoom.stealth.securitystate.generated_at"
+#: A name of the reserved .test zone for the CDN of the attachments: the DoH of the lab gives it the loopback, where the CDN of the launch listens.
+CDN_HOST = "cdn.attachments.test"
+#: Mozilla's own server, which a release build reads whatever the pref says (AppConstants.REMOTE_SETTINGS_SERVER_URLS); the pref that holds the CDN's URL holds it together
+#: with the server it was read from, so nothing asks the server for it.
+SETTINGS_SERVER = "https://firefox.settings.services.mozilla.com/v2"
+BUNDLE_PATH = "/bundles/security-state--intermediates.zip"
+HANDBACK_PREFS = {
+    "network.proxy.allow_hijacking_localhost": True,
+    "network.proxy.no_proxies_on": "",
+    # A request the proxy does not carry is not tried again without it: the test stays on the loopback.
+    "network.proxy.allow_bypass": False,
+    "network.proxy.failover_direct": False,
+    **DOH_PROVIDER_PREFS,
+}
+#: The deadline of a failure path, never a measure: each wait ends at its event.
+HANDBACK_GUARD_S = 120
+
+
+class _Cdn:
+    """The CDN of one launch: a plain HTTP server on the loopback that records the path of every request and has nothing to give."""
+
+    def __init__(self):
+        paths = self.paths = []
+
+        class _Recorder(BaseHTTPRequestHandler):
+            def do_GET(self):
+                paths.append(self.path)
+                self.send_response(404)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+
+            def log_message(self, *args):
+                pass
+
+        self._server = _Server(("127.0.0.1", 0), _Recorder)
+        self.port = self._server.server_address[1]
+        threading.Thread(target=self._server.serve_forever, daemon=True).start()
+
+    def asked_for_the_bundle(self):
+        return any(path.endswith(BUNDLE_PATH) for path in list(self.paths))
+
+    def close(self):
+        self._server.shutdown()
+        self._server.server_close()
+
+
+def _with_the_data_of(ff, days, proxy, cdn, during):
+    """A launch behind `proxy` whose data were made `days` days ago (None: the pref says 0), with a page open while `during(page)` runs."""
+    from invisible_playwright import InvisiblePlaywright
+
+    generated_at = 0 if days is None else int(time.time()) - days * 86400
+    base_url = "%s|http://%s:%d/" % (SETTINGS_SERVER, CDN_HOST, cdn.port)
+    prefs = dict(HANDBACK_PREFS, **{PREF_GENERATED_AT: generated_at, "services.settings.base_attachments_url": base_url})
+    # No profile_dir: the lab puts its CA, which signs the DoH's certificate, into the profile of a launch behind a proxy that names none.
+    with InvisiblePlaywright(headless=True, seed=7, binary_path=ff, proxy=proxy.proxy, timezone="UTC", extra_prefs=prefs) as browser:
+        during(browser.new_page())
+
+
+@pytest.mark.usefixtures("the_udp_line")
+def test_the_intermediates_bundle_is_asked_eight_days_after_the_data_were_made(ff, tmp_path_factory, monkeypatch):
+    ready = _a_ready_directory_with(tmp_path_factory.mktemp("ready-root"), "ready", state=None)
+    monkeypatch.setenv("STEALTHFOX_SECURITY_STATE", str(ready))
+    doh = FakeDoh({CDN_HOST: "127.0.0.1"})
+    arms = ("eight-days", "one-day", "zero")
+    proxies = {name: HttpProxy(name, doh) for name in arms}
+    cdns = {name: _Cdn() for name in arms}
+    for proxy in proxies.values():
+        declare_exit(proxy.server, EXIT)
+
+    # The two launches that must ask for nothing start first and stay open until the eight-day launch, started after them, has asked: their browsers have then had longer than it
+    # to reach the same point of their startup.
+    release = threading.Event()
+    opened, failures = {}, {}
+
+    def stay_open(name, days):
+        def until_released(page):
+            opened[name].set()
+            release.wait(2 * HANDBACK_GUARD_S)
+
+        try:
+            _with_the_data_of(ff, days, proxies[name], cdns[name], until_released)
+        except Exception as exc:  # noqa: BLE001 - reported below
+            failures[name] = exc
+            opened[name].set()
+
+    controls = []
+    try:
+        for name, days in (("one-day", 1), ("zero", None)):
+            opened[name] = threading.Event()
+            controls.append(threading.Thread(target=stay_open, args=(name, days), daemon=True))
+            controls[-1].start()
+        for name, event in opened.items():
+            assert event.wait(HANDBACK_GUARD_S), "the %s launch did not open its page" % name
+        assert not failures, "a launch that must ask the CDN for nothing did not run: %r" % (failures,)
+
+        def until_the_bundle_is_asked(page):
+            deadline = time.monotonic() + HANDBACK_GUARD_S
+            while not cdns["eight-days"].asked_for_the_bundle() and time.monotonic() < deadline:
+                page.wait_for_timeout(100)
+
+        _with_the_data_of(ff, 8, proxies["eight-days"], cdns["eight-days"], until_the_bundle_is_asked)
+        asked = {name: cdn.asked_for_the_bundle() for name, cdn in cdns.items()}
+        paths = {name: list(cdn.paths) for name, cdn in cdns.items()}
+    finally:
+        release.set()
+        for thread in controls:
+            thread.join(HANDBACK_GUARD_S)
+        for proxy in proxies.values():
+            forget_exit(proxy.server)
+            proxy.close()
+        for cdn in cdns.values():
+            cdn.close()
+        doh.close()
+
+    evidence = "%r %r" % (paths, {name: proxy.connect_events for name, proxy in proxies.items()})
+    assert asked["eight-days"], "eight days after the data were made the engine did not ask the CDN for the intermediates bundle: " + evidence
+    assert not asked["one-day"], "one day after the data were made the engine asked for the intermediates bundle: " + evidence
+    assert not asked["zero"], "with 0 a short session asked for the intermediates bundle: " + evidence
