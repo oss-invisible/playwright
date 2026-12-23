@@ -4682,7 +4682,8 @@ def test_the_cells_of_the_plain_proxy_that_stand_for_a_class_are_judged_on_the_o
     assert sorted(c.id for c in on_the_outcome) == PLAIN_CELLS_ON_THE_OUTCOME and len(on_the_outcome) == 15
     for cell in on_the_outcome:
         family, udp = m.road_references(cell.road)
-        assert cell.workload == "standard" and cell.ref_outcome == m.retail_through("standard", cell.road), "retail goes through the proxy the cell is about (behind SOCKS4 its twin on the home line), with the workload of the cell: %s" % cell.id
+        held = cell.id in m.TLS_OF_IPV4_HELD_BEHIND_A_ROAD
+        assert cell.workload == "standard" and cell.ref_outcome == dataclasses.replace(m.retail_through("standard", cell.road), tls_after_ipv6=held), "retail goes through the proxy the cell is about (behind SOCKS4 its twin on the home line), with the workload of the cell: %s" % cell.id
         assert cell.ref_family == family and cell.ref_udp == udp and cell.ref_family.road is None and (cell.ref_udp is None or cell.ref_udp.road is None), "the readings keep the home line of the road: %s" % cell.id
         assert cell.references == tuple(dict.fromkeys(r for r in (family, udp, cell.ref_outcome) if r is not None)), cell.id
         assert cell.checks == ("declaration",) + (("atyp", "doh") if cell.road.kind == "socks5" else ("doh",) if cell.road.kind == "socks4" else ()) and set(cell.checks) <= set(m.OUTCOME_CHECKS) and not cell.refusal, "the checks are the ones the cell had: %s" % cell.id
