@@ -1,4 +1,4 @@
-"""`position` lands where stock Playwright on stock Firefox lands it, on an element with a border.
+"""`position` lands where stock Playwright on stock Firefox lands it, on an element with a border and on a link on two lines.
 
 ⛔ THE VERDICT IS "THE SAME AS STOCK" (``_stock_twin``): Playwright's own Firefox, driven by the stock Playwright client, does the same clicks and drag first, on
 the same page and at the same window size and scale, and ours must read what stock reads. The page reads each event against the BORDER box of its element, so an
@@ -15,12 +15,16 @@ pytestmark = pytest.mark.e2e
 
 PAGE = """<!doctype html><meta charset=utf-8><style>html,body{margin:0}
 div{position:absolute;width:200px;height:120px;border-style:solid;border-width:12px 4px 4px 20px;background:#aaa}
-#a{left:40px;top:40px}#b{left:400px;top:300px}</style><body><div id=a></div><div id=b></div><script>
+#a{left:40px;top:40px}#b{left:400px;top:300px}
+p{position:absolute;left:40px;top:220px;width:200px;margin:0;font-size:16px;line-height:20px}p span{display:inline-block;height:10px}
+</style><body><div id=a></div><div id=b></div>
+<p><span style="width:120px"></span><a id=l href="#l"><span style="width:60px"></span> <span style="width:100px"></span></a></p><script>
 window.log = [];
 for (const t of ['click', 'dblclick', 'mousedown', 'mouseup'])
     document.addEventListener(t, e => {
-        const r = e.target.getBoundingClientRect();
-        window.log.push([t, e.target.id, e.clientX - r.left, e.clientY - r.top]);
+        const hit = e.target.closest('[id]');
+        const r = hit.getBoundingClientRect();
+        window.log.push([t, hit.id, e.clientX - r.left, e.clientY - r.top]);
     });
 </script>"""
 
@@ -32,7 +36,9 @@ def _steps(page, chrome):
     page.dblclick("#b", position={"x": 150, "y": 90})
     page.hover("#a", position={"x": 33, "y": 21})
     page.drag_and_drop("#a", "#b", source_position={"x": 9, "y": 11}, target_position={"x": 161, "y": 93})
-    return {"scales": scales, "measured": page.evaluate("window.log")}
+    page.click("#l", position={"x": 5, "y": 25})       # a link on two lines: the offset is from the box of both
+    return {"scales": scales, "lines": page.evaluate("document.querySelector('a').getClientRects().length"),
+            "measured": page.evaluate("window.log")}
 
 
 def test_a_position_lands_inside_the_border_as_on_stock(firefox_binary, monkeypatch):
@@ -40,4 +46,5 @@ def test_a_position_lands_inside_the_border_as_on_stock(firefox_binary, monkeypa
     case = sorted(CASES)[0]
     stock, ours = run_twin(case, firefox_binary, _steps)
     assert stock["measured"][0] == ["mousedown", "a", 25, 19], "BROKEN CONTROL: %r" % stock["measured"]
+    assert stock["lines"] == 2 and stock["measured"][-1][1] == "l", "BROKEN CONTROL: %r" % (stock,)
     assert ours["measured"] == stock["measured"], both(case, stock, ours)
