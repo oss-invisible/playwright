@@ -1,8 +1,9 @@
-"""The vertical metrics of a web font are DirectWrite's, on every host: ``measureText``, the baselines and ``line-height: normal``.
+"""The metrics of a web font are DirectWrite's, on every host: ``measureText``, the baselines, ``line-height: normal`` and the width of a text control.
 
 A page that serves its own font chooses three sets of vertical metrics (hhea, sTypo, usWin) and reads back which one the browser used. Windows DirectWrite takes usWin, or the sTypo
 trio when the font sets USE_TYPO_METRICS; FreeType's own ascender and descender are the hhea ones. The expectation is that rule written as a formula of the tables, measured on retail Firefox
 with fonts whose sets all differ; it is the same on Windows and on Linux.
+The overrides of a ``FontFace`` (``ascentOverride`` and its two siblings) replace those values, and a text input or textarea takes its width from the average and the widest advance.
 """
 from __future__ import annotations
 
@@ -27,8 +28,8 @@ FONTS = {
 }
 SIZES = (10.0, 13.333, 16.0, 37.0, 72.0)
 
-READ = """async ([name, url, sizes]) => {
-  const face = new FontFace(name, "url(" + url + ")");
+READ = """async ([name, url, sizes, descriptors]) => {
+  const face = new FontFace(name, "url(" + url + ")", descriptors || {});
   await face.load();
   document.fonts.add(face);
   return sizes.map(size => {
@@ -128,6 +129,80 @@ def test_a_web_font_has_directwrites_x_height_and_cap_height(page):
             want = {key: 10 * size * value / UPEM for key, value in units.items()}
             # Layout rounds one unit to sixtieths of a CSS pixel before the ten.
             off = {key: (got[key], want[key]) for key in want if abs(got[key] - want[key]) > 10 / 60}
+            if off:
+                wrong["%s %s" % (name, size)] = off
+    assert not wrong, "got, expected: %r" % wrong
+
+
+OVERRIDE_SIZES = (16.0, 40.0, 72.0)
+#            ascent, descent, line gap as fractions of the size; one box taller than the em, one shorter
+OVERRIDES = {"tall": (1.5, 0.5, 0.25), "short": (0.5, 0.25, 0.125)}
+
+
+def test_a_web_font_with_metric_overrides_answers_them(page):
+    """``measureText`` and the line box take the overridden ascent, descent and line gap; the em box keeps the proportion of the font's own tables."""
+    hhea, typo, win, use_typo = FONTS["win"]
+    url = "data:font/ttf;base64," + base64.b64encode(build_font("over", hhea=hhea, typo=typo, win=win, use_typo=use_typo)).decode()
+    wrong: Dict[str, Any] = {}
+    for name, fractions in OVERRIDES.items():
+        descriptors = dict(zip(("ascentOverride", "descentOverride", "lineGapOverride"), ("%g%%" % (100 * f) for f in fractions)))
+        for size, got in zip(OVERRIDE_SIZES, page.evaluate(READ, ["o_" + name, url, list(OVERRIDE_SIZES), descriptors])):
+            ascent, descent, gap = (f * size for f in fractions)
+            own_ascent, own_descent = _round(win[0] * size / UPEM), _round(win[1] * size / UPEM)
+            em_ascent = size * own_ascent / (own_ascent + own_descent)
+            line = size + max(ascent + descent - size, 0) + gap
+            want = {"ascent": ascent, "descent": descent, "emAscent": em_ascent, "emDescent": size - em_ascent, "ideographic": -descent,
+                    "lineBox": line, "baseline": ascent + (line - ascent - descent) / 2}
+            off = {key: (got[key], want[key]) for key in want if abs(got[key] - want[key]) > (1 / 60 if key in ("lineBox", "baseline") else 1e-4)}
+            if off:
+                wrong["%s %s" % (name, size)] = off
+    assert not wrong, "got, expected: %r" % wrong
+
+
+#           xAvgCharWidth, hhea advanceWidthMax. In the edge fonts the widest advance passes the average by about one pixel,
+#           where rounding it to a whole pixel changes whether a text control adds room for it.
+ADVANCES = {"edge_up": (520, 572), "edge_down": (480, 528), "wide": (500, 2000)}
+CONTROL_SIZES = (16, 20, 37, 40, 72)
+COLUMNS = 20
+
+READ_CONTROLS = """async ([name, url, sizes, columns]) => {
+  const face = new FontFace(name, "url(" + url + ")");
+  await face.load();
+  document.fonts.add(face);
+  return sizes.map(size => {
+    const out = {};
+    for (const [tag, attribute] of [["input", "size"], ["textarea", "cols"]]) {
+      const control = document.createElement(tag);
+      control.setAttribute(attribute, columns);
+      control.style.cssText = "border:0;padding:0;overflow:hidden;font:" + size + "px " + name;
+      document.body.appendChild(control);
+      out[tag] = control.getBoundingClientRect().width;
+      control.remove();
+    }
+    return out;
+  });
+}"""
+
+
+def expected_width(size: int, average: int, widest: int) -> float:
+    """nsTextControlFrame, in sixtieths of a CSS pixel: columns times the average advance, plus, when the widest one passes it by more than a pixel, the widest (at most
+    twice the average) less 4px, rounded to a pixel."""
+    char, most = (-(-units * size * 60 // UPEM) for units in (average, widest))
+    padding = 0
+    if most - char > 60:
+        padding = (max(0, min(most, 2 * char) - 240) + 30) // 60 * 60
+    return (COLUMNS * char + padding) / 60
+
+
+def test_a_text_control_in_a_web_font_takes_its_width_from_directwrites_advances(page):
+    hhea, typo, win, use_typo = FONTS["win"]
+    wrong: Dict[str, Any] = {}
+    for name, (average, widest) in ADVANCES.items():
+        data = build_font(name, hhea=hhea, typo=typo, win=win, use_typo=use_typo, avg=average, widest=widest)
+        url = "data:font/ttf;base64," + base64.b64encode(data).decode()
+        for size, got in zip(CONTROL_SIZES, page.evaluate(READ_CONTROLS, ["a_" + name, url, list(CONTROL_SIZES), COLUMNS])):
+            want = expected_width(size, average, widest)
+            off = {tag: (width, want) for tag, width in got.items() if abs(width - want) > 1 / 120}
             if off:
                 wrong["%s %s" % (name, size)] = off
     assert not wrong, "got, expected: %r" % wrong

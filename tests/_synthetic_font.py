@@ -12,9 +12,9 @@ UPEM = 1000
 USE_TYPO_METRICS = 1 << 7
 
 
-def build_font(name: str, *, hhea: Tuple[int, int, int], typo: Tuple[int, int, int], win: Tuple[int, int], use_typo: bool, extra=(), version=4, xh=500, caph=700) -> bytes:
+def build_font(name: str, *, hhea: Tuple[int, int, int], typo: Tuple[int, int, int], win: Tuple[int, int], use_typo: bool, extra=(), version=4, xh=500, caph=700, avg=1000, widest=1000) -> bytes:
     """``hhea`` and ``typo`` are (ascender, descender, line gap) with the descender negative; ``win`` is (usWinAscent, usWinDescent), both positive. ``extra`` is ((codepoint, glyph height), ...); ``xh`` and ``caph`` are sxHeight and sCapHeight,
-    which an OS/2 table of ``version`` below 2 does not hold."""
+    which an OS/2 table of ``version`` below 2 does not hold. ``avg`` is xAvgCharWidth and ``widest`` hhea advanceWidthMax, the advance of the missing-glyph box."""
     side = 800
     def box(h):
         g = struct.pack(">hhhhh", 1, 0, 0, side, h) + struct.pack(">HH", 3, 0) + bytes([1, 1, 1, 1])
@@ -41,12 +41,12 @@ def build_font(name: str, *, hhea: Tuple[int, int, int], typo: Tuple[int, int, i
     cmap = struct.pack(">HHHHI", 0, 1, 3, 1, 12) + sub
 
     head = struct.pack(">IIIIHHqqhhhhHHhhh", 0x00010000, 0x00010000, 0, 0x5F0F3CF5, 0x000B, UPEM, 0, 0, 0, 0, side, side, 0, 8, 2, 0, 0)
-    hhea_table = struct.pack(">IhhhHhhhhhhhhhhhH", 0x00010000, hhea[0], hhea[1], hhea[2], 1000, 0, 200, side, 1, 0, 0, 0, 0, 0, 0, 0, numg)
+    hhea_table = struct.pack(">IhhhHhhhhhhhhhhhH", 0x00010000, hhea[0], hhea[1], hhea[2], widest, 0, 200, side, 1, 0, 0, 0, 0, 0, 0, 0, numg)
     maxp = struct.pack(">IHHHHHHHHHHHHHH", 0x00010000, numg, 4, 1, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0)
-    hmtx = struct.pack(">Hh", 1000, 0) * numg
+    hmtx = struct.pack(">Hh", widest, 0) + struct.pack(">Hh", 1000, 0) * (numg - 1)
 
     selection = (USE_TYPO_METRICS if use_typo else 0) | 0x40                 # REGULAR
-    os2 = struct.pack(">HhHHH", version, 1000, 400, 5, 0)
+    os2 = struct.pack(">HhHHH", version, avg, 400, 5, 0)
     os2 += struct.pack(">hhhhhhhhhhh", 650, 600, 0, 75, 650, 600, 0, 350, 50, 250, 0)
     os2 += b"\0" * 10 + struct.pack(">IIII", 1, 0, 0, 0) + b"NONE"
     os2 += struct.pack(">HHH", selection, 0x20, 0x70)
