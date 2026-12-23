@@ -1,0 +1,55 @@
+# NOT a gate and not a proof to merge: the verdict on a commit stays the `branch` round on that exact commit.
+#
+# This copy, on the default branch, only declares the dispatch and its inputs: GitHub offers a workflow_dispatch only for a file that is on
+# the default branch, and then runs the file of the branch named with --ref. The workflow that runs the tests is on the release branch:
+#   gh workflow run e2e-cells.yml -R oss-invisible/playwright --ref <release branch or a branch from it> -f tests="tests/test_x_e2e.py::test_y"
+name: e2e cells
+
+on:
+  workflow_dispatch:
+    inputs:
+      tests:
+        description: "Test files or node ids under tests/, separated by spaces"
+        required: true
+        type: string
+      os:
+        description: "Where to run them"
+        required: false
+        default: both
+        type: choice
+        options:
+          - both
+          - linux
+          - windows
+      repeat:
+        description: "How many times each test runs, each as its own pytest process (1 to 30)"
+        required: false
+        default: "1"
+        type: string
+      engine:
+        description: "published, or candidate (the one ci/engine-candidate.json of the branch names)"
+        required: false
+        default: published
+        type: choice
+        options:
+          - published
+          - candidate
+      core_ref:
+        description: "A commit of oss-invisible/core to install instead; empty: as in a branch round (pin, twin branch, ci/core-line)"
+        required: false
+        default: ""
+        type: string
+
+permissions: {}
+
+env:
+  GITHUB_TOKEN: ${{ github.token }}
+
+jobs:
+  no-tests-here:
+    name: dispatch with --ref of a branch that carries the tests (not a gate)
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - run: |
+          echo "This branch holds only the declaration of the dispatch: give --ref of a branch whose e2e-cells.yml runs the tests."; exit 1
