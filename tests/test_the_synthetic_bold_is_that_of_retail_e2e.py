@@ -19,6 +19,7 @@ import pytest
 from _retail_reference import Driver, run_retail_twin
 from _stock_twin import BrokenControl
 from _waits import wait_until
+from test_the_font_names_are_those_of_retail_e2e import LOCAL_NAMES, TRIGGER
 
 pytestmark = pytest.mark.e2e
 
@@ -32,14 +33,17 @@ RETAIL_READS = 5
 PAGE = """<!doctype html><meta charset="utf-8"><title>synthetic bold</title><body><script>
 window.result = null;
 const TEXT = "mmmmwwwwlli01 AVATo.fi";
-async function loaded() {
-  const s = document.createElement("span");
-  s.style.fontFamily = '"Arial Nome"';
-  s.textContent = "a";
-  document.body.appendChild(s);
-  s.getBoundingClientRect();
-  await new Promise(r => setTimeout(r, 4000));
+let id = 0;
+async function local(name) {
+  const face = new FontFace("f" + (id++), 'local("' + name + '")');
+  return face.load().then(() => true, () => false);
 }
+window.readLocal = async names => {
+  window.result = null;
+  const out = {};
+  for (const n of names) out[n] = await local(n);
+  window.result = out;
+};
 function width(font) {
   const x = document.createElement("canvas").getContext("2d");
   x.font = font;
@@ -60,9 +64,13 @@ function drawn(font, size) {
   }
   return [hash, ink];
 }
+window.readPresence = async (families, size) => {
+  const out = {};
+  for (const family of families) out[family] = width(size + 'px "' + family + '", monospace') !== width(size + "px monospace");
+  window.result = out;
+};
 window.readBold = async (families, sizes) => {
   window.result = null;
-  await loaded();
   const out = {};
   for (const family of families) {
     for (const size of sizes) {
@@ -76,7 +84,6 @@ window.readBold = async (families, sizes) => {
 };
 window.readOptical = async (families, sizes) => {
   window.result = null;
-  await loaded();
   const out = {};
   for (const family of families) {
     for (const size of sizes) out[family + " / " + size] = width(size + 'px "' + family + '", monospace');
@@ -110,23 +117,38 @@ def page_url():
         server.server_close()
 
 
-def _read(driver: Driver, function: str, families: list, sizes: list) -> Dict[str, Any]:
-    driver.eval("(window.%s(%s, %s), 1)" % (function, json.dumps(families), json.dumps(sizes)))
+def _read(driver: Driver, function: str, *args: Any) -> Any:
+    driver.eval("(window.result = null, window.%s(%s), 1)" % (function, ", ".join(json.dumps(a) for a in args)))
     if not wait_until(lambda: driver.eval("window.result !== null"), 120, lambda: driver.wait_for_timeout(200)):
         raise BrokenControl("BROKEN CONTROL, no finding about ours: %s did not end on %s" % (function, driver.kind))
     return driver.eval("window.result")
 
 
+def _load_fonts(driver: Driver) -> None:
+    """Start retail's font loader and wait until its answers to local() change. Ours never changes: only retail is waited for."""
+    before = _read(driver, "readLocal", LOCAL_NAMES)
+    driver.eval("(document.body.style.fontFamily = %s, document.body.offsetWidth, 1)" % json.dumps('"%s",monospace' % TRIGGER))
+    if driver.kind == "retail" and not wait_until(lambda: _read(driver, "readLocal", LOCAL_NAMES) != before, 30, lambda: driver.wait_for_timeout(500)):
+        raise BrokenControl("BROKEN CONTROL, no finding about ours: retail's answers did not change after %r" % TRIGGER)
+
+
 def _measure(driver: Driver, url: str) -> Dict[str, Any]:
     driver.goto(url)
+    _load_fonts(driver)
     reads = RETAIL_READS if driver.kind == "retail" else 1
-    return {"scales": driver.scales(), "bold": _read(driver, "readBold", ONE_FACE, BOLD_SIZES),
+    present = _read(driver, "readPresence", ONE_FACE + OPTICAL, 72)
+    return {"scales": driver.scales(), "present": present, "bold": _read(driver, "readBold", ONE_FACE, BOLD_SIZES),
             "optical": [_read(driver, "readOptical", OPTICAL, OPTICAL_SIZES) for _ in range(reads)]}
 
 
 def test_the_synthetic_bold_and_the_optical_sizes_are_those_of_retail(firefox_binary, monkeypatch, page_url):
     monkeypatch.setenv("MOZ_REMOTE_ALLOW_SYSTEM_ACCESS", "1")
     retail, ours = run_retail_twin(CASE, firefox_binary, lambda driver: _measure(driver, page_url))
+
+    # Known-bad control: a family retail does not have would be the monospace fallback on both sides, equal and meaningless.
+    absent = [family for family, present in retail["present"].items() if not present]
+    if absent:
+        raise BrokenControl("BROKEN CONTROL, no finding about ours: retail draws these families as monospace: %r" % absent)
 
     bold = retail["bold"]
     assert len(bold) == len(ONE_FACE) * len(BOLD_SIZES) * 2, "retail answered %d readings" % len(bold)

@@ -2758,6 +2758,9 @@
   ],
   "min_tests": 4,
   "exact": true,
+  "needs_retail": [
+   "windows"
+  ],
   "tests": [
    "tests/test_css_generics_are_the_windows_font_prefs_e2e.py",
    "tests/test_the_font_names_are_those_of_retail_e2e.py",

@@ -69,7 +69,14 @@ def child(exe: Path, url: str) -> None:
         processes = browser_processes(exe)
         if len(processes) < 2:
             raise SystemExit("FAIL %d process of the browser found under %s: the memory would not be that of the browser" % (len(processes), exe.parent))
-        private = sum(process.memory_full_info().uss for process in processes)
+        import psutil
+
+        private = 0
+        for process in processes:
+            try:
+                private += process.memory_full_info().uss
+            except psutil.NoSuchProcess:
+                pass  # ended between the listing and the reading: it holds no memory
     print(json.dumps({"ready_s": ready, "private_mb": private / (1024 * 1024), "processes": len(processes)}))
 
 

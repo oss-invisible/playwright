@@ -2837,7 +2837,7 @@ jobs:
   e2e-dualstack-linux:
     name: e2e (dualstack, linux, pair ${{ matrix.pair }})
     needs: [core-on-index, linux-deps-e2e]
-    if: needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a'
+    if: needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a' && inputs.only != 'font-package'
     runs-on: ubuntu-24.04
     # 30 minutes: the work of an entry fits in 12 (PAIR_LIMIT_SECONDS), and the rest is for a runner whose network is slow. In run 51101379306, job 157797670865, the two downloads made before the tests took 718 s instead of 13 (the packages
     # of linux-deps-e2e 461 s instead of 7, the engine 257 s instead of 6) and the limit, 15 minutes then, cancelled the job in the middle of its second test. tests/test_the_parts_of_the_dualstack_matrix_weigh_what_a_run_takes.py holds the
@@ -3274,7 +3274,7 @@ jobs:
   e2e-dualstack-windows:
     name: e2e (dualstack, windows, part ${{ matrix.part }})
     needs: core-on-index
-    if: needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a'
+    if: needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a' && inputs.only != 'font-package'
     runs-on: windows-latest
     # 30 minutes: the work of a part fits in 15 (WINDOWS_PART_LIMIT_SECONDS of tests/test_the_parts_of_the_dualstack_matrix_weigh_what_a_run_takes.py), and the rest is for a runner whose network is slow (see e2e-dualstack-linux).
     timeout-minutes: 30
