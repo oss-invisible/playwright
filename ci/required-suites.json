@@ -1760,7 +1760,7 @@
   "os": [
    "linux"
   ],
-  "min_tests": 129,
+  "min_tests": 130,
   "exact": true,
   "tests": [
    "tests/test_a_click_in_an_iframe_lands_at_the_frames_own_screen_origin_e2e.py",
@@ -1790,6 +1790,7 @@
    "tests/test_the_evaluated_code_has_no_debugger_name_e2e.py",
    "tests/test_the_font_list_is_the_bundle_e2e.py",
    "tests/test_wait_for_function.py",
+   "tests/test_css_generics_are_the_windows_font_prefs_e2e.py",
    "tests/test_web_font_vertical_metrics_are_directwrite_e2e.py",
    "tests/test_webgl_declared_parameters_e2e.py",
    "tests/test_webgpu_adapter_is_declared_e2e.py",
@@ -2560,16 +2561,17 @@
   "os": [
    "windows"
   ],
-  "min_tests": 2,
+  "min_tests": 3,
   "exact": true,
   "tests": [
+   "tests/test_css_generics_are_the_windows_font_prefs_e2e.py",
    "tests/test_the_font_names_are_those_of_retail_e2e.py",
    "tests/test_the_text_metrics_are_those_of_retail_e2e.py"
   ],
   "marker": "e2e",
   "needs_root": false,
   "linux_twin": "wrapper.e2e.suite.linux.1",
-  "note": "The font names a page asks and the canvas text metrics, on ours and on retail Firefox 159 on the same Windows, on a windows-11-arm runner: the font files of its image are those of the reference set, and the engine there is the x64 one in emulation. Linux has no retail reference for Windows text.",
+  "note": "The font names a page asks, the canvas text metrics and the CSS generics, on ours and on retail Firefox 159 on the same Windows, on a windows-11-arm runner: the font files of its image are those of the reference set, and the engine there is the x64 one in emulation. Linux has no retail reference for Windows text.",
   "run": "suite_run"
  }
 ]
