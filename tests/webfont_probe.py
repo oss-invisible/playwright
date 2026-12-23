@@ -15,6 +15,7 @@ import http.server
 import json
 import os
 import socket
+import socketserver
 import struct
 import sys
 import tempfile
@@ -24,6 +25,10 @@ from pathlib import Path
 from typing import Dict, List, Optional
 from unittest import mock
 
+from _servers import LISTEN_QUEUE
+
+# Run outside pytest too: every server of the standard library it makes listens with the queue of a real server.
+socketserver.TCPServer.request_queue_size = LISTEN_QUEUE
 
 
 def marionette_active_port(profile: Optional[Path] = None, timeout: float = 120.0) -> int:
