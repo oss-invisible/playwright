@@ -1544,6 +1544,7 @@
   "exact": true,
   "tests": [
    "tests/test_a_click_that_closes_its_page_e2e.py",
+   "tests/test_a_planned_navigation_is_closed_however_it_ends_e2e.py",
    "tests/test_a_click_whose_release_the_client_holds_keeps_its_activation_e2e.py",
    "tests/test_a_context_language_is_the_accept_language_of_every_request_e2e.py",
    "tests/test_a_frame_of_another_site_answers_after_its_top_page_held_its_thread_e2e.py",
@@ -1908,6 +1909,7 @@
   "tests": [
    "tests/test_a_change_of_the_persona_file_reaches_a_remote_clients_new_contexts_and_leaves_no_trace_in_the_page_e2e.py",
    "tests/test_a_click_that_closes_its_page_e2e.py",
+   "tests/test_a_planned_navigation_is_closed_however_it_ends_e2e.py",
    "tests/test_a_click_under_the_login_autocomplete_list_reaches_the_page_e2e.py",
    "tests/test_a_context_that_ends_leaves_no_process_e2e.py",
    "tests/test_a_file_chooser_reaches_every_client_e2e.py",
