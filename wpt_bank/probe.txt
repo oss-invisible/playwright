@@ -15,3 +15,33 @@
 /html/webappapis/dynamic-markup-insertion/opening-the-input-stream/abort-refresh-immediate.window.html
 /navigation-timing/nav2-test-redirect-server.html
 /resource-timing/object-not-found-after-TAO-cross-origin-redirect.html
+/content-security-policy/frame-src/frame-src-redirect.html
+/content-security-policy/generic/src-trailing-dot.sub.any.html
+/content-security-policy/securitypolicyviolation/blockeduri-ws-wss-scheme.html
+/content-security-policy/unsafe-hashes/javascript_src_denied_wrong_hash-href_blank-script-src-attr.html
+/content-security-policy/unsafe-hashes/javascript_src_denied_wrong_hash-href_blank-script-src-elem.html
+/focus/iframe-contentwindow-focus-with-same-as-top-intermediate-frame.html
+/html/browsers/browsing-the-web/navigating-across-documents/navigate-cross-origin-iframe-to-same-url-with-fragment-fire-load-event.html
+/html/browsers/browsing-the-web/remote-context-helper-tests/addFrame.window.html
+/html/browsers/browsing-the-web/unloading-documents/unload/unload-main-frame-cross-origin.window.html
+/html/browsers/the-window-object/open-close/open-features-is-popup-condition.html?combination
+/html/semantics/embedded-content/media-elements/track/track-element/track-remove-track-inband.html
+/html/webappapis/dynamic-markup-insertion/opening-the-input-stream/history.window.html
+/navigation-api/navigate-event/defer/tentative/defer-with-multiple-handlers.html
+/navigation-api/ordering-and-transition/navigate-in-transition-finished.html?no-currententrychange
+/resource-timing/nested-context-navigations-object.html
+/resource-timing/resource_timing.worker.html
+/url/a-element-xhtml.xhtml?exclude=(file|javascript|mailto)
+/webaudio/the-audio-api/media-playback-while-not-visible-permission-policy/interrupt-when-created-hidden.tentative.sub.html?origin=cross-origin&frame=nested&visibility=visibility
+/webrtc/back-forward-cache-with-closed-webrtc-connection.https.window.html
+/websockets/unload-a-document/002.html?wss
+/webtransport/back-forward-cache-with-closed-webtransport-connection-ccns.https.tentative.window.html
+/webtransport/back-forward-cache-with-closed-webtransport-connection.https.window.html
+/webtransport/back-forward-cache-with-open-webtransport-connection-ccns.https.tentative.window.html
+/webtransport/back-forward-cache-with-open-webtransport-connection.https.window.html
+/webtransport/csp-fail.https.window.html
+/webtransport/csp-pass.https.window.html
+/xhr/open-url-multi-window-4.htm
+/xhr/xmlhttprequest-timeout-aborted.html?aborted immediately after send()
+/xhr/xmlhttprequest-timeout-overridesexpires.html?timeout set to expired value before load fires
+/xhr/xmlhttprequest-timeout-worker-twice.html?timeout fires normally with same timeout set twice
