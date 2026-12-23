@@ -64,6 +64,7 @@ from invisible_playwright._pw._impl._transport import Transport
 
 from . import wire
 from .dispatcher import NO_REPLY_METHODS, Deferred, may_answer_later
+from .steps import STEPPED_METHODS
 
 
 def _error_payload(failure: BaseException) -> Dict[str, str]:
@@ -208,6 +209,9 @@ class InProcessTransport(Transport):
         server_starter = self._server.thread_starter
         for t in self._threads:
             server_starter.start_built(t, self._workers_could_not_start)
+        line = getattr(self._server, "steps", None)
+        if line is not None:
+            line.start_thread(self._workers_could_not_start)
 
     def _workers_could_not_start(self, why: str) -> None:
         """No worker may ever answer a queued message, so the session cannot go on: end it, the way a transport that lost
@@ -296,7 +300,34 @@ class InProcessTransport(Transport):
 
         ⛔ THE TURN IS TAKEN HERE, not by the worker: `send` is called on the loop in the order of the client's messages, which a pool of
         workers cannot give back (see `Turns`)."""
-        self._queue.put((message, self._turns.admit(message)))
+        ticket = self._turns.admit(message)
+        line = getattr(self._server, "steps", None)
+        if line is not None and message.get("method") in STEPPED_METHODS:
+            # ⛔ IN THE CLIENT'S ORDER, AND BY ONE THREAD: four workers could write two calls of a frame in either order.
+            if line.take(lambda: self._step(message, ticket)):
+                return
+        self._queue.put((message, ticket))
+
+    def _step(self, message: Dict, ticket: _Ticket) -> None:
+        """A message whose work is a chain of commands, on the server's line. It never waits there: an open turn holds the line's intake."""
+        if ticket.before is not None and not ticket.before.is_set():
+            self._server.steps.hold(ticket.before, lambda: self._step(message, ticket))
+            return
+        self._answer_message(message)
+
+    def _answer_message(self, message: Dict) -> None:
+        try:
+            with may_answer_later():
+                result = self._server.handle(message)
+        except Exception as failure:
+            self.reply_error(message.get("id"), failure)
+        else:
+            if isinstance(result, Deferred):
+                # ⛔ THE ANSWER COMES LATER: this thread goes back to its queue at once, and the reply is posted from the thread that
+                # works it out, the same way (`reply`/`reply_error` hand it to the loop with `call_soon_threadsafe`).
+                result.begin(self._reply_later(message.get("id")))
+            else:
+                self.reply(message.get("id"), result)
 
     # ── the worker side ─────────────────────────────────────────────────────
     def _work(self) -> None:
@@ -307,18 +338,7 @@ class InProcessTransport(Transport):
             message, ticket = item
             try:
                 self._turns.wait(ticket, message)
-                try:
-                    with may_answer_later():
-                        result = self._server.handle(message)
-                except Exception as failure:
-                    self.reply_error(message.get("id"), failure)
-                else:
-                    if isinstance(result, Deferred):
-                        # ⛔ THE ANSWER COMES LATER: this worker goes back to the queue at once, and the reply is posted from the thread that
-                        # works it out, the same way (`reply`/`reply_error` hand it to the loop with `call_soon_threadsafe`).
-                        result.begin(self._reply_later(message.get("id")))
-                    else:
-                        self.reply(message.get("id"), result)
+                self._answer_message(message)
             finally:
                 self._turns.done(ticket)
 
