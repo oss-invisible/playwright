@@ -1089,6 +1089,17 @@
   "added": "2026-12-16"
  },
  {
+  "test": "tests/test_a_page_covered_by_other_tabs_is_brought_forward_before_it_is_waited_on_e2e.py::test_a_click_on_a_page_under_sixteen_animating_tabs_goes_through",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a click on a page covered by many tabs that animate ran out its whole timeout waiting for the element to be stable, because the page was hidden until the first mouse event",
+  "fix": "oss-invisible/core@63179f4375a639d2d3403fcab413692f6f83e50b",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-23"
+ },
+ {
   "test": "tests/test_nothing_is_announced_under_a_parent_that_is_gone.py::test_an_event_that_names_an_object_disposed_before_it_is_sent_is_not_sent[named]",
   "os": [
    "linux",
@@ -2917,6 +2928,17 @@
   "added": "2026-12-20"
  },
  {
+  "test": "tests/test_a_crash_that_starts_no_reporter_is_not_a_reporter_missed.py::test_a_crash_that_started_no_reporter_misses_none",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a forced crash that started no crash reporter process was judged a reporter the census missed, though nothing promises that the process is born (55 of 2680 cycles of run 51227324456; the cause inside Firefox is not proven)",
+  "fix": "oss-invisible/playwright@9f95878e479fb51bd938c925a68ebe8d140150b4",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-23"
+ },
+ {
   "test": "tests/test_a_persistent_context_measures_the_exit_once_per_change.py::test_one_change_of_the_exit_is_followed_once_in_a_persistent_context_with_a_proxy",
   "os": [
    "linux",
@@ -4681,6 +4703,17 @@
   "fix": "oss-invisible/playwright@f75410cad66aa9ab0e61a0d823b2940afa6da81c",
   "pr": "oss-invisible/playwright#721",
   "added": "2026-12-21"
+ },
+ {
+  "test": "tests/test_the_e2e_memory_guard.py::test_a_parent_pid_given_again_to_a_descendant_does_not_walk_for_ever",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the e2e memory guard walked the process tree with no record of the processes already seen, so a parent pid given again to a descendant made the walk grow until MemoryError",
+  "fix": "oss-invisible/playwright@cc53537f731da2143070db3562bf63108ec33038",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-23"
  },
  {
   "test": "tests/test_the_e2e_jobs_take_the_engine_from_one_action.py::test_the_walk_legs_of_the_fake_web_take_their_engine_from_the_action_and_no_leg_fetches_the_published_one",
