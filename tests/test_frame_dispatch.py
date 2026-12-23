@@ -179,13 +179,31 @@ def test_adopt_is_one_wire_call_for_both_crossings(element, into, expected):
     assert sent == [("Page.adoptNode", expected)]
 
 
-def test_resolve_selector_answers_one_key_with_the_whole_selector(page):
-    """The client takes the one value of the reply as the selector of
-    `Locator(frame, value)` (`locator.normalize`), so the frame hops stay."""
-    whole = "#pay >> internal:control=enter-frame >> #target"
-    assert page.frame.op_resolve_selector({"selector": whole}) == {
-        "resolvedSelector": whole,
-    }
+def test_resolve_selector_generates_a_selector_for_each_frame_on_the_way(page):
+    """Stock's `Frame.resolveSelector`: the match, then each `<iframe>` above
+    it, each written by the injected script of its own document. The client
+    takes the one value as the selector of `Locator(frame, value)`."""
+    hop = " >> internal:control=enter-frame >> "
+    page.injected.query_selector.return_value = "owner"
+    page.injected.adopt.return_value = "iframe"
+    page.send = Mock(return_value={"contentFrameId": "payment"})
+    page.injected.call.side_effect = lambda frame_id, *_: "generated in " + frame_id
+    assert page.frame.op_resolve_selector(
+        {"selector": "#pay" + hop + "#target"}) == {
+        "resolvedSelector": "generated in main" + hop + "generated in payment"}
+    page.injected.adopt.assert_called_once_with("payment", into="main")
+    assert page.injected.query_selector.call_args.args == ("payment", "#target")
+    assert page.injected.query_selector.call_args.kwargs == {"strict": False}
+
+
+def test_resolve_selector_of_nothing_is_an_error_without_waiting(page):
+    page.injected.query_selector.return_value = None
+    with pytest.raises(ProtocolException, match="^No element matching #gone$"):
+        page.frame.op_resolve_selector({"selector": "#gone"})
+    hop = " >> internal:control=enter-frame >> "
+    with pytest.raises(ProtocolException, match="^No element matching "):
+        page.frame.op_resolve_selector({"selector": "#no-frame" + hop + "#x"})
+    page.injected.query_selector.assert_called_with("main", "#no-frame")
 
 
 def test_owner_frame_is_the_frame_of_the_nodes_document(page):

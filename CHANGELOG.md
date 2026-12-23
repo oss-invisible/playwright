@@ -18,6 +18,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   Such a call now scrolls first and then walks, so it takes about 0.6 s longer.
 - With `humanize`, when the browser does not confirm a movement of the walk, the action still goes to the point chosen for it, not to
   the centre of the box.
+- `expect()` through a `frame_locator` whose `<iframe>` is not in the page yet waits for it, as Playwright does, instead of failing at once.
+- `element_handle.owner_frame()` answers the frame of the element's own document, also for a handle taken in another frame.
+- `locator.normalize()` answers the selector Playwright generates for the element and for each `<iframe>` above it, and fails when nothing
+  matches. It answered the selector it was given.
+
+### Known limits
+- `storage_state()` answers an empty `origins` list: the `localStorage` of the origins is not saved, and `set_storage_state()` refuses a state
+  that carries it. Reading it without opening a document in each origin needs a new engine command.
 
 ## [77.65.2] - 2026-12-22
 
