@@ -132,6 +132,17 @@
   "added": "2026-12-08"
  },
  {
+  "test": "tests/test_a_response_body_is_read_however_late_the_response_ends.py::test_the_body_of_a_response_that_ends_late_is_read",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "response.body() waited only 10 seconds for the end of the response and then failed with the engine's 'request not found', where Playwright waits with no limit",
+  "fix": "oss-invisible/playwright@b961a411229cab5a3160730a0527bb62aebe4b64",
+  "pr": "oss-invisible/playwright#756",
+  "added": "2026-12-22"
+ },
+ {
   "test": "tests/test_page_close_ends_at_the_engine_s_detach.py::test_an_event_between_the_reply_and_the_detach_reaches_the_page_and_close_returns_after_the_detach",
   "os": [
    "linux",
