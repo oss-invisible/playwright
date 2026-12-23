@@ -343,7 +343,9 @@
    "tests/test_fakeweb_p2_e2e.py",
    "tests/test_fakeweb_p4_e2e.py",
    "tests/test_the_fake_web_behind_a_proxy_double_ends_as_stock_behind_the_same_double_e2e.py",
-   "tests/test_sizes_are_counted_as_on_stock_e2e.py"
+   "tests/test_sizes_are_counted_as_on_stock_e2e.py",
+   "tests/test_what_the_program_asks_arrives_as_with_stock_e2e.py",
+   "tests/test_a_screencast_shows_the_window_and_not_what_is_under_its_edge_e2e.py"
   ],
   "marker": "e2e",
   "needs_root": false,
@@ -1878,6 +1880,8 @@
    "tests/test_a_click_in_an_iframe_lands_at_the_frames_own_screen_origin_e2e.py",
    "tests/test_a_context_route_leaves_the_cache_on_e2e.py",
    "tests/test_a_declared_webgl_extension_survives_its_use_e2e.py",
+   "tests/test_a_dialog_and_a_file_take_the_time_of_a_hand_and_one_click_is_one_click_e2e.py",
+   "tests/test_a_drag_inside_a_popup_ends_on_the_popup_e2e.py",
    "tests/test_a_page_covered_by_other_tabs_is_brought_forward_before_it_is_waited_on_e2e.py",
    "tests/test_accept_language_on_the_wire_e2e.py",
    "tests/test_an_isolated_page_and_the_next_e2e.py",
@@ -2116,6 +2120,8 @@
   "exact": true,
   "tests": [
    "tests/test_a_click_that_must_scroll_or_wait_walks_like_any_other_e2e.py",
+   "tests/test_a_dialog_and_a_file_take_the_time_of_a_hand_and_one_click_is_one_click_e2e.py",
+   "tests/test_a_drag_inside_a_popup_ends_on_the_popup_e2e.py",
    "tests/test_a_frame_reads_only_declared_origins_while_it_loads_e2e.py",
    "tests/test_a_handle_action_walks_like_a_selector_action_e2e.py",
    "tests/test_a_page_covered_by_other_tabs_is_brought_forward_before_it_is_waited_on_e2e.py",
@@ -2136,6 +2142,7 @@
    "tests/test_route_e2e.py",
    "tests/test_shadow_trusted_input.py",
    "tests/test_the_association_is_ready_when_the_peerconnection_is_born_e2e.py",
+   "tests/test_the_os_acting_on_the_window_does_not_break_the_session_windows_e2e.py",
    "tests/test_the_parent_methods_of_the_window_origin_are_not_exposed_to_a_page_e2e.py",
    "tests/test_the_windows_version_is_the_declared_one_e2e.py",
    "tests/test_waiting_for_hidden_with_no_element_returns_at_once_e2e.py",

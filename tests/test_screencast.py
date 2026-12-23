@@ -384,7 +384,9 @@ def test_asking_for_a_higher_rate_actually_delivers_more_frames(firefox_binary):
 
     # The half that does not depend on the machine: a cap only pushes the rate
     # down, so this one is answerable however slow the runner is.
-    ceiling = slow_fps * 2
+    # One and a half times the rate asked: the engine repeats a quiet frame no sooner than the period asked (nsScreencastService.cpp,
+    # HeartbeatAgeFor). With a repetition every 250 ms, 2 asked was delivered at about 4.
+    ceiling = slow_fps * 1.5
     assert slow_rate <= ceiling, (
         "asking for %d frames a second delivered %d frames at %.1f fps, which is "
         "not a cap being honoured - it is what this machine "
