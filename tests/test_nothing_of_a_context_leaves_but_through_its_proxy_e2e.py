@@ -96,6 +96,7 @@ from _host_address import this_host_address
 from _http_proxy import HttpProxy
 from _lab_pki import OCSP_PREFS, LabCa, OcspResponder, TlsPage, add_ca_to_profile
 from _witness import Witness
+from _waits import GESTURE_NEVER_EXPIRES
 
 pytestmark = [pytest.mark.e2e, pytest.mark.usefixtures("the_udp_line")]
 
@@ -410,7 +411,7 @@ def _launch(binary, proxy=None, prefs=None):
     """The session of the lab: NO proxy unless given (the default context is the machine's own network), the DoH provider of the FakeDoh. ``prefs`` are
     the lab's own prefs on top of those (a case with Happy Eyeballs on)."""
     return EndingPlaywright(seed=42, binary_path=binary, proxy=proxy, headless=True,
-                            extra_prefs={**PREFS, **LAB_PREFS, **(prefs or {})})
+                            extra_prefs={**PREFS, **LAB_PREFS, **GESTURE_NEVER_EXPIRES, **(prefs or {})})
 
 
 def _the_proxy_of(case: Case, doh, gateway):
