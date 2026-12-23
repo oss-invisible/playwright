@@ -9,6 +9,10 @@ What is held, on the one row that runs on that image (``wrapper.e2e.host_floor``
 2. Retail and ours, with no proxy and no DoH pref, go to ``http://<name>:<port>/page`` of a name that has an HTTPS record (a record a browser that reads it upgrades to https). The first
    connection that reaches the server is the same (plain HTTP or a TLS handshake, on that port), the page reads the same protocol, port and next hop protocol, and the DNS server of the
    lab is asked the same types of question for the name.
+3. Both of 2, with ``network.http.happy_eyeballs_enabled`` pinned to the same value on the two sides, once off and once on. Mozilla's rollout ``happy-eyeballs-release-rollout``
+   (Remote Settings, release 157+) turns it on at run time, seconds after a start, so two browsers started apart can make the same visit in different states; and with it on a host with no
+   global IPv6 asks no AAAA. A preference a user set wins over the rollout. The value each browser really holds is read after its visit, through Marionette, which ours is started with for
+   that read as retail always is: a value that is not the pinned one is a red of its own.
 
 The DNS is a server of this file on 127.0.0.1:53, and a name-resolution policy rule of Windows sends it the names under ``SUFFIX`` and no other: every lookup still goes through the DNS
 Client service of the machine, as a user's does. It needs an administrator, which the Windows runners are, and the retail build (``INVPW_RETAIL_FIREFOX``); a missing one is red.
@@ -17,6 +21,7 @@ from __future__ import annotations
 
 import contextlib
 import ctypes
+import json
 import socket
 import socketserver
 import sys
@@ -28,8 +33,10 @@ import pytest
 import _dualstack_cells as cells
 import _dualstack_lab as lab
 import _retail_reference as retail
+import webfont_probe
 from _doh_servers import QTYPE_A, QTYPE_HTTPS, RCODE_OK, answer_for, build_response, encode_query, parse_query
 from _proxy_lab import RETAIL_PREFS
+from _stock_twin import MARIONETTE_ARGS
 from _udp_sockets import ignore_port_unreachable
 
 pytestmark = [pytest.mark.e2e, pytest.mark.skipif(sys.platform != "win32", reason="the resolver that is measured is the one of Windows: on Linux there is none")]
@@ -37,6 +44,7 @@ pytestmark = [pytest.mark.e2e, pytest.mark.skipif(sys.platform != "win32", reaso
 #: The build from which Firefox asks Windows for HTTPS records (``StealthIsWin11OrLater`` on the host).
 FIRST_BUILD_WITH_NATIVE_HTTPS = 22000
 SEED = 6023
+HE_PREF = "network.http.happy_eyeballs_enabled"
 SUFFIX = ".hostfloor.test"
 LOOPBACK = "127.0.0.1"
 #: The system resolver of the host asks this port and no other.
@@ -168,15 +176,28 @@ def visit(goto, evaluate, url: str):
         return "navigation failed: %s" % type(failure).__name__
 
 
-def test_no_native_https_record_and_the_first_connection_of_retail(firefox_binary):
+def pref_of_ours(profile) -> object:
+    """``HE_PREF`` as the running browser of ours on ``profile`` uses it, read through its Marionette in chrome scope."""
+    marionette = webfont_probe._Marionette(webfont_probe.marionette_active_port(profile))
+    try:
+        marionette.call("WebDriver:NewSession", {"capabilities": {"alwaysMatch": {}}})
+        marionette.call("Marionette:SetContext", {"value": "chrome"})
+        answer = marionette.call("WebDriver:ExecuteScript", {"script": cells.EFFECTIVE_PREF_JS, "args": [HE_PREF]})
+        return json.loads(answer["value"])["value"]
+    finally:
+        marionette.close()
+
+
+def test_no_native_https_record_and_the_first_connection_of_retail(firefox_binary, tmp_path, monkeypatch):
     from invisible_playwright import InvisiblePlaywright
 
     host_build = sys.getwindowsversion().build
     assert host_build < FIRST_BUILD_WITH_NATIVE_HTTPS, (
         "this test is for a Windows host below build %d (the windows-2022 leg of wrapper.e2e.host_floor); this machine is 10.0.%d" % (FIRST_BUILD_WITH_NATIVE_HTTPS, host_build))
     executable = retail.retail_executable()
+    monkeypatch.setenv("MOZ_REMOTE_ALLOW_SYSTEM_ACCESS", "1")
     token = uuid.uuid4().hex[:8]
-    names = {who: "%s-%s%s" % (who, token, SUFFIX) for who in ("windows", "retail", "ours")}
+    names = {who: "%s-%s%s" % (who, token, SUFFIX) for who in ("windows", "retail-off", "ours-off", "retail-on", "ours-on")}
 
     with lab_resolver() as dns:
         # the limit: the record is there (the lab gives it), Windows reaches the lab for the name (A), and DnsQuery_A returns no record of type 65
@@ -190,7 +211,7 @@ def test_no_native_https_record_and_the_first_connection_of_retail(firefox_binar
         assert QTYPE_HTTPS not in types, (
             "Windows build %d now returns a native HTTPS record: the declared limit of this host is gone, and so is what this test holds" % host_build)
 
-        readings = {}
+        readings, held = {}, {}
 
         def reading(who, goto_evaluate):
             goto, evaluate = goto_evaluate
@@ -203,13 +224,24 @@ def test_no_native_https_record_and_the_first_connection_of_retail(firefox_binar
                                  "types asked": sorted(dns.types_asked_for(names[who]))}
 
         prefs = {name: value for name, value in RETAIL_PREFS.items() if name != "dom.security.https_first"}
-        with cells.CellRetailSession(executable, prefs, {}, marionette_recommended=True) as session:
-            driver = retail.RetailDriver(session)
-            reading("retail", (driver.goto, driver.eval))
-        with InvisiblePlaywright(seed=SEED, binary_path=firefox_binary, headless=True) as browser:
-            page = browser.new_context().new_page()
-            reading("ours", (page.goto, page.evaluate))
+        for state, label in ((False, "off"), (True, "on")):
+            retail_side, ours_side = "retail-" + label, "ours-" + label
+            with cells.CellRetailSession(executable, {**prefs, HE_PREF: state}, {}, marionette_recommended=True) as session:
+                driver = retail.RetailDriver(session)
+                reading(retail_side, (driver.goto, driver.eval))
+                held[retail_side] = cells.read_pref(session, HE_PREF)["value"]
+            profile = tmp_path / ours_side
+            profile.mkdir()
+            with InvisiblePlaywright(seed=SEED, binary_path=firefox_binary, headless=True, profile_dir=profile, extra_args=list(MARIONETTE_ARGS),
+                                     extra_prefs={HE_PREF: state, "marionette.port": 0}) as context:
+                page = context.new_page()
+                reading(ours_side, (page.goto, page.evaluate))
+                held[ours_side] = pref_of_ours(profile)
 
-    print("retail: %s\nours:   %s" % (readings["retail"], readings["ours"]))
-    assert readings["retail"]["first connection"] == "http" and QTYPE_A in readings["retail"]["types asked"], "the reference did not reach the server through the DNS of the lab: %s" % readings["retail"]
-    assert readings["ours"] == readings["retail"], "ours does not connect as retail on the same host:\nretail: %s\nours:   %s" % (readings["retail"], readings["ours"])
+    for state, label in ((False, "off"), (True, "on")):
+        retail_read, ours_read = readings["retail-" + label], readings["ours-" + label]
+        print("%s %s\nretail: %s\nours:   %s" % (HE_PREF, label, retail_read, ours_read))
+        values = {who: held[who + "-" + label] for who in ("retail", "ours")}
+        assert values == {"retail": state, "ours": state}, "%s was not the pinned %s after the visit, so the two sides are not compared in one state: %s" % (HE_PREF, state, values)
+        assert retail_read["first connection"] == "http" and QTYPE_A in retail_read["types asked"], "the reference did not reach the server through the DNS of the lab (%s %s): %s" % (HE_PREF, label, retail_read)
+        assert ours_read == retail_read, "ours does not connect as retail on the same host (%s %s):\nretail: %s\nours:   %s" % (HE_PREF, label, retail_read, ours_read)
