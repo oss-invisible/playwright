@@ -1,0 +1,19 @@
+name: f187-measure
+# Study run, not part of any line: what DnsQuery_A answers for an HTTPS record
+# on the Windows builds the runners have.
+on:
+  push:
+    branches: [r78/f187-measure]
+permissions:
+  contents: read
+jobs:
+  https-record:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
+      - run: python scripts/f187_https_record.py
