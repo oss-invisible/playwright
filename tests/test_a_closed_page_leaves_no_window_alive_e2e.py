@@ -7,6 +7,7 @@ of ours reads any of this. Local server only; every page loads from names of its
 """
 from __future__ import annotations
 
+import base64
 import contextlib
 import socketserver
 import ssl
@@ -22,6 +23,9 @@ pytestmark = pytest.mark.e2e
 PAGES = 10
 SUBRESOURCES = 10
 NAMES = [["p%d%s.closed.test" % (page, letter) for letter in "abc"] for page in range(PAGES)]
+# A 1x1 GIF. An image that does not decode is asked for twice (by the parser's preload and again by the element), and then
+# the count of the requests below would not be that of the page's resources.
+GIF = base64.b64decode("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7")
 
 TRUST = """Cc["@mozilla.org/security/x509certdb;1"].getService(Ci.nsIX509CertDB).addCertFromBase64(arguments[0], "C,,");
 globalThis.seen = new WeakSet(Services.wm.getEnumerator("navigator:browser"));
@@ -94,6 +98,8 @@ class _Site(LocalServer):
             tags = "".join('<script src="%s"></script>' % self.url(page, i % 3, "/r.js?i=%d" % i) for i in range(SUBRESOURCES))
             body = ('<!doctype html><link rel="icon" href="data:,">%s<img src="%s">' % (tags, self.url(page, 0, "/redirect/%d" % page))).encode()
             kind = "text/html"
+        elif path.startswith("/r.js?after="):
+            kind, body = "image/gif", GIF
         elif path.startswith("/redirect/"):
             page = int(path.rsplit("/", 1)[1])
             status, body, extra = 302, b"", [("location", self.url(page, 1, "/r.js?after=1"))]
