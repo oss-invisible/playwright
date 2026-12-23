@@ -451,6 +451,17 @@
   "added": "2026-12-13"
  },
  {
+  "test": "tests/test_a_frame_tap_needs_a_context_with_touch.py::test_every_tap_is_refused_and_nothing_is_sent",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "tap() sent an event no finger on a screen makes, and has_touch overrode a declared PC without a touch screen",
+  "fix": "oss-invisible/playwright@502e4131cee965aecf1b819ade5a558adb86da4c",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-23"
+ },
+ {
   "test": "tests/test_dualstack_matrix_e2e.py::test_every_cell_reads_what_retail_reads_or_its_difference_is_declared",
   "os": [
    "linux",
