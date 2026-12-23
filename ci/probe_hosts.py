@@ -1,4 +1,5 @@
 """Probe (never merged): which names of the hosts file each browser uses, without a proxy."""
+import re
 import json, os, shutil, socket, subprocess, sys, tempfile, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
