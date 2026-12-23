@@ -45,7 +45,7 @@ def test_it_waits_for_what_the_written_document_loads(firefox_binary, wait_until
                     await route.fulfill(content_type="text/html", body=HOSTILE)
 
             await page.route("http://site.test/**", serve)
-            await page.goto("http://site.test/")
+            await page.goto("http://site.test/", wait_until="networkidle")
             call = asyncio.create_task(page.set_content(content, wait_until=wait_until))
             route = await held
             # Round trips on the same connection: an answer that did not wait for
