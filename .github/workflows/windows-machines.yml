@@ -4,7 +4,7 @@ name: windows-machines
 # page, and the readings are compared across all of them (scripts/windows_machines_cell.py, scripts/windows_machines_compare.py).
 on:
   push:
-    branches: [r78/windows-machines]
+    branches: [r78/windows-machines-78]
   pull_request:
     branches: [main, "release/**"]
   workflow_dispatch:
