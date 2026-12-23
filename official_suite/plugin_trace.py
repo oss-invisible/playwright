@@ -2,7 +2,8 @@
 
 The messages are kept in a ring in memory, as they are: a test that passes pays one append per message and writes nothing. When a
 test fails, the ring is written next to OFFICIAL_LOG, one line per message, with the credentials taken out before the first byte
-reaches the disk (`scrub`). The file goes into the artifact of the part, which anyone can download.
+reaches the disk (`scrub`). What a test types into a field stays: the protocol does not say that a field is a password, and the suite
+and its servers are public, with invented credentials. The file goes into the artifact of the part, which anyone can download.
 """
 import collections
 import json
@@ -13,14 +14,15 @@ import time
 
 KEPT = 400
 LARGEST = 20000     # a longer message from the engine (a screenshot) is kept as its size only
-SECRET_NAMES = {"username", "password", "authorization", "proxy-authorization"}
-DROPPED = SECRET_NAMES | {"postdata"}      # a request body is base64: nothing in it can be looked at, so none of it is written
+SECRET_NAMES = {"username", "password", "authorization", "proxy-authorization", "cookie", "set-cookie"}
+DROPPED = SECRET_NAMES | {"postdata", "base64body"}      # a body is base64: nothing in it can be looked at, so none of it is written
 REMOVED = "<removed>"
 IN_TEXT = (
     (re.compile(r"([a-zA-Z][a-zA-Z0-9+.-]*://)[^/\s\"'?#]*@"), r"\1" + REMOVED + "@"),
     (re.compile(r"(?i)(authorization[\"']?\s*[:=]\s*)[^\r\n]+"), r"\1" + REMOVED),
     (re.compile(r"(?i)\b(basic|bearer)\s+[A-Za-z0-9+/._~=-]{6,}"), r"\1 " + REMOVED),
     (re.compile(r"(?i)\b((?:user(?:name)?|passw(?:or)?d)=)[^&\s\"']+"), r"\1" + REMOVED),
+    (re.compile(r"(?i)([\"'](?:username|password)[\"']\s*:\s*[\"'])[^\"']*"), r"\1" + REMOVED),
 )
 
 _ring = collections.deque(maxlen=KEPT)
@@ -30,6 +32,11 @@ _written = [0]
 def scrub(value):
     """A copy of a protocol message without credentials, wherever they sit: a field, a header pair, a URL, a line of text."""
     if isinstance(value, str):
+        if value.lstrip().startswith(("{", "[")):      # JSON carried as a string: a worker's message, a binding's payload
+            try:
+                return json.dumps(scrub(json.loads(value)))
+            except ValueError:
+                pass
         for pattern, replacement in IN_TEXT:
             value = pattern.sub(replacement, value)
         return value

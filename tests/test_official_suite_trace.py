@@ -24,6 +24,10 @@ MESSAGES = [
     ("<", {"method": "Runtime.console", "params": {"args": [{"value": "Authorization: Basic " + SECRETS[2]},
                                                            {"value": "http://h/?password=" + SECRETS[1]},
                                                            {"o": [{"k": "password", "v": {"value": SECRETS[1]}}]}]}}),
+    ("<", {"method": "Page.bindingCalled", "params": {"payload": json.dumps({"password": SECRETS[1], "kept": "kept-payload"}),
+                                                      "text": 'sent {"username": "%s"}' % SECRETS[0],
+                                                      "headers": [{"name": "Set-Cookie", "value": "id=" + SECRETS[2]}]}}),
+    (">", {"id": 3, "method": "Network.fulfillInterceptedRequest", "params": {"base64body": SECRETS[2]}}),
 ]
 
 
@@ -48,7 +52,7 @@ def test_a_failed_test_writes_its_messages_without_the_credentials(log):
     assert not set('<>:"|*?') & set(trace.name)
     text = trace.read_text(encoding="utf-8")
     assert [secret for secret in SECRETS if secret in text] == []
-    for kept in ("Browser.setBrowserProxy", "8080", "kept-path", "kept-accept", "Runtime.console"):
+    for kept in ("Browser.setBrowserProxy", "8080", "kept-path", "kept-accept", "Runtime.console", "kept-payload"):
         assert kept in text
     assert len(text.splitlines()) == len(MESSAGES) + 2
 
