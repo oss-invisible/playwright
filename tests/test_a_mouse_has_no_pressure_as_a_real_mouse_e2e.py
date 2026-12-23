@@ -13,6 +13,7 @@ from __future__ import annotations
 import ctypes
 import json
 import sys
+import time
 from typing import Any, Dict, List, Tuple
 
 import pytest
@@ -30,8 +31,8 @@ const types = ['pointerover','pointerenter','pointerdown','pointermove','pointer
                'auxclick','contextmenu','dragstart','drag','dragenter','dragover','dragleave','drop','dragend'];
 for (const type of types)
   document.addEventListener(type, e => {
-    // a retail Firefox in a drag session answers no script, so the page tells the server where the drag is
-    if (window === top && (type === 'dragover' || type === 'drop')) {
+    // a retail Firefox in a drag session answers no script, so the page tells the server that the drag began and where it is
+    if (window === top && (type === 'dragstart' || type === 'dragover' || type === 'drop')) {
       const where = type + '&x=' + Math.round(e.clientX) + '&y=' + Math.round(e.clientY);
       if (where !== window.told) navigator.sendBeacon('/drag?type=' + (window.told = where));
     }
@@ -90,14 +91,29 @@ class _SystemMouse:
         self._input, self._mouse = INPUT, MOUSEINPUT
         self._user32 = ctypes.WinDLL("user32", use_last_error=True)
         self._user32.SetProcessDPIAware()
+        self._last = (0.0, 0.0)
 
     def _send(self, flags: int, dx: int = 0, dy: int = 0) -> None:
         event = self._input(0, self._mouse(dx, dy, 0, flags, 0, 0))
         assert self._user32.SendInput(1, ctypes.byref(event), ctypes.sizeof(event)) == 1, "SendInput refused the event: error %d" % ctypes.get_last_error()
 
-    def move(self, x: float, y: float) -> None:
+    def move(self, x: float, y: float, dragstarted: Any = None) -> None:
+        """Move to ``(x, y)``. In a drag, where ``dragstarted`` says whether the page has told the server of ``dragstart``, the mouse moves as a hand does: a first move starts the
+        drag, and after ``dragstart`` come eleven positions one pixel apart. The drag loop of Windows calls ``DragOver`` only for a new mouse message, so one move gives none."""
+        if dragstarted is None:
+            self._place(x, y)
+            return
+        if not dragstarted():
+            self._place(self._last[0] + 8, self._last[1] + 8)
+            wait_until(dragstarted, _DEADLINE_S, lambda: time.sleep(0.016))  # a drag that never starts fails the wait for its dragover, which lets the button go
+        for left in range(10, -1, -1):
+            self._place(x - left, y)
+            time.sleep(0.016)  # one move for a frame, as a hand's
+
+    def _place(self, x: float, y: float) -> None:
         width, height = self._user32.GetSystemMetrics(0), self._user32.GetSystemMetrics(1)
         self._send(self.MOVE | self.ABSOLUTE, round(x * 65535 / (width - 1)), round(y * 65535 / (height - 1)))
+        self._last = (x, y)
 
     def button(self, step: Tuple[str, str], count: int) -> None:
         self._send(self.BUTTONS[step])  # the system counts the clicks itself
@@ -112,7 +128,7 @@ def _heard_at(sites: Any, kind: str, x: int, y: int) -> bool:
     return any(seen["query"]["type"] == [kind] and abs(int(seen["query"]["x"][0]) - x) <= 1 and abs(int(seen["query"]["y"][0]) - y) <= 1 for seen in sites.seen("A", "/drag"))
 
 
-def _perform(evaluate, move, button, pump, dragged=None, told=None) -> Dict[str, List[List[Any]]]:
+def _perform(evaluate, move, button, pump, dragged=None, told=None, drag_move=None) -> Dict[str, List[List[Any]]]:
     """The events of each gesture: ``{name: [[type, pressure, mozPressure, buttons], ...]}``. Each step waits until the page has heard it; in the drag session of a retail Firefox the
     page answers no script, and a move waits for the ``dragover`` the page tells the server of (``dragged``)."""
     out: Dict[str, List[List[Any]]] = {}
@@ -129,7 +145,7 @@ def _perform(evaluate, move, button, pump, dragged=None, told=None) -> Dict[str,
                 # a real mouse in a drag session: on Windows the browser is inside the system's modal loop (DoDragDrop) and answers no script until the release. The release is
                 # made only after the drag is over the point it is made at, or the drop is refused; the drop is waited for after the last step
                 if step[0] == "move":
-                    move(step[1], step[2])
+                    drag_move(step[1], step[2])
                     if not wait_until(lambda step=step: dragged("dragover", step[1], step[2]), _DEADLINE_S, pump):
                         # the button is let go so that the page answers again, and the report says what reached the server only then
                         button(("up", "left"), 1)
@@ -203,12 +219,19 @@ return JSON.stringify({x: win.mozInnerScreenX + b.left, y: win.mozInnerScreenY +
         def pump() -> None:
             driver.wait_for_timeout(50)
 
+        def move(x: float, y: float, dragstarted: Any = None) -> None:
+            mouse.move((origin["x"] + x) * origin["dpr"], (origin["y"] + y) * origin["dpr"], dragstarted)
+
+        def dragstarted() -> bool:
+            return any(seen["query"]["type"] == ["dragstart"] for seen in sites.seen("A", "/drag"))
+
         return _perform(
             lambda where, expression: driver.eval(expression) if where == "top" else driver.eval_in_frame(expression),
-            lambda x, y: mouse.move((origin["x"] + x) * origin["dpr"], (origin["y"] + y) * origin["dpr"]),
+            move,
             mouse.button,
             pump,
             dragged=lambda kind, x, y: _heard_at(sites, kind, x, y),
+            drag_move=lambda x, y: move(x, y, dragstarted),
             told=lambda: [(seen["query"]["type"][0], seen["query"]["x"][0], seen["query"]["y"][0]) for seen in sites.seen("A", "/drag")])
 
 
