@@ -5699,5 +5699,49 @@
   "fix": "oss-invisible/playwright@f9ff870d9124245418ced106c7038c35501c697e",
   "pr": "oss-invisible/playwright#757",
   "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_the_proxy_tests_dial_only_ports_of_their_own.py::test_the_connect_to_any_port_is_dialled_to_ports_of_the_test_only",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the test of a proxy with no list of ports dialled port 80 of the host, so on a runner where something listens or is filtered there the unit round was red from time to time",
+  "fix": "oss-invisible/playwright@cd0f042682a004123ef3564d0025df9d9ffdddbf",
+  "pr": "oss-invisible/playwright#777",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_no_neighbour_can_take_the_port_nobody_listens_on.py::test_a_neighbour_that_arrives_right_before_the_dial_cannot_take_the_port",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the port the marionette tests call closed was freed before the dial, so another test of the same machine could listen on it and the dial succeeded",
+  "fix": "oss-invisible/playwright@58ab3a1e9f05307432cad21ba97922cd43dcb9a5",
+  "pr": "oss-invisible/playwright#777",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_the_p2_load_is_decided_on_events.py::test_the_message_of_a_hung_load_says_that_the_site_never_received_the_open_request",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the message of a hung load did not say what the site had received of each open request, so a red of the fake web could not be told apart between the browser and the double",
+  "fix": "oss-invisible/playwright@4dbb1a71377abb53d5290a3dcd16a2eb98905f07",
+  "pr": "oss-invisible/playwright#777",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_fakeweb_stock_unsettled.py::test_a_stock_load_hung_on_a_fetch_the_page_aborted_before_the_site_got_it_is_unsettled",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a control load of stock Firefox hung on a fetch the page had aborted before the site received it was judged a broken control, and the round was red for a load that says nothing about our browser",
+  "fix": "oss-invisible/playwright@6ea00e5c378bd9a05662589e14047f7f638de5a1",
+  "pr": "oss-invisible/playwright#777",
+  "added": "2026-12-23"
  }
 ]
