@@ -264,6 +264,17 @@
   "added": "2026-12-10"
  },
  {
+  "test": "tests/test_a_drag_lands_where_a_hand_would.py::test_without_positions_each_end_is_the_hand_s_to_choose",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "drag_and_drop with humanize pressed and released at the exact centre of its two elements, which no hand does, and a page reads the offset of both events",
+  "fix": "oss-invisible/playwright@378fba5fc2e076ae1aa780e4d1c684b66340c4ea",
+  "pr": "oss-invisible/playwright#783",
+  "added": "2026-12-23"
+ },
+ {
   "test": "tests/test_screencast_ack_race.py::test_a_stop_while_the_early_frame_is_handed_up_returns_after_its_ack",
   "os": [
    "linux",
@@ -1966,7 +1977,7 @@
   "added": "2026-12-19"
  },
  {
-  "test": "tests/test_the_wheel_test_and_the_launch_matrix_run_in_a_round.py::test_the_launch_matrix_starts_after_a_publication_and_on_a_change_of_its_file",
+  "test": "tests/test_the_wheel_test_and_the_launch_matrix_run_in_a_round.py::test_the_launch_matrix_launches_the_built_package_before_the_upload_and_on_a_change_of_its_file",
   "os": [
    "linux",
    "windows"
@@ -1974,7 +1985,12 @@
   "defect": "firefox-launch-matrix.yml started only by hand or on a push to main that touched it, so nothing ran it on the packages that went out; it now starts on the workflow_run of publish (completed, jobs only on success, checkout and pin of the published head_sha) and on a pull request that touches the file, and the test reads the workflow and is red when one of those events, the success condition or the published commit is lost (red on the firefox-launch-matrix.yml of the parent of 58ec976f: no workflow_run, no pull_request, no success condition, no head_sha)",
   "fix": "oss-invisible/playwright@58ec976fe0099e01d3985da5d0e43ffdbe1b7a88",
   "pr": "oss-invisible/playwright#708",
-  "added": "2026-12-19"
+  "added": "2026-12-19",
+  "replaced": {
+   "old": "tests/test_the_wheel_test_and_the_launch_matrix_run_in_a_round.py::test_the_launch_matrix_starts_after_a_publication_and_on_a_change_of_its_file",
+   "why": "the matrix no longer starts after a publication: publish.yml calls it on the package it built, before the upload, and a change of its file still starts it; the test reads both workflows and is red when the call before the upload or the pull request event is lost",
+   "pr": "oss-invisible/playwright#778"
+  }
  },
  {
   "test": "tests/test_the_consecutive_port_tests_run_serially.py::test_the_free_port_is_found_when_the_systems_ephemeral_allocator_stands_above_65000",
@@ -5679,6 +5695,17 @@
   "added": "2026-12-22"
  },
  {
+  "test": "tests/test_a_selector_engine_of_the_callers_is_refused.py::test_the_client_refuses_at_register",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "selectors.register() was accepted in silence and no engine was ever served",
+  "fix": "oss-invisible/playwright@464df34c0bb8ce0b8afc7a91ab103171e862de59",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-23"
+ },
+ {
   "test": "tests/test_the_dualstack_control_of_the_network_that_holds_nothing.py::test_a_held_answer_is_beyond_the_wait_when_it_comes_after_the_timer_that_counts_from_the_first_answer_of_the_attempt",
   "os": [
    "linux",
@@ -5764,6 +5791,17 @@
   "defect": "a control load of stock Firefox hung on a fetch the page had aborted before the site received it was judged a broken control, and the round was red for a load that says nothing about our browser",
   "fix": "oss-invisible/playwright@6ea00e5c378bd9a05662589e14047f7f638de5a1",
   "pr": "oss-invisible/playwright#777",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_the_e2e_jobs_take_the_engine_from_one_action.py::test_the_launch_matrix_reads_the_pointer_only_when_the_action_ran_the_candidate",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a line of the published engine builds its core from a branch and has no engine pointer, and the launch matrix read it anyway: every Windows cell was red before it launched (run 51200720610)",
+  "fix": "oss-invisible/playwright@fd23785e7643619e7ce402acb6afd9abee1ff789",
+  "pr": "oss-invisible/playwright#771",
   "added": "2026-12-23"
  }
 ]
