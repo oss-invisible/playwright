@@ -95,7 +95,7 @@
   ],
   "defect": "ElementHandle.wait_for_selector was answered as a method this server does not have",
   "fix": "oss-invisible/playwright@49a4725723db0fb61e47fd050ec61dbdf7d9c702",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/playwright#800",
   "added": "2026-12-23"
  },
  {
@@ -465,7 +465,7 @@
   ],
   "defect": "tap() sent an event no finger on a screen makes, and has_touch overrode a declared PC without a touch screen",
   "fix": "oss-invisible/playwright@502e4131cee965aecf1b819ade5a558adb86da4c",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/playwright#800",
   "added": "2026-12-23"
  },
  {
@@ -1125,7 +1125,7 @@
   ],
   "defect": "a click on a page covered by many tabs that animate ran out its whole timeout waiting for the element to be stable, because the page was hidden until the first mouse event",
   "fix": "oss-invisible/core@63179f4375a639d2d3403fcab413692f6f83e50b",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/playwright#800",
   "added": "2026-12-23"
  },
  {
@@ -2469,7 +2469,7 @@
   ],
   "defect": "browser.close() never told the client that its pages and contexts closed",
   "fix": "oss-invisible/playwright@94b65bdb2d0650f4753c55abe5a07c8bc355c0a9",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/playwright#800",
   "added": "2026-12-23"
  },
  {
@@ -2986,7 +2986,7 @@
   ],
   "defect": "a forced crash that started no crash reporter process was judged a reporter the census missed, though nothing promises that the process is born (55 of 2680 cycles of run 51227324456; the cause inside Firefox is not proven)",
   "fix": "oss-invisible/playwright@9f95878e479fb51bd938c925a68ebe8d140150b4",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/playwright#800",
   "added": "2026-12-23"
  },
  {
@@ -4786,7 +4786,7 @@
   ],
   "defect": "the e2e memory guard walked the process tree with no record of the processes already seen, so a parent pid given again to a descendant made the walk grow until MemoryError",
   "fix": "oss-invisible/playwright@cc53537f731da2143070db3562bf63108ec33038",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/playwright#800",
   "added": "2026-12-23"
  },
  {
@@ -5347,7 +5347,7 @@
   ],
   "defect": "closing a context could fail with 'dictionary changed size during iteration': the closing thread walked the map of the announced downloads while the reader thread added one",
   "fix": "oss-invisible/playwright@dc728c27faca1a58a4b9267185d24f5509dfcc2f",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/playwright#800",
   "added": "2026-12-23"
  },
  {
@@ -5666,7 +5666,7 @@
   ],
   "defect": "a route URL of another protocol reached the engine instead of being refused",
   "fix": "oss-invisible/playwright@f68b2f0dba27832d77137d72633490a030eacb12",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/playwright#800",
   "added": "2026-12-23"
  },
  {
@@ -5831,7 +5831,7 @@
   ],
   "defect": "selectors.register() was accepted in silence and no engine was ever served",
   "fix": "oss-invisible/playwright@464df34c0bb8ce0b8afc7a91ab103171e862de59",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/playwright#800",
   "added": "2026-12-23"
  },
  {
