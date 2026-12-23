@@ -46,7 +46,7 @@ def test_the_url_of_a_popup_at_the_page_event_is_stocks(firefox_binary):
                     record[kind] = "no page event"
                     continue
                 popup, at_event = seen[before]
-                page.wait_for_timeout(1000)
+                page.evaluate("1")     # the events the engine sent before this round trip are handled
                 record[kind] = (at_event, popup.url)
             return record
 
