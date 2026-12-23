@@ -19,6 +19,7 @@ _PRINT_WORKER = (b"var answered=false;function held(){return fetch('/held')}onme
                  b"held().then(function(){postMessage('ping');return held()}).then(function(){return fetch(answered?'/ev/running':'/ev/stopped')})}}")
 
 seen = []
+LEAVE = {"at_stopped": False}
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
@@ -55,7 +56,13 @@ URL = "http://127.0.0.1:%d/" % server.server_port
 def read(page, path=""):
     del seen[:]
     page.goto(URL + path, wait_until="load", timeout=60000)
-    time.sleep(6)
+    if LEAVE["at_stopped"]:
+        # as the bench does: the context is closed as soon as the worker said whether the document answers
+        deadline = time.monotonic() + 30
+        while not any(one in ("stopped", "running") for one in seen) and time.monotonic() < deadline:
+            time.sleep(0.02)
+    else:
+        time.sleep(6)
     out = list(seen)
     return out
 
@@ -142,12 +149,13 @@ def stock(headless):
 
 
 VARIANTS = {
-    "ours-bench-fresh": ours_bench_fresh,
-    "ours-bench-reused": reused(ours_launch),
-    "stock-bench-reused": reused(stock_launch),
+    "stock-reused-at-stopped": (reused(stock_launch), True),
+    "ours-reused-at-stopped": (reused(ours_launch), True),
+    "ours-reused-after-6s": (reused(ours_launch), False),
 }
 
-for name, run in VARIANTS.items():
+for name, (run, at_stopped) in VARIANTS.items():
+    LEAVE["at_stopped"] = at_stopped
     count = Counter()
     for n in range(READINGS):
         try:
