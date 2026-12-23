@@ -75,6 +75,8 @@ class Retail(retail.RetailSession):
             self._profile = tempfile.mkdtemp(prefix="invpw-retail-")
             prefs = dict(retail.PROFILE_PREFS)
             prefs.update({"remote.prefs.recommended": False, "layout.css.devPixelsPerPx": str(self.dpr)})
+            if os.environ.get("WPT_STUDY_DEVICES"):  # temporary, the study of the pages that open a camera: the runner has none
+                prefs["media.navigator.streams.fake"] = True
             Path(self._profile, "user.js").write_text(retail._user_js(prefs), encoding="utf-8")
             cells.copy_trust_model(self.trust_model, Path(self._profile))
             self._display = OwnDisplay().__enter__()

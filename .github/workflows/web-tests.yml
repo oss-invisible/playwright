@@ -190,6 +190,7 @@ jobs:
         timeout-minutes: ${{ inputs.pages != '' && 90 || 40 }}
         env:
           PAGES: ${{ inputs.pages }}
+          WPT_STUDY_DEVICES: ${{ inputs.pages != '' && '1' || '' }}
           SHARDS: ${{ inputs.pages != '' && 10 || (startsWith(matrix.os, 'windows') && 24 || 28) }}
         run: |
           RUN=(python -u wpt_bank/run.py --wpt wpt --manifest "$RUNNER_TEMP/MANIFEST.json" --venv "$RUNNER_TEMP/venv" --out out

@@ -48,3 +48,15 @@
 /resource-timing/buffered-flag.any.html
 /fetch/compression-dictionary/dictionary-fetch-no-cors.tentative.https.html
 /fetch/fetch-later/quota/cross-origin-iframe/small-payload.https.window.html
+/content-security-policy/frame-ancestors/frame-ancestors-path-ignored.window.html
+/content-security-policy/img-src/img-src-none-blocks-css-background-image.html
+/css/mediaqueries/mq-non-matching-lazy-load.tentative.html
+/fetch/api/request/request-keepalive-quota.html?include=slow-2
+/fetch/fetch-later/quota/cross-origin-iframe/multiple-iframes.https.window.html
+/hr-time/navigation-start-post-before-unload.html
+/hr-time/timing-attack.html
+/html/semantics/embedded-content/media-elements/loading-the-media-resource/resource-selection-invoke-in-sync-event.html
+/html/webappapis/scripting/events/compile-event-handler-settings-objects.html
+/html/webappapis/dynamic-markup-insertion/opening-the-input-stream/abort-refresh-immediate.window.html
+/navigation-timing/nav2-test-redirect-server.html
+/resource-timing/object-not-found-after-TAO-cross-origin-redirect.html
