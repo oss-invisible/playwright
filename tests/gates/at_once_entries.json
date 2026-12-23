@@ -15,7 +15,6 @@
   "BrowserContextDispatcher.setWebSocketInterceptionPatterns": "refuses at once: not implemented",
   "BrowserContextDispatcher.storageState": "one engine command of the parent process (the cookies)",
   "BrowserContextDispatcher.updateSubscription": "answers nothing: bookkeeping",
-  "ElementHandleDispatcher.ownerFrame": "reads the frame the handle was made in: bookkeeping",
   "FrameDispatcher.drop": "refuses at once: no engine command exists for it",
   "FrameDispatcher.registerSelectorEngine": "refuses at once: the engines are baked into the injected script",
   "FrameDispatcher.setTestIdAttributeName": "refuses at once: no client sends it to a Frame",
