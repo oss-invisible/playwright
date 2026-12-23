@@ -41,3 +41,10 @@
 /xhr/xmlhttprequest-timeout-worker-twice.html?timeout fires normally with same timeout set twice
 /html/browsers/browsing-the-web/history-traversal/event-order/after-load-hash-twice.html
 /mediacapture-streams/MediaDevices-enumerateDevices-not-allowed-camera.https.html
+/webaudio/the-audio-api/the-audiocontext-interface/audiocontext-sinkid-setsinkid.https.html
+/resource-timing/internal-resources-not-counted.html
+/resource-timing/buffer-full-decrease-buffer-during-callback.html
+/resource-timing/buffer-full-store-and-clear-during-callback.html
+/resource-timing/buffered-flag.any.html
+/fetch/compression-dictionary/dictionary-fetch-no-cors.tentative.https.html
+/fetch/fetch-later/quota/cross-origin-iframe/small-payload.https.window.html
