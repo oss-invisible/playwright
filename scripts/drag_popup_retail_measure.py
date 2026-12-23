@@ -43,6 +43,10 @@ class Page(http.server.BaseHTTPRequestHandler):
         pass
 
 
+def parsed(value):
+    return json.loads(value) if isinstance(value, str) else value
+
+
 def button(flags):
     send(INPUT(0, UNION(mi=MOUSEINPUT(0, 0, 0, flags, 0, 0))))
 
@@ -71,7 +75,7 @@ def main():
         session.set_inner_size((800, 500))
         driver = RetailDriver(session)
         driver.goto(url)
-        origin = json.loads(driver.chrome.script("""
+        origin = parsed(driver.chrome.script("""
 const win = Services.wm.getMostRecentWindow("navigator:browser");
 win.moveTo(150, 90);
 win.focus();
@@ -80,7 +84,7 @@ return JSON.stringify({x: win.mozInnerScreenX + b.left, y: win.mozInnerScreenY +
 """))
         clear_the_desktop()
         time.sleep(1)
-        origin = json.loads(driver.chrome.script("""
+        origin = parsed(driver.chrome.script("""
 const win = Services.wm.getMostRecentWindow("navigator:browser");
 const b = win.gBrowser.selectedBrowser.getBoundingClientRect();
 return JSON.stringify({x: win.mozInnerScreenX + b.left, y: win.mozInnerScreenY + b.top, dpr: win.devicePixelRatio});
@@ -90,17 +94,17 @@ return JSON.stringify({x: win.mozInnerScreenX + b.left, y: win.mozInnerScreenY +
         time.sleep(1)
         report["origin"] = origin
         drag(origin["x"], origin["y"], dpr)
-        report["main"] = json.loads(script(session, "const l = window.__log; window.__log = []; return JSON.stringify(l);"))
+        report["main"] = parsed(script(session, "const l = window.__log; window.__log = []; return JSON.stringify(l);"))
         mouse_click((origin["x"] + 80) * dpr, (origin["y"] + 230) * dpr)
         time.sleep(4)
         place = script(session, "return window.__place();")
         report["popup place"] = place
         if place:
-            x, y, pdpr = json.loads(place)
+            x, y, pdpr = parsed(place)
             mouse_click((x + 500) * pdpr, (y + 350) * pdpr)
             time.sleep(1)
             drag(x, y, pdpr)
-            report["popup"] = json.loads(script(session, "return JSON.stringify(window.__log);"))
+            report["popup"] = parsed(script(session, "return JSON.stringify(window.__log);"))
     for name in ("origin", "main", "popup place", "popup"):
         value = report.get(name)
         for row in value if isinstance(value, list) else [value]:
