@@ -11,7 +11,9 @@ differs from <base>. `judge <reports> <out> [--stock] [--base <commit>] [--relea
 - with --stock, the fresh outcomes of stock are not those of stock.tsv. The stock side is there to justify a red of ours: a test that
   stock.tsv holds as passed, that failed or ended in error on stock this time and that either passes on the wrapper or fails or
   ends in error there with its line in differences.tsv is printed and is not red;
-- against <base>, on the same commit of the suite, differences.tsv gained a line or stock.tsv lost a test;
+- against <base>, on the same commit of the suite, stock.tsv lost a test, or differences.tsv gained a line that is not a difference decided
+  now: its group has to be new in groups.tsv, closed (open `no`), not a race, name the whole message of the failure, and give as source what
+  retail Firefox does, `retail: <study repository> <file>.md, <value>`;
 - the version of this package differs from <base> (or --release) and a line of differences.tsv belongs to a group still open.
 
 One ending is declared and counts as passed, on both sides: the page errors test of the suite receiving every error in order except the
@@ -49,6 +51,10 @@ def read_differences(text: str) -> dict:
     return out
 
 
+def read_groups(text: str) -> dict:
+    return {row["group"]: row for row in table(text)}
+
+
 def read_reports(root) -> tuple:
     """({(side, system): {test: (outcome, message)}}, the files that are broken)"""
     results, broken = {}, []
@@ -71,6 +77,12 @@ def stock_alone_failed(recorded, fresh, ours, listed) -> bool:
 
 
 LATE_ERRORS_TESTS = tuple(f"tests.{api}.test_page_event_pageerror::test_page_errors_should_work[firefox]" for api in ("async", "sync"))
+
+
+def named(group, message: str) -> bool:
+    """Whether the message is the one of the group: a decided difference states the whole message, the others a part of it."""
+    find = re.fullmatch if RETAIL_SOURCE.match(group.get("source", "")) else re.search
+    return find(group["message"], message) is not None
 
 
 def only_the_last_errors_are_missing(message: str) -> bool:
@@ -114,7 +126,7 @@ def judge(stock, differences, groups, results, broken, fresh_stock=False, releas
             elif outcome == expected:
                 if groups.get(group, {}).get("class") != "race":
                     reds.append(f"{system} {test}: {outcome} as stock: remove its line from differences.tsv")
-            elif group in groups and groups[group]["message"] != "-" and not re.search(groups[group]["message"], message):
+            elif group in groups and groups[group]["message"] != "-" and not named(groups[group], message):
                 reds.append(f"{system} {test}: listed as {group} and the message does not name the refused feature: {message}")
         reds += [f"{system} {test}: ran and is not in stock.tsv" for test in sorted(ours) if (system, test) not in stock]
         if fresh_stock:
@@ -129,8 +141,31 @@ def judge(stock, differences, groups, results, broken, fresh_stock=False, releas
     return reds
 
 
-def shortened(base_stock, stock, base_differences, differences) -> list:
-    reds = [f"{key}: a new line of differences.tsv: the list may only shorten" for key in sorted(set(differences) - set(base_differences))]
+RETAIL_SOURCE = re.compile(r"retail: \S+ \S+\.md, .*\S")
+
+
+def not_a_decided_difference(name: str, base_groups, groups):
+    """Why the group of a new line does not let it in; None when it does."""
+    if name in base_groups:
+        return f"group {name} is not new: the list may only shorten"
+    group = groups.get(name)
+    if group is None:
+        return f"group {name} is not in groups.tsv"
+    if group["open"] != "no" or group["class"] == "race":
+        return f"group {name} is not closed: a new line states a decided difference, not an open one or a race"
+    if group["message"] in ("", "-"):
+        return f"group {name} names no message"
+    if not RETAIL_SOURCE.match(group["source"]):
+        return f"group {name} does not say what retail does (retail: <study repository> <file>.md, <value>)"
+    return None
+
+
+def shortened(base_stock, stock, base_differences, differences, base_groups, groups) -> list:
+    reds = []
+    for key in sorted(set(differences) - set(base_differences)):
+        why = not_a_decided_difference(differences[key], base_groups, groups)
+        if why:
+            reds.append(f"{key}: a new line of differences.tsv: {why}")
     reds += [f"{key}: stock.tsv lost this test" for key in sorted(set(base_stock) - set(stock))]
     return reds
 
@@ -196,7 +231,7 @@ def main(argv) -> int:
     release = "--release" in flags or ("--base" in flags and raises_the_version(flags[flags.index("--base") + 1]))
     stock = read_stock((HERE / "stock.tsv").read_text(encoding="utf-8"))
     differences = read_differences((HERE / "differences.tsv").read_text(encoding="utf-8"))
-    groups = {row["group"]: row for row in table((HERE / "groups.tsv").read_text(encoding="utf-8"))}
+    groups = read_groups((HERE / "groups.tsv").read_text(encoding="utf-8"))
     results, broken = read_reports(reports)
     notes = []
     settle(results, notes)
@@ -205,7 +240,8 @@ def main(argv) -> int:
         base = flags[flags.index("--base") + 1]
         if at(base, "official_suite/SHA") == (HERE / "SHA").read_text(encoding="utf-8"):
             reds += shortened(read_stock(at(base, "official_suite/stock.tsv")), stock,
-                              read_differences(at(base, "official_suite/differences.tsv")), differences)
+                              read_differences(at(base, "official_suite/differences.tsv")), differences,
+                              read_groups(at(base, "official_suite/groups.tsv")), groups)
     proposed(out, stock, differences, results, fresh)
     (out / "red.txt").write_text("".join(line + "\n" for line in reds), encoding="utf-8")
     print(f"{len(stock)} tests expected, {len(differences)} listed differences, {len(reds)} red")

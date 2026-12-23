@@ -22,7 +22,7 @@ def ours(a=("passed", ""), b=("passed", "")):
 
 
 def reds(differences, results, stock=STOCK, **flags):
-    return judge.judge(stock, differences, GROUPS, results, [], **flags)
+    return judge.judge(stock, differences, flags.pop("groups", GROUPS), results, [], **flags)
 
 
 def test_same_as_stock_is_green():
@@ -185,8 +185,42 @@ def test_the_plugin_reads_the_whole_list_of_the_failed_test(tmp_path):
 
 
 def test_the_lists_only_shorten():
-    assert judge.shortened(STOCK, STOCK, {("linux", "m::a"): "F178a"}, {}) == []
-    assert len(judge.shortened(STOCK, {}, {}, {("linux", "m::a"): "F178a"})) == 3
+    listed = {("linux", "m::a"): "F178a"}
+    old = {"F178a": {"open": "yes", "class": "1", "message": "-", "source": "server.py"}}
+    assert judge.shortened(STOCK, STOCK, listed, {}, old, old) == []
+    assert len(judge.shortened(STOCK, {}, {}, listed, old, old)) == 3
+
+
+NEW = {"open": "no", "class": "3", "message": r"assert 102 == 100", "source": "retail: Study notes/wheel.md, 102 px a notch"}
+
+
+def added(group, name="F236"):
+    return judge.shortened(STOCK, STOCK, {}, {("linux", "m::a"): name}, {"F178a": {}}, {"F178a": {}, name: group} if group else {})
+
+
+def test_a_new_line_of_a_decided_difference_comes_with_its_new_group():
+    assert added(NEW) == []
+
+
+@pytest.mark.parametrize("group,name,why", [
+    (NEW, "F178a", "is not new"),
+    (None, "F236", "is not in groups.tsv"),
+    (dict(NEW, open="yes"), "F236", "is not closed"),
+    (dict(NEW, **{"class": "race"}), "F236", "is not closed"),
+    (dict(NEW, message="-"), "F236", "names no message"),
+    (dict(NEW, source="server.py op_wheel"), "F236", "does not say what retail does"),
+    (dict(NEW, source="retail: Study notes/wheel.md"), "F236", "does not say what retail does"),
+])
+def test_any_other_new_line_is_red(group, name, why):
+    got = added(group, name)
+    assert len(got) == 1 and why in got[0]
+
+
+def test_a_new_line_is_red_when_the_test_fails_with_another_message():
+    listed = {("linux", "m::a"): "F236"}
+    assert not any("m::a" in r for r in reds(listed, ours(a=("failed", "assert 102 == 100")), groups={"F236": NEW}))
+    for message in ("assert 0 == 100", "assert 102 == 100 and then another thing"):
+        assert any("does not name" in r for r in reds(listed, ours(a=("failed", message)), groups={"F236": NEW}))
 
 
 def test_the_lists_of_this_tree_hold_together():
