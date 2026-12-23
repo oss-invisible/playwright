@@ -19,6 +19,7 @@ import threading
 from typing import Any, Dict
 
 import pytest
+from _font_families import FAMILIES
 from _retail_reference import Driver, run_retail_twin
 from _stock_twin import BrokenControl
 from _waits import wait_until
@@ -29,18 +30,6 @@ CASE = "1920x1080-dpr1.0"
 #: The names asked by local() in both states.
 LOCAL_NAMES = ["Segoe UI Variable", "SegoeUIVariable", "Segoe UI Variable Text", "Segoe UI Variable Small", "SitkaText", "Sitka Text", "SitkaTextItalic", "Sitka Small",
                "Sans Serif Collection", "Arial"]
-FAMILIES = [
-    "Arial", "Arial Black", "Bahnschrift", "Calibri", "Calibri Light", "Cambria", "Cambria Math", "Candara", "Candara Light", "Comic Sans MS", "Consolas", "Constantia", "Corbel",
-    "Corbel Light", "Courier New", "Ebrima", "Franklin Gothic", "Franklin Gothic Medium", "Gabriola", "Gadugi", "Georgia", "Impact", "Ink Free", "Javanese Text", "Leelawadee UI",
-    "Leelawadee UI Semilight", "Lucida Console", "Lucida Sans Unicode", "MS Gothic", "MS PGothic", "MS UI Gothic", "MV Boli", "Malgun Gothic", "Malgun Gothic Semilight", "Marlett",
-    "Microsoft Himalaya", "Microsoft JhengHei", "Microsoft JhengHei Light", "Microsoft JhengHei UI", "Microsoft JhengHei UI Light", "Microsoft New Tai Lue", "Microsoft PhagsPa",
-    "Microsoft Sans Serif", "Microsoft Tai Le", "Microsoft YaHei", "Microsoft YaHei Light", "Microsoft YaHei UI", "Microsoft YaHei UI Light", "Microsoft Yi Baiti", "MingLiU-ExtB",
-    "MingLiU_HKSCS-ExtB", "MingLiU_MSCS-ExtB", "Mongolian Baiti", "Myanmar Text", "NSimSun", "Nirmala Text", "Nirmala Text Semilight", "Nirmala UI", "Nirmala UI Semilight", "PMingLiU-ExtB",
-    "Palatino Linotype", "Sans Serif Collection", "Segoe Fluent Icons", "Segoe MDL2 Assets", "Segoe Print", "Segoe Script", "Segoe UI", "Segoe UI Black", "Segoe UI Emoji",
-    "Segoe UI Historic", "Segoe UI Light", "Segoe UI Semibold", "Segoe UI Semilight", "Segoe UI Symbol", "Segoe UI Variable", "SimSun", "SimSun-ExtB", "SimSun-ExtG", "Sitka", "Sitka Text",
-    "Sylfaen", "Symbol", "Tahoma", "Times New Roman", "Trebuchet MS", "Twemoji Mozilla", "Verdana", "Webdings", "Wingdings", "Yu Gothic", "Yu Gothic Light", "Yu Gothic Medium",
-    "Yu Gothic UI", "Yu Gothic UI Light", "Yu Gothic UI Semibold", "Yu Gothic UI Semilight",
-]
 ALIASES = [
     "Arabic Transparent", "Arabic Transparent Bold", "Arial Baltic", "Arial CE", "Arial CYR", "Arial Greek", "Arial TUR", "Courier", "Courier New Baltic", "Courier New CE",
     "Courier New CYR", "Courier New Greek", "Courier New TUR", "Helv", "Helvetica", "MS Sans Serif", "MS Serif", "MS Shell Dlg", "MS Shell Dlg 2", "Roman", "Script",
