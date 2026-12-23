@@ -549,7 +549,7 @@ class _Cdn:
         paths = self.paths = []
 
         class _Recorder(BaseHTTPRequestHandler):
-            def do_GET(self):  # noqa: N802
+            def do_GET(self):
                 paths.append(self.path)
                 self.send_response(404)
                 self.send_header("Content-Length", "0")
