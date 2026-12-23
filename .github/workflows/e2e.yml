@@ -1747,11 +1747,12 @@ jobs:
       fail-fast: false
       matrix:
         road: [direct, http_proxy, socks5]
-        part: [1, 2]
-        # The direct road waits longest, so it has twice the legs.
+        part: [1, 2, 3, 4, 5]
+        # The direct road waits longest (stock Playwright walks it too), so it has more legs; the rows are shared by measured time, tests/_broken_sites_parts.py.
         include:
-          - { road: direct, part: 3 }
-          - { road: direct, part: 4 }
+          - { road: direct, part: 6 }
+          - { road: direct, part: 7 }
+          - { road: direct, part: 8 }
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with: { fetch-depth: 1 }
@@ -1808,7 +1809,7 @@ jobs:
         env:
           PYTHONUNBUFFERED: "1"
           ROW: wrapper.e2e.broken_sites.${{ matrix.road }}
-          BROKEN_SITES_PART: ${{ matrix.part }}/${{ matrix.road == 'direct' && 4 || 2 }}
+          BROKEN_SITES_PART: ${{ matrix.part }}/${{ matrix.road == 'direct' && 8 || 5 }}
         run: |
           mapfile -t ARGS < <(tr -d '\r' < "$RUNNER_TEMP/broken_args.txt")
           JUNIT="$RUNNER_TEMP/broken-sites-e2e.xml"
@@ -1824,7 +1825,12 @@ jobs:
           suite = root if root.tag == "testsuite" else root.find("testsuite")
           counts = {k: int(suite.get(k, 0)) for k in ("tests", "failures", "errors", "skipped")}
           part, of = map(int, os.environ["BROKEN_SITES_PART"].split("/"))
-          want = {"tests": len(range(part - 1, rows[0]["min_tests"], of)), "failures": 0, "errors": 0, "skipped": 0}
+          sys.path.insert(0, "tests")
+          import _broken_sites_parts as parts
+          group = "direct" if os.environ["ROW"].endswith(".direct") else "proxy"
+          if len(parts.SECONDS[group]) != rows[0]["min_tests"]:
+              sys.exit("tests/_broken_sites_parts.py shares out %d rows, ci/required-suites.json wants %d" % (len(parts.SECONDS[group]), rows[0]["min_tests"]))
+          want = {"tests": len(parts.rows(group, part, of)), "failures": 0, "errors": 0, "skipped": 0}
           print("broken sites:", counts, "wanted:", want)
           if counts != want:
               sys.exit("this leg of the broken sites must be exactly %d tests (its part of the row, with its fragments), all passed: %s" % (want["tests"], counts))
@@ -1863,11 +1869,12 @@ jobs:
       fail-fast: false
       matrix:
         road: [direct, http_proxy, socks5]
-        part: [1, 2]
-        # The direct road waits longest, so it has twice the legs.
+        part: [1, 2, 3, 4, 5]
+        # The direct road waits longest (stock Playwright walks it too), so it has more legs; the rows are shared by measured time, tests/_broken_sites_parts.py.
         include:
-          - { road: direct, part: 3 }
-          - { road: direct, part: 4 }
+          - { road: direct, part: 6 }
+          - { road: direct, part: 7 }
+          - { road: direct, part: 8 }
     # TEMP and TMP on D:\a\_temp, as every Windows job that launches a browser (see e2e-windows): on C: the profiles saturate the disk.
     env:
       TEMP: 'D:\a\_temp'
@@ -1946,7 +1953,7 @@ jobs:
         env:
           PYTHONUNBUFFERED: "1"
           ROW: wrapper.e2e.broken_sites.${{ matrix.road }}
-          BROKEN_SITES_PART: ${{ matrix.part }}/${{ matrix.road == 'direct' && 4 || 2 }}
+          BROKEN_SITES_PART: ${{ matrix.part }}/${{ matrix.road == 'direct' && 8 || 5 }}
         run: |
           mapfile -t ARGS < <(tr -d '\r' < "$RUNNER_TEMP/broken_args.txt")
           JUNIT="$RUNNER_TEMP/broken-sites-e2e.xml"
@@ -1962,7 +1969,12 @@ jobs:
           suite = root if root.tag == "testsuite" else root.find("testsuite")
           counts = {k: int(suite.get(k, 0)) for k in ("tests", "failures", "errors", "skipped")}
           part, of = map(int, os.environ["BROKEN_SITES_PART"].split("/"))
-          want = {"tests": len(range(part - 1, rows[0]["min_tests"], of)), "failures": 0, "errors": 0, "skipped": 0}
+          sys.path.insert(0, "tests")
+          import _broken_sites_parts as parts
+          group = "direct" if os.environ["ROW"].endswith(".direct") else "proxy"
+          if len(parts.SECONDS[group]) != rows[0]["min_tests"]:
+              sys.exit("tests/_broken_sites_parts.py shares out %d rows, ci/required-suites.json wants %d" % (len(parts.SECONDS[group]), rows[0]["min_tests"]))
+          want = {"tests": len(parts.rows(group, part, of)), "failures": 0, "errors": 0, "skipped": 0}
           print("broken sites:", counts, "wanted:", want)
           if counts != want:
               sys.exit("this leg of the broken sites must be exactly %d tests (its part of the row, with its fragments), all passed: %s" % (want["tests"], counts))

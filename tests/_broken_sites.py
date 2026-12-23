@@ -33,6 +33,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
+import _broken_sites_parts
 import _retail_reference as retail
 from _doh_servers import DOH_HOST, DOH_PROVIDER_PREFS, DohGateway, FakeDoh, relay
 from _dualstack_cells import CellRetailSession, copy_trust_model, prepare_trust_model_by_retail
@@ -46,8 +47,8 @@ from _waits import wait_until
 
 #: Seconds after which a way that never settled is read as it is and marked stuck. A guard against a hang, never a measure: both browsers are judged the same way.
 GUARD_S = 90.0
-#: The client's wait in a repeated reading: the first reading judges what the client answers, the others read only the site.
-AGAIN_S = 30.0
+#: The client's wait in every reading, the same for ours and stock: a goto that never returns ends here (seen: ``wait_until="load"`` on a page that ends in an error).
+CLIENT_S = 30.0
 #: How long the button stays down in every click of the three sides: Firefox connects ahead on the press, so the same gesture gives the same connection timings.
 CLICK_HOLD_MS = 100
 #: How long after a page arrived our side is left open for a request retail Firefox made (the icon of the tab): the reading ends when it reaches the server.
@@ -165,10 +166,11 @@ def parse_sni(hello: bytes) -> Optional[str]:
     return None
 
 
-def rows_of_this_part() -> List[str]:
-    """The rows a leg of CI walks: ``BROKEN_SITES_PART`` is ``n/of`` and takes one row in ``of``; without it, every row."""
+def rows_of_this_part(road: str) -> List[str]:
+    """The rows a leg of CI walks: ``BROKEN_SITES_PART`` is ``n/of``; without it, every row."""
     part, _, of = os.environ.get("BROKEN_SITES_PART", "1/1").partition("/")
-    return list(ROWS)[int(part) - 1::int(of)]
+    mine = set(_broken_sites_parts.rows(road, int(part), int(of)))
+    return [name for name in ROWS if name in mine]
 
 
 def labels(host: str) -> Tuple[str, str]:
@@ -570,13 +572,12 @@ def _worker(r: Request) -> bool:
     return r.page("<script>navigator.serviceWorker.register('/sw.js').then(function(){return navigator.serviceWorker.ready}).then(function(){return new Promise(function(ok){if(navigator.serviceWorker.controller)ok();else navigator.serviceWorker.oncontrollerchange=ok})}).then(function(){location.href='/final'},function(e){window.__log('sw:'+e.name);window.__log('mark')})</script>", "first")
 
 
-_EVENT = "<script>function e(n){new Image().src='/ev/'+n}addEventListener('beforeprint',function(){e('beforeprint')});addEventListener('afterprint',function(){e('afterprint')})</script>"
-
-
+# A page stopped by its modal print answers no command: both print pages say what happens to them by ``sendBeacon``, and are judged at the server alone.
 def _print_at_load(r: Request) -> bool:
     if r.path == "/next":
         return r.page(title="next")
-    return r.page(_EVENT + "<script>e('before');window.print();e('returned')</script>", "first")
+    return r.page("<script>function e(n){navigator.sendBeacon('/ev/'+n)}addEventListener('beforeprint',function(){e('beforeprint')});"
+                  "addEventListener('afterprint',function(){e('afterprint')});e('before');window.print();e('returned')</script>", "first")
 
 
 # window.print() asks for no activation: the page calls it itself once its load is over, when a fetch of its own answers. What the page sees goes to
@@ -609,6 +610,7 @@ _TOP = ("goto-commit", "goto-dcl", "goto-load", "click", "open")
 ROWS: Dict[str, Row] = {row.name: row for row in (
     Row("control", _final),
     # A light page, two ways: the race of the two speculative connections (``secureConnectionStart > 0``) is read here and nowhere else.
+    # F231: ours opens the secure connection ahead in more readings than retail. Red until it is fixed.
     Row("secure-connection-share", _final, modes=("goto-load", "click"), share=True),
     Row("refused-443", _final, scheme="http", tls="refused"),
     Row("silent-443", _final, scheme="http", tls="silent"),
@@ -634,7 +636,10 @@ ROWS: Dict[str, Row] = {row.name: row for row in (
     Row("no-content-type", _no_type),
     Row("length-short", _length(50), modes=_NO_LOAD, mark="pageshow:"),
     Row("length-long", _length(-30), mark="rs:"),
-    Row("broken-gzip", _broken_gzip, mark="rs:", readings=3),
+    # F232: the icon request of this page is cancelled by the error page in both browsers; ours reaches the server in fewer readings. Red until it is fixed.
+    # Two rows, one per kind of way: together they are longer than a leg may be.
+    Row("broken-gzip", _broken_gzip, modes=("goto-commit", "goto-dcl", "goto-load"), mark="rs:", readings=3),
+    Row("broken-gzip-gesture", _broken_gzip, modes=("click", "open", "iframe"), mark="rs:", readings=3),
     Row("empty-page", _empty, no_document=True),
     Row("status-204", _no_content, no_document=True),
     Row("page-50mb", _big),
@@ -878,7 +883,7 @@ class Road:
         since = self.sites.mark()
         page = new_page()
         began = time.monotonic()
-        wait = (AGAIN_S if again else GUARD_S) * 1000
+        wait = CLIENT_S * 1000
         try:
             if way in WAIT_UNTIL:
                 page.goto(url, wait_until=WAIT_UNTIL[way], timeout=wait)
@@ -926,8 +931,8 @@ class Road:
         def poke() -> None:
             page.wait_for_timeout(1)
 
-        # A page stopped by its modal print answers no command: this way is read at the server alone.
-        out = {"requests": self._beacons(host, since)} if way == "print-timer" else self.settle(row, host, read, poke, since, expect)
+        # A page stopped by its modal print answers no command: these ways are read at the server alone.
+        out = {"requests": self._beacons(host, since, way)} if way in PRINT_WAYS else self.settle(row, host, read, poke, since, expect)
         out["api"], out["took"], out["connections"] = api, took, self.sites.connections(host, began)
         return out
 
@@ -937,8 +942,10 @@ class Road:
         if not wait_until(lambda: any(one[3] in said for one in self.sites.seen(host, since)), GUARD_S, _pump):
             raise RuntimeError("the page of %s never reached window.print()" % host)
 
-    def _beacons(self, host: str, since: int) -> List[List[str]]:
-        """What the server got of a page that prints after its load, in no order of its own: the beacons race each other."""
+    def _beacons(self, host: str, since: int, way: str) -> List[List[str]]:
+        """What the server got of a page that prints, in no order of its own: the beacons race each other. A print at load is read once ``print()`` returned."""
+        if way == "print":
+            wait_until(lambda: any(one[3] == "/ev/returned" for one in self.sites.seen(host, since)), CLIENT_S, _pump)
         return sorted(self.sites.seen(host, since))
 
     def theirs(self, row: Row, way: str, again: int = 0) -> Dict[str, Any]:
@@ -981,7 +988,7 @@ class Road:
             if way in PRINT_WAYS:
                 self._until_printing(host, since, way)
                 if way == "print":
-                    command("WebDriver:Navigate", {"url": url + "next"})
+                    attempt("WebDriver:Navigate", {"url": url + "next"})
                 return
             # A frame that asks for a password opens its prompt while the launcher loads, and the session answers nothing until it is closed.
             if not wait_until(lambda: loaded("go"), GUARD_S, lambda: (dismiss(), _pump())):
@@ -1012,7 +1019,7 @@ class Road:
         try:
             began = time.monotonic()
             go()
-            out = {"requests": self._beacons(host, since)} if way == "print-timer" else self.settle(row, host, read, dismiss, since)
+            out = {"requests": self._beacons(host, since, way)} if way in PRINT_WAYS else self.settle(row, host, read, dismiss, since)
             out["connections"] = self.sites.connections(host, began)
             # Recorded, not compared: which windows are there, and whether the one the way began in is one of them.
             handles = command("WebDriver:GetWindowHandles")
@@ -1050,7 +1057,8 @@ const w = (window.wrappedJSObject || window).__w;
 if (w === undefined) return 'not called';
 if (w === null) return 'null';
 let href; try { href = w.location.href } catch (e) { href = e.name }
-return 'closed=' + w.closed + ' href=' + href.replace(/^(https?:\\/\\/)[^.]+\\./, '$1way.');
+let own; try { own = w.opener === (window.wrappedJSObject || window) } catch (e) { own = e.name }
+return 'closed=' + w.closed + ' opener=' + own + ' href=' + href.replace(/^(https?:\\/\\/)[^.]+\\./, '$1way.');
 }"""
 
 
@@ -1101,7 +1109,7 @@ def differences(row: Row, way: str, ours: Dict[str, Any], theirs: Dict[str, Any]
         if key not in client and ours.get(key) != theirs.get(key):
             out.append("%s: ours %r, retail %r" % (key, ours.get(key), theirs.get(key)))
     reached = {"goto-load": ("complete",), "goto-dcl": ("interactive", "complete")}.get(way)
-    opened = not theirs.get("uri", "").startswith(("about:neterror", "about:certerror", "unreadable", "no ")) and not row.no_document and not theirs.get("stuck") and (reached is None or theirs.get("ready") in reached)
+    opened = "uri" in theirs and not theirs["uri"].startswith(("about:neterror", "about:certerror", "unreadable", "no ")) and not row.no_document and not theirs.get("stuck") and (reached is None or theirs.get("ready") in reached)
     if ours.get("api") and opened:
         out.append("the client raised %s on a page retail opens" % ours["api"])
     return out

@@ -15,7 +15,7 @@ def road(firefox_binary, tmp_path_factory):
     built.close()
 
 
-@pytest.mark.parametrize("row", sites.rows_of_this_part())
+@pytest.mark.parametrize("row", sites.rows_of_this_part("proxy"))
 def test_a_broken_site_is_like_retail(road, row):
     found = sites.judge(road, sites.ROWS[row])
     assert not found, "\n".join(found)

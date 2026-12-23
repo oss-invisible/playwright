@@ -2,6 +2,7 @@
 import json
 
 import _broken_sites as sites
+import _broken_sites_parts
 
 
 def _pairs(ours_open: int, retail_open: int, extra_ours: str = "http/1.1"):
@@ -37,3 +38,10 @@ def test_the_other_values_of_nav_are_still_compared_as_a_set():
 def test_the_share_is_judged_on_its_page_only():
     lines = sites.over_the_readings(sites.ROWS["control"], "click", _pairs(30, 9))[0]
     assert lines == []
+
+
+def test_every_row_is_shared_out_to_one_leg():
+    """CI walks a row only if _broken_sites_parts has its seconds: a row without them would be on no leg."""
+    for group, of in (("direct", 8), ("proxy", 5)):
+        legs = [_broken_sites_parts.rows(group, part, of) for part in range(1, of + 1)]
+        assert sorted(name for leg in legs for name in leg) == sorted(sites.ROWS), group
