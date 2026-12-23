@@ -5,7 +5,8 @@ the destination is named to the proxy, which resolves it. Retail Firefox of the 
 (``BrokenControl`` when it does not).
 
 Two launches, the two ways a session takes the road of its proxy: a browser with a context of its own that has no proxy (the road of the launch), and a persistent context with the proxy (the default context).
-The persistent launch with a silent provider also counts the questions of the confirmation of the DoH of the road: the road is confirmed once.
+The persistent launch with a silent provider also counts the questions of the confirmation of the DoH of the road before the first navigation: the road is confirmed once when it is born.
+A navigation on a road whose DoH did not answer asks it once more, so what is asked after it is not part of this count.
 """
 from __future__ import annotations
 
@@ -128,6 +129,7 @@ def test_a_page_opens_behind_a_proxy_when_the_doh_does_not_answer(kind, failure,
     url = lab.new_url(lab.h2_site.port)
     asked = len(lab.doh.queries)
     with _ours(lab, kind, failure, persistent, trust_model, tmp_path) as (page, proxy):
+        at_birth = [q for q in lab.doh.queries[asked:] if q.name.lower().rstrip(".") == CONFIRMATION_NS and q.qtype == QTYPE_NS]
         problem = _open(page, url)
         given = _names_given_to(proxy, host_of(url))
     launch = "a persistent context" if persistent else "a browser"
@@ -135,6 +137,5 @@ def test_a_page_opens_behind_a_proxy_when_the_doh_does_not_answer(kind, failure,
     assert given, ("the page opened and the proxy was not given the name %s. Where: %s behind the %s proxy with a %s DoH provider; the proxy recorded %r. How to fix: the road whose DoH did not answer sends the name. %s"
                    % (host_of(url), launch, kind, failure, [(r.get("command"), r.get("target_kind"), r.get("target"), r.get("outcome")) for r in proxy.records][-12:], RULE))
     if persistent and failure == SILENT:
-        confirmations = [q for q in lab.doh.queries[asked:] if q.name.lower().rstrip(".") == CONFIRMATION_NS and q.qtype == QTYPE_NS]
-        assert len(confirmations) == 1, ("the DoH of the road of a persistent context was asked to confirm itself %d time(s), not once. Where: the questions of the FakeDoh for %s NS. What: the default context "
-                                         "behind the proxy of the launch is on the road of the launch, which is confirmed once. How to fix: juggler/TargetRegistry.js in the engine" % (len(confirmations), CONFIRMATION_NS))
+        assert len(at_birth) == 1, ("the DoH of the road of a persistent context was asked to confirm itself %d time(s) before its first navigation, not once. Where: the questions of the FakeDoh for %s NS. What: the default context "
+                                         "behind the proxy of the launch is on the road of the launch, which is confirmed once. How to fix: juggler/TargetRegistry.js in the engine" % (len(at_birth), CONFIRMATION_NS))
