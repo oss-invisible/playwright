@@ -981,6 +981,8 @@ class CellRetailSession(retail.RetailSession):
         self.marionette_recommended = marionette_recommended
         #: ``first_startup`` True puts the command-line flag ``-first-startup`` before the URL (``FIRST_STARTUP_FLAG``): on a new profile the first window waits for the first Nimbus update.
         self.first_startup = first_startup
+        #: The prefs of the declared state this session leaves out of its ``user.js`` so that an enrollment of Nimbus is what gives them their value (``prepare_nimbus_model``); a pref of the case stays.
+        self.left_to_the_enrolment: Tuple[str, ...] = ()
 
     def profile_prefs(self) -> Dict[str, Any]:
         """The preferences the ``user.js`` of this session holds, and the prefs of the case on top."""
@@ -989,6 +991,8 @@ class CellRetailSession(retail.RetailSession):
             prefs["layout.css.devPixelsPerPx"] = str(self.dpr)
         else:
             prefs = lab_retail_prefs(self.dpr)
+        for name in self.left_to_the_enrolment:
+            prefs.pop(name, None)
         prefs.update(self.prefs)
         return prefs
 
@@ -1201,6 +1205,9 @@ def prepare_nimbus_model(executable: str, model: Path, trust_model: Path, prefs:
         raise ValueError("prepare_nimbus_model needs the profile files that trust the CA of the lab: %s is not a directory" % trust_model)
     session = CellRetailSession(executable, dict(prefs or {}), {}, trust_model=Path(trust_model))
     model = Path(model)
+    # The model stands for a browser whose rollouts came from its enrollments: it declares none of them, and what the enrollment wrote in its prefs.js stays there.
+    from_the_enrolment = tuple(rollout.pref for rollout in ROLLOUTS if rollout.pref not in session.prefs)
+    session.left_to_the_enrolment = from_the_enrolment
     with session:
         def updated() -> bool:
             value = session.call("chrome", "WebDriver:ExecuteScript", {"script": UPDATE_DONE_JS, "args": [nimbus.UPDATE_DONE_PREF]}).get("value")
@@ -1216,7 +1223,7 @@ def prepare_nimbus_model(executable: str, model: Path, trust_model: Path, prefs:
         if code != 0:
             raise RuntimeError("the retail browser of the model ended with code %s" % code)
         nimbus.copy_profile_model(session.profile_directory, model)
-        nimbus.strip_prefs(model / "prefs.js", session.profile_prefs())
+        nimbus.strip_prefs(model / "prefs.js", [name for name in session.profile_prefs() if name not in from_the_enrolment])
     slugs = nimbus.read_enrolled_slugs(model)
     problems = nimbus.enrolment_problems(slugs)
     if problems:
