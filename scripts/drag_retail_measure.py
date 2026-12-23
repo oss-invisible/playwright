@@ -136,6 +136,7 @@ for number in range(ROUNDS):
         try:
             records = control._retail(sites.url("A", "/page"), sites)
             drag = [row[0] for row in records["drag and drop"]]
+            print("rule broken by retail:", control._wrong(records), "| drag rows", sorted(set(map(repr, records["drag and drop"]))), flush=True)
         except Exception as failure:  # noqa: BLE001  a failed round is the thing studied
             outcome, drag = "%s: %s" % (type(failure).__name__, failure), None
         heard = [(seen["query"]["type"][0], seen["query"]["x"][0], seen["query"]["y"][0]) for seen in sites.seen("A", "/drag")]
