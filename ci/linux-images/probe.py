@@ -246,6 +246,33 @@ def without_traces(diagnose):
                 pass
 
 
+def profile_lock(binary):
+    """The target of the profile's `lock` link of the running browser started from `binary`, or None. Firefox writes it as
+    "<address>:+<pid>", the address being what the machine's own host name resolves to, or 127.0.0.1 when it does not look it up."""
+    home = os.path.dirname(os.path.realpath(binary))
+    for entry in os.listdir("/proc"):
+        if not entry.isdigit():
+            continue
+        try:
+            with open("/proc/%s/cmdline" % entry, "rb") as handle:
+                args = handle.read().decode("utf-8", "replace").split("\0")
+            if "-contentproc" in args or os.path.dirname(os.path.realpath(args[0])) != home:
+                continue
+            flag = next(a for a in ("-profile", "--profile") if a in args)
+            return os.readlink(os.path.join(args[args.index(flag) + 1], "lock"))
+        except (OSError, StopIteration, IndexError):
+            continue
+    return None
+
+
+def lock_findings(target):
+    """What is wrong with our profile lock: a lock with an address other than the loopback one means the machine's own host name was
+    looked up, and a lock that was not found shows nothing."""
+    if (target or "").startswith("127.0.0.1:"):
+        return []
+    return ["the profile lock is %r, not on 127.0.0.1" % target]
+
+
 def run_ours(url, launch):
     seen, step = {}, "import"
     log = os.path.join(CORES, XVFB_LOG % os.getpid())
@@ -267,6 +294,8 @@ def run_ours(url, launch):
             step = "read"
             seen["text"] = page.inner_text("#t")
             seen["canvas"] = page.evaluate("() => {%s}" % CANVAS_JS)
+            step = "lock"
+            seen["lock"] = profile_lock(given.get("binary_path") or our_binary())
             step = "screenshot"
             seen["colours"] = colours(page.screenshot())
             step = "download"
@@ -275,7 +304,7 @@ def run_ours(url, launch):
             with open(download.value.path(), "rb") as handle:
                 seen["download"] = handle.read() == PAYLOAD
             step = "close"
-        bad = judge(seen)
+        bad = judge(seen) + lock_findings(seen.get("lock"))
         fact(browser="ours", launch=launch, ok=not bad, step="done", error="; ".join(bad))
     except BaseException as error:
         traceback.print_exc()
@@ -343,6 +372,8 @@ def run_reference(url, launch, mode):
         step = "read"
         seen["text"] = call("POST", session + "/execute/sync", {"script": "return document.getElementById('t').innerText", "args": []})
         seen["canvas"] = call("POST", session + "/execute/sync", {"script": CANVAS_JS, "args": []})
+        step = "lock"
+        lock = profile_lock(os.path.join(ROOT, "ref", "firefox", "firefox"))
         step = "screenshot"
         seen["colours"] = colours(base64.b64decode(call("GET", session + "/screenshot")))
         step = "download"
@@ -364,7 +395,7 @@ def run_reference(url, launch, mode):
             xvfb.wait()
         shutil.rmtree(work, ignore_errors=True)
         bad = judge(seen)
-        fact(browser="ref-" + mode, launch=launch, ok=not bad, step="done", error="; ".join(bad))
+        fact(browser="ref-" + mode, launch=launch, ok=not bad, step="done", error="; ".join(bad), lock=lock)
     except BaseException as error:
         traceback.print_exc()
         fact(browser="ref-" + mode, launch=launch, ok=False, step=step, error=("%s: %s" % (type(error).__name__, error))[:1500])

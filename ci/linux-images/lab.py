@@ -182,6 +182,11 @@ def judge(result):
     reference = launches(facts, "ref-headless") or launches(facts, "ref-xvfb")
     if reference != reference_opens(result["cell"]):
         bad.append("the official Firefox %s here and the cell declares the opposite" % ("works" if reference else "does not work"))
+    # The control of the lock check: the official Firefox looks its host name up, so its lock shows the container's address. Where it
+    # does not (no address but the loopback one, or no lock found), a loopback lock of ours would prove nothing.
+    control = [f.get("lock") or "" for f in facts if str(f.get("browser", "")).startswith("ref-") and "launch" in f and f["ok"]]
+    if any(not lock or lock.startswith("127.") for lock in control):
+        bad.append("the official Firefox's profile lock does not show a host name lookup here: %s" % sorted(set(control)))
     if not launches(facts, "ours"):
         errors = [f["error"] for f in facts if f.get("browser") == "ours" and "launch" in f and not f["ok"]]
         if reference:
