@@ -344,7 +344,8 @@
    "tests/test_fakeweb_p4_e2e.py",
    "tests/test_the_fake_web_behind_a_proxy_double_ends_as_stock_behind_the_same_double_e2e.py",
    "tests/test_sizes_are_counted_as_on_stock_e2e.py",
-   "tests/test_the_hops_of_a_redirect_are_linked_e2e.py"
+   "tests/test_the_hops_of_a_redirect_are_linked_e2e.py",
+   "tests/test_downloads_after_the_close_answer_as_stock_e2e.py"
   ],
   "marker": "e2e",
   "needs_root": false,
@@ -531,6 +532,7 @@
    "tests/test_a_context_proxy_carries_its_measured_udp_exit.py",
    "tests/test_a_context_route_leaves_the_cache_on.py",
    "tests/test_a_context_that_closes_owes_only_its_keepalive.py",
+   "tests/test_a_context_that_closes_takes_its_downloads.py",
    "tests/test_a_context_that_closes_walks_a_copy_of_its_downloads.py",
    "tests/test_a_context_with_a_proxy_of_its_own_follows_the_exit_of_that_proxy.py",
    "tests/test_a_context_with_its_own_proxy_follows_its_exit_mid_session.py",
@@ -1059,6 +1061,7 @@
    "tests/test_a_context_proxy_carries_its_measured_udp_exit.py",
    "tests/test_a_context_route_leaves_the_cache_on.py",
    "tests/test_a_context_that_closes_owes_only_its_keepalive.py",
+   "tests/test_a_context_that_closes_takes_its_downloads.py",
    "tests/test_a_context_that_closes_walks_a_copy_of_its_downloads.py",
    "tests/test_a_context_with_a_proxy_of_its_own_follows_the_exit_of_that_proxy.py",
    "tests/test_a_context_with_its_own_proxy_follows_its_exit_mid_session.py",
