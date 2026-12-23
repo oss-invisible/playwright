@@ -1990,7 +1990,7 @@ def test_the_gpu_of_the_candidate_is_compared_with_the_gpu_of_a_published_core_b
 
 
 def _published_that_reads(machine, add=None, refuse=None):
-    """A stand-in of the published core: the candidate's own emitter, with the CSS size of the screen as the published core divides it (the panel by the scale Windows names), then `add` on top."""
+    """A stand-in of the published core: the candidate's own emitter, then `add` on top."""
     p = machine.personas.P
     real = machine._prefs_module()
     calls = []
@@ -2000,8 +2000,6 @@ def _published_that_reads(machine, add=None, refuse=None):
         if refuse is not None and len(calls) % 2 == 0:  # per seed the bridge asks the seed's own machine first and then the machine of the pin: the second is the one the published core refuses
             raise ValueError(refuse)
         emitted = dict(real.translate_profile_to_prefs(profile, **dict(kw, extra_prefs=None)))
-        emitted[p + "screen.width"] = int(profile.screen.width / profile.screen.dpr + 0.5)  # the published core: the panel by the scale Windows names (_fpforge/profile.py `_css`)
-        emitted[p + "screen.height"] = int(profile.screen.height / profile.screen.dpr + 0.5)
         emitted.update(add or {})
         emitted.update(extra_prefs or {})  # extra_prefs is applied last
         return emitted
@@ -2009,36 +2007,8 @@ def _published_that_reads(machine, add=None, refuse=None):
     return types.SimpleNamespace(translate_profile_to_prefs=published)
 
 
-def test_the_css_size_of_a_screen_at_a_scale_the_two_cores_divide_differently_is_declared_in_the_machine_file_and_not_given_to_the_published_core(monkeypatch):
-    """At 225% the candidate reads a 2880x1800 panel as 1296x810 (60 / 27 app units per device pixel, as retail Firefox does: invisible_core/_fpforge/profile.py:845) and the published core
-    as 1280x800 (the panel by the scale Windows names), from the same pins (screen.width, screen.height and screen.dpr in device pixels, which both cores agree on): final 15, seed 2494.
-    The published engine refuses to be given 1296 at 2.25 over a 2880 panel, and the published core refuses the scale 60 / 27 (run 50808685132, core 74.88.0 and engine firefox-74), so the
-    published side is NOT given the candidate's size by extra_prefs: the bridge writes the difference per seed under `derived`, with both values and the reason, and only for these two prefs
-    at a scale that is not a whole number of app units; any other pref that differs after the pins is still exit 2."""
-    machine = _machine()
-    p = machine.personas.P
-    exported = machine.export([2494], varies_seeds=40)
-    pin = exported["seeds"]["2494"]["pin"]
-    want = exported["seeds"]["2494"]["prefs"]
-    assert want[p + "screen.width"] != int(pin["screen.width"] / pin["screen.dpr"] + 0.5), "seed 2494 is a scale that is not a whole number of app units: the two cores differ"
-    fake = _published_that_reads(machine)
-    monkeypatch.setattr(machine, "_prefs_module", lambda: fake)
-    doc = machine.bridge(exported, overlay={})
-    body = doc["seeds"]["2494"]
-    assert p + "screen.width" not in body["extra_prefs"] and p + "screen.height" not in body["extra_prefs"], "the published side is not given the candidate's css size"
-    assert not set(body["extra_prefs"]) & set(body["moved"]) & {p + "screen.width", p + "screen.height"}
-    assert sorted(body["derived"]) == [p + "screen.height", p + "screen.width"]
-    width = body["derived"][p + "screen.width"]
-    assert (width["published"], width["candidate"], width["panel"], width["dpr"]) == (int(pin["screen.width"] / pin["screen.dpr"] + 0.5), want[p + "screen.width"], pin["screen.width"], pin["screen.dpr"])
-    assert width["why"]
-    exported["seeds"]["2494"]["prefs"][p + "audio.sample_rate"] += 1
-    with pytest.raises(machine.NotTheSameMachine, match=r"1 pref\(s\) of the machine differ after the pins\n.*audio\.sample_rate"):
-        machine.bridge(exported, overlay={})
-
-
 def test_a_css_size_that_differs_where_both_cores_read_the_same_scale_or_by_another_value_is_not_the_same_machine(monkeypatch):
-    """The only size the bridge accepts is the candidate's formula at a scale that is not a whole number of app units. At a whole scale (both cores divide by the same number) a different size is a finding,
-    and so is a size that is neither the published formula nor the candidate's at 2.25."""
+    """The bridge accepts no CSS size of the screen but the candidate's own: a different one is a finding, at a whole scale (1.0 and so on) and at a scale that is not (2.25)."""
     machine = _machine()
     p = machine.personas.P
     def is_whole(dpr):  # 60 / round(60 / dpr) is the scale itself
@@ -2055,6 +2025,12 @@ def test_a_css_size_that_differs_where_both_cores_read_the_same_scale_or_by_anot
     fake = _published_that_reads(machine, add={p + "screen.width": 1})
     monkeypatch.setattr(machine, "_prefs_module", lambda: fake)
     with pytest.raises(machine.NotTheSameMachine, match=r"screen\.width is 1 here"):
+        machine.bridge(exported, overlay={})
+    pin = exported["seeds"]["2494"]["pin"]
+    by_the_windows_scale = int(pin["screen.width"] / pin["screen.dpr"] + 0.5)  # the panel by the scale Windows names: what a core that did not live 60 / 27 would say
+    fake = _published_that_reads(machine, add={p + "screen.width": by_the_windows_scale})
+    monkeypatch.setattr(machine, "_prefs_module", lambda: fake)
+    with pytest.raises(machine.NotTheSameMachine, match=rf"screen\.width is {by_the_windows_scale} here"):
         machine.bridge(exported, overlay={})
 
 

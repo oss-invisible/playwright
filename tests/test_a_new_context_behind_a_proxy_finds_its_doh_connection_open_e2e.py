@@ -4,10 +4,14 @@ The model. A home user's Firefox opens its DNS-over-HTTPS connection when it sta
 page waits for no handshake with the provider. A context behind a proxy is that user. When the road of the context (its proxy) is born, the DoH tunnel through that proxy should already be open before the first
 navigation of the context, and the first navigation should open no new DoH tunnel through it.
 
+Which tunnels are the navigation's. A navigation opens a DoH tunnel only to ask about the host of the page (or a name under it, the record of its HTTPS service included), so a tunnel is the navigation's by that cause and never by the time alone (a browser that starts may open two tunnels
+a few milliseconds apart, and the wait ends on the first): with no question for that host, no tunnel is the navigation's; with such questions, a tunnel recorded since the navigation began is the navigation's when it carried one of them, or when it carried no question at all while one of them went on a tunnel opened since the navigation began. Which tunnel carried a question is read from the
+connection (``FakeDoh.direct_questions`` and the ``upstream_port`` of the proxy's record), not from a clock.
+
 What each outcome means (the tunnels are the CONNECTs the proxy that carries the road recorded for the port of the DoH provider of the lab):
 
-* WARM: at least one DoH tunnel was recorded before the first navigation began, and none from the moment it began until the page loaded. This is the model.
-* COLD: no DoH tunnel before the first navigation, at least one from its beginning: the first page opens the DoH connection and waits for it. This is what the engine does when nothing opens it earlier.
+* WARM: at least one DoH tunnel was recorded before the first navigation began, and none is the navigation's. This is the model.
+* COLD: no DoH tunnel before the first navigation, at least one of the navigation's: the first page opens the DoH connection and waits for it. This is what the engine does when nothing opens it earlier.
 * NOT WARMED WITHIN THE GUARD: no DoH tunnel was recorded on the proxy within ``GUARD_S`` seconds of the birth of the page (the guard expired), so the cell navigated anyway; the red that then comes has this name, never COLD
   (COLD is a first page that opens the tunnel when a tunnel was there to be waited for, this is a tunnel that never came). The message says how many tunnels the navigation opened after the guard.
 * OTHER: anything else (no tunnel at all, or tunnels on both sides of the first navigation). The message lists every DoH record of the proxy: command, target, port, and the time of the record relative to the
@@ -38,7 +42,7 @@ The page is a new name of the lab's zone on the TLS site of the lab (``Lab.new_u
 CONNECT to the site arrives there too. For ours the cell also asks that the FakeDoh received a question for the host of the page: a navigation that never asked it did not run the path the verdict is about
 (a lab failure, never a pass). Retail behind a proxy that takes the name is not asked that: it sends the name to the proxy and need not look it up, and what it did is in the message.
 
-Outcomes are judged, never seconds. The timestamps are the order of events (a record of the proxy against the beginning of the navigation, both read from one clock); no duration is asserted. The only wait is
+Outcomes are judged, never seconds. A timestamp only says whether a tunnel was recorded before or since the navigation began (a record of the proxy and the beginning of the navigation, both read from one clock); whose tunnel it is is read from the question it carried; no duration is asserted. The only wait is
 ``GUARD_S``, the deadline of "a DoH tunnel exists on that proxy since the context was made": a deadline on an event, not a pause. When it passes the cell navigates anyway and judges what it finds; a red that comes
 after an expired guard is named NOT WARMED WITHIN THE GUARD.
 
@@ -208,6 +212,16 @@ def _wait_for_a_doh_tunnel(lab: Lab, proxy: lab_of.LabProxy, since: float, pump:
     return wait_until(lambda: any(r["at"] >= since for r in _doh_records(lab, proxy)), GUARD_S, pump)
 
 
+def _of_the_navigation(since_nav: List[Dict[str, Any]], questions: List[Tuple[str, int, int]], host: str) -> List[Dict[str, Any]]:
+    """Of the DoH tunnels recorded since the navigation began, the ones the navigation opened (see the module docstring). ``questions`` are ``FakeDoh.direct_questions``, ``host`` the host of the page."""
+    ports_of_host = {port for name, _qtype, port in questions if name == host or name.endswith("." + host)}
+    if not ports_of_host:
+        return []
+    ports_asked = {port for _name, _qtype, port in questions}
+    opened_to_ask = any(r.get("upstream_port") in ports_of_host for r in since_nav)
+    return [r for r in since_nav if r.get("upstream_port") in ports_of_host or (opened_to_ask and r.get("upstream_port") not in ports_asked)]
+
+
 def _outcome(before: List[Dict[str, Any]], by_navigation: List[Dict[str, Any]]) -> str:
     if before and not by_navigation:
         return WARM
@@ -221,7 +235,7 @@ def _records_text(records: List[Dict[str, Any]], t_nav: float) -> str:
 
 
 def _navigate_and_judge(lab: Lab, proxy: lab_of.LabProxy, since: float, goto: Callable[[str], Any], who: str, kind: str, ask_the_lookup: bool, warmed: bool) -> None:
-    """The first navigation of the context and the verdict. ``before`` are the DoH tunnels of ``proxy`` recorded from ``since`` until the navigation began, ``by_navigation`` those recorded from its beginning, once the page
+    """The first navigation of the context and the verdict. ``before`` are the DoH tunnels of ``proxy`` recorded from ``since`` until the navigation began, ``by_navigation`` the ones the navigation opened (``_of_the_navigation``), read once the page
     loaded. ``warmed`` is whether the wait for a DoH tunnel ended with one (False: the guard expired). With ``ask_the_lookup`` the FakeDoh must have received a question for the host of the page, else the cell did not run the path it is about and the failure is the lab's."""
     url = lab.new_url()
     host = lab_of.host_of(url)
@@ -234,13 +248,18 @@ def _navigate_and_judge(lab: Lab, proxy: lab_of.LabProxy, since: float, goto: Ca
         error = "%s: %s" % (type(failure).__name__, text.splitlines()[0] if text else "")
     records = _doh_records(lab, proxy)
     before = [r for r in records if since <= r["at"] < t_nav]
-    by_navigation = [r for r in records if r["at"] >= t_nav]
+    since_nav = [r for r in records if r["at"] >= t_nav]
+    by_navigation = _of_the_navigation(since_nav, list(lab.doh.direct_questions), host)
     outcome = _outcome(before, by_navigation)
     asked = lab.doh.queries_for(host)
-    detail = "%s behind the %s proxy that carries its road: %d DoH tunnel(s) before the first navigation, %d from its beginning to the load of the page; the FakeDoh received %d question(s) for %s; " \
-             "the navigation said %s; records: %s" % (who, kind, len(before), len(by_navigation), len(asked), host, error or "nothing wrong", _records_text(records, t_nav))
+    detail = "%s behind the %s proxy that carries its road: %d DoH tunnel(s) before the first navigation, %d opened by the navigation, %d recorded since it began that are not its own; the FakeDoh received %d question(s) for %s; " \
+             "the navigation said %s; records: %s" % (who, kind, len(before), len(by_navigation), len(since_nav) - len(by_navigation), len(asked), host, error or "nothing wrong", _records_text(records, t_nav))
     if ask_the_lookup and not asked:
         pytest.fail("LAB FAILURE, no finding about the DoH connection: the FakeDoh got no question for %s, so the navigation did not run the lookup the cell is about: %s" % (host, detail), pytrace=False)
+    # The attribution rests on knowing which tunnel carried the question: a question for the host on none of the proxy's tunnels would leave the navigation with no tunnel of its own, a WARM that says nothing.
+    ports_of_host = {port for name, _qtype, port in lab.doh.direct_questions if name == host or name.endswith("." + host)}
+    if (ask_the_lookup or ports_of_host) and not ports_of_host & {r.get("upstream_port") for r in records}:
+        pytest.fail("LAB FAILURE, no finding about the DoH connection: no question for %s is on a tunnel the proxy recorded (ports of the questions %s), so no tunnel can be told as the navigation's: %s" % (host, sorted(ports_of_host), detail), pytrace=False)
     name = "the outcome is %s, not WARM (WARM: a DoH tunnel before the first navigation and none by it): %s" % (outcome, detail)
     if not warmed:
         name = "NOT WARMED WITHIN THE GUARD: no DoH tunnel on that proxy within %d s of the birth of the page (the guard expired); the navigation then opened %d DoH tunnel(s) (outcome %s, not WARM): %s" \
