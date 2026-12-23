@@ -55,3 +55,31 @@ def test_the_release_leaves_the_popup_in_front(firefox_binary, on):
         assert wait_for(page, lambda: page.evaluate("() => " + LOADED), DEADLINE_S), "the popup did not load"
         assert wait_for(page, lambda: page.evaluate("() => " + IN_FRONT), DEADLINE_S), "the popup is not in front: %r" % page.evaluate("() => " + READ)
         assert page.evaluate("() => " + READ) == EXPECTED
+
+
+#: The opener opens an empty popup at the keydown and listens to the keys in both windows.
+KEYS_OPENER = """<!doctype html><meta charset=utf-8><title>opener</title>
+<body><button id=b>open</button>
+<script>
+window.__keys = []; window.__popupKeys = [];
+for (const type of ['keydown', 'keyup']) window.addEventListener(type, e => window.__keys.push(type + ':' + e.key));
+document.getElementById('b').addEventListener('keydown', () => {
+  window.__popup = window.open('');
+  for (const type of ['keydown', 'keyup'])
+    window.__popup.addEventListener(type, e => window.__popupKeys.push(type + ':' + e.key));
+});
+</script>"""
+
+
+def test_the_popup_in_front_receives_the_release_of_the_key_that_opened_it(firefox_binary):
+    """Retail Firefox on Windows gives a release to the window that has the focus when the key is let go: the popup gets the ``keyup`` of the Enter that opened it, and no ``keydown`` of it."""
+    with Sites() as sites, launch_case(firefox_binary, CASE, extra_prefs=GESTURE_NEVER_EXPIRES) as browser:
+        sites.route("A", "/opener", KEYS_OPENER)
+        page = browser.new_page()
+        page.goto(sites.url("A", "/opener"))
+        page.focus("#b")
+        page.keyboard.down("Enter")
+        assert wait_for(page, lambda: page.evaluate("() => " + IN_FRONT), DEADLINE_S), "the popup is not in front"
+        page.keyboard.up("Enter")
+        assert wait_for(page, lambda: page.evaluate("() => window.__popupKeys.length > 0"), DEADLINE_S), "the popup received no key"
+        assert page.evaluate("() => [window.__keys, window.__popupKeys]") == [["keydown:Enter"], ["keyup:Enter"]]

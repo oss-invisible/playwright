@@ -792,6 +792,17 @@
   "added": "2026-12-23"
  },
  {
+  "test": "tests/test_the_release_of_a_gesture_leaves_the_popup_in_front_e2e.py::test_the_popup_in_front_receives_the_release_of_the_key_that_opened_it",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a keyup let go behind the popup its keydown opened reached no page, while retail Firefox gives it to the popup in front",
+  "fix": "oss-invisible/firefox_antidetect_patch@9c7f7cb3edccebc84efb579e3cf80d29c54f038a",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-23"
+ },
+ {
   "test": "tests/test_the_idle_window_leaves_out_the_https_question_of_the_sentinel.py::test_the_name_and_the_https_record_of_the_sentinel_are_left_out_of_the_idle_names",
   "os": [
    "linux",

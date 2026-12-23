@@ -1913,7 +1913,7 @@
   "os": [
    "linux"
   ],
-  "min_tests": 139,
+  "min_tests": 140,
   "exact": true,
   "tests": [
    "tests/test_a_change_of_window_gives_the_focus_before_the_key_e2e.py",
@@ -2165,7 +2165,7 @@
   "os": [
    "windows"
   ],
-  "min_tests": 190,
+  "min_tests": 191,
   "exact": true,
   "tests": [
    "tests/test_a_change_of_window_gives_the_focus_before_the_key_e2e.py",
