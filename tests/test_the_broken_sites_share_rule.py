@@ -11,7 +11,7 @@ def _pairs(ours_open: int, retail_open: int, extra_ours: str = "http/1.1"):
 
 
 def _lines(pairs):
-    row = sites.ROWS["control"]
+    row = sites.ROWS["secure-connection-share"]
     return sites.over_the_readings(row, "click", pairs)[0]
 
 
@@ -32,3 +32,8 @@ def test_a_share_that_is_not_the_retail_one_is_a_difference():
 def test_the_other_values_of_nav_are_still_compared_as_a_set():
     lines = _lines(_pairs(9, 9, extra_ours="h2"))
     assert len(lines) == 1 and lines[0].startswith("nav: in 30 readings each, ours gives")
+
+
+def test_the_share_is_judged_on_its_page_only():
+    lines = sites.over_the_readings(sites.ROWS["control"], "click", _pairs(30, 9))[0]
+    assert lines == []

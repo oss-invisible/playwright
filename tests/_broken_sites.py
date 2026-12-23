@@ -56,7 +56,7 @@ LINGER_S = 10.0
 PRINT_GOTO_S = 30.0
 MODES = ("goto-commit", "goto-dcl", "goto-load", "click", "open", "iframe")
 #: The ways of the two pages that call ``window.print()``: during the load, or from a click; then the client goes to another page.
-PRINT_WAYS = ("print", "print-click")
+PRINT_WAYS = ("print", "print-timer")
 #: A reading of ``nav`` or ``requests`` that differs is taken this many times on both sides, each time on a name of its own: retail Firefox itself does not always give the same one (a race of the network stack).
 REPEATS = 10
 _RACY = ("nav", "requests")
@@ -68,8 +68,8 @@ SHARE_READINGS = 30
 SHARE_P = 0.001
 #: The rows that stock Playwright also walks, on the same road and on its own Firefox, in the one way named: what a client gets on a page that ends in an error, or in no document, is Playwright's behaviour, not a site reading.
 #: The readings of a way that reach the client: judged against stock Playwright where stock walks the way, never against the retail browser.
-_CLIENT = {"goto-load": ("api",), "open": ("uri", "ready", "title", "log", "nav", "windows", "stuck"), "print": ("api",), "print-click": ("api",)}
-STOCK = {"broken-gzip": "goto-load", "dropped-midway": "goto-load", "status-204": "open", "print-at-load": "print", "print-on-click": "print-click"}
+_CLIENT = {"goto-load": ("api",), "open": ("uri", "ready", "title", "log", "nav", "windows", "stuck"), "print": ("api",), "print-timer": ("api",)}
+STOCK = {"broken-gzip": "goto-load", "dropped-midway": "goto-load", "status-204": "open", "print-at-load": "print", "print-after-load": "print-timer"}
 #: The ``wait_until`` of each goto way.
 WAIT_UNTIL = {"goto-commit": "commit", "goto-dcl": "domcontentloaded", "goto-load": "load"}
 ELEMENT = "element-6066-11e4-a52e-4f735466cecf"
@@ -387,6 +387,10 @@ class Row:
     no_document: bool = False
     #: The server resets the connection after a while: nothing is read as settled before it did.
     drops: bool = False
+    #: Readings of each browser when a first one differs: fewer on a page whose reading takes long.
+    readings: int = REPEATS
+    #: The page the share of navigations on a connection of their own is judged on: ``SHARE_READINGS`` of each browser, whatever the first ones say.
+    share: bool = False
 
 
 def _final(r: Request) -> bool:
@@ -575,10 +579,27 @@ def _print_at_load(r: Request) -> bool:
     return r.page(_EVENT + "<script>e('before');window.print();e('returned')</script>", "first")
 
 
-def _print_on_click(r: Request) -> bool:
-    if r.path == "/next":
-        return r.page(title="next")
-    return r.page(_EVENT + "<button id=print onclick=\"e('before');window.print();e('returned')\">print</button>", "first")
+# window.print() asks for no activation: the page calls it itself once its load is over, when a fetch of its own answers. What the page sees goes to
+# the server by beacons, and a worker says whether the document answers it some time after the call (the server holds its two requests, no timer in
+# the page): a modal print keeps the main thread, so no client command could ask the page.
+_PRINT_AFTER_LOAD = ("<script>function e(n){navigator.sendBeacon('/ev/'+n)}"
+                     "addEventListener('beforeprint',function(){e('beforeprint');e(matchMedia('print').matches?'media-print':'media-screen')});"
+                     "addEventListener('afterprint',function(){e('afterprint')});addEventListener('blur',function(){e('blur')});"
+                     "document.addEventListener('visibilitychange',function(){e('visibility-'+document.visibilityState)});"
+                     "var w=new Worker('/worker.js');w.onmessage=function(m){if(m.data==='ping')w.postMessage('pong')};"
+                     "addEventListener('load',function(){fetch('/go').then(function(){w.postMessage('calling');e('before');window.print();e('returned')})})</script>")
+_PRINT_WORKER = (b"var answered=false;function held(){return fetch('/held')}onmessage=function(m){if(m.data==='pong'){answered=true}else{"
+                 b"held().then(function(){postMessage('ping');return held()}).then(function(){return fetch(answered?'/ev/running':'/ev/stopped')})}}")
+#: How long the lab holds each of the worker's two requests, in seconds.
+_HELD_S = 1.0
+
+
+def _print_after_load(r: Request) -> bool:
+    if r.path == "/worker.js":
+        return r.reply(body=_PRINT_WORKER, content_type="application/javascript")
+    if r.path == "/held":
+        r.stop.wait(_HELD_S)
+    return r.page(_PRINT_AFTER_LOAD, "first")
 
 
 _NO_LOAD = ("goto-commit", "goto-dcl", "click", "open", "iframe")
@@ -587,6 +608,8 @@ _TOP = ("goto-commit", "goto-dcl", "goto-load", "click", "open")
 
 ROWS: Dict[str, Row] = {row.name: row for row in (
     Row("control", _final),
+    # A light page, two ways: the race of the two speculative connections (``secureConnectionStart > 0``) is read here and nowhere else.
+    Row("secure-connection-share", _final, modes=("goto-load", "click"), share=True),
     Row("refused-443", _final, scheme="http", tls="refused"),
     Row("silent-443", _final, scheme="http", tls="silent"),
     Row("reset-443", _final, scheme="http", tls="reset"),
@@ -611,11 +634,11 @@ ROWS: Dict[str, Row] = {row.name: row for row in (
     Row("no-content-type", _no_type),
     Row("length-short", _length(50), modes=_NO_LOAD, mark="pageshow:"),
     Row("length-long", _length(-30), mark="rs:"),
-    Row("broken-gzip", _broken_gzip, mark="rs:"),
+    Row("broken-gzip", _broken_gzip, mark="rs:", readings=3),
     Row("empty-page", _empty, no_document=True),
     Row("status-204", _no_content, no_document=True),
     Row("page-50mb", _big),
-    Row("requests-5000", _many, mark="mark"),
+    Row("requests-5000", _many, mark="mark", readings=3),
     Row("redirect-loop", _loop, path="/a"),
     Row("redirect-chain-25", _chain),
     Row("meta-refresh", _meta, ends="/final"),
@@ -630,7 +653,7 @@ ROWS: Dict[str, Row] = {row.name: row for row in (
     # Firefox updates a service worker about a second after a navigation it served: 3 s of quiet counts that request on every side.
     Row("service-worker", _worker, ends="/final", mark="load", looks=15),
     Row("print-at-load", _print_at_load, modes=("print",), ends="/next"),
-    Row("print-on-click", _print_on_click, modes=("print-click",), ends="/next"),
+    Row("print-after-load", _print_after_load, modes=("print-timer",)),
 )}
 
 
@@ -861,10 +884,9 @@ class Road:
                 page.goto(url, wait_until=WAIT_UNTIL[way], timeout=wait)
             elif way in PRINT_WAYS:
                 page.goto(url, wait_until="commit" if way == "print" else "load", timeout=wait)
-                if way == "print-click":
-                    page.click("#print", delay=CLICK_HOLD_MS, no_wait_after=True, timeout=wait)
-                self._until_printing(host, since)
-                page.goto(url + "next", wait_until="load", timeout=PRINT_GOTO_S * 1000)
+                self._until_printing(host, since, way)
+                if way == "print":
+                    page.goto(url + "next", wait_until="load", timeout=PRINT_GOTO_S * 1000)
             else:
                 page.goto(start, wait_until="load", timeout=wait)
                 if way == "click":
@@ -904,14 +926,20 @@ class Road:
         def poke() -> None:
             page.wait_for_timeout(1)
 
-        out = self.settle(row, host, read, poke, since, expect)
+        # A page stopped by its modal print answers no command: this way is read at the server alone.
+        out = {"requests": self._beacons(host, since)} if way == "print-timer" else self.settle(row, host, read, poke, since, expect)
         out["api"], out["took"], out["connections"] = api, took, self.sites.connections(host, began)
         return out
 
-    def _until_printing(self, host: str, since: int) -> None:
-        """Returns once the page said it is about to call ``window.print()``."""
-        if not wait_until(lambda: any(one[3] == "/ev/before" for one in self.sites.seen(host, since)), GUARD_S, _pump):
+    def _until_printing(self, host: str, since: int, way: str) -> None:
+        """Returns once the page said it is about to call ``window.print()``; on ``print-timer``, once the worker said whether the document still answers."""
+        said = ("/ev/running", "/ev/stopped") if way == "print-timer" else ("/ev/before",)
+        if not wait_until(lambda: any(one[3] in said for one in self.sites.seen(host, since)), GUARD_S, _pump):
             raise RuntimeError("the page of %s never reached window.print()" % host)
+
+    def _beacons(self, host: str, since: int) -> List[List[str]]:
+        """What the server got of a page that prints after its load, in no order of its own: the beacons race each other."""
+        return sorted(self.sites.seen(host, since))
 
     def theirs(self, row: Row, way: str, again: int = 0) -> Dict[str, Any]:
         session = self.pair(self.name == "direct" and row.tls == "refused")[1]
@@ -951,12 +979,9 @@ class Road:
             if way in WAIT_UNTIL:
                 return
             if way in PRINT_WAYS:
-                if way == "print-click":
-                    if not wait_until(lambda: loaded("print"), GUARD_S, _pump):
-                        raise RuntimeError("the retail browser did not load the page of %s, no finding about ours" % host)
-                    press("#print")
-                self._until_printing(host, since)
-                command("WebDriver:Navigate", {"url": url + "next"})
+                self._until_printing(host, since, way)
+                if way == "print":
+                    command("WebDriver:Navigate", {"url": url + "next"})
                 return
             # A frame that asks for a password opens its prompt while the launcher loads, and the session answers nothing until it is closed.
             if not wait_until(lambda: loaded("go"), GUARD_S, lambda: (dismiss(), _pump())):
@@ -987,7 +1012,7 @@ class Road:
         try:
             began = time.monotonic()
             go()
-            out = self.settle(row, host, read, dismiss, since)
+            out = {"requests": self._beacons(host, since)} if way == "print-timer" else self.settle(row, host, read, dismiss, since)
             out["connections"] = self.sites.connections(host, began)
             # Recorded, not compared: which windows are there, and whether the one the way began in is one of them.
             handles = command("WebDriver:GetWindowHandles")
@@ -1113,16 +1138,19 @@ def judge(road: Road, row: Row) -> List[str]:
             # The body of a page can carry its host name, and the reference was read on the host of another way: read it on this one.
             theirs = road.theirs(row, way)
             lines = differences(row, way, ours, theirs, stock)
+        # ``secureConnectionStart`` alone is a race of the network, judged on the share page only.
+        if not row.share and _without_secure(ours.get("nav")) == _without_secure(theirs.get("nav")):
+            lines = [line for line in lines if not line.startswith("nav:")]
         more: Dict[str, Any] = {}
-        if lines and all(line.split(":", 1)[0] in _RACY for line in lines):
+        if row.share or (lines and all(line.split(":", 1)[0] in _RACY for line in lines)):
             road.repeating = row.name
             try:
                 pairs = [(ours, theirs)]
-                for n in range(1, SHARE_READINGS if _secure(ours) != _secure(theirs) else REPEATS):
+                for n in range(1, SHARE_READINGS if row.share else row.readings):
                     retail_reading = road.theirs(row, way, n)
                     pairs.append((road.ours(row, way, n, _requests(retail_reading)), retail_reading))
                 # The third side says whose a race is: recorded in the evidence, judging nothing.
-                stocks = [road.stock(row, way, n) for n in range(REPEATS)] if road.name == "direct" else []
+                stocks = [road.stock(row, way, n) for n in range(min(row.readings, REPEATS))] if road.name == "direct" else []
             finally:
                 road.repeating = ""
             lines, more = over_the_readings(row, way, pairs, stock)
@@ -1179,7 +1207,7 @@ def over_the_readings(row: Row, way: str, pairs: List[Tuple[Dict[str, Any], Dict
     with_secure = [(_secure(ours), _secure(theirs)) for ours, theirs in pairs]
     mine_open, retail_open = sum(a is True for a, _ in with_secure), sum(b is True for _, b in with_secure)
     total_mine, total_retail = sum(a is not None for a, _ in with_secure), sum(b is not None for _, b in with_secure)
-    if total_mine and total_retail:
+    if row.share and total_mine and total_retail:
         p = fisher_exact(mine_open, total_mine, retail_open, total_retail)
         seen["secureConnectionStart>0"] = {"ours": [mine_open, total_mine], "retail": [retail_open, total_retail], "p": p}
         if p < SHARE_P:
