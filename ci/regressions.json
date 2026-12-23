@@ -4370,7 +4370,7 @@
   "replaced": {
    "old": "tests/test_ab_oracle.py::test_the_css_size_of_a_screen_at_a_scale_the_two_cores_divide_differently_is_declared_in_the_machine_file_and_not_given_to_the_published_core",
    "why": "the published core reads the css size by the lived scale too, so the bridge branch and its test are gone; the heir refuses every css size difference at one scale or with another value",
-   "pr": "oss-invisible/playwright#0"
+   "pr": "oss-invisible/playwright#792"
   }
  },
  {
@@ -5835,7 +5835,7 @@
   "test": "tests/test_every_job_that_runs_pytest_has_a_ceiling.py::test_every_job_that_runs_pytest_declares_timeout_minutes",
   "defect": "the unit and publish jobs that run pytest declared no timeout-minutes: a hung py3.13 leg cost 44 minutes of a round (run 51255115203) and would have lasted six hours, keeping no log; every job that runs pytest now has a ceiling and a test still running after 300 s writes the stack of every thread",
   "fix": "oss-invisible/playwright@cc4d9a0bdba82b6a92a6d71aa29a6355272580b5",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/playwright#792",
   "added": "2026-12-23"
  }
 ]
