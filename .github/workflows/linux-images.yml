@@ -125,3 +125,37 @@ jobs:
           fi
           export INVPW_BINARY_PATH
           python -m pytest tests/test_the_engine_starts_on_linux_distributions_e2e.py -m e2e -k "debian-11 or rhel-9" -o addopts= -v -rs -p no:cacheprovider
+
+  # Proof only, never merged. ci/linux-images/time_runs.txt: "<run of the package before> <run of the package after> <core sha>".
+  timing:
+    name: launch time
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.12'
+      - shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [ -f ci/linux-images/time_runs.txt ] || { echo "no time_runs.txt: nothing to time"; exit 0; }
+          read -r before after core < ci/linux-images/time_runs.txt
+          sudo apt-get update -qq && sudo apt-get install -y -qq xvfb
+          python -m pip install -q ".[dev]"
+          python -m pip install -q --force-reinstall --no-deps "git+https://github.com/oss-invisible/core@$core"
+          args=()
+          for run in "$before" "$after"; do
+            gh run download "$run" -R oss-invisible/firefox_antidetect_patch -n asset-linux-x86_64 -D "$RUNNER_TEMP/$run"
+            mkdir "$RUNNER_TEMP/engine-$run"
+            archives=("$RUNNER_TEMP/$run"/*.tar.*)
+            (cd "$RUNNER_TEMP/engine-$run" && tar -x -J < "${archives[0]}")
+            firefox="$(find "$RUNNER_TEMP/engine-$run" -maxdepth 3 -type f -name firefox | head -1)"
+            python -m invisible_core seal --binary "$firefox" --tag firefox-78 -o "$RUNNER_TEMP/seal-$run.json"
+            args+=("$firefox" "$RUNNER_TEMP/seal-$run.json")
+          done
+          python ci/linux-images/time_launch.py "${args[@]}"
