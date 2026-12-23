@@ -136,6 +136,9 @@ class FakeInjected:
         b = self.boxes[self.conn.current]
         return dict(b)
 
+    def border_widths(self, frame_id, element):
+        return (0.0, 0.0)
+
     def dispose(self, f, el):
         self.disposed.append(el)
 

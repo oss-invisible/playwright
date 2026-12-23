@@ -2137,9 +2137,18 @@ class FrameDispatcher(Dispatcher):
         return _deserialize(params.get("eventInit")) or {}
 
     def op_drag_and_drop(self, params: Dict) -> Any:
+        # ⛔ BOTH ENDS LAND WHERE A HAND WOULD, unless the caller named the point: the exact centre of an element is the
+        # same pixel in every install. The walk is the action's own, so only the two points are chosen here, and the core
+        # asks for each one once that element is actionable and in view, as the click does (never on a trial).
+        opts, hand, ends = self._act_opts(params), self.page.pointer, {}
+        for end in ("source", "target"):
+            position = self._position({"position": params.get(end + "Position")})
+            if position is None and hand is not None and hand.active:
+                position = hand.landing_offset
+            ends[end + "_position"] = position
         self.actions.drag_and_drop(params["source"], params["target"],
-                                        timeout=self._timeout(params),
-                                        **self._act_opts(params))
+                                   timeout=self._timeout(params),
+                                   frame_id=self.frame_id, **ends, **opts)
         return None
 
     def op_set_content(self, params: Dict) -> Any:

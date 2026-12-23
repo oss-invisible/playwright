@@ -198,6 +198,17 @@
   "added": "2026-12-10"
  },
  {
+  "test": "tests/test_a_drag_lands_where_a_hand_would.py::test_without_positions_each_end_is_the_hand_s_to_choose",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "drag_and_drop with humanize pressed and released at the exact centre of its two elements, which no hand does, and a page reads the offset of both events",
+  "fix": "oss-invisible/playwright@378fba5fc2e076ae1aa780e4d1c684b66340c4ea",
+  "pr": "oss-invisible/playwright#783",
+  "added": "2026-12-23"
+ },
+ {
   "test": "tests/test_screencast_ack_race.py::test_a_stop_while_the_early_frame_is_handed_up_returns_after_its_ack",
   "os": [
    "linux",
