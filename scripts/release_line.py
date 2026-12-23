@@ -25,6 +25,7 @@ import urllib.request
 from pathlib import Path
 
 LEDGER = "PUBLISHED.json"
+REGISTRY = "ci/regressions.json"
 CHANGELOG = "CHANGELOG.md"
 
 
@@ -105,6 +106,15 @@ def on_index(package: str, version: str) -> bool:
         raise Refused(f"the index was not read ({exc})") from exc
 
 
+def refuse_unnumbered_rows(text: str) -> None:
+    """Refuse a release while a row of the register has `#0` where the number of its pull request goes."""
+    rows = [row["test"] for row in json.loads(text)
+            if any(str(ref).endswith("#0") for ref in (row.get("pr"), (row.get("replaced") or {}).get("pr")))]
+    if rows:
+        raise Refused(f"{len(rows)} rows of {REGISTRY} have `#0` for the number of their pull request, the first {rows[0]}: "
+                      "write the numbers in the release pull request before the release")
+
+
 def answer(**values: str) -> None:
     text = "".join(f"{k}={v}\n" for k, v in values.items())
     print(text, end="")
@@ -123,6 +133,8 @@ def cmd_decide(args) -> None:
     cut, why = decide(branch=args.branch, sha=args.sha, version=version, published=published, dated=asked,
                       pin_on_index=asked and on_index("invisible-core", pinned_core()), tag_commit=commit,
                       tag_is_ancestor=bool(commit) and is_ancestor(commit, args.sha))
+    if cut:
+        refuse_unnumbered_rows(Path(REGISTRY).read_text(encoding="utf-8"))
     print(why)
     answer(tag=tag if cut else "")
 
