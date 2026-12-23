@@ -149,6 +149,8 @@ EXCLUDED = {
         (_BOTH, "skips on every system: the trap page lives in the workbench, not in this checkout"),
     "tests/test_the_engine_is_born_in_the_job_e2e.py::test_when_the_client_is_killed_no_engine_process_is_left":
         (("linux",), "skips on Linux: the job object is Windows; Linux has no equivalent here"),
+    "tests/test_the_engine_is_born_in_the_job_e2e.py::test_a_closed_launch_leaves_no_job_handle":
+        (("linux",), "skips on Linux: the job object is Windows; Linux has no equivalent here"),
     "tests/test_hidden_desktop.py::test_hidden_desktop_takes_the_window_off_screen_but_keeps_rendering":
         (("linux",), "skips on Linux: the hidden desktop is the Windows path; Linux hides via Xvfb"),
     "tests/test_first_launch_from_a_new_path.py::test_the_first_launch_from_a_new_path_works":
