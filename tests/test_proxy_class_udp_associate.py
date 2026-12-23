@@ -254,7 +254,7 @@ def test_the_cell_of_the_gateway_that_refuses_goes_through_a_socks5_road_without
     r = cell.road
     assert cell.id == "udp-associate-refused" and cell.workload == "dual-only" and cell.checks == ("exit-asked",)
     assert (r.kind, r.policy, r.udp, r.names_only, r.by_name, r.klass, r.where) == ("socks5", "v4first", "none", False, False, udp.REFUSES, m.WHERE_PX)
-    assert r.name == "socks5-none-v4first-refuses-udp-associate" and cell.ref_outcome == m.Reference("clipx", "dual-only", road=r, tls_after_ipv6=True)
+    assert r.name == "socks5-none-v4first-refuses-udp-associate" and cell.ref_outcome == m.Reference("clipx", "dual-only", road=r), "retail through the same gateway sends the name: nothing to hold"
     assert cell.tls_after_ipv6 and cell.held is None, "the two literals race through the gateway: the site completes the TLS of IPv6 first"
     family, udp_ref = m.road_references(r)
     assert cell.ref_family == m.Reference(family.net, "dual-only") == m.Reference("cli46", "dual-only")
@@ -267,7 +267,7 @@ def test_the_cell_of_the_gateway_that_returns_nothing_is_read_against_the_home_t
     r = cell.road
     assert cell.id == "udp-associate-silent" and cell.workload == "dual-only" and cell.checks == ("exit-asked",)
     assert (r.kind, r.policy, r.udp, r.names_only, r.by_name, r.klass, r.where) == ("socks5", "v4first", "both", False, False, udp.SILENT, m.WHERE_PX)
-    assert r.name == "socks5-both-v4first-accepts-udp-associate-returns-no-datagram" and cell.ref_outcome == m.Reference("clipx", "dual-only", road=r, tls_after_ipv6=True)
+    assert r.name == "socks5-both-v4first-accepts-udp-associate-returns-no-datagram" and cell.ref_outcome == m.Reference("clipx", "dual-only", road=r), "retail through the same gateway sends the name: nothing to hold"
     assert cell.tls_after_ipv6 and cell.held is None, "the two literals race through the gateway: the site completes the TLS of IPv6 first"
     family, udp_ref = m.road_references(r)
     assert udp_ref is None, "road_references gives a road with udp both no reference of the UDP of its own: the home line carries UDP, which this relay does not"
