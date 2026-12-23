@@ -127,6 +127,11 @@ def skipped(lists: dict, system: str, current: bool) -> tuple:
     return nothing, nothing | muted["linux"]
 
 
+def pages_of(text):
+    """The pages a file names, one a line: the variant of a page may hold spaces."""
+    return [line for line in text.splitlines() if line]
+
+
 def borrows(url: str, lists: dict, muted: set) -> bool:
     """True if the Linux page is judged against Windows retail: the Windows runner can answer it (no line of not_comparable.tsv)
     and its retail does (no line of muted.tsv, as <muted> of (system, url) holds them). Otherwise Linux retail is the reference."""

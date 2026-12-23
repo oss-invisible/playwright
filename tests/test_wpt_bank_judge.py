@@ -178,6 +178,10 @@ def test_a_page_that_kept_retail_busy_gets_ours_the_time_too():
     assert judge.guard(page, {"/a.html": 147.0}) == 294.0
 
 
+def test_a_variant_with_spaces_is_one_page():
+    assert judge.pages_of("/a.html?x y z\n/b.html\n\n") == ["/a.html?x y z", "/b.html"]
+
+
 def test_the_lists_of_this_tree_hold_together():
     held = judge.read_lists(lambda name: (judge.HERE / name).read_text(encoding="utf-8"))
     assert {value[2] for value in held["differences"].values()} <= set(held["classes"])

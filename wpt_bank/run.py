@@ -280,7 +280,7 @@ def main() -> int:
     unrun, unasked = judge.skipped(lists, system, lists["header"] == judge.header(suite, version))
     costs = json.loads((HERE / "durations.json").read_text(encoding="utf-8")).get(system, {})
     if args.pages:
-        wanted = args.pages.read_text(encoding="utf-8").split()
+        wanted = judge.pages_of(args.pages.read_text(encoding="utf-8"))
         tests = [{"url": url, "timeout": "long"} for url in wanted]
         unrun, unasked, muted = set(), set(), []
     mine = deal([test for test in tests if test["url"] not in unrun], costs, args.shards)[args.shard]
