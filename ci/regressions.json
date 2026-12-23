@@ -88,6 +88,17 @@
   "added": "2026-12-08"
  },
  {
+  "test": "tests/test_an_element_handle_serves_every_method_of_the_client_e2e.py::test_wait_for_selector_sees_only_what_is_inside_the_element",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "ElementHandle.wait_for_selector was answered as a method this server does not have",
+  "fix": "oss-invisible/playwright@49a4725723db0fb61e47fd050ec61dbdf7d9c702",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-23"
+ },
+ {
   "test": "tests/test_an_exception_inside_an_expect_block_leaves_no_callback.py::test_the_wait_of_a_block_that_raised_resumes_nothing",
   "os": [
    "linux",
@@ -438,6 +449,17 @@
   "fix": "oss-invisible/firefox_antidetect_patch@c7c1884bae2ddb131e491a7d5ee73f5406e45e8e",
   "pr": "oss-invisible/firefox_antidetect_patch#119",
   "added": "2026-12-13"
+ },
+ {
+  "test": "tests/test_a_frame_tap_needs_a_context_with_touch.py::test_every_tap_is_refused_and_nothing_is_sent",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "tap() sent an event no finger on a screen makes, and has_touch overrode a declared PC without a touch screen",
+  "fix": "oss-invisible/playwright@502e4131cee965aecf1b819ade5a558adb86da4c",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-23"
  },
  {
   "test": "tests/test_dualstack_matrix_e2e.py::test_every_cell_reads_what_retail_reads_or_its_difference_is_declared",
@@ -1087,6 +1109,17 @@
   "fix": "oss-invisible/playwright@1b61ee0499da03fb949eacc2f54109d7bfc9689c",
   "pr": "oss-invisible/playwright#689",
   "added": "2026-12-16"
+ },
+ {
+  "test": "tests/test_a_page_covered_by_other_tabs_is_brought_forward_before_it_is_waited_on_e2e.py::test_a_click_on_a_page_under_sixteen_animating_tabs_goes_through",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a click on a page covered by many tabs that animate ran out its whole timeout waiting for the element to be stable, because the page was hidden until the first mouse event",
+  "fix": "oss-invisible/core@63179f4375a639d2d3403fcab413692f6f83e50b",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-23"
  },
  {
   "test": "tests/test_nothing_is_announced_under_a_parent_that_is_gone.py::test_an_event_that_names_an_object_disposed_before_it_is_sent_is_not_sent[named]",
@@ -2422,6 +2455,17 @@
   "added": "2026-12-20"
  },
  {
+  "test": "tests/test_closing_the_browser_closes_its_pages_and_contexts_e2e.py::test_closing_the_browser_closes_its_pages_and_contexts",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "browser.close() never told the client that its pages and contexts closed",
+  "fix": "oss-invisible/playwright@94b65bdb2d0650f4753c55abe5a07c8bc355c0a9",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-23"
+ },
+ {
   "test": "tests/test_the_questions_to_the_resolver_of_the_machine_are_read_by_the_processes_of_each_run.py::test_a_question_ours_asks_the_resolver_of_the_machine_that_retail_through_the_same_proxy_does_not_is_a_difference",
   "os": [
    "linux",
@@ -2585,6 +2629,17 @@
   "fix": "oss-invisible/core@895372b0ecb996b6e9709c1c4503483b5c215502",
   "pr": "oss-invisible/core#444",
   "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_a_command_on_a_closed_target_says_playwrights_error.py::test_a_target_that_is_gone_is_said_as_playwright_says_it",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a command whose page, context or browser closed under it failed with the engine's own words (cannot find session) instead of Playwright's TargetClosedError",
+  "fix": "oss-invisible/playwright@b90658202db9d3467215dc3101630f4ea0af0b7e",
+  "pr": "oss-invisible/playwright#780",
+  "added": "2026-12-23"
  },
  {
   "test": "tests/test_the_h3_line_helpers.py::test_an_answer_that_meets_the_end_of_its_association_is_dropped_and_recorded_not_a_send_error",
@@ -2915,6 +2970,17 @@
   "fix": "oss-invisible/playwright@9a6092aa7ffa88d8d8a5391fc701a171a0112000",
   "pr": "oss-invisible/playwright#713",
   "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_a_crash_that_starts_no_reporter_is_not_a_reporter_missed.py::test_a_crash_that_started_no_reporter_misses_none",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a forced crash that started no crash reporter process was judged a reporter the census missed, though nothing promises that the process is born (55 of 2680 cycles of run 51227324456; the cause inside Firefox is not proven)",
+  "fix": "oss-invisible/playwright@9f95878e479fb51bd938c925a68ebe8d140150b4",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-23"
  },
  {
   "test": "tests/test_a_persistent_context_measures_the_exit_once_per_change.py::test_one_change_of_the_exit_is_followed_once_in_a_persistent_context_with_a_proxy",
@@ -4683,6 +4749,17 @@
   "added": "2026-12-21"
  },
  {
+  "test": "tests/test_the_e2e_memory_guard.py::test_a_parent_pid_given_again_to_a_descendant_does_not_walk_for_ever",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the e2e memory guard walked the process tree with no record of the processes already seen, so a parent pid given again to a descendant made the walk grow until MemoryError",
+  "fix": "oss-invisible/playwright@cc53537f731da2143070db3562bf63108ec33038",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-23"
+ },
+ {
   "test": "tests/test_the_e2e_jobs_take_the_engine_from_one_action.py::test_the_walk_legs_of_the_fake_web_take_their_engine_from_the_action_and_no_leg_fetches_the_published_one",
   "os": [
    "linux",
@@ -5539,6 +5616,17 @@
   "fix": "oss-invisible/playwright@3cbe38e23f6817434f273dfc559333d6bcf595ea",
   "pr": "oss-invisible/playwright#748",
   "added": "2026-12-22"
+ },
+ {
+  "test": "tests/test_a_route_url_of_another_protocol_leaves_the_browser_alive_e2e.py::test_a_route_url_of_another_protocol_leaves_the_browser_alive",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a route URL of another protocol reached the engine instead of being refused",
+  "fix": "oss-invisible/playwright@f68b2f0dba27832d77137d72633490a030eacb12",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-23"
  },
  {
   "test": "tests/test_a_server_of_the_tests_reads_the_whole_request.py::test_every_server_of_the_tests_that_takes_a_post_reads_its_body",
