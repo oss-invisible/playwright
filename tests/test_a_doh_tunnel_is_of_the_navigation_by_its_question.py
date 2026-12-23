@@ -57,3 +57,8 @@ def test_a_new_tunnel_that_carries_the_question_of_the_page_is_the_navigations_a
 
 def test_a_question_of_the_page_on_the_open_tunnel_leaves_the_navigation_warm(monkeypatch):
     assert _judge([50001], [], [(HOST, 50001)], monkeypatch) is None
+
+
+def test_a_question_of_the_page_on_no_recorded_tunnel_is_a_lab_failure_not_a_warm_navigation(monkeypatch):
+    with pytest.raises(pytest.fail.Exception, match="LAB FAILURE"):
+        _judge([50001], [], [(HOST, 59999)], monkeypatch)

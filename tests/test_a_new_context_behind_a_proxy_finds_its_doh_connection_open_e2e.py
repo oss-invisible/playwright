@@ -256,6 +256,10 @@ def _navigate_and_judge(lab: Lab, proxy: lab_of.LabProxy, since: float, goto: Ca
              "the navigation said %s; records: %s" % (who, kind, len(before), len(by_navigation), len(since_nav) - len(by_navigation), len(asked), host, error or "nothing wrong", _records_text(records, t_nav))
     if ask_the_lookup and not asked:
         pytest.fail("LAB FAILURE, no finding about the DoH connection: the FakeDoh got no question for %s, so the navigation did not run the lookup the cell is about: %s" % (host, detail), pytrace=False)
+    # The attribution rests on knowing which tunnel carried the question: a question for the host on none of the proxy's tunnels would leave the navigation with no tunnel of its own, a WARM that says nothing.
+    ports_of_host = {port for name, _qtype, port in lab.doh.direct_questions if name == host or name.endswith("." + host)}
+    if (ask_the_lookup or ports_of_host) and not ports_of_host & {r.get("upstream_port") for r in records}:
+        pytest.fail("LAB FAILURE, no finding about the DoH connection: no question for %s is on a tunnel the proxy recorded (ports of the questions %s), so no tunnel can be told as the navigation's: %s" % (host, sorted(ports_of_host), detail), pytrace=False)
     name = "the outcome is %s, not WARM (WARM: a DoH tunnel before the first navigation and none by it): %s" % (outcome, detail)
     if not warmed:
         name = "NOT WARMED WITHIN THE GUARD: no DoH tunnel on that proxy within %d s of the birth of the page (the guard expired); the navigation then opened %d DoH tunnel(s) (outcome %s, not WARM): %s" \
