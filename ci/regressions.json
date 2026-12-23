@@ -5501,6 +5501,17 @@
   "added": "2026-12-23"
  },
  {
+  "test": "tests/test_a_context_that_closes_takes_its_downloads.py::test_what_a_client_asks_of_a_download_after_the_close_is_answered_as_a_closed_target",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "after its context closed, path() and save_as() of a download answered that tracing is not implemented instead of that the target is closed, as Playwright answers",
+  "fix": "oss-invisible/playwright@6494d660939ebaae5579ef5c5b522f631ed671ce",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-23"
+ },
+ {
   "test": "tests/test_a_context_that_closes_walks_a_copy_of_its_downloads.py::test_a_download_announced_during_the_walk_does_not_break_the_close",
   "os": [
    "linux",
