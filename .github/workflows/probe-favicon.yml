@@ -2,7 +2,7 @@ name: probe-favicon
 
 on:
   push:
-    branches: [probe/favicon-cells-win]
+    branches: [probe/favicon-transport]
 
 permissions:
   contents: read
@@ -16,20 +16,24 @@ jobs:
       from-branch: true
       caller: e2e
 
-  probe-windows:
-    name: probe (windows, ${{ matrix.road }})
+  linux-deps-e2e:
+    name: linux-deps-e2e
+    needs: core-on-index
+    if: needs.core-on-index.outputs.available == 'true'
+    uses: ./.github/workflows/linux-deps.yml
+    with:
+      name: e2e
+      packages: xvfb strace gdb elfutils iproute2 nftables libnss3-tools
+      playwright_wrapper_ref: ${{ github.sha }}
+
+  probe:
+    name: probe (linux, ${{ matrix.road }})
     strategy:
       fail-fast: false
       matrix:
-        road: [direct, http, socks5]
-    needs: core-on-index
-    runs-on: windows-latest
-    env:
-      TEMP: 'D:\a\_temp'
-      TMP: 'D:\a\_temp'
-    defaults:
-      run:
-        shell: bash
+        road: [http, socks5]
+    needs: [core-on-index, linux-deps-e2e]
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
@@ -45,6 +49,23 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install ".[dev]"
           python -m playwright install firefox
+      - name: The Linux packages (the run's linux-deps-e2e job, no mirror)
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: ${{ needs.linux-deps-e2e.outputs.artifact }}
+          path: /tmp/linux-deps
+      - name: System deps (xvfb + Firefox runtime libs; the repository of the linux-deps-e2e job)
+        shell: bash
+        run: |
+          set -euo pipefail
+          read -r OS VER < /tmp/linux-deps/image.txt
+          echo "the repository was read on $OS $VER; this runner is $ImageOS $ImageVersion"
+          sudo mkdir -p /tmp/linux-deps-apt/lists/partial /tmp/linux-deps-apt/parts
+          echo "deb [trusted=yes] file:/tmp/linux-deps ./" | sudo tee /tmp/linux-deps-apt/sources.list >/dev/null
+          APT="-o Dir::Etc::SourceList=/tmp/linux-deps-apt/sources.list -o Dir::Etc::SourceParts=/tmp/linux-deps-apt/parts -o Dir::State::Lists=/tmp/linux-deps-apt/lists -o Acquire::Languages=none"
+          sudo apt-get $APT update
+          sudo cp /tmp/linux-deps/*.deb /var/cache/apt/archives/
+          sudo apt-get $APT install -y --no-download --no-install-recommends $(cat /tmp/linux-deps/roots.txt)
       - name: The security state (a fixed directory of the repository)
         shell: bash
         run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
@@ -64,4 +85,11 @@ jobs:
         env:
           PYTHONUNBUFFERED: "1"
           PROBE_ROAD: ${{ matrix.road }}
-        run: env PYTHONPATH=tests INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u scripts/probe_favicon.py
+          MOZLOG_DIR: ${{ runner.temp }}/mozlogs
+        run: xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" env PYTHONPATH=tests INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u scripts/probe_favicon.py
+      - name: The transport logs
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: mozlog-${{ matrix.road }}
+          path: ${{ runner.temp }}/mozlogs

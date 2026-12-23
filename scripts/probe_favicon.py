@@ -68,9 +68,31 @@ os.environ["INVPW_RETAIL_FIREFOX"] = str(retail_copy)
 
 import _broken_sites as sites  # noqa: E402
 
+# The transport's own account of each side: MOZ_LOG of nsHttp alone (never the proxy module; the lab proxies carry no credentials), one file per browser, set just before that browser starts.
+MOZ_LOGS = Path(os.environ["MOZLOG_DIR"])
+MOZ_LOGS.mkdir(parents=True, exist_ok=True)
+
+
+def logged(cls, side):
+    enter = cls.__enter__
+
+    def with_log(self, *a, **k):
+        os.environ["MOZ_LOG"] = "timestamp,sync,nsHttp:3"
+        os.environ["MOZ_LOG_FILE"] = str(MOZ_LOGS / ("%s-%s" % (os.environ["PROBE_ROAD"], side)))
+        try:
+            return enter(self, *a, **k)
+        finally:
+            del os.environ["MOZ_LOG"], os.environ["MOZ_LOG_FILE"]
+
+    cls.__enter__ = with_log
+
+
+logged(sites.CellRetailSession, "retail")
+logged(sites.EndingPlaywright, "ours")
+
 ROW = sites.ROWS["broken-gzip"]
 ROADS = os.environ["PROBE_ROAD"].split(",")
-READINGS = 30
+READINGS = 10
 FAVICON = (("https", "site", "GET", "/favicon.ico"),)
 
 # Every side waits for the favicon (or the lab's linger) before its page goes away, so that closing or navigating away cancels nothing early.
@@ -118,7 +140,7 @@ for name in ROADS:
     road.repeating = ROW.name
     counts = {}
     try:
-        for side, log, run in (("ours", ours_log, road.ours), ("retail", retail_log, road.theirs), ("stock", None, road.stock)):
+        for side, log, run in (("ours", ours_log, road.ours), ("retail", retail_log, road.theirs)):
             asked = done = 0
             for again in range(READINGS):
                 before = len(log.read_text().splitlines()) if log and log.exists() else 0
