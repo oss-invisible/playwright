@@ -6130,5 +6130,16 @@
   "fix": "oss-invisible/core@e5f9b8f8987ec88c6832251f8df074c261b1858c",
   "pr": "oss-invisible/core#0",
   "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_a_closed_page_leaves_no_window_alive_e2e.py::test_a_closed_page_leaves_no_window_alive",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "after requests finished on a reused HTTP/2 connection, the window of every closed page stayed alive in the browser",
+  "fix": "oss-invisible/firefox_antidetect_patch@af9e5d9648a",
+  "pr": "oss-invisible/firefox_antidetect_patch#0",
+  "added": "2026-12-23"
  }
 ]

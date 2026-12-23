@@ -1796,7 +1796,7 @@
   "os": [
    "linux"
   ],
-  "min_tests": 252,
+  "min_tests": 253,
   "needs_retail": [
    "linux"
   ],
@@ -1807,6 +1807,7 @@
    "tests/test_a_click_that_must_scroll_or_wait_walks_like_any_other_e2e.py",
    "tests/test_a_click_under_the_login_autocomplete_list_reaches_the_page_e2e.py",
    "tests/test_a_click_waits_for_the_navigation_it_plans_e2e.py",
+   "tests/test_a_closed_page_leaves_no_window_alive_e2e.py",
    "tests/test_a_context_that_ends_leaves_no_process_e2e.py",
    "tests/test_a_cors_preflight_is_not_a_request_of_the_page_e2e.py",
    "tests/test_a_drag_keeps_its_buttons_pressed_e2e.py",
@@ -2026,12 +2027,13 @@
   "os": [
    "windows"
   ],
-  "min_tests": 270,
+  "min_tests": 271,
   "exact": true,
   "tests": [
    "tests/test_a_change_of_the_persona_file_reaches_a_remote_clients_new_contexts_and_leaves_no_trace_in_the_page_e2e.py",
    "tests/test_a_click_that_closes_its_page_e2e.py",
    "tests/test_a_click_under_the_login_autocomplete_list_reaches_the_page_e2e.py",
+   "tests/test_a_closed_page_leaves_no_window_alive_e2e.py",
    "tests/test_a_context_that_ends_leaves_no_process_e2e.py",
    "tests/test_a_file_chooser_reaches_every_client_e2e.py",
    "tests/test_a_page_function_called_by_the_client_sees_only_page_frames_e2e.py",
