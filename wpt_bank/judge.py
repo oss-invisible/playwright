@@ -253,17 +253,21 @@ def apart(stock: dict, ours: dict) -> float:
 
 def over_studies(counted: list):
     """(p, how, ours, reference) for the sum of several studies of one sub-test, one suite and one retail build, <counted> being
-    (retail, ours, Linux retail) per study: a difference too small for one study shows in their sum. The studies that count the
-    Linux retail of the runner are summed against it, the others against retail."""
-    for stock_counted in (False, True):
-        part = [(stock if stock_counted else retail, ours) for retail, ours, stock in counted if bool(stock) == stock_counted]
-        if len(part) < 2:
-            continue
-        reference, ours = (sum(map(collections.Counter, column), collections.Counter()) for column in zip(*part))
-        if stock_counted:
+    (retail, ours, Linux retail) per study: a difference too small for one study shows in their sum. Each study counts against its
+    reference, the Linux retail of the runner where it has one and retail otherwise, and ours may not fail more often than their sum;
+    the studies that count the Linux retail are also summed on their own, where ours may not fail less often either. At most one."""
+    def summed(part):
+        return (sum(map(collections.Counter, column), collections.Counter()) for column in zip(*part))
+
+    borrowed = [(stock, ours) for _, ours, stock in counted if stock]
+    if len(borrowed) > 1:
+        reference, ours = summed(borrowed)
+        if apart(reference, ours) < SIGNIFICANT:
             yield apart(reference, ours), "ours and the Linux retail of the runner do not fail as often", ours, reference
-        else:
-            yield worse(reference, ours), "ours fails more often than retail", ours, reference
+            return
+    if len(counted) > 1:
+        reference, ours = summed([(stock or retail, ours) for retail, ours, stock in counted])
+        yield worse(reference, ours), "ours fails more often than retail", ours, reference
 
 
 def failed_of(counts: dict) -> str:

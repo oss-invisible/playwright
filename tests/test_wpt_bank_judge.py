@@ -431,6 +431,13 @@ def test_the_linux_frequency_is_added_up_over_the_studies_too():
     assert len(found) == 1 and "over its studies ours and the Linux retail of the runner do not fail as often" in found[0], found
 
 
+def test_studies_with_and_without_the_linux_retail_are_added_up_together():
+    two = lists(unstable=[(LINUX_KEY, {"1": (HALF, "FAIL:11/11"), "2": (HALF, "FAIL:11/11")})])
+    two["stock"] = {(*LINUX_KEY, "1"): HALF}
+    found = reds(two, two_systems(FAIL, FAIL, FAIL))
+    assert any("over its studies ours fails more often than retail, failed 22 of 22 against 12 of 22" in red for red in found), found
+
+
 def test_a_study_refuses_what_ours_fails_more_often_than_retail_over_the_sum_of_the_studies():
     half = [FAIL] * 6 + [PASS] * 5
     rows, notes = judge.studied(lists(), [studied_of(half, ours=[FAIL] * 11)])
