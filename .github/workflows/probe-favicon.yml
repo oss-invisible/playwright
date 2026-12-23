@@ -2,7 +2,7 @@ name: probe-favicon
 
 on:
   push:
-    branches: [probe/favicon-tail]
+    branches: [probe/favicon-profile]
 
 permissions:
   contents: read
@@ -31,7 +31,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        road: [http, socks5]
+        road: [http]
     needs: [core-on-index, linux-deps-e2e]
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -85,11 +85,11 @@ jobs:
         env:
           PYTHONUNBUFFERED: "1"
           PROBE_ROAD: ${{ matrix.road }}
-          MOZLOG_DIR: ${{ runner.temp }}/mozlogs
+          PROFILE_DIR: ${{ runner.temp }}/profiles
         run: xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" env PYTHONPATH=tests INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u scripts/probe_favicon.py
-      - name: The transport logs
+      - name: The profiles
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: mozlog-${{ matrix.road }}
-          path: ${{ runner.temp }}/mozlogs
+          name: profiles-${{ matrix.road }}
+          path: ${{ runner.temp }}/profiles
