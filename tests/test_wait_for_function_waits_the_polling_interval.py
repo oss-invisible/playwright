@@ -60,6 +60,7 @@ def test_a_deadline_nearer_than_the_interval_ends_without_an_early_evaluation(mo
 
 
 def test_without_an_interval_a_predicate_true_in_the_last_turn_is_the_answer(monkeypatch):
+    own_time(monkeypatch, "invisible_core.juggler.deadline", monotonic=lambda: 100.0)
     pauses, turns = _run(monkeypatch, {}, truthy_on=2, timeout=0.02)
     assert (len(pauses), turns) == (1, 2)
     assert 0 <= pauses[0] <= 0.02
