@@ -43,6 +43,8 @@ from _session_end import EndingPlaywright
 
 #: Seconds after which a way that never settled is read as it is and marked stuck. A guard against a hang, never a measure: both browsers are judged the same way.
 GUARD_S = 90.0
+#: The client's wait in a repeated reading: the first reading judges what the client answers, the others read only the site.
+AGAIN_S = 30.0
 MODES = ("goto-commit", "goto-dcl", "goto-load", "click", "open", "iframe")
 #: A reading of ``nav`` or ``requests`` that differs is taken this many times on both sides, each time on a name of its own: retail Firefox itself does not always give the same one (a race of the network stack).
 REPEATS = 10
@@ -767,7 +769,7 @@ class Road:
         finally:
             context.close()
 
-    def stock(self, row: Row, way: str) -> Dict[str, Any]:
+    def stock(self, row: Row, way: str, again: int = 0) -> Dict[str, Any]:
         """The same steps by stock Playwright on its own Firefox (the pin of scripts/playwright_pin.txt), with the profile and the prefs of the direct road."""
         def run() -> Dict[str, Any]:
             profile = Path(tempfile.mkdtemp(prefix="invpw-broken-stock-", dir=self.directory))
@@ -778,7 +780,7 @@ class Road:
                                                                            firefox_user_prefs=self._retail_prefs(False))
                     try:
                         first = context.pages[0] if context.pages else context.new_page()
-                        return self._drive(context, lambda: first, row, way, 0)
+                        return self._drive(context, lambda: first, row, way, again)
                     finally:
                         context.close()
             finally:
@@ -793,15 +795,16 @@ class Road:
         since = self.sites.mark()
         page = new_page()
         began = time.monotonic()
+        wait = (AGAIN_S if again else GUARD_S) * 1000
         try:
             if way in WAIT_UNTIL:
-                page.goto(url, wait_until=WAIT_UNTIL[way], timeout=GUARD_S * 1000)
+                page.goto(url, wait_until=WAIT_UNTIL[way], timeout=wait)
             else:
-                page.goto(start, wait_until="load", timeout=GUARD_S * 1000)
+                page.goto(start, wait_until="load", timeout=wait)
                 if way == "click":
-                    page.click("#go", no_wait_after=True, timeout=GUARD_S * 1000)
+                    page.click("#go", no_wait_after=True, timeout=wait)
                 elif way == "open":
-                    page.click("#open", timeout=GUARD_S * 1000)
+                    page.click("#open", timeout=wait)
         except Exception as error:      # noqa: BLE001 - what the client raised is one of the readings
             api.append(_first_line(error))
         took = round(time.monotonic() - began, 1)
@@ -861,12 +864,17 @@ class Road:
 
         first = command("WebDriver:GetWindowHandle")
         since = self.sites.mark()
-        command("WebDriver:Navigate", {"url": url if way in WAIT_UNTIL else start})
-        if way not in WAIT_UNTIL:
+
+        def go() -> None:
+            command("WebDriver:Navigate", {"url": url if way in WAIT_UNTIL else start})
+            if way in WAIT_UNTIL:
+                return
             deadline = time.monotonic() + GUARD_S
             while attempt("WebDriver:ExecuteScript", {"script": "return document.readyState === 'complete' && !!document.getElementById('go')", "args": []}) is not True:
                 if time.monotonic() > deadline:
                     raise RuntimeError("the retail browser did not load the launcher of %s, no finding about ours" % host)
+                # A frame that asks for a password opens its prompt while the launcher loads, and the session answers nothing until it is closed.
+                dismiss()
                 time.sleep(0.1)
             if way in ("click", "open"):
                 element = command("WebDriver:FindElement", {"using": "css selector", "value": "#go" if way == "click" else "#open"})
@@ -893,6 +901,7 @@ class Road:
                 return {"uri": "unreadable: %s" % _first_line(error), **extra}
 
         try:
+            go()
             return self.settle(row, host, read, dismiss, since)
         finally:
             dismiss()
@@ -973,14 +982,22 @@ def judge(road: Road, row: Row) -> List[str]:
             theirs = road.theirs(row, way)
         ours = road.ours(row, way)
         lines = differences(row, way, ours, theirs)
+        if lines and way in WAIT_UNTIL and way != next(w for w in row.modes if w in WAIT_UNTIL):
+            # The body of a page can carry its host name, and the reference was read on the host of another way: read it on this one.
+            theirs = road.theirs(row, way)
+            lines = differences(row, way, ours, theirs)
         more: Dict[str, Any] = {}
         if lines and all(line.split(":", 1)[0] in _RACY for line in lines):
             road.repeating = row.name
             try:
                 pairs = [(ours, theirs)] + [(road.ours(row, way, n), road.theirs(row, way, n)) for n in range(1, REPEATS)]
+                # The third side says whose a race is: recorded in the evidence, judging nothing.
+                stocks = [road.stock(row, way, n) for n in range(REPEATS)] if road.name == "direct" else []
             finally:
                 road.repeating = ""
             lines, more = over_the_readings(row, way, pairs)
+            if stocks:
+                more["stock_values"] = {key: Counter(json.dumps(one.get(key)) for one in stocks) for key in _RACY}
         if road.name == "direct" and STOCK.get(row.name) == way:
             stock = road.stock(row, way)
             more["stock"] = stock
