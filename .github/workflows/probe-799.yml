@@ -1,9 +1,9 @@
 name: probe two windows press
 
-# A study on the branch probe/two-windows-press only (#799): two pages of one context, two clicks sent together.
+# A study on the branch probe/two-windows-press-3 only (#799): two pages of one context, two clicks sent together.
 on:
   push:
-    branches: [probe/two-windows-press-2]
+    branches: [probe/two-windows-press-3]
 
 permissions:
   contents: read
