@@ -174,10 +174,12 @@ def state_left(result, state):
 
 def h264_encoder(facts):
     """A declared difference from Firefox on Windows, which encodes H.264 everywhere: on Linux the encoder is the one of the system's libavcodec,
-    so VideoEncoder says false for avc1 where the system has none. Red both ways: false with a libavcodec, and true without one."""
+    so VideoEncoder says false for avc1 where the system has none. Red both ways: false with a libavcodec, and true without one.
+    stock-test: tests/test_the_engine_decodes_h264_and_aac_without_the_host_libavcodec_e2e.py::test_h264_and_aac_decode_with_the_host_library_hidden"""
     seen = [f for f in facts if f.get("browser") == "ours" and "avc1_encoder" in f]
     if not seen:
         return ["no H.264 encoder reading"]
+    # stock-test: tests/test_the_engine_decodes_h264_and_aac_without_the_host_libavcodec_e2e.py::test_h264_and_aac_decode_with_the_host_library_hidden
     return sorted({"VideoEncoder avc1 is %s with libavcodec=%s: the declared difference is false only without one" % (f["avc1_encoder"], f["libavcodec"])
                    for f in seen if f["avc1_encoder"] is not f["libavcodec"]})
 
