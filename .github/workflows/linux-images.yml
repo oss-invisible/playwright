@@ -12,6 +12,8 @@ on:
 
 permissions:
   contents: read
+  # .github/actions/core-from-branch downloads the artifact of this run with `gh run download`.
+  actions: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
@@ -23,6 +25,13 @@ env:
   SET: ${{ inputs.set || (github.event_name == 'pull_request' && 'pr' || 'all') }}
 
 jobs:
+  # A pin of the core that the index does not have yet is built from the core's branch (core-on-index.yml): the images install that wheel.
+  core-on-index:
+    uses: ./.github/workflows/core-on-index.yml
+    with:
+      from-branch: ${{ github.event_name == 'pull_request' || github.ref != 'refs/heads/main' }}
+      caller: linux-images
+
   cells:
     name: cells
     runs-on: ubuntu-24.04
@@ -36,7 +45,7 @@ jobs:
 
   cell:
     name: ${{ matrix.cell }}
-    needs: cells
+    needs: [cells, core-on-index]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
@@ -45,13 +54,24 @@ jobs:
       matrix: ${{ fromJSON(needs.cells.outputs.matrix) }}
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.12'
+      - name: the core built from the branch (a branch round whose pin is not on the index yet)
+        uses: ./.github/actions/core-from-branch
+        with:
+          artifact: ${{ needs.core-on-index.outputs.artifact }}
       - name: a crashed browser leaves its core where the probe reads it
         run: echo '/tmp/census-cores/core.%p' | sudo tee /proc/sys/kernel/core_pattern
       - name: the user's image, our browser and the official one
         env:
           GITHUB_TOKEN: ${{ github.token }}
           CELL: ${{ matrix.cell }}
-        run: python3 ci/linux-images/lab.py cell "$CELL" result.json
+        run: |
+          shopt -s nullglob
+          wheels=("$RUNNER_TEMP"/core-wheel/invisible_core-*.whl)
+          [ "${#wheels[@]}" = 0 ] || export INVPW_CORE_WHEEL="${wheels[0]}"
+          python3 ci/linux-images/lab.py cell "$CELL" result.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
@@ -89,6 +109,7 @@ jobs:
   # ci/linux-images/engine_run.txt, on a proof branch, holds the id of that run. Red on an engine that does not start on Debian 11 or RHEL 9.
   engine:
     name: engine starts
+    needs: core-on-index
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -97,6 +118,10 @@ jobs:
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: '3.12'
+      - name: the core built from the branch (a branch round whose pin is not on the index yet)
+        uses: ./.github/actions/core-from-branch
+        with:
+          artifact: ${{ needs.core-on-index.outputs.artifact }}
       - shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -104,6 +129,9 @@ jobs:
         run: |
           set -euo pipefail
           python -m pip install -q ".[dev]"
+          shopt -s nullglob
+          wheels=("$RUNNER_TEMP"/core-wheel/invisible_core-*.whl)
+          [ "${#wheels[@]}" = 0 ] || export INVPW_CORE_WHEEL="${wheels[0]}"
           if [ -f ci/linux-images/engine_run.txt ]; then
             gh run download "$(tr -d '[:space:]' < ci/linux-images/engine_run.txt)" -R oss-invisible/firefox_antidetect_patch -n asset-linux-x86_64 -D "$RUNNER_TEMP/asset"
             mkdir "$RUNNER_TEMP/engine"
