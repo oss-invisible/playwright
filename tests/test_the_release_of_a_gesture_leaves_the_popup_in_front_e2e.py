@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import pytest
 from _fission_frames import Sites
+from _waits import GESTURE_NEVER_EXPIRES
 from _window_origin import DEADLINE_S, launch_case, wait_for
 
 pytestmark = pytest.mark.e2e
@@ -40,7 +41,7 @@ EXPECTED = {"events": ["blur"], "focused": False, "popup": ["visible", True]}
 
 @pytest.mark.parametrize("on", ["keydown", "mousedown"])
 def test_the_release_leaves_the_popup_in_front(firefox_binary, on):
-    with Sites() as sites, launch_case(firefox_binary, CASE) as browser:
+    with Sites() as sites, launch_case(firefox_binary, CASE, extra_prefs=GESTURE_NEVER_EXPIRES) as browser:
         sites.route("A", "/opener", OPENER % on)
         sites.route("A", "/popup", POPUP)
         page = browser.new_page()

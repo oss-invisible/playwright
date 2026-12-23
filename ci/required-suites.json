@@ -1914,6 +1914,9 @@
   ],
   "min_tests": 139,
   "exact": true,
+  "needs_retail": [
+   "linux"
+  ],
   "tests": [
    "tests/test_a_change_of_window_gives_the_focus_before_the_key_e2e.py",
    "tests/test_a_click_in_an_iframe_lands_at_the_frames_own_screen_origin_e2e.py",
@@ -2166,6 +2169,9 @@
   ],
   "min_tests": 190,
   "exact": true,
+  "needs_retail": [
+   "windows"
+  ],
   "tests": [
    "tests/test_a_change_of_window_gives_the_focus_before_the_key_e2e.py",
    "tests/test_a_click_reaches_an_element_a_scrolling_box_hides_e2e.py",
