@@ -691,6 +691,7 @@ def test_the_network_oracle_has_a_job_of_its_own_on_each_system_and_the_shared_j
         assert NETWORK_CELL_FILES[3] not in body, "the cell of the slow DoH runs in the jobs of the network cells, not in the oracle's"
         assert NETWORK_CELL_FILES[4] not in body, "the cell of speak() runs in the jobs of the network cells, not in the oracle's"
         assert NETWORK_CELL_FILES[5] not in body, "the cell of an http page in a CONNECT runs in the jobs of the network cells, not in the oracle's"
+        assert NETWORK_CELL_FILES[6] not in body, "the cell of the telemetry host runs in the jobs of the network cells, not in the oracle's"
     assert "xvfb-run -a" in linux
     shared_linux, shared_windows = _job(text, "e2e-linux"), _job(text, "e2e-windows")
     host_file = "tests/test_ab_host_e2e.py"
@@ -718,12 +719,14 @@ NETWORK_CELL_FILES = {1: "tests/test_connects_to_a_proxy_that_asks_for_credentia
                       2: "tests/test_the_doh_questions_of_a_visit_behind_a_proxy_are_the_ones_retail_asks_direct_per_host_and_type_e2e.py",
                       3: "tests/test_a_slow_doh_ends_a_lookup_at_the_trr_only_timeout_as_retail_in_trr_mode_3_e2e.py::test_a_slow_doh_reads_behind_a_proxy_as_at_home_in_trr_mode_3",
                       4: "tests/test_speak_of_a_declared_voice_ends_as_retail_on_windows_and_as_error_on_linux_e2e.py",
-                      5: "tests/test_an_http_page_in_a_connect_to_the_origin_reads_as_retail_in_the_absolute_form_when_the_origin_has_an_https_record_e2e.py"}
-NETWORK_CELL_TESTS = {1: 2, 2: 4, 3: 2, 4: 1, 5: 1}
+                      5: "tests/test_an_http_page_in_a_connect_to_the_origin_reads_as_retail_in_the_absolute_form_when_the_origin_has_an_https_record_e2e.py",
+                      6: "tests/test_no_process_of_ours_connects_straight_to_the_telemetry_host_behind_a_proxy_with_a_password_e2e.py"}
+NETWORK_CELL_TESTS = {1: 2, 2: 4, 3: 2, 4: 1, 5: 1, 6: 1}
 #: Part 2, run 50549935938: the DoH step took 51 s on Linux and 64 s on Windows; its limit is the double of the longest (128 s) rounded up to a whole minute. Part 1, runs 50554311024 (20 s on Linux, 25 s on Windows) and 50555952004 (18 s, 21 s): its limit is the double of the longest (50 s) rounded up to a whole minute. Part 3, run 50555919487 (26 s on Linux, 28 s on Windows): its limit was the double of the longest (56 s) rounded up to a whole minute; run 50596823482 took 61 s, so the limit is the double (122 s) rounded up to a whole minute, 3, the minutes of the step in e2e.yml (provisional: it is derived again from the next measured run).
 #: Part 4, speak() against retail: no run has measured it, so its 1 minute is the floor of the rule (about the double of its normal duration, about 20 s, rounded up to a whole minute), to be derived again from the first measured run.
 #: Part 5 (an http page in a CONNECT to its origin that has an HTTPS record) has not run yet in a job of its own: its limit, 3, is the most the job leaves it (10 + 3 + 2 = 15), and it is derived again from the first measured run.
-NETWORK_CELL_LIMITS = {1: 1, 2: 3, 3: 3, 4: 1, 5: 3}
+#: Part 6 (the connections to the telemetry host) has not run yet in a job of its own: its limit, 3, is the most the job leaves it, and it is derived again from the first measured run.
+NETWORK_CELL_LIMITS = {1: 1, 2: 3, 3: 3, 4: 1, 5: 3, 6: 3}
 
 
 def _step_of(body, needle):
@@ -745,7 +748,7 @@ def test_the_cells_of_the_network_run_in_a_job_of_their_own_on_each_system_with_
         assert "    name: e2e (network cells, %s, part ${{ matrix.part }})\n" % system in body and "runs-on: %s" % runner in body and _needs_core_on_index(body, system == "linux"), name
         condition = lambda job: re.search(r"^    if: (.+)$", job, re.M).group(1)
         assert condition(body) == condition(_job(text, oracle)), "the cells run when the jobs of the network oracle run"
-        assert "    strategy:\n      fail-fast: false\n      matrix:\n        part: [1, 2, 3, 4, 5]\n" in body, "a part for each cell, the others go on when one is red"
+        assert "    strategy:\n      fail-fast: false\n      matrix:\n        part: [1, 2, 3, 4, 5, 6]\n" in body, "a part for each cell, the others go on when one is red"
         assert "    timeout-minutes: 15\n" in body, "the most a part needs: the retail fetch (10) + the longest step of the parts (3, part 2) + 2 minutes for the steps that have no limit"
         assert "tests/test_ab_network_e2e.py" not in body and "scripts/run_e2e.py" not in body and "uses: ./.github/actions/retail-firefox" in body
         for part, file in NETWORK_CELL_FILES.items():
@@ -755,10 +758,10 @@ def test_the_cells_of_the_network_run_in_a_job_of_their_own_on_each_system_with_
             assert "        timeout-minutes: %d\n" % NETWORK_CELL_LIMITS[part] in step, "the limit is a number written in the step, as the guard of the sums reads it"
             assert '{"tests": %d, "failures": 0, "errors": 0, "skipped": 0}' % NETWORK_CELL_TESTS[part] in step, "the step refuses a skipped test and counts the tests of the file"
         assert "invpw-evidence-%s-${{ matrix.part }}-${{ github.run_id }}-${{ github.run_attempt }}" % label in body, "one name of artifact for each part"
-        assert "${{ runner.temp }}/proxy-credentials-e2e.xml" in body and "${{ runner.temp }}/doh-questions-e2e.xml" in body and "${{ runner.temp }}/speak-e2e.xml" in body and "${{ runner.temp }}/connect-https-rr-e2e.xml" in body
+        assert "${{ runner.temp }}/proxy-credentials-e2e.xml" in body and "${{ runner.temp }}/doh-questions-e2e.xml" in body and "${{ runner.temp }}/speak-e2e.xml" in body and "${{ runner.temp }}/connect-https-rr-e2e.xml" in body and "${{ runner.temp }}/telemetry-direct-e2e.xml" in body
         assert body.index("ci_lab_geoip.py build") < body.index(NETWORK_CELL_FILES[1]) < body.index("ci_lab_geoip.py verify"), "the GeoIP database is made before and verified after"
     for name in ("e2e-network", "e2e-network-windows"):
-        assert "proxy-credentials-e2e.xml" not in _job(text, name) and "doh-questions-e2e.xml" not in _job(text, name) and "connect-https-rr-e2e.xml" not in _job(text, name), "the junit of the cells are uploaded by the jobs that run them"
+        assert "proxy-credentials-e2e.xml" not in _job(text, name) and "doh-questions-e2e.xml" not in _job(text, name) and "connect-https-rr-e2e.xml" not in _job(text, name) and "telemetry-direct-e2e.xml" not in _job(text, name), "the junit of the cells are uploaded by the jobs that run them"
 
 
 def test_the_host_oracle_has_a_job_of_its_own_on_each_system_with_the_tools_it_traces_with():

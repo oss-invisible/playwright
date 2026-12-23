@@ -947,14 +947,14 @@ jobs:
     if: needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a' && inputs.only != 'dualstack'
     runs-on: ubuntu-24.04
     # 15 minutes: the most a part needs, the retail fetch (limit 10) + the longest step of the parts (3, part 2) + 2 minutes for the steps that have no limit. Part 1 (the CONNECTs to a proxy that asks for credentials) is 10 + 1 + 2 = 13, part 2 (the DoH
-    # questions of a visit) is 10 + 3 + 2 = 15, part 3 (the slow DoH against the user at home) is 10 + 1 + 2 = 13, part 4 (speak() against retail) is 10 + 1 + 2 = 13, part 5 (an http page in a CONNECT to its origin) is 10 + 3 + 2 = 15 (tests/test_every_e2e_run_has_a_step_timeout_and_a_memory_guard.py reads the limits of each part: a step held to `matrix.part == N` counts in that part only). The 1 minute of part 1 is the double of its
+    # questions of a visit) is 10 + 3 + 2 = 15, part 3 (the slow DoH against the user at home) is 10 + 1 + 2 = 13, part 4 (speak() against retail) is 10 + 1 + 2 = 13, part 5 (an http page in a CONNECT to its origin) is 10 + 3 + 2 = 15, part 6 (the connections to the telemetry host) is 10 + 3 + 2 = 15 (tests/test_every_e2e_run_has_a_step_timeout_and_a_memory_guard.py reads the limits of each part: a step held to `matrix.part == N` counts in that part only). The 1 minute of part 1 is the double of its
     # longest measured duration (25 s on Windows, 20 s on Linux in run 50554311024; 21 s and 18 s in run 50555952004, so 50 s) rounded up to a whole minute; the 3 minutes of part 2 are the double of its longest measured duration (51 s on Linux,
     # 64 s on Windows in run 50549935938, so 128 s) rounded up to a whole minute. The 1 minute of part 3 is the double of its longest measured duration (26 s on Linux, 28 s on Windows in run 50555919487, so 56 s) rounded up to a whole minute; The 1 minute of part 4 is to be measured on the first run (the double of its normal duration, about 20 s, rounded up to a whole minute); part 2 decides the limit of the job. A job that hangs is ended by this limit with its evidence uploaded (if: always()).
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3, 4, 5]
+        part: [1, 2, 3, 4, 5, 6]
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with: { fetch-depth: 1 }
@@ -1140,6 +1140,26 @@ jobs:
           print(counts)
           sys.exit(0 if counts == {"tests": 1, "failures": 0, "errors": 0, "skipped": 0} else 1)
           PY
+      # The source of the entry of the connections to the telemetry host (the row wrapper.e2e.doh, one file, one test): behind a lab proxy that asks for a password, HTTP and SOCKS5, no process of ours connects straight to the telemetry host after the close,
+      # and retail Firefox 159 does (the calibration of the probe). The host is pointed at the loopback in the hosts file and a sink of the test listens on port 443. Part 6 of this job.
+      # The limit of the step, 3 minutes, is the most the job leaves it (the retail fetch 10 + 3 + 2 = 15) and it is provisional: the step has not run yet, and the limit is derived again from the first measured run.
+      - name: Run the connections to the telemetry host after a close behind a proxy with a password, retail and ours
+        if: matrix.part == 6
+        timeout-minutes: 3
+        env:
+          PYTHONUNBUFFERED: "1"
+        run: |
+          echo "127.0.0.1 incoming.telemetry.mozilla.org" | sudo tee -a /etc/hosts >/dev/null
+          sudo sysctl -qw net.ipv4.ip_unprivileged_port_start=443
+          xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" env -u PYTEST_ADDOPTS INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_no_process_of_ours_connects_straight_to_the_telemetry_host_behind_a_proxy_with_a_password_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rfEs -v --junitxml="$RUNNER_TEMP/telemetry-direct-e2e.xml"
+          python - "$RUNNER_TEMP/telemetry-direct-e2e.xml" <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          root = ET.parse(sys.argv[1]).getroot()
+          suite = root if root.tag == "testsuite" else root.find("testsuite")
+          counts = {k: int(suite.get(k, 0)) for k in ("tests", "failures", "errors", "skipped")}
+          print(counts)
+          sys.exit(0 if counts == {"tests": 1, "failures": 0, "errors": 0, "skipped": 0} else 1)
+          PY
       - name: The leg ran with the pinned GeoIP database
         if: always()
         shell: bash
@@ -1158,6 +1178,7 @@ jobs:
             ${{ runner.temp }}/slow-doh-e2e.xml
             ${{ runner.temp }}/speak-e2e.xml
             ${{ runner.temp }}/connect-https-rr-e2e.xml
+            ${{ runner.temp }}/telemetry-direct-e2e.xml
           if-no-files-found: ignore
           retention-days: 14
 
@@ -1319,14 +1340,14 @@ jobs:
     if: needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a' && inputs.only != 'dualstack'
     runs-on: windows-latest
     # 15 minutes: the most a part needs, the retail fetch (limit 10) + the longest step of the parts (3, part 2) + 2 minutes for the steps that have no limit. Part 1 (the CONNECTs to a proxy that asks for credentials) is 10 + 1 + 2 = 13, part 2 (the DoH
-    # questions of a visit) is 10 + 3 + 2 = 15, part 3 (the slow DoH against the user at home) is 10 + 1 + 2 = 13, part 4 (speak() against retail) is 10 + 1 + 2 = 13, part 5 (an http page in a CONNECT to its origin) is 10 + 3 + 2 = 15 (tests/test_every_e2e_run_has_a_step_timeout_and_a_memory_guard.py reads the limits of each part: a step held to `matrix.part == N` counts in that part only). The 1 minute of part 1 is the double of its
+    # questions of a visit) is 10 + 3 + 2 = 15, part 3 (the slow DoH against the user at home) is 10 + 1 + 2 = 13, part 4 (speak() against retail) is 10 + 1 + 2 = 13, part 5 (an http page in a CONNECT to its origin) is 10 + 3 + 2 = 15, part 6 (the connections to the telemetry host) is 10 + 3 + 2 = 15 (tests/test_every_e2e_run_has_a_step_timeout_and_a_memory_guard.py reads the limits of each part: a step held to `matrix.part == N` counts in that part only). The 1 minute of part 1 is the double of its
     # longest measured duration (25 s on Windows, 20 s on Linux in run 50554311024; 21 s and 18 s in run 50555952004, so 50 s) rounded up to a whole minute; the 3 minutes of part 2 are the double of its longest measured duration (51 s on Linux,
     # 64 s on Windows in run 50549935938, so 128 s) rounded up to a whole minute. The 1 minute of part 3 is the double of its longest measured duration (26 s on Linux, 28 s on Windows in run 50555919487, so 56 s) rounded up to a whole minute; The 1 minute of part 4 is to be measured on the first run (the double of its normal duration, about 20 s, rounded up to a whole minute); part 2 decides the limit of the job. A job that hangs is ended by this limit with its evidence uploaded (if: always()).
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3, 4, 5]
+        part: [1, 2, 3, 4, 5, 6]
     # TEMP and TMP on D:\a\_temp, as every Windows job that launches a browser (see e2e-windows): on C: the profiles saturate the disk.
     env:
       TEMP: 'D:\a\_temp'
@@ -1524,6 +1545,27 @@ jobs:
           print(counts)
           sys.exit(0 if counts == {"tests": 1, "failures": 0, "errors": 0, "skipped": 0} else 1)
           PY
+      # The source of the entry of the connections to the telemetry host (the row wrapper.e2e.doh, one file, one test): behind a lab proxy that asks for a password, HTTP and SOCKS5, no process of ours connects straight to the telemetry host after the close,
+      # and retail Firefox 159 does (the calibration of the probe). The host is pointed at the loopback in the hosts file and a sink of the test listens on port 443. Part 6 of this job.
+      # The limit of the step, 3 minutes, is the most the job leaves it (the retail fetch 10 + 3 + 2 = 15) and it is provisional: the step has not run yet, and the limit is derived again from the first measured run.
+      - name: Run the connections to the telemetry host after a close behind a proxy with a password, retail and ours
+        if: matrix.part == 6
+        timeout-minutes: 3
+        env:
+          PYTHONUNBUFFERED: "1"
+        run: |
+          printf '\n127.0.0.1 incoming.telemetry.mozilla.org\n' >> /c/Windows/System32/drivers/etc/hosts
+          # the default-browser agent of the runner's own Firefox dials the telemetry host on a schedule of its own
+          powershell -NoProfile -Command "Get-ScheduledTask -TaskPath '\Mozilla\' -ErrorAction SilentlyContinue | Disable-ScheduledTask | Out-Null; exit 0"
+          INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_no_process_of_ours_connects_straight_to_the_telemetry_host_behind_a_proxy_with_a_password_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rfEs -v --junitxml="$RUNNER_TEMP/telemetry-direct-e2e.xml"
+          python - "$RUNNER_TEMP/telemetry-direct-e2e.xml" <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          root = ET.parse(sys.argv[1]).getroot()
+          suite = root if root.tag == "testsuite" else root.find("testsuite")
+          counts = {k: int(suite.get(k, 0)) for k in ("tests", "failures", "errors", "skipped")}
+          print(counts)
+          sys.exit(0 if counts == {"tests": 1, "failures": 0, "errors": 0, "skipped": 0} else 1)
+          PY
       - name: The leg ran with the pinned GeoIP database
         if: always()
         run: |
@@ -1551,6 +1593,7 @@ jobs:
             ${{ runner.temp }}/slow-doh-e2e.xml
             ${{ runner.temp }}/speak-e2e.xml
             ${{ runner.temp }}/connect-https-rr-e2e.xml
+            ${{ runner.temp }}/telemetry-direct-e2e.xml
           if-no-files-found: ignore
           retention-days: 14
 
