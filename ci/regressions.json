@@ -902,6 +902,17 @@
   "added": "2026-12-16"
  },
  {
+  "test": "tests/test_a_context_of_a_client_that_left_is_closed.py::test_a_context_born_after_its_client_left_is_closed",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "A context made for a client that left while it was being made stayed open in the served browser.",
+  "fix": "oss-invisible/playwright@349adbceaf8bd0c75c4d88b6a80b80e2ecc52613",
+  "pr": "oss-invisible/playwright#761",
+  "added": "2026-12-22"
+ },
+ {
   "test": "tests/test_nothing_is_announced_under_a_parent_that_is_gone.py::test_an_event_is_sent_before_the_dispose_of_its_object_or_not_at_all[object]",
   "os": [
    "linux",
@@ -4234,6 +4245,17 @@
   "fix": "oss-invisible/playwright@477fefed1177d6f75989b664d17d352e68b0aec8",
   "pr": "oss-invisible/playwright#725",
   "added": "2026-12-21"
+ },
+ {
+  "test": "tests/test_the_exit_check_of_a_served_browser_holds_no_worker.py::test_the_worker_of_a_new_page_is_free_while_the_exit_is_checked",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "A served browser checked its exit on a worker of the transport, up to 20 s, and every command behind it waited.",
+  "fix": "oss-invisible/playwright@03c3da90b92ae4b9582467601d91bb8484831572",
+  "pr": "oss-invisible/playwright#761",
+  "added": "2026-12-22"
  },
  {
   "test": "tests/test_the_seconds_of_the_linux_dualstack_runs_hold_the_first_startup_wait_and_the_rows_fit_a_gate_leg.py::test_a_retail_run_behind_a_proxy_takes_in_the_file_the_wait_of_the_first_startup",
