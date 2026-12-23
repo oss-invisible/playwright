@@ -1024,7 +1024,7 @@ jobs:
         env:
           PYTHONUNBUFFERED: "1"
         run: |
-          xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" env -u PYTEST_ADDOPTS INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_connects_to_a_proxy_that_asks_for_credentials_are_as_retail_sends_them_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rfEs -v --junitxml="$RUNNER_TEMP/proxy-credentials-e2e.xml"
+          xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" env -u PYTEST_ADDOPTS INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_connects_to_a_proxy_that_asks_for_credentials_are_as_retail_sends_them_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rfEs -v -s --durations=0 --junitxml="$RUNNER_TEMP/proxy-credentials-e2e.xml"
           python - "$RUNNER_TEMP/proxy-credentials-e2e.xml" <<'PY'
           import sys, xml.etree.ElementTree as ET
           root = ET.parse(sys.argv[1]).getroot()
@@ -1411,7 +1411,7 @@ jobs:
         env:
           PYTHONUNBUFFERED: "1"
         run: |
-          INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_connects_to_a_proxy_that_asks_for_credentials_are_as_retail_sends_them_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rfEs -v --junitxml="$RUNNER_TEMP/proxy-credentials-e2e.xml"
+          INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_connects_to_a_proxy_that_asks_for_credentials_are_as_retail_sends_them_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rfEs -v -s --durations=0 --junitxml="$RUNNER_TEMP/proxy-credentials-e2e.xml"
           python - "$RUNNER_TEMP/proxy-credentials-e2e.xml" <<'PY'
           import sys, xml.etree.ElementTree as ET
           root = ET.parse(sys.argv[1]).getroot()
