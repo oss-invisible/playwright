@@ -85,7 +85,7 @@ jobs:
         env:
           PYTHONUNBUFFERED: "1"
           PROBE_ROAD: ${{ matrix.road }}
-        run: xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" env PYTHONPATH=tests INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u scripts/probe_favicon_log.py
+        run: xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" env PYTHONPATH=tests INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u scripts/probe_favicon_bench.py
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
