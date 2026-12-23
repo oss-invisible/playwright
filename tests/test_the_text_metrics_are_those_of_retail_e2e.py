@@ -12,15 +12,13 @@ Retail must run on a Windows with the fonts of the reference (the job runs on wi
 from __future__ import annotations
 
 import http.server
-import json
 import threading
 from typing import Any, Dict
 
 import pytest
 from _font_families import FAMILIES
+from _font_loader import LOCAL_JS, load_fonts, read
 from _retail_reference import Driver, run_retail_twin
-from _stock_twin import BrokenControl
-from _waits import wait_until
 
 pytestmark = pytest.mark.e2e
 
@@ -29,15 +27,8 @@ STYLES = {"regular": "", "bold": "bold ", "italic": "italic ", "bold italic": "i
 
 PAGE = """<!doctype html><meta charset="utf-8"><title>text metrics</title><body><script>
 window.result = null;
-window.readMetrics = async (families, styles) => {
+__LOCAL_JS__window.readMetrics = async (families, styles) => {
   window.result = null;
-  // A name that is a family plus a space and more starts retail's font loader; ours answers as after it.
-  const s = document.createElement("span");
-  s.style.fontFamily = '"Arial Nome"';
-  s.textContent = "a";
-  document.body.appendChild(s);
-  s.getBoundingClientRect();
-  await new Promise(r => setTimeout(r, 4000));
   const x = document.createElement("canvas").getContext("2d");
   const out = {};
   for (const family of families) {
@@ -51,7 +42,7 @@ window.readMetrics = async (families, styles) => {
   }
   window.result = out;
 };
-</script>"""
+</script>""".replace("__LOCAL_JS__", LOCAL_JS)
 
 
 class _Page(http.server.BaseHTTPRequestHandler):
@@ -80,10 +71,9 @@ def page_url():
 
 def _measure(driver: Driver, url: str) -> Dict[str, Any]:
     driver.goto(url)
-    driver.eval("(window.readMetrics(%s, %s), 1)" % (json.dumps(FAMILIES), json.dumps(STYLES)))
-    if not wait_until(lambda: driver.eval("window.result !== null"), 120, lambda: driver.wait_for_timeout(200)):
-        raise BrokenControl("BROKEN CONTROL, no finding about ours: the metrics did not end on %s" % driver.kind)
-    return {"scales": driver.scales(), "metrics": driver.eval("window.result")}
+    # A name that is a family plus a space and more starts retail's font loader; ours answers as after it.
+    load_fonts(driver)
+    return {"scales": driver.scales(), "metrics": read(driver, "readMetrics", FAMILIES, STYLES)}
 
 
 def test_the_text_metrics_are_those_of_retail(firefox_binary, monkeypatch, page_url):

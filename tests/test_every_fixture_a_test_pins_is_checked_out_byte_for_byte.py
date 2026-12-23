@@ -45,6 +45,7 @@ HASHING_TESTS = {
     "test_the_oracle_excuses_d45_only_with_the_log_lines_of_the_launch.py": "sources.json beside the recorded case (tests/data/known_mozilla_defects/d45/)",
     "test_the_vendored_bundles_are_listed_with_their_hash.py": "the rows of tests/vendor/README.md",
     "test_differences_have_a_stock_test.py": "scripts/ci_differences_have_a_stock_test.py, the copy of the core's reference script, whose sha256 the test pins (PINNED_BY_BYTES, `-text` in .gitattributes)",
+    "test_css_generics_are_the_windows_font_prefs_e2e.py": "the sha256 of the retail xul.dll that capture() writes in the record: no fixture of the repository",
     "test_ci_published_set.py": "a wheel the test builds in tmp_path: no fixture of the repository",
     "test_the_retail_password_mask_width_is_extracted_from_the_capture_not_typed.py": "tests/data/password_mask_page.html, the page of the retail capture (PINNED_BY_BYTES, `-text` in .gitattributes); the capture itself is built in tmp_path",
     "test_the_retail_popup_moves_and_resizes_are_extracted_from_the_capture_not_typed.py": "files the test builds in tmp_path (a small capture and its meta.json): no fixture of the repository",

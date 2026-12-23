@@ -18,7 +18,6 @@ import subprocess
 import sys
 import tempfile
 import threading
-import time
 from pathlib import Path
 from typing import Any, Dict, List
 
@@ -187,7 +186,7 @@ def capture(retail: str) -> None:
             raise SystemExit("retail did not answer")
     finally:
         subprocess.run(["taskkill", "/T", "/F", "/PID", str(process.pid)], capture_output=True)
-        time.sleep(2)
+        process.wait(60)
         shutil.rmtree(profile, ignore_errors=True)
         server.shutdown()
     rows: Dict[str, Any] = json.loads(answer[0])

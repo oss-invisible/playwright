@@ -20,6 +20,7 @@ from typing import Any, Dict
 
 import pytest
 from _font_families import FAMILIES
+from _font_loader import LOCAL_NAMES, TRIGGER
 from _retail_reference import Driver, run_retail_twin
 from _stock_twin import BrokenControl
 from _waits import wait_until
@@ -27,18 +28,12 @@ from _waits import wait_until
 pytestmark = pytest.mark.e2e
 
 CASE = "1920x1080-dpr1.0"
-#: The names asked by local() in both states.
-LOCAL_NAMES = ["Segoe UI Variable", "SegoeUIVariable", "Segoe UI Variable Text", "Segoe UI Variable Small", "SitkaText", "Sitka Text", "SitkaTextItalic", "Sitka Small",
-               "Sans Serif Collection", "Arial"]
 ALIASES = [
     "Arabic Transparent", "Arabic Transparent Bold", "Arial Baltic", "Arial CE", "Arial CYR", "Arial Greek", "Arial TUR", "Courier", "Courier New Baltic", "Courier New CE",
     "Courier New CYR", "Courier New Greek", "Courier New TUR", "Helv", "Helvetica", "MS Sans Serif", "MS Serif", "MS Shell Dlg", "MS Shell Dlg 2", "Roman", "Script",
     "Segoe UI Variable Display", "Segoe UI Variable Small", "Segoe UI Variable Text", "Sitka Banner", "Sitka Display", "Sitka Heading", "Sitka Small", "Sitka Subheading", "Small Fonts",
     "Tahoma Armenian", "Times", "Times New Roman Baltic", "Times New Roman CE", "Times New Roman CYR", "Times New Roman Greek", "Times New Roman TUR", "Tms Rmn",
 ]
-#: A name that is a family plus a space and more: asking for it starts retail's font loader.
-TRIGGER = "Arial Nome"
-
 PAGE = """<!doctype html><meta charset="utf-8"><title>font names</title><body><script>
 let id = 0;
 async function local(name) {
