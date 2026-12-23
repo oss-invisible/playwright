@@ -711,6 +711,17 @@
   "added": "2026-12-16"
  },
  {
+  "test": "tests/test_a_refused_road_reaches_the_caller_e2e.py::test_a_road_the_engine_refuses_reaches_the_caller_and_is_sent_again",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a road the engine refused on a change of exit reached nobody and the session believed it was sent",
+  "fix": "oss-invisible/playwright@43a3a8c513d766525ee3abb362db357b2e5bd9bd",
+  "pr": "oss-invisible/playwright#734",
+  "added": "2026-12-23"
+ },
+ {
   "test": "tests/test_a_reply_comes_after_the_events_of_its_page.py::test_the_binding_call_reaches_the_client_before_the_reply",
   "os": [
    "linux",
@@ -5751,6 +5762,17 @@
   "defect": "twelve e2e files opened a popup with a click under the engine's 5 s clock of the user gesture, so a browser that stood still between the press and the release made no popup and the test was red for the machine (runs 51046901633 and 51057818494)",
   "fix": "oss-invisible/playwright@11c03d14b5460e213621298ae7b14e8fd35db6e9",
   "pr": "oss-invisible/playwright#768",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_a_refused_file_chooser_subscription_is_kept_e2e.py::test_a_refused_subscription_is_kept_and_the_page_answers",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the engine's error on the file chooser subscription, sent with no reply, reached nobody",
+  "fix": "oss-invisible/playwright@4cedb9f44de5f241f419da9c65c12f7aa8f96d6b",
+  "pr": "oss-invisible/playwright#710",
   "added": "2026-12-23"
  },
  {
