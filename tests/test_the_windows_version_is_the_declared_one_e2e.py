@@ -271,6 +271,8 @@ class _Observation:
             alive = False
         if alive and self._job.contains(record["pid"]):
             return "in the job of the launch (IsProcessInJob)"
+        if alive and record["process"].is_running():                   # still alive after the job said no: it is outside the job, not gone before it could be asked
+            record["outside_the_job"] = True
         if record["parent"].lower() == "werfault.exe":
             named = re.search(r"(?:^|\s)-p\s+(\d+)", record["parent_cmdline"])
             if named and int(named.group(1)) in self.tree:
@@ -498,8 +500,9 @@ def _a_crash_report(record):
 
 
 def _the_reporters_not_counted(records, main_pid):
-    """The reporters of a crash that the main process `main_pid` started and the count did not take as the launch's own. None started at all is none missed."""
-    return [r for r in records if _a_crash_report(r) and r["ppid"] == main_pid and r["reason"] is None]
+    """The reporters of a crash that the main process `main_pid` started, that were alive and outside the job of the launch when it was asked, and that the count did not take as the
+    launch's own. None started at all is none missed; a reporter gone before the job could be asked about it is listed by the record and is not one."""
+    return [r for r in records if _a_crash_report(r) and r["ppid"] == main_pid and r["reason"] is None and r.get("outside_the_job")]
 
 
 def _a_reporter_the_test_starts(binary, job, directory):
@@ -624,7 +627,7 @@ def _read_the_accounting(seen, state):
 
     When no reporter was seen and the count rose by more than the processes the looks saw after the crash (a pid that was listed and gone before its name could be read is NOT a process the looks
     saw), nothing is alive in the job any more (`ActiveProcesses` 0) and the main process is gone, the route is `accounted-unseen`: the count of the job saw a birth that the looks did not see; it is
-    not proved that it was the reporter (a content process started at the instant of the crash would count too). The test is red on this route, with that sentence. Not read after the launch
+    not proved that it was the reporter (a content process started at the instant of the crash would count too). The test prints that sentence and is not red for this route. Not read after the launch
     ended: the engine's shutdown and the close start processes in the job (the reporter's --ping-cleanup, the pingsender)."""
     counted = seen.born()
     state["born_after"], state["active_after"] = counted if counted else (None, None)
@@ -690,13 +693,15 @@ def test_a_crash_inside_the_launched_tree_is_counted_as_the_launchs_own_crash_re
                 state["job_before"] = _the_processes_of_the_job(seen)
                 state["crashed_at"] = time.monotonic()
                 _crash(main_pid)
+                state["crash_tried"] = True
                 wait_until(lambda: _a_reporter_was_seen(seen, state), POSITIVE_REPORTER_DEADLINE_S, lambda: time.sleep(0.25))
                 _read_the_accounting(seen, state)              # while the launch is open: the count must not include what its shutdown starts
                 state["written"] = _the_dumps_and_events(seen.profile)
                 state["job_after"] = _the_processes_of_the_job(seen)
                 print(seen.render())
                 seen.kill_ours()           # never Quit or Restart: that sends a report
-                if not _the_main_is_gone(main):
+                state["main_gone_by_itself"] = _the_main_is_gone(main)
+                if not state["main_gone_by_itself"]:
                     print("the main process was still alive after the crash and the wait: its whole tree is ended (%s)" % state["job_after"])
                     with seen._lock:
                         seen._job.end()
@@ -712,7 +717,9 @@ def test_a_crash_inside_the_launched_tree_is_counted_as_the_launchs_own_crash_re
                 record_property(name, str(value))
             print("crash reporter route: %s; %s" % (state["route"], evidence))
             assert not seen.no_job, "the launch has no job object. " + seen.render()
-            assert "crashed_at" in state, "the engine was never crashed (the launch said: %s)\n%s" % (refusal, seen.render())
+            assert state.get("crash_tried") and refusal is None, "the engine was not crashed, or a step around the crash failed (the launch said: %s)\n%s" % (refusal, seen.render())
+            dumps = [p for p in state["written"] if p not in state["written_before"] and p.lower().endswith(".dmp")]
+            assert state["main_gone_by_itself"] or dumps, "the forced crash did nothing: the main process did not end and no dump was written\n%s" % evidence
             assert state.get("stand_in_counted"), ("the count did not see the engine's crashreporter.exe that the test started in the job of the launch (pid %s; the launch said: %s)\n%s"
                                                    % (state.get("stand_in"), refusal, seen.render()))
             born = [r for r in seen.seen.values() if r["pid"] != state["stand_in"]]
