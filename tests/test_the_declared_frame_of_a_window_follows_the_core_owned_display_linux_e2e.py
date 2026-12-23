@@ -48,7 +48,7 @@ import pytest
 from _fission_frames import Sites
 from _os_focus import a_display_of_its_own
 from _popup_geometry import PIN, frame_of_the_declaration
-from _waits import wait_until
+from _waits import GESTURE_NEVER_EXPIRES, wait_until
 from _x_window_frame import XFrame
 
 pytestmark = [pytest.mark.e2e,
@@ -71,7 +71,7 @@ def _real_width_less_inner_width(binary, headless, display_of, answer_as_a_windo
     with Sites() as sites:
         sites.route("A", "/popup", POPUP)
         sites.route("A", "/main", MAIN % sites.url("A", "/popup"))
-        session = InvisiblePlaywright(seed=42, pin=PIN, binary_path=binary, headless=headless, humanize=False)
+        session = InvisiblePlaywright(seed=42, pin=PIN, binary_path=binary, headless=headless, humanize=False, extra_prefs=GESTURE_NEVER_EXPIRES)
         with session as browser:
             assert (session._virtual_display is not None) == headless, (
                 "the session has %s virtual display for headless=%r: the core declares the display its own exactly for the one it started" % (

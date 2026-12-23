@@ -75,7 +75,7 @@ _LEAKS = ("PYTHONPATH", "PYTHONHOME", "VIRTUAL_ENV",
           "INVISIBLE_SEAL_FILE", "INVISIBLE_CORE_PIN", "INVISIBLE_CORE_AUTOFIX",
           "INVISIBLE_CORE_AUTOFIX_TIMEOUT", "UV", "STEALTHFOX_GEOIP_MMDB", "STEALTHFOX_SECURITY_STATE",
           "STEALTHFOX_FONT_MANIFEST", "STEALTHFOX_WEBRTC_NETWORK", "STEALTHFOX_WINDOWS_VERSION",
-          "INVPW_CURSOR_TIMER", "REQUESTS_CA_BUNDLE", "INVISIBLE_CORE_AUTOFIX_ATTEMPTED", "STEALTHFOX_EXIT_HAS_NO_IPV4",
+          "INVPW_CURSOR_TIMER", "REQUESTS_CA_BUNDLE", "CURL_CA_BUNDLE", "INVISIBLE_CORE_AUTOFIX_ATTEMPTED", "STEALTHFOX_EXIT_HAS_NO_IPV4",
           "INVPW_SESSION_TOKEN", "INVPW_DESKTOP")
 
 
@@ -275,6 +275,11 @@ def clean_venv(workspace: Path, isolated_cache_env: dict) -> Path:
         add = [i for i, line in enumerate(lines) if line.split()[:3] == ["uv", "add", DIST]]
         assert len(add) == 1, lines
         lines[add[0]] = f'uv add "{DIST}=={os.environ["INVPW_E2E_VERSION"]}"'
+    if os.environ.get("INVPW_E2E_WHEEL"):
+        # The package of a release before it is uploaded (publish.yml, release-pr.yml): the built wheel, its dependencies from the index.
+        add = [i for i, line in enumerate(lines) if line.split()[:2] == ["uv", "add"] and DIST in line]
+        assert len(add) == 1, lines
+        lines[add[0]] = f'uv add "{Path(os.environ["INVPW_E2E_WHEEL"]).resolve().as_posix()}"'
     home = workspace / "home"
     home.mkdir(exist_ok=True)
     run_readme_block(lines, cwd=workspace, home=home, env=isolated_cache_env)

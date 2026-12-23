@@ -1,0 +1,31 @@
+name: the built package
+description: >-
+  Takes the artifact of the job that built the package of this run, refuses it unless every file has the sha256 the build
+  reported, and outputs the path of the wheel.
+inputs:
+  digests:
+    description: The `digests` output of the job that built the package.
+    required: true
+  artifact:
+    description: The name of the artifact of the build.
+    default: dist
+  path:
+    description: Where the files are put.
+    default: ""
+outputs:
+  wheel:
+    description: The absolute path of the wheel.
+    value: ${{ steps.check.outputs.wheel }}
+runs:
+  using: composite
+  steps:
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+      with:
+        name: ${{ inputs.artifact }}
+        path: ${{ inputs.path || format('{0}/built-package', runner.temp) }}
+    - id: check
+      shell: bash
+      env:
+        DIGESTS: ${{ inputs.digests }}
+        WHERE: ${{ inputs.path || format('{0}/built-package', runner.temp) }}
+      run: python scripts/built_wheel.py check "$WHERE" "$DIGESTS"
