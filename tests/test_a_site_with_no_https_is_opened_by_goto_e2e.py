@@ -292,7 +292,7 @@ def test_wait_for_url_reload_and_back_follow_the_fall_back(firefox_binary, lab, 
     with lab.browser(firefox_binary) as browser:
         page = lab.page(browser)
         page.set_content("<title>before</title>")
-        page.evaluate("u => setTimeout(() => { location.href = u }, 0)", url)
+        page.evaluate("u => { location.href = u }", url)
         page.wait_for_url(url, timeout=30000)
         assert page.title() == "plain"
         response = page.reload(timeout=30000)
@@ -310,6 +310,7 @@ def test_a_navigation_elsewhere_while_goto_waits_still_interrupts_it(firefox_bin
         page = lab.page(browser)
         page.set_content('<a href="%selsewhere">go</a>' % url)
         away = "location.href = u" if by == "location" else "document.querySelector('a').click()"
-        page.evaluate("u => setTimeout(() => { %s }, 500)" % away, url + "elsewhere")
+        # The page leaves only once goto has started its own navigation: the request event is the sign, never a delay.
+        page.once("request", lambda request: page.evaluate("u => { %s }" % away, url + "elsewhere"))
         with pytest.raises(Error, match="NS_BINDING_ABORTED|interrupted"):
             page.goto(url, timeout=30000)
