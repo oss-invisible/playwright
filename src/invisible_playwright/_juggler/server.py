@@ -2569,16 +2569,7 @@ class FrameDispatcher(Dispatcher):
             "is a pointer gesture and works")
 
     def op_register_selector_engine(self, params: Dict) -> Any:
-        """⛔ REFUSED: the
-        engines are handed to the injected script AT CONSTRUCTION, in
-        `customEngines`, and the script is built once per frame. Registering
-        one afterwards would need every live InjectedScript rebuilt, and a
-        rebuild throws away every handle the caller is holding."""
-        raise ProtocolException(
-            "register_selector_engine() cannot be honoured after a page "
-            "exists: custom engines are baked into the injected script when it "
-            "is built, and rebuilding it would invalidate every handle the "
-            "caller holds")
+        raise ProtocolException(perimeter.SELECTOR_ENGINES_REFUSED)
 
     def op_resolve_selector(self, params: Dict) -> Any:
         """The frame and selector a locator finally points at."""
@@ -5808,6 +5799,7 @@ class BrowserContextDispatcher(Dispatcher):
         "setStorageState": "op_set_storage_state",
         "setNetworkInterceptionPatterns": "op_set_interception",
         "setWebSocketInterceptionPatterns": "op_set_ws_interception",
+        "registerSelectorEngine": "op_register_selector_engine",
         "createTempFiles": "op_create_temp_files",
     }
 
@@ -6214,6 +6206,9 @@ class BrowserContextDispatcher(Dispatcher):
         self._browser_send("Browser.setOnlineOverride",
                            {"override": "offline" if params.get("offline") else None})
         return None
+
+    def op_register_selector_engine(self, params: Dict) -> Any:
+        raise ProtocolException(perimeter.SELECTOR_ENGINES_REFUSED)
 
     def op_set_extra_headers(self, params: Dict) -> Any:
         raise ProtocolException(
@@ -7299,6 +7294,8 @@ class BrowserDispatcher(Dispatcher):
         # context (`context_id is None`) is the launch's own, in the same instant behind the same proxy: it has the exit the launch measured,
         # even one that saw no address, and does not measure it again; a context created later reuses that exit only when it saw an address,
         # and one given another proxy has the exit of that proxy. The options below are the ones it hands back (a copy).
+        if params.get("selectorEngines"):
+            _refuse_parameter("new_context", "selectorEngines")
         own_proxy = None
         options = params
         # ⛔ THE VIEWPORT IS HELD TO THE SCREEN BEFORE ANY COMMAND ABOUT THE CONTEXT, and before its exit is measured: a context that is
@@ -7791,6 +7788,8 @@ class BrowserTypeDispatcher(Dispatcher):
                 "launch_persistent_context() needs a userDataDir: without one "
                 "it is just launch(), and the profile it is supposed to keep "
                 "would be a temporary directory")
+        if params.get("selectorEngines"):
+            _refuse_parameter("new_context", "selectorEngines")
         browser_channel = self.op_launch(dict(params, userDataDir=directory))
         browser = self.server.object(browser_channel["browser"]["guid"])
         try:

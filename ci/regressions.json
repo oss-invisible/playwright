@@ -5651,6 +5651,72 @@
   "added": "2026-12-23"
  },
  {
+  "test": "tests/test_node_is_timed_from_the_first_line_of_its_script.py::test_no_test_runs_node_without_the_helper",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the tests gave a script of node 60 s counted from the launch of node: two expired in run 51153725669, job 157980936008",
+  "fix": "oss-invisible/playwright@ccea62d8a36fc8a2697310bef5fcb44d1c984936",
+  "pr": "oss-invisible/playwright#760",
+  "added": "2026-12-22"
+ },
+ {
+  "test": "tests/test_the_unit_job_judges_the_exact_counts_of_the_gate.py::test_the_unit_job_judges_the_exact_count_of_the_row_with_the_judge_of_main",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the unit job read main by name after the suite had run, so a pull request merged in the meantime raised the floors and the judge was red with no failed test",
+  "fix": "oss-invisible/playwright@f49ff2a73d67cda4474533cbf378245d605aa3e7",
+  "pr": "oss-invisible/playwright#760",
+  "added": "2026-12-22"
+ },
+ {
+  "test": "tests/test_a_row_that_runs_a_test_of_the_retail_declares_it.py::test_every_row_declares_the_systems_on_which_its_files_ask_for_the_retail",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "which rows of the gate need the retail Firefox was written by suite name in the workflow and nowhere in the list, so a row that added a test of the retail ran without it",
+  "fix": "oss-invisible/playwright@bd28c16c3e6bf038c1a63dee817bd95464ccbbfe",
+  "pr": "oss-invisible/playwright#760",
+  "added": "2026-12-22"
+ },
+ {
+  "test": "tests/test_a_screen_other_than_the_seeds_is_refused.py::test_another_screen_is_refused_and_nothing_reaches_the_engine",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "A screen given to new_context that is not the seed's was ignored without a word.",
+  "fix": "oss-invisible/playwright@9baee373f186a12a41d57f76a586e91d275e5804",
+  "pr": "oss-invisible/playwright#762",
+  "added": "2026-12-22"
+ },
+ {
+  "test": "tests/test_a_selector_engine_of_the_callers_is_refused.py::test_the_client_refuses_at_register",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "selectors.register() was accepted in silence and no engine was ever served",
+  "fix": "oss-invisible/playwright@464df34c0bb8ce0b8afc7a91ab103171e862de59",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_the_dualstack_control_of_the_network_that_holds_nothing.py::test_a_held_answer_is_beyond_the_wait_when_it_comes_after_the_timer_that_counts_from_the_first_answer_of_the_attempt",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the dual-stack control measured a held DNS answer from the other address answer, not from the timer Happy Eyeballs waited, and gave a lab error for a run of retail whose AAAA came after the timer ran out",
+  "fix": "oss-invisible/playwright@4c40f951ec049fb7c496af2411a9472d17b4cd14",
+  "pr": "oss-invisible/playwright#765",
+  "added": "2026-12-22"
+ },
+ {
   "test": "tests/test_the_questions_to_the_resolver_of_the_machine_are_read_by_the_processes_of_each_run.py::test_a_run_of_ours_whose_ping_processes_opened_no_connection_to_the_proxy_is_red_with_what_was_read",
   "os": [
    "linux",
