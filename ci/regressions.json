@@ -1583,6 +1583,13 @@
   "added": "2026-12-18"
  },
  {
+  "test": "tests/test_no_workflow_puts_a_growing_file_list_on_a_command_line.py::test_no_workflow_expands_a_list_that_can_be_too_long_for_a_command_line",
+  "defect": "The unit step passed every test file name to pytest on the command line; on Windows the list passed 32767 characters and the step failed with Argument list too long after all tests had passed.",
+  "fix": "oss-invisible/playwright@ed7c46f9f39642a67ed67a4d471ef056283be68e",
+  "pr": "oss-invisible/playwright#799",
+  "added": "2026-12-23"
+ },
+ {
   "test": "tests/test_the_process_tests_of_the_dualstack_lab_hold_in_a_python_below_normal.py::test_the_process_tests_of_the_lab_pass_in_a_python_that_lowered_itself_below_normal",
   "os": [
    "windows"
