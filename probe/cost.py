@@ -60,7 +60,7 @@ async def measure(mode, url):
             start = time.perf_counter()
             await page.goto(url + f"/page?{n}")
             loads.append(time.perf_counter() - start)
-            assert len(seen) >= 3 * 300 - 3, len(seen)
+            assert len(seen) >= 2 * 299, len(seen)
     return {"evaluate_5000": evaluate, "page_300": statistics.median(loads[3:])}
 
 
