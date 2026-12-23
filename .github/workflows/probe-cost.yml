@@ -81,7 +81,18 @@ jobs:
         with:
           core-source: ${{ needs.core.outputs.source }}
           core-sha: ${{ needs.core.outputs.core_sha }}
-      - name: The probe
-        timeout-minutes: 40
+      - name: Stock Playwright and its Firefox, apart from the wrapper
         run: |
-          if [ "$SYSTEM" = linux ]; then xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" python probe/cost.py; else python probe/cost.py; fi
+          set -euo pipefail
+          python -m venv "$TMP/stock"
+          PY="$TMP/stock/bin/python"; [ "$SYSTEM" = linux ] || PY="$TMP/stock/Scripts/python.exe"
+          "$PY" -m pip install "playwright==1.61.0"
+          if [ "$SYSTEM" = linux ]; then "$PY" -m playwright install --with-deps firefox; else "$PY" -m playwright install firefox; fi
+          echo "STOCK_PY=$PY" >> "$GITHUB_ENV"
+      - name: The probe
+        timeout-minutes: 20
+        run: |
+          if [ "$SYSTEM" = linux ]; then RUN="xvfb-run -a"; else RUN=""; fi
+          $RUN "$STOCK_PY" probe/sleep_stop.py stock
+          $RUN python probe/sleep_stop.py before
+          $RUN python probe/sleep_stop.py after
