@@ -25,6 +25,7 @@ F178u	1	no	-	focus and blur	cause not located
 F178v	1	no	-	aria_snapshot starts with a document line	src/invisible_playwright/_juggler/server.py op_aria_snapshot
 F178w	1	no	-	screencast frames of another width	src/invisible_playwright/_juggler/server.py the screencast operations
 F178z	-	yes	-	cause not found yet	none
+F178za	engine	yes	assert 0 == 2 \+ where 0 = len\(\[\]\)	F178z: storage_state() does not read the localStorage of the origins; only the engine can read it with no page	proof: oss-invisible/playwright/actions/runs/51423924670, src/invisible_playwright/_juggler/server.py:6226 answers an empty origins list; reading the storage of an origin without opening a page takes a Juggler command of the engine of 78	firefox-78
 F215	race	yes	assert '' == 'theFrameName'	F215, engine 78: the name of an iframe of another process can be read empty	juggler/protocol/PageHandler.js _commitWithTheNameFromTheEmbedder of the engine	firefox-78
 F228	race	yes	assert \d+ >= 100	F228: wait_for_function does not wait the polling interval that was asked, it passes only under load	src/invisible_playwright/_juggler/server.py op_wait_for_function
 F229	race	yes	assert 0 == 1|^AssertionError$	F229: set_content can return before the load of the new document, so a request of its stylesheet is not seen yet	uriloader/base/nsDocLoader.cpp:885 fires the load of a document.open and sends no juggler-document-open-loaded, which juggler/content/PageAgent.js:116 waits for	firefox-78

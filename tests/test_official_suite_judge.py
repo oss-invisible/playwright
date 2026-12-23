@@ -104,6 +104,14 @@ def test_fixed_by_is_taken_only_from_a_race_with_message_and_source(group):
     assert any("fixed_by names the engine" in r for r in got) and any("still open" in r for r in got)
 
 
+def test_a_gap_only_the_engine_closes_is_carried_until_that_engine_and_is_not_a_race():
+    gap = race(**{"class": "engine"})
+    failed = ours(b=("failed", "'' == 'theFrameName'"))
+    assert fixed_later(gap, 77, failed) == []
+    assert "remove its line" in fixed_later(gap, 78, failed)[0]
+    assert "as stock: remove its line" in fixed_later(gap, 77)[0]
+
+
 @pytest.mark.parametrize("pointer,engine", [(None, 77), ("firefox-78-candidate", 78), ("firefox-76-candidate", 77)])
 def test_the_engine_of_a_round_is_the_package_or_its_newer_candidate(tmp_path, monkeypatch, pointer, engine):
     (tmp_path / "pyproject.toml").write_text('version = "77.65.2"\n', encoding="utf-8")

@@ -10,9 +10,11 @@ differs from <base>. `judge <reports> <out> [--stock] [--base <commit>] [--relea
 - a test of a group of class `race` (a race whose cause is proven, fixed by an engine or a change not yet in use) fails with another
   message of the call; it alone may also end as on stock, its line stays until the fix is in use, and a release cannot carry it, unless the
   group says in `fixed_by` which newer engine fixes it (`firefox-<n>`);
+- a test of a group of class `engine` (something only the engine can do, not a race) ends the same way every time: it is red when it ends
+  as on stock, and it takes `fixed_by` as a race does;
 - on that engine or a newer one a line of such a group is red, in every round: the fix is in use;
 - the message of a group accepts two failures with nothing in common (`.*`);
-- a group says `fixed_by` and is not a race with a message and a source;
+- a group says `fixed_by` and is not a race or an engine gap with a message and a source;
 - with --stock, the fresh outcomes of stock are not those of stock.tsv. The stock side is there to justify a red of ours: a test that
   stock.tsv holds as passed, that failed or ended in error on stock this time and that either passes on the wrapper or fails or
   ends in error there with its line in differences.tsv is printed and is not red;
@@ -20,7 +22,7 @@ differs from <base>. `judge <reports> <out> [--stock] [--base <commit>] [--relea
   now: its group has to be new in groups.tsv, closed (open `no`), not a race, name the whole message of the failure, and give as source what
   retail Firefox does, `retail: <study repository> <file>.md, <value>`; or it is a race that a newer engine fixes: a new group of class
   `race` with `fixed_by` above the engine of the round, the whole message of the failure, as source the proof of the cause,
-  `proof: <owner>/<repo>/actions/runs/<id>, <file>:<line>`, and one test only;
+  `proof: <owner>/<repo>/actions/runs/<id>, <file>:<line>`, and one test only; a new group of class `engine` comes in the same way;
 - the version of this package differs from <base> (or --release) and a line of differences.tsv belongs to a group still open.
 
 The engine of a round is the first number of this package, or that of the candidate `ci/engine-candidate.json` points at when it is newer.
@@ -82,10 +84,14 @@ def engine_in_use() -> int:
     return engine
 
 
+# The classes of the groups a newer engine fixes: they take `fixed_by`, and a new line of theirs takes the proof of the cause.
+FIXABLE = ("race", "engine")
+
+
 def fixing_engine(group: dict):
-    """The engine that fixes the race of this group; None when the group does not say it, or says it where it cannot."""
+    """The engine that fixes this group; None when the group does not say it, or says it where it cannot."""
     said = FIXED_BY.fullmatch(group.get("fixed_by") or "")
-    if said and group.get("class") == "race" and group.get("message") not in (None, "", "-") and group.get("source"):
+    if said and group.get("class") in FIXABLE and group.get("message") not in (None, "", "-") and group.get("source"):
         return int(said.group(1))
     return None
 
@@ -126,7 +132,7 @@ def named(group, message: str) -> bool:
     call, _, teardown = message.partition(TEARDOWN)
     if find(group["message"], call) is not None:
         return True
-    return group.get("class") != "race" and bool(re.search(WAITED, call)) and find(group["message"], teardown) is not None
+    return group.get("class") not in FIXABLE and bool(re.search(WAITED, call)) and find(group["message"], teardown) is not None
 
 
 def accepts_any_failure(group) -> bool:
@@ -150,7 +156,7 @@ def settle(results, notes) -> None:
 
 def judge(stock, differences, groups, results, broken, fresh_stock=False, release=False, notes=None, engine=None) -> list:
     reds = [f"broken: {line}" for line in broken]
-    reds += [f"group {name}: fixed_by names the engine that fixes a race: it takes class race, a message, a source and firefox-<n>"
+    reds += [f"group {name}: fixed_by names the engine that fixes a race or an engine gap: it takes that class, a message, a source and firefox-<n>"
              for name, group in sorted(groups.items()) if group.get("fixed_by") and fixing_engine(group) is None]
     reds += [f"group {name}: its message accepts any failure, it has to name the failure it stands for"
              for name, group in sorted(groups.items()) if accepts_any_failure(group)]
@@ -208,11 +214,11 @@ def not_a_proven_race(name: str, group, tests: int, engine: int):
     """Why a new line of a race does not come in; None when it does."""
     fixer = fixing_engine(group)
     if fixer is None or fixer <= engine:
-        return f"group {name} is a race that no engine newer than firefox-{engine} fixes (fixed_by)"
+        return f"group {name} is a {group['class']} that no engine newer than firefox-{engine} fixes (fixed_by)"
     if not RACE_PROOF.match(group["source"]):
         return f"group {name} does not give the proof of the cause (proof: <owner>/<repo>/actions/runs/<id>, <file>:<line>)"
     if tests != 1:
-        return f"group {name} is a new race with {tests} tests: one group for one test"
+        return f"group {name} is a new {group['class']} with {tests} tests: one group for one test"
     return None
 
 
@@ -223,11 +229,11 @@ def not_a_decided_difference(name: str, base_groups, groups, tests: int, engine:
     group = groups.get(name)
     if group is None:
         return f"group {name} is not in groups.tsv"
-    if group["class"] != "race" and group["open"] != "no":
+    if group["class"] not in FIXABLE and group["open"] != "no":
         return f"group {name} is not closed: a new line states a decided difference, not an open one or a race"
     if group["message"] in ("", "-"):
         return f"group {name} names no message"
-    if group["class"] == "race":
+    if group["class"] in FIXABLE:
         return not_a_proven_race(name, group, tests, engine)
     if not RETAIL_SOURCE.match(group["source"]):
         return f"group {name} does not say what retail does (retail: <study repository> <file>.md, <value>)"
@@ -242,10 +248,10 @@ def shortened(base_stock, stock, base_differences, differences, base_groups, gro
         what = "a new line of differences.tsv"
         if key in base_differences:
             # A line of the base is judged again when its group became a race: the key is old, the difference it declares is not.
-            was_race = base_differences[key] == name and (base_groups.get(name) or {}).get("class") == "race"
-            if was_race or (groups.get(name) or {}).get("class") != "race":
+            was_fixable = base_differences[key] == name and (base_groups.get(name) or {}).get("class") in FIXABLE
+            if was_fixable or (groups.get(name) or {}).get("class") not in FIXABLE:
                 continue
-            what = "a line of differences.tsv moved to a race"
+            what = f"a line of differences.tsv moved to a {groups[name]['class']}"
         tests = {test for (_system, test), group in differences.items() if group == name}
         why = not_a_decided_difference(name, base_groups, groups, len(tests), engine)
         if why:
