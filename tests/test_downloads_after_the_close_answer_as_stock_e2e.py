@@ -89,13 +89,13 @@ def test_the_downloads_go_with_their_context_as_on_stock(firefox_binary, tmp_pat
     from invisible_playwright import InvisiblePlaywright
 
     stock_profile = str(tmp_path / "stock-profile") if persistent else None
-    stock = in_a_thread_of_its_own(lambda: _on_stock(str(tmp_path / "stock.bin"), profile=stock_profile))
+    stock = in_a_thread_of_its_own(lambda: _on_stock(str(tmp_path / "stock.bin"), _being_written, profile=stock_profile))
     srv, url, release = _serve_held()
     try:
         launch = {"profile_dir": tmp_path / "profile"} if persistent else {}
         with InvisiblePlaywright(seed=4261, binary_path=firefox_binary, headless=True, **launch) as running:
             context = running if persistent else running.new_context(accept_downloads=True)
-            ours, folder = _steps(context, url, str(tmp_path / "ours.bin"))
+            ours, folder = _steps(context, url, str(tmp_path / "ours.bin"), _being_written)
             # Looked at while the session is still running: its end removes the root whatever the close did.
             left = os.listdir(folder) if os.path.exists(folder) else None
     finally:
