@@ -123,8 +123,23 @@ window.__geo_ask = () => {
   return true;
 };
 window.__popups = [];
+window.__refs = [];
+window.__ev = [];
+window.__entered = [];
+const note = (e) => { window.__ev.push([Math.round(performance.now()), Math.round(e.timeStamp), e.type, e.key || '', (e.target && e.target.id) || (e.target === window ? 'window' : e.target === document ? 'document' : '?'), document.visibilityState, document.hasFocus()]); if (window.__ev.length > 40) window.__ev.shift(); };
+for (const t of ['keydown', 'keypress', 'keyup', 'mousedown', 'mouseup', 'click', 'focus', 'blur', 'visibilitychange']) addEventListener(t, note, true);
+window.__now = () => ({origin: performance.timeOrigin, at: Math.round(performance.now()), visibility: document.visibilityState, focus: document.hasFocus(), active: (document.activeElement || {}).id || (document.activeElement || {}).tagName, popups: window.__popups.length, entered: window.__entered});
+window.__state = () => new Promise((done) => {
+  let frames = 0, last = null; const start = performance.now();
+  const tick = () => { frames++; last = Math.round(performance.now() - start); requestAnimationFrame(tick); };
+  requestAnimationFrame(tick);
+  setTimeout(() => done(Object.assign(window.__now(), {
+    raf_frames_in_1s: frames, raf_last_ms: last, window: [screenX, screenY, outerWidth, outerHeight], events: window.__ev,
+    open: window.__refs.map((w) => { try { return !w || w.closed ? 'closed' : [w.document.visibilityState, w.document.hasFocus(), w.screenX, w.screenY, w.outerWidth, w.outerHeight]; } catch (e) { return String(e); } })})), 1000);
+});
 window.__open = () => {
-  try { const w = window.open('about:blank'); window.__popups.push(w ? READ(w) : {error: 'window.open returned ' + w}); }
+  window.__entered.push(Math.round(performance.now()));
+  try { const w = window.open('about:blank'); window.__refs.push(w); window.__popups.push(w ? READ(w) : {error: 'window.open returned ' + w}); }
   catch (e) { window.__popups.push({error: String(e)}); }
 };
 </script><button id="open" onclick="window.__open()">open</button>@FRAME@"""
@@ -151,6 +166,7 @@ class Arm:
     def __init__(self, top: Callable[[str], Any], frame: Optional[Callable[[str], Any]], pump: Callable[[], None], click_open: Optional[Callable[[], None]] = None, who: str = "ours") -> None:
         self.top, self.frame, self.pump, self.click_open = top, frame, pump, click_open
         self.who, self.when = who, ""
+        self.tabs: Optional[Callable[[], Any]] = None  # hunt: the pages of the context
         #: The waits that reached their guard, in order: a red BLOCKED names each of them (``fail_if_blocked``).
         self.blocked: List[Dict[str, Any]] = []
         #: What each surface read at each look of a wait, in order: what a red says it saw.
@@ -229,8 +245,34 @@ class Arm:
         """A popup opened by a click and read by the opener in the same task, as a page that opens a window reads it; while it does not say ``expected``'s zone, another one is opened (each is a new window, born now)."""
         def open_one() -> Any:
             index = self.top("window.__popups.length")
-            self.click_open()
-            return self.answer(self.top, "window.__popups[%d]" % index, "the popup", "popup")
+            before = self.top("window.__now()")
+
+            def state(label: str) -> None:
+                try:
+                    print("F217 %s %s who=%s when=%s before=%s state=%s" % (label, time.strftime("%H:%M:%S"), self.who, self.when, json.dumps(before), json.dumps(self.top("window.__state()"))), flush=True)
+                    print("F217 %s tabs=%s" % (label, self.tabs() if self.tabs else None), flush=True)
+                except Exception as exc:  # the hunt reports what it can read
+                    print("F217 %s state unreadable: %r" % (label, exc), flush=True)
+
+            sent = time.time()
+            try:
+                self.click_open()
+            except Exception as exc:
+                print("F217 CLICK-FAILED %r" % (exc,), flush=True)
+                state("CLICK-FAILED")
+                raise
+            seen = self.answer(self.top, "window.__popups[%d]" % index, "the popup", "popup")
+            if isinstance(seen, dict) and "absent" in seen:
+                print("F217 LOST sent_epoch_ms=%.0f (the page reads origin+timeStamp of its events; entered without a popup = window.open has not returned)" % (sent * 1000), flush=True)
+                state("LOST")
+                try:
+                    self.click_open()
+                    self.pump()
+                    print("F217 second activation: popups %s -> %s" % (index, self.top("window.__popups.length")), flush=True)
+                except Exception as exc:
+                    print("F217 second activation failed: %r" % (exc,), flush=True)
+                state("AFTER-SECOND")
+            return seen
 
         return {"popup": self.settle("popup", open_one, says(expected), wants_the_zone(expected))}
 
@@ -356,6 +398,7 @@ def ours(firefox_binary, _the_lab_declares_the_exit):
                 open_by_key(page, "#open")
 
             arm = Arm(page.evaluate, frame.evaluate, pump, click_open)
+            arm.tabs = lambda: [p.url for p in page.context.pages]
             arm.ready(page.evaluate, "the top site")
             arm.ready(frame.evaluate, "the other site")
             page.evaluate("window.__sw_register()")
@@ -409,6 +452,7 @@ def tokyo(firefox_binary, _the_lab_declares_the_exit):
                 open_by_key(page, "#open")
 
             arm = Arm(page.evaluate, frame.evaluate, pump, click_open)
+            arm.tabs = lambda: [p.url for p in page.context.pages]
             arm.ready(page.evaluate, "the top site")
             arm.ready(frame.evaluate, "the other site")
             page.evaluate("window.__sw_register()")

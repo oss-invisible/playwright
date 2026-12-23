@@ -154,6 +154,7 @@ class Run:
             self.page.wait_for_timeout(50)
 
         self.arm = Surfaces(self.page.evaluate, frame.evaluate, pump, lambda: self.page.click("#open"))
+        self.arm.tabs = lambda: [p.url for p in self.context.pages]
         self.arm.ready(self.page.evaluate, "the top site")
         self.arm.ready(frame.evaluate, "the other site")
         self.steps: Dict[str, Dict[str, Any]] = {}
