@@ -60,3 +60,9 @@ jobs:
         timeout-minutes: 15
         shell: bash
         run: python -u scripts/probe_host_floor_dns.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: probe-host-floor-logs
+          path: probe-logs/
+          retention-days: 7
