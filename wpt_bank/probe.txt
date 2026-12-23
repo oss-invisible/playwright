@@ -68,3 +68,11 @@
 /resource-timing/resource_timing_content_length.html
 /webrtc/RTCPeerConnection-getStats-timestamp.https.html
 /webrtc/protocol/dtls-close.html
+/fetch/compression-dictionary/dictionary-fetch-no-cors.tentative.https.html
+/fetch/api/redirect/redirect-keepalive.https.any.html
+/html/canvas/element/manual/draw-element-image/moved-webgl-canvas.tentative.html
+/html/semantics/embedded-content/media-elements/media_fragment_seek.html
+/navigation-timing/unload-event-same-origin-check.html
+/resource-timing/buffer-full-add-entries-during-callback-that-drop.html
+/webrtc/RTCDataChannel-close.html
+/webtransport/datagram-bad-chunk.https.any.html
