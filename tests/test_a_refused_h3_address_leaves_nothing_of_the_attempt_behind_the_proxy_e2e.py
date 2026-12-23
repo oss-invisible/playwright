@@ -16,7 +16,7 @@ The order of the assertions. First that the refusal happened: an HTTP/3 connecti
 closed, ``page.request_gc()`` is asked until the counts are at zero (a bounded number of collections, never a time): every UDP connection establisher and every Happy Eyeballs attempt that the log says were made are destroyed, every channel of the name is destroyed,
 and every window of the parent process that was made for the three pages is destroyed. The counts are read from the engine's own log (``MOZ_LOG``), which is written to the test's own folder and removed at the end.
 
-Red on the engine of firefox-77: the attempts, the establishers, the channels and the windows stay.
+Red on the engine of firefox-77: the attempts and the establishers stay (in these three pages the channels and the windows are destroyed).
 
 The second test reads the failed load itself, with Happy Eyeballs off (the value a release Firefox is born with) and on (the value Mozilla's release rollout gives it, so the product in use): the fetch, an image, their resource timing entries, the order the page learns of them, a name that has
 also the loopback of an h2 site, and the page of the error of a navigation. A difference from retail is corrected in the refusal (``StealthUdpRefusal``), never in the expected value: stock-test: tests/test_a_refused_h3_address_leaves_nothing_of_the_attempt_behind_the_proxy_e2e.py::test_a_page_reads_of_a_refused_ipv6_address_what_retail_reads_on_a_road_with_no_ipv6

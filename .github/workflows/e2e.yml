@@ -2900,10 +2900,10 @@ jobs:
           sys.exit(0 if counts == {"tests": 4, "failures": 0, "errors": 0, "skipped": 0} else 1)
           PY
       # tests/test_a_refused_h3_address_leaves_nothing_of_the_attempt_behind_the_proxy_e2e.py, a file of the row wrapper.e2e.doh, which no other job of this file runs. Retail Firefox 159 and ours on the lab's loopback, on the engine the core of the lab seals; its verdict is its own.
-      # The limit of the step, 3 minutes, is provisional: the step has not run yet, and the limit is derived again from the first measured run (the double of its longest duration, rounded up to a whole minute).
+      # The limit of the step, 2 minutes, is the double of its longest measured duration (48 s) rounded up to a whole minute.
       - name: A refused HTTP/3 address behind a proxy leaves nothing alive, retail and ours (extras-c)
         if: (success() || failure()) && matrix.pair == 'extras-c'
-        timeout-minutes: 3
+        timeout-minutes: 2
         env:
           PYTHONUNBUFFERED: "1"
         run: |
@@ -2923,10 +2923,10 @@ jobs:
           sys.exit(0 if counts == {"tests": 3, "failures": 0, "errors": 0, "skipped": 0} else 1)
           PY
       # tests/test_a_refused_preconnect_leaves_no_attempt_alive_behind_the_proxy_e2e.py, a file of the row wrapper.e2e.doh, which no other job of this file runs. Retail Firefox 159 and ours on the lab's loopback, on the engine the core of the lab seals; its verdict is its own.
-      # The limit of the step, 3 minutes, is provisional: the step has not run yet, and the limit is derived again from the first measured run (the double of its longest duration, rounded up to a whole minute).
+      # The limit of the step, 1 minute, is the double of its longest measured duration (20 s) rounded up to a whole minute.
       - name: A refused preconnect to an HTTP/3 address, retail and ours (extras-c)
         if: (success() || failure()) && matrix.pair == 'extras-c'
-        timeout-minutes: 3
+        timeout-minutes: 1
         env:
           PYTHONUNBUFFERED: "1"
         run: |
@@ -3271,10 +3271,10 @@ jobs:
           sys.exit(0 if counts == {"tests": 4, "failures": 0, "errors": 0, "skipped": 0} else 1)
           PY
       # tests/test_a_refused_h3_address_leaves_nothing_of_the_attempt_behind_the_proxy_e2e.py, a file of the row wrapper.e2e.doh, which no other job of this file runs. Retail Firefox 159 and ours on the lab's loopback, on the engine the core of the lab seals; its verdict is its own.
-      # The limit of the step, 3 minutes, is provisional: the step has not run yet, and the limit is derived again from the first measured run (the double of its longest duration, rounded up to a whole minute).
+      # The limit of the step, 2 minutes, is the double of its longest measured duration (48 s) rounded up to a whole minute.
       - name: A refused HTTP/3 address behind a proxy leaves nothing alive, retail and ours (part 4)
         if: (success() || failure()) && matrix.part == 4
-        timeout-minutes: 3
+        timeout-minutes: 2
         env:
           PYTHONUNBUFFERED: "1"
         run: |
@@ -3288,10 +3288,10 @@ jobs:
           sys.exit(0 if counts == {"tests": 3, "failures": 0, "errors": 0, "skipped": 0} else 1)
           PY
       # tests/test_a_refused_preconnect_leaves_no_attempt_alive_behind_the_proxy_e2e.py, a file of the row wrapper.e2e.doh, which no other job of this file runs. Retail Firefox 159 and ours on the lab's loopback, on the engine the core of the lab seals; its verdict is its own.
-      # The limit of the step, 3 minutes, is provisional: the step has not run yet, and the limit is derived again from the first measured run (the double of its longest duration, rounded up to a whole minute).
+      # The limit of the step, 1 minute, is the double of its longest measured duration (20 s) rounded up to a whole minute.
       - name: A refused preconnect to an HTTP/3 address, retail and ours (part 5)
         if: (success() || failure()) && matrix.part == 5
-        timeout-minutes: 3
+        timeout-minutes: 1
         env:
           PYTHONUNBUFFERED: "1"
         run: |
