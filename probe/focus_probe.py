@@ -87,11 +87,11 @@ def test_probe_retail():
                 call("WebDriver:PerformActions", actions=KEY)
             for handle in handles:
                 call("WebDriver:SwitchToWindow", handle=handle, focus=False)
-                call("WebDriver:ExecuteScript", script="window.wrappedJSObject.__log.length = 0", args=[])
+                call("WebDriver:ExecuteScript", script="(window.wrappedJSObject || window).__log.length = 0", args=[])
             for change in range(CHANGES):
                 call("WebDriver:SwitchToWindow", handle=handles[change % 2], focus=True)
                 call("WebDriver:PerformActions", actions=KEY if variant == "press" else CLICK)
             for handle, name in zip(handles, ("first", "second")):
                 call("WebDriver:SwitchToWindow", handle=handle, focus=False)
-                log = call("WebDriver:ExecuteScript", script="return JSON.stringify(window.wrappedJSObject.__log)", args=[])["value"]
+                log = call("WebDriver:ExecuteScript", script="return JSON.stringify((window.wrappedJSObject || window).__log)", args=[])["value"]
                 print("ORDER retail", variant, name, short(json.loads(log)))

@@ -118,8 +118,9 @@ jobs:
             echo "$name exit $code"
             grep -a -E "PASSED|FAILED|^CLOSE|AssertionError|^E " "logs/$name/pytest.txt" | cut -c1-1500 | head -60
           }
-          cp probe/close_probe.py tests/_probe_close_test.py
-          run probe tests/_probe_close_test.py
+          cp probe/focus_probe.py tests/_probe_focus_test.py
+          run order tests/_probe_focus_test.py -k retail
+          run close tests/test_a_new_page_takes_the_focus_as_on_retail_e2e.py
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
