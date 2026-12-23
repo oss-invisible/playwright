@@ -112,7 +112,7 @@ def main() -> int:
     extra = ["-p", "plugin_log"]
     if args.side == "ours":
         env["PYTHONPATH"] = os.pathsep.join([str(HERE), str(HERE / "shim")])
-        extra += ["-p", "plugin_ours"]
+        extra += ["-p", "plugin_ours", "-p", "plugin_trace"]      # the trace of a test that fails
     elif importlib.metadata.version("playwright") != STOCK_VERSION:
         print(f"the stock side needs playwright {STOCK_VERSION}, found " + importlib.metadata.version("playwright"))
         return 1
