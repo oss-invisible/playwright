@@ -35,7 +35,7 @@ def test_the_pages_own_document_open_tells_no_second_load(page):
     with page.expect_console_message(lambda message: message.text == "the reopened document loaded"):
         page.evaluate(
             "() => requestAnimationFrame(() => { document.open();"
-            " addEventListener('load', () => setTimeout(() => console.log('the reopened document loaded')));"
+            " addEventListener('load', () => console.log('the reopened document loaded'));"
             " document.write('<p>after</p>'); document.close(); })"
         )
     page.evaluate("1")  # one round trip: every event the browser sent before this answer has reached the client
