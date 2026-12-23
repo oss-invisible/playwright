@@ -315,7 +315,10 @@ class LabProxy(dsp.Proxy):
 
     def _record_dial(self, command: str, dial: dsp.Dial, port: int, atyp: Optional[int] = None, **extra: Any) -> None:
         """The record is written first (before the reply of a SOCKS5 CONNECT, which this runs ahead of), then the hold of the held CONNECT: a count of the proxy's records that is made while the hold runs already
-        sees it, with ``hold_ms``, and the measured ``held_ms`` is added to that record when the hold ends."""
+        sees it, with ``hold_ms``, and the measured ``held_ms`` is added to that record when the hold ends. ``upstream_port`` is the port the connection to the destination left from, by which a server of the lab says
+        which tunnel it answered."""
+        if dial.upstream is not None:
+            extra["upstream_port"] = dial.upstream.getsockname()[1]
         hold: Optional[_Hold] = None
         seconds: Optional[float] = None
         if command == "CONNECT" and dial.outcome == dsp.OK:

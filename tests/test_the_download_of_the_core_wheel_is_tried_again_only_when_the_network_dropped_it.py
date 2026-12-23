@@ -133,7 +133,8 @@ def test_the_action_downloads_with_the_script_that_reads_the_error_and_has_no_si
 
 def test_every_workflow_that_uses_the_action_gives_its_token_actions_read():
     users = [p for p in sorted(WORKFLOWS.glob("*.yml")) if "uses: ./.github/actions/core-from-branch" in p.read_text(encoding="utf-8")]
-    assert {p.name for p in users} == {"changed-tests.yml", "tests.yml", "e2e.yml", "fakeweb.yml", "firefox-launch-matrix.yml", "regressions-prove.yml", "install-lab.yml"}, [p.name for p in users]
+    assert {p.name for p in users} == {"changed-tests.yml", "tests.yml", "e2e.yml", "fakeweb.yml", "firefox-launch-matrix.yml", "regressions-prove.yml",
+                                    "install-lab.yml", "official-suite.yml"}, [p.name for p in users]
     for p in users:
         top = re.search(r"(?m)^permissions:\n((?:  .*\n|\n)+)", p.read_text(encoding="utf-8"))
         assert top and re.search(r"(?m)^  actions: read$", top.group(1)), "%s: `gh run download` is refused (403) without `actions: read` in the permissions of the workflow" % p.name

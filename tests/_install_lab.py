@@ -15,6 +15,8 @@ import json
 import os
 import shutil
 import ssl
+import time
+import socket
 import subprocess
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -212,6 +214,26 @@ class _Handler(BaseHTTPRequestHandler):
             shutil.copyfileobj(source, self.wfile, 1 << 20)
 
 
+def _named_by(hosts: bytes) -> str | None:
+    """The address a hosts file gives to the first of NAMES, or None."""
+    for line in hosts.splitlines():
+        words = line.split(b"#")[0].split()
+        if NAMES[0].encode() in words[1:]:
+            return words[0].decode()
+    return None
+
+
+def _wait_for_the_resolver(address: str | None) -> None:
+    """Block until every one of NAMES resolves to ``address``. A resolver daemon (systemd-resolved on Linux) rereads the hosts file a moment after
+    it changes, and a client started before that is still answered with the previous address."""
+    if address is None:
+        return
+    end = time.monotonic() + 30
+    while any({info[4][0] for info in socket.getaddrinfo(name, 443, proto=socket.IPPROTO_TCP)} != {address} for name in NAMES):
+        assert time.monotonic() < end, f"the resolver still does not answer {address} for {NAMES}"
+        time.sleep(0.2)
+
+
 def _hosts_write(data: bytes) -> None:
     if os.name == "nt":
         HOSTS.write_bytes(data)
@@ -229,9 +251,11 @@ def redirected(address: str = "127.0.0.1"):
     kept = b"".join(line for line in before.splitlines(keepends=True) if not set(line.split(b"#")[0].split()[1:]) & {n.encode() for n in NAMES})
     try:
         _hosts_write(lines.encode() + kept)
+        _wait_for_the_resolver(address)
         yield
     finally:
         _hosts_write(before)
+        _wait_for_the_resolver(_named_by(before))
 
 
 @contextlib.contextmanager
