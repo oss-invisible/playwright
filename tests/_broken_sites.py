@@ -982,14 +982,20 @@ class Road:
             go()
             out = self.settle(row, host, read, dismiss, since)
             out["connections"] = self.sites.connections(host, began)
+            # Recorded, not compared: which windows are there, and whether the one the way began in is one of them.
+            handles = command("WebDriver:GetWindowHandles")
+            out["handles"] = [len(handles), first in handles]
             return out
         finally:
             dismiss()
-            for handle in command("WebDriver:GetWindowHandles"):
-                if handle != first:
+            handles = command("WebDriver:GetWindowHandles")
+            # window.print() leaves retail without the handle it began with: the window that stays is the one the next row uses.
+            keep = first if first in handles else handles[0]
+            for handle in handles:
+                if handle != keep:
                     command("WebDriver:SwitchToWindow", {"handle": handle})
                     attempt("WebDriver:CloseWindow")
-            command("WebDriver:SwitchToWindow", {"handle": first})
+            command("WebDriver:SwitchToWindow", {"handle": keep})
             command("WebDriver:Navigate", {"url": "about:blank"})
 
 
