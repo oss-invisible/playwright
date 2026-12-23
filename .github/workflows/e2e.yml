@@ -743,7 +743,29 @@ jobs:
       - name: The runner's screen is 1920x1080, larger than the browser window is tall (read back)
         shell: pwsh
         run: |
-          Set-DisplayResolution -Width 1920 -Height 1080 -Force
+          if (Get-Command Set-DisplayResolution -ErrorAction SilentlyContinue) { Set-DisplayResolution -Width 1920 -Height 1080 -Force }
+          else {
+            # windows-11-arm is a client Windows, without the Server module of Set-DisplayResolution (run 51363261009): the same mode through user32.
+            Add-Type -TypeDefinition @'
+          using System.Runtime.InteropServices;
+          public static class Mode {
+            [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] public struct DEVMODE {
+              [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string dmDeviceName;
+              public ushort dmSpecVersion, dmDriverVersion, dmSize, dmDriverExtra; public uint dmFields;
+              public int x, y; public uint orientation, fixedOutput; public short color, duplex, yResolution, ttOption, collate;
+              [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string dmFormName;
+              public ushort logPixels; public uint bitsPerPel, pelsWidth, pelsHeight, displayFlags, frequency, icmMethod, icmIntent, mediaType, ditherType, reserved1, reserved2, panningWidth, panningHeight;
+            }
+            [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern bool EnumDisplaySettingsW(string device, int mode, ref DEVMODE devmode);
+            [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int ChangeDisplaySettingsW(ref DEVMODE devmode, int flags);
+          }
+          '@
+            $m = New-Object Mode+DEVMODE
+            $m.dmSize = [System.Runtime.InteropServices.Marshal]::SizeOf([type][Mode+DEVMODE])
+            [void][Mode]::EnumDisplaySettingsW([NullString]::Value, -1, [ref]$m)
+            $m.pelsWidth = 1920; $m.pelsHeight = 1080; $m.dmFields = 0x180000
+            "ChangeDisplaySettings returned $([Mode]::ChangeDisplaySettingsW([ref]$m, 0))"
+          }
           Add-Type -AssemblyName System.Windows.Forms
           $b = [System.Windows.Forms.SystemInformation]::VirtualScreen
           "the runner's screen: $($b.Width)x$($b.Height) at $($b.X),$($b.Y)"
