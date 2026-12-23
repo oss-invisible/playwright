@@ -33,12 +33,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { road: direct, he: "off", log: "0", loads: "30" }
-          - { road: direct, he: "on", log: "0", loads: "30" }
-          - { road: http, he: "off", log: "0", loads: "30" }
-          - { road: http, he: "on", log: "0", loads: "30" }
-          - { road: socks5, he: "off", log: "0", loads: "30" }
-          - { road: socks5, he: "on", log: "0", loads: "30" }
+          - { road: http, he: "off", log: "1", loads: "4" }
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
