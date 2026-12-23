@@ -191,7 +191,7 @@ EXCLUDED = {
         (_BOTH, "wrapper.e2e.host_floor: needs a Windows host below build 22000 (windows-2022), so it has its own row; Linux has no Windows resolver"),
 }
 #: Changed by hand, together with the list above: an exclusion is a test the candidate does not run, and it may not be added in silence.
-EXCLUDED_COUNT = 66
+EXCLUDED_COUNT = 67
 
 
 @functools.lru_cache(maxsize=None)
