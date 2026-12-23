@@ -467,11 +467,12 @@
   ],
   "exact": true,
   "tests": [
-   "tests/test_a_webgl_canvas_drawn_in_a_worker_is_not_read_upside_down_e2e.py"
+   "tests/test_a_webgl_canvas_drawn_in_a_worker_is_not_read_upside_down_e2e.py",
+   "tests/test_the_text_of_a_2d_canvas_is_the_retail_windows_one_except_the_declared_linux_pixels_e2e.py"
   ],
   "marker": "e2e",
   "needs_root": false,
-  "note": "One file, one leg. How often a page reads upside down the WebGL2 canvas a worker drew, 6 launches of 12 readings on retail Firefox 159 and on ours: red when ours is above retail with Fisher p < 0.001 (from firefox-78). The reference is installed only for this row's legs; the file is in no whole-suite row."
+  "note": "Two files, one leg each system. The text of a 2D canvas (from firefox-78): on Windows the bytes of getImageData are retail Firefox 159's, on Linux they differ from the stored retail Windows bytes by the declared set of pixels and no other (F100). How often a page reads upside down the WebGL2 canvas a worker drew, 6 launches of 12 readings on retail Firefox 159 and on ours: red when ours is above retail with Fisher p < 0.001 (from firefox-78). The reference is installed only for this row's legs; the files are in no whole-suite row."
  },
  {
   "id": "wrapper.e2e.fontconfig",
