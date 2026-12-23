@@ -137,6 +137,9 @@ class _Engine:
     def __init__(self, field):
         self.field = field
 
+    def post(self, method, params=None, session=None):
+        pass
+
     def send(self, method, params=None, **kw):
         if method == "Page.getContentQuads":
             q = {"p1": {"x": 10, "y": 10}, "p2": {"x": 50, "y": 10},

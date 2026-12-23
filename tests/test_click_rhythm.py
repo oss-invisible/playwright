@@ -30,6 +30,9 @@ class _Conn:
         #: the clock of the `slept` fixture (this module and the actions read the same fake `time.monotonic`).
         self.stamped: list = []
 
+    def post(self, method, params=None, session=None):
+        pass
+
     def send(self, method, params=None, **kw):
         p = params or {}
         self.sent.append((p.get("type"), p.get("clickCount")))

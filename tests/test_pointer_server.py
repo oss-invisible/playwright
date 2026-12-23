@@ -74,6 +74,9 @@ class RecordingConnection:
         self.log = []
         self.current = None
 
+    def post(self, method, params=None, session=None):
+        pass
+
     def send(self, method, params=None, session=None, timeout=None, **kw):
         if method.startswith("Page.dispatch"):
             rec = {"t": round(self.clock.t, 9), "m": method}

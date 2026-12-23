@@ -42,6 +42,9 @@ class _Conn:
     def __init__(self):
         self.sent: list = []
 
+    def post(self, method, params=None, session=None):
+        pass
+
     def send(self, method, params=None, **kw):
         p = params or {}
         self.sent.append((p.get("type"), p.get("x"), p.get("y"),

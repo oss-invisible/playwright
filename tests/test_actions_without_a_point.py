@@ -49,6 +49,9 @@ class _HiddenEngine:
     def __init__(self):
         self.sent: list = []
 
+    def post(self, method, params=None, session=None):
+        pass
+
     def send(self, method, params=None, **kw):
         self.sent.append(method)
         if method == "Page.getContentQuads":
