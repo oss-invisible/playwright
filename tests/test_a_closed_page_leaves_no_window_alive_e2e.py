@@ -7,6 +7,7 @@ of ours reads any of this. Local server only; every page loads from names of its
 """
 from __future__ import annotations
 
+import base64
 import contextlib
 import socketserver
 import ssl
@@ -22,6 +23,9 @@ pytestmark = pytest.mark.e2e
 PAGES = 10
 SUBRESOURCES = 10
 NAMES = [["p%d%s.closed.test" % (page, letter) for letter in "abc"] for page in range(PAGES)]
+# A 1x1 GIF. An image that does not decode is asked for twice (by the parser's preload and again by the element), and then
+# the count of the requests below would not be that of the page's resources.
+GIF = base64.b64decode("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7")
 
 TRUST = """Cc["@mozilla.org/security/x509certdb;1"].getService(Ci.nsIX509CertDB).addCertFromBase64(arguments[0], "C,,");
 globalThis.seen = new WeakSet(Services.wm.getEnumerator("navigator:browser"));
@@ -81,7 +85,6 @@ class _Site(LocalServer):
         self.tls = contexts[NAMES[0][0]]
         self.tls.sni_callback = lambda sock, name, _: setattr(sock, "context", contexts[name]) if name in contexts else None
         self.paths = []
-        self.seen = []
 
     def url(self, page: int, letter: int, path: str) -> str:
         return "https://%s:%d%s" % (NAMES[page][letter], self.server_port, path)
@@ -89,13 +92,14 @@ class _Site(LocalServer):
     def answer(self, conn, stream: int, headers) -> None:
         path = headers[":path"]
         self.paths.append(path)
-        self.seen.append((round(__import__("time").monotonic(), 3), headers[":authority"].split(":")[0], path, id(conn) % 100000, stream, headers.get("sec-fetch-dest"), headers.get("priority")))
         kind, extra, body, status = "text/javascript", [], b"0;", 200
         if path.startswith("/page/"):
             page = int(path.rsplit("/", 1)[1])
             tags = "".join('<script src="%s"></script>' % self.url(page, i % 3, "/r.js?i=%d" % i) for i in range(SUBRESOURCES))
             body = ('<!doctype html><link rel="icon" href="data:,">%s<img src="%s">' % (tags, self.url(page, 0, "/redirect/%d" % page))).encode()
             kind = "text/html"
+        elif path.startswith("/r.js?after="):
+            kind, body = "image/gif", GIF
         elif path.startswith("/redirect/"):
             page = int(path.rsplit("/", 1)[1])
             status, body, extra = 302, b"", [("location", self.url(page, 1, "/r.js?after=1"))]
@@ -145,6 +149,5 @@ def test_a_closed_page_leaves_no_window_alive(firefox_binary, monkeypatch, tmp_p
             counted = _chrome(chrome, COUNT)
         finally:
             chrome.close()
-    twice = {p for p in site.paths if site.paths.count(p) > 1}
-    raise AssertionError("PROBE counted=%r total=%d twice=%d\n%s" % (counted, len(site.paths), len(twice), "\n".join("PROBE %r" % (row,) for row in site.seen if row[2] in twice)))
+    assert len([p for p in site.paths if p.startswith("/r.js")]) == PAGES * (SUBRESOURCES + 1), site.paths
     assert counted == [PAGES, 0], "[windows opened, windows still alive] = %r" % counted
