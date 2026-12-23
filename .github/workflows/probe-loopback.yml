@@ -1,8 +1,8 @@
-name: probe-hosts
-# Probe, never merged: the hosts file without a proxy, ours beside retail Firefox in one job.
+name: probe-loopback
+# Probe, never merged: loopback behind a proxy, ours beside retail Firefox in one job.
 on:
   push:
-    branches: [e78/probe-hosts]
+    branches: [e78/probe-loopback]
 permissions:
   contents: read
 jobs:
@@ -29,13 +29,13 @@ jobs:
           [ "$RUNNER_OS" = Linux ] && sudo env "PATH=$PATH" python -m playwright install-deps firefox >/dev/null
           python -m invisible_playwright fetch
           pip list 2>/dev/null | grep -i invisible
-      - name: write the hosts file before any browser starts
+      - name: page.test in the hosts file, for the retail browser without a proxy
         shell: bash
         run: |
           f=/etc/hosts; [ "$RUNNER_OS" = Windows ] && f=/c/Windows/System32/drivers/etc/hosts
           s=; [ "$RUNNER_OS" = Linux ] && s=sudo
-          printf '\n127.0.0.1 hostsprobe.test\n127.0.0.1 example.org\n127.0.0.1 example.com\n127.0.0.1 github.com\n' | $s tee -a $f
+          printf '\n127.0.0.1 page.test\n' | $s tee -a $f
       - name: probe
         shell: bash
         run: |
-          if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a python ci/probe_hosts.py; else python ci/probe_hosts.py; fi
+          if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a python ci/probe_loopback.py; else python ci/probe_loopback.py; fi
