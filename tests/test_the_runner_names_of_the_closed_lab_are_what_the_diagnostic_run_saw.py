@@ -5,7 +5,8 @@ names the other processes asked. The rule (the module of the script, ``kept``): 
 
 * (i) no name ``firefox.exe`` asked is covered by an entry of ``RUNNER_NAMES`` (an exact name, or a name under a suffix): a browser name must reach the lab's DNS;
 * (ii) every name the rule keeps is covered: the runner's own services keep their resolvers, or the job loses its agent;
-* (iii) every entry covers at least one name the rule keeps: a list does not grow by hand.
+* (iii) every entry covers at least one name the rule keeps: a list does not grow by hand;
+* (iv) the wildcard GitHub declares needed for essential operations is covered whole, not only the names of it the run happened to see.
 The script is run on a small folder of artifacts made here (no pid, no process name, no path in what it writes), and the lab's rule for the exceptions is checked with the real list.
 """
 from __future__ import annotations
@@ -59,6 +60,14 @@ def test_every_name_the_rule_keeps_is_covered_by_the_runner_names() -> None:
     assert kept, "the rule keeps the names of the runner's services"
     missing = [name for name in kept if not covered(name)]
     assert not missing, "names the runner's own processes asked, and no entry of RUNNER_NAMES stands for them: %s" % missing
+
+
+def test_every_name_of_the_wildcard_github_declares_essential_is_covered() -> None:
+    """``*.actions.githubusercontent.com``: https://docs.github.com/en/actions/reference/runners/self-hosted-runners#accessible-domains-by-function. The run saw one name of it (``results-receiver``);
+    the runner asks others later (``run-actions-*``, ``broker``, ``vstoken``), and a job that cannot resolve them is cancelled."""
+    under = ["%s.actions.githubusercontent.com" % label for label in ("results-receiver", "run-actions-1-azure-eastus", "broker", "vstoken", "pipelinesghubeus6")]
+    missing = [name for name in under if not covered(name)]
+    assert not missing, "names of the wildcard GitHub declares essential that would go to the lab's DNS: %s" % missing
 
 
 def test_every_entry_of_the_runner_names_covers_a_name_the_rule_keeps() -> None:

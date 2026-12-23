@@ -1298,28 +1298,28 @@ class ElementHandleDispatcher(Dispatcher):
     def op_click(self, params: Dict) -> Any:
         pointer = self.frame._pointer(params)
         self.frame._waiting_after(params, lambda: self._by_hand(
-            params, lambda position, timeout: self.frame.actions.click(
-                _HANDLE, **{**self._act_args(params), "timeout": timeout},
+            params, lambda position, timeout, **over: self.frame.actions.click(
+                _HANDLE, **{**self._act_args(params), "timeout": timeout, **over},
                 position=position, **pointer)))
         return None
 
     def op_hover(self, params: Dict) -> Any:
-        self._by_hand(params, lambda position, timeout: self.frame.actions.hover(
-            _HANDLE, **{**self._act_args(params), "timeout": timeout}, position=position))
+        self._by_hand(params, lambda position, timeout, **over: self.frame.actions.hover(
+            _HANDLE, **{**self._act_args(params), "timeout": timeout, **over}, position=position))
         return None
 
     def op_dblclick(self, params: Dict) -> Any:
         pointer = self.frame._pointer(params)
         # dblclick sets its own clickCount; the caller's is not a second one.
         pointer.pop("clicks", None)
-        self._by_hand(params, lambda position, timeout: self.frame.actions.dblclick(
-            _HANDLE, **{**self._act_args(params), "timeout": timeout},
+        self._by_hand(params, lambda position, timeout, **over: self.frame.actions.dblclick(
+            _HANDLE, **{**self._act_args(params), "timeout": timeout, **over},
             position=position, **pointer))
         return None
 
     def op_tap(self, params: Dict) -> Any:
-        self._by_hand(params, lambda position, timeout: self.frame.actions.tap(
-            _HANDLE, **{**self._act_args(params), "timeout": timeout}, position=position))
+        self._by_hand(params, lambda position, timeout, **over: self.frame.actions.tap(
+            _HANDLE, **{**self._act_args(params), "timeout": timeout, **over}, position=position))
         return None
 
     def op_select_text(self, params: Dict) -> Any:
@@ -1333,13 +1333,13 @@ class ElementHandleDispatcher(Dispatcher):
         return None
 
     def op_check(self, params: Dict) -> Any:
-        self._by_hand(params, lambda position, timeout: self.frame.actions.check(
-            _HANDLE, **{**self._act_args(params), "timeout": timeout}, position=position))
+        self._by_hand(params, lambda position, timeout, **over: self.frame.actions.check(
+            _HANDLE, **{**self._act_args(params), "timeout": timeout, **over}, position=position))
         return None
 
     def op_uncheck(self, params: Dict) -> Any:
-        self._by_hand(params, lambda position, timeout: self.frame.actions.uncheck(
-            _HANDLE, **{**self._act_args(params), "timeout": timeout}, position=position))
+        self._by_hand(params, lambda position, timeout, **over: self.frame.actions.uncheck(
+            _HANDLE, **{**self._act_args(params), "timeout": timeout, **over}, position=position))
         return None
 
     def op_fill(self, params: Dict) -> Any:
@@ -1985,9 +1985,9 @@ class FrameDispatcher(Dispatcher):
         frame_id, selector = self.enter_frames(params["selector"])
         self._waiting_after(params, lambda: self._by_hand(
             params, frame_id, selector,
-            lambda position, timeout: self.actions.click(
+            lambda position, timeout, **over: self.actions.click(
                 selector, timeout=timeout, frame_id=frame_id,
-                **self._act_opts(params), position=position,
+                **{**self._act_opts(params), **over}, position=position,
                 **self._pointer(params))))
         return None
 
@@ -1997,18 +1997,18 @@ class FrameDispatcher(Dispatcher):
         # dblclick sets its own clickCount; the caller's is not a second one.
         pointer.pop("clicks", None)
         self._by_hand(params, frame_id, selector,
-                      lambda position, timeout: self.actions.dblclick(
+                      lambda position, timeout, **over: self.actions.dblclick(
                           selector, timeout=timeout, frame_id=frame_id,
-                          **self._act_opts(params), position=position,
+                          **{**self._act_opts(params), **over}, position=position,
                           **pointer))
         return None
 
     def op_hover(self, params: Dict) -> Any:
         frame_id, selector = self.enter_frames(params["selector"])
         self._by_hand(params, frame_id, selector,
-                      lambda position, timeout: self.actions.hover(
+                      lambda position, timeout, **over: self.actions.hover(
                           selector, timeout=timeout, frame_id=frame_id,
-                          **self._act_opts(params), position=position))
+                          **{**self._act_opts(params), **over}, position=position))
         return None
 
     def op_fill(self, params: Dict) -> Any:
@@ -2021,17 +2021,17 @@ class FrameDispatcher(Dispatcher):
     def op_check(self, params: Dict) -> Any:
         frame_id, selector = self.enter_frames(params["selector"])
         self._by_hand(params, frame_id, selector,
-                      lambda position, timeout: self.actions.check(
+                      lambda position, timeout, **over: self.actions.check(
                           selector, timeout=timeout, frame_id=frame_id,
-                          **self._act_opts(params), position=position))
+                          **{**self._act_opts(params), **over}, position=position))
         return None
 
     def op_uncheck(self, params: Dict) -> Any:
         frame_id, selector = self.enter_frames(params["selector"])
         self._by_hand(params, frame_id, selector,
-                      lambda position, timeout: self.actions.uncheck(
+                      lambda position, timeout, **over: self.actions.uncheck(
                           selector, timeout=timeout, frame_id=frame_id,
-                          **self._act_opts(params), position=position))
+                          **{**self._act_opts(params), **over}, position=position))
         return None
 
     def op_focus(self, params: Dict) -> Any:
@@ -2098,9 +2098,9 @@ class FrameDispatcher(Dispatcher):
                 "The page does not support tap. Use hasTouch context option to enable touch support.")
         frame_id, selector = self.enter_frames(params["selector"])
         self._by_hand(params, frame_id, selector,
-                      lambda position, timeout: self.actions.tap(
+                      lambda position, timeout, **over: self.actions.tap(
                           selector, timeout=timeout, frame_id=frame_id,
-                          **self._act_opts(params), position=position))
+                          **{**self._act_opts(params), **over}, position=position))
         return None
 
     def op_dispatch_event(self, params: Dict) -> Any:
@@ -7211,6 +7211,19 @@ class BrowserDispatcher(Dispatcher):
             scale_percent=int(round(float(screen["scale"]) * 100)),
             screen_width=int(screen["screen"]["width"]), screen_height=int(screen["screen"]["height"]))
 
+    def screen_other_than_declared(self, screen: Optional[Dict[str, Any]]) -> Optional[Dict[str, int]]:
+        """The fields of the refusal of a `screen` that is not the one the session declares, or None when it is (or none was asked, or
+        none declared). The engine takes `screenSize` and ignores it (juggler's `Protocol.js`): a page reads the screen of the seed whatever is
+        asked, so a different one is refused and never dropped in silence."""
+        if self.declared_screen is None or not screen:
+            return None
+        declared = self.declared_screen["screen"]
+        width, height = int(screen["width"]), int(screen["height"])
+        if width == int(declared["width"]) and height == int(declared["height"]):
+            return None
+        return dict(screen_width=width, screen_height=height,
+                    declared_width=int(declared["width"]), declared_height=int(declared["height"]))
+
     def op_new_context(self, params: Dict) -> Any:
         # ⛔ NO BOUND OF ITS OWN, on this or on any option below, for the
         # reason `op_new_page` gives (#321): Playwright's newContext carries no
@@ -7274,6 +7287,9 @@ class BrowserDispatcher(Dispatcher):
             outside = self.viewport_outside_the_screen(params.get("viewport"))
             if outside is not None:
                 _refuse_parameter("new_context", "viewport", **outside)
+        other_screen = self.screen_other_than_declared(params.get("screen"))
+        if other_screen is not None:
+            _refuse_parameter("new_context", "screen", **other_screen)
         if params.get("proxy"):
             try:
                 own_proxy, options = own_proxy_context(params, self.udp_stun_servers, self.exit_cache, self.geo_seed,
@@ -7397,10 +7413,10 @@ class BrowserDispatcher(Dispatcher):
                             "permissions": _engine_permissions(permissions)})
         viewport = None if _context_has_no_viewport(params) else params.get("viewport")
         if viewport:
-            # ⛔ `screen` is a SEPARATE option from `viewport` and rides in
-            # the same command. Without it the page reports a screen the size
-            # of its own window, which no real desktop has ever done and which
-            # this project spends a pref on getting right.
+            # `screen` is a SEPARATE option from `viewport` and rides in the
+            # same command. The engine takes it and does nothing with it: the
+            # screen a page reads is the one the prefs of the seed declare, and
+            # one that differs from it was refused above.
             wanted: Dict[str, Any] = {"viewportSize": {
                 "width": viewport["width"], "height": viewport["height"]}}
             # ⛔ ONE BIT: the size is the core's declaration for the main window, not the user's. The engine pins a tab to it either way;

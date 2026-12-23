@@ -53,7 +53,7 @@ from _fission_frames import Sites, launch, wait_frame
 from _proxy_lab import RETAIL_PREFS
 from _socks_servers import EXIT, SECOND_EXIT, coherent, declare_exit
 from _udp_line import measure_servers
-from _waits import wait_until
+from _waits import open_by_key, wait_until
 
 pytestmark = [pytest.mark.e2e, pytest.mark.usefixtures("the_udp_line")]
 
@@ -353,7 +353,7 @@ def ours(firefox_binary, _the_lab_declares_the_exit):
                 page.wait_for_timeout(50)
 
             def click_open() -> None:
-                page.click("#open")
+                open_by_key(page, "#open")
 
             arm = Arm(page.evaluate, frame.evaluate, pump, click_open)
             arm.ready(page.evaluate, "the top site")
@@ -406,7 +406,7 @@ def tokyo(firefox_binary, _the_lab_declares_the_exit):
                 page.wait_for_timeout(50)
 
             def click_open() -> None:
-                page.click("#open")
+                open_by_key(page, "#open")
 
             arm = Arm(page.evaluate, frame.evaluate, pump, click_open)
             arm.ready(page.evaluate, "the top site")
