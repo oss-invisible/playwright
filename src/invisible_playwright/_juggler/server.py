@@ -6632,6 +6632,8 @@ class BrowserDispatcher(Dispatcher):
         # most the downloads in flight.
         self._download_contexts: Dict[str, Optional[str]] = {}
         self._downloads_root: Optional[str] = None
+        # The folders of closed contexts that did not go at their close: tried again at the next one (`_remove_downloads_of`).
+        self._downloads_left: List[str] = []
         # ⛔ Adoptions start HERE, not at `add_listener` above. Anything the
         # engine attached in between predates every context (see the note on
         # the target map): recorded for its session, never built into a page.
@@ -7620,17 +7622,23 @@ class BrowserDispatcher(Dispatcher):
         # nobody can read this finish, so nothing is kept.
 
     def _remove_downloads_of(self, context_id: Optional[str]) -> None:
-        """Remove the folder of one context's downloads, never the root (it goes with the session). A file that does not go (a Windows file
-        still open) is said and left to the end of the session: a `close()` does not fail for it."""
+        """Remove the folder of one context's downloads, never the root (it goes with the session). A folder that does not go (on Windows,
+        a file the browser has not yet let go of) is tried again when the next context closes, and said only if it is still there then:
+        a warning at every close of a download in course would be noise. A `close()` does not fail for it."""
         root = self._downloads_root
         if root is None:
             return
         import shutil
+        left, self._downloads_left = self._downloads_left, []
+        for folder in left:
+            shutil.rmtree(folder, ignore_errors=True)
+            if os.path.exists(folder):
+                warnings.warn("invisible_playwright: the downloads of a closed context were not all removed, they go at the end of the "
+                              "session: %s" % folder, RuntimeWarning, stacklevel=2)
         folder = os.path.join(root, context_id or "default")
         shutil.rmtree(folder, ignore_errors=True)
         if os.path.exists(folder):
-            warnings.warn("invisible_playwright: the downloads of a closed context were not all removed, they go at the end of the "
-                          "session: %s" % folder, RuntimeWarning, stacklevel=2)
+            self._downloads_left.append(folder)
 
     def _forget_downloads_of(self, context_id: Optional[str]) -> None:
         """The end of a context: the downloads it announced and that never finished are forgotten with it."""

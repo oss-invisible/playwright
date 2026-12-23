@@ -14,6 +14,7 @@ from __future__ import annotations
 import os
 import shutil
 import threading
+import warnings
 
 import pytest
 
@@ -126,10 +127,27 @@ def test_an_open_stream_does_not_keep_the_file(browser):
     assert not os.path.exists(path)
 
 
-def test_a_folder_that_does_not_go_is_said_and_the_close_returns(browser, monkeypatch):
-    context = _context(browser)
-    _, path = _download(browser, context, "stuck")
+def test_a_folder_that_does_not_go_is_said_at_the_close_after_and_the_close_returns(browser, monkeypatch):
+    stuck, next_one = _context(browser), _context(browser)
+    _, path = _download(browser, stuck, "stuck")
     monkeypatch.setattr(shutil, "rmtree", lambda folder, ignore_errors=False: None)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        _close(browser, stuck)
+    assert stuck.disposed and os.path.exists(path)
     with pytest.warns(RuntimeWarning, match="downloads of a closed context were not all removed"):
-        _close(browser, context)
-    assert context.disposed and os.path.exists(path)
+        _close(browser, next_one)
+    assert next_one.disposed
+
+
+def test_a_folder_that_goes_at_the_close_after_is_never_said(browser, monkeypatch):
+    busy, next_one = _context(browser), _context(browser)
+    _, path = _download(browser, busy, "busy")
+    real_rmtree = shutil.rmtree
+    monkeypatch.setattr(shutil, "rmtree", lambda folder, ignore_errors=False: None)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        _close(browser, busy)
+        monkeypatch.setattr(shutil, "rmtree", real_rmtree)
+        _close(browser, next_one)
+    assert not os.path.exists(os.path.dirname(path))
