@@ -1674,6 +1674,13 @@
   "added": "2026-12-18"
  },
  {
+  "test": "tests/test_every_fake_server_listens_with_the_queue_of_a_real_server.py::test_no_test_file_listens_with_a_number_of_its_own",
+  "defect": "the servers of the tests listened with a queue of their own, smaller than a real server's, and a page that opens many connections at once could be refused",
+  "fix": "oss-invisible/playwright@7f73e26a67a88100af64ccd4b36d84fa777aee91",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-23"
+ },
+ {
   "test": "tests/test_realness_behind_a_declared_exit_e2e.py::test_the_whole_browser_trusts_the_certificate_of_the_lab_doh",
   "defect": "the realness fixture gave its lab DoH a self-signed certificate that only the context of the test accepted (ignore_https_errors) while the proxy and the DoH of the launch held for the whole browser: every lookup of the default context (the browser's own services: portal detection, remote settings, telemetry, Normandy...) failed its handshake (MOZILLA_PKIX_ERROR_SELF_SIGNED_CERT) and was retried, about 200 connections a launch through the in-process gateway, which then answered a page's own lookup late and the page got NS_ERROR_UNKNOWN_HOST (jobs 154806741797 and 154806741573 of run 50196491251); the DoH now serves a leaf of a lab CA that the profile of the launch trusts (the engine's xpcshell trusts the CA in a model made once per module, each non-persistent launch starts on a copy of its cert9.db and key4.db) and the context has no ignore_https_errors; the test reads the certificate refusals of the DoH as the last step of the session, before the browser closes (the background tasks of the pings that start at the close run on ephemeral profiles of their own and are recorded, not judged): red on c501bb4b, the parent of the fix, run with the test and its record over the parent's self-signed certificate, by the assertion that the session refused none (170 refusals on Windows); green on the fix (0 in 5 launches and in the 6 exits of the module)",
   "fix": "oss-invisible/playwright@f32b3ab9f4f47c7d02dc5325c958b418d388cb3a",
