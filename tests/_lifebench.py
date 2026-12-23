@@ -92,7 +92,7 @@ class Site:
         try:
             while True:
                 head = await reader.readuntil(b"\r\n\r\n")
-                path = head.split(b" ", 2)[1].decode("ascii")
+                path = head.split(b" ", 2)[1].decode("ascii").partition("?")[0]
                 self._event(path).set()
                 if path == "/":
                     writer.write(b"HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: %d\r\n\r\n%s"
@@ -236,8 +236,9 @@ class Bench:
 
         kept = self.temp / ("%s%d" % (AWAY_PREFIX, os.getpid()))
         left += ["temporary: %s" % p.relative_to(self.temp) for p in sorted(self.temp.iterdir()) if p != kept]
+        # Files only: the engine makes its own empty folder under XDG_CONFIG_HOME, inside this folder of the process's life.
         left += ["temporary: %s" % p.relative_to(self.temp)
-                 for name in ("config-home", "config-dirs") for p in sorted((kept / name).glob("*"))]
+                 for name in ("config-home", "config-dirs") for p in sorted((kept / name).rglob("*")) if not p.is_dir()]
         left += ["lock of our X server: /tmp/.X%d-lock" % number for number, pid in self._x_servers
                  if _lock_holder(number) == pid]
         left += ["virtual desktop still open: %s" % name for name in self._desktops if _desktop_exists(name)]

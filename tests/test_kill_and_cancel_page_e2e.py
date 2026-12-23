@@ -104,3 +104,18 @@ def test_a_download_under_way_when_the_browser_ends_leaves_nothing(bench, ended)
             await _ends_as_playwright(waiting)
 
     bench.cell(body)
+
+
+def test_a_browser_whose_engine_dies_says_it_is_disconnected(bench):
+    async def body():
+        session = bench.launch()
+        async with session as browser:
+            gone = asyncio.get_running_loop().create_future()
+            browser.on("disconnected", lambda *_: gone.done() or gone.set_result(None))
+            await browser.new_page()
+            engine_of(session).kill()
+            done, _ = await asyncio.wait({gone}, timeout=NET_S)
+            assert done, "the engine died and the browser never said it was disconnected"
+            assert not browser.is_connected()
+
+    bench.cell(body)
