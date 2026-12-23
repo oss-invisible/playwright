@@ -5954,5 +5954,16 @@
   "fix": "oss-invisible/playwright@8fd9dd01c01f9286f192f9df0b1e4367a9dbc6b4",
   "pr": "oss-invisible/playwright#794",
   "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_the_dualstack_control_of_the_network_that_holds_nothing.py::test_a_held_handshake_of_retail_through_the_proxy_and_of_ours_with_a_red_outcome_is_named",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "behind a proxy that carries both families, every cell that reaches the dual-stack name leaves the order of the two TLS handshakes to the machine's time, so under load either side can read IPv4; only the two cells without UDP held it, and a held reference was not judged",
+  "fix": "oss-invisible/playwright@983bfece9af545be7ce64b930ca5c16adb5048c6",
+  "pr": "oss-invisible/playwright#794",
+  "added": "2026-12-23"
  }
 ]
