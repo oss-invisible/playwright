@@ -99,7 +99,7 @@ def document_name() -> str:
 @functools.lru_cache(maxsize=1)
 def doh_name() -> str:
     """The name of the DoH server of the lab, from ``_doh_servers`` (never typed here), read the first time a CONNECT is decided so the process of the doubles does not load the DoH to start. It is the name the cell takes from
-    its prefs (``_dualstack_matrix._ours_proxy_prefs``: ``network.trr.uri`` of ``DOH_PROVIDER_PREFS``)."""
+    its prefs (``_dualstack_matrix._ours_proxy_prefs``: ``network.trr.uri`` of ``provider_prefs_confirmed_under_any_load``)."""
     import _doh_servers as doh
     return _clean(doh.DOH_HOST)
 
