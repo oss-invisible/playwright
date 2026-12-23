@@ -96,6 +96,18 @@ def chosen(name):
     return sorted(c for c in cells() if name == "all" or c.startswith("cond.pair-"))
 
 
+#: The distributions a registry row or a report names by their own name, not by their cell.
+NAMES = {"python-3.11-bullseye.deps": "debian-11", "almalinux-9.deps": "rhel-9"}
+
+
+def part(spec):
+    """The cells of one part of the whole list, `spec` = "i/n" (1 <= i <= n). The parts are disjoint and hold every cell."""
+    number, _, count = spec.partition("/")
+    if not (number.isdigit() and count.isdigit() and 1 <= int(number) <= int(count)):
+        raise ValueError("LINUX_IMAGES_PART must be i/n with 1 <= i <= n, not %r" % spec)
+    return chosen("all")[int(number) - 1::int(count)]
+
+
 def launches(facts, browser):
     """True when the browser's two launches both did everything."""
     found = [f for f in facts if f.get("browser") == browser and "launch" in f]
@@ -123,7 +135,9 @@ def judge(result):
 
 
 def download(url, sha256, target):
-    urllib.request.urlretrieve(url, target)
+    if not os.path.exists(target):
+        urllib.request.urlretrieve(url, target + ".part")
+        os.replace(target + ".part", target)
     with open(target, "rb") as handle:
         got = hashlib.sha256(handle.read()).hexdigest()
     if got != sha256:
@@ -132,7 +146,7 @@ def download(url, sha256, target):
 
 def cell(cell_id, out, engine=None, seal=None, core=None):
     """`engine`: a folder with a `firefox` to run instead of the one the package fetches, with its `seal` file when it is not the package's own.
-    `core`: the folder of an `invisible_core` to run instead of the one pip installs (the core under test of a candidate)."""
+    `core`: the wheel of an `invisible_core` to run instead of the one the package pins (the core under test of a candidate)."""
     spec = cells()[cell_id]
     image, conditions, reference = CONFIG["images"][spec["image"]], spec["conditions"], CONFIG["reference"]
     root = ROOTS[conditions["path"]]
@@ -140,21 +154,21 @@ def cell(cell_id, out, engine=None, seal=None, core=None):
     ref = os.path.join(context, "ref")
     os.mkdir(ref)
     for kind in ("firefox", "geckodriver"):
-        archive = os.path.join(context, kind + ".tar")
+        # one download for every cell of a job
+        archive = os.path.join(tempfile.gettempdir(), "linux-images-%s.tar" % reference[kind + "_sha256"])
         download(reference[kind + "_url"], reference[kind + "_sha256"], archive)
         subprocess.run(["tar", "-xf", archive, "-C", ref], check=True)
-        os.remove(archive)
     for name in ("probe.py", "Dockerfile"):
         shutil.copy(os.path.join(HERE, name), context)
     package = os.path.join(context, "package")
     shutil.copytree(os.path.dirname(os.path.dirname(HERE)), package, ignore=shutil.ignore_patterns(".git", "__pycache__", "tests", "docs", "ci"))
-    for name, source in (("engine", engine), ("core", core)):
-        target = os.path.join(context, name)
-        if source:
-            shutil.copytree(source, os.path.join(target, "invisible_core") if name == "core" else target, symlinks=True,
-                            ignore=shutil.ignore_patterns("__pycache__"))
-        else:
-            os.mkdir(target)
+    if engine:
+        shutil.copytree(engine, os.path.join(context, "engine"), symlinks=True)
+    else:
+        os.mkdir(os.path.join(context, "engine"))
+    os.mkdir(os.path.join(context, "core"))
+    if core:
+        shutil.copy(core, os.path.join(context, "core"))
     if seal:
         shutil.copy(seal, os.path.join(context, "engine", "seal.json"))
     args = {"BASE": image["base"], "SETUP": image["setup"], "DEPS": image["deps"] if spec["variant"] == "deps" else "true",

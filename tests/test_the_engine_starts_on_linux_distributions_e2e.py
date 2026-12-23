@@ -1,33 +1,35 @@
-"""The engine under test starts on the Linux distributions whose system libraries are the oldest we meet.
+"""The engine under test starts in every cell of the Linux images suite (ci/linux-images): the distributions and the conditions of a container.
 
-Debian 11 has the oldest libstdc++ of the images of ci/linux-images (the engine once asked it for a newer one), and RHEL 9 the Pango that
-crashes GTK on a fontconfig configuration with no font. Each case builds the image of one distribution, installs the package of this checkout
-with the core and the engine under test, and runs it next to the official Firefox for Linux: two launches, a page, a canvas, a screenshot, a
-download, and nothing left behind.
+Each case builds the image of one cell, installs the package of this checkout with the core and the engine under test, and runs it next to the
+official Firefox for Linux: two launches, a page, a canvas, a screenshot, a download, and nothing left behind. The expected outcome of a cell is
+what the official Firefox does in it (lab.judge). An image that cannot be fetched or built fails its cell; no cell is skipped.
+
+``LINUX_IMAGES_PART`` (``i/n``) runs part ``i`` of ``n`` (the rows wrapper.e2e.distributions.linux.*). ``INVPW_CORE_WHEEL`` names the wheel of the
+core under test; without it the package installs the core it pins.
 """
 import importlib.util
 import json
 import os
 from pathlib import Path
 
-import invisible_core
 import pytest
 
-pytestmark = pytest.mark.e2e
+pytestmark = [pytest.mark.e2e, pytest.mark.timeout(1800)]
 
 _SPEC = importlib.util.spec_from_file_location("linux_images_lab", Path(__file__).parents[1] / "ci" / "linux-images" / "lab.py")
 lab = importlib.util.module_from_spec(_SPEC)
 _SPEC.loader.exec_module(lab)
 
+CELLS = lab.part(os.environ.get("LINUX_IMAGES_PART", "1/1"))
 
-@pytest.mark.parametrize("cell_id", ["python-3.11-bullseye.deps", "almalinux-9.deps"], ids=["debian-11", "rhel-9"])
+
+@pytest.mark.parametrize("cell_id", CELLS, ids=[lab.NAMES.get(c, c) for c in CELLS])
 def test_the_engine_starts_on_the_distribution(cell_id, tmp_path):
     binary = os.environ.get("INVPW_BINARY_PATH")
     assert binary and os.path.isfile(binary), "INVPW_BINARY_PATH names the engine under test"
     out = tmp_path / "result.json"
     lab.cell(cell_id, str(out), engine=os.path.dirname(os.path.abspath(binary)), seal=os.environ.get("INVISIBLE_SEAL_FILE"),
-             core=os.path.dirname(invisible_core.__file__))
+             core=os.environ.get("INVPW_CORE_WHEEL"))
     result = json.loads(out.read_text(encoding="utf-8"))
-    errors = [f.get("error") for f in result["facts"] if f.get("browser") == "ours" and "launch" in f]
-    assert lab.launches(result["facts"], "ours"), errors or result["tail"]
-    assert lab.judge(result) == []
+    errors = [f.get("error") for f in result["facts"] if f.get("browser") == "ours" and "launch" in f and not f["ok"]]
+    assert lab.judge(result) == [], errors or result["tail"]

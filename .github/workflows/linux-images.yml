@@ -97,7 +97,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          python -m pip install -q . pytest
+          python -m pip install -q ".[dev]"
           if [ -f ci/linux-images/engine_run.txt ]; then
             gh run download "$(tr -d '[:space:]' < ci/linux-images/engine_run.txt)" -R oss-invisible/firefox_antidetect_patch -n asset-linux-x86_64 -D "$RUNNER_TEMP/asset"
             mkdir "$RUNNER_TEMP/engine"
@@ -109,4 +109,4 @@ jobs:
             INVPW_BINARY_PATH="$(python -c 'from invisible_core.download import ensure_binary; print(ensure_binary())')"
           fi
           export INVPW_BINARY_PATH
-          python -m pytest tests/test_the_engine_starts_on_linux_distributions_e2e.py -m e2e -o addopts= -v -rs -p no:cacheprovider
+          python -m pytest tests/test_the_engine_starts_on_linux_distributions_e2e.py -m e2e -k "debian-11 or rhel-9" -o addopts= -v -rs -p no:cacheprovider

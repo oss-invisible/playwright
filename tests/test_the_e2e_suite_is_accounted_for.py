@@ -174,7 +174,7 @@ EXCLUDED = {
     "tests/test_a_windows_host_below_the_declared_builds_is_refused_e2e.py":
         (_BOTH, "wrapper.e2e.host_floor: needs a Windows host below build 26100 (windows-2022), so it has its own row; Linux has no Windows build"),
     "tests/test_the_engine_starts_on_linux_distributions_e2e.py":
-        (_BOTH, "containers of Linux distributions with the package of the checkout: the job `engine` of linux-images.yml runs it on the engine under test; the whole-suite rows have no images"),
+        (_BOTH, "wrapper.e2e.distributions.linux.1 to .6: the cells of ci/linux-images with the package of the checkout and the engine under test, split by LINUX_IMAGES_PART, in jobs of their own; the whole-suite rows have no images"),
 }
 #: Changed by hand, together with the list above: an exclusion is a test the candidate does not run, and it may not be added in silence.
 EXCLUDED_COUNT = 60

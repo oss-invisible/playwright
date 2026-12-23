@@ -44,3 +44,15 @@ def test_the_list_of_cells_is_at_its_floor(name):
 def test_a_cell_without_a_result_is_red(tmp_path, capsys):
     assert lab.verdict("pr", str(tmp_path)) == 1
     assert "RED cond.pair-01: no result" in capsys.readouterr().out
+
+
+def test_the_parts_are_disjoint_and_hold_every_cell():
+    parts = [lab.part("%d/6" % i) for i in range(1, 7)]
+    assert sorted(sum(parts, [])) == lab.chosen("all")
+    assert [len(p) for p in parts] == [10, 9, 9, 9, 9, 9]
+
+
+def test_a_part_outside_the_count_is_refused():
+    for spec in ("0/6", "7/6", "1", "a/6"):
+        with pytest.raises(ValueError, match="LINUX_IMAGES_PART"):
+            lab.part(spec)
