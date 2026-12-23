@@ -139,8 +139,13 @@ class FakeInjected:
     def dispose(self, f, el):
         self.disposed.append(el)
 
-    def scroll_into_view(self, *a, **k):
-        raise AssertionError("not expected")
+    def scroll_into_view(self, f, el, rect=None):
+        # The client asks on every turn and the engine decides whether to move.
+        # These boxes are on screen, so nothing moves; what is asked about is
+        # one point inside the element.
+        box = self.boxes[self.conn.current]
+        assert rect is not None and rect["width"] == rect["height"] == 0, rect
+        assert 0 <= rect["x"] <= box["width"] and 0 <= rect["y"] <= box["height"], rect
 
 
 class Life:
@@ -400,6 +405,10 @@ def test_an_offscreen_target_is_left_to_the_action(clock):
     page = build_page(clock, boxes, seed=4242, number=0, budget=1.5)
     # the action would scroll it into view; the fake refuses that, which is how
     # this test sees that the walk added nothing before it
+    def refuse(*a, **k):
+        raise AssertionError("the action scrolls")
+
+    page.injected_fake.scroll_into_view = refuse
     with pytest.raises(AssertionError):
         page.frame.op_click({"selector": "#far", "noWaitAfter": True})
     assert page.log == []
