@@ -297,6 +297,16 @@
   "added": "2026-12-10"
  },
  {
+  "test": "tests/test_set_content_waits_for_the_new_document.py::test_the_listener_is_added_after_open_and_before_write",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "set_content answered before the document it wrote had loaded: document.open() has no navigation, so the states of the previous document were still set",
+  "fix": "oss-invisible/playwright@a4da693566a043d10100358beafba95fb06abe97",
+  "added": "2026-12-23"
+ },
+ {
   "test": "tests/test_every_e2e_run_has_a_step_timeout_and_a_memory_guard.py::test_every_step_that_runs_the_e2e_has_a_timeout_under_its_job_and_the_memory_guard",
   "os": [
    "linux",
