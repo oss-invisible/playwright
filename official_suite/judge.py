@@ -7,7 +7,10 @@ differs from <base>. `judge <reports> <out> [--stock] [--base <commit>] [--relea
 - a test does not end here as it ends on the stock client and differences.tsv does not list it, or it is listed and now does (remove the line);
 - a listed test of a refused feature fails with a message that does not name it (groups.tsv);
 - a test of a group of class `race` (a race whose cause is proven, fixed by an engine or a change not yet in use) fails with another
-  message; it alone may also end as on stock, its line stays until the fix is in use, and a release cannot carry it;
+  message; it alone may also end as on stock, its line stays until the fix is in use, and a release cannot carry it, unless the
+  group says in `fixed_by` which newer engine fixes it (`firefox-<n>`);
+- on that engine or a newer one a line of such a group is red, in every round: the fix is in use;
+- a group says `fixed_by` and is not a race with a message and a source;
 - with --stock, the fresh outcomes of stock are not those of stock.tsv. The stock side is there to justify a red of ours: a test that
   stock.tsv holds as passed, that failed or ended in error on stock this time and that either passes on the wrapper or fails or
   ends in error there with its line in differences.tsv is printed and is not red;
@@ -15,6 +18,8 @@ differs from <base>. `judge <reports> <out> [--stock] [--base <commit>] [--relea
   now: its group has to be new in groups.tsv, closed (open `no`), not a race, name the whole message of the failure, and give as source what
   retail Firefox does, `retail: <study repository> <file>.md, <value>`;
 - the version of this package differs from <base> (or --release) and a line of differences.tsv belongs to a group still open.
+
+The engine of a round is the first number of this package, or that of the candidate `ci/engine-candidate.json` points at when it is newer.
 
 One ending is declared and counts as passed, on both sides: the page errors test of the suite receiving every error in order except the
 last ones, which the browser, the stock one included, can deliver after the answer of the evaluate that raised them.
@@ -53,6 +58,26 @@ def read_differences(text: str) -> dict:
 
 def read_groups(text: str) -> dict:
     return {row["group"]: row for row in table(text)}
+
+
+FIXED_BY = re.compile(r"firefox-(\d+)")
+
+
+def engine_in_use() -> int:
+    """The number of the engine of the round: the first of this package, or of the candidate this line points at."""
+    engine = int(version_of((ROOT / "pyproject.toml").read_text(encoding="utf-8")).split(".")[0])
+    pointer = ROOT / "ci" / "engine-candidate.json"
+    if pointer.exists():
+        engine = max(engine, int(FIXED_BY.match(json.loads(pointer.read_text(encoding="utf-8"))["seal_tag"]).group(1)))
+    return engine
+
+
+def fixing_engine(group: dict):
+    """The engine that fixes the race of this group; None when the group does not say it, or says it where it cannot."""
+    said = FIXED_BY.fullmatch(group.get("fixed_by") or "")
+    if said and group.get("class") == "race" and group.get("message") not in (None, "", "-") and group.get("source"):
+        return int(said.group(1))
+    return None
 
 
 def read_reports(root) -> tuple:
@@ -99,12 +124,18 @@ def settle(results, notes) -> None:
                 notes.append(f"{system} {test}: {side} received every error but the last ones (declared, counts as passed)")
 
 
-def judge(stock, differences, groups, results, broken, fresh_stock=False, release=False, notes=None) -> list:
+def judge(stock, differences, groups, results, broken, fresh_stock=False, release=False, notes=None, engine=None) -> list:
     reds = [f"broken: {line}" for line in broken]
+    reds += [f"group {name}: fixed_by names the engine that fixes a race: it takes class race, a message, a source and firefox-<n>"
+             for name, group in sorted(groups.items()) if group.get("fixed_by") and fixing_engine(group) is None]
+    engine = engine_in_use() if engine is None else engine
     for key, group in sorted(differences.items()):
+        fixer = fixing_engine(groups[group]) if group in groups else None
         if group not in groups:
             reds.append(f"{key}: group {group} is not in groups.tsv")
-        elif release and groups[group]["open"] == "yes":
+        elif fixer is not None and fixer <= engine:
+            reds.append(f"{key}: group {group} is fixed by firefox-{fixer} and the engine in use is firefox-{engine}: remove its line")
+        elif release and groups[group]["open"] == "yes" and fixer is None:
             reds.append(f"{key}: group {group} is still open, a release cannot carry it")
         if group in groups and groups[group].get("class") == "race" and groups[group]["message"] == "-":
             reds.append(f"{key}: group {group} is a race and names no message, it would accept any failure")
@@ -217,7 +248,7 @@ def stock_needed(base: str) -> bool:
 
 
 def raises_the_version(base: str) -> bool:
-    """A change that raises the number of the package is a release: no open group may stay."""
+    """A change that raises the number of the package is a release: an open group stays only if a newer engine fixes it."""
     return version_of(at(base, "pyproject.toml")) != version_of((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
 
 
