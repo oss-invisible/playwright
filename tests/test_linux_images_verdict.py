@@ -8,14 +8,22 @@ import pytest
 _SPEC = importlib.util.spec_from_file_location("linux_images_lab", Path(__file__).parents[1] / "ci" / "linux-images" / "lab.py")
 lab = importlib.util.module_from_spec(_SPEC)
 _SPEC.loader.exec_module(lab)
+_PROBE_SPEC = importlib.util.spec_from_file_location("linux_images_probe", Path(__file__).parents[1] / "ci" / "linux-images" / "probe.py")
+probe = importlib.util.module_from_spec(_PROBE_SPEC)
+_PROBE_SPEC.loader.exec_module(probe)
 
 ADVICE = "RuntimeError: missing libraries: libgtk-3.so.0\n  Install what the browser needs: sudo apt-get install -y libgtk-3-0"
 
 
-def cell(ours=True, ref=True, error="", processes=(), files=(), done=True, pip=0, name="debian-12.deps", home="ok", rootfs="rw", state=None):
+LOOKED_UP = "172.17.0.2:+7"  # the lock of a Firefox that resolves its host name, in a container
+
+
+def cell(ours=True, ref=True, error="", processes=(), files=(), done=True, pip=0, name="debian-12.deps", home="ok", rootfs="rw", state=None,
+         ref_lock=LOOKED_UP):
     facts = [{"env": True, "pip": {"rc": pip}, "fetch": {"rc": 0}}]
     for browser, ok in (("ref-headless", ref), ("ours", ours)):
-        facts += [{"browser": browser, "launch": n, "ok": ok, "error": "" if ok else error} for n in (1, 2)]
+        lock = {"lock": ref_lock} if browser.startswith("ref-") and ok else {}
+        facts += [dict({"browser": browser, "launch": n, "ok": ok, "error": "" if ok else error}, **lock) for n in (1, 2)]
     facts.append({"browser": "ours", "leftovers": True, "processes": list(processes), "files": list(files), "state": state})
     return {"cell": name, "exit": 0, "spec": {"conditions": {"home": home, "rootfs": rootfs}}, "facts": facts + ([{"done": True}] if done else [])}
 
@@ -88,9 +96,16 @@ def test_a_green_cell(result):
     without_home(NO_HOME, home="ok"),                          # a HOME is set
     without_home(NO_HOME, ref_hand="still running; windows []\n" + NO_HOME),
     without_home(NO_HOME, ref_hand="not run: no binary"),
+    cell(ref_lock="127.0.0.1:+7"),                             # the control shows no lookup: our loopback lock would prove nothing
+    cell(ref_lock=None),                                       # no lock found for the control
 ])
 def test_a_red_cell(result):
     assert lab.judge(result)
+
+
+@pytest.mark.parametrize("target, found", [("127.0.0.1:+41", False), ("127.0.0.1:41", False), (LOOKED_UP, True), (None, True)])
+def test_our_profile_lock_stays_on_the_loopback_address(target, found):
+    assert bool(probe.lock_findings(target)) is found
 
 
 @pytest.mark.parametrize("name", ["pr", "all"])
