@@ -39,8 +39,8 @@ jobs:
       fail-fast: false
       matrix:
         code: [base, pr769]
-        copy: [1, 2]
-        os: [ubuntu-24.04, windows-latest]
+        copy: [1, 2, 3]
+        os: [ubuntu-24.04]
     defaults:
       run:
         shell: bash
@@ -92,5 +92,5 @@ jobs:
       - name: The probe
         timeout-minutes: 25
         run: |
-          run() { env -u PYTEST_ADDOPTS INVPW_BINARY_PATH="${INVPW_BINARY_PATH:-$FF}" python -u -m pytest "tests/test_a_context_closed_while_its_popup_is_built_leaves_the_client_whole_e2e.py::test_a_context_closed_while_its_popup_is_built_leaves_the_client_whole[opener-held-in-process]" -m e2e -o addopts= -p no:cacheprovider -p no:rerunfailures --timeout 1400 -rfEs -v -s; }
-          if [ "$SYSTEM" = linux ]; then export -f run; xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash -c run; else run; fi
+          printf '%s\n' 'env -u PYTEST_ADDOPTS INVPW_BINARY_PATH="${INVPW_BINARY_PATH:-$FF}" python -u -m pytest "tests/test_a_context_closed_while_its_popup_is_built_leaves_the_client_whole_e2e.py::test_a_context_closed_while_its_popup_is_built_leaves_the_client_whole[opener-held-in-process]" -m e2e -o addopts= -p no:cacheprovider -p no:rerunfailures --timeout 1400 -rfEs -v -s' > "$RUNNER_TEMP/probe.sh"
+          if [ "$SYSTEM" = linux ]; then xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash "$RUNNER_TEMP/probe.sh"; else bash "$RUNNER_TEMP/probe.sh"; fi
