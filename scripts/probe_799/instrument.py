@@ -25,7 +25,7 @@ STATE = """  _p799(why, id) {
         url: read(() => global().documentURI.spec), initial: read(() => global().isInitialDocument),
       });
     }
-    tracePageHandler('p799', why, {target: read(() => this._pageTarget.id()), id, lastHit: this._lastHitEventId,
+    tracePageHandler('p799', why, {t: Date.now(), target: read(() => this._pageTarget.id()), id, lastHit: this._lastHitEventId,
       own: read(() => [...this._ownEventIds]), focusedBC: read(() => Services.focus.focusedContentBrowsingContext?.id), windows});
   }
 
@@ -58,17 +58,26 @@ def page_handler(text):
     text = once(text, down, "this._p799('before-down', 0);\n        " + down + "\n        this._p799('sent-down', lastEventId);")
     throw = "throw new Error('the page did not handle ' + what + ' within 5 s');"
     text = once(text, throw, "{ this._p799('expired ' + what, 0);\n        " + throw + " }")
+    born = "    this._pageTarget = target;\n"
+    text = once(text, born, born + LISTEN)
     signature = "_onPageInputEvent(event, {rootId}) {\n"
-    text = once(text, signature, signature + "    tracePageHandler('p799', 'ack-parent', {target: this._pageTarget.id(), "
+    text = once(text, signature, signature + "    tracePageHandler('p799', 'ack-parent', {t: Date.now(), target: this._pageTarget.id(), "
                 "type: event.type, id: event.jugglerEventId, rootId});\n")
     return once(text, "  async _awaitBounded(promise, what) {\n", STATE + "  async _awaitBounded(promise, what) {\n")
 
 
+LISTEN = """    for (const type of ['activate', 'deactivate', 'focus', 'blur', 'mousedown']) {
+      target._window.addEventListener(type, e => tracePageHandler('p799', 'window-event', {t: Date.now(), target: target.id(),
+          type, active: Services.focus.activeWindow === target._window, on: String(e.target?.nodeName || e.target)}), true);
+    }
+"""
+
+
 def frame_tree(text):
     emit = "\n        this.emit(FrameTree.Events.InputEvent, "
-    text = once(text, emit, "\n        traceFrameTree('p799', 'ack-content', {type, id});" + emit)
+    text = once(text, emit, "\n        traceFrameTree('p799', 'ack-content', {t: Date.now(), type, id});" + emit)
     target = "const target = event.composedTarget || event.target;\n"
-    return once(text, target, target + "      traceFrameTree('p799', 'dom', {type: event.type, url: target?.ownerDocument?.documentURI"
+    return once(text, target, target + "      traceFrameTree('p799', 'dom', {t: Date.now(), type: event.type, url: target?.ownerDocument?.documentURI"
                 " || target?.documentURI, inner: (target?.ownerGlobal || target?.defaultView)?.windowGlobalChild?.innerWindowId});\n")
 
 

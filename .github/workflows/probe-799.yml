@@ -3,7 +3,7 @@ name: probe two windows press
 # A study on the branch probe/two-windows-press only (#799): two pages of one context, two clicks sent together.
 on:
   push:
-    branches: [probe/two-windows-press]
+    branches: [probe/two-windows-press-2]
 
 permissions:
   contents: read
@@ -11,18 +11,18 @@ permissions:
 
 env:
   GITHUB_TOKEN: ${{ github.token }}
-  TURNS: "200"
+  TURNS: "2"
 
 jobs:
   probe:
     name: probe ${{ matrix.engine }} ${{ matrix.n }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 75
+    timeout-minutes: 100
     strategy:
       fail-fast: false
       matrix:
         engine: [e77, fourth]
-        n: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
+        n: [0]
     defaults:
       run:
         shell: bash
@@ -32,12 +32,22 @@ jobs:
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with: { python-version: '3.11' }
       - name: The system packages of the browser and the display
-        timeout-minutes: 10
+        timeout-minutes: 30
         run: |
           python -m pip install -q "playwright==$(cat scripts/playwright_pin.txt)"
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq xvfb xauth > /dev/null
-          python -m playwright install-deps firefox > /dev/null
+          step() {
+            for attempt in 1 2 3; do
+              echo "== $(date -u +%T) try $attempt: $*"
+              sudo env "LD_LIBRARY_PATH=${LD_LIBRARY_PATH:-}" timeout -k 10 300 "$@" && return 0
+              echo "== $(date -u +%T) try $attempt FAILED"
+              sudo dpkg --configure -a || true
+            done
+            return 1
+          }
+          apt="apt-get -o DPkg::Lock::Timeout=60 -o Acquire::Retries=3"
+          step $apt update
+          step $apt install -y xvfb xauth
+          step "$(command -v python)" -m playwright install-deps firefox
           python -m pip uninstall -y -q playwright
       - name: The client and engine of 77, as published
         if: matrix.engine == 'e77'
@@ -64,13 +74,17 @@ jobs:
         with:
           core-source: branch
           core-sha: 0ff6b6e09c8289bb121850946c6e7cd92cbdc4d1
-      - name: A copy of the engine with trace lines
+      - name: Two copies of the engine with trace lines, without and with the activation wait
         run: |
-          cp -a "$(dirname "$FF")" "$RUNNER_TEMP/traced"
-          python -I scripts/probe_799/instrument.py "$RUNNER_TEMP/traced"
-          env -u INVISIBLE_SEAL_FILE -u INVPW_BINARY_PATH INVISIBLE_CORE_AUTOFIX=off INVISIBLE_CORE_PIN=allow \
-            python -m invisible_core seal --binary "$RUNNER_TEMP/traced/$(basename "$FF")" --tag "$TAG" -o "$RUNNER_TEMP/traced.seal.json"
-      - name: The turns (odd jobs idle, even jobs with every core busy)
+          cp -a "$(dirname "$FF")" "$RUNNER_TEMP/plain"
+          python -I scripts/probe_799/instrument.py "$RUNNER_TEMP/plain"
+          cp -a "$RUNNER_TEMP/plain" "$RUNNER_TEMP/wait"
+          python -I scripts/probe_799/patch_omni.py "$RUNNER_TEMP/wait"
+          for arm in plain wait; do
+            env -u INVISIBLE_SEAL_FILE -u INVPW_BINARY_PATH INVISIBLE_CORE_AUTOFIX=off INVISIBLE_CORE_PIN=allow \
+              python -m invisible_core seal --binary "$RUNNER_TEMP/$arm/$(basename "$FF")" --tag "$TAG" -o "$RUNNER_TEMP/$arm.seal.json"
+          done
+      - name: The turns, the two arms in alternate blocks (odd jobs idle, even jobs with every core busy)
         env:
           PYTHONUNBUFFERED: "1"
         run: |
@@ -80,8 +94,12 @@ jobs:
           else
             LOAD=idle
           fi
-          xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" python -u scripts/probe_799/probe.py "${{ matrix.engine }}-$LOAD-${{ matrix.n }}" \
-            "$RUNNER_TEMP/traced/$(basename "$FF")" "$RUNNER_TEMP/traced.seal.json" "$RUNNER_TEMP/red-turns" "$TURNS" 3600
+          for block in 0 1 2 3; do
+            for arm in plain wait; do
+              xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" python -u scripts/probe_799/probe.py "${{ matrix.engine }}-$arm-$LOAD-${{ matrix.n }}-b$block" \
+                "$RUNNER_TEMP/$arm/$(basename "$FF")" "$RUNNER_TEMP/$arm.seal.json" "$RUNNER_TEMP/red-turns/$arm-$block" "$TURNS" 600
+            done
+          done
       - name: Upload the traces of the red turns
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

@@ -15,7 +15,7 @@ COUNTER = """() => {
   document.onclick = () => window.click_count = (window.click_count || 0) + 1;
   window.seen = [];
   for (const t of ['mousemove', 'mousedown', 'mouseup', 'click', 'focus', 'blur'])
-    window.addEventListener(t, e => window.seen.push([t, Math.round(performance.now())]), true);
+    window.addEventListener(t, e => window.seen.push([t, Math.round(performance.timeOrigin + performance.now())]), true);
 }"""
 STATE = "() => [window.click_count || 0, window.seen || [], document.hasFocus(), document.visibilityState]"
 
