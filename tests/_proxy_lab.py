@@ -1048,7 +1048,7 @@ def _ours(lab: Lab, kind: str, model: Path, directory: Path, own_context: bool, 
         measured = {} if echoes is not None else {"timezone": "America/New_York", "locale": "en-US"}
         session = EndingPlaywright(42, headless=True, proxy=None if direct else dict({"server": "%s://127.0.0.1:%d" % (kind, launch_proxy.port)}, **({"username": credentials[0], "password": credentials[1]} if credentials else {})), humanize=False, show_cursor=False,
                                    udp_stun_servers=udp_stun_servers, **measured,
-                                   extra_prefs=None if direct else lab.provider_prefs(extra_prefs), binary_path=os.environ.get("INVPW_BINARY_PATH") or None, profile_dir=profile)
+                                   extra_prefs=extra_prefs if direct else lab.provider_prefs(extra_prefs), binary_path=os.environ.get("INVPW_BINARY_PATH") or None, profile_dir=profile)
         with contextlib.ExitStack() as stack:
             stack.enter_context(mock.patch.dict(os.environ, {cells.CA_BUNDLE_VARIABLE: str(bundle)}))
             launched = stack.enter_context(session)
