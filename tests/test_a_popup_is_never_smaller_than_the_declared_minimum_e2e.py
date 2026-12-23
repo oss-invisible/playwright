@@ -16,7 +16,7 @@ from typing import Any, Dict
 import pytest
 
 from _fission_frames import Sites
-from _waits import wait_until
+from _waits import GESTURE_NEVER_EXPIRES, wait_until
 from _window_origin import launch_case
 
 pytestmark = pytest.mark.e2e
@@ -68,7 +68,7 @@ def _read(driver, url: str, features: str) -> Dict[str, Any]:
 def _ours(binary: str, case: str, url: str) -> Dict[str, Dict[str, Any]]:
     from _retail_reference import PlaywrightDriver
 
-    with launch_case(binary, case) as browser:
+    with launch_case(binary, case, extra_prefs=GESTURE_NEVER_EXPIRES) as browser:
         driver = PlaywrightDriver(browser.new_page(), None)
         return {features: _read(driver, url, features) for features in FEATURES}
 
@@ -122,7 +122,7 @@ def test_a_popup_the_client_resizes_keeps_its_frame(firefox_binary):
     with Sites() as sites:
         sites.route("A", "/main", MAIN)
         sites.route("A", "/popup", "<!doctype html><title>popup</title>")
-        with launch_case(firefox_binary, "1920x1080-dpr1.0") as browser:
+        with launch_case(firefox_binary, "1920x1080-dpr1.0", extra_prefs=GESTURE_NEVER_EXPIRES) as browser:
             page = browser.new_page()
             page.goto("%s?%s" % (sites.url("A", "/main"), "width=500,height=400"))
             with page.expect_popup() as opened:
