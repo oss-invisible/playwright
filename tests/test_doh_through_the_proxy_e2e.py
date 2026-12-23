@@ -598,6 +598,7 @@ def test_a_session_without_a_proxy_resolves_with_the_system_resolver(firefox_bin
 
 
 # ----------------------------------------------------------------------------------------- a DoH that is slow to confirm
+# These cases launch with a proxy and, unlike the ones above, do not run under the trap of the host's resolver: they read the names the gateway is given.
 #: Longer than a lookup is given (network.trr.request_timeout_ms, 1500), shorter than the confirmation of Firefox is given (network.trr.confirmation_timeout_ms, 6000).
 SLOW_S = 3.0
 #: Longer than any time the browser gives a DoH: the answer is never sent.
@@ -623,9 +624,11 @@ def _named_for_the_pages(gw, pages):
     return {host for host, port in gw.connects if port == pages.port}
 
 
-def test_a_doh_slow_only_to_open_a_connection_leaves_the_road_by_address(firefox_binary, doh, pages, gateway, watcher, tmp_path):
+@pytest.mark.wall_clock
+def test_a_doh_slow_only_to_open_a_connection_leaves_the_road_by_address(firefox_binary, doh, pages, gateway, watcher, tmp_path, engine_at_least):
     """The confirmation is the first question, so it pays for the CONNECT, TLS and h2 that a lookup on an open connection does not pay. A DoH that is slow only there is confirmed, and the road takes addresses: the proxy is given no name.
     Every CONNECT to the DoH is held, because the browser opens several at once and one that is not held would carry the confirmation."""
+    engine_at_least("firefox-78")
     gw1 = gateway("gw1", doh_connect_delay=SLOW_S)
     text = _load_page_a(firefox_binary, doh, gw1, pages, tmp_path)
     watcher.stop()
@@ -638,9 +641,11 @@ def test_a_doh_slow_only_to_open_a_connection_leaves_the_road_by_address(firefox
     assert watcher.direct == [], "the browser connected past the gateway: %s" % watcher.describe()
 
 
+@pytest.mark.wall_clock
 @pytest.mark.parametrize("delay_s", [SLOW_S, NEVER_S], ids=["every-answer-slow", "never-answers"])
-def test_a_doh_that_would_fail_the_lookups_leaves_the_name_to_the_proxy(firefox_binary, doh, pages, gateway, watcher, tmp_path, delay_s):
+def test_a_doh_that_would_fail_the_lookups_leaves_the_name_to_the_proxy(firefox_binary, doh, pages, gateway, watcher, tmp_path, engine_at_least, delay_s):
     """A DoH whose every answer is slower than a lookup is given, or that never answers, is not confirmed: the proxy is given the name."""
+    engine_at_least("firefox-78")
     doh.delay_s = delay_s
     gw1 = gateway("gw1")
     text = _load_page_a(firefox_binary, doh, gw1, pages, tmp_path)

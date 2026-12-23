@@ -51,6 +51,7 @@
   },
   "firefox-78": {
     "carries": [
+      "behind a proxy, a DoH that is slow only to open a connection is confirmed and the road takes addresses, and one whose answers are too slow for a lookup leaves the name to the proxy",
       "a WebGL canvas drawn in a worker is read upside down no more often than on retail",
       "behind a proxy the lookup of a name holds the new connection that needs it, not the request, and is that connection's DNS phase, on the name road too",
       "a proxy that starts to refuse the credentials of the CONNECT to the DoH server ends the lookup, after one more try, with no loop",
@@ -71,6 +72,7 @@
       "the name of a frame is what its element says when it changes, on the same site and on another"
     ],
     "files": {
+      "tests/test_doh_through_the_proxy_e2e.py": "behind a proxy, a DoH slow only to open a connection is confirmed and the page is reached by address; one that would fail the lookups leaves the name to the proxy; an older engine does not run it",
       "tests/test_a_refused_first_doh_connect_is_retried_e2e.py": "behind a SOCKS5 proxy that holds the DoH longer than the engine waits at the birth of a context, a later navigation of the context asks the DoH again and goes by the address; on an older engine the road keeps the name for the life of the context",
       "tests/test_a_request_waits_for_the_lookup_of_its_name_only_when_it_opens_a_connection_e2e.py": "behind a proxy a page reads as many requests with a DNS phase of the lookup, and as many with a wait after it, as retail connected directly, and a request on an open connection waits for no lookup; on an older engine the arms run and print what they read",
       "tests/test_a_proxy_that_stops_taking_the_credentials_ends_the_lookup_e2e.py": "a proxy that answers 407 to the CONNECT of the DoH server in the middle of a session ends the lookup and the navigation; a new page loads when it takes the credentials again",
