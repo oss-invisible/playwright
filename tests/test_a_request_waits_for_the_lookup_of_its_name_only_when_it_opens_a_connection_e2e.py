@@ -153,17 +153,17 @@ def test_a_request_on_an_open_connection_does_not_wait_for_the_lookup_of_an_expi
                                           % (ours["held"], DELAY_S * 1000, retail["held"]))
 
 
-#: The time every proxy of the lab below holds its answer to a CONNECT to the site, so that a request sent with the CONNECT and one sent after the tunnel are told apart.
+#: The time every proxy of the lab below holds its answer to a CONNECT to the site, so that a page tells the tunnel apart from the rest of a request.
 CONNECT_S = 0.3
-#: New names per browser: a browser that stamps ``requestStart`` at the CONNECT is read on at least one of them (retail does it on about nine new connections in ten behind an HTTP proxy).
+#: New names per browser, one request each.
 NAMES = 8
 _STAMPS = """(() => {
-  const u = %s;
+  const u = %%s;
   if (window.__failed[u]) return {error: window.__failed[u]};
   const e = performance.getEntriesByName(u)[0];
   if (!window.__done[u] || !e) return null;
-  return {opened: e.connectEnd > e.connectStart, before: e.requestStart < e.connectEnd};
-})()"""
+  return {opened: e.connectEnd > e.connectStart, connect: e.connectEnd - e.connectStart, answer: e.responseStart - e.requestStart, held: e.responseStart - e.requestStart >= %d};
+})()""" % (CONNECT_S * 1000 / 2)
 
 
 def _one_by_one(lab: Lab, evaluate: Any, pause: Any) -> List[Dict[str, Any]]:
@@ -190,15 +190,21 @@ def retail_direct_stamps(lab):
         return _one_by_one(lab, evaluate, pause)
 
 
-def _before(readings: List[Dict[str, Any]]) -> bool:
-    """Whether a request that opened a connection reads ``requestStart`` before ``connectEnd``."""
-    return any(r["before"] for r in readings if r.get("opened"))
+def _as_direct(readings: List[Dict[str, Any]]) -> bool:
+    """Whether every request reads a connection phase and none reads the tunnel between ``requestStart`` and ``responseStart``."""
+    return all(r.get("opened") and not r.get("held") for r in readings)
+
+
+def _as_a_proxy(readings: List[Dict[str, Any]]) -> bool:
+    """Whether every request reads the tunnel between ``requestStart`` and ``responseStart``."""
+    return all(r.get("held") for r in readings)
 
 
 @pytest.mark.parametrize("road", ["http", "socks5"])
 def test_behind_an_http_proxy_the_request_is_stamped_after_the_tunnel_as_on_a_direct_connection(road, lab, retail_direct_stamps, trust_model, tmp_path):
-    """The declared difference with retail behind the same proxy: retail Firefox 159 behind an HTTP proxy stamps ``requestStart`` when it sends the CONNECT, before ``connectEnd``; ours behind it reads as retail
-    connected directly, ``requestStart`` not before ``connectEnd``. Red if retail stops doing it behind the HTTP proxy, if it does it connected directly or behind SOCKS5, or if ours does it on either road."""
+    """The declared difference with retail behind the same proxy. Retail Firefox 159 behind an HTTP proxy stamps ``requestStart`` when it sends the CONNECT: the page reads the tunnel between ``requestStart`` and
+    ``responseStart``, and on most new names no connection phase. Ours behind it reads as retail connected directly: a connection phase on every new name, and the answer right after ``requestStart``. Red if retail
+    stops doing it behind the HTTP proxy, if it does it connected directly or behind SOCKS5, or if ours does it on either road."""
     with stock_page(lab, road) as (evaluate, pause, proxy):
         proxy.answer_after(lab.site_port, CONNECT_S, 0.0)
         theirs = _one_by_one(lab, evaluate, pause)
@@ -207,8 +213,9 @@ def test_behind_an_http_proxy_the_request_is_stamped_after_the_tunnel_as_on_a_di
         ours = _one_by_one(lab, evaluate, pause)
     print("ours, %s:%s\n retail, %s:%s\n retail, direct:%s" % (road, _lines(ours), road, _lines(theirs), _lines(retail_direct_stamps)))
     for side, readings in (("retail directly connected", retail_direct_stamps), ("retail", theirs), ("ours", ours)):
-        assert not _failed(readings) and _opened(readings), "LAB FAILURE, no finding: a request of %s failed, or none opened a connection:%s" % (side, _lines(readings))
-    assert not _before(retail_direct_stamps) and _before(theirs) == (road == "http"), (
-        "the declared difference is that retail, behind an HTTP proxy only, stamps requestStart before connectEnd; on the road %s retail read:%s\n retail directly connected:%s"
+        assert not _failed(readings), "LAB FAILURE, no finding: a request of %s failed:%s" % (side, _lines(readings))
+    expected = _as_a_proxy if road == "http" else _as_direct
+    assert _as_direct(retail_direct_stamps) and expected(theirs), (
+        "the declared difference is that retail, behind an HTTP proxy only, has the tunnel between requestStart and responseStart; on the road %s retail read:%s\n retail directly connected:%s"
         % (road, _lines(theirs), _lines(retail_direct_stamps)))
-    assert not _before(ours), "on the road %s ours stamps requestStart before connectEnd, which retail connected directly does not:%s" % (road, _lines(ours))
+    assert _as_direct(ours), "on the road %s ours does not read as retail connected directly:%s" % (road, _lines(ours))
