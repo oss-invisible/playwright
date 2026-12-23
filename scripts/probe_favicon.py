@@ -33,7 +33,7 @@ def instrument(binary, label):
     log = work / (label + ".log")
     omni = home / "browser" / "omni.ja"
     tree = work / (label + "-omni")
-    done = subprocess.run(["unzip", "-q", str(omni), "-d", str(tree)])
+    done = subprocess.run([shutil.which("unzip") or r"C:\Program Files\Git\usr\bin\unzip.exe", "-q", str(omni), "-d", str(tree)])
     if done.returncode not in (0, 1, 2):
         raise SystemExit("probe: unzip %d" % done.returncode)
     shutil.rmtree(tree / "jsloader", ignore_errors=True)
