@@ -5773,8 +5773,8 @@
    "windows"
   ],
   "defect": "a forced crash that started no crash reporter process was judged a reporter the census missed, though nothing promises that the process is born (55 of 2680 cycles of run 51227324456; the cause inside Firefox is not proven)",
-  "fix": "oss-invisible/playwright@79b4e23a41092472ae5c94616aff4cf1e0b867a0",
-  "pr": "oss-invisible/playwright#781",
+  "fix": "oss-invisible/playwright@9f95878e479fb51bd938c925a68ebe8d140150b4",
+  "pr": "oss-invisible/playwright#0",
   "added": "2026-12-23"
  }
 ]
