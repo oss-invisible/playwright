@@ -115,6 +115,7 @@ jobs:
             echo "$name exit $?"
             grep -a -E "PASSED|FAILED|^PROBE|AssertionError|^E " "logs/$name/pytest.txt" | cut -c1-600 | head -60
           }
+          cp probe/focus_probe.py tests/_probe_focus_test.py
           run probe tests/_probe_focus_test.py
           run change tests/test_a_change_of_window_gives_the_focus_before_the_key_e2e.py
           run click tests/test_the_release_of_a_click_leaves_the_popup_as_on_retail_e2e.py
