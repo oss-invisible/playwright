@@ -256,6 +256,18 @@ def test_a_study_of_another_retail_suite_or_runner_image_is_red():
     assert "windows image win28" in reds(moved, round_of(PASS, PASS))[0]
 
 
+def test_two_lines_of_one_study_for_one_sub_test_are_refused():
+    two = {"unstable.tsv": "system\turl\tsubtest\tstudy\tretail\tours\n" + "linux\t/a.html\tt\t1\tPASS:11/11\tPASS:11/11\n" * 2}
+    with pytest.raises(ValueError, match="two lines of study 1"):
+        judge.read_lists(lambda name: two.get(name, "column\n"))
+
+
+def test_a_linux_line_judged_against_windows_retail_needs_the_windows_image_of_its_study():
+    the_lists = lists(unstable=[(("linux", "/a.html", "t"), {"1": ("FAIL:4/11 PASS:7/11", "PASS:11/11")})])
+    the_lists["studies"]["1"] = (SUITE, RETAIL, dict(IMAGES, windows="win28"))
+    assert "windows image win28" in reds(the_lists, two_systems(PASS, PASS, PASS))[0]
+
+
 def test_a_line_that_ours_fails_more_often_than_retail_is_red():
     found = reds(lists(unstable=row("FAIL:1/11 PASS:10/11", "FAIL:11/11")), round_of(FAIL, PASS))
     assert len(found) == 1 and "a defect, not unstable" in found[0]
@@ -289,6 +301,7 @@ def test_a_study_writes_the_sub_tests_retail_does_not_settle_with_the_times_of_b
     one = studied_of([PASS] * 10 + [FAIL], ours=[page(("t", 2, None))] + [PASS] * 10)
     assert judge.studied(lists(), [one]) == ([(*KEY, "1", "FAIL:1/11 PASS:10/11", "PASS:10/11 TIMEOUT:1/11")], [])
     assert judge.studied(lists(), [studied_of([PASS] * 11)]) == ([], [])
+    assert judge.studied(lists(), [studied_of([PASS] * 11, ours=[FAIL] * 5 + [PASS] * 6)]) == ([], [])
 
 
 def test_studies_add_up_the_outcomes_of_retail():

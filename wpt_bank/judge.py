@@ -106,7 +106,9 @@ def read_lists(read) -> dict:
         if found:
             studies[found[1]] = (found[2], found[3], {"linux": found[4], "windows": found[5]})
     for system, url, name, study, retail, ours in unstable:
-        rows.setdefault((system, url, name), {})[study] = (retail, ours)
+        if study in rows.setdefault((system, url, name), {}):
+            raise ValueError(f"unstable.tsv: two lines of study {study} for {system} {url} {name}")
+        rows[system, url, name][study] = (retail, ours)
     return {
         "studies": studies,
         "unstable": rows,
@@ -258,13 +260,14 @@ def unstable_reds(lists: dict, got: dict) -> list:
                 reds.append("{}: unstable.tsv does not name its study {}: a header line '# study <run id> suite <sha> retail <version> linux <image> windows <image>'".format(name, study))
                 continue
             suite, version, images = lists["studies"][study]
-            system = key[0]
+            where = "windows" if key[0] == "linux" and borrows(key[1], lists, got["muted"]) else key[0]
             if header(suite, version) != header(min(got["suite"]), min(got["retail"])):
                 reds.append("{}: study {} is of '{}', this round is '{}': study the pages again".format(
                     name, study, header(suite, version), header(min(got["suite"]), min(got["retail"]))))
-            if system in got["systems"] and got["images"].get(system) != {images[system]}:
-                reds.append("{}: study {} ran on the {} image {}, this round on {}: study the pages again".format(
-                    name, study, system, images[system], "/".join(sorted(got["images"].get(system, {""})))))
+            for system in sorted({key[0], where} & got["systems"]):
+                if got["images"].get(system) != {images[system]}:
+                    reds.append("{}: study {} ran on the {} image {}, this round on {}: study the pages again".format(
+                        name, study, system, images[system], "/".join(sorted(got["images"].get(system, {""})))))
             counts = tally(retail), tally(ours)
             if None in counts:
                 reds.append("{}: unstable.tsv counts '{}' and '{}', not the times of retail and ours over {} passes".format(name, retail, ours, STUDY_PASSES))
