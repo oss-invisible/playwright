@@ -15,6 +15,10 @@ The list itself only shrinks too: `tests/gates/at_once_entries.json` is the exac
 the code has and the baseline lacks is red ("needs the pm"), and so is a pair the baseline has and the code no longer has. The baseline can be edited together
 with the code, so the comparison with main's copy of it (the judge is read from main) is `test_the_working_clone_has_main_to_compare_the_debt.py`.
 
+The entries are not the only code a worker runs: what takes a message off the queue and hands it to `Server.handle` runs on it too, before the
+`Deferred` exists (issue: the exit of a served browser was measured there, through the proxy). The same walk runs on those paths (`WORKER_PATHS`),
+and they reach no wait but the turn of the messages sent with no reply.
+
 Static, so it runs without a browser; the same walk is run on small planted classes, which must be red, so a walk that sees nothing is red too.
 """
 from __future__ import annotations
@@ -32,6 +36,7 @@ import pytest
 from invisible_playwright._juggler import dispatcher as dispatcher_module
 from invisible_playwright._juggler import remote  # noqa: F401 - its dispatchers are part of the audit
 from invisible_playwright._juggler import server as server_module
+from invisible_playwright._juggler import transport as transport_module
 from invisible_playwright._juggler.dispatcher import Dispatcher
 
 pytestmark = pytest.mark.unit
@@ -80,6 +85,17 @@ WRITTEN_WITHOUT_WAITING: Dict[str, str] = {
     # PH:2635 -> TR:1329 waits for `_contentMux`; the handler does not wait for that answer (a thread of its own does).
     "Page.setInterceptFileChooserDialog": "the file chooser interception: only the write is waited for",
 }
+
+#: What a transport's worker runs before a command has its `Deferred`: taking the message, the server's dispatch, the leaving of a client.
+WORKER_PATHS = [
+    (remote.RemoteEndpoint, "_work"), (remote.RemoteEndpoint, "_answer"), (remote.RemoteEndpoint, "_dispatch"),
+    (server_module.JugglerServer, "handle"),
+    (transport_module.InProcessTransport, "_work"), (transport_module.InProcessTransport, "send"),
+]
+
+#: The one wait a worker path may reach, by the source line that makes it: a message waits for the ones with no reply sent before it
+#: (`transport.Turns`), which are answered at once, so it waits for no command that waits.
+TURN_OF_THE_ORDER = "turns.wait(ticket, message)"
 
 #: The methods of this package that send the command their first argument names: the name is judged where they are called.
 _WRAPPERS = {"send", "send_async", "_browser_send", "_context_send", "_send"}
@@ -227,6 +243,11 @@ def reached_waits(cls: type, handler: str, commands: Optional[Set[Tuple[str, Opt
                 found.add("_timeout( at %s" % here)
             if last == "answer_dialog":
                 found.add("answer_dialog at %s" % here)
+            if last == "egress_ancora_valido":
+                found.add("egress_ancora_valido (the exit is measured through the proxy) at %s" % here)
+            if last.startswith("op_") and len(chain) > 1 and chain[0] != "super()" and not (
+                    chain[0] == "self" and (len(chain) == 2 or chain[-2] in _RECEIVERS)):
+                found.add("handler %s run on an object at %s" % (last, here))
             if len(chain) == 1 and chain[0] in _CORE_IMPORTS:
                 allowed = "%s.%s" % (_CORE_IMPORTS[chain[0]], chain[0])
                 found.add("core %s at %s" % (allowed, here))
@@ -298,6 +319,22 @@ def sinks_of(cls: type, handler: str, allowed: Optional[Set[str]] = None) -> Lis
     return out
 
 
+def worker_sinks(cls: type, path: str) -> List[str]:
+    """What `cls.path`, run by a transport worker, reaches that holds it: every sink of an AT_ONCE handler but the turn of the order."""
+    out = []
+    for found in sinks_of(cls, path):
+        if found.startswith(".wait( at "):
+            where, line = found[len(".wait( at "):].rsplit(":", 1)
+            klass_name, method = where.split(".", 1)
+            owner = _method(cls, method) if klass_name == cls.__name__ else None
+            if owner is not None:
+                with open(_path_of(owner[1]), encoding="utf-8") as handle:
+                    if TURN_OF_THE_ORDER in handle.read().splitlines()[int(line) - 1]:
+                        continue
+        out.append(found)
+    return out
+
+
 def engine_commands(cls: type, handler: str) -> Set[Tuple[str, Optional[str], str]]:
     commands: Set[Tuple[str, Optional[str], str]] = set()
     reached_waits(cls, handler, commands)
@@ -364,6 +401,18 @@ def test_no_at_once_handler_reaches_a_wait():
     assert not found, (
         "these commands are answered on a transport worker and can wait, against the rule of #592 that a command that waits holds no worker; "
         "take them out of AT_ONCE (they then answer later) or make them not wait:\n"
+        + "\n".join("  %s reaches %s" % (name, "; ".join(sinks)) for name, sinks in sorted(found.items())))
+
+
+def test_no_path_a_worker_runs_before_the_deferred_reaches_a_wait():
+    found = {}
+    for cls, path in WORKER_PATHS:
+        sinks = worker_sinks(cls, path)
+        if sinks:
+            found["%s.%s" % (cls.__name__, path)] = sinks
+    assert not found, (
+        "a transport worker runs these before the command has its Deferred, and there is only a handful of workers: a wait there holds the "
+        "commands that would release it (#592); move it into the work of the Deferred (`PREPARE`, `Server.later`):\n"
         + "\n".join("  %s reaches %s" % (name, "; ".join(sinks)) for name, sinks in sorted(found.items())))
 
 
@@ -504,7 +553,8 @@ class _Planted(Dispatcher):
     TYPE = "Planted"
     METHODS = {"clean": "op_clean", "nap": "op_nap", "park": "op_park", "bounded": "op_bounded", "dialog": "op_dialog",
                "deep": "op_deep", "core": "op_core", "late": "op_late", "go": "op_go", "resize": "op_resize",
-               "unnamed": "op_unnamed", "waited": "op_waited", "written": "op_written"}
+               "unnamed": "op_unnamed", "waited": "op_waited", "written": "op_written", "measure": "op_measure",
+               "other": "op_other"}
     AT_ONCE = {name: "planted" for name in METHODS}
 
     def op_clean(self, params):
@@ -531,6 +581,13 @@ class _Planted(Dispatcher):
 
     def op_core(self, params):
         return self.injected.evaluate_in_caller("main", "1")
+
+    def op_measure(self, params):
+        return _session.egress_ancora_valido(None, None)  # noqa: F821
+
+    def op_other(self, params):
+        context = params["context"]
+        context.op_close({})
 
     def op_late(self, params):
         return self._timeout(params)
@@ -559,7 +616,7 @@ def _planted_function():
 @pytest.mark.parametrize("handler, sink", [
     ("op_nap", "time.sleep"), ("op_park", ".wait("), ("op_bounded", "Deadline("), ("op_dialog", "answer_dialog"),
     ("op_deep", ".wait("), ("op_core", "core injected.evaluate_in_caller"), ("op_late", "_timeout("),
-    ("op_go", "core lifecycle.goto")])
+    ("op_go", "core lifecycle.goto"), ("op_measure", "egress_ancora_valido"), ("op_other", "handler op_close")])
 def test_a_planted_wait_in_an_at_once_handler_is_found(handler, sink):
     planted = sinks_of(_Planted, handler)
     assert any(found.startswith(sink) for found in planted), "the walk found %r in %s, expected %s" % (planted, handler, sink)

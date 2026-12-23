@@ -31,7 +31,6 @@ from __future__ import annotations
 
 import functools
 import json
-import subprocess
 import sys
 from pathlib import Path
 
@@ -43,6 +42,7 @@ ROOT = Path(__file__).resolve().parent.parent
 REQUIRED = ROOT / "ci" / "required-suites.json"
 sys.path.insert(0, str(ROOT / "scripts"))
 import ci_verdict  # noqa: E402  (the loader of the rows: min_tests is the list plus its fragments)
+import _one_collection  # noqa: E402
 import plan_e2e_parts  # noqa: E402
 MARKER = "e2e"
 
@@ -183,10 +183,7 @@ EXCLUDED_COUNT = 60
 @functools.lru_cache(maxsize=None)
 def _collected():
     """Every node id the marker collects, parameters included (the files of the round after the publication are left out by the conftest)."""
-    done = subprocess.run([sys.executable, "-m", "pytest", "--collect-only", "-q", "-p", "no:cacheprovider", "-o", "addopts=", "-m", MARKER, "tests"],
-                          cwd=ROOT, capture_output=True, text=True, timeout=300)
-    assert done.returncode == 0, "the collection failed: " + done.stdout[-1500:] + done.stderr[-500:]
-    return frozenset(line.strip() for line in done.stdout.splitlines() if "::" in line)
+    return frozenset(_one_collection.collected(MARKER))
 
 
 def _rows():

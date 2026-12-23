@@ -98,6 +98,7 @@ here is ignored as it always was):
                      browser, $RUNNER_TEMP/cores or $RUNNER_TEMP/invpw-cores
     stock_firefox    bool or list of the row's OSes: Playwright's own Firefox is installed for the leg
     location_service bool or list of the row's OSes: the Windows location service is turned on
+    needs_retail     bool or list of the row's OSes: the retail Firefox 159.0 reference is installed for the leg
     run              "pytest" (default) or "suite_run" (scripts/ci_suite_run.py, two passes)
     extra_steps      list of names from the closed set {fakeweb_profiles, keep_oracle_files}
     moz_log          string of MOZ_LOG modules appended to the suite's MOZ_LOG, no space
@@ -131,7 +132,7 @@ from pathlib import Path
 
 OSES = ("linux", "windows")
 #: The optional row fields of the form "bool or a list of the row's OSes" (besides needs_root).
-OS_FLAGS = ("needs_userns", "stock_firefox", "location_service")
+OS_FLAGS = ("needs_userns", "stock_firefox", "location_service", "needs_retail")
 CORE_DUMPS = ("cores", "invpw-cores")
 RUN_MODES = ("pytest", "suite_run")
 #: The closed set of the extra steps a row may ask of the gate (a name here is a step the gate knows how to run).
