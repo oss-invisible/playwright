@@ -1,6 +1,6 @@
 """One job of the web-platform-tests bank: the testharness tests of some folders, run by ours and by retail Firefox.
 
-Every page runs in a tab of its own, once on each side, retail first. Ours does not run a page that gave nothing in retail (judge.py sees it).
+Every page runs in a tab of its own, once on each side, retail first. Ours does not run a page that gave nothing in the retail run it is judged against (judge.py sees it).
 The pages whose outcomes differ then run three more times on each side, alternating which side goes first.
 The pages of muted.tsv (for the suite and the retail of this round) and of not_comparable.tsv do not run, or do not run
 in retail: judge.skipped says which.

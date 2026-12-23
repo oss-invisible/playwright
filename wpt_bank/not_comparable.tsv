@@ -1,8 +1,4 @@
 system	url	reason
-linux	/mediacapture-streams/MediaDevices-enumerateDevices-not-allowed-camera.https.html	retail on the runner has no camera
-linux	/mediacapture-streams/MediaStreamTrack-transfer-video.https.html	retail on the runner has no camera
-linux	/webrtc/protocol/h264-profile-levels.https.html?interop-2026	retail on the runner has no camera
-linux	/webrtc/protocol/h264-profile-levels.https.html?rest	retail on the runner has no camera
 windows	/html/canvas/offscreen/manual/the-offscreen-canvas/offscreencanvas.getcontext.html	retail on the Windows runner has no WebGL (no GPU)
 windows	/html/canvas/offscreen/manual/the-offscreen-canvas/offscreencanvas.getcontext.worker.html	retail on the Windows runner has no WebGL (no GPU)
 windows	/mediacapture-streams/MediaDevices-enumerateDevices-not-allowed-camera.https.html	the Windows runner has no camera and no sound device
