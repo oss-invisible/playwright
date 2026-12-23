@@ -56,7 +56,7 @@ jobs:
   plan:
     name: plan (not a gate)
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     outputs:
       linux: ${{ steps.plan.outputs.linux }}
       windows: ${{ steps.plan.outputs.windows }}
@@ -70,7 +70,7 @@ jobs:
     needs: plan
     uses: ./.github/workflows/core-on-index.yml
     with:
-      from-branch: ${{ github.ref != 'refs/heads/main' }}
+      from-branch: ${{ github.event_name == 'pull_request' || github.ref != 'refs/heads/main' }}
       caller: cells
 
   linux-deps-cells:
