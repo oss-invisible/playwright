@@ -323,15 +323,48 @@ def test_wait_for_url_reload_and_back_follow_the_fall_back(firefox_binary, lab, 
         assert (page.url, page.title()) == (url, "plain")
 
 
+def _goto_while_the_page_navigates(page, goto_url, away_url, by):
+    """``goto(goto_url)`` while the page navigates to ``away_url``, by ``location.href`` or by a click on a link, once goto's own request has left."""
+    page.set_content('<a href="%s">go</a>' % away_url)
+    away = "location.href = u" if by == "location" else "document.querySelector('a').click()"
+    left = []
+    # The page leaves only once goto has started its own navigation: the request event is the sign, never a delay.
+    page.once("request", lambda request: (left.append(request.url), page.evaluate("u => { %s }" % away, away_url)))
+    try:
+        return page.goto(goto_url, timeout=30000)
+    finally:
+        assert left, "goto asked for nothing: the page never navigated, the case says nothing"
+
+
 @pytest.mark.parametrize("by", ("location", "link"))
 @pytest.mark.parametrize("lab", [(road, "mute") for road in ROADS], indirect=True, ids="-".join)
-def test_a_navigation_elsewhere_while_goto_waits_still_interrupts_it(firefox_binary, lab, events, by):
+def test_a_navigation_of_the_page_does_not_beat_the_fall_back_of_an_upgraded_goto(firefox_binary, lab, events, by):
+    """A load that HTTPS-First upgraded and a navigation of the page cancels falls back to ``http``, and the fall back cancels that navigation: ``goto`` succeeds, as in retail.
+
+    Source, Firefox: ``nsDocShell::InternalLoad`` stops the network of the docshell (``StopInternal(STOP_NETWORK)``, docshell/base/nsDocShell.cpp:8961), which cancels the DocumentChannel of the ``goto`` with
+    ``NS_BINDING_ABORTED`` (``SendCancel``, netwerk/ipc/DocumentChannelChild.cpp:498); in the parent ``DoOnStartRequest`` calls ``MaybeHandleLoadErrorWithURIFixup`` (netwerk/ipc/DocumentLoadListener.cpp:3086, 2891-2944);
+    ``PotentiallyDowngradeHttpsFirstRequest`` goes back to ``http`` for every error that ``HttpsUpgradeUnrelatedErrorCode`` does not list (dom/security/nsHTTPSOnlyUtils.cpp:805-815), and ``NS_BINDING_ABORTED`` is not listed.
+    """
     url = "http://%s/" % SITE
     with lab.browser(firefox_binary) as browser:
         page = lab.page(browser)
-        page.set_content('<a href="%selsewhere">go</a>' % url)
-        away = "location.href = u" if by == "location" else "document.querySelector('a').click()"
-        # The page leaves only once goto has started its own navigation: the request event is the sign, never a delay.
-        page.once("request", lambda request: page.evaluate("u => { %s }" % away, url + "elsewhere"))
+        response = _goto_while_the_page_navigates(page, url, url + "elsewhere", by)
+        assert response is not None and (response.status, response.url) == (200, url)
+        assert (page.url, page.title()) == (url, "plain")
+
+
+@pytest.mark.parametrize("away", ("elsewhere", "the-http-address"))
+@pytest.mark.parametrize("by", ("location", "link"))
+@pytest.mark.parametrize("lab", [(road, "mute") for road in ROADS], indirect=True, ids="-".join)
+def test_a_navigation_of_the_page_interrupts_a_goto_of_an_https_address(firefox_binary, lab, events, by, away):
+    """An ``https`` address the client writes is not upgraded, so it has no fall back: a navigation of the page interrupts the ``goto``, even one to the same address in ``http``.
+
+    The client must not take the page's navigation for the fall back. The page's own ``http`` navigation is upgraded and falls back by itself, and the page ends on it.
+    """
+    target = "http://%s/" % SITE + ("elsewhere" if away == "elsewhere" else "")
+    with lab.browser(firefox_binary) as browser:
+        page = lab.page(browser)
         with pytest.raises(Error, match="NS_BINDING_ABORTED|interrupted"):
-            page.goto(url, timeout=30000)
+            _goto_while_the_page_navigates(page, "https://%s/" % SITE, target, by)
+        page.wait_for_url(target, timeout=30000)
+        assert page.title() == "plain"
