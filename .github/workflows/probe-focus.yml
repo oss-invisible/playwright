@@ -38,7 +38,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        engine: [77, 78]
+        engine: [77, 78, stock]
         n: [1, 2, 3]
     defaults:
       run:
@@ -59,7 +59,8 @@ jobs:
         with:
           artifact: ${{ needs.core.outputs.artifact }}
       - name: The package
-        run: python -m pip install .
+        run: |
+          if [ "${{ matrix.engine }}" = stock ]; then python -m pip install "playwright==1.61.0"; else python -m pip install .; fi
       - name: The Linux packages (the run's linux-deps job)
         if: env.SYSTEM == 'linux'
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
@@ -77,12 +78,17 @@ jobs:
           sudo cp /tmp/linux-deps/*.deb /var/cache/apt/archives/
           sudo apt-get $APT install -y --no-download --no-install-recommends $(cat /tmp/linux-deps/roots.txt)
       - name: The security state (a fixed directory of the repository)
+        if: matrix.engine != 'stock'
         run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
       - name: The engine of the round
+        if: matrix.engine != 'stock'
         uses: ./.github/actions/engine
         with:
           core-source: ${{ matrix.engine == 77 && 'index' || needs.core.outputs.source }}
           core-sha: ${{ matrix.engine == 78 && needs.core.outputs.core_sha || '' }}
+      - name: The Firefox of stock
+        if: matrix.engine == 'stock'
+        run: python -m playwright install firefox
       - name: The sha of the suite
         id: suite
         run: echo "sha=$(tr -d '[:space:]' < official_suite/SHA)" >> "$GITHUB_OUTPUT"
@@ -103,7 +109,9 @@ jobs:
         env:
           GITHUB_TOKEN: ""
         run: |
-          export PYTHONPATH="$PWD/official_suite:$PWD/official_suite/shim" PYTHONUNBUFFERED=1
+          export PYTHONUNBUFFERED=1
+          PLUGIN=""
+          if [ "${{ matrix.engine }}" != stock ]; then export PYTHONPATH="$PWD/official_suite:$PWD/official_suite/shim"; PLUGIN="-p plugin_ours"; fi
           cd suite
           many() { for i in $(seq 200); do printf '%s ' "$1"; done; }
           status=0
@@ -111,6 +119,6 @@ jobs:
                       "tests/async/test_page.py::test_should_not_throw_when_continuing_while_page_is_closing"; do
             echo "PROBE ${{ matrix.engine }} $what"
             xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" python -m pytest $(many "$what") --keep-duplicates --browser firefox \
-              --timeout 90 -p no:rerunfailures -p plugin_ours -q -rf 2>&1 | grep -E "^FAILED|^ERROR| passed| failed" || status=1
+              --timeout 90 -p no:rerunfailures $PLUGIN -q -rf 2>&1 | grep -E "^FAILED|^ERROR| passed| failed" || status=1
           done
           exit $status
