@@ -475,6 +475,13 @@ class Pointer:
         except _PROBE_ERRORS:
             return False
 
+    def _border(self, frame_id: str, handle: str) -> Tuple[float, float]:
+        """The element's left and top border, where a `position` starts (`Actions._center_point`); (0, 0) if the page cannot say."""
+        try:
+            return self.injected.border_widths(frame_id, handle)
+        except _PROBE_ERRORS:
+            return 0.0, 0.0
+
     def _still_lands(self, frame_id: str, selector: str, element: Optional[str],
                      override: Dict[str, float]) -> bool:
         """Does the chosen landing (``override``, an offset in the element's box) still land on the element, on the box measured again now?
@@ -483,7 +490,8 @@ class Pointer:
         if handle is None or box is None:
             return False
         try:
-            return self._hits(frame_id, handle, box["x"] + float(override["x"]), box["y"] + float(override["y"]))
+            left, top = self._border(frame_id, handle)
+            return self._hits(frame_id, handle, box["x"] + left + float(override["x"]), box["y"] + top + float(override["y"]))
         finally:
             if element is None:  # a node the caller holds stays the caller's
                 self._dispose(frame_id, handle)
@@ -497,11 +505,12 @@ class Pointer:
         if handle is None or box is None:
             return None
         try:
+            left, top = self._border(frame_id, handle)
             if isinstance(position, dict) and "x" in position and "y" in position:
                 # The caller aimed explicitly. Honour it exactly and override
                 # nothing: choosing our own point here would silently move a
                 # click the caller had every reason to think was pinned.
-                pinned = (box["x"] + float(position["x"]), box["y"] + float(position["y"]))
+                pinned = (box["x"] + left + float(position["x"]), box["y"] + top + float(position["y"]))
                 return _Aim(box, pinned, None, self._hits(frame_id, handle, *pinned))
 
             landing = landing_point(
@@ -515,8 +524,8 @@ class Pointer:
                 and box["height"] >= _LANDING_MIN_BOX_PX
                 and self._hits(frame_id, handle, landing[0], landing[1])
             ):
-                return _Aim(box, landing, {"x": landing[0] - box["x"],
-                                           "y": landing[1] - box["y"]})
+                return _Aim(box, landing, {"x": landing[0] - box["x"] - left,
+                                           "y": landing[1] - box["y"] - top})
             # The off-centre point missed the element (it is not a rectangle,
             # or it is too small for the spread to be safe). Fall back to the
             # centre and do NOT override: an override naming a point that
@@ -670,6 +679,27 @@ class Pointer:
             # where the pointer got, never to the centre of the box instead.
             self._quietly(lambda: self._walk_onto(aim))
             return aim.override
+        finally:
+            hand.busy = False
+
+    def landing_offset(self, frame_id: str, element: str) -> Optional[Dict[str, float]]:
+        """The `position` a hand would use on `element`, without walking there: for an action that makes its own walk (a drag).
+
+        The click's own choice (`_choose_landing`), so it is asked on an element the action's loop has already waited for and
+        scrolled into view (the core's `drag_and_drop` calls a `position` that is callable then). None where the click too
+        runs with no `position`: an element too small or not a rectangle for a point off its centre, or a point outside the
+        window.
+        """
+        hand = self.hand
+        if hand is None or hand.busy:
+            return None
+        hand.busy = True
+        hand.action += 1
+        try:
+            if self._quietly(self._bounds) is None:
+                return None
+            aim = self._quietly(lambda: self._choose_landing(frame_id, "", None, element))
+            return aim.override if aim is not None and self._in_window(aim) else None
         finally:
             hand.busy = False
 

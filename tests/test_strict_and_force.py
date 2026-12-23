@@ -64,7 +64,7 @@ class _Injected:
                 % (selector, self.matches))
         return "element"
 
-    def element_states(self, frame, element, states):
+    def element_states(self, frame, element, states, unless_hidden=False):
         self.states_asked += 1
         if self.states_ok:
             return {"ok": True}

@@ -6,6 +6,8 @@ version is not in PUBLISHED.json and CHANGELOG.md has its dated section: the rel
 invisible-core it pins must be on the index, so that a release asked before its core is red and not silent. publish.yml
 judges the gates as for any tag.
 
+`asks` runs in release-pr.yml: whether the tree of a pull request asks for a release.
+
 `ledger` runs in publish.yml after the upload. It names the branch the ledger entry goes to (the line the tag was cut
 from, or the default branch), makes the commit on the head of that branch and refuses a commit that touches anything
 but PUBLISHED.json and the date `record` sets in CHANGELOG.md.
@@ -25,7 +27,10 @@ import urllib.request
 from pathlib import Path
 
 LEDGER = "PUBLISHED.json"
+REGISTRY = "ci/regressions.json"
 CHANGELOG = "CHANGELOG.md"
+#: What to do when a version already has its tag and did not reach the index.
+RAISE = "If its publish.yml run was red, raise the number: a tagged version is never reused."
 
 
 class Refused(Exception):
@@ -44,8 +49,8 @@ def decide(*, branch: str, sha: str, version: str, published: set, dated: bool, 
         return False, f"{CHANGELOG} has no dated section for {version}: no release is asked"
     if tag_commit not in (None, sha):
         if tag_is_ancestor:
-            return False, f"the tag v{version} was cut at {tag_commit}, before this commit: its publish.yml run answers for it"
-        raise Refused(f"the tag v{version} is on {tag_commit}, which is not in this line, and {version} is not in {LEDGER}")
+            return False, f"the tag v{version} was cut at {tag_commit}, before this commit: its publish.yml run answers for it. {RAISE}"
+        raise Refused(f"the tag v{version} is on {tag_commit}, which is not in this line, and {version} is not in {LEDGER}. {RAISE}")
     if not pin_on_index:
         raise Refused(f"{version} is asked and the invisible-core it pins is not on the index: publish the core first")
     return True, f"{version} is not published and its section is dated"
@@ -105,6 +110,15 @@ def on_index(package: str, version: str) -> bool:
         raise Refused(f"the index was not read ({exc})") from exc
 
 
+def refuse_unnumbered_rows(text: str) -> None:
+    """Refuse a release while a row of the register has `#0` where the number of its pull request goes."""
+    rows = [row["test"] for row in json.loads(text)
+            if any(str(ref).endswith("#0") for ref in (row.get("pr"), (row.get("replaced") or {}).get("pr")))]
+    if rows:
+        raise Refused(f"{len(rows)} rows of {REGISTRY} have `#0` for the number of their pull request, the first {rows[0]}: "
+                      "write the numbers in the release pull request before the release")
+
+
 def answer(**values: str) -> None:
     text = "".join(f"{k}={v}\n" for k, v in values.items())
     print(text, end="")
@@ -123,8 +137,21 @@ def cmd_decide(args) -> None:
     cut, why = decide(branch=args.branch, sha=args.sha, version=version, published=published, dated=asked,
                       pin_on_index=asked and on_index("invisible-core", pinned_core()), tag_commit=commit,
                       tag_is_ancestor=bool(commit) and is_ancestor(commit, args.sha))
+    if cut:
+        refuse_unnumbered_rows(Path(REGISTRY).read_text(encoding="utf-8"))
     print(why)
     answer(tag=tag if cut else "")
+
+
+def cmd_asks(args) -> None:
+    """Does this tree ask for a release? The pull request that raises the number runs the checks of the built package."""
+    version = tree_version()
+    asked = (version not in published_versions(Path(LEDGER).read_text(encoding="utf-8"))
+             and has_dated_section(Path(CHANGELOG).read_text(encoding="utf-8"), version))
+    if asked and not on_index("invisible-core", pinned_core()):
+        raise Refused(f"{version} is asked and the invisible-core it pins is not on the index: publish the core first")
+    print(f"{version}: a release is {'asked' if asked else 'not asked'}")
+    answer(asks="yes" if asked else "no", version=version)
 
 
 def cmd_ledger(args) -> None:
@@ -162,11 +189,12 @@ def main(argv=None) -> int:
     d = sub.add_parser("decide")
     d.add_argument("--branch", required=True)
     d.add_argument("--sha", required=True)
+    sub.add_parser("asks")
     ledger = sub.add_parser("ledger")
     ledger.add_argument("--default", required=True)
     args = ap.parse_args(argv)
     try:
-        (cmd_decide if args.cmd == "decide" else cmd_ledger)(args)
+        {"decide": cmd_decide, "asks": cmd_asks, "ledger": cmd_ledger}[args.cmd](args)
     except Refused as why:
         print(f"::error::{why}")
         return 1

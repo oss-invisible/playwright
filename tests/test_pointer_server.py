@@ -110,7 +110,7 @@ class FakeInjected:
             return "el"
         return None
 
-    def element_states(self, f, el, states):
+    def element_states(self, f, el, states, unless_hidden=False):
         return {"ok": True}
 
     def evaluate(self, f, expr, **kw):
@@ -135,6 +135,9 @@ class FakeInjected:
     def bounding_box(self, f, el):
         b = self.boxes[self.conn.current]
         return dict(b)
+
+    def border_widths(self, frame_id, element):
+        return (0.0, 0.0)
 
     def dispose(self, f, el):
         self.disposed.append(el)

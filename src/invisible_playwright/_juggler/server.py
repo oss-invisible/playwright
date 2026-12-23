@@ -2133,9 +2133,18 @@ class FrameDispatcher(Dispatcher):
         return _deserialize(params.get("eventInit")) or {}
 
     def op_drag_and_drop(self, params: Dict) -> Any:
+        # ⛔ BOTH ENDS LAND WHERE A HAND WOULD, unless the caller named the point: the exact centre of an element is the
+        # same pixel in every install. The walk is the action's own, so only the two points are chosen here, and the core
+        # asks for each one once that element is actionable and in view, as the click does (never on a trial).
+        opts, hand, ends = self._act_opts(params), self.page.pointer, {}
+        for end in ("source", "target"):
+            position = self._position({"position": params.get(end + "Position")})
+            if position is None and hand is not None and hand.active:
+                position = hand.landing_offset
+            ends[end + "_position"] = position
         self.actions.drag_and_drop(params["source"], params["target"],
-                                        timeout=self._timeout(params),
-                                        **self._act_opts(params))
+                                   timeout=self._timeout(params),
+                                   frame_id=self.frame_id, **ends, **opts)
         return None
 
     def op_set_content(self, params: Dict) -> Any:
@@ -2556,16 +2565,7 @@ class FrameDispatcher(Dispatcher):
             "is a pointer gesture and works")
 
     def op_register_selector_engine(self, params: Dict) -> Any:
-        """⛔ REFUSED: the
-        engines are handed to the injected script AT CONSTRUCTION, in
-        `customEngines`, and the script is built once per frame. Registering
-        one afterwards would need every live InjectedScript rebuilt, and a
-        rebuild throws away every handle the caller is holding."""
-        raise ProtocolException(
-            "register_selector_engine() cannot be honoured after a page "
-            "exists: custom engines are baked into the injected script when it "
-            "is built, and rebuilding it would invalidate every handle the "
-            "caller holds")
+        raise ProtocolException(perimeter.SELECTOR_ENGINES_REFUSED)
 
     def op_resolve_selector(self, params: Dict) -> Any:
         """The frame and selector a locator finally points at."""
@@ -5787,6 +5787,7 @@ class BrowserContextDispatcher(Dispatcher):
         "setStorageState": "op_set_storage_state",
         "setNetworkInterceptionPatterns": "op_set_interception",
         "setWebSocketInterceptionPatterns": "op_set_ws_interception",
+        "registerSelectorEngine": "op_register_selector_engine",
         "createTempFiles": "op_create_temp_files",
     }
 
@@ -6194,6 +6195,9 @@ class BrowserContextDispatcher(Dispatcher):
                            {"override": "offline" if params.get("offline") else None})
         return None
 
+    def op_register_selector_engine(self, params: Dict) -> Any:
+        raise ProtocolException(perimeter.SELECTOR_ENGINES_REFUSED)
+
     def op_set_extra_headers(self, params: Dict) -> Any:
         raise ProtocolException(
             "set_extra_http_headers() is not wired yet: it needs request "
@@ -6216,14 +6220,7 @@ class BrowserContextDispatcher(Dispatcher):
             # whose only context it is. `Browser.removeBrowserContext` on it
             # would make Juggler's `destroy()` unregister the default from its
             # maps and leave a browser that no command can address.
-            self.browser.end_waits_of(self)
-            for page in list(self.pages):
-                try:
-                    page.announce_closed()
-                except Exception:
-                    pass
-            self.emit("close")
-            self.dispose()
+            self.announce_closed()
             self.browser.op_close({})
             return None
         try:
@@ -6232,6 +6229,11 @@ class BrowserContextDispatcher(Dispatcher):
                                    timeout=None)
         except Exception:
             pass
+        self.announce_closed()
+        return None
+
+    def announce_closed(self) -> None:
+        """Tell the client that this context and every page of it closed, whether it was closed itself or with the browser."""
         # ⛔ THE PAGES ARE TOLD FIRST, and this was missing entirely.
         # Measured against the Node driver on the same session: the driver
         # emits `close` on the page, the context AND the browser; this server
@@ -6247,7 +6249,6 @@ class BrowserContextDispatcher(Dispatcher):
                 pass
         self.emit("close")
         self.dispose()
-        return None
 
 
 # The value Playwright's client sends for "this option is not overridden".
@@ -7278,6 +7279,8 @@ class BrowserDispatcher(Dispatcher):
         # context (`context_id is None`) is the launch's own, in the same instant behind the same proxy: it has the exit the launch measured,
         # even one that saw no address, and does not measure it again; a context created later reuses that exit only when it saw an address,
         # and one given another proxy has the exit of that proxy. The options below are the ones it hands back (a copy).
+        if params.get("selectorEngines"):
+            _refuse_parameter("new_context", "selectorEngines")
         own_proxy = None
         options = params
         # ⛔ THE VIEWPORT IS HELD TO THE SCREEN BEFORE ANY COMMAND ABOUT THE CONTEXT, and before its exit is measured: a context that is
@@ -7713,6 +7716,11 @@ class BrowserDispatcher(Dispatcher):
 
     def op_close(self, params: Dict) -> Any:
         self.stop_persona_watch()
+        # Every context closes with its browser, and the client is told about each page and context before the browser itself.
+        for context in list(self.contexts):
+            if not context.disposed:
+                self.begin_closing(context)
+                context.announce_closed()
         try:
             self.conn.close()
         except Exception:
@@ -7763,6 +7771,8 @@ class BrowserTypeDispatcher(Dispatcher):
                 "launch_persistent_context() needs a userDataDir: without one "
                 "it is just launch(), and the profile it is supposed to keep "
                 "would be a temporary directory")
+        if params.get("selectorEngines"):
+            _refuse_parameter("new_context", "selectorEngines")
         browser_channel = self.op_launch(dict(params, userDataDir=directory))
         browser = self.server.object(browser_channel["browser"]["guid"])
         try:
