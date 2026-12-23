@@ -13,6 +13,7 @@ from http.server import BaseHTTPRequestHandler
 import pytest
 
 from _servers import LocalServer
+from _waits import GESTURE_NEVER_EXPIRES
 
 pytestmark = pytest.mark.e2e
 
@@ -53,7 +54,8 @@ def test_closing_the_browser_closes_its_pages_and_contexts(firefox_binary, site,
     from invisible_playwright import InvisiblePlaywright
 
     seen = []
-    with InvisiblePlaywright(seed=42, binary_path=firefox_binary, headless=True, humanize=False) as browser:
+    with InvisiblePlaywright(seed=42, binary_path=firefox_binary, headless=True, humanize=False,
+                             extra_prefs=GESTURE_NEVER_EXPIRES) as browser:
         browser.on("disconnected", lambda _: seen.append("disconnected"))
         context = browser.new_context()
         context.on("close", lambda _: seen.append("context close"))
