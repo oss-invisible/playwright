@@ -264,8 +264,9 @@ def end_session_processes(root_pid: Optional[int], profile: Optional[str], secon
 class RetailSession:
     """Retail Firefox 159 with Marionette, headed, one profile; closed with its whole tree."""
 
-    def __init__(self, executable: str, dpr: float, prefs: Optional[Dict[str, Any]] = None) -> None:
-        self.executable, self.dpr, self.prefs = executable, dpr, dict(prefs or {})
+    def __init__(self, executable: str, dpr: float) -> None:
+        self.executable, self.dpr = executable, dpr
+        self.prefs: Dict[str, Any] = {}       # of the profile, on top of PROFILE_PREFS
         self._context: Optional[str] = None
         self._process: Optional[subprocess.Popen] = None
         self._profile: Optional[str] = None
@@ -448,7 +449,9 @@ def run_retail_twin(case: str, firefox_binary: str, measure: Callable[[Driver], 
             ours = measure(PlaywrightDriver(page, chrome))
         finally:
             chrome.close()
-    with RetailSession(executable, CASES[case][0], prefs) as session:
+    reference = RetailSession(executable, CASES[case][0])
+    reference.prefs = prefs
+    with reference as session:
         asked, got = size_by_content(session, ours["scales"]["chrome_inner"])
         if got.get("inner") != ours["scales"]["chrome_inner"]:
             raise BrokenControl("BROKEN CONTROL, no finding about ours: the retail window was asked the outer size %r (the content area of ours %r plus its own frame; the outer size of ours is %r) and answers outer %r and inner %r; "
