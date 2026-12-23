@@ -1,6 +1,6 @@
 """A list of test files that grows with the tests never goes on the command line of a program.
 
-Windows takes at most 32767 characters of command line. The unit leg of tests.yml gave pytest one ``--ignore=`` for every file of its row: 540 files, 34187 characters,
+Windows takes at most 32767 characters of command line. The unit leg of tests.yml gave pytest one ``--ignore=`` for every file of its row: 508 files, 32699 characters before the program and its options,
 and the leg ended with "Argument list too long" (exit 126) after its tests had all passed (run 51338208559, job 158607560289). The list goes in a file and the program
 reads it (pytest: ``@file``, one argument to a line). This reads every workflow: a list printed by ``scripts/ci_verdict.py args`` may be expanded on a command line only
 while every row it can be is short, and the list of the changed test files (scripts/ci_changed_tests.py), which has no bound, never.
