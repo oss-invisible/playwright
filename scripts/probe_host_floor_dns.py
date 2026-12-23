@@ -71,7 +71,7 @@ def main():
         asked = dns.asked = Timed()
         for who in ("retail-as-test", "ours", "ours-happy-eyeballs-off"):
             rows = results[who] = []
-            log = os.path.join(os.path.abspath(os.path.join("probe-logs", who)), "moz")
+            log = os.path.join(os.path.abspath(os.path.join("probe-logs", who)), "moz-%PID")
             os.makedirs(os.path.dirname(log), exist_ok=True)
             # the lab has no proxy and no credential: these modules print only its own names
             os.environ["MOZ_LOG"] = "timestamp,sync,nsHttp:5,nsHostResolver:5,nsSocketTransport:5"
