@@ -1,7 +1,7 @@
 """When a page's ``window.open`` opens a window and when the popup blocker answers null: ours against retail Firefox.
 
 The same page runs on both, ours first. It calls ``window.open`` with no gesture of the user (in ``onload``, in a ``setTimeout``, from a script
-the client evaluates), clicks a ``target=_blank`` link from a script, and then has its buttons activated by the keyboard (Enter is handled on the key
+the client evaluates, once with ``noopener``), clicks a ``target=_blank`` link from a script, and then has its buttons activated by the keyboard (Enter is handled on the key
 press itself, so no clock runs between a press and a release): the handler opens at once (twice), in a later task, and in a timer that is due
 after the activation has expired. The verdict is "the same as the reference"
 (``tests/_stock_twin.py``, ``tests/_retail_reference.py``), so a client that gives a script the gesture it does not have, or takes one
@@ -85,6 +85,8 @@ def _steps(sites, driver: Driver) -> Dict[str, Any]:
     opened = {name: _read(driver, name) for name in ("onload", "timeout")}
     # an expression of the client, run by its driver: no gesture of the user
     opened["script_of_the_client"] = driver.eval("(w => (w && w.close(), w !== null))(window.open('/opened?from=script', '_blank', 'popup'))")
+    # noopener answers null whether or not a window opens: the server says, as for the link
+    driver.eval("window.open('/opened?from=noopener', '_blank', 'noopener')")
     blocker = driver.chrome.script(WINDOWS_JS)["blocker"]
     for button, result in (("now", "second"), ("soon", "soon"), ("late", "late")):
         _one_window(driver)
@@ -103,8 +105,10 @@ def test_a_window_opens_only_after_a_gesture_as_on_retail(firefox_binary, monkey
         def run(driver: Driver) -> Dict[str, Any]:
             before = len(sites.seen("A", "/opened"))
             record = _steps(sites, driver)
-            # the script's click on the link has no handle to ask: what the server was asked for says whether it opened
-            record["opened"]["link_clicked_by_a_script"] = any("from=link" in str(r["query"]) for r in sites.seen("A", "/opened")[before:])
+            # the script's click on the link and the noopener call have no handle to ask: what the server was asked for says whether they opened
+            queries = [str(r["query"]) for r in sites.seen("A", "/opened")[before:]]
+            record["opened"]["link_clicked_by_a_script"] = any("from=link" in q for q in queries)
+            record["opened"]["script_with_noopener"] = any("from=noopener" in q for q in queries)
             asked.append(record["opened"])
             return record
 
