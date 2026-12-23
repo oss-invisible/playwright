@@ -26,7 +26,7 @@ PROTOCOLS = ("http", "h1") if LOG else ("http", "h1", "h2")
 
 
 def moz_log(side):
-    return {"MOZ_LOG": "timestamp,sync,nsHttp:5", "MOZ_LOG_FILE": str((OUT / ("moz-" + side)).resolve())} if LOG else {}
+    return {"MOZ_LOG": "timestamp,sync,nsHttp:5", "MOZ_LOG_FILE": str((OUT / ("moz-" + side + "-%PID")).resolve())} if LOG else {}
 SIDES = ("ours", "retail", "stock")
 
 PAGE = """<!doctype html><meta charset=utf-8><link rel=icon href=data:,><title>probe</title><script>(async()=>{
