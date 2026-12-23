@@ -34,7 +34,7 @@ jobs:
       SYSTEM: linux
       TEMP: /tmp
       TMP: /tmp
-    timeout-minutes: 50
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
@@ -147,8 +147,8 @@ jobs:
       # cores, and the suite (about 10000 tests in 450 files) ran in one process for 16 to 26 minutes. The same files, the same marker, the same junit and judge:
       # a file is never split between workers, so the state of a module stays in one process. A worker that dies is not replaced (`--max-worker-restart 0`): the replacement would get a file already run and nothing after, and the run would stand still until the limit of the job. tests/test_the_unit_legs_run_on_four_workers_by_file.py holds it.
 
-      - name: The probe
-        timeout-minutes: 35
+      - name: F274 first
+        timeout-minutes: 6
         env:
           GITHUB_TOKEN: ""
         run: |
@@ -158,19 +158,6 @@ jobs:
           cd suite
           export COLUMNS=1000
           status=0
-          # Every case 200 times a job (pytest-repeat, in the requirements of the suite), three jobs an engine. The case of
-          # the focus file about the mouse of the other page is measured on its own branch and is left out here.
-          for what in "tests/async/test_frames.py::test_frame_name" \
-                      "tests/async/test_page.py::test_should_not_throw_when_continuing_while_page_is_closing" \
-                      tests/async/test_emulation_focus.py; do
-            echo "PROBE ${{ matrix.engine }} $what"
-            xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" python -m pytest "$what" --count 200 \
-              --deselect tests/async/test_emulation_focus.py::test_should_not_affect_mouse_event_target_page \
-              --browser firefox --timeout 90 -p no:rerunfailures $PLUGIN -q -rf > ../probe.log 2>&1 || status=1
-            tail -1 ../probe.log
-            echo "REDS by test and message:"
-            grep -E "^(FAILED|ERROR) " ../probe.log | sed -E 's/-[0-9]+-200\]/]/' | sort | uniq -c || true
-          done
           # F274: request.response() asked while the server still holds the answer, on stock and on ours.
           cat > tests/async/test_probe_response.py <<'PY'
           import asyncio
@@ -196,5 +183,60 @@ jobs:
           xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" python -m pytest tests/async/test_probe_response.py \
             --browser firefox --timeout 60 -p no:rerunfailures $PLUGIN -q -s -rf > ../f274.log 2>&1 || status=1
           echo "PROBE ${{ matrix.engine }} F274"
+          echo "PROBE ${{ matrix.engine }} F274"
           grep -E "F274 |passed|failed|^E " ../f274.log | head -20 || true
+          exit $status
+      - name: frame_name 200 times
+        if: always()
+        timeout-minutes: 32
+        env:
+          GITHUB_TOKEN: ""
+        run: |
+          export PYTHONUNBUFFERED=1
+          PLUGIN=""
+          if [ "${{ matrix.engine }}" != stock ]; then export PYTHONPATH="$PWD/official_suite:$PWD/official_suite/shim"; PLUGIN="-p plugin_ours"; fi
+          cd suite
+          export COLUMNS=1000
+          status=0
+          timeout 1800 xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" python -m pytest "tests/async/test_frames.py::test_frame_name" --count 200 \
+            --browser firefox --timeout 90 -p no:rerunfailures $PLUGIN -v -rf > ../probe.log 2>&1 || status=$?
+          echo "PROBE ${{ matrix.engine }} tests/async/test_frames.py::test_frame_name exit=$status passed=$(grep -c ' PASSED' ../probe.log) failed=$(grep -cE ' (FAILED|ERROR)( |$)' ../probe.log)"
+          tail -1 ../probe.log
+          grep -E "^(FAILED|ERROR) " ../probe.log | sed -E 's/-[0-9]+-200\]/]/' | sort | uniq -c || true
+          exit $status
+      - name: continuing while the page closes 200 times
+        if: always()
+        timeout-minutes: 32
+        env:
+          GITHUB_TOKEN: ""
+        run: |
+          export PYTHONUNBUFFERED=1
+          PLUGIN=""
+          if [ "${{ matrix.engine }}" != stock ]; then export PYTHONPATH="$PWD/official_suite:$PWD/official_suite/shim"; PLUGIN="-p plugin_ours"; fi
+          cd suite
+          export COLUMNS=1000
+          status=0
+          timeout 1800 xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" python -m pytest "tests/async/test_page.py::test_should_not_throw_when_continuing_while_page_is_closing" --count 200 \
+            --browser firefox --timeout 90 -p no:rerunfailures $PLUGIN -v -rf > ../probe.log 2>&1 || status=$?
+          echo "PROBE ${{ matrix.engine }} tests/async/test_page.py::test_should_not_throw_when_continuing_while_page_is_closing exit=$status passed=$(grep -c ' PASSED' ../probe.log) failed=$(grep -cE ' (FAILED|ERROR)( |$)' ../probe.log)"
+          tail -1 ../probe.log
+          grep -E "^(FAILED|ERROR) " ../probe.log | sed -E 's/-[0-9]+-200\]/]/' | sort | uniq -c || true
+          exit $status
+      - name: the focus file 200 times
+        if: always()
+        timeout-minutes: 32
+        env:
+          GITHUB_TOKEN: ""
+        run: |
+          export PYTHONUNBUFFERED=1
+          PLUGIN=""
+          if [ "${{ matrix.engine }}" != stock ]; then export PYTHONPATH="$PWD/official_suite:$PWD/official_suite/shim"; PLUGIN="-p plugin_ours"; fi
+          cd suite
+          export COLUMNS=1000
+          status=0
+          timeout 1800 xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" python -m pytest "tests/async/test_emulation_focus.py" --count 200 --deselect tests/async/test_emulation_focus.py::test_should_not_affect_mouse_event_target_page \
+            --browser firefox --timeout 90 -p no:rerunfailures $PLUGIN -v -rf > ../probe.log 2>&1 || status=$?
+          echo "PROBE ${{ matrix.engine }} tests/async/test_emulation_focus.py exit=$status passed=$(grep -c ' PASSED' ../probe.log) failed=$(grep -cE ' (FAILED|ERROR)( |$)' ../probe.log)"
+          tail -1 ../probe.log
+          grep -E "^(FAILED|ERROR) " ../probe.log | sed -E 's/-[0-9]+-200\]/]/' | sort | uniq -c || true
           exit $status
