@@ -10,6 +10,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from _module_time import own_time
 from invisible_playwright._juggler import server
 
 pytestmark = pytest.mark.unit
@@ -31,7 +32,7 @@ def _run(monkeypatch, params, *, truthy_on, timeout=30.0):
             pass
 
     monkeypatch.setattr(server, "_Predicate", Predicate)
-    monkeypatch.setattr(server.time, "sleep", pauses.append)
+    own_time(monkeypatch, server, sleep=pauses.append)
     frame = SimpleNamespace(
         injected=None, frame_id="f", page=SimpleNamespace(wait_while_open=pauses.append),
         _timeout=lambda params: timeout,
