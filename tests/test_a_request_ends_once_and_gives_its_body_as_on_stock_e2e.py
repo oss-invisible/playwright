@@ -34,17 +34,23 @@ onload = async () => {
   await go("/release");
   cancel.abort();
   await held;
+  window.over = true;
 };
 </script>"""
 
 BODIES = {"/final": b"the body after a redirect", "/release": b"released", "/script": b"ok", "/words": b"not a script"}
+#: The requests of the first page: each one has to be told, so that an arm that never
+#: reaches a case is not read as agreeing with the other.
+ASKED = {"http://127.0.0.1:PORT%s" % path
+         for path in ("/", "/redirect", "/final", "/empty", "/aborted", "/fulfilled", "/release", "/held")}
+ASKED |= {"http://localhost:PORT%s" % path for path in ("/script", "/words")}
 
 
 class _Handler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         path = self.path.split("?")[0]
-        if path == "/held":
-            # No answer: the page cancels this one.
+        if path.startswith("/held"):
+            # No answer: the page cancels the one, and closes while it waits for the other.
             self.server.over.wait(60)
             return
         status, kind, body = 200, "text/plain", BODIES.get(path, b"")
@@ -85,11 +91,20 @@ def _told(browser, port):
     context = browser.new_context()
     page = context.new_page()
     ends = []
-    page.on("requestfinished", lambda request: ends.append((request, "finished")))
-    page.on("requestfailed", lambda request: ends.append((request, "failed")))
+    context.on("requestfinished", lambda request: ends.append((request, "finished")))
+    context.on("requestfailed", lambda request: ends.append((request, "failed")))
     page.route("**/aborted", lambda route: route.abort())
     page.route("**/fulfilled", lambda route: route.fulfill(body="from the client"))
     page.goto("http://127.0.0.1:%d/" % port, wait_until="networkidle")
+    page.wait_for_function("window.over")
+    # A page that closes while a request is held: the close answers, and what the client
+    # is told of that request is compared like the rest.
+    second = context.new_page()
+    second.goto("http://127.0.0.1:%d/empty-page" % port)
+    with second.expect_request("**/held-closed"):
+        second.evaluate("() => { fetch('/held-closed'); }")
+    second.close()
+    page.evaluate("1")
     told = {}
     for request, how in ends:
         body = None
@@ -100,12 +115,6 @@ def _told(browser, port):
             except Exception as error:  # the text names a request id, which differs between the two browsers
                 body = type(error).__name__
         told.setdefault(request.url.replace(str(port), "PORT"), []).append((how, body))
-    # A page that closes while a request is held: the close answers, and the context holds nothing that keeps it.
-    second = context.new_page()
-    second.goto("http://127.0.0.1:%d/empty-page" % port)
-    with second.expect_request("**/held"):
-        second.evaluate("() => { fetch('/held'); }")
-    second.close()
     context.close()
     return told
 
@@ -125,5 +134,13 @@ def test_a_request_ends_once_and_gives_its_body_as_on_stock(firefox_binary):
         stock = in_a_thread_of_its_own(on_stock)
         with InvisiblePlaywright(seed=42, binary_path=firefox_binary, headless=True) as browser:
             ours = _told(browser, port)
-    assert len(stock) >= 9 and all(len(ends) == 1 for ends in stock.values()), "broken control: stock told %r" % stock
+    control = "broken control: stock told %r" % stock
+    assert ASKED <= set(stock), control
+    assert all(len(ends) == 1 for ends in stock.values()), control
+    for path in ("/aborted", "/held"):
+        assert stock["http://127.0.0.1:PORT" + path] == [("failed", None)], control
+    assert stock["http://127.0.0.1:PORT/fulfilled"] == [("finished", b"from the client")], control
+    for url, path in (("http://127.0.0.1:PORT/final", "/final"), ("http://127.0.0.1:PORT/release", "/release"),
+                      ("http://localhost:PORT/script", "/script"), ("http://localhost:PORT/words", "/words")):
+        assert stock[url] == [("finished", BODIES[path])], control
     assert ours == stock, "ours %r, stock %r" % (ours, stock)
