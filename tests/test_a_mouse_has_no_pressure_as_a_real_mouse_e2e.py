@@ -7,6 +7,9 @@ mouse passed 0.5 to the engine whenever a button was down, so a page read ``mozP
 THE SOURCE OF THE EXPECTATION is retail Firefox 159 driven by the real mouse of the system (``SendInput``), measured in the same run on Windows: the rule below is held on its
 records, and ours are compared with them event type by event type. On Linux there is no retail build and no system mouse in this leg, so ours is held to the rule alone, which the
 Windows leg proves on retail.
+
+It carries ``wall_clock``, the lane the e2e run gives the machine alone: the system mouse and its cursor are one per desktop, and in the parallel pass every other e2e test
+parks that cursor in a corner before it starts (``conftest``, ``_os_cursor.park``), which moves it off the window in the middle of the drag of retail.
 """
 from __future__ import annotations
 
@@ -20,7 +23,7 @@ import pytest
 from _fission_frames import Sites
 from _waits import wait_until
 
-pytestmark = pytest.mark.e2e
+pytestmark = [pytest.mark.e2e, pytest.mark.wall_clock]
 
 _DEADLINE_S = 30.0
 
