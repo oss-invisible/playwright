@@ -10,6 +10,7 @@ differs from <base>. `judge <reports> <out> [--stock] [--base <commit>] [--relea
   message; it alone may also end as on stock, its line stays until the fix is in use, and a release cannot carry it, unless the
   group says in `fixed_by` which newer engine fixes it (`firefox-<n>`);
 - on that engine or a newer one a line of such a group is red, in every round: the fix is in use;
+- the message of a group accepts two failures with nothing in common (`.*`);
 - a group says `fixed_by` and is not a race with a message and a source;
 - with --stock, the fresh outcomes of stock are not those of stock.tsv. The stock side is there to justify a red of ours: a test that
   stock.tsv holds as passed, that failed on stock this time and that either passes on the wrapper or fails there with its line in
@@ -104,6 +105,14 @@ def stock_alone_failed(recorded, fresh, ours, listed) -> bool:
 LATE_ERRORS_TESTS = tuple(f"tests.{api}.test_page_event_pageerror::test_page_errors_should_work[firefox]" for api in ("async", "sync"))
 
 
+# Two failure messages with nothing in common: a `message` of groups.tsv that takes both names no failure.
+UNRELATED = ("zq 0", "AssertionError: kx")
+
+
+def accepts_any_failure(message: str) -> bool:
+    return message != "-" and all(re.fullmatch(message, sentence) for sentence in UNRELATED)
+
+
 def named(group, message: str) -> bool:
     """Whether the message is the one of the group: a decided difference states the whole message, the others a part of it."""
     find = re.fullmatch if RETAIL_SOURCE.match(group.get("source", "")) else re.search
@@ -128,6 +137,8 @@ def judge(stock, differences, groups, results, broken, fresh_stock=False, releas
     reds = [f"broken: {line}" for line in broken]
     reds += [f"group {name}: fixed_by names the engine that fixes a race: it takes class race, a message, a source and firefox-<n>"
              for name, group in sorted(groups.items()) if group.get("fixed_by") and fixing_engine(group) is None]
+    reds += [f"group {name}: its message accepts any failure, it has to name the failure it stands for"
+             for name, group in sorted(groups.items()) if accepts_any_failure(group.get("message") or "-")]
     engine = engine_in_use() if engine is None else engine
     for key, group in sorted(differences.items()):
         fixer = fixing_engine(groups[group]) if group in groups else None

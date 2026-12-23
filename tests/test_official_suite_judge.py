@@ -233,6 +233,22 @@ def test_a_new_line_is_red_when_the_test_fails_with_another_message():
         assert any("does not name" in r for r in reds(listed, ours(a=("failed", message)), groups={"F236": NEW}))
 
 
+@pytest.mark.parametrize(
+    "message, refused",
+    [
+        (".*", True),
+        (".+", True),
+        ("(?s).*|theFrameName", True),
+        ("-", False),
+        ("assert 0 == 1|^AssertionError$", False),
+        ("theFrameName", False),
+    ],
+)
+def test_a_message_that_takes_two_unrelated_failures_is_refused(message, refused):
+    groups = {"F300": {"class": "", "open": "no", "message": message, "source": ""}}
+    assert any("accepts any failure" in r for r in judge.judge(STOCK, {}, groups, ours(), [])) is refused
+
+
 def test_the_lists_of_this_tree_hold_together():
     stock = judge.read_stock((judge.HERE / "stock.tsv").read_text(encoding="utf-8"))
     differences = judge.read_differences((judge.HERE / "differences.tsv").read_text(encoding="utf-8"))
