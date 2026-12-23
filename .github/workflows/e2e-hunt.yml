@@ -90,9 +90,12 @@ jobs:
           set -euo pipefail
           export INVISIBLE_CORE_AUTOFIX=off INVISIBLE_CORE_PIN=allow
           python -m pip install --quiet --upgrade pip
-          python -m pip install --quiet ".[dev]"
+          python -m pip install --quiet ./core-retail
+          # the line's core is not on PyPI: the wrapper without its pin, then its other requirements
+          python -c "import tomllib; p=tomllib.load(open('pyproject.toml','rb'))['project']; print('\n'.join(d for d in p['dependencies']+p['optional-dependencies']['dev'] if not d.startswith(('invisible-core','invisible_core'))))" > reqs.txt
+          python -m pip install --quiet -r reqs.txt
+          python -m pip install --quiet --no-deps .
           python -m pip install --quiet "playwright==$(cat scripts/playwright_pin.txt)"
-          python -m pip install --quiet --force-reinstall --no-deps ./core-retail
           mkdir ff
           if [ "$RUNNER_OS" = Linux ]; then tar xzf art/firefox-*-stealth-linux-x86_64.* -C ff; else python -c "import glob,zipfile; zipfile.ZipFile(glob.glob('art/firefox-*-stealth-win-x86_64.*')[0]).extractall('ff')"; fi
           FF="$PWD/ff/${{ matrix.exe }}"; chmod +x "$FF" 2>/dev/null || true
