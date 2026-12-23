@@ -1,5 +1,5 @@
 """Probe (not part of the suite): where the /favicon.ico request of broken-gzip is lost. Copies of the two browsers, the favicon actor logging each step."""
-import json, os, shutil, subprocess, sys, tempfile, time
+import json, os, re, shutil, subprocess, sys, tempfile, time
 from pathlib import Path
 
 sys.path.insert(0, "tests")
@@ -62,20 +62,47 @@ retail_copy, retail_log = instrument(os.environ["INVPW_RETAIL_FIREFOX"], "retail
 ours_copy, ours_log = instrument(os.environ["FF"], "ours")
 os.environ["INVPW_RETAIL_FIREFOX"] = str(retail_copy)
 
+# The network modules of both browsers, the direct road against the fake web only (no credential exists on it). Never the "proxy" module.
+os.environ["MOZ_LOG"] = "timestamp,sync,RequestContext:5,nsHttp:5"
+os.environ["MOZ_LOG_FILE"] = str(work / "mozlog-%PID")
+
 import _broken_sites as sites  # noqa: E402
 
+sites.REPEATS = 11  # ten readings a side, and the names the road resolves follow it
+
+KEEP = re.compile(r"RequestContext|nsHttpChannel::AsyncOpen |\buri=|TailUnblock|tail-block|put on hold until tail|ConnectOnTailUnblock|Cancel \[this|nsHttpChannel::Cancel|untail")
+
+
+def main_logs():
+    return [one for one in work.glob("mozlog-*") if ".child" not in one.name]
+
+
+def marks():
+    return {one: one.stat().st_size for one in main_logs()}
+
+
+def since_marks(before):
+    for one in main_logs():
+        with open(one, "rb") as handle:
+            handle.seek(before.get(one, 0))
+            text = handle.read().decode("utf-8", "replace")
+        for line in text.splitlines():
+            if KEEP.search(line):
+                yield one.name.split(".")[0] + " " + line[11:240]
+
 FAVICON = (("https", "site", "GET", "/favicon.ico"),)
-row = sites.ROWS["broken-gzip"]
-for name in ("direct", "http_proxy"):
+for row in (sites.ROWS["broken-gzip"], sites.ROWS["control"]):
+  for name in ("direct",):
     road = sites.Road(name, str(ours_copy), Path(tempfile.mkdtemp(prefix="probe-road-", dir=work)))
     road.repeating = row.name
     try:
-        for way in ("goto-load", "open"):
+        for way in ("goto-load",):
             for side, log in (("ours", ours_log), ("retail", retail_log)):
                 asked = 0
                 for again in range(1, sites.REPEATS):
                     before = len(log.read_text().splitlines()) if log.exists() else 0
                     since = road.sites.mark()
+                    logged = marks()
                     host = road.addresses(row, way, again)[0]
                     try:
                         if side == "ours":
@@ -88,12 +115,15 @@ for name in ("direct", "http_proxy"):
                         failed = " raised %r" % error
                     got = any(one[3] == "/favicon.ico" for one in road.sites.seen(host, since))
                     asked += got
+                    moz = list(since_marks(logged))
                     lines = [json.loads(one) for one in log.read_text().splitlines()[before:]] if log.exists() else []
                     lines = [one for one in lines if host.split(".")[0] + "." in (one["uri"] or "") or "start.test" not in (one["uri"] or "")]
                     start = lines[0]["at"] if lines else 0
-                    print("READING road=%s way=%s side=%s n=%d server_favicon=%s%s" % (name, way, side, again, got, failed))
+                    print("READING road=%s way=%s side=%s n=%d server_favicon=%s row=%s%s" % (name, way, side, again, got, row.name, failed))
+                    for one in moz:
+                        print("    MOZ " + one)
                     for one in lines:
                         print("    +%5d %s  [%s]" % (one["at"] - start, one["what"], (one["uri"] or "")[:90]))
-                print("TOTAL road=%s way=%s side=%s favicon %d/%d" % (name, way, side, asked, sites.REPEATS - 1), flush=True)
+                print("TOTAL row=%s road=%s way=%s side=%s favicon %d/%d" % (row.name, name, way, side, asked, sites.REPEATS - 1), flush=True)
     finally:
         road.close()
