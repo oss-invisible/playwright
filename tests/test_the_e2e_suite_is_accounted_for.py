@@ -118,8 +118,8 @@ EXCLUDED = {
         (_BOTH, "wrapper.e2e.doh: the same visit on retail Firefox 159 connected directly to the DoH of the lab (the reference), on ours behind the HTTP and the SOCKS5 lab proxy, and on retail behind the same proxy with its default prefs, and only the legs of that row and the network cells jobs (e2e-network-cells-* in e2e.yml, part 2) install retail; the whole-suite rows have no reference"),
     "tests/test_a_refused_h3_address_leaves_nothing_of_the_attempt_behind_the_proxy_e2e.py":
         (_BOTH, "wrapper.e2e.doh: the same fetch on retail Firefox 159 (the reference: what a page reads on a road with no IPv6) and on ours behind the SOCKS5 lab proxy, and only the legs of that row install retail; the whole-suit rows have no reference"),
-    "tests/test_a_refused_preconnect_to_a_local_address_keeps_its_attempt_e2e.py":
-        (_BOTH, "wrapper.e2e.doh: the same preconnect on retail Firefox 159 and on ours (the declared defect both keep), and only the legs of that row install retail; the whole-suit rows have no reference"),
+    "tests/test_a_refused_preconnect_leaves_no_attempt_alive_behind_the_proxy_e2e.py":
+        (_BOTH, "wrapper.e2e.doh: the same preconnect to a refused HTTP/3 address on retail Firefox 159 and on ours behind the SOCKS5 lab proxy, and only the legs of that row install retail; the whole-suit rows have no reference"),
     "tests/test_speak_of_a_declared_voice_ends_as_retail_on_windows_and_as_error_on_linux_e2e.py":
         # stock-test: tests/test_speak_of_a_declared_voice_ends_as_retail_on_windows_and_as_error_on_linux_e2e.py::test_speak_of_a_declared_voice_ends_as_retail_on_windows_and_as_error_on_linux
         (_BOTH, "wrapper.e2e.doh: the same utterance of speak() on retail Firefox 159 (the reference: the sequence of events retail Windows gives, and on Linux the declared difference) and on ours, and only the legs of that row and the network cells jobs (e2e-network-cells-* in e2e.yml, part 4) install retail; the whole-suite rows have no reference"),

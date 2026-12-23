@@ -156,7 +156,7 @@ EXTRAS_FILES = ("tests/test_a_page_loads_behind_a_proxy_that_takes_the_name_when
                 "tests/test_closing_a_context_ends_the_doh_lookups_it_holds_e2e.py",
                 "tests/test_the_proxy_sees_one_request_without_credentials_for_the_captive_portal_e2e.py",
                 "tests/test_a_refused_h3_address_leaves_nothing_of_the_attempt_behind_the_proxy_e2e.py",
-                "tests/test_a_refused_preconnect_to_a_local_address_keeps_its_attempt_e2e.py")
+                "tests/test_a_refused_preconnect_leaves_no_attempt_alive_behind_the_proxy_e2e.py")
 MATRIX_FILE = "tests/test_dualstack_matrix_e2e.py"
 
 
@@ -327,7 +327,7 @@ def test_no_step_of_the_entries_that_are_no_pair_reads_the_number_of_a_pair_and_
 def test_the_six_steps_made_once_for_the_system_count_their_tests_exactly_and_are_red_for_a_failure_an_error_or_a_skip():
     """The numbers are those of the steps as they were in the job of pair 1 (the page behind a proxy that takes the name 2 tests, 4 since 1c2726ed added the two variants whose DoH CONNECT is accepted and mute; a new context behind a proxy 16, closing a context 1) and the one of the captive portal that is new (4: ours and retail, behind an HTTP and an HTTPS proxy): the same files and the same exact
     counts, with no failure, error or skip allowed, so no test of them leaves the verdict and none enters it."""
-    expected = {EXTRAS_FILES[0]: 4, EXTRAS_FILES[1]: 16, EXTRAS_FILES[2]: 1, EXTRAS_FILES[3]: 4, EXTRAS_FILES[4]: 3, EXTRAS_FILES[5]: 2}
+    expected = {EXTRAS_FILES[0]: 4, EXTRAS_FILES[1]: 16, EXTRAS_FILES[2]: 1, EXTRAS_FILES[3]: 4, EXTRAS_FILES[4]: 3, EXTRAS_FILES[5]: 1}
     for file, count in expected.items():
         (step,) = [s for s in linux_steps() if "-m pytest %s " % file in s["text"]]
         assert 'counts == {"tests": %d, "failures": 0, "errors": 0, "skipped": 0}' % count in step["text"], file
