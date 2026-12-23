@@ -6,10 +6,11 @@ to keep the original times, gives the frames that come out the input times in in
 `dom/media/platforms/wmf/WMFVideoMFTManager.cpp`, `CreateDecoderParams::Option::KeepOriginalPts`). A page that feeds chunks whose times
 fall, or whose decode order differs from the display order, reads which of the two it is on.
 
-The chunks are 24 frames of 320x240 made by x264 (no B frames; one B frame; a B pyramid), each with `max_num_reorder_frames` in its
-stream, and chunk `i` is given the time `1000 - i` ms. `tests/data/webcodecs_h264_times.json` holds the times retail Firefox 159 gave
-on Windows (`oss-invisible/WebCodecs`, `captures/h264/retail-win-dpb-depth`). Only the times are compared: how many frames are out
-after each chunk depends on the decoder.
+The chunks are made by x264, and chunk `i` is given the time `1000 - i` ms. Three streams of 24 frames of 320x240 (no B frames; one B
+frame; a B pyramid) carry `max_num_reorder_frames`. Two carry no bitstream restriction, so how many pictures are held back comes from
+the profile, level and size: baseline 320x240 level 1.3 (7), and 64x64 level 3.0 with 40 frames (16, the most there is).
+`tests/data/webcodecs_h264_times.json` holds the times retail Firefox 159 gave on Windows (`oss-invisible/WebCodecs`,
+`captures/h264/retail-win-dpb-depth` and `retail-win-no-restriction`). Only the times are compared: how many frames are out after each chunk depends on the decoder.
 
 An engine before `firefox-78` answers what the host's decoder answers, so there the test asserts only that every chunk gives a frame.
 """
