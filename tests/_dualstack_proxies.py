@@ -729,6 +729,9 @@ class _Association:
 
 
 # ---------------------------------------------------------------------------------------------------------------------------------------------- the proxy
+#: The classes of the catalogue whose double writes down every connection that arrives (``Proxy._note_connection``): the laboratory then tells which process of the run reached the proxy.
+CLASSES_THAT_NOTE_CONNECTIONS = ("proxy-given-by-name",)
+
 
 class Proxy:
     """One proxy of the lab. ``start`` binds, listens and returns; ``stop`` closes everything it opened and returns the names of the threads that outlived it (an empty list is the
@@ -1127,11 +1130,40 @@ class Proxy:
         return True
 
     # ---- one connection --------------------------------------------------------------------------------------------------------------------------
+    def _note_connection(self, conn: socket.socket) -> None:
+        """The records ``service`` ``accept`` (the time, the port of the peer, the process that has it) and ``first-bytes`` (the request line, or the first bytes) of a connection that arrived, with no ``proxy``, so no slice of a run holds them."""
+        try:
+            peer = conn.getpeername()[1]
+        except OSError:
+            return
+        self._note_process(time.time(), peer)      # before any answer: the client still waits with its socket open, so the table of the system still holds the connection
+        first = b""
+        try:
+            if select.select([conn], [], [], HANDSHAKE_SECONDS)[0]:
+                first = conn.recv(200, socket.MSG_PEEK)
+        except (OSError, ValueError):
+            pass
+        line = first.split(b"\r\n")[0]      # the request line only: never a header
+        text = line.decode("latin-1")[:120] if b" HTTP/" in line else first[:4].hex()
+        self.log({"proxy": None, "command": None, "service": "first-bytes", "road": self.config.name, "peer_port": peer, "first": text})
+
+    def _note_process(self, arrived: float, peer: int) -> None:
+        pid = None
+        try:
+            import psutil
+
+            pid = next((c.pid for c in psutil.net_connections(kind="tcp") if c.laddr and c.raddr and c.laddr.port == peer and c.raddr.port == self.port), None)
+        except Exception:      # a table that cannot be read leaves the process unknown, and the judgement says how many are
+            pid = None
+        self.log({"proxy": None, "command": None, "service": "accept", "road": self.config.name, "peer_port": peer, "time": arrived, "pid": pid})
+
     def _serve(self, conn: socket.socket) -> None:
         self._track(conn)
         current = conn
         self._serving.dialled = self._dialled_address(conn)
         try:
+            if self.log is not None and self.config.klass in CLASSES_THAT_NOTE_CONNECTIONS:
+                self._note_connection(conn)
             no_delay(conn)      # every connection the relay accepts, as Squid, nginx and a Go proxy do (see _tcp_nodelay)
             conn.settimeout(HANDSHAKE_SECONDS)
             if self.config.kind == HTTPS:

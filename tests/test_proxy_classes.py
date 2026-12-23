@@ -20,6 +20,8 @@ import contextlib
 import dataclasses
 import inspect
 import ipaddress
+import json
+import os
 import re
 import select
 import socket
@@ -1632,6 +1634,25 @@ def test_the_double_records_the_address_of_the_name_the_client_dialled_when_it_l
                 peer, _ = site.accept()
                 peer.close()
     assert [r for r in plain if r["command"] == "CONNECT"] and not [r for r in plain if "dialled" in r], "the record of a proxy that listens at one address has no such field"
+
+
+def test_the_double_of_a_road_given_by_name_writes_down_each_connection_that_arrives_with_its_process_and_its_request_line_in_records_no_slice_of_a_run_holds():
+    import _dualstack_machine_resolver as machine_resolver
+
+    with running(by_name.PROXY, px.HTTP, klass=by_name.KLASS) as (proxy, records):
+        with listening() as site:
+            with contextlib.closing(socket.create_connection((LOOP4, proxy.port), timeout=DEAD_MAN)) as client:
+                client.sendall(("CONNECT %s:%d HTTP/1.1\r\nProxy-Authorization: Basic c2VjcmV0\r\n\r\n" % (DUAL_NAME, site.getsockname()[1])).encode())
+                assert client.recv(12).startswith(b"HTTP/1.1 200")
+                peer, _ = site.accept()
+                peer.close()
+                port = client.getsockname()[1]
+            target = "CONNECT %s:%d HTTP/1.1" % (DUAL_NAME, site.getsockname()[1])
+    arrived = machine_resolver.connections_of(records)
+    assert [(entry["road"], entry["peer_port"], entry["pid"], entry["first"]) for entry in arrived] == [("unit-http", port, os.getpid(), target)]
+    assert arrived[0]["time"] is not None
+    assert "c2VjcmV0" not in json.dumps([r for r in records if r.get("service") in ("accept", "first-bytes")]), "the request line only, never a header"
+    assert [r for r in m.slices_of([], [records], {"unit-http"})["proxy_log"] if r.get("service") in ("accept", "first-bytes")] == []
 
 
 def test_the_indices_of_the_addresses_are_read_from_the_records_of_the_road_that_carry_an_address_of_the_name_and_from_no_other():

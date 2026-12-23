@@ -28,7 +28,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 
-from _waits import wait_until
+from _waits import GESTURE_NEVER_EXPIRES, wait_until
 
 pytestmark = pytest.mark.e2e
 
@@ -93,7 +93,7 @@ def browser(firefox_binary):
     from invisible_playwright import InvisiblePlaywright
 
     with InvisiblePlaywright(seed=42, binary_path=firefox_binary,
-                             headless=True, humanize=False) as b:
+                             headless=True, humanize=False, extra_prefs=GESTURE_NEVER_EXPIRES) as b:
         yield b
 
 
@@ -273,7 +273,7 @@ def test_popup_in_persistent_context(firefox_binary, harness, tmp_path):
 
     with InvisiblePlaywright(seed=42, binary_path=firefox_binary,
                              headless=True, humanize=False,
-                             profile_dir=str(tmp_path / "profile")) as ctx:
+                             profile_dir=str(tmp_path / "profile"), extra_prefs=GESTURE_NEVER_EXPIRES) as ctx:
         page = ctx.new_page()
         _goto_opener(page, harness)
         with ctx.expect_page(timeout=30_000) as info:
@@ -299,7 +299,7 @@ def test_no_phantom_page_at_startup(firefox_binary, tmp_path):
     from invisible_playwright import InvisiblePlaywright
 
     with InvisiblePlaywright(seed=42, binary_path=firefox_binary,
-                             headless=True, humanize=False) as browser:
+                             headless=True, humanize=False, extra_prefs=GESTURE_NEVER_EXPIRES) as browser:
         ctx = browser.new_context()
         try:
             assert len(ctx.pages) == 0
@@ -310,7 +310,7 @@ def test_no_phantom_page_at_startup(firefox_binary, tmp_path):
 
     with InvisiblePlaywright(seed=42, binary_path=firefox_binary,
                              headless=True, humanize=False,
-                             profile_dir=str(tmp_path / "profile2")) as pctx:
+                             profile_dir=str(tmp_path / "profile2"), extra_prefs=GESTURE_NEVER_EXPIRES) as pctx:
         assert len(pctx.pages) == 0
         pctx.new_page()
         assert len(pctx.pages) == 1, (
@@ -374,7 +374,7 @@ def test_window_open_features_headed_humanized(firefox_binary, harness):
     from invisible_playwright import InvisiblePlaywright
 
     with InvisiblePlaywright(seed=42, binary_path=firefox_binary,
-                             headless=False, humanize=True) as browser:
+                             headless=False, humanize=True, extra_prefs=GESTURE_NEVER_EXPIRES) as browser:
         ctx = browser.new_context()
         try:
             page = ctx.new_page()
