@@ -58,6 +58,7 @@ def _steps(context, url, target, before_close=None):
     return {
         "the file was there": before,
         "the file is left": os.path.exists(path),
+        "files left beside it": len(os.listdir(folder)) if os.path.isdir(folder) else 0,
         "path": _answer(quick.path),
         "save_as": _answer(lambda: quick.save_as(target)),
         "failure": _answer(quick.failure),
@@ -91,11 +92,12 @@ def test_the_downloads_go_with_their_context_as_on_stock(firefox_binary, tmp_pat
             context = running if persistent else running.new_context(accept_downloads=True)
             ours, folder = _steps(context, url, str(tmp_path / "ours.bin"))
             # Looked at while the session is still running: its end removes the root whatever the close did.
-            assert not os.path.exists(folder), "the folder of the closed context is left: %s" % os.listdir(folder)
+            left = os.listdir(folder) if os.path.exists(folder) else None
     finally:
         release.set()
         srv.shutdown()
     assert ours == stock, "ours %r, stock %r" % (ours, stock)
+    assert left is None, "the folder of the closed context is left: %s" % left
 
 
 def test_a_context_closed_while_a_download_is_in_progress_leaves_nothing_and_says_nothing(firefox_binary, tmp_path):
@@ -108,9 +110,10 @@ def test_a_context_closed_while_a_download_is_in_progress_leaves_nothing_and_say
             with warnings.catch_warnings(record=True) as said:
                 warnings.simplefilter("always")
                 ours, folder = _steps(running.new_context(accept_downloads=True), url, str(tmp_path / "ours.bin"), _being_written)
-            assert not os.path.exists(folder), "the folder of the closed context is left: %s" % os.listdir(folder)
-            assert [str(w.message) for w in said if "downloads of a closed context" in str(w.message)] == []
+            left = os.listdir(folder) if os.path.exists(folder) else None
     finally:
         release.set()
         srv.shutdown()
     assert ours == stock, "ours %r, stock %r" % (ours, stock)
+    assert left is None, "the folder of the closed context is left: %s" % left
+    assert [str(w.message) for w in said if "downloads of a closed context" in str(w.message)] == []

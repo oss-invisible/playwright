@@ -20,6 +20,7 @@ import pytest
 
 from invisible_playwright._juggler import server as juggler_server
 from invisible_playwright._juggler import remote
+from invisible_playwright._juggler.dispatcher import TargetClosedError
 from invisible_playwright._juggler.server import LocalUtilsDispatcher
 from test_a_closed_context_leaves_nothing_in_the_registry import ScriptedJuggler
 
@@ -116,6 +117,15 @@ def test_a_save_asked_after_the_close_is_refused_as_a_closed_target(browser, tmp
     for ask in (lambda: artifact.op_save_as({"path": str(tmp_path / "x")}), lambda: artifact.op_save_as_stream({})):
         with pytest.raises(juggler_server.ProtocolException, match="Target page, context or browser has been closed"):
             ask()
+
+
+def test_what_a_client_asks_of_a_download_after_the_close_is_answered_as_a_closed_target(browser):
+    context = _context(browser)
+    artifact, _ = _download(browser, context, "asked")
+    _close(browser, context)
+    for method in ("pathAfterFinished", "saveAsStream", "failure"):
+        with pytest.raises(TargetClosedError, match="Target page, context or browser has been closed"):
+            browser.server.handle({"guid": artifact.guid, "method": method, "params": {}})
 
 
 def test_an_open_stream_does_not_keep_the_file(browser):
