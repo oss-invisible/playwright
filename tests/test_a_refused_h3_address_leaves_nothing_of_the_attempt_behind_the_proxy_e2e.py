@@ -17,9 +17,13 @@ closed, ``page.request_gc()`` is asked until the counts are at zero (a bounded n
 and every window of the parent process that was made for the three pages is destroyed. The counts are read from the engine's own log (``MOZ_LOG``), which is written to the test's own folder and removed at the end.
 
 Red on the engine of firefox-77: the attempts, the establishers, the channels and the windows stay.
+
+The second test reads the failed load itself, with Happy Eyeballs off (the default of a release Firefox, so of the product) and on: the fetch, an image, their resource timing entries, the order the page learns of them, a name that has
+also the loopback of an h2 site, and the page of the error of a navigation. A difference from retail is corrected in the refusal (``StealthUdpRefusal``), never in the expected value.
 """
 from __future__ import annotations
 
+import json
 import re
 import secrets
 import shutil
@@ -31,9 +35,11 @@ import pytest
 
 import _trr_columns as shared
 from _doh_servers import QTYPE_HTTPS
-from _dualstack_cells import HTTP3_PREFS
+from _dualstack_cells import HTTP3_PREFS, error_code, error_name
 from _dualstack_dns import encode_https
 from _proxy_lab import ZONE, Lab, ours_tab, retail_tab
+from _waits import wait_until
+from _window_origin import DEADLINE_S
 from _socks_servers import EXIT, FakeStun
 from _stock_twin import BrokenControl
 
@@ -113,6 +119,15 @@ def _all_windows(text: str) -> Set[str]:
     return {"%s/%s" % (m.group("pid"), m.group("serial")) for m in WINDOW.finditer(text)}
 
 
+def _in_the_page(evaluate: Any, pause: Any, expression: str) -> Any:
+    """The value of the promise ``expression`` as a script of the page's own world resolves it, read the same way of both browsers: Marionette would give the text of the promise object for it, and a call from the sandbox
+    would not be a load of the page. The script leaves the value in an attribute of the document, and the wait is for that attribute."""
+    source = "(%s).then(value => document.documentElement.setAttribute('data-read', JSON.stringify(value)));" % expression
+    evaluate("(function () { document.documentElement.removeAttribute('data-read'); var script = document.createElement('script'); script.textContent = %s; document.documentElement.appendChild(script); return true; })()" % json.dumps(source))
+    wait_until(lambda: evaluate("document.documentElement.getAttribute('data-read')") is not None, DEADLINE_S, pause)
+    return json.loads(evaluate("document.documentElement.getAttribute('data-read')"))
+
+
 def _no_ipv6_route_here() -> None:
     probe = socket.socket(socket.AF_INET6, socket.SOCK_DGRAM)
     try:
@@ -137,7 +152,7 @@ def test_a_refused_ipv6_address_of_an_h3_site_leaves_no_attempt_channel_or_windo
         lab.doh.records[(shared.https_question(PORT, name), QTYPE_HTTPS)] = encode_https("1 . alpn=h3 port=%d" % PORT)
         with retail_tab(lab, dict(shared.RETAIL_USER_PREFS, **HTTP3_PREFS, **HAPPY_EYEBALLS)) as (evaluate, _pause, goto):
             goto(lab.page_url())
-            retail = evaluate(FETCH % url)
+            retail = _in_the_page(evaluate, _pause, FETCH % url)
         assert lab.doh.queries_for(name), "retail never asked the FakeDoh for %s" % name
         if not retail.startswith("TypeError: "):
             raise BrokenControl("retail Firefox 159 did not fail the fetch of an address it cannot reach as a network error: %s" % retail)
@@ -176,3 +191,83 @@ def test_a_refused_ipv6_address_of_an_h3_site_leaves_no_attempt_channel_or_windo
         stun.close()
         lab.close()
         shutil.rmtree(logs, ignore_errors=True)
+
+
+#: What a page reads of the failed load: the fetch, an image, the resource timing entries of both and the order in which the page learns of them. No time is compared, only whether a phase has one.
+READINGS = """async () => {
+  const url = '%s';
+  const events = [];
+  const seen = new PerformanceObserver(list => list.getEntries().forEach(e => { if (e.name.startsWith(url)) events.push('entry ' + e.initiatorType); }));
+  seen.observe({type: 'resource'});
+  const fetched = await fetch(url + 'f', {mode: 'no-cors', cache: 'no-store', signal: AbortSignal.timeout(20000)}).then(() => 'resolved', e => e.name + ': ' + e.message);
+  events.push('fetch ' + fetched);
+  const image = await new Promise(done => {
+    const img = new Image();
+    img.onload = () => done('load');
+    img.onerror = e => done(e.type);
+    AbortSignal.timeout(20000).addEventListener('abort', () => done('nothing'));
+    img.src = url + 'i';
+  });
+  events.push('img ' + image);
+  await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+  const entries = performance.getEntriesByType('resource').filter(e => e.name.startsWith(url)).map(e => [e.name.slice(url.length), e.initiatorType, e.nextHopProtocol, e.transferSize, e.encodedBodySize, e.decodedBodySize,
+    e.responseStatus, e.domainLookupStart === 0, e.connectStart === 0, e.secureConnectionStart === 0, e.requestStart === 0, e.responseStart === 0]);
+  return {fetch: fetched, img: image, entries: entries, events: events};
+}"""
+#: The names of the two sites: ``only6`` has the refused address alone; ``both`` has it and the loopback of the h2 site, so a browser that gives the address up goes on over h2.
+SITES = ("only6", "both")
+
+
+def _failed_navigation(goto: Any, evaluate: Any, url: str) -> List[Any]:
+    """The top-level navigation to ``url``: the NS_ERROR name the client is told (None for a client that is told the page of the error only) and the code of the page of the error."""
+    problem = None
+    try:
+        goto(url)
+    except Exception as failure:    # the two drivers raise their own types
+        problem = str(failure)
+    document = evaluate("document.documentURI")
+    return [error_name(problem), error_code(document) or error_code(problem)]
+
+
+@pytest.mark.parametrize("happy_eyeballs", [False, True], ids=["happy-eyeballs-off", "happy-eyeballs-on"])
+def test_a_page_reads_of_a_refused_ipv6_address_what_retail_reads_on_a_road_with_no_ipv6(tmp_path, happy_eyeballs):
+    _no_ipv6_route_here()
+    lab = Lab(tmp_path)
+    stun = FakeStun(EXIT)
+    try:
+        urls = {}
+        for site in SITES:
+            name = "%s%s.%s" % (site, secrets.token_hex(6), ZONE)
+            port = PORT if site == "only6" else lab.h2_site.port
+            lab.doh.names[name] = ADDRESS if site == "only6" else ("127.0.0.1", ADDRESS)
+            lab.doh.records[(shared.https_question(port, name), QTYPE_HTTPS)] = encode_https("1 . alpn=%s port=%d" % ("h3" if site == "only6" else "h3,h2", port))
+            if site == "both":
+                lab.h2_site.add_name(name)
+            urls[site] = "https://%s:%d/" % (name, port)
+        prefs = dict(HTTP3_PREFS, **{"network.http.happy_eyeballs_enabled": happy_eyeballs})
+        retail: Dict[str, Any] = {}
+        with retail_tab(lab, dict(shared.RETAIL_USER_PREFS, **prefs)) as (evaluate, _pause, goto):
+            goto(lab.page_url())
+            for site in SITES:
+                retail[site] = _in_the_page(evaluate, _pause, "(%s)()" % (READINGS % urls[site]))
+            retail["navigation"] = _failed_navigation(goto, evaluate, urls["only6"])
+        if not retail["only6"]["fetch"].startswith("TypeError: "):
+            raise BrokenControl("retail Firefox 159 did not fail the fetch of an address it cannot reach as a network error: %s" % retail["only6"])
+
+        opened: List[Any] = []
+        ours: Dict[str, Any] = {}
+        with ours_tab(lab, "socks5", lab.trust_model(), tmp_path, extra_prefs=prefs, udp_stun_servers=["%s:%d" % stun.address]) as (evaluate, pause, goto, _proxy):
+            goto(lab.page_url())
+            for site in SITES:
+                ours[site] = _in_the_page(evaluate, pause, "(%s)()" % (READINGS % urls[site]))
+            ours["navigation"] = _failed_navigation(goto, evaluate, urls["only6"])
+        for reading in ("only6", "both"):
+            print("retail", reading, retail[reading])
+            print("ours", reading, ours[reading])
+        print("retail navigation", retail["navigation"], "ours navigation", ours["navigation"])
+        assert {site: ours[site] for site in SITES} == {site: retail[site] for site in SITES}, "a page of ours reads something else than retail on a road with no IPv6: ours %s, retail %s" % (ours, retail)
+        # Retail is driven by Marionette, which is told the page of the error and no NS_ERROR name; the code of that page is what both can be compared on, the name ours tells its client is in the message.
+        assert ours["navigation"][1] == retail["navigation"][1], "the navigation to the refused address ends on another page of the error: ours %s, retail %s" % (ours["navigation"], retail["navigation"])
+    finally:
+        stun.close()
+        lab.close()
