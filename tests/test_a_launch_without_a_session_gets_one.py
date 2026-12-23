@@ -19,6 +19,7 @@ import re
 
 import pytest
 
+from invisible_core import constants
 from invisible_core.juggler.connection import EventListeners
 from invisible_playwright import _session
 from invisible_playwright._juggler import server as module
@@ -112,7 +113,12 @@ def test_a_composed_session_is_written_as_it_came(monkeypatch):
 
     monkeypatch.setattr(_session, "default_session", refuse)
     written = _user_js(monkeypatch, {COMPOSED_PREF: True, "only.this": 1})
-    assert written == {"only.this": 1}
+    expected = {"only.this": 1}
+    # a core that declares the date of its security state ends every user.js with it, 0 where the profile has none
+    dated = getattr(constants, "SECURITY_STATE_GENERATED_AT_PREF", None)
+    if dated is not None:
+        expected[dated] = 0
+    assert written == expected
 
 
 @pytest.mark.unit

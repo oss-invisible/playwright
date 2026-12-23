@@ -215,13 +215,23 @@ def _boxes_of(name):
     }
 
 
+def _tap_the_walk(page, params):
+    """The server refuses every tap; the golden session holds one, so it is drawn here as the server drew it: the frame's walk, then the core's tap."""
+    frame = page.frame
+    frame_id, selector = frame.enter_frames(params["selector"])
+    frame._by_hand(params, frame_id, selector, lambda position, timeout, **over: page.actions.tap(
+        selector, timeout=timeout, frame_id=frame_id, **{**frame._act_opts(params), **over}, position=position))
+
+
 def play(page, clock, ops):
     """What a PLAIN protocol client sends, op by op, to the server."""
     for op in ops:
         kind = op[0]
         if kind == "wait":
             clock.t += op[1]
-        elif kind in ("click", "hover", "dblclick", "tap", "check"):
+        elif kind == "tap":
+            _tap_the_walk(page, {"selector": op[1], "noWaitAfter": True, **(op[2] if len(op) > 2 else {})})
+        elif kind in ("click", "hover", "dblclick", "check"):
             params = {"selector": op[1], "noWaitAfter": True}
             params.update(op[2] if len(op) > 2 else {})
             getattr(page.frame, "op_" + kind)(params)
@@ -426,7 +436,11 @@ def test_an_element_that_comes_late_is_walked_to_like_one_that_was_there(clock, 
         return ask(f, selector, strict)
 
     page.injected_fake.query_selector = late
-    getattr(page.frame, "op_" + kind)({"selector": "#b", "noWaitAfter": True})
+    params = {"selector": "#b", "noWaitAfter": True}
+    if kind == "tap":
+        _tap_the_walk(page, params)   # the server refuses the tap; the walk of a late element is what is asked here
+    else:
+        getattr(page.frame, "op_" + kind)(params)
     moves = [e for e in page.log if e.get("type") == "mousemove"]
     assert len(moves) > 3, "one jump instead of a walk: %r" % moves
     assert (moves[-1]["x"], moves[-1]["y"]) != (450.0, 320.0)
