@@ -1,6 +1,7 @@
 """Probe (not part of the suite): who makes a page that calls window.print() after its load read visibilityState 'hidden'. One reading per launch, variants of our browser against stock."""
 import http.server, os, tempfile, threading, time
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 
 PAGE = (b"<script>function e(n){navigator.sendBeacon('/ev/'+n+'?'+Math.round(performance.now()))}"
         b"e('start-'+document.visibilityState+'-focus-'+document.hasFocus()+'-size-'+outerWidth+'x'+outerHeight+'-at-'+screenX+','+screenY);"
@@ -157,9 +158,11 @@ VARIANTS = {
 for name, (run, at_stopped) in VARIANTS.items():
     LEAVE["at_stopped"] = at_stopped
     count = Counter()
+    # One thread for each variant: a sync Playwright left running in a thread refuses the next one in the same thread.
+    thread = ThreadPoolExecutor(max_workers=1)
     for n in range(READINGS):
         try:
-            got = run()
+            got = thread.submit(run).result()
         except Exception as error:      # noqa: BLE001
             got = ["error-%s" % str(error).splitlines()[0][:200]]
         print("READING", name, n, got, flush=True)
