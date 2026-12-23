@@ -410,9 +410,9 @@ def test_a_hung_load_keeps_what_it_saw_as_data(state, monkeypatch):
     monkeypatch.setattr(profile_p2, "time", SimpleNamespace(perf_counter=lambda: float(next(ticks)), monotonic=lambda: 0.0, time=lambda: 0.0))
     page = Page(scenarios=[lambda p: load(state, p, lost=None)])
     the = the_load(cells_of(page))
-    assert the.get("hung_facts") == {"committed": True, "timed_out": True, "open": [], "unheard": [], "silence_s": 1.0}, the
+    assert the.get("hung_facts") == {"committed": True, "timed_out": True, "open": [], "unheard": [], "received": None, "silence_s": 1.0, "aborted": None}, the
     page = Page(goto_error=Exception("Page.goto: net::ERR_ABORTED"))
-    assert the_load(cells_of(page)).get("hung_facts") == {"committed": False, "timed_out": False, "open": [], "unheard": [], "silence_s": None}
+    assert the_load(cells_of(page)).get("hung_facts") == {"committed": False, "timed_out": False, "open": [], "unheard": [], "received": None, "silence_s": None}
 
 
 def test_a_candidate_cell_that_hung_is_a_fail_whether_stock_idled_hung_or_was_unsettled():
