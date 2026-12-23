@@ -271,7 +271,12 @@ def _normalised(log, strokes):
                 "between %.6f and %.6f" % (e.get("type", e["m"]), e["stroke"], e["at"], e["t"], start, earliest, born))
             e["t"] = born
         out.append({k: v for k, v in e.items() if k not in ("stroke", "at")})
-    return out
+    return _libm_free(out)
+
+
+def _libm_free(events):
+    """x and y held to the nine decimals of `t`: the last bit of a coordinate comes from the host's libm."""
+    return [{k: round(v, 9) if k in ("x", "y") and isinstance(v, float) else v for k, v in e.items()} for e in events]
 
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -291,7 +296,7 @@ def test_a_plain_action_draws_the_walk_the_client_used_to_draw(clock, name):
                       number=spec["number"], budget=spec["budget"],
                       hits=spec.get("hits", "all"))
     play(page, clock, spec["ops"])
-    expected = GOLDEN[name]["engine_events"]
+    expected = _libm_free(GOLDEN[name]["engine_events"])
     got = _normalised(page.log, clock.strokes)
     assert len(got) == len(expected)
     assert got == expected
