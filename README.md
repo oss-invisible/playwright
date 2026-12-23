@@ -241,8 +241,8 @@ The installed command is `invisible-playwright`, with a hyphen. `python -m
 invisible_playwright` works identically and needs nothing on PATH.
 
 ```bash
-invisible-playwright fetch    # download the engine if missing, check every cached
-                              # one against the seal, print the path
+invisible-playwright fetch    # download the engine and the GeoIP database if missing,
+                              # check every cached engine against the seal, print the path
 invisible-playwright version  # wrapper, core and engine versions, and where the
                               # engine is cached
 ```

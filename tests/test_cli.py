@@ -9,8 +9,10 @@ from invisible_playwright import cli
 
 @pytest.fixture(autouse=True)
 def _fetch_does_not_download_the_security_state(monkeypatch):
-    """`fetch` also looks for a newer security state (`update_security_state`), which reaches Mozilla and runs the engine: a test that is not about it does not."""
+    """`fetch` also looks for a newer security state (`update_security_state`), which reaches Mozilla and runs the engine, and for the GeoIP database, which
+    reaches GitHub: a test that is not about them does not."""
     monkeypatch.setattr("invisible_playwright.cli.update_security_state", lambda *a, **k: (None, False))
+    monkeypatch.setattr("invisible_playwright.cli.ensure_geoip_mmdb", lambda: None, raising=False)
 
 
 @pytest.mark.unit
@@ -143,6 +145,39 @@ def test_a_failing_security_state_is_a_warning_and_changes_neither_the_exit_nor_
     cap = capsys.readouterr()
     assert rc == 0
     assert "no route to host" in cap.err and "security state" in cap.err
+    assert cap.out.strip().splitlines()[-1] == str(fake)
+
+
+@pytest.mark.unit
+def test_fetch_brings_the_geoip_database_too(tmp_path, monkeypatch, capsys):
+    """An image built with `fetch` and then run read-only has no chance to download it at the first launch (#635)."""
+    fake = tmp_path / "firefox.exe"
+    fake.write_text("x")
+    calls = []
+    monkeypatch.setattr("invisible_playwright.cli.ensure_binary", lambda: fake)
+    monkeypatch.setattr("invisible_playwright.cli.ensure_geoip_mmdb", lambda: calls.append("geoip"), raising=False)
+    monkeypatch.setattr("invisible_core.download.iter_cached_engines", lambda: [])
+
+    assert cli.main(["fetch"]) == 0
+    assert calls == ["geoip"]
+    assert capsys.readouterr().out.strip().splitlines()[-1] == str(fake)
+
+
+@pytest.mark.unit
+def test_a_geoip_database_that_cannot_be_fetched_is_a_warning(tmp_path, monkeypatch, capsys):
+    fake = tmp_path / "firefox.exe"
+    fake.write_text("x")
+
+    def refuses():
+        raise RuntimeError("no route to host")
+
+    monkeypatch.setattr("invisible_playwright.cli.ensure_binary", lambda: fake)
+    monkeypatch.setattr("invisible_playwright.cli.ensure_geoip_mmdb", refuses)
+    monkeypatch.setattr("invisible_core.download.iter_cached_engines", lambda: [])
+
+    assert cli.main(["fetch"]) == 0
+    cap = capsys.readouterr()
+    assert "no route to host" in cap.err and "GeoIP" in cap.err
     assert cap.out.strip().splitlines()[-1] == str(fake)
 
 

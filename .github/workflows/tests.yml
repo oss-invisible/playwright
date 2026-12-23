@@ -258,6 +258,7 @@ jobs:
     needs: [core-on-index, version-raised]
     if: needs.core-on-index.outputs.available == 'true'
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
     # TEMP and TMP on D:\a\_temp (the runner's temp folder): the Firefox profiles land in TEMP and on C: they saturate the disk (queue up to 144,
     # latencies up to 4 s, parent main thread still 40-60 s). On the job, not in a step: `runner.temp` is not readable in a job's `env`.
     env:
@@ -799,6 +800,7 @@ jobs:
   version:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
         with:

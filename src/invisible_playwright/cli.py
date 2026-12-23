@@ -38,7 +38,7 @@ import argparse
 import sys
 
 from . import __version__
-from invisible_core import BINARY_VERSION, FIREFOX_UPSTREAM_VERSION, update_security_state
+from invisible_core import BINARY_VERSION, FIREFOX_UPSTREAM_VERSION, ensure_geoip_mmdb, update_security_state
 from invisible_core.download import cache_root, engine_root, ensure_binary  # noqa: F401
 
 from ._pin import (
@@ -94,6 +94,12 @@ def _cmd_fetch(_args: argparse.Namespace) -> int:
         update_security_state(engine=path)
     except Exception as e:
         print(f"warning: the security state could not be fetched: {e}", file=sys.stderr)
+    # The GeoIP database is the other thing a launch downloads: an image prepared with `fetch` (a Docker build) has it already, and a launch
+    # where nothing can be written or downloaded still has a copy to read. A failure is a warning, as above.
+    try:
+        ensure_geoip_mmdb()
+    except Exception as e:
+        print(f"warning: the GeoIP database could not be fetched: {e}", file=sys.stderr)
     # Last line, alone, so `$(invisible-playwright fetch)` is a path.
     print(path)
     return 0
@@ -136,8 +142,8 @@ def build_parser() -> argparse.ArgumentParser:
     )
     sub = p.add_subparsers(dest="cmd")
     sub.add_parser("fetch",
-                   help="download the engine if missing, check every cached one "
-                        "against the seal, print the path")
+                   help="download the engine and the GeoIP database if missing, check "
+                        "every cached engine against the seal, print the path")
     sub.add_parser("version", help="print wrapper, core and engine versions")
     return p
 
