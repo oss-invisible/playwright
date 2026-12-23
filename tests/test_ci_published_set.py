@@ -467,10 +467,18 @@ def _wheel(folder: Path, name: str, who: str, requires: str = "") -> str:
              dist + "/WHEEL": "Wheel-Version: 1.0\nGenerator: test\nRoot-Is-Purelib: true\nTag: py3-none-any\n"}
     path = folder / ("%s-%s-py3-none-any.whl" % (name, version))
     with zipfile.ZipFile(path, "w") as z:
+        files[dist + "/RECORD"] = "".join("%s,,\n" % n for n in files) + dist + "/RECORD,,\n"
         for n, text in files.items():
-            z.writestr(n, text)
-        z.writestr(dist + "/RECORD", "".join("%s,,\n" % n for n in files) + dist + "/RECORD,,\n")
+            z.writestr(zipfile.ZipInfo(n, date_time=(1980, 1, 1, 0, 0, 0)), text)      # a fixed date: the same wheel written twice has the same sha256
     return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def test_the_tiny_wheel_of_these_tests_carries_no_time_of_its_writing(tmp_path):
+    import zipfile
+
+    _wheel(tmp_path, "invisible_core", "published")
+    with zipfile.ZipFile(next(tmp_path.glob("*.whl"))) as z:
+        assert [entry.date_time for entry in z.infolist()] == [(1980, 1, 1, 0, 0, 0)] * 4
 
 
 NAMES = ("invisible_core", "invisible_playwright")
