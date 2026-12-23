@@ -1,5 +1,5 @@
 """Probe (not part of the suite): who makes a page that calls window.print() after its load read visibilityState 'hidden'. One reading per launch, variants of our browser against stock."""
-import http.server, os, threading, time
+import http.server, os, tempfile, threading, time
 from collections import Counter
 
 PAGE = (b"<script>function e(n){navigator.sendBeacon('/ev/'+n+'?'+Math.round(performance.now()))}"
@@ -54,6 +54,31 @@ def ours(headless, prefs):
         return read(browser.new_page())
 
 
+def ours_persistent(which, prefs=None):
+    """The launch of the bench: a persistent profile, whose window is already there, then the page of a new context (``which='new'``) or of that window."""
+    from invisible_playwright import InvisiblePlaywright
+    session = InvisiblePlaywright(seed=42, binary_path=os.environ["FF"], headless=True, humanize=False, timezone="America/New_York", locale="en-US", extra_prefs=prefs,
+                                  profile_dir=tempfile.mkdtemp(prefix="probe-print-"))
+    with session as context:
+        browser = context.browser
+        session._patch_new_context_defaults(browser)
+        if which == "new":
+            return read(browser.new_context().new_page())
+        return read(context.pages[0] if context.pages else context.new_page())
+
+
+def stock_persistent(which):
+    from playwright.sync_api import sync_playwright
+    with sync_playwright() as p:
+        context = p.firefox.launch_persistent_context(tempfile.mkdtemp(prefix="probe-print-stock-"), headless=True)
+        try:
+            if which == "new":
+                return read(context.browser.new_context().new_page())
+            return read(context.pages[0] if context.pages else context.new_page())
+        finally:
+            context.close()
+
+
 def stock(headless):
     from playwright.sync_api import sync_playwright
     with sync_playwright() as p:
@@ -66,6 +91,11 @@ def stock(headless):
 
 VARIANTS = {
     "ours-headless": lambda: ours(True, None),
+    "ours-persistent-new": lambda: ours_persistent("new"),
+    "ours-persistent-first": lambda: ours_persistent("first"),
+    "ours-persistent-new-no-occlusion": lambda: ours_persistent("new", {"zoom.stealth.widget.occlusion_tracking.enabled": False}),
+    "stock-persistent-new": lambda: stock_persistent("new"),
+    "stock-persistent-first": lambda: stock_persistent("first"),
     "ours-headful": lambda: ours(False, None),
     "ours-headless-no-occlusion": lambda: ours(True, {"zoom.stealth.widget.occlusion_tracking.enabled": False}),
     "stock-headless": lambda: stock(True),
