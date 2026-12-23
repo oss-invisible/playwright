@@ -8,7 +8,6 @@ linux	/fetch/fetch-later/quota/cross-origin-iframe/empty-payload.https.window.ht
 linux	/fetch/fetch-later/quota/cross-origin-iframe/multiple-iframes.https.window.html	(harness)	ERROR/OK	ERROR:7/11 OK:4/11
 linux	/hr-time/navigation-start-post-before-unload.html	timeOrigin should be set after beforeunload	FAIL/PASS	FAIL:9/11 PASS:2/11
 linux	/hr-time/timeOrigin.html	Window and worker timeOrigins are close when created one after another.	FAIL/PASS	FAIL:1/11 PASS:10/11
-linux	/hr-time/timing-attack.html	(harness)	OK/TIMEOUT/TimeoutError	OK:3/11 TIMEOUT:5/11 TimeoutError:3/11
 linux	/html/semantics/embedded-content/media-elements/loading-the-media-resource/resource-selection-invoke-in-sync-event.html	await a stable state and sync event handlers	FAIL/PASS	FAIL:9/11 PASS:2/11
 linux	/html/webappapis/scripting/events/compile-event-handler-settings-objects.html	The incumbent settings object while executing the compiled callback via Web IDL's invoke must be that of the node document	FAIL/PASS	FAIL:6/11 PASS:5/11
 linux	/html/webappapis/update-rendering/child-document-raf-order.html	Ordering of steps in "Update the Rendering" - child document requestAnimationFrame order	FAIL/PASS	FAIL:6/11 PASS:5/11
@@ -33,7 +32,6 @@ windows	/fetch/fetch-later/quota/cross-origin-iframe/empty-payload.https.window.
 windows	/fetch/fetch-later/quota/cross-origin-iframe/multiple-iframes.https.window.html	(harness)	ERROR/OK	ERROR:7/11 OK:4/11
 windows	/hr-time/navigation-start-post-before-unload.html	timeOrigin should be set after beforeunload	FAIL/PASS	FAIL:9/11 PASS:2/11
 windows	/hr-time/timeOrigin.html	Window and worker timeOrigins are close when created one after another.	FAIL/PASS	FAIL:1/11 PASS:10/11
-windows	/hr-time/timing-attack.html	(harness)	OK/TIMEOUT/TimeoutError	OK:3/11 TIMEOUT:5/11 TimeoutError:3/11
 windows	/html/semantics/embedded-content/media-elements/loading-the-media-resource/resource-selection-invoke-in-sync-event.html	await a stable state and sync event handlers	FAIL/PASS	FAIL:9/11 PASS:2/11
 windows	/html/webappapis/scripting/events/compile-event-handler-settings-objects.html	The incumbent settings object while executing the compiled callback via Web IDL's invoke must be that of the node document	FAIL/PASS	FAIL:6/11 PASS:5/11
 windows	/html/webappapis/update-rendering/child-document-raf-order.html	Ordering of steps in "Update the Rendering" - child document requestAnimationFrame order	FAIL/PASS	FAIL:6/11 PASS:5/11

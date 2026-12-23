@@ -1,4 +1,6 @@
 system	url	reason
+linux	/hr-time/timing-attack.html	retail gives no stable outcome: 0.5 to 300 s a pass, 2 timeouts in 11
+windows	/hr-time/timing-attack.html	retail gives no stable outcome: 0.8 to 300 s a pass, 3 timeouts in 11
 windows	/html/canvas/offscreen/manual/the-offscreen-canvas/offscreencanvas.getcontext.html	retail on the Windows runner has no WebGL (no GPU)
 windows	/html/canvas/offscreen/manual/the-offscreen-canvas/offscreencanvas.getcontext.worker.html	retail on the Windows runner has no WebGL (no GPU)
 windows	/mediacapture-streams/MediaDevices-enumerateDevices-not-allowed-mic.https.html	the Windows runner has no sound device
