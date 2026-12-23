@@ -2312,6 +2312,12 @@ class FrameDispatcher(Dispatcher):
         """
         deadline = Deadline(self._timeout(params))
         expression = params["expression"]
+        # THE CALLER'S `polling`, in milliseconds (F228): between one evaluation
+        # and the next goes that time, never less. Absent is "raf", which this
+        # server answers with a 50 ms turn of its own, asking nothing of the
+        # page.
+        asked = params.get("pollingInterval")
+        pause = asked / 1000.0 if asked and asked > 0 else 0.05
         predicate = _Predicate(self.injected, self.frame_id, params,
                                objects=_object_lookup(self))
         while True:
@@ -2345,7 +2351,17 @@ class FrameDispatcher(Dispatcher):
                 raise TimeoutError(
                     "the expression never became truthy in %.0fs: %s"
                     % (self._timeout(params), expression[:120]))
-            time.sleep(0.05)
+            # A deadline nearer than the next turn is slept out and not
+            # evaluated again, so that no turn comes sooner than asked. A page
+            # that closes meanwhile ends the sleep, however long it is.
+            left = deadline.left()
+            if left is not None and left < pause:
+                self.page.wait_while_open(left)
+                predicate.release()
+                raise TimeoutError(
+                    "the expression never became truthy in %.0fs: %s"
+                    % (self._timeout(params), expression[:120]))
+            self.page.wait_while_open(pause)
 
     def op_expect(self, params: Dict) -> Any:
         """`expect(...)`: the condition polled until it holds, within the
