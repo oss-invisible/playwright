@@ -5831,6 +5831,7 @@
   "os": [
    "linux"
   ],
+  "why_os": "the cells are containers of Linux distributions: there is no Windows build of them",
   "defect": "on a distribution whose GTK/Pango has no fonts of its own (RHEL 9) the browser crashed at start, because the empty fontconfig configuration left GTK with no font for its default",
   "fix": "oss-invisible/firefox_antidetect_patch@8ed1d7cf19d0693171c8bb919fcfccb4cfe93843",
   "pr": "oss-invisible/playwright#790",
@@ -5841,6 +5842,7 @@
   "os": [
    "linux"
   ],
+  "why_os": "the cells are containers of Linux distributions: there is no Windows build of them",
   "defect": "the engine did not start on Debian 11, because the Linux build did not link the C++ runtime symbols the way the official build does (MOZ_STDCXX_COMPAT)",
   "fix": "oss-invisible/firefox_antidetect_patch@38a31424c4ea13111b4eee1ddd0010117eae8075",
   "pr": "oss-invisible/playwright#790",
