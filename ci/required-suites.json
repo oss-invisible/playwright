@@ -452,12 +452,12 @@
   "min_tests": 10,
   "exact": true,
   "tests": [
-   "tests/test_the_engine_starts_on_linux_distributions_e2e.py"
+   "tests/test_the_engine_starts_on_linux_distributions_e2e.py::test_the_engine_starts_in_part_1"
   ],
   "marker": "e2e",
   "needs_root": false,
   "linux_only": "the cells are containers of Linux distributions",
-  "note": "Part 1 of 6 (LINUX_IMAGES_PART) of the cells of ci/linux-images: the package of the checkout with the engine under test in the official images of the distributions and in the conditions of a container, next to the official Firefox; the expected outcome of a cell is what that Firefox does in it."
+  "note": "Part 1 of 6 of the cells of ci/linux-images: the package of the checkout with the engine under test in the official images of the distributions and in the conditions of a container, next to the official Firefox; the expected outcome of a cell is what that Firefox does in it."
  },
  {
   "id": "wrapper.e2e.distributions.linux.2",
@@ -468,12 +468,12 @@
   "min_tests": 9,
   "exact": true,
   "tests": [
-   "tests/test_the_engine_starts_on_linux_distributions_e2e.py"
+   "tests/test_the_engine_starts_on_linux_distributions_e2e.py::test_the_engine_starts_in_part_2"
   ],
   "marker": "e2e",
   "needs_root": false,
   "linux_only": "the cells are containers of Linux distributions",
-  "note": "Part 2 of 6 (LINUX_IMAGES_PART) of the cells of ci/linux-images: the package of the checkout with the engine under test in the official images of the distributions and in the conditions of a container, next to the official Firefox; the expected outcome of a cell is what that Firefox does in it."
+  "note": "Part 2 of 6 of the cells of ci/linux-images: the package of the checkout with the engine under test in the official images of the distributions and in the conditions of a container, next to the official Firefox; the expected outcome of a cell is what that Firefox does in it."
  },
  {
   "id": "wrapper.e2e.distributions.linux.3",
@@ -484,12 +484,12 @@
   "min_tests": 9,
   "exact": true,
   "tests": [
-   "tests/test_the_engine_starts_on_linux_distributions_e2e.py"
+   "tests/test_the_engine_starts_on_linux_distributions_e2e.py::test_the_engine_starts_in_part_3"
   ],
   "marker": "e2e",
   "needs_root": false,
   "linux_only": "the cells are containers of Linux distributions",
-  "note": "Part 3 of 6 (LINUX_IMAGES_PART) of the cells of ci/linux-images: the package of the checkout with the engine under test in the official images of the distributions and in the conditions of a container, next to the official Firefox; the expected outcome of a cell is what that Firefox does in it."
+  "note": "Part 3 of 6 of the cells of ci/linux-images: the package of the checkout with the engine under test in the official images of the distributions and in the conditions of a container, next to the official Firefox; the expected outcome of a cell is what that Firefox does in it."
  },
  {
   "id": "wrapper.e2e.distributions.linux.4",
@@ -500,12 +500,12 @@
   "min_tests": 9,
   "exact": true,
   "tests": [
-   "tests/test_the_engine_starts_on_linux_distributions_e2e.py"
+   "tests/test_the_engine_starts_on_linux_distributions_e2e.py::test_the_engine_starts_in_part_4"
   ],
   "marker": "e2e",
   "needs_root": false,
   "linux_only": "the cells are containers of Linux distributions",
-  "note": "Part 4 of 6 (LINUX_IMAGES_PART) of the cells of ci/linux-images: the package of the checkout with the engine under test in the official images of the distributions and in the conditions of a container, next to the official Firefox; the expected outcome of a cell is what that Firefox does in it."
+  "note": "Part 4 of 6 of the cells of ci/linux-images: the package of the checkout with the engine under test in the official images of the distributions and in the conditions of a container, next to the official Firefox; the expected outcome of a cell is what that Firefox does in it."
  },
  {
   "id": "wrapper.e2e.distributions.linux.5",
@@ -516,12 +516,12 @@
   "min_tests": 9,
   "exact": true,
   "tests": [
-   "tests/test_the_engine_starts_on_linux_distributions_e2e.py"
+   "tests/test_the_engine_starts_on_linux_distributions_e2e.py::test_the_engine_starts_in_part_5"
   ],
   "marker": "e2e",
   "needs_root": false,
   "linux_only": "the cells are containers of Linux distributions",
-  "note": "Part 5 of 6 (LINUX_IMAGES_PART) of the cells of ci/linux-images: the package of the checkout with the engine under test in the official images of the distributions and in the conditions of a container, next to the official Firefox; the expected outcome of a cell is what that Firefox does in it."
+  "note": "Part 5 of 6 of the cells of ci/linux-images: the package of the checkout with the engine under test in the official images of the distributions and in the conditions of a container, next to the official Firefox; the expected outcome of a cell is what that Firefox does in it."
  },
  {
   "id": "wrapper.e2e.distributions.linux.6",
@@ -532,12 +532,12 @@
   "min_tests": 9,
   "exact": true,
   "tests": [
-   "tests/test_the_engine_starts_on_linux_distributions_e2e.py"
+   "tests/test_the_engine_starts_on_linux_distributions_e2e.py::test_the_engine_starts_in_part_6"
   ],
   "marker": "e2e",
   "needs_root": false,
   "linux_only": "the cells are containers of Linux distributions",
-  "note": "Part 6 of 6 (LINUX_IMAGES_PART) of the cells of ci/linux-images: the package of the checkout with the engine under test in the official images of the distributions and in the conditions of a container, next to the official Firefox; the expected outcome of a cell is what that Firefox does in it."
+  "note": "Part 6 of 6 of the cells of ci/linux-images: the package of the checkout with the engine under test in the official images of the distributions and in the conditions of a container, next to the official Firefox; the expected outcome of a cell is what that Firefox does in it."
  },
  {
   "id": "wrapper.unit.compositing",

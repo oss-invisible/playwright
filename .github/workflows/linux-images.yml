@@ -4,8 +4,6 @@ name: linux-images
 
 on:
   pull_request:
-  push:
-    branches: [r78/linux-images, r78/linux-engine-proof]
   workflow_dispatch:
     inputs:
       set:
@@ -16,11 +14,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  # A push of the suite's own branch runs every cell; a pull request the pairs.
+  GITHUB_TOKEN: ${{ github.token }}
+  # A pull request runs the pairs; a run by hand every cell.
   SET: ${{ inputs.set || (github.event_name == 'pull_request' && 'pr' || 'all') }}
 
 jobs:
@@ -62,7 +61,7 @@ jobs:
 
   verdict:
     name: verdict
-    needs: cell
+    needs: [cell, engine]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -73,7 +72,12 @@ jobs:
           pattern: cell-*
           path: results
       - shell: bash
-        run: python3 ci/linux-images/lab.py verdict "$SET" results | tee table.md "$GITHUB_STEP_SUMMARY"
+        run: |
+          set -o pipefail
+          python3 ci/linux-images/lab.py verdict "$SET" results | tee table.md "$GITHUB_STEP_SUMMARY"
+      # The one verdict of the workflow: the engine cells of a run by hand count too (a pull request skips them).
+      - if: always() && needs.engine.result != 'success' && needs.engine.result != 'skipped'
+        run: exit 1
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: table
@@ -101,7 +105,8 @@ jobs:
           if [ -f ci/linux-images/engine_run.txt ]; then
             gh run download "$(tr -d '[:space:]' < ci/linux-images/engine_run.txt)" -R oss-invisible/firefox_antidetect_patch -n asset-linux-x86_64 -D "$RUNNER_TEMP/asset"
             mkdir "$RUNNER_TEMP/engine"
-            tar -xf "$RUNNER_TEMP"/asset/*.tar.* -C "$RUNNER_TEMP/engine"
+            archives=("$RUNNER_TEMP"/asset/*.tar.*)
+            (cd "$RUNNER_TEMP/engine" && tar -x -J < "${archives[0]}")
             INVPW_BINARY_PATH="$(find "$RUNNER_TEMP/engine" -maxdepth 3 -type f -name firefox | head -1)"
             python -m invisible_core seal --binary "$INVPW_BINARY_PATH" --tag firefox-78 -o "$RUNNER_TEMP/seal.json"
             export INVISIBLE_SEAL_FILE="$RUNNER_TEMP/seal.json"

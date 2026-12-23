@@ -27,6 +27,8 @@ CANVAS_JS = ("const c=document.getElementById('c').getContext('2d');c.fillStyle=
 CANVAS_OK = "0,128,0,255"
 #: Where the lab's host writes the cores (`kernel.core_pattern`, set by the workflow): inside the container's own /tmp.
 CORES = "/tmp/census-cores"
+#: Our own tap of Xvfb's stderr, beside the cores: a file of the probe, not one the browser leaves.
+XVFB_LOG = "xvfb-%d.err"
 DEADLINE = int(os.environ.get("PROBE_DEADLINE", "420"))
 
 
@@ -230,7 +232,7 @@ def crash_backtrace():
 
 def run_ours(url, launch):
     seen, step = {}, "import"
-    log = "/tmp/xvfb-%d.err" % os.getpid()
+    log = os.path.join(CORES, XVFB_LOG % os.getpid())
     try:
         tap_xvfb(log)
         from invisible_playwright import InvisiblePlaywright
@@ -280,8 +282,8 @@ def run_reference(url, launch, mode):
         import socket
         import tempfile
         work = tempfile.mkdtemp(prefix="probe-ref-")
-        downloads = os.path.join(work, "downloads")
-        os.mkdir(downloads)
+        # the default download folder of a user, which Firefox creates on the first download: what it leaves there is retail behaviour
+        downloads = os.path.join(os.path.expanduser("~"), "Downloads")
         env = dict(os.environ)
         args = ["-headless"]
         if mode == "xvfb":
@@ -316,7 +318,7 @@ def run_reference(url, launch, mode):
                     raise RuntimeError("geckodriver did not come up (exit %s)" % driver.poll())
                 time.sleep(0.1)
         step = "launch"
-        prefs = {"browser.download.folderList": 2, "browser.download.dir": downloads, "browser.download.useDownloadDir": True,
+        prefs = {"browser.download.folderList": 1, "browser.download.useDownloadDir": True,
                  "browser.download.always_ask_before_handling_new_types": False}
         session = "/session/" + call("POST", "/session", {"capabilities": {"alwaysMatch": {"moz:firefoxOptions": {
             "binary": os.path.join(ROOT, "ref", "firefox", "firefox"), "args": args, "prefs": prefs}}}})["sessionId"]
@@ -334,6 +336,7 @@ def run_reference(url, launch, mode):
             if os.path.exists(target) and not os.path.exists(target + ".part") and os.path.getsize(target) == len(PAYLOAD):
                 with open(target, "rb") as handle:
                     seen["download"] = handle.read() == PAYLOAD
+                os.remove(target)  # the next launch saves the same name
                 break
             time.sleep(0.1)
         step = "close"
@@ -368,13 +371,23 @@ def processes():
     return sorted(found)
 
 
+def reap():
+    """As the first process of a container, collect the orphans that have exited: a zombie is a process that is over and waits for this
+    script, not one the browser left running. No child of the probe itself is running here."""
+    try:
+        while os.waitpid(-1, os.WNOHANG)[0]:
+            pass
+    except ChildProcessError:
+        pass
+
+
 def files():
     watched = {os.environ.get("HOME"), os.environ.get("TMPDIR"), "/tmp", "/dev/shm"} - {None, "", "/", "/proc"}
     found = set()
     for top in watched:
         for folder, names, leaves in os.walk(top):
             names[:] = [n for n in names if not os.path.join(folder, n).startswith(ROOT)]
-            found.update(os.path.join(folder, n) for n in names + leaves)
+            found.update(os.path.join(folder, n) for n in names + leaves if not (folder == CORES and n.startswith("xvfb-")))
     return found
 
 
@@ -429,6 +442,7 @@ def main():
         before, running = files(), processes()
         for launch in (1, 2):
             child([kind, url, str(launch)])
+        reap()
         left = processes()
         for name in running:
             if name in left:

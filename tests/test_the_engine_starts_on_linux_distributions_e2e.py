@@ -4,8 +4,8 @@ Each case builds the image of one cell, installs the package of this checkout wi
 official Firefox for Linux: two launches, a page, a canvas, a screenshot, a download, and nothing left behind. The expected outcome of a cell is
 what the official Firefox does in it (lab.judge). An image that cannot be fetched or built fails its cell; no cell is skipped.
 
-``LINUX_IMAGES_PART`` (``i/n``) runs part ``i`` of ``n`` (the rows wrapper.e2e.distributions.linux.*). ``INVPW_CORE_WHEEL`` names the wheel of the
-core under test; without it the package installs the core it pins.
+The cells are split in PARTS disjoint parts, one test function each, so the candidate runs each part as a row of its own
+(wrapper.e2e.distributions.linux.*). ``INVPW_CORE_WHEEL`` names the wheel of the core under test; without it the package installs the core it pins.
 """
 import importlib.util
 import json
@@ -20,11 +20,10 @@ _SPEC = importlib.util.spec_from_file_location("linux_images_lab", Path(__file__
 lab = importlib.util.module_from_spec(_SPEC)
 _SPEC.loader.exec_module(lab)
 
-CELLS = lab.part(os.environ.get("LINUX_IMAGES_PART", "1/1"))
+PARTS = 6
 
 
-@pytest.mark.parametrize("cell_id", CELLS, ids=[lab.NAMES.get(c, c) for c in CELLS])
-def test_the_engine_starts_on_the_distribution(cell_id, tmp_path):
+def _starts(cell_id, tmp_path):
     binary = os.environ.get("INVPW_BINARY_PATH")
     assert binary and os.path.isfile(binary), "INVPW_BINARY_PATH names the engine under test"
     out = tmp_path / "result.json"
@@ -33,3 +32,19 @@ def test_the_engine_starts_on_the_distribution(cell_id, tmp_path):
     result = json.loads(out.read_text(encoding="utf-8"))
     errors = [f.get("error") for f in result["facts"] if f.get("browser") == "ours" and "launch" in f and not f["ok"]]
     assert lab.judge(result) == [], errors or result["tail"]
+
+
+def _part(number):
+    """The test of the cells of part `number` of PARTS."""
+    cells = lab.part("%d/%d" % (number, PARTS))
+
+    @pytest.mark.parametrize("cell_id", cells, ids=[lab.NAMES.get(c, c) for c in cells])
+    def test(cell_id, tmp_path):
+        _starts(cell_id, tmp_path)
+
+    test.__name__ = "test_the_engine_starts_in_part_%d" % number
+    return test
+
+
+for _number in range(1, PARTS + 1):
+    globals()["test_the_engine_starts_in_part_%d" % _number] = _part(_number)

@@ -5,8 +5,9 @@ in it), and the verdict over every cell.
     python lab.py cell <id> <out.json>      build and run one cell; a non-zero exit is a failure of the LAB, never of a browser
     python lab.py verdict <set> <folder>    the table of every cell's out.json and the one verdict
 
-The expected outcome of a cell is not written down: it is what the official Firefox does in the same container. Where it works, ours works and
-leaves nothing behind; where it does not, ours either works or says what the system lacks.
+The expected outcome of a cell is what the official Firefox does in the same container. Where it works, ours works and leaves nothing behind;
+where it does not, ours either works or says what the system lacks. The cells where it does not are declared (REF_DOES_NOT_OPEN and the images
+without the libraries), so a cell that stops opening it, or starts to, is red.
 """
 import hashlib
 import itertools
@@ -87,8 +88,23 @@ def cells():
 
 #: The fewest cells of each set: a list that got shorter is red.
 FLOORS = {"pr": 12, "all": 55}
-#: What the product says when the system, not the browser, is what is missing (invisible_core._linux_deps).
-SAYS_WHAT_IS_MISSING = ("Install what the browser needs", "the browser cannot run on this system")
+#: The conditions in which the official Firefox does not open either (measured: run 51226613059), besides every image without the libraries.
+REF_DOES_NOT_OPEN = frozenset({
+    "cond.only-home-unwritable", "cond.pair-02", "cond.pair-03", "cond.pair-04", "cond.pair-08",
+    "cond.uid1234-home-docker", "cond.uid1234-home-unset"})
+
+
+def reference_opens(cell_id):
+    """True when the official Firefox is expected to work in the cell."""
+    return not cell_id.endswith(".bare") and cell_id not in REF_DOES_NOT_OPEN
+
+
+def says_what_is_missing(error):
+    """What the product says when the system, not the browser, is what is missing (invisible_core._linux_deps): the command that installs the
+    packages, with the libraries the loader did not find (or Xvfb, which is a program), or that this system cannot run it."""
+    if "the browser cannot run on this system" in error or "this build needs glibc" in error:
+        return True
+    return "Install what the browser needs: " in error and ("missing libraries: " in error or "Xvfb" in error)
 
 
 def chosen(name):
@@ -104,7 +120,7 @@ def part(spec):
     """The cells of one part of the whole list, `spec` = "i/n" (1 <= i <= n). The parts are disjoint and hold every cell."""
     number, _, count = spec.partition("/")
     if not (number.isdigit() and count.isdigit() and 1 <= int(number) <= int(count)):
-        raise ValueError("LINUX_IMAGES_PART must be i/n with 1 <= i <= n, not %r" % spec)
+        raise ValueError("a part is i/n with 1 <= i <= n, not %r" % spec)
     return chosen("all")[int(number) - 1::int(count)]
 
 
@@ -122,11 +138,13 @@ def judge(result):
     env = next(f for f in facts if f.get("env"))
     bad = ["%s failed" % name for name in ("pip", "fetch") if env[name]["rc"]]
     reference = launches(facts, "ref-headless") or launches(facts, "ref-xvfb")
+    if reference != reference_opens(result["cell"]):
+        bad.append("the official Firefox %s here and the cell declares the opposite" % ("works" if reference else "does not work"))
     if not launches(facts, "ours"):
         errors = [f["error"] for f in facts if f.get("browser") == "ours" and "launch" in f and not f["ok"]]
         if reference:
             bad.append("the official Firefox works here and ours does not")
-        elif len(errors) != 2 or not all(any(words in e for words in SAYS_WHAT_IS_MISSING) for e in errors):
+        elif len(errors) != 2 or not all(says_what_is_missing(e) for e in errors):
             bad.append("neither browser works and ours does not say what is missing")
     left = next((f for f in facts if f.get("browser") == "ours" and f.get("leftovers")), None)
     if left is None or left["processes"] or left["files"]:
