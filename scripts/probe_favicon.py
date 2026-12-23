@@ -46,6 +46,13 @@ def instrument(binary, label):
     replace(loader, "  async load(iconInfo) {\n    if (this._loader) {", "  async load(iconInfo) {\n    this.actor.probe(\"IconLoader.load \" + iconInfo.iconUri.spec);\n    if (this._loader) {")
     replace(loader, "this.tabIconLoader.load(tabIcon).catch(console.error);", "this.tabIconLoader.load(tabIcon).catch(e => this.actor.probe(\"load failed \" + e));")
     replace(loader, "  onPageHide() {\n    this.richIconLoader.cancel();", "  onPageHide() {\n    this.actor.probe(\"loader onPageHide armed=\" + this.iconTask.isArmed + \" icons=\" + this.iconInfos.length);\n    this.richIconLoader.cancel();")
+    # The channel of the load: it can end after the window actor is gone, so it reports by the process message manager.
+    replace(parent, "export class LinkHandlerParent", "Services.ppmm.addMessageListener(\"probe-channel\", m => IOUtils.writeUTF8(%s, JSON.stringify(m.data) + \"\\n\", { mode: \"appendOrCreate\" }));\n\nexport class LinkHandlerParent" % json.dumps(str(log)))
+    replace(loader, "class IconLoader {", "function probeChannel(uri, what) {\n  Services.cpmm.sendAsyncMessage(\"probe-channel\", { what, uri, at: Date.now() });\n}\n\nfunction probeTimes(channel) {\n  try {\n    let t = channel.QueryInterface(Ci.nsITimedChannel);\n    let us = v => (v ? Math.round((v - t.asyncOpenTime) / 1000) : \"none\");\n    return \"connectStart=\" + us(t.connectStartTime) + \" requestStart=\" + us(t.requestStartTime) + \" responseStart=\" + us(t.responseStartTime);\n  } catch (e) {\n    return \"no times \" + e.name;\n  }\n}\n\nclass IconLoader {")
+    replace(loader, "      this.channel.asyncOpen(this);\n", "      probeChannel(this.icon.iconUri.spec, \"channel open flags=\" + this.channel.loadFlags);\n      this.channel.asyncOpen(this);\n")
+    replace(loader, "  onStartRequest() {}", "  onStartRequest(request) {\n    probeChannel(this.icon.iconUri.spec, \"channel onStart status=\" + request.status.toString(16) + \" \" + probeTimes(request));\n  }")
+    replace(loader, "  async onStopRequest(request, statusCode) {\n", "  async onStopRequest(request, statusCode) {\n    probeChannel(this.icon.iconUri.spec, \"channel onStop status=\" + statusCode.toString(16) + \" \" + probeTimes(request));\n")
+    replace(loader, "    this.channel.cancel(Cr.NS_BINDING_ABORTED);", "    probeChannel(this.icon.iconUri.spec, \"channel cancel\");\n    this.channel.cancel(Cr.NS_BINDING_ABORTED);")
     omni.unlink()
     subprocess.run(["zip", "-q", "-r", "-9", "-X", "-D", str(omni), "."], cwd=tree, check=True)
     return home / Path(binary).name, log
