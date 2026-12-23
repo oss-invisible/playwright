@@ -116,7 +116,7 @@ jobs:
             gh run download "$(tr -d '[:space:]' < ci/linux-images/engine_run.txt)" -R oss-invisible/firefox_antidetect_patch -n asset-linux-x86_64 -D "$RUNNER_TEMP/asset"
             mkdir "$RUNNER_TEMP/engine"
             archives=("$RUNNER_TEMP"/asset/*.tar.*)
-            (cd "$RUNNER_TEMP/engine" && tar -x -J < "${archives[0]}")
+            (cd "$RUNNER_TEMP/engine" && tar -x -f "${archives[0]}")
             INVPW_BINARY_PATH="$(find "$RUNNER_TEMP/engine" -maxdepth 3 -type f -name firefox | head -1)"
             python -m invisible_core seal --binary "$INVPW_BINARY_PATH" --tag firefox-78 -o "$RUNNER_TEMP/seal.json"
             export INVISIBLE_SEAL_FILE="$RUNNER_TEMP/seal.json"
@@ -153,7 +153,7 @@ jobs:
             gh run download "$run" -R oss-invisible/firefox_antidetect_patch -n asset-linux-x86_64 -D "$RUNNER_TEMP/$run"
             mkdir "$RUNNER_TEMP/engine-$run"
             archives=("$RUNNER_TEMP/$run"/*.tar.*)
-            (cd "$RUNNER_TEMP/engine-$run" && tar -x -J < "${archives[0]}")
+            (cd "$RUNNER_TEMP/engine-$run" && tar -x -f "${archives[0]}")
             firefox="$(find "$RUNNER_TEMP/engine-$run" -maxdepth 3 -type f -name firefox | head -1)"
             python -m invisible_core seal --binary "$firefox" --tag firefox-78 -o "$RUNNER_TEMP/seal-$run.json"
             args+=("$firefox" "$RUNNER_TEMP/seal-$run.json")
