@@ -15,7 +15,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 action, left, count = sys.argv[1], sys.argv[2], int(sys.argv[3]) if len(sys.argv) > 3 else 30
 OUT = os.path.abspath("f201-out")
 os.makedirs(OUT, exist_ok=True)
-NAME = "%s_%s" % (action, left)
+NAME = "%s_%s%s" % (action, left, "_headed" if os.environ.get("HEADED") == "1" else "")
 os.environ["MOZ_LOG"] = "timestamp,sync,SHIPBFCache:5,apz.manager:5,apz.child:5"
 os.environ["MOZ_LOG_FILE"] = os.path.join(OUT, NAME)
 
@@ -113,6 +113,23 @@ def hits(begin, end):
             chosen.append(last)
     return sorted(set(str(c) for c in chosen))
 
+
+def dump(label, begin, end, limit=120):
+    window = [(s, p, m, t) for s, p, m, t in lines if begin <= s <= end and m != "SHIPBFCache"]
+    print("DUMP %s %s lines=%d" % (NAME, label, len(window)))
+    for stamp, proc, module, text in window[:limit]:
+        print("DUMP %s | %s %s %s %s" % (NAME, stamp.strftime("%M:%S.%f"), proc, module, text[:220]))
+
+
+for wanted in (True, False):
+    picked = next((c for c in cases[2:] if c["lost"] is wanted), None)
+    if picked:
+        dump("case=%d lost=%s probe_old" % (picked["i"], wanted), picked["t0"], picked["t1"])
+        dump("case=%d lost=%s input" % (picked["i"], wanted), picked["t2"], picked["t2"] + datetime.timedelta(seconds=0.4))
+        dump("case=%d lost=%s after" % (picked["i"], wanted), picked["t4"], picked["t5"])
+with open(os.path.join(OUT, NAME + ".lines.txt"), "w", encoding="utf-8") as handle:
+    for stamp, proc, module, text in lines:
+        handle.write("%s %s %s %s\n" % (stamp.strftime("%H:%M:%S.%f"), proc, module, text))
 
 table = {}
 for case in cases:

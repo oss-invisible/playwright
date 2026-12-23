@@ -36,10 +36,9 @@ jobs:
         run: |
           for left in iframe plain; do
             for action in move click; do
-              timeout 600 python study/f201_layers.py $action $left 30 | grep -E '^(RESULT|LOGLINES|CASE)' || echo "FAILED $action $left"
+              timeout 600 python study/f201_layers.py $action $left 30 | grep -E '^(RESULT|LOGLINES|CASE|DUMP)' || echo "FAILED $action $left"
             done
           done
-          HEADED=1 timeout 600 python study/f201_layers.py move iframe 20 | grep -E '^(RESULT|LOGLINES)' || echo "FAILED headed"
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
