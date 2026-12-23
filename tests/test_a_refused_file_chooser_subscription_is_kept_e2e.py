@@ -23,7 +23,8 @@ def test_a_refused_subscription_is_kept_and_the_page_answers(firefox_binary, mon
     from invisible_playwright._juggler import server
 
     real_send = Connection.send_async
-    real_await = server.PageDispatcher._await_file_chooser_subscription
+    # Absent before the answer was waited at all: then nothing is patched and the assertion on `handler_errors` says it.
+    real_await = getattr(server.PageDispatcher, "_await_file_chooser_subscription", None)
     conns = []
     answered = threading.Event()
 
@@ -40,13 +41,16 @@ def test_a_refused_subscription_is_kept_and_the_page_answers(firefox_binary, mon
             answered.set()
 
     monkeypatch.setattr(Connection, "send_async", send_async)
-    monkeypatch.setattr(server.PageDispatcher, "_await_file_chooser_subscription", await_subscription)
+    if real_await is not None:
+        monkeypatch.setattr(server.PageDispatcher, "_await_file_chooser_subscription", await_subscription)
     with InvisiblePlaywright(binary_path=firefox_binary, headless=True, seed=1) as browser:
         page = browser.new_page()
         page.on("filechooser", lambda chooser: None)
         # The subscription has no reply: a call that has one, made after it, says the server has taken it.
         page.evaluate("1")
-        assert answered.wait(GUARD_S), "BLOCKED: the engine never answered the subscription"
-        kept = list(conns[0].handler_errors)
+        if real_await is not None:
+            assert answered.wait(GUARD_S), "BLOCKED: the engine never answered the subscription"
+        kept = list(conns[0].handler_errors) if conns else []
         assert page.evaluate("1 + 1") == 2
+    assert conns, "the subscription never reached the engine"
     assert [e for e in kept if "setInterceptFileChooserDialog" in e], f"the refusal was lost: {kept}"
