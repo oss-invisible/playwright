@@ -32,7 +32,7 @@ GATEWAY, CUT, TRICKLE, HOLD = "504", "cut", "trickle", "hold"
 class Release:
     """One release of a repository: its tag and its asset files."""
 
-    def __init__(self, repo: str, tag: str, files: "list[Path]") -> None:
+    def __init__(self, repo: str, tag: str, files: list[Path]) -> None:
         self.repo, self.tag = repo, tag
         self.files = {f.name: f for f in files}
 
@@ -45,24 +45,24 @@ def gh_release(repo: str, asset: str, into: Path, tag: str = "") -> Release:
     def gh(*args: str) -> str:
         last = None
         for _ in range(3):
-            last = subprocess.run(["gh", *args], capture_output=True, text=True, timeout=600)
+            last = subprocess.run(["gh", *args], check=False, capture_output=True, text=True, timeout=600)
             if last.returncode == 0:
                 return last.stdout.strip()
-        raise AssertionError("gh %s failed: %s" % (" ".join(args), last.stderr[-1000:]))
+        raise AssertionError("gh {} failed: {}".format(" ".join(args), last.stderr[-1000:]))
 
     tag = tag or gh("release", "view", "-R", repo, "--json", "tagName", "-q", ".tagName")
     gh("release", "download", tag, "-R", repo, "-p", asset, "-D", str(into), "--clobber")
     return Release(repo, tag, [into / asset])
 
 
-def make_root(into: Path) -> "tuple[Path, Path, Path]":
+def make_root(into: Path) -> tuple[Path, Path, Path]:
     """A root of this run and a server certificate for NAMES signed by it: (root.pem, server.pem, server.key)."""
     from cryptography import x509
     from cryptography.hazmat.primitives import hashes, serialization
     from cryptography.hazmat.primitives.asymmetric import ec
     from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 
-    now = datetime.datetime.now(datetime.timezone.utc)
+    now = datetime.datetime.now(datetime.UTC)
     start, end = now - datetime.timedelta(days=1), now + datetime.timedelta(days=2)
 
     def build(subject, issuer, public, signer, *extensions):
@@ -106,11 +106,11 @@ class FakeGitHub(ThreadingHTTPServer):
     daemon_threads = True
     request_queue_size = LISTEN_QUEUE
 
-    def __init__(self, releases: "list[Release]", cert: Path, key: Path) -> None:
+    def __init__(self, releases: list[Release], cert: Path, key: Path) -> None:
         self.releases = {r.repo: r for r in releases}
         self.fault = lambda release, asset, route, hit: None
-        self.log: "list[tuple[str, str, str]]" = []
-        self.hits: "dict[tuple[str, str], int]" = {}
+        self.log: list[tuple[str, str, str]] = []
+        self.hits: dict[tuple[str, str], int] = {}
         self.stopping = threading.Event()
         self.held, self.release = threading.Event(), threading.Event()     # a HOLD answer has arrived / may now be given
         self.lock = threading.Lock()
@@ -129,7 +129,7 @@ class FakeGitHub(ThreadingHTTPServer):
     def handle_error(self, request, client_address) -> None:
         pass                                    # a client that gave up mid-body is what several tests are about
 
-    def decide(self, release: Release, asset: str, route: str) -> "str | None":
+    def decide(self, release: Release, asset: str, route: str) -> str | None:
         with self.lock:
             hit = self.hits[route, asset] = self.hits.get((route, asset), 0) + 1
             how = self.fault(release, asset, route, hit)
@@ -161,12 +161,12 @@ class _Handler(BaseHTTPRequestHandler):
             release = server.releases.get("/".join(parts[:2]))
             if release is not None:
                 if parts[3:5] == ["latest", "download"] and parts[5:] and parts[5] in release.files:
-                    location = "https://github.com/%s/releases/download/%s/%s" % (release.repo, release.tag, parts[5])
+                    location = f"https://github.com/{release.repo}/releases/download/{release.tag}/{parts[5]}"
                     return self._send(302, b"", head, Location=location)
                 if parts[3] == "download" and parts[4] == release.tag and parts[5:] and parts[5] in release.files:
                     return self._asset(release, parts[5], "direct", head)
         with server.lock:
-            server.log.append(("unknown", "%s %s" % (host, self.path), "404"))
+            server.log.append(("unknown", f"{host} {self.path}", "404"))
         self._send(404, b"not found", head)
 
     def _send(self, status: int, body: bytes, head: bool, **headers) -> None:
@@ -181,7 +181,7 @@ class _Handler(BaseHTTPRequestHandler):
     def _index(self, release: Release, head: bool) -> None:
         if self.server.decide(release, "", "index") == GATEWAY:
             return self._send(504, b"gateway time-out", head)
-        assets = [{"name": n, "url": "https://api.github.com/repos/%s/releases/assets/%s" % (release.repo, n)} for n in release.files]
+        assets = [{"name": n, "url": f"https://api.github.com/repos/{release.repo}/releases/assets/{n}"} for n in release.files]
         self._send(200, json.dumps({"tag_name": release.tag, "assets": assets}).encode(), head, **{"Content-Type": "application/json"})
 
     def _asset(self, release: Release, name: str, route: str, head: bool) -> None:
@@ -224,7 +224,7 @@ def redirected(address: str = "127.0.0.1"):
     """NAMES resolve to ``address`` for the whole machine inside this block, and the hosts file is put back byte for byte after it."""
     assert os.environ.get("CI"), "this edits the machine's hosts file: it runs on a throwaway CI runner only"
     before = HOSTS.read_bytes()
-    lines = "".join("%s %s\n" % (address, name) for name in NAMES)
+    lines = "".join(f"{address} {name}\n" for name in NAMES)
     # A name listed twice resolves to both addresses, and a client refused by the first walks on to the second: drop the earlier lines of these names.
     kept = b"".join(line for line in before.splitlines(keepends=True) if not set(line.split(b"#")[0].split()[1:]) & {n.encode() for n in NAMES})
     try:
@@ -235,7 +235,7 @@ def redirected(address: str = "127.0.0.1"):
 
 
 @contextlib.contextmanager
-def serving(releases: "list[Release]", cert: Path, key: Path):
+def serving(releases: list[Release], cert: Path, key: Path):
     server = FakeGitHub(releases, cert, key)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()

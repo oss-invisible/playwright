@@ -9,9 +9,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-import pytest
-
 import _install_lab as lab
+import pytest
 
 ENGINE_REPO = "oss-invisible/firefox_antidetect_patch"
 GEOIP_REPO = "daijro/geoip-all-in-one"
@@ -42,7 +41,7 @@ def venv_python(tmp_path_factory) -> str:
 
 
 def _ask(python: str, code: str, env: dict) -> str:
-    done = subprocess.run([python, "-c", code], capture_output=True, text=True, timeout=120, env=env)
+    done = subprocess.run([python, "-c", code], check=False, capture_output=True, text=True, timeout=120, env=env)
     assert done.returncode == 0, done.stderr[-2000:]
     return done.stdout.strip().splitlines()[-1]
 
@@ -68,12 +67,12 @@ class Install:
         self.python, self.cache = python, cache
         self.env = _env(SSL_CERT_FILE=str(github.root), INVISIBLE_PLAYWRIGHT_CACHE_DIR=str(cache))
 
-    def fetch(self, within: float = 600, **extra: str) -> "tuple[int, str]":
+    def fetch(self, within: float = 600, **extra: str) -> tuple[int, str]:
         try:
-            done = subprocess.run([self.python, "-m", "invisible_playwright", "fetch"], capture_output=True, text=True, timeout=within,
+            done = subprocess.run([self.python, "-m", "invisible_playwright", "fetch"], check=False, capture_output=True, text=True, timeout=within,
                                   env=dict(self.env, **extra))
         except subprocess.TimeoutExpired as hung:
-            raise AssertionError("fetch was still running after %.0f s: it never gave up\n%s" % (within, (hung.stderr or b"")[-2000:]))
+            raise AssertionError("fetch was still running after {:.0f} s: it never gave up\n{}".format(within, (hung.stderr or b"")[-2000:]))
         return done.returncode, done.stdout + done.stderr
 
     def engine_root(self) -> Path:

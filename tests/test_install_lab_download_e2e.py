@@ -11,11 +11,10 @@ from __future__ import annotations
 
 import subprocess
 
+import _install_lab as lab
 import pytest
 
-import _install_lab as lab
-from _install_machine import github, machine, venv_python  # noqa: F401  (fixtures are used by name)
-
+pytest_plugins = ["_install_machine"]          # the machine, the server and the venv fixtures
 pytestmark = [pytest.mark.e2e, pytest.mark.timeout(900)]
 
 def _engine(github, how: str, routes=("api", "direct"), times: int = 10 ** 9):
@@ -88,7 +87,7 @@ os._exit(3)
 
 def test_the_tree_of_a_download_killed_while_extracting_is_swept_by_the_next(machine):
     """A process killed while verifying or extracting left its .tmp-<tag>-<pid> tree in the cache for ever (changelog 0.12.3)."""
-    killed = subprocess.run([machine.python, "-c", _KILLED_WHILE_EXTRACTING], capture_output=True, text=True, timeout=600, env=machine.env)
-    assert killed.returncode == 9, "the download was not killed in the middle of the extraction: %s %s" % (killed.returncode, killed.stderr[-2000:])
+    killed = subprocess.run([machine.python, "-c", _KILLED_WHILE_EXTRACTING], check=False, capture_output=True, text=True, timeout=600, env=machine.env)
+    assert killed.returncode == 9, f"the download was not killed in the middle of the extraction: {killed.returncode} {killed.stderr[-2000:]}"
     assert machine.leftovers() != [], "the killed download left no tree to sweep"
     machine.installed(*machine.fetch())

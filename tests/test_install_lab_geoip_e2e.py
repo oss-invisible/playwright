@@ -10,11 +10,11 @@ import json
 import subprocess
 from pathlib import Path
 
-import pytest
-
 import _install_lab as lab
-from _install_machine import GEOIP_REPO, _ask, github, machine, venv_python  # noqa: F401  (fixtures are used by name)
+import pytest
+from _install_machine import GEOIP_REPO, _ask
 
+pytest_plugins = ["_install_machine"]          # the machine, the server and the venv fixtures
 pytestmark = [pytest.mark.e2e, pytest.mark.timeout(900)]
 
 #: A public address of the documentation range: no database holds it, which only matters when there is a database to ask.
@@ -27,24 +27,24 @@ print("calling", flush=True)
 print(ensure_geoip_mmdb(), flush=True)
 """
 
-_LANGUAGE_OF_THE_EXIT = """
+_LANGUAGE_OF_THE_EXIT = f"""
 from invisible_core._geo import GeoTimezoneError
 from invisible_core._locale import decide_session_locale
 try:
-    said = decide_session_locale("auto", egress_ip=%r, proxy=None)
+    said = decide_session_locale("auto", egress_ip={_EXIT_IP!r}, proxy=None)
 except GeoTimezoneError as refused:
     print("refused", refused.kind)
 else:
     print("declared", said.primary)
-""" % _EXIT_IP
+"""
 
 
 def _geoip_dir(machine) -> Path:
     return Path(_ask(machine.python, "from invisible_core._geoip_db import _geoip_root; print(_geoip_root())", machine.env))
 
 
-def _start(machine) -> "tuple[int, str]":
-    done = subprocess.run([machine.python, "-c", _START], capture_output=True, text=True, timeout=600, env=machine.env)
+def _start(machine) -> tuple[int, str]:
+    done = subprocess.run([machine.python, "-c", _START], check=False, capture_output=True, text=True, timeout=600, env=machine.env)
     return done.returncode, done.stdout + done.stderr
 
 
