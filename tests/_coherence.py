@@ -27,12 +27,13 @@ EVERYWHERE = (
     "nav.userAgent", "nav.appVersion", "nav.appCodeName", "nav.product", "nav.platform", "nav.language", "nav.languages",
     "nav.hardwareConcurrency", "tz.zone", "tz.offsets", "tz.dateString", "intl.locale", "intl.number", "math.values", "gzip.os",
     "gl.vendor", "gl.renderer", "gl.unmaskedVendor", "gl.unmaskedRenderer", "gl.extensions", "gl.params", "gl2.params",
-    "font.widths", "canvas.hash", "media.decoding", "media.webrtc", "gl.pixels", "opfs.backslash",
+    "font.widths", "font.present", "canvas.hash", "media.decoding", "media.webrtc", "gl.pixels", "opfs.backslash",
 )
 
-#: Read in documents only: the screen, the media queries, the system colours.
+#: Read in documents only: the screen, the media queries, the system colours, the voices and the capture devices.
 DOCUMENTS_ONLY = (
     "screen.size", "screen.avail", "screen.depth", "win.dpr", "css.media", "css.colors", "nav.webdriver", "nav.maxTouchPoints", "nav.oscpu",
+    "speech.voices", "media.devices",
 )
 
 DOCUMENT_ROADS = ("document", "second", "frame_same", "frame_cross", "blank", "srcdoc", "popup", "reload", "process", "bfcache")
@@ -50,6 +51,12 @@ VALUES_AS_RETAIL = ("math.values", "gzip.os", "nav.appCodeName", "nav.product", 
 #: Lists whose length belongs to the person or the card: against the retail only the types of their items are compared; their values are
 #: compared among the roads of one browser.
 LENGTH_OF_THE_PERSON = ("nav.languages", "gl.extensions")
+#: What the machine of the retail has of its own (the voices installed, the capture hardware, the fonts): against it only the answer
+#: being a list is compared; their values are compared among the roads of one browser and with what the core declares.
+NOT_OF_THE_MACHINE = ("speech.voices", "media.devices", "font.present")
+#: Families a PC with Windows has, and families only a Linux host has: which of them a page can use.
+WINDOWS_FAMILIES = ("Arial", "Calibri", "Courier New", "Segoe UI", "Times New Roman")
+LINUX_FAMILIES = ("DejaVu Sans", "Liberation Sans", "Ubuntu")
 
 LIB_JS = r"""
 const __inWindow = typeof window !== 'undefined' && typeof document !== 'undefined';
@@ -87,6 +94,9 @@ function __drawing(out, offscreen) {
   const ctx = __canvas(offscreen, 240, 40).getContext('2d');
   out['font.widths'] = ['Arial', 'Segoe UI', 'Times New Roman', 'Courier New', 'Calibri', 'Leelawadee UI', 'Wingdings', 'sans-serif', 'serif', 'monospace']
     .map(f => { ctx.font = '32px "' + f + '", monospace'; return ctx.measureText('mmmmmlli WA 0123').width; });
+  // a family is there when the text set in it is not the width of the generic fallback, for one of the two fallbacks
+  const width = font => { ctx.font = '72px ' + font; return ctx.measureText('mmmmmmmmmmlli WA 0123').width; };
+  out['font.present'] = __FAMILIES__.filter(f => ['monospace', 'serif'].some(g => width('"' + f + '", ' + g) !== width(g)));
   ctx.font = '18px Arial'; ctx.fillStyle = '#c0392b'; ctx.fillRect(4, 4, 90, 24); ctx.fillStyle = '#1b4f72'; ctx.fillText('Cwm fjordbank glyphs', 6, 26);
   out['canvas.hash'] = __hash(Array.from(ctx.getImageData(0, 0, 240, 40).data).join(','));
 }
@@ -133,6 +143,15 @@ async function readHere(offscreen) {
     __try(out, 'css.media', () => ['(pointer: fine)', '(hover: hover)', '(any-pointer: coarse)', '(prefers-color-scheme: dark)', '(prefers-reduced-motion: reduce)',
       '(prefers-contrast: more)', '(forced-colors: active)', '(color-gamut: p3)', '(dynamic-range: high)', '(device-width: ' + screen.width + 'px)',
       '(device-height: ' + screen.height + 'px)', '(resolution: ' + devicePixelRatio + 'dppx)'].map(q => matchMedia(q).matches));
+    const within = promise => Promise.race([promise, new Promise((_, no) => setTimeout(() => no(new DOMException('no answer', 'TimeoutError')), 15000))]);
+    try {
+      // a process that never asked has no list yet: it comes with `voiceschanged`
+      if (!speechSynthesis.getVoices().length) await within(new Promise(r => speechSynthesis.addEventListener('voiceschanged', r, {once: true}))).catch(() => {});
+      out['speech.voices'] = speechSynthesis.getVoices().map(v => [v.name, v.lang, +v.default, +v.localService].join('|'));
+    } catch (e) { out['speech.voices'] = 'error:' + e.name; }
+    try {
+      out['media.devices'] = (await within(n.mediaDevices.enumerateDevices())).map(d => d.kind + '|' + d.label).sort();
+    } catch (e) { out['media.devices'] = 'error:' + e.name; }
     __try(out, 'css.colors', () => {
       const el = document.createElement('div');
       (document.body || document.documentElement).appendChild(el);
@@ -145,6 +164,8 @@ async function readHere(offscreen) {
   return out;
 }
 """
+
+LIB_JS = LIB_JS.replace("__FAMILIES__", json.dumps(list(WINDOWS_FAMILIES + LINUX_FAMILIES)))
 
 #: The script of the dedicated, the shared and the service worker: the same reader, asked by message.
 WORKER_JS = LIB_JS + r"""
@@ -176,7 +197,7 @@ async function run(frameCross) {
   const channel = new MessageChannel(); const sv = asked(channel.port1); reg.active.postMessage(1, [channel.port2]); window.__reads.service_worker = await sv;
   const add = (attrs) => { const f = document.createElement('iframe'); for (const k in attrs) f.setAttribute(k, attrs[k]); document.body.appendChild(f); return f; };
   add({src: '/frame?road=frame_same'});
-  add({src: frameCross});
+  add({src: frameCross, allow: 'camera; microphone'});
   add({srcdoc: '<script src="/lib.js"><\/script><script>readHere(false).then(v => parent.postMessage({road: "srcdoc", values: v}, "*"))<\/script>'});
   const blank = add({});
   const s1 = blank.contentDocument.createElement('script');
@@ -297,6 +318,8 @@ def shape_differences(ours: dict, retail: dict, before: dict = None) -> list:
                 expected = before[name]
             left = _shape(a[name]) if name in a else "<absent>"
             right = _shape(expected) if name in b else "<absent>"
+            if name in NOT_OF_THE_MACHINE and isinstance(left, list) and isinstance(right, list):
+                left = right = "list"
             if name in LENGTH_OF_THE_PERSON and isinstance(left, list) and isinstance(right, list):
                 left, right = sorted(set(left)), sorted(set(right))
             if left != right or (name in VALUES_AS_RETAIL and a.get(name, "<absent>") != expected):
@@ -314,6 +337,19 @@ def verdicts(ours: dict, retail: dict, before: dict = None) -> list:
              for name, road, value, first in disagreements(ours) if (name, road, _form(value), _form(first)) not in excused]
     found += ["not as retail %s in %s: %r, retail %r" % row for row in shape_differences(ours, retail, before)]
     return found
+
+
+#: The keys of the keyboard bench: a letter the US layout lacks, a character of the third level and two punctuation keys whose key code
+#: is not Chromium's.
+KEYS = ("\u00f2", "@", ";", "-")
+#: Read where the keys are typed: the last keydown of each character, ``[key, code, keyCode]``.
+KEYS_JS = ("() => { window.__keys = []; addEventListener('keydown', e => { if (e.key.length === 1) "
+           "window.__keys.push([e.key, e.code, e.keyCode]); }, true); }")
+
+
+def key_mismatches(reads: dict, declared: list) -> list:
+    """``[(road, read, declared)]``: every road whose key events are not the ones the layout of the session declares."""
+    return [(road, got, declared) for road, got in sorted(reads.items()) if got != declared]
 
 
 #: The roads the first walk of the page gathers by itself.

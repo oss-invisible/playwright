@@ -4,7 +4,8 @@ shape a retail Firefox 159 says it.
 The page, the roads and the judges are in ``_coherence.py``. Each seed is one launch. The declared values are judged on every system. The two
 verdicts against the retail Firefox are judged here where it is the Windows one (Windows), and for Linux by the job ``coherence`` of e2e.yml,
 on the readings both write under ``invpw-evidence/coherence``. The last test is the proof that the judge can fail: one value of every group
-falsified in ONE road (the iframe of another site) is named with that road.
+falsified in ONE road (the iframe of another site) is named with that road. The keys of a session are a value too: the last test types them
+in the document and in the frame of another site.
 """
 from __future__ import annotations
 
@@ -15,7 +16,8 @@ import sys
 import pytest
 
 sys.path.insert(0, os.path.dirname(__file__))
-from _coherence import BEFORE_78_ON_LINUX, PREFS, SEEDS, disagreements, served, undeclared, unread, verdicts, walk  # noqa: E402
+from _coherence import (BEFORE_78_ON_LINUX, KEYS, KEYS_JS, LINUX_FAMILIES, PREFS, SEEDS, WINDOWS_FAMILIES, disagreements,  # noqa: E402
+                        key_mismatches, served, undeclared, unread, verdicts, walk)
 from _retail_reference import PlaywrightDriver, RetailDriver, RetailSession, retail_executable  # noqa: E402
 
 pytestmark = pytest.mark.e2e
@@ -44,16 +46,19 @@ if (location.hostname === '127.0.0.2') {
   window.getComputedStyle = () => ({color: 'xx'});
   WebGLRenderingContext.prototype.readPixels = () => {};
   FileSystemDirectoryHandle.prototype.getFileHandle = async () => { throw new DOMException('xx', 'xx'); };
+  SpeechSynthesis.prototype.getVoices = () => [{name: 'xx', lang: 'xx', default: true, localService: false}];
+  MediaDevices.prototype.enumerateDevices = async () => [];
 }
 """
 FALSIFIED = ("nav.language", "nav.userAgent", "math.values", "media.decoding", "font.widths", "gl.unmaskedRenderer", "screen.size",
              "nav.hardwareConcurrency", "tz.offsets", "canvas.hash", "css.media", "css.colors",
-             "media.webrtc", "gl.pixels", "opfs.backslash")
+             "media.webrtc", "gl.pixels", "opfs.backslash", "speech.voices", "media.devices", "font.present")
 
 
 def _declared(seed: int, locale: str) -> dict:
     """What the installed core declares for the seed, under the names the page reads it by."""
     from invisible_core import generate_profile
+    from invisible_core._fpforge.profile import voices_for
 
     profile = generate_profile(seed=seed)
     screen = profile.screen
@@ -67,7 +72,10 @@ def _declared(seed: int, locale: str) -> dict:
             "screen.avail": css(screen.avail_width, screen.avail_height, 0, 0), "screen.depth": [screen.color_depth, screen.color_depth],
             "nav.webdriver": False, "nav.maxTouchPoints": profile.hardware.max_touch_points,
             "nav.hardwareConcurrency": profile.hardware.concurrency,
-            "nav.language": locale, "tz.zone": ZONE}
+            "nav.language": locale, "tz.zone": ZONE,
+            # one fake audio input and one video input (FAKE_MEDIA_DEVICES of the core), with no label while no page was given leave
+            "media.devices": ["audioinput|", "videoinput|"], "speech.voices": voices_for(locale).split(","),
+            "font.present": list(WINDOWS_FAMILIES)}
 
 
 def _keep(name: str, reads: dict) -> None:
@@ -154,3 +162,43 @@ def test_a_value_falsified_in_one_road_is_named_with_that_road(firefox_binary):
     assert not elsewhere, "roads that were not falsified: %r" % sorted(elsewhere)
     declared = {(name, road) for name, road, _, _ in undeclared(reads, _declared(42, "it-IT"))}
     assert {("nav.language", "frame_cross"), ("screen.size", "frame_cross")} <= declared, sorted(declared)
+
+
+def _typed(firefox_binary, init_script: str = None) -> dict:
+    """The keys of ``KEYS`` typed by an Italian session in its document and in a frame of another site: ``{road: [[key, code, keyCode]]}``."""
+    from invisible_playwright import InvisiblePlaywright
+
+    with served() as (sites, top):
+        sites.route("A", "/keys", "<!doctype html><title>keys</title><textarea autofocus></textarea><iframe src='%s'></iframe>"
+                    % sites.url("C", "/field"))
+        sites.route("C", "/field", "<!doctype html><title>field</title><textarea></textarea>")
+        with InvisiblePlaywright(seed=42, binary_path=firefox_binary, humanize=False, headless=True,
+                                 locale="it-IT", timezone=ZONE, extra_prefs=PREFS) as browser:
+            context = browser.new_context()
+            if init_script:
+                context.add_init_script(init_script)
+            page = context.new_page()
+            page.goto(sites.url("A", "/keys"))
+            frame = page.frame_locator("iframe")
+            reads = {}
+            for road, field, scope in (("document", page.locator("textarea"), 0), ("frame_cross", frame.locator("textarea"), 1)):
+                field.click()
+                scope = page.frames[scope]
+                scope.evaluate(KEYS_JS)
+                for key in KEYS:
+                    field.press(key)
+                reads[road] = scope.evaluate("() => window.__keys")
+    return reads
+
+
+def test_the_keys_of_the_session_language_read_one_value_in_every_document(firefox_binary):
+    """(a) and (b) for the keyboard: the events of a key are the ones of the Windows layout the core declares for the language (its tables
+    are extracted from the Windows keyboard files), in the document and in the frame of another site. The falsified frame is named."""
+    from invisible_core.juggler.keyboard import closure_for, layouts_for
+
+    table = closure_for(layouts_for("it-IT,it,en-US,en")[0])
+    declared = [[table[key]["key"], table[key]["code"], table[key]["keyCode"]] for key in KEYS]
+    assert key_mismatches(_typed(firefox_binary), declared) == []
+    falsified = _typed(firefox_binary, init_script="if (location.hostname === '127.0.0.2') "
+                       "Object.defineProperty(KeyboardEvent.prototype, 'keyCode', {get: () => 186, configurable: true});")
+    assert [road for road, _, _ in key_mismatches(falsified, declared)] == ["frame_cross"]

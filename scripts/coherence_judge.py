@@ -5,6 +5,7 @@
 The e2e of the coherence bench (tests/test_every_road_reads_one_value_e2e.py) writes its readings under invpw-evidence/coherence:
 `retail-windows-<seed>.json` (the retail at the scale of that seed) by the Windows leg, `ours-linux-<seed>.json` by the Linux one, with
 `expected-linux-<seed>.json` beside it (what its engine is declared to read unlike the retail). A missing file is red: nothing was compared.
+stock-test: tests/test_every_road_reads_one_value_e2e.py::test_every_road_reads_one_value_as_the_retail_does
 Where a re-run left the same file twice, the one of the last attempt is judged.
 """
 from __future__ import annotations

@@ -7,7 +7,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(__file__)), "scripts"))
-from _coherence import BEFORE_78_ON_LINUX, DOCUMENT_ROADS, ROADS, SEEDS, disagreements, names_of, shape_differences, undeclared, unread, verdicts  # noqa: E402
+from _coherence import BEFORE_78_ON_LINUX, DOCUMENT_ROADS, ROADS, SEEDS, disagreements, key_mismatches, names_of, shape_differences, undeclared, unread, verdicts  # noqa: E402
 
 
 def _reads():
@@ -114,3 +114,17 @@ def test_the_linux_judge_is_red_without_every_reading_names_the_seed_and_takes_t
     for seed, _ in SEEDS:
         keep(2, "ours-linux-%d.json" % seed, full)
     assert judge(tmp_path) == []
+
+
+def test_what_the_machine_of_the_retail_has_of_its_own_is_compared_as_a_list_and_no_more():
+    ours = {"document": {"speech.voices": ["a|en-US|0|1"], "media.devices": ["audioinput|"], "font.present": ["Arial"]}}
+    retail = {"document": {"speech.voices": ["b|it-IT|0|1", "c|it-IT|0|1"], "media.devices": [], "font.present": []}}
+    assert shape_differences(ours, retail) == []
+    broken = {"document": dict(ours["document"], **{"speech.voices": "error:TypeError"})}
+    assert [row[0] for row in shape_differences(broken, retail)] == ["speech.voices"]
+
+
+def test_a_key_event_that_is_not_the_layout_s_is_named_with_its_road():
+    declared = [["\u00f2", "Semicolon", 192]]
+    reads = {"document": declared, "frame_cross": [["\u00f2", "Semicolon", 186]]}
+    assert [road for road, _, _ in key_mismatches(reads, declared)] == ["frame_cross"]

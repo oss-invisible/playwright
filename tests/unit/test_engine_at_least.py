@@ -137,7 +137,8 @@ def test_the_release_being_made_carries_only_its_own_properties():
                                                        "tests/test_request_gc_releases_the_pages_the_cache_holds_e2e.py"]
     assert sorted(registry["firefox-74"]["files"]) == ["tests/test_a_new_name_costs_dns_time_behind_a_proxy_e2e.py",
                                                        "tests/test_a_refused_first_doh_connect_is_retried_e2e.py"]
-    assert sorted(registry["firefox-78"]["files"]) == ["tests/test_css_media_reads_the_declared_screen_and_pointer_e2e.py"]
+    assert sorted(registry["firefox-78"]["files"]) == ["tests/test_css_media_reads_the_declared_screen_and_pointer_e2e.py",
+                                                    "tests/test_every_road_reads_one_value_e2e.py"]
 
 
 def test_a_test_of_the_accumulated_line_gated_on_the_release_being_made_is_named():
