@@ -1814,7 +1814,7 @@ jobs:
           mapfile -t ARGS < <(tr -d '\r' < "$RUNNER_TEMP/broken_args.txt")
           JUNIT="$RUNNER_TEMP/broken-sites-e2e.xml"
           rc=0
-          xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" env -u PYTEST_ADDOPTS PYTHONPATH=tests INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest "${ARGS[@]}" -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -p _print_failures_at_once -rs -v --junitxml="$JUNIT" || rc=$?
+          xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" env -u PYTEST_ADDOPTS PYTHONPATH=tests INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest "${ARGS[@]}" -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -p _print_failures_at_once -rfEs -v --junitxml="$JUNIT" || rc=$?
           python - "$JUNIT" <<'PY'
           import os, sys, xml.etree.ElementTree as ET
           sys.path.insert(0, "scripts")
@@ -1846,7 +1846,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: e2e-junit-broken-sites-${{ matrix.road }}-${{ matrix.part }}-linux-${{ github.run_id }}-${{ github.run_attempt }}
+          name: e2e-junit-broken-sites-${{ matrix.road }}-${{ matrix.part }}-linux-${{ github.run_id }}-${{ github.run_attempt }}${{ inputs.copy }}
           path: ${{ runner.temp }}/broken-sites-e2e.xml
           if-no-files-found: warn
           retention-days: 14
@@ -1854,7 +1854,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: invpw-evidence-broken-sites-${{ matrix.road }}-${{ matrix.part }}-linux-${{ github.run_id }}-${{ github.run_attempt }}
+          name: invpw-evidence-broken-sites-${{ matrix.road }}-${{ matrix.part }}-linux-${{ github.run_id }}-${{ github.run_attempt }}${{ inputs.copy }}
           path: ${{ runner.temp }}/invpw-evidence
           if-no-files-found: ignore
           retention-days: 14
@@ -1958,7 +1958,7 @@ jobs:
           mapfile -t ARGS < <(tr -d '\r' < "$RUNNER_TEMP/broken_args.txt")
           JUNIT="$RUNNER_TEMP/broken-sites-e2e.xml"
           rc=0
-          PYTHONPATH=tests INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest "${ARGS[@]}" -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -p _print_failures_at_once -rs -v --junitxml="$JUNIT" || rc=$?
+          PYTHONPATH=tests INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest "${ARGS[@]}" -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -p _print_failures_at_once -rfEs -v --junitxml="$JUNIT" || rc=$?
           python - "$JUNIT" <<'PY'
           import os, sys, xml.etree.ElementTree as ET
           sys.path.insert(0, "scripts")
@@ -1995,7 +1995,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: e2e-junit-broken-sites-${{ matrix.road }}-${{ matrix.part }}-windows-${{ github.run_id }}-${{ github.run_attempt }}
+          name: e2e-junit-broken-sites-${{ matrix.road }}-${{ matrix.part }}-windows-${{ github.run_id }}-${{ github.run_attempt }}${{ inputs.copy }}
           path: ${{ runner.temp }}/broken-sites-e2e.xml
           if-no-files-found: warn
           retention-days: 14
@@ -2007,7 +2007,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: invpw-evidence-broken-sites-${{ matrix.road }}-${{ matrix.part }}-windows-${{ github.run_id }}-${{ github.run_attempt }}
+          name: invpw-evidence-broken-sites-${{ matrix.road }}-${{ matrix.part }}-windows-${{ github.run_id }}-${{ github.run_attempt }}${{ inputs.copy }}
           path: ${{ runner.temp }}/invpw-evidence
           if-no-files-found: ignore
           retention-days: 14

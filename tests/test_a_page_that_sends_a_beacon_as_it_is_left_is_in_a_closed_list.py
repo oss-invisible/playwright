@@ -20,6 +20,8 @@ BEACON = re.compile(r"sendBeacon\(")
 
 #: file under tests/ -> (number of ``sendBeacon(`` calls, why the loss of a beacon sent on leaving blocks no test)
 LISTED = {
+    "_broken_sites.py": (2, "the two print pages of the broken sites stay open: the server is read before their tab is left or closed, so no verdict owes a beacon "
+                            "sent on leaving"),
     "fakeweb/journey_site.py": (4, "the beacon of pagehide is sent only by a page left with a navigation within one site, which keeps its process; a page whose tab closes "
                                    "sends the keepalive POST alone (profile_p4.TAB_CLOSES)"),
     "fakeweb/sites.py": (10, "the pages of the fake web are judged on networkidle and on the ends the client hears, against stock Firefox; no verdict owes the arrival of a "

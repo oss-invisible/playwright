@@ -43,7 +43,7 @@ from _popup_geometry import in_a_thread_of_its_own
 from _stock_twin import stock_client
 from _servers import LISTEN_QUEUE
 from _session_end import EndingPlaywright
-from _waits import wait_until
+from _waits import GESTURE_NEVER_EXPIRES, wait_until
 
 #: Seconds after which a way that never settled is read as it is and marked stuck. A guard against a hang, never a measure: both browsers are judged the same way.
 GUARD_S = 90.0
@@ -358,7 +358,9 @@ def launcher(request: Request) -> bool:
     query = request.path.partition("?")[2]
     way, _, encoded = query.partition("=")
     url = base64.urlsafe_b64decode(encoded.encode()).decode() if encoded else ""
-    body = "<a id=go href='%s'>go</a> <button id=open onclick=\"window.__w=window.open('%s')\">open</button>" % (url, url)
+    # __opener is the page's own answer: a comparison of window objects made by the script of a client could cross the wrappers of the client.
+    body = "<script>window.__opener=function(){try{return String(window.__w.opener===window)}catch(e){return e.name}}</script>"
+    body += "<a id=go href='%s'>go</a> <button id=open onclick=\"window.__w=window.open('%s')\">open</button>" % (url, url)
     if way == "iframe":
         body += "<script>addEventListener('load',function(){var f=document.createElement('iframe');f.src='%s';document.body.appendChild(f);window.__log('framed')})</script>" % url
     return request.page(body, "launcher")
@@ -762,9 +764,9 @@ class Road:
 
     def _retail_prefs(self, refused: bool) -> Dict[str, Any]:
         if self.name == "direct":
-            return {"network.dns.localDomains": ",".join(self.again[self.repeating] if self.repeating else self.hosts),
+            return {**GESTURE_NEVER_EXPIRES, "network.dns.localDomains": ",".join(self.again[self.repeating] if self.repeating else self.hosts),
                     "network.socket.forcePort": "80=%d;443=%d" % (self.sites.plain, self.closed_port if refused else self.sites.tls)}
-        prefs: Dict[str, Any] = {"network.proxy.type": 1, "network.proxy.allow_hijacking_localhost": True, "network.proxy.no_proxies_on": ""}
+        prefs: Dict[str, Any] = {**GESTURE_NEVER_EXPIRES, "network.proxy.type": 1, "network.proxy.allow_hijacking_localhost": True, "network.proxy.no_proxies_on": ""}
         port = int(self.proxy.server.rsplit(":", 1)[1])
         if self.name == "http":
             prefs.update({"network.proxy.http": "127.0.0.1", "network.proxy.http_port": port, "network.proxy.ssl": "127.0.0.1", "network.proxy.ssl_port": port})
@@ -786,7 +788,7 @@ class Road:
             self._pair_closers.append(lambda p=profile: shutil.rmtree(p, ignore_errors=True))
             copy_trust_model(self.model, profile)
             launch: Dict[str, Any] = {"extra_prefs": prefs} if self.name == "direct" else {
-                "proxy": self.proxy.proxy, "extra_prefs": {"network.proxy.allow_hijacking_localhost": True, "network.proxy.no_proxies_on": "", **DOH_PROVIDER_PREFS}}
+                "proxy": self.proxy.proxy, "extra_prefs": {**GESTURE_NEVER_EXPIRES, "network.proxy.allow_hijacking_localhost": True, "network.proxy.no_proxies_on": "", **DOH_PROVIDER_PREFS}}
             session = EndingPlaywright(seed=42, binary_path=self.binary, headless=True, humanize=False, timezone="America/New_York", locale="en-US", profile_dir=profile, **launch)
             context = session.__enter__()
             self._pair_closers.append(lambda s=session: s.__exit__(None, None, None))
@@ -1057,7 +1059,7 @@ const w = (window.wrappedJSObject || window).__w;
 if (w === undefined) return 'not called';
 if (w === null) return 'null';
 let href; try { href = w.location.href } catch (e) { href = e.name }
-let own; try { own = w.opener === (window.wrappedJSObject || window) } catch (e) { own = e.name }
+const own = (window.wrappedJSObject || window).__opener();
 return 'closed=' + w.closed + ' opener=' + own + ' href=' + href.replace(/^(https?:\\/\\/)[^.]+\\./, '$1way.');
 }"""
 
