@@ -6221,14 +6221,7 @@ class BrowserContextDispatcher(Dispatcher):
             # whose only context it is. `Browser.removeBrowserContext` on it
             # would make Juggler's `destroy()` unregister the default from its
             # maps and leave a browser that no command can address.
-            self.browser.end_waits_of(self)
-            for page in list(self.pages):
-                try:
-                    page.announce_closed()
-                except Exception:
-                    pass
-            self.emit("close")
-            self.dispose()
+            self.announce_closed()
             self.browser.op_close({})
             return None
         try:
@@ -6237,6 +6230,11 @@ class BrowserContextDispatcher(Dispatcher):
                                    timeout=None)
         except Exception:
             pass
+        self.announce_closed()
+        return None
+
+    def announce_closed(self) -> None:
+        """Tell the client that this context and every page of it closed, whether it was closed itself or with the browser."""
         # ⛔ THE PAGES ARE TOLD FIRST, and this was missing entirely.
         # Measured against the Node driver on the same session: the driver
         # emits `close` on the page, the context AND the browser; this server
@@ -6252,7 +6250,6 @@ class BrowserContextDispatcher(Dispatcher):
                 pass
         self.emit("close")
         self.dispose()
-        return None
 
 
 # The value Playwright's client sends for "this option is not overridden".
@@ -7718,6 +7715,11 @@ class BrowserDispatcher(Dispatcher):
 
     def op_close(self, params: Dict) -> Any:
         self.stop_persona_watch()
+        # Every context closes with its browser, and the client is told about each page and context before the browser itself.
+        for context in list(self.contexts):
+            if not context.disposed:
+                self.begin_closing(context)
+                context.announce_closed()
         try:
             self.conn.close()
         except Exception:
