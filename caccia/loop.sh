@@ -9,6 +9,7 @@ while [ "$(date +%s)" -lt "$end" ] && [ "$red" -eq 0 ]; do
   lost=$(grep -c 'F217 ' "$RUNNER_TEMP/round.log")
   echo "round $n exit $rc f217 lines $lost"
   grep -E '[0-9]+ passed' "$RUNNER_TEMP/round.log" | tail -4
-  if [ "$rc" -ne 0 ] || [ "$lost" -ne 0 ]; then red=1; cat "$RUNNER_TEMP/round.log"; fi
+  # Stop only on the hunted red: a unit red of the pair of branches is not it, and ended every job of the first push after one round.
+  if [ "$lost" -ne 0 ] || grep -qE "FAILED.*(zone_follows_the_exit|exit_change_and_a_persona)" "$RUNNER_TEMP/round.log"; then red=1; cat "$RUNNER_TEMP/round.log"; fi
 done
 echo "F217-SUMMARY rounds=$n red_rounds=$red"
