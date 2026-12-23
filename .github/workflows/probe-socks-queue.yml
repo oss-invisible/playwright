@@ -37,6 +37,7 @@ jobs:
       - name: The wrapper of this branch and its engine
         timeout-minutes: 15
         run: |
+          python -m pip install -q "invisible_core @ git+https://github.com/oss-invisible/core@c08e634c94850294d58f7eb678582015df2c393f"
           python -m pip install -q ".[dev]" psutil
           cd "$RUNNER_TEMP"
           python -m invisible_playwright fetch | tail -1 > ff.txt
@@ -72,6 +73,7 @@ jobs:
       - name: The wrapper of this branch
         timeout-minutes: 10
         run: |
+          python -m pip install -q "invisible_core @ git+https://github.com/oss-invisible/core@c08e634c94850294d58f7eb678582015df2c393f"
           python -m pip install -q ".[dev]" psutil
           sed -i 's/self\._srv\.listen(16)/self._srv.listen(128)/' tests/test_proxy_socks_auth_e2e.py
       - name: The retail build
