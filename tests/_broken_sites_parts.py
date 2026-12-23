@@ -1,6 +1,6 @@
 """The rows of the broken sites shared out among the legs of CI by the seconds each one took (e2e.yml, jobs e2e-broken-sites*). Standard library only: the workflow imports it.
 
-The seconds are the longest leg of run 51331288741 on either system. ``direct`` also walks stock Playwright.
+The seconds are the longest leg of run 51331288741 on either system. ``direct`` also walks stock Playwright. The nine rows from ``css-late`` to ``goto-over-pending-load`` are estimates until a run times them.
 """
 from typing import Dict, List
 
@@ -14,6 +14,7 @@ SECONDS: Dict[str, Dict[str, int]] = {
         "redirect-loop": 15, "redirect-chain-25": 14, "meta-refresh": 36, "script-redirect-now": 15, "script-redirect-after-load": 14, "auth-401": 14,
         "download": 190, "popup-at-load": 28, "beforeunload": 16, "dialog-at-load": 28, "frame-of-a-silent-site": 25, "service-worker": 231,
         "print-at-load": 64, "print-after-load": 161,
+        "css-late": 30, "brotli-json": 20, "long-response-body": 70, "frame-under-navigating-frame": 30, "popup-bar-click": 20, "four-popups": 25, "stopped-navigation": 20, "networkidle-nested-frame": 30, "goto-over-pending-load": 35,
     },
     "proxy": {
         "control": 27, "secure-connection-share": 177, "refused-443": 14, "silent-443": 28, "reset-443": 14, "cert-expired": 27, "cert-expired-http": 14,
@@ -24,6 +25,7 @@ SECONDS: Dict[str, Dict[str, int]] = {
         "redirect-chain-25": 15, "meta-refresh": 27, "script-redirect-now": 15, "script-redirect-after-load": 15, "auth-401": 15, "download": 191,
         "popup-at-load": 14, "beforeunload": 20, "dialog-at-load": 16, "frame-of-a-silent-site": 18, "service-worker": 219, "print-at-load": 67,
         "print-after-load": 58,
+        "css-late": 20, "brotli-json": 12, "long-response-body": 50, "frame-under-navigating-frame": 25, "popup-bar-click": 14, "four-popups": 18, "stopped-navigation": 12, "networkidle-nested-frame": 20, "goto-over-pending-load": 25,
     },
 }
 

@@ -69,8 +69,10 @@ SHARE_READINGS = 30
 SHARE_P = 0.001
 #: The rows that stock Playwright also walks, on the same road and on its own Firefox, in the one way named: what a client gets on a page that ends in an error, or in no document, is Playwright's behaviour, not a site reading.
 #: The readings of a way that reach the client: judged against stock Playwright where stock walks the way, never against the retail browser.
-_CLIENT = {"goto-load": ("api",), "open": ("uri", "ready", "title", "log", "nav", "windows", "stuck"), "print": ("api",), "print-timer": ("api",)}
-STOCK = {"broken-gzip": "goto-load", "dropped-midway": "goto-load", "status-204": "open", "print-at-load": "print", "print-after-load": "print-timer"}
+_CLIENT = {"goto-load": ("api", "client"), "goto-dcl": ("api", "client"), "open": ("uri", "ready", "title", "log", "nav", "windows", "stuck"), "print": ("api",), "print-timer": ("api",)}
+STOCK = {"broken-gzip": "goto-load", "dropped-midway": "goto-load", "status-204": "open", "print-at-load": "print", "print-after-load": "print-timer",
+         "brotli-json": "goto-load", "long-response-body": "goto-load", "frame-under-navigating-frame": "goto-dcl",
+         "stopped-navigation": "goto-load", "networkidle-nested-frame": "goto-load", "goto-over-pending-load": "goto-load"}
 #: The ``wait_until`` of each goto way.
 WAIT_UNTIL = {"goto-commit": "commit", "goto-dcl": "domcontentloaded", "goto-load": "load"}
 ELEMENT = "element-6066-11e4-a52e-4f735466cecf"
@@ -395,6 +397,8 @@ class Row:
     readings: int = REPEATS
     #: The page the share of navigations on a connection of their own is judged on: ``SHARE_READINGS`` of each browser, whatever the first ones say.
     share: bool = False
+    #: What a client reads besides the page, on the way of ``STOCK``: called with the page before the way, it returns the reading taken once the page is settled.
+    client: Optional[Callable[[Any, str], Callable[[], str]]] = None
 
 
 def _final(r: Request) -> bool:
@@ -605,6 +609,133 @@ def _print_after_load(r: Request) -> bool:
     return r.page(_PRINT_AFTER_LOAD, "first")
 
 
+def _css_late(r: Request) -> bool:
+    if r.path == "/s.css":
+        r.stop.wait(1.0)
+        return r.reply(body=b"#p{display:block;width:123px}", content_type="text/css")
+    return r.page("<link rel=stylesheet href=/s.css><script>window.__log('w:'+document.getElementById('p').offsetWidth)</script>")
+
+
+def _brotli_stored(data: bytes) -> bytes:
+    """A Brotli stream of one uncompressed block, for at most 256 bytes."""
+    return bytes((0x0B, len(data) - 1, 0x80)) + data + bytes((0x03,))
+
+
+def _brotli_json(r: Request) -> bool:
+    if r.path == "/j":
+        return r.reply(body=_brotli_stored(b'{"a":"b"}'), content_type="application/json", headers=[("Content-Encoding", "br")])
+    return r.page("<script>fetch('/j').then(function(x){return x.json()}).then(function(j){window.__log('json:'+j.a);window.__log('mark')},"
+                  "function(e){window.__log(e.name);window.__log('mark')})</script>")
+
+
+#: Longer than the ten seconds after which an operation on a long answer was once given up.
+_LONG_S = 15
+
+
+def _long_body(r: Request) -> bool:
+    if r.path == "/long":
+        r.send(b"HTTP/1.1 200 X\r\nContent-Type: text/plain\r\nContent-Length: %d\r\nConnection: close\r\n\r\n" % _LONG_S)
+        for _ in range(_LONG_S):
+            r.stop.wait(1.0)
+            r.send(b"x")
+        return False
+    return r.page("<script>fetch('/long').then(function(x){return x.text()}).then(function(t){window.__log('got:'+t.length);window.__log('mark')})</script>")
+
+
+def _frame_under_navigating(r: Request) -> bool:
+    if r.path == "/inner":
+        return r.page("<script>parent.parent.__log('mark')</script>", "inner")
+    if r.path == "/outer":
+        # The answer of the outer frame never ends: its document is still navigating while the frame under it has loaded.
+        head = b"<!doctype html><title>outer</title><iframe src=/inner></iframe>" + b" " * 4096
+        r.send(b"HTTP/1.1 200 X\r\nContent-Type: text/html\r\nConnection: close\r\n\r\n" + head)
+        return r.hold()
+    return r.page("<iframe src=/outer></iframe>")
+
+
+def _popup_bar(r: Request) -> bool:
+    if r.path == "/popup":
+        return r.page(title="popup")
+    # The bar of a blocked popup takes height from the page: the button comes with that resize, and its click says where in the button it fell.
+    return r.page("<script>addEventListener('resize',function(){var b=document.createElement('button');b.id='t';b.textContent='t';"
+                  "b.style.cssText='position:fixed;left:0;bottom:0;width:200px;height:20px';b.onclick=function(e){var r=b.getBoundingClientRect();"
+                  "window.__log('at:'+Math.round(e.clientX-r.left)+','+Math.round(e.clientY-r.top));window.__log('mark')};document.body.appendChild(b)},{once:true});"
+                  "addEventListener('load',function(){setTimeout(function(){window.open('/popup')},100)})</script>")
+
+
+def _four_popups(r: Request) -> bool:
+    if r.path.startswith("/popup"):
+        return r.page(title="popup")
+    return r.page("<button id=t>t</button><script>document.getElementById('t').onclick=function(){var w=[1,2,3,4].map(function(n){"
+                  "return window.open('/popup'+n,'_blank','left=100,top=100,width=300,height=200')});setTimeout(function(){w.forEach(function(x){"
+                  "window.__log(x?[x.innerWidth,x.innerHeight,x.screenX,x.screenY].join('x'):'null')});window.__log('mark')},1500)}</script>")
+
+
+def _stopped_navigation(r: Request) -> bool:
+    if r.path == "/held-nav":
+        return r.hold()
+    return r.page("<script>addEventListener('load',function(){setTimeout(function(){location.href='/held-nav';setTimeout(function(){window.stop();window.__log('mark')},500)},100)})</script>")
+
+
+def _nested_late(r: Request) -> bool:
+    if r.path == "/a":
+        return r.page("<script>setTimeout(function(){var f=document.createElement('iframe');f.src='/b';document.body.appendChild(f)},300)</script>", "a")
+    if r.path == "/b":
+        return r.page("<img src=/slow>", "b")
+    if r.path == "/slow":
+        r.stop.wait(1.0)
+        return r.reply(body=b"", content_type="image/png")
+    return r.page("<script>addEventListener('load',function(){setTimeout(function(){var f=document.createElement('iframe');f.src='/a';document.body.appendChild(f);window.__log('mark')},200)})</script>")
+
+
+def _pending_load(r: Request) -> bool:
+    if r.path.startswith("/slow"):
+        r.stop.wait(2.0 if r.path == "/slow1" else 4.0)
+        return r.reply(body=b"", content_type="image/png")
+    if r.path in ("/one", "/two"):
+        return r.page("<img src=/slow%d>" % (1 if r.path == "/one" else 2), r.path[1:])
+    return r.page()
+
+
+def _said(call: Callable[[], Any]) -> str:
+    try:
+        return str(call())
+    except Exception as error:      # noqa: BLE001 - what the client raised is the reading
+        return " ".join(_outcome([_first_line(error)]))
+
+
+def _reads_response(path: str, of: Callable[[Any], Any]) -> Callable[[Any, str], Callable[[], str]]:
+    def watch(page: Any, url: str) -> Callable[[], str]:
+        got: List[Any] = []
+        page.on("response", lambda one: got.append(one) if one.url.endswith(path) else None)
+        return lambda: _said(lambda: of(got[0]))
+    return watch
+
+
+def _reads_frames(page: Any, url: str) -> Callable[[], str]:
+    return lambda: _said(lambda: [frame.wait_for_function("() => document.title", timeout=10000).json_value() for frame in page.frames[1:]])
+
+
+def _reads_events(page: Any, url: str) -> Callable[[], str]:
+    seen: List[str] = []
+    for name in ("request", "requestfinished", "requestfailed"):
+        page.on(name, lambda one, name=name: seen.append("%s %s" % (name, one.url.rpartition("/")[2])) if one.url.endswith("held-nav") else None)
+    page.on("framenavigated", lambda frame: seen.append("framenavigated %s" % frame.url.rpartition("/")[2]))
+    return lambda: str(seen)
+
+
+def _reads_networkidle(page: Any, url: str) -> Callable[[], str]:
+    return lambda: _said(lambda: (page.goto(url, wait_until="networkidle", timeout=20000), [frame.url.rpartition("/")[2] for frame in page.frames])[1])
+
+
+def _reads_goto_over_load(page: Any, url: str) -> Callable[[], str]:
+    def read() -> str:
+        page.goto(url + "one", wait_until="commit", timeout=CLIENT_S * 1000)
+        page.goto(url + "two", wait_until="load", timeout=CLIENT_S * 1000)
+        return "%s %s" % (page.url.rpartition("/")[2], page.evaluate("document.readyState"))
+    return lambda: _said(read)
+
+
 _NO_LOAD = ("goto-commit", "goto-dcl", "click", "open", "iframe")
 _NO_DCL = ("goto-commit", "click", "open", "iframe")
 _TOP = ("goto-commit", "goto-dcl", "goto-load", "click", "open")
@@ -661,6 +792,15 @@ ROWS: Dict[str, Row] = {row.name: row for row in (
     Row("frame-of-a-silent-site", _frame_silent, modes=_NO_LOAD, mark="mark"),
     # Firefox updates a service worker about a second after a navigation it served: 3 s of quiet counts that request on every side.
     Row("service-worker", _worker, ends="/final", mark="load", looks=15),
+    Row("css-late", _css_late),
+    Row("brotli-json", _brotli_json, modes=("goto-load",), mark="mark", client=_reads_response("/j", lambda one: one.json())),
+    Row("long-response-body", _long_body, modes=("goto-load",), mark="mark", client=_reads_response("/long", lambda one: len(one.body()))),
+    Row("frame-under-navigating-frame", _frame_under_navigating, modes=("goto-dcl",), mark="mark", client=_reads_frames),
+    Row("popup-bar-click", _popup_bar, modes=("press",), mark="mark"),
+    Row("four-popups", _four_popups, modes=("press",), mark="mark"),
+    Row("stopped-navigation", _stopped_navigation, modes=("goto-load",), mark="mark", client=_reads_events),
+    Row("networkidle-nested-frame", _nested_late, modes=("goto-load",), mark="mark", client=_reads_networkidle),
+    Row("goto-over-pending-load", _pending_load, modes=("goto-load",), client=_reads_goto_over_load),
     Row("print-at-load", _print_at_load, modes=("print",), ends="/next"),
     Row("print-after-load", _print_after_load, modes=("print-timer",)),
 )}
@@ -888,6 +1028,7 @@ class Road:
         page = new_page()
         began = time.monotonic()
         wait = CLIENT_S * 1000
+        asked = row.client(page, url) if row.client and STOCK.get(row.name) == way else None
         try:
             if way in WAIT_UNTIL:
                 page.goto(url, wait_until=WAIT_UNTIL[way], timeout=wait)
@@ -896,6 +1037,9 @@ class Road:
                 self._until_printing(host, since, way)
                 if way == "print":
                     page.goto(url + "next", wait_until="load", timeout=PRINT_GOTO_S * 1000)
+            elif way == "press":
+                page.goto(url, wait_until="load", timeout=wait)
+                page.click("#t", delay=CLICK_HOLD_MS, timeout=wait)
             else:
                 page.goto(start, wait_until="load", timeout=wait)
                 if way == "click":
@@ -938,6 +1082,8 @@ class Road:
         # A page stopped by its modal print answers no command: these ways are read at the server alone.
         out = {"requests": self._beacons(host, since, way)} if way in PRINT_WAYS else self.settle(row, host, read, poke, since, expect)
         out["api"], out["took"], out["connections"] = api, took, self.sites.connections(host, began)
+        if asked:
+            out["client"] = asked()
         return out
 
     def _until_printing(self, host: str, since: int, way: str) -> None:
@@ -986,13 +1132,18 @@ class Road:
             return attempt("WebDriver:ExecuteScript", {"script": script, "args": [element_id]}) is True
 
         def go() -> None:
-            command("WebDriver:Navigate", {"url": url if way in WAIT_UNTIL or way in PRINT_WAYS else start})
+            command("WebDriver:Navigate", {"url": url if way in WAIT_UNTIL or way in PRINT_WAYS or way == "press" else start})
             if way in WAIT_UNTIL:
                 return
             if way in PRINT_WAYS:
                 self._until_printing(host, since, way)
                 if way == "print":
                     attempt("WebDriver:Navigate", {"url": url + "next"})
+                return
+            if way == "press":
+                if not wait_until(lambda: loaded("t"), GUARD_S, _pump):
+                    raise RuntimeError("the retail browser did not show the button of %s, no finding about ours" % host)
+                press("#t")
                 return
             # A frame that asks for a password opens its prompt while the launcher loads, and the session answers nothing until it is closed.
             if not wait_until(lambda: loaded("go"), GUARD_S, lambda: (dismiss(), _pump())):
