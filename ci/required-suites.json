@@ -1618,6 +1618,9 @@
    "linux"
   ],
   "min_tests": 251,
+  "needs_retail": [
+   "linux"
+  ],
   "exact": true,
   "tests": [
    "tests/test_a_change_of_the_language_in_the_persona_file_is_one_languagechange_in_a_window_and_a_dedicated_worker_e2e.py",
