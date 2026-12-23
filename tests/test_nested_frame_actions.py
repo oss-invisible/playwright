@@ -660,8 +660,9 @@ def test_zoomed_motion_and_wheel(firefox_binary, nested_origins, tmp_path, dpr, 
         events = page.evaluate("({moves, wheels})")
         assert len(events["moves"]) > 1
         assert len(events["wheels"]) == 1
-        # Preserve sendWheelEvent's existing device-pixel delta semantics.
-        assert events["wheels"][0]["deltaY"] == pytest.approx(80 / (dpr * zoom))
+        # 80 px are one notch of a mouse wheel, and a notch is three lines of the box it scrolls, in CSS px: 102 over the
+        # root on retail Firefox for Windows, whatever the zoom and the scale.
+        assert events["wheels"][0]["deltaY"] == pytest.approx(102, abs=1)
         for event in (events["moves"][-1], events["wheels"][0]):
             assert event["trusted"]
             assert rect["left"] <= event["x"] <= rect["right"]

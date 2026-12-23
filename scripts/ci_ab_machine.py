@@ -11,10 +11,9 @@ InvisiblePlaywright. The published core and wrapper are not touched, and neither
   bridge  (the published set's python)   fixes to the candidate's value every key that the seed decides in ONE of the two cores and that the published core can pin
                                      (`pin_keys()` when it has it, else `_PIN_GROUPS` and `_PIN_TOP`). A key that is a constant in both cores is not fixed: a release that changes a
                                      constant stays visible. A key the seed decides and the published core cannot pin goes by OVERLAY, a pref of extra_prefs: no row today.
-                                     The CSS size of the screen (`zoom.stealth.screen.width`, `.height`) is the one pref pair the two cores derive differently from the same pins, at a scale
-                                     that is not a whole number of app units per device pixel (1.75, 2.25, 3.5, 4.5): it is NOT given to the published side (the published engine refuses a size
-                                     that its own formula does not give) but written in the machine file, per seed, under `derived`, with both values and the reason; see CSS_SIZE.
                                      The GPU the candidate says in ONE pref (webgl.persona) is compared as the three prefs the published cores say it in (webgl.renderer, webgl.vendor, webgl.int_params: `split_persona`).
+                                     A pref that the candidate's core emits and the published core does not emit at all (NEW_PREFS) cannot be given to it (the published engine does not read it): it is
+                                     written under `derived` too, with published "<absent>", the candidate's value and the reason; see NEW_PREFS.
                                      Before any browser it launches nothing, but it checks: every pref of the machine (persona_cover's DIMENSIONS, the webgl.* prefs, EXCLUDED and DERIVED) must
                                      be equal on both sides, or it exits 2, "non è la stessa macchina", with the prefs and the values. It writes machine.json.
 
@@ -22,10 +21,11 @@ InvisiblePlaywright. The published core and wrapper are not touched, and neither
     python ci_ab_machine.py bridge --export FILE --out DIR [--varies-seeds 2000]                  (DIR/machine.json)
 
 `scripts/ci_host_gate.py dump --machine DIR/machine.json` launches each seed with the `pin` and the `extra_prefs` of its entry. Exit codes: 0 done, 1 an OVERLAY row that is stale (the published
-core can pin its key: remove the row), 2 not the same machine, or a core that refuses a pin.
+core can pin its key: remove the row; or a NEW_PREFS row whose pref the published core emits), 2 not the same machine, or a core that refuses a pin.
 
 STALE OVERLAY. Once the published core can pin the key of an OVERLAY row the row is red: "togli la voce di OVERLAY". The two rows of the 74 (`gpu.device`, `webgl.render_noise_seed`) went when the
 published core became the 77, whose `pin_keys()` has both; tests/test_ab_oracle.py is red on a stale row in the pull request that moves the published set, before the gate of a candidate.
+The same holds for a NEW_PREFS row once the published core emits its pref: "togli la voce di NEW_PREFS".
 """
 from __future__ import annotations
 
@@ -46,17 +46,16 @@ VARIES_SEEDS = 2000
 #: The keys a seed decides in the candidate and that the published core cannot pin, with the pref that carries each. A row lives only while the published core cannot pin its key: the
 #: published core is the 77 (ci/py-lock/published.txt), which pins every key a seed decides, so there is none.
 OVERLAY: dict = {}
-#: The prefs the two cores derive differently from the SAME pins, and the pin that each is derived from: the CSS size of the screen. The panel and the scale are pinned (screen.width,
-#: screen.height, screen.dpr, in device pixels) and both cores agree on them. The published core divides the panel by the scale Windows names (2880 / 2.25 = 1280); the candidate by
-#: the scale a page lives, 60 / round(60 / dpr) app units per device pixel (60 / 27 = 2.2222: 2880 / 2.2222 = 1296), as retail Firefox does (invisible_core/_fpforge/profile.py:845
-#: and 891, retail 159: a 1600x1200 panel at 175% reads 907x680). The two differ only where 60 / round(60 / dpr) is not the scale (1.75, 2.25, 3.5, 4.5). It is not a pin key, so no pin
-#: closes it, and it is not given to the published side by extra_prefs either: the published engine refuses that pair (layout.css.devPixelsPerPx 2.25 with a 1296 CSS screen over a
-#: 2880 work area, run 50808685132) and the published core refuses the scale 60 / 27. It is a difference between the two releases, declared by the bridge in the machine file
-#: (`derived`) and by ci/ab-oracle-expected.json on the leaves a page reads it on. Only these two prefs, only at such a scale, and only with these two values: any other pref that
-#: differs after the pins is still exit 2.
-CSS_SIZE = {personas.P + "screen.width": "screen.width", personas.P + "screen.height": "screen.height"}
 #: What a pref reads as on a side that does not emit it.
 ABSENT = "<absent>"
+#: The prefs that the candidate's core emits and the published core does not, with the reason: no pin and no extra_pref can give them to the published side, whose engine does not read them.
+#: Only these, only while the published core does not emit them for any seed: any other pref that one side does not emit is still exit 2. A row whose pref the published core emits is stale.
+NEW_PREFS = {
+    personas.P + "screen.min_track_width": "F141: the smallest width Windows allows a window, a formula of the declared scale alone (window_frame.py of the core); new in the release of the candidate, "
+                                           "so the published core does not emit it and its engine does not read it",
+    personas.P + "screen.min_track_height": "F141: the smallest height Windows allows a window, a formula of the declared scale alone (window_frame.py of the core); new in the release of the "
+                                            "candidate, so the published core does not emit it and its engine does not read it",
+}
 
 
 def _fpforge():
@@ -182,51 +181,21 @@ def export(seeds, varies_seeds: int = VARIES_SEEDS) -> dict:
     return doc
 
 
-def lived_units(dpr: float) -> int:
-    """App units per device pixel that a page lives at the scale `dpr`: 60 / dpr, rounded half away from zero (the candidate's `apd`)."""
-    return int(60 / dpr + 0.5)
-
-
-def scale_is_whole_units(dpr: float) -> bool:
-    """True when 60 / lived_units(dpr) is the scale itself (1.0, 1.25, 1.5, 2.0, 2.5, 3.0): both cores read the same CSS size there."""
-    units = lived_units(dpr)
-    return units > 0 and abs(60 / units - dpr) < 1e-9
-
-
-def css_published(device: int, dpr: float) -> int:
-    """The CSS size the published core reads: the panel by the scale Windows names (invisible_core/_fpforge/profile.py `_css`: int(device / dpr + 0.5))."""
-    return int(device / dpr + 0.5)
-
-
-def css_candidate(device: int, dpr: float) -> int:
-    """The CSS size the candidate reads: the panel by the scale a page lives, device * units / 60 rounded half away from zero, in integers."""
-    return (2 * device * lived_units(dpr) + 60) // 120
-
-
-def derived_css_size(pref: str, pin: dict, got, want) -> dict | None:
-    """What the machine file says about `pref` when the two sides read another CSS size from the same pins, or None when this is not that difference: the pref is not one of CSS_SIZE,
-    the pin has no panel or scale, the scale is a whole number of units (the two cores agree there, so a difference is a finding), or a side reads another value than its own formula."""
-    key = CSS_SIZE.get(pref)
-    device, dpr = pin.get(key), pin.get("screen.dpr")
-    if key is None or not isinstance(device, int) or isinstance(device, bool) or not isinstance(dpr, (int, float)) or dpr <= 0 or scale_is_whole_units(dpr):
-        return None
-    if got != css_published(device, dpr) or want != css_candidate(device, dpr):
-        return None
-    return {"published": got, "candidate": want, "panel": device, "dpr": dpr, "lived": 60 / lived_units(dpr),
-            "why": f"the published core divides the panel by the scale Windows names, the candidate by the scale a page lives (60 / {lived_units(dpr)} app units per device pixel), as retail Firefox does"}
-
-
 class NotTheSameMachine(Exception):
     """The published core, given the candidate's pins, still emits another pref of the machine (or refuses a pin)."""
 
 
 class StaleOverlay(Exception):
-    """The published core can pin the key of an OVERLAY row: the row has to go."""
+    """The published core can pin the key of an OVERLAY row, or emits the pref of a NEW_PREFS row: the row has to go."""
 
 
-def bridge(exported: dict, varies_seeds: int | None = None, overlay: dict | None = None) -> dict:
+def bridge(exported: dict, varies_seeds: int | None = None, overlay: dict | None = None, new_prefs: dict | None = None) -> dict:
     """The `pin` and the `extra_prefs` that give this core the machine of `exported`, for each seed of it; raises NotTheSameMachine when they do not."""
     overlay = OVERLAY if overlay is None else overlay
+    new_prefs = NEW_PREFS if new_prefs is None else new_prefs
+    # A core bridged to its own export is not a published side: what it emits is what the candidate emits, so no row of NEW_PREFS can be stale by it.
+    other_core = exported.get("core") != core_version()
+    emitted_new = set()
     if exported.get("format") != EXPORT_FORMAT:
         raise SystemExit("the export is format %r, not %r" % (exported.get("format"), EXPORT_FORMAT))
     fp = _fpforge()
@@ -265,15 +234,18 @@ def bridge(exported: dict, varies_seeds: int | None = None, overlay: dict | None
             continue
         want = body["prefs"]
         derived = {}
-        for pref in CSS_SIZE:
-            if pref in want and pref in got and got[pref] != want[pref]:
-                why = derived_css_size(pref, pin, got[pref], want[pref])
-                if why:
-                    derived[pref] = why
+        if other_core:
+            emitted_new.update(pref for pref in new_prefs if pref in got)
+        for pref, why in new_prefs.items():
+            if pref in want and pref not in got:
+                derived[pref] = {"published": ABSENT, "candidate": want[pref], "why": why}
         for pref in sorted(set(got) | set(want)):
             if pref not in derived and got.get(pref, ABSENT) != want.get(pref, ABSENT):
                 problems.append("seed %d: %s is %s here and %s in the candidate" % (seed, pref, json.dumps(got.get(pref, ABSENT), sort_keys=True), json.dumps(want.get(pref, ABSENT), sort_keys=True)))
         doc["seeds"][seed_text] = {"pin": pin, "extra_prefs": extra, "moved": sorted(moved), "derived": dict(sorted(derived.items()))}
+    if emitted_new:
+        names = ", ".join(sorted(emitted_new))
+        raise StaleOverlay("togli la voce di NEW_PREFS: %s (the core of this side emits %s: scripts/ci_ab_machine.py NEW_PREFS says the published core does not)" % (names, names))
     if problems:
         raise NotTheSameMachine("non è la stessa macchina: %d pref(s) of the machine differ after the pins\n" % len(problems) + "\n".join(problems[:200]))
     return doc
@@ -317,7 +289,7 @@ def main(argv=None) -> int:
     print("bridged %d seeds of core %s to the machine of core %s: %d keys pinned, %d prefs carried, keys moved: %s" % (
         len(doc["seeds"]), doc["core"], doc["export_core"], len(doc["pinned"]), len(doc["overlay"]), ", ".join(moved) or "none"))
     if derived:
-        print("derived (two releases read another CSS size from the same pins, declared, not given): " + "; ".join(derived))
+        print("derived (the two releases differ where no pin reaches: declared, not given): " + "; ".join(derived))
     return 0
 
 

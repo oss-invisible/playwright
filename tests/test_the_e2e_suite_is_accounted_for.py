@@ -54,6 +54,8 @@ _BOTH = ("linux", "windows")
 #: What no row of the suite runs, by file or by ``file::test`` (every parameter of the test), the systems it holds for, and why. The skip reasons are the ones the
 #: junit of run 44942540063 carries.
 EXCLUDED = {
+    "tests/test_a_new_page_takes_the_focus_as_on_retail_e2e.py::test_retail_after_a_close":
+        (("linux",), "the reference of a close is retail Firefox on Windows: the rows of Windows run it; a stock Firefox on Linux under an Xvfb with no window manager is not that reference and is red in two of its three cases (run 51428762047)"),
     "tests/test_sizes_are_counted_as_on_stock_e2e.py":
         (_BOTH, "wrapper.e2e.fakeweb: the same steps on Playwright's own Firefox and on ours, which only the legs of that row install; the whole-suite rows have no reference"),
     "tests/test_ab_oracle_e2e.py":
@@ -74,14 +76,26 @@ EXCLUDED = {
         (_BOTH, "wrapper.e2e.stock_twin.dnd (third file): the same steps on Playwright's own Firefox and on ours, which only the legs of that row install; the whole-suite rows have no reference"),
     "tests/test_a_press_outside_an_open_datalist_list_ends_as_on_stock_e2e.py":
         (_BOTH, "wrapper.e2e.stock_twin.dnd (second file): the same steps on a reference (Playwright's own Firefox, or retail Firefox 159 for the chrome popups) and on ours, which only the legs of that row install; the whole-suite rows have neither"),
+    "tests/test_an_h264_stream_that_declares_a_reorder_depth_over_sixteen_ends_as_on_stock_e2e.py":
+        (_BOTH, "wrapper.e2e.stock_twin.dnd (third file): the same stream on Playwright's own Firefox and on ours, which only the legs of that row install; the whole-suite rows have no reference"),
     "tests/test_intersection_and_lazy_loading_in_a_frame_of_another_site_e2e.py":
         (_BOTH, "wrapper.e2e.stock_twin.intersection: the same steps on a reference (Playwright's own Firefox, or retail Firefox 159 for the chrome popups) and on ours, which only the legs of that row install; the whole-suite rows have neither"),
+    "tests/test_a_webgl_canvas_drawn_in_a_worker_is_not_read_upside_down_e2e.py":
+        (_BOTH, "wrapper.e2e.stock_twin.worker_canvas: the same readings on retail Firefox 159 and on ours, which only the legs of that row install; the whole-suite rows have no reference"),
     "tests/test_the_response_bodies_the_client_holds_are_not_read_by_a_page_e2e.py":
         (_BOTH, "wrapper.e2e.stock_twin.bodies: the same steps on retail Firefox 159 and on ours, which only the legs of that row install; the whole-suite rows have no reference"),
     "tests/test_a_new_name_costs_dns_time_behind_a_proxy_e2e.py":
         (_BOTH, "wrapper.e2e.doh: the same visits on retail Firefox 159 connected directly (the control) and on ours behind each lab proxy, and only the legs of that row install retail; the whole-suite rows have no reference"),
     "tests/test_connections_are_split_by_top_level_site_behind_a_proxy_e2e.py":
         (_BOTH, "wrapper.e2e.doh: the same rounds on retail Firefox 159 connected directly (the control) and on ours behind each lab proxy, and only the legs of that row install retail; the whole-suite rows have no reference"),
+    "tests/test_the_font_names_are_those_of_retail_e2e.py":
+        (_BOTH, "wrapper.e2e.stock_twin.fonts: retail Firefox 159 and ours on the same Windows whose font files are those of the reference set (windows-11-arm), and only the leg of that row has it; the whole-suite rows have neither"),
+    "tests/test_the_synthetic_bold_is_that_of_retail_e2e.py":
+        (_BOTH, "wrapper.e2e.stock_twin.fonts: retail Firefox 159 and ours on the same Windows whose font files are those of the reference set (windows-11-arm), and only the leg of that row has it; the whole-suite rows have neither"),
+    "tests/test_css_generics_are_the_windows_font_prefs_e2e.py":
+        (("windows",), "wrapper.e2e.stock_twin.fonts: on Windows it runs on the windows-11-arm leg, whose font files are those of the reference set the record was read on; on Linux it is in the whole suite"),
+    "tests/test_the_text_metrics_are_those_of_retail_e2e.py":
+        (_BOTH, "wrapper.e2e.stock_twin.fonts: retail Firefox 159 and ours on the same Windows whose font files are those of the reference set (windows-11-arm), and only the leg of that row has it; the whole-suite rows have neither"),
     "tests/test_the_links_of_a_page_are_resolved_as_on_retail_behind_a_proxy_e2e.py":
         (_BOTH, "wrapper.e2e.doh: the same rounds on retail Firefox 159 connected directly (the control) and on ours behind each lab proxy, and only the legs of that row install retail; the whole-suite rows have no reference"),
     "tests/test_a_page_loads_behind_a_proxy_that_takes_the_name_when_the_lookup_of_the_name_gets_no_answer_e2e.py":
@@ -112,6 +126,10 @@ EXCLUDED = {
         (_BOTH, "wrapper.e2e.doh: the surfaces of the zone test read on ours behind the same SOCKS5 lab gateway while the exit moves and the persona file is saved, in both orders; it takes its surfaces and its double from the zone test of the same row, whose retail run is its stock-test, so it runs in that row once and not in a whole-suite row"),
     "tests/test_a_change_of_the_persona_file_reaches_a_service_worker_and_a_dedicated_worker_e2e.py":
         (_BOTH, "wrapper.e2e.doh: the GPU a dedicated worker reads across a change of the persona file, on retail Firefox 159 (the control: it reads one value in the same window) and on ours (two values, the old and the new), and only the legs of that row install retail; the whole-suite rows have no reference"),
+    "tests/test_a_request_waits_for_the_lookup_of_its_name_only_when_it_opens_a_connection_e2e.py":
+        (_BOTH, "wrapper.e2e.doh: retail Firefox 159 connected directly to the same FakeDoh is the control, and only the legs of that row and the network cells jobs (e2e-network-cells-* in e2e.yml, part 6) install retail; the whole-suite rows have no reference"),
+    "tests/test_a_page_opens_behind_a_proxy_when_the_doh_does_not_answer_e2e.py":
+        (_BOTH, "wrapper.e2e.doh: retail Firefox 159 behind the same proxy and the same DoH provider is the control of every case, and only the legs of that row and the network cells jobs (e2e-network-cells-* in e2e.yml, part 7) install retail; the whole-suite rows have no reference"),
     "tests/test_connects_to_a_proxy_that_asks_for_credentials_are_as_retail_sends_them_e2e.py":
         (_BOTH, "wrapper.e2e.doh: the same visit on retail Firefox 159 behind a lab proxy that asks for credentials (HTTP and HTTPS, the control) and on ours behind the same double, and only the legs of that row and the network cells jobs (e2e-network-cells-* in e2e.yml, part 1) install retail; the whole-suite rows have no reference"),
     "tests/test_the_proxy_sees_one_request_without_credentials_for_the_captive_portal_e2e.py":
@@ -121,6 +139,10 @@ EXCLUDED = {
     "tests/test_speak_of_a_declared_voice_ends_as_retail_on_windows_and_as_error_on_linux_e2e.py":
         # stock-test: tests/test_speak_of_a_declared_voice_ends_as_retail_on_windows_and_as_error_on_linux_e2e.py::test_speak_of_a_declared_voice_ends_as_retail_on_windows_and_as_error_on_linux
         (_BOTH, "wrapper.e2e.doh: the same utterance of speak() on retail Firefox 159 (the reference: the sequence of events retail Windows gives, and on Linux the declared difference) and on ours, and only the legs of that row and the network cells jobs (e2e-network-cells-* in e2e.yml, part 4) install retail; the whole-suite rows have no reference"),
+    "tests/test_a_proxy_that_opens_only_an_allow_list_serves_a_written_zone_e2e.py":
+        (_BOTH, "wrapper.e2e.doh: the same page on retail Firefox 159 behind the same allow-list lab proxy (the control: it loads it) and on ours, and only the legs of that row install retail; the whole-suite rows have no reference"),
+    "tests/test_a_proxy_that_asks_for_a_password_serves_the_page_as_with_a_saved_login_on_retail_e2e.py":
+        (_BOTH, "wrapper.e2e.doh: the same visit behind an HTTP proxy that asks for a password, on retail Firefox 159 with the password saved (the reference) and on ours headed with a profile, and only the legs of that row and the network cells jobs (e2e-network-cells-* in e2e.yml, part 1) install retail; the whole-suite rows have no reference"),
     "tests/test_the_fake_web_behind_a_proxy_double_ends_as_stock_behind_the_same_double_e2e.py":
         (_BOTH, "wrapper.e2e.fakeweb: the same fake web behind each double of a proxy on Playwright's own Firefox (the control) and on ours, and only the legs of that row install Playwright's Firefox; the whole-suite rows have no reference"),
     "tests/test_a_new_name_costs_dns_time_with_no_proxy_linux_e2e.py":
@@ -173,11 +195,15 @@ EXCLUDED = {
         (("windows",), "skips on Windows: the Linux text path"),
     "tests/test_the_windows_version_is_the_declared_one_e2e.py":
         (("linux",), "skips on Linux: the engine declares the version of Windows only on Windows (the process environment block is a Windows structure), and its refusal of a missing declaration is a Windows start"),
-    "tests/test_a_windows_host_below_the_declared_builds_is_refused_e2e.py":
+    "tests/test_a_windows_host_below_the_declared_builds_opens_a_page_e2e.py":
         (_BOTH, "wrapper.e2e.host_floor: needs a Windows host below build 26100 (windows-2022), so it has its own row; Linux has no Windows build"),
+    "tests/test_the_engine_starts_on_linux_distributions_e2e.py":
+        (_BOTH, "wrapper.e2e.distributions.linux.1 to .6: the cells of ci/linux-images with the package of the checkout and the engine under test, split in six parts, one test function each, in jobs of their own; the whole-suite rows have no images"),
+    "tests/test_a_windows_host_without_native_https_records_connects_as_retail_e2e.py":
+        (_BOTH, "wrapper.e2e.host_floor: needs a Windows host below build 22000 (windows-2022), so it has its own row; Linux has no Windows resolver"),
 }
 #: Changed by hand, together with the list above: an exclusion is a test the candidate does not run, and it may not be added in silence.
-EXCLUDED_COUNT = 60
+EXCLUDED_COUNT = 73
 
 
 @functools.lru_cache(maxsize=None)

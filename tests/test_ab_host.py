@@ -48,6 +48,7 @@ def stop_through_the_fake_tools(monkeypatch):
     """The stop of a session (ControlTraceW, in the oracle's process) goes to the `_tool` a test installs, as the command ["ControlTraceW", "stop", name]:
     the fakes of a Windows machine keep its sessions."""
     monkeypatch.setattr(host, "_stop_trace", lambda name: host._tool(["ControlTraceW", "stop", name]), raising=False)
+    monkeypatch.setattr(host, "_flush_trace", lambda name: host._tool(["ControlTraceW", "flush", name]), raising=False)
 
 
 @pytest.fixture(autouse=True)
@@ -2057,15 +2058,26 @@ def test_a_windows_session_that_cannot_add_the_process_provider_does_not_start(t
     fake = FakeTools(tmp_path, TREE, TREE_FILES)
 
     def refusing(argv, timeout=300.0):
-        if argv[:3] == ["logman", "update", "trace"]:
-            raise host.TraceError("logman update failed")
+        if argv[:3] == ["logman", "create", "trace"]:
+            raise host.TraceError("logman create failed")
         return fake(argv, timeout)
 
     monkeypatch.setattr(host, "_tool", refusing)
-    with pytest.raises(host.TraceError, match="logman update failed"):
+    with pytest.raises(host.TraceError, match="logman create failed"):
         host.WindowsTrace(tmp_path).start()
     trace, _fake = a_windows_run(tmp_path, monkeypatch, TREE_FILES)
     assert trace.exits_ok is True and trace.finish({100}, alive=lambda pid: False, sleep=lambda s: None)["exits_available"] is True
+
+
+def test_the_session_is_created_with_every_provider_by_one_command_and_never_updated(tmp_path, monkeypatch):
+    """Job 158304171434: the session was created and then `logman update -p` added the process provider, which failed with 0x80071068 (the update reads the
+    running session through WMI) and the run was a lab error. One `logman create -pf` names both providers, and no `logman update` is run."""
+    trace, fake = a_windows_run(tmp_path, monkeypatch, TREE_FILES)
+    created = [c for c in fake.calls if c[:2] == ["logman", "create"]]
+    assert len(created) == 1 and not any(c[:2] == ["logman", "update"] for c in fake.calls)
+    listed = Path(created[0][created[0].index("-pf") + 1]).read_text(encoding="utf-8").splitlines()
+    assert [line.split() for line in listed] == [["Microsoft-Windows-Kernel-File", "0x80", "0xff"], ["Microsoft-Windows-Kernel-Process", "0x10", "0xff"]]
+    assert trace.exits_ok is True
 
 
 # Two events of the session of run 51122545704 (the warm-up of "firefox-77 again", side B): the file provider recorded 10638 events and the process provider none.
@@ -2093,7 +2105,7 @@ def test_the_launch_waits_for_the_process_start_in_the_trace_and_not_for_a_time(
     sleep, now = a_clock()
     host.WindowsTrace(tmp_path).start(sleep=sleep, now=now, limit=60)
     reads = [c for c in fake.calls if c[0] == "tracerpt"]
-    assert len(reads) == 4 and len([c for c in fake.calls if "-fd" in c]) == 4, "one flush and one read for each canary, until the trace holds one"
+    assert len(reads) == 4 and len([c for c in fake.calls if c[:2] == ["ControlTraceW", "flush"]]) == 4, "one flush and one read for each canary, until the trace holds one"
     assert now() == 0.75
 
 
@@ -4759,6 +4771,22 @@ ROWS_OF_77 = Path(__file__).resolve().parent / "data" / "ab_host_expected_firefo
 WINDOWS_FILES = ["c:\\windows\\system32\\dwmapi.dll", "c:\\windows\\system32\\kernel32.dll", "c:\\windows\\system32\\user32.dll", UPDATE_STATUS]
 
 
+COLOR_DIFF = Path(__file__).resolve().parent / "data" / "ab_host_windows" / "diff-51167766658.json"
+COLOR_RUN = "51167766658"
+#: The files of the colour profiles of Windows the published engine opens and the candidate does not (the live rows of ci/ab-host-expected.json).
+COLOR_FILES = ["c:\\windows\\system32\\mscms.dll", "c:\\windows\\system32\\spool\\drivers\\color\\d65.camp",
+               "c:\\windows\\system32\\spool\\drivers\\color\\photo.gmmp", "c:\\windows\\system32\\spool\\drivers\\color\\srgb color space profile.icm"]
+
+
+#: The folder of the local application data the parent process of the published engine creates and the candidate does not (candidate run 51228374371).
+LOCAL_DIFF = Path(__file__).resolve().parent / "data" / "ab_host_windows" / "diff-51228374371.json"
+LOCAL_RUN = "51228374371"
+LOCAL_FOLDER = "<profile>\\appdata\\local\\mozilla\\firefox"
+HOSTS_DIFF = Path(__file__).resolve().parent / "data" / "ab_host_windows" / "diff-51301031643.json"
+HOSTS_RUN = "51301031643"
+HOSTS_FILE = "c:\\windows\\system32\\drivers\\etc\\hosts"
+
+
 def windows_diff():
     return json.loads(WINDOWS_DIFF.read_text(encoding="utf-8"))
 
@@ -4789,13 +4817,53 @@ def test_the_host_only_row_of_windows_is_what_the_script_writes_from_the_diff_of
     derived, refused = retail.derive_host_only(windows_diff(), WINDOWS_RUN, retail.sha256_file(WINDOWS_DIFF), os_name="windows")
     derived_sapi, refused_sapi = retail.derive_host_only(sapi_diff(), SAPI_RUN, retail.sha256_file(SAPI_DIFF), os_name="windows")
     assert refused == [] and refused_sapi == [] and derived + derived_sapi == windows_rows() == host.load_expected(ROWS_OF_77), "the file of the rows is the script's output on the diff of each run: rerun `ci_ab_retail.py host-only --os windows --write` on each"
-    assert host.load_expected(LIVE_ROWS) == [], "the published engine is firefox-77: the live file declares nothing"
+    assert not any(r in host.load_expected(LIVE_ROWS) for r in host.load_expected(ROWS_OF_77)), "the published engine is firefox-77: no row of the 77 is left in the live file"
     assert derived == update_rows()
     (row,) = derived
     assert (row["os"], row["category"], row["name"], row["published"], row["candidate"], row["reason"]) == ("windows", "file", UPDATE_VERSION, "present", "absent", "host only")
     assert row["note"] == retail.NOTE_UPDATE_VERSION and "no page can read it" in row["note"] and "49951965644" in row["note"]
     assert row["source"] == {"run_id": WINDOWS_RUN, "diff": "diff.json", "diff_sha256": retail.sha256_file(WINDOWS_DIFF)}
     assert retail.sha256_file(WINDOWS_DIFF) == "ce067e37c0f2fad2468cf95d6335f44db8683dd87f27cf28dcfd752f5e2f51c4", "the fixture is the diff.json of the run with the reduction of tests/data/ab_host_windows/SOURCES.md"
+
+
+def test_the_live_rows_of_windows_are_what_the_script_writes_from_the_diff_of_the_run_and_are_red_when_the_difference_is_gone():
+    diff = json.loads(COLOR_DIFF.read_text(encoding="utf-8"))
+    derived, refused = retail.derive_host_only(diff, COLOR_RUN, retail.sha256_file(COLOR_DIFF), os_name="windows")
+    local, local_refused = retail.derive_host_only(json.loads(LOCAL_DIFF.read_text(encoding="utf-8")), LOCAL_RUN, retail.sha256_file(LOCAL_DIFF), os_name="windows")
+    hosts, hosts_refused = retail.derive_host_only(json.loads(HOSTS_DIFF.read_text(encoding="utf-8")), HOSTS_RUN, retail.sha256_file(HOSTS_DIFF), os_name="windows")
+    every = host.load_expected(LIVE_ROWS)
+    assert refused == [] and local_refused == [] and hosts_refused == [] and derived + local + hosts == every, "the live rows are the script's output on the diff of each run: rerun `ci_ab_retail.py host-only --os windows --write` on each"
+    assert [r["name"] for r in every] == COLOR_FILES + [LOCAL_FOLDER, HOSTS_FILE]
+    assert retail.sha256_file(HOSTS_DIFF) == "a26f977a0384737e60a88bab42dcffef208711fe43c77306349e088873f77e3d", "the fixture is the diff.json of the run with the reduction of tests/data/ab_host_windows/SOURCES.md"
+    live = derived
+    assert {(r["os"], r["published"], r["candidate"], r["reason"], r["note"]) for r in live} == {("windows", "present", "absent", "host only", retail.NOTE_COLOR_PROFILE)}
+    assert retail.sha256_file(COLOR_DIFF) == "cf0116e4f02f089198185b393467d75a728e2b30d7ce243e6804a63fea5c152e", "the fixture is the diff.json of the run with the reduction of tests/data/ab_host_windows/SOURCES.md"
+    assert len(diff["differences"]) == 4 * len({d["seed"] for d in diff["differences"]}) == 28
+    assert all(any(host._declared_covers(r, d, (), diff["user_root"]) for r in live) for d in diff["differences"]), "every difference of the run is a row's"
+    published = windows_footprint("firefox-77", WINDOWS_FILES + COLOR_FILES)
+    without = judge(published, windows_footprint("candidate", WINDOWS_FILES), expected=[])
+    assert without["verdict"] == "red" and {d["leaf"] for d in without["differences"]} == {"file." + name for name in COLOR_FILES}
+    with_rows = judge(published, windows_footprint("candidate", WINDOWS_FILES), expected=live)
+    assert with_rows["verdict"] == "green", with_rows["problems"]
+    opened_again = judge(published, windows_footprint("candidate", WINDOWS_FILES + COLOR_FILES), expected=live)
+    assert opened_again["verdict"] == "red" and len(opened_again["stale"]) == 4, "a candidate that opens them again makes every row stale"
+
+
+def test_the_row_of_the_local_application_data_folder_covers_every_difference_of_its_run_and_is_stale_when_it_does_not_show():
+    diff = json.loads(LOCAL_DIFF.read_text(encoding="utf-8"))
+    (row,) = [r for r in host.load_expected(LIVE_ROWS) if r["name"] == LOCAL_FOLDER]
+    assert (row["os"], row["category"], row["published"], row["candidate"], row["reason"], row["note"]) == ("windows", "file", "present", "absent", "host only", retail.NOTE_LOCAL_MOZILLA)
+    assert row["source"] == {"run_id": LOCAL_RUN, "diff": "diff.json", "diff_sha256": retail.sha256_file(LOCAL_DIFF)}
+    assert diff["mode"] == "a-b" and diff["stale"] == [] and len(diff["differences"]) == 7
+    assert all(host._declared_covers(row, d, (), diff["user_root"]) for d in diff["differences"]), "the seven differences of the run are the row's"
+    folder = "c:\\profiles\\someone\\appdata\\local\\mozilla\\firefox"
+    published = dict(windows_footprint("firefox-77", WINDOWS_FILES + [folder]), user_root="c:\\profiles")
+    candidate = dict(windows_footprint("candidate", WINDOWS_FILES), user_root="c:\\profiles")
+    assert judge(published, candidate, expected=[])["verdict"] == "red"
+    with_row = judge(published, candidate, expected=[row])
+    assert with_row["verdict"] == "green", with_row["problems"]
+    again = judge(published, dict(candidate, seeds=published["seeds"]), expected=[row])
+    assert again["verdict"] == "red" and again["stale"] == [row["id"]], "a candidate that creates the folder again makes the row stale"
 
 
 def test_the_row_covers_the_four_differences_of_the_real_run_and_nothing_else():

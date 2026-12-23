@@ -11,10 +11,13 @@ tests, the files it runs are read from the file itself, never from a table here:
     as its file), and
   * the ``tests/test_*.py`` that the commands of the job name (comment lines left out).
 
-If one of those files contains ITSELF (not a helper it imports) ``INVPW_RETAIL_FIREFOX`` or ``retail_executable(``, the job must set the variable: it uses
+If one of those files contains ``INVPW_RETAIL_FIREFOX`` or ``retail_executable(``, or uses a helper that reaches the retail build (the detection of
+``test_a_row_that_runs_a_test_of_the_retail_declares_it.py``), the job must set the variable: it uses
 ``./.github/actions/retail-firefox`` or names ``INVPW_RETAIL_FIREFOX`` or ``retail-env`` in a line that is not a comment. A file that asks for the retail only on
 Windows (it holds ``OS_NAME == "windows"`` or ``sys.platform == "win32"``) is asked of the jobs that run on Windows only. The failure names the job, the file and
 the variable.
+
+A step that sets it under ``if: matrix.part == N`` serves only those parts: every row of the job that declares ``needs_retail`` for the system of the job must be one of them.
 """
 import json
 import re
@@ -22,6 +25,8 @@ from pathlib import Path
 from typing import Callable, Dict, List, Optional, Set, Tuple
 
 import pytest
+
+from test_a_row_that_runs_a_test_of_the_retail_declares_it import entry_points, systems_asked
 
 pytestmark = pytest.mark.unit
 
@@ -38,6 +43,9 @@ SETS = ("uses: ./.github/actions/retail-firefox", VARIABLE, "retail-env")
 SUITE = re.compile(r'--suite\s+"([\w.]+)\$\{\{\s*matrix\.part\s*\}\}"')
 TEST_FILE = re.compile(r"tests/test_\w+\.py")
 JOB = re.compile(r"^  ([\w-]+):\s*$")
+PART_STEP = re.compile(r"if:[^\n]*matrix\.part == (\d+)\s*\n(?:\s+timeout-minutes:[^\n]*\n)?\s+uses: \./\.github/actions/retail-firefox")
+#: the helpers' functions that reach the retail build
+ENTRY_POINTS = entry_points({p.stem: p.read_text(encoding="utf-8") for p in (ROOT / "tests").glob("_*.py")})
 
 
 def jobs_of(workflow_text: str) -> Dict[str, str]:
@@ -73,9 +81,15 @@ def asks_for_the_retail(files: Set[str], read: Callable[[str], Optional[str]], w
     asking = []
     for name in sorted(files):
         text = read(name)
-        if text is None or not any(mark in text for mark in ASKS):
+        if text is None:
             continue
-        only_windows = any(mark in text for mark in WINDOWS_ONLY)
+        if any(mark in text for mark in ASKS):
+            only_windows = any(mark in text for mark in WINDOWS_ONLY)
+        else:
+            systems = systems_asked(text, ENTRY_POINTS)
+            if not systems:
+                continue
+            only_windows = systems == {"windows"}
         if only_windows and not windows:
             continue
         asking.append((name, only_windows))
@@ -91,6 +105,13 @@ def problems(workflow_text: str, rows: List[dict], read: Callable[[str], Optiona
             for name, _ in asking:
                 bad.append("job %s runs %s, which asks for the retail Firefox 159.0, and never sets %s: add `uses: ./.github/actions/retail-firefox` (with its own timeout-minutes) "
                            "to the job, before the step that runs the tests" % (job, name, VARIABLE))
+        served = set(PART_STEP.findall(body))
+        if served:
+            system = "windows" if runs_on_windows(body) else "linux"
+            for prefix in SUITE.findall(body):
+                for row in rows:
+                    if row["id"].startswith(prefix) and system in (row.get("needs_retail") or []) and row["id"][len(prefix):] not in served:
+                        bad.append("job %s fetches the retail Firefox 159.0 on the parts %s only, and the row %s declares needs_retail" % (job, sorted(served), row["id"]))
     return bad
 
 
@@ -169,6 +190,14 @@ def test_a_job_that_names_a_test_that_asks_for_the_retail_in_its_command_is_red_
     bad = problems(LINUX_JOB % "", ROWS, FILES.get)
     assert len(bad) == 1 and "job e2e-network" in bad[0] and "tests/test_ask.py" in bad[0] and VARIABLE in bad[0], bad
     assert problems(LINUX_JOB % STEP, ROWS, FILES.get) == []
+
+
+def test_a_step_that_serves_one_part_is_red_when_another_row_of_the_job_needs_the_retail():
+    rows = [dict(ROWS[0], needs_retail=["windows"]), dict(ROWS[1], needs_retail=["windows"])]
+    step = "      - name: The retail Firefox 159.0\n        if: matrix.part == 4\n        uses: ./.github/actions/retail-firefox\n"
+    bad = problems(WINDOWS_JOB % step, rows, FILES.get)
+    assert len(bad) == 1 and "wrapper.e2e.suite.windows.5" in bad[0], bad
+    assert problems(WINDOWS_JOB % step, [rows[0], ROWS[1]], FILES.get) == []
 
 
 def test_a_comment_that_names_the_action_sets_nothing():

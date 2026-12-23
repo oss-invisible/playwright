@@ -718,12 +718,15 @@ NETWORK_CELL_FILES = {1: "tests/test_connects_to_a_proxy_that_asks_for_credentia
                       2: "tests/test_the_doh_questions_of_a_visit_behind_a_proxy_are_the_ones_retail_asks_direct_per_host_and_type_e2e.py",
                       3: "tests/test_a_slow_doh_ends_a_lookup_at_the_trr_only_timeout_as_retail_in_trr_mode_3_e2e.py::test_a_slow_doh_reads_behind_a_proxy_as_at_home_in_trr_mode_3",
                       4: "tests/test_speak_of_a_declared_voice_ends_as_retail_on_windows_and_as_error_on_linux_e2e.py",
-                      5: "tests/test_an_http_page_in_a_connect_to_the_origin_reads_as_retail_in_the_absolute_form_when_the_origin_has_an_https_record_e2e.py"}
-NETWORK_CELL_TESTS = {1: 2, 2: 4, 3: 2, 4: 1, 5: 1}
+                      5: "tests/test_an_http_page_in_a_connect_to_the_origin_reads_as_retail_in_the_absolute_form_when_the_origin_has_an_https_record_e2e.py",
+                      6: "tests/test_a_request_waits_for_the_lookup_of_its_name_only_when_it_opens_a_connection_e2e.py",
+                      7: "tests/test_a_page_opens_behind_a_proxy_when_the_doh_does_not_answer_e2e.py"}
+NETWORK_CELL_TESTS = {1: 2, 2: 4, 3: 2, 4: 1, 5: 1, 6: 4, 7: 8}
 #: Part 2, run 50549935938: the DoH step took 51 s on Linux and 64 s on Windows; its limit is the double of the longest (128 s) rounded up to a whole minute. Part 1, runs 50554311024 (20 s on Linux, 25 s on Windows) and 50555952004 (18 s, 21 s): its limit is the double of the longest (50 s) rounded up to a whole minute. Part 3, run 50555919487 (26 s on Linux, 28 s on Windows): its limit was the double of the longest (56 s) rounded up to a whole minute; run 50596823482 took 61 s, so the limit is the double (122 s) rounded up to a whole minute, 3, the minutes of the step in e2e.yml (provisional: it is derived again from the next measured run).
 #: Part 4, speak() against retail: no run has measured it, so its 1 minute is the floor of the rule (about the double of its normal duration, about 20 s, rounded up to a whole minute), to be derived again from the first measured run.
 #: Part 5 (an http page in a CONNECT to its origin that has an HTTPS record) has not run yet in a job of its own: its limit, 3, is the most the job leaves it (10 + 3 + 2 = 15), and it is derived again from the first measured run.
-NETWORK_CELL_LIMITS = {1: 1, 2: 3, 3: 3, 4: 1, 5: 3}
+#: Parts 6 (the wait for the lookup of a name) and 7 (a page behind a proxy whose DoH does not answer) have not run yet in a job of their own: their limits, 3 and 8, are provisional and are derived again from the first measured run.
+NETWORK_CELL_LIMITS = {1: 1, 2: 3, 3: 3, 4: 1, 5: 3, 6: 3, 7: 8}
 
 
 def _step_of(body, needle):
@@ -745,8 +748,8 @@ def test_the_cells_of_the_network_run_in_a_job_of_their_own_on_each_system_with_
         assert "    name: e2e (network cells, %s, part ${{ matrix.part }})\n" % system in body and "runs-on: %s" % runner in body and _needs_core_on_index(body, system == "linux"), name
         condition = lambda job: re.search(r"^    if: (.+)$", job, re.M).group(1)
         assert condition(body) == condition(_job(text, oracle)), "the cells run when the jobs of the network oracle run"
-        assert "    strategy:\n      fail-fast: false\n      matrix:\n        part: [1, 2, 3, 4, 5]\n" in body, "a part for each cell, the others go on when one is red"
-        assert "    timeout-minutes: 15\n" in body, "the most a part needs: the retail fetch (10) + the longest step of the parts (3, part 2) + 2 minutes for the steps that have no limit"
+        assert "    strategy:\n      fail-fast: false\n      matrix:\n        part: [1, 2, 3, 4, 5, 6, 7]\n" in body, "a part for each cell, the others go on when one is red"
+        assert "    timeout-minutes: 20\n" in body, "the most a part needs: the retail fetch (10) + the longest step of the parts (8, part 7) + 2 minutes for the steps that have no limit"
         assert "tests/test_ab_network_e2e.py" not in body and "scripts/run_e2e.py" not in body and "uses: ./.github/actions/retail-firefox" in body
         for part, file in NETWORK_CELL_FILES.items():
             assert body.count(file) == 1, (name, file)
@@ -755,10 +758,10 @@ def test_the_cells_of_the_network_run_in_a_job_of_their_own_on_each_system_with_
             assert "        timeout-minutes: %d\n" % NETWORK_CELL_LIMITS[part] in step, "the limit is a number written in the step, as the guard of the sums reads it"
             assert '{"tests": %d, "failures": 0, "errors": 0, "skipped": 0}' % NETWORK_CELL_TESTS[part] in step, "the step refuses a skipped test and counts the tests of the file"
         assert "invpw-evidence-%s-${{ matrix.part }}-${{ github.run_id }}-${{ github.run_attempt }}" % label in body, "one name of artifact for each part"
-        assert "${{ runner.temp }}/proxy-credentials-e2e.xml" in body and "${{ runner.temp }}/doh-questions-e2e.xml" in body and "${{ runner.temp }}/speak-e2e.xml" in body and "${{ runner.temp }}/connect-https-rr-e2e.xml" in body
+        assert "${{ runner.temp }}/proxy-credentials-e2e.xml" in body and "${{ runner.temp }}/doh-questions-e2e.xml" in body and "${{ runner.temp }}/speak-e2e.xml" in body and "${{ runner.temp }}/connect-https-rr-e2e.xml" in body and "${{ runner.temp }}/lookup-on-a-new-connection-e2e.xml" in body and "${{ runner.temp }}/doh-no-answer-e2e.xml" in body
         assert body.index("ci_lab_geoip.py build") < body.index(NETWORK_CELL_FILES[1]) < body.index("ci_lab_geoip.py verify"), "the GeoIP database is made before and verified after"
     for name in ("e2e-network", "e2e-network-windows"):
-        assert "proxy-credentials-e2e.xml" not in _job(text, name) and "doh-questions-e2e.xml" not in _job(text, name) and "connect-https-rr-e2e.xml" not in _job(text, name), "the junit of the cells are uploaded by the jobs that run them"
+        assert "proxy-credentials-e2e.xml" not in _job(text, name) and "doh-questions-e2e.xml" not in _job(text, name) and "connect-https-rr-e2e.xml" not in _job(text, name) and "lookup-on-a-new-connection-e2e.xml" not in _job(text, name) and "doh-no-answer-e2e.xml" not in _job(text, name), "the junit of the cells are uploaded by the jobs that run them"
 
 
 def test_the_host_oracle_has_a_job_of_its_own_on_each_system_with_the_tools_it_traces_with():
@@ -1990,7 +1993,7 @@ def test_the_gpu_of_the_candidate_is_compared_with_the_gpu_of_a_published_core_b
 
 
 def _published_that_reads(machine, add=None, refuse=None):
-    """A stand-in of the published core: the candidate's own emitter, with the CSS size of the screen as the published core divides it (the panel by the scale Windows names), then `add` on top."""
+    """A stand-in of the published core: the candidate's own emitter, then `add` on top."""
     p = machine.personas.P
     real = machine._prefs_module()
     calls = []
@@ -2000,8 +2003,6 @@ def _published_that_reads(machine, add=None, refuse=None):
         if refuse is not None and len(calls) % 2 == 0:  # per seed the bridge asks the seed's own machine first and then the machine of the pin: the second is the one the published core refuses
             raise ValueError(refuse)
         emitted = dict(real.translate_profile_to_prefs(profile, **dict(kw, extra_prefs=None)))
-        emitted[p + "screen.width"] = int(profile.screen.width / profile.screen.dpr + 0.5)  # the published core: the panel by the scale Windows names (_fpforge/profile.py `_css`)
-        emitted[p + "screen.height"] = int(profile.screen.height / profile.screen.dpr + 0.5)
         emitted.update(add or {})
         emitted.update(extra_prefs or {})  # extra_prefs is applied last
         return emitted
@@ -2009,36 +2010,8 @@ def _published_that_reads(machine, add=None, refuse=None):
     return types.SimpleNamespace(translate_profile_to_prefs=published)
 
 
-def test_the_css_size_of_a_screen_at_a_scale_the_two_cores_divide_differently_is_declared_in_the_machine_file_and_not_given_to_the_published_core(monkeypatch):
-    """At 225% the candidate reads a 2880x1800 panel as 1296x810 (60 / 27 app units per device pixel, as retail Firefox does: invisible_core/_fpforge/profile.py:845) and the published core
-    as 1280x800 (the panel by the scale Windows names), from the same pins (screen.width, screen.height and screen.dpr in device pixels, which both cores agree on): final 15, seed 2494.
-    The published engine refuses to be given 1296 at 2.25 over a 2880 panel, and the published core refuses the scale 60 / 27 (run 50808685132, core 74.88.0 and engine firefox-74), so the
-    published side is NOT given the candidate's size by extra_prefs: the bridge writes the difference per seed under `derived`, with both values and the reason, and only for these two prefs
-    at a scale that is not a whole number of app units; any other pref that differs after the pins is still exit 2."""
-    machine = _machine()
-    p = machine.personas.P
-    exported = machine.export([2494], varies_seeds=40)
-    pin = exported["seeds"]["2494"]["pin"]
-    want = exported["seeds"]["2494"]["prefs"]
-    assert want[p + "screen.width"] != int(pin["screen.width"] / pin["screen.dpr"] + 0.5), "seed 2494 is a scale that is not a whole number of app units: the two cores differ"
-    fake = _published_that_reads(machine)
-    monkeypatch.setattr(machine, "_prefs_module", lambda: fake)
-    doc = machine.bridge(exported, overlay={})
-    body = doc["seeds"]["2494"]
-    assert p + "screen.width" not in body["extra_prefs"] and p + "screen.height" not in body["extra_prefs"], "the published side is not given the candidate's css size"
-    assert not set(body["extra_prefs"]) & set(body["moved"]) & {p + "screen.width", p + "screen.height"}
-    assert sorted(body["derived"]) == [p + "screen.height", p + "screen.width"]
-    width = body["derived"][p + "screen.width"]
-    assert (width["published"], width["candidate"], width["panel"], width["dpr"]) == (int(pin["screen.width"] / pin["screen.dpr"] + 0.5), want[p + "screen.width"], pin["screen.width"], pin["screen.dpr"])
-    assert width["why"]
-    exported["seeds"]["2494"]["prefs"][p + "audio.sample_rate"] += 1
-    with pytest.raises(machine.NotTheSameMachine, match=r"1 pref\(s\) of the machine differ after the pins\n.*audio\.sample_rate"):
-        machine.bridge(exported, overlay={})
-
-
 def test_a_css_size_that_differs_where_both_cores_read_the_same_scale_or_by_another_value_is_not_the_same_machine(monkeypatch):
-    """The only size the bridge accepts is the candidate's formula at a scale that is not a whole number of app units. At a whole scale (both cores divide by the same number) a different size is a finding,
-    and so is a size that is neither the published formula nor the candidate's at 2.25."""
+    """The bridge accepts no CSS size of the screen but the candidate's own: a different one is a finding, at a whole scale (1.0 and so on) and at a scale that is not (2.25)."""
     machine = _machine()
     p = machine.personas.P
     def is_whole(dpr):  # 60 / round(60 / dpr) is the scale itself
@@ -2056,6 +2029,12 @@ def test_a_css_size_that_differs_where_both_cores_read_the_same_scale_or_by_anot
     monkeypatch.setattr(machine, "_prefs_module", lambda: fake)
     with pytest.raises(machine.NotTheSameMachine, match=r"screen\.width is 1 here"):
         machine.bridge(exported, overlay={})
+    pin = exported["seeds"]["2494"]["pin"]
+    by_the_windows_scale = int(pin["screen.width"] / pin["screen.dpr"] + 0.5)  # the panel by the scale Windows names: what a core that did not live 60 / 27 would say
+    fake = _published_that_reads(machine, add={p + "screen.width": by_the_windows_scale})
+    monkeypatch.setattr(machine, "_prefs_module", lambda: fake)
+    with pytest.raises(machine.NotTheSameMachine, match=rf"screen\.width is {by_the_windows_scale} here"):
+        machine.bridge(exported, overlay={})
 
 
 def test_a_published_core_that_refuses_the_machine_of_a_seed_is_a_problem_with_the_seed_and_not_a_crash(monkeypatch):
@@ -2072,3 +2051,69 @@ def test_a_published_core_that_refuses_the_machine_of_a_seed_is_a_problem_with_t
         pytest.fail(f"the bridge crashed with the core's own error instead of naming the seed: {type(e).__name__}: {e}")
     else:
         pytest.fail("the bridge did not say that the core refuses the machine")
+
+
+# the prefs the published core does not emit (NEW_PREFS of scripts/ci_ab_machine.py)
+
+def _new_in_the_candidate(machine, monkeypatch, published_emits=None):
+    """The export of a candidate that emits the two minimum track prefs, and a stand-in of a published core of another version that emits neither (`published_emits`: what it emits anyway)."""
+    p = machine.personas.P
+    exported = machine.export([6, 63], varies_seeds=40)
+    exported["core"] = "the candidate's core"
+    for body in exported["seeds"].values():
+        body["prefs"][p + "screen.min_track_width"] = 198
+        body["prefs"][p + "screen.min_track_height"] = 58
+    real = machine._prefs_module()
+
+    def published(profile, extra_prefs=None, **kw):
+        emitted = dict(real.translate_profile_to_prefs(profile, **dict(kw, extra_prefs=None)))
+        emitted.pop(p + "screen.min_track_width", None)
+        emitted.pop(p + "screen.min_track_height", None)
+        emitted.update(published_emits or {})
+        emitted.update(extra_prefs or {})
+        return emitted
+
+    monkeypatch.setattr(machine, "_prefs_module", lambda: types.SimpleNamespace(translate_profile_to_prefs=published))
+    return exported
+
+
+def test_a_pref_that_only_the_candidate_emits_is_declared_in_the_machine_file_and_any_other_absent_pref_is_exit_2(tmp_path, monkeypatch, capsys):
+    """F141: the published core emits no zoom.stealth.screen.min_track_width or .height and its engine does not read them, so the bridge declares them; an absent pref outside NEW_PREFS stays a finding."""
+    machine = _machine()
+    p = machine.personas.P
+    exported = _new_in_the_candidate(machine, monkeypatch)
+    path = tmp_path / machine.EXPORT_FILE
+    path.write_text(json.dumps(exported), encoding="utf-8")
+    argv = ["bridge", "--export", str(path), "--out", str(tmp_path / "o"), "--varies-seeds", "40"]
+    rc = machine.main(argv)
+    assert rc == 0, capsys.readouterr().out
+    body = json.loads((tmp_path / "o" / machine.MACHINE_FILE).read_text(encoding="utf-8"))["seeds"]["6"]
+    assert sorted(body["derived"]) == [p + "screen.min_track_height", p + "screen.min_track_width"]
+    width = body["derived"][p + "screen.min_track_width"]
+    assert (width["published"], width["candidate"]) == (machine.ABSENT, 198) and "F141" in width["why"]
+    assert not set(body["extra_prefs"]) & set(body["derived"]), "the published engine does not read them: they are not given"
+    exported["seeds"]["6"]["prefs"]["zoom.stealth.screen.not_in_the_table"] = 1
+    path.write_text(json.dumps(exported), encoding="utf-8")
+    capsys.readouterr()
+    assert machine.main(argv) == 2
+    assert "seed 6: zoom.stealth.screen.not_in_the_table is \"<absent>\" here and 1 in the candidate" in capsys.readouterr().out
+
+
+def test_a_new_prefs_row_whose_pref_the_published_core_emits_is_stale(tmp_path, monkeypatch, capsys):
+    machine = _machine()
+    pref = machine.personas.P + "screen.min_track_width"
+    exported = _new_in_the_candidate(machine, monkeypatch, published_emits={pref: 198})
+    with pytest.raises(machine.StaleOverlay, match="togli la voce di NEW_PREFS: %s " % re.escape(pref)):
+        machine.bridge(exported, overlay={})
+    path = tmp_path / machine.EXPORT_FILE
+    path.write_text(json.dumps(exported), encoding="utf-8")
+    assert machine.main(["bridge", "--export", str(path), "--out", str(tmp_path / "o")]) == 1
+    assert "STALE OVERLAY" in capsys.readouterr().out and not (tmp_path / "o").exists()
+
+
+def test_no_row_of_new_prefs_names_a_pref_the_published_core_emits():
+    """As for OVERLAY: seen in the pull request that moves the published set, when the core of the job is the published one."""
+    machine = _machine()
+    published = re.search(r"(?m)^invisible-core==(\S+)", (Path(__file__).resolve().parents[1] / "ci" / "py-lock" / "published.txt").read_text(encoding="utf-8")).group(1)
+    emitted = set(machine.machine_prefs(machine._fpforge().generate_profile(6))) if machine.core_version() == published else set()
+    assert sorted(set(machine.NEW_PREFS) & emitted) == [], "the published core %s emits these prefs: their rows of scripts/ci_ab_machine.py NEW_PREFS go" % published

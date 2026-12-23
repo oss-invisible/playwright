@@ -142,8 +142,13 @@ class FakeInjected:
     def dispose(self, f, el):
         self.disposed.append(el)
 
-    def scroll_into_view(self, *a, **k):
-        raise AssertionError("not expected")
+    def scroll_into_view(self, f, el, rect=None):
+        # The client asks on every turn and the engine decides whether to move.
+        # These boxes are on screen, so nothing moves; what is asked about is
+        # one point inside the element.
+        box = self.boxes[self.conn.current]
+        assert rect is not None and rect["width"] == rect["height"] == 0, rect
+        assert 0 <= rect["x"] <= box["width"] and 0 <= rect["y"] <= box["height"], rect
 
 
 class Life:
@@ -266,7 +271,12 @@ def _normalised(log, strokes):
                 "between %.6f and %.6f" % (e.get("type", e["m"]), e["stroke"], e["at"], e["t"], start, earliest, born))
             e["t"] = born
         out.append({k: v for k, v in e.items() if k not in ("stroke", "at")})
-    return out
+    return _libm_free(out)
+
+
+def _libm_free(events):
+    """x and y held to the nine decimals of `t`: the last bit of a coordinate comes from the host's libm."""
+    return [{k: round(v, 9) if k in ("x", "y") and isinstance(v, float) else v for k, v in e.items()} for e in events]
 
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -286,7 +296,7 @@ def test_a_plain_action_draws_the_walk_the_client_used_to_draw(clock, name):
                       number=spec["number"], budget=spec["budget"],
                       hits=spec.get("hits", "all"))
     play(page, clock, spec["ops"])
-    expected = GOLDEN[name]["engine_events"]
+    expected = _libm_free(GOLDEN[name]["engine_events"])
     got = _normalised(page.log, clock.strokes)
     assert len(got) == len(expected)
     assert got == expected
@@ -327,7 +337,8 @@ def test_a_session_whose_pointer_is_not_the_servers_adds_nothing(clock):
     play(page, clock, [["click", "#b"], ["hover", "#c"], ["wheel", 0.0, 900.0]])
     assert [e["type"] for e in page.log if e["m"].endswith("MouseEvent")] == [
         "mousemove", "mousedown", "mouseup", "mousemove"]
-    assert len([e for e in page.log if e["m"].endswith("WheelEvent")]) == 1
+    wheels = [e for e in page.log if e["m"].endswith("WheelEvent")]
+    assert [(e["notchX"], e["notchY"]) for e in wheels] == [(0, 1)] * 9, "900 px with no hand: the notches and nothing else"
 
 
 def test_an_explicit_mouse_move_is_not_walked(clock):
@@ -417,7 +428,9 @@ def test_an_offscreen_target_is_scrolled_to_by_the_action_and_then_walked_to(clo
 
     page.injected_fake.scroll_into_view = scroll
     page.frame.op_click({"selector": "#far", "noWaitAfter": True})
-    assert scrolled == [[]], "one scroll, and nothing was sent before it"
+    # the loop asks the engine on every turn (a no-op in view): two turns before anything is sent, one after the walk
+    assert scrolled[:2] == [[], []], "nothing was sent before the scroll"
+    assert len(scrolled) == 3 and all(e["type"] == "mousemove" for e in scrolled[2])
     assert len(_moves_before_the_press(page)) > 3
     downs = [(e["x"], e["y"]) for e in page.log if e["type"] == "mousedown"]
     assert len(downs) == 1 and downs[0] != (450.0, 320.0)
@@ -436,6 +449,10 @@ def test_an_element_that_comes_late_is_walked_to_like_one_that_was_there(clock, 
         return ask(f, selector, strict)
 
     page.injected_fake.query_selector = late
+    if kind == "tap":   # every tap is refused, before anything is sent
+        with pytest.raises(Exception, match="tap is not implemented"):
+            page.frame.op_tap({"selector": "#b", "noWaitAfter": True})
+        assert page.log == []
     params = {"selector": "#b", "noWaitAfter": True}
     if kind == "tap":
         _tap_the_walk(page, params)   # the server refuses the tap; the walk of a late element is what is asked here

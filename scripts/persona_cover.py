@@ -94,6 +94,9 @@ DERIVED = {
     P + "screen.maximized_ui": "screen_panel",
     P + "screen.device_width": "screen_panel",
     P + "screen.device_height": "screen_panel",
+    # The smallest window Windows allows is a formula of the scale alone (window_frame.py of the core).
+    P + "screen.min_track_width": "dpr",
+    P + "screen.min_track_height": "dpr",
 }
 #: What the candidate run visits: the smallest set that reaches every one of these dimensions' values.
 CANDIDATE_DIMENSIONS = ("webgl_renderer", "dpr")

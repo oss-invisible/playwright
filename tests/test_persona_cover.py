@@ -128,7 +128,9 @@ def test_the_dimensions_are_those_of_the_whole_range_not_only_of_the_chosen_seed
     sizes = {d: len(v) for d, v in stored["dimensions"].items()}
     assert sizes["cores"] == 13 and sizes["webgl_renderer"] == len(pool_renderers()) and sizes["gfx_device"] == 20
     # What the core declares as a constant until it is measured (invisible_core #419) is a dimension of one value.
-    assert sizes["audio"] == sizes["codecs"] == sizes["dark_theme"] == 1
+    assert sizes["codecs"] == sizes["dark_theme"] == 1
+    # The audio output is drawn: one rate and one channel count, three latencies (22, 32 and 42 ms).
+    assert sizes["audio"] == 3
 
 
 def reachable_of(features):

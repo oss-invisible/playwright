@@ -31,6 +31,7 @@ from typing import Any, Callable, Dict, Iterable, Iterator, List, Optional, Set,
 from unittest import mock
 
 import pytest
+from invisible_core.prefs.network import ROLLOUTS
 
 import _dualstack_cells as cells
 import _dualstack_proxies as dsp
@@ -46,6 +47,8 @@ from _tcp_nodelay import no_delay
 from _waits import wait_until
 
 ZONE = "dns-timing.test"
+#: The path the h1 site of the lab answers with ``Connection: close``, after holding the request ``Lab.closing_hold_s``.
+CLOSING_PATH = "/close"
 #: The deadline of a fetch, in seconds: the time a healthy run is allowed, never a measure.
 FETCH_DEADLINE_S = 60
 KINDS = ("http", "https", "socks5")
@@ -89,6 +92,8 @@ RETAIL_PREFS = {
     "browser.safebrowsing.downloads.remote.enabled": False, "browser.region.network.url": "", "browser.search.update": False,
     "security.OCSP.enabled": 0, "browser.startup.windowsLaunchOnLogin.enabled": False,
     "browser.startup.windowsLaunchOnLogin.disableLaunchOnLoginPrompt": True,
+    # The rollouts of Mozilla that reach the whole release channel: a user's Firefox has them on, the retail of the lab does not (no Nimbus, ``services.settings.server``). The list is the core's, never typed here.
+    **{rollout.pref: rollout.value for rollout in ROLLOUTS},
 }
 
 
@@ -315,7 +320,10 @@ class LabProxy(dsp.Proxy):
 
     def _record_dial(self, command: str, dial: dsp.Dial, port: int, atyp: Optional[int] = None, **extra: Any) -> None:
         """The record is written first (before the reply of a SOCKS5 CONNECT, which this runs ahead of), then the hold of the held CONNECT: a count of the proxy's records that is made while the hold runs already
-        sees it, with ``hold_ms``, and the measured ``held_ms`` is added to that record when the hold ends."""
+        sees it, with ``hold_ms``, and the measured ``held_ms`` is added to that record when the hold ends. ``upstream_port`` is the port the connection to the destination left from, by which a server of the lab says
+        which tunnel it answered."""
+        if dial.upstream is not None:
+            extra["upstream_port"] = dial.upstream.getsockname()[1]
         hold: Optional[_Hold] = None
         seconds: Optional[float] = None
         if command == "CONNECT" and dial.outcome == dsp.OK:
@@ -661,6 +669,7 @@ class Lab:
         #: Every request the plain page and the TLS site of the lab answered, in order: ``{"scheme": "http" | "https", "port": the port of the server that answered, "host": the Host header, "path": the target}``.
         self.requests: List[Dict[str, Any]] = []
         self.arms: Dict[str, Dict[str, Any]] = {}
+        self.closing_hold_s = 0.0
         #: The top-level names made by ``new_top_level_url`` (outside the zone), which the lab proxies resolve at the loopback.
         self._top_level: Set[str] = set()
         outer = self
@@ -677,9 +686,14 @@ class Lab:
             def do_GET(self) -> None:  # noqa: N802
                 outer.requests.append({"scheme": "https" if self.tls else "http", "port": self.server.server_address[1], "host": self.headers.get("Host", ""), "path": self.path})
                 body = PAGE.encode() if self.path == "/" else b"x"
+                closing = self.path.startswith(CLOSING_PATH)
+                if closing:
+                    time.sleep(outer.closing_hold_s)          # a named delay of the site: how long it keeps the connection before the answer that ends it
                 self.send_response(200)
                 self.send_header("Content-Type", "text/html; charset=utf-8" if self.path == "/" else "text/plain")
                 self.send_header("Content-Length", str(len(body)))
+                if closing:
+                    self.send_header("Connection", "close")          # the handler of the standard library closes the connection after this answer
                 for key, value in (("Access-Control-Allow-Origin", "*"), ("Timing-Allow-Origin", "*"), ("Cache-Control", "no-store")):
                     self.send_header(key, value)
                 self.end_headers()

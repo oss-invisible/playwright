@@ -50,12 +50,13 @@ Pages are served by a local HTTP server on 127.0.0.1 and reached by NAMES only t
 accept the FakeDoh certificate: the pages are opened in contexts made with `ignore_https_errors=True`, which the engine
 implements per user context (`Browser.setIgnoreHTTPSErrors` -> `nsICertOverrideService`, keyed by the origin attributes
 of the TLS socket), and a DoH request of a lookup carries the user context of that lookup
-(`StealthApplyTRRContextToChannel`). So the lookups of THESE contexts accept the certificate; a lookup of the default
-context (user context 0: the browser's own background resolutions, telemetry and the like) cannot be made to. In a session
-WITH a launch proxy the default context is proxied too, so its background lookups go to the FakeDoh through the launch
-proxy and fail the handshake BY DESIGN: no assertion there counts the FakeDoh's TLS failures or treats a name of the
-default context as a result (the accounting helper below counts them against the CONNECTs of the gateway). In a session
-WITHOUT a launch proxy the default context resolves natively and never reaches the FakeDoh: there a TLS failure at the
+(`StealthApplyTRRContextToChannel`). In a session WITH a launch proxy the profile also trusts the lab CA that signs the
+FakeDoh's certificate (`_lab_pki.trust_on_proxied_launches`), as a real profile trusts a real provider: the road of the
+launch confirms its DoH when the session starts and takes addresses, and the background lookups of the default context
+(user context 0: telemetry and the like) reach the FakeDoh through the launch proxy. No assertion there treats a name of
+the default context as a result (the accounting helper below counts its connections against the CONNECTs of the
+gateway). In a session WITHOUT a launch proxy nothing trusts the lab CA outside the contexts that ignore certificate
+errors, and the default context resolves natively and never reaches the FakeDoh: there a refused certificate at the
 FakeDoh is itself the sign of the defect. Every assertion is about the names and the contexts the test itself creates.
 This is why a test says "a context with no proxy of its own" where the brief says "the default context".
 
@@ -74,11 +75,13 @@ import ipaddress
 import threading
 import time
 from pathlib import Path
+from unittest import mock
 
 import pytest
 
 from invisible_core import decide_session_locale
 from _session_end import EndingPlaywright
+from invisible_playwright._juggler import server as juggler_server
 
 import _doh_servers as ds
 import _trap_policy
@@ -154,7 +157,7 @@ def _why(doh, *proxies):
     """What every side saw, for the message of a failed assertion."""
     lines = ["FakeDoh queries: %s" % [tuple(q) for q in doh.queries],
              "FakeDoh connections (via, protocol): %s" % doh.connections,
-             "FakeDoh TLS failures (the default context's background lookups fail by design): %s" % doh.tls_failures]
+             "FakeDoh TLS failures: %s" % doh.tls_failures]
     for p in proxies:
         lines.append("%s CONNECTs: %s" % (p.name, p.connects))
         if getattr(p, "refused", None):
@@ -197,8 +200,9 @@ def _assert_every_connection_went_through_the_gateway(doh, *proxies):
     """Every connection the browser made, the test's own and (in a session with a launch proxy) the background traffic
     of the default context, is accounted for at a gateway, and none reached the FakeDoh by another road.
 
-    The background lookups of a proxied default context (telemetry and the like) have no `ignore_https_errors`, so their
-    TLS handshake with the FakeDoh fails BY DESIGN. That is an expected outcome, counted here, not ignored:
+    A launch behind a proxy trusts the lab CA (`_lab_pki.trust_on_proxied_launches`), so the background lookups of its
+    default context (telemetry and the like) reach the FakeDoh as the ones of a real session reach its provider. Every
+    handshake, completed or failed, is counted here:
 
     * the FakeDoh served no connection (successful or failed) by `direct`: each one arrived by a named gateway;
     * per gateway, the connections the FakeDoh served (completed + failed handshakes) are all tunnels of a DoH CONNECT
@@ -473,6 +477,82 @@ def test_the_default_context_of_a_persistent_launch_resolves_by_the_launch_proxy
         if road == "http":
             forget_exit(proxy.server)
             proxy.close()
+
+
+def _road_of_the_launch(profile, wanted: str) -> list:
+    """The lines of ``network.trr.stealth.roads`` the browser saved in the ``prefs.js`` of its profile, waited for until one says ``wanted`` (Firefox saves the file a while after a change)."""
+    def saved() -> list:
+        try:
+            text = Path(profile, "prefs.js").read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            return []
+        return [line for line in text.splitlines() if "network.trr.stealth.roads" in line]
+
+    ds.wait_until(lambda: any(wanted in line for line in saved()), 30)
+    return saved()
+
+
+def test_a_doh_only_the_context_believes_leaves_the_name_to_the_proxy(firefox_binary, doh, pages, gateway, trap, watcher, tmp_path):
+    """The certificate of the DoH is believed by a context made with ``ignore_https_errors`` and by nobody else (a self-signed one, the profile trusts no CA of the lab): the case of a proxy that
+    opens TLS. The road of the launch asks its DoH when the session starts, with no such exception, does not believe it, and says ``doh-none``: the page of the context opens, its CONNECT carries the
+    NAME (the proxy resolves it, as behind a retail Firefox's SOCKS5 proxy), although the exit of this gateway answers and accepts addresses, and nothing leaves the host."""
+    _demand_the_trap(trap)
+    doh.use_certificate(*ds.make_certificate(tmp_path, (ds.DOH_HOST,), ("127.0.0.1",)))
+    proxy = gateway("gw1")
+    profiles = []
+
+    class _RememberedFiles(juggler_server.SessionFiles):
+        """The product's own, which also says which folder the profile of this launch is in."""
+
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            profiles.append(str(self.profile))
+
+    with mock.patch.object(juggler_server, "SessionFiles", _RememberedFiles):
+        with _launch(firefox_binary, proxy.proxy) as browser:
+            context, page = _page_in(browser)
+            page.goto(pages.url("page-a.test"), wait_until="load", timeout=30000)
+            text = _text(page)
+            road = _road_of_the_launch(profiles[0], "doh-none")
+            context.close()
+    watcher.stop()
+
+    why = _why(doh, proxy)
+    assert "HOST=page-a.test:%d" % pages.port in text, "the page did not load through the proxy: %r" % text + why
+    assert any("doh-none" in line for line in road), "the road of the launch does not say that its DoH did not answer: %s" % road + why
+    assert doh.tls_failures, "the certificate of the DoH was never refused: the case is not the one of this test" + why
+    to_the_page = [host for host, port in proxy.connects if port == pages.port]
+    assert to_the_page and set(to_the_page) == {"page-a.test"}, "the CONNECT of the page did not carry its name: %s" % to_the_page + why
+    assert "direct" not in {q.via for q in doh.queries}, "something reached the DoH without the proxy" + why
+    _assert_stayed_home(watcher, trap)
+
+
+def test_a_persistent_context_that_believes_the_doh_opens_every_connection_by_address(firefox_binary, doh, pages, gateway, trap, watcher, tmp_path):
+    """``launch_persistent_context(ignore_https_errors=True)`` behind a proxy whose DoH only that context believes. The road of the launch asks its DoH before the context has
+    its exception and does not believe it; the command that gives the exception asks again and answers after it, so the ``goto`` made right after the launch and every one after it
+    find the same road: each CONNECT of the page carries an ADDRESS, the first included, and none depends on how long the client took to navigate."""
+    _demand_the_trap(trap)
+    doh.use_certificate(*ds.make_certificate(tmp_path, (ds.DOH_HOST,), ("127.0.0.1",)))
+    proxy = gateway("gw1")
+    given = EndingPlaywright._persistent_context_kwargs
+
+    def _ignoring_certificate_errors(self):
+        return dict(given(self), ignore_https_errors=True)
+
+    with mock.patch.object(EndingPlaywright, "_persistent_context_kwargs", _ignoring_certificate_errors):
+        with _launch(firefox_binary, proxy.proxy, profile_dir=tmp_path / "profile") as session:
+            page = session.pages[0] if session.pages else session.new_page()
+            page.goto(pages.url("page-a.test"), wait_until="load", timeout=30000)
+            text = _text(page)
+    watcher.stop()
+
+    why = _why(doh, proxy)
+    assert "HOST=page-a.test:%d" % pages.port in text, "the page did not load through the proxy: %r" % text + why
+    assert doh.tls_failures, "the certificate of the DoH was never refused: the case is not the one of this test" + why
+    to_the_page = [host for host, port in proxy.connects if port == pages.port]
+    assert to_the_page and all(_is_address(host) for host in to_the_page), "a CONNECT of the page carried a name: %s" % to_the_page + why
+    assert "direct" not in {q.via for q in doh.queries}, "something reached the DoH without the proxy" + why
+    _assert_stayed_home(watcher, trap)
 
 
 def test_a_session_without_a_proxy_resolves_with_the_system_resolver(firefox_binary, pages, watcher):

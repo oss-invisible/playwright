@@ -9,8 +9,8 @@ HOW STOCK RUNS. The mechanism is the one of the fake web (``scripts/run_fakeweb.
 archives, checked against ``ci/py-lock/playwright-browsers.json``. Stock goes FIRST and is closed before ours starts (ci-release-18: one browser at a time). The stock
 part runs in a thread of its own (a sync client keeps its loop marked as running in its thread, and ours is a sync client too).
 
-THE SAME WINDOW. Stock is launched HEADED (``headless=False``: a real window, on a display of its own that ``OwnDisplay`` makes the way the wrapper makes ours: ``invisible_core.make_virtual_display()``, an Xvfb of 1920x1080x24 on Linux; on Windows the desktop of the job, a stock client cannot be put on another desktop), as ours is (``launch_case``: the wrapper gives the engine a display of its own, so its windows are real ones; Firefox's ``-headless`` mode is on neither, because popups, drag and drop and window geometry behave differently in it), with the display scale of the case as ``layout.css.devPixelsPerPx`` (the pref ours is launched with for the same case: the scale
-is then the one of the page AND of the browser chrome) and a context viewport of the inner size retail reads at that case (the cell of the case in ``ci/retail-maximized-cells.json``: the maximized window's
+THE SAME WINDOW. Stock is launched HEADED (``headless=False``: a real window, on a display of its own that ``OwnDisplay`` makes the way the wrapper makes ours: ``invisible_core.make_virtual_display()``, an Xvfb of 1920x1080x24 on Linux; on Windows the desktop of the job, a stock client cannot be put on another desktop), as ours is (``launch_case``: the wrapper gives the engine a display of its own, so its windows are real ones; Firefox's ``-headless`` mode is on neither, because popups, drag and drop and window geometry behave differently in it), with the display scale of the case as ``layout.css.devPixelsPerPx`` (the pref ours is launched with for the same case: it scales
+the browser chrome; the page takes the same scale from the context's ``device_scale_factor``, without which it is at Playwright's 1) and a context viewport of the inner size retail reads at that case (the cell of the case in ``ci/retail-maximized-cells.json``: the maximized window's
 ``innerWidth`` x ``innerHeight``). Ours is the maximized window of the same case (``_window_origin.launch_case``).
 
 THE RECORD. Each twin saves, for each browser, what it measured with the scales that could make the two differ: ``scales.page`` (``window.devicePixelRatio`` of the page, its
@@ -153,7 +153,8 @@ def _on_stock(case: str, measure: Callable[[Any, Chrome], Dict[str, Any]]) -> Di
                                        firefox_user_prefs=stock_user_prefs(case))
             chrome = None
             try:
-                page = browser.new_context(viewport=viewport(case)).new_page()
+                # The page at the scale of the case, as the chrome is by the pref: a context without it is Playwright's 1, and a page at dpr 1 counts its points in whole CSS px.
+                page = browser.new_context(viewport=viewport(case), device_scale_factor=WINDOW_CASES[case][0]).new_page()
                 chrome = Chrome(page)
                 return measure(page, chrome)
             finally:

@@ -44,3 +44,14 @@ def test_the_stock_launch_gets_the_scale_as_the_string_ours_gets(case, stock_lau
                                     "give stock the same (_window_origin.scale_pref)" % (PREF, case, value, type(value).__name__))
     assert value == _ours(case, lab_exit)
     assert prefs["marionette.port"] == 0 and isinstance(prefs["marionette.port"], int)
+
+
+@pytest.mark.parametrize("case", sorted(CASES))
+def test_the_stock_page_is_at_the_scale_of_the_case_as_its_chrome_is(case, monkeypatch):
+    """The pref scales the chrome only: a context made with no ``device_scale_factor`` is at Playwright's 1, and the page of stock then rounds a point to a whole CSS px
+    where ours, at the scale of the case, rounds it to half of one (``stock_twin.dnd``, ``mousedown`` y 25 against 24.5 at scale 2). Known-bad input: the context with the
+    viewport alone."""
+    contexts = []
+    _fake_stock_playwright.install(monkeypatch, contexts=contexts)
+    _stock_twin._on_stock(case, lambda page, chrome: {})
+    assert [context.get("device_scale_factor") for context in contexts] == [CASES[case][0]]

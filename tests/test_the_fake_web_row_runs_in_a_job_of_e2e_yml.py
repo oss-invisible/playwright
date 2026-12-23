@@ -195,7 +195,7 @@ def test_the_effective_minimum_of_the_row_is_the_list_plus_its_fragments():
         ("linux", lambda j: j.replace('"skipped": 0}', '"skipped": counts["skipped"]}', 1), "refuse failures, errors and skips"),
         ("linux", lambda j: j.replace("    runs-on: ubuntu-24.04\n", "    runs-on: ubuntu-latest\n", 1), "does not run on ubuntu-24.04"),
         ("linux", lambda j: j.replace("    timeout-minutes: 35\n", "    timeout-minutes: 35\n    continue-on-error: true\n", 1), "forgives something"),
-        ("linux", lambda j: j.replace(" && inputs.only != 'dualstack'\n    runs-on", "\n    runs-on", 1), "the `if:` of e2e-fakeweb"),
+        ("linux", lambda j: j.replace(" && inputs.only != 'dualstack' && inputs.only != 'font-package'\n    runs-on", " && inputs.only != 'font-package'\n    runs-on", 1), "the `if:` of e2e-fakeweb"),
         ("linux", lambda j: j.replace("      - name: Upload the junit of the run\n        if: always()\n", "      - name: Upload the junit of the run\n", 1), "is not `if: always()`"),
         ("linux", lambda j: j.replace("      - name: The leg ran with the pinned GeoIP database\n        if: always()\n", "      - name: The leg ran with the pinned GeoIP database\n", 1), "GeoIP evidence"),
         ("windows", lambda j: j.replace("    runs-on: windows-latest\n", "    runs-on: ubuntu-24.04\n", 1), "does not run on windows-latest"),
