@@ -116,13 +116,10 @@ jobs:
             MOZ_LOG="timestamp,sync,Focus:5,BrowserFocus:5,Widget:5,WidgetPopup:5" MOZ_LOG_FILE="$PWD/logs/$name/moz-%PID.log" \
               "${PREFIX[@]}" python -m pytest "$@" -m e2e -o addopts= -v -s -p no:cacheprovider > "logs/$name/pytest.txt" 2>&1 && code=0 || code=$?
             echo "$name exit $code"
-            grep -a -E "PASSED|FAILED|^ORDER|AssertionError|^E " "logs/$name/pytest.txt" | cut -c1-1500 | head -60
+            grep -a -E "PASSED|FAILED|^CLOSE|AssertionError|^E " "logs/$name/pytest.txt" | cut -c1-1500 | head -60
           }
-          cp probe/focus_probe.py tests/_probe_focus_test.py
-          run probe tests/_probe_focus_test.py
-          python probe/patch_omni.py ff
-          run probe-fixed tests/_probe_focus_test.py
-          run change-fixed tests/test_a_change_of_window_gives_the_focus_before_the_key_e2e.py
+          cp probe/close_probe.py tests/_probe_close_test.py
+          run probe tests/_probe_close_test.py
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
