@@ -2614,8 +2614,7 @@ class FrameDispatcher(Dispatcher):
         return None
 
     def op_set_test_id(self, params: Dict) -> Any:
-        """A Frame is not sent this: the client sends it to each BrowserContext, without asking for a reply, and `set_test_id_attribute` needs
-        nothing from the server, because the client writes the attribute's name into every `get_by_test_id` selector it builds."""
+        """A Frame is not sent this: the client sends it to each BrowserContext, without asking for a reply."""
         raise ProtocolException(
             "a Frame has no setTestIdAttributeName: the attribute's name "
             "travels in each get_by_test_id selector")
@@ -3627,6 +3626,19 @@ class PageDispatcher(Dispatcher):
         "setNetworkInterceptionPatterns": "op_set_interception",
     }
 
+    @property
+    def injected(self) -> "InjectedScript":
+        """The scripts of this page, naming test ids by the context's `set_test_id_attribute` name. The name is handed over here, on
+        use, because the command that changes it is sent with no reply and only stores it."""
+        name = getattr(getattr(self, "context", None), "test_id_attribute", None)
+        if isinstance(name, str):
+            self._injected.set_test_id_attribute(name)
+        return self._injected
+
+    @injected.setter
+    def injected(self, value: "InjectedScript") -> None:
+        self._injected = value
+
     def __init__(self, server, context: "BrowserContextDispatcher",
                  session: str, target_id: str, number: int,
                  opener: Optional["PageDispatcher"] = None, is_gone=None) -> None:
@@ -3724,7 +3736,7 @@ class PageDispatcher(Dispatcher):
         try:
             with context.browser.events_gate():
                 self.lifecycle = Lifecycle(conn, session)
-                self.injected = InjectedScript(conn, session)
+                self._injected = InjectedScript(conn, session)
                 conn.add_listener(self._route_juggler_event)
                 # ⛔ THE EVENTS THIS PAGE ALREADY MISSED, handed over now that the two things that need them exist. `Page.frameAttached` and
                 # the `Runtime.executionContextCreated` pair are sent by the browser BEFORE the `Browser.newPage` reply that told us which
@@ -5790,6 +5802,7 @@ class BrowserContextDispatcher(Dispatcher):
     #: The methods answered on the worker that takes them, each with why (`Dispatcher.AT_ONCE`); every other one of METHODS answers later.
     AT_ONCE = {
         "updateSubscription": "answers nothing: bookkeeping",
+        "setTestIdAttributeName": "stores a name: bookkeeping",
         "addCookies": "one engine command of the parent process",
         "cookies": "one engine command of the parent process",
         "clearCookies": "one engine command of the parent process",
@@ -5818,6 +5831,7 @@ class BrowserContextDispatcher(Dispatcher):
         "setSessionGeo": "op_set_session_geo",
         "setSessionRoad": "op_set_session_road",
         "setOffline": "op_set_offline",
+        "setTestIdAttributeName": "op_set_test_id_attribute",
         "setExtraHTTPHeaders": "op_set_extra_headers",
         "storageState": "op_storage_state",
         "setStorageState": "op_set_storage_state",
@@ -5834,6 +5848,9 @@ class BrowserContextDispatcher(Dispatcher):
         self._upload_folders: List[str] = []
         self._upload_folders_lock = threading.Lock()
         self.options = options
+        #: `selectors.set_test_id_attribute`, for the scripts of this context's pages: the client passes it with a new context and
+        #: sends it again to each context it changes afterwards. None is the script's own default.
+        self.test_id_attribute: Optional[str] = options.get("testIdAttributeName")
         #: `None` is the DEFAULT context - userContextId 0, the one whose
         #: cookies and storage are the profile's. It is what a persistent
         #: launch hands back; every other context is a Juggler container.
@@ -6086,6 +6103,12 @@ class BrowserContextDispatcher(Dispatcher):
         # for a forced reload. A routed page asks the network what an
         # unrouted one asks, and keeps what it would keep.
         self.intercepting = wanted
+        return None
+
+    def op_set_test_id_attribute(self, params: Dict) -> Any:
+        """The attribute the injected script names test ids by, in the selectors it prints (a strict mode violation lists them):
+        `get_by_test_id` itself needs nothing, the client writes the name into the selector. Nothing reaches the engine or the page."""
+        self.test_id_attribute = params["testIdAttributeName"]
         return None
 
     def op_set_ws_interception(self, params: Dict) -> Any:
