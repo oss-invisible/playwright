@@ -1222,6 +1222,9 @@ class Road:
                     attempt("WebDriver:CloseWindow")
             command("WebDriver:SwitchToWindow", {"handle": keep})
             command("WebDriver:Navigate", {"url": "about:blank"})
+            if way in PRINT_WAYS:
+                # The page this cleanup leaves says so by a beacon, sent after the command returns: without waiting for it, it reaches the next reading of the same name.
+                wait_until(lambda: any(one[3] == "/ev/visibility-hidden" for one in self.sites.seen(host, since)), LINGER_S, _pump)
 
 
 #: What the page that called ``window.open`` reads of the window it got. ``wrappedJSObject`` is the page's own window from a Marionette script; a Playwright script is already in it.
