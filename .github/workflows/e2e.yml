@@ -1088,6 +1088,23 @@ jobs:
           print(counts)
           sys.exit(0 if counts == {"tests": 1, "failures": 0, "errors": 0, "skipped": 0} else 1)
           PY
+      # A proxy that opens tunnels only to an allow list, with a zone written (the row wrapper.e2e.doh, two tests, HTTP and SOCKS5): retail Firefox 159 and ours load the same page behind the same lab proxy. The retail build is the one fetched above. Part 4 of this job. The limit of the step, 3 minutes, is
+      # to be measured on the first run: there is no measured duration of this step yet (docs/decisions/ci-release-19: about the double of its normal duration).
+      - name: Run a proxy that opens only an allow list, retail and ours
+        if: matrix.part == 4
+        timeout-minutes: 3
+        env:
+          PYTHONUNBUFFERED: "1"
+        run: |
+          xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" env -u PYTEST_ADDOPTS INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_a_proxy_that_opens_only_an_allow_list_serves_a_written_zone_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rfEs -v --junitxml="$RUNNER_TEMP/allow-list-e2e.xml"
+          python - "$RUNNER_TEMP/allow-list-e2e.xml" <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          root = ET.parse(sys.argv[1]).getroot()
+          suite = root if root.tag == "testsuite" else root.find("testsuite")
+          counts = {k: int(suite.get(k, 0)) for k in ("tests", "failures", "errors", "skipped")}
+          print(counts)
+          sys.exit(0 if counts == {"tests": 2, "failures": 0, "errors": 0, "skipped": 0} else 1)
+          PY
       # The source of the entry of an http page in a CONNECT to its origin (the row wrapper.e2e.doh, one file, one test): a page of an http origin that has an HTTPS record, loaded behind an HTTP lab proxy that accepts a CONNECT to the origin's port, reads what retail Firefox 159
       # reads when it sends the same request to the same proxy in the absolute form (location.protocol and the servers that answered), with retail connected directly in TRR mode 3 as the control of the lab. The retail build is the one fetched above. Part 5 of this job.
       # The limit of the step, 3 minutes, is the most the job leaves it (the retail fetch 10 + 3 + 2 = 15) and it is provisional: the step has not run yet, and the limit is derived again from the first measured run (the double of its longest duration, rounded up to a whole minute).
@@ -1437,6 +1454,23 @@ jobs:
           counts = {k: int(suite.get(k, 0)) for k in ("tests", "failures", "errors", "skipped")}
           print(counts)
           sys.exit(0 if counts == {"tests": 1, "failures": 0, "errors": 0, "skipped": 0} else 1)
+          PY
+      # A proxy that opens tunnels only to an allow list, with a zone written (the row wrapper.e2e.doh, two tests, HTTP and SOCKS5): retail Firefox 159 and ours load the same page behind the same lab proxy. The retail build is the one fetched above. Part 4 of this job. The limit of the step, 3 minutes, is
+      # to be measured on the first run: there is no measured duration of this step yet (docs/decisions/ci-release-19: about the double of its normal duration).
+      - name: Run a proxy that opens only an allow list, retail and ours
+        if: matrix.part == 4
+        timeout-minutes: 3
+        env:
+          PYTHONUNBUFFERED: "1"
+        run: |
+          INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_a_proxy_that_opens_only_an_allow_list_serves_a_written_zone_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rfEs -v --junitxml="$RUNNER_TEMP/allow-list-e2e.xml"
+          python - "$RUNNER_TEMP/allow-list-e2e.xml" <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          root = ET.parse(sys.argv[1]).getroot()
+          suite = root if root.tag == "testsuite" else root.find("testsuite")
+          counts = {k: int(suite.get(k, 0)) for k in ("tests", "failures", "errors", "skipped")}
+          print(counts)
+          sys.exit(0 if counts == {"tests": 2, "failures": 0, "errors": 0, "skipped": 0} else 1)
           PY
       # The source of the entry of an http page in a CONNECT to its origin (the row wrapper.e2e.doh, one file, one test): a page of an http origin that has an HTTPS record, loaded behind an HTTP lab proxy that accepts a CONNECT to the origin's port, reads what retail Firefox 159
       # reads when it sends the same request to the same proxy in the absolute form (location.protocol and the servers that answered), with retail connected directly in TRR mode 3 as the control of the lab. The retail build is the one fetched above. Part 5 of this job.
