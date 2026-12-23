@@ -76,6 +76,7 @@ from _lab_pki import TRUST_DATABASE_FILES  # noqa: F401  (also read as ``cells.T
 from _stock_twin import MARIONETTE_ARGS, OwnDisplay
 from _waits import wait_until
 from invisible_core import environment as core_environment
+from invisible_core.prefs.network import ROLLOUTS
 
 SIDES = ("retail", "ours", "ours-remote")
 ROAD_DIRECT = "direct"
@@ -196,10 +197,10 @@ RETAIL_RESTORED_PREFS = {"network.captive-portal-service.enabled": True, "networ
 #: (``LAB_DECLARED_STATE``, read from the core, never typed here) and ``LAB_RETAIL_DIFFERENCES``: every pref the retail profile holds that a Firefox of a user does not, with the reason; a test reads the profile of the
 #: running browser against the two (``retail_profile_problems``, in the control of the matrix).
 #: The declared state is the one the core writes into the profile of ours before the window exists: the first-run pages and the default-browser check off, the launch-on-login decision taken, the terms of use
-#: accepted (``browser.preonboarding.enabled`` false, ``termsofuse.accepted*``), and the updater off. The newtab is not declared by the core (``browser.newtab.preload`` stays the default unless the caller asks), so the
+#: accepted (``browser.preonboarding.enabled`` false, ``termsofuse.accepted*``), the updater off, and the prefs of the rollouts of Mozilla that reach the whole release channel (``ROLLOUTS``: a user's Firefox has them on). The newtab is not declared by the core (``browser.newtab.preload`` stays the default unless the caller asks), so the
 #: retail profile holds nothing of it.
 LAB_DECLARED_STATE = ("app.update.auto", "browser.aboutwelcome.enabled", "browser.preonboarding.enabled", "browser.shell.checkDefaultBrowser", "browser.startup.upgradeDialog.enabled",
-                      "browser.startup.windowsLaunchOnLogin.alreadyApplied", "startup.homepage_welcome_url", "termsofuse.acceptedDate", "termsofuse.acceptedVersion")
+                      "browser.startup.windowsLaunchOnLogin.alreadyApplied", "startup.homepage_welcome_url", "termsofuse.acceptedDate", "termsofuse.acceptedVersion") + tuple(rollout.pref for rollout in ROLLOUTS)
 #: The prefs of the retail profile of the lab that no user's Firefox has, each with why it is there and what a page can read of it (nothing: none of them is read by a page).
 LAB_RETAIL_DIFFERENCES = {
     "remote.prefs.recommended": "false: it is what keeps Marionette from changing the defaults of the browser; the pref is read by the remote agent alone, no page API reads it",
