@@ -16,16 +16,19 @@ name: firefox-launch-matrix
 # from the last line of `fetch`, the command that verifies the sealed tree.
 #
 # WHEN (it starts by itself; a hand dispatch is only to run it again):
-#   * `workflow_run` of publish.yml, completed with success: the round after a publication, on what was published. The checkout is the commit the publish run
-#     built (`github.event.workflow_run.head_sha`, the tagged commit), and the pin of the core is read from that commit too (the `ref` of core-on-index.yml), not
-#     from the head of main, which a later commit may have moved. A publication that did not succeed runs nothing: there is nothing out to smoke;
+#   * called by publish.yml before the upload, beside the gate, and by release-pr.yml on the pull request that raises the number: the launches on the built
+#     package, whose sha256 is computed again here (.github/actions/built-wheel). The pin of the core must be on the index, and a launch skipped or red is
+#     red for the whole call (job `launched`): the upload waits for it;
 #   * `push` to main and `pull_request` that touch this file: the matrix proves itself, on the commit of the event;
 #   * `workflow_dispatch`: to run it again.
 
 on:
-  workflow_run:
-    workflows: [publish]
-    types: [completed]
+  workflow_call:
+    inputs:
+      digests:
+        description: "sha256 of the built package (publish.yml, release-pr.yml); empty: the package of the checkout"
+        type: string
+        default: ""
   workflow_dispatch:
   push:
     branches: [main]
@@ -54,7 +57,8 @@ env:
 # One run per pull request at a time: a newer push replaces the run it supersedes. Outside a pull request the group is unique to the run, so a run of main or
 # of a publication is never cancelled (tests/test_ci_runs_once_per_commit.py).
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
+  # called, `github.workflow` is the caller's name and the three checks of one run would share it: a name of its own.
+  group: launch-matrix-${{ inputs.digests != '' && 'built-' || '' }}${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -66,22 +70,17 @@ jobs:
   # A manual run on a branch (this file's `workflow_dispatch`) installs the core built from the core's branch when the pin is not on the index yet
   # (core-on-index.yml); a push to main keeps the index as the only source.
   #
-  # After a publication the pin it reads is the one of the PUBLISHED commit: the checkout of the probe is its `head_sha`. On the other events `ref` is empty, which
-  # is the checkout of the event as it always was. A publication that did not succeed skips this job, and `smoke` with it.
+  # Called with a built package the index is the only source of the core: what a user's install would resolve.
   core-on-index:
-    # A fork can give a workflow of its own the name `publish`: the publication must be of this repository.
-    if: github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository)
     uses: ./.github/workflows/core-on-index.yml
     with:
-      from-branch: ${{ github.event_name == 'pull_request' || github.ref != 'refs/heads/main' }}
+      from-branch: ${{ inputs.digests == '' && (github.event_name == 'pull_request' || github.ref != 'refs/heads/main') }}
       caller: launch-matrix
-      ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || '' }}
 
   smoke:
     name: launch (${{ matrix.os }}, py${{ matrix.python }})
     needs: core-on-index
-    # A fork can give a workflow of its own the name `publish`: the publication must be of this repository.
-    if: needs.core-on-index.outputs.available == 'true' && (github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository))
+    if: needs.core-on-index.outputs.available == 'true'
     runs-on: ${{ matrix.os }}
     # A launch of firefox.exe on three Windows images: about 2 to 20 minutes a run (the runs of November); a job that outlives 30 is stuck, and red under its name.
     timeout-minutes: 30
@@ -100,10 +99,7 @@ jobs:
         python: ["3.12"]
 
     steps:
-      # After a publication: what was published (the commit the publish run built). On every other event: the commit of the event.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
-        with:
-          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || '' }}
 
       - name: Set up Python ${{ matrix.python }}
         uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5 (v5.6.0)
@@ -134,15 +130,28 @@ jobs:
         timeout-minutes: 5
         with:
           artifact: ${{ needs.core-on-index.outputs.artifact }}
+      - name: The built package (publish.yml, release-pr.yml)
+        id: built
+        if: inputs.digests != ''
+        uses: ./.github/actions/built-wheel
+        with:
+          digests: ${{ inputs.digests }}
       - name: Install package from this commit
+        shell: bash
+        env:
+          BUILT_WHEEL: ${{ steps.built.outputs.wheel }}
         run: |
           python -m pip install --upgrade pip
-          pip install .
+          if [ -n "$BUILT_WHEEL" ]; then
+            pip install "$BUILT_WHEEL"
+          else
+            pip install .
+          fi
 
-      # WHICH ENGINE. The one of the round (the action .github/actions/engine, as e2e.yml): a round of a line (its core comes from a branch) runs on the engine of
-      # the candidate that ci/engine-candidate.json names, sealed with the tag of the candidate; a round of main, of a publication or of a branch whose core is on the
-      # index runs on the published sealed binary (`fetch`), as before. The security state is set only on a line round: there the action does not call `fetch`, which
-      # is what makes it present; on the published path `fetch` makes it itself, and the round stays what it was.
+      # WHICH ENGINE. The one of the round (the action .github/actions/engine, as e2e.yml): a round of a line with a new engine (its core comes from a branch and
+      # ci/engine-candidate.json names a candidate) runs on that candidate, sealed with its tag; every other round, a line of the published engine included, runs on
+      # the published sealed binary (`fetch`). The action says which it made (`mode`). The security state is set on every round whose core comes from a branch: a
+      # candidate round does not call `fetch`, which is what makes it present; on the published path `fetch` makes it itself.
       - name: The security state (a fixed directory of the repository)
         if: needs.core-on-index.outputs.source == 'branch'
         shell: bash
@@ -157,14 +166,15 @@ jobs:
       - name: The engine this cell runs on (said in the log)
         shell: pwsh
         env:
-          CORE_SOURCE: ${{ needs.core-on-index.outputs.source }}
+          # the action's answer, not how the core was made: a line of the published engine builds its core from a branch and has no pointer
+          ENGINE_MODE: ${{ steps.engine.outputs.mode }}
         run: |
           $ffPath = ([string]$env:FF).Trim()
           if (-not $ffPath -or -not (Test-Path $ffPath)) {
               Write-Error "the engine of the round reported no firefox.exe at '$ffPath'"
               exit 1
           }
-          if ($env:CORE_SOURCE -eq 'branch') {
+          if ($env:ENGINE_MODE -eq 'candidate') {
               $pointer = Get-Content ci/engine-candidate.json -Raw | ConvertFrom-Json
               Write-Host "ENGINE: the candidate of the line $($pointer.line) (run $($pointer.run_id), series $($pointer.series_sha), seal tag $($pointer.seal_tag)), as ci/engine-candidate.json names it: $ffPath"
           } else {
@@ -205,6 +215,16 @@ jobs:
           import asyncio, json, os
 
           from invisible_playwright.async_api import InvisiblePlaywright
+
+          # The lowest build the core declares: the engine takes its threshold (`kStealthLowestHostBuild`) from the lowest build of these data.
+          # The table of the generator (core #437): each row is a declared version "10.0.<build>.<ubr>" with its weight.
+          # The file is where the installed core keeps its data: data/machine/, or _fpforge/data/ in the cores before it.
+          core = importlib.resources.files("invisible_core")
+          data = next(f for f in (core / "data" / "machine" / "windows_versions.json", core / "_fpforge" / "data" / "windows_versions.json") if f.is_file())
+          rows = json.loads(data.read_text(encoding="utf-8"))["rows"]
+          floor = min(int(r["value"].split(".")[2]) for r in rows)
+          host = int(os.environ["HOST_BUILD"])
+
 
           # A round of a line runs on the candidate, sealed LOCALLY: the library does not read INVPW_BINARY_PATH (the test scripts translate it), so the snippet
           # hands the path on as binary_path=, the one thing it does beyond the reporter's code. A round of main has no such variable and downloads, as the reporter does.
@@ -279,3 +299,18 @@ jobs:
                        for image, got in read.items() for key in sorted(set(got) | set(expected)) if got.get(key) != expected.get(key)]
           assert not different, '\n'.join(different)
           print('OK: %d readings equal on %s' % (len(expected), ', '.join(read)))
+
+  # A round that skipped the launches is green for GitHub: for a built package it would let the upload through unproved.
+  launched:
+    name: the launches ran
+    needs: smoke
+    if: always() && inputs.digests != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: refuse a release whose launches did not all pass
+        env:
+          SMOKE: ${{ needs.smoke.result }}
+        run: |
+          echo "launches: $SMOKE"
+          test "$SMOKE" = success
