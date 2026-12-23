@@ -301,7 +301,8 @@ def run_ours(url, launch):
             step = "h264 encoder"
             fact(browser="ours", avc1_encoder=page.evaluate(AVC1_JS), libavcodec=host_libavcodec())
             step = "h264 playback"
-            major = int(page.evaluate("() => navigator.userAgent").rsplit("Firefox/", 1)[1].split(".")[0])
+            from invisible_core.seal import active_seal
+            major = int(re.search(r"firefox-(\d+)", active_seal().tag).group(1))  # the engine's release, not the User-Agent's version
             fact(browser="ours", engine_major=major, h264_aac_plays=page.evaluate(PLAY_JS))
             step = "screenshot"
             seen["colours"] = colours(page.screenshot())

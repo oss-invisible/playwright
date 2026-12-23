@@ -50,7 +50,7 @@ PROBE_JS = """async () => {
   player.play().catch(() => {});
   const played = await ended;
   const track = await audio.decodeAudioData(await (await fetch("/v.mp4")).arrayBuffer()).then(b => b.length > 0, () => false);
-  // What the page is told, the same on every system: the answers of Firefox on Windows.
+  // What the page is told, the same on every system (receiverH264 is that of a Windows Firefox with its OpenH264 plugin).
   const told = {};
   for (const type of ['video/mp4; codecs="avc1.42E01E"', 'video/mp4; codecs="mp4a.40.2"'])
     told[type] = [player.canPlayType(type), MediaSource.isTypeSupported(type)];
