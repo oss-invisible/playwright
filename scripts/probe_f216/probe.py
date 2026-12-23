@@ -164,6 +164,30 @@ def prefs_for(port):
             "remote.prefs.recommended": False}
 
 
+# The pages of the stock arm driven by chrome script alone: no window handle and no WebDriver command names the window,
+# so nothing of the harness can keep it (the WebDriver arm kept 20 of 20 alive in run 51348190669).
+OPEN_BY_SCRIPT = """const [url, resolve] = [arguments[0], arguments[arguments.length - 1]];
+const w = window.OpenBrowserWindow();
+const started = subject => {
+  if (subject !== w) return;
+  Services.obs.removeObserver(started, "browser-delayed-startup-finished");
+  const listener = { onStateChange(browser, progress, request, flags) {
+    const P = Ci.nsIWebProgressListener;
+    if (!progress.isTopLevel || !(flags & P.STATE_STOP) || !(flags & P.STATE_IS_NETWORK)) return;
+    if (browser.currentURI.spec !== url) return;
+    w.gBrowser.removeTabsProgressListener(listener);
+    resolve(true);
+  } };
+  w.gBrowser.addTabsProgressListener(listener);
+  w.gBrowser.selectedBrowser.loadURI(Services.io.newURI(url),
+      { triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal() });
+};
+Services.obs.addObserver(started, "browser-delayed-startup-finished");
+globalThis.current = Cu.getWeakReference(w);"""
+
+CLOSE_BY_SCRIPT = """globalThis.current.get().close(); return true;"""
+
+
 def drive(marionette, open_page, close_page):
     for i in range(PAGES):
         handle = open_page(i)
@@ -192,8 +216,8 @@ def finish(marionette, ca, opened, alive):
     return result
 
 
-def run_stock(work, firefox, ca, scenario, port):
-    profile = "%s/stock-%s" % (work, scenario)
+def run_stock(work, firefox, ca, scenario, port, by_script=False):
+    profile = "%s/stock-%s-%d" % (work, scenario, by_script)
     os.makedirs(profile)
     prefs = dict(prefs_for(port), **{"browser.shell.checkDefaultBrowser": False, "browser.aboutwelcome.enabled": False,
                                      "datareporting.policy.dataSubmissionEnabled": False,
@@ -220,6 +244,9 @@ def run_stock(work, firefox, ca, scenario, port):
             m.call("WebDriver:CloseWindow", {})
             m.call("WebDriver:SwitchToWindow", {"handle": keeper, "focus": True})
 
+        if by_script:
+            open_page = lambda i: m.chrome(OPEN_BY_SCRIPT, [url_of(scenario, i)], asynchronous=True)
+            close_page = lambda handle: m.chrome(CLOSE_BY_SCRIPT)
         return finish(m, ca, *drive(m, open_page, close_page))
     finally:
         process.kill()
@@ -251,7 +278,7 @@ def run_ours(work, binary, ca, scenario, port, seal):
 def main():
     work, stock, ours, patched, seal = sys.argv[1:6]
     ca = make_certificates(work)
-    arms = [("stock", stock, None), ("ours", ours, None), ("ours-patched", patched, seal)]
+    arms = [("stock", stock, None), ("stock-script", stock, None), ("ours", ours, None), ("ours-patched", patched, seal)]
     failed, port = False, 2830
     for scenario in ("shared", "fresh"):
         for arm, binary, arm_seal in arms:
@@ -289,8 +316,8 @@ if __name__ == "__main__":
     if sys.argv[1] == "--arm":
         work, arm, binary, ca, scenario, port, seal = sys.argv[2:9]
         WORK[:] = [work, "%s-%s" % (scenario, arm)]
-        if arm == "stock":
-            out = run_stock(work, binary, ca, scenario, int(port))
+        if arm.startswith("stock"):
+            out = run_stock(work, binary, ca, scenario, int(port), arm == "stock-script")
         else:
             out = run_ours(work, binary, ca, scenario, int(port), seal)
         print(json.dumps(out))
