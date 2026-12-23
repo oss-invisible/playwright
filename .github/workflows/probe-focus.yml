@@ -1,0 +1,116 @@
+name: probe-focus
+
+# Probe branch only, never merged.
+on:
+  push:
+    branches: [r78/probe-focus-78]
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  GITHUB_TOKEN: ${{ github.token }}
+
+jobs:
+  core:
+    uses: ./.github/workflows/core-on-index.yml
+    with:
+      from-branch: true
+      caller: probe
+
+  linux-deps:
+    uses: ./.github/workflows/linux-deps.yml
+    with:
+      name: official
+      packages: xvfb libnss3-tools
+      playwright_wrapper_ref: ${{ github.sha }}
+
+  probe:
+    name: probe ${{ matrix.engine }} ${{ matrix.n }}
+    needs: [core, linux-deps]
+    runs-on: ubuntu-24.04
+    env:
+      SYSTEM: linux
+      TEMP: /tmp
+      TMP: /tmp
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [77, 78]
+        n: [1, 2, 3]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { fetch-depth: 1, persist-credentials: false, ref: "${{ matrix.engine == 77 && 'a49fbd3e6ec8ae4f7612ec7a41c636f091db004c' || github.sha }}" }
+      - name: The screen of the Windows runner (as e2e.yml)
+        if: env.SYSTEM == 'windows'
+        shell: pwsh
+        run: |
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with: { python-version: '3.11' }
+      - name: the core built from the branch (a branch round whose pin is not on the index yet)
+        if: matrix.engine == 78
+        uses: ./.github/actions/core-from-branch
+        with:
+          artifact: ${{ needs.core.outputs.artifact }}
+      - name: The package
+        run: python -m pip install .
+      - name: The Linux packages (the run's linux-deps job)
+        if: env.SYSTEM == 'linux'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: ${{ needs.linux-deps.outputs.artifact }}
+          path: /tmp/linux-deps
+      - name: System deps
+        if: env.SYSTEM == 'linux'
+        run: |
+          set -euo pipefail
+          sudo mkdir -p /tmp/linux-deps-apt/lists/partial /tmp/linux-deps-apt/parts
+          echo "deb [trusted=yes] file:/tmp/linux-deps ./" | sudo tee /tmp/linux-deps-apt/sources.list >/dev/null
+          APT="-o Dir::Etc::SourceList=/tmp/linux-deps-apt/sources.list -o Dir::Etc::SourceParts=/tmp/linux-deps-apt/parts -o Dir::State::Lists=/tmp/linux-deps-apt/lists -o Acquire::Languages=none"
+          sudo apt-get $APT update
+          sudo cp /tmp/linux-deps/*.deb /var/cache/apt/archives/
+          sudo apt-get $APT install -y --no-download --no-install-recommends $(cat /tmp/linux-deps/roots.txt)
+      - name: The security state (a fixed directory of the repository)
+        run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
+      - name: The engine of the round
+        uses: ./.github/actions/engine
+        with:
+          core-source: ${{ matrix.engine == 77 && 'index' || needs.core.outputs.source }}
+          core-sha: ${{ matrix.engine == 78 && needs.core.outputs.core_sha || '' }}
+      - name: The sha of the suite
+        id: suite
+        run: echo "sha=$(tr -d '[:space:]' < official_suite/SHA)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          repository: microsoft/playwright-python
+          ref: ${{ steps.suite.outputs.sha }}
+          path: suite
+          persist-credentials: false
+      - name: The requirements of the suite
+        env:
+          GITHUB_TOKEN: ""
+        run: |
+          python -m pip install "pip==26.2"
+          python -m pip install -r suite/requirements.txt -r suite/local-requirements.txt
+      - name: The probe
+        timeout-minutes: 35
+        env:
+          GITHUB_TOKEN: ""
+        run: |
+          export PYTHONPATH="$PWD/official_suite:$PWD/official_suite/shim" PYTHONUNBUFFERED=1
+          cd suite
+          many() { for i in $(seq 200); do printf '%s ' "$1"; done; }
+          status=0
+          for what in tests/async/test_emulation_focus.py "tests/async/test_frames.py::test_frame_name" \
+                      "tests/async/test_page.py::test_should_not_throw_when_continuing_while_page_is_closing"; do
+            echo "PROBE ${{ matrix.engine }} $what"
+            xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" python -m pytest $(many "$what") --keep-duplicates --browser firefox \
+              --timeout 90 -p no:rerunfailures -p plugin_ours -q -rf 2>&1 | grep -E "^FAILED|^ERROR| passed| failed" || status=1
+          done
+          exit $status
