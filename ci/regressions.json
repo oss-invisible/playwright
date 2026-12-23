@@ -6163,5 +6163,38 @@
   "fix": "oss-invisible/playwright@b99001d6b4386238ba1be7f5a3a46fcac3de85ad",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_doh_through_the_proxy_e2e.py::test_a_doh_slow_only_to_open_a_connection_leaves_the_road_by_address",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "behind a proxy slow only to open a connection to the DoH, the confirmation at the birth of a road counted the opening within the time of a lookup, so the first page sent the proxy its name. Red on the fourth candidate of 78 with the same delay on every CONNECT (run 51443343311); green is given by the candidate that carries the fix",
+  "fix": "oss-invisible/firefox_antidetect_patch@76fb42ea23a91c01d80b97eb2e6090b1af2d779b",
+  "pr": "oss-invisible/firefox_antidetect_patch#0",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_doh_through_the_proxy_e2e.py::test_a_doh_that_would_fail_the_lookups_leaves_the_name_to_the_proxy[every-answer-slow]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "behind a proxy, a persistent context with a DoH whose every answer is slower than a lookup is given still made connections by address. Red on 77 (run 51423109003)",
+  "fix": "oss-invisible/firefox_antidetect_patch@c0e3cf16eca243288e66ef78d09c5cf30bf6a8ae",
+  "pr": "oss-invisible/firefox_antidetect_patch#0",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_doh_through_the_proxy_e2e.py::test_a_doh_that_would_fail_the_lookups_leaves_the_name_to_the_proxy[never-answers]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "behind a proxy, a persistent context with a DoH that never answers still made connections by address. Red on 77 (run 51423109003)",
+  "fix": "oss-invisible/firefox_antidetect_patch@c0e3cf16eca243288e66ef78d09c5cf30bf6a8ae",
+  "pr": "oss-invisible/firefox_antidetect_patch#0",
+  "added": "2026-12-23"
  }
 ]
