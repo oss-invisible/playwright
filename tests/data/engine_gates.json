@@ -69,7 +69,8 @@
       "the pointer of a PC with a touch screen is its declaration in every context",
       "decodingInfo with a key system answers the declared values",
       "a WebGL context enforces the limits it declares",
-      "the name of a frame is what its element says when it changes, on the same site and on another"
+      "the name of a frame is what its element says when it changes, on the same site and on another",
+      "behind a proxy, a page of a context that alone believes the certificate of the DoH server is asked of the proxy by its name"
     ],
     "files": {
       "tests/test_doh_through_the_proxy_e2e.py": "behind a proxy, a DoH slow only to open a connection is confirmed and the page is reached by address; one that would fail the lookups leaves the name to the proxy; an older engine does not run it; behind a proxy whose DoH only a context made with ignore_https_errors believes, the CONNECT of its page carries the name; on an older engine the hosts of the CONNECT are printed",
