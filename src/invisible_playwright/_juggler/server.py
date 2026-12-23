@@ -3318,6 +3318,11 @@ class RouteDispatcher(Dispatcher):
                        if params.get("headers") is not None else None,
             "postData": params.get("postData"),
         })
+        # ⛔ BEFORE THE COMMAND: a URL of another protocol (`file:` for an `http:` request) takes the engine down with it. Stock's server
+        # refuses it with this sentence, and the route stays unanswered, so the handler can still answer it.
+        new_url = params.get("url")
+        if new_url and urlsplit(new_url).scheme != urlsplit(self.request.url).scheme:
+            raise ProtocolException("New URL must have same protocol as overridden URL")
         # Before the command, not after: the document may commit before its
         # reply is read, and the lifecycle judges the commit by this.
         self.request.overridden(params)
@@ -3341,6 +3346,10 @@ class RouteDispatcher(Dispatcher):
         }))
 
     def op_redirect(self, params: Dict) -> Any:
+        # A redirect may go from `http` to `https` (a recorded one does); to any other protocol it is the command of `op_continue`.
+        scheme = urlsplit(params["url"]).scheme
+        if scheme not in ("http", "https", urlsplit(self.request.url).scheme):
+            raise ProtocolException("New URL must have same protocol as overridden URL")
         return self._send("Network.resumeInterceptedRequest",
                           {"url": params["url"]})
 
