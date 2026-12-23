@@ -90,6 +90,7 @@ def _hold(readings: Dict[str, Dict[str, Any]], scale: float) -> None:
     narrow_inner = round((wf.min_track_width(dpi) - 2 * border) / scale)
     for features, seen in readings.items():
         frame_w, frame_h = seen["normal"][2] - seen["normal"][0], seen["normal"][3] - seen["normal"][1]
+        assert abs(frame_w - 2 * border / scale) < 1, "%s at %s: the frame of the normal window is not two declared borders: %r" % (features, scale, seen["normal"])
         # innerWidth and outerWidth are two device sizes, each rounded to CSS pixels on its own, so at a fractional scale the frame a page subtracts differs by one pixel
         # between the minimum (round(166/1.25) - round(148/1.25) = 133 - 118) and a normal size (500 - 486): the device frame is the same, its CSS reading is not.
         narrow_frame = narrow - narrow_inner
