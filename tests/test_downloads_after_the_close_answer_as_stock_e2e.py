@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import os
 import re
+import time
+import warnings
 
 import pytest
 
@@ -28,7 +30,15 @@ def _answer(ask):
         return "refused: " + re.sub(r"^[A-Za-z]+\.\w+: ", "", str(exc).strip().splitlines()[0])
 
 
-def _steps(context, url, target):
+def _being_written(folder):
+    """Waits for the file of the held download to be in ``folder``, beside the finished one: the close comes while it is being written."""
+    deadline = time.monotonic() + 30
+    while len(os.listdir(folder)) < 2:
+        assert time.monotonic() < deadline, "the held download never reached its folder: %s" % os.listdir(folder)
+        time.sleep(0.05)
+
+
+def _steps(context, url, target, before_close=None):
     """A finished download and a held one, the close, then every question the client can ask."""
     page = context.new_page()
     page.goto(url, timeout=30_000)
@@ -41,8 +51,10 @@ def _steps(context, url, target):
     with page.expect_download(timeout=30_000) as held:
         page.click("#slow")
     held = held.value
-    context.close()
     folder = os.path.dirname(path)
+    if before_close is not None:
+        before_close(folder)
+    context.close()
     return {
         "the file was there": before,
         "the file is left": os.path.exists(path),
@@ -80,6 +92,24 @@ def test_the_downloads_go_with_their_context_as_on_stock(firefox_binary, tmp_pat
             ours, folder = _steps(context, url, str(tmp_path / "ours.bin"))
             # Looked at while the session is still running: its end removes the root whatever the close did.
             assert not os.path.exists(folder), "the folder of the closed context is left: %s" % os.listdir(folder)
+    finally:
+        release.set()
+        srv.shutdown()
+    assert ours == stock, "ours %r, stock %r" % (ours, stock)
+
+
+def test_a_context_closed_while_a_download_is_in_progress_leaves_nothing_and_says_nothing(firefox_binary, tmp_path):
+    from invisible_playwright import InvisiblePlaywright
+
+    stock = in_a_thread_of_its_own(lambda: _on_stock(str(tmp_path / "stock.bin")))
+    srv, url, release = _serve_held()
+    try:
+        with InvisiblePlaywright(seed=4261, binary_path=firefox_binary, headless=True) as running:
+            with warnings.catch_warnings(record=True) as said:
+                warnings.simplefilter("always")
+                ours, folder = _steps(running.new_context(accept_downloads=True), url, str(tmp_path / "ours.bin"), _being_written)
+            assert not os.path.exists(folder), "the folder of the closed context is left: %s" % os.listdir(folder)
+            assert [str(w.message) for w in said if "downloads of a closed context" in str(w.message)] == []
     finally:
         release.set()
         srv.shutdown()

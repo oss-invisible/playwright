@@ -5497,7 +5497,7 @@
   ],
   "defect": "a closed context left every file it had downloaded on disk until the end of the session, so a long session that opens and closes contexts grew without limit; Playwright removes them with the context",
   "fix": "oss-invisible/playwright@2b730538984864fa902835ef9b49deaa95fa36cc",
-  "pr": "oss-invisible/playwright#800",
+  "pr": "oss-invisible/playwright#0",
   "added": "2026-12-23"
  },
  {
