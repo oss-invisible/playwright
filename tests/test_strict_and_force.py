@@ -64,7 +64,7 @@ class _Injected:
                 % (selector, self.matches))
         return "element"
 
-    def element_states(self, frame, element, states):
+    def element_states(self, frame, element, states, unless_hidden=False):
         self.states_asked += 1
         if self.states_ok:
             return {"ok": True}
@@ -95,9 +95,6 @@ class _StrictViolation(Exception):
 class _Conn:
     def __init__(self):
         self.sent: list = []
-
-    def post(self, method, params=None, session=None):
-        pass
 
     def send(self, method, params=None, **kw):
         self.sent.append(method)

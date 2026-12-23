@@ -46,9 +46,6 @@ class _Engine(EventListeners):
         self.sent = []
         self._n = 0
 
-    def post(self, method, params=None, session=None):
-        pass
-
     def send(self, method, params=None, session=None, timeout=30.0):
         self.sent.append((method, params))
         if method == "Browser.createBrowserContext":

@@ -117,9 +117,6 @@ class HeldEngine:
         self.sent.append((method, dict(params)))
         return Reply(self, len(self.sent) - 1)
 
-    def post(self, method, params=None, session=None):
-        pass
-
     def send(self, method, params=None, session=None, timeout=None, **kw):
         return self.send_async(method, params or {}, session).wait(timeout)[0]
 

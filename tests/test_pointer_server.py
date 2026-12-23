@@ -74,9 +74,6 @@ class RecordingConnection:
         self.log = []
         self.current = None
 
-    def post(self, method, params=None, session=None):
-        pass
-
     def send(self, method, params=None, session=None, timeout=None, **kw):
         if method.startswith("Page.dispatch"):
             rec = {"t": round(self.clock.t, 9), "m": method}
@@ -113,7 +110,7 @@ class FakeInjected:
             return "el"
         return None
 
-    def element_states(self, f, el, states):
+    def element_states(self, f, el, states, unless_hidden=False):
         return {"ok": True}
 
     def evaluate(self, f, expr, **kw):

@@ -110,7 +110,7 @@ class _Inj:
     def dispose(self, f, element):
         self.disposed.append(element)
 
-    def element_states(self, f, element, states):
+    def element_states(self, f, element, states, unless_hidden=False):
         return {"ok": True}
 
     def scroll_into_view(self, f, element):
@@ -121,14 +121,9 @@ class _Lifecycle:
     main_frame = "frame-1"
 
 
-class _Connection:
-    def post(self, method, params=None, session=None):
-        pass
-
-
 def _actions():
     inj = _Inj()
-    a = Actions(_Connection(), "S", _Lifecycle(), inj, acts=PageActs())
+    a = Actions(None, "S", _Lifecycle(), inj, acts=PageActs())
     # The point is computed from the quad; here it is always usable, so the loop
     # reaches `run` on the first turn and the test is about what it did to get
     # there rather than about geometry.

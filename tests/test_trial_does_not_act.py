@@ -40,7 +40,7 @@ class _Injected:
     def query_selector(self, frame, selector, **kw):
         return "element"
 
-    def element_states(self, frame, element, states):
+    def element_states(self, frame, element, states, unless_hidden=False):
         self.states_asked += 1
         return {"ok": True}
 
@@ -67,9 +67,6 @@ class _Conn:
 
     def __init__(self):
         self.sent: list = []
-
-    def post(self, method, params=None, session=None):
-        pass
 
     def send(self, method, params=None, **kw):
         self.sent.append(method)

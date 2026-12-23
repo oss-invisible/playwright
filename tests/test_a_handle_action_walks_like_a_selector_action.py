@@ -74,9 +74,6 @@ class RecordingConnection:
         self.box = box
         self.log = []
 
-    def post(self, method, params=None, session=None):
-        pass
-
     def send(self, method, params=None, session=None, timeout=None, **kw):
         params = params or {}
         if method in ("Page.dispatchMouseEvent", "Page.dispatchTapEvent"):
@@ -114,7 +111,7 @@ class FakeInjected:
     def dispose(self, f, el):
         self.disposed.append(el)
 
-    def element_states(self, f, el, states):
+    def element_states(self, f, el, states, unless_hidden=False):
         return {"ok": True}
 
     def element_state(self, f, el, state):

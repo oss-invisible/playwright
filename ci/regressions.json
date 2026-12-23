@@ -1084,7 +1084,7 @@
    "windows"
   ],
   "defect": "a click on a page covered by many tabs that animate ran out its whole timeout waiting for the element to be stable, because the page was hidden until the first mouse event",
-  "fix": "oss-invisible/core@b31f8ba035d5781fe4beca205a7b64d74b000a59",
+  "fix": "oss-invisible/core@63179f4375a639d2d3403fcab413692f6f83e50b",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-23"
  },

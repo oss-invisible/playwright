@@ -11,6 +11,7 @@ keeps the client from moving the pointer first, which also chooses the tab.
 from __future__ import annotations
 
 import pytest
+from invisible_playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 
 OPENER = """<!doctype html><html><body>
 <button id="open">open</button><button id="go">go</button>
@@ -77,3 +78,20 @@ def test_a_page_already_in_front_reads_only_the_mouse(firefox_binary):
         log = page.evaluate("window.log")
         assert "click" in log, log
         assert [name for name in log if name in ("visibilitychange", "focus", "blur")] == [], log
+
+
+@pytest.mark.e2e
+def test_waiting_on_one_window_leaves_the_focus_of_another_alone(firefox_binary):
+    with _launch(firefox_binary, 4264) as browser:
+        context = browser.new_context()
+        waiting = context.new_page()
+        waiting.set_content('<button id="off" disabled>off</button>')
+        front = context.new_page()
+        front.set_content(OPENER)
+        front.bring_to_front()
+        front.wait_for_function("document.hasFocus()")
+        front.evaluate("window.log = []")
+        assert waiting.evaluate("document.visibilityState") == "visible"
+        with pytest.raises(PlaywrightTimeoutError):
+            waiting.click("#off", timeout=2000)
+        assert front.evaluate("window.log") == []
