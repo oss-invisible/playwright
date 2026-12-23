@@ -6168,6 +6168,17 @@
   "added": "2026-12-23"
  },
  {
+  "test": "tests/test_dualstack_services.py::test_the_name_of_the_stun_answers_a_client_after_the_literal_did_whatever_order_its_requests_arrive_in",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the name and the literal of the lab's STUN answered in whatever order the network gave, and nICEr keeps one or two of the two equal candidates by that order, so a WebRTC cell read one candidate more or less by chance, retail and ours alike (run 51407084253)",
+  "fix": "oss-invisible/playwright@b99001d6b4386238ba1be7f5a3a46fcac3de85ad",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-23"
+ },
+ {
   "test": "tests/test_the_count_of_the_ping_processes_of_a_run_does_not_depend_on_the_polling_alone.py::test_a_process_seen_before_the_end_of_its_exec_is_read_again_until_it_has_its_own_line_and_a_zombie_stays_unread_with_its_state_and_seconds",
   "os": [
    "linux",
