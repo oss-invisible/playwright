@@ -109,6 +109,7 @@ def test_a_window_opens_only_after_a_gesture_as_on_retail(firefox_binary, monkey
             return record
 
         retail, ours = run_retail_twin(CASE, firefox_binary, run, prefs={"remote.prefs.recommended": False})
+    print("window.open answered a window: retail %r, ours %r" % (retail["opened"], ours["opened"]))
     # the control of the reference: without it a retail that opens nothing, or everything, would make the two equal for nothing
     assert retail["blocker"] is True and retail["opened"]["second"][0] is True and retail["opened"]["onload"] is False, "BROKEN CONTROL, no finding about ours: %r" % (retail,)
     assert ours["blocker"] is True, "ours runs with the popup blocker off"
