@@ -78,6 +78,8 @@ ALL_DIMENSIONS = tuple(DIMENSIONS) + PROFILE_DIMENSIONS
 EXCLUDED = {
     P + "media.enumeration_ms": "the time of the first enumerateDevices(): a draw from its own stream, hundreds of values, "
                                 "no class of seeds to cover",
+    P + "storage.disk_capacity_kib": "the size of the volume: a disk size and the partitions beside it, each a draw of its "
+                                     "own stream, thousands of values, and the quota a page reads is the cap on every one",
 }
 #: Prefs that are a function of a dimension: {pref: the dimension}. They are not part of the dimension's value (so the
 #: stored features do not depend on which core emits them) and compute() CHECKS that, across the seeds, each takes exactly
