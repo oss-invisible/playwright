@@ -88,6 +88,17 @@
   "added": "2026-12-08"
  },
  {
+  "test": "tests/test_an_element_handle_serves_every_method_of_the_client_e2e.py::test_wait_for_selector_sees_only_what_is_inside_the_element",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "ElementHandle.wait_for_selector was answered as a method this server does not have",
+  "fix": "oss-invisible/playwright@49a4725723db0fb61e47fd050ec61dbdf7d9c702",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-23"
+ },
+ {
   "test": "tests/test_an_exception_inside_an_expect_block_leaves_no_callback.py::test_the_wait_of_a_block_that_raised_resumes_nothing",
   "os": [
    "linux",
@@ -2420,6 +2431,17 @@
   "fix": "oss-invisible/firefox_antidetect_patch@66c912adf8bf7e00f3f13bfd175d16776eb07c59",
   "pr": "oss-invisible/playwright#707",
   "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_closing_the_browser_closes_its_pages_and_contexts_e2e.py::test_closing_the_browser_closes_its_pages_and_contexts",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "browser.close() never told the client that its pages and contexts closed",
+  "fix": "oss-invisible/playwright@94b65bdb2d0650f4753c55abe5a07c8bc355c0a9",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-23"
  },
  {
   "test": "tests/test_the_questions_to_the_resolver_of_the_machine_are_read_by_the_processes_of_each_run.py::test_a_question_ours_asks_the_resolver_of_the_machine_that_retail_through_the_same_proxy_does_not_is_a_difference",
