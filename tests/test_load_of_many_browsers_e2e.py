@@ -7,16 +7,32 @@ from __future__ import annotations
 
 import asyncio
 import threading
+import time
+from collections import Counter
 
 import pytest
 
 import _load
+from _popup_geometry import in_a_thread_of_its_own
 from _slow_machine import slow_machine
+from _stock_twin import stock_client
 
 pytestmark = pytest.mark.e2e
 
 BROWSERS = 6
 CYCLES = 5
+CLIENTS = 8
+
+
+def _contexts(held):
+    return sum(count for name, count in held.items() if name == "BrowserContextDispatcher")
+
+
+def _until(done):
+    """Waits for ``done``; the bench's guard ends a wait nothing will ever satisfy, and the assertion after it says what is left."""
+    deadline = time.monotonic() + _load.REAPER_S
+    while not done() and time.monotonic() < deadline:
+        time.sleep(0.05)
 
 
 def test_browsers_of_many_threads_finish_every_action(firefox_binary):
@@ -70,6 +86,46 @@ def test_browsers_of_one_loop_finish_every_action(firefox_binary):
 
     with _load.Site() as base:
         asyncio.run(many(base))
+
+
+def test_a_served_browser_finishes_every_action_of_many_clients_and_forgets_what_they_closed(firefox_binary, tmp_path):
+    from invisible_playwright._juggler.remote import launch_server
+
+    errors = []
+
+    def held(server):
+        return Counter(type(obj).__name__ for obj in list(server._endpoint.server._objects.values()))
+
+    def one(base, endpoint):
+        try:
+            with stock_client()() as playwright:
+                browser = playwright.firefox.connect(endpoint)
+                try:
+                    for _ in range(CYCLES):
+                        context = browser.new_context()
+                        try:
+                            _load.visit(context.new_page(), base, downloads_to=str(tmp_path))
+                        finally:
+                            context.close()
+                finally:
+                    browser.close()
+        except BaseException as error:
+            errors.append(error)
+
+    with _load.Site() as base, launch_server(seed=20260723, binary_path=firefox_binary, headless=True) as server:
+        # One client first: what the server makes once and keeps for its life is there before the count.
+        in_a_thread_of_its_own(lambda: one(base, server.ws_endpoint), timeout=_load.GUARD_S)
+        _until(lambda: not _contexts(held(server)))
+        before = held(server)
+        threads = [threading.Thread(target=one, args=(base, server.ws_endpoint)) for _ in range(CLIENTS)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+        assert errors == []
+        # What a leaving client held is closed on the server after the client has gone: waited on, with the bench's guard.
+        _until(lambda: not (held(server) - before))
+        assert dict(held(server) - before) == {}
 
 
 def test_every_action_finishes_and_arrives_whole_on_a_slow_machine(firefox_binary):
