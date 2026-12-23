@@ -12,11 +12,11 @@ permissions:
 jobs:
   probe:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
-        leg: [1]
+        leg: [1, 2, 3, 4, 5]
     env:
       CORE_SHA: 58973ab3e46d8597ede04c1d0f5130627b149c32
       INVISIBLE_CORE_AUTOFIX: "off"
@@ -55,13 +55,15 @@ jobs:
         timeout-minutes: 10
         uses: ./.github/actions/retail-firefox
       - name: The test, socks5 arm, with the network logs (a lab with no proxy credential)
-        timeout-minutes: 15
+        timeout-minutes: 25
         run: |
-          for i in 1 2 3 4 5 6; do
+          for i in $(seq 1 16); do
             mkdir -p "$RUNNER_TEMP/logs/$i"
-            xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" env -u PYTEST_ADDOPTS MOZ_LOG="timestamp,sync,nsHttp:5,nsHostResolver:5,nsSocketTransport:5" MOZ_LOG_FILE="$RUNNER_TEMP/logs/$i/m-%PID" \
-              python -u -m pytest "tests/test_a_request_waits_for_the_lookup_of_its_name_only_when_it_opens_a_connection_e2e.py::test_a_connection_starts_when_the_lookup_of_its_name_ends[socks5]" \
-              -m e2e -o addopts= -p no:cacheprovider -p no:rerunfailures -s -q 2>&1 | tee "$RUNNER_TEMP/logs/$i/test.txt" | grep -E '"dns"|ours behind|retail:|passed|failed' || true
+            xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" env -u PYTEST_ADDOPTS MOZ_LOG="timestamp,nsHttp:5,nsHostResolver:4,nsSocketTransport:5" MOZ_LOG_FILE="$RUNNER_TEMP/logs/$i/m-%PID" \
+              python -u -m pytest "tests/test_a_request_waits_for_the_lookup_of_its_name_only_when_it_opens_a_connection_e2e.py::test_a_connection_starts_when_the_lookup_of_its_name_ends" \
+              -m e2e -o addopts= -p no:cacheprovider -p no:rerunfailures -s -q 2>&1 | tee "$RUNNER_TEMP/logs/$i/test.txt" | grep -E '"dns": 0,|passed|failed' || true
+            # only the first run (a green one to compare) and the runs where a page read an empty DNS phase keep their logs
+            if [ "$i" != 1 ] && ! grep -q '"dns": 0,' "$RUNNER_TEMP/logs/$i/test.txt"; then rm "$RUNNER_TEMP/logs/$i/"m-*; fi
           done
           du -sh "$RUNNER_TEMP/logs"; ls "$RUNNER_TEMP/logs/1" | head -30
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
