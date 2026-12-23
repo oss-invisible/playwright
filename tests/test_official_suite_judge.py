@@ -1,14 +1,18 @@
 """The judge and the runner of the upstream suite (official_suite/): what is red, what is green, and what the downloaded tests are given."""
+import json
 import os
 import subprocess
 import sys
+import types
 from pathlib import Path
 
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "official_suite"))
 import judge  # noqa: E402
+import ours as ours_side  # noqa: E402
 import plugin_log  # noqa: E402
+import remote_server  # noqa: E402
 import run  # noqa: E402
 
 pytestmark = pytest.mark.unit
@@ -293,3 +297,31 @@ def test_a_killed_process_loses_no_test(tmp_path):
 
 def test_the_downloaded_tests_get_no_token_of_the_job():
     assert run.without_tokens({"GITHUB_TOKEN": "a", "GH_TOKEN": "b", "Github_Token": "c", "PATH": "p"}) == {"PATH": "p"}
+
+# Every launch of the `ours` side starts the engine the job names: a round of the candidate of a new engine has a local seal with
+# no published assets, so a launch that does not pass the binary cannot start at all.
+@pytest.mark.parametrize("named", ["/engine/firefox", None])
+@pytest.mark.parametrize("launch", ["session", "server"])
+def test_a_launch_of_the_suite_starts_the_engine_the_job_names(monkeypatch, tmp_path, launch, named):
+    given = []
+
+    def launched(*args, **options):
+        given.append(options)
+        return types.SimpleNamespace(ws_endpoint="ws://127.0.0.1:1/x")
+
+    fake = types.ModuleType("invisible_playwright")
+    fake.InvisiblePlaywright = fake.launch_server = launched
+    monkeypatch.setitem(sys.modules, "invisible_playwright", fake)
+    if named:
+        monkeypatch.setenv("INVPW_BINARY_PATH", named)
+    else:
+        monkeypatch.delenv("INVPW_BINARY_PATH", raising=False)
+    if launch == "session":
+        ours_side._session(True, None, None)
+    else:
+        monkeypatch.setattr(ours_side, "install", lambda: None)
+        monkeypatch.setattr(remote_server.threading, "Event", lambda: types.SimpleNamespace(wait=lambda: None))
+        options = tmp_path / "options.json"
+        options.write_text(json.dumps({}), encoding="utf-8")
+        remote_server.main(str(options))
+    assert given[0].get("binary_path") == named
