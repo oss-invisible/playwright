@@ -1396,7 +1396,7 @@ class FrameDispatcher(Dispatcher):
     AT_ONCE = {
         "drop": "refuses at once: no engine command exists for it",
         "registerSelectorEngine": "refuses at once: the engines are baked into the injected script",
-        "setTestIdAttributeName": "refuses at once: the attribute is baked into the injected script",
+        "setTestIdAttributeName": "refuses at once: no client sends it to a Frame",
     }
 
     METHODS = {
@@ -2570,11 +2570,11 @@ class FrameDispatcher(Dispatcher):
         return None
 
     def op_set_test_id(self, params: Dict) -> Any:
+        """A Frame is not sent this: the client sends it to each BrowserContext, without asking for a reply, and `set_test_id_attribute` needs
+        nothing from the server, because the client writes the attribute's name into every `get_by_test_id` selector it builds."""
         raise ProtocolException(
-            "set_test_id_attribute() cannot be honoured after the injected "
-            "script is built: the attribute name is baked into it at "
-            "construction. Pass it when the page is created instead of "
-            "changing it mid-session")
+            "a Frame has no setTestIdAttributeName: the attribute's name "
+            "travels in each get_by_test_id selector")
 
     # ── tags the page runs ──────────────────────────────────────────────────
     def _add_tag(self, params: Dict, tag: str) -> Any:

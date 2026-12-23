@@ -53,7 +53,8 @@
 # the same name builds, and the unit suite has to run against it. The job
 # `from-branch` below builds the core from that branch (the branch of the same
 # name as this one, or the one a pull request declares with a `core-ref: <branch>`
-# line of its body, scripts/ci_core_branch.py) and refuses a wheel whose version is
+# line of its body, then, when the core has no branch of this name, the core line of
+# the release, ci/core-line; scripts/ci_core_branch.py) and refuses a wheel whose version is
 # not EXACTLY the pin: that is the check the `==` specifier makes at install time,
 # made here against the commit that is built. The wheel goes out as an artifact
 # (`artifact`), and the jobs that install this package install it first
@@ -94,6 +95,12 @@ on:
         description: >-
           Who asks, when more than one workflow of the same run calls this one (tests.yml and e2e.yml both do, from branch.yml): it is in the name of the
           artifact of the wheel, because upload-artifact v4 answers 409 for a name the run already holds.
+        type: string
+        default: ''
+      copy:
+        description: >-
+          The suffix of a second or third call by the same caller in one run (the copies of e2e.yml that tests.yml runs when the version is raised): it
+          goes into the name of the artifact of the wheel too.
         type: string
         default: ''
     outputs:
@@ -153,6 +160,7 @@ jobs:
         env:
           FROM_BRANCH: ${{ inputs.from-branch }}
           CALLER: ${{ inputs.caller }}
+          COPY: ${{ inputs.copy }}
         run: |
           python - <<'PY'
           import json, os, re, sys, time, tomllib, urllib.error, urllib.request
@@ -213,7 +221,8 @@ jobs:
                   f"(job `from-branch`).\n")
             # The attempt is in the name: upload-artifact v4 answers 409 for a name the run already holds, which a re-run of the jobs would hit.
             caller = os.environ.get("CALLER", "")
-            write("GITHUB_OUTPUT", f"available=true\nsource=branch\nartifact=core-wheel-{caller + '-' if caller else ''}{os.environ.get('GITHUB_RUN_ATTEMPT', '1')}")
+            copy = os.environ.get("COPY", "")
+            write("GITHUB_OUTPUT", f"available=true\nsource=branch\nartifact=core-wheel-{caller + copy + '-' if caller else ''}{os.environ.get('GITHUB_RUN_ATTEMPT', '1')}")
             sys.exit(0)
 
           from_branch = os.environ.get("FROM_BRANCH") == "true"
@@ -318,7 +327,7 @@ jobs:
         # The body is untrusted: it reaches the script through `env:` and a file, never through an interpolation in `run:`.
         run: |
           printf '%s' "$PR_BODY" > "$RUNNER_TEMP/pr_body.txt"
-          python scripts/ci_core_branch.py resolve --event "$EVENT" --ref-name "$REF_NAME" --head-ref "$HEAD_REF" --body-file "$RUNNER_TEMP/pr_body.txt" --pin "$PIN"
+          python scripts/ci_core_branch.py resolve --event "$EVENT" --ref-name "$REF_NAME" --head-ref "$HEAD_REF" --body-file "$RUNNER_TEMP/pr_body.txt" --pin "$PIN" --line-file ci/core-line
 
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
