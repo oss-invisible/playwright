@@ -27,7 +27,7 @@ EVERYWHERE = (
     "nav.userAgent", "nav.appVersion", "nav.appCodeName", "nav.product", "nav.platform", "nav.language", "nav.languages",
     "nav.hardwareConcurrency", "tz.zone", "tz.offsets", "tz.dateString", "intl.locale", "intl.number", "math.values", "gzip.os",
     "gl.vendor", "gl.renderer", "gl.unmaskedVendor", "gl.unmaskedRenderer", "gl.extensions", "gl.params", "gl2.params",
-    "font.widths", "canvas.hash", "media.decoding",
+    "font.widths", "canvas.hash", "media.decoding", "media.webrtc", "gl.pixels", "opfs.backslash",
 )
 
 #: Read in documents only: the screen, the media queries, the system colours.
@@ -46,7 +46,7 @@ HEADER_NAMES = ("nav.userAgent", "nav.language")
 ROADS = DOCUMENT_ROADS + WORKER_ROADS + (OFFSCREEN_ROAD, HEADER_ROAD)
 #: The names whose VALUE is the same on every machine: ours is the retail Firefox's, not only of its shape.
 VALUES_AS_RETAIL = ("math.values", "gzip.os", "nav.appCodeName", "nav.product", "nav.platform", "nav.oscpu", "nav.appVersion", "nav.userAgent",
-                    "screen.depth", "page.persisted")
+                    "screen.depth", "page.persisted", "opfs.backslash", "pointer.events")
 #: Lists whose length belongs to the person or the card: against the retail only the types of their items are compared; their values are
 #: compared among the roads of one browser.
 LENGTH_OF_THE_PERSON = ("nav.languages", "gl.extensions")
@@ -78,6 +78,11 @@ function __drawing(out, offscreen) {
     const info = gl.getExtension('WEBGL_debug_renderer_info');
     out['gl.unmaskedVendor'] = info ? gl.getParameter(info.UNMASKED_VENDOR_WEBGL) : null;
     out['gl.unmaskedRenderer'] = info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : null;
+    // only the bottom half is cleared: a context that is drawn upside down reads other bytes
+    gl.enable(gl.SCISSOR_TEST); gl.scissor(0, 0, 32, 16); gl.clearColor(0.2, 0.4, 0.6, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+    const pixels = new Uint8Array(32 * 32 * 4);
+    gl.readPixels(0, 0, 32, 32, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+    out['gl.pixels'] = __hash(Array.from(pixels).join(','));
   }
   const ctx = __canvas(offscreen, 240, 40).getContext('2d');
   out['font.widths'] = ['Arial', 'Segoe UI', 'Times New Roman', 'Courier New', 'Calibri', 'Leelawadee UI', 'Wingdings', 'sans-serif', 'serif', 'monospace']
@@ -107,6 +112,16 @@ async function readHere(offscreen) {
     const answers = await Promise.all(types.map(t => n.mediaCapabilities.decodingInfo(video(t))));
     out['media.decoding'] = answers.map(a => [a.supported, a.smooth, a.powerEfficient]);
   } catch (e) { out['media.decoding'] = 'error:' + e.name; }
+  try {
+    const answer = await n.mediaCapabilities.decodingInfo({type: 'webrtc', video: {contentType: 'video/VP8', width: 1280, height: 720, bitrate: 2000000, framerate: 30}});
+    out['media.webrtc'] = [answer.supported, answer.smooth, answer.powerEfficient];
+  } catch (e) { out['media.webrtc'] = 'error:' + e.name; }
+  try {
+    const root = await n.storage.getDirectory();
+    await root.getFileHandle('a\\b', {create: true});
+    out['opfs.backslash'] = 'created';
+    await root.removeEntry('a\\b');
+  } catch (e) { out['opfs.backslash'] = 'error:' + e.name; }
   if (__inWindow && !offscreen) {
     __try(out, 'screen.size', () => [screen.width, screen.height]);
     __try(out, 'screen.avail', () => [screen.availWidth, screen.availHeight, screen.availLeft, screen.availTop]);
@@ -143,6 +158,11 @@ self.onmessage = e => { if (e.ports && e.ports[0]) answer(e.ports[0]); else if (
 TOP_JS = r"""
 window.__reads = {};
 addEventListener('pageshow', e => { window.__persisted = e.persisted; });
+window.__pointer = [];
+for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) {
+  addEventListener(type, e => window.__pointer.push([e.type, e.pressure === undefined ? null : e.pressure, e.pointerType === undefined ? null : e.pointerType,
+    e.pointerId === undefined ? null : e.pointerId, e.button, e.buttons, e.detail].join(' ')), true);
+}
 window.__headers = {};
 addEventListener('message', e => { const m = e.data; if (m && m.road) window.__reads[m.road] = m.values; });
 const asked = w => new Promise(resolve => { w.onmessage = e => resolve(e.data); w.onerror = e => resolve({'worker.error': String(e.message)}); });
@@ -321,6 +341,9 @@ def walk(driver, sites, top: str) -> dict:
     closed = wait_until(lambda: driver.windows() == 1, 60, lambda: driver.wait_for_timeout(200))
     assert closed, "the popup closed itself and its window is still there: %d windows" % driver.windows()
     reads = driver.eval("window.__reads")
+    #: what the person's click on the button said of the pointer (its pressure among the rest): a road of its own, compared with the retail
+    until("window.__pointer.length >= 5")
+    reads["input"] = {"pointer.events": driver.eval("window.__pointer")}
     driver.eval("(window.__old = 1, 1)")
     press("reload")
     until("window.__old === undefined && window.__state === 'ran'")
