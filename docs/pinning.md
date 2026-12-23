@@ -140,7 +140,7 @@ browser's own interface, in CSS pixels: a pinned 1366x768 screen at 100% has 136
 |-----|------|---------|-------|
 | `hardware.concurrency` | int | `16` | [`navigator.hardwareConcurrency`](https://developer.mozilla.org/en-US/docs/Web/API/Navigator/hardwareConcurrency). Unpinned, it is a thread count of the family of processors the device comes with. A pin must be an even count of at least 2 and, beside an integrated GPU, a thread count of a processor of its family; another count is refused. |
 | `hardware.storage_quota_mb` | int | `10240` | `navigator.storage.estimate().quota / 1024**2`. Unpinned, it is the 10 GiB group cap Firefox gives on a disk of 100 GiB or more. A pin may be less, as on a small disk, but must be over 0 and at most 10240; another value is refused. |
-| `hardware.max_touch_points` | int | `0` | `navigator.maxTouchPoints`. `0` is what a desktop without a touchscreen reports, which is what the personas claim; it was a constant compiled into the binary until 2026-08-08, correct but not inspectable and not overridable. |
+| `hardware.max_touch_points` | int | `0` | `navigator.maxTouchPoints`. `0` is what a desktop without a touchscreen reports, which is what the personas claim; it was a constant compiled into the binary until 2026-08-08, correct but not inspectable and not overridable. `new_context(has_touch=True)` is refused while it is `0`. |
 | `hardware.voices` | str | *(the session language's voices)* | The speechSynthesis voice list, as the engine parses it: `name\|lang\|default\|localService`, comma separated. Unpinned, it follows the session's first language: English gives the English (United States) set, Italian the set of a Windows with English UI and Italian added, as measured on one; a language without a measured set keeps the English one, because a table has to be measured on a real install, not invented. A pin wins over the table. |
 | `hardware.fake_media_devices` | bool | `True` | One fake audio input and one fake video input on every host, so `enumerateDevices` does not report the machine's real hardware. Measured in a secure context (about:blank is not one, and measuring there made the two hosts look like they agreed because both returned nothing): Linux enumerated 0 real devices and Windows 2. |
 | `hardware.media_enumeration_ms` | int | `412` | How long the first `navigator.mediaDevices.enumerateDevices()` of a session takes, in ms. With `fake_media_devices` the engine no longer asks the host's audio stack for its speakers, whose time it was (15-40 ms on Linux, about 300 on Windows), and answers after this long on every host; later calls are fast, as in Firefox. Drawn from the seed between 240 and 640, the range retail Windows Firefox took on one machine in two states. Ignored with real devices. Needs firefox-45. |
@@ -162,8 +162,10 @@ share of Windows outputs is measured. Another output is a pin.
 | Key | Type | Example | Notes |
 |-----|------|---------|-------|
 | `audio.sample_rate` | int | `48000`, `44100` | `AudioContext.sampleRate`. |
-| `audio.output_latency_ms` | int | `20` | `AudioContext.outputLatency * 1000`. |
+| `audio.output_latency_ms` | int | `22`, `32`, `42` | `AudioContext.outputLatency * 1000`. |
 | `audio.max_channel_count` | int | `2`, `6`, `8` | `AudioDestinationNode.maxChannelCount`. |
+| `audio.start_delay_min_ms` | int | `137` | Lower bound of the time the first audio stream takes to start, in milliseconds. |
+| `audio.start_delay_max_ms` | int | `552` | Upper bound of the same time. |
 
 ### `codec.*` (booleans)
 
@@ -238,7 +240,6 @@ defaults, and they are not sampled.
 | `desktop.document_colors` | int | `0` | When the page's colours give way to the system's: `0`, the Windows default, only under a high-contrast theme. |
 | `desktop.select_styling` | bool | `True` | A page may style a `<select>`'s popup, as on Windows. |
 | `desktop.word_select_eats_space` | bool | `True` | A double click selects the word and the space after it, as on Windows; a page reads it with `getSelection()` after a real double click. |
-| `desktop.srgb_output` | bool | `True` | Tagged images are converted to sRGB instead of the host monitor's colour profile, which a small canvas reads back. |
 | `desktop.os_client_certs` | bool | `False` | Whether the operating system's personal certificates answer a server that asks for one. Off: the persona has none. |
 | `desktop.theme_accent` | bool | `False` | Whether the page-visible `AccentColor` follows the desktop theme's accent; on Windows it does not. |
 | `desktop.hour_cycle` | int | `0` | The clock format, `0` meaning the locale decides, as on Windows; otherwise the host's 12/24-hour setting changes every `toLocaleTimeString()`. |

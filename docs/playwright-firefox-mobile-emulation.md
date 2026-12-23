@@ -59,6 +59,9 @@ of them is rejected outright by Playwright, and the other is overridden by the b
 | `is_mobile` | Meta viewport tag and touch semantics | Applied | Rejected by Playwright, the call raises |
 | `screen` | The display size the page reports | Applied | Accepted at the protocol level, then overridden by the seeded engine |
 
+In invisible_playwright, `has_touch` must also match the machine the browser declares: on a PC without a touch screen (the
+default) `new_context(has_touch=True)` raises, and `tap()` raises on every machine for now; use `click()`.
+
 ## Why the iPhone preset does not translate to Firefox
 
 An iPhone-class preset that still carries `is_mobile` does not silently degrade when

@@ -1,0 +1,67 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>math</title>
+<div id="c"></div><div id="r"></div>
+<script>
+"use strict";
+// Every value a page reads of libxul's math: Math.*, the CSS math functions and a rotation matrix.
+const bits = (x) => new BigUint64Array(new Float64Array([x]).buffer)[0].toString(16).padStart(16, "0");
+const one = ["sin", "cos", "tan", "asin", "acos", "atan", "exp", "log", "log2", "cbrt"];
+const two = ["pow", "atan2", "hypot"];
+// The inputs come from a linear congruential generator: no Math function makes them.
+let state = 12345;
+const next = () => (state = (state * 1103515245 + 12345) % 2147483648) / 2147483648;
+function math() {
+  state = 12345;
+  const out = {};
+  for (const name of one) {
+    const row = [];
+    for (let i = 0; i < 2000; i++) {
+      let x = next() * 40 - 20;
+      if (name === "asin" || name === "acos") x = x / 20;
+      if (name === "log" || name === "log2") x = x + 20.000001;
+      if ((name === "sin" || name === "cos" || name === "tan") && i % 4 === 3) x = x * 1e7;
+      row.push(bits(Math[name](x)));
+    }
+    out[name] = row;
+  }
+  for (const name of two) {
+    const row = [];
+    for (let i = 0; i < 2000; i++) {
+      let a = next() * 40 - 20, b = next() * 40 - 20;
+      if (name === "pow") a = a + 20.000001;
+      row.push(bits(Math[name](a, b)));
+    }
+    out[name] = row;
+  }
+  out.witness = [bits(Math.pow(29.5, -4.75))];
+  return out;
+}
+function css() {
+  const c = document.getElementById("c"), r = document.getElementById("r");
+  const out = { calc: [], rotate: [] };
+  state = 999;
+  for (let i = 0; i < 400; i++) {
+    const a = (next() * 20 - 10).toFixed(6), b = (next() * 4 + 0.5).toFixed(6);
+    const row = [];
+    for (const e of [`sin(${a}rad)`, `cos(${a}rad)`, `tan(${a}rad)`, `pow(${b}, ${a})`, `exp(${a})`, `log(${b})`,
+                     `asin(${b} / 5) / 1rad`, `atan2(${a}, ${b}) / 1rad`, `hypot(${a}, ${b})`]) {
+      c.style.cssText = "width: 1px";
+      c.style.setProperty("width", `calc(abs(${e}) * 1000px)`);
+      row.push(getComputedStyle(c).width + " " + c.style.width);
+    }
+    out.calc.push(row);
+    r.style.cssText = `transform: rotate(${a}rad) skewX(${b}rad)`;
+    out.rotate.push(getComputedStyle(r).transform + " " + new DOMMatrix().rotate(Number(a) * 57).toString());
+  }
+  return out;
+}
+window.__result = null;
+(async () => {
+  const source = `const bits=${bits.toString()}; postMessage(bits(Math.pow(29.5, -4.75)));`;
+  const worker = new Worker(URL.createObjectURL(new Blob([source], { type: "text/javascript" })));
+  const inWorker = await new Promise((done) => (worker.onmessage = (m) => done(m.data)));
+  window.__result = { math: math(), css: css(), worker: inWorker };
+  if (location.search === "?post") await fetch("/result", { method: "POST", body: JSON.stringify(window.__result) });
+})();
+</script>

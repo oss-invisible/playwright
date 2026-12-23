@@ -178,6 +178,9 @@ SEEDS_FILE = ROOT / "ci" / "persona-seeds.json"
 #: The seeds the A/B oracle of the page uses today (scripts/ci_host_gate.py: SEEDS), when ci/persona-seeds.json has no "candidate" key.
 FALLBACK_SEEDS = (11, 12, 13)
 CANDIDATE = "candidate"
+#: The manifest a part of a split ``ab`` writes beside its transcripts, and the file it is in (see PARTS below).
+PART_FORMAT = "ab-network-part/1"
+PART_FILE = "part.json"
 #: The most times the engine sends one STUN request (a transmit and its retransmissions) before it gives the transaction up: the pref
 #: ``media.peerconnection.ice.stun_client_maximum_transmits`` (modules/libpref/init/all.js), 7. The first RTO is 100 ms and doubles, so how
 #: MANY transactions a walk has is the engine's and is compared, and how many datagrams each took is the network's timing and is not: a
@@ -194,6 +197,9 @@ MAX_ROUNDS = 8
 H3_VISITS = 5
 #: The safety nets of a run, in seconds: a launch that does not come back, a run that does not end. Never a verdict.
 RUN_TIMEOUT_S = 40 * 60
+#: The fewest leaves a comparison holds, per system. A minimal but complete run of ONE seed (one request on each road, tests/test_ab_network.py) holds about 670; a real one holds several
+#: times that. A floor of 500 says "the run saw something on every road" and nothing more: it is raised to a fraction of the measured count once the A/A has measured it.
+FLOOR = {"linux": 500, "win32": 500}
 WAIT_S = 30
 #: The guard of the two waits that end a visit of the HTTPS and HTTP/3 walks (``settle_visit``): the deadline of a HANG, as ``profile_p4.HANG_GUARD_MS`` is for the journey
 #: (a test holds the two equal). A healthy browser reaches both far inside it; one that reaches it has stopped, and the visit says so as an error of the transcript.
@@ -2722,8 +2728,24 @@ def walk_seed(binary: str, seed: int, with_idle: bool, patch: Any) -> Dict[str, 
     return body
 
 
-def run(binary: str, label: str, seeds: Tuple[int, ...], out: Path) -> int:
-    """One engine, every seed: the transcript JSON. The idle launches run on the first seed only (what an idle browser asks is the engine's, not the persona's).
+def engine_identity(binary: str, seal: Optional[str]) -> Dict[str, Optional[str]]:
+    """What the parts of a split run must agree on: the ``BuildID=`` and ``Version=`` of the ``application.ini`` beside the browser, and the sha256 of the seal it ran under."""
+    identity: Dict[str, Optional[str]] = {"build": None, "version": None, "seal": None}
+    try:
+        text = (Path(binary).parent / "application.ini").read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        text = ""
+    for key, name in (("build", "BuildID"), ("version", "Version")):
+        found = re.search(r"^%s=(\S+)\s*$" % name, text, re.M)
+        identity[key] = found.group(1) if found else None
+    if seal and Path(seal).is_file():
+        identity["seal"] = hashlib.sha256(Path(seal).read_bytes()).hexdigest()
+    return identity
+
+
+def run(binary: str, label: str, seeds: Tuple[int, ...], out: Path, with_idle: bool = True) -> int:
+    """One engine, every seed: the transcript JSON. The idle launches run on the first seed only (what an idle browser asks is the engine's, not the persona's); a part of a split run
+    that does not hold the first seed of the whole list runs none (``with_idle``).
 
     A probe sees how every launch's parent ends (scripts/ci_crash_evidence.py): ``exits`` of the transcript, outside the leaves that are compared; a code other than 0 is red in
     ``compare_transcripts``, and what the launch left (the core through gdb, the build ids, the ``.extra`` and the minidump names; this oracle runs no strace) is saved in the folder
@@ -2738,6 +2760,7 @@ def run(binary: str, label: str, seeds: Tuple[int, ...], out: Path) -> int:
 
         _lab_egress.install(patch, work)
         transcript: Dict[str, Any] = {"format": FORMAT, "label": label, "platform": sys.platform, "binary": binary, "seeds": {}}
+        transcript["identity"] = engine_identity(binary, os.environ.get("INVISIBLE_SEAL_FILE"))
         EVIDENCE.clear()
         BROWSER_DNS.clear()
         global RUN_LABEL
@@ -2745,7 +2768,7 @@ def run(binary: str, label: str, seeds: Tuple[int, ...], out: Path) -> int:
         for index, seed in enumerate(seeds):
             print("=== %s: seed %d" % (label, seed))
             sys.stdout.flush()
-            transcript["seeds"][str(seed)] = walk_seed(binary, seed, index == 0, patch)
+            transcript["seeds"][str(seed)] = walk_seed(binary, seed, with_idle and index == 0, patch)
         crash.stop_probe()
         transcript["evidence"] = {"format": EVIDENCE_FORMAT, "seeds": dict(EVIDENCE), "browser_dns": dict(BROWSER_DNS)}
         transcript["exits"] = probe.document()
@@ -2789,12 +2812,14 @@ def engine_env(seal: Optional[str], python: Optional[str] = None) -> Dict[str, s
     return env
 
 
-def run_engine(binary: str, seal: Optional[str], label: str, seeds: Tuple[int, ...], out: Path, python: Optional[str] = None) -> int:
+def run_engine(binary: str, seal: Optional[str], label: str, seeds: Tuple[int, ...], out: Path, python: Optional[str] = None, with_idle: bool = True) -> int:
     """``run`` in a process of its own: the seal a process runs under is read at import, so each engine gets its own. `python` is the published set's: the control
     side runs in the venv that holds the published core and wrapper, never in the candidate's."""
     env = engine_env(seal, python)
     env[crash.CRASH_DIR_ENV] = str(Path(out).parent / (Path(out).stem + ".crash"))  # footprint-68.json -> transcript-68.crash/: what a launch that did not end with 0 left
     command = [python or sys.executable, "-u", str(Path(__file__).resolve()), "run", "--binary", binary, "--label", label, "--seeds", ",".join(map(str, seeds)), "--out", str(out)]
+    if not with_idle:
+        command.append("--no-idle")
     print("=== run %s: %s (seal %s)" % (label, binary, seal or "the one this process has"))
     sys.stdout.flush()
     from ci_ab_oracle import own_cache_env
@@ -2980,6 +3005,174 @@ def compare_files(a: Path, b: Path, out: Optional[Path], floor: int, volatile_pa
     return report
 
 
+def aa_step(args: argparse.Namespace, first: Path, again: Path, out: Path) -> Dict[str, Any]:
+    """The A/A of two transcripts: the diff, and the proposal of the volatile entries for the leaves that differed."""
+    aa = compare_files(first, again, out / "diff-a-a.json", args.floor, args.volatile, control=True)
+    proposal = propose_volatile(aa)
+    if proposal:
+        write_json(out / "volatile-proposal.json", {"format": VOLATILE_FORMAT + "-proposal", "patterns": proposal,
+                                                     "note": "leaves that differed between two runs of one engine; each needs a reason before it enters ci/ab-network-volatile.json"})
+    return aa
+
+
+def ab_step(args: argparse.Namespace, first: Path, candidate: Path, out: Path, broken: bool) -> int:
+    """The A/B of two transcripts and the exit code; a broken control is 2 whatever the candidate says."""
+    result = compare_files(first, candidate, out / "diff.json", args.floor, args.volatile, control=False, declared_path=args.declared)
+    return 2 if broken else judge(result, control=False)
+
+
+# ---------------------------------------------------------------------------------------------------------------------------------
+#  PARTS. A run over many seeds is split by seed: part i of n runs seeds[i-1::n] with every engine (published, again, candidate) on one machine and judges nothing;
+#  `ab-join` puts the "seeds" of the parts together and runs the very same comparisons once. The idle launches and exit pings are in the part that holds the first seed.
+# ---------------------------------------------------------------------------------------------------------------------------------
+def parse_part(text: str) -> Tuple[int, int]:
+    """``i/n`` -> ``(i, n)`` with 1 <= i <= n and n at least 2."""
+    found = re.match(r"^(\d+)/(\d+)$", (text or "").strip())
+    if not found or not 1 <= int(found.group(1)) <= int(found.group(2)) or int(found.group(2)) < 2:
+        raise ValueError("--part is %r: expected i/n with 1 <= i <= n and n at least 2" % text)
+    return int(found.group(1)), int(found.group(2))
+
+
+def part_seeds(seeds: Tuple[int, ...], part: int, of: int) -> Tuple[int, ...]:
+    return tuple(seeds[part - 1::of])
+
+
+def transcript_names(tag: str, with_candidate: bool) -> List[Tuple[str, str]]:
+    """(file name, label) of the engines a run writes: the published one, its repetition and, with a candidate, the candidate."""
+    short = tag.rsplit("-", 1)[-1]
+    names = [("transcript-%s.json" % short, tag), ("transcript-%s-again.json" % short, tag + "-again")]
+    if with_candidate:
+        names.append(("transcript-%s.json" % CANDIDATE, CANDIDATE))
+    return names
+
+
+def cmd_part(args: argparse.Namespace, binary: str, seal: Optional[str], python: Optional[str], seeds: Tuple[int, ...], out: Path) -> int:
+    part, of = parse_part(args.part)
+    mine = part_seeds(seeds, part, of)
+    if not mine:
+        print("FAIL part %s of the %d seeds holds no seed" % (args.part, len(seeds)))
+        return 2
+    idle = {} if part == 1 else {"with_idle": False}
+    problems = []
+    for name, label in transcript_names(args.engine_tag, bool(args.candidate and not args.a_a)):
+        path = out / name
+        if label == CANDIDATE:
+            code = run_engine(args.candidate, args.candidate_seal, label, mine, path, **idle)
+        else:
+            code = run_engine(binary, seal, label, mine, path, **dict(idle, **({"python": python} if python else {})))
+        if code != 0 or not path.is_file():
+            problems.append("the run %s did not produce a transcript" % label)
+    write_json(out / PART_FILE, {"format": PART_FORMAT, "part": part, "of": of, "engine_tag": args.engine_tag, "seeds": list(seeds), "part_seeds": list(mine),
+                                 "candidate": bool(args.candidate and not args.a_a)})
+    if problems:
+        print("\n".join("FAIL " + p for p in problems))
+        return 2
+    print("part %d/%d written for seeds %s: nothing is judged here, ab-join judges the parts together" % (part, of, ",".join(map(str, mine))))
+    return 0
+
+
+def join_parts(folders: List[Path], seeds: Tuple[int, ...], with_candidate: bool, work: Path) -> Tuple[List[str], Dict[str, Dict[str, Any]]]:
+    """``(problems, {file name: merged transcript})``. A part, a seed or an engine that is missing, a seed twice, or a tag, build, version or seal that differs between the
+    parts or between the published engine and its repetition, is a problem; with any problem nothing is judged."""
+    problems: List[str] = []
+    parts: Dict[int, Tuple[Path, Dict[str, Any]]] = {}
+    for folder in folders:
+        try:
+            manifest = json.loads((Path(folder) / PART_FILE).read_text(encoding="utf-8"))
+            assert manifest["format"] == PART_FORMAT
+        except (OSError, ValueError, KeyError, AssertionError):
+            problems.append("%s holds no %s of format %s" % (folder, PART_FILE, PART_FORMAT))
+            continue
+        if manifest["part"] in parts:
+            problems.append("part %s is there twice" % manifest["part"])
+        parts[manifest["part"]] = (Path(folder), manifest)
+    if problems or not parts:
+        return problems or ["no part was given"], {}
+    of = parts[min(parts)][1]["of"]
+    tag = parts[min(parts)][1]["engine_tag"]
+    missing = [i for i in range(1, of + 1) if i not in parts]
+    if missing or len(parts) != of:
+        problems.append("the parts are %s of %d: missing %s" % (sorted(parts), of, missing))
+    for index, (folder, manifest) in sorted(parts.items()):
+        if (manifest["of"], manifest["engine_tag"]) != (of, tag):
+            problems.append("part %d is of %s parts of %s, the first of %d of %s" % (index, manifest["of"], manifest["engine_tag"], of, tag))
+        if manifest["seeds"] != list(seeds) or manifest["part_seeds"] != list(part_seeds(seeds, index, of)):
+            problems.append("part %d ran seeds %s of %s, not its seeds of %s" % (index, manifest["part_seeds"], manifest["seeds"], list(seeds)))
+        if manifest["candidate"] != with_candidate:
+            problems.append("part %d ran %s candidate" % (index, "with a" if manifest["candidate"] else "without a"))
+    if problems:
+        return problems, {}
+    merged: Dict[str, Dict[str, Any]] = {}
+    for name, label in transcript_names(tag, with_candidate):
+        loaded = []
+        for index, (folder, manifest) in sorted(parts.items()):
+            try:
+                t = json.loads((folder / name).read_text(encoding="utf-8"))
+                assert t["format"] == FORMAT and t["label"] == label and t["identity"]["build"] and t["identity"]["version"]
+                assert t["exits"]["format"] and t["evidence"]["format"]
+            except (OSError, ValueError, KeyError, TypeError, AssertionError):
+                problems.append("part %d has no whole transcript %s of the run %s (with its identity, exits and evidence)" % (index, name, label))
+                continue
+            if sorted(t["seeds"]) != sorted(str(s) for s in manifest["part_seeds"]):
+                problems.append("part %d, run %s: the transcript holds seeds %s, not %s" % (index, label, sorted(t["seeds"]), manifest["part_seeds"]))
+            idle = sorted(seed for seed, body in t["seeds"].items() if "idle" in body)
+            if idle != ([str(seeds[0])] if index == 1 else []):
+                problems.append("part %d, run %s: the idle launches ran on seeds %s" % (index, label, idle))
+            loaded.append((index, t))
+        if len(loaded) != of:
+            continue
+        head = loaded[0][1]
+        for index, t in loaded[1:]:
+            if (t["identity"], t["platform"]) != (head["identity"], head["platform"]):
+                problems.append("run %s: part %d ran %s on %s, part 1 ran %s on %s" % (label, index, t["identity"], t["platform"], head["identity"], head["platform"]))
+        whole = dict(head, seeds={}, evidence=dict(head["evidence"], seeds={}, browser_dns={}))
+        whole["exits"] = dict(head["exits"], launches=[], launches_without_connection=[],
+                              stderr_said=" ".join(t["exits"].get("stderr_said") or "" for _i, t in loaded).strip() or head["exits"].get("stderr_said"))
+        for _index, t in loaded:
+            whole["seeds"].update(t["seeds"])
+            whole["evidence"]["seeds"].update(t["evidence"].get("seeds") or {})
+            whole["evidence"]["browser_dns"].update(t["evidence"].get("browser_dns") or {})
+            whole["exits"]["launches"] += t["exits"].get("launches") or []
+            whole["exits"]["launches_without_connection"] += t["exits"].get("launches_without_connection") or []
+        # The known Mozilla defects are judged by the engine version beside the binary: this machine has no engine, so it gets the version the parts recorded.
+        engine = work / label
+        engine.mkdir(parents=True, exist_ok=True)
+        (engine / "application.ini").write_text("[App]\nVersion=%s\n" % head["identity"]["version"], encoding="utf-8", newline="\n")
+        whole["binary"] = str(engine / "firefox")
+        merged[name] = whole
+    if not problems:
+        published, again = [merged[name]["identity"] for name, _label in transcript_names(tag, False)]
+        if published != again:
+            problems.append("the published engine ran %s and its repetition %s" % (published, again))
+    return problems, merged
+
+
+def cmd_join(args: argparse.Namespace) -> int:
+    load_declared(args.declared) if args.candidate else None
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    seeds = parse_seeds(args.seeds)
+    work = Path(tempfile.mkdtemp(prefix="ab-network-join-"))
+    try:
+        problems, merged = join_parts(list(args.parts), seeds, args.candidate, work)
+        if problems:
+            print("\n".join("FAIL " + p for p in problems))
+            return 2
+        names = []
+        for name, transcript in merged.items():
+            write_json(out / name, transcript)
+            names.append(out / name)
+        if args.floor is None:
+            args.floor = FLOOR["win32" if merged[names[0].name]["platform"] == "win32" else "linux"]
+        aa = aa_step(args, names[0], names[1], out)
+        broken = aa["verdict"] != "green"
+        if not args.candidate:
+            return judge(aa, control=True)
+        return ab_step(args, names[0], names[2], out, broken)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
 def cmd_ab(args: argparse.Namespace) -> int:
     if args.candidate and not args.a_a:
         load_declared(args.declared)  # a malformed file is refused before the runs, not after them
@@ -3002,6 +3195,8 @@ def cmd_ab(args: argparse.Namespace) -> int:
     work = Path(tempfile.mkdtemp(prefix="ab-network-"))
     try:
         binary, seal, python = published_engine(args, work)
+        if args.part:
+            return cmd_part(args, binary, seal, python, seeds, out)
         tag = args.engine_tag.rsplit("-", 1)[-1]
         first, again = out / ("transcript-%s.json" % tag), out / ("transcript-%s-again.json" % tag)
         problems = []
@@ -3011,11 +3206,7 @@ def cmd_ab(args: argparse.Namespace) -> int:
         if problems:
             print("\n".join("FAIL " + p for p in problems))
             return 2
-        aa = compare_files(first, again, out / "diff-a-a.json", args.floor, args.volatile, control=True)
-        proposal = propose_volatile(aa)
-        if proposal:
-            write_json(out / "volatile-proposal.json", {"format": VOLATILE_FORMAT + "-proposal", "patterns": proposal,
-                                                         "note": "leaves that differed between two runs of one engine; each needs a reason before it enters ci/ab-network-volatile.json"})
+        aa = aa_step(args, first, again, out)
         broken = aa["verdict"] != "green"
         if args.a_a or not args.candidate or (broken and not args.measure):
             return judge(aa, control=True)
@@ -3023,8 +3214,7 @@ def cmd_ab(args: argparse.Namespace) -> int:
         if run_engine(args.candidate, args.candidate_seal, CANDIDATE, seeds, candidate) != 0 or not candidate.is_file():
             print("FAIL the run of the candidate did not produce a transcript")
             return 2
-        result = compare_files(first, candidate, out / "diff.json", args.floor, args.volatile, control=False, declared_path=args.declared)
-        return 2 if broken else judge(result, control=False)
+        return ab_step(args, first, candidate, out, broken)
     finally:
         shutil.rmtree(work, ignore_errors=True)
 
@@ -3037,6 +3227,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     r.add_argument("--label", default="engine")
     r.add_argument("--seeds", default=None)
     r.add_argument("--out", type=Path, required=True)
+    r.add_argument("--no-idle", action="store_true", help="a part of a split run that does not hold the first seed of the whole list")
     h = sub.add_parser("hunt-run", help="one engine: the WebRTC walk of one seed, n times (what AB_NETWORK_HUNT makes `ab` run)")
     h.add_argument("--binary", required=True)
     h.add_argument("--label", required=True)
@@ -3066,16 +3257,27 @@ def main(argv: Optional[List[str]] = None) -> int:
     a.add_argument("--volatile", type=Path, default=VOLATILE_FILE)
     a.add_argument("--declared", type=Path, default=DECLARED_FILE, help="the declared differences of the A/B (the A/A never applies them)")
     a.add_argument("--a-a", action="store_true", help="only the A/A")
+    a.add_argument("--part", default=None, help="i/n: run only seeds[i-1::n] with every engine and judge nothing (ab-join judges the parts)")
+    w = sub.add_parser("ab-join", help="the parts of a split `ab`: their transcripts put together, judged as one run")
+    w.add_argument("--parts", type=Path, nargs="+", required=True, help="one folder per part (its transcripts and its part.json)")
+    w.add_argument("--out", type=Path, required=True)
+    w.add_argument("--candidate", action="store_true", help="the parts ran a candidate")
+    w.add_argument("--seeds", default=None)
+    w.add_argument("--floor", type=int, default=None, help="the fewest leaves (default: FLOOR of the parts' system)")
+    w.add_argument("--volatile", type=Path, default=VOLATILE_FILE)
+    w.add_argument("--declared", type=Path, default=DECLARED_FILE)
     a.add_argument("--measure", action="store_true", help="with a candidate: run the A/B even when the A/A is broken (the exit code is still 2)")
     args = ap.parse_args(argv)
     if args.cmd == "run":
-        return run(args.binary, args.label, parse_seeds(args.seeds), args.out)
+        return run(args.binary, args.label, parse_seeds(args.seeds), args.out, not args.no_idle)
     if args.cmd == "hunt-run":
         return hunt_run(args.binary, args.label, args.seed, args.n, args.out)
     if args.cmd == "compare":
         return judge(compare_files(args.a, args.b, args.out, args.floor, args.volatile, args.a_a, args.declared), args.a_a)
     if args.cmd == "judge":
         return judge(json.loads(args.diff.read_text(encoding="utf-8")), args.a_a)
+    if args.cmd == "ab-join":
+        return cmd_join(args)
     return cmd_ab(args)
 
 

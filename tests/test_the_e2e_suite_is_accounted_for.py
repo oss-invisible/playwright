@@ -31,7 +31,6 @@ from __future__ import annotations
 
 import functools
 import json
-import subprocess
 import sys
 from pathlib import Path
 
@@ -43,6 +42,7 @@ ROOT = Path(__file__).resolve().parent.parent
 REQUIRED = ROOT / "ci" / "required-suites.json"
 sys.path.insert(0, str(ROOT / "scripts"))
 import ci_verdict  # noqa: E402  (the loader of the rows: min_tests is the list plus its fragments)
+import _one_collection  # noqa: E402
 import plan_e2e_parts  # noqa: E402
 MARKER = "e2e"
 
@@ -70,6 +70,8 @@ EXCLUDED = {
         (_BOTH, "wrapper.e2e.stock_twin.select: the same steps on a reference (Playwright's own Firefox, or retail Firefox 159 for the chrome popups) and on ours, which only the legs of that row install; the whole-suite rows have neither"),
     "tests/test_a_tooltip_opens_at_the_pointer_e2e.py":
         (_BOTH, "wrapper.e2e.stock_twin.tooltip: the same steps on a reference (Playwright's own Firefox, or retail Firefox 159 for the chrome popups) and on ours, which only the legs of that row install; the whole-suite rows have neither"),
+    "tests/test_a_position_lands_inside_the_border_as_on_stock_e2e.py":
+        (_BOTH, "wrapper.e2e.stock_twin.dnd (third file): the same steps on Playwright's own Firefox and on ours, which only the legs of that row install; the whole-suite rows have no reference"),
     "tests/test_a_press_outside_an_open_datalist_list_ends_as_on_stock_e2e.py":
         (_BOTH, "wrapper.e2e.stock_twin.dnd (second file): the same steps on a reference (Playwright's own Firefox, or retail Firefox 159 for the chrome popups) and on ours, which only the legs of that row install; the whole-suite rows have neither"),
     "tests/test_intersection_and_lazy_loading_in_a_frame_of_another_site_e2e.py":
@@ -114,6 +116,10 @@ EXCLUDED = {
         (_BOTH, "wrapper.e2e.doh: the surfaces of the zone test read on ours behind the same SOCKS5 lab gateway while the exit moves and the persona file is saved, in both orders; it takes its surfaces and its double from the zone test of the same row, whose retail run is its stock-test, so it runs in that row once and not in a whole-suite row"),
     "tests/test_a_change_of_the_persona_file_reaches_a_service_worker_and_a_dedicated_worker_e2e.py":
         (_BOTH, "wrapper.e2e.doh: the GPU a dedicated worker reads across a change of the persona file, on retail Firefox 159 (the control: it reads one value in the same window) and on ours (two values, the old and the new), and only the legs of that row install retail; the whole-suite rows have no reference"),
+    "tests/test_a_request_waits_for_the_lookup_of_its_name_only_when_it_opens_a_connection_e2e.py":
+        (_BOTH, "wrapper.e2e.doh: retail Firefox 159 connected directly to the same FakeDoh is the control, and only the legs of that row and the network cells jobs (e2e-network-cells-* in e2e.yml, part 6) install retail; the whole-suite rows have no reference"),
+    "tests/test_a_page_opens_behind_a_proxy_when_the_doh_does_not_answer_e2e.py":
+        (_BOTH, "wrapper.e2e.doh: retail Firefox 159 behind the same proxy and the same DoH provider is the control of every case, and only the legs of that row and the network cells jobs (e2e-network-cells-* in e2e.yml, part 7) install retail; the whole-suite rows have no reference"),
     "tests/test_connects_to_a_proxy_that_asks_for_credentials_are_as_retail_sends_them_e2e.py":
         (_BOTH, "wrapper.e2e.doh: the same visit on retail Firefox 159 behind a lab proxy that asks for credentials (HTTP and HTTPS, the control) and on ours behind the same double, and only the legs of that row and the network cells jobs (e2e-network-cells-* in e2e.yml, part 1) install retail; the whole-suite rows have no reference"),
     "tests/test_the_proxy_sees_one_request_without_credentials_for_the_captive_portal_e2e.py":
@@ -175,20 +181,21 @@ EXCLUDED = {
         (("windows",), "skips on Windows: the Linux text path"),
     "tests/test_the_windows_version_is_the_declared_one_e2e.py":
         (("linux",), "skips on Linux: the engine declares the version of Windows only on Windows (the process environment block is a Windows structure), and its refusal of a missing declaration is a Windows start"),
-    "tests/test_a_windows_host_below_the_declared_builds_is_refused_e2e.py":
+    "tests/test_a_windows_host_below_the_declared_builds_opens_a_page_e2e.py":
         (_BOTH, "wrapper.e2e.host_floor: needs a Windows host below build 26100 (windows-2022), so it has its own row; Linux has no Windows build"),
+    "tests/test_the_engine_starts_on_linux_distributions_e2e.py":
+        (_BOTH, "wrapper.e2e.distributions.linux.1 to .6: the cells of ci/linux-images with the package of the checkout and the engine under test, split in six parts, one test function each, in jobs of their own; the whole-suite rows have no images"),
+    "tests/test_a_windows_host_without_native_https_records_connects_as_retail_e2e.py":
+        (_BOTH, "wrapper.e2e.host_floor: needs a Windows host below build 22000 (windows-2022), so it has its own row; Linux has no Windows resolver"),
 }
 #: Changed by hand, together with the list above: an exclusion is a test the candidate does not run, and it may not be added in silence.
-EXCLUDED_COUNT = 61
+EXCLUDED_COUNT = 66
 
 
 @functools.lru_cache(maxsize=None)
 def _collected():
     """Every node id the marker collects, parameters included (the files of the round after the publication are left out by the conftest)."""
-    done = subprocess.run([sys.executable, "-m", "pytest", "--collect-only", "-q", "-p", "no:cacheprovider", "-o", "addopts=", "-m", MARKER, "tests"],
-                          cwd=ROOT, capture_output=True, text=True, timeout=300)
-    assert done.returncode == 0, "the collection failed: " + done.stdout[-1500:] + done.stderr[-500:]
-    return frozenset(line.strip() for line in done.stdout.splitlines() if "::" in line)
+    return frozenset(_one_collection.collected(MARKER))
 
 
 def _rows():

@@ -121,6 +121,7 @@ import contextlib
 import datetime
 import collections
 import gzip
+import hashlib
 import ipaddress
 import json
 import ntpath
@@ -1171,7 +1172,51 @@ class TraceError(RuntimeError):
 def trace_not_started(e: TraceError) -> str:
     """The problem line of a trace that could not be started: what Windows said, and "it needs an administrator" only when Windows said access denied
     (run 45257629988, seed 6: `logman query` failed with 0x80071068, ERROR_WMI_GUID_NOT_FOUND, and the line blamed the administrator)."""
-    return "the trace of a Windows run could not be started%s: %s" % (" (it needs an administrator)" if e.access_denied else "", e)
+    return TRACE_NOT_STARTED + "%s: %s" % (" (it needs an administrator)" if e.access_denied else "", e)
+
+
+#: The problems that say the trace of the host is missing, not that the engines differ: a run that holds one is a lab error (`lab_errors`).
+TRACE_NOT_STARTED = "the trace of a Windows run could not be started"
+TRACE_NOT_TAKEN = "the trace of the run could not be taken"
+
+
+LAB_ERROR = "LAB ERROR: the trace of the host could not be taken on this machine (the lines above say what); this run says nothing about the engine"
+
+
+def lab_errors(problems) -> list:
+    """The lines of `problems` that are the laboratory's: the trace could not be started or taken, so the run says nothing about an engine."""
+    return [p for p in problems if TRACE_NOT_STARTED in p or TRACE_NOT_TAKEN in p]
+
+
+def process_starts(path) -> set:
+    """`{(pid, image base name, lower case)}` of the Kernel-Process starts (event 1) of a `tracerpt -of XML` file."""
+    seen = set()
+    for _ev, el in ET.iterparse(path, events=("end",)):
+        if el.tag.rsplit("}", 1)[-1] != "Event":
+            continue
+        data, event_id = {}, ""
+        for child in el.iter():
+            tag = child.tag.rsplit("}", 1)[-1]
+            if tag == "Data":
+                data[child.get("Name")] = child.text or ""
+            elif tag == "EventID":
+                event_id = (child.text or "").strip()
+        if event_id == "1" and "ParentProcessID" in data and data.get("ProcessID"):
+            seen.add((_number(data["ProcessID"]), _base(data.get("ImageName", "")).lower()))
+        el.clear()
+    return seen
+
+
+def _canary_process() -> int:
+    """A process of the oracle's own that starts and ends now (`cmd /c exit`): its pid."""
+    image = os.environ.get("COMSPEC") or "cmd.exe"
+    ORACLE_TOOLS.setdefault(tool_image(image), "the process canary of the trace")
+    try:
+        child = subprocess.Popen([image, "/c", "exit"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        child.wait(timeout=60)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        raise TraceError("the process canary of the oracle did not run: %s" % e)
+    return child.pid
 
 
 def parse_sessions(text: str) -> dict:
@@ -1191,6 +1236,7 @@ def parse_sessions(text: str) -> dict:
 
 
 EVENT_TRACE_CONTROL_STOP = 1
+EVENT_TRACE_CONTROL_FLUSH = 3  # writes the buffers of a running session to its file (ControlTraceW's documentation)
 ERROR_MORE_DATA = 234  # the properties did not fit the buffer: for a stop, ETW has already stopped the session (ControlTraceW's documentation)
 ETW_NAME_CHARS = 1024  # the room after the properties for each of the two names ETW writes back: the session's and its log file's
 #: EVENT_TRACE_PROPERTIES (evntrace.h) on 64-bit Windows: the WNODE_HEADER (48 bytes), then the session's settings and counters, then the offsets of the two
@@ -1217,11 +1263,11 @@ def etw_stop_buffer() -> bytearray:
     return buf
 
 
-def _stop_trace(name: str) -> None:
-    """Stops the ETW session `name` with ControlTraceW, by its name, in this process. `logman stop` resolves the GUIDs of the session's providers through
-    WMI and failed with 0x80071068 (ERROR_WMI_GUID_NOT_FOUND) with the session still running (candidate 47691111689, the A/A control of Windows), as
-    `logman query <name>` did in run 45257629988; ControlTraceW asks ETW alone. A TraceError with the Windows error code when ETW refuses; ERROR_MORE_DATA
-    is a stop that happened."""
+def _control_trace(name: str, control: int, what: str) -> None:
+    """ControlTraceW on the ETW session `name`, by its name, in this process. `logman stop` and `logman update` resolve the GUIDs of the session's providers
+    through WMI and fail with 0x80071068 (ERROR_WMI_GUID_NOT_FOUND, 4200) with the session still running: the stop in candidate 47691111689 (the A/A control
+    of Windows), the update that added a provider in job 158304171434; ControlTraceW asks ETW alone. A TraceError with the Windows error code when ETW
+    refuses; ERROR_MORE_DATA is an operation that happened."""
     import ctypes
 
     buf = etw_stop_buffer()
@@ -1229,9 +1275,25 @@ def _stop_trace(name: str) -> None:
     advapi32 = ctypes.WinDLL("advapi32", use_last_error=True)
     advapi32.ControlTraceW.restype = ctypes.c_ulong
     advapi32.ControlTraceW.argtypes = (ctypes.c_uint64, ctypes.c_wchar_p, ctypes.c_void_p, ctypes.c_ulong)
-    code = advapi32.ControlTraceW(0, name, ctypes.addressof(props), EVENT_TRACE_CONTROL_STOP)
+    code = advapi32.ControlTraceW(0, name, ctypes.addressof(props), control)
     if code not in (0, ERROR_MORE_DATA):
-        raise TraceError("ControlTraceW stop of %s failed with %d (0x%08X): %s" % (name, code, code, ctypes.FormatError(code).strip()), code)
+        raise TraceError("ControlTraceW %s of %s failed with %d (0x%08X): %s" % (what, name, code, code, ctypes.FormatError(code).strip()), code)
+
+
+def _stop_trace(name: str) -> None:
+    """Stops the session `name`."""
+    _control_trace(name, EVENT_TRACE_CONTROL_STOP, "stop")
+
+
+def _flush_trace(name: str) -> None:
+    """Writes the buffers of the running session `name` to its file."""
+    _control_trace(name, EVENT_TRACE_CONTROL_FLUSH, "flush")
+
+
+def providers_file_text() -> str:
+    """The file `logman create trace -pf` reads: one provider per line with its flags and level (Microsoft Learn, "logman create trace": "-pf <filename>
+    Specifies a file listing multiple Event Trace providers to enable. The file should be a text file containing one provider per line")."""
+    return "".join("%s %s 0xff\n" % pair for pair in ((FILE_PROVIDER, FILE_CREATE_KEYWORD), (PROCESS_PROVIDER, PROCESS_KEYWORD)))
 
 
 def _own_pid() -> int:
@@ -1656,14 +1718,14 @@ class WindowsTrace:
         newest = _tool(["wevtutil", "qe", "Security", "/c:1", "/rd:true", "/f:xml"])
         m = re.search(r"<EventRecordID>(\d+)</EventRecordID>", newest)
         self.first_record = int(m.group(1)) if m else 0
-        _tool(["logman", "create", "trace", self.name, "-p", FILE_PROVIDER, FILE_CREATE_KEYWORD, "0xff", "-o", str(self.etl), "-ets",
-               "-bs", "1024", "-nb", "64", "256"])
+        # ONE command creates the session with every provider: a second `logman update` that adds one resolves the running session through WMI (job
+        # 158304171434). The starts and ends of the processes are among them: every open is attributed to the life of its process (`attribute_opens`), so a
+        # trace without them says nothing.
+        providers = self.work / ("providers-%s.txt" % self.name)
+        providers.write_text(providers_file_text(), encoding="utf-8")
+        _tool(["logman", "create", "trace", self.name, "-pf", str(providers), "-o", str(self.etl), "-ets", "-bs", "1024", "-nb", "64", "256"])
         self.session = True
-        try:  # how each process ended (the exit code: 0 by itself, 1 for the core's TerminateProcess) is evidence: without it the run is not red, it says so
-            _tool(["logman", "update", "trace", self.name, "-p", PROCESS_PROVIDER, PROCESS_KEYWORD, "0xff", "-ets"])
-            self.exits_ok = True
-        except TraceError:
-            self.exits_ok = False
+        self.exits_ok = True
         # The provider is enabled a moment after the session exists (the first canary of the first launch of run 44963364060 was not seen): the canaries are written
         # with a round trip to the session between them, and it is the LAST one, written just before the launch, that must be in the trace. The round trip is the
         # LIST of the sessions, not the query of this one: `logman query <name>` resolves the GUIDs of its providers through WMI and failed with 0x80071068
@@ -1671,6 +1733,30 @@ class WindowsTrace:
         for n in (1, 2, 3):
             self._expect_running(sleep, now, limit)
             self._start_canary = self._canary("start%d" % n)
+        self._expect_processes(sleep, now, limit)
+
+    def _expect_processes(self, sleep, now, limit) -> None:
+        """The process provider is recording: a process of the oracle that started and ended is in the trace (run 51122545704: the file provider was, this one
+        was not, and the control was said to differ from itself with no difference). The provider is enabled a moment after the command returns, so a new canary
+        is run at each read; the buffers are flushed and a copy of the file is read. `limit` is the fence, then the launch does not start."""
+        started, deadline, last = set(), now() + limit, None
+        etl, xml = self.work / "probe.etl", self.work / "probe.xml"
+        image = tool_image(_base(os.environ.get("COMSPEC") or "cmd.exe"))
+        while True:
+            started.add((_canary_process(), image))
+            try:
+                _flush_trace(self.name)
+                shutil.copyfile(self.etl, etl)
+                _tool(["tracerpt", str(etl), "-of", "XML", "-o", str(xml), "-y"])
+                if started & process_starts(xml):
+                    return
+                last = None
+            except (TraceError, OSError, ET.ParseError) as e:
+                last = e
+            if now() >= deadline:
+                raise TraceError("the session did not record a process of the oracle in %g s (%s)%s" % (
+                    limit, PROCESS_PROVIDER, ", the last error: %s" % last if last else ""), getattr(last, "code", None))
+            sleep(0.25)
 
     def _sessions(self) -> dict:
         return parse_sessions(_tool(["logman", "query", "-ets"]))
@@ -2658,7 +2744,7 @@ def run_seed(binary: str, seed: int, work: Path, name: str | None = None, idle: 
             result["crash"] = left
     except TraceError as e:
         result = {"seed": seed, "steps": steps, "kinds": {}, "files": [], "ours": {}, "trace": {"exited": False},
-                  "problems": ["the trace of the run could not be taken: %s" % e]}
+                  "problems": [TRACE_NOT_TAKEN + ": %s" % e]}
     finally:
         stop_site()
         stop_geo()
@@ -2907,7 +2993,7 @@ def keep_crash(fp: dict, launch: str, crash_dir) -> None:
     sys.stdout.flush()
 
 
-def run_engine(binary: str, leg: str, seeds: list, label: str, crash_dir=None, datareporting_dir=None, audit_dir=None) -> dict:
+def run_engine(binary: str, leg: str, seeds: list, label: str, crash_dir=None, datareporting_dir=None, audit_dir=None, idle_seed="first") -> dict:
     """The footprint document of one engine. A discarded WARM-UP launch first, of the first seed, then every seed's journey, one browser at a time.
 
     Every launch (the warm-up, each seed and the idle one) that does not end with 0 is a problem of the run, and what it left is kept in `crash_dir` (`keep_crash`). The list of the
@@ -2936,11 +3022,15 @@ def run_engine(binary: str, leg: str, seeds: list, label: str, crash_dir=None, d
             print("seed %d: %s; %d host paths, %d net entries, %s" % (seed, json.dumps(fp["kinds"], sort_keys=True), len(fp["files"]),
                                                                       len(fp.get("net") or []), json.dumps(fp.get("ours", {}), sort_keys=True)))
             sys.stdout.flush()
-        idle = run_seed(binary, seeds[0], work, name="idle", idle=True, datareporting_dir=datareporting_dir, audit_dir=audit_dir)
-        keep_crash(idle, "idle", crash_dir)
-        problems += ["idle: %s" % p for p in idle.get("problems", [])]
-        print("idle (seed %d): %s; notification %s" % (seeds[0], json.dumps(idle["kinds"], sort_keys=True), json.dumps((idle.get("idle") or {}).get("notified"))))
-        sys.stdout.flush()
+        # the idle launch is of the first seed of the WHOLE list: a part of a split run that is not the one it is in (PARTS, below) has `idle_seed` None and runs none
+        idle_seed = seeds[0] if idle_seed == "first" else idle_seed
+        idle = None
+        if idle_seed is not None:
+            idle = run_seed(binary, idle_seed, work, name="idle", idle=True, datareporting_dir=datareporting_dir, audit_dir=audit_dir)
+            keep_crash(idle, "idle", crash_dir)
+            problems += ["idle: %s" % p for p in idle.get("problems", [])]
+            print("idle (seed %d): %s; notification %s" % (idle_seed, json.dumps(idle["kinds"], sort_keys=True), json.dumps((idle.get("idle") or {}).get("notified"))))
+            sys.stdout.flush()
     finally:
         shutil.rmtree(work, ignore_errors=True)
     return {"format": FORMAT, "engine": label, "leg": leg, "platform": sys.platform, "seeds": out_seeds, "warmup": warm, "idle": idle, "problems": problems, "user_root": profile_root_of_this_machine(),
@@ -3040,7 +3130,7 @@ def run_stock(leg: str, audit_dir=None) -> dict:
             return document(result)
         except TraceError as e:
             return document({"seed": 0, "steps": steps, "kinds": {}, "files": [], "ours": {}, "trace": {"exited": False},
-                             "problems": ["the trace of the run could not be taken: %s" % e]})
+                             "problems": [TRACE_NOT_TAKEN + ": %s" % e]})
     finally:
         if stop_geo is not None:
             stop_geo()
@@ -3094,7 +3184,7 @@ def staged_engine(binary: str, base=None):
 
 
 def run_subprocess(binary: str, seal: Path | None, leg: str, out: Path, label: str, seeds: list, crash_with: str | None = None, python: str | None = None,
-                   pin_allow: bool = False) -> int:
+                   pin_allow: bool = False, idle_seed="first") -> int:
     """`run` in a process of its own, with a cache folder and a temp root of its own: they are the run's, so what the engine does in them is `ours`
     (the cache of the bundle's fonts, the profile and the temp dirs of the launch) and the rest of the machine is the host's.
 
@@ -3106,6 +3196,8 @@ def run_subprocess(binary: str, seal: Path | None, leg: str, out: Path, label: s
            "--seeds", ",".join(str(s) for s in seeds)]
     if crash_with:
         cmd += ["--crash-with", crash_with]
+    if idle_seed != "first":
+        cmd += ["--no-idle"] if idle_seed is None else ["--idle-seed", str(idle_seed)]
     try:
         with tempfile.TemporaryDirectory(prefix="ab-host-cache-") as cache, tempfile.TemporaryDirectory(prefix="ab-host-tmp-") as temp:
             env = oracle.own_cache_env(env, cache)
@@ -3251,58 +3343,212 @@ def candidate_python(environ=None, install=None) -> str | None:
     return python
 
 
-def ab(candidate: str | None, candidate_seal: Path | None, leg: str, out: Path, engine_tag: str, seeds: list,
-       published: tuple | None = None, expected_file: Path = EXPECTED_FILE) -> int:
-    """A/A first (the published engine twice), then, with a candidate, the published engine against it. 0 green, 1 the A/B is red,
-    2 the control is broken."""
+# -
+# PARTS. A run over many seeds is split by seed: part i of n runs seeds[i-1::n] with every engine (published, again, candidate) on one machine and judges nothing;
+# `ab-join` puts the seeds of the parts together and runs the very same judge once over all of them. A verdict per part would not be the verdict of the run: a path is red when
+# EVERY measured launch of one engine has it and none of the other does (`presence_rule`), which fewer launches satisfy by chance. The idle launch (of the first seed of the
+# whole list) is in the LAST part, which has the fewest seeds. The warm-up compared is that of part 1, the first seed's, as in one run; the others are only warm-ups.
+
+PART_FORMAT = "ab-host-part/1"
+PART_FILE = "part.json"
+
+
+def parse_part(text: str) -> tuple:
+    """``i/n`` -> ``(i, n)`` with 1 <= i <= n and n at least 2."""
+    found = re.match(r"^(\d+)/(\d+)$", (text or "").strip())
+    if not found or not 1 <= int(found.group(1)) <= int(found.group(2)) or int(found.group(2)) < 2:
+        raise ValueError("--part is %r: expected i/n with 1 <= i <= n and n at least 2" % text)
+    return int(found.group(1)), int(found.group(2))
+
+
+def part_seeds(seeds: list, part: int, of: int) -> list:
+    return list(seeds[part - 1::of])
+
+
+def footprint_names(engine_tag: str, with_candidate: bool) -> list:
+    """`(label, file name)` of the engines a run writes: the published one, its repetition and, with a candidate, the candidate."""
+    number = engine_tag.rsplit("-", 1)[-1]
+    names = [(engine_tag, "footprint-%s.json" % number), (engine_tag + " again", "footprint-%s-again.json" % number)]
+    if with_candidate:
+        names.append((oracle.CANDIDATE, "footprint-candidate.json"))
+    return names
+
+
+def engine_identity(binary: str, seal) -> dict:
+    """What the parts of a split run must agree on: the BuildID and Version of the `application.ini` beside the browser, and the sha256 of the seal it runs under."""
+    identity = {"build": None, "version": None, "seal": None}
+    try:
+        text = (Path(binary).parent / "application.ini").read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        text = ""
+    for key, name in (("build", "BuildID"), ("version", "Version")):
+        found = re.search(r"^%s=(\S+)\s*$" % name, text, re.M)
+        identity[key] = found.group(1) if found else None
+    if seal and Path(seal).is_file():
+        identity["seal"] = hashlib.sha256(Path(seal).read_bytes()).hexdigest()
+    return identity
+
+
+def join_parts(folders: list, seeds: list, with_candidate: bool) -> tuple:
+    """`(problems, engine tag, {file name: merged footprint})`. A part, a seed or an engine that is missing, a part twice, an idle launch that is not the last part's, or a tag,
+    platform, profile root, build, version or seal that differs between the parts or between the published engine and its repetition, is a problem; with any problem nothing is judged."""
+    problems, parts = [], {}
+    for folder in folders:
+        try:
+            manifest = json.loads((Path(folder) / PART_FILE).read_text(encoding="utf-8"))
+            assert manifest["format"] == PART_FORMAT
+        except (OSError, ValueError, KeyError, TypeError, AssertionError):
+            problems.append("%s holds no %s of format %s" % (folder, PART_FILE, PART_FORMAT))
+            continue
+        if manifest["part"] in parts:
+            problems.append("part %s is there twice" % manifest["part"])
+        parts[manifest["part"]] = (Path(folder), manifest)
+    if problems or not parts:
+        return problems or ["no part was given"], None, {}
+    of, tag = parts[min(parts)][1]["of"], parts[min(parts)][1]["engine_tag"]
+    if sorted(parts) != list(range(1, of + 1)):
+        problems.append("the parts are %s of %d" % (sorted(parts), of))
+    for index, (_folder, manifest) in sorted(parts.items()):
+        if (manifest["of"], manifest["engine_tag"]) != (of, tag):
+            problems.append("part %d is of %s parts of %s, the first of %d of %s" % (index, manifest["of"], manifest["engine_tag"], of, tag))
+        if manifest["seeds"] != list(seeds) or manifest["part_seeds"] != part_seeds(seeds, index, of):
+            problems.append("part %d ran seeds %s of %s, not its seeds of %s" % (index, manifest["part_seeds"], manifest["seeds"], list(seeds)))
+        if manifest["candidate"] != with_candidate:
+            problems.append("part %d ran %s candidate" % (index, "with a" if manifest["candidate"] else "without a"))
+    if problems:
+        return problems, tag, {}
+    merged = {}
+    for label, name in footprint_names(tag, with_candidate):
+        loaded = []
+        for index, (folder, manifest) in sorted(parts.items()):
+            try:
+                document = json.loads((folder / name).read_text(encoding="utf-8"))
+                assert document["format"] == FORMAT and document["engine"] == label
+                identity = manifest["identity"][name]
+                assert identity["build"] and identity["version"]
+            except (OSError, ValueError, KeyError, TypeError, AssertionError):
+                problems.append("part %d has no whole footprint %s of the run %s (with its identity)" % (index, name, label))
+                continue
+            ran = [s["seed"] for s in document.get("seeds", [])]
+            if ran != manifest["part_seeds"]:
+                problems.append("part %d, run %s: the footprint holds seeds %s, not %s" % (index, label, ran, manifest["part_seeds"]))
+            if bool(document.get("idle")) != (index == of):
+                problems.append("part %d, run %s: the idle launch is %s, it is the last part's" % (index, label, "there" if document.get("idle") else "missing"))
+            if not document.get("warmup"):
+                problems.append("part %d, run %s: no warm-up" % (index, label))
+            loaded.append((index, identity, document))
+        if len(loaded) != of:
+            continue
+        _, head_identity, head = loaded[0]
+        for index, identity, document in loaded[1:]:
+            if (identity, document.get("platform"), document.get("user_root")) != (head_identity, head.get("platform"), head.get("user_root")):
+                problems.append("run %s: part %d ran %s on %s under %s, part 1 ran %s on %s under %s" % (
+                    label, index, identity, document.get("platform"), document.get("user_root"), head_identity, head.get("platform"), head.get("user_root")))
+        by_seed = {s["seed"]: s for _i, _identity, document in loaded for s in document["seeds"]}
+        merged[name] = dict(head, seeds=[by_seed[seed] for seed in seeds if seed in by_seed], idle=loaded[-1][2].get("idle"),
+                            problems=[p for _i, _identity, document in loaded for p in document.get("problems", [])])
+    if not problems:
+        published, again = [parts[1][1]["identity"][name] for _label, name in footprint_names(tag, False)]
+        if published != again:
+            problems.append("the published engine ran %s and its repetition %s" % (published, again))
+    return problems, tag, merged
+
+
+def write_broken_control(out: Path, problems: list) -> int:
+    write_json(out / "diff-a-a.json", {"format": FORMAT, "mode": "a-a", "verdict": "red", "problems": problems,
+                                       "differences": [], "declared": [], "stale": [], "leaves": {}})
+    print("\n".join("FAIL " + p for p in problems))
+    return 2
+
+
+def judge_runs(out: Path, leg: str, engine_tag: str, with_candidate: bool, expected_file: Path) -> int:
+    """The verdict on the footprints of a run that are in `out`: the A/A, the stock control on Windows, the A/B."""
+    documents = [read_json(out / name) for _label, name in footprint_names(engine_tag, with_candidate)]
+    first, again = documents[0], documents[1]
+    control = judge(first, again, a_a=True)
+    write_verdict(out / "diff-a-a.json", control, "not-judged-a-a.json")
+    print("--- A/A: %s against itself" % engine_tag)
+    print_report(control, engine_tag, engine_tag + " again")
+    if lab_errors(control["problems"]):
+        print(LAB_ERROR)
+        return 2
+    if control["verdict"] != "green":
+        print("BROKEN CONTROL: the published engine differs from itself on this machine; the A/B says nothing")
+        return 2
+    # The control of the geolocation step is a control of the laboratory on Playwright's own Firefox and does not depend on a candidate: on Windows it runs after a
+    # green A/A on every run, a pull request included (run 45121964904, the gate of the series: it ran only with a candidate, and what it said there was never seen on a PR).
+    if _windows():
+        stock = run_stock_control(leg, out)
+        if stock is None:
+            return 2
+    if not with_candidate:
+        return 0
+    expected = load_expected(expected_file)
+    report = judge(first, documents[2], expected=expected, a_a=False, also_68=[again])
+    write_verdict(out / "diff.json", report, "not-judged.json")
+    print("--- A/B: %s against the candidate" % engine_tag)
+    print_report(report, engine_tag, oracle.CANDIDATE)
+    if lab_errors(report["problems"]):
+        print(LAB_ERROR)
+        return 2
+    return 0 if report["verdict"] == "green" else 1
+
+
+def ab_join(folders: list, leg: str, out: Path, with_candidate: bool, seeds: list, expected_file: Path = EXPECTED_FILE) -> int:
+    """The parts of a split `ab` put together and judged as one run. No engine is launched."""
     out.mkdir(parents=True, exist_ok=True)
+    problems, tag, merged = join_parts(folders, seeds, with_candidate)
+    if problems:
+        return write_broken_control(out, problems)
+    for name, document in merged.items():
+        write_json(out / name, document)
+    return judge_runs(out, leg, tag, with_candidate, expected_file)
+
+
+def ab(candidate: str | None, candidate_seal: Path | None, leg: str, out: Path, engine_tag: str, seeds: list,
+       published: tuple | None = None, expected_file: Path = EXPECTED_FILE, part: str | None = None) -> int:
+    """A/A first (the published engine twice), then, with a candidate, the published engine against it. 0 green, 1 the A/B is red,
+    2 the control is broken. With `part` (i/n, PARTS above) the runs are of the seeds of that part and nothing is judged: 0 the part ran, 2 it did not."""
+    out.mkdir(parents=True, exist_ok=True)
+    mine, extra = seeds, {}
+    if part:
+        index, of = parse_part(part)
+        mine = part_seeds(seeds, index, of)
+        if _windows() or not mine:
+            print("FAIL part %s: parts are for Linux (the stock control of Windows is of one run) and each holds a seed of the %d" % (part, len(seeds)))
+            return 2
+        extra = {"idle_seed": seeds[0] if index == of else None}
     work = Path(tempfile.mkdtemp(prefix="ab-host-fetch-"))
     try:
         binary, seal, python = oracle.split_published(published or oracle.fetch_published(engine_tag, work))
-        runs = [(engine_tag, "footprint-%s.json" % engine_tag.rsplit("-", 1)[-1], binary, seal, python),
-                (engine_tag + " again", "footprint-%s-again.json" % engine_tag.rsplit("-", 1)[-1], binary, seal, python)]
+        sides = [(binary, seal, python), (binary, seal, python)]
         if candidate:
-            runs.append((oracle.CANDIDATE, "footprint-candidate.json", candidate, candidate_seal, candidate_python()))
-        failed = []
+            sides.append((candidate, candidate_seal, candidate_python()))
+        runs = [(label, name, *side) for (label, name), side in zip(footprint_names(engine_tag, bool(candidate)), sides)]
+        failed, identity = [], {}
         for label, name, exe, seal_file, side_python in runs:
             print("=== footprint with %s: %s (run from %s)" % (label, exe, stage_dir()))
             sys.stdout.flush()
+            if part:
+                identity[name] = engine_identity(exe, seal_file)
             try:
                 with staged_engine(exe) as staged:
-                    rc = run_subprocess(staged, Path(seal_file) if seal_file else None, leg, out / name, label, seeds,
-                                        **({"python": side_python, **({"pin_allow": True} if label == oracle.CANDIDATE else {})} if side_python else {}))
+                    rc = run_subprocess(staged, Path(seal_file) if seal_file else None, leg, out / name, label, mine,
+                                        **({"python": side_python, **({"pin_allow": True} if label == oracle.CANDIDATE else {})} if side_python else {}), **extra)
             except OSError as e:
                 print("the engine of %s could not be staged: %s" % (label, e))
                 rc = 125
             if rc != 0 or not (out / name).exists():
                 failed.append("the run with %s ended with %s" % (label, rc))
+        if part:
+            write_json(out / PART_FILE, {"format": PART_FORMAT, "part": index, "of": of, "engine_tag": engine_tag, "seeds": list(seeds), "part_seeds": mine,
+                                         "candidate": bool(candidate), "identity": identity})
         if failed:
-            write_json(out / "diff-a-a.json", {"format": FORMAT, "mode": "a-a", "verdict": "red", "problems": failed,
-                                               "differences": [], "declared": [], "stale": [], "leaves": {}})
-            print("\n".join("FAIL " + f for f in failed))
-            return 2
-        first, again = (read_json(out / runs[0][1]), read_json(out / runs[1][1]))
-        control = judge(first, again, a_a=True)
-        write_verdict(out / "diff-a-a.json", control, "not-judged-a-a.json")
-        print("--- A/A: %s against itself" % engine_tag)
-        print_report(control, engine_tag, engine_tag + " again")
-        if control["verdict"] != "green":
-            print("BROKEN CONTROL: the published engine differs from itself on this machine; the A/B says nothing")
-            return 2
-        # The control of the geolocation step is a control of the laboratory on Playwright's own Firefox and does not depend on a candidate: on Windows it runs after a
-        # green A/A on every run, a pull request included (run 45121964904, the gate of the series: it ran only with a candidate, and what it said there was never seen on a PR).
-        if _windows():
-            stock = run_stock_control(leg, out)
-            if stock is None:
-                return 2
-        if not candidate:
+            return write_broken_control(out, failed)
+        if part:
+            print("part %s written for seeds %s: nothing is judged here, ab-join judges the parts together" % (part, ",".join(map(str, mine))))
             return 0
-        expected = load_expected(expected_file)
-        report = judge(first, read_json(out / runs[2][1]), expected=expected, a_a=False, also_68=[again])
-        write_verdict(out / "diff.json", report, "not-judged.json")
-        print("--- A/B: %s against the candidate" % engine_tag)
-        print_report(report, engine_tag, oracle.CANDIDATE)
-        return 0 if report["verdict"] == "green" else 1
+        return judge_runs(out, leg, engine_tag, bool(candidate), expected_file)
     finally:
         shutil.rmtree(work, ignore_errors=True)
 
@@ -3317,6 +3563,8 @@ def main(argv=None) -> int:
     r.add_argument("--label", default="engine")
     r.add_argument("--seeds", default=None, help="comma separated (default: ci/persona-seeds.json 'candidate', else the host gate's)")
     r.add_argument("--crash-with", choices=["SIGSEGV"], default=None, help="the recorder's own test: one launch, its parent sent this signal (see crash-probe)")
+    r.add_argument("--idle-seed", type=int, default=None, help="the seed of the idle launch (default: the first of --seeds)")
+    r.add_argument("--no-idle", action="store_true", help="a part of a split run that holds no idle launch")
     k = sub.add_parser("stock", help="the negative control of the geolocation step (Windows): Playwright's own Firefox")
     k.add_argument("--leg", required=True)
     k.add_argument("--out", type=Path, required=True)
@@ -3340,6 +3588,13 @@ def main(argv=None) -> int:
     x.add_argument("--seeds", default=None)
     x.add_argument("--published-binary", type=Path, help="use this binary for the published engine instead of fetching it")
     x.add_argument("--published-seal", type=Path, help="its seal (default: the environment's)")
+    x.add_argument("--part", default=None, help="i/n: run only seeds[i-1::n] with every engine and judge nothing (ab-join judges the parts)")
+    w = sub.add_parser("ab-join", help="the parts of a split `ab`: their footprints put together, judged as one run")
+    w.add_argument("--parts", type=Path, nargs="+", required=True, help="one folder per part (its footprints and its part.json)")
+    w.add_argument("--leg", required=True)
+    w.add_argument("--out", type=Path, required=True)
+    w.add_argument("--candidate", action="store_true", help="the parts ran a candidate")
+    w.add_argument("--seeds", default=None)
     args = ap.parse_args(argv)
     if args.cmd == "compare":
         a, b = read_json(args.a), read_json(args.b)
@@ -3362,6 +3617,8 @@ def main(argv=None) -> int:
             return 3
         return crash_probe(args.binary, args.leg, args.out, args.seed if args.seed is not None else default_seeds()[0])
     seeds = [int(s) for s in args.seeds.split(",")] if args.seeds else default_seeds()
+    if args.cmd == "ab-join":
+        return ab_join(list(args.parts), args.leg, args.out, args.candidate, seeds)
     if args.cmd == "ab":
         args.engine_tag = args.engine_tag or oracle.default_tag()
     if args.cmd == "run":
@@ -3373,7 +3630,8 @@ def main(argv=None) -> int:
             document = run_crash_probe(args.binary, args.leg, seeds[0], args.label, crash_dir, args.crash_with)
         else:
             document = run_engine(args.binary, args.leg, seeds, args.label, crash_dir, args.out.parent / (args.out.stem + ".datareporting"),
-                                  args.out.parent / (args.out.stem + ".audit"))  # footprint-68.json -> footprint-68.audit/<launch>-<seed>.json
+                                  args.out.parent / (args.out.stem + ".audit"),  # footprint-68.json -> footprint-68.audit/<launch>-<seed>.json
+                                  **({"idle_seed": None if args.no_idle else args.idle_seed} if args.no_idle or args.idle_seed is not None else {}))
         write_json(args.out, document)
         return 0
     if args.candidate and not args.candidate_seal:
@@ -3381,7 +3639,7 @@ def main(argv=None) -> int:
     given = None
     if args.published_binary:
         given = (str(args.published_binary), args.published_seal)
-    return ab(args.candidate, Path(args.candidate_seal) if args.candidate_seal else None, args.leg, args.out, args.engine_tag, seeds, given)
+    return ab(args.candidate, Path(args.candidate_seal) if args.candidate_seal else None, args.leg, args.out, args.engine_tag, seeds, given, part=args.part)
 
 
 if __name__ == "__main__":

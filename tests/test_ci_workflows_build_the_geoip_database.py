@@ -16,6 +16,7 @@ WORKFLOWS = Path(__file__).resolve().parents[1] / ".github" / "workflows"
 BUILD = "scripts/ci_lab_geoip.py build"
 REAL = "scripts/ci_real_geoip_check.py"
 RUNS_PYTEST = {
+    "regressions-prove.yml": "      - name: Every row this change adds fails on the code before its fix\n",
     "tests.yml": "      - name: Run pytest\n",
     "e2e.yml": "      - name: Run this part of the e2e under a virtual display, without the root ones\n",
     "e2e.yml#windows": "      - name: Run this part of the e2e\n",
@@ -76,7 +77,8 @@ def test_the_release_checks_the_real_database_before_it_uploads_and_makes_no_lab
     text = (WORKFLOWS / "publish.yml").read_text(encoding="utf-8")
     assert text.count("python " + REAL) == 1 and BUILD not in text
     assert "  real-geoip-database:\n" in text
-    assert "needs: [already-published, gate, real-geoip-database]" in text, "the upload does not wait for the real database"
+    upload = re.search(r"(?m)^  upload:\n(?:    #.*\n)*    needs: \[([^\]]*)\]", text)
+    assert upload and {"already-published", "gate", "real-geoip-database"} <= set(upload.group(1).split(", ")), "the upload does not wait for the real database"
     # and no other workflow runs the real checks
     for other in sorted(WORKFLOWS.glob("*.yml")):
         if other.name != "publish.yml":

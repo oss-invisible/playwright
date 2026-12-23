@@ -1,0 +1,23 @@
+{
+ "build": "Firefox Setup 159.0.exe win64 en-US, build_id 20261022150525, sha256 8776887b79925abbdd407fcdfe257d8382b54e24be52a6466426b95a804d6790",
+ "log": [
+  "outside SecurityError: The operation is insecure.",
+  "microtask after outside",
+  "timeout after outside",
+  "fullscreen",
+  "first AbortError: The operation was aborted. ",
+  "microtask after two",
+  "timeout after two",
+  "second NotSupportedError: Operation is not supported",
+  "timeout after landscape",
+  "landscape NotSupportedError: Operation is not supported",
+  "timeout after any",
+  "any NotSupportedError: Operation is not supported",
+  "timeout after natural",
+  "natural NotSupportedError: Operation is not supported",
+  "timeout after portrait-secondary",
+  "portrait-secondary NotSupportedError: Operation is not supported",
+  "unlock ok",
+  "type landscape-primary 0"
+ ]
+}

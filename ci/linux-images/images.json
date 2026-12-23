@@ -1,0 +1,27 @@
+{
+  "reference": {
+    "firefox_url": "https://archive.mozilla.org/pub/firefox/releases/159.0/linux-x86_64/en-US/firefox-159.0.tar.xz",
+    "firefox_sha256": "54536fcd120af484d4c56272a5a1cf4af57b9c713d1a3b1e775da192dd541fcd",
+    "geckodriver_url": "https://github.com/mozilla/geckodriver/releases/download/v0.37.1/geckodriver-v0.37.1-linux64.tar.gz",
+    "geckodriver_sha256": "e815130ea95983e162ae91843b48d3a3ce991735635fce83a647afde21e09f7e"
+  },
+  "images": {
+    "debian-12": {"base": "debian@sha256:8fc23199a66929a35c183c2592c022cd5a99f07fd512fc0e1b9cee4b7329fe2c", "python": "python3", "setup": "apt-get update && apt-get install -y --no-install-recommends python3 python3-venv ca-certificates", "deps": "apt-get update && apt-get install -y xvfb libgtk-3-0 libasound2"},
+    "debian-13": {"base": "debian@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979", "python": "python3", "setup": "apt-get update && apt-get install -y --no-install-recommends python3 python3-venv ca-certificates", "deps": "apt-get update && apt-get install -y xvfb libgtk-3-0t64 libasound2t64"},
+    "ubuntu-22.04": {"base": "ubuntu@sha256:f8094bc50f643efc04935a4bc01e4050c7e117cfaefc6653c8215aa876f7762f", "python": "python3.11", "setup": "apt-get update && apt-get install -y --no-install-recommends python3.11 python3.11-venv ca-certificates", "deps": "apt-get update && apt-get install -y xvfb libgtk-3-0 libasound2"},
+    "ubuntu-24.04": {"base": "ubuntu@sha256:541f4bc68ba6724c7bbf055e3f8e9fd1be134f690a5521a22e7904249ed82f09", "python": "python3", "setup": "apt-get update && apt-get install -y --no-install-recommends python3 python3-venv ca-certificates", "deps": "apt-get update && apt-get install -y xvfb libgtk-3-0t64 libasound2t64"},
+    "fedora-43": {"base": "fedora@sha256:f01112b9a1f1d0504ad962d9adfa401425033f8ab067e0a821904ebdde5b8ca5", "python": "python3", "setup": "dnf install -y python3", "deps": "dnf install -y xorg-x11-server-Xvfb gtk3 alsa-lib"},
+    "almalinux-9": {"base": "almalinux@sha256:02df05719ef287ebd0df0a1eedb9172a00bd70703aed7b25660e426b8e0d6047", "python": "python3.11", "setup": "dnf install -y python3.11", "deps": "dnf install -y xorg-x11-server-Xvfb gtk3 alsa-lib"},
+    "rockylinux-9": {"base": "rockylinux@sha256:03303863808e9cd79f0c58c833db3e5f9cde9f2abe16804a267b05dc54af86e4", "python": "python3.11", "setup": "dnf install -y python3.11", "deps": "dnf install -y xorg-x11-server-Xvfb gtk3 alsa-lib"},
+    "centos-stream9": {"base": "quay.io/centos/centos@sha256:b33c02027732769fe042ef2c4b9ae7ba3f60bd9c04cc4bc0bae4ab99b25c9da9", "python": "python3.11", "setup": "dnf install -y python3.11", "deps": "dnf install -y xorg-x11-server-Xvfb gtk3 alsa-lib"},
+    "python-3.11-bullseye": {"base": "python@sha256:9e25f400253a5fa3191813d6a67eb801ca1e6f012b3bd2588fa6920b59e3eba6", "python": "python3", "setup": "true", "deps": "sed -i 's|deb.debian.org/debian-security|archive.debian.org/debian-security|g' /etc/apt/sources.list && apt-get update && apt-get install -y xvfb libgtk-3-0 libasound2"},
+    "amazonlinux-2023": {"base": "amazonlinux@sha256:420626b3a88df1e5f87b9edb925aabe5ba35d1637b7ada340221f84895b61586", "python": "python3.11", "setup": "dnf install -y python3.11", "deps": "dnf install -y xorg-x11-server-Xvfb gtk3 alsa-lib"},
+    "opensuse-leap-16.0": {"base": "opensuse/leap@sha256:709fcfbedc4c14104f43dfcdf601342d947c25051c8f9242bbff7d08965b52b4", "python": "python3", "setup": "zypper -n install python3", "deps": "zypper -n install xorg-x11-server-Xvfb libgtk-3-0 libasound2"},
+    "archlinux": {"base": "archlinux@sha256:ff915a70e9b20e35d4bd0b596df4d5955ad252c3df03b9fcc8f71890ea5ae334", "python": "python3", "setup": "pacman -Syu --noconfirm --disable-sandbox python", "deps": "pacman -S --noconfirm --disable-sandbox xorg-server-xvfb gtk3 alsa-lib"},
+    "python-3.11-slim": {"base": "python@sha256:d53230baf257e695b3d3096b8bfe47bb24ebde171eb74b9d3c5164cf017849cf", "python": "python3", "setup": "true", "deps": "apt-get update && apt-get install -y xvfb libgtk-3-0t64 libasound2t64"},
+    "python-3.14-slim": {"base": "python@sha256:f184ac0582d6fbb935f7398493e0e2dc0a378afb0ee0ce9fe9cf42529e419f76", "python": "python3", "setup": "true", "deps": "apt-get update && apt-get install -y xvfb libgtk-3-0t64 libasound2t64"},
+    "playwright-python": {"base": "mcr.microsoft.com/playwright/python@sha256:1d5f6a9023d01cfbde83df74ac04bd7993bdde2ca3533ae78d1d06db8a2bc9f2", "python": "python3", "setup": "apt-get update && apt-get install -y --no-install-recommends python3-venv", "deps": "true", "variants": ["deps"]},
+    "alpine-3.22": {"base": "alpine@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f", "python": "python3", "setup": "apk add --no-cache python3", "deps": "true", "variants": ["bare"]}
+  },
+  "conditions_image": "debian-13"
+}

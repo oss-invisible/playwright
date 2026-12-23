@@ -40,7 +40,7 @@ class _Injected:
     def query_selector(self, frame, selector, **kw):
         return "element"
 
-    def element_states(self, frame, element, states):
+    def element_states(self, frame, element, states, unless_hidden=False):
         self.states_asked += 1
         return {"ok": True}
 
@@ -50,7 +50,7 @@ class _Injected:
     def evaluate(self, frame, expression, **kw):
         return {"w": 1280, "h": 800}
 
-    def scroll_into_view(self, frame, element):
+    def scroll_into_view(self, frame, element, rect=None):
         return False
 
     def check_hit_target(self, frame, element, point):

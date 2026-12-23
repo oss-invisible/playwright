@@ -54,7 +54,7 @@ from ._reaped import SessionRemoval
 from .exit_follow import ExitFollow
 from ._threads import ThreadStarterLease
 from .pointer import Pointer
-from .dispatcher import (Dispatcher, ExpectNotMet, ProtocolException,
+from .dispatcher import (Announcements, Dispatcher, ExpectNotMet, ProtocolException,
                          Server, current_call)
 from invisible_core.juggler.injected import (ContextDestroyed, EvaluationError,
                                              InjectedScript, js_truthy)
@@ -301,6 +301,12 @@ GEO_SEED_PREF = "invisible.server.geo_seed"
 #: the browser (`BrowserDispatcher.declared_screen`): a viewport that is asked for after the launch and does not fit `area` is refused
 #: (`viewport_outside_the_screen`), and the places that need a size before a page can say its own take the viewport the session declares (`declared_viewport`).
 DECLARED_SCREEN_PREF = "invisible.server.declared_screen"
+#: The two refusals of a touch, the engine's own sentences (juggler's `Helper.requireTouchScreen` and `Page.dispatchTapEvent`): the touch screen is the
+#: declared machine's (`zoom.stealth.max_touch_points`), no call turns one on, and a tap a finger on the screen would not make is not made.
+NO_TOUCH_SCREEN = ("This browser declares a PC without a touch screen: use click(), or declare a touch screen in the persona "
+                   "(hardware.max_touch_points).")
+TAP_NOT_IMPLEMENTED = ("tap is not implemented: the browser cannot yet make a touch as a finger on the screen makes it; "
+                       "use click().")
 #: The persona's keyboards, as Windows writes its input profiles (LANGID:KLID
 #: joined by semicolons, the language's first), decided by the core from the
 #: session's language AND country (`keyboard.profiles_for`). Server-only, like
@@ -391,6 +397,12 @@ def session_declared_screen(prefs: Dict) -> Optional[Dict[str, Any]]:
     except (ValueError, KeyError, TypeError):
         return None
     return screen
+
+
+def _refuse_tap(context: Any) -> None:
+    """Every tap is refused: of a PC without a touch screen with that sentence, else with the one of a tap not yet made."""
+    points = getattr(getattr(context, "browser", None), "touch_points", None)
+    raise ProtocolException(NO_TOUCH_SCREEN if points is not None and points <= 0 else TAP_NOT_IMPLEMENTED)
 
 
 def session_exit(prefs: Dict) -> Optional[Exit]:
@@ -1297,29 +1309,27 @@ class ElementHandleDispatcher(Dispatcher):
     def op_click(self, params: Dict) -> Any:
         pointer = self.frame._pointer(params)
         self.frame._waiting_after(params, lambda: self._by_hand(
-            params, lambda position, timeout: self.frame.actions.click(
-                _HANDLE, **{**self._act_args(params), "timeout": timeout},
+            params, lambda position, timeout, **over: self.frame.actions.click(
+                _HANDLE, **{**self._act_args(params), "timeout": timeout, **over},
                 position=position, **pointer)))
         return None
 
     def op_hover(self, params: Dict) -> Any:
-        self._by_hand(params, lambda position, timeout: self.frame.actions.hover(
-            _HANDLE, **{**self._act_args(params), "timeout": timeout}, position=position))
+        self._by_hand(params, lambda position, timeout, **over: self.frame.actions.hover(
+            _HANDLE, **{**self._act_args(params), "timeout": timeout, **over}, position=position))
         return None
 
     def op_dblclick(self, params: Dict) -> Any:
         pointer = self.frame._pointer(params)
         # dblclick sets its own clickCount; the caller's is not a second one.
         pointer.pop("clicks", None)
-        self._by_hand(params, lambda position, timeout: self.frame.actions.dblclick(
-            _HANDLE, **{**self._act_args(params), "timeout": timeout},
+        self._by_hand(params, lambda position, timeout, **over: self.frame.actions.dblclick(
+            _HANDLE, **{**self._act_args(params), "timeout": timeout, **over},
             position=position, **pointer))
         return None
 
     def op_tap(self, params: Dict) -> Any:
-        self._by_hand(params, lambda position, timeout: self.frame.actions.tap(
-            _HANDLE, **{**self._act_args(params), "timeout": timeout}, position=position))
-        return None
+        _refuse_tap(self.frame.page.context)
 
     def op_select_text(self, params: Dict) -> Any:
         self.frame.actions.select_text(_HANDLE, **self._act_args(params))
@@ -1332,13 +1342,13 @@ class ElementHandleDispatcher(Dispatcher):
         return None
 
     def op_check(self, params: Dict) -> Any:
-        self._by_hand(params, lambda position, timeout: self.frame.actions.check(
-            _HANDLE, **{**self._act_args(params), "timeout": timeout}, position=position))
+        self._by_hand(params, lambda position, timeout, **over: self.frame.actions.check(
+            _HANDLE, **{**self._act_args(params), "timeout": timeout, **over}, position=position))
         return None
 
     def op_uncheck(self, params: Dict) -> Any:
-        self._by_hand(params, lambda position, timeout: self.frame.actions.uncheck(
-            _HANDLE, **{**self._act_args(params), "timeout": timeout}, position=position))
+        self._by_hand(params, lambda position, timeout, **over: self.frame.actions.uncheck(
+            _HANDLE, **{**self._act_args(params), "timeout": timeout, **over}, position=position))
         return None
 
     def op_fill(self, params: Dict) -> Any:
@@ -1396,7 +1406,7 @@ class FrameDispatcher(Dispatcher):
     AT_ONCE = {
         "drop": "refuses at once: no engine command exists for it",
         "registerSelectorEngine": "refuses at once: the engines are baked into the injected script",
-        "setTestIdAttributeName": "refuses at once: the attribute is baked into the injected script",
+        "setTestIdAttributeName": "refuses at once: no client sends it to a Frame",
     }
 
     METHODS = {
@@ -1984,9 +1994,9 @@ class FrameDispatcher(Dispatcher):
         frame_id, selector = self.enter_frames(params["selector"])
         self._waiting_after(params, lambda: self._by_hand(
             params, frame_id, selector,
-            lambda position, timeout: self.actions.click(
+            lambda position, timeout, **over: self.actions.click(
                 selector, timeout=timeout, frame_id=frame_id,
-                **self._act_opts(params), position=position,
+                **{**self._act_opts(params), **over}, position=position,
                 **self._pointer(params))))
         return None
 
@@ -1996,18 +2006,18 @@ class FrameDispatcher(Dispatcher):
         # dblclick sets its own clickCount; the caller's is not a second one.
         pointer.pop("clicks", None)
         self._by_hand(params, frame_id, selector,
-                      lambda position, timeout: self.actions.dblclick(
+                      lambda position, timeout, **over: self.actions.dblclick(
                           selector, timeout=timeout, frame_id=frame_id,
-                          **self._act_opts(params), position=position,
+                          **{**self._act_opts(params), **over}, position=position,
                           **pointer))
         return None
 
     def op_hover(self, params: Dict) -> Any:
         frame_id, selector = self.enter_frames(params["selector"])
         self._by_hand(params, frame_id, selector,
-                      lambda position, timeout: self.actions.hover(
+                      lambda position, timeout, **over: self.actions.hover(
                           selector, timeout=timeout, frame_id=frame_id,
-                          **self._act_opts(params), position=position))
+                          **{**self._act_opts(params), **over}, position=position))
         return None
 
     def op_fill(self, params: Dict) -> Any:
@@ -2020,17 +2030,17 @@ class FrameDispatcher(Dispatcher):
     def op_check(self, params: Dict) -> Any:
         frame_id, selector = self.enter_frames(params["selector"])
         self._by_hand(params, frame_id, selector,
-                      lambda position, timeout: self.actions.check(
+                      lambda position, timeout, **over: self.actions.check(
                           selector, timeout=timeout, frame_id=frame_id,
-                          **self._act_opts(params), position=position))
+                          **{**self._act_opts(params), **over}, position=position))
         return None
 
     def op_uncheck(self, params: Dict) -> Any:
         frame_id, selector = self.enter_frames(params["selector"])
         self._by_hand(params, frame_id, selector,
-                      lambda position, timeout: self.actions.uncheck(
+                      lambda position, timeout, **over: self.actions.uncheck(
                           selector, timeout=timeout, frame_id=frame_id,
-                          **self._act_opts(params), position=position))
+                          **{**self._act_opts(params), **over}, position=position))
         return None
 
     def op_focus(self, params: Dict) -> Any:
@@ -2095,12 +2105,7 @@ class FrameDispatcher(Dispatcher):
         if not self.page.context.options.get("hasTouch"):
             raise ProtocolException(
                 "The page does not support tap. Use hasTouch context option to enable touch support.")
-        frame_id, selector = self.enter_frames(params["selector"])
-        self._by_hand(params, frame_id, selector,
-                      lambda position, timeout: self.actions.tap(
-                          selector, timeout=timeout, frame_id=frame_id,
-                          **self._act_opts(params), position=position))
-        return None
+        _refuse_tap(self.page.context)
 
     def op_dispatch_event(self, params: Dict) -> Any:
         frame_id, selector = self.enter_frames(params["selector"])
@@ -2132,9 +2137,18 @@ class FrameDispatcher(Dispatcher):
         return _deserialize(params.get("eventInit")) or {}
 
     def op_drag_and_drop(self, params: Dict) -> Any:
+        # ⛔ BOTH ENDS LAND WHERE A HAND WOULD, unless the caller named the point: the exact centre of an element is the
+        # same pixel in every install. The walk is the action's own, so only the two points are chosen here, and the core
+        # asks for each one once that element is actionable and in view, as the click does (never on a trial).
+        opts, hand, ends = self._act_opts(params), self.page.pointer, {}
+        for end in ("source", "target"):
+            position = self._position({"position": params.get(end + "Position")})
+            if position is None and hand is not None and hand.active:
+                position = hand.landing_offset
+            ends[end + "_position"] = position
         self.actions.drag_and_drop(params["source"], params["target"],
-                                        timeout=self._timeout(params),
-                                        **self._act_opts(params))
+                                   timeout=self._timeout(params),
+                                   frame_id=self.frame_id, **ends, **opts)
         return None
 
     def op_set_content(self, params: Dict) -> Any:
@@ -2555,16 +2569,7 @@ class FrameDispatcher(Dispatcher):
             "is a pointer gesture and works")
 
     def op_register_selector_engine(self, params: Dict) -> Any:
-        """⛔ REFUSED for the same reason as `set_test_id_attribute`: the
-        engines are handed to the injected script AT CONSTRUCTION, in
-        `customEngines`, and the script is built once per frame. Registering
-        one afterwards would need every live InjectedScript rebuilt, and a
-        rebuild throws away every handle the caller is holding."""
-        raise ProtocolException(
-            "register_selector_engine() cannot be honoured after a page "
-            "exists: custom engines are baked into the injected script when it "
-            "is built, and rebuilding it would invalidate every handle the "
-            "caller holds")
+        raise ProtocolException(perimeter.SELECTOR_ENGINES_REFUSED)
 
     def op_resolve_selector(self, params: Dict) -> Any:
         """The frame and selector a locator finally points at."""
@@ -2579,11 +2584,11 @@ class FrameDispatcher(Dispatcher):
         return None
 
     def op_set_test_id(self, params: Dict) -> Any:
+        """A Frame is not sent this: the client sends it to each BrowserContext, without asking for a reply, and `set_test_id_attribute` needs
+        nothing from the server, because the client writes the attribute's name into every `get_by_test_id` selector it builds."""
         raise ProtocolException(
-            "set_test_id_attribute() cannot be honoured after the injected "
-            "script is built: the attribute name is baked into it at "
-            "construction. Pass it when the page is created instead of "
-            "changing it mid-session")
+            "a Frame has no setTestIdAttributeName: the attribute's name "
+            "travels in each get_by_test_id selector")
 
     # ── tags the page runs ──────────────────────────────────────────────────
     def _add_tag(self, params: Dict, tag: str) -> Any:
@@ -3123,10 +3128,10 @@ class ResponseDispatcher(Dispatcher):
         # the JSON and the script came back and the document answered
         # `Request "17" is not found`.
         #
-        # The deadline is short and its expiry is not fatal: the send below
-        # runs anyway, and a genuine absence still surfaces as the engine's
-        # error rather than as a hang.
-        self.request.wait_end(10.0)
+        # No time limit, as in Playwright: a response that streams for longer than
+        # any number of seconds is still read at its end. The wait also ends when
+        # the request can no longer end (its page is gone, or the connection).
+        self.request.wait_end()
         rid = self.request.request_id
 
         # ⛔ `page.send`, NOT `page.conn.send`: the command lives on
@@ -3306,6 +3311,11 @@ class RouteDispatcher(Dispatcher):
                        if params.get("headers") is not None else None,
             "postData": params.get("postData"),
         })
+        # ⛔ BEFORE THE COMMAND: a URL of another protocol (`file:` for an `http:` request) takes the engine down with it. Stock's server
+        # refuses it with this sentence, and the route stays unanswered, so the handler can still answer it.
+        new_url = params.get("url")
+        if new_url and urlsplit(new_url).scheme != urlsplit(self.request.url).scheme:
+            raise ProtocolException("New URL must have same protocol as overridden URL")
         # Before the command, not after: the document may commit before its
         # reply is read, and the lifecycle judges the commit by this.
         self.request.overridden(params)
@@ -3329,6 +3339,10 @@ class RouteDispatcher(Dispatcher):
         }))
 
     def op_redirect(self, params: Dict) -> Any:
+        # A redirect may go from `http` to `https` (a recorded one does); to any other protocol it is the command of `op_continue`.
+        scheme = urlsplit(params["url"]).scheme
+        if scheme not in ("http", "https", urlsplit(self.request.url).scheme):
+            raise ProtocolException("New URL must have same protocol as overridden URL")
         return self._send("Network.resumeInterceptedRequest",
                           {"url": params["url"]})
 
@@ -4351,7 +4365,7 @@ class PageDispatcher(Dispatcher):
             # ⛔ AND NOT STARTED HERE EITHER: `Thread.start` waits for the new thread to run, and this is the reader.
             # The browser's thread starter does it (`ThreadStarter`).
             self.context.browser.thread_starter.start(
-                target=self._announce_file_chooser, args=(params,))
+                target=self._file_chooser_in_turn, args=(self._announcements.arrived(), params))
         elif method == "Page.bindingCalled":
             self._on_binding_called(params)
         elif method == "Page.crashed":
@@ -4505,6 +4519,12 @@ class PageDispatcher(Dispatcher):
         if request is None or request.response is None:
             return None
         return request.response.channel
+
+    def _file_chooser_in_turn(self, number: int, params: Dict) -> None:
+        try:
+            self._announce_file_chooser(params)
+        finally:
+            self._announcements.said(number)
 
     def _announce_file_chooser(self, params: Dict) -> None:
         """Build the handle the client expects and emit `fileChooser`.
@@ -5122,14 +5142,7 @@ class PageDispatcher(Dispatcher):
         return None
 
     def op_touchscreen_tap(self, params: Dict) -> Any:
-        """⛔ It fires whether or not touch is enabled on the context, and that
-        is worth knowing: with touch off the event goes out and the page has no
-        `ontouchstart` to listen with, so the call SUCCEEDS and does nothing.
-        Touch is turned on at context creation with `hasTouch`."""
-        self.send("Page.dispatchTapEvent",
-                  {"x": params["x"], "y": params["y"],
-                   "modifiers": self.keyboard.modifier_mask()})
-        return None
+        _refuse_tap(self.context)
 
     def op_requests(self, params: Dict) -> Any:
         return {"requests": [r.channel for r in self._request_log]}
@@ -5166,7 +5179,7 @@ class PageDispatcher(Dispatcher):
         call = _bindings.read_call(payload)
         if call is None:
             return
-        self._binding_jobs.put((params.get("executionContextId"), call))
+        self._binding_jobs.put((self._announcements.arrived(), params.get("executionContextId"), call))
         with self._binding_lock:
             if self._binding_running:
                 return
@@ -5177,7 +5190,7 @@ class PageDispatcher(Dispatcher):
     def _binding_loop(self) -> None:
         while True:
             try:
-                context_id, call = self._binding_jobs.get(timeout=30.0)
+                number, context_id, call = self._binding_jobs.get(timeout=30.0)
             except queue.Empty:
                 with self._binding_lock:
                     if self._binding_jobs.empty():
@@ -5188,6 +5201,8 @@ class PageDispatcher(Dispatcher):
                 self._announce_binding(context_id, *call)
             except Exception:
                 pass
+            finally:
+                self._announcements.said(number)
 
     def _announce_binding(self, context_id: str, name: str, seq: int, args: List[Any]) -> None:
         """A BindingCall to the client, or an error to the page when nobody exposed `name` here (left alone the
@@ -5438,6 +5453,25 @@ class PageDispatcher(Dispatcher):
     def released(self) -> None:
         """The page left the registry (its own `dispose`, or an ancestor's): whoever waits on it wakes (`wait_while_open`)."""
         self._over.set()
+
+    @property
+    def _announcements(self) -> Announcements:
+        """Made by the first event that needs it, on the engine's reader: a page with no function exposed and no file chooser has none."""
+        made = self.__dict__.get("_owed_events")
+        if made is None:
+            made = self.__dict__.setdefault("_owed_events", Announcements())
+        return made
+
+    def events_owed(self) -> Optional[Callable[[], None]]:
+        owed = self.__dict__.get("_owed_events")
+        last = owed.owed() if owed is not None else None
+        if last is None:
+            return None
+
+        def over() -> bool:        # a closed page, or an engine that is gone, says nothing more
+            return self._over.is_set() or bool(getattr(self.conn, "_closed", False))
+
+        return lambda: owed.wait_for(last, over)
 
     def wait_while_open(self, seconds: float) -> None:
         """Wait `seconds`, unless the page is over or the connection ends first (a browser that dies, or a `stop` without closing it,
@@ -5765,6 +5799,7 @@ class BrowserContextDispatcher(Dispatcher):
         "setStorageState": "op_set_storage_state",
         "setNetworkInterceptionPatterns": "op_set_interception",
         "setWebSocketInterceptionPatterns": "op_set_ws_interception",
+        "registerSelectorEngine": "op_register_selector_engine",
         "createTempFiles": "op_create_temp_files",
     }
 
@@ -6172,6 +6207,9 @@ class BrowserContextDispatcher(Dispatcher):
                            {"override": "offline" if params.get("offline") else None})
         return None
 
+    def op_register_selector_engine(self, params: Dict) -> Any:
+        raise ProtocolException(perimeter.SELECTOR_ENGINES_REFUSED)
+
     def op_set_extra_headers(self, params: Dict) -> Any:
         raise ProtocolException(
             "set_extra_http_headers() is not wired yet: it needs request "
@@ -6194,14 +6232,7 @@ class BrowserContextDispatcher(Dispatcher):
             # whose only context it is. `Browser.removeBrowserContext` on it
             # would make Juggler's `destroy()` unregister the default from its
             # maps and leave a browser that no command can address.
-            self.browser.end_waits_of(self)
-            for page in list(self.pages):
-                try:
-                    page.announce_closed()
-                except Exception:
-                    pass
-            self.emit("close")
-            self.dispose()
+            self.announce_closed()
             self.browser.op_close({})
             return None
         try:
@@ -6210,6 +6241,11 @@ class BrowserContextDispatcher(Dispatcher):
                                    timeout=None)
         except Exception:
             pass
+        self.announce_closed()
+        return None
+
+    def announce_closed(self) -> None:
+        """Tell the client that this context and every page of it closed, whether it was closed itself or with the browser."""
         # ⛔ THE PAGES ARE TOLD FIRST, and this was missing entirely.
         # Measured against the Node driver on the same session: the driver
         # emits `close` on the page, the context AND the browser; this server
@@ -6225,7 +6261,6 @@ class BrowserContextDispatcher(Dispatcher):
                 pass
         self.emit("close")
         self.dispose()
-        return None
 
 
 # The value Playwright's client sends for "this option is not overridden".
@@ -6333,7 +6368,8 @@ class BrowserDispatcher(Dispatcher):
                  layout: str = "us", pointer_draws: bool = False,
                  udp_stun_servers: Optional[list] = None,
                  geo_seed: Optional[int] = None,
-                 declared_screen: Optional[Dict[str, Any]] = None) -> None:
+                 declared_screen: Optional[Dict[str, Any]] = None,
+                 touch_points: Optional[int] = None) -> None:
         self.conn = conn
         # ⛔ THE EVENTS OF A SESSION GO THROUGH A GATE. A new page is handed the events it missed (`replay`) by the thread that builds it,
         # while the engine's reader goes on delivering the live ones to the same subscribers: a popup's destination committed (live) in the
@@ -6396,6 +6432,8 @@ class BrowserDispatcher(Dispatcher):
         #: The screen the session declares (`DECLARED_SCREEN_PREF`, see `session_declared_screen`); None for a browser built without
         #: a declaration, which holds no viewport to an area and has no size of its own to give (`declared_viewport`).
         self.declared_screen = declared_screen
+        #: The touch points the session declares (`zoom.stealth.max_touch_points`); None for a browser built without a declaration.
+        self.touch_points = touch_points
         #: The exits this served browser has measured, per proxy endpoint of any kind (the core's `ExitCache`, kept the way the
         #: core's own `Browser` keeps one): the first context given an endpoint waits for its measurement, the later ones reuse
         #: it, and every fact the context shows a page (IPv6, zone, language, position, UDP road) comes from that one exit.
@@ -7189,6 +7227,19 @@ class BrowserDispatcher(Dispatcher):
             scale_percent=int(round(float(screen["scale"]) * 100)),
             screen_width=int(screen["screen"]["width"]), screen_height=int(screen["screen"]["height"]))
 
+    def screen_other_than_declared(self, screen: Optional[Dict[str, Any]]) -> Optional[Dict[str, int]]:
+        """The fields of the refusal of a `screen` that is not the one the session declares, or None when it is (or none was asked, or
+        none declared). The engine takes `screenSize` and ignores it (juggler's `Protocol.js`): a page reads the screen of the seed whatever is
+        asked, so a different one is refused and never dropped in silence."""
+        if self.declared_screen is None or not screen:
+            return None
+        declared = self.declared_screen["screen"]
+        width, height = int(screen["width"]), int(screen["height"])
+        if width == int(declared["width"]) and height == int(declared["height"]):
+            return None
+        return dict(screen_width=width, screen_height=height,
+                    declared_width=int(declared["width"]), declared_height=int(declared["height"]))
+
     def op_new_context(self, params: Dict) -> Any:
         # ⛔ NO BOUND OF ITS OWN, on this or on any option below, for the
         # reason `op_new_page` gives (#321): Playwright's newContext carries no
@@ -7243,6 +7294,8 @@ class BrowserDispatcher(Dispatcher):
         # context (`context_id is None`) is the launch's own, in the same instant behind the same proxy: it has the exit the launch measured,
         # even one that saw no address, and does not measure it again; a context created later reuses that exit only when it saw an address,
         # and one given another proxy has the exit of that proxy. The options below are the ones it hands back (a copy).
+        if params.get("selectorEngines"):
+            _refuse_parameter("new_context", "selectorEngines")
         own_proxy = None
         options = params
         # ⛔ THE VIEWPORT IS HELD TO THE SCREEN BEFORE ANY COMMAND ABOUT THE CONTEXT, and before its exit is measured: a context that is
@@ -7252,6 +7305,11 @@ class BrowserDispatcher(Dispatcher):
             outside = self.viewport_outside_the_screen(params.get("viewport"))
             if outside is not None:
                 _refuse_parameter("new_context", "viewport", **outside)
+        if params.get("hasTouch") and self.touch_points is not None and self.touch_points <= 0:
+            raise ProtocolException(NO_TOUCH_SCREEN)
+        other_screen = self.screen_other_than_declared(params.get("screen"))
+        if other_screen is not None:
+            _refuse_parameter("new_context", "screen", **other_screen)
         if params.get("proxy"):
             try:
                 own_proxy, options = own_proxy_context(params, self.udp_stun_servers, self.exit_cache, self.geo_seed,
@@ -7375,10 +7433,10 @@ class BrowserDispatcher(Dispatcher):
                             "permissions": _engine_permissions(permissions)})
         viewport = None if _context_has_no_viewport(params) else params.get("viewport")
         if viewport:
-            # ⛔ `screen` is a SEPARATE option from `viewport` and rides in
-            # the same command. Without it the page reports a screen the size
-            # of its own window, which no real desktop has ever done and which
-            # this project spends a pref on getting right.
+            # `screen` is a SEPARATE option from `viewport` and rides in the
+            # same command. The engine takes it and does nothing with it: the
+            # screen a page reads is the one the prefs of the seed declare, and
+            # one that differs from it was refused above.
             wanted: Dict[str, Any] = {"viewportSize": {
                 "width": viewport["width"], "height": viewport["height"]}}
             # ⛔ ONE BIT: the size is the core's declaration for the main window, not the user's. The engine pins a tab to it either way;
@@ -7675,6 +7733,11 @@ class BrowserDispatcher(Dispatcher):
 
     def op_close(self, params: Dict) -> Any:
         self.stop_persona_watch()
+        # Every context closes with its browser, and the client is told about each page and context before the browser itself.
+        for context in list(self.contexts):
+            if not context.disposed:
+                self.begin_closing(context)
+                context.announce_closed()
         try:
             self.conn.close()
         except Exception:
@@ -7725,6 +7788,8 @@ class BrowserTypeDispatcher(Dispatcher):
                 "launch_persistent_context() needs a userDataDir: without one "
                 "it is just launch(), and the profile it is supposed to keep "
                 "would be a temporary directory")
+        if params.get("selectorEngines"):
+            _refuse_parameter("new_context", "selectorEngines")
         browser_channel = self.op_launch(dict(params, userDataDir=directory))
         browser = self.server.object(browser_channel["browser"]["guid"])
         try:
@@ -7890,7 +7955,8 @@ class BrowserTypeDispatcher(Dispatcher):
                 # types on the Swiss keyboard).
                 layout=keyboard_layout, pointer_draws=pointer_draws,
                 udp_stun_servers=udp_stun_servers, geo_seed=geo_seed,
-                declared_screen=declared_screen)
+                declared_screen=declared_screen,
+                touch_points=int(prefs.get("zoom.stealth.max_touch_points") or 0))
         except BaseException:
             conn.close()
             raise

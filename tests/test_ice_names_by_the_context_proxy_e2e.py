@@ -27,11 +27,11 @@ How each test sees it, with nothing but loopback (the tools are the ones of test
   context under test through a proxy of its own. A question for an ICE name that arrives by the session proxy would
   be a question of the default context.
 
-Every test is RED on an engine that resolves the ICE name with default OriginAttributes (the FakeDoh is never asked
-the name: the lookup of the default context fails its TLS handshake with the FakeDoh BY DESIGN) and GREEN on one that
-carries the attributes of the PeerConnection into the resolver. Two tests of test_doh_through_the_proxy_e2e.py turn
-green with the same fix without change: `test_an_ice_server_name_resolves_the_same_way` and
-`test_an_authenticated_http_proxy_resolves`.
+The test of two contexts with a proxy each is RED on an engine that resolves the ICE name with default
+OriginAttributes (the question leaves by the session proxy, or not at all) and GREEN on one that carries the attributes
+of the PeerConnection into the resolver. In the cases where the context has no proxy of its own, its road and the one of
+the default context are one road and the lab trusts the DoH for both: they judge the road, the end of the gather and
+that nothing leaves directly, not which user context asked.
 """
 from __future__ import annotations
 
@@ -102,8 +102,8 @@ def test_a_gateway_without_udp_resolves_the_ice_name_then_ends_in_701(firefox_bi
     The name is asked to the DoH THROUGH that proxy, in the context of the page (whose certificate override accepts the
     FakeDoh), the answer is 198.51.100.5, the STUN request has no road (the proxy has no UDP) and the gather ends the
     way a retail Firefox on a network that drops UDP ends: host UDP and TCP candidates, no srflx, ONE ICE error 701 at
-    nICEr's own time (10-13 s) together with the end of the gather. On an engine that resolves the name in the default
-    context the FakeDoh is never asked and the gather ends at once (the name is unresolved)."""
+    nICEr's own time (10-13 s) together with the end of the gather. On an engine that does not resolve the name the
+    FakeDoh is never asked and the gather ends at once."""
     proxy = tcp_only_proxy
     with _launch(firefox_binary, proxy.proxy) as browser:
         context, page = _page_in(browser)
@@ -117,8 +117,7 @@ def test_a_gateway_without_udp_resolves_the_ice_name_then_ends_in_701(firefox_bi
     # 1. The name was asked, by the proxy of the context and by no other road.
     ds.wait_until(lambda: doh.queries_for("stun-a.test", QTYPE_A), 3)
     assert doh.queries_for("stun-a.test", QTYPE_A), (
-        "the DoH was never asked stun-a.test (A): the ICE resolver looked the name up in the default user context, whose "
-        "DoH request cannot accept the FakeDoh certificate" + why)
+        "the DoH was never asked stun-a.test (A): the ICE resolver did not look the name up by the DoH of the road" + why)
     assert doh.vias_of("stun-a.test", QTYPE_A) == {proxy.name}, (
         "stun-a.test (A) was not asked by the proxy of the context only" + why)
     assert "direct" not in {q.via for q in doh.queries}, "something reached the DoH without the proxy" + why

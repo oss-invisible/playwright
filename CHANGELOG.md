@@ -9,6 +9,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Changed
 - Pages see the fonts of a Windows installation: the names they ask for, the text they measure and the CSS generic families answer as in
   Firefox on Windows.
+- `has_touch=True` is refused when the browser declares a PC without a touch screen (`hardware.max_touch_points` is `0`, as for every
+  persona), and `tap()` is refused with a message: a tap is not yet made as a finger on a screen makes it, and use `click()` instead.
+- `new_context(screen=...)` with a screen other than the one the seed declares is now refused with an error naming both sizes. Before, the
+  value was ignored without a word and a page read the seed's screen. Leave `screen` out, or pin the screen at launch.
+
+### Fixed
+- With `humanize`, a click, double click, hover, check or uncheck on an element below the fold, or one that appears after the call,
+  walks the pointer to it like on an element in view. The page read a single `pointermove` onto the exact centre of the box (#764).
+  Such a call now scrolls first and then walks, so it takes about 0.6 s longer.
+- With `humanize`, when the browser does not confirm a movement of the walk, the action still goes to the point chosen for it, not to
+  the centre of the box.
+- On Windows the browser starts on any Windows 10 or later (build 10240 and up) again: the limit of 77.65.0, which refused a host below build 26100
+  (Windows 11 24H2), is gone. What the browser calls in Windows follows the build of the host; what a page reads still follows the seed.
 
 ## [77.65.2] - 2026-12-22
 
@@ -242,15 +255,6 @@ and the suite that runs before the upload stopped on it; 77.65.2 makes that orde
     wrote it, not as the proxy rewrites it.
 
   A proxy that counts or bills connections sees these requests. A proxy that refuses some of them does not stop the session: the form it refused is recorded as refused, and the browser sends the proxy the name, as a stock Firefox does. Two cases do stop something. When no probe at all gets through, a session that takes its time zone from the exit (`auto`) does not start, and says why; a session with an explicit time zone starts. On a road where the browser sends addresses, a proxy that refuses the tunnel to the DNS server leaves names unresolved. The list of these requests, with the reason for each, is `tests/gates/proxy_requests_beyond_stock.json`; a request that is not in it fails the tests.
-- **Open defect.** In a context with a language of its own (`new_context(locale=...)`), a request a service worker or a shared worker
-  of the context sends, and the request for the script of a service worker, carries the session's `Accept-Language`, also when a
-  service worker asks after the last page of its context has closed, while the pages of the context and their requests, the requests
-  of a dedicated worker, and `navigator.languages` and `Intl` in every worker speak the context's language: the server sees two
-  languages for one visitor. A retail Firefox has one language per profile, so a page and its workers always agree. A context with no
-  language of its own is not affected (tests in
-  `tests/test_context_locale_e2e.py`: `test_a_service_worker_of_a_context_with_its_own_language_reads_in_it_and_its_requests_carry_the_sessions`,
-  `test_the_workers_of_a_context_with_its_own_language_read_in_it_and_the_requests_of_a_shared_worker_carry_the_sessions`,
-  `test_a_service_worker_that_outlives_the_last_page_of_its_context_asks_in_the_sessions_language`).
 - The theme, touch, audio (sample rate, latency, channels), codecs, ClearType and storage quota are a constant, equal for every seed,
   until their share among real users is measured (invisible-core issue #419): a value equal for every seed is equal across sessions.
 - Renaming a field of the generator changes the values the seeds give that field: the draw is tied to the name of the field.

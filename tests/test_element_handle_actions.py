@@ -110,10 +110,10 @@ class _Inj:
     def dispose(self, f, element):
         self.disposed.append(element)
 
-    def element_states(self, f, element, states):
+    def element_states(self, f, element, states, unless_hidden=False):
         return {"ok": True}
 
-    def scroll_into_view(self, f, element):
+    def scroll_into_view(self, f, element, rect=None):
         return False
 
 
@@ -128,6 +128,7 @@ def _actions():
     # reaches `run` on the first turn and the test is about what it did to get
     # there rather than about geometry.
     a._center_point = lambda f, element, position=None, deadline=None: (10.0, 10.0)
+    a._aim = lambda f, element, position=None, deadline=None: ((10.0, 10.0), (5.0, 5.0))
     a._in_viewport = lambda point: True
     return a, inj
 
