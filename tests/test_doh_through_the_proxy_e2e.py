@@ -75,11 +75,13 @@ import ipaddress
 import threading
 import time
 from pathlib import Path
+from unittest import mock
 
 import pytest
 
 from invisible_core import decide_session_locale
 from _session_end import EndingPlaywright
+from invisible_playwright._juggler import server as juggler_server
 
 import _doh_servers as ds
 import _trap_policy
@@ -475,6 +477,54 @@ def test_the_default_context_of_a_persistent_launch_resolves_by_the_launch_proxy
         if road == "http":
             forget_exit(proxy.server)
             proxy.close()
+
+
+def _road_of_the_launch(profile, wanted: str) -> list:
+    """The lines of ``network.trr.stealth.roads`` the browser saved in the ``prefs.js`` of its profile, waited for until one says ``wanted`` (Firefox saves the file a while after a change)."""
+    def saved() -> list:
+        try:
+            text = Path(profile, "prefs.js").read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            return []
+        return [line for line in text.splitlines() if "network.trr.stealth.roads" in line]
+
+    ds.wait_until(lambda: any(wanted in line for line in saved()), 30)
+    return saved()
+
+
+def test_a_doh_only_the_context_believes_leaves_the_name_to_the_proxy(firefox_binary, doh, pages, gateway, trap, watcher, tmp_path):
+    """The certificate of the DoH is believed by a context made with ``ignore_https_errors`` and by nobody else (a self-signed one, the profile trusts no CA of the lab): the case of a proxy that
+    opens TLS. The road of the launch asks its DoH when the session starts, with no such exception, does not believe it, and says ``doh-none``: the page of the context opens, its CONNECT carries the
+    NAME (the proxy resolves it, as behind a retail Firefox's SOCKS5 proxy), although the exit of this gateway answers and accepts addresses, and nothing leaves the host."""
+    _demand_the_trap(trap)
+    doh.use_certificate(*ds.make_certificate(tmp_path, (ds.DOH_HOST,), ("127.0.0.1",)))
+    proxy = gateway("gw1")
+    profiles = []
+
+    class _RememberedFiles(juggler_server.SessionFiles):
+        """The product's own, which also says which folder the profile of this launch is in."""
+
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            profiles.append(str(self.profile))
+
+    with mock.patch.object(juggler_server, "SessionFiles", _RememberedFiles):
+        with _launch(firefox_binary, proxy.proxy) as browser:
+            context, page = _page_in(browser)
+            page.goto(pages.url("page-a.test"), wait_until="load", timeout=30000)
+            text = _text(page)
+            road = _road_of_the_launch(profiles[0], "doh-none")
+            context.close()
+    watcher.stop()
+
+    why = _why(doh, proxy)
+    assert "HOST=page-a.test:%d" % pages.port in text, "the page did not load through the proxy: %r" % text + why
+    assert any("doh-none" in line for line in road), "the road of the launch does not say that its DoH did not answer: %s" % road + why
+    assert doh.tls_failures, "the certificate of the DoH was never refused: the case is not the one of this test" + why
+    to_the_page = [host for host, port in proxy.connects if port == pages.port]
+    assert to_the_page and set(to_the_page) == {"page-a.test"}, "the CONNECT of the page did not carry its name: %s" % to_the_page + why
+    assert "direct" not in {q.via for q in doh.queries}, "something reached the DoH without the proxy" + why
+    _assert_stayed_home(watcher, trap)
 
 
 def test_a_session_without_a_proxy_resolves_with_the_system_resolver(firefox_binary, pages, watcher):
