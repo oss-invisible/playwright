@@ -468,6 +468,102 @@
   "note": "7 = (1-3) the fontconfig rules of a user do not reach the pixels of the text a page reads: seven launches of one seed, each with its own system-wide rule file (/etc/fonts/local.conf, written with sudo before the launch and put back after it; not the environment, which the core owns: it strips FONTCONFIG_*, and points XDG_CONFIG_HOME and XDG_CONFIG_DIRS at empty folders): nothing; rgba=none with lcdfilter=lcdnone; rgba=bgr; embeddedbitmap=false; autohint=true; hintstyle=hintfull with antialias=false; a strong prepend rule on system-ui. fc-match, in the same environment, must show each rule in force (a launch that measures nothing is red). Three tests: every rule in force in fc-match on the host; the hashes of the pixels of getImageData (an opaque canvas and the default one, Arial, SimSun, MS Gothic at 9-16 px) equal to those of the launch with nothing; the computed family and the widths of system-ui equal. (4-7) no fontconfig file of the host is opened and the screenshot draws the bundle: the stand-in that runs the engine under strace stays in the engine's place (a fake engine with a child, no browser); the caches $HOME/.fontconfig and $XDG_CACHE_HOME/fontconfig hold a valid cache of the bundle that lacks msgothic5_32.ttc (fc-list proves it); under strace no process opens a path under /etc/fonts, a fonts.conf or a *.cache-* file; the screenshot of Japanese text in MS PGothic equals the content's own drawing. Needs strace, fc-cache, fc-list, fc-match and sudo without a password on the runner: without them the tests are red, not skipped. Evidence in RUNNER_TEMP/invpw-evidence/fontconfig-rules and fontconfig-host-files. Also in the row until the 72 is released: the old file of the warm-cache test (2 tests, same ids), rewritten to assert the 72's behaviour: the stand-in, and two launches with the same XDG_CACHE_HOME and HOME under strace write no fontconfig cache file (*.cache-*, .NEW, .TMP-*) and no process opens one. E1 and E2 replace it; its retirement entry goes to main after the release of the 72."
  },
  {
+  "id": "wrapper.e2e.distributions.linux.1",
+  "giro": "G2",
+  "os": [
+   "linux"
+  ],
+  "min_tests": 10,
+  "exact": true,
+  "tests": [
+   "tests/test_the_engine_starts_on_linux_distributions_e2e.py::test_the_engine_starts_in_part_1"
+  ],
+  "marker": "e2e",
+  "needs_root": false,
+  "linux_only": "the cells are containers of Linux distributions",
+  "note": "Part 1 of 6 of the cells of ci/linux-images: the package of the checkout with the engine under test in the official images of the distributions and in the conditions of a container, next to the official Firefox; the expected outcome of a cell is what that Firefox does in it."
+ },
+ {
+  "id": "wrapper.e2e.distributions.linux.2",
+  "giro": "G2",
+  "os": [
+   "linux"
+  ],
+  "min_tests": 9,
+  "exact": true,
+  "tests": [
+   "tests/test_the_engine_starts_on_linux_distributions_e2e.py::test_the_engine_starts_in_part_2"
+  ],
+  "marker": "e2e",
+  "needs_root": false,
+  "linux_only": "the cells are containers of Linux distributions",
+  "note": "Part 2 of 6 of the cells of ci/linux-images: the package of the checkout with the engine under test in the official images of the distributions and in the conditions of a container, next to the official Firefox; the expected outcome of a cell is what that Firefox does in it."
+ },
+ {
+  "id": "wrapper.e2e.distributions.linux.3",
+  "giro": "G2",
+  "os": [
+   "linux"
+  ],
+  "min_tests": 9,
+  "exact": true,
+  "tests": [
+   "tests/test_the_engine_starts_on_linux_distributions_e2e.py::test_the_engine_starts_in_part_3"
+  ],
+  "marker": "e2e",
+  "needs_root": false,
+  "linux_only": "the cells are containers of Linux distributions",
+  "note": "Part 3 of 6 of the cells of ci/linux-images: the package of the checkout with the engine under test in the official images of the distributions and in the conditions of a container, next to the official Firefox; the expected outcome of a cell is what that Firefox does in it."
+ },
+ {
+  "id": "wrapper.e2e.distributions.linux.4",
+  "giro": "G2",
+  "os": [
+   "linux"
+  ],
+  "min_tests": 9,
+  "exact": true,
+  "tests": [
+   "tests/test_the_engine_starts_on_linux_distributions_e2e.py::test_the_engine_starts_in_part_4"
+  ],
+  "marker": "e2e",
+  "needs_root": false,
+  "linux_only": "the cells are containers of Linux distributions",
+  "note": "Part 4 of 6 of the cells of ci/linux-images: the package of the checkout with the engine under test in the official images of the distributions and in the conditions of a container, next to the official Firefox; the expected outcome of a cell is what that Firefox does in it."
+ },
+ {
+  "id": "wrapper.e2e.distributions.linux.5",
+  "giro": "G2",
+  "os": [
+   "linux"
+  ],
+  "min_tests": 9,
+  "exact": true,
+  "tests": [
+   "tests/test_the_engine_starts_on_linux_distributions_e2e.py::test_the_engine_starts_in_part_5"
+  ],
+  "marker": "e2e",
+  "needs_root": false,
+  "linux_only": "the cells are containers of Linux distributions",
+  "note": "Part 5 of 6 of the cells of ci/linux-images: the package of the checkout with the engine under test in the official images of the distributions and in the conditions of a container, next to the official Firefox; the expected outcome of a cell is what that Firefox does in it."
+ },
+ {
+  "id": "wrapper.e2e.distributions.linux.6",
+  "giro": "G2",
+  "os": [
+   "linux"
+  ],
+  "min_tests": 9,
+  "exact": true,
+  "tests": [
+   "tests/test_the_engine_starts_on_linux_distributions_e2e.py::test_the_engine_starts_in_part_6"
+  ],
+  "marker": "e2e",
+  "needs_root": false,
+  "linux_only": "the cells are containers of Linux distributions",
+  "note": "Part 6 of 6 of the cells of ci/linux-images: the package of the checkout with the engine under test in the official images of the distributions and in the conditions of a container, next to the official Firefox; the expected outcome of a cell is what that Firefox does in it."
+ },
+ {
   "id": "wrapper.unit.compositing",
   "giro": "G1",
   "os": [
@@ -690,6 +786,7 @@
    "tests/test_launch_counters_run_on_github.py",
    "tests/test_launcher_config.py",
    "tests/test_launcher_helpers.py",
+   "tests/test_linux_images_verdict.py",
    "tests/test_motion_never_hides_a_programming_error.py",
    "tests/test_moving_page_model.py",
    "tests/test_navigation_response.py",
@@ -1196,6 +1293,7 @@
    "tests/test_launch_counters_run_on_github.py",
    "tests/test_launcher_config.py",
    "tests/test_launcher_helpers.py",
+   "tests/test_linux_images_verdict.py",
    "tests/test_motion_never_hides_a_programming_error.py",
    "tests/test_moving_page_model.py",
    "tests/test_navigation_response.py",
