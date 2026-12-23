@@ -196,8 +196,8 @@ def _as_direct(readings: List[Dict[str, Any]]) -> bool:
 
 
 def _as_a_proxy(readings: List[Dict[str, Any]]) -> bool:
-    """Whether every request reads the tunnel between ``requestStart`` and ``responseStart``."""
-    return all(r.get("held") for r in readings)
+    """Whether every request reads the tunnel between ``requestStart`` and ``responseStart``, and at most half of the new names read a connection phase (retail read one on 2 of 8)."""
+    return all(r.get("held") for r in readings) and sum(bool(r.get("opened")) for r in readings) <= len(readings) // 2
 
 
 @pytest.mark.parametrize("road", ["http", "socks5"])
