@@ -133,7 +133,9 @@
    "tests/test_the_road_follows_the_exit_against_retail_e2e.py",
    "tests/test_an_exit_change_and_a_persona_file_change_in_one_session_are_read_by_every_surface_e2e.py",
    "tests/test_speak_of_a_declared_voice_ends_as_retail_on_windows_and_as_error_on_linux_e2e.py",
-   "tests/test_a_change_of_the_persona_file_reaches_a_service_worker_and_a_dedicated_worker_e2e.py"
+   "tests/test_a_change_of_the_persona_file_reaches_a_service_worker_and_a_dedicated_worker_e2e.py",
+   "tests/test_a_proxy_that_opens_only_an_allow_list_serves_a_written_zone_e2e.py",
+   "tests/test_a_proxy_that_asks_for_a_password_serves_the_page_as_with_a_saved_login_on_retail_e2e.py"
   ],
   "marker": "e2e",
   "needs_root": [

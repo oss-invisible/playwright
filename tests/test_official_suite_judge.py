@@ -22,7 +22,7 @@ def ours(a=("passed", ""), b=("passed", "")):
 
 
 def reds(differences, results, stock=STOCK, **flags):
-    return judge.judge(stock, differences, GROUPS, results, [], **flags)
+    return judge.judge(stock, differences, flags.pop("groups", GROUPS), results, [], **flags)
 
 
 def test_same_as_stock_is_green():
@@ -54,6 +54,43 @@ def test_a_listed_race_may_end_either_way_and_only_with_its_own_message():
     assert "still open" in judge.judge(STOCK, listed, groups, ours(), [], release=True)[0]
     unnamed = {"F215": {"class": "race", "open": "yes", "message": "-"}}
     assert "names no message" in judge.judge(STOCK, listed, unnamed, ours(), [])[0]
+
+
+def race(**over):
+    return {"class": "race", "open": "yes", "message": "theFrameName", "source": "file.cpp:1", "fixed_by": "firefox-78", **over}
+
+
+def fixed_later(group, engine, results=None, release=True):
+    return judge.judge(STOCK, {("linux", "m::b"): "F215"}, {"F215": group}, results or ours(), [], release=release, engine=engine)
+
+
+def test_a_release_carries_a_race_that_a_newer_engine_fixes():
+    assert fixed_later(race(), 77) == []
+    assert fixed_later(race(), 77, ours(b=("failed", "'' == 'theFrameName'"))) == []
+    assert "still open" in fixed_later(race(fixed_by=""), 77)[0]
+
+
+@pytest.mark.parametrize("group,engine", [(race(), 78), (race(), 79), (race(fixed_by="firefox-77"), 77)])
+def test_a_race_line_on_the_engine_that_fixes_it_is_red_in_every_round(group, engine):
+    for release in (False, True):
+        got = fixed_later(group, engine, release=release)
+        assert len(got) == 1 and "remove its line" in got[0]
+
+
+@pytest.mark.parametrize("group", [race(**{"class": "3"}), race(message="-"), race(source=""), race(fixed_by="engine 78")])
+def test_fixed_by_is_taken_only_from_a_race_with_message_and_source(group):
+    got = fixed_later(group, 77)
+    assert any("fixed_by names the engine" in r for r in got) and any("still open" in r for r in got)
+
+
+@pytest.mark.parametrize("pointer,engine", [(None, 77), ("firefox-78-candidate", 78), ("firefox-76-candidate", 77)])
+def test_the_engine_of_a_round_is_the_package_or_its_newer_candidate(tmp_path, monkeypatch, pointer, engine):
+    (tmp_path / "pyproject.toml").write_text('version = "77.65.2"\n', encoding="utf-8")
+    if pointer:
+        (tmp_path / "ci").mkdir()
+        (tmp_path / "ci" / "engine-candidate.json").write_text('{"seal_tag": "%s"}' % pointer, encoding="utf-8")
+    monkeypatch.setattr(judge, "ROOT", tmp_path)
+    assert judge.engine_in_use() == engine
 
 
 def test_the_race_of_the_frame_name_accepts_only_the_empty_name():
@@ -158,8 +195,60 @@ def test_the_plugin_reads_the_whole_list_of_the_failed_test(tmp_path):
 
 
 def test_the_lists_only_shorten():
-    assert judge.shortened(STOCK, STOCK, {("linux", "m::a"): "F178a"}, {}) == []
-    assert len(judge.shortened(STOCK, {}, {}, {("linux", "m::a"): "F178a"})) == 3
+    listed = {("linux", "m::a"): "F178a"}
+    old = {"F178a": {"open": "yes", "class": "1", "message": "-", "source": "server.py"}}
+    assert judge.shortened(STOCK, STOCK, listed, {}, old, old) == []
+    assert len(judge.shortened(STOCK, {}, {}, listed, old, old)) == 3
+
+
+NEW = {"open": "no", "class": "3", "message": r"assert 102 == 100", "source": "retail: Study notes/wheel.md, 102 px a notch"}
+
+
+def added(group, name="F236"):
+    return judge.shortened(STOCK, STOCK, {}, {("linux", "m::a"): name}, {"F178a": {}}, {"F178a": {}, name: group} if group else {})
+
+
+def test_a_new_line_of_a_decided_difference_comes_with_its_new_group():
+    assert added(NEW) == []
+
+
+@pytest.mark.parametrize("group,name,why", [
+    (NEW, "F178a", "is not new"),
+    (None, "F236", "is not in groups.tsv"),
+    (dict(NEW, open="yes"), "F236", "is not closed"),
+    (dict(NEW, **{"class": "race"}), "F236", "is not closed"),
+    (dict(NEW, message="-"), "F236", "names no message"),
+    (dict(NEW, source="server.py op_wheel"), "F236", "does not say what retail does"),
+    (dict(NEW, source="retail: Study notes/wheel.md"), "F236", "does not say what retail does"),
+])
+def test_any_other_new_line_is_red(group, name, why):
+    got = added(group, name)
+    assert len(got) == 1 and why in got[0]
+
+
+def test_a_new_line_is_red_when_the_test_fails_with_another_message():
+    listed = {("linux", "m::a"): "F236"}
+    assert not any("m::a" in r for r in reds(listed, ours(a=("failed", "assert 102 == 100")), groups={"F236": NEW}))
+    for message in ("assert 0 == 100", "assert 102 == 100 and then another thing"):
+        assert any("does not name" in r for r in reds(listed, ours(a=("failed", message)), groups={"F236": NEW}))
+
+
+@pytest.mark.parametrize(
+    "message, refused",
+    [
+        (".*", True),
+        (".+", True),
+        (".", True),
+        ("", True),
+        ("(?s).*|theFrameName", True),
+        ("-", False),
+        ("assert 0 == 1|^AssertionError$", False),
+        ("theFrameName", False),
+    ],
+)
+def test_a_message_that_takes_two_unrelated_failures_is_refused(message, refused):
+    groups = {"F300": {"class": "", "open": "no", "message": message, "source": ""}}
+    assert any("accepts any failure" in r for r in judge.judge(STOCK, {}, groups, ours(), [])) is refused
 
 
 def test_the_lists_of_this_tree_hold_together():
