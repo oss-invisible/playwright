@@ -358,7 +358,7 @@
    "linux",
    "windows"
   ],
-  "min_tests": 46,
+  "min_tests": 47,
   "exact": true,
   "tests": [
    "tests/test_broken_sites_direct_e2e.py"
@@ -374,7 +374,7 @@
    "linux",
    "windows"
   ],
-  "min_tests": 46,
+  "min_tests": 47,
   "exact": true,
   "tests": [
    "tests/test_broken_sites_http_proxy_e2e.py"
@@ -390,7 +390,7 @@
    "linux",
    "windows"
   ],
-  "min_tests": 46,
+  "min_tests": 47,
   "exact": true,
   "tests": [
    "tests/test_broken_sites_socks5_e2e.py"

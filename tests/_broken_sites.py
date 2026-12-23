@@ -645,7 +645,9 @@ ROWS: Dict[str, Row] = {row.name: row for row in (
     Row("empty-page", _empty, no_document=True),
     Row("status-204", _no_content, no_document=True),
     Row("page-50mb", _big),
-    Row("requests-5000", _many, mark="mark", readings=3),
+    # Two rows, one page: the ways of the goto and the ways of a gesture, so that neither is the whole time of a leg of CI.
+    Row("requests-5000", _many, modes=MODES[:3], mark="mark", readings=3),
+    Row("requests-5000-gesture", _many, modes=MODES[3:], mark="mark", readings=3),
     Row("redirect-loop", _loop, path="/a"),
     Row("redirect-chain-25", _chain),
     Row("meta-refresh", _meta, ends="/final"),
