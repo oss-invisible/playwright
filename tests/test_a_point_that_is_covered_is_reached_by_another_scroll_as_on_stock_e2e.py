@@ -13,6 +13,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import http.server
+import threading
 
 import pytest
 from _popup_geometry import in_a_thread_of_its_own
@@ -63,8 +64,13 @@ def _server():
         def log_message(self, *args):
             pass
 
-    with LocalServer(Handler) as server:
-        yield server.port
+    server = LocalServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        yield server.server_port
+    finally:
+        server.shutdown()
+        server.server_close()
 
 
 def _seen(frame):
