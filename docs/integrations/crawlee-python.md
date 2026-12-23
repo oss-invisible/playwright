@@ -94,6 +94,7 @@ class InvisiblePlaywrightPlugin(PlaywrightBrowserPlugin):
             # A proxy reaches the engine only through InvisiblePlaywright(proxy=...).
             raise ValueError('This plugin does not carry a proxy.')
         options['executable_path'] = str(ensure_binary())
+        options['headless'] = False
         options['args'] = [*options.get('args', []), *get_default_args()]
         options['firefox_user_prefs'] = get_default_stealth_prefs(
             seed=self._seed,
@@ -136,6 +137,11 @@ async def main() -> None:
 if __name__ == '__main__':
     asyncio.run(main())
 ```
+
+**The browser's own headless mode is not supported for normal use.** In it Firefox draws without a window and builds a
+screen of its own, so a page reads a screen of 1366x768 instead of the one the preferences declare. Launch it with a
+window. To keep the window out of sight, give it a display of its own (on Linux, `env -u WAYLAND_DISPLAY xvfb-run` in front of
+the command), or use the Python wrapper, whose `headless=True` means exactly that: a normal window on a hidden surface.
 
 ## Three things that will bite you otherwise
 

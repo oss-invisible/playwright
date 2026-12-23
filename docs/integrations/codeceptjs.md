@@ -45,7 +45,7 @@ exports.config = {
     Playwright: {
       url: 'https://example.com',
       browser: 'firefox',
-      show: false,
+      show: true,
       firefox: {
         executablePath: '/absolute/path/from/invisible-playwright fetch',
         firefoxUserPrefs: JSON.parse(fs.readFileSync('prefs.json', 'utf8')),
@@ -55,6 +55,11 @@ exports.config = {
   tests: './*_test.js',
 }
 ```
+
+**The browser's own headless mode is not supported for normal use.** In it Firefox draws without a window and builds a
+screen of its own, so a page reads a screen of 1366x768 instead of the one the preferences declare. Launch it with a
+window. To keep the window out of sight, give it a display of its own (on Linux, `env -u WAYLAND_DISPLAY xvfb-run` in front of
+the command), or use the Python wrapper, whose `headless=True` means exactly that: a normal window on a hidden surface.
 
 That is the whole integration. Everything under `firefox` is forwarded verbatim, so
 any Playwright launch option belongs there too, including `proxy`.
