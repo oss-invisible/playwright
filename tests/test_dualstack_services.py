@@ -666,18 +666,20 @@ def test_the_name_of_the_stun_answers_a_client_after_the_literal_did_whatever_or
             client = socket.socket(socket.AF_INET6 if family == "6" else socket.AF_INET, socket.SOCK_DGRAM)
             client.settimeout(DEAD_MAN)
             client.bind((address, 0))
-            clients.append((client, family, os.urandom(12), os.urandom(12)))
-        for client, family, by_name, _by_literal in clients:
-            client.sendto(binding_request(by_name), sockets["name" + family].getsockname()[:2])
-        for client, family, by_name, by_literal in reversed(clients):
-            client.sendto(binding_request(by_literal), sockets["lit" + family].getsockname()[:2])
-            answered = [client.recvfrom(2048)[0][8:20] for _ in range(2)]
-            assert answered == [by_literal, by_name], "the client of family %s was answered %s: the literal first, then the name" % (family, ["literal" if t == by_literal else "name" if t == by_name else "another" for t in answered])
+            clients.append((client, family))
+        for turn in ("its first request", "the same port again, as a later client that reuses it"):
+            asked = [(client, family, os.urandom(12), os.urandom(12)) for client, family in clients]
+            for client, family, by_name, _by_literal in asked:
+                client.sendto(binding_request(by_name), sockets["name" + family].getsockname()[:2])
+            for client, family, by_name, by_literal in reversed(asked):
+                client.sendto(binding_request(by_literal), sockets["lit" + family].getsockname()[:2])
+                answered = [client.recvfrom(2048)[0][8:20] for _ in range(2)]
+                assert answered == [by_literal, by_name], "%s, the client of family %s was answered %s: the literal first, then the name" % (turn, family, ["literal" if t == by_literal else "name" if t == by_name else "another" for t in answered])
     finally:
-        for client, *_rest in clients:
+        for client, _family in clients:
             client.close()
         assert server.stop() == []
-    assert [r["via"] for r in records] == ["lit", "name"] * 3, "one record for each answer, in the order the answers left: %s" % [r["via"] for r in records]
+    assert [r["via"] for r in records] == ["lit", "name"] * 6, "one record for each answer, in the order the answers left: %s" % [r["via"] for r in records]
 
 
 def test_the_name_of_the_stun_answers_a_client_with_no_literal_server_at_the_retransmission():

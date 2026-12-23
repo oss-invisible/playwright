@@ -1320,7 +1320,7 @@ class StunServer:
 
     THE ORDER OF THE TWO ANSWERS OF ONE CLIENT IS THE SERVER'S, NOT THE NETWORK'S. The name and the literal of the STUN report the same address back, and nICEr keeps one of two such candidates by the rank of the server
     that gave it (nr_ice_component_maybe_prune_candidate, the name is listed first): the page sees two candidates when the literal answers first and one when the name does. So an answer of the name leaves only after the
-    answer of a literal has left for the same client (address and port). It waits for no time: a client with no literal server gets it on the first retransmission of the same transaction."""
+    answer of a literal has left for the same client (address and port), and that literal lets one answer of the name leave: a port a later client reuses starts over. It waits for no time: a client with no literal server gets it on the first retransmission of the same transaction."""
 
     def __init__(self, sockets: Sequence[socket.socket], record: Callable[[Dict[str, Any]], None], exits: Optional[Dict[int, str]] = None) -> None:
         self._sockets, self._record, self._exits = list(sockets), record, exits
@@ -1357,10 +1357,14 @@ class StunServer:
             with self._order:
                 if self._via[sock] != VIA_NAME:
                     self._answer(sock, response, peer, record)
-                    self._by_literal.add(client)
-                    for held in self._held.pop(client, {}).values():
-                        self._answer(*held)
+                    held = self._held.pop(client, {})
+                    if not held:
+                        self._by_literal.add(client)        # the name has not asked yet
+                    for waiting in held.values():
+                        self._answer(*waiting)
                 elif client in self._by_literal or (client, transaction) in self._asked_by_name:
+                    self._by_literal.discard(client)        # taken by this answer
+                    self._asked_by_name.add((client, transaction))
                     self._held.get(client, {}).pop(transaction, None)
                     self._answer(sock, response, peer, record)
                 else:
