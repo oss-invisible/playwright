@@ -131,6 +131,7 @@ def test_every_math_result_a_page_reads_is_the_retail_windows_one(firefox_binary
 
 def test_with_the_rebuilt_libraries_off_the_math_is_the_hosts(firefox_binary):
     # zoom.stealth.libraries.enabled off means the system's libraries, the math too: glibc on Linux, whose pow differs from retail Windows in the witness, ucrtbase on Windows.
+    # stock-test: tests/test_the_math_of_a_page_is_the_retail_windows_one_e2e.py::test_with_the_rebuilt_libraries_off_the_math_is_the_hosts
     from invisible_playwright import InvisiblePlaywright
 
     with LocalServer(("127.0.0.1", 0), _Page) as server:
