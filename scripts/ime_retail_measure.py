@@ -195,6 +195,24 @@ def case_korean():
     press(" ")
 
 
+def case_korean_right_alt():
+    for flags in (0x0009, 0x000B):  # scan code of the right Alt, extended: the Hangul key of a Korean keyboard
+        send(INPUT(1, UNION(ki=KEYBDINPUT(0, 0x38, flags, 0, 0))))
+        time.sleep(0.08)
+    time.sleep(0.5)
+    typed("gksrmf")
+    press(" ")
+
+
+def case_korean_ime_message():
+    ime = imm32.ImmGetDefaultIMEWnd(user32.GetForegroundWindow())
+    user32.SendMessageW(ime, 0x0283, 6, 1)  # IMC_SETOPENSTATUS
+    user32.SendMessageW(ime, 0x0283, 2, 1)  # IMC_SETCONVERSIONMODE: native
+    time.sleep(0.5)
+    typed("gksrmf")
+    press(" ")
+
+
 def case_paste_ctrl_v():
     set_clipboard("h\u00e9llo \u4e2d\u6587 \U0001F600\r\nsecond")
     chord("Control", "v")
@@ -223,6 +241,8 @@ CASES = [
     ("japanese escape", "00000411", case_japanese_escape),
     ("chinese pinyin", "00000804", case_chinese),
     ("korean", "00000412", case_korean),
+    ("korean right alt", "00000412", case_korean_right_alt),
+    ("korean ime message", "00000412", case_korean_ime_message),
     ("paste ctrl+v", "00000409", case_paste_ctrl_v),
     ("paste shift+insert", "00000409", case_paste_shift_insert),
     ("emoji panel", "00000409", case_emoji_panel),
