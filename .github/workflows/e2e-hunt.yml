@@ -80,7 +80,7 @@ jobs:
     uses: ./.github/workflows/linux-deps.yml
     with:
       name: hunt
-      packages: xvfb
+      packages: xvfb openbox
       playwright_wrapper_ref: ${{ github.sha }}
 
   hunt:

@@ -121,7 +121,7 @@ jobs:
   # THE UBUNTU PACKAGES OF THE LINUX JOBS, from Ubuntu's archive once per runner image and list (linux-deps.yml), never by a job: a run lost a green leg to its time
   # limit because a mirror served `playwright install-deps firefox` at 102 kB/s. One list for every Linux job of this file: xvfb (with xauth, its recommend, for
   # xvfb-run), strace (the fontconfig suite, the host oracle and its recorder), gdb and elfutils (the cores of a browser that did not end with 0), iproute2 and nftables
-  # (the namespaces, the NAT and the filters of the dual-stack lab), libnss3-tools (certutil: on Linux the lab's trust model is made by NSS with no browser session, never by a retail
+  # (the namespaces, the NAT and the filters of the dual-stack lab), openbox (the window manager the declared-frame e2e starts on a display of its own), libnss3-tools (certutil: on Linux the lab's trust model is made by NSS with no browser session, never by a retail
   # browser that imports the roots and ends), libavcodec60 (the H.264 decoder Firefox uses on Linux, for the WebCodecs frame-time e2e), and what
   # Playwright's install-deps names for Firefox. The jobs install its roots by name from that repository, with --no-download.
   linux-deps-e2e:
@@ -131,7 +131,7 @@ jobs:
     uses: ./.github/workflows/linux-deps.yml
     with:
       name: e2e${{ inputs.copy }}
-      packages: xvfb strace gdb elfutils iproute2 nftables libnss3-tools libavcodec60
+      packages: xvfb strace gdb elfutils iproute2 nftables libnss3-tools libavcodec60 openbox
       playwright_wrapper_ref: ${{ github.sha }}
 
   # THE e2e ON LINUX, IN PARTS. One job ran the whole Linux e2e in 24.6 minutes on a normal runner and 35.7 on a slow one (the same tests, every
