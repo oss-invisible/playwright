@@ -1,0 +1,99 @@
+name: windows-machines
+
+# Different Windows computers, one identity: the same seed, launched on each computer of the matrix, is read by the same local
+# page, and the readings are compared across all of them (scripts/windows_machines_cell.py, scripts/windows_machines_compare.py).
+on:
+  push:
+    branches: [r78/windows-machines]
+  pull_request:
+    branches: [main, "release/**"]
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      copy:
+        description: "the suffix of this copy"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+  # actions: read, for .github/actions/core-from-branch and .github/actions/engine (artifacts of this run and of the series' candidate).
+  actions: read
+
+concurrency:
+  group: windows-machines-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}${{ inputs.copy }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  GITHUB_TOKEN: ${{ github.token }}
+
+jobs:
+  core-on-index:
+    uses: ./.github/workflows/core-on-index.yml
+    with:
+      from-branch: ${{ github.event_name == 'pull_request' || github.ref != 'refs/heads/main' }}
+      caller: windows-machines
+      copy: ${{ inputs.copy }}
+
+  cell:
+    name: cell (${{ matrix.system }})
+    needs: core-on-index
+    if: needs.core-on-index.outputs.available == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        system: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.system }}
+    timeout-minutes: 15
+    env:
+      TEMP: 'D:\a\_temp'
+      TMP: 'D:\a\_temp'
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { fetch-depth: 1 }
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with: { python-version: '3.11' }
+      - name: the core built from the branch (a branch round whose pin is not on the index yet)
+        uses: ./.github/actions/core-from-branch
+        with:
+          artifact: ${{ needs.core-on-index.outputs.artifact }}
+      - name: Install the wrapper
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install .
+      - name: The security state (a fixed directory of the repository)
+        run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
+      - name: The engine of the round
+        uses: ./.github/actions/engine
+        with:
+          core-source: ${{ needs.core-on-index.outputs.source }}
+          core-sha: ${{ needs.core-on-index.outputs.core_sha }}
+      - name: The cell reads the page
+        run: python scripts/windows_machines_cell.py --binary "$FF" --cell "${{ matrix.system }}" --out "$RUNNER_TEMP/cells"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: windows-machines-${{ matrix.system }}${{ inputs.copy }}
+          path: ${{ runner.temp }}/cells
+          if-no-files-found: error
+          retention-days: 14
+
+  verdict:
+    name: the same identity on every computer
+    needs: [core-on-index, cell]
+    if: always() && needs.core-on-index.outputs.available == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { fetch-depth: 1 }
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: windows-machines-*
+          merge-multiple: true
+          path: cells
+      - name: Every cell read the same
+        run: python3 scripts/windows_machines_compare.py cells windows-2022 windows-2025
