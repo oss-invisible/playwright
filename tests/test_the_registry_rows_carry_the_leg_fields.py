@@ -52,7 +52,7 @@ EXPECTED = {
     "wrapper.e2e.suite.windows.5": {"run": "suite_run"},
     "wrapper.e2e.suite.windows.6": {"run": "suite_run", "needs_retail": ["windows"]},
     "wrapper.e2e.suite.windows.control_a": {"run": "suite_run"},
-    "wrapper.e2e.host_floor": {"runner_image": WIN2022},
+    "wrapper.e2e.host_floor": {"runner_image": WIN2022, "needs_retail": ["windows"]},
     "wrapper.e2e.dualstack.linux.1": {"timeout_minutes": 30},
     "wrapper.e2e.dualstack.linux.2": {"timeout_minutes": 30},
     "wrapper.e2e.dualstack.linux.3": {"timeout_minutes": 30},

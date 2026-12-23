@@ -29,7 +29,7 @@ import subprocess
 import sys
 
 import pytest
-from playwright.sync_api import Error as PlaywrightError
+from invisible_playwright._pw._impl._errors import Error as PlaywrightError
 
 import _doh_servers as ds
 from _doh_servers import QTYPE_A

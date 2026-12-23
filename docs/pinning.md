@@ -164,6 +164,8 @@ share of Windows outputs is measured. Another output is a pin.
 | `audio.sample_rate` | int | `48000`, `44100` | `AudioContext.sampleRate`. |
 | `audio.output_latency_ms` | int | `20` | `AudioContext.outputLatency * 1000`. |
 | `audio.max_channel_count` | int | `2`, `6`, `8` | `AudioDestinationNode.maxChannelCount`. |
+| `audio.start_delay_min_ms` | int | `137` | Lower bound of the time the first audio stream takes to start, in milliseconds. |
+| `audio.start_delay_max_ms` | int | `552` | Upper bound of the same time. |
 
 ### `codec.*` (booleans)
 

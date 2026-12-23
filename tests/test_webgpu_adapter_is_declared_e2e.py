@@ -120,7 +120,7 @@ def read(binary, url, expression, extra_prefs=None):
 
 def declared():
     """What the core declares, read from the core (the one place that holds it)."""
-    from invisible_core.prefs import _WIN_WEBGPU_FEATURES, _WIN_WEBGPU_LIMITS
+    from invisible_core.prefs.media import _WIN_WEBGPU_FEATURES, _WIN_WEBGPU_LIMITS
 
     features = sorted(_WIN_WEBGPU_FEATURES.split(chr(10)) + ["core-features-and-limits"])
     limits = {name: int(value) for name, value in (line.split("=") for line in _WIN_WEBGPU_LIMITS.split(chr(10)))}
