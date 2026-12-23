@@ -1858,6 +1858,7 @@
    "tests/test_a_context_closed_while_its_popup_is_built_leaves_the_client_whole_e2e.py",
    "tests/test_a_context_init_script_runs_once_e2e.py",
    "tests/test_a_field_is_typed_after_a_pause.py",
+   "tests/test_a_file_url_of_a_drive_letter_e2e.py",
    "tests/test_a_pointer_event_is_handled_before_the_call_returns_e2e.py",
    "tests/test_a_popup_is_reported_when_the_engine_says_it_is_ready_as_playwright_does_e2e.py",
    "tests/test_actions_without_a_point.py",
@@ -2237,6 +2238,7 @@
   "tests": [
    "tests/test_a_drag_keeps_its_buttons_pressed_e2e.py",
    "tests/test_a_drag_lands_where_a_hand_would_e2e.py",
+   "tests/test_a_file_url_of_a_drive_letter_e2e.py",
    "tests/test_a_launch_without_a_session_gets_one_e2e.py",
    "tests/test_a_popup_is_reported_when_the_engine_says_it_is_ready_as_playwright_does_e2e.py",
    "tests/test_a_press_on_an_open_select_follows_windows_rollup_e2e.py",
