@@ -1,5 +1,6 @@
 system	url	reason
 linux	/hr-time/timing-attack.html	retail gives no stable outcome: 0.5 to 300 s a pass, 2 timeouts in 11
+linux	/html/canvas/element/manual/draw-element-image/moved-webgl-canvas.tentative.html	retail on the Linux runner gives no result either, run after run
 linux	/webaudio/the-audio-api/the-audiocontext-interface/audiocontext-sinkid-constructor.https.html	retail on the Linux runner gives no result either, run after run
 linux	/webaudio/the-audio-api/the-audiocontext-interface/audiocontext-sinkid-state-change.https.html	retail on the Linux runner gives no result either, run after run
 linux	/webrtc/RTCRtpEncodingParameters-codec-opus-stereo.https.html	retail on the Linux runner gives no result either, run after run
@@ -7,6 +8,7 @@ linux	/webrtc/RollbackEvents.https.html	retail on the Linux runner gives no resu
 linux	/webrtc/protocol/h264-profile-levels.https.html?interop-2026	retail on the Linux runner gives no result either, run after run
 linux	/webrtc/protocol/h264-profile-levels.https.html?rest	retail on the Linux runner gives no result either, run after run
 windows	/hr-time/timing-attack.html	retail gives no stable outcome: 0.8 to 300 s a pass, 3 timeouts in 11
+windows	/html/canvas/element/manual/draw-element-image/moved-webgl-canvas.tentative.html	retail on the Windows runner has no WebGL
 windows	/html/canvas/offscreen/manual/the-offscreen-canvas/offscreencanvas.getcontext.html	retail on the Windows runner has no WebGL (no GPU)
 windows	/html/canvas/offscreen/manual/the-offscreen-canvas/offscreencanvas.getcontext.worker.html	retail on the Windows runner has no WebGL (no GPU)
 windows	/mediacapture-streams/MediaDevices-enumerateDevices-not-allowed-mic.https.html	the Windows runner has no sound device
