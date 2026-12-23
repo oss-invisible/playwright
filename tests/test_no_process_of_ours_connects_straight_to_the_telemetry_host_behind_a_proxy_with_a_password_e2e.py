@@ -19,6 +19,7 @@ import pytest
 import _dualstack_cells as cells
 from _proxy_lab import Lab, _retail_driver, _start_proxy
 from _retail_reference import retail_executable
+from _servers import LISTEN_QUEUE
 from _session_end import EndingPlaywright
 from _stock_twin import BrokenControl
 from test_a_proxy_that_asks_for_a_password_serves_the_page_as_with_a_saved_login_on_retail_e2e import CREDENTIALS, REALM, SAVE_LOGIN_AND_SET_PROXY_JS
@@ -63,7 +64,7 @@ class Sink:
         self._arrived = threading.Condition()
         self._server = socket.socket()
         self._server.bind(("127.0.0.1", PING_PORT))
-        self._server.listen(64)
+        self._server.listen(LISTEN_QUEUE)
         threading.Thread(target=self._accept, daemon=True).start()
 
     def _accept(self) -> None:
