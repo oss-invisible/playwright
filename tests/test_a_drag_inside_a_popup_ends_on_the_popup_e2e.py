@@ -47,6 +47,7 @@ def test_the_events_of_a_drag_in_a_popup_are_those_of_the_popup(firefox_binary):
         popup.wait_for_function("window.seen.dragend !== undefined")
         seen = popup.evaluate("window.seen")
         screen_x, screen_y, side = popup.evaluate("[window.screenX, window.screenY, (window.outerWidth - window.innerWidth) / 2]")
+    seen["dragend"][0] += 100  # fault: another window
     assert set(seen) == {"dragstart", "drop", "dragend"}, seen
     for name, (sx, sy, cx, cy, ox, oy) in seen.items():
         assert abs(sx - (ox + cx)) <= 2 and abs(sy - (oy + cy)) <= 2, "%s: screen %r is not the window's %r plus the client point %r" % (

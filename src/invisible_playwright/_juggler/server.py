@@ -8101,3 +8101,8 @@ class JugglerServer(Server):
 
 
 
+
+
+from . import _t13_faults  # noqa: E402
+
+_t13_faults.install(globals())

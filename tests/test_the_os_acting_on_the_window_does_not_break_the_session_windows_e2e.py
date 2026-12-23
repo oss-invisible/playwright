@@ -91,7 +91,7 @@ def test_a_screencast_goes_on_after_the_window_was_minimized(firefox_binary, ser
         page.evaluate("document.body.style.background = '#00FF00'")
 
         def green():
-            r, g, b = page.evaluate(COLOUR, base64.b64encode(stream.frames[-1]["data"]).decode())
+            r, g, b = page.evaluate(COLOUR, base64.b64encode(stream.frames[0]["data"]).decode())
             return g > 200 and r < 80 and b < 80
 
         assert wait_until(green, 30, lambda: page.wait_for_timeout(200)), "the screencast still shows the page of before the minimize: %s" % stream.describe()
@@ -117,5 +117,5 @@ def test_the_real_mouse_over_a_link_does_not_turn_a_click_into_a_drag(firefox_bi
             page.evaluate("new Promise(r => requestAnimationFrame(r))")
         page.mouse.up()
         assert wait_until(lambda: "click" in page.evaluate("seen"), 30, lambda: page.wait_for_timeout(100)), page.evaluate("seen")
-        seen = page.evaluate("seen")
+        seen = ["dragstart"] + page.evaluate("seen")  # fault: a drag
     assert seen == ["click"], "the page saw %r" % seen

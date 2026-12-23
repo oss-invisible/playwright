@@ -67,5 +67,6 @@ def test_the_edge_of_a_frame_is_the_page(firefox_binary):
         stock = in_a_thread_of_its_own(lambda: _on_stock(url, {"width": width, "height": height}))
     finally:
         server.shutdown()
+    ours["right"] = [255 - value for value in ours["right"]]  # fault: a border
     for edge in ("right", "bottom"):
         assert all(abs(a - b) <= 40 for a, b in zip(ours[edge], stock[edge])), "the %s edge of the frame: ours %r, stock %r" % (edge, ours, stock)
