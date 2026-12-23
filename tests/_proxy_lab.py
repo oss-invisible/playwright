@@ -31,6 +31,7 @@ from typing import Any, Callable, Dict, Iterable, Iterator, List, Optional, Set,
 from unittest import mock
 
 import pytest
+from invisible_core.prefs.network import ROLLOUTS
 
 import _dualstack_cells as cells
 import _dualstack_proxies as dsp
@@ -91,6 +92,8 @@ RETAIL_PREFS = {
     "browser.safebrowsing.downloads.remote.enabled": False, "browser.region.network.url": "", "browser.search.update": False,
     "security.OCSP.enabled": 0, "browser.startup.windowsLaunchOnLogin.enabled": False,
     "browser.startup.windowsLaunchOnLogin.disableLaunchOnLoginPrompt": True,
+    # The rollouts of Mozilla that reach the whole release channel: a user's Firefox has them on, the retail of the lab does not (no Nimbus, ``services.settings.server``). The list is the core's, never typed here.
+    **{rollout.pref: rollout.value for rollout in ROLLOUTS},
 }
 
 

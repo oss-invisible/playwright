@@ -6119,5 +6119,16 @@
   "fix": "oss-invisible/playwright@151d15a7edfaae2c6636f1fb81664b1035d2759e",
   "pr": "oss-invisible/playwright#790",
   "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_a_request_waits_for_the_lookup_of_its_name_only_when_it_opens_a_connection_e2e.py::test_a_connection_starts_when_the_lookup_of_its_name_ends[socks5]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "A new profile declared Happy Eyeballs off for its first seconds, while a retail user browses with the rollout on: behind SOCKS5 a new connection waited for the lookup of its name far more often than on a retail user's browser",
+  "fix": "oss-invisible/core@e5f9b8f8987ec88c6832251f8df074c261b1858c",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-23"
  }
 ]

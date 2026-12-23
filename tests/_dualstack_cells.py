@@ -76,6 +76,7 @@ from _lab_pki import TRUST_DATABASE_FILES  # noqa: F401  (also read as ``cells.T
 from _stock_twin import MARIONETTE_ARGS, OwnDisplay
 from _waits import wait_until
 from invisible_core import environment as core_environment
+from invisible_core.prefs.network import ROLLOUTS
 
 SIDES = ("retail", "ours", "ours-remote")
 ROAD_DIRECT = "direct"
@@ -196,10 +197,10 @@ RETAIL_RESTORED_PREFS = {"network.captive-portal-service.enabled": True, "networ
 #: (``LAB_DECLARED_STATE``, read from the core, never typed here) and ``LAB_RETAIL_DIFFERENCES``: every pref the retail profile holds that a Firefox of a user does not, with the reason; a test reads the profile of the
 #: running browser against the two (``retail_profile_problems``, in the control of the matrix).
 #: The declared state is the one the core writes into the profile of ours before the window exists: the first-run pages and the default-browser check off, the launch-on-login decision taken, the terms of use
-#: accepted (``browser.preonboarding.enabled`` false, ``termsofuse.accepted*``), and the updater off. The newtab is not declared by the core (``browser.newtab.preload`` stays the default unless the caller asks), so the
+#: accepted (``browser.preonboarding.enabled`` false, ``termsofuse.accepted*``), the updater off, and the prefs of the rollouts of Mozilla that reach the whole release channel (``ROLLOUTS``: a user's Firefox has them on). The newtab is not declared by the core (``browser.newtab.preload`` stays the default unless the caller asks), so the
 #: retail profile holds nothing of it.
 LAB_DECLARED_STATE = ("app.update.auto", "browser.aboutwelcome.enabled", "browser.preonboarding.enabled", "browser.shell.checkDefaultBrowser", "browser.startup.upgradeDialog.enabled",
-                      "browser.startup.windowsLaunchOnLogin.alreadyApplied", "startup.homepage_welcome_url", "termsofuse.acceptedDate", "termsofuse.acceptedVersion")
+                      "browser.startup.windowsLaunchOnLogin.alreadyApplied", "startup.homepage_welcome_url", "termsofuse.acceptedDate", "termsofuse.acceptedVersion") + tuple(rollout.pref for rollout in ROLLOUTS)
 #: The prefs of the retail profile of the lab that no user's Firefox has, each with why it is there and what a page can read of it (nothing: none of them is read by a page).
 LAB_RETAIL_DIFFERENCES = {
     "remote.prefs.recommended": "false: it is what keeps Marionette from changing the defaults of the browser; the pref is read by the remote agent alone, no page API reads it",
@@ -980,6 +981,8 @@ class CellRetailSession(retail.RetailSession):
         self.marionette_recommended = marionette_recommended
         #: ``first_startup`` True puts the command-line flag ``-first-startup`` before the URL (``FIRST_STARTUP_FLAG``): on a new profile the first window waits for the first Nimbus update.
         self.first_startup = first_startup
+        #: The prefs of the declared state this session leaves out of its ``user.js`` so that an enrollment of Nimbus is what gives them their value (``prepare_nimbus_model``); a pref of the case stays.
+        self.left_to_the_enrolment: Tuple[str, ...] = ()
 
     def profile_prefs(self) -> Dict[str, Any]:
         """The preferences the ``user.js`` of this session holds, and the prefs of the case on top."""
@@ -988,6 +991,8 @@ class CellRetailSession(retail.RetailSession):
             prefs["layout.css.devPixelsPerPx"] = str(self.dpr)
         else:
             prefs = lab_retail_prefs(self.dpr)
+        for name in self.left_to_the_enrolment:
+            prefs.pop(name, None)
         prefs.update(self.prefs)
         return prefs
 
@@ -1200,6 +1205,9 @@ def prepare_nimbus_model(executable: str, model: Path, trust_model: Path, prefs:
         raise ValueError("prepare_nimbus_model needs the profile files that trust the CA of the lab: %s is not a directory" % trust_model)
     session = CellRetailSession(executable, dict(prefs or {}), {}, trust_model=Path(trust_model))
     model = Path(model)
+    # The model stands for a browser whose rollouts came from its enrollments: its session declares none of them, and none of their names is taken out of its prefs.js.
+    from_the_enrolment = tuple(rollout.pref for rollout in ROLLOUTS if rollout.pref not in session.prefs)
+    session.left_to_the_enrolment = from_the_enrolment
     with session:
         def updated() -> bool:
             value = session.call("chrome", "WebDriver:ExecuteScript", {"script": UPDATE_DONE_JS, "args": [nimbus.UPDATE_DONE_PREF]}).get("value")
@@ -1215,7 +1223,7 @@ def prepare_nimbus_model(executable: str, model: Path, trust_model: Path, prefs:
         if code != 0:
             raise RuntimeError("the retail browser of the model ended with code %s" % code)
         nimbus.copy_profile_model(session.profile_directory, model)
-        nimbus.strip_prefs(model / "prefs.js", session.profile_prefs())
+        nimbus.strip_prefs(model / "prefs.js", [name for name in session.profile_prefs() if name not in from_the_enrolment])
     slugs = nimbus.read_enrolled_slugs(model)
     problems = nimbus.enrolment_problems(slugs)
     if problems:
