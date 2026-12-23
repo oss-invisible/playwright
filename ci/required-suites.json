@@ -98,6 +98,10 @@
    "windows"
   ],
   "min_tests": 19,
+  "needs_retail": [
+   "linux",
+   "windows"
+  ],
   "exact": true,
   "tests": [
    "tests/test_the_hosts_file_of_the_host_is_never_read_e2e.py",
@@ -141,6 +145,9 @@
    "linux"
   ],
   "min_tests": 1,
+  "needs_retail": [
+   "linux"
+  ],
   "exact": true,
   "tests": [
    "tests/test_a_new_name_costs_dns_time_with_no_proxy_linux_e2e.py"
@@ -308,6 +315,9 @@
    "windows"
   ],
   "min_tests": 9,
+  "needs_retail": [
+   "windows"
+  ],
   "exact": true,
   "tests": [
    "tests/test_software_compositing_is_declared_e2e.py",
@@ -366,6 +376,10 @@
    "windows"
   ],
   "min_tests": 4,
+  "needs_retail": [
+   "linux",
+   "windows"
+  ],
   "exact": true,
   "tests": [
    "tests/test_a_select_dropdown_opens_at_its_element_e2e.py"
@@ -383,6 +397,10 @@
    "windows"
   ],
   "min_tests": 4,
+  "needs_retail": [
+   "linux",
+   "windows"
+  ],
   "exact": true,
   "tests": [
    "tests/test_a_tooltip_opens_at_the_pointer_e2e.py"
@@ -417,6 +435,10 @@
    "windows"
   ],
   "min_tests": 1,
+  "needs_retail": [
+   "linux",
+   "windows"
+  ],
   "exact": true,
   "tests": [
    "tests/test_the_response_bodies_the_client_holds_are_not_read_by_a_page_e2e.py"
@@ -476,6 +498,7 @@
    "tests/test_a_closed_page_says_nothing.py",
    "tests/test_a_closed_pipe_is_a_closed_target.py",
    "tests/test_a_commit_at_any_point_of_the_hand_over_reaches_the_client_once.py",
+   "tests/test_a_context_of_a_client_that_left_is_closed.py",
    "tests/test_a_context_proxy_carries_its_measured_udp_exit.py",
    "tests/test_a_context_route_leaves_the_cache_on.py",
    "tests/test_a_context_that_closes_owes_only_its_keepalive.py",
@@ -520,12 +543,18 @@
    "tests/test_a_page_whose_tab_closes_sends_only_what_firefox_carries_out.py",
    "tests/test_a_path_leaves_as_one_stroke.py",
    "tests/test_a_persistent_context_measures_the_exit_once_per_change.py",
+   "tests/test_a_popup_opened_by_a_click_is_not_judged_by_a_clock_of_the_gesture.py",
    "tests/test_a_popup_under_the_declared_viewport_is_not_pinned.py",
    "tests/test_a_port_number_is_held_until_it_is_used.py",
    "tests/test_a_read_whose_probe_ran_out_is_the_callers_timeout.py",
+   "tests/test_a_release_is_proved_on_the_built_package_before_the_upload.py",
+   "tests/test_a_reply_comes_after_the_events_of_its_page.py",
    "tests/test_a_request_and_a_response_are_light.py",
    "tests/test_a_request_says_what_it_is.py",
+   "tests/test_a_response_body_is_read_however_late_the_response_ends.py",
    "tests/test_a_retail_session_ends_the_browser_its_launcher_leaves_behind.py",
+   "tests/test_a_row_that_runs_a_test_of_the_retail_declares_it.py",
+   "tests/test_a_screen_other_than_the_seeds_is_refused.py",
    "tests/test_a_screenshot_refuses_what_would_touch_the_page.py",
    "tests/test_a_screenshot_sends_its_scale_to_the_engine.py",
    "tests/test_a_served_browser_keeps_the_udp_verdicts_of_its_proxies.py",
@@ -556,6 +585,7 @@
    "tests/test_actions_without_a_point.py",
    "tests/test_add_script_tag.py",
    "tests/test_an_element_handle_serves_every_method_of_the_client.py",
+   "tests/test_an_exception_inside_an_expect_block_leaves_no_callback.py",
    "tests/test_an_expect_reads_its_value_once.py",
    "tests/test_an_expired_popupshown_wait_fails_the_e2e_test_that_launched_the_browser.py",
    "tests/test_async_api.py",
@@ -670,10 +700,13 @@
    "tests/test_no_event_of_any_family_is_lost_by_the_hand_over.py",
    "tests/test_no_file_arms_a_gil_free_thread_dump.py",
    "tests/test_no_legacy_in_the_wrapper.py",
+   "tests/test_no_neighbour_can_take_the_port_nobody_listens_on.py",
    "tests/test_no_override_leaves_the_persona_scheme.py",
    "tests/test_no_test_passes_because_a_process_crashed.py",
+   "tests/test_no_test_replaces_a_function_of_the_time_module.py",
    "tests/test_no_thread_is_started_on_the_reader.py",
    "tests/test_no_unit_test_reads_the_core_pattern_of_its_machine.py",
+   "tests/test_node_is_timed_from_the_first_line_of_its_script.py",
    "tests/test_nothing_is_announced_under_a_parent_that_is_gone.py",
    "tests/test_official_suite_judge.py",
    "tests/test_page_close_ends_at_the_engine_s_detach.py",
@@ -707,10 +740,12 @@
    "tests/test_real_sites_judge.py",
    "tests/test_reaper.py",
    "tests/test_release_e2e.py",
+   "tests/test_release_line_cuts_the_tag_and_writes_only_the_ledger.py",
    "tests/test_release_notes_install.py",
    "tests/test_request_gc_uses_the_page_session.py",
    "tests/test_resource_types_match_the_pinned_driver.py",
    "tests/test_route_abort_code.py",
+   "tests/test_runner_renewals_print_no_line_of_the_logs.py",
    "tests/test_same_document_navigation.py",
    "tests/test_screencast.py",
    "tests/test_screencast_ack_race.py",
@@ -772,6 +807,7 @@
    "tests/test_the_engine_processes_of_a_test_come_from_its_tree.py",
    "tests/test_the_exit_cell_of_the_road_reads_the_zone_in_the_realm_of_the_page.py",
    "tests/test_the_exit_check_compares_the_exit_the_core_measures.py",
+   "tests/test_the_exit_check_of_a_served_browser_holds_no_worker.py",
    "tests/test_the_exit_of_a_context_is_discovered_through_its_own_gateway.py",
    "tests/test_the_extractor_of_the_chrome_names_reads_idl_and_webidl.py",
    "tests/test_the_fake_doh_answers.py",
@@ -830,6 +866,7 @@
    "tests/test_the_names_of_a_permission_are_the_engines.py",
    "tests/test_the_network_declaration_reaches_the_engine.py",
    "tests/test_the_network_oracle_declares_an_intended_difference.py",
+   "tests/test_the_numbers_of_the_stun_pairs_are_owed_one_per_address.py",
    "tests/test_the_observed_runs_of_the_dualstack_lab_come_back_from_a_model_profile.py",
    "tests/test_the_oracle_counts_the_browser_s_own_road_apart.py",
    "tests/test_the_oracle_excuses_d45_only_with_the_log_lines_of_the_launch.py",
@@ -852,6 +889,7 @@
    "tests/test_the_process_sampler_cannot_miss_a_short_lived_probe.py",
    "tests/test_the_process_tests_of_the_dualstack_lab_hold_in_a_python_below_normal.py",
    "tests/test_the_proxy_env_leaves_the_site_threads_to_the_site.py",
+   "tests/test_the_proxy_tests_dial_only_ports_of_their_own.py",
    "tests/test_the_questions_of_ours_that_retail_has_no_counterpart_of_are_three_declared_groups.py",
    "tests/test_the_questions_to_the_resolver_of_the_machine_are_read_by_the_processes_of_each_run.py",
    "tests/test_the_real_sites_runner_imports_its_own_package.py",
@@ -972,6 +1010,7 @@
    "tests/test_a_closed_page_says_nothing.py",
    "tests/test_a_closed_pipe_is_a_closed_target.py",
    "tests/test_a_commit_at_any_point_of_the_hand_over_reaches_the_client_once.py",
+   "tests/test_a_context_of_a_client_that_left_is_closed.py",
    "tests/test_a_context_proxy_carries_its_measured_udp_exit.py",
    "tests/test_a_context_route_leaves_the_cache_on.py",
    "tests/test_a_context_that_closes_owes_only_its_keepalive.py",
@@ -1016,12 +1055,18 @@
    "tests/test_a_page_whose_tab_closes_sends_only_what_firefox_carries_out.py",
    "tests/test_a_path_leaves_as_one_stroke.py",
    "tests/test_a_persistent_context_measures_the_exit_once_per_change.py",
+   "tests/test_a_popup_opened_by_a_click_is_not_judged_by_a_clock_of_the_gesture.py",
    "tests/test_a_popup_under_the_declared_viewport_is_not_pinned.py",
    "tests/test_a_port_number_is_held_until_it_is_used.py",
    "tests/test_a_read_whose_probe_ran_out_is_the_callers_timeout.py",
+   "tests/test_a_release_is_proved_on_the_built_package_before_the_upload.py",
+   "tests/test_a_reply_comes_after_the_events_of_its_page.py",
    "tests/test_a_request_and_a_response_are_light.py",
    "tests/test_a_request_says_what_it_is.py",
+   "tests/test_a_response_body_is_read_however_late_the_response_ends.py",
    "tests/test_a_retail_session_ends_the_browser_its_launcher_leaves_behind.py",
+   "tests/test_a_row_that_runs_a_test_of_the_retail_declares_it.py",
+   "tests/test_a_screen_other_than_the_seeds_is_refused.py",
    "tests/test_a_screenshot_refuses_what_would_touch_the_page.py",
    "tests/test_a_screenshot_sends_its_scale_to_the_engine.py",
    "tests/test_a_served_browser_keeps_the_udp_verdicts_of_its_proxies.py",
@@ -1052,6 +1097,7 @@
    "tests/test_actions_without_a_point.py",
    "tests/test_add_script_tag.py",
    "tests/test_an_element_handle_serves_every_method_of_the_client.py",
+   "tests/test_an_exception_inside_an_expect_block_leaves_no_callback.py",
    "tests/test_an_expect_reads_its_value_once.py",
    "tests/test_an_expired_popupshown_wait_fails_the_e2e_test_that_launched_the_browser.py",
    "tests/test_async_api.py",
@@ -1166,10 +1212,13 @@
    "tests/test_no_event_of_any_family_is_lost_by_the_hand_over.py",
    "tests/test_no_file_arms_a_gil_free_thread_dump.py",
    "tests/test_no_legacy_in_the_wrapper.py",
+   "tests/test_no_neighbour_can_take_the_port_nobody_listens_on.py",
    "tests/test_no_override_leaves_the_persona_scheme.py",
    "tests/test_no_test_passes_because_a_process_crashed.py",
+   "tests/test_no_test_replaces_a_function_of_the_time_module.py",
    "tests/test_no_thread_is_started_on_the_reader.py",
    "tests/test_no_unit_test_reads_the_core_pattern_of_its_machine.py",
+   "tests/test_node_is_timed_from_the_first_line_of_its_script.py",
    "tests/test_nothing_is_announced_under_a_parent_that_is_gone.py",
    "tests/test_official_suite_judge.py",
    "tests/test_page_close_ends_at_the_engine_s_detach.py",
@@ -1205,10 +1254,12 @@
    "tests/test_reaper.py",
    "tests/test_reaper_on_windows.py",
    "tests/test_release_e2e.py",
+   "tests/test_release_line_cuts_the_tag_and_writes_only_the_ledger.py",
    "tests/test_release_notes_install.py",
    "tests/test_request_gc_uses_the_page_session.py",
    "tests/test_resource_types_match_the_pinned_driver.py",
    "tests/test_route_abort_code.py",
+   "tests/test_runner_renewals_print_no_line_of_the_logs.py",
    "tests/test_same_document_navigation.py",
    "tests/test_screencast.py",
    "tests/test_screencast_ack_race.py",
@@ -1270,6 +1321,7 @@
    "tests/test_the_engine_processes_of_a_test_come_from_its_tree.py",
    "tests/test_the_exit_cell_of_the_road_reads_the_zone_in_the_realm_of_the_page.py",
    "tests/test_the_exit_check_compares_the_exit_the_core_measures.py",
+   "tests/test_the_exit_check_of_a_served_browser_holds_no_worker.py",
    "tests/test_the_exit_of_a_context_is_discovered_through_its_own_gateway.py",
    "tests/test_the_extractor_of_the_chrome_names_reads_idl_and_webidl.py",
    "tests/test_the_fake_doh_answers.py",
@@ -1328,6 +1380,7 @@
    "tests/test_the_names_of_a_permission_are_the_engines.py",
    "tests/test_the_network_declaration_reaches_the_engine.py",
    "tests/test_the_network_oracle_declares_an_intended_difference.py",
+   "tests/test_the_numbers_of_the_stun_pairs_are_owed_one_per_address.py",
    "tests/test_the_observed_runs_of_the_dualstack_lab_come_back_from_a_model_profile.py",
    "tests/test_the_oracle_counts_the_browser_s_own_road_apart.py",
    "tests/test_the_oracle_excuses_d45_only_with_the_log_lines_of_the_launch.py",
@@ -1350,6 +1403,7 @@
    "tests/test_the_process_sampler_cannot_miss_a_short_lived_probe.py",
    "tests/test_the_process_tests_of_the_dualstack_lab_hold_in_a_python_below_normal.py",
    "tests/test_the_proxy_env_leaves_the_site_threads_to_the_site.py",
+   "tests/test_the_proxy_tests_dial_only_ports_of_their_own.py",
    "tests/test_the_questions_of_ours_that_retail_has_no_counterpart_of_are_three_declared_groups.py",
    "tests/test_the_questions_to_the_resolver_of_the_machine_are_read_by_the_processes_of_each_run.py",
    "tests/test_the_real_sites_runner_imports_its_own_package.py",
@@ -1493,6 +1547,7 @@
    "tests/test_exslt_date_time_through_an_imported_stylesheet_is_in_the_declared_zone_e2e.py",
    "tests/test_fingerprint_consistency.py",
    "tests/test_fission_iframe_crash_e2e.py",
+   "tests/test_get_by_test_id_reads_the_attribute_the_client_set_e2e.py",
    "tests/test_http3_through_the_proxy_e2e.py",
    "tests/test_ice_names_by_the_context_proxy_e2e.py::test_the_ice_name_of_a_context_goes_by_the_proxy_of_that_context",
    "tests/test_ignore_https_errors_e2e.py",
@@ -1535,6 +1590,7 @@
    "tests/test_a_worker_comes_back_with_its_page_from_the_cache_e2e.py",
    "tests/test_browser_output_is_drained.py",
    "tests/test_canvas_reads_as_drawn.py",
+   "tests/test_closing_the_browser_closes_its_pages_and_contexts_e2e.py",
    "tests/test_cross_origin_iframe.py",
    "tests/test_css_media_reads_the_declared_screen_and_pointer_e2e.py",
    "tests/test_detectors_e2e.py",
@@ -1571,6 +1627,7 @@
    "tests/test_the_server_reads_every_field_the_client_sends_e2e.py",
    "tests/test_the_windowless_viewport_and_screen_origin_read_retail_e2e.py",
    "tests/test_voices_as_retail_e2e.py",
+   "tests/test_waiting_for_hidden_with_no_element_returns_at_once_e2e.py",
    "tests/test_webgl_draws_on_the_engine_s_own_gl_e2e.py",
    "tests/test_webgl_shader_language_e2e.py"
   ],
@@ -1591,6 +1648,7 @@
   "tests": [
    "tests/test_a_change_of_the_language_in_the_persona_file_is_one_languagechange_in_a_window_and_a_dedicated_worker_e2e.py",
    "tests/test_a_change_of_the_persona_file_reaches_a_remote_clients_new_contexts_and_leaves_no_trace_in_the_page_e2e.py",
+   "tests/test_a_click_that_must_scroll_or_wait_walks_like_any_other_e2e.py",
    "tests/test_a_click_under_the_login_autocomplete_list_reaches_the_page_e2e.py",
    "tests/test_a_click_waits_for_the_navigation_it_plans_e2e.py",
    "tests/test_a_context_that_ends_leaves_no_process_e2e.py",
@@ -1677,6 +1735,7 @@
   "min_tests": 220,
   "exact": true,
   "tests": [
+   "tests/test_a_context_with_a_proxy_of_its_own_reads_the_zone_of_its_new_exit_e2e.py",
    "tests/test_a_frame_reads_only_declared_origins_while_it_loads_e2e.py",
    "tests/test_a_goto_to_a_response_with_no_document_ends_e2e.py",
    "tests/test_a_held_ice_port_blinds_the_loopback_checks_e2e.py",
@@ -1852,6 +1911,7 @@
    "tests/test_fission_frames_dialogs_downloads_popups_e2e.py",
    "tests/test_fission_frames_route_and_bindings_e2e.py",
    "tests/test_fission_frames_workers_storage_and_special_frames_e2e.py",
+   "tests/test_get_by_test_id_reads_the_attribute_the_client_set_e2e.py",
    "tests/test_hardware_values_are_declared_e2e.py",
    "tests/test_juggler_injected.py::test_a_javascript_that_THROWS_arrives_as_an_error_not_as_None",
    "tests/test_juggler_injected.py::test_actionability_DISTINGUISHES_instead_of_always_saying_yes",
@@ -2010,12 +2070,14 @@
   "min_tests": 179,
   "exact": true,
   "tests": [
+   "tests/test_a_click_that_must_scroll_or_wait_walks_like_any_other_e2e.py",
    "tests/test_a_frame_reads_only_declared_origins_while_it_loads_e2e.py",
    "tests/test_a_handle_action_walks_like_a_selector_action_e2e.py",
    "tests/test_a_page_over_ipv6_gathers_on_a_machine_declared_without_it_e2e.py",
    "tests/test_a_popup_of_a_link_reaches_the_client_e2e.py",
    "tests/test_a_popup_reads_the_retail_sizes_of_a_maximized_main_window_e2e.py",
    "tests/test_canvas_render_stealth.py",
+   "tests/test_closing_the_browser_closes_its_pages_and_contexts_e2e.py",
    "tests/test_context_locale_e2e.py",
    "tests/test_doh_under_stress_e2e.py",
    "tests/test_every_page_draws_its_own_acts.py",
@@ -2030,6 +2092,7 @@
    "tests/test_the_association_is_ready_when_the_peerconnection_is_born_e2e.py",
    "tests/test_the_parent_methods_of_the_window_origin_are_not_exposed_to_a_page_e2e.py",
    "tests/test_the_windows_version_is_the_declared_one_e2e.py",
+   "tests/test_waiting_for_hidden_with_no_element_returns_at_once_e2e.py",
    "tests/test_webgl_declared_parameters_e2e.py"
   ],
   "marker": "e2e",
@@ -2048,6 +2111,7 @@
   "exact": true,
   "tests": [
    "tests/test_a_change_of_the_language_in_the_persona_file_is_one_languagechange_in_a_window_and_a_dedicated_worker_e2e.py",
+   "tests/test_a_context_with_a_proxy_of_its_own_reads_the_zone_of_its_new_exit_e2e.py",
    "tests/test_a_held_ice_port_blinds_the_loopback_checks_e2e.py",
    "tests/test_a_latin_letter_on_a_cyrillic_persona_e2e.py",
    "tests/test_doh_through_the_proxy_e2e.py",
@@ -2124,6 +2188,9 @@
    "windows"
   ],
   "min_tests": 179,
+  "needs_retail": [
+   "windows"
+  ],
   "exact": true,
   "tests": [
    "tests/test_a_context_closed_while_its_popup_is_built_leaves_the_client_whole_e2e.py",

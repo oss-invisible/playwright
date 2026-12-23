@@ -3,16 +3,17 @@
 
 A branch round whose core comes from the core's branch (`core-on-index.yml`, `source=branch`) is a round of a line: the core and the wrapper of the line are
 tested on the engine of the line's candidate, not on the published one. The candidate is named by ONE file of the line, `ci/engine-candidate.json` (the pointer).
-A round of `main`, or of a branch off the line (`source=index`), has no pointer and runs on the published engine, as it always did. The pointer is there if and
-only if the core of the round comes from a branch; the other three cases (pointer on a main round, no pointer on a line, a pointer that does not hold) are red
-with a message that says where, what and how to correct it. There is no silent return to the published engine.
+A round of `main`, or of a branch off the line (`source=index`), has no pointer and runs on the published engine, as it always did; so does a round of a line of
+the published engine (`source=branch`, ci/core-line names `release/<N>.x` with N the engine of the seal of the installed core, and there is no pointer). The pointer
+is there if and only if the core of the round comes from a branch of a line with a new engine; the other three cases (pointer on a main round, no pointer on such a
+line, a pointer that does not hold) are red with a message that says where, what and how to correct it. There is no silent return to the published engine.
 
     ci_engine_candidate.py set --run-id N --line NAME --core-sha SHA40 [--pointer PATH]
         Writes the pointer from the run N of the series. Asks the API (and reads the small `release-plan` artifact of the run, for the seal tag) and downloads nothing
         else: the run is of the series, its head commit is the series commit of the plan, a candidate; the artifacts `asset-linux-x86_64` and `asset-win-x86_64` exist,
         have not expired, belong to that run and carry the `digest` (the sha256 of their zip) that goes into the file.
 
-    ci_engine_candidate.py resolve --os linux|windows --core-source branch|index [--core-sha SHA40] [--pointer PATH] [--out PATH]
+    ci_engine_candidate.py resolve --os linux|windows --core-source branch|index [--core-sha SHA40] [--pointer PATH] [--line-file PATH] [--seal PATH] [--out PATH]
         `index` and no pointer: prints `mode=published` (the caller fetches the published engine as it always did). `branch` and a pointer that holds (the run is
         there, its artifact of this system has not expired and has the digest of the pointer, the core of the engine is the core of the round or one it descends from):
         prints `mode=candidate` and writes the plan the next command reads. Everything else is red.
@@ -27,6 +28,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import importlib.util
 import json
 import os
 import re
@@ -42,6 +44,7 @@ from pathlib import Path
 SERIES_REPO = "oss-invisible/firefox_antidetect_patch"
 CORE_REPO = "oss-invisible/core"
 POINTER = "ci/engine-candidate.json"
+LINE_FILE = "ci/core-line"
 #: the two systems of the e2e legs: the name of the leg in the artifacts of the series, by the OS of the runner
 SYSTEMS = {"linux": "linux-x86_64", "windows": "win-x86_64"}
 PLAN_ARTIFACT = "release-plan"
@@ -60,8 +63,8 @@ _SEAL_TAG = re.compile(r"firefox-[0-9]+-candidate")
 _LINE = re.compile(r"[A-Za-z0-9._][A-Za-z0-9._/-]*")
 
 WHERE_ACTION = "ci/engine-candidate.json (step 'The engine of the round' of .github/actions/engine/action.yml)"
-RULE = ("a round of a line runs the e2e on the engine of its candidate, a round of main or of a branch off the line on the published engine, and the pointer "
-        "ci/engine-candidate.json is there if and only if the core of the round comes from a branch (scripts/ci_engine_candidate.py)")
+RULE = ("a round of a line runs the e2e on the engine of its candidate, a round of main, of a branch off the line or of a line of the published engine on the published engine, and the pointer "
+        "ci/engine-candidate.json is there if and only if the core of the round comes from a line with a new engine (scripts/ci_engine_candidate.py)")
 
 
 class Red(Exception):
@@ -273,6 +276,29 @@ def _check_core(pointer: dict, round_core_sha: str, where: str) -> None:
     print("the core of the engine %s is %s of the core of this round %s" % (pointer["core_sha"], "the same commit" if status == "identical" else "an ancestor", round_core_sha), file=sys.stderr)
 
 
+def _installed_seal() -> Path | None:
+    """The seal.json of the core this round installed (the step runs after the install), None when no core is installed."""
+    spec = importlib.util.find_spec("invisible_core")
+    return Path(spec.origin).parent / "seal.json" if spec and spec.origin else None
+
+
+def _line_of_the_published_engine(line_file: Path, seal: str, where: str) -> str | None:
+    """The branch ci/core-line names when it is `release/<N>.x` and N is the engine of the seal: a line that ships with the engine already published.
+    None otherwise (no file, another name, another engine, no seal)."""
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from ci_core_branch import CoreBranchError, read_core_line
+
+    try:
+        line = read_core_line(line_file)
+    except CoreBranchError as error:
+        raise red(where, str(error), "write the line file with one branch name, or delete it")
+    path = Path(seal) if seal else _installed_seal()
+    if line is None or path is None:
+        return None
+    engine = json.loads(path.read_text(encoding="utf-8"))["tag"].split("-")[1]
+    return line if line == "release/%s.x" % engine else None
+
+
 def cmd_resolve(args) -> int:
     where = WHERE_ACTION
     pointer_path = Path(args.pointer)
@@ -285,6 +311,11 @@ def cmd_resolve(args) -> int:
         print("mode=published")
         return 0
     if not present:
+        line = _line_of_the_published_engine(Path(args.line_file), args.seal, where)
+        if line:
+            print("the line %s is of the engine the seal names and has no pointer: the e2e run on the published engine" % line, file=sys.stderr)
+            print("mode=published")
+            return 0
         raise red(where, "this branch round builds its core from a branch but has no %s" % POINTER,
                   "this branch round has no %s: run `python scripts/ci_engine_candidate.py set --run-id N --line NAME --core-sha SHA40` with the run of the line's candidate and commit the file "
                   "(a branch cut from the line has it already)" % POINTER)
@@ -396,6 +427,8 @@ def main(argv=None) -> int:
     two.add_argument("--core-source", choices=("branch", "index"), required=True)
     two.add_argument("--core-sha", default="")
     two.add_argument("--pointer", default=POINTER)
+    two.add_argument("--line-file", default=LINE_FILE)
+    two.add_argument("--seal", default="", help="default: the seal.json of the installed invisible_core")
     two.add_argument("--out", default="")
     three = sub.add_parser("download", help="download, check and unpack the engine of the plan")
     three.add_argument("--plan", required=True)

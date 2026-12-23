@@ -19,7 +19,6 @@ from __future__ import annotations
 
 import functools
 import json
-import subprocess
 import sys
 from pathlib import Path
 
@@ -28,6 +27,7 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 import ci_verdict  # noqa: E402  (the loader of the rows: min_tests is the list plus its fragments)
+import _one_collection  # noqa: E402
 
 pytestmark = pytest.mark.unit
 
@@ -60,10 +60,7 @@ ONE_SYSTEM = {
 @functools.lru_cache(maxsize=None)
 def _nodes():
     """The tests collected by the marker of the rows, one node id each."""
-    done = subprocess.run([sys.executable, "-m", "pytest", "--collect-only", "-q", "-p", "no:cacheprovider", "-o", "addopts=", "-m", MARKER, "tests"],
-                          cwd=ROOT, capture_output=True, text=True, timeout=300)
-    assert done.returncode == 0, "the collection failed: " + done.stdout[-1500:] + done.stderr[-500:]
-    return tuple(line for line in done.stdout.splitlines() if "::" in line)
+    return tuple(_one_collection.collected(MARKER))
 
 
 def _collected():

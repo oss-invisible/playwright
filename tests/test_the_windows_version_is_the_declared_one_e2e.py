@@ -374,6 +374,8 @@ def _through_the_core(binary, seed, windows_version, hand_launched_version=None,
     from invisible_core.launch import build_launch_plan
 
     profile = tempfile.mkdtemp(prefix="windows_version_")
+    if observation is not None:
+        observation.profile = profile      # read by a test while the launch is open: the profile is removed when it ends
     connection = None
     spawn = conn._spawn_windows
 
@@ -516,6 +518,36 @@ def _the_crash_files():
     return found
 
 
+def _the_dumps_and_events(profile):
+    """path -> size of what a crash can write: the crash events and minidumps of the launch's profile, the two folders of the user's Crash Reports, and the `.dmp` and `.extra` of the temp
+    directory. Read while the launch is open (its profile is removed when it ends). Diagnosis only: the other workers of the machine write in the shared folders too."""
+    found = {}
+    roots = [os.path.join(profile, "crashes"), os.path.join(profile, "minidumps"), *_the_crash_folders()]
+    paths = [os.path.join(folder, name) for root in roots for folder, _, names in os.walk(root) for name in names]
+    temp = tempfile.gettempdir()
+    paths += [os.path.join(temp, name) for name in os.listdir(temp) if name.lower().endswith((".dmp", ".extra"))]
+    for path in paths:
+        try:
+            found[path] = os.path.getsize(path)
+        except OSError:
+            continue
+    return found
+
+
+def _the_processes_of_the_job(seen):
+    """The processes alive in the job of the launch now, as `pid=name<parent` (`content` for a `-contentproc`)."""
+    import psutil
+
+    listed = []
+    for pid in (seen._job.pids() if seen._job is not None else []):
+        try:
+            process = psutil.Process(pid)
+            listed.append("%d=%s<%d%s" % (pid, process.name(), process.ppid(), " content" if "-contentproc" in process.cmdline() else ""))
+        except psutil.Error:
+            listed.append("%d=(gone)" % pid)
+    return ", ".join(sorted(listed)) or "none"
+
+
 def _forget_the_reports_of(records):
     """Removes what the forced crash left in the pending reports of the user's profile of the crash reporter (the engine writes it there; the profile of the launch is removed by the test, these are
     not): the `.dmp` and `.extra` named by the id on the command line of the reporters that were seen as the launch's own, and NOTHING else. When no reporter was seen no dump id of this launch is
@@ -554,6 +586,8 @@ def _a_reporter_was_seen(seen, state):
     launch's own (in the job: route `sampled-in-job`; the child of a WerFault of a pid of the job: `sampled-child-of-werfault`). This is the verdict, as it always was; it is the only reading the
     wait ends on."""
     seen.look()
+    if "main_gone_after_s" not in state and "crashed_at" in state and _the_main_is_gone(state.get("main")):
+        state["main_gone_after_s"] = round(time.monotonic() - state["crashed_at"], 2)
     reports = [r for r in seen.ours() if _a_crash_report(r)]
     if reports:
         state["route"] = "sampled-in-job" if any(r["reason"].startswith("in the job") for r in reports) else "sampled-child-of-werfault"
@@ -588,7 +622,12 @@ def _what_the_crash_left(state):
     text = ("the main process exited with %s; job accounting: born before the crash %s, born after %s, active now %s; processes the looks saw in the job after the crash: %s; "
             "files new in the pending and events folders of the crash reports since before the crash (%d): %s"
             % (exit_code, state.get("born_before"), state.get("born_after"), state.get("active_after"), seen_pids, len(left), names))
-    return text, {"crash_main_exit_code": exit_code, "crash_job_born_before": state.get("born_before"), "crash_job_born_after": state.get("born_after"),
+    written = {path: size for path, size in state.get("written", {}).items() if path not in state.get("written_before", {})}
+    diagnosis = ("job before the crash: %s; job after the wait: %s; main gone %s s after the crash; new in the profile, the Crash Reports and the temp directory (%d): %s"
+                 % (state.get("job_before"), state.get("job_after"), state.get("main_gone_after_s"), len(written),
+                    ", ".join("%s (%d bytes)" % item for item in sorted(written.items())) or "none"))
+    text = "%s; %s" % (text, diagnosis)
+    return text, {"crash_diagnosis": diagnosis, "crash_main_exit_code": exit_code, "crash_job_born_before": state.get("born_before"), "crash_job_born_after": state.get("born_after"),
                   "crash_job_active_after": state.get("active_after"), "crash_new_pids_seen": seen_pids, "crash_new_files": names}
 
 
@@ -615,9 +654,14 @@ def test_a_crash_inside_the_launched_tree_is_counted_as_the_launchs_own_crash_re
                 seen.look()
                 state["tree_before"] = set(seen.tree)          # the look first and the count after: a process born in between is in the count and not in the tree, so it is only missed
                 state["born_before"] = (seen.born() or (None, None))[0]
+                state["written_before"] = _the_dumps_and_events(seen.profile)
+                state["job_before"] = _the_processes_of_the_job(seen)
+                state["crashed_at"] = time.monotonic()
                 _crash(main_pid)
                 wait_until(lambda: _a_reporter_was_seen(seen, state), POSITIVE_REPORTER_DEADLINE_S, lambda: time.sleep(0.25))
                 _read_the_accounting(seen, state)              # while the launch is open: the count must not include what its shutdown starts
+                state["written"] = _the_dumps_and_events(seen.profile)
+                state["job_after"] = _the_processes_of_the_job(seen)
                 print(seen.render())
                 seen.kill_ours()           # never Quit or Restart: that sends a report
 

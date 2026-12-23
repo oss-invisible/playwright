@@ -8,7 +8,7 @@
   666,
   2494
  ],
- "core_version": "77.91.0",
+ "core_version": "77.92.0",
  "counts": {
   "audio": {
    "audio.sample_rate=48000|audio.output_latency_ms=20|audio.max_channel_count=2": 100000

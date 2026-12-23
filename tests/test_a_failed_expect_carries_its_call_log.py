@@ -17,12 +17,11 @@ server's own functions run with a stand-in for the page.
 from __future__ import annotations
 
 import json
-import shutil
-import subprocess
 from types import SimpleNamespace
 
 import pytest
 
+from _node import node_test, run_node
 from invisible_playwright._juggler import dispatcher, server, transport
 from invisible_playwright._juggler.dispatcher import CallLog, ExpectNotMet
 
@@ -74,7 +73,7 @@ READINGS = [
 ]
 
 
-@pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
+@node_test
 def test_each_reading_logs_what_it_resolved_and_the_value_that_did_not_hold():
     """Under `isNot` a reading that MATCHES is the unexpected one; an array and
     a missing element have no value line; a number prints as `2`, a boolean as
@@ -85,8 +84,7 @@ def test_each_reading_logs_what_it_resolved_and_the_value_that_did_not_hold():
         script += ("  out.push(await reading(fake(%s, %s), 'sel', %s));\n"
                    % (json.dumps(elements), json.dumps(result), json.dumps(options)))
     script += "  console.log(JSON.stringify(out)); })();\n"
-    out = json.loads(subprocess.run(["node", "-e", script], capture_output=True,
-                                    text=True, timeout=60, check=True).stdout)
+    out = json.loads(run_node(script))
     for (_, _, options, (log, unexpected)), reading in zip(READINGS, out):
         assert reading["log"] == log, (options, reading)
         assert reading.get("unexpected") == unexpected, (options, reading)
@@ -158,6 +156,9 @@ def test_each_call_gets_its_own_log_titled_from_its_metadata():
         def call(self, method, params):
             seen.append((dispatcher.current_call().title, list(dispatcher.current_call().lines)))
             dispatcher.current_call().log("line")
+
+        def events_owed(self):
+            return None        # a dispatcher with no page: its reply waits for no event
 
     s = dispatcher.Server.__new__(dispatcher.Server)
     s.root_guid = "root"
