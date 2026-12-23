@@ -43,9 +43,35 @@ def _without_a_ceiling(document):
     return sorted(name for name, job in _pytest_jobs(document).items() if not isinstance(job.get("timeout-minutes"), int))
 
 
+def _jobs(text):
+    """The jobs of a workflow read as text (the jobs of the suite install no YAML parser): for each, its ``timeout-minutes`` and the script
+    of every ``run`` key."""
+    jobs, job, lines, at = {}, None, text.split("\n"), 0
+    while at < len(lines):
+        line, at = lines[at], at + 1
+        if re.match(r"\S", line):
+            job = {} if line.startswith("jobs:") else None
+        elif job is not None:
+            header = re.match(r"  ([\w-]+):\s*(?:#.*)?$", line)
+            ceiling = re.match(r"    timeout-minutes:\s*(\d+)\s*(?:#.*)?$", line)
+            run = re.match(r"(\s+(?:- )?)run:\s*(.*)$", line)
+            if header:
+                job = jobs[header.group(1)] = {"steps": []}
+            elif ceiling:
+                job["timeout-minutes"] = int(ceiling.group(1))
+            elif run:
+                script = [run.group(2)]
+                if run.group(2)[:1] in ("|", ">"):
+                    script = []
+                    while at < len(lines) and (not lines[at].strip() or len(lines[at]) - len(lines[at].lstrip()) > len(run.group(1))):
+                        script.append(lines[at].strip())
+                        at += 1
+                job["steps"].append({"run": "\n".join(script)})
+    return {"jobs": jobs}
+
+
 def _documents():
-    import yaml  # inside: a collection needs no PyYAML; the dev extra of the jobs installs it
-    return [(path.name, yaml.safe_load(path.read_text(encoding="utf-8"))) for path in WORKFLOWS]
+    return [(path.name, _jobs(path.read_text(encoding="utf-8"))) for path in WORKFLOWS]
 
 
 def test_every_job_that_runs_pytest_declares_timeout_minutes():
