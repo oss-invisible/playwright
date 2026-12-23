@@ -50,3 +50,5 @@
 /resource-timing/buffer-full-store-and-clear-during-callback.html
 /fetch/http-cache/304-update.any.html
 /webrtc/RTCDTMFSender-ontonechange.https.html
+/IndexedDB/idbobjectstore-rename-store.any.worker.html
+/fetch/fetch-later/quota/cross-origin-iframe/small-payload.https.window.html
