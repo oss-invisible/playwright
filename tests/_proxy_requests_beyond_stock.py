@@ -56,7 +56,7 @@ whole ``seq``, or a request record has no whole ``seq``, the check is a red ``Di
 
 THE CHECK (``check_requests_declared``). Same signature and return convention as ``_dualstack_matrix.check_exit_asked``: the records of the proxy in, one ``Difference`` (or None) out, one sentence for each request that is beyond retail and not declared, and one for
 each request that an entry limits (``at_most_at_birth``) and that ours sent more often than that in the measurement of its birth, and one when the birth is not marked. The count reads the records of ours alone: a request that retail sent too is still counted. ``cell_id`` is for the message only.
-Today the cell of the fake web behind a double calls it (``tests/test_the_fake_web_behind_a_proxy_double_ends_as_stock_behind_the_same_double_e2e.py:340``); ``verify_requests_declared`` is the form of a row of
+Today the cell of the fake web behind a double calls it (``tests/test_the_fake_web_behind_a_proxy_double_ends_as_stock_behind_the_same_double_e2e.py:347``); ``verify_requests_declared`` is the form of a row of
 ``_dualstack_matrix.OUTCOME_VERIFICATIONS``, which no cell of the matrix runs yet.
 Pure: no clock, no network; the only reads are the declared file and, when the tokens are not given, the installed core.
 """
