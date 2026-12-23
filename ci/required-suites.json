@@ -1710,6 +1710,7 @@
    "tests/test_ua_widget_not_selectable.py",
    "tests/test_voices_e2e.py",
    "tests/test_web_fonts_of_closed_contexts_e2e.py",
+   "tests/test_webauthn_capabilities_are_the_windows_ones_e2e.py",
    "tests/test_webgpu_canvas_readback_is_noised_e2e.py",
    "tests/test_webgpu_external_texture_e2e.py",
    "tests/test_window_occlusion_e2e.py"
@@ -2217,6 +2218,7 @@
    "tests/test_the_launch_counter_is_one_plain_get_before_any_page_e2e.py",
    "tests/test_the_whole_udp_chain_by_name_e2e.py::test_a_turn_srflx_by_name_arrives_through_the_relay_when_the_exit_of_the_lab_is_loopback",
    "tests/test_trial_does_not_act.py",
+   "tests/test_webauthn_capabilities_are_the_windows_ones_e2e.py",
    "tests/test_webrtc_realness.py::test_a_gateway_that_is_far_away_still_gives_the_page_a_srflx_born_through_its_relay",
    "tests/test_webrtc_realness.py::test_a_gather_after_the_page_loaded_through_the_gateway_costs_only_the_road_to_the_server",
    "tests/test_webrtc_realness.py::test_a_host_with_ipv6_addresses_gathers_through_an_ipv4_relay",
