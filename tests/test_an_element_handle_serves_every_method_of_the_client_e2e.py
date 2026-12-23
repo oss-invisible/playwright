@@ -7,8 +7,7 @@ and the rest of the 17 answered "ElementHandle has no method ... INSIDE the peri
 Each expectation is stock's, from the driver bundle (`coreBundle.js`, by function name): the queries run with the element as ROOT (`FrameSelectors.query`, `queryAll`),
 the states are the Frame's with `:scope` and the handle (`Frame._elementState`, `isVisibleInternal`), `waitForElementState` is `ElementHandle.waitForElementState`
 (`throwRetargetableDOMError`: `Element is not attached to the DOM`), the gestures are `_dblclick`, `_tap`, `selectText` and `Frame.dispatchEvent` on that node, and
-`evaluateExpressionHandle` is `JSHandleDispatcher`'s. `wait_for_selector` of a handle is not here: the server still answers it as a gap (the core's
-`Actions.wait_for_selector` has no root).
+`evaluateExpressionHandle` is `JSHandleDispatcher`'s, and `wait_for_selector` is `Frame.waitForSelector` with the element as its scope.
 """
 from __future__ import annotations
 
@@ -248,3 +247,30 @@ def test_evaluate_handle_that_returns_a_node_hands_back_the_element(page):
     element = box.evaluate_handle("e => e.querySelector('#p')").as_element()
     assert element is not None and element.text_content() == "text"
     assert element.is_visible() is True
+
+
+# --- the wait is inside the element ---------------------------------------------------------------------------------------------------------------------------
+def test_wait_for_selector_sees_only_what_is_inside_the_element(page):
+    box = page.query_selector("#box")
+    assert box.wait_for_selector(".x").get_attribute("id") == "s1"
+    assert box.wait_for_selector("#outside", state="hidden") is None
+    assert box.wait_for_selector("#outside", state="detached") is None
+
+
+def test_wait_for_selector_waits_for_the_element_that_comes_inside_and_not_the_one_outside(page):
+    box = page.query_selector("#box")
+    page.evaluate("""() => {
+        const late = document.createElement('i'); late.className = 'late'; late.textContent = 'out'; late.id = 'late-out';
+        document.body.appendChild(late);
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+            const inside = late.cloneNode(true); inside.id = 'late-in'; document.getElementById('box').appendChild(inside);
+        }));
+    }""")
+    assert box.wait_for_selector(".late").get_attribute("id") == "late-in"
+
+
+def test_wait_for_selector_of_a_removed_element_says_it_is_not_attached(page):
+    box = page.query_selector("#box")
+    page.evaluate("() => document.getElementById('box').remove()")
+    with pytest.raises(Exception, match="Element is not attached to the DOM"):
+        box.wait_for_selector(".x")
