@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 env:
   GITHUB_TOKEN: ${{ github.token }}
@@ -60,16 +61,34 @@ jobs:
       - uses: ./.github/actions/retail-firefox
         timeout-minutes: 15
       - name: Fetch the published firefox binary
-        run: echo "INVPW_BINARY_PATH=$(python -m invisible_playwright fetch | tail -1)" >> "$GITHUB_ENV"
+        run: echo "F183_PUBLISHED_PATH=$(python -m invisible_playwright fetch | tail -n 1 | tr -d '\r')" >> "$GITHUB_ENV"
+      - name: The engine of the second candidate of the line (run 51243429625 of the series, sha256 of its pointer)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [ "$RUNNER_OS" = Linux ]; then system=linux-x86_64; sha=a483f3a8c277e04caade7b16ad36b46726352d045224f14dbd69acd500a67c5e;
+          else system=win-x86_64; sha=6f34a6cdb28c5c3cefb9d106aa865c517a96f40f1996ee6f66d067cb85807a10; fi
+          id=$(gh api "repos/oss-invisible/firefox_antidetect_patch/actions/runs/51243429625/artifacts?name=asset-$system" --jq '.artifacts[0].id')
+          python -c 'import json,sys; print(json.dumps({"artifact_id": int(sys.argv[1]), "artifact": "asset-"+sys.argv[2], "system": sys.argv[2], "sha256": sys.argv[3]}))' "$id" "$system" "$sha" > "$RUNNER_TEMP/engine-plan.json"
+          echo "INVPW_BINARY_PATH=$(python scripts/ci_engine_candidate.py download --plan "$RUNNER_TEMP/engine-plan.json" --dest "$RUNNER_TEMP/engine" | tail -n 1 | tr -d '\r')" >> "$GITHUB_ENV"
       - name: The stretches from the post of the worker to the read of the page, under the profiler
         env:
           PYTHONUNBUFFERED: "1"
           F125_EVIDENCE: f183-segments.json
         run: |
           if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a python scripts/f183_segments.py; else python scripts/f183_segments.py; fi
+      - name: The flipped readings without the profiler
+        env:
+          PYTHONUNBUFFERED: "1"
+          F125_EVIDENCE: f183-late-post.json
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a python scripts/f183_late_post.py; else python scripts/f183_late_post.py; fi
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: f125-${{ matrix.os }}
-          path: f183-segments.json
+          path: |
+            f183-segments.json
+            f183-late-post.json
           if-no-files-found: warn

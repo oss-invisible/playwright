@@ -14,6 +14,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import f183_no_automation as base  # noqa: E402
+import f183_segments  # noqa: E402
 
 DIRECT = '  postMessage("drawn");\n};'
 LATE = '  setTimeout(() => postMessage("drawn"), 0);\n};'
@@ -42,6 +43,10 @@ def main() -> int:
                 key, len(flat), {value: flat.count(value) for value in sorted(set(flat))},
                 [launch["results"].count("flipped") for launch in launches]), flush=True)
             out[key] = launches
+    if "retail direct" in out and "ours-bare direct" in out:
+        flipped = {name: [v for launch in out[name + " direct"] for v in launch["results"]] for name in arms}
+        (a, n), (b, m) = ((flipped[name].count("flipped"), len(flipped[name])) for name in ("ours-bare", "retail"))
+        print("direct post, flipped: ours-bare %d of %d, retail %d of %d, Fisher p = %.3g" % (a, n, b, m, f183_segments.fisher(a, n, b, m)), flush=True)
     server.shutdown()
     Path(os.environ.get("F125_EVIDENCE", "f183-late-post.json")).write_text(json.dumps(out, indent=1), encoding="utf-8")
     return 1 if failed else 0

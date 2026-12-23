@@ -7,6 +7,7 @@ the same task arrives right after it: its mark ("w-committed") is the first mome
 from __future__ import annotations
 
 import json
+import math
 import os
 import statistics
 import sys
@@ -36,6 +37,7 @@ def marks_per_draw(path):
     """For each w-got, in order: the first time of every mark that follows it, in ms from that w-got."""
     profile = json.loads(Path(path).read_text(encoding="utf-8"))
     seen = []
+    events = []  # DOMEvent markers of the worker threads
 
     def walk(process):
         start = process["meta"]["startTime"]
@@ -45,6 +47,9 @@ def marks_per_draw(path):
             strings = thread.get("stringTable") or []
             for row in markers.get("data", []):
                 data = row[schema["data"]] if len(row) > schema["data"] else None
+                if strings[row[schema["name"]]] == "DOMEvent" and thread.get("name", "").startswith("DOM Worker"):
+                    at = row[schema["startTime"]]
+                    events.append(start + (at if at is not None else row[schema["endTime"]]))
                 if strings[row[schema["name"]]] != "UserTiming" or not isinstance(data, dict):
                     continue
                 name = data.get("name")
@@ -67,6 +72,8 @@ def marks_per_draw(path):
         for at, name in seen:
             if draw <= at < end:
                 first.setdefault(name, at - draw)
+        if "w-posted" in first and "w-committed" in first:
+            first["worker-domevents"] = sum(first["w-posted"] <= at - draw <= first["w-committed"] for at in events)
         out.append(first)
     return out
 
@@ -75,6 +82,14 @@ def quartiles(values):
     if len(values) < 2:
         return [round(v, 3) for v in values]
     return [round(v, 3) for v in statistics.quantiles(values, n=4, method="inclusive")]
+
+
+def fisher(a, n, b, m):
+    """Two-sided p of a of n against b of m."""
+    k = a + b
+    total = math.comb(n + m, k)
+    p = {x: math.comb(n, x) * math.comb(m, k - x) / total for x in range(max(0, k - m), min(n, k) + 1)}
+    return min(1.0, sum(v for v in p.values() if v <= p[a] * (1 + 1e-9)))
 
 
 def one_launch(binary, url):
@@ -90,6 +105,8 @@ def main() -> int:
     threading.Thread(target=server.serve_forever, daemon=True).start()
     url = "http://127.0.0.1:%d/" % server.server_address[1]
     arms = {"retail": base._retail_reference.retail_executable(), "ours-bare": os.environ["INVPW_BINARY_PATH"]}
+    if os.environ.get("F183_PUBLISHED_PATH"):
+        arms["ours-77"] = os.environ["F183_PUBLISHED_PATH"]
     out, failed = {}, []
     for name, binary in arms.items():
         readings = []
@@ -107,6 +124,12 @@ def main() -> int:
             values = [r[b] - r[a] for r in readings if a in r and b in r]
             summary[stretch] = {"n": len(values), "quartiles_ms": quartiles(values)}
             print("%s | %s | n=%d | q1 median q3 = %s" % (name, stretch, len(values), quartiles(values)), flush=True)
+        counts = [r["worker-domevents"] for r in readings if "worker-domevents" in r]
+        summary["worker DOMEvents from the post to past the commit"] = {str(c): counts.count(c) for c in sorted(set(counts))}
+        print("%s | worker DOMEvents {count: readings} = %s" % (name, summary["worker DOMEvents from the post to past the commit"]), flush=True)
+        if name != "retail" and "retail" in out:
+            theirs = out["retail"]["summary"]
+            print("%s | against retail: Fisher p of flipped = %.3g" % (name, fisher(summary["flipped"], summary["readings"], theirs["flipped"], theirs["readings"])), flush=True)
         print("%s | flipped %d of %d" % (name, summary["flipped"], summary["readings"]), flush=True)
         out[name] = {"summary": summary, "readings": readings}
     server.shutdown()
