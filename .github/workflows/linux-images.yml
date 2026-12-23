@@ -3,6 +3,9 @@
 name: linux-images
 
 on:
+  # PROOF BRANCH ONLY, never merged: the suite has no pull request yet, so its push starts it (every cell).
+  push:
+    branches: [r78/linux-images-proof]
   pull_request:
   workflow_dispatch:
     inputs:
