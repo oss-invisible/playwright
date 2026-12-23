@@ -1,6 +1,6 @@
 """Probe (never merged): what a page reads of 127.0.0.1, localhost and [::1] in a session with a proxy, ours beside retail Firefox.
 
-A small forwarding proxy that plays a proxy on another machine: it serves page.test itself, records every request for a loopback
+A small forwarding proxy that plays a proxy on another machine: it serves example.com itself, records every request for a loopback
 target and answers it 502, and forwards everything else. Two real servers listen on this machine (127.0.0.1 and ::1)."""
 import json, os, select, socket, subprocess, tempfile, threading, time
 from probe_common import download_159, kill
@@ -84,7 +84,7 @@ def serve(c):
             if host in LOOP:
                 SEEN.append(f"CONNECT {target}")
                 return answer(c, "502 Bad Gateway")
-            if host == "page.test":
+            if host == "example.com":
                 c.sendall(b"HTTP/1.1 200 Connection established\r\n\r\n")
                 head, rest = head_of(c)
                 if head is None:
@@ -100,7 +100,7 @@ def serve(c):
         if host in LOOP:
             SEEN.append(f"{method} {target}")
             return answer(c, "502 Bad Gateway")
-        if host == "page.test":
+        if host == "example.com":
             return page(c, "/" + path, head, rest)
         up = socket.create_connection((host, port), timeout=20)
         up.sendall(head.replace(target, "/" + path, 1).encode("latin-1") + b"\r\n\r\n" + rest)
@@ -172,7 +172,7 @@ def main():
     proxy = listen("127.0.0.1", 0, serve)
     opened = listen("127.0.0.1", 0, local)
     listen("::1", opened, local)
-    url = f"http://page.test:{proxy}/?open={opened}&closed={free_port()}"
+    url = f"http://example.com:{proxy}/?open={opened}&closed={free_port()}"
     exe = download_159()
     retail(exe, "retail159-proxy", url, proxy)
     retail(exe, "retail159-direct", url, None)
