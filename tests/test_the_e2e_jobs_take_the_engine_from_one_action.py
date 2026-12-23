@@ -62,6 +62,11 @@ def _launching_jobs():
 
 def test_no_step_of_the_e2e_workflow_fetches_the_published_engine_outside_the_action():
     text = _text("e2e.yml")
+    # engine-cost compares the two engines: its one extra step fetches the published one as OLD_FF, beside the engine of the round
+    cost = _jobs(text)["engine-cost"]
+    old = [s for s in _steps(cost) if s.startswith("name: The published engine (the old package)\n")]
+    assert len(old) == 1 and old[0].count("invisible_playwright fetch") == 1 and "OLD_FF=$OLD" in old[0] and not re.search(r"\bFF=", old[0].replace("OLD_FF=", ""))
+    text = text.replace(old[0], "")
     assert "invisible_playwright fetch" not in text, (
         "e2e.yml fetches the published engine in %d place(s): every job takes its engine from `uses: ./.github/actions/engine`, which fetches it only when the round has no pointer"
         % text.count("invisible_playwright fetch"))
@@ -71,7 +76,7 @@ def test_no_step_of_the_e2e_workflow_fetches_the_published_engine_outside_the_ac
 
 def test_every_job_that_launches_the_engine_takes_it_from_the_action_after_the_core_and_the_package_of_the_round():
     jobs = _launching_jobs()
-    assert len(jobs) == 17, "the jobs of e2e.yml that read $FF are 17 (%d now: %s): a job that launches the engine is added here and uses the action" % (len(jobs), sorted(jobs))
+    assert len(jobs) == 19, "the jobs of e2e.yml that read $FF are 19 (%d now: %s): a job that launches the engine is added here and uses the action" % (len(jobs), sorted(jobs))
     for name, job in sorted(jobs.items()):
         assert job.count(USE) == 1, "%s uses the action %d times, once is expected" % (name, job.count(USE))
         assert job.count(USE_CORE) == 1, "%s installs the core of the round %d times, once is expected" % (name, job.count(USE_CORE))

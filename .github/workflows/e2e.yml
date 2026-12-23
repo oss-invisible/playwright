@@ -714,7 +714,7 @@ jobs:
           OLD="$(python -m invisible_playwright fetch | tail -1 | tr -d '\r')"
           [ -n "$OLD" ] || { echo "FAIL: the fetch command printed no path of a browser"; exit 1; }
           echo "OLD_FF=$OLD" >> "$GITHUB_ENV"
-      - name: The engine of the round (the new package)
+      - name: The engine of the round
         uses: ./.github/actions/engine
         with:
           core-source: ${{ needs.core-on-index.outputs.source }}
@@ -726,7 +726,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: invpw-engine-cost-${{ matrix.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+          name: invpw-engine-cost-${{ matrix.os }}-${{ github.run_id }}-${{ github.run_attempt }}${{ inputs.copy }}
           path: ${{ runner.temp }}/invpw-evidence
           if-no-files-found: ignore
           retention-days: 14
@@ -844,7 +844,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: invpw-evidence-windows-arm-fonts-${{ github.run_id }}-${{ github.run_attempt }}
+          name: invpw-evidence-windows-arm-fonts-${{ github.run_id }}-${{ github.run_attempt }}${{ inputs.copy }}
           path: ${{ runner.temp }}/invpw-evidence
           if-no-files-found: ignore
           retention-days: 14

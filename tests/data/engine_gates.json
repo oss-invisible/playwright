@@ -89,6 +89,7 @@
       "tests/test_css_media_reads_the_declared_screen_and_pointer_e2e.py": "a context with has_touch reads the pointer of the declared machine (no call turns the touch on); on an older engine the override wins and it reads a coarse pointer",
       "tests/test_drm_decoding_info_is_the_declared_one_e2e.py": "decodingInfo with a key system answers as the plain call does; on an older engine only the access is asserted",
       "tests/test_webgl_declared_limits_e2e.py": "a call past a declared limit is refused with the retail error; on an older engine the context takes it",
+      "tests/test_the_engine_decodes_h264_and_aac_without_the_host_libavcodec_e2e.py": "H.264 and AAC decode with the host's libavcodec hidden",
       "tests/test_the_name_of_a_frame_is_what_its_element_says_e2e.py": "frame.name follows a rename, a name set after the frame is appended and a name set before a cross-site navigation while the embedder is busy; on an older engine the name of a frame of another site does not follow its element"
     }
   }
