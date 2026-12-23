@@ -1,0 +1,737 @@
+{
+ "build": "Firefox Setup 159.0.exe win64 en-US, build_id 20261022150525, sha256 8776887b79925abbdd407fcdfe257d8382b54e24be52a6466426b95a804d6790",
+ "firefox": "159.0",
+ "readings": {
+  "c Alt+Backspace": [
+   0,
+   0,
+   "="
+  ],
+  "c ArrowLeft": [
+   7,
+   7,
+   "="
+  ],
+  "c Control+Alt+ArrowLeft": [
+   8,
+   8,
+   "="
+  ],
+  "c Control+Alt+Backspace": [
+   8,
+   8,
+   "="
+  ],
+  "c Control+Alt+a": [
+   8,
+   8,
+   "="
+  ],
+  "c Control+Alt+e": [
+   8,
+   8,
+   "="
+  ],
+  "c Control+ArrowDown": [
+   22,
+   22,
+   "="
+  ],
+  "c Control+ArrowLeft": [
+   6,
+   6,
+   "="
+  ],
+  "c Control+ArrowRight": [
+   11,
+   11,
+   "="
+  ],
+  "c Control+ArrowUp": [
+   0,
+   0,
+   "="
+  ],
+  "c Control+Backspace": [
+   6,
+   6,
+   "alpha ta gamma delta"
+  ],
+  "c Control+Delete": [
+   8,
+   8,
+   "alpha begamma delta"
+  ],
+  "c Control+End": [
+   22,
+   22,
+   "="
+  ],
+  "c Control+Home": [
+   0,
+   0,
+   "="
+  ],
+  "c Control+Insert|End|Shift+Insert": [
+   4,
+   4,
+   "alpha beta gamma deltabeta"
+  ],
+  "c Control+PageDown": [
+   8,
+   8,
+   "="
+  ],
+  "c Control+PageUp": [
+   8,
+   8,
+   "="
+  ],
+  "c Control+Shift+ArrowDown": [
+   8,
+   22,
+   "="
+  ],
+  "c Control+Shift+ArrowLeft": [
+   8,
+   6,
+   "="
+  ],
+  "c Control+Shift+ArrowRight": [
+   8,
+   11,
+   "="
+  ],
+  "c Control+Shift+ArrowUp": [
+   8,
+   0,
+   "="
+  ],
+  "c Control+Shift+Backspace": [
+   8,
+   8,
+   "="
+  ],
+  "c Control+Shift+Delete": [
+   8,
+   8,
+   "="
+  ],
+  "c Control+Shift+End": [
+   8,
+   22,
+   "="
+  ],
+  "c Control+Shift+Home": [
+   8,
+   0,
+   "="
+  ],
+  "c Control+a": [
+   0,
+   1,
+   "="
+  ],
+  "c Control+e": [
+   8,
+   8,
+   "="
+  ],
+  "c Control+h": [
+   8,
+   8,
+   "="
+  ],
+  "c Control+k": [
+   8,
+   8,
+   "="
+  ],
+  "c Control+u": [
+   8,
+   8,
+   "="
+  ],
+  "c Control+w": [
+   8,
+   8,
+   "="
+  ],
+  "c End": [
+   22,
+   22,
+   "="
+  ],
+  "c Home": [
+   0,
+   0,
+   "="
+  ],
+  "c Insert": [
+   8,
+   8,
+   "="
+  ],
+  "c Meta+ArrowLeft": [
+   7,
+   7,
+   "="
+  ],
+  "c Meta+ArrowRight": [
+   9,
+   9,
+   "="
+  ],
+  "c Meta+ArrowUp": [
+   0,
+   0,
+   "="
+  ],
+  "c Meta+Backspace": [
+   8,
+   8,
+   "="
+  ],
+  "c Meta+a": [
+   8,
+   8,
+   "="
+  ],
+  "c Shift+ArrowLeft": [
+   8,
+   7,
+   "="
+  ],
+  "c Shift+Delete|End|Shift+Insert": [
+   4,
+   4,
+   "alpha\u00a0 gamma deltabeta"
+  ],
+  "c Shift+End": [
+   8,
+   22,
+   "="
+  ],
+  "c Shift+Home": [
+   8,
+   0,
+   "="
+  ],
+  "i Alt+Backspace": [
+   8,
+   8,
+   "forward",
+   "="
+  ],
+  "i ArrowLeft": [
+   7,
+   7,
+   "forward",
+   "="
+  ],
+  "i Control+Alt+ArrowLeft": [
+   8,
+   8,
+   "forward",
+   "="
+  ],
+  "i Control+Alt+Backspace": [
+   8,
+   8,
+   "forward",
+   "="
+  ],
+  "i Control+Alt+a": [
+   8,
+   8,
+   "forward",
+   "="
+  ],
+  "i Control+Alt+e": [
+   8,
+   8,
+   "forward",
+   "="
+  ],
+  "i Control+ArrowDown": [
+   22,
+   22,
+   "forward",
+   "="
+  ],
+  "i Control+ArrowLeft": [
+   6,
+   6,
+   "forward",
+   "="
+  ],
+  "i Control+ArrowRight": [
+   11,
+   11,
+   "forward",
+   "="
+  ],
+  "i Control+ArrowUp": [
+   0,
+   0,
+   "forward",
+   "="
+  ],
+  "i Control+Backspace": [
+   6,
+   6,
+   "forward",
+   "alpha ta gamma delta"
+  ],
+  "i Control+Delete": [
+   8,
+   8,
+   "forward",
+   "alpha begamma delta"
+  ],
+  "i Control+End": [
+   22,
+   22,
+   "forward",
+   "="
+  ],
+  "i Control+Home": [
+   0,
+   0,
+   "forward",
+   "="
+  ],
+  "i Control+Insert|End|Shift+Insert": [
+   26,
+   26,
+   "forward",
+   "alpha beta gamma deltabeta"
+  ],
+  "i Control+PageDown": [
+   8,
+   8,
+   "forward",
+   "="
+  ],
+  "i Control+PageUp": [
+   8,
+   8,
+   "forward",
+   "="
+  ],
+  "i Control+Shift+ArrowDown": [
+   8,
+   22,
+   "forward",
+   "="
+  ],
+  "i Control+Shift+ArrowLeft": [
+   6,
+   8,
+   "backward",
+   "="
+  ],
+  "i Control+Shift+ArrowRight": [
+   8,
+   11,
+   "forward",
+   "="
+  ],
+  "i Control+Shift+ArrowUp": [
+   0,
+   8,
+   "backward",
+   "="
+  ],
+  "i Control+Shift+Backspace": [
+   8,
+   8,
+   "forward",
+   "="
+  ],
+  "i Control+Shift+Delete": [
+   8,
+   8,
+   "forward",
+   "="
+  ],
+  "i Control+Shift+End": [
+   8,
+   22,
+   "forward",
+   "="
+  ],
+  "i Control+Shift+Home": [
+   0,
+   8,
+   "backward",
+   "="
+  ],
+  "i Control+a": [
+   0,
+   22,
+   "forward",
+   "="
+  ],
+  "i Control+e": [
+   8,
+   8,
+   "forward",
+   "="
+  ],
+  "i Control+h": [
+   8,
+   8,
+   "forward",
+   "="
+  ],
+  "i Control+k": [
+   8,
+   8,
+   "forward",
+   "="
+  ],
+  "i Control+u": [
+   8,
+   8,
+   "forward",
+   "="
+  ],
+  "i Control+w": [
+   8,
+   8,
+   "forward",
+   "="
+  ],
+  "i End": [
+   22,
+   22,
+   "forward",
+   "="
+  ],
+  "i Home": [
+   0,
+   0,
+   "forward",
+   "="
+  ],
+  "i Insert": [
+   8,
+   8,
+   "forward",
+   "="
+  ],
+  "i Meta+ArrowLeft": [
+   7,
+   7,
+   "forward",
+   "="
+  ],
+  "i Meta+ArrowRight": [
+   9,
+   9,
+   "forward",
+   "="
+  ],
+  "i Meta+ArrowUp": [
+   0,
+   0,
+   "forward",
+   "="
+  ],
+  "i Meta+Backspace": [
+   8,
+   8,
+   "forward",
+   "="
+  ],
+  "i Meta+a": [
+   8,
+   8,
+   "forward",
+   "="
+  ],
+  "i Shift+ArrowLeft": [
+   7,
+   8,
+   "backward",
+   "="
+  ],
+  "i Shift+Delete|End|Shift+Insert": [
+   22,
+   22,
+   "forward",
+   "alpha  gamma deltabeta"
+  ],
+  "i Shift+End": [
+   8,
+   22,
+   "forward",
+   "="
+  ],
+  "i Shift+Home": [
+   0,
+   8,
+   "backward",
+   "="
+  ],
+  "t Alt+Backspace": [
+   25,
+   25,
+   "forward",
+   "="
+  ],
+  "t ArrowLeft": [
+   24,
+   24,
+   "forward",
+   "="
+  ],
+  "t Control+Alt+ArrowLeft": [
+   25,
+   25,
+   "forward",
+   "="
+  ],
+  "t Control+Alt+Backspace": [
+   25,
+   25,
+   "forward",
+   "="
+  ],
+  "t Control+Alt+a": [
+   25,
+   25,
+   "forward",
+   "="
+  ],
+  "t Control+Alt+e": [
+   25,
+   25,
+   "forward",
+   "="
+  ],
+  "t Control+ArrowDown": [
+   35,
+   35,
+   "forward",
+   "="
+  ],
+  "t Control+ArrowLeft": [
+   23,
+   23,
+   "forward",
+   "="
+  ],
+  "t Control+ArrowRight": [
+   31,
+   31,
+   "forward",
+   "="
+  ],
+  "t Control+ArrowUp": [
+   17,
+   17,
+   "forward",
+   "="
+  ],
+  "t Control+Backspace": [
+   23,
+   23,
+   "forward",
+   "alpha beta gamma\ndelta silon zeta\neta theta iota"
+  ],
+  "t Control+Delete": [
+   25,
+   25,
+   "forward",
+   "alpha beta gamma\ndelta epzeta\neta theta iota"
+  ],
+  "t Control+End": [
+   50,
+   50,
+   "forward",
+   "="
+  ],
+  "t Control+Home": [
+   0,
+   0,
+   "forward",
+   "="
+  ],
+  "t Control+Insert|End|Shift+Insert": [
+   20,
+   20,
+   "forward",
+   "alpha beta gammabeta\ndelta epsilon zeta\neta theta iota"
+  ],
+  "t Control+PageDown": [
+   25,
+   25,
+   "forward",
+   "="
+  ],
+  "t Control+PageUp": [
+   25,
+   25,
+   "forward",
+   "="
+  ],
+  "t Control+Shift+ArrowDown": [
+   25,
+   35,
+   "forward",
+   "="
+  ],
+  "t Control+Shift+ArrowLeft": [
+   23,
+   25,
+   "backward",
+   "="
+  ],
+  "t Control+Shift+ArrowRight": [
+   25,
+   31,
+   "forward",
+   "="
+  ],
+  "t Control+Shift+ArrowUp": [
+   17,
+   25,
+   "backward",
+   "="
+  ],
+  "t Control+Shift+Backspace": [
+   25,
+   25,
+   "forward",
+   "="
+  ],
+  "t Control+Shift+Delete": [
+   25,
+   25,
+   "forward",
+   "="
+  ],
+  "t Control+Shift+End": [
+   25,
+   50,
+   "forward",
+   "="
+  ],
+  "t Control+Shift+Home": [
+   0,
+   25,
+   "backward",
+   "="
+  ],
+  "t Control+a": [
+   0,
+   50,
+   "forward",
+   "="
+  ],
+  "t Control+e": [
+   25,
+   25,
+   "forward",
+   "="
+  ],
+  "t Control+h": [
+   25,
+   25,
+   "forward",
+   "="
+  ],
+  "t Control+k": [
+   25,
+   25,
+   "forward",
+   "="
+  ],
+  "t Control+u": [
+   25,
+   25,
+   "forward",
+   "="
+  ],
+  "t Control+w": [
+   25,
+   25,
+   "forward",
+   "="
+  ],
+  "t End": [
+   35,
+   35,
+   "forward",
+   "="
+  ],
+  "t Home": [
+   17,
+   17,
+   "forward",
+   "="
+  ],
+  "t Insert": [
+   25,
+   25,
+   "forward",
+   "="
+  ],
+  "t Meta+ArrowLeft": [
+   24,
+   24,
+   "forward",
+   "="
+  ],
+  "t Meta+ArrowRight": [
+   26,
+   26,
+   "forward",
+   "="
+  ],
+  "t Meta+ArrowUp": [
+   8,
+   8,
+   "forward",
+   "="
+  ],
+  "t Meta+Backspace": [
+   25,
+   25,
+   "forward",
+   "="
+  ],
+  "t Meta+a": [
+   25,
+   25,
+   "forward",
+   "="
+  ],
+  "t Shift+ArrowLeft": [
+   24,
+   25,
+   "backward",
+   "="
+  ],
+  "t Shift+Delete|End|Shift+Insert": [
+   16,
+   16,
+   "forward",
+   "alpha  gammabeta\ndelta epsilon zeta\neta theta iota"
+  ],
+  "t Shift+End": [
+   25,
+   35,
+   "forward",
+   "="
+  ],
+  "t Shift+Home": [
+   17,
+   25,
+   "backward",
+   "="
+  ]
+ }
+}
