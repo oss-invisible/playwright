@@ -31,13 +31,12 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import _retail_reference as retail
-from _doh_servers import DOH_HOST, DOH_PROVIDER_PREFS, FakeDoh
+from _doh_servers import DOH_HOST, DOH_PROVIDER_PREFS, DohGateway, FakeDoh, relay
 from _dualstack_cells import CellRetailSession, copy_trust_model, prepare_trust_model_by_retail
 from _http_proxy import HttpProxy
 from _lab_pki import LabCa
 from _servers import LISTEN_QUEUE
 from _session_end import EndingPlaywright
-from _socks_servers import EXIT, Gateway, declare_exit, forget_exit
 
 #: Seconds after which a way that never settled is read as it is and marked stuck. A guard against a hang, never a measure: both browsers are judged the same way.
 GUARD_S = 90.0
@@ -78,6 +77,8 @@ class Request:
     headers: Dict[str, str]
     sock: Any
     stop: threading.Event
+    #: Set by a behaviour that resets the connection, once it has decided to.
+    dropped: bool = False
 
     def send(self, data: bytes) -> None:
         self.sock.sendall(data)
@@ -265,6 +266,11 @@ class BrokenServers:
         return sorted([h.scheme, "other" if h.host.endswith("other.test") else "site", h.method, h.path, h.headers.get("upgrade-insecure-requests", ""), h.headers.get("sec-fetch-dest", ""),
                        h.headers.get("sec-fetch-mode", ""), h.headers.get("sec-fetch-user", "")] for h in hits)
 
+    def dropped(self, host: str, since: int) -> bool:
+        """Whether the server of ``host`` has reset a connection of a request received from ``since`` on."""
+        with self._lock:
+            return any(h.dropped for h in self.hits[since:] if h.host == host)
+
     def close(self) -> None:
         self.stop.set()
 
@@ -329,6 +335,8 @@ class Row:
     ends: str = ""
     #: The answer never becomes a document (204, a download): settled once the server answered.
     no_document: bool = False
+    #: The server resets the connection after a while: nothing is read as settled before it did.
+    drops: bool = False
 
 
 def _final(r: Request) -> bool:
@@ -394,6 +402,7 @@ def _drops(r: Request) -> bool:
     r.send(b"HTTP/1.1 200 X\r\nContent-Type: text/html\r\nContent-Length: %d\r\n\r\n%s" % (len(body) + 5000, body))
     time.sleep(1)
     r.sock.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("HH" if sys.platform == "win32" else "ii", 1, 0))
+    r.dropped = True
     return False
 
 
@@ -530,12 +539,12 @@ ROWS: Dict[str, Row] = {row.name: row for row in (
     Row("slow-first", _slow),
     Row("slow-chunks", _chunked),
     Row("body-never-ends", _never_ends, modes=_NO_DCL, mark="mark"),
-    Row("dropped-midway", _drops, mark="mark"),
+    Row("dropped-midway", _drops, mark="mark", drops=True),
     Row("image-never-ends", _resource("<img src=/never>"), modes=_NO_LOAD, mark="mark"),
     Row("script-never-ends", _resource("<script src=/never defer></script>"), modes=_NO_DCL, mark="mark"),
     Row("http-1-0", _http10, scheme="http"),
     Row("no-content-type", _no_type),
-    Row("length-short", _length(50), mark="rs:"),
+    Row("length-short", _length(50), modes=_NO_LOAD, mark="pageshow:"),
     Row("length-long", _length(-30), mark="rs:"),
     Row("broken-gzip", _broken_gzip, mark="rs:"),
     Row("empty-page", _empty, no_document=True),
@@ -574,8 +583,6 @@ class _SiteHttpProxy(HttpProxy):
             self._record("CONNECT", host, port, authorization, 502)
             self._answer(conn, 502)
             return
-        from _doh_servers import relay
-
         with socket.create_connection(("127.0.0.1", target), timeout=30) as upstream:
             self._record("CONNECT", host, port, authorization, 200)
             self._answer(conn, 200)
@@ -588,18 +595,24 @@ class _SiteHttpProxy(HttpProxy):
         return super()._forward(conn, "127.0.0.1", target, authorization, split, headers, rest)
 
 
-class _SiteGateway(Gateway):
-    """The lab's SOCKS5 gateway in front of the sites. A closed port is a port of the loopback nothing listens on."""
+class _SiteGateway(DohGateway):
+    """The lab's SOCKS5 gateway in front of the sites: it carries the DoH, and every name of a site goes to the server of its port. A closed port answers "connection refused"."""
 
-    def __init__(self, lab: "Road"):
+    def __init__(self, doh: FakeDoh, lab: "Road"):
         self.lab = lab
-        super().__init__(udp="refuse", tcp_exit=EXIT, udp_exit=EXIT)
+        super().__init__("sites", doh)
 
-    def _target(self, host: str, port: int):
+    def _connect(self, c: socket.socket, host: str, port: int) -> None:
         if host not in self.lab.names:
-            return super()._target(host, port)
+            return super()._connect(c, host, port)
+        self.connects.append((host, port))
         target = self.lab.target(host, port)
-        return "127.0.0.1", self.lab.closed_port if target is None else target
+        if target is None:
+            self._send(c, self._reply(5))
+            return
+        with socket.create_connection(("127.0.0.1", target), timeout=30) as upstream:
+            self._send(c, self._reply(0))
+            relay(c, upstream)
 
 
 class Road:
@@ -621,9 +634,9 @@ class Road:
             self.closers.append(self.doh.close)
             # The DoH of the lab is signed by the lab CA, which both profiles trust: the lookups of the default context cannot be made to ignore HTTPS errors.
             self.doh.use_certificate(*self.sites.ca.leaf("doh", [DOH_HOST], ["127.0.0.1"], None))
-            self.proxy = _SiteHttpProxy(self.doh, self) if name == "http" else _SiteGateway(self)
-            declare_exit(self.proxy.server, EXIT)
-            self.closers.append(lambda: (forget_exit(self.proxy.server), self.proxy.close()))
+            # No exit is declared for this proxy, so the road is not measured and the browser names each destination to it, as a retail Firefox does: the table of the lab is a table of names.
+            self.proxy = _SiteHttpProxy(self.doh, self) if name == "http" else _SiteGateway(self.doh, self)
+            self.closers.append(self.proxy.close)
         model = directory / "trust"
         prepare_trust_model_by_retail(retail.retail_executable(), str(self.sites.ca.ca_pem), model)
         self.model = model
@@ -710,7 +723,7 @@ class Road:
             poke()
             now = read()
             now["requests"] = self.sites.seen(host, since)
-            if _arrived(row, now):
+            if _arrived(row, now) and (not row.drops or self.sites.dropped(host, since)):
                 same = same + 1 if now == before else 1
                 if same >= 5:
                     return now
@@ -847,9 +860,11 @@ def _arrived(row: Row, now: Dict[str, Any]) -> bool:
     uri = now.get("uri", "")
     if uri.startswith(("about:neterror", "about:certerror")):
         return True
+    if uri.startswith("no "):
+        return False
     if row.no_document:
         return bool(now["requests"])
-    if uri.startswith(("unreadable", "no ")):
+    if uri.startswith("unreadable"):
         return False
     if row.ends and not uri.endswith(row.ends):
         return False
