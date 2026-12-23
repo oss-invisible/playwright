@@ -552,6 +552,7 @@
    "tests/test_a_response_body_is_read_however_late_the_response_ends.py",
    "tests/test_a_retail_session_ends_the_browser_its_launcher_leaves_behind.py",
    "tests/test_a_row_that_runs_a_test_of_the_retail_declares_it.py",
+   "tests/test_a_screen_other_than_the_seeds_is_refused.py",
    "tests/test_a_screenshot_refuses_what_would_touch_the_page.py",
    "tests/test_a_screenshot_sends_its_scale_to_the_engine.py",
    "tests/test_a_served_browser_keeps_the_udp_verdicts_of_its_proxies.py",
@@ -734,6 +735,7 @@
    "tests/test_real_sites_judge.py",
    "tests/test_reaper.py",
    "tests/test_release_e2e.py",
+   "tests/test_release_line_cuts_the_tag_and_writes_only_the_ledger.py",
    "tests/test_release_notes_install.py",
    "tests/test_request_gc_uses_the_page_session.py",
    "tests/test_resource_types_match_the_pinned_driver.py",
@@ -1056,6 +1058,7 @@
    "tests/test_a_response_body_is_read_however_late_the_response_ends.py",
    "tests/test_a_retail_session_ends_the_browser_its_launcher_leaves_behind.py",
    "tests/test_a_row_that_runs_a_test_of_the_retail_declares_it.py",
+   "tests/test_a_screen_other_than_the_seeds_is_refused.py",
    "tests/test_a_screenshot_refuses_what_would_touch_the_page.py",
    "tests/test_a_screenshot_sends_its_scale_to_the_engine.py",
    "tests/test_a_served_browser_keeps_the_udp_verdicts_of_its_proxies.py",
@@ -1240,6 +1243,7 @@
    "tests/test_reaper.py",
    "tests/test_reaper_on_windows.py",
    "tests/test_release_e2e.py",
+   "tests/test_release_line_cuts_the_tag_and_writes_only_the_ledger.py",
    "tests/test_release_notes_install.py",
    "tests/test_request_gc_uses_the_page_session.py",
    "tests/test_resource_types_match_the_pinned_driver.py",
@@ -1611,6 +1615,7 @@
    "tests/test_the_server_reads_every_field_the_client_sends_e2e.py",
    "tests/test_the_windowless_viewport_and_screen_origin_read_retail_e2e.py",
    "tests/test_voices_as_retail_e2e.py",
+   "tests/test_waiting_for_hidden_with_no_element_returns_at_once_e2e.py",
    "tests/test_webgl_draws_on_the_engine_s_own_gl_e2e.py",
    "tests/test_webgl_shader_language_e2e.py"
   ],
@@ -1631,6 +1636,7 @@
   "tests": [
    "tests/test_a_change_of_the_language_in_the_persona_file_is_one_languagechange_in_a_window_and_a_dedicated_worker_e2e.py",
    "tests/test_a_change_of_the_persona_file_reaches_a_remote_clients_new_contexts_and_leaves_no_trace_in_the_page_e2e.py",
+   "tests/test_a_click_that_must_scroll_or_wait_walks_like_any_other_e2e.py",
    "tests/test_a_click_under_the_login_autocomplete_list_reaches_the_page_e2e.py",
    "tests/test_a_click_waits_for_the_navigation_it_plans_e2e.py",
    "tests/test_a_context_that_ends_leaves_no_process_e2e.py",
@@ -1717,6 +1723,7 @@
   "min_tests": 220,
   "exact": true,
   "tests": [
+   "tests/test_a_context_with_a_proxy_of_its_own_reads_the_zone_of_its_new_exit_e2e.py",
    "tests/test_a_frame_reads_only_declared_origins_while_it_loads_e2e.py",
    "tests/test_a_goto_to_a_response_with_no_document_ends_e2e.py",
    "tests/test_a_held_ice_port_blinds_the_loopback_checks_e2e.py",
@@ -2051,6 +2058,7 @@
   "min_tests": 179,
   "exact": true,
   "tests": [
+   "tests/test_a_click_that_must_scroll_or_wait_walks_like_any_other_e2e.py",
    "tests/test_a_frame_reads_only_declared_origins_while_it_loads_e2e.py",
    "tests/test_a_handle_action_walks_like_a_selector_action_e2e.py",
    "tests/test_a_page_over_ipv6_gathers_on_a_machine_declared_without_it_e2e.py",
@@ -2072,6 +2080,7 @@
    "tests/test_the_association_is_ready_when_the_peerconnection_is_born_e2e.py",
    "tests/test_the_parent_methods_of_the_window_origin_are_not_exposed_to_a_page_e2e.py",
    "tests/test_the_windows_version_is_the_declared_one_e2e.py",
+   "tests/test_waiting_for_hidden_with_no_element_returns_at_once_e2e.py",
    "tests/test_webgl_declared_parameters_e2e.py"
   ],
   "marker": "e2e",
@@ -2090,6 +2099,7 @@
   "exact": true,
   "tests": [
    "tests/test_a_change_of_the_language_in_the_persona_file_is_one_languagechange_in_a_window_and_a_dedicated_worker_e2e.py",
+   "tests/test_a_context_with_a_proxy_of_its_own_reads_the_zone_of_its_new_exit_e2e.py",
    "tests/test_a_held_ice_port_blinds_the_loopback_checks_e2e.py",
    "tests/test_a_latin_letter_on_a_cyrillic_persona_e2e.py",
    "tests/test_doh_through_the_proxy_e2e.py",
