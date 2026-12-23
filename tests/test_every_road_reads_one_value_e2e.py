@@ -22,7 +22,7 @@ pytestmark = pytest.mark.e2e
 
 #: The zone of every launch, which is not the runner's.
 ZONE = "Asia/Tokyo"
-#: The retail's profile: a runner has no GPU, and without the force the retail makes no WebGL context there at all, which a user's PC does
+#: The retail's profile: a runner has no GPU, and without the force the retail makes no WebGL2 context there, which a user's PC does
 #: (the same pref as tests/_page_bytes_stock.py).
 RETAIL_PREFS = {**PREFS, "webgl.force-enabled": True}
 
