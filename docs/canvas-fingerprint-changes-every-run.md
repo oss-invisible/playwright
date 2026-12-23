@@ -277,8 +277,8 @@ made.
 - The [quickstart](quickstart.md) and [configuration](configuration.md) pages in this
   documentation set for the seed argument and the API it belongs to.
 - Playwright's own [`Browser` API reference](https://playwright.dev/python/docs/api/class-browser)
-  for what `new_page` returns: the object every example above drives is the standard
-  Playwright API, not a fork of it.
+  for what `new_page` returns: the objects every example above drives follow that API.
+  They come from this package's fork of the Playwright client.
 - MDN's [`HTMLCanvasElement.toDataURL()`](https://developer.mozilla.org/en-US/docs/Web/API/HTMLCanvasElement/toDataURL)
   reference for the readback method the proof above uses to pull bytes off the canvas.
 

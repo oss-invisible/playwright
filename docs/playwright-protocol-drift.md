@@ -40,10 +40,9 @@ calls it.
 A client upgrade added new fields to two existing viewport-related commands. Nothing
 about the command names changed, nothing in a changelog flagged it as a breaking
 change for a third-party server, because from Playwright's own point of view it was
-an addition, not a break. This driver deliberately runs
-[stock, unmodified Playwright against a patched Firefox binary](stock-playwright-patched-binary.md),
-which keeps upgrades cheap but also means an upstream field addition arrives
-unannounced on the server that has to accept it.
+an addition, not a break. The client here follows upstream Playwright releases and
+drives [a patched Firefox binary](stock-playwright-patched-binary.md), which means an
+upstream field addition arrives unannounced on the server that has to accept it.
 
 The first of the two fields was found by hand, the ordinary way: something failed,
 someone read the rejected payload, added the missing declaration, moved on. That felt
@@ -133,8 +132,8 @@ itself by removing a real declaration and confirming it gets flagged.
 
 **See also:** [invisible_playwright vs Patchright](vs-patchright.md), for the other side
 of the driver-versus-engine question this protocol sits underneath;
-[how stock Playwright connects to a patched Firefox binary](stock-playwright-patched-binary.md),
-for why the driver stays unmodified across upgrades;
+[how the official Playwright client connects to a patched Firefox binary](stock-playwright-patched-binary.md),
+for what it can and cannot send;
 [when Firefox launches but Playwright still cannot drive it](juggler-missing-packaged-build.md),
 another green-launch failure that a smoke test misses; and
 [how to test whether your setup is actually working](how-to-test-bot-detection.md), for

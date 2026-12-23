@@ -107,19 +107,13 @@ npx testcafe "path:/absolute/path/from/invisible-playwright fetch" tests/
 ```
 
 **This carries the engine and not the identity.** A search of the TestCafe source
-for a Firefox preference mechanism returns nothing: there is no supported way to
-inject `firefoxUserPrefs`, so the browser reports the build's own defaults rather
-than a seeded profile.
+for a Firefox preference mechanism returns nothing: there is no supported way to hand
+it a seeded profile, so the browser reports the build's own defaults.
 
 That means every run of the same build looks identical, on every machine that runs
 it. For a test suite pointed at your own staging environment, that is fine and you
 should not care. For anything where the identity matters, this is the wrong layer,
 and one of the other three runners will do the job properly.
-
-If you need it anyway, the workaround is the same as everywhere else: write the prefs
-into a profile's `user.js` once and pass that profile's directory. It pins one
-identity for that profile and not one per session, and it is a workaround rather
-than a supported path.
 
 ## Nightwatch
 

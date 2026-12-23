@@ -59,16 +59,24 @@ mismatch lives in the browser, not in the crawler wrapped around it.
 
 ## Swap the browser, keep the crawler
 
-Because `scrapy-playwright` forwards `PLAYWRIGHT_LAUNCH_OPTIONS` straight into
-Playwright's own [`launch()`](https://playwright.dev/python/docs/api/class-browsertype#browser-type-launch),
-you can hand it a different Firefox binary and a full set of
-stealth preferences without touching your spiders. Scrapy's scheduler, retry
-middleware and item pipelines stay exactly as they were; only the engine under the
-handler changes.
+`scrapy-playwright` opens a context with a `user_data_dir` through Playwright's
+`launch_persistent_context`, so you can hand it a different Firefox binary and a profile
+without touching your spiders. Scrapy's scheduler, retry middleware and item pipelines
+stay exactly as they were; only the engine under the handler changes. The engine refuses
+preferences sent by a client (`firefox_user_prefs`), so the profile is written first:
 
 ```python
 # settings.py
-from invisible_playwright import ensure_binary, get_default_stealth_prefs
+from invisible_core import build_launch_plan
+from invisible_playwright import ensure_binary
+
+plan = build_launch_plan(
+    42,
+    profile_dir="invisible-profile",
+    binary_path=str(ensure_binary()),
+    timezone="Asia/Tokyo",
+    locale="ja-JP",
+)
 
 DOWNLOAD_HANDLERS = {
     "http": "scrapy_playwright.handler.ScrapyPlaywrightDownloadHandler",
@@ -77,16 +85,20 @@ DOWNLOAD_HANDLERS = {
 TWISTED_REACTOR = "twisted.internet.asyncioreactor.AsyncioSelectorReactor"
 
 PLAYWRIGHT_BROWSER_TYPE = "firefox"
-PLAYWRIGHT_LAUNCH_OPTIONS = {
-    "executable_path": str(ensure_binary()),
-    "firefox_user_prefs": get_default_stealth_prefs(seed=42, humanize=True),
-    "headless": True,
+PLAYWRIGHT_CONTEXTS = {
+    "default": {
+        "user_data_dir": str(plan.profile_dir),
+        "executable_path": plan.binary,
+        "headless": False,
+        "no_viewport": True,
+        "env": plan.env,
+    },
 }
 ```
 
 `ensure_binary()` returns the path to the patched Firefox, downloading and caching it
-on first use; `get_default_stealth_prefs(seed=42)` builds the same seed-derived
-fingerprint prefs the wrapper would inject. The spider is unchanged:
+on first use; `build_launch_plan` writes the seed-derived profile and returns the
+environment the engine needs. The spider is unchanged:
 
 ```python
 import scrapy
@@ -102,9 +114,9 @@ class ExampleSpider(scrapy.Spider):
         yield {"title": response.css("title::text").get()}
 ```
 
-This settings-only route is the quick version and it has real limits: it does not
-resolve `timezone="auto"` against your exit, and it cannot do authenticated SOCKS.
-The provider route that carries all of that, plus the persistent-context wiring, is in
+This settings-only route has real limits: it carries no proxy, the launch is headed (a
+Linux server needs a display), and the humanised pointer is missing. The provider route
+that carries all of that is in
 [using invisible_playwright with scrapy-playwright](integrations/scrapy-playwright.md).
 For a one-off script outside Scrapy, the same engine is a two-line launch:
 
@@ -117,9 +129,9 @@ with InvisiblePlaywright(seed=42) as browser:
     print(page.title())
 ```
 
-The object it returns is a real Playwright `Browser`, so every method works exactly as
-documented upstream. Same seed, same fingerprint, every run, which is what makes a
-failing crawl reproducible instead of a guessing game.
+The object it returns follows the Playwright API (this package ships a fork of the
+client). Same seed, same fingerprint, every run, which is what makes a failing crawl
+reproducible instead of a guessing game.
 
 ## The honest caveat: a real browser does not fix a loud crawl
 
@@ -186,9 +198,9 @@ does not excuse you from behaving like a person.
 browser inside Scrapy, which carries the usual automation fingerprint. It handles
 orchestration; the fingerprint is a separate layer you have to supply.
 
-**Can I use a custom Firefox binary with scrapy-playwright?** Yes. It forwards
-`PLAYWRIGHT_LAUNCH_OPTIONS` into Playwright's `launch()`, so `executable_path` and
-`firefox_user_prefs` reach the browser and your spiders do not change.
+**Can I use a custom Firefox binary with scrapy-playwright?** Yes. A context with a
+`user_data_dir` takes `executable_path`, and the identity is the profile written in that
+folder. Your spiders do not change.
 
 **Will swapping the browser stop me getting blocked?** It stops the fingerprint, TLS and
 driver layer from giving you away, which is most detection checks. It does nothing about
@@ -213,8 +225,8 @@ neither produces alone. Pick one layer.
   `PLAYWRIGHT_LAUNCH_OPTIONS`, and a pluggable browser-provider interface, verified
   against version 0.0.48.
 - Playwright's own [`launch()` API reference](https://playwright.dev/python/docs/api/class-browsertype#browser-type-launch),
-  for `executable_path` and `firefox_user_prefs`, the two options that carry the
-  patched binary and its stealth preferences into the browser.
+  for `executable_path` and `env`, which carry the patched binary and the environment of
+  the profile into the browser.
 - Scrapy's documented throttling settings: `CONCURRENT_REQUESTS_PER_DOMAIN`,
   `DOWNLOAD_DELAY`, and the AutoThrottle extension.
 - This project's own [quickstart](quickstart.md) and [configuration](configuration.md)
@@ -229,5 +241,5 @@ site](playwright-detected-as-bot.md) when a real-looking crawl still fails.
 ---
 
 *Written while maintaining [invisible_playwright](https://github.com/oss-invisible/playwright),
-a Firefox patched at the C++ level driven by stock Playwright. It makes the browser look
+a Firefox patched at the C++ level with a Playwright-compatible client. It makes the browser look
 real; the clean proxy and the human pacing are still yours to bring.*
