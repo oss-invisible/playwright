@@ -1,0 +1,108 @@
+name: release-pr
+
+# The pull request that raises the number: the checks of the built package run before the merge, on the same three workflows publish.yml calls before the
+# upload. It asks for a release when its version is not in PUBLISHED.json and its CHANGELOG has the dated section (scripts/release_line.py asks).
+
+on:
+  pull_request:
+    branches: [main, 'release/**']
+    paths:
+      - pyproject.toml
+      - CHANGELOG.md
+
+permissions:
+  contents: read
+  pull-requests: read
+  actions: read
+
+concurrency:
+  group: release-pr-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      asks: ${{ steps.asks.outputs.asks }}
+      version: ${{ steps.asks.outputs.version }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5 (v5.6.0)
+        with:
+          python-version: "3.12"
+      - id: asks
+        run: python scripts/release_line.py asks
+
+  build:
+    needs: plan
+    if: needs.plan.outputs.asks == 'yes'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      digests: ${{ steps.describe.outputs.digests }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5 (v5.6.0)
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --upgrade pip build twine
+      - run: python -m build
+      - name: twine check
+        run: twine check dist/*
+      - id: describe
+        run: python scripts/built_wheel.py describe dist
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+
+  real-sites:
+    needs: [plan, build]
+    uses: ./.github/workflows/real-sites.yml
+    permissions:
+      contents: read
+      pull-requests: read
+      actions: read
+    with:
+      digests: ${{ needs.build.outputs.digests }}
+      version: ${{ needs.plan.outputs.version }}
+
+  launch-matrix:
+    needs: build
+    uses: ./.github/workflows/firefox-launch-matrix.yml
+    permissions:
+      contents: read
+      actions: read
+    with:
+      digests: ${{ needs.build.outputs.digests }}
+
+  user-install:
+    needs: build
+    uses: ./.github/workflows/user-install.yml
+    permissions:
+      contents: read
+    with:
+      digests: ${{ needs.build.outputs.digests }}
+
+  # One verdict: green when the tree asks for no release, or when it asks and every check of the built package passed.
+  verdict:
+    needs: [plan, build, real-sites, launch-matrix, user-install]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: verdict
+        env:
+          ASKS: ${{ needs.plan.outputs.asks }}
+          PLAN: ${{ needs.plan.result }}
+          CHECKS: ${{ needs.build.result }} ${{ needs.real-sites.result }} ${{ needs.launch-matrix.result }} ${{ needs.user-install.result }}
+        run: |
+          echo "plan: $PLAN, asks: $ASKS, checks: $CHECKS"
+          test "$PLAN" = success
+          if [ "$ASKS" = yes ]; then
+            test "$CHECKS" = "success success success success"
+          else
+            test "$ASKS" = no
+          fi
