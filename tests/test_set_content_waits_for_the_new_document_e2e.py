@@ -139,4 +139,4 @@ def test_the_marker_reaches_no_reader_of_the_console(firefox_binary):
         assert [m.text for m in await page.console_messages()][-1:] == ["after"]
         assert not [m.text for m in await page.console_messages() if m.text.startswith("--set-content--")]
 
-    _on_a_written_page(firefox_binary, "<p>x</p>", check)
+    _on_a_written_page(firefox_binary, "<!doctype html><p>x</p>", check)
