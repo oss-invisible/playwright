@@ -48,4 +48,5 @@ def main():
     print("written %s" % target)
 
 
-main()
+if __name__ == "__main__":
+    main()

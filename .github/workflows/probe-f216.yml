@@ -40,14 +40,11 @@ jobs:
           echo "$want  firefox.tar.xz" | sha256sum -c -
           tar xf firefox.tar.xz
           cp -a "$(dirname "$FF")" "$RUNNER_TEMP/patched"
-          jar=$(cd "$RUNNER_TEMP/patched" && for j in omni.ja browser/omni.ja; do unzip -l $j 2>/dev/null | grep -q 'juggler/.*NetworkObserver.js' && echo $j; done | head -1)
-          [ -n "$jar" ] || jar=omni.ja
           P="$GITHUB_WORKSPACE/scripts/probe_f216"
-          unzip -p "$RUNNER_TEMP/patched/$jar" '*juggler/*NetworkObserver.js' > "$RUNNER_TEMP/original.js" || true
-          [ -s "$RUNNER_TEMP/original.js" ] || { echo "no NetworkObserver.js read from $jar"; exit 1; }
+          jar=$(python -I "$P/find_in_omni.py" "$RUNNER_TEMP/patched" "$RUNNER_TEMP/original.js")
           python -I "$P/release_the_chain.py" "$RUNNER_TEMP/original.js" "$RUNNER_TEMP/corrected.js"
-          python -I "$P/swap_in_omni.py" "$RUNNER_TEMP/patched/$jar" "$RUNNER_TEMP/new.ja" "$RUNNER_TEMP/corrected.js"
-          mv "$RUNNER_TEMP/new.ja" "$RUNNER_TEMP/patched/$jar"
+          python -I "$P/swap_in_omni.py" "$jar" "$RUNNER_TEMP/new.ja" "$RUNNER_TEMP/corrected.js"
+          mv "$RUNNER_TEMP/new.ja" "$jar"
           INVISIBLE_CORE_AUTOFIX=off INVISIBLE_CORE_PIN=allow python -m invisible_core seal --binary "$RUNNER_TEMP/patched/$(basename "$FF")" --tag firefox-77 -o "$RUNNER_TEMP/patched.seal.json"
       - name: The windows of closed pages
         env:
