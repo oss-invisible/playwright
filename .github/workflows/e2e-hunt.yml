@@ -105,7 +105,6 @@ jobs:
             grep -a -E "PROBE-V|PROBE-R|PASSED|FAILED|AssertionError|^E " "logs/$name/pytest.txt" | cut -c1-600 | head -200
           }
           run arms -k probe_arm
-          run cases -k "slow_only_to_open or would_fail_the_lookups"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:

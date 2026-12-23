@@ -1047,6 +1047,7 @@ class DohGateway(Gateway):
             self.connects.append((host, port))
             with self._live_lock:
                 delay, self._first_doh_connect_delay = self._first_doh_connect_delay, 0.0
+                delay = getattr(self, "probe_every_doh_connect", 0.0) or delay
             if delay:
                 time.sleep(delay)
             probe_t("CONNECT-reply %s:%s conn=%s delayed=%s" % (host, port, getattr(self._local, "index", None), delay))

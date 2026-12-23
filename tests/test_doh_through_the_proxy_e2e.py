@@ -669,8 +669,9 @@ def test_a_doh_that_would_fail_the_lookups_leaves_the_name_to_the_proxy(firefox_
 @pytest.mark.parametrize("i", range(10))
 @pytest.mark.parametrize("delay_s", [0.0, 1.0, 2.0, 3.0], ids=["d0", "d1", "d2", "d3"])
 def test_probe_arm(firefox_binary, doh, pages, gateway, tmp_path, delay_s, i):
-    """PROBE (never merged): the first CONNECT to the DoH, whoever opens it, is held ``delay_s``. Records, never judges the road."""
-    gw1 = gateway("gw1", first_doh_connect_delay=delay_s)
+    """PROBE (never merged): EVERY CONNECT to the DoH is held ``delay_s`` (a far road to the DoH: the browser opens several at once, so holding only the first left a warm one). Records, never judges."""
+    gw1 = gateway("gw1")
+    gw1.probe_every_doh_connect = delay_s
     text = "(no page)"
     try:
         text = _load_page_a(firefox_binary, doh, gw1, pages, tmp_path)
