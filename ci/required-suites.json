@@ -1907,7 +1907,7 @@
   "needs_retail": [
    "linux"
   ],
-  "min_tests": 185,
+  "min_tests": 191,
   "exact": true,
   "tests": [
    "tests/test_a_context_closed_while_its_popup_is_built_leaves_the_client_whole_e2e.py",
@@ -2362,7 +2362,7 @@
   "os": [
    "windows"
   ],
-  "min_tests": 191,
+  "min_tests": 197,
   "needs_retail": [
    "windows"
   ],
