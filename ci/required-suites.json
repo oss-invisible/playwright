@@ -1825,7 +1825,7 @@
   "os": [
    "linux"
   ],
-  "min_tests": 128,
+  "min_tests": 132,
   "exact": true,
   "tests": [
    "tests/test_a_click_in_an_iframe_lands_at_the_frames_own_screen_origin_e2e.py",
@@ -1835,6 +1835,7 @@
    "tests/test_a_proxy_that_stops_taking_the_credentials_ends_the_lookup_e2e.py",
    "tests/test_accept_language_on_the_wire_e2e.py",
    "tests/test_an_isolated_page_and_the_next_e2e.py",
+   "tests/test_close_clicks_count_as_on_windows_e2e.py",
    "tests/test_context_locale_e2e.py",
    "tests/test_copied_html_is_shaped_as_on_windows_e2e.py",
    "tests/test_e2e.py",
@@ -2068,7 +2069,7 @@
   "os": [
    "windows"
   ],
-  "min_tests": 179,
+  "min_tests": 183,
   "exact": true,
   "tests": [
    "tests/test_a_click_reaches_an_element_a_scrolling_box_hides_e2e.py",
@@ -2078,6 +2079,7 @@
    "tests/test_a_popup_of_a_link_reaches_the_client_e2e.py",
    "tests/test_a_popup_reads_the_retail_sizes_of_a_maximized_main_window_e2e.py",
    "tests/test_canvas_render_stealth.py",
+   "tests/test_close_clicks_count_as_on_windows_e2e.py",
    "tests/test_context_locale_e2e.py",
    "tests/test_doh_under_stress_e2e.py",
    "tests/test_every_page_draws_its_own_acts.py",
