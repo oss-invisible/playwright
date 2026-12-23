@@ -56,6 +56,43 @@ def test_a_listed_race_may_end_either_way_and_only_with_its_own_message():
     assert "names no message" in judge.judge(STOCK, listed, unnamed, ours(), [])[0]
 
 
+def race(**over):
+    return {"class": "race", "open": "yes", "message": "theFrameName", "source": "file.cpp:1", "fixed_by": "firefox-78", **over}
+
+
+def fixed_later(group, engine, results=None, release=True):
+    return judge.judge(STOCK, {("linux", "m::b"): "F215"}, {"F215": group}, results or ours(), [], release=release, engine=engine)
+
+
+def test_a_release_carries_a_race_that_a_newer_engine_fixes():
+    assert fixed_later(race(), 77) == []
+    assert fixed_later(race(), 77, ours(b=("failed", "'' == 'theFrameName'"))) == []
+    assert "still open" in fixed_later(race(fixed_by=""), 77)[0]
+
+
+@pytest.mark.parametrize("group,engine", [(race(), 78), (race(), 79), (race(fixed_by="firefox-77"), 77)])
+def test_a_race_line_on_the_engine_that_fixes_it_is_red_in_every_round(group, engine):
+    for release in (False, True):
+        got = fixed_later(group, engine, release=release)
+        assert len(got) == 1 and "remove its line" in got[0]
+
+
+@pytest.mark.parametrize("group", [race(**{"class": "3"}), race(message="-"), race(source=""), race(fixed_by="engine 78")])
+def test_fixed_by_is_taken_only_from_a_race_with_message_and_source(group):
+    got = fixed_later(group, 77)
+    assert any("fixed_by names the engine" in r for r in got) and any("still open" in r for r in got)
+
+
+@pytest.mark.parametrize("pointer,engine", [(None, 77), ("firefox-78-candidate", 78), ("firefox-76-candidate", 77)])
+def test_the_engine_of_a_round_is_the_package_or_its_newer_candidate(tmp_path, monkeypatch, pointer, engine):
+    (tmp_path / "pyproject.toml").write_text('version = "77.65.2"\n', encoding="utf-8")
+    if pointer:
+        (tmp_path / "ci").mkdir()
+        (tmp_path / "ci" / "engine-candidate.json").write_text('{"seal_tag": "%s"}' % pointer, encoding="utf-8")
+    monkeypatch.setattr(judge, "ROOT", tmp_path)
+    assert judge.engine_in_use() == engine
+
+
 def test_the_race_of_the_frame_name_accepts_only_the_empty_name():
     groups = {row["group"]: row for row in judge.table((judge.HERE / "groups.tsv").read_text(encoding="utf-8"))}
     listed = {("linux", "m::b"): "F215"}

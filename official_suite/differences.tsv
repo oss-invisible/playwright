@@ -782,8 +782,8 @@ tests.async.test_page::test_page_pause_should_reset_custom_timeouts[firefox]	lin
 tests.async.test_page::test_page_pause_should_reset_custom_timeouts[firefox]	windows	F178e
 tests.async.test_page::test_page_pause_should_reset_default_timeouts[firefox]	linux	F178e
 tests.async.test_page::test_page_pause_should_reset_default_timeouts[firefox]	windows	F178e
-tests.async.test_page::test_set_content_should_await_resources_to_load[firefox]	linux	F178b
-tests.async.test_page::test_set_content_should_await_resources_to_load[firefox]	windows	F178b
+tests.async.test_page::test_set_content_should_await_resources_to_load[firefox]	linux	F229b
+tests.async.test_page::test_set_content_should_await_resources_to_load[firefox]	windows	F229b
 tests.async.test_page::test_set_content_should_respect_default_navigation_timeout[firefox]	linux	F178b
 tests.async.test_page::test_set_content_should_respect_default_navigation_timeout[firefox]	windows	F178b
 tests.async.test_page::test_set_content_should_respect_timeout[firefox]	linux	F178b

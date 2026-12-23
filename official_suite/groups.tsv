@@ -1,4 +1,4 @@
-group	class	open	message	reason	source
+group	class	open	message	reason	source	fixed_by
 F178-3x	3	no	APIRequestContext|part of clock|Clock\.|[Tt]racing|HAR|harOpen|part of video|recorder|WebAuthn|inspector|WebSocket server|BrowserType\.connect|selectors\.register\(\) is not supported	features left out by decision: APIRequestContext, tracing, HAR, video annotations, recorder, clock, the driver's WebSocket server, selectors.register()	src/invisible_playwright/_juggler/perimeter.py:17-18
 F178-3y	3	no	clear_cookies\(\) with a filter|cannot be set from|screenshot\(mask	a parameter refused by name: clear_cookies with a filter, emulate_media that the profile declares, screenshot mask	src/invisible_playwright/_juggler/server.py op_clear_cookies; src/invisible_playwright/_juggler/perimeter.py REFUSED_PARAMETERS; juggler PageHandler.js, BrowserHandler.js of the engine
 F178-2	2	yes	-	popup or window.open that does not open: taken to be the popup blocker of a user's Firefox, not yet proven on retail Firefox	proof on retail Firefox missing
@@ -25,8 +25,9 @@ F178u	1	no	-	focus and blur	cause not located
 F178v	1	no	-	aria_snapshot starts with a document line	src/invisible_playwright/_juggler/server.py op_aria_snapshot
 F178w	1	no	-	screencast frames of another width	src/invisible_playwright/_juggler/server.py the screencast operations
 F178z	-	yes	-	cause not found yet	none
-F215	race	yes	assert '' == 'theFrameName'	F215, engine 78: the name of an iframe of another process can be read empty	juggler/protocol/PageHandler.js _commitWithTheNameFromTheEmbedder of the engine
+F215	race	yes	assert '' == 'theFrameName'	F215, engine 78: the name of an iframe of another process can be read empty	juggler/protocol/PageHandler.js _commitWithTheNameFromTheEmbedder of the engine	firefox-78
 F228	race	yes	assert \d+ >= 100	F228: wait_for_function does not wait the polling interval that was asked, it passes only under load	src/invisible_playwright/_juggler/server.py op_wait_for_function
-F229	race	yes	assert 0 == 1	F229: set_content can return before the load of the new document, so a request of its stylesheet is not seen yet	src/invisible_playwright/_juggler/server.py op_set_content
+F229	race	yes	assert 0 == 1|^AssertionError$	F229: set_content can return before the load of the new document, so a request of its stylesheet is not seen yet	uriloader/base/nsDocLoader.cpp:885 fires the load of a document.open and sends no juggler-document-open-loaded, which juggler/content/PageAgent.js:116 waits for	firefox-78
+F229b	race	yes	assert \[True\] == \[\]	F229: set_content can return before the load of the new document, so its resources are not awaited yet	uriloader/base/nsDocLoader.cpp:885 fires the load of a document.open and sends no juggler-document-open-loaded, which juggler/content/PageAgent.js:116 waits for	firefox-78
 F230	race	yes	'frame was detached' in 'Timeout \d+ms exceeded.'	F230: a wait armed on a frame already detached waits for its timeout	src/invisible_playwright/_pw/_impl/_frame.py _wait_for_load_state_impl
 F234	race	yes	Timeout 30000ms exceeded while waiting for event "framenavigated"	F234: the framenavigated of a subframe can be gone before the wait for it is registered	src/invisible_playwright/_juggler/server.py, the order of frameattached and framenavigated
