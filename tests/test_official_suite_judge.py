@@ -1,4 +1,5 @@
 """The judge and the runner of the upstream suite (official_suite/): what is red, what is green, and what the downloaded tests are given."""
+import json
 import os
 import subprocess
 import sys
@@ -182,6 +183,23 @@ def test_the_plugin_reads_the_whole_list_of_the_failed_test(tmp_path):
     subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "plugin_log", "-p", "no:cacheprovider", "test_errors.py"],
                    cwd=tmp_path, env=env, capture_output=True)
     assert "late page errors: error0 to error277 of 301" in log.read_text(encoding="utf-8")
+
+
+def test_a_teardown_error_does_not_hide_why_the_test_failed(tmp_path):
+    (tmp_path / "test_launch.py").write_text(
+        "import pytest\n"
+        "@pytest.fixture\n"
+        "def closes():\n"
+        "    yield\n"
+        "    raise AssertionError('teardown')\n"
+        "def test_launch(closes):\n"
+        "    raise ValueError('refused by name')\n", encoding="utf-8")
+    log = tmp_path / "log.jsonl"
+    env = dict(os.environ, OFFICIAL_LOG=str(log), PYTHONPATH=str(judge.HERE))
+    subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "plugin_log", "-p", "no:cacheprovider", "test_launch.py"],
+                   cwd=tmp_path, env=env, capture_output=True)
+    end = [line for line in map(json.loads, log.read_text(encoding="utf-8").splitlines()) if "end" in line]
+    assert [(line["outcome"], line["message"]) for line in end] == [("failed", "ValueError: refused by name | teardown: AssertionError: teardown")]
 
 
 def test_the_lists_only_shorten():
