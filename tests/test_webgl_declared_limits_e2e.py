@@ -12,7 +12,7 @@ the ``gl_Max*`` built-ins of a shader carry the same numbers (``StealthWebGLPara
 The first test declares numbers lower than any host has, so it tells the two engines apart on every
 runner: an engine before ``firefox-78`` accepts the calls past the limit, which the test asserts there.
 The second keeps the session's own GPU and probes every limit AT the number the page reads: a driver with
-less than the declared number would show here, and the only known one is listed.
+less than the declared number would show here, and the known ones are listed.
 
 The test reads the engine through ``extra_prefs`` (applied last by the core), RFP stays off.
 """
@@ -27,6 +27,7 @@ pytestmark = pytest.mark.e2e
 SEED = 4246
 
 INVALID_VALUE = 1281
+OUT_OF_MEMORY = 1285
 
 #: pname -> the number the first test declares. Each is lower than what llvmpipe and ANGLE on WARP give, but the
 #: two transform feedback ones: those are every Direct3D 11 GPU's, and ANGLE's linker words the refusal itself.
@@ -281,6 +282,8 @@ def test_the_session_s_own_gpu_takes_every_call_at_the_limits_it_declares(firefo
     got = _read(firefox_binary, {})
     short = sorted(name for name, p in got["probes"].items() if not _passed_at_the_limit(p))
     known = KNOWN_SHORT_AT_THE_SESSION_LIMITS.get(sys.platform, [])
+    if sys.platform == "linux" and "cube_map_size" in short:
+        assert got["probes"]["cube_map_size"]["at"] == OUT_OF_MEMORY, "not the error of F237"
     if engine_reaches("firefox-78"):
         assert short == known
     else:
