@@ -11,8 +11,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   value was ignored without a word and a page read the seed's screen. Leave `screen` out, or pin the screen at launch.
 
 ### Fixed
-- An exception inside a `with page.expect_...()` block of the sync API no longer leaves the event loop marked as running, so the next
-  `sync_playwright()` in the same thread starts.
+- With `humanize`, a click, double click, hover, check or uncheck on an element below the fold, or one that appears after the call,
+  walks the pointer to it like on an element in view. The page read a single `pointermove` onto the exact centre of the box (#764).
+  Such a call now scrolls first and then walks, so it takes about 0.6 s longer.
+- With `humanize`, when the browser does not confirm a movement of the walk, the action still goes to the point chosen for it, not to
+  the centre of the box.
 
 ## [77.65.2] - 2026-12-22
 
