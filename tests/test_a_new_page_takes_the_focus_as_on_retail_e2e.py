@@ -20,7 +20,7 @@ from typing import Any, List
 import pytest
 from _fission_frames import Sites
 from _retail_reference import RetailSession, retail_executable
-from _waits import wait_until
+from _waits import GESTURE_NEVER_EXPIRES, wait_until
 from _window_origin import launch_case, wait_for
 
 pytestmark = pytest.mark.e2e
@@ -282,7 +282,7 @@ SCENARIOS = [_close_behind, _close_the_front_of_four, _type_after_the_popup_clos
 
 @pytest.mark.parametrize("scenario", SCENARIOS, ids=lambda scenario: scenario.__name__.strip("_"))
 def test_ours_after_a_close(firefox_binary, sites, scenario):
-    with launch_case(firefox_binary, CASE) as browser:
+    with launch_case(firefox_binary, CASE, extra_prefs=GESTURE_NEVER_EXPIRES) as browser:
         scenario(Ours(browser.new_context(), sites))
 
 
