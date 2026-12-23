@@ -432,14 +432,15 @@ jobs:
         run: |
           unset PYTEST_ADDOPTS
           python scripts/ci_verdict.py args --required ci/required-suites.json --suite "wrapper.unit.all.$SUITE_OS" --os "$SUITE_OS" --with-marker | tr -d '\r' > "$RUNNER_TEMP/unit_args.txt"
-          mapfile -t ARGS < "$RUNNER_TEMP/unit_args.txt"
-          IGNORE=()
-          for a in "${ARGS[@]}"; do
-            case "$a" in tests/*::*) ;; tests/*) IGNORE+=("--ignore=$a") ;; esac
-          done
+          # The lists go to pytest in files (`@file`, one argument to a line): on the command line they passed the 32767 characters of Windows
+          # (run 51338208559, job 158607560289: "Argument list too long"). tests/test_no_workflow_puts_a_growing_file_list_on_a_command_line.py holds it.
+          : > "$RUNNER_TEMP/unit_ignore.txt"
+          while IFS= read -r a; do
+            case "$a" in tests/*::*) ;; tests/*) printf -- '--ignore=%s\n' "$a" >> "$RUNNER_TEMP/unit_ignore.txt" ;; esac
+          done < "$RUNNER_TEMP/unit_args.txt"
           rc=0
-          python -m pytest "${ARGS[@]}" -n 4 --dist loadfile --max-worker-restart 0 -o addopts='' -o junit_family=xunit2 -q --tb=short -p no:cacheprovider -p no:rerunfailures -rfEs --junitxml="$RUNNER_TEMP/unit-junit.xml" || rc=$?
-          python -m pytest tests/ "${IGNORE[@]}" -n 4 --dist loadfile --max-worker-restart 0 -v --tb=short -rfEs || rc=$?
+          python -m pytest "@$RUNNER_TEMP/unit_args.txt" -n 4 --dist loadfile --max-worker-restart 0 -o addopts='' -o junit_family=xunit2 -q --tb=short -p no:cacheprovider -p no:rerunfailures -rfEs --junitxml="$RUNNER_TEMP/unit-junit.xml" || rc=$?
+          python -m pytest tests/ "@$RUNNER_TEMP/unit_ignore.txt" -n 4 --dist loadfile --max-worker-restart 0 -v --tb=short -rfEs || rc=$?
           exit $rc
 
       # The leg ran with the pinned database, and the core never went past it to GitHub (tests/geoip_used.py wrote what it did).
