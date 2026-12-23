@@ -264,8 +264,9 @@ def end_session_processes(root_pid: Optional[int], profile: Optional[str], secon
 class RetailSession:
     """Retail Firefox 159 with Marionette, headed, one profile; closed with its whole tree."""
 
-    def __init__(self, executable: str, dpr: float) -> None:
-        self.executable, self.dpr = executable, dpr
+    def __init__(self, executable: str, dpr: float, prefs: Optional[Dict[str, Any]] = None) -> None:
+        """``prefs``: what this case needs of the profile besides :data:`PROFILE_PREFS`."""
+        self.executable, self.dpr, self.case_prefs = executable, dpr, dict(prefs or {})
         self._context: Optional[str] = None
         self._process: Optional[subprocess.Popen] = None
         self._profile: Optional[str] = None
@@ -277,7 +278,7 @@ class RetailSession:
 
         try:
             self._profile = tempfile.mkdtemp(prefix="invpw-retail-")
-            prefs = dict(PROFILE_PREFS)
+            prefs = dict(PROFILE_PREFS, **self.case_prefs)
             prefs["layout.css.devPixelsPerPx"] = str(self.dpr)
             Path(self._profile, "user.js").write_text(_user_js(prefs), encoding="utf-8")
             self._display = OwnDisplay().__enter__()

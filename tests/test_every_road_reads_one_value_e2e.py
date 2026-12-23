@@ -15,15 +15,13 @@ import sys
 import pytest
 
 sys.path.insert(0, os.path.dirname(__file__))
-from _coherence import SEEDS, disagreements, served, undeclared, unread, verdicts, walk  # noqa: E402
+from _coherence import PREFS, SEEDS, disagreements, served, undeclared, unread, verdicts, walk  # noqa: E402
 from _retail_reference import PlaywrightDriver, RetailDriver, RetailSession, retail_executable  # noqa: E402
 
 pytestmark = pytest.mark.e2e
 
 #: The zone of every launch, which is not the runner's.
 ZONE = "Asia/Tokyo"
-#: Site isolation passed explicitly: the iframe and the other page run in processes of their own.
-ISOLATION_PREFS = {"fission.autostart": True, "fission.webContentIsolationStrategy": 1}
 
 #: What the falsified road says, each in the iframe of the other site only: one value of every group of the bench.
 FALSIFY_JS = r"""
@@ -53,9 +51,14 @@ def _declared(seed: int, locale: str) -> dict:
 
     profile = generate_profile(seed=seed)
     screen = profile.screen
+
+    def css(*pixels):
+        """The core declares the screen in device pixels; a page reads CSS pixels."""
+        return [round(p / screen.dpr) for p in pixels]
+
     # The GPU is not here: the renderer string a page reads is Firefox's own rendering of the declared card, not the declared string.
-    return {"screen.size": [screen.width, screen.height], "win.dpr": screen.dpr,
-            "screen.avail": [screen.avail_width, screen.avail_height, 0, 0], "screen.depth": [screen.color_depth, screen.color_depth],
+    return {"screen.size": css(screen.width, screen.height), "win.dpr": screen.dpr,
+            "screen.avail": css(screen.avail_width, screen.avail_height, 0, 0), "screen.depth": [screen.color_depth, screen.color_depth],
             "nav.webdriver": False, "nav.maxTouchPoints": profile.hardware.max_touch_points,
             "nav.hardwareConcurrency": profile.hardware.concurrency,
             "nav.language": locale, "tz.zone": ZONE}
@@ -78,7 +81,7 @@ def _read(firefox_binary, seed: int, locale: str, init_script: str = None) -> di
 
     with served() as (sites, top):
         with InvisiblePlaywright(seed=seed, binary_path=firefox_binary, humanize=False, headless=True,
-                                 locale=locale, timezone=ZONE, extra_prefs=ISOLATION_PREFS) as browser:
+                                 locale=locale, timezone=ZONE, extra_prefs=PREFS) as browser:
             context = browser.new_context()
             if init_script:
                 context.add_init_script(init_script)
@@ -93,7 +96,7 @@ def retail():
     reads = None
     if sys.platform == "win32":
         with served() as (sites, top):
-            with RetailSession(retail_executable(), 1.0) as session:
+            with RetailSession(retail_executable(), 1.0, PREFS) as session:
                 reads = walk(RetailDriver(session), sites, top)
         assert not unread(reads), "(road, name) the retail did not read: %r" % unread(reads)
         _keep("retail-windows", reads)

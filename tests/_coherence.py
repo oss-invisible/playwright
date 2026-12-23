@@ -13,6 +13,11 @@ import contextlib
 import json
 
 from _fission_frames import Sites
+from _waits import GESTURE_NEVER_EXPIRES, wait_until
+
+#: The prefs of both browsers of the bench, ours and the retail: site isolation, so that the other site has a process of its own, and no clock
+#: on the gesture of the click that opens the popup (a machine that stands still would make no popup and the bench would judge the machine).
+PREFS = {"fission.autostart": True, "fission.webContentIsolationStrategy": 1, **GESTURE_NEVER_EXPIRES}
 
 #: Seed and language of each launch of a pull request. The Linux judge wants the readings of every one.
 SEEDS = ((42, "it-IT"), (7, "en-AU"), (1234, "fr-FR"))
@@ -169,8 +174,10 @@ def page(body: str) -> str:
 
 
 def reporting_page(road: str) -> str:
-    """A document that reads itself and sends what it read to whoever opened or framed it."""
-    return page("<script>readHere(false).then(v => (window.opener || window.parent).postMessage({road: %s, values: v}, '*'));</script>" % json.dumps(road))
+    """A document that reads itself and sends what it read to whoever opened or framed it. A popup then closes: the window of the page is the
+    newest window of the browser again, which is where the retail driver sends the next click."""
+    return page("<script>readHere(false).then(v => { (window.opener || window.parent).postMessage({road: %s, values: v}, '*'); "
+                "if (window.opener) window.close(); });</script>" % json.dumps(road))
 
 
 @contextlib.contextmanager
@@ -190,7 +197,7 @@ def _route(sites) -> str:
     sites.route("A", "/frame", reporting_page("frame_same"))
     sites.route("C", "/frame", reporting_page("frame_cross"))
     sites.route("A", "/popup", reporting_page("popup"))
-    sites.route("A", "/", page("<button id='open' onclick=\"window.open('/popup', 'p', 'width=400,height=300')\">popup</button>"
+    sites.route("A", "/", page("<button id='open' onclick=\"window.__popup = window.open('/popup', 'p', 'width=400,height=300')\">popup</button>"
                                "<button id='reload' onclick='location.reload()'>reload</button>"
                                "<script src='/top.js'></script><script>run(%s).then(() => { window.__state = 'ran'; }, e => { window.__state = 'failed: ' + e; });</script>"
                                % json.dumps(sites.url("C", "/frame"))))
@@ -287,12 +294,19 @@ GATHERED = ("document", "second", "offscreen", "frame_same", "frame_cross", "bla
 
 def walk(driver, sites, top: str) -> dict:
     """Every road of one browser, ``{road: {name: value}}``. ``driver`` is a ``_retail_reference.Driver``: ours and the retail are walked alike."""
-    from _waits import wait_until
-
     def until(expression):
-        ok = wait_until(lambda: driver.eval(expression), 60, lambda: driver.wait_for_timeout(200))
-        assert ok, "%s never held: state %r, roads %r" % (expression, driver.eval("window.__state || null"),
-                                                         driver.eval("Object.keys(window.__reads || {})"))
+        errors = []
+
+        def holds():
+            try:
+                return driver.eval(expression)
+            except Exception as error:      # noqa: BLE001  a read during the navigation the step waits for has no document to run in
+                errors.append(error)
+                return False
+
+        ok = wait_until(holds, 60, lambda: driver.wait_for_timeout(200))
+        assert ok, "%s never held: state %r, roads %r, last error %r" % (
+            expression, driver.eval("window.__state || null"), driver.eval("Object.keys(window.__reads || {})"), errors[-1:])
 
     seen = len(sites.requests)
     driver.goto(top)
@@ -303,7 +317,7 @@ def walk(driver, sites, top: str) -> dict:
         driver.click(x, y)
 
     press("open")
-    until("%s.every(n => n in window.__reads)" % json.dumps(list(GATHERED)))
+    until("%s.every(n => n in window.__reads) && window.__popup.closed" % json.dumps(list(GATHERED)))
     reads = driver.eval("window.__reads")
     driver.eval("(window.__old = 1, 1)")
     press("reload")
