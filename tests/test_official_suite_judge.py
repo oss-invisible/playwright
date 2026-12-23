@@ -277,10 +277,28 @@ def test_a_new_line_of_a_proven_race_comes_with_its_new_group():
     (dict(PROVEN, source="dom/events/EventStateManager.cpp:12"), ("m::a",), 77, "proof of the cause"),
     (dict(PROVEN, source="proof: owner/repo/actions/runs/51, the mouse capture"), ("m::a",), 77, "proof of the cause"),
     (PROVEN, ("m::a", "m::b"), 77, "one group for one test"),
+    (dict(PROVEN, **{"class": "3"}), ("m::a",), 77, "is not closed"),
+    (dict(PROVEN, **{"class": "3", "open": "no"}), ("m::a",), 77, "does not say what retail does"),
 ])
 def test_any_other_new_line_of_a_race_is_red(group, tests, engine, why):
     got = raced(group, tests, engine)
     assert got and all(why in r for r in got)
+
+
+def test_the_race_of_the_press_sent_to_another_window_accepts_only_its_own_message():
+    groups = {row["group"]: row for row in judge.table((judge.HERE / "groups.tsv").read_text(encoding="utf-8"))}
+    listed = {("linux", "m::b"): "F280"}
+    real = ("invisible_playwright._pw._impl._errors.Error: Mouse.click: Page.dispatchMouseEvent: "
+            "the page did not handle mouse event 3 within 5 s")
+    assert judge.judge(STOCK, listed, groups, ours(b=("failed", real)), [], engine=77) == []
+    for other in (real.replace("Mouse.click", "Mouse.move"), real + " and another thing", "AssertionError: assert 0 == 1"):
+        assert "does not name" in judge.judge(STOCK, listed, groups, ours(b=("failed", other)), [], engine=77)[0]
+
+
+def test_a_new_line_of_a_race_whose_message_takes_anything_is_red():
+    listed = {("linux", "m::a"): "F236"}
+    got = judge.judge(STOCK, listed, {"F236": dict(PROVEN, message=".*")}, ours(), [], engine=77)
+    assert any("accepts any failure" in r for r in got)
 
 
 def test_a_new_line_of_a_race_in_a_group_of_the_base_is_red():
