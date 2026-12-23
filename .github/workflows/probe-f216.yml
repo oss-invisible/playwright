@@ -52,3 +52,9 @@ jobs:
           MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: "1"
         run: |
           timeout 900 xvfb-run -a -s "-screen 0 1920x1080x24 -noreset" python -u scripts/probe_f216/probe.py "$RUNNER_TEMP/work" "$RUNNER_TEMP/stock/firefox/firefox" "$FF" "$RUNNER_TEMP/patched/$(basename "$FF")" "$RUNNER_TEMP/patched.seal.json"
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: f216-logs
+          path: ${{ runner.temp }}/work/*.log
+          if-no-files-found: warn

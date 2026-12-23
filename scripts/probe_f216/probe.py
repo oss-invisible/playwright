@@ -8,6 +8,7 @@ import base64
 import json
 import os
 import re
+import shutil
 import socket
 import subprocess
 import sys
@@ -16,6 +17,7 @@ import traceback
 
 PAGES = 20
 PORT = 8443
+WORK = ["", ""]  # where the logs of this arm are kept, and its name
 
 
 def names_of(prefix):
@@ -184,6 +186,8 @@ def finish(marionette, ca, opened, alive):
     result = {"opened": opened, "alive": alive}
     if alive:
         gc_path, cc_path = marionette.chrome(DUMP, asynchronous=True)
+        for path in (gc_path, cc_path):
+            shutil.copy(path, "%s/%s-%s" % (WORK[0], WORK[1], os.path.basename(path)))
         result["network_requests_alive"], result["wrappers"] = holders(gc_path, cc_path)
     return result
 
@@ -207,9 +211,12 @@ def run_stock(work, firefox, ca, scenario, port):
             handle = m.call("WebDriver:NewWindow", {"type": "window"})["handle"]
             m.call("WebDriver:SwitchToWindow", {"handle": handle, "focus": True})
             m.call("WebDriver:Navigate", {"url": url_of(scenario, i)})
+            # The sandbox that keeps the references belongs to the window it runs in: every script runs in the keeper.
+            m.call("WebDriver:SwitchToWindow", {"handle": keeper, "focus": True})
             return handle
 
-        def close_page(_):
+        def close_page(handle):
+            m.call("WebDriver:SwitchToWindow", {"handle": handle, "focus": True})
             m.call("WebDriver:CloseWindow", {})
             m.call("WebDriver:SwitchToWindow", {"handle": keeper, "focus": True})
 
@@ -281,6 +288,7 @@ def main():
 if __name__ == "__main__":
     if sys.argv[1] == "--arm":
         work, arm, binary, ca, scenario, port, seal = sys.argv[2:9]
+        WORK[:] = [work, "%s-%s" % (scenario, arm)]
         if arm == "stock":
             out = run_stock(work, binary, ca, scenario, int(port))
         else:
