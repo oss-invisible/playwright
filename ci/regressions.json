@@ -660,6 +660,17 @@
   "added": "2026-12-16"
  },
  {
+  "test": "tests/test_a_reply_comes_after_the_events_of_its_page.py::test_the_binding_call_reaches_the_client_before_the_reply",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the reply of a command could reach the client before the bindingCall or the fileChooser the command caused, which are announced from a thread, so an exposed function had not run when the command returned",
+  "fix": "oss-invisible/playwright@ddcd959885e5a1f7039c1dc2e9484523edccfa19",
+  "pr": "oss-invisible/playwright#769",
+  "added": "2026-12-23"
+ },
+ {
   "test": "tests/test_the_fake_doh_holds_an_answer_for_the_whole_delay.py::test_an_answer_held_over_h2_is_never_released_before_its_delay",
   "os": [
    "windows"

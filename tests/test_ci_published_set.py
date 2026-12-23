@@ -467,9 +467,9 @@ def _wheel(folder: Path, name: str, who: str, requires: str = "") -> str:
              dist + "/WHEEL": "Wheel-Version: 1.0\nGenerator: test\nRoot-Is-Purelib: true\nTag: py3-none-any\n"}
     path = folder / ("%s-%s-py3-none-any.whl" % (name, version))
     with zipfile.ZipFile(path, "w") as z:
+        files[dist + "/RECORD"] = "".join("%s,,\n" % n for n in files) + dist + "/RECORD,,\n"
         for n, text in files.items():
-            z.writestr(n, text)
-        z.writestr(dist + "/RECORD", "".join("%s,,\n" % n for n in files) + dist + "/RECORD,,\n")
+            z.writestr(zipfile.ZipInfo(n, date_time=(1980, 1, 1, 0, 0, 0)), text)      # a fixed date: the same wheel written twice has the same sha256
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
