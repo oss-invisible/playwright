@@ -6064,5 +6064,16 @@
   "fix": "oss-invisible/playwright@ffe9508b84af11a239d869ff6aff5060552d5e1e",
   "pr": "oss-invisible/playwright#791",
   "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_a_webgl_canvas_drawn_in_a_worker_is_not_read_upside_down_e2e.py::test_the_canvas_of_a_worker_is_upside_down_no_more_often_than_on_retail",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a WebGL canvas drawn in a worker was read upside down far more often than on retail Firefox: the answer Juggler sent back for the worker's message delayed the worker's first commit",
+  "fix": "oss-invisible/firefox_antidetect_patch@ab60f72baa7c01eb30c66e30e22ce16aa7656bdc",
+  "pr": "oss-invisible/firefox_antidetect_patch#0",
+  "added": "2026-12-23"
  }
 ]
