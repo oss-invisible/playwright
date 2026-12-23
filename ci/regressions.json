@@ -6138,7 +6138,7 @@
    "windows"
   ],
   "defect": "after requests finished on a reused HTTP/2 connection, the window of every closed page stayed alive in the browser",
-  "fix": "oss-invisible/firefox_antidetect_patch@af9e5d9648a",
+  "fix": "oss-invisible/firefox_antidetect_patch@d1d301c79fccc483f13301cb7dc9b8a1f78715ba",
   "pr": "oss-invisible/firefox_antidetect_patch#0",
   "added": "2026-12-23"
  },
