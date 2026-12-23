@@ -54,7 +54,7 @@ from ._reaped import SessionRemoval
 from .exit_follow import ExitFollow
 from ._threads import ThreadStarterLease
 from .pointer import Pointer
-from .dispatcher import (Dispatcher, ExpectNotMet, ProtocolException,
+from .dispatcher import (Announcements, Dispatcher, ExpectNotMet, ProtocolException,
                          Server, current_call)
 from invisible_core.juggler.injected import (ContextDestroyed, EvaluationError,
                                              InjectedScript, js_truthy)
@@ -1297,28 +1297,28 @@ class ElementHandleDispatcher(Dispatcher):
     def op_click(self, params: Dict) -> Any:
         pointer = self.frame._pointer(params)
         self.frame._waiting_after(params, lambda: self._by_hand(
-            params, lambda position, timeout: self.frame.actions.click(
-                _HANDLE, **{**self._act_args(params), "timeout": timeout},
+            params, lambda position, timeout, **over: self.frame.actions.click(
+                _HANDLE, **{**self._act_args(params), "timeout": timeout, **over},
                 position=position, **pointer)))
         return None
 
     def op_hover(self, params: Dict) -> Any:
-        self._by_hand(params, lambda position, timeout: self.frame.actions.hover(
-            _HANDLE, **{**self._act_args(params), "timeout": timeout}, position=position))
+        self._by_hand(params, lambda position, timeout, **over: self.frame.actions.hover(
+            _HANDLE, **{**self._act_args(params), "timeout": timeout, **over}, position=position))
         return None
 
     def op_dblclick(self, params: Dict) -> Any:
         pointer = self.frame._pointer(params)
         # dblclick sets its own clickCount; the caller's is not a second one.
         pointer.pop("clicks", None)
-        self._by_hand(params, lambda position, timeout: self.frame.actions.dblclick(
-            _HANDLE, **{**self._act_args(params), "timeout": timeout},
+        self._by_hand(params, lambda position, timeout, **over: self.frame.actions.dblclick(
+            _HANDLE, **{**self._act_args(params), "timeout": timeout, **over},
             position=position, **pointer))
         return None
 
     def op_tap(self, params: Dict) -> Any:
-        self._by_hand(params, lambda position, timeout: self.frame.actions.tap(
-            _HANDLE, **{**self._act_args(params), "timeout": timeout}, position=position))
+        self._by_hand(params, lambda position, timeout, **over: self.frame.actions.tap(
+            _HANDLE, **{**self._act_args(params), "timeout": timeout, **over}, position=position))
         return None
 
     def op_select_text(self, params: Dict) -> Any:
@@ -1332,13 +1332,13 @@ class ElementHandleDispatcher(Dispatcher):
         return None
 
     def op_check(self, params: Dict) -> Any:
-        self._by_hand(params, lambda position, timeout: self.frame.actions.check(
-            _HANDLE, **{**self._act_args(params), "timeout": timeout}, position=position))
+        self._by_hand(params, lambda position, timeout, **over: self.frame.actions.check(
+            _HANDLE, **{**self._act_args(params), "timeout": timeout, **over}, position=position))
         return None
 
     def op_uncheck(self, params: Dict) -> Any:
-        self._by_hand(params, lambda position, timeout: self.frame.actions.uncheck(
-            _HANDLE, **{**self._act_args(params), "timeout": timeout}, position=position))
+        self._by_hand(params, lambda position, timeout, **over: self.frame.actions.uncheck(
+            _HANDLE, **{**self._act_args(params), "timeout": timeout, **over}, position=position))
         return None
 
     def op_fill(self, params: Dict) -> Any:
@@ -1984,9 +1984,9 @@ class FrameDispatcher(Dispatcher):
         frame_id, selector = self.enter_frames(params["selector"])
         self._waiting_after(params, lambda: self._by_hand(
             params, frame_id, selector,
-            lambda position, timeout: self.actions.click(
+            lambda position, timeout, **over: self.actions.click(
                 selector, timeout=timeout, frame_id=frame_id,
-                **self._act_opts(params), position=position,
+                **{**self._act_opts(params), **over}, position=position,
                 **self._pointer(params))))
         return None
 
@@ -1996,18 +1996,18 @@ class FrameDispatcher(Dispatcher):
         # dblclick sets its own clickCount; the caller's is not a second one.
         pointer.pop("clicks", None)
         self._by_hand(params, frame_id, selector,
-                      lambda position, timeout: self.actions.dblclick(
+                      lambda position, timeout, **over: self.actions.dblclick(
                           selector, timeout=timeout, frame_id=frame_id,
-                          **self._act_opts(params), position=position,
+                          **{**self._act_opts(params), **over}, position=position,
                           **pointer))
         return None
 
     def op_hover(self, params: Dict) -> Any:
         frame_id, selector = self.enter_frames(params["selector"])
         self._by_hand(params, frame_id, selector,
-                      lambda position, timeout: self.actions.hover(
+                      lambda position, timeout, **over: self.actions.hover(
                           selector, timeout=timeout, frame_id=frame_id,
-                          **self._act_opts(params), position=position))
+                          **{**self._act_opts(params), **over}, position=position))
         return None
 
     def op_fill(self, params: Dict) -> Any:
@@ -2020,17 +2020,17 @@ class FrameDispatcher(Dispatcher):
     def op_check(self, params: Dict) -> Any:
         frame_id, selector = self.enter_frames(params["selector"])
         self._by_hand(params, frame_id, selector,
-                      lambda position, timeout: self.actions.check(
+                      lambda position, timeout, **over: self.actions.check(
                           selector, timeout=timeout, frame_id=frame_id,
-                          **self._act_opts(params), position=position))
+                          **{**self._act_opts(params), **over}, position=position))
         return None
 
     def op_uncheck(self, params: Dict) -> Any:
         frame_id, selector = self.enter_frames(params["selector"])
         self._by_hand(params, frame_id, selector,
-                      lambda position, timeout: self.actions.uncheck(
+                      lambda position, timeout, **over: self.actions.uncheck(
                           selector, timeout=timeout, frame_id=frame_id,
-                          **self._act_opts(params), position=position))
+                          **{**self._act_opts(params), **over}, position=position))
         return None
 
     def op_focus(self, params: Dict) -> Any:
@@ -2097,9 +2097,9 @@ class FrameDispatcher(Dispatcher):
                 "The page does not support tap. Use hasTouch context option to enable touch support.")
         frame_id, selector = self.enter_frames(params["selector"])
         self._by_hand(params, frame_id, selector,
-                      lambda position, timeout: self.actions.tap(
+                      lambda position, timeout, **over: self.actions.tap(
                           selector, timeout=timeout, frame_id=frame_id,
-                          **self._act_opts(params), position=position))
+                          **{**self._act_opts(params), **over}, position=position))
         return None
 
     def op_dispatch_event(self, params: Dict) -> Any:
@@ -3114,10 +3114,10 @@ class ResponseDispatcher(Dispatcher):
         # the JSON and the script came back and the document answered
         # `Request "17" is not found`.
         #
-        # The deadline is short and its expiry is not fatal: the send below
-        # runs anyway, and a genuine absence still surfaces as the engine's
-        # error rather than as a hang.
-        self.request.wait_end(10.0)
+        # No time limit, as in Playwright: a response that streams for longer than
+        # any number of seconds is still read at its end. The wait also ends when
+        # the request can no longer end (its page is gone, or the connection).
+        self.request.wait_end()
         rid = self.request.request_id
 
         # ⛔ `page.send`, NOT `page.conn.send`: the command lives on
@@ -4342,7 +4342,7 @@ class PageDispatcher(Dispatcher):
             # ⛔ AND NOT STARTED HERE EITHER: `Thread.start` waits for the new thread to run, and this is the reader.
             # The browser's thread starter does it (`ThreadStarter`).
             self.context.browser.thread_starter.start(
-                target=self._announce_file_chooser, args=(params,))
+                target=self._file_chooser_in_turn, args=(self._announcements.arrived(), params))
         elif method == "Page.bindingCalled":
             self._on_binding_called(params)
         elif method == "Page.crashed":
@@ -4496,6 +4496,12 @@ class PageDispatcher(Dispatcher):
         if request is None or request.response is None:
             return None
         return request.response.channel
+
+    def _file_chooser_in_turn(self, number: int, params: Dict) -> None:
+        try:
+            self._announce_file_chooser(params)
+        finally:
+            self._announcements.said(number)
 
     def _announce_file_chooser(self, params: Dict) -> None:
         """Build the handle the client expects and emit `fileChooser`.
@@ -5157,7 +5163,7 @@ class PageDispatcher(Dispatcher):
         call = _bindings.read_call(payload)
         if call is None:
             return
-        self._binding_jobs.put((params.get("executionContextId"), call))
+        self._binding_jobs.put((self._announcements.arrived(), params.get("executionContextId"), call))
         with self._binding_lock:
             if self._binding_running:
                 return
@@ -5168,7 +5174,7 @@ class PageDispatcher(Dispatcher):
     def _binding_loop(self) -> None:
         while True:
             try:
-                context_id, call = self._binding_jobs.get(timeout=30.0)
+                number, context_id, call = self._binding_jobs.get(timeout=30.0)
             except queue.Empty:
                 with self._binding_lock:
                     if self._binding_jobs.empty():
@@ -5179,6 +5185,8 @@ class PageDispatcher(Dispatcher):
                 self._announce_binding(context_id, *call)
             except Exception:
                 pass
+            finally:
+                self._announcements.said(number)
 
     def _announce_binding(self, context_id: str, name: str, seq: int, args: List[Any]) -> None:
         """A BindingCall to the client, or an error to the page when nobody exposed `name` here (left alone the
@@ -5429,6 +5437,25 @@ class PageDispatcher(Dispatcher):
     def released(self) -> None:
         """The page left the registry (its own `dispose`, or an ancestor's): whoever waits on it wakes (`wait_while_open`)."""
         self._over.set()
+
+    @property
+    def _announcements(self) -> Announcements:
+        """Made by the first event that needs it, on the engine's reader: a page with no function exposed and no file chooser has none."""
+        made = self.__dict__.get("_owed_events")
+        if made is None:
+            made = self.__dict__.setdefault("_owed_events", Announcements())
+        return made
+
+    def events_owed(self) -> Optional[Callable[[], None]]:
+        owed = self.__dict__.get("_owed_events")
+        last = owed.owed() if owed is not None else None
+        if last is None:
+            return None
+
+        def over() -> bool:        # a closed page, or an engine that is gone, says nothing more
+            return self._over.is_set() or bool(getattr(self.conn, "_closed", False))
+
+        return lambda: owed.wait_for(last, over)
 
     def wait_while_open(self, seconds: float) -> None:
         """Wait `seconds`, unless the page is over or the connection ends first (a browser that dies, or a `stop` without closing it,
@@ -7184,6 +7211,19 @@ class BrowserDispatcher(Dispatcher):
             scale_percent=int(round(float(screen["scale"]) * 100)),
             screen_width=int(screen["screen"]["width"]), screen_height=int(screen["screen"]["height"]))
 
+    def screen_other_than_declared(self, screen: Optional[Dict[str, Any]]) -> Optional[Dict[str, int]]:
+        """The fields of the refusal of a `screen` that is not the one the session declares, or None when it is (or none was asked, or
+        none declared). The engine takes `screenSize` and ignores it (juggler's `Protocol.js`): a page reads the screen of the seed whatever is
+        asked, so a different one is refused and never dropped in silence."""
+        if self.declared_screen is None or not screen:
+            return None
+        declared = self.declared_screen["screen"]
+        width, height = int(screen["width"]), int(screen["height"])
+        if width == int(declared["width"]) and height == int(declared["height"]):
+            return None
+        return dict(screen_width=width, screen_height=height,
+                    declared_width=int(declared["width"]), declared_height=int(declared["height"]))
+
     def op_new_context(self, params: Dict) -> Any:
         # ⛔ NO BOUND OF ITS OWN, on this or on any option below, for the
         # reason `op_new_page` gives (#321): Playwright's newContext carries no
@@ -7249,6 +7289,9 @@ class BrowserDispatcher(Dispatcher):
             outside = self.viewport_outside_the_screen(params.get("viewport"))
             if outside is not None:
                 _refuse_parameter("new_context", "viewport", **outside)
+        other_screen = self.screen_other_than_declared(params.get("screen"))
+        if other_screen is not None:
+            _refuse_parameter("new_context", "screen", **other_screen)
         if params.get("proxy"):
             try:
                 own_proxy, options = own_proxy_context(params, self.udp_stun_servers, self.exit_cache, self.geo_seed,
@@ -7372,10 +7415,10 @@ class BrowserDispatcher(Dispatcher):
                             "permissions": _engine_permissions(permissions)})
         viewport = None if _context_has_no_viewport(params) else params.get("viewport")
         if viewport:
-            # ⛔ `screen` is a SEPARATE option from `viewport` and rides in
-            # the same command. Without it the page reports a screen the size
-            # of its own window, which no real desktop has ever done and which
-            # this project spends a pref on getting right.
+            # `screen` is a SEPARATE option from `viewport` and rides in the
+            # same command. The engine takes it and does nothing with it: the
+            # screen a page reads is the one the prefs of the seed declare, and
+            # one that differs from it was refused above.
             wanted: Dict[str, Any] = {"viewportSize": {
                 "width": viewport["width"], "height": viewport["height"]}}
             # ⛔ ONE BIT: the size is the core's declaration for the main window, not the user's. The engine pins a tab to it either way;

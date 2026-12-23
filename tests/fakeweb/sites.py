@@ -218,12 +218,14 @@ afterLoad(500, () => { fr2.src = 'about:blank'; });
     "cancel_among_beacons": (
         "bursts of aborted slow fetches interleaved with sendBeacon and keepalive fetches, 3 bursts 200 ms apart",
         """
+window.abortedFetches = [];   // the ids whose fetch the page saw end in AbortError, read by tests/fakeweb/profile_p2.py for a control load that hung
 const burst = (n) => {
   for (let i = 0; i < n; i++) {
     if (i % 2 === 0) {
       // slow fetch that is aborted at once (some at 1-5 ms)
       const c = new AbortController();
-      get((i % 4 ? A : O) + '/r?kind=json&delay=2000&id=cab' + i, {signal: c.signal});
+      fetch((i % 4 ? A : O) + '/r?kind=json&delay=2000&id=cab' + i, {signal: c.signal}).then((r) => r.text())
+        .catch((e) => { if (e.name === 'AbortError') window.abortedFetches.push('cab' + i); });
       if (i % 6 === 0) setTimeout(() => c.abort(), 1 + (i % 5)); else c.abort();
     } else if (i % 8 === 1) {
       fetch(O + '/r?kind=json&id=cak' + i, {keepalive: true, mode: 'no-cors'}).catch(noop);

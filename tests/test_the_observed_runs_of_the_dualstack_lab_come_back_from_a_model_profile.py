@@ -34,6 +34,7 @@ import _dualstack_heorder as heorder  # noqa: E402
 import _dualstack_matrix as matrix  # noqa: E402
 import _dualstack_nimbus as nimbus  # noqa: E402
 import test_dualstack_matrix_e2e as e2e  # noqa: E402
+from _module_time import own_time
 
 pytestmark = pytest.mark.unit
 
@@ -390,7 +391,7 @@ def fake_ours(monkeypatch: pytest.MonkeyPatch) -> Dict[str, Any]:
         seen["case"], seen["profile"] = case, profile
         made = FakeOursSession(Path(profile), seen["events"], seen.get("writes_after", 2), seen.get("enrol"), seen.get("registered_after"), seen.get("done", PREFS_JS_DONE))
         seen["sessions"].append(made)
-        monkeypatch.setattr(cells.time, "sleep", made.sleep)
+        own_time(monkeypatch, cells, sleep=made.sleep)
         return made
 
     monkeypatch.setattr(cells, "ours_session", session)

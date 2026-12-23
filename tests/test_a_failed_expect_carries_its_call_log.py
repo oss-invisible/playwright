@@ -157,6 +157,9 @@ def test_each_call_gets_its_own_log_titled_from_its_metadata():
             seen.append((dispatcher.current_call().title, list(dispatcher.current_call().lines)))
             dispatcher.current_call().log("line")
 
+        def events_owed(self):
+            return None        # a dispatcher with no page: its reply waits for no event
+
     s = dispatcher.Server.__new__(dispatcher.Server)
     s.root_guid = "root"
     s._lock = __import__("threading").Lock()
