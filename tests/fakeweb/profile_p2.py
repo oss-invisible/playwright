@@ -17,7 +17,7 @@ import time
 from urllib.parse import urlsplit
 
 from fakeweb import sites
-from fakeweb.profile_p4 import HANG_GUARD_MS, first_line, timed_out
+from fakeweb.profile_p4 import HANG_GUARD_MS, at_the_site, first_line, timed_out
 
 BLOCKED = ("image", "media")
 PAGES = pathlib.Path(__file__).with_name("pages.json")
@@ -174,6 +174,10 @@ def hung_message(url, heard, may_lose_url, state, mark, norm, guard_ms, exc):
             "; ".join("%s (closed %d, ends heard %d)" % (norm(u), c, e) for u, c, e in detail["unheard"]) or "none"),
         "last request event the client heard: %s" % ("none" if last is None else "%s %s %s" % (last[0], last[1], norm(last[2]))),
     ]
+    if state is not None:
+        with state.lock:
+            records = state.records[mark:]
+        lines += at_the_site(list(heard.open.values()) + [u for u, _c, _e in detail["unheard"]], records, state.origins, norm)
     return "\n".join(lines)
 
 
