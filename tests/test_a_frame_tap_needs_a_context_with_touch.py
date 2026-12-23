@@ -2,8 +2,10 @@
 
 Stock (driver bundle `coreBundle.js`, `Frame.tap`): `if (!this._page.browserContext._options.hasTouch) throw new Error("The page does not support tap. Use hasTouch context option
 to enable touch support.")`: the first line of the method, before the selector is resolved. Until now the server went on to look the element up and send the tap, which the
-page cannot hear without touch: it answered success and did nothing, the one outcome stock never gives. `ElementHandle.tap` has no such check in stock (its `_tap` goes straight
-to the touchscreen) and is not changed.
+page cannot hear without touch: it answered success and did nothing, the one outcome stock never gives.
+
+Past that check EVERY tap is refused, through the frame, the element and the touchscreen: the touch screen is the declared machine's (no call turns one on) and a tap a finger
+on the screen would not make is not made.
 """
 from __future__ import annotations
 
@@ -16,11 +18,17 @@ import pytest
 from invisible_core.juggler.connection import EventListeners
 from invisible_core.juggler.lifecycle import Lifecycle
 from invisible_playwright._juggler.dispatcher import Dispatcher, ProtocolException
-from invisible_playwright._juggler.server import FrameDispatcher, JugglerServer, PageDispatcher
+from invisible_playwright._juggler.server import (BrowserDispatcher, ElementHandleDispatcher, FrameDispatcher, JugglerServer,
+                                                PageDispatcher)
 
 pytestmark = pytest.mark.unit
 
 STOCK = "The page does not support tap. Use hasTouch context option to enable touch support."
+#: The two refusals as a caller reads them, written here: a test of the refusal that imported them could not run on a server without it.
+NO_TOUCH_SCREEN = ("This browser declares a PC without a touch screen: use click(), or declare a touch screen in the persona "
+                   "(hardware.max_touch_points).")
+TAP_NOT_IMPLEMENTED = ("tap is not implemented: the browser cannot yet make a touch as a finger on the screen makes it; "
+                       "use click().")
 
 
 def _page(options):
@@ -59,7 +67,41 @@ def test_a_tap_of_a_context_without_touch_is_stocks_error(options):
     page.injected.assert_not_called()
 
 
-def test_a_tap_of_a_context_with_touch_goes_on_to_the_actions():
-    page = _page({"hasTouch": True})
-    page.frame.call("tap", {"selector": "#b", "noWaitAfter": True})
-    page.actions.tap.assert_called_once()
+def _declaring(page, touch_points):
+    page.context.browser = SimpleNamespace(touch_points=touch_points)
+    return page
+
+
+def _element(page):
+    return ElementHandleDispatcher(page.frame.server, page.frame, "el-1")
+
+
+def _doors(page):
+    """Every door a tap comes through: the frame's, the element's and the touchscreen's."""
+    element = _element(page)
+    return {"Frame.tap": lambda: page.frame.call("tap", {"selector": "#b", "noWaitAfter": True}),
+            "ElementHandle.tap": lambda: element.call("tap", {}),
+            "Touchscreen.tap": lambda: page.op_touchscreen_tap({"x": 1, "y": 2})}
+
+
+@pytest.mark.parametrize("door", ["Frame.tap", "ElementHandle.tap", "Touchscreen.tap"])
+@pytest.mark.parametrize("touch_points,sentence", [(0, NO_TOUCH_SCREEN), (10, TAP_NOT_IMPLEMENTED), (None, TAP_NOT_IMPLEMENTED)])
+def test_every_tap_is_refused_and_nothing_is_sent(door, touch_points, sentence):
+    """Known-bad: the tap goes out as an event no finger on a screen makes, and answers success."""
+    page = _declaring(_page({"hasTouch": True}), touch_points)
+    with pytest.raises(ProtocolException) as failure:
+        _doors(page)[door]()
+    assert str(failure.value) == sentence
+    page.actions.tap.assert_not_called()
+    page.send.assert_not_called()
+    page.injected.assert_not_called()
+
+
+def test_a_context_with_touch_is_refused_by_a_pc_without_a_touch_screen():
+    """Known-bad: `hasTouch` overrides the declared machine: the page reads a touch screen the PC does not have."""
+    browser = object.__new__(BrowserDispatcher)
+    browser.touch_points = 0
+    browser.viewport_outside_the_screen = lambda viewport: None
+    with pytest.raises(ProtocolException) as failure:
+        browser._apply_context_options("ctx", {"hasTouch": True, "viewport": None, "noDefaultViewport": True})
+    assert str(failure.value) == NO_TOUCH_SCREEN
