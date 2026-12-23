@@ -10,6 +10,8 @@ Three roads to the site, all on the loopback:
 * ``socks5``: a SOCKS5 gateway of the lab (UDP refused) that carries port 80 to the plain pages and port 443 to the lab's https port.
 * ``proxy``: an HTTP proxy of the lab that serves the plain pages itself, takes no tunnel to port 80 (a plain request goes in the absolute form) and answers the tunnel to port 443.
 
+Behind the proxy and the gateway the browser resolves the name itself, by DoH: the FakeDoh of this file holds both names of the site, at an address of its own, and the proxy and the gateway take the site by name or by that address.
+
 And six kinds of 443: refused, reset after the connect, taken and never answered, a server that speaks no TLS, a certificate of another name, an ``https`` that answers 404.
 A name under an unknown suffix (``.test``) is not upgraded at all and answers with the ``http`` page at once. Each case writes the navigation events Juggler sent, with their ids, in a warning, which the log
 of a run shows for the cases that pass too.
@@ -30,12 +32,12 @@ import warnings
 
 import pytest
 
-from _doh_servers import DOH_PROVIDER_PREFS, relay
+from _doh_servers import DOH_PROVIDER_PREFS, DohGateway, FakeDoh, relay
 from _http_proxy import HttpProxy
 from _lab_pki import LabCa
 from _servers import LocalServer
 from _session_end import EndingPlaywright
-from _socks_servers import EXIT, Gateway, declare_exit, forget_exit
+from _socks_servers import EXIT, declare_exit, forget_exit
 from invisible_core.juggler.lifecycle import Lifecycle
 from invisible_playwright.sync_api import Error
 
@@ -45,6 +47,8 @@ pytestmark = pytest.mark.e2e
 #: (``dom.security.https_first_for_unknown_suffixes`` is false). It never leaves the machine: ``localDomains`` on the direct road, the lab proxy on the other.
 SITE = "page-a.example.com"
 UNKNOWN_SUFFIX = "page-a.test"
+#: The address both names have in this file's zone: the site's own, so a connection to it can only be for the site. Nothing listens there: the proxy and the gateway carry it to the lab's ports.
+SITE_ADDRESS = "127.0.0.90"
 PROXY_PREFS = {"network.proxy.allow_hijacking_localhost": True, "network.proxy.no_proxies_on": "", **DOH_PROVIDER_PREFS}
 ROADS = ("direct", "proxy", "socks5")
 HTTPS = ("refused", "reset", "mute", "no-tls", "wrong-name", "answers-404")
@@ -103,18 +107,26 @@ class _Mute(_Counting):
         super().server_close()
 
 
-class SiteGateway(Gateway):
+class SiteGateway(DohGateway):
     """The lab's SOCKS5 gateway with the site behind it: ``tls_port`` is where its port 443 goes, open or not."""
 
-    def __init__(self, names, plain_port, tls_port):
-        self.ports = {(name, 80): plain_port for name in names}
-        self.ports.update({(name, 443): tls_port for name in names})
-        super().__init__(udp="refuse", tcp_exit=EXIT, udp_exit=EXIT)
+    def __init__(self, doh, site, plain_port, tls_port):
+        self.ports = {(host, 80): plain_port for host in (site, SITE_ADDRESS)}
+        self.ports.update({(host, 443): tls_port for host in (site, SITE_ADDRESS)})
+        super().__init__("sites", doh)
 
-    def _target(self, host, port):
-        if (host, port) in self.ports:
-            return ("127.0.0.1", self.ports[(host, port)])
-        return super()._target(host, port)
+    def _connect(self, c, host, port):
+        if (host, port) not in self.ports:
+            return super()._connect(c, host, port)
+        self.connects.append((host, port))
+        try:
+            upstream = socket.create_connection(("127.0.0.1", self.ports[(host, port)]), timeout=30)
+        except OSError:
+            self._send(c, self._reply(5))
+            return
+        with upstream:
+            self._send(c, self._reply(0))
+            relay(c, upstream)
 
 
 class SiteProxy(HttpProxy):
@@ -125,7 +137,7 @@ class SiteProxy(HttpProxy):
         super().__init__("sites", doh, tunnels_port_80=False)
 
     def _connect(self, conn, host, port, authorization):
-        if port != 443 or host != self.site:
+        if port != 443 or host not in (self.site, SITE_ADDRESS):
             return super()._connect(conn, host, port, authorization)
         if self.tls_port is None:
             self._record("CONNECT", host, port, authorization, 502)
@@ -149,6 +161,13 @@ def _serve(handler, context=None, server_class=LocalServer):
         server.socket = context.wrap_socket(server.socket, server_side=True)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     return server
+
+
+@pytest.fixture
+def site_doh():
+    server = FakeDoh({SITE: SITE_ADDRESS, UNKNOWN_SUFFIX: SITE_ADDRESS})
+    yield server
+    server.close()
 
 
 @pytest.fixture
@@ -203,8 +222,9 @@ class _Lab:
             tls_port = refused.getsockname()[1]
             self.closers.append(refused.close)
         if road == "socks5":
-            self.gateway = SiteGateway((site,), plain.server_address[1], tls_port)
-            self.closers.append(self.gateway.close)
+            self.gateway = SiteGateway(doh, site, plain.server_address[1], tls_port)
+            declare_exit(self.gateway.server, EXIT)
+            self.closers.append(lambda: (forget_exit(self.gateway.server), self.gateway.close()))
             self.launch = {"proxy": self.gateway.proxy, "extra_prefs": dict(PROXY_PREFS)}
             return
         # Every other name resolves to a name that does not exist (RFC 6761), so the browser's own services fail at once: with forcePort alone they sent a SYN nobody answered, and new_page waited 30 s for it.
@@ -224,9 +244,9 @@ class _Lab:
 
     def check_the_upgrade_was_tried(self):
         if self.proxy is not None:
-            assert [t for t in self.proxy.seen if t.method == "CONNECT" and t.port == 443 and t.host == self.site], "no tunnel to 443: the browser did not upgrade, the case says nothing: %r" % self.proxy.seen
+            assert [t for t in self.proxy.seen if t.method == "CONNECT" and t.port == 443 and t.host in (self.site, SITE_ADDRESS)], "no tunnel to 443: the browser did not upgrade, the case says nothing: %r" % self.proxy.seen
         elif self.gateway is not None:
-            assert (self.site, 443) in self.gateway.connects, "no tunnel to 443: the browser did not upgrade, the case says nothing: %r" % self.gateway.connects
+            assert {(self.site, 443), (SITE_ADDRESS, 443)} & set(self.gateway.connects), "no tunnel to 443: the browser did not upgrade, the case says nothing: %r" % self.gateway.connects
         elif self.tls is not None:
             assert self.tls.accepted, "no connection to the https port: the browser did not upgrade, the case says nothing: %r" % self.responses
 
@@ -236,8 +256,8 @@ class _Lab:
 
 
 @pytest.fixture
-def lab(request, doh, tmp_path):
-    made = _Lab(*request.param, doh, tmp_path)
+def lab(request, site_doh, tmp_path):
+    made = _Lab(*request.param, site_doh, tmp_path)
     try:
         yield made
     finally:
@@ -268,8 +288,8 @@ def test_goto_of_a_site_with_no_https_follows_it_at_every_wait(firefox_binary, l
 
 
 @pytest.mark.parametrize("road", ROADS)
-def test_goto_of_a_name_the_browser_does_not_upgrade_answers_with_the_http_page(firefox_binary, road, doh, tmp_path, events):
-    made = _Lab(road, "refused", doh, tmp_path, site=UNKNOWN_SUFFIX)
+def test_goto_of_a_name_the_browser_does_not_upgrade_answers_with_the_http_page(firefox_binary, road, site_doh, tmp_path, events):
+    made = _Lab(road, "refused", site_doh, tmp_path, site=UNKNOWN_SUFFIX)
     try:
         _goto_and_read(firefox_binary, made, "load")
     finally:
@@ -283,9 +303,7 @@ def test_a_click_on_a_link_to_a_site_with_no_https_ends_on_the_http_page(firefox
         page.set_content('<a href="http://%s/">go</a>' % SITE)
         page.click("a", timeout=30000)
         assert (page.url, page.title()) == ("http://%s/" % SITE, "plain")
-        # ⛔ Behind the HTTP proxy the browser opens no tunnel to 443 for this click (measured, runs 51178415094): it says nothing about the upgrade there.
-        if lab.proxy is None:
-            lab.check_the_upgrade_was_tried()
+        lab.check_the_upgrade_was_tried()
 
 
 @pytest.mark.parametrize("lab", [(road, https) for road in ROADS for https in ("refused", "mute", "answers-404")], indirect=True, ids="-".join)
