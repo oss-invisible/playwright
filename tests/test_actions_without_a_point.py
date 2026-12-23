@@ -27,7 +27,7 @@ class _Injected:
     def query_selector(self, frame, selector, **kw):
         return "element"
 
-    def element_states(self, frame, element, states):
+    def element_states(self, frame, element, states, unless_hidden=False):
         return {"ok": True}
 
     def evaluate(self, frame, expression, **kw):
