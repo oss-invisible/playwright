@@ -22,7 +22,7 @@ def ours(a=("passed", ""), b=("passed", "")):
 
 
 def reds(differences, results, stock=STOCK, **flags):
-    return judge.judge(stock, differences, GROUPS, results, [], **flags)
+    return judge.judge(stock, differences, flags.pop("groups", GROUPS), results, [], **flags)
 
 
 def test_same_as_stock_is_green():
@@ -56,6 +56,43 @@ def test_a_listed_race_may_end_either_way_and_only_with_its_own_message():
     assert "names no message" in judge.judge(STOCK, listed, unnamed, ours(), [])[0]
 
 
+def race(**over):
+    return {"class": "race", "open": "yes", "message": "theFrameName", "source": "file.cpp:1", "fixed_by": "firefox-78", **over}
+
+
+def fixed_later(group, engine, results=None, release=True):
+    return judge.judge(STOCK, {("linux", "m::b"): "F215"}, {"F215": group}, results or ours(), [], release=release, engine=engine)
+
+
+def test_a_release_carries_a_race_that_a_newer_engine_fixes():
+    assert fixed_later(race(), 77) == []
+    assert fixed_later(race(), 77, ours(b=("failed", "'' == 'theFrameName'"))) == []
+    assert "still open" in fixed_later(race(fixed_by=""), 77)[0]
+
+
+@pytest.mark.parametrize("group,engine", [(race(), 78), (race(), 79), (race(fixed_by="firefox-77"), 77)])
+def test_a_race_line_on_the_engine_that_fixes_it_is_red_in_every_round(group, engine):
+    for release in (False, True):
+        got = fixed_later(group, engine, release=release)
+        assert len(got) == 1 and "remove its line" in got[0]
+
+
+@pytest.mark.parametrize("group", [race(**{"class": "3"}), race(message="-"), race(source=""), race(fixed_by="engine 78")])
+def test_fixed_by_is_taken_only_from_a_race_with_message_and_source(group):
+    got = fixed_later(group, 77)
+    assert any("fixed_by names the engine" in r for r in got) and any("still open" in r for r in got)
+
+
+@pytest.mark.parametrize("pointer,engine", [(None, 77), ("firefox-78-candidate", 78), ("firefox-76-candidate", 77)])
+def test_the_engine_of_a_round_is_the_package_or_its_newer_candidate(tmp_path, monkeypatch, pointer, engine):
+    (tmp_path / "pyproject.toml").write_text('version = "77.65.2"\n', encoding="utf-8")
+    if pointer:
+        (tmp_path / "ci").mkdir()
+        (tmp_path / "ci" / "engine-candidate.json").write_text('{"seal_tag": "%s"}' % pointer, encoding="utf-8")
+    monkeypatch.setattr(judge, "ROOT", tmp_path)
+    assert judge.engine_in_use() == engine
+
+
 def test_the_race_of_the_frame_name_accepts_only_the_empty_name():
     groups = {row["group"]: row for row in judge.table((judge.HERE / "groups.tsv").read_text(encoding="utf-8"))}
     listed = {("linux", "m::b"): "F215"}
@@ -83,23 +120,50 @@ def test_fresh_stock_has_to_be_stock_tsv():
     assert any("stock.tsv says passed, stock gave failed" in r for r in reds({}, results, fresh_stock=True))
 
 
-def test_stock_alone_failing_is_said_and_is_not_red():
+@pytest.mark.parametrize("stock_end", ["failed", "error"])
+def test_stock_alone_failing_is_said_and_is_not_red(stock_end):
     results = ours()
-    results[("stock", "linux")] = {"m::a": ("passed", ""), "m::b": ("failed", "")}
+    results[("stock", "linux")] = {"m::a": ("passed", ""), "m::b": (stock_end, "")}
     notes = []
     assert reds({}, results, fresh_stock=True, notes=notes) == []
     assert len(notes) == 1 and "m::b" in notes[0]
 
 
-def test_stock_failing_a_listed_failure_of_ours_is_said_and_is_not_red():
+@pytest.mark.parametrize("our_end", ["failed", "error"])
+@pytest.mark.parametrize("stock_end", ["failed", "error"])
+def test_stock_failing_a_listed_failure_of_ours_is_said_and_is_not_red(stock_end, our_end):
     listed = {("linux", "m::b"): "F178z"}
-    results = ours(b=("failed", "x"))
-    results[("stock", "linux")] = {"m::a": ("passed", ""), "m::b": ("failed", "")}
+    results = ours(b=(our_end, "x"))
+    results[("stock", "linux")] = {"m::a": ("passed", ""), "m::b": (stock_end, "")}
     notes = []
     assert reds(listed, results, fresh_stock=True, notes=notes) == []
     assert len(notes) == 1 and "m::b" in notes[0]
     results[("ours", "linux")]["m::b"] = ("skipped", "")
-    assert any("stock.tsv says passed, stock gave failed" in r for r in reds(listed, results, fresh_stock=True))
+    assert any(f"stock.tsv says passed, stock gave {stock_end}" in r for r in reds(listed, results, fresh_stock=True))
+
+
+def test_an_error_of_ours_that_is_not_listed_stays_red_when_stock_ends_in_error():
+    results = ours(b=("error", "x"))
+    results[("stock", "linux")] = {"m::a": ("passed", ""), "m::b": ("error", "")}
+    said = reds({}, results, fresh_stock=True)
+    assert len(said) == 2 and any("stock.tsv says passed, stock gave error" in r for r in said), said
+
+
+def test_a_listed_error_of_ours_still_has_to_name_the_refused_feature_when_stock_ends_in_error():
+    results = ours(b=("error", "assert 1 == 2"))
+    results[("stock", "linux")] = {"m::a": ("passed", ""), "m::b": ("error", "")}
+    said = reds({("linux", "m::b"): "F178-3x"}, results, fresh_stock=True)
+    assert len(said) == 1 and "does not name" in said[0], said
+
+
+@pytest.mark.parametrize("stock_end", ["skipped", "missing"])
+def test_a_test_that_stock_skipped_or_did_not_run_stays_red(stock_end):
+    results = ours()
+    results[("stock", "linux")] = {"m::a": ("passed", "")}
+    if stock_end != "missing":
+        results[("stock", "linux")]["m::b"] = (stock_end, "")
+    said = reds({}, results, fresh_stock=True)
+    assert said == [f"linux m::b: stock.tsv says passed, stock gave {stock_end}"], said
 
 
 def test_a_listed_failure_that_stock_is_recorded_to_share_stays_red_when_stock_passes():
@@ -158,8 +222,130 @@ def test_the_plugin_reads_the_whole_list_of_the_failed_test(tmp_path):
 
 
 def test_the_lists_only_shorten():
-    assert judge.shortened(STOCK, STOCK, {("linux", "m::a"): "F178a"}, {}) == []
-    assert len(judge.shortened(STOCK, {}, {}, {("linux", "m::a"): "F178a"})) == 3
+    listed = {("linux", "m::a"): "F178a"}
+    old = {"F178a": {"open": "yes", "class": "1", "message": "-", "source": "server.py"}}
+    assert judge.shortened(STOCK, STOCK, listed, {}, old, old) == []
+    assert len(judge.shortened(STOCK, {}, {}, listed, old, old)) == 3
+
+
+NEW = {"open": "no", "class": "3", "message": r"assert 102 == 100", "source": "retail: Study notes/wheel.md, 102 px a notch"}
+
+
+def added(group, name="F236"):
+    return judge.shortened(STOCK, STOCK, {}, {("linux", "m::a"): name}, {"F178a": {}}, {"F178a": {}, name: group} if group else {})
+
+
+def test_a_new_line_of_a_decided_difference_comes_with_its_new_group():
+    assert added(NEW) == []
+
+
+@pytest.mark.parametrize("group,name,why", [
+    (NEW, "F178a", "is not new"),
+    (None, "F236", "is not in groups.tsv"),
+    (dict(NEW, open="yes"), "F236", "is not closed"),
+    (dict(NEW, message="-"), "F236", "names no message"),
+    (dict(NEW, source="server.py op_wheel"), "F236", "does not say what retail does"),
+    (dict(NEW, source="retail: Study notes/wheel.md"), "F236", "does not say what retail does"),
+])
+def test_any_other_new_line_is_red(group, name, why):
+    got = added(group, name)
+    assert len(got) == 1 and why in got[0]
+
+
+PROVEN = {"open": "yes", "class": "race", "message": r"the page did not handle event \d+", "fixed_by": "firefox-78",
+          "source": "proof: owner/repo/actions/runs/51, dom/events/EventStateManager.cpp:12"}
+
+
+def raced(group, tests=("m::a",), engine=77):
+    new = {("linux", test): "F236" for test in tests}
+    return judge.shortened(STOCK, STOCK, {}, new, {"F178a": {}}, {"F178a": {}, "F236": group}, engine=engine)
+
+
+def test_a_new_line_of_a_proven_race_comes_with_its_new_group():
+    assert raced(PROVEN) == []
+    listed = {("linux", "m::a"): "F236"}
+    for message in ("the page did not handle event 7", "the page did not handle event 7 and another thing"):
+        got = reds(listed, ours(a=("failed", message)), groups={"F236": PROVEN}, engine=77)
+        assert any("does not name" in r for r in got) is message.endswith("thing")
+
+
+@pytest.mark.parametrize("group,tests,engine,why", [
+    (dict(PROVEN, fixed_by=""), ("m::a",), 77, "no engine newer"),
+    (PROVEN, ("m::a",), 78, "no engine newer"),
+    (dict(PROVEN, message="-"), ("m::a",), 77, "names no message"),
+    (dict(PROVEN, source=""), ("m::a",), 77, "no engine newer"),
+    (dict(PROVEN, source="dom/events/EventStateManager.cpp:12"), ("m::a",), 77, "proof of the cause"),
+    (dict(PROVEN, source="proof: owner/repo/actions/runs/51, the mouse capture"), ("m::a",), 77, "proof of the cause"),
+    (PROVEN, ("m::a", "m::b"), 77, "one group for one test"),
+    (dict(PROVEN, **{"class": "3"}), ("m::a",), 77, "is not closed"),
+    (dict(PROVEN, **{"class": "3", "open": "no"}), ("m::a",), 77, "does not say what retail does"),
+])
+def test_any_other_new_line_of_a_race_is_red(group, tests, engine, why):
+    got = raced(group, tests, engine)
+    assert got and all(why in r for r in got)
+
+
+def test_the_race_of_the_press_sent_to_another_window_accepts_only_its_own_message():
+    groups = {row["group"]: row for row in judge.table((judge.HERE / "groups.tsv").read_text(encoding="utf-8"))}
+    listed = {("linux", "m::b"): "F280"}
+    real = ("invisible_playwright._pw._impl._errors.Error: Mouse.click: Page.dispatchMouseEvent: "
+            "the page did not handle mouse event 3 within 5 s")
+    assert judge.judge(STOCK, listed, groups, ours(b=("failed", real)), [], engine=77) == []
+    for other in (real.replace("Mouse.click", "Mouse.move"), real + " and another thing", "AssertionError: assert 0 == 1"):
+        assert "does not name" in judge.judge(STOCK, listed, groups, ours(b=("failed", other)), [], engine=77)[0]
+
+
+def test_a_new_line_of_a_race_whose_message_takes_anything_is_red():
+    listed = {("linux", "m::a"): "F236"}
+    got = judge.judge(STOCK, listed, {"F236": dict(PROVEN, message=".*")}, ours(), [], engine=77)
+    assert any("accepts any failure" in r for r in got)
+
+
+@pytest.mark.parametrize("source, red", [(PROVEN["source"], False), ("juggler/content/PageAgent.js:116", True)])
+def test_a_line_of_the_base_that_moves_to_a_race_needs_the_proof_of_a_new_one(source, red):
+    before = {("linux", "m::a"): "F178a"}
+    after = {("linux", "m::a"): "F236"}
+    got = judge.shortened(STOCK, STOCK, before, after, {"F178a": {}}, {"F178a": {}, "F236": dict(PROVEN, source=source)}, engine=77)
+    assert [r for r in got if "moved to a race" in r] == got
+    assert bool(got) == red
+
+
+def test_a_new_line_of_a_race_in_a_group_of_the_base_is_red():
+    got = judge.shortened(STOCK, STOCK, {}, {("linux", "m::a"): "F236"}, {"F236": PROVEN}, {"F236": PROVEN}, engine=77)
+    assert len(got) == 1 and "is not new" in got[0]
+
+
+def test_a_new_line_is_red_when_the_test_fails_with_another_message():
+    listed = {("linux", "m::a"): "F236"}
+    assert not any("m::a" in r for r in reds(listed, ours(a=("failed", "assert 102 == 100")), groups={"F236": NEW}))
+    for message in ("assert 0 == 100", "assert 102 == 100 and then another thing"):
+        assert any("does not name" in r for r in reds(listed, ours(a=("failed", message)), groups={"F236": NEW}))
+
+
+@pytest.mark.parametrize(
+    "message, refused",
+    [
+        (".*", True),
+        (".+", True),
+        (".", True),
+        ("", True),
+        ("(?s).*|theFrameName", True),
+        ("-", False),
+        ("assert 0 == 1|^AssertionError$", False),
+        ("theFrameName", False),
+    ],
+)
+def test_a_message_that_takes_two_unrelated_failures_is_refused(message, refused):
+    groups = {"F300": {"class": "", "open": "no", "message": message, "source": ""}}
+    assert any("accepts any failure" in r for r in judge.judge(STOCK, {}, groups, ours(), [])) is refused
+
+
+# The whole message the suite wrote for each proven race, copied from a run: `named` reads such a group with a full match, so a part is not enough.
+MESSAGES_OF_THE_PROVEN_RACES = {
+    "F229b": "assert [True] == [] Left contains one more item: True Full diff: - [] + [ + True, + ]",
+    "F280": ("invisible_playwright._pw._impl._errors.Error: Mouse.click: Page.dispatchMouseEvent: "
+             "the page did not handle mouse event 3 within 5 s"),
+}
 
 
 def test_the_lists_of_this_tree_hold_together():
@@ -170,6 +356,9 @@ def test_the_lists_of_this_tree_hold_together():
     assert not set(differences) - set(stock)
     assert set(differences.values()) <= set(groups)
     assert all(row["open"] in ("yes", "no") and row["source"] and row["reason"] for row in groups.values())
+    proven = {name for name, group in groups.items() if judge.RACE_PROOF.match(group["source"])}
+    assert proven == set(MESSAGES_OF_THE_PROVEN_RACES)
+    assert [name for name in sorted(proven) if not judge.named(groups[name], MESSAGES_OF_THE_PROVEN_RACES[name])] == []
 
 
 def test_every_file_is_in_one_part():
