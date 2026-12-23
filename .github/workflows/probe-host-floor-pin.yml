@@ -59,3 +59,4 @@ jobs:
       - name: The probe
         timeout-minutes: 15
         shell: bash
+        run: python -m pytest tests/test_a_windows_host_without_native_https_records_connects_as_retail_e2e.py -m e2e -s -v
