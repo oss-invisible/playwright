@@ -1,0 +1,34 @@
+group	class	open	message	reason	source	fixed_by
+F178-3x	3	no	APIRequestContext|part of clock|Clock\.|[Tt]racing|HAR|harOpen|part of video|recorder|WebAuthn|inspector|WebSocket server|BrowserType\.connect|selectors\.register\(\) is not supported	features left out by decision: APIRequestContext, tracing, HAR, video annotations, recorder, clock, the driver's WebSocket server, selectors.register()	src/invisible_playwright/_juggler/perimeter.py:17-18
+F178-3y	3	no	clear_cookies\(\) with a filter|cannot be set from|screenshot\(mask	a parameter refused by name: clear_cookies with a filter, emulate_media that the profile declares, screenshot mask	src/invisible_playwright/_juggler/server.py op_clear_cookies; src/invisible_playwright/_juggler/perimeter.py REFUSED_PARAMETERS; juggler PageHandler.js, BrowserHandler.js of the engine
+F178-2	2	yes	-	popup or window.open that does not open: taken to be the popup blocker of a user's Firefox, not yet proven on retail Firefox	proof on retail Firefox missing
+F178-4	4	no	-	the test looks at the stock package: its executable path, device descriptors with a Chromium-only field, the traceback of its driver	the test itself
+F178a	1	no	-	evaluate does not serialize some values as stock does	src/invisible_playwright/_juggler/_marshal.py:130; src/invisible_playwright/_juggler/server.py op_evaluate
+F178b	1	no	-	set_content writes with document.open/write and content reads back differently	src/invisible_playwright/_juggler/server.py op_set_content, op_content
+F178c	1	no	-	continue with a url of another protocol (file://) is sent to the engine and closes the browser; the tests that follow lose it	src/invisible_playwright/_juggler/server.py op_continue, op_redirect
+F178d	1	no	-	events that do not arrive or arrive without fields: console without a timestamp, pageerror, worker, websocket, expose_binding	src/invisible_playwright/_juggler/server.py the console and pageError relays
+F178e	1	no	-	click and actionability: wrong offset or a wait that ends in a timeout	src/invisible_playwright/_juggler/pointer.py, line not located
+F178f	1	no	-	parameters accepted and ignored: drag positions, strict_selectors, client_certificates, record_video, polling of wait_for_function	src/invisible_playwright/_juggler/server.py op_drag_and_drop, op_wait_for_function; strict_selectors and clientCertificates are never read
+F178g	1	no	-	error messages unlike those of stock	src/invisible_playwright/_juggler/server.py
+F178h	1	no	-	routes and network events: redirects, http version, sizes, hashes in urls	src/invisible_playwright/_juggler/server.py the route and network relays
+F178i	1	no	-	select_option	src/invisible_playwright/_juggler/server.py op_select_option
+F178l	1	no	-	proxy: NS_BINDING_ABORTED, no tunnel, egress not discovered	src/invisible_playwright/_juggler/server.py and the proxy path of the launch
+F178m	1	no	-	persistent context: no page at launch, user data dir	src/invisible_playwright/_juggler/server.py the persistent context
+F178n	1	no	-	cookies and storage state: only cookies are saved, fields that are wrong	src/invisible_playwright/_juggler/server.py the cookie operations and op_storage_state
+F178o	1	no	-	the text of a JSHandle is JSHandle@ and not its preview	src/invisible_playwright/_juggler/server.py the handle previews
+F178p	1	no	-	not written: aria matching, setExtraHTTPHeaders, selector engines, web socket routes, dispatch_event with a handle	src/invisible_playwright/_juggler/perimeter.py NO_ENGINE_COMMAND, FIXED_AT_BUILD, NOT_WIRED_YET
+F178q	1	no	-	keyboard and mouse events with wrong values	src/invisible_playwright/_juggler/server.py the input operations
+F178r	1	no	-	tap fails: sendTouchEvent is not a function in the engine	juggler/content/PageAgent.js:961 of the engine
+F178s	1	no	-	httpCredentials with send is refused by the closed schema of the engine	juggler/protocol/Protocol.js of the engine; src/invisible_playwright/_juggler/server.py the credentials of a context
+F178t	1	no	-	downloads	src/invisible_playwright/_juggler/server.py setDownloadOptions
+F178u	1	no	-	focus and blur	cause not located
+F178v	1	no	-	aria_snapshot starts with a document line	src/invisible_playwright/_juggler/server.py op_aria_snapshot
+F178w	1	no	-	screencast frames of another width	src/invisible_playwright/_juggler/server.py the screencast operations
+F178z	-	yes	-	cause not found yet	none
+F215	race	yes	assert '' == 'theFrameName'	F215, engine 78: the name of an iframe of another process can be read empty	juggler/protocol/PageHandler.js _commitWithTheNameFromTheEmbedder of the engine	firefox-78
+F228	race	yes	assert \d+ >= 100	F228: wait_for_function does not wait the polling interval that was asked, it passes only under load	src/invisible_playwright/_juggler/server.py op_wait_for_function
+F229	race	yes	assert 0 == 1|^AssertionError$	F229: set_content can return before the load of the new document, so a request of its stylesheet is not seen yet	uriloader/base/nsDocLoader.cpp:885 fires the load of a document.open and sends no juggler-document-open-loaded, which juggler/content/PageAgent.js:116 waits for	firefox-78
+F229b	race	yes	assert \[True\] == \[\] Left contains one more item: True Full diff: - \[\] \+ \[ \+ True, \+ \]	F229: set_content can return before the load of the new document, so its resources are not awaited yet	proof: oss-invisible/playwright/actions/runs/51400527787/job/158819150970, uriloader/base/nsDocLoader.cpp:885 fires the load of a document.open and sends no juggler-document-open-loaded, which juggler/content/PageAgent.js:116 waits for	firefox-78
+F230	race	yes	'frame was detached' in 'Timeout \d+ms exceeded.'	F230: a wait armed on a frame already detached waits for its timeout	src/invisible_playwright/_pw/_impl/_frame.py _wait_for_load_state_impl
+F234	race	yes	Timeout 30000ms exceeded while waiting for event "framenavigated"	F234: the framenavigated of a subframe can be gone before the wait for it is registered	src/invisible_playwright/_juggler/server.py, the order of frameattached and framenavigated
+F280	race	yes	invisible_playwright\._pw\._impl\._errors\.Error: Mouse\.click: Page\.dispatchMouseEvent: the page did not handle mouse event \d+ within 5 s	F280, engine 78: a press sent to another window can reach the page that holds the mouse capture	proof: oss-invisible/playwright/actions/runs/51430132745/job/158920604526, dom/events/EventStateManager.cpp:4146 the capture on the browser element of the pressed page	firefox-78

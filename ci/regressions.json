@@ -275,6 +275,13 @@
   "added": "2026-12-10"
  },
  {
+  "test": "tests/test_a_doh_tunnel_is_of_the_navigation_by_its_question.py::test_a_second_tunnel_of_the_start_recorded_after_the_navigation_began_is_not_the_navigations",
+  "defect": "The cell that says a new context behind a proxy finds its DoH connection open counted as opened by the navigation every DoH tunnel recorded after the navigation began. A Firefox that starts can open two tunnels a few milliseconds apart; the wait ends on the first, so the second could land after the navigation began and turn a WARM navigation into OTHER.",
+  "fix": "oss-invisible/playwright@33250844c1ed8899270ed49004fee9ab6c050d9e",
+  "pr": "oss-invisible/playwright#793",
+  "added": "2026-12-23"
+ },
+ {
   "test": "tests/test_a_drag_lands_where_a_hand_would.py::test_without_positions_each_end_is_the_hand_s_to_choose",
   "os": [
    "linux",
@@ -1574,6 +1581,13 @@
   "fix": "oss-invisible/playwright@402b13c81f6f9fdca91672a8d66c4145d18d9d98",
   "pr": "oss-invisible/playwright#694",
   "added": "2026-12-18"
+ },
+ {
+  "test": "tests/test_no_workflow_puts_a_growing_file_list_on_a_command_line.py::test_no_workflow_expands_a_list_that_can_be_too_long_for_a_command_line",
+  "defect": "The unit step passed every test file name to pytest on the command line; on Windows the list passed 32767 characters and the step failed with Argument list too long after all tests had passed.",
+  "fix": "oss-invisible/playwright@ed7c46f9f39642a67ed67a4d471ef056283be68e",
+  "pr": "oss-invisible/playwright#799",
+  "added": "2026-12-23"
  },
  {
   "test": "tests/test_the_process_tests_of_the_dualstack_lab_hold_in_a_python_below_normal.py::test_the_process_tests_of_the_lab_pass_in_a_python_that_lowered_itself_below_normal",
@@ -3860,6 +3874,17 @@
   "added": "2026-12-20"
  },
  {
+  "test": "tests/test_a_wait_on_a_frame_already_detached_rejects_at_once.py::test_a_detached_frame_that_never_reached_the_state_rejects_at_once",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a frame detached in the same turn as the end of its navigation left expect_navigation waiting for a load state until its timeout, instead of 'Navigating frame was detached!'",
+  "fix": "oss-invisible/playwright@a05dc5e57d09633f09548d791a9809ceceb8ecf6",
+  "added": "2026-12-23",
+  "pr": "oss-invisible/playwright#795"
+ },
+ {
   "test": "tests/test_the_persona_file_follows_the_session.py::test_a_change_of_the_exit_with_the_file_is_said_the_same_by_the_file_the_state_and_the_next_look_and_the_engine_is_sent_only_the_two_commands_it_has",
   "os": [
    "linux",
@@ -4333,6 +4358,13 @@
   "added": "2026-12-20"
  },
  {
+  "test": "tests/test_every_job_that_runs_pytest_has_a_ceiling.py::test_every_job_that_runs_pytest_declares_timeout_minutes",
+  "defect": "the unit and publish jobs that run pytest declared no timeout-minutes: a hung py3.13 leg cost 44 minutes of a round (run 51255115203) and would have lasted six hours, keeping no log; every job that runs pytest now has a ceiling and a test still running after 300 s writes the stack of every thread",
+  "fix": "oss-invisible/playwright@a78a080ebd299df90039059acfb5af7407b685ea",
+  "pr": "oss-invisible/playwright#792",
+  "added": "2026-12-23"
+ },
+ {
   "test": "tests/test_the_root_e2e_that_run_the_trap_go_through_the_private_resolver.py::test_every_run_of_the_trap_as_root_goes_through_the_private_resolver_and_the_steps_are_the_three",
   "os": [
    "linux",
@@ -4417,11 +4449,16 @@
   "added": "2026-12-21"
  },
  {
-  "test": "tests/test_ab_oracle.py::test_the_css_size_of_a_screen_at_a_scale_the_two_cores_divide_differently_is_declared_in_the_machine_file_and_not_given_to_the_published_core",
+  "test": "tests/test_ab_oracle.py::test_a_css_size_that_differs_where_both_cores_read_the_same_scale_or_by_another_value_is_not_the_same_machine",
   "defect": "the A/A of the A/B oracle stopped the candidate 16 with 'non è la stessa macchina: 2 pref(s)' (BROKEN CONTROL): at 225% (seed 2494) the same pins (panel 2880x1800, scale 2.25) give the published core a screen of 1280x800 CSS pixels (the panel by the scale Windows names) and the candidate 1296x810 (the scale a page lives, 60 / 27 app units per device pixel, as retail Firefox), and the two prefs are not pin keys, so no pin could close it; the bridge now gives the published side the candidate's two prefs by extra_prefs, only when they differ (red on the parent of the fix: bridge raised NotTheSameMachine for zoom.stealth.screen.width and .height); 21/12 (decision of the pm, pr 728): the published core 74.88.0 refuses the scale 60/27 and the published engine refuses 1296 at 2.25 over a 2880 panel (run 50808685132), so the published side is NOT given the css size: the bridge writes it per seed under 'derived' (both values and the reason), only for these two prefs where 60/round(60/dpr) != dpr, and the test renamed here is red on the previous bridge by its assertion that extra_prefs holds no screen.width/height",
   "fix": "oss-invisible/playwright@813cd5ad3a0fc73be3d50df2745afac3a10db7e2",
   "pr": "oss-invisible/playwright#727",
-  "added": "2026-12-21"
+  "added": "2026-12-21",
+  "replaced": {
+   "old": "tests/test_ab_oracle.py::test_the_css_size_of_a_screen_at_a_scale_the_two_cores_divide_differently_is_declared_in_the_machine_file_and_not_given_to_the_published_core",
+   "why": "the published core reads the css size by the lived scale too, so the bridge branch and its test are gone; the heir refuses every css size difference at one scale or with another value",
+   "pr": "oss-invisible/playwright#792"
+  }
  },
  {
   "test": "tests/test_dualstack_deadlines.py::test_the_wait_that_the_update_ended_is_no_load_of_the_machine",
@@ -5890,6 +5927,17 @@
   "defect": "a line of the published engine builds its core from a branch and has no engine pointer, and the launch matrix read it anyway: every Windows cell was red before it launched (run 51200720610)",
   "fix": "oss-invisible/playwright@fd23785e7643619e7ce402acb6afd9abee1ff789",
   "pr": "oss-invisible/playwright#771",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_cli.py::test_fetch_brings_the_geoip_database_too",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "`fetch` did not download the GeoIP database, so an image prepared with `fetch` still downloaded it at the first launch and could not launch without the network (#635)",
+  "fix": "oss-invisible/playwright@ffe9508b84af11a239d869ff6aff5060552d5e1e",
+  "pr": "oss-invisible/playwright#791",
   "added": "2026-12-23"
  }
 ]

@@ -471,9 +471,9 @@ def test_two_linux_machines_that_agree_pass(tmp_path):
 
 
 def test_a_known_defect_of_linux_covers_every_linux_leg_of_the_gate():
-    """A defect of the Linux GL (Mesa's raster, delta 1 from Windows) is the same on both Linux legs: an exception
-    scoped to one of them failed the gate on the other (re-gate of firefox-59 with the Debian leg, 12 failures)."""
-    linux = [leg for leg in THREE_LEGS if leg.startswith("linux-")]
+    """A defect of the Linux GL (Mesa's raster, delta 1 from Windows) is the same on every Linux leg: an exception
+    scoped to some of them failed the gate on another (re-gate of firefox-59 with the Debian leg, 12 failures). An exception names the Linux legs the gate has (LEGS), no one else."""
+    linux = [leg for leg in LEGS if leg.startswith("linux-")]
     scoped = [e for e in gate.load_exceptions()["known_defects"] if e.get("legs")]
     assert scoped
     for e in scoped:

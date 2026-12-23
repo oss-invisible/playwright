@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Changed
+- `fetch` downloads the GeoIP database too, so an image prepared with `fetch` has everything a launch reads (#635). A failed download is a
+  warning.
 - `new_context(screen=...)` with a screen other than the one the seed declares is now refused with an error naming both sizes. Before, the
   value was ignored without a word and a page read the seed's screen. Leave `screen` out, or pin the screen at launch.
 

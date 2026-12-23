@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 import _stack_watchdog
+import _unit_watchdog
 import _watchdog_log
 from _servers import LocalServer
 from _waits import GESTURE_NEVER_EXPIRES
@@ -71,6 +72,8 @@ def _watchdog_open():
 
 
 def pytest_configure(config):
+    # A test that is not e2e and hangs writes the stacks of its threads to the log of the run (tests/_unit_watchdog.py).
+    _unit_watchdog.register(config)
     # Windows jobs that keep WER dumps (INVPW_WER_DUMPS, exported by the job): the controller and every xdist worker clear SEM_NOGPFAULTERRORBOX of their error mode,
     # which the runner gives them (0x0003) and which keeps a crashing worker from ever reaching Windows Error Reporting (tests/_wer_error_mode.py).
     import _wer_error_mode
