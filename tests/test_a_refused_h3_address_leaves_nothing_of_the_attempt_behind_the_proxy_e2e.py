@@ -166,8 +166,10 @@ def test_a_refused_ipv6_address_of_an_h3_site_leaves_no_attempt_channel_or_windo
             stays = opened[0]
             goto(lab.page_url())
             windows_before = _all_windows(_parent_log(logs))
+            # The context of the one tab is owned by it and takes no other page: the pages of the test are in a context of their own, on the launch proxy, open until the count is read.
+            pages_context = stays.context.browser.new_context(ignore_https_errors=True)
             for _ in range(PAGES):
-                page = stays.context.new_page()
+                page = pages_context.new_page()
                 page.goto(lab.page_url(), wait_until="load", timeout=45000)
                 ours.append(page.evaluate("() => %s" % (FETCH % url)))
                 page.close()
@@ -218,13 +220,22 @@ READINGS = """async () => {
 SITES = ("only6", "both")
 
 
-def _failed_navigation(goto: Any, evaluate: Any, url: str) -> List[Any]:
+def _failed_navigation(goto: Any, evaluate: Any, pause: Any, url: str) -> List[Any]:
     """The top-level navigation to ``url``: the NS_ERROR name the client is told (None for a client that is told the page of the error only) and the code of the page of the error."""
     problem = None
     try:
         goto(url)
     except Exception as failure:    # the two drivers raise their own types
         problem = str(failure)
+
+    def on_the_page_of_the_error() -> bool:
+        try:
+            return evaluate("document.documentURI").startswith("about:neterror")
+        except Exception:    # the failed load is still replacing the document
+            return False
+
+    # The client is told of the failure before the page of the error is the document of the tab: the reading waits for it. A tab that never gets one is read as it is, and the comparison says so.
+    wait_until(on_the_page_of_the_error, DEADLINE_S, pause)
     document = evaluate("document.documentURI")
     return [error_name(problem), error_code(document) or error_code(problem)]
 
@@ -250,7 +261,7 @@ def test_a_page_reads_of_a_refused_ipv6_address_what_retail_reads_on_a_road_with
             goto(lab.page_url())
             for site in SITES:
                 retail[site] = _in_the_page(evaluate, _pause, "(%s)()" % (READINGS % urls[site]))
-            retail["navigation"] = _failed_navigation(goto, evaluate, urls["only6"])
+            retail["navigation"] = _failed_navigation(goto, evaluate, _pause, urls["only6"])
         if not retail["only6"]["fetch"].startswith("TypeError: "):
             raise BrokenControl("retail Firefox 159 did not fail the fetch of an address it cannot reach as a network error: %s" % retail["only6"])
 
@@ -260,7 +271,7 @@ def test_a_page_reads_of_a_refused_ipv6_address_what_retail_reads_on_a_road_with
             goto(lab.page_url())
             for site in SITES:
                 ours[site] = _in_the_page(evaluate, pause, "(%s)()" % (READINGS % urls[site]))
-            ours["navigation"] = _failed_navigation(goto, evaluate, urls["only6"])
+            ours["navigation"] = _failed_navigation(goto, evaluate, pause, urls["only6"])
         for reading in ("only6", "both"):
             print("retail", reading, retail[reading])
             print("ours", reading, ours[reading])
