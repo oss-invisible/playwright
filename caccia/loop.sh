@@ -1,5 +1,6 @@
 # Hunt (never merged): the two tests of the popups after an exit change, again and again on the engine of the candidate, until a red or the budget is spent.
 # Arguments: nothing. Needs FF (engine action) and, on Linux, root as the doh leg of the gate runs them.
+export INVISIBLE_SEAL_FILE="$PWD/gate.seal.json"
 end=$(( $(date +%s) + 1800 ))
 n=0; red=0
 files="tests/test_the_zone_follows_the_exit_against_retail_e2e.py tests/test_an_exit_change_and_a_persona_file_change_in_one_session_are_read_by_every_surface_e2e.py"

@@ -92,6 +92,7 @@ jobs:
         with:
           core-source: branch
           core-sha: 0e1cc583a66202b4cdb6e03150d53e22c9cd2cea
+      - run: python -m invisible_core seal --binary "$FF" --tag firefox-78-candidate -o gate.seal.json
       - uses: ./.github/actions/retail-firefox
         timeout-minutes: 10
       - run: bash caccia/loop.sh
