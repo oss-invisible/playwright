@@ -139,10 +139,10 @@ jobs:
           python -m pip install --upgrade pip
           pip install .
 
-      # WHICH ENGINE. The one of the round (the action .github/actions/engine, as e2e.yml): a round of a line (its core comes from a branch) runs on the engine of
-      # the candidate that ci/engine-candidate.json names, sealed with the tag of the candidate; a round of main, of a publication or of a branch whose core is on the
-      # index runs on the published sealed binary (`fetch`), as before. The security state is set only on a line round: there the action does not call `fetch`, which
-      # is what makes it present; on the published path `fetch` makes it itself, and the round stays what it was.
+      # WHICH ENGINE. The one of the round (the action .github/actions/engine, as e2e.yml): a round of a line with a new engine (its core comes from a branch and
+      # ci/engine-candidate.json names a candidate) runs on that candidate, sealed with its tag; every other round, a line of the published engine included, runs on
+      # the published sealed binary (`fetch`). The action says which it made (`mode`). The security state is set on every round whose core comes from a branch: a
+      # candidate round does not call `fetch`, which is what makes it present; on the published path `fetch` makes it itself.
       - name: The security state (a fixed directory of the repository)
         if: needs.core-on-index.outputs.source == 'branch'
         shell: bash
@@ -157,14 +157,15 @@ jobs:
       - name: The engine this cell runs on (said in the log)
         shell: pwsh
         env:
-          CORE_SOURCE: ${{ needs.core-on-index.outputs.source }}
+          # the action's answer, not how the core was made: a line of the published engine builds its core from a branch and has no pointer
+          ENGINE_MODE: ${{ steps.engine.outputs.mode }}
         run: |
           $ffPath = ([string]$env:FF).Trim()
           if (-not $ffPath -or -not (Test-Path $ffPath)) {
               Write-Error "the engine of the round reported no firefox.exe at '$ffPath'"
               exit 1
           }
-          if ($env:CORE_SOURCE -eq 'branch') {
+          if ($env:ENGINE_MODE -eq 'candidate') {
               $pointer = Get-Content ci/engine-candidate.json -Raw | ConvertFrom-Json
               Write-Host "ENGINE: the candidate of the line $($pointer.line) (run $($pointer.run_id), series $($pointer.series_sha), seal tag $($pointer.seal_tag)), as ci/engine-candidate.json names it: $ffPath"
           } else {
@@ -210,7 +211,9 @@ jobs:
 
           # The lowest build the core declares: the engine takes its threshold (`kStealthLowestHostBuild`) from the lowest build of these data.
           # The table of the generator (core #437): each row is a declared version "10.0.<build>.<ubr>" with its weight.
-          data = importlib.resources.files("invisible_core") / "_fpforge" / "data" / "windows_versions.json"
+          # The file is where the installed core keeps its data: data/machine/, or _fpforge/data/ in the cores before it.
+          core = importlib.resources.files("invisible_core")
+          data = next(f for f in (core / "data" / "machine" / "windows_versions.json", core / "_fpforge" / "data" / "windows_versions.json") if f.is_file())
           rows = json.loads(data.read_text(encoding="utf-8"))["rows"]
           floor = min(int(r["value"].split(".")[2]) for r in rows)
           host = int(os.environ["HOST_BUILD"])
