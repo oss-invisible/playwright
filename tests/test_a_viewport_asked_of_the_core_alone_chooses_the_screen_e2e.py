@@ -33,7 +33,7 @@ def _too_low(seed):
 
 def test_a_page_asked_of_the_core_alone_is_not_bigger_than_its_screen(firefox_binary):
     seed = next(s for s in range(1, 500) if _too_low(s))
-    prefs = get_default_stealth_prefs(seed=seed, viewport=ASKED, locale="en-US", timezone="UTC")
+    prefs = get_default_stealth_prefs(seed=seed, viewport=ASKED, locale="en-US", timezone="UTC", virtual_display=True)
     display = make_virtual_display()
     display.start()
     try:
