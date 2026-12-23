@@ -36,14 +36,17 @@ class StackWatchdog:
         self._started = 0.0
         self._period = 0.0
         self._due = 0.0
+        self._unnamed = ""
 
     @property
     def thread(self) -> threading.Thread | None:
         """The one thread of the process (None until the first ``arm``)."""
         return self._thread
 
-    def arm(self, nodeid: str, threshold_s: float, period_s: float | None = None, file=None) -> None:
-        """From ``threshold_s`` seconds on, and then every ``period_s`` (the threshold by default), write the stacks of all threads to ``file`` until ``cancel``."""
+    def arm(self, nodeid: str, threshold_s: float, period_s: float | None = None, file=None, announce: bool = True) -> None:
+        """From ``threshold_s`` seconds on, and then every ``period_s`` (the threshold by default), write the stacks of all threads to ``file`` until ``cancel``.
+
+        ``announce`` writes the line ``--- nodeid ---`` now; without it the line is written once, before the first dump."""
         period = threshold_s if period_s is None else period_s
         with self._cond:
             self._file = file
@@ -51,11 +54,13 @@ class StackWatchdog:
             self._period = max(period, 0.0005)
             self._due = self._started + threshold_s
             self._armed = True
-            try:
-                file.write("\n--- %s ---\n" % nodeid)
-                file.flush()
-            except Exception:
-                pass
+            self._unnamed = "" if announce else "\n--- %s ---\n" % nodeid
+            if announce:
+                try:
+                    file.write("\n--- %s ---\n" % nodeid)
+                    file.flush()
+                except Exception:
+                    pass
             if self._thread is None or not self._thread.is_alive():
                 self._thread = threading.Thread(target=self._run, name="invpw-stack-watchdog", daemon=True)
                 self._thread.start()
@@ -85,7 +90,8 @@ class StackWatchdog:
     def _write_one_dump(self) -> None:
         mine = threading.get_ident()
         names = {t.ident: t.name for t in threading.enumerate()}
-        out = ["Timeout (%s)!\n" % _clock(time.monotonic() - self._started)]
+        out = [self._unnamed, "Timeout (%s)!\n" % _clock(time.monotonic() - self._started)]
+        self._unnamed = ""
         for ident, frame in sys._current_frames().items():
             if ident == mine:
                 continue
