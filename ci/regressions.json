@@ -4289,16 +4289,6 @@
   "added": "2026-12-21"
  },
  {
-  "test": "tests/test_wait_for_function_waits_the_polling_interval.py::test_the_asked_interval_is_the_time_between_two_evaluations",
-  "os": [
-   "linux",
-   "windows"
-  ],
-  "defect": "wait_for_function slept 50 ms between two evaluations whatever polling interval the caller asked for, so a predicate ran several times within one interval (test_should_poll_on_interval of the official suite)",
-  "fix": "oss-invisible/playwright@b871aa79528b7e5589cc4fc4b87d28acb7ae50c2",
-  "added": "2026-12-23"
- },
- {
   "test": "tests/test_the_sample_counts_of_a_webgl2_renderbuffer_are_the_retails_e2e.py::test_the_top_document_reads_the_retail_lists_and_cells_for_every_format",
   "os": [
    "linux",
