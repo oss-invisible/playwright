@@ -43,6 +43,7 @@ from invisible_core.juggler.lifecycle import Lifecycle
 from invisible_playwright._juggler.dispatcher import Dispatcher, ProtocolException
 from invisible_playwright._juggler.server import (
     ElementHandleDispatcher, FrameDispatcher, JugglerServer, PageDispatcher)
+from _module_time import own_time
 
 pytestmark = pytest.mark.unit
 
@@ -319,7 +320,7 @@ def test_wait_for_element_state_of_a_node_that_left_the_document_answers_as_stoc
     one question asked, no pause between two, and the timeout is never the answer."""
     page.injected.element_states.return_value = GONE[STATE_OF_A_NODE_OUT_OF_THE_DOCUMENT[state]]
     paused = []
-    monkeypatch.setattr("invisible_playwright._juggler.server.time.sleep", paused.append)
+    own_time(monkeypatch, "invisible_playwright._juggler.server", sleep=paused.append)
     params = {"state": state, "timeout": 5000}
     if STATE_OF_A_NODE_OUT_OF_THE_DOCUMENT[state] == "met":
         assert element.call("waitForElementState", params) is None
