@@ -4723,10 +4723,11 @@ def test_a_cell_of_the_plain_proxy_says_the_outcome_first_declares_what_the_exit
 
 def test_no_entry_of_the_file_of_known_differences_names_the_cells_of_the_proxy_that_takes_names_only():
     """The outcome of these cells is the whole of what they say: a difference of ours there is red, never declared. The two readings beside the outcome that ``_dualstack_page_lookup`` writes (``resolvers.<dest>``: the DoH of the session beside the proxy, the project decision engine-doh-tunnel;
-    ``dns.<dest>``: the phase of the lookup) are columns beside the outcome; the engine 78 closed the second, so only the first is declared."""
+    ``dns.<dest>``: the phase of the lookup, intended since the decision of 2026-12-21: a user at home reads it) are columns beside the outcome."""
     declared = [e for e in m.read_known()["differences"] if e["cell"] in NAMES_ONLY_CELLS]
-    assert not [e for e in declared if e["signature"].split(" ", 1)[0].split(".")[0] != "resolvers"]
-    assert {(e["signature"]) for e in declared} == {"resolvers.dual ours=browser-doh+proxy retail=proxy"}
+    assert not [e for e in declared if e["signature"].split(" ", 1)[0].split(".")[0] not in ("resolvers", "dns")]
+    assert {(e["signature"]) for e in declared} == {"resolvers.dual ours=browser-doh+proxy retail=proxy", "dns.dual ours=a-lookup retail=no-lookup"}
+    assert {e["cell"] for e in declared if e["signature"].startswith("dns.")} == {"names-only-literal"}, "the other two cells of the proxy that takes names only read the phase retail reads on both systems (run 51167766658)"
 
 
 PRECONNECT_NAMES_CELL = "preconnect-socks5"

@@ -113,6 +113,10 @@ class ExitGateway(DohGateway):
         with self._loopback_lock:
             record.update(fields)
 
+    def _opened(self, upstream: socket.socket) -> None:
+        with self._ports_lock:
+            self.upstream_ports.add(upstream.getsockname()[1])
+
     def came_through(self, source_port: int) -> bool:
         with self._ports_lock:
             return source_port in self.upstream_ports
@@ -137,8 +141,7 @@ class ExitGateway(DohGateway):
         self._note(record, t_upstream=time.perf_counter(), upstream_port=upstream.getsockname()[1], outcome="relayed")
         with self._live_lock:
             self._live.append(upstream)
-        with self._ports_lock:
-            self.upstream_ports.add(upstream.getsockname()[1])
+        self._opened(upstream)
         self._send(c, self._reply(0))
         try:
             relay(c, upstream, self.rtt / 2 if self.tcp_data_delay else 0.0)

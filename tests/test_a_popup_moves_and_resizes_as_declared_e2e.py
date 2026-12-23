@@ -3,7 +3,7 @@
 The page's ``moveBy``, ``moveTo``, ``resizeBy`` and ``resizeTo`` read the declared position and size of the window, add what the page asked, and send the
 absolute result to the parent, which applies it to the real window. A popup whose declared position or frame is not its real one (on Linux the window manager
 puts the popup where it likes, and its frame is the host's) must still answer these calls as the retail window does. Three things, per display case (the four of
-the window tests), each in a popup of its own opened by a real click, ``window.open(url, '_blank', 'width=500,height=400')``:
+the window tests), each in a popup of its own opened from the keyboard on a button, ``window.open(url, '_blank', 'width=500,height=400')``:
 
   1. ``resizeBy(0, 0)``: ``innerWidth``, ``innerHeight``, ``outerWidth`` and ``outerHeight`` are what RETAIL read, before and after the same call, in a popup of a profile whose store holds the main window
      (``MOMENTS``, below: the stored state, the formula of ``scripts/retail_popup_formula.py`` with the stored spec). At a real 150% that popup is 500 inside and 515 outside and the call takes it to 501 (the device
@@ -32,6 +32,7 @@ from typing import Any, Dict, Tuple
 import pytest
 from _fission_frames import Sites
 from _window_origin import CASES, DEADLINE_S, launch_case, observe, settled, wait_for
+from _waits import open_by_key
 
 pytestmark = pytest.mark.e2e
 
@@ -60,8 +61,7 @@ def _retail(case: str) -> Tuple[Tuple[int, int], Tuple[int, int], int]:
     return tuple(m["moved"]["screen"]), tuple(m["moved_to"]["screen"]), m["moved_to"]["outer"][0]
 
 
-#: The button that opens the popup: ``position:fixed`` at (20, 20), 160x40 CSS pixels; its centre is the point of the real click.
-OPEN = (100, 40)
+#: The button that opens the popup: ``position:fixed`` at (20, 20), 160x40 CSS pixels; Enter on it opens the popup.
 FEATURES = "width=500,height=400"
 #: How long the window is watched after a call that must change nothing, in seconds.
 WATCH_S = 1.5
@@ -82,10 +82,10 @@ POSITION = "() => [screenX, screenY]"
 
 
 def _open(page, sites) -> Any:
-    """``window.open`` from a real click on the page's button; the popup, loaded."""
+    """``window.open`` from Enter on the page's button; the popup, loaded."""
     page.evaluate("([url, features]) => { window.__popupUrl = url; window.__popupFeatures = features; }", [sites.url("A", "/popup"), FEATURES])
     with page.expect_popup(timeout=30000) as opened:
-        page.mouse.click(*OPEN)         # the client's own click: a trusted event, so window.open is allowed
+        open_by_key(page, "#open")      # the client's own key: a trusted event, so window.open is allowed
     popup = opened.value
     popup.wait_for_load_state("load", timeout=30000)
     return popup

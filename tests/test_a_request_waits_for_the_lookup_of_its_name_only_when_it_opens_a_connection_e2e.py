@@ -83,12 +83,21 @@ def _lines(readings: List[Dict[str, Any]]) -> str:
     return "\n  " + "\n  ".join(json.dumps(r, sort_keys=True) for r in readings)
 
 
-def _not_all_new(readings: List[Dict[str, Any]]) -> bool:
-    return any("error" in r or not r["opened"] for r in readings)
+def _failed(readings: List[Dict[str, Any]]) -> bool:
+    return any("error" in r for r in readings)
+
+
+def _opened(readings: List[Dict[str, Any]]) -> List[int]:
+    return [n for n, r in enumerate(readings) if r.get("opened")]
 
 
 def _waiting(readings: List[Dict[str, Any]]) -> List[int]:
-    return [n for n, r in enumerate(readings) if r["wait"] >= WAIT_MS]
+    return [n for n, r in enumerate(readings) if r.get("wait", 0) >= WAIT_MS]
+
+
+def _looked_up(readings: List[Dict[str, Any]]) -> List[int]:
+    """The requests whose DNS phase is one a page reads as a lookup: the FakeDoh holds its answer for ``DELAY_S``, a cached name costs nothing."""
+    return [n for n, r in enumerate(readings) if r.get("dns", 0) >= WAIT_MS]
 
 
 @pytest.fixture(scope="module")
@@ -99,18 +108,20 @@ def retail_readings(lab):
 
 @pytest.mark.parametrize("arm", sorted(ARMS))
 def test_a_connection_starts_when_the_lookup_of_its_name_ends(arm, lab, retail_readings, trust_model, engine_reaches, tmp_path):
-    """Every one of ``REQUESTS`` requests to a site that closes each connection reads ``connectStart`` right after ``domainLookupEnd``, those that waited for a free connection too."""
+    """Of ``REQUESTS`` requests to a site that closes each connection, as many as on retail read a DNS phase of the lookup, and as many a wait between it and ``connectStart``."""
     fixed = engine_reaches(FIXED_IN)
-    if _not_all_new(retail_readings) or _waiting(retail_readings):
-        raise BrokenControl("BROKEN CONTROL, no finding about ours: retail Firefox 159 connected directly does not open %d connections with no wait between domainLookupEnd and connectStart:%s"
+    if _failed(retail_readings) or not _opened(retail_readings):
+        raise BrokenControl("BROKEN CONTROL, no finding about ours: retail Firefox 159 connected directly does not end the %d requests with a new connection among them:%s"
                             % (REQUESTS, _lines(retail_readings)))
     kind, options = ARMS[arm]
     with ours_page(lab, kind, trust_model, tmp_path, **options) as (evaluate, pause, _proxy):
         ours = _together(lab, evaluate, pause)
-    assert not _not_all_new(ours), "LAB FAILURE, no finding about ours: a request of the closing path failed or came on a connection already open:%s" % _lines(ours)
+    assert not _failed(ours) and _opened(ours), "LAB FAILURE, no finding about ours: a request of the closing path failed, or none opened a connection:%s" % _lines(ours)
     print("ours behind the %s proxy:%s\n retail:%s" % (arm, _lines(ours), _lines(retail_readings)))
-    assert not (fixed and _waiting(ours)), ("requests %s wait %d ms or more between domainLookupEnd and connectStart behind the %s proxy, which retail connected directly never does; ours:%s\n retail:%s"
-                                % (_waiting(ours), WAIT_MS, arm, _lines(ours), _lines(retail_readings)))
+    counts = {"looked up": (len(_looked_up(ours)), len(_looked_up(retail_readings))), "waiting": (len(_waiting(ours)), len(_waiting(retail_readings)))}
+    assert not fixed or all(mine == theirs for mine, theirs in counts.values()), (
+        "behind the %s proxy the page reads (ours, retail) %s requests of %d with a DNS phase of %d ms or more and with as long a wait between domainLookupEnd and connectStart; ours:%s\n retail:%s"
+        % (arm, counts, REQUESTS, WAIT_MS, _lines(ours), _lines(retail_readings)))
 
 
 def test_a_request_on_an_open_connection_does_not_wait_for_the_lookup_of_an_expired_name(lab, trust_model, engine_reaches, tmp_path, monkeypatch):

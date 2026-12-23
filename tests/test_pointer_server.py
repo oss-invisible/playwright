@@ -212,13 +212,23 @@ def _boxes_of(name):
     }
 
 
+def _tap_the_walk(page, params):
+    """The server refuses every tap; the golden session holds one, so it is drawn here as the server drew it: the frame's walk, then the core's tap."""
+    frame = page.frame
+    frame_id, selector = frame.enter_frames(params["selector"])
+    frame._by_hand(params, frame_id, selector, lambda position, timeout: page.actions.tap(
+        selector, timeout=timeout, frame_id=frame_id, **frame._act_opts(params), position=position))
+
+
 def play(page, clock, ops):
     """What a PLAIN protocol client sends, op by op, to the server."""
     for op in ops:
         kind = op[0]
         if kind == "wait":
             clock.t += op[1]
-        elif kind in ("click", "hover", "dblclick", "tap", "check"):
+        elif kind == "tap":
+            _tap_the_walk(page, {"selector": op[1], "noWaitAfter": True, **(op[2] if len(op) > 2 else {})})
+        elif kind in ("click", "hover", "dblclick", "check"):
             params = {"selector": op[1], "noWaitAfter": True}
             params.update(op[2] if len(op) > 2 else {})
             getattr(page.frame, "op_" + kind)(params)

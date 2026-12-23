@@ -785,7 +785,10 @@ GATE_FILE = TESTS / "gates" / "e2e_clock_exceptions.json"
 #:   the product's own timeout, or a wait with no clock whose end is an event of the test's own server; it ends a hang, it judges no speed.
 #: * ``cpu-budget``: a bound on the CPU seconds of a process (user + kernel), not on a time that passes: a machine that is slow or stops stretches the clock and not the CPU,
 #:   and the bound has a margin measured on the runner (it is not a structure, so the reason says the numbers).
-KINDS = ("negative-window", "stimulus", "instrument", "virtual-port", "protocol-port", "post-publication", "hang-detector", "cpu-budget")
+#: * ``injected-delay``: a threshold at half of a named delay that the lab itself injects, which tells which of two things happened (something waited for the delayed answer
+#:   or it did not). A slow machine can turn it red, never green, so it is only for the rule ``bound`` in a file of the ``wall_clock`` lane, and the reason says the numbers
+#:   (``injected_delay_problems`` says where, what and how to correct).
+KINDS = ("negative-window", "stimulus", "instrument", "virtual-port", "protocol-port", "post-publication", "hang-detector", "cpu-budget", "injected-delay")
 
 #: The ports a protocol fixes, with where the protocol says so: the only numbers a ``protocol-port`` entry may carry.
 PROTOCOL_PORTS = {53: "DNS (RFC 1035 section 4.2)", 80: "HTTP (RFC 9110 section 4.2.1)", 443: "HTTPS (RFC 9110 section 4.2.2)"}
@@ -795,6 +798,22 @@ def port_of(text: str) -> Optional[int]:
     """The number of a constant that is written ``NAME = 53`` (the text of a ``port`` occurrence); ``None`` for any other shape (a bind call, a keyword, a dict)."""
     found = re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]* = (\d+)", text.strip())
     return int(found.group(1)) if found else None
+
+
+def injected_delay_problems(document: Dict[str, object], directory: Path = TESTS) -> List[str]:
+    """Why an ``injected-delay`` entry is not one: it is on another rule, its file is not of the ``wall_clock`` lane, or its reason gives no number. One line each."""
+    out: List[str] = []
+    for item in document["entries"]:  # type: ignore[union-attr]
+        if item.get("kind") != "injected-delay":
+            continue
+        where = "%s %s %s #%s" % (item["file"], item["scope"], item["rule"], item["nth"])
+        if item["rule"] != "bound":
+            out.append("%s: kind injected-delay is only for the rule bound, and this one is rule %s: give it the kind that says why this %s is deliberate" % (where, item["rule"], item["rule"]))
+        elif "pytest.mark.wall_clock" not in (directory / item["file"]).read_text(encoding="utf-8"):
+            out.append("%s: a threshold on a duration belongs to the wall_clock lane: mark the file pytest.mark.wall_clock" % where)
+        elif not re.search(r"\d", item["reason"]):
+            out.append("%s: say in the reason the injected delay and the threshold, in numbers" % where)
+    return out
 
 
 def protocol_port_problems(document: Dict[str, object], found: Iterable[Violation]) -> List[str]:

@@ -21,7 +21,7 @@ import pytest
 
 from _evidence_on_failure import WIRE_LIMIT, FailureEvidence
 from _servers import LocalServer
-from _waits import wait_until
+from _waits import GESTURE_NEVER_EXPIRES, wait_until
 
 pytestmark = pytest.mark.e2e
 
@@ -114,7 +114,7 @@ def _drive(mode, firefox_binary, body):
     if mode == "in-process":
         from invisible_playwright import InvisiblePlaywright
 
-        with InvisiblePlaywright(seed=42, binary_path=firefox_binary, headless=True, humanize=False) as b:
+        with InvisiblePlaywright(seed=42, binary_path=firefox_binary, headless=True, humanize=False, extra_prefs=GESTURE_NEVER_EXPIRES) as b:
             ctx = b.new_context()
             body(ctx, ctx.new_page())
             ctx.close()
@@ -122,7 +122,8 @@ def _drive(mode, firefox_binary, body):
     from invisible_playwright._juggler.remote import launch_server
     sync_playwright = _stock_client("playwright.sync_api").sync_playwright
 
-    server = launch_server(headless=True, binary_path=firefox_binary, locale="en-US", timezone="Europe/Rome")
+    server = launch_server(headless=True, binary_path=firefox_binary, locale="en-US", timezone="Europe/Rome",
+                           extra_prefs=GESTURE_NEVER_EXPIRES)
     try:
         with sync_playwright() as p:
             browser = p.firefox.connect(server.ws_endpoint)
