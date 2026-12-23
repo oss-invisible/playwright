@@ -58,7 +58,7 @@ def test_the_services_bind_the_pairs_of_the_plan_publish_one_key_for_each_port_a
     try:
         seen: Running = Running(group, ports, group.ca_bundle)
         numbers = [(address, ports["stun_fixed_%d" % index]) for index, (address, _zero) in enumerate(pairs)]
-        assert len({number for _a, number in numbers}) == len(numbers), "a number of its own for each pair: %s" % numbers
+        assert len(set(numbers)) == len(numbers), "a number of its own on each address (the two families may be given the same one, as the lab's 3478 is on both): %s" % numbers
         assert {"stun_%d" % n: n for _a, n in numbers}.items() <= ports.items(), "one key for each port the bind took: %s" % ports
         before = len(seen.records())
         for address, number in numbers:
