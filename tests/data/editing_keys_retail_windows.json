@@ -12,6 +12,26 @@
    7,
    "="
   ],
+  "c Control+Alt+ArrowLeft": [
+   8,
+   8,
+   "="
+  ],
+  "c Control+Alt+Backspace": [
+   8,
+   8,
+   "="
+  ],
+  "c Control+Alt+a": [
+   8,
+   8,
+   "="
+  ],
+  "c Control+Alt+e": [
+   8,
+   8,
+   "="
+  ],
   "c Control+ArrowDown": [
    22,
    22,
@@ -157,6 +177,21 @@
    7,
    "="
   ],
+  "c Meta+ArrowRight": [
+   9,
+   9,
+   "="
+  ],
+  "c Meta+ArrowUp": [
+   0,
+   0,
+   "="
+  ],
+  "c Meta+Backspace": [
+   8,
+   8,
+   "="
+  ],
   "c Meta+a": [
    8,
    8,
@@ -191,6 +226,30 @@
   "i ArrowLeft": [
    7,
    7,
+   "forward",
+   "="
+  ],
+  "i Control+Alt+ArrowLeft": [
+   8,
+   8,
+   "forward",
+   "="
+  ],
+  "i Control+Alt+Backspace": [
+   8,
+   8,
+   "forward",
+   "="
+  ],
+  "i Control+Alt+a": [
+   8,
+   8,
+   "forward",
+   "="
+  ],
+  "i Control+Alt+e": [
+   8,
+   8,
    "forward",
    "="
   ],
@@ -368,6 +427,24 @@
    "forward",
    "="
   ],
+  "i Meta+ArrowRight": [
+   9,
+   9,
+   "forward",
+   "="
+  ],
+  "i Meta+ArrowUp": [
+   0,
+   0,
+   "forward",
+   "="
+  ],
+  "i Meta+Backspace": [
+   8,
+   8,
+   "forward",
+   "="
+  ],
   "i Meta+a": [
    8,
    8,
@@ -407,6 +484,30 @@
   "t ArrowLeft": [
    24,
    24,
+   "forward",
+   "="
+  ],
+  "t Control+Alt+ArrowLeft": [
+   25,
+   25,
+   "forward",
+   "="
+  ],
+  "t Control+Alt+Backspace": [
+   25,
+   25,
+   "forward",
+   "="
+  ],
+  "t Control+Alt+a": [
+   25,
+   25,
+   "forward",
+   "="
+  ],
+  "t Control+Alt+e": [
+   25,
+   25,
    "forward",
    "="
   ],
@@ -581,6 +682,24 @@
   "t Meta+ArrowLeft": [
    24,
    24,
+   "forward",
+   "="
+  ],
+  "t Meta+ArrowRight": [
+   26,
+   26,
+   "forward",
+   "="
+  ],
+  "t Meta+ArrowUp": [
+   8,
+   8,
+   "forward",
+   "="
+  ],
+  "t Meta+Backspace": [
+   25,
+   25,
    "forward",
    "="
   ],

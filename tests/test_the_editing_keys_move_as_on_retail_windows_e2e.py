@@ -40,7 +40,9 @@ FROM_A_CARET = [
     "Home", "End", "Shift+Home", "Shift+End", "Control+Home", "Control+End", "Control+Shift+Home", "Control+Shift+End",
     "Control+Backspace", "Control+Delete", "Control+Shift+Backspace", "Control+Shift+Delete", "Alt+Backspace",
     "Insert", "Control+PageUp", "Control+PageDown", "Control+a", "Control+e", "Control+k", "Control+u", "Control+w", "Control+h",
-    "Meta+ArrowLeft", "Meta+a",
+    "Meta+ArrowLeft", "Meta+ArrowRight", "Meta+ArrowUp", "Meta+Backspace", "Meta+a",
+    # What AltGr sends on Windows is Control with Alt.
+    "Control+Alt+ArrowLeft", "Control+Alt+Backspace", "Control+Alt+a", "Control+Alt+e",
 ]
 # Keys pressed with a word selected; a "|" separates the keys of one case. The paste cases copy their own text first.
 FROM_A_SELECTION = ["Shift+Delete|End|Shift+Insert", "Control+Insert|End|Shift+Insert"]
