@@ -5565,7 +5565,7 @@
   ],
   "defect": "the lab's exit gateway recorded the local port only of the connections opened for an address: a connection the browser asked for by name, as on a road whose DoH did not answer, was counted as one that had left without the proxy (suite.windows.4, job 158090832191)",
   "fix": "oss-invisible/playwright@ca198ac061d11dc6293c36280b866d4a7d47542d",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/firefox_antidetect_patch#0",
   "added": "2026-12-23"
  },
  {
@@ -5654,6 +5654,17 @@
   "defect": "a lock event of the report gave only time and level, so a canceled job did not say whether the lock ran out, the job was cancelled or the runner was told to shut down",
   "fix": "oss-invisible/playwright@f9ff870d9124245418ced106c7038c35501c697e",
   "pr": "oss-invisible/playwright#757",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_doh_through_the_proxy_e2e.py::test_a_persistent_context_that_believes_the_doh_opens_every_connection_by_address",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a persistent context made with ignore_https_errors asked its DoH again only at a navigation that did not wait for the answer, so whether the first connections carried the name or the address depended on timing",
+  "fix": "oss-invisible/firefox_antidetect_patch@94a22b95a74f2cd3b96f087789cd0d4803993ca0",
+  "pr": "oss-invisible/firefox_antidetect_patch#0",
   "added": "2026-12-23"
  }
 ]
