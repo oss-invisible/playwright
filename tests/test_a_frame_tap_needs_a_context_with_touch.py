@@ -18,12 +18,17 @@ import pytest
 from invisible_core.juggler.connection import EventListeners
 from invisible_core.juggler.lifecycle import Lifecycle
 from invisible_playwright._juggler.dispatcher import Dispatcher, ProtocolException
-from invisible_playwright._juggler.server import (NO_TOUCH_SCREEN, TAP_NOT_IMPLEMENTED, BrowserDispatcher, ElementHandleDispatcher,
-                                                FrameDispatcher, JugglerServer, PageDispatcher)
+from invisible_playwright._juggler.server import (BrowserDispatcher, ElementHandleDispatcher, FrameDispatcher, JugglerServer,
+                                                PageDispatcher)
 
 pytestmark = pytest.mark.unit
 
 STOCK = "The page does not support tap. Use hasTouch context option to enable touch support."
+#: The two refusals as a caller reads them, written here: a test of the refusal that imported them could not run on a server without it.
+NO_TOUCH_SCREEN = ("This browser declares a PC without a touch screen: use click(), or declare a touch screen in the persona "
+                   "(hardware.max_touch_points).")
+TAP_NOT_IMPLEMENTED = ("tap is not implemented: the browser cannot yet make a touch as a finger on the screen makes it; "
+                       "use click().")
 
 
 def _page(options):
