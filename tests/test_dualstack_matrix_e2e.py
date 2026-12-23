@@ -137,7 +137,8 @@ class World:
         is the one time, a guard: when it runs out the control reads a lab blocked), at the lab's DNS and DoH, whoever asks (both browsers, the proxies); ``held`` None holds nothing (``Cell.held`` of every cell but the twin). ``aaaa_first`` is the condition ``matrix.AAAA_FIRST`` of the run (``Cell.aaaa_first``, ``Reference.aaaa_first``): the lab sends the A answer of a name only after it has sent the AAAA of the
         same name to the same client. ``tls_after_ipv6`` (``Cell.tls_after_ipv6``) holds the TLS of the IPv4 connection until the IPv6 one completed. ``doh_aaaa_first`` (``Cell.doh_aaaa_first``, a run of ours behind a road) is the order of the DoH alone: its n-th A after its n-th AAAA."""
         if self.latency is not None:
-            latency.write_network(self.latency, held, [matrix.destination_host(d) for d in matrix.HE_DESTINATIONS], aaaa_first=aaaa_first, doh_aaaa_first=doh_aaaa_first, **({} if hold_https else {"hold_https": False}), **({"tls_after_ipv6": True} if tls_after_ipv6 else {}))
+            latency.write_network(self.latency, held, [matrix.destination_host(d) for d in matrix.HE_DESTINATIONS], aaaa_first=aaaa_first, doh_aaaa_first=doh_aaaa_first, **({} if hold_https else {"hold_https": False}), **({"tls_after_ipv6": True} if tls_after_ipv6 else {}),
+                                  **({"tls_names": [matrix.destination_host("dual")]} if tls_after_ipv6 and held is None else {}))
 
     def read(self, path: Path) -> List[Dict[str, Any]]:
         """The records of ``path``, every one that its server had answered before this call included."""

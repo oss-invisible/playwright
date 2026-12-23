@@ -866,7 +866,7 @@ class SiteServer:
         with self._v6_changed:
             released = self._v6_changed.wait_for(lambda: key in self._v6_done, self._profile.guard())
         self._record({"service": self.name, "event": TLS_HELD, "transport": "tcp", "family": 4, "host": name, "conn": conn, "port": self.port, "client": lab.client_of_source(source),
-                      "released_on": RELEASED_BY_IPV6_HANDSHAKE if released else RELEASED_BY_GUARD})
+                      "released_on": RELEASED_BY_IPV6_HANDSHAKE if released else RELEASED_BY_GUARD, "wall": time.time()})
 
     @staticmethod
     def _server_name_seen(tls: Any, server_name: Optional[str], _context: Any) -> None:
@@ -894,7 +894,7 @@ class SiteServer:
                 raise
             alpn = tls.selected_alpn_protocol() or "http/1.1"
             self._record({"service": self.name, "event": "handshake", "transport": "tcp", "family": family_of(source), "alpn": alpn, "host": getattr(tls, "lab_server_name", ""), "conn": conn,
-                          "port": self.port, "client": lab.client_of_source(source)})
+                          "port": self.port, "client": lab.client_of_source(source), "wall": time.time()})
             if family_of(source) == 6:        # after its record: the handshake it releases is logged after it
                 self._v6_completed(source, getattr(tls, "lab_server_name", ""))
             if alpn == "h2":

@@ -218,7 +218,8 @@ class Reference:
     #: The type of answer the network of the run holds back for the names that have both families (``_dualstack_latency``): None is the network of the lab (nothing is held), ``AAAA`` its twin. A network that holds nothing, for a run
     #: whose client has both families, whose browser has IPv6 and that has no road and is not a race on purpose (``aaaa_first``), declares the order too: the AAAA answer arrives first (``AAAA_FIRST``, ``aaaa_first``), so the family of the first connection to such a name is declared by the network (``declared_family``), never read from the race of retail.
     held: Optional[str] = None
-    #: The site holds the TLS handshake of the IPv4 connection until the one of IPv6 completed (``Profile.tls_after_ipv6``): the order in which the two succeed is decided by that event. Only with ``held`` ``AAAA``.
+    #: The site holds the TLS handshake of the IPv4 connection until the one of IPv6 completed (``Profile.tls_after_ipv6``): the order in which the two succeed is decided by that event. With ``held`` ``AAAA`` or nothing held
+    #: (then for the dual-stack name alone).
     tls_after_ipv6: bool = False
     #: Retail started on a NEW profile with the command-line flag ``-first-startup`` (``FirstStartup.sys.mjs``: the first window waits for the first Nimbus update). None (the default) is the rule of the core, written once in
     #: ``ours_starts_on_a_new_profile``: the flag goes on the run exactly when the browser of ours it is read against starts on a profile with no ``compatibility.ini``; a value written in the constructor says otherwise
@@ -3685,7 +3686,10 @@ def declared_family(reference: Reference) -> Optional[int]:
 
 def condition_text(reference: Reference) -> str:
     """The condition of the network of ``reference`` in words, as the lab error says it."""
-    held = "the lab holds the %s answer back%s" % (reference.held, ", and the TLS of the IPv4 connection until IPv6 completed its own" if reference.tls_after_ipv6 else "") if reference.held is not None else ("nothing is held, %s" % AAAA_FIRST if reference.aaaa_first else "nothing is held")
+    tls = ", and the TLS of the IPv4 connection until IPv6 completed its own" if reference.tls_after_ipv6 else ""
+    held = "the lab holds the %s answer back%s" % (reference.held, tls) if reference.held is not None else ("nothing is held, %s" % AAAA_FIRST if reference.aaaa_first else "nothing is held")
+    if reference.held is None:
+        held += tls
     return "network %s with the families %s, %s" % (reference.net, "+".join(str(f) for f in lab.client(reference.net).families), held)
 
 
@@ -3758,6 +3762,9 @@ def he_control(cell: Cell, ours: RunData, family_run: Optional[RunData]) -> Tupl
     found_by_side: Dict[str, List[str]] = {}
     sourced: Dict[str, Dict[str, Optional[str]]] = {}
     for side, run, road, held, prefs, order, https_held, tls_held in sides:
+        if run is not None and road is not None and tls_held:
+            # Behind a road only a held handshake that no IPv6 one released is a problem: whether the browser opens its IPv4 connection at all is its own race, not the lab's condition.
+            problems += ["he.control %s" % p for p in heorder.tls_hold_problems(side, destination_host("dual"), run.site_log) if ": blocked: " in p]
         if run is None or run.mozlog is None or road is not None or not hosts:
             continue
         attempts = heorder.read_files(run.mozlog) if run.mozlog else []
