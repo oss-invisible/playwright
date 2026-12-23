@@ -11,9 +11,9 @@ from invisible_playwright import InvisiblePlaywright
 pytestmark = pytest.mark.e2e
 
 
-@pytest.fixture(scope="module")
-def page():
-    with InvisiblePlaywright(seed=42, headless=True) as browser:
+@pytest.fixture
+def page(firefox_binary):
+    with InvisiblePlaywright(seed=42, headless=True, binary_path=firefox_binary) as browser:
         yield browser.new_page()
 
 
