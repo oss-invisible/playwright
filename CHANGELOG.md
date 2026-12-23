@@ -13,10 +13,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   value was ignored without a word and a page read the seed's screen. Leave `screen` out, or pin the screen at launch.
 
 ### Fixed
-- `firefox_user_prefs=get_default_stealth_prefs(seed, ...)` given to a plain Playwright launch of this package's browser now starts
-  the machine of that seed, with its `pin` and `viewport`. Before, the launch drew a second machine at random under the first one, so a
-  page could read two screens, two Windows versions or two networks, and asking for a viewport could be refused against a screen nobody
-  had asked for. Preferences composed by an older `invisible_core` are refused with an error: compose them again.
 - With `humanize`, a click, double click, hover, check or uncheck on an element below the fold, or one that appears after the call,
   walks the pointer to it like on an element in view. The page read a single `pointermove` onto the exact centre of the box (#764).
   Such a call now scrolls first and then walks, so it takes about 0.6 s longer.
