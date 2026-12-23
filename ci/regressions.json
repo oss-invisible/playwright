@@ -5530,6 +5530,17 @@
   "added": "2026-12-22"
  },
  {
+  "test": "tests/test_the_sender_of_a_held_ping_is_read_from_its_connection.py::test_the_sender_is_read_while_its_request_is_held_without_a_scan_of_the_process_table",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the e2e of the shutdown ping looked for the sender by sampling the whole process table while the endpoint slept a fixed time: a round on Windows ended with the ping received and no pass that had seen its task (tasks seen: [])",
+  "fix": "oss-invisible/playwright@406cf1c3c7e1195f0596216f63d91cdba00808d7",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-23"
+ },
+ {
   "test": "tests/test_ci_regressions_prove.py::test_the_gate_requires_the_proof_on_a_pull_request_and_on_a_branch",
   "os": [
    "linux",
