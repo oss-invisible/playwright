@@ -49,12 +49,11 @@ pytestmark = pytest.mark.unit
 HANDLE = "<element handle>"
 NOT_ATTACHED = "Element is not attached to the DOM"
 
-#: The wire methods this file serves (the client's `ElementHandle` sends 17 that the table lacked; `waitForSelector` is the one still named in
-#: `tests/gates/wire_method_debt.json`: the core's `Actions.wait_for_selector` has no root to scope it to).
+#: The wire methods this file serves (the client's `ElementHandle` sends 17 that the table lacked).
 SERVED = [
     "querySelector", "querySelectorAll", "evalOnSelector", "evalOnSelectorAll", "evaluateExpressionHandle",
     "isVisible", "isHidden", "isEnabled", "isDisabled", "isChecked", "isEditable", "waitForElementState",
-    "dblclick", "tap", "selectText", "dispatchEvent",
+    "dblclick", "tap", "selectText", "dispatchEvent", "waitForSelector",
 ]
 
 
@@ -457,3 +456,28 @@ def test_evaluate_expression_handle_on_a_handle_of_the_callers_world_takes_the_o
 def test_the_callers_code_of_evaluate_expression_handle_is_sent_once(page, element, world):
     element.call("evaluateExpressionHandle", {"expression": "e => e", "isFunction": True, "arg": arg({"v": "null"})})
     assert world.evaluate_raw.call_count == 1 and len(calls_of_the_function(world)) == 1
+
+
+# ---------------------------------------------------------------------------------------------------------------------------------------------------------
+#  Waiting inside the element
+# ---------------------------------------------------------------------------------------------------------------------------------------------------------
+def test_wait_for_selector_waits_inside_the_element_and_hands_back_a_handle_of_its_frame(page, element):
+    page.actions.wait_for_selector.return_value = "child-1"
+    answer = element.call("waitForSelector", {"selector": "span.x", "state": "attached", "strict": True, "timeout": 5000})
+    call = page.actions.wait_for_selector.call_args
+    assert call.args == ("span.x",), call
+    assert call.kwargs == {"state": "attached", "timeout": 5.0, "frame_id": "main", "strict": True, "root": "el-1"}, call
+    child = handle_of(page, answer["element"])
+    assert child.object_id == "child-1" and child.frame is page.frame
+
+
+def test_wait_for_selector_that_ends_with_no_element_answers_none(page, element):
+    page.actions.wait_for_selector.return_value = None
+    assert element.call("waitForSelector", {"selector": "span.x", "state": "hidden", "timeout": 5000}) == {"element": None}
+
+
+def test_the_frame_s_own_wait_names_no_root(page):
+    """A frame looks in its document: the call to the core is the one it has always made."""
+    page.actions.wait_for_selector.return_value = None
+    page.frame.call("waitForSelector", {"selector": "span.x", "state": "detached", "timeout": 5000})
+    assert "root" not in page.actions.wait_for_selector.call_args.kwargs
