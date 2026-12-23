@@ -49,7 +49,8 @@ SITE = "page-a.example.com"
 UNKNOWN_SUFFIX = "page-a.test"
 #: The address both names have in this file's zone: the site's own, so a connection to it can only be for the site. Nothing listens there: the proxy and the gateway carry it to the lab's ports.
 SITE_ADDRESS = "127.0.0.90"
-PROXY_PREFS = {"network.proxy.allow_hijacking_localhost": True, "network.proxy.no_proxies_on": "", **DOH_PROVIDER_PREFS}
+# ``allow-rfc1918``: the zone answers a loopback address, which the DoH client drops without it.
+PROXY_PREFS = {"network.proxy.allow_hijacking_localhost": True, "network.proxy.no_proxies_on": "", "network.trr.allow-rfc1918": True, **DOH_PROVIDER_PREFS}
 ROADS = ("direct", "proxy", "socks5")
 HTTPS = ("refused", "reset", "mute", "no-tls", "wrong-name", "answers-404")
 
