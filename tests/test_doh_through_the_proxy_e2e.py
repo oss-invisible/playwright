@@ -524,13 +524,18 @@ SLOW_S = 3.0
 NEVER_S = 600.0
 
 
-def _load_page_a(firefox_binary, gw, pages):
-    with _launch(firefox_binary, gw.proxy) as browser:
-        context, page = _page_in(browser)
+def _load_page_a(firefox_binary, doh, gw, pages, tmp_path):
+    """The page of the default context of a persistent launch, whose profile trusts the lab CA that signs the DoH: the confirmation is put at the birth of the road of the launch, before any context can be told to
+    ignore certificate errors, so a certificate it does not trust would refuse it for that and not for its time."""
+    ca = LabCa(tmp_path)
+    doh.use_certificate(*ca.leaf("doh", [ds.DOH_HOST], ["127.0.0.1"], None))
+    profile = tmp_path / "profile"
+    for line in add_ca_to_profile(firefox_binary, profile, ca.ca_b64, tmp_path / "xpcshell"):
+        print("LAB-CA %s" % line)
+    with _launch(firefox_binary, gw.proxy, profile_dir=profile) as session:
+        page = session.pages[0] if session.pages else session.new_page()
         page.goto(pages.url("page-a.test"), wait_until="load", timeout=30000)
-        text = _text(page)
-        context.close()
-    return text
+        return _text(page)
 
 
 def _named_for_the_pages(gw, pages):
@@ -538,10 +543,10 @@ def _named_for_the_pages(gw, pages):
     return {host for host, port in gw.connects if port == pages.port}
 
 
-def test_a_doh_slow_only_to_open_its_first_connection_leaves_the_road_by_address(firefox_binary, doh, pages, gateway, watcher):
+def test_a_doh_slow_only_to_open_its_first_connection_leaves_the_road_by_address(firefox_binary, doh, pages, gateway, watcher, tmp_path):
     """The confirmation is the first question, so it pays for the CONNECT, TLS and h2 that no lookup after it pays. A DoH that is slow only there is confirmed, and the road takes addresses."""
     gw1 = gateway("gw1", first_doh_connect_delay=SLOW_S)
-    text = _load_page_a(firefox_binary, gw1, pages)
+    text = _load_page_a(firefox_binary, doh, gw1, pages, tmp_path)
     watcher.stop()
 
     why = _why(doh, gw1)
@@ -553,11 +558,11 @@ def test_a_doh_slow_only_to_open_its_first_connection_leaves_the_road_by_address
 
 
 @pytest.mark.parametrize("delay_s", [SLOW_S, NEVER_S], ids=["every-answer-slow", "never-answers"])
-def test_a_doh_that_would_fail_the_lookups_leaves_the_name_to_the_proxy(firefox_binary, doh, pages, gateway, watcher, delay_s):
+def test_a_doh_that_would_fail_the_lookups_leaves_the_name_to_the_proxy(firefox_binary, doh, pages, gateway, watcher, tmp_path, delay_s):
     """A DoH whose every answer is slower than a lookup is given, or that never answers, is not confirmed: the proxy is given the name."""
     doh.delay_s = delay_s
     gw1 = gateway("gw1")
-    text = _load_page_a(firefox_binary, gw1, pages)
+    text = _load_page_a(firefox_binary, doh, gw1, pages, tmp_path)
     watcher.stop()
 
     why = _why(doh, gw1)
