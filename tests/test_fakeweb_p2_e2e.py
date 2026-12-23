@@ -12,6 +12,7 @@ from __future__ import annotations
 import importlib
 import json
 import pathlib
+import re
 import sys
 
 import pytest
@@ -77,56 +78,46 @@ def test_every_hard_page_reaches_networkidle_every_time_on_a_reused_routed_page(
     assert not bad, "%d of %d navigations did not reach networkidle:\n  %s" % (len(bad), len(cells), "\n  ".join(bad[:12]))
 
 
-def _web_processes(root_pid):
-    """The pids of the engine's web content processes (`-contentproc ... tab`) below `root_pid`."""
-    import psutil
-
-    found = set()
-    try:
-        children = psutil.Process(root_pid).children(recursive=True)
-    except psutil.Error:
-        return found
-    for process in children:
-        try:
-            cmd = process.cmdline()
-        except psutil.Error:
-            continue
-        if "-contentproc" in cmd and cmd[-1] == "tab":
-            found.add(process.pid)
-    return found
-
-
-def test_the_other_origin_of_the_fake_web_is_another_site_in_another_process(firefox_binary):
+def test_the_other_origin_of_the_fake_web_is_another_site_in_another_process(firefox_binary, tmp_path, monkeypatch):
     """The page origin and the other origin must be two SITES (127.0.0.1 and localhost), or a frame of the other origin stays in the
     page's process and the fake web can never exercise a request of a frame of another process (the third cause of the stalled
-    networkidle). With the spares off every new content process was started for a page: the page `ad_iframes` has frames of the
-    other origin, so loading it must add at least one. With no spare and no preloaded new tab a content process starts only for a
-    document, so the set read once a page has loaded is complete: nothing is waited for by a duration."""
+    networkidle). The page `ad_iframes` has frames of the other origin, so the engine must give a process the type of that site.
+    The types are read from the engine's own log, which names the type of every process it creates
+    (``Setting remoteType of process <pid> to <type>``): a count of new processes would also count one that is not a frame's."""
     from invisible_playwright._juggler.remote import launch_server
 
     sync_playwright = _stock_client()
     origin, other, stop = sites.start((0, 0))
+    log = tmp_path / "proc"
+    monkeypatch.setenv("MOZ_LOG", "Process:5,timestamp,sync")
+    monkeypatch.setenv("MOZ_LOG_FILE", str(log))
+
+    def types():
+        found = []
+        for path in sorted(tmp_path.glob(log.name + "*")):
+            found += re.findall(r"Setting remoteType of process \d+ to (\S+)", path.read_text(encoding="utf-8", errors="replace"))
+        return found
+
+    def of_the_other_site():
+        return [t for t in types() if t.split("^")[0] == "webIsolated=http://localhost"]
+
     server = launch_server(headless=True, binary_path=firefox_binary, locale="en-US", timezone="Europe/Rome",
-                           extra_prefs={"dom.ipc.processPrelaunch.enabled": False, "browser.newtab.preload": False})
+                           extra_prefs={"dom.ipc.processPrelaunch.enabled": False})
     try:
         assert origin.split(":")[1] != other.split(":")[1], "A and O are the same host: %s %s" % (origin, other)
         with sync_playwright() as p:
             browser = p.firefox.connect(server.ws_endpoint)
             context = browser.new_context()
             page = context.new_page()
-            page.goto(origin + "/p/quiet", wait_until="load")
-            before = _web_processes(server.process.pid)
             page.goto(origin + "/p/ad_iframes", wait_until="load")
-            # until the engine has the new process (a condition, with a deadline far beyond a healthy run), not after a fixed pause
-            wait_until(lambda: len(_web_processes(server.process.pid) - before) >= 1, 60, lambda: page.wait_for_timeout(100))
-            after = _web_processes(server.process.pid)
+            # until the engine has said the type (a condition, with a deadline far beyond a healthy run), not after a fixed pause
+            wait_until(lambda: of_the_other_site(), 60, lambda: page.wait_for_timeout(100))
             context.close()
             browser.close()
     finally:
         server.close()
         stop()
-    assert len(after - before) >= 1, "the frames of the other origin added no process: before %s, after %s" % (
-        sorted(before), sorted(after))
+    assert of_the_other_site(), "no process of the other site: the engine named %s" % sorted(set(types()))
 
 
 LOADERS = 3
