@@ -92,6 +92,8 @@ class Watcher:
         self.process_names: List[str] = []
         #: pids of the matching descendants seen.
         self.watched_pids: Set[int] = set()
+        #: ``{pid: (name, parent pid, parent name)}`` of each watched process, as first seen.
+        self.pid_info: dict = {}
         self.samples = 0
         self._seen_keys: Set[tuple] = set()
         self._stop = threading.Event()
@@ -149,6 +151,12 @@ class Watcher:
                 if not any(m in name.lower() for m in self.match):
                     continue
                 self.watched_pids.add(child.pid)
+                if child.pid not in self.pid_info:
+                    try:
+                        parent = child.parent()
+                        self.pid_info[child.pid] = (name, child.ppid(), parent.name() if parent else "")
+                    except psutil.Error:
+                        self.pid_info[child.pid] = (name, 0, "")
                 try:
                     connections = _connections_of(child)
                 except (psutil.Error, OSError):

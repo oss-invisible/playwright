@@ -61,6 +61,7 @@ import pathlib
 import shutil
 import sys
 import tempfile
+import time
 from typing import Any, Dict, List, Optional, Tuple
 from unittest import mock
 
@@ -179,7 +180,7 @@ def _control(sync_playwright: Any, proxy: lab_of.LabProxy, kind: str, drive: Any
         shutil.rmtree(profile, ignore_errors=True)
 
 
-def _ours(sync_playwright: Any, lab: Lab, proxy: lab_of.LabProxy, kind: str, binary: str, drive: Any, echoes: Echoes) -> Any:
+def _ours(sync_playwright: Any, lab: Lab, proxy: lab_of.LabProxy, kind: str, binary: str, drive: Any, echoes: Echoes, prefs: Optional[Dict[str, Any]] = None) -> Any:
     """Ours, served behind the double (the proxy goes to the core, the DoH provider is the FakeDoh's), driven by the stock client as ``run_on_candidate`` drives it. No zone, no language and no exit are given: the core asks where it leaves
     from through the double, and the authority of the echoes is the one it is given for that question (``REQUESTS_CA_BUNDLE``, as the dual-stack lab gives it), for the length of the session. The birth of ours ends when the launch returns:
     the double is marked there, before the first page.
@@ -191,10 +192,20 @@ def _ours(sync_playwright: Any, lab: Lab, proxy: lab_of.LabProxy, kind: str, bin
     activity of the browser) do not accept it, and their TLS failures at the FakeDoh are expected: no assertion counts them.
 
     ``ignoreHTTPSErrors`` changes nothing of what the site serves or sees: the fake web is served in plain HTTP on 127.0.0.1 (``sites.py`` and ``journey_site.py``), and the only TLS the option touches is the one toward the FakeDoh."""
+    from invisible_playwright._juggler import server as juggler_server
     from invisible_playwright._juggler.remote import launch_server
 
-    with mock.patch.dict(os.environ, {cells.CA_BUNDLE_VARIABLE: str(echoes.bundle)}):
-        server = launch_server(headless=True, binary_path=binary, proxy={"server": "%s://127.0.0.1:%d" % (kind, proxy.port)}, extra_prefs=_ours_prefs(),
+    profiles: List[str] = []
+
+    class _RememberedFiles(juggler_server.SessionFiles):
+        """The product's own, which also says which folder the profile of this launch is in (for the print of its road)."""
+
+        def __init__(self, *args: Any, **kwargs: Any) -> None:
+            super().__init__(*args, **kwargs)
+            profiles.append(str(self.profile))
+
+    with mock.patch.dict(os.environ, {cells.CA_BUNDLE_VARIABLE: str(echoes.bundle)}), mock.patch.object(juggler_server, "SessionFiles", _RememberedFiles):
+        server = launch_server(headless=True, binary_path=binary, proxy={"server": "%s://127.0.0.1:%d" % (kind, proxy.port)}, extra_prefs=_ours_prefs() if prefs is None else prefs,
                                context_options={"ignoreHTTPSErrors": True})
         proxy.mark("birth")
         try:
@@ -205,7 +216,35 @@ def _ours(sync_playwright: Any, lab: Lab, proxy: lab_of.LabProxy, kind: str, bin
                 finally:
                     browser.close()
         finally:
+            _print_the_road(profiles, "skip" if prefs is None else "no skip", None if prefs is None else "doh-none")
             server.close()
+
+
+def _keep(line: str) -> None:
+    """In the captured output and in the evidence of the job (``invpw-evidence/fakeweb-roads.txt``), which is kept also when the run is green."""
+    print(line)
+    if os.environ.get("RUNNER_TEMP"):
+        folder = pathlib.Path(os.environ["RUNNER_TEMP"]) / "invpw-evidence"
+        folder.mkdir(parents=True, exist_ok=True)
+        with (folder / "fakeweb-roads.txt").open("a", encoding="utf-8") as record:
+            record.write("%s | %s\n" % (os.environ.get("PYTEST_CURRENT_TEST", ""), line))
+
+
+def _print_the_road(profiles: List[str], launch: str, wait_for: Optional[str]) -> None:
+    """The road of the launch as the browser holds it: the lines of ``prefs.js`` of ``network.trr.stealth.roads``. Firefox saves the file a while after a change: the read waits for ``wait_for`` (else for any line), 30 s at most."""
+    for profile in profiles:
+        lines: List[str] = []
+        deadline = time.monotonic() + 30
+        while time.monotonic() < deadline:
+            try:
+                saved = pathlib.Path(profile, "prefs.js").read_text(encoding="utf-8", errors="replace")
+            except OSError:
+                saved = ""
+            lines = [line for line in saved.splitlines() if "network.trr.stealth.roads" in line]
+            if any((wait_for or "") in line for line in lines):
+                break
+            time.sleep(0.5)
+        _keep("ROAD (%s): %s" % (launch, lines or "no line of network.trr.stealth.roads saved"))
 
 
 def _p2_problems(candidate, stock, may_lose) -> List[str]:
@@ -287,6 +326,8 @@ def _legs(lab: Lab, kind: str, names_only: bool, binary: str, drive_of: Any, dou
                     outcome = _ours(sync_playwright, lab, proxy, kind, binary, run, echoes)
             finally:
                 proxy.stop()
+            _keep("CONNECTS of %s behind %s: %s" % (leg, double, [_full(r) for r in proxy.records if r.get("command") == "CONNECT"]))
+            _keep("ECHOES of %s behind %s: %s" % (leg, double, echoes.records[asked:]))
             out[leg] = _checked(leg, double, port, outcome, list(proxy.records), tls_failures=lab.doh.tls_failures[marked:], profile=profile)
             if leg == "ours":
                 out["echo_log"] = list(echoes.records[asked:])
@@ -355,3 +396,16 @@ def test_the_fake_web_behind_a_proxy_double_ends_as_stock_behind_the_same_double
                              "(tests/_dualstack_matrix.py check_exit_asked); the echoes could not serve: %s. What: %s. How to fix: read what the double did with the CONNECTs to port 443 of the echo names and echo literals "
                              "(a literal is refused by a double that takes names only, so the road by name must open) and correct the part of ours that asks. %s"
                              % (double, profile.upper(), legs["echo_failures"], unasked.signature, RULE))
+
+
+def test_the_road_of_a_launch_whose_doh_is_not_believed_is_printed(lab, firefox_binary):
+    """Diagnostic: the same launch of ours behind the socks5 double without ``confirmationNS`` ``skip``, to read the road the browser gives it (expected: ``doh-none``). It asserts nothing."""
+    with _echoes(lab) as echoes:
+        proxy = lab_of._start_proxy(lab, "socks5", "fakeweb-road-noskip", dsp.UDP_NONE, names_only=False)
+        proxy.number_records()
+        echoes.served_by(proxy)
+        _route_doh(lab, proxy)
+        try:
+            _ours(_stock_client(), lab, proxy, "socks5", firefox_binary, lambda browser: browser.new_page().goto("about:blank"), echoes, prefs=_doh_prefs())
+        finally:
+            proxy.stop()

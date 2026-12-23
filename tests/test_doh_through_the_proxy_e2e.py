@@ -72,6 +72,8 @@ from __future__ import annotations
 import base64
 import http.server
 import ipaddress
+import json
+import os
 import threading
 import time
 from pathlib import Path
@@ -229,9 +231,23 @@ def _assert_every_connection_went_through_the_gateway(doh, *proxies):
         assert problems == [], "%s: the form of the road is not the one of its declaration: %s" % (proxy.name, problems) + why
 
 
+def _write_what_the_watcher_saw(watcher, trap) -> None:
+    """The direct connections, the questions to the machine's resolver and the watched processes, in the evidence of the job and in the captured output, before anything is asserted."""
+    seen = {"test": os.environ.get("PYTEST_CURRENT_TEST", ""), "direct": [repr(c) for c in watcher.direct],
+            "resolver_queries": [repr(q) for q in trap.queries] if trap is not None else None,
+            "processes": {str(pid): info for pid, info in sorted(watcher.pid_info.items())}}
+    print("STAYED HOME: %s" % json.dumps(seen))
+    if os.environ.get("RUNNER_TEMP"):
+        folder = Path(os.environ["RUNNER_TEMP"]) / "invpw-evidence"
+        folder.mkdir(parents=True, exist_ok=True)
+        with (folder / "stayed-home.jsonl").open("a", encoding="utf-8") as record:
+            record.write(json.dumps(seen) + "\n")
+
+
 def _assert_stayed_home(watcher, trap=None, doh=None, *proxies):
     """Nothing went past the gateway (no direct connection), nothing asked the machine's resolver, and (when the
     FakeDoh and the proxies are given) every connection is accounted for at a gateway."""
+    _write_what_the_watcher_saw(watcher, trap)
     if doh is not None:
         _assert_every_connection_went_through_the_gateway(doh, *proxies)
     assert watcher.watched_pids, ("the watcher never saw a browser process (it saw: %s): a watcher that cannot see "
