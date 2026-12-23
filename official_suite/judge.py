@@ -66,6 +66,8 @@ def judge(stock, differences, groups, results, broken, fresh_stock=False, releas
             reds.append(f"{key}: group {group} is not in groups.tsv")
         elif release and groups[group]["open"] == "yes":
             reds.append(f"{key}: group {group} is still open, a release cannot carry it")
+        if group in groups and groups[group].get("class") == "race" and groups[group]["message"] == "-":
+            reds.append(f"{key}: group {group} is a race and names no message, it would accept any failure")
         if key not in stock:
             reds.append(f"{key}: listed in differences.tsv and not in stock.tsv")
     for system in SYSTEMS:

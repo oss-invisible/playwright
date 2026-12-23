@@ -50,6 +50,16 @@ def test_a_listed_race_may_end_either_way_and_only_with_its_own_message():
     assert judge.judge(STOCK, listed, groups, ours(b=("failed", "'' == 'theFrameName'")), []) == []
     assert "does not name" in judge.judge(STOCK, listed, groups, ours(b=("failed", "Timeout")), [])[0]
     assert "still open" in judge.judge(STOCK, listed, groups, ours(), [], release=True)[0]
+    unnamed = {"F215": {"class": "race", "open": "yes", "message": "-"}}
+    assert "names no message" in judge.judge(STOCK, listed, unnamed, ours(), [])[0]
+
+
+def test_the_race_of_the_frame_name_accepts_only_the_empty_name():
+    groups = {row["group"]: row for row in judge.table((judge.HERE / "groups.tsv").read_text(encoding="utf-8"))}
+    listed = {("linux", "m::b"): "F215"}
+    assert judge.judge(STOCK, listed, groups, ours(b=("failed", "AssertionError: assert '' == 'theFrameName'")), []) == []
+    swapped = ours(b=("failed", "AssertionError: assert 'theFrameName' == 'theFrameId'"))
+    assert "does not name" in judge.judge(STOCK, listed, groups, swapped, [])[0]
 
 
 def test_a_test_that_did_not_run_and_an_unknown_one_are_red():
