@@ -93,10 +93,23 @@ def activation_wait(text):
     return text.replace("this._window.focus();\n", wait)
 
 
+def late_focus(text):
+    """Forces the order of the red: the window is brought forward 200 ms after the press has been handed over, as when
+    the system delivers the activation late. The presses of the two pages then go with no deactivation between them."""
+    focus = "this._window.focus();\n"
+    assert text.count(focus) == 1, "focus call found %d times" % text.count(focus)
+    return text.replace(focus, "const late = this._window;\n      setTimeout(() => late.focus(), 200);\n")
+
+
 def main():
     wanted = {"protocol/PageHandler.js": page_handler, "content/FrameTree.js": frame_tree}
-    if "--wait" in sys.argv[2:]:
-        wanted["TargetRegistry.js"] = activation_wait
+    changes = [f for flag, f in (("--wait", activation_wait), ("--late", late_focus)) if flag in sys.argv[2:]]
+    if changes:
+        def registry(text):
+            for change in changes:      # the wait first: it keeps the one focus call the late one replaces
+                text = change(text)
+            return text
+        wanted["TargetRegistry.js"] = registry
     done = []
     for jar in ("omni.ja", "browser/omni.ja"):
         path = os.path.join(sys.argv[1], jar)
