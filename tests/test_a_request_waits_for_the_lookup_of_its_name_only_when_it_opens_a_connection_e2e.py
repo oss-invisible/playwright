@@ -162,7 +162,7 @@ _STAMPS = """(() => {
   if (window.__failed[u]) return {error: window.__failed[u]};
   const e = performance.getEntriesByName(u)[0];
   if (!window.__done[u] || !e) return null;
-  return {opened: e.connectEnd > e.connectStart, connect: e.connectEnd - e.connectStart, answer: e.responseStart - e.requestStart, held: e.responseStart - e.requestStart >= %d};
+  return {opened: e.connectEnd > e.connectStart, before: e.requestStart < e.connectEnd, connect: e.connectEnd - e.connectStart, answer: e.responseStart - e.requestStart, held: e.responseStart - e.requestStart >= %d};
 })()""" % (CONNECT_S * 1000 / 2)
 
 
@@ -191,8 +191,8 @@ def retail_direct_stamps(lab):
 
 
 def _as_direct(readings: List[Dict[str, Any]]) -> bool:
-    """Whether every request reads a connection phase and none reads the tunnel between ``requestStart`` and ``responseStart``."""
-    return all(r.get("opened") and not r.get("held") for r in readings)
+    """Whether every request reads a connection phase that ends before ``requestStart`` and none reads the tunnel between ``requestStart`` and ``responseStart``."""
+    return all(r.get("opened") and not r.get("before") and not r.get("held") for r in readings)
 
 
 def _as_a_proxy(readings: List[Dict[str, Any]]) -> bool:
