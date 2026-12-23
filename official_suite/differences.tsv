@@ -183,8 +183,6 @@ tests.async.test_browsertype_connect::test_should_upload_a_folder[firefox]	linux
 tests.async.test_browsertype_connect::test_should_upload_a_folder[firefox]	windows	F178-3x
 tests.async.test_browsertype_connect::test_should_upload_large_file[firefox]	linux	F178-3x
 tests.async.test_browsertype_connect::test_should_upload_large_file[firefox]	windows	F178-3x
-tests.async.test_click::test_click_a_button_in_scrolling_container_with_offset[firefox]	linux	F178e
-tests.async.test_click::test_click_a_button_in_scrolling_container_with_offset[firefox]	windows	F178e
 tests.async.test_click::test_click_offscreen_buttons[firefox]	linux	F178e
 tests.async.test_click::test_click_offscreen_buttons[firefox]	windows	F178e
 tests.async.test_click::test_click_should_accept_timedelta_for_timeout[firefox]	linux	F178e
@@ -742,8 +740,6 @@ tests.async.test_network::test_set_extra_http_headers_should_work_with_extra_hea
 tests.async.test_network::test_set_extra_http_headers_should_work_with_extra_headers_from_browser_context[firefox]	windows	F178p
 tests.async.test_network::test_set_extra_http_headers_should_work_with_redirects[firefox]	linux	F178h
 tests.async.test_network::test_set_extra_http_headers_should_work_with_redirects[firefox]	windows	F178h
-tests.async.test_network::test_should_report_response_headers_array[firefox]	linux	F178h
-tests.async.test_network::test_should_report_response_headers_array[firefox]	windows	F178h
 tests.async.test_page::test_add_style_tag_should_throw_when_added_with_content_to_the_CSP_page[firefox]	linux	F178f
 tests.async.test_page::test_add_style_tag_should_throw_when_added_with_content_to_the_CSP_page[firefox]	windows	F178f
 tests.async.test_page::test_close_event_should_work_with_window_close[firefox]	linux	F178-2
