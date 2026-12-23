@@ -172,7 +172,7 @@ def test_a_teardown_error_does_not_hide_why_the_test_failed(tmp_path):
     subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "plugin_log", "-p", "no:cacheprovider", "test_launch.py"],
                    cwd=tmp_path, env=env, capture_output=True)
     end = [line for line in map(json.loads, log.read_text(encoding="utf-8").splitlines()) if "end" in line]
-    assert [(line["outcome"], line["message"]) for line in end] == [("failed", "ValueError: refused by name")]
+    assert [(line["outcome"], line["message"]) for line in end] == [("failed", "ValueError: refused by name | teardown: AssertionError: teardown")]
 
 
 def test_the_lists_only_shorten():

@@ -9,7 +9,8 @@ import re
 
 import pytest
 
-#: A test that failed in its call and then in its teardown is "failed" with the message of the call: the teardown's is the aftermath.
+#: A test that failed in its call and then in its teardown is "failed" and keeps both messages: the call's says why, and the teardown's can be
+#: the only one that names what the client refused (an event listener raises, the call times out, the close raises the refusal again).
 RANK = {"passed": 0, "skipped": 1, "error": 2, "failed": 3}
 _seen = {}
 
@@ -74,8 +75,11 @@ def _message(report):
 def pytest_runtest_logreport(report):
     outcome = "failed" if report.failed and report.when == "call" else "error" if report.failed else "skipped" if report.skipped else "passed"
     old = _seen.get(report.nodeid)
+    message = "" if outcome == "passed" else " ".join(_message(report).split())[:300]
     if old is None or RANK[outcome] > RANK[old[0]]:
-        _seen[report.nodeid] = (outcome, "" if outcome == "passed" else " ".join(_message(report).split())[:300])
+        _seen[report.nodeid] = (outcome, message)
+    elif old[0] == "failed" and outcome == "error" and not old[1].startswith("late page errors:"):     # judge.py reads that one whole
+        _seen[report.nodeid] = (old[0], f"{old[1]} | teardown: {message}")
 
 
 def pytest_runtest_logfinish(nodeid, location):
