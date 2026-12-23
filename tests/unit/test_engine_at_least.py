@@ -153,6 +153,7 @@ def test_the_release_being_made_carries_only_its_own_properties():
                                                        "tests/test_css_media_reads_the_declared_screen_and_pointer_e2e.py",
                                                        "tests/test_drm_decoding_info_is_the_declared_one_e2e.py",
                                                        "tests/test_opfs_names_refuse_a_backslash_e2e.py",
+                                                       "tests/test_the_name_of_a_frame_is_what_its_element_says_e2e.py",
                                                        "tests/test_webcodecs_h264_times_are_those_of_windows_e2e.py",
                                                        "tests/test_webgl_declared_limits_e2e.py"]
 

@@ -66,7 +66,8 @@
       "presses close in time and place count as on Windows",
       "the pointer of a PC with a touch screen is its declaration in every context",
       "decodingInfo with a key system answers the declared values",
-      "a WebGL context enforces the limits it declares"
+      "a WebGL context enforces the limits it declares",
+      "the name of a frame is what its element says when it changes, on the same site and on another"
     ],
     "files": {
       "tests/test_a_refused_first_doh_connect_is_retried_e2e.py": "behind a SOCKS5 proxy that holds the DoH longer than the engine waits at the birth of a context, a later navigation of the context asks the DoH again and goes by the address; on an older engine the road keeps the name for the life of the context",
@@ -85,7 +86,8 @@
       "tests/test_close_clicks_count_as_on_windows_e2e.py": "four presses on one point count 1, 2, 3, 2 and two click calls are a double click; on an older engine every press counts 1",
       "tests/test_css_media_reads_the_declared_screen_and_pointer_e2e.py": "a context with has_touch reads the pointer of the declared machine (no call turns the touch on); on an older engine the override wins and it reads a coarse pointer",
       "tests/test_drm_decoding_info_is_the_declared_one_e2e.py": "decodingInfo with a key system answers as the plain call does; on an older engine only the access is asserted",
-      "tests/test_webgl_declared_limits_e2e.py": "a call past a declared limit is refused with the retail error; on an older engine the context takes it"
+      "tests/test_webgl_declared_limits_e2e.py": "a call past a declared limit is refused with the retail error; on an older engine the context takes it",
+      "tests/test_the_name_of_a_frame_is_what_its_element_says_e2e.py": "frame.name follows a rename, a name set after the frame is appended and a name set before a cross-site navigation while the embedder is busy; on an older engine the name of a frame of another site does not follow its element"
     }
   }
 }
