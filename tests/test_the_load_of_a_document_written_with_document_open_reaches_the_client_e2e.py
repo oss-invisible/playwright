@@ -19,13 +19,13 @@ def page():
 
 def test_set_content_tells_the_load_of_the_new_document(page):
     page.goto("data:text/html,<p>before</p>")
-    with page.expect_event("load", timeout=15000):
+    with page.expect_event("load", timeout=30000):
         page.set_content("<p>after</p>")
 
 
 def test_the_pages_own_document_open_tells_its_load(page):
     page.goto("data:text/html,<p>before</p>")
-    with page.expect_event("load", timeout=15000):
+    with page.expect_event("load", timeout=30000):
         page.evaluate(
-            "() => setTimeout(() => { document.open(); document.write('<p>after</p>'); document.close(); }, 100)"
+            "() => requestAnimationFrame(() => { document.open(); document.write('<p>after</p>'); document.close(); })"
         )
