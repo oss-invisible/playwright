@@ -57,7 +57,8 @@
       "a private file system name with a backslash is refused on every host",
       "behind a proxy, a DoH that did not answer at the birth of a road is asked again at the start of a navigation",
       "a response header the server sent on two lines reaches the client on two lines, the value in force where a cached response was updated",
-      "the events of an inserted text are born before the page handles them"
+      "the events of an inserted text are born before the page handles them",
+      "the name of a frame is what its element says when it changes, on the same site and on another"
     ],
     "files": {
       "tests/test_a_refused_first_doh_connect_is_retried_e2e.py": "behind a SOCKS5 proxy that holds the DoH longer than the engine waits at the birth of a context, a later navigation of the context asks the DoH again and goes by the address; on an older engine the road keeps the name for the life of the context",
@@ -69,7 +70,8 @@
       "tests/test_copied_html_is_shaped_as_on_windows_e2e.py": "a paste event, beforeinput, clipboard.read() and dragstart read the HTML retail Firefox on Windows gives; on an older engine a Linux host has no CF_HTML envelope and writes other line breaks",
       "tests/test_opfs_names_refuse_a_backslash_e2e.py": "getFileHandle of a name with a backslash is rejected with a TypeError on Linux and Windows; on an older engine it is only printed",
       "tests/test_a_repeated_response_header_keeps_its_lines_e2e.py": "headers_array() keeps the two lines of a repeated header, on a first load and after a 304; on an older engine they are one line",
-      "tests/test_an_inserted_text_is_born_before_the_page_sees_it_e2e.py": "the events of insert_text() carry a time of before the handler that reads them; on an older engine they are born at their delivery"
+      "tests/test_an_inserted_text_is_born_before_the_page_sees_it_e2e.py": "the events of insert_text() carry a time of before the handler that reads them; on an older engine they are born at their delivery",
+      "tests/test_the_name_of_a_frame_is_what_its_element_says_e2e.py": "frame.name follows a rename, a name set after the frame is appended and a name set before a cross-site navigation while the embedder is busy; on an older engine the name of a frame of another site does not follow its element"
     }
   }
 }
