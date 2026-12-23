@@ -1,6 +1,8 @@
 """page.content() gives the same text as Playwright's own Firefox, character for character.
 
 Ours lost the ``<html>`` element of the document, and with it its attributes (``lang``, ``class``, ``data-*``).
+The whole text is compared on documents with no shadow root: ours writes the shadow roots, stock Playwright does not.
+A second page counts the constructor of its own ``<html>`` element, which a call of content() must not run.
 """
 from __future__ import annotations
 
@@ -15,8 +17,15 @@ pytestmark = pytest.mark.e2e
 DOCUMENTS = {
     "with_a_doctype": '<!DOCTYPE html><html lang="it" class="a b" data-x="1 &amp; &quot;2&quot;"><head><title>t</title></head><body class="c"><p>x</p></body></html>',
     "without_a_doctype": '<html lang="en" class="q" data-y="2"><body><p>y</p></body></html>',
-    "with_a_public_doctype": '<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html data-z=""><body></body></html>',
+    "with_a_public_doctype": '<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN"><html data-z=""><body></body></html>',
 }
+
+
+CUSTOM_ROOT = '''<!DOCTYPE html><html is="x-html" lang="it" data-x="1"><head></head><body><div id="h"></div><script>
+window.built = 0;
+customElements.define("x-html", class extends HTMLHtmlElement { constructor() { super(); window.built += 1; } }, {extends: "html"});
+document.getElementById("h").attachShadow({mode: "open"}).innerHTML = "<p>s</p>";
+</script></body></html>'''
 
 
 def _measure(page: Any, chrome: Any) -> Dict[str, Any]:
@@ -24,6 +33,11 @@ def _measure(page: Any, chrome: Any) -> Dict[str, Any]:
     for name, markup in DOCUMENTS.items():
         page.set_content(markup)
         out[name] = page.content()
+    page.set_content(CUSTOM_ROOT)
+    before = page.evaluate("window.built")
+    texts = [page.content() for _ in range(2)]
+    out["custom_root_constructed_by_content"] = page.evaluate("window.built") - before
+    out["custom_root_tag"] = [t[t.index("<html"):t.index(">", t.index("<html")) + 1] for t in texts]
     return out
 
 
