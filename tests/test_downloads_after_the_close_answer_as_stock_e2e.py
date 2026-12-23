@@ -66,10 +66,14 @@ def _steps(context, url, target, before_close=None):
     }, folder
 
 
-def _on_stock(target, before_close=None):
+def _on_stock(target, before_close=None, profile=None):
+    """The same steps on stock: a context of a browser, or with ``profile`` the persistent context that is the browser."""
     srv, url, release = _serve_held()
     try:
         with stock_playwright()() as p:
+            if profile is not None:
+                context = p.firefox.launch_persistent_context(profile, accept_downloads=True)
+                return _steps(context, url, target, before_close)[0]
             browser = p.firefox.launch()
             try:
                 return _steps(browser.new_context(accept_downloads=True), url, target, before_close)[0]
@@ -84,7 +88,8 @@ def _on_stock(target, before_close=None):
 def test_the_downloads_go_with_their_context_as_on_stock(firefox_binary, tmp_path, persistent):
     from invisible_playwright import InvisiblePlaywright
 
-    stock = in_a_thread_of_its_own(lambda: _on_stock(str(tmp_path / "stock.bin")))
+    stock_profile = str(tmp_path / "stock-profile") if persistent else None
+    stock = in_a_thread_of_its_own(lambda: _on_stock(str(tmp_path / "stock.bin"), profile=stock_profile))
     srv, url, release = _serve_held()
     try:
         launch = {"profile_dir": tmp_path / "profile"} if persistent else {}
@@ -97,7 +102,8 @@ def test_the_downloads_go_with_their_context_as_on_stock(firefox_binary, tmp_pat
         release.set()
         srv.shutdown()
     assert ours == stock, "ours %r, stock %r" % (ours, stock)
-    assert left is None, "the folder of the closed context is left: %s" % left
+    # Stock removes what it can and says nothing: where the browser still holds a file being written, both leave it.
+    assert left is None or stock["files left beside it"], "the folder of the closed context is left: %s" % left
 
 
 def test_a_context_closed_while_a_download_is_in_progress_ends_as_on_stock(firefox_binary, tmp_path):
