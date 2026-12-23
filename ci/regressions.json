@@ -5072,6 +5072,28 @@
   "added": "2026-12-24"
  },
  {
+  "test": "tests/test_evaluate_replies_keep_the_order_of_the_browser.py::test_the_decoding_of_an_argument_of_a_wait_does_not_hold_the_other_frames",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "wait_for_function with an argument the page has to decode waited for it on the one thread of the replies, so a frozen page held the calls of every other frame",
+  "fix": "oss-invisible/playwright@165f4525b17cc05e3eba857cd2a8930bc0ac1ed3",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_evaluate_replies_keep_the_order_of_the_browser.py::test_a_message_held_behind_a_turn_ends_with_an_error_when_the_line_stops",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a call held behind a message without reply got no answer at all when the session ended before the turn closed",
+  "fix": "oss-invisible/playwright@165f4525b17cc05e3eba857cd2a8930bc0ac1ed3",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
+ },
+ {
   "test": "tests/test_dualstack_matrix_verdict.py::test_a_retail_that_closed_the_connection_of_its_preconnect_before_the_site_ended_the_handshake_made_it",
   "os": [
    "linux",
