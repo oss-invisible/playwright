@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Changed
+- Pages see the fonts of a Windows installation: the names they ask for, the text they measure and the CSS generic families answer as in
+  Firefox on Windows.
 - `has_touch=True` is refused when the browser declares a PC without a touch screen (`hardware.max_touch_points` is `0`, as for every
   persona), and `tap()` is refused with a message: a tap is not yet made as a finger on a screen makes it, and use `click()` instead.
 - `fetch` downloads the GeoIP database too, so an image prepared with `fetch` has everything a launch reads (#635). A failed download is a

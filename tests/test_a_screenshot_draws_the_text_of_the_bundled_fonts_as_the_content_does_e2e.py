@@ -24,8 +24,8 @@ One case for each family, so the failure says which one: Arial, Times New Roman,
 the persona answers to on every Windows. Each block holds accents (é è à ü), the typographic apostrophe, the euro sign and the
 quotation marks, Chinese, Arabic and Russian.
 
-Two more cases are a face of a collection that is NOT the first face of its file: MS PGothic (face 2 of msgothic5_32.ttc; face 0 is MS
-Gothic) and NSimSun (face 1 of simsun.ttc; face 0 is SimSun). A text run carries the path of the file AND the index of the face, and a
+Two more cases are a face of a collection that is NOT the first face of its file: MS PGothic (face 2 of the MS Gothic collection; face
+0 is MS Gothic) and NSimSun (face 1 of simsun.ttc; face 0 is SimSun). A text run carries the path of the file AND the index of the face, and a
 parent that rebuilds the font from the path alone, or that lets the system choose the index, draws the first face (or another) of the
 same file. Their blocks hold the writing those faces draw (Japanese kana and kanji with Latin letters for MS PGothic, whose spacing is
 proportional where MS Gothic's is not; Chinese for NSimSun), so the wrong face gives other outlines and the bytes differ.
@@ -55,8 +55,8 @@ pytestmark = pytest.mark.e2e
 OS_NAME = "windows" if sys.platform == "win32" else "linux"
 
 #: The families the persona declares and the bundle holds (the `f|` rows of the manifest in invisible_core: Arial, Times New Roman,
-#: Consolas and Segoe UI each have their files; MS PGothic and NSimSun are a face that is not the first of its .ttc, rows `f|msgothic5_32.ttc|2|`
-#: and `f|simsun.ttc|1|`).
+#: Consolas and Segoe UI each have their files; MS PGothic and NSimSun are a face that is not the first of its .ttc: the file and the index of each
+#: are the `f|` row of its family).
 FAMILIES = ["Arial", "Times New Roman", "Consolas", "Segoe UI", "MS PGothic", "NSimSun"]
 
 #: The device pixel ratio is 1 and the text is greyscale: see the docstring. 4 is ANTIALIASED_QUALITY (5 is ClearType).
@@ -83,8 +83,8 @@ const W = %(w)d, H = %(h)d;
 // the family, the size, the line height, the languages (which choose the fallback font of the Han and Arabic runs) and the colours.
 function markup(family) {
   // The families that are a face of a .ttc that is NOT the first of its collection hold the writing that face draws, so that the
-  // face of the collection the parent rebuilds is the one whose outlines are in the block: MS PGothic is face 2 of msgothic5_32.ttc
-  // (face 0 is MS Gothic, which draws the same kana with another spacing) and NSimSun is face 1 of simsun.ttc (face 0 is SimSun).
+  // face of the collection the parent rebuilds is the one whose outlines are in the block: MS PGothic is face 2 of the MS Gothic
+  // collection (face 0 is MS Gothic, which draws the same kana with another spacing) and NSimSun is face 1 of simsun.ttc (face 0 is SimSun).
   const OWN = {
     'MS PGothic': [
       '<div lang="en">Hamburgefonstiv 0123456789 fi fl</div>',
