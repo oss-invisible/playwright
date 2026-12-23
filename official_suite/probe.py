@@ -8,7 +8,7 @@ import sys
 HERE = pathlib.Path(__file__).resolve().parent
 TEST = "tests/async/test_navigation.py::test_wait_for_nav_should_work_when_subframe_issues_window_stop"
 SIDE = os.environ["SIDE"]
-BATCHES, REPEAT = 6, 50
+BATCHES, REPEAT = 3, 100
 out = pathlib.Path("out").resolve()
 out.mkdir(exist_ok=True)
 env = {k: v for k, v in os.environ.items() if "TOKEN" not in k}
@@ -16,11 +16,12 @@ env.update(PYTHONUNBUFFERED="1", PYTHONPATH=os.pathsep.join([str(HERE), str(HERE
 SECRET = re.compile(r"(?i)authorization|password|passwd|ghp_|ghs_|github_pat_")
 plugins = ["-p", "plugin_ours", "-p", "plugin_trace"] if SIDE == "ours" else []
 if SIDE == "stock":
-    env.pop("PYTHONPATH")
+    env["PYTHONPATH"] = str(HERE)      # for plugin_repeat alone: no shim on the stock side
 for i in range(BATCHES):
     trace = out / f"nav-{i:02}.trace"
     env["TRACE_FILE"] = str(trace)
-    done = subprocess.run([sys.executable, "-m", "pytest", *([TEST] * REPEAT), "--keep-duplicates", "--browser", "firefox", "--timeout", "90",
+    env["PROBE_REPEAT"] = str(REPEAT)
+    done = subprocess.run([sys.executable, "-m", "pytest", TEST, "-p", "plugin_repeat", "--browser", "firefox", "--timeout", "90",
                            "-p", "no:rerunfailures", *plugins, "-q"], cwd="suite", env=env, capture_output=True, text=True)
     print(f"batch {i}: exit {done.returncode}: {done.stdout.strip().splitlines()[-1:]}", flush=True)
     if done.returncode:
