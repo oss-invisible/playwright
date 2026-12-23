@@ -3868,7 +3868,7 @@
   "defect": "a frame detached in the same turn as the end of its navigation left expect_navigation waiting for a load state until its timeout, instead of 'Navigating frame was detached!'",
   "fix": "oss-invisible/playwright@a05dc5e57d09633f09548d791a9809ceceb8ecf6",
   "added": "2026-12-23",
-  "pr": 795
+  "pr": "oss-invisible/playwright#795"
  },
  {
   "test": "tests/test_the_persona_file_follows_the_session.py::test_a_change_of_the_exit_with_the_file_is_said_the_same_by_the_file_the_state_and_the_next_look_and_the_engine_is_sent_only_the_two_commands_it_has",
