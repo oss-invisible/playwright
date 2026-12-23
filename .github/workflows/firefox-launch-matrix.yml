@@ -139,10 +139,10 @@ jobs:
           python -m pip install --upgrade pip
           pip install .
 
-      # WHICH ENGINE. The one of the round (the action .github/actions/engine, as e2e.yml): a round of a line (its core comes from a branch) runs on the engine of
-      # the candidate that ci/engine-candidate.json names, sealed with the tag of the candidate; a round of main, of a publication or of a branch whose core is on the
-      # index runs on the published sealed binary (`fetch`), as before. The security state is set only on a line round: there the action does not call `fetch`, which
-      # is what makes it present; on the published path `fetch` makes it itself, and the round stays what it was.
+      # WHICH ENGINE. The one of the round (the action .github/actions/engine, as e2e.yml): a round of a line with a new engine (its core comes from a branch and
+      # ci/engine-candidate.json names a candidate) runs on that candidate, sealed with its tag; every other round, a line of the published engine included, runs on
+      # the published sealed binary (`fetch`). The action says which it made (`mode`). The security state is set on every round whose core comes from a branch: a
+      # candidate round does not call `fetch`, which is what makes it present; on the published path `fetch` makes it itself.
       - name: The security state (a fixed directory of the repository)
         if: needs.core-on-index.outputs.source == 'branch'
         shell: bash
