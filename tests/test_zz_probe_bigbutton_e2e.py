@@ -3,6 +3,8 @@ import pytest
 
 from invisible_playwright import InvisiblePlaywright
 
+pytestmark = pytest.mark.e2e
+
 PAGE = ("<!DOCTYPE html><html><body><button onclick=\"window.result='Clicked'\">Click target</button>"
         "</body></html>")
 
