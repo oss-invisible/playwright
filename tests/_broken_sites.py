@@ -26,6 +26,7 @@ import sys
 import tempfile
 import threading
 import time
+from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
@@ -35,12 +36,19 @@ from _doh_servers import DOH_HOST, DOH_PROVIDER_PREFS, DohGateway, FakeDoh, rela
 from _dualstack_cells import CellRetailSession, copy_trust_model, prepare_trust_model_by_retail
 from _http_proxy import HttpProxy
 from _lab_pki import LabCa
+from _popup_geometry import in_a_thread_of_its_own
+from _stock_twin import stock_client
 from _servers import LISTEN_QUEUE
 from _session_end import EndingPlaywright
 
 #: Seconds after which a way that never settled is read as it is and marked stuck. A guard against a hang, never a measure: both browsers are judged the same way.
 GUARD_S = 90.0
 MODES = ("goto-commit", "goto-dcl", "goto-load", "click", "open", "iframe")
+#: A reading of ``nav`` or ``requests`` that differs is taken this many times on both sides, each time on a name of its own: retail Firefox itself does not always give the same one (a race of the network stack).
+REPEATS = 10
+_RACY = ("nav", "requests")
+#: The rows whose direct road is also walked by stock Playwright on its own Firefox, in the one way named: what a client gets on a page that ends in an error, or in no document, is Playwright's behaviour, not a site reading.
+STOCK = {"broken-gzip": "goto-load", "dropped-midway": "goto-load", "status-204": "open"}
 #: The ``wait_until`` of each goto way.
 WAIT_UNTIL = {"goto-commit": "commit", "goto-dcl": "domcontentloaded", "goto-load": "load"}
 ELEMENT = "element-6066-11e4-a52e-4f735466cecf"
@@ -134,6 +142,12 @@ def parse_sni(hello: bytes) -> Optional[str]:
     except IndexError:
         pass
     return None
+
+
+def rows_of_this_part() -> List[str]:
+    """The rows a leg of CI walks: ``BROKEN_SITES_PART`` is ``n/of`` and takes one row in ``of``; without it, every row."""
+    part, _, of = os.environ.get("BROKEN_SITES_PART", "1/1").partition("/")
+    return list(ROWS)[int(part) - 1::int(of)]
 
 
 def labels(host: str) -> Tuple[str, str]:
@@ -308,7 +322,7 @@ def launcher(request: Request) -> bool:
     query = request.path.partition("?")[2]
     way, _, encoded = query.partition("=")
     url = base64.urlsafe_b64decode(encoded.encode()).decode() if encoded else ""
-    body = "<a id=go href='%s'>go</a> <button id=open onclick=\"window.open('%s')\">open</button>" % (url, url)
+    body = "<a id=go href='%s'>go</a> <button id=open onclick=\"window.__w=window.open('%s')\">open</button>" % (url, url)
     if way == "iframe":
         body += "<script>addEventListener('load',function(){var f=document.createElement('iframe');f.src='%s';document.body.appendChild(f);window.__log('framed')})</script>" % url
     return request.page(body, "launcher")
@@ -626,11 +640,15 @@ class Road:
         closed.bind(("127.0.0.1", 0))
         self.closed_port = closed.getsockname()[1]
         self.closers.append(closed.close)
-        self.hosts = ["%s.%s.%s" % (way, row, site) for row in ROWS for way in MODES for site in ("sites.test", "other.test", "start.test")]
-        self.names = frozenset(self.hosts)
+        self.hosts = self._names_of(ROWS, MODES)
+        again = ["%s-%d" % (way, n) for way in MODES for n in range(1, REPEATS)]
+        self.again = {row: self._names_of([row], again) for row in ROWS}
+        #: The row whose extra names the direct road resolves now ("" for the names of the table): the preference that lists them is not one to fill with every row's.
+        self.repeating = ""
+        self.names = frozenset(self.hosts).union(*self.again.values())
         self.doh = self.proxy = None
         if name != "direct":
-            self.doh = FakeDoh({h: "127.0.0.1" for h in self.hosts})
+            self.doh = FakeDoh({h: "127.0.0.1" for h in self.names})
             self.closers.append(self.doh.close)
             # The DoH of the lab is signed by the lab CA, which both profiles trust: the lookups of the default context cannot be made to ignore HTTPS errors.
             self.doh.use_certificate(*self.sites.ca.leaf("doh", [DOH_HOST], ["127.0.0.1"], None))
@@ -641,8 +659,12 @@ class Road:
         prepare_trust_model_by_retail(retail.retail_executable(), str(self.sites.ca.ca_pem), model)
         self.model = model
         #: The browsers, launched at first use. One pair at a time: ``refused`` (the direct road with 443 closed) needs its own prefs, and a second sync Playwright cannot start while the first runs.
-        self._pair: Optional[Tuple[bool, Tuple[Any, Any]]] = None
+        self._pair: Optional[Tuple[Tuple[bool, str], Tuple[Any, Any]]] = None
         self._pair_closers: List[Callable[[], None]] = []
+
+    @staticmethod
+    def _names_of(rows: Any, ways: Any) -> List[str]:
+        return ["%s.%s.%s" % (way, row, site) for row in rows for way in ways for site in ("sites.test", "other.test", "start.test")]
 
     def target(self, host: str, port: int) -> Optional[int]:
         """The port of the lab for ``host:port``; None when that port is closed."""
@@ -653,7 +675,7 @@ class Road:
 
     def _retail_prefs(self, refused: bool) -> Dict[str, Any]:
         if self.name == "direct":
-            return {"network.dns.localDomains": ",".join(self.hosts),
+            return {"network.dns.localDomains": ",".join(self.again[self.repeating] if self.repeating else self.hosts),
                     "network.socket.forcePort": "80=%d;443=%d" % (self.sites.plain, self.closed_port if refused else self.sites.tls)}
         prefs: Dict[str, Any] = {"network.proxy.type": 1, "network.proxy.allow_hijacking_localhost": True, "network.proxy.no_proxies_on": ""}
         port = int(self.proxy.server.rsplit(":", 1)[1])
@@ -665,7 +687,8 @@ class Road:
 
     def pair(self, refused: bool) -> Tuple[Any, Any]:
         """``(our browser, retail session)`` for this road."""
-        if self._pair is None or self._pair[0] != refused:
+        key = (refused, self.repeating if self.name == "direct" else "")
+        if self._pair is None or self._pair[0] != key:
             self._close_pair()
             prefs = self._retail_prefs(refused)
             theirs = CellRetailSession(retail.retail_executable(), prefs, {}, trust_model=self.model,
@@ -682,7 +705,7 @@ class Road:
             self._pair_closers.append(lambda s=session: s.__exit__(None, None, None))
             browser = context.browser
             session._patch_new_context_defaults(browser)
-            self._pair = (refused, (browser, theirs))
+            self._pair = (key, (browser, theirs))
         return self._pair[1]
 
     def _close_pair(self) -> None:
@@ -708,11 +731,12 @@ class Road:
 
     # ------------------------------------------------------------------------------------------------------------- one way of one row
 
-    def addresses(self, row: Row, way: str) -> Tuple[str, str, str]:
-        """``(host, address of the row, address of the launcher)``."""
-        host = "%s.%s.sites.test" % (way, row.name)
+    def addresses(self, row: Row, way: str, again: int = 0) -> Tuple[str, str, str]:
+        """``(host, address of the row, address of the launcher)``; ``again`` > 0 is another name for the same row and way, one no browser of the pair has seen."""
+        label = "%s-%d" % (way, again) if again else way
+        host = "%s.%s.sites.test" % (label, row.name)
         url = "%s://%s%s" % (row.scheme, host, row.path)
-        start = "http://%s.%s.start.test:%d/?%s=%s" % (way, row.name, self.sites.plain, way, base64.urlsafe_b64encode(url.encode()).decode())
+        start = "http://%s.%s.start.test:%d/?%s=%s" % (label, row.name, self.sites.plain, way, base64.urlsafe_b64encode(url.encode()).decode())
         return host, url, start
 
     def settle(self, row: Row, host: str, read: Callable[[], Dict[str, Any]], poke: Callable[[], None], since: int) -> Dict[str, Any]:
@@ -735,54 +759,89 @@ class Road:
                 return now
             time.sleep(0.2)
 
-    def ours(self, row: Row, way: str) -> Dict[str, Any]:
+    def ours(self, row: Row, way: str, again: int = 0) -> Dict[str, Any]:
         browser = self.pair(self.name == "direct" and row.tls == "refused")[0]
-        host, url, start = self.addresses(row, way)
         context = browser.new_context()
-        api = []
-        since = self.sites.mark()
         try:
-            page = context.new_page()
-            try:
-                if way in WAIT_UNTIL:
-                    page.goto(url, wait_until=WAIT_UNTIL[way], timeout=GUARD_S * 1000)
-                else:
-                    page.goto(start, wait_until="load", timeout=GUARD_S * 1000)
-                    if way == "click":
-                        page.click("#go", no_wait_after=True, timeout=GUARD_S * 1000)
-                    elif way == "open":
-                        page.click("#open", timeout=GUARD_S * 1000)
-            except Exception as error:      # noqa: BLE001 - what the client raised is one of the readings
-                api.append(_first_line(error))
-
-            def target() -> Any:
-                if way == "open":
-                    return context.pages[1] if len(context.pages) > 1 else None
-                if way == "iframe":
-                    return page.frames[1] if len(page.frames) > 1 else None
-                return page
-
-            def read() -> Dict[str, Any]:
-                where = target()
-                if where is None:
-                    return {"uri": "no %s" % way}
-                try:
-                    return json.loads(where.evaluate(READ_JS))
-                except Exception as error:      # noqa: BLE001
-                    return {"uri": "unreadable: %s" % _first_line(error)}
-
-            def poke() -> None:
-                page.wait_for_timeout(1)
-
-            out = self.settle(row, host, read, poke, since)
-            out["api"] = api
-            return out
+            return self._drive(context, context.new_page, row, way, again)
         finally:
             context.close()
 
-    def theirs(self, row: Row, way: str) -> Dict[str, Any]:
+    def stock(self, row: Row, way: str) -> Dict[str, Any]:
+        """The same steps by stock Playwright on its own Firefox (the pin of scripts/playwright_pin.txt), with the profile and the prefs of the direct road."""
+        def run() -> Dict[str, Any]:
+            profile = Path(tempfile.mkdtemp(prefix="invpw-broken-stock-", dir=self.directory))
+            try:
+                copy_trust_model(self.model, profile)
+                with stock_client()() as playwright:
+                    context = playwright.firefox.launch_persistent_context(str(profile), headless=True, locale="en-US", timezone_id="America/New_York",
+                                                                           firefox_user_prefs=self._retail_prefs(False))
+                    try:
+                        first = context.pages[0] if context.pages else context.new_page()
+                        return self._drive(context, lambda: first, row, way, 0)
+                    finally:
+                        context.close()
+            finally:
+                shutil.rmtree(profile, ignore_errors=True)
+
+        return in_a_thread_of_its_own(run)
+
+    def _drive(self, context: Any, new_page: Callable[[], Any], row: Row, way: str, again: int) -> Dict[str, Any]:
+        """One way of one row by a Playwright client, ours or stock."""
+        host, url, start = self.addresses(row, way, again)
+        api: List[str] = []
+        since = self.sites.mark()
+        page = new_page()
+        began = time.monotonic()
+        try:
+            if way in WAIT_UNTIL:
+                page.goto(url, wait_until=WAIT_UNTIL[way], timeout=GUARD_S * 1000)
+            else:
+                page.goto(start, wait_until="load", timeout=GUARD_S * 1000)
+                if way == "click":
+                    page.click("#go", no_wait_after=True, timeout=GUARD_S * 1000)
+                elif way == "open":
+                    page.click("#open", timeout=GUARD_S * 1000)
+        except Exception as error:      # noqa: BLE001 - what the client raised is one of the readings
+            api.append(_first_line(error))
+        took = round(time.monotonic() - began, 1)
+
+        def target() -> Any:
+            if way == "open":
+                return context.pages[1] if len(context.pages) > 1 else None
+            if way == "iframe":
+                return page.frames[1] if len(page.frames) > 1 else None
+            return page
+
+        def opener() -> Dict[str, Any]:
+            if way != "open":
+                return {}
+            try:
+                seen = page.evaluate(OPENER_JS)
+            except Exception as error:      # noqa: BLE001
+                seen = "unreadable: %s" % _first_line(error)
+            return {"windows": len(context.pages), "opener": seen}
+
+        def read() -> Dict[str, Any]:
+            extra = opener()
+            where = target()
+            if where is None:
+                return {"uri": "no %s" % way, **extra}
+            try:
+                return {**json.loads(where.evaluate(READ_JS)), **extra}
+            except Exception as error:      # noqa: BLE001
+                return {"uri": "unreadable: %s" % _first_line(error), **extra}
+
+        def poke() -> None:
+            page.wait_for_timeout(1)
+
+        out = self.settle(row, host, read, poke, since)
+        out["api"], out["took"] = api, took
+        return out
+
+    def theirs(self, row: Row, way: str, again: int = 0) -> Dict[str, Any]:
         session = self.pair(self.name == "direct" and row.tls == "refused")[1]
-        host, url, start = self.addresses(row, way)
+        host, url, start = self.addresses(row, way, again)
 
         def command(name: str, params: Optional[Dict[str, Any]] = None) -> Any:
             out = session.call("content", name, params or {})
@@ -814,21 +873,24 @@ class Road:
                 command("WebDriver:ElementClick", {"id": element[ELEMENT]})
 
         def read() -> Dict[str, Any]:
+            extra: Dict[str, Any] = {}
             try:
                 command("WebDriver:SwitchToWindow", {"handle": first})
                 if way == "open":
-                    others = [h for h in command("WebDriver:GetWindowHandles") if h != first]
+                    handles = command("WebDriver:GetWindowHandles")
+                    others = [h for h in handles if h != first]
+                    extra = {"windows": len(handles), "opener": script("return (%s)()" % OPENER_JS)}
                     if not others:
-                        return {"uri": "no open"}
+                        return {"uri": "no open", **extra}
                     command("WebDriver:SwitchToWindow", {"handle": others[0]})
                 if way == "iframe":
                     frames = command("WebDriver:FindElements", {"using": "css selector", "value": "iframe"})
                     if not frames:
                         return {"uri": "no iframe"}
                     command("WebDriver:SwitchToFrame", {"element": frames[0][ELEMENT]})
-                return json.loads(script("return (%s)()" % READ_JS))
+                return {**json.loads(script("return (%s)()" % READ_JS)), **extra}
             except (RuntimeError, ValueError, TypeError) as error:
-                return {"uri": "unreadable: %s" % _first_line(error)}
+                return {"uri": "unreadable: %s" % _first_line(error), **extra}
 
         try:
             return self.settle(row, host, read, dismiss, since)
@@ -840,6 +902,16 @@ class Road:
                     attempt("WebDriver:CloseWindow")
             command("WebDriver:SwitchToWindow", {"handle": first})
             command("WebDriver:Navigate", {"url": "about:blank"})
+
+
+#: What the page that called ``window.open`` reads of the window it got. ``wrappedJSObject`` is the page's own window from a Marionette script; a Playwright script is already in it.
+OPENER_JS = """() => {
+const w = (window.wrappedJSObject || window).__w;
+if (w === undefined) return 'not called';
+if (w === null) return 'null';
+let href; try { href = w.location.href } catch (e) { href = e.name }
+return 'closed=' + w.closed + ' href=' + href.replace(/^(https?:\\/\\/)[^.]+\\./, '$1way.');
+}"""
 
 
 #: What is read of the document on screen. An error page of Firefox is its address up to the parameters: the class of the error is ``e``.
@@ -878,7 +950,7 @@ def _arrived(row: Row, now: Dict[str, Any]) -> bool:
 def differences(row: Row, way: str, ours: Dict[str, Any], theirs: Dict[str, Any]) -> List[str]:
     """One sentence per reading of the site that is not the retail one, and one when the client raised where retail opened a page."""
     out = []
-    for key in ("uri", "ready", "title", "log", "nav", "requests", "stuck"):
+    for key in ("uri", "ready", "title", "log", "nav", "requests", "windows", "opener", "stuck"):
         if ours.get(key) != theirs.get(key):
             out.append("%s: ours %r, retail %r" % (key, ours.get(key), theirs.get(key)))
     reached = {"goto-load": ("complete",), "goto-dcl": ("interactive", "complete")}.get(way)
@@ -901,12 +973,40 @@ def judge(road: Road, row: Row) -> List[str]:
             theirs = road.theirs(row, way)
         ours = road.ours(row, way)
         lines = differences(row, way, ours, theirs)
-        _record(road.name, row.name, way, ours, theirs, lines)
+        more: Dict[str, Any] = {}
+        if lines and all(line.split(":", 1)[0] in _RACY for line in lines):
+            road.repeating = row.name
+            try:
+                pairs = [(ours, theirs)] + [(road.ours(row, way, n), road.theirs(row, way, n)) for n in range(1, REPEATS)]
+            finally:
+                road.repeating = ""
+            lines, more = over_the_readings(row, way, pairs)
+        if road.name == "direct" and STOCK.get(row.name) == way:
+            stock = road.stock(row, way)
+            more["stock"] = stock
+            lines = lines + ["%s: ours %r, stock Playwright %r" % (key, ours.get(key), stock.get(key)) for key in ("api", "uri", "windows", "opener") if ours.get(key) != stock.get(key)]
+        _record(road.name, row.name, way, ours, theirs, lines, more)
         found.extend("%s %s: %s" % (row.name, way, line[:600]) for line in lines)
     return found
 
 
-def _record(road: str, row: str, way: str, ours: Dict[str, Any], theirs: Dict[str, Any], lines: List[str]) -> None:
+def over_the_readings(row: Row, way: str, pairs: List[Tuple[Dict[str, Any], Dict[str, Any]]]) -> Tuple[List[str], Dict[str, Any]]:
+    """The differences of a row over several readings of both: a key that races is different when ours gives a value retail never gave; every other key is judged reading by reading."""
+    lines: List[str] = []
+    for ours, theirs in pairs:
+        lines += [line for line in differences(row, way, ours, theirs) if line.split(":", 1)[0] not in _RACY and line not in lines]
+    seen: Dict[str, Any] = {}
+    for key in _RACY:
+        mine = Counter(json.dumps(ours.get(key)) for ours, _ in pairs)
+        retail_gave = Counter(json.dumps(theirs.get(key)) for _, theirs in pairs)
+        seen[key] = {"ours": mine, "retail": retail_gave}
+        only_ours = sorted(set(mine) - set(retail_gave))
+        if only_ours:
+            lines.append("%s: in %d readings each, ours gives %s, retail only %s" % (key, len(pairs), only_ours, sorted(retail_gave)))
+    return lines, {"values": seen}
+
+
+def _record(road: str, row: str, way: str, ours: Dict[str, Any], theirs: Dict[str, Any], lines: List[str], more: Dict[str, Any]) -> None:
     """One line of the table in the evidence the job uploads."""
     folder = os.environ.get("RUNNER_TEMP")
     if not folder:
@@ -914,4 +1014,4 @@ def _record(road: str, row: str, way: str, ours: Dict[str, Any], theirs: Dict[st
     path = Path(folder) / "invpw-evidence"
     path.mkdir(parents=True, exist_ok=True)
     with (path / ("broken-sites-%s.jsonl" % road)).open("a", encoding="utf-8") as out:
-        out.write(json.dumps({"road": road, "row": row, "way": way, "differs": lines, "ours": ours, "retail": theirs}) + "\n")
+        out.write(json.dumps({"road": road, "row": row, "way": way, "differs": lines, "ours": ours, "retail": theirs, **more}) + "\n")

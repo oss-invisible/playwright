@@ -2,7 +2,7 @@
  "version": 1,
  "entries": [
   {"file": "_broken_sites.py", "scope": "<module>.RECORDER", "rule": "js-timer", "nth": 1, "kind": "stimulus", "reason": "A redirect or a script the page of the row runs after a moment: it is the behaviour of the malformed site under test, the same for both browsers."},
-  {"file": "_broken_sites.py", "scope": "Road.ours.poke", "rule": "sleep", "nth": 1, "kind": "instrument", "reason": "The pump between two readings of a condition with a deadline: it lets the client read its events, and the verdict is the reading, not the time."},
+  {"file": "_broken_sites.py", "scope": "Road._drive.poke", "rule": "sleep", "nth": 1, "kind": "instrument", "reason": "The pump between two readings of a condition with a deadline: it lets the client read its events, and the verdict is the reading, not the time."},
   {"file": "_broken_sites.py", "scope": "_chunked", "rule": "sleep", "nth": 1, "kind": "stimulus", "reason": "Slowness on purpose: this test server answers late, in pieces or cuts the connection as the input of the row, and the browsers wait for it under a deadline; nothing here judges the machine."},
   {"file": "_broken_sites.py", "scope": "_drops", "rule": "sleep", "nth": 1, "kind": "stimulus", "reason": "Slowness on purpose: this test server answers late, in pieces or cuts the connection as the input of the row, and the browsers wait for it under a deadline; nothing here judges the machine."},
   {"file": "_broken_sites.py", "scope": "_hsts", "rule": "js-timer", "nth": 1, "kind": "stimulus", "reason": "A redirect or a script the page of the row runs after a moment: it is the behaviour of the malformed site under test, the same for both browsers."},

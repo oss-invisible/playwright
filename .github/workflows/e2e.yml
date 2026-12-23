@@ -1727,9 +1727,9 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-  # Every badly behaved site of tests/_broken_sites.py, ours against retail Firefox 159, one job per road (direct, HTTP proxy, SOCKS5) and system.
+  # Every badly behaved site of tests/_broken_sites.py, ours against retail Firefox 159, one job per road (direct, HTTP proxy, SOCKS5), half of the rows and system.
   e2e-broken-sites:
-    name: e2e (broken sites, ${{ matrix.road }}, linux)
+    name: e2e (broken sites, ${{ matrix.road }} ${{ matrix.part }}, linux)
     needs: [core-on-index, linux-deps-e2e]
     if: needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a' && inputs.only != 'dualstack'
     runs-on: ubuntu-24.04
@@ -1738,6 +1738,7 @@ jobs:
       fail-fast: false
       matrix:
         road: [direct, http_proxy, socks5]
+        part: [1, 2]
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with: { fetch-depth: 1 }
@@ -1751,6 +1752,8 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install ".[dev]"
+          # The direct road also walks three rows by stock Playwright on its own Firefox (tests/_broken_sites.py, STOCK), at the pin the dev extra installs.
+          if [ "${{ matrix.road }}" = direct ]; then python -m playwright install firefox; fi
       - name: The Linux packages (the run's linux-deps-e2e job, no mirror)
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
@@ -1792,6 +1795,7 @@ jobs:
         env:
           PYTHONUNBUFFERED: "1"
           ROW: wrapper.e2e.broken_sites.${{ matrix.road }}
+          BROKEN_SITES_PART: ${{ matrix.part }}/2
         run: |
           mapfile -t ARGS < <(tr -d '\r' < "$RUNNER_TEMP/broken_args.txt")
           JUNIT="$RUNNER_TEMP/broken-sites-e2e.xml"
@@ -1806,10 +1810,11 @@ jobs:
           root = ET.parse(sys.argv[1]).getroot()
           suite = root if root.tag == "testsuite" else root.find("testsuite")
           counts = {k: int(suite.get(k, 0)) for k in ("tests", "failures", "errors", "skipped")}
-          want = {"tests": rows[0]["min_tests"], "failures": 0, "errors": 0, "skipped": 0}
+          part, of = map(int, os.environ["BROKEN_SITES_PART"].split("/"))
+          want = {"tests": len(range(part - 1, rows[0]["min_tests"], of)), "failures": 0, "errors": 0, "skipped": 0}
           print("broken sites:", counts, "wanted:", want)
           if counts != want:
-              sys.exit("the broken sites must be exactly %d tests (the row, with its fragments), all passed: %s" % (want["tests"], counts))
+              sys.exit("this leg of the broken sites must be exactly %d tests (its part of the row, with its fragments), all passed: %s" % (want["tests"], counts))
           PY
           exit "$rc"
       - name: The leg ran with the pinned GeoIP database
@@ -1822,7 +1827,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: e2e-junit-broken-sites-${{ matrix.road }}-linux-${{ github.run_id }}-${{ github.run_attempt }}
+          name: e2e-junit-broken-sites-${{ matrix.road }}-${{ matrix.part }}-linux-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/broken-sites-e2e.xml
           if-no-files-found: warn
           retention-days: 14
@@ -1830,13 +1835,13 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: invpw-evidence-broken-sites-${{ matrix.road }}-linux-${{ github.run_id }}-${{ github.run_attempt }}
+          name: invpw-evidence-broken-sites-${{ matrix.road }}-${{ matrix.part }}-linux-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/invpw-evidence
           if-no-files-found: ignore
           retention-days: 14
 
   e2e-broken-sites-windows:
-    name: e2e (broken sites, ${{ matrix.road }}, windows)
+    name: e2e (broken sites, ${{ matrix.road }} ${{ matrix.part }}, windows)
     needs: core-on-index
     if: needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a' && inputs.only != 'dualstack'
     runs-on: windows-latest
@@ -1845,6 +1850,7 @@ jobs:
       fail-fast: false
       matrix:
         road: [direct, http_proxy, socks5]
+        part: [1, 2]
     # TEMP and TMP on D:\a\_temp, as every Windows job that launches a browser (see e2e-windows): on C: the profiles saturate the disk.
     env:
       TEMP: 'D:\a\_temp'
@@ -1901,6 +1907,8 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install ".[dev]"
+          # The direct road also walks three rows by stock Playwright on its own Firefox (tests/_broken_sites.py, STOCK), at the pin the dev extra installs.
+          if [ "${{ matrix.road }}" = direct ]; then python -m playwright install firefox; fi
       - name: The security state (a fixed directory of the repository)
         shell: bash
         run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
@@ -1921,6 +1929,7 @@ jobs:
         env:
           PYTHONUNBUFFERED: "1"
           ROW: wrapper.e2e.broken_sites.${{ matrix.road }}
+          BROKEN_SITES_PART: ${{ matrix.part }}/2
         run: |
           mapfile -t ARGS < <(tr -d '\r' < "$RUNNER_TEMP/broken_args.txt")
           JUNIT="$RUNNER_TEMP/broken-sites-e2e.xml"
@@ -1935,10 +1944,11 @@ jobs:
           root = ET.parse(sys.argv[1]).getroot()
           suite = root if root.tag == "testsuite" else root.find("testsuite")
           counts = {k: int(suite.get(k, 0)) for k in ("tests", "failures", "errors", "skipped")}
-          want = {"tests": rows[0]["min_tests"], "failures": 0, "errors": 0, "skipped": 0}
+          part, of = map(int, os.environ["BROKEN_SITES_PART"].split("/"))
+          want = {"tests": len(range(part - 1, rows[0]["min_tests"], of)), "failures": 0, "errors": 0, "skipped": 0}
           print("broken sites:", counts, "wanted:", want)
           if counts != want:
-              sys.exit("the broken sites must be exactly %d tests (the row, with its fragments), all passed: %s" % (want["tests"], counts))
+              sys.exit("this leg of the broken sites must be exactly %d tests (its part of the row, with its fragments), all passed: %s" % (want["tests"], counts))
           PY
           exit "$rc"
       - name: The leg ran with the pinned GeoIP database
@@ -1956,7 +1966,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: e2e-junit-broken-sites-${{ matrix.road }}-windows-${{ github.run_id }}-${{ github.run_attempt }}
+          name: e2e-junit-broken-sites-${{ matrix.road }}-${{ matrix.part }}-windows-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/broken-sites-e2e.xml
           if-no-files-found: warn
           retention-days: 14
@@ -1968,7 +1978,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: invpw-evidence-broken-sites-${{ matrix.road }}-windows-${{ github.run_id }}-${{ github.run_attempt }}
+          name: invpw-evidence-broken-sites-${{ matrix.road }}-${{ matrix.part }}-windows-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/invpw-evidence
           if-no-files-found: ignore
           retention-days: 14
