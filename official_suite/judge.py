@@ -226,12 +226,19 @@ def not_a_decided_difference(name: str, base_groups, groups, tests: int, engine:
 def shortened(base_stock, stock, base_differences, differences, base_groups, groups, engine=None) -> list:
     engine = engine_in_use() if engine is None else engine
     reds = []
-    for key in sorted(set(differences) - set(base_differences)):
+    for key in sorted(differences):
         name = differences[key]
+        what = "a new line of differences.tsv"
+        if key in base_differences:
+            # A line of the base is judged again when its group became a race: the key is old, the difference it declares is not.
+            was_race = base_differences[key] == name and (base_groups.get(name) or {}).get("class") == "race"
+            if was_race or (groups.get(name) or {}).get("class") != "race":
+                continue
+            what = "a line of differences.tsv moved to a race"
         tests = {test for (_system, test), group in differences.items() if group == name}
         why = not_a_decided_difference(name, base_groups, groups, len(tests), engine)
         if why:
-            reds.append(f"{key}: a new line of differences.tsv: {why}")
+            reds.append(f"{key}: {what}: {why}")
     reds += [f"{key}: stock.tsv lost this test" for key in sorted(set(base_stock) - set(stock))]
     return reds
 

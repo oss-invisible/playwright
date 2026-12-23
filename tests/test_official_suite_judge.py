@@ -301,6 +301,15 @@ def test_a_new_line_of_a_race_whose_message_takes_anything_is_red():
     assert any("accepts any failure" in r for r in got)
 
 
+@pytest.mark.parametrize("source, red", [(PROVEN["source"], False), ("juggler/content/PageAgent.js:116", True)])
+def test_a_line_of_the_base_that_moves_to_a_race_needs_the_proof_of_a_new_one(source, red):
+    before = {("linux", "m::a"): "F178a"}
+    after = {("linux", "m::a"): "F236"}
+    got = judge.shortened(STOCK, STOCK, before, after, {"F178a": {}}, {"F178a": {}, "F236": dict(PROVEN, source=source)}, engine=77)
+    assert [r for r in got if "moved to a race" in r] == got
+    assert bool(got) == red
+
+
 def test_a_new_line_of_a_race_in_a_group_of_the_base_is_red():
     got = judge.shortened(STOCK, STOCK, {}, {("linux", "m::a"): "F236"}, {"F236": PROVEN}, {"F236": PROVEN}, engine=77)
     assert len(got) == 1 and "is not new" in got[0]
