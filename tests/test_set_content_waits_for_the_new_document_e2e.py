@@ -48,8 +48,11 @@ def test_it_waits_for_what_the_written_document_loads(firefox_binary, wait_until
             await page.goto("http://site.test/")
             call = asyncio.create_task(page.set_content(content, wait_until=wait_until))
             route = await held
-            answered, _ = await asyncio.wait({call}, timeout=2)
-            assert not answered, "set_content answered while the document was still loading"
+            # Round trips on the same connection: an answer that did not wait for
+            # the held response is already here when they return.
+            for _ in range(5):
+                await page.evaluate("1")
+            assert not call.done(), "set_content answered while the document was still loading"
             await route.fulfill(content_type=kind, body=body)
             await call
             assert await page.evaluate("window.__calls") == []
