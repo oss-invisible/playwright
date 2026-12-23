@@ -1,0 +1,69 @@
+name: install-lab
+
+# A user's first install while GitHub or the disk misbehaves (tests/test_install_lab_download_e2e.py): the wheel of this tree in a clean venv, and a server of
+# the job in the place of github.com (the runner's hosts file). Each job has its throwaway runner: it edits that file. Called by tests.yml, whose `gate` waits
+# for it.
+on:
+  workflow_call:
+    inputs:
+      artifact:
+        description: The `artifact` output of core-on-index.yml (empty when the core comes from the index).
+        required: false
+        default: ''
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+# `gh release download` takes the real assets with this token; the product under test runs without it (the tests strip it).
+env:
+  GITHUB_TOKEN: ${{ github.token }}
+
+jobs:
+  download:
+    name: a first install while GitHub misbehaves (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    env:
+      TEMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
+      TMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5 (v5.6.0)
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: the core built from the branch (a branch round whose pin is not on the index yet)
+        uses: ./.github/actions/core-from-branch
+        with:
+          artifact: ${{ inputs.artifact }}
+      - name: the wheel of this tree
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip install --require-hashes -r ci/py-lock/gate.txt
+          python -m pip wheel --no-deps --wheel-dir dist .
+          echo "INVPW_E2E_WHEEL=$(ls dist/*.whl)" >> "$GITHUB_ENV"
+      - name: The security state (a fixed directory of the repository)
+        shell: bash
+        run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
+      # The server of the tests listens on 443, which a user may not bind on Linux by default.
+      - name: port 443 for the server of the tests
+        if: runner.os == 'Linux'
+        run: sudo sysctl -w net.ipv4.ip_unprivileged_port_start=443
+      - name: Run the first installs (a skip, or a test that did not run, is red)
+        shell: bash
+        run: |
+          set -o pipefail
+          files="tests/test_install_lab_download_e2e.py"
+          python -m pytest $files -m e2e -o addopts="" -v -rs -p no:rerunfailures --durations=0 | tee install-report.txt
+          held=$(python -m pytest $files -m e2e -o addopts="" --collect-only -q -p no:cacheprovider | grep -c '::')
+          summary=$(tail -n 1 install-report.txt)
+          passed=$(echo "$summary" | grep -oE '[0-9]+ passed' | cut -d' ' -f1)
+          echo "$passed of $held passed: $summary"
+          [ "$held" -gt 0 ] && [ "${passed:-0}" -eq "$held" ] && ! echo "$summary" | grep -qE 'skipped|deselected'

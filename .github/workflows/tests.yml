@@ -642,6 +642,14 @@ jobs:
           print(f"{passed} of {len(held)} test(s) of the wheel passed")
           PY
 
+  # A user's first install while GitHub or the disk misbehaves, on Linux and Windows (.github/workflows/install-lab.yml).
+  install-lab:
+    needs: core-on-index
+    if: needs.core-on-index.outputs.available == 'true'
+    uses: ./.github/workflows/install-lab.yml
+    with:
+      artifact: ${{ needs.core-on-index.outputs.artifact }}
+
   # `gate` is the ONLY context main requires, so a check this job does not wait
   # for is a check the branch protection cannot see. It waited for three of the
   # five, and the two it left out are not minor ones: `english` is the gate
@@ -672,7 +680,7 @@ jobs:
       core-sha: ${{ needs.core-on-index.outputs.core_sha }}
 
   gate:
-    needs: [core-on-index, version-raised, copy-2, copy-3, changed-tests, unit, wheel, docs-api, english, claims, version, way-in, install-job, noreply-identity, list-against-main, regressions-prove]
+    needs: [core-on-index, version-raised, copy-2, copy-3, changed-tests, unit, wheel, docs-api, english, claims, version, way-in, install-job, install-lab, noreply-identity, list-against-main, regressions-prove]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -709,6 +717,7 @@ jobs:
           echo "way-in:        ${{ needs.way-in.result }}"
           echo "version:       ${{ needs.version.result }}"
           echo "install-job:   ${{ needs.install-job.result }}"
+          echo "install-lab:   ${{ needs.install-lab.result }}"
           echo "noreply-identity: ${{ needs.noreply-identity.result }}"
           echo "list-against-main: ${{ needs.list-against-main.result }}"
           case "${{ needs.changed-tests.result }}" in
@@ -740,6 +749,9 @@ jobs:
           esac
           case "${{ needs.install-job.result }}" in
             failure|cancelled) echo "the user-install job would not run on a release, or leaks"; exit 1 ;;
+          esac
+          case "${{ needs.install-lab.result }}" in
+            failure|cancelled) echo "a first install with GitHub misbehaving is red"; exit 1 ;;
           esac
           # The proof of the new rows: on a pull request or a branch it must have run and passed, on main it does not run.
           if [ "${{ (github.event_name == 'pull_request' || github.ref != 'refs/heads/main') && needs.core-on-index.outputs.available == 'true' }}" = "true" ]; then
