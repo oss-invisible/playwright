@@ -340,6 +340,14 @@ def test_a_message_that_takes_two_unrelated_failures_is_refused(message, refused
     assert any("accepts any failure" in r for r in judge.judge(STOCK, {}, groups, ours(), [])) is refused
 
 
+# The whole message the suite wrote for each proven race, copied from a run: `named` reads such a group with a full match, so a part is not enough.
+MESSAGES_OF_THE_PROVEN_RACES = {
+    "F229b": "assert [True] == [] Left contains one more item: True Full diff: - [] + [ + True, + ]",
+    "F280": ("invisible_playwright._pw._impl._errors.Error: Mouse.click: Page.dispatchMouseEvent: "
+             "the page did not handle mouse event 3 within 5 s"),
+}
+
+
 def test_the_lists_of_this_tree_hold_together():
     stock = judge.read_stock((judge.HERE / "stock.tsv").read_text(encoding="utf-8"))
     differences = judge.read_differences((judge.HERE / "differences.tsv").read_text(encoding="utf-8"))
@@ -348,6 +356,9 @@ def test_the_lists_of_this_tree_hold_together():
     assert not set(differences) - set(stock)
     assert set(differences.values()) <= set(groups)
     assert all(row["open"] in ("yes", "no") and row["source"] and row["reason"] for row in groups.values())
+    proven = {name for name, group in groups.items() if judge.RACE_PROOF.match(group["source"])}
+    assert proven == set(MESSAGES_OF_THE_PROVEN_RACES)
+    assert [name for name in sorted(proven) if not judge.named(groups[name], MESSAGES_OF_THE_PROVEN_RACES[name])] == []
 
 
 def test_every_file_is_in_one_part():
