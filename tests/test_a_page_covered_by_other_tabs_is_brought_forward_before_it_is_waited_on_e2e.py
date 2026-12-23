@@ -11,6 +11,7 @@ keeps the client from moving the pointer first, which also chooses the tab.
 from __future__ import annotations
 
 import pytest
+from _waits import GESTURE_NEVER_EXPIRES
 from invisible_playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 
 OPENER = """<!doctype html><html><body>
@@ -41,7 +42,8 @@ def _cover(page, popups):
 def _launch(firefox_binary, seed):
     from invisible_playwright import InvisiblePlaywright
 
-    return InvisiblePlaywright(seed=seed, binary_path=firefox_binary, headless=True, humanize=False)
+    return InvisiblePlaywright(seed=seed, binary_path=firefox_binary, headless=True, humanize=False,
+                               extra_prefs=GESTURE_NEVER_EXPIRES)
 
 
 @pytest.mark.e2e
