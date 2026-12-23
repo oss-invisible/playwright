@@ -21,6 +21,10 @@ from _stock_twin import BrokenControl
 
 pytestmark = pytest.mark.e2e
 
+# RED PROOF, never merged: the refusal of core before 9dd97822, put back.
+from invisible_core import _geo  # noqa: E402
+_geo.refusal_of = lambda exit, *a, **k: exit.seen_error if getattr(exit.seen_error, "kind", None) == "proxy_rejected" else None
+
 GOTO_TIMEOUT_MS = 45000
 LOADED, FAILED = "loaded", "error"
 #: "Not allowed by the rule set": 403 for HTTP, reply 2 for SOCKS5.
