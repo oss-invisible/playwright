@@ -204,6 +204,27 @@ def may_answer_later():
         _CAN_ANSWER_LATER.reset(token)
 
 
+def _target_is_gone(error: BaseException) -> bool:
+    """Whether a failed command failed because the target or its session no longer exists (the engine closed the tab under it).
+
+    Not a context that a navigation destroyed or a frame that went away (`juggler/content/Runtime.js`: "Failed to find execution
+    context", "Execution context was destroyed"): those keep their own error."""
+    if isinstance(error, TargetClosedError):
+        return True
+    text = str(error).lower()
+    return "cannot find session" in text or "target closed" in text or "session closed" in text
+
+
+def _as_the_client_says_it(failure: BaseException) -> BaseException:
+    """The error of a reply: a command whose target is gone answers Playwright's `TargetClosedError`, with its message. What the
+    connection knows of why (exit code, last output of a browser that died) stays after it."""
+    closed = "Target page, context or browser has been closed"
+    if not _target_is_gone(failure) or str(failure).startswith(closed):
+        return failure
+    why = "\n" + str(failure) if isinstance(failure, TargetClosedError) else ""
+    return TargetClosedError(closed + why)
+
+
 def current_call() -> CallLog:
     """The log of the call being answered, or a fresh one outside a call."""
     return _CURRENT_CALL.get(None) or CallLog("")
@@ -816,7 +837,7 @@ class Server:
         try:
             result = obj.call(method, params)
         except Exception as caught:  # noqa: BLE001 - raised again below: an error reply comes after the events too
-            failure = caught
+            failure = _as_the_client_says_it(caught)
         wait = obj.events_owed()
 
         def say() -> Any:
