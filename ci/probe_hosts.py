@@ -72,22 +72,30 @@ ours("ours-trr-off", extra_prefs={"network.trr.mode": 5})
 ours("ours-no-doh-uri", extra_prefs={"network.trr.uri": ""})
 
 # HTTPS with nothing listening on 443: where does each browser connect for a name the hosts file maps?
-MOZ = "timestamp,nsSocketTransport:5,nsHostResolver:5"
+MOZ = "timestamp,sync,nsSocketTransport:5,nsHostResolver:5,nsHttp:3"
+VARIANTS = {"ours": {}, "ours-no-doh-uri": {"network.trr.uri": ""}, "ours-no-https-rr": {"network.dns.native_https_query": False}, "ours-no-h3": {"network.http.http3.enable": False}}
 URLS = [f"https://{n}/" for n in NAMES]
 
 
-def addresses(log_dir, label):
-    seen = []
+def addresses(log_dir, label, name):
+    seen = {}
+    total = 0
     for f in sorted(os.listdir(log_dir)):
         with open(os.path.join(log_dir, f), encoding="utf-8", errors="replace") as fh:
             for line in fh:
-                if "trying address" in line or "Caching host" in line or "Resolving host" in line or "HTTPSRR" in line.upper():
-                    seen.append(line.split(": ", 1)[-1].strip()[:200])
-    for line in list(dict.fromkeys(seen))[:40]:
+                total += 1
+                low = line.lower()
+                hit_name = name in low and any(k in low for k in ("resolving host", "caching host", "httpssvc", "httpsrr", "dns record", "lookup"))
+                if "trying address" in low or hit_name or "httpssvc" in low or "with trr" in low:
+                    text = line.split(": ", 1)[-1].strip()[:220]
+                    seen.setdefault(text.split("[this=")[0], text)
+    print(f"{label} log lines total {total}", flush=True)
+    for line in list(seen.values())[:60]:
         print(f"{label} log: {line}", flush=True)
 
 
-for url in URLS:
+for name in NAMES:
+    url = f"https://{name}/"
     d = tempfile.mkdtemp()
     os.environ.update(MOZ_LOG=MOZ, MOZ_LOG_FILE=os.path.join(d, "moz"))
     shot = os.path.join(d, "shot.png")
@@ -96,16 +104,17 @@ for url in URLS:
     except subprocess.TimeoutExpired:
         print("retail https timeout", url)
     print(f"retail {url}: screenshot bytes {os.path.getsize(shot) if os.path.exists(shot) else None}", flush=True)
-    addresses(d, f"retail {url}")
-    d = tempfile.mkdtemp()
-    os.environ.update(MOZ_LOG=MOZ, MOZ_LOG_FILE=os.path.join(d, "moz"))
-    from invisible_playwright import InvisiblePlaywright
+    addresses(d, f"retail {url}", name)
+    for label, prefs in VARIANTS.items():
+        d = tempfile.mkdtemp()
+        os.environ.update(MOZ_LOG=MOZ, MOZ_LOG_FILE=os.path.join(d, "moz"))
+        from invisible_playwright import InvisiblePlaywright
 
-    with InvisiblePlaywright() as browser:
-        page = browser.new_page()
-        try:
-            r = page.goto(url, timeout=60000)
-            print(f"ours {url}: status {r.status} address {r.server_addr()} title {page.title()!r}", flush=True)
-        except Exception as e:
-            print(f"ours {url}: error {str(e).splitlines()[0]}", flush=True)
-    addresses(d, f"ours {url}")
+        with InvisiblePlaywright(extra_prefs=prefs) as browser:
+            page = browser.new_page()
+            try:
+                r = page.goto(url, timeout=60000)
+                print(f"{label} {url}: status {r.status} address {r.server_addr()} title {page.title()!r}", flush=True)
+            except Exception as e:
+                print(f"{label} {url}: error {str(e).splitlines()[0]}", flush=True)
+        addresses(d, f"{label} {url}", name)
