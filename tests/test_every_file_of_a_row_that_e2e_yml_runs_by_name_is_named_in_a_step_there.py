@@ -29,7 +29,6 @@ pytestmark = pytest.mark.unit
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
-import ci_row_part  # noqa: E402
 REQUIRED = ROOT / "ci" / "required-suites.json"
 WORKFLOWS = (ROOT / ".github" / "workflows" / "e2e.yml", ROOT / ".github" / "workflows" / "tests.yml")
 CONNECT_FILE = "tests/test_an_http_page_in_a_connect_to_the_origin_reads_as_retail_in_the_absolute_form_when_the_origin_has_an_https_record_e2e.py"
@@ -171,6 +170,7 @@ def test_the_real_rows_against_the_workflow_without_the_jobs_that_take_the_rows_
 
 
 def test_the_parts_of_a_row_hold_each_file_once_with_the_heavy_ones_apart():
+    import ci_row_part
     entries = ["tests/a.py", "tests/b.py::one", "tests/b.py::two", "tests/c.py", "tests/d.py"]
     parts = ci_row_part.split(entries, 2, {"tests/a.py": 100, "tests/b.py": 90, "tests/c.py": 5, "tests/d.py": 5})
     assert sorted(entry for part in parts for entry in part) == sorted(entries), parts
@@ -195,6 +195,7 @@ def _junit(path: Path, cases: str) -> str:
 
 
 def test_the_parts_take_their_files_and_their_marker_from_the_row(tmp_path):
+    import ci_row_part
     listed = _row_list(tmp_path)
     got = [ci_row_part.args(listed, "wrapper.e2e.doh", "linux", i, 2, seconds={}) for i in (1, 2)]
     assert got == [["-m", "e2e", "tests/a_e2e.py"], ["-m", "e2e", "tests/b_e2e.py"]], got
@@ -211,6 +212,7 @@ def test_the_parts_take_their_files_and_their_marker_from_the_row(tmp_path):
     ],
 )
 def test_the_row_is_judged_over_the_junits_of_all_its_parts(tmp_path, second, word):
+    import ci_row_part
     listed = _row_list(tmp_path)
     junits = [_junit(tmp_path / "j" / "one.xml", '<testcase name="a"/>'), _junit(tmp_path / "j" / "two.xml", second)]
     found = ci_row_part.judge(listed, "wrapper.e2e.doh", "linux", junits)
@@ -218,6 +220,7 @@ def test_the_row_is_judged_over_the_junits_of_all_its_parts(tmp_path, second, wo
 
 
 def test_a_folder_with_no_junit_of_a_part_is_red_and_one_with_every_part_is_green(tmp_path):
+    import ci_row_part
     listed = _row_list(tmp_path)
     folder = tmp_path / "junits"
     folder.mkdir()
