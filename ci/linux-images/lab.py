@@ -130,6 +130,26 @@ def launches(facts, browser):
     return len(found) == 2 and all(f["ok"] for f in found)
 
 
+def own_last_line(facts):
+    """The last line the official Firefox printed when started by hand in the cell, with and without a display; None unless both exited
+    and printed the same one. The probe records it when our launch fails."""
+    hand = next((f["by_hand"] for f in facts if f.get("by_hand")), {})
+    found = set()
+    for name in ("ref-headless", "ref-xvfb"):
+        state, _, printed = hand.get(name, "").partition("\n")
+        if not state.startswith("exit ") or not printed.strip():
+            return None
+        found.add(printed.strip().splitlines()[-1].strip())
+    return found.pop() if len(found) == 1 else None
+
+
+def fails_like_the_official(result, errors):
+    """With no HOME set, ours may fail with no advice when it reports the very line the official Firefox printed in the same cell."""
+    line = own_last_line(result["facts"])
+    return result["spec"]["conditions"]["home"] == "unset" and line is not None and all(
+        line in (printed.strip() for printed in error.splitlines()) for error in errors)
+
+
 def judge(result):
     """The reasons one cell is red; none when it is green."""
     facts = result["facts"]
@@ -144,7 +164,7 @@ def judge(result):
         errors = [f["error"] for f in facts if f.get("browser") == "ours" and "launch" in f and not f["ok"]]
         if reference:
             bad.append("the official Firefox works here and ours does not")
-        elif len(errors) != 2 or not all(says_what_is_missing(e) for e in errors):
+        elif len(errors) != 2 or not (all(says_what_is_missing(e) for e in errors) or fails_like_the_official(result, errors)):
             bad.append("neither browser works and ours does not say what is missing")
     left = next((f for f in facts if f.get("browser") == "ours" and f.get("leftovers")), None)
     if left is None or left["processes"] or left["files"]:
