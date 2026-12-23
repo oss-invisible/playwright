@@ -49,6 +49,7 @@ from invisible_core.juggler import PageActs, popup_number
 from invisible_core.juggler import connection as juggler
 from invisible_core.juggler.actions import Actions
 from invisible_core.juggler.deadline import Deadline
+from invisible_core.juggler.lifecycle import IDLE_QUIET
 from . import _bindings, dialogs, perimeter
 from ._reaped import SessionRemoval
 from .exit_follow import ExitFollow
@@ -2165,17 +2166,46 @@ class FrameDispatcher(Dispatcher):
         the same defect the fork already fixed inside the driver. The caller's
         world has the page's principal.
         """
-        self.injected.evaluate_in_caller(
-            self.frame_id,
-            "(() => { document.open(); document.write(%s); document.close(); })()"
-            % _js_string(params["html"]), by_value=True)
-        # ⛔ The load states of the OLD document do not count for the new one,
-        # and `document.open()` starts a new one without a navigation event to
-        # reset them. Waiting here would wait on states that are already set.
-        self.lifecycle.wait_for_state(
-            self.frame_id, params.get("waitUntil") or "load",
-            timeout=self._timeout(params))
+        state = params.get("waitUntil") or "load"
+        deadline = Deadline(self._timeout(params))
+        # THE NEW DOCUMENT IS WAITED FOR FROM INSIDE IT (F229).
+        # `document.open()` starts it without a navigation, so the lifecycle
+        # keeps the states of the OLD document and a wait on them answers
+        # before the new one has loaded anything. The listener goes on the
+        # window after `open()`, which removes the ones there, and before
+        # `write()`. In the caller's world the method is the native one and the
+        # page cannot see the listener.
+        event = {"commit": None, "domcontentloaded": "DOMContentLoaded"}.get(state, "load")
+        listen = "" if event is None else (
+            "window.addEventListener(%s, () => done(), {once: true}); " % _js_string(event))
+        script = ("(() => new Promise(done => { document.open(); %s"
+                  "document.write(%s); document.close(); %s}))()"
+                  % (listen, _js_string(params["html"]), "done(); " if event is None else ""))
+        try:
+            self.injected.evaluate_in_caller(
+                self.frame_id, script, by_value=True, timeout=deadline.left())
+        except ContextDestroyed:
+            # The written document navigated away: the states of the document
+            # that replaced it start at its navigation.
+            self.lifecycle.wait_for_state(self.frame_id, state, timeout=deadline.left())
+            return None
+        except juggler.ReplyTimeout:
+            raise TimeoutError("the content set did not reach '%s' in %.0fs"
+                               % (state, self._timeout(params)))
+        if state == "networkidle":
+            self._wait_for_quiet(deadline)
         return None
+
+    def _wait_for_quiet(self, deadline: Deadline) -> None:
+        """networkidle of a document that had no navigation: IDLE_QUIET with
+        nothing in flight, counted from now, the moment of its `load`."""
+        since = time.monotonic()
+        while (self.lifecycle._open
+               or time.monotonic() - max(self.lifecycle._last_activity, since) < IDLE_QUIET):
+            if deadline.passed():
+                raise TimeoutError("the content set did not reach 'networkidle' in %.0fs"
+                                   % deadline.seconds)
+            self.page.wait_while_open(deadline.slice(0.05))
 
     def op_wait_for_timeout(self, params: Dict) -> Any:
         # `waitTimeout`, not `timeout`, because that is what the client sends.
