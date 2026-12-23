@@ -6,6 +6,12 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      hunt:
+        description: "run the copies of a pull request that raises the version (five of each unit leg, two more e2e), to try them by hand"
+        required: false
+        default: false
+        type: boolean
   # branch.yml runs this file on the push of a branch that has no pull request.
   workflow_call:
 
@@ -198,9 +204,58 @@ jobs:
   noreply-identity:
     uses: oss-invisible/core/.github/workflows/noreply-identity.yml@1baf9479b288a2563010945ca9233c8b1db91202 # core main, the last change of noreply-identity.yml
 
-  unit:
-    name: pytest (${{ matrix.os }}, py${{ matrix.python }})
+  # An early answer, not the verdict: the test files this change touches run alone, a few minutes into the round, so a red in one of them is seen before the
+  # suites that hold it end. .github/workflows/changed-tests.yml says what it runs.
+  changed-tests:
     needs: core-on-index
+    if: needs.core-on-index.outputs.available == 'true' && github.ref != 'refs/heads/main'
+    uses: ./.github/workflows/changed-tests.yml
+    with:
+      artifact: ${{ needs.core-on-index.outputs.artifact }}
+
+  # THE RARE REDS (scripts/ci_hunt.py). A pull request whose version is not main's runs each unit leg five times and the e2e three times, side by side,
+  # and `gate` wants every one green. Any other one runs what it ran before. A file that does not say its version is a red, never a skip.
+  version-raised:
+    name: is the version raised
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      raised: ${{ steps.raised.outputs.raised }}
+      copies: ${{ steps.raised.outputs.copies }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
+      - name: main, as it is now
+        run: python scripts/ci_git_network.py git fetch --no-tags --depth=1 origin main:refs/remotes/origin/main
+      - name: the version of this tree against the version of main
+        id: raised
+        env:
+          HUNT: ${{ inputs.hunt && '--force' || '' }}
+        run: |
+          set -euo pipefail
+          git show origin/main:pyproject.toml > "$RUNNER_TEMP/main-pyproject.toml"
+          python3 scripts/ci_hunt.py raised --head pyproject.toml --main "$RUNNER_TEMP/main-pyproject.toml" $HUNT
+
+  # The second and the third e2e of a pull request that raises the version; the first is the run of e2e.yml itself. The names do not start with `e2e`:
+  # scripts/e2e_is_green.py reads the check-runs of a commit by that prefix.
+  copy-2:
+    name: copy 2
+    needs: version-raised
+    if: needs.version-raised.outputs.raised == 'true'
+    uses: ./.github/workflows/e2e.yml
+    with:
+      copy: "-copy2"
+
+  copy-3:
+    name: copy 3
+    needs: version-raised
+    if: needs.version-raised.outputs.raised == 'true'
+    uses: ./.github/workflows/e2e.yml
+    with:
+      copy: "-copy3"
+
+  unit:
+    name: pytest (${{ matrix.os }}, py${{ matrix.python }}${{ matrix.copy > 1 && format(', copy {0}', matrix.copy) || '' }})
+    needs: [core-on-index, version-raised]
     if: needs.core-on-index.outputs.available == 'true'
     runs-on: ${{ matrix.os }}
     # TEMP and TMP on D:\a\_temp (the runner's temp folder): the Firefox profiles land in TEMP and on C: they saturate the disk (queue up to 144,
@@ -208,9 +263,12 @@ jobs:
     env:
       TEMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
       TMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
+      # The leg of the gate (the row of ci/required-suites.json, judged): Python 3.11 always, and every leg of every copy when the version is raised.
+      JUDGED: ${{ (matrix.python == '3.11' || needs.version-raised.outputs.raised == 'true') && 'yes' || 'no' }}
     strategy:
       fail-fast: false
       matrix:
+        copy: ${{ fromJSON(needs.version-raised.outputs.copies) }}
         os: [ubuntu-latest, windows-latest]
         # Every version `requires-python = ">=3.11"` promises. Two of them were
         # untested until 2026-08-01, and the user who opened issue #51 was on
@@ -239,7 +297,11 @@ jobs:
       # the e2e tests only shrinks). The checkout is one commit deep; without this the comparison has nothing to read and the test says so.
       - name: main, to compare the lists that may only shrink
         shell: bash
-        run: python scripts/ci_git_network.py git fetch --no-tags --depth=1 origin main:refs/remotes/origin/main
+        run: |
+          python scripts/ci_git_network.py git fetch --no-tags --depth=1 origin main:refs/remotes/origin/main
+          # The judge and the registry check at the end of this job read THIS main, by sha: the suite runs for minutes inside this checkout and
+          # whatever fetches main there moves origin/main, so a judge that read it by name compared the run with a main merged after it started.
+          echo "MAIN_PIN=$(git rev-parse --verify origin/main)" >> "$GITHUB_ENV"
 
       # The third-party packages of the unit suite come from the hashed lock of the wrapper (ci/py-lock/gate.txt, ci-03), the one the install job reads, and not from whatever the index
       # holds the minute the job runs: a new release of a dependency (hyperframe 6.2.0 on 20/12, 38 minutes after a green round on 6.1.0) turned a test of the h2 reader red in every
@@ -338,11 +400,11 @@ jobs:
       # cores, and the suite (about 10000 tests in 450 files) ran in one process for 16 to 26 minutes. The same files, the same marker, the same junit and judge:
       # a file is never split between workers, so the state of a module stays in one process. A worker that dies is not replaced (`--max-worker-restart 0`): the replacement would get a file already run and nothing after, and the run would stand still until the limit of the job. tests/test_the_unit_legs_run_on_four_workers_by_file.py holds it.
       - name: Run pytest
-        if: matrix.python != '3.11'
+        if: matrix.python != '3.11' && env.JUDGED != 'yes'
         shell: bash
         run: |
           set -o pipefail   # or tee would swallow pytest's exit code
-          pytest tests/ -n 4 --dist loadfile --max-worker-restart 0 -v --tb=short -rs | tee tests-report.txt
+          pytest tests/ -n 4 --dist loadfile --max-worker-restart 0 -v --tb=short -rfEs | tee tests-report.txt
 
       # The legs of Python 3.11 (the version the engine series' gate runs, on both of its systems) run the suite the way that gate does: the files and the
       # marker of the row wrapper.unit.all.<os> of ci/required-suites.json (printed by scripts/ci_verdict.py args), one junit, and the judge below reads
@@ -352,7 +414,7 @@ jobs:
       # each with its reason, in tests/test_the_unit_suite_is_accounted_for.py), so a second pytest, with --ignore for every file of the row, runs those
       # and any file that is in no row: together the two runs are what `pytest tests/` ran.
       - name: Run pytest (the selection of the gate, then the files outside the row)
-        if: matrix.python == '3.11'
+        if: matrix.python == '3.11' || env.JUDGED == 'yes'
         shell: bash
         env:
           SUITE_OS: ${{ startsWith(matrix.os, 'windows') && 'windows' || 'linux' }}
@@ -365,8 +427,8 @@ jobs:
             case "$a" in tests/*::*) ;; tests/*) IGNORE+=("--ignore=$a") ;; esac
           done
           rc=0
-          python -m pytest "${ARGS[@]}" -n 4 --dist loadfile --max-worker-restart 0 -o addopts='' -o junit_family=xunit2 -q --tb=short -p no:cacheprovider -p no:rerunfailures -rs --junitxml="$RUNNER_TEMP/unit-junit.xml" || rc=$?
-          python -m pytest tests/ "${IGNORE[@]}" -n 4 --dist loadfile --max-worker-restart 0 -v --tb=short -rs || rc=$?
+          python -m pytest "${ARGS[@]}" -n 4 --dist loadfile --max-worker-restart 0 -o addopts='' -o junit_family=xunit2 -q --tb=short -p no:cacheprovider -p no:rerunfailures -rfEs --junitxml="$RUNNER_TEMP/unit-junit.xml" || rc=$?
+          python -m pytest tests/ "${IGNORE[@]}" -n 4 --dist loadfile --max-worker-restart 0 -v --tb=short -rfEs || rc=$?
           exit $rc
 
       # The leg ran with the pinned database, and the core never went past it to GitHub (tests/geoip_used.py wrote what it did).
@@ -383,7 +445,7 @@ jobs:
       # already filters on two markers - one more, or a typo in one, silently
       # turns 726 tests into 0 and reports success.
       - name: Refuse a run in which the suite deselected itself
-        if: matrix.python != '3.11'
+        if: matrix.python != '3.11' && env.JUDGED != 'yes'
         shell: bash
         run: |
           python - <<'PY'
@@ -415,29 +477,30 @@ jobs:
       # judgment (a branch that edits its own judge or its own list cannot pass itself): a PR that adds a test and does not add its fragment is red here.
       # The suite launches no browser, so --binary names the interpreter that ran it (the judge wants a file to hash; nothing reads that hash: no --out).
       - name: Judge the suite wrapper.unit.all (the exact count, with the judge and the list of main)
-        if: always() && matrix.python == '3.11'
+        if: always() && (matrix.python == '3.11' || env.JUDGED == 'yes')
         shell: bash
         env:
           SUITE_OS: ${{ startsWith(matrix.os, 'windows') && 'windows' || 'linux' }}
         run: |
+          : "${MAIN_PIN:?the step that fetches main did not run}"
           mkdir -p "$RUNNER_TEMP/main"
-          git show origin/main:scripts/ci_verdict.py > "$RUNNER_TEMP/main/ci_verdict.py"
-          git show origin/main:ci/required-suites.json > "$RUNNER_TEMP/main/required-suites.json"
-          if git cat-file -e origin/main:ci/retired-tests.json; then git show origin/main:ci/retired-tests.json > "$RUNNER_TEMP/main/retired-tests.json"; fi
+          git show "$MAIN_PIN:scripts/ci_verdict.py" > "$RUNNER_TEMP/main/ci_verdict.py"
+          git show "$MAIN_PIN:ci/required-suites.json" > "$RUNNER_TEMP/main/required-suites.json"
+          if git cat-file -e "$MAIN_PIN:ci/retired-tests.json"; then git show "$MAIN_PIN:ci/retired-tests.json" > "$RUNNER_TEMP/main/retired-tests.json"; fi
           # The floor of a row is the list plus the fragments of the folder next to it, so main's folder goes next to main's list. While main has no
           # folder nothing is copied: the judge of main does not know it yet (and once it does, a list with no folder is red there).
-          if git cat-file -e origin/main:ci/required-suites.d; then
+          if git cat-file -e "$MAIN_PIN:ci/required-suites.d"; then
             mkdir -p "$RUNNER_TEMP/main-fragments"
             # tar is given no path: on Windows RUNNER_TEMP is D:\a\_temp, which tar cannot open as its -C directory, with or without --force-local
             # (wrapper #645's and #646's rounds: "Cannot open"); bash's cd takes it, and tar extracts the archive from its stdin where it stands.
-            git archive origin/main ci/required-suites.d | (cd "$RUNNER_TEMP/main-fragments" && tar -x)
+            git archive "$MAIN_PIN" ci/required-suites.d | (cd "$RUNNER_TEMP/main-fragments" && tar -x)
             mv "$RUNNER_TEMP/main-fragments/ci/required-suites.d" "$RUNNER_TEMP/main/required-suites.d"
           fi
           python "$RUNNER_TEMP/main/ci_verdict.py" judge --required ci/required-suites.json --suite "wrapper.unit.all.$SUITE_OS" --os "$SUITE_OS" --junit "$RUNNER_TEMP/unit-junit.xml" --binary "$(python -c 'import sys; print(sys.executable)')" --main-required "$RUNNER_TEMP/main/required-suites.json"
 
       # RULE ci-14: every defect that was seen once is closed by a test that failed on the old code, and that test is on a list nobody can shorten
       # (ci/regressions.json). The checker is the core's, read from the core's main (the step above that names it) and never from this branch (a branch
-      # that edits its own judge passes itself); the registry of main is read from origin/main (fetched above), so the list only grows. The check does not
+      # that edits its own judge passes itself); the registry of main is read at MAIN_PIN (fetched above), so the list only grows. The check does not
       # depend on the system, so it runs on the Linux leg of Python 3.11 only. A core main without the checker made the step above FAIL: a check that does
       # not run is red.
       - name: Check the regression registry
@@ -445,8 +508,9 @@ jobs:
         shell: bash
         run: |
           main_args=()
-          if git cat-file -e origin/main:ci/regressions.json 2>/dev/null; then
-            git show origin/main:ci/regressions.json > "$RUNNER_TEMP/main-regressions.json"
+          : "${MAIN_PIN:?the step that fetches main did not run}"
+          if git cat-file -e "$MAIN_PIN:ci/regressions.json" 2>/dev/null; then
+            git show "$MAIN_PIN:ci/regressions.json" > "$RUNNER_TEMP/main-regressions.json"
             main_args=(--main-registry "$RUNNER_TEMP/main-regressions.json")
           else
             echo "ci/regressions.json is not on main yet: the registry is checked without the comparison with main"
@@ -595,14 +659,48 @@ jobs:
   # purpose. That is also why each arm carries its own sentence: a gate that
   # exits 1 without saying which of five inputs went red is a gate somebody has
   # to open five tabs to read.
+  # The rows a change adds to the registry are proved in their own file (.github/workflows/regressions-prove.yml): on the rounds of a pull request and of a
+  # branch, main has no row of its own to prove.
+  regressions-prove:
+    name: regressions-prove
+    needs: core-on-index
+    if: needs.core-on-index.outputs.available == 'true' && (github.event_name == 'pull_request' || github.ref != 'refs/heads/main')
+    uses: ./.github/workflows/regressions-prove.yml
+    with:
+      artifact: ${{ needs.core-on-index.outputs.artifact }}
+      core-source: ${{ needs.core-on-index.outputs.source }}
+      core-sha: ${{ needs.core-on-index.outputs.core_sha }}
+
   gate:
-    needs: [core-on-index, unit, wheel, docs-api, english, claims, version, way-in, install-job, noreply-identity]
+    needs: [core-on-index, version-raised, copy-2, copy-3, changed-tests, unit, wheel, docs-api, english, claims, version, way-in, install-job, noreply-identity, list-against-main, regressions-prove]
     if: always()
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
+      # A pull request that raises the version wants every copy green: a skipped one is red (scripts/ci_hunt.py).
+      - name: refuse a version raised without every copy green
+        env:
+          RAISED_RESULT: ${{ needs.version-raised.result }}
+          RAISED: ${{ needs.version-raised.outputs.raised }}
+          UNIT: ${{ needs.unit.result }}
+          COPY_2: ${{ needs.copy-2.result }}
+          COPY_3: ${{ needs.copy-3.result }}
+        run: python3 scripts/ci_hunt.py gate
+      # The first e2e is another workflow, which `needs` cannot name: its run for this head is waited for and read.
+      - name: the first e2e of a version raised is green too
+        if: "!cancelled() && needs.version-raised.outputs.raised == 'true' && github.event_name == 'pull_request'"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/ci_hunt.py first-e2e --repo "${{ github.repository }}" --sha "${{ github.event.pull_request.head.sha }}"
+      - name: the test, the copy and the leg of every red
+        if: failure() && needs.version-raised.outputs.raised == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/ci_hunt.py reds --repo "${{ github.repository }}" --run "${{ github.run_id }}"
       - name: refuse unless nothing failed
         run: |
           echo "core-on-index: ${{ needs.core-on-index.result }}"
+          echo "changed-tests: ${{ needs.changed-tests.result }}"
           echo "unit:          ${{ needs.unit.result }}"
           echo "wheel:         ${{ needs.wheel.result }}"
           echo "docs-api:      ${{ needs.docs-api.result }}"
@@ -612,6 +710,10 @@ jobs:
           echo "version:       ${{ needs.version.result }}"
           echo "install-job:   ${{ needs.install-job.result }}"
           echo "noreply-identity: ${{ needs.noreply-identity.result }}"
+          echo "list-against-main: ${{ needs.list-against-main.result }}"
+          case "${{ needs.changed-tests.result }}" in
+            failure|cancelled) echo "a changed test file is red"; exit 1 ;;
+          esac
           case "${{ needs.unit.result }}" in
             failure|cancelled) echo "the suite did not pass"; exit 1 ;;
           esac
@@ -639,10 +741,19 @@ jobs:
           case "${{ needs.install-job.result }}" in
             failure|cancelled) echo "the user-install job would not run on a release, or leaks"; exit 1 ;;
           esac
+          # The proof of the new rows: on a pull request or a branch it must have run and passed, on main it does not run.
+          if [ "${{ (github.event_name == 'pull_request' || github.ref != 'refs/heads/main') && needs.core-on-index.outputs.available == 'true' }}" = "true" ]; then
+            if [ "${{ needs.regressions-prove.result }}" != "success" ]; then
+              echo "a row this change adds to the registry is not proved: regressions-prove ${{ needs.regressions-prove.result }}"; exit 1
+            fi
+          fi
           # Unlike the checks above this one must be `success`: it runs on every
           # event this workflow has, so a skip would mean the check never ran.
           if [ "${{ needs.noreply-identity.result }}" != "success" ]; then
             echo "a commit or tag of this change has an email that is not a GitHub noreply address"; exit 1
+          fi
+          if [ "${{ needs.list-against-main.result }}" != "success" ]; then
+            echo "the suite list does not agree with main's, or it was not compared"; exit 1
           fi
           echo "ok"
 
@@ -659,6 +770,32 @@ jobs:
   # people learn to skip. Bumping publishes nothing - publishing happens on a
   # tag push - so main on an unreleased version is the normal state between
   # releases and the rule costs one line.
+  # The comparison of the suite list with main's, in the first seconds: the judge of the suite does the same one, but only when the suite has run
+  # (a changed fragment of main was red after 8 minutes and 10,816 passed tests, run 51089219545). The function is main's.
+  list-against-main:
+    name: the suite list against main
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5 (v5.6.0)
+        with:
+          python-version: "3.12"
+      - name: every row and every fragment of main is still here
+        shell: bash
+        run: |
+          set -euo pipefail
+          python scripts/ci_git_network.py git fetch --no-tags --depth=1 origin main:refs/remotes/origin/main
+          mkdir -p "$RUNNER_TEMP/main"
+          git show origin/main:scripts/ci_verdict.py > "$RUNNER_TEMP/main/ci_verdict.py"
+          git show origin/main:ci/required-suites.json > "$RUNNER_TEMP/main/required-suites.json"
+          if git cat-file -e origin/main:ci/retired-tests.json; then git show origin/main:ci/retired-tests.json > "$RUNNER_TEMP/main/retired-tests.json"; fi
+          git archive origin/main ci/required-suites.d | (cd "$RUNNER_TEMP/main" && tar -x)
+          mv "$RUNNER_TEMP/main/ci/required-suites.d" "$RUNNER_TEMP/main/required-suites.d"
+          # A main older than this command has no `list`: then the judge of this commit compares, and the suite's verdict still runs main's.
+          JUDGE="$RUNNER_TEMP/main/ci_verdict.py"
+          grep -q "^def cmd_list" "$JUDGE" || JUDGE=scripts/ci_verdict.py
+          python "$JUDGE" list --required ci/required-suites.json --main-required "$RUNNER_TEMP/main/required-suites.json"
+
   version:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest

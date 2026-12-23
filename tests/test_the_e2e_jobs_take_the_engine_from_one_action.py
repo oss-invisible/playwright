@@ -159,6 +159,18 @@ def test_the_launch_matrix_takes_its_engine_from_the_action_and_says_in_its_log_
         "a candidate is sealed locally and the library does not read INVPW_BINARY_PATH (run 50827061857: SealError on every cell): the snippet hands the path on as binary_path=")
 
 
+def test_the_launch_matrix_reads_the_pointer_only_when_the_action_ran_the_candidate():
+    """A line of the published engine builds its core from a branch and has no ci/engine-candidate.json: asking how the core was made, not which engine the action
+    ran, made every cell red at the step that only says which engine it runs (run 51200720610)."""
+    assert "  mode:\n" in _action() and "value: ${{ steps.resolve.outputs.mode }}" in _action(), "the action does not say which engine it made"
+    job = _jobs(_text("firefox-launch-matrix.yml"))["smoke"]
+    said = next(s for s in _steps(job) if "ENGINE:" in s)
+    assert "ENGINE_MODE: ${{ steps.engine.outputs.mode }}" in said, "the step does not take the answer of the action"
+    before_the_pointer = said[:said.index("Get-Content ci/engine-candidate.json")]
+    assert "if ($env:ENGINE_MODE -eq 'candidate') {" in before_the_pointer, "the pointer is read on another question than the one the action answered"
+    assert "CORE_SOURCE" not in said, "how the core of the round was made does not say which engine it runs on"
+
+
 def test_the_core_workflow_hands_on_the_commit_of_the_core_it_built():
     text = _text("core-on-index.yml")
     declared = text[text.index("    outputs:\n"):text.index("\npermissions:")]
