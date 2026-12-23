@@ -48,7 +48,7 @@ def test_firefox_user_prefs_of_the_stock_client_is_refused(firefox_binary):
 
 
 def test_a_profile_written_by_the_core_gives_the_stock_client_the_persona(firefox_binary, tmp_path):
-    with InvisiblePlaywright(seed=SEED, timezone=ZONE, locale=LANGUAGE, binary_path=firefox_binary) as browser:
+    with InvisiblePlaywright(seed=SEED, timezone=ZONE, locale=LANGUAGE, binary_path=firefox_binary, headless=True) as browser:
         ours = browser.new_page().evaluate(READ)
 
     plan = build_launch_plan(SEED, profile_dir=tmp_path / "profile", binary_path=firefox_binary, timezone=ZONE, locale=LANGUAGE)
