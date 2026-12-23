@@ -2,13 +2,10 @@
 
 A confirmation that runs out on a loaded runner leaves the road without DoH, and the load goes to the proxy by NAME (the designed behaviour): the test would answer for the runner and not for the product. The judges of the form are the names of
 ``JUDGES``; a browser test that reads one takes its prefs from the helper (itself, or through a module it imports them or the launch from), never the bare provider prefs, and launches with the product's own time only where ``AS_THE_PRODUCT``
-says why.
+says why. Outside the rule: the cells of the lab of the proxies (``_dualstack_matrix``, ``_proxy_lab``), which delay, mute or refuse the DoH on purpose and are compared with retail, keep the time of the product.
 """
 import ast
 from pathlib import Path
-
-import _dualstack_matrix as m
-import _doh_servers as ds
 
 TESTS = Path(__file__).parent
 HELPER = "provider_prefs_confirmed_under_any_load"
@@ -71,10 +68,6 @@ def test_every_exception_still_launches_with_the_time_of_the_product():
     for name, function in AS_THE_PRODUCT:
         body = [n for n in trees[name].body if isinstance(n, ast.FunctionDef) and n.name == function]
         assert body and "PREFS_AS_THE_PRODUCT" in _names(body[0]), "%s::%s no longer needs its exception" % (name, function)
-
-
-def test_the_matrix_gives_the_cells_of_ours_the_same_prefs():
-    assert dict(m._ours_proxy_prefs()) == ds.provider_prefs_confirmed_under_any_load()
 
 
 def test_the_check_sees_a_new_test_with_the_bare_prefs():

@@ -83,7 +83,7 @@ DOH_PROVIDER_PREFS = {"network.trr.uri": "https://%s%s" % (DOH_HOST, DOH_PATH),
 #: The time the engine gives the confirmation of the DoH of a road (read by ``StealthTRRWarm.cpp``; the product keeps Firefox's 1500 ms).
 CONFIRMATION_TIMEOUT_PREF = "network.trr.request_timeout_ms"
 #: A confirmation that runs out leaves the road without DoH, and the first load goes to the proxy by NAME while the next attempt is in flight: the designed behaviour
-#: (``test_a_road_whose_doh_confirmation_ran_out_goes_by_name_until_it_is_confirmed_e2e.py``). On a loaded runner 1500 ms can run out with a DoH that answers.
+#: (``test_a_refused_first_doh_connect_is_retried_e2e.py::test_a_doh_that_answers_late_at_the_birth_of_a_context_is_asked_again_at_a_navigation``, from the engine that asks again at a navigation). On a loaded runner 1500 ms can run out with a DoH that answers.
 CONFIRMATION_TIMEOUT_UNDER_ANY_LOAD_MS = 20000
 
 
