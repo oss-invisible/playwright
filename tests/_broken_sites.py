@@ -989,11 +989,24 @@ class Road:
         finally:
             dismiss()
             handles = command("WebDriver:GetWindowHandles")
-            # window.print() leaves retail without the handle it began with: the window that stays is the one the next row uses.
             keep = first if first in handles else handles[0]
+            if way in PRINT_WAYS:
+                # After window.print() a handle of the list can be gone by the time it is used (seen: the session lost the one it was about to keep): the next row
+                # gets a new tab, and every other one is closed.
+                for handle in handles:
+                    try:
+                        command("WebDriver:SwitchToWindow", {"handle": handle})
+                        break
+                    except RuntimeError:
+                        continue
+                keep = command("WebDriver:NewWindow", {"type": "tab"})["handle"]
+                handles = command("WebDriver:GetWindowHandles")
             for handle in handles:
                 if handle != keep:
-                    command("WebDriver:SwitchToWindow", {"handle": handle})
+                    try:
+                        command("WebDriver:SwitchToWindow", {"handle": handle})
+                    except RuntimeError:
+                        continue            # gone already: closing now would close the window the session is on
                     attempt("WebDriver:CloseWindow")
             command("WebDriver:SwitchToWindow", {"handle": keep})
             command("WebDriver:Navigate", {"url": "about:blank"})
