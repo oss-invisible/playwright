@@ -6105,7 +6105,7 @@
    "windows"
   ],
   "defect": "on Linux the profile lock looked up the machine's own host name (fixed in the engine since 0.52.0), and no launch asked it: the cells of the Linux images now read the lock against the official Firefox",
-  "fix": "oss-invisible/playwright@42e71ccb56e8c144661d0070a0c573058054f52f",
+  "fix": "oss-invisible/playwright@151d15a7edfaae2c6636f1fb81664b1035d2759e",
   "pr": "oss-invisible/playwright#790",
   "added": "2026-12-23"
  }
