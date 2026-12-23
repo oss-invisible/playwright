@@ -53,7 +53,7 @@ async def measure(mode, url):
         evaluate = time.perf_counter() - start
         seen = []
         for event in ("request", "response", "requestfinished"):
-            page.on(event, seen.append)
+            page.on(event, lambda item: seen.append(item))
         loads = []
         for n in range(15):
             del seen[:]
