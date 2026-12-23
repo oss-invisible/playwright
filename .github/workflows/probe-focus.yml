@@ -16,7 +16,7 @@ jobs:
   core:
     uses: ./.github/workflows/core-on-index.yml
     with:
-      from-branch: true
+      from-branch: ${{ github.event_name == 'pull_request' || github.ref != 'refs/heads/main' }}
       caller: probe
 
   linux-deps:
@@ -55,9 +55,16 @@ jobs:
         with: { python-version: '3.11' }
       - name: the core built from the branch (a branch round whose pin is not on the index yet)
         if: matrix.engine == 78
-        uses: ./.github/actions/core-from-branch
-        with:
-          artifact: ${{ needs.core.outputs.artifact }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          ARTIFACT: ${{ needs.core.outputs.artifact }}
+          DEST: ${{ runner.temp }}/core-wheel
+        run: |
+          [ -z "$ARTIFACT" ] && exit 0
+          bash scripts/ci_download_artifact.sh
+          python -m pip install "$RUNNER_TEMP"/core-wheel/invisible_core-*.whl
       - name: The package
         run: |
           if [ "${{ matrix.engine }}" = stock ]; then python -m pip install "playwright==1.61.0"; else python -m pip install .; fi
@@ -104,6 +111,33 @@ jobs:
         run: |
           python -m pip install "pip==26.2"
           python -m pip install -r suite/requirements.txt -r suite/local-requirements.txt
+      - name: The core's main (the regression checker)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
+        with:
+          repository: oss-invisible/core
+          ref: main
+          path: .core-main
+          sparse-checkout: |
+            scripts/ci_regressions.py
+            scripts/ci_skips.py
+          sparse-checkout-cone-mode: false
+
+      - name: The regression checker of the core's main (a core main without it is red)
+        shell: bash
+        run: |
+          if [ ! -f .core-main/scripts/ci_regressions.py ] || [ ! -f .core-main/scripts/ci_skips.py ]; then
+            echo "FAIL the core's main has no scripts/ci_regressions.py or scripts/ci_skips.py. Fix: merge the core's change that adds the regression checker first; this check is never skipped. Rule: ci-14 regression registry"
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/core-main"
+          cp .core-main/scripts/ci_regressions.py .core-main/scripts/ci_skips.py "$RUNNER_TEMP/core-main/"
+          rm -rf .core-main
+          echo "INVISIBLE_CORE_MAIN_CHECKER=$RUNNER_TEMP/core-main/ci_regressions.py" >> "$GITHUB_ENV"
+
+      # Every pytest run of this job goes on four workers, one FILE to a worker (`-n 4 --dist loadfile --max-worker-restart 0`): the runners of this public repository have four
+      # cores, and the suite (about 10000 tests in 450 files) ran in one process for 16 to 26 minutes. The same files, the same marker, the same junit and judge:
+      # a file is never split between workers, so the state of a module stays in one process. A worker that dies is not replaced (`--max-worker-restart 0`): the replacement would get a file already run and nothing after, and the run would stand still until the limit of the job. tests/test_the_unit_legs_run_on_four_workers_by_file.py holds it.
+
       - name: The probe
         timeout-minutes: 35
         env:
@@ -128,4 +162,30 @@ jobs:
             echo "REDS by test and message:"
             grep -E "^(FAILED|ERROR) " ../probe.log | sed -E 's/-[0-9]+-200\]/]/' | sort | uniq -c || true
           done
+          # F274: request.response() asked while the server still holds the answer, on stock and on ours.
+          cat > tests/async/test_probe_response.py <<'PY'
+          import asyncio
+
+
+          async def test_response_asked_before_it_arrives(page, server):
+              held = asyncio.get_running_loop().create_future()
+              server.set_route("/slow", held.set_result)
+              await page.goto(server.EMPTY_PAGE)
+              async with page.expect_request("**/slow") as info:
+                  await page.evaluate("() => { fetch('/slow'); }")
+              request = await info.value
+              answer = await held
+              asking = asyncio.ensure_future(request.response())
+              done, _ = await asyncio.wait([asking], timeout=3)
+              before = "answered " + repr(asking.result()) if done else "waiting"
+              answer.write(b"ok")
+              answer.finish()
+              first = await asyncio.wait_for(asking, 10)
+              again = await asyncio.wait_for(request.response(), 10)
+              print("F274 before=%s; first=%r; again=%r" % (before, first and first.status, again and again.status))
+          PY
+          xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" python -m pytest tests/async/test_probe_response.py \
+            --browser firefox --timeout 60 -p no:rerunfailures $PLUGIN -q -s -rf > ../f274.log 2>&1 || status=1
+          echo "PROBE ${{ matrix.engine }} F274"
+          grep -E "F274 |passed|failed|^E " ../f274.log | head -20 || true
           exit $status

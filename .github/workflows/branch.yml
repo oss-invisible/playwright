@@ -1,0 +1,134 @@
+name: branch
+
+# The test rounds (tests.yml and e2e.yml) on every push of a branch that is not
+# main, so a change is judged on the commit that was pushed and not only once a
+# pull request exists. main has its own rounds (their `push` trigger), a release
+# line has release-line.yml, and a
+# pull request has its own (their `pull_request` trigger); this workflow starts
+# neither of those and only calls the two files as they are.
+#
+# The required status check `gate` (branch protection on main, app GitHub
+# Actions, strict) comes only from the pull_request and main rounds. A check of
+# a called workflow is named "<caller job> / <job>" (`tests / gate`), so a
+# round started from here never mixes with the required `gate`.
+#
+# A branch with an open pull request against main is covered by the
+# pull_request round on that same commit, and a second round would only double
+# the runners. `route` asks the API and `tests` and `e2e` start only without
+# one. The steps that read the pull request (base sha, body, labels) run only in
+# the pull_request round, so a branch round never needs a pull request to exist.
+# The residual duplicate: a pull request opened while the branch round runs
+# starts its own round on that commit too.
+on:
+  push:
+    # Tags do not start this workflow: with only branches filtered, a tag push
+    # is not matched. The merge queue branches are rounds of their own.
+    branches-ignore: [main, "gh-readonly-queue/**", "release/**", r78/probe-focus-78]
+
+permissions:
+  contents: read
+
+# A newer push of the same branch replaces the round it supersedes, whole. Never
+# on main: main does not run here (see the trigger), and its runs stay one each.
+concurrency:
+  group: branch-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Is there an open pull request against main from this branch? The same filter
+  # as the pull_request trigger of tests.yml and e2e.yml (base main). A failed
+  # call is red, never read as "no pull request": a round that doubled, or one
+  # that did not run at all, would be a silent miss.
+  route:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      run: ${{ steps.pr.outputs.run }}
+    steps:
+      # Only the script of the step below, of the commit of the push; no credential is kept.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/ci_open_pull_requests.sh
+          sparse-checkout-cone-mode: false
+      - name: look for an open pull request of this branch against main
+        id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          # A 5xx of the API or a reply that is not JSON is tried again, three tries in all; any other error ends here, red (scripts/ci_open_pull_requests.sh).
+          open=$(bash scripts/ci_open_pull_requests.sh)
+          if [ -n "$open" ]; then
+            echo "pull request(s) against main already run the round on this commit: $open"
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "no open pull request against main: the round runs here"
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  # The permissions are the union of tests.yml and what it calls
+  # (core-on-index.yml): contents: read, as at core-on-index.yml:73, and actions: read,
+  # as tests.yml (the jobs that install the core of the branch download its wheel with `gh run download`).
+  tests:
+    needs: route
+    if: needs.route.outputs.run == 'true'
+    uses: ./.github/workflows/tests.yml
+    secrets: inherit
+    permissions:
+      contents: read
+      actions: read
+
+  # The union of e2e.yml and what it calls (core-on-index.yml, linux-deps.yml):
+  # contents: read, as at e2e.yml:52, core-on-index.yml:73 and linux-deps.yml:48,
+  # and actions: read, as the jobs e2e-dualstack-run-seconds and
+  # e2e-dualstack-run-seconds-windows of e2e.yml (gh api lists and downloads the
+  # artifacts of this run).
+  e2e:
+    needs: route
+    if: needs.route.outputs.run == 'true'
+    uses: ./.github/workflows/e2e.yml
+    secrets: inherit
+    permissions:
+      contents: read
+      actions: read
+
+  # The one verdict of this workflow. Green when a pull request covers the
+  # commit (the two rounds were skipped on purpose) or when both rounds are
+  # green. A skipped round while this one says to run, a cancelled or a failed
+  # one is red: always() keeps this job from being skipped with them.
+  verdict:
+    name: verdict
+    needs: [route, tests, e2e]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: refuse unless the round is green or a pull request covers the commit
+        env:
+          ROUTE: ${{ needs.route.result }}
+          RUN: ${{ needs.route.outputs.run }}
+          TESTS: ${{ needs.tests.result }}
+          E2E: ${{ needs.e2e.result }}
+        run: |
+          echo "route: $ROUTE (run=$RUN)"
+          echo "tests: $TESTS"
+          echo "e2e:   $E2E"
+          if [ "$ROUTE" != "success" ]; then
+            echo "red: the route did not answer"
+            exit 1
+          fi
+          if [ "$RUN" = "false" ]; then
+            echo "green: a pull request against main runs the round on this commit"
+            exit 0
+          fi
+          if [ "$RUN" = "true" ] && [ "$TESTS" = "success" ] && [ "$E2E" = "success" ]; then
+            echo "green: tests and e2e are green"
+            exit 0
+          fi
+          echo "red: the round is not green"
+          exit 1
