@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+- `drag_and_drop` honours `source_position` and `target_position`, which were dropped without a word. Without them, with
+  `humanize` on, it presses and releases where a hand would, not on the exact centre of each element; on a child frame it now
+  looks for the two elements in that frame.
+
 ## [77.65.2] - 2026-12-22
 
 77.65.1 was tagged but never published; its changes ship in 77.65.2. One of its tests let two threads decide the order of two commands,

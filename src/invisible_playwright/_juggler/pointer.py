@@ -515,6 +515,25 @@ class Pointer:
             if element is None:  # a node the caller holds stays the caller's
                 self._dispose(frame_id, handle)
 
+    def landing_offset(self, frame_id: str, selector: str) -> Optional[Dict[str, float]]:
+        """The point a hand would land on in this element, as an offset from its top-left, without walking there.
+
+        For an action that makes its own walk (a drag). None means the centre: the element is not there yet, or the
+        point drawn would miss it.
+        """
+        hand = self.hand
+        if hand is None or hand.busy:
+            return None
+        hand.busy = True
+        hand.action += 1
+        try:
+            aim = self._choose_landing(frame_id, selector, None)
+            return aim.override if aim else None
+        except _PROBE_ERRORS:
+            return None
+        finally:
+            hand.busy = False
+
     # -- travelling --------------------------------------------------------
 
     def _run_steps(self, steps: Sequence[Any], *, budget_s: float, emit_last: bool = True) -> None:
