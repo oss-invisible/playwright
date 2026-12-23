@@ -311,8 +311,8 @@ class InProcessTransport(Transport):
     def _step(self, message: Dict, ticket: _Ticket) -> None:
         """A message whose work is a chain of commands, on the server's line. It never waits there: an open turn holds the line's intake."""
         if ticket.before is not None and not ticket.before.is_set():
-            self._server.steps.hold(ticket.before, lambda: self._step(message, ticket))
-            return
+            if self._server.steps.hold(ticket.before, lambda: self._step(message, ticket)):
+                return
         self._answer_message(message)
 
     def _answer_message(self, message: Dict) -> None:

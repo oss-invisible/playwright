@@ -393,3 +393,39 @@ def test_the_line_sends_the_commands_the_blocking_call_sends(session, method, op
     frame = session.frames["one"]
     blocking = commands_of(lambda: threading.Thread(target=getattr(frame, operation), args=(params,), daemon=True).start())
     assert line == blocking
+
+
+def test_the_decoding_of_an_argument_of_a_wait_does_not_hold_the_other_frames(session):
+    """An argument the page has to decode takes a command and waits for it: on the pool, never on the line, whose other frames go on."""
+    a_date = {"value": {"d": "2020-01-01T00:00:00.000Z"}, "handles": []}
+    session.ask(1, "waitForFunction", {"expression": "arg => !!arg", "arg": a_date, "timeout": 30000}, "one")
+    text = session.engine.next()
+    session.engine.answer(a_function(text))
+    decoding = session.engine.next()
+    assert decoding["method"] == "Runtime.callFunction", decoding
+    session.send(2, "b", frame="two")
+    other = session.engine.next()
+    assert expression_of(other) == "b", other
+    session.engine.answer(number(other, 2))
+    assert session.reply()["id"] == 2
+
+
+def test_a_message_held_behind_a_turn_ends_with_an_error_when_the_line_stops(session):
+    """A call held behind a turn still open: the session ends, the resume would come after the stop, and the call is answered all the same."""
+    turn = session.transport._turns.admit({"method": "updateSubscription"}).own
+    session.send(1, "a")
+
+    async def sent():
+        pass
+
+    asyncio.run_coroutine_threadsafe(sent(), session.loop).result(BOUND_S)
+    taken = threading.Event()
+    assert session.server.steps.post(taken.set)
+    assert taken.wait(BOUND_S)
+    try:
+        assert session.engine.commands.empty(), "the message was not held"
+        session.server.shutdown()
+        reply = session.reply()
+        assert reply["id"] == 1 and "has been closed" in reply["error"]["error"]["message"], reply
+    finally:
+        turn.set()

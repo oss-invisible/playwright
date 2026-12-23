@@ -726,7 +726,13 @@ class _Predicate:
                 self.function = (context, remote["objectId"])
             if self.argument is None:
                 def build() -> Argument:
-                    return Argument(injected, context, self.frame_id, self.params.get("arg"), self.objects)
+                    argument = Argument(injected, context, self.frame_id, self.params.get("arg"), self.objects)
+                    try:
+                        argument.call_argument()     # the decoder waits for the page: here, never on the line
+                    except BaseException:
+                        argument.release()
+                        raise
+                    return argument
 
                 self.argument = build() if _is_plain(split(self.params.get("arg"))[0]) else (yield Blocking(build))
             return self._judged(context, (yield Call(

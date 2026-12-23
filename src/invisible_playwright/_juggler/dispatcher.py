@@ -184,7 +184,9 @@ class Stepped(Deferred):
     def begin(self, done: Callable[[Any, Optional[BaseException]], None]) -> None:
         server = self._server
         if not server._deferred_begun(self):
-            self.finished.set()        # the session is ending: there is nobody to answer
+            self.finished.set()
+            # The session is ending. A call of the line says so: one held behind a turn starts only when the line stops.
+            done(None, _as_the_client_says_it(TargetClosedError("Target page, context or browser has been closed")))
             return
 
         def answer(value: Any, failure: Optional[BaseException]) -> None:

@@ -238,6 +238,8 @@ class StepLine:
             self._queue.put(None)
 
     def _abandon(self) -> None:
+        # The messages an open turn holds are calls too: nothing resumes them after the stop. They start here, and end with the rest.
+        self._resume()
         live, self.live = self.live, set()
         self._lanes.clear()
         for run in live:
@@ -274,8 +276,11 @@ class StepLine:
 
         return self.post(intake)
 
-    def hold(self, turn: threading.Event, message_job: Callable[[], None]) -> None:
-        """On the line: `message_job`, and every message after it, waits until `turn` is closed. The waiting is on the pool."""
+    def hold(self, turn: threading.Event, message_job: Callable[[], None]) -> bool:
+        """On the line: `message_job`, and every message after it, waits until `turn` is closed. The waiting is on the pool.
+        False once the line stops: nothing is held then, and the caller goes on."""
+        if self._stopped:
+            return False
         self._held = collections.deque([message_job])
 
         def wait() -> None:
@@ -284,6 +289,7 @@ class StepLine:
 
         if not self.pool.submit(wait, lambda why: self.post(self._resume)):
             self.post(self._resume)
+        return True
 
     def _resume(self) -> None:
         held, self._held = self._held or (), None
