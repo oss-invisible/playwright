@@ -171,13 +171,15 @@ EXCLUDED = {
         (("windows",), "skips on Windows: the POSIX leg does not execute there, the pipe travels as inheritable HANDLEs"),
     "tests/test_screenshot_of_text_returns_linux_e2e.py::test_a_screenshot_of_a_page_with_text_returns":
         (("windows",), "skips on Windows: the Linux text path"),
+    "tests/test_the_os_acting_on_the_window_does_not_break_the_session_windows_e2e.py":
+        (("linux",), "Windows only: it minimizes the window and moves the real pointer with user32 (ShowWindow, SetCursorPos); Linux has no such calls and its windows are on an owned display no user acts on"),
     "tests/test_the_windows_version_is_the_declared_one_e2e.py":
         (("linux",), "skips on Linux: the engine declares the version of Windows only on Windows (the process environment block is a Windows structure), and its refusal of a missing declaration is a Windows start"),
     "tests/test_a_windows_host_below_the_declared_builds_is_refused_e2e.py":
         (_BOTH, "wrapper.e2e.host_floor: needs a Windows host below build 26100 (windows-2022), so it has its own row; Linux has no Windows build"),
 }
 #: Changed by hand, together with the list above: an exclusion is a test the candidate does not run, and it may not be added in silence.
-EXCLUDED_COUNT = 60
+EXCLUDED_COUNT = 61
 
 
 @functools.lru_cache(maxsize=None)
