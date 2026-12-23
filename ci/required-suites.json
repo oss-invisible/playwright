@@ -1611,9 +1611,10 @@
   "os": [
    "linux"
   ],
-  "min_tests": 251,
+  "min_tests": 259,
   "exact": true,
   "tests": [
+   "tests/test_a_drag_lands_where_a_hand_would_e2e.py",
    "tests/test_a_change_of_the_language_in_the_persona_file_is_one_languagechange_in_a_window_and_a_dedicated_worker_e2e.py",
    "tests/test_a_change_of_the_persona_file_reaches_a_remote_clients_new_contexts_and_leaves_no_trace_in_the_page_e2e.py",
    "tests/test_a_click_under_the_login_autocomplete_list_reaches_the_page_e2e.py",
@@ -2109,9 +2110,10 @@
   "os": [
    "windows"
   ],
-  "min_tests": 185,
+  "min_tests": 193,
   "exact": true,
   "tests": [
+   "tests/test_a_drag_lands_where_a_hand_would_e2e.py",
    "tests/test_a_drag_keeps_its_buttons_pressed_e2e.py",
    "tests/test_a_launch_without_a_session_gets_one_e2e.py",
    "tests/test_a_popup_is_reported_when_the_engine_says_it_is_ready_as_playwright_does_e2e.py",
