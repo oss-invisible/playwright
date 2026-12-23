@@ -11,7 +11,14 @@ it with the Linux retail. One listed for linux is not compared on Linux either.
 - an outcome differs between the two sides and differences.tsv does not list it, lists other outcomes, or lists one that no longer differs (remove the line);
 - a line names a class that classes.tsv does not hold, or, on a release, a class that is still open;
 - a page listed for windows in not_comparable.tsv is neither judged on Linux nor listed for linux;
-- against <base>, on the same suite and retail, differences.tsv, muted.tsv or not_comparable.tsv gained a line: the lists may only shorten.
+- a line of unstable.tsv holds one outcome only, is not for this suite and retail, or names a sub-test of differences.tsv;
+- against <base>, on the same suite and retail, differences.tsv, muted.tsv, not_comparable.tsv or unstable.tsv gained a line: the lists
+  may only shorten.
+
+unstable.tsv holds the sub-tests whose outcome retail itself does not settle, with the outcomes retail gave in a study of repeated runs
+and how often each: there ours is not red as long as every outcome it gives is one of those of retail. Nothing of ours enters the table;
+a sub-test that retail settles and ours does not is a difference. `judge.py <reports> <out> --study <run id>` writes it from the reports
+of a study.
 
 <out> gets the lists as this round would write them (what to copy when a line has to go), every difference with its messages, and the durations.
 """
@@ -85,7 +92,10 @@ def header(suite: str, retail: str) -> str:
 def read_lists(read) -> dict:
     """The lists of the bank; `read(name)` gives the text of one."""
     muted_head, muted = table(read("muted.tsv"))
+    unstable_head, unstable = table(read("unstable.tsv"))
     return {
+        "unstable_header": unstable_head[0] if unstable_head else "",
+        "unstable": {(system, url, name): (retail, counts) for system, url, name, retail, counts in unstable},
         "header": muted_head[0] if muted_head else "",
         "muted": {(system, url): reason for system, url, reason in muted},
         "differences": {(system, url, name): (ours, retail, cls) for system, url, name, ours, retail, cls in table(read("differences.tsv"))[1]},
@@ -177,6 +187,12 @@ def compare(got: dict, lists: dict) -> tuple:
     return differences, mute, judged, missing
 
 
+def admitted(lists: dict, key: tuple, ours: str) -> bool:
+    """True if retail itself does not settle the sub-test and gave every outcome ours gives here."""
+    found = lists["unstable"].get(key)
+    return found is not None and set(ours.split("/")) <= set(found[0].split("/"))
+
+
 def judge(lists: dict, got: dict, release: bool = False) -> tuple:
     """(the reds, the differences, the pages that gave nothing)"""
     differences, mute, judged, missing = compare(got, lists)
@@ -190,6 +206,8 @@ def judge(lists: dict, got: dict, release: bool = False) -> tuple:
     reds += ["{} {}: listed in muted.tsv and not among the tests".format(*key) for key in sorted(lists["muted"]) if key[0] in got["systems"] and key not in got["muted"] and key not in mute]
     for key, (ours, retail, *messages) in sorted(differences.items()):
         listed = lists["differences"].get(key)
+        if admitted(lists, key, ours):
+            continue
         if listed is None:
             reds.append("{}: ours {}, retail {}, not listed: {} | {}".format(" ".join(key), ours, retail, *messages))
         elif listed[:2] != (ours, retail):
@@ -201,6 +219,13 @@ def judge(lists: dict, got: dict, release: bool = False) -> tuple:
             reds.append("{}: class {} is still open, a release cannot carry it".format(" ".join(key), cls))
         if key[0] in got["systems"] and key not in differences:
             reds.append("{}: no longer differs: remove its line from differences.tsv".format(" ".join(key)))
+    if lists["unstable"] and lists["unstable_header"] != now:
+        reds.append("unstable.tsv is for '{}', this round is '{}': study the pages again".format(lists["unstable_header"], now))
+    for key, (retail, _) in sorted(lists["unstable"].items()):
+        if len(set(retail.split("/"))) < 2:
+            reds.append("{}: unstable.tsv gives retail one outcome only, {}".format(" ".join(key), retail))
+        if key in lists["differences"]:
+            reds.append("{}: listed in differences.tsv and in unstable.tsv".format(" ".join(key)))
     if "linux" in got["systems"]:
         reds += [f"{url}: listed for windows in not_comparable.tsv and not judged on Linux" for system, url in sorted(lists["not_comparable"])
                  if system == "windows" and ("linux", url) not in judged and ("linux", url) not in lists["not_comparable"]]
@@ -213,7 +238,22 @@ def shortened(base: dict, lists: dict) -> list:
     """The reds for lines the base did not hold, when the base is for the same suite and retail."""
     if base["header"] != lists["header"]:
         return []
-    return [f"{key}: a new line of {name}.tsv: the list may only shorten" for name in ("differences", "muted", "not_comparable") for key in sorted(set(lists[name]) - set(base[name]))]
+    names = ["differences", "muted", "not_comparable"] + (["unstable"] if base["unstable_header"] else [])
+    return [f"{key}: a new line of {name}.tsv: the list may only shorten" for name in names for key in sorted(set(lists[name]) - set(base[name]))]
+
+
+def studied(lists: dict, got: dict) -> list:
+    """The rows of unstable.tsv a study gives: every sub-test with more than one outcome in retail, Windows retail for a Linux page
+    that is judged against it, with the times each outcome came."""
+    rows = []
+    for system, url in sorted(got["pages"]):
+        where = "windows" if system == "linux" and borrows(url, lists, got["muted"]) else system
+        found = [result for (side, _), result in sorted(got["results"].get((where, url), {}).items()) if side == "retail"]
+        for name in sorted({name for result in found for name in result}):
+            seen = collections.Counter(result.get(name, ("MISSING", ""))[0] for result in found)
+            if len(seen) > 1:
+                rows.append((system, url, name, "/".join(sorted(seen)), " ".join(f"{status}:{seen[status]}/{len(found)}" for status in sorted(seen))))
+    return rows
 
 
 def proposed(out: pathlib.Path, lists: dict, got: dict, differences: dict, mute: dict) -> None:
@@ -223,7 +263,7 @@ def proposed(out: pathlib.Path, lists: dict, got: dict, differences: dict, mute:
     muted.update(mute)
     write(out / "muted.tsv", [now], ("system", "url", "reason"), [(*key, reason) for key, reason in muted.items()])
     rows = {key: value for key, value in lists["differences"].items() if key[0] not in got["systems"]}
-    rows.update({key: (value[0], value[1], lists["differences"].get(key, ("", "", "?"))[2]) for key, value in differences.items()})
+    rows.update({key: (value[0], value[1], lists["differences"].get(key, ("", "", "?"))[2]) for key, value in differences.items() if not admitted(lists, key, value[0])})
     write(out / "differences.tsv", [], ("system", "url", "subtest", "ours", "retail", "class"), [(*key, *value) for key, value in rows.items()])
     write(out / "messages.tsv", [], ("system", "url", "subtest", "ours", "retail", "ours message", "retail message"), [(*key, *value) for key, value in differences.items()])
 
@@ -264,9 +304,16 @@ def main(argv) -> int:
     if not got["pages"]:
         print("no job wrote its list of pages")
         return 1
+    if "--study" in flags:
+        out.mkdir(parents=True, exist_ok=True)
+        rows = studied(lists, got)
+        write(out / "unstable.tsv", [header(min(got["suite"]), min(got["retail"])), "# study " + flags[flags.index("--study") + 1]],
+              ("system", "url", "subtest", "retail", "times"), rows)
+        print(f"{len(rows)} sub-tests that retail does not settle")
+        return 0
     reds, differences, mute = judge(lists, got, release)
     if base is not None and at(base, "wpt_bank/muted.tsv") is not None:
-        reds += shortened(read_lists(lambda name: at(base, "wpt_bank/" + name)), lists)
+        reds += shortened(read_lists(lambda name: at(base, "wpt_bank/" + name) or ""), lists)
     out.mkdir(parents=True, exist_ok=True)
     proposed(out, lists, got, differences, mute)
     write_durations(source, out / "durations.json")

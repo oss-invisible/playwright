@@ -21,8 +21,8 @@ def page(*subtests, harness=0):
     return judge.outcomes({"report": {"harness": [harness, None], "tests": [list(s) for s in subtests]}, "outcome": None})
 
 
-def lists(muted=(), differences=(), not_comparable=()):
-    return {"header": judge.header(SUITE, RETAIL), "muted": {(s, u): "times out" for s, u in muted},
+def lists(muted=(), differences=(), not_comparable=(), unstable=()):
+    return {"header": judge.header(SUITE, RETAIL), "unstable_header": judge.header(SUITE, RETAIL), "unstable": dict(unstable), "muted": {(s, u): "times out" for s, u in muted},
             "differences": dict(differences), "not_comparable": {(s, u): "r" for s, u in not_comparable}, "classes": CLASSES}
 
 
@@ -198,3 +198,33 @@ def test_the_lists_of_this_tree_hold_together():
     assert all(row[2] in ("yes", "no") for row in held["classes"].values())
     assert held["header"].startswith("# suite ")
     assert set(held["not_comparable"])
+
+
+ADMITTED = [(("windows", "/a.html", "t"), ("FAIL/PASS", "FAIL:4/11 PASS:7/11"))]
+
+
+def test_where_retail_does_not_settle_an_outcome_of_retail_passes_and_another_one_is_red():
+    assert reds(lists(unstable=ADMITTED), round_of(FAIL, PASS)) == []
+    assert reds(lists(unstable=ADMITTED), round_of(PASS, PASS)) == []
+    assert "not listed" in reds(lists(unstable=ADMITTED), round_of(page(("t", 2, None)), PASS))[0]
+
+
+def test_a_line_of_unstable_needs_two_outcomes_of_retail_and_no_line_of_differences():
+    one = [(ADMITTED[0][0], ("PASS", "PASS:11/11"))]
+    assert "one outcome only" in reds(lists(unstable=one), round_of(PASS, PASS))[0]
+    both = reds(lists(unstable=ADMITTED, differences=LISTED), round_of(PASS, PASS))
+    assert any("and in unstable.tsv" in red for red in both)
+
+
+def test_unstable_may_only_shorten_once_the_base_holds_it():
+    base = lists()
+    assert "a new line of unstable.tsv" in judge.shortened(base, lists(unstable=ADMITTED))[0]
+    base["unstable_header"] = ""
+    assert judge.shortened(base, lists(unstable=ADMITTED)) == []
+
+
+def test_a_study_writes_the_sub_tests_retail_does_not_settle_and_nothing_of_ours():
+    got = round_of(page(("t", 2, None)), PASS, repeats=2)
+    got["results"]["windows", "/a.html"]["retail", 1] = FAIL
+    assert judge.studied(lists(), got) == [("windows", "/a.html", "t", "FAIL/PASS", "FAIL:1/3 PASS:2/3")]
+    assert judge.studied(lists(), round_of(FAIL, PASS)) == []

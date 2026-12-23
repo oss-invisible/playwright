@@ -1,7 +1,8 @@
 # web-platform-tests (the commit in wpt_bank/SHA) run by this wrapper and by retail Firefox 159 on the same runner, sub-test by sub-test.
 # The suite is downloaded and never edited, except for the file it provides for the runner's reporting (resources/testharnessreport.js).
-# wpt_bank/judge.py gives the one verdict: a sub-test whose outcome is not the one retail gives is red unless wpt_bank/differences.tsv lists it, a listed one
-# that no longer differs is red, and the lists may only shorten. Called by tests.yml, whose `gate` needs it, and by publish.yml before the upload.
+# wpt_bank/judge.py gives the one verdict: a sub-test whose outcome is not the one retail gives is red unless retail itself does not
+# settle it (wpt_bank/unstable.tsv) or wpt_bank/differences.tsv lists it, a listed one that no longer differs is red, and the lists may only
+# shorten. Called by tests.yml, whose `gate` needs it, and by publish.yml before the upload.
 name: web-tests
 
 on:
