@@ -1,5 +1,7 @@
 """Probe branch only. F234: the test waits for frameattached and only then listens for framenavigated. Hand the client the two messages
 together, as one read of its pipe does, and the second event is over before anybody listens: the test times out, whichever client reads."""
+import asyncio
+
 import pytest
 
 from playwright.async_api import Page, TimeoutError
@@ -26,7 +28,7 @@ async def test_the_two_frame_messages_read_together_lose_the_second(page: Page, 
     connection.dispatch = together
     try:
         server.set_route("/frames/style.css", lambda _: None)
-        task = page.context._impl_obj._loop.create_task(page.goto(server.PREFIX + "/frames/one-frame.html"))
+        task = asyncio.create_task(page.goto(server.PREFIX + "/frames/one-frame.html"))
         async with page.expect_event("frameattached") as frame_info:
             pass
         frame = await frame_info.value
