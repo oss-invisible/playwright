@@ -77,7 +77,16 @@ def test_an_open_group_is_red_only_in_a_release():
 def test_fresh_stock_has_to_be_stock_tsv():
     results = ours()
     results[("stock", "linux")] = {"m::a": ("passed", ""), "m::b": ("failed", "")}
-    assert "stock gave failed" in reds({}, results, fresh_stock=True)[0]
+    results[("ours", "linux")]["m::b"] = ("failed", "boom")
+    assert any("stock.tsv says passed, stock gave failed" in r for r in reds({}, results, fresh_stock=True))
+
+
+def test_stock_alone_failing_is_said_and_is_not_red():
+    results = ours()
+    results[("stock", "linux")] = {"m::a": ("passed", ""), "m::b": ("failed", "")}
+    notes = []
+    assert reds({}, results, fresh_stock=True, notes=notes) == []
+    assert len(notes) == 1 and "m::b" in notes[0]
 
 
 def test_the_lists_only_shorten():

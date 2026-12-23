@@ -8,7 +8,8 @@ differs from <base>. `judge <reports> <out> [--stock] [--base <commit>] [--relea
 - a listed test of a refused feature fails with a message that does not name it (groups.tsv);
 - a test of a group of class `race` (a race whose cause is proven, fixed by an engine not yet in use) fails with another message; it
   alone may also end as on stock, its line stays until the engine is in use, and a release cannot carry it;
-- with --stock, the fresh outcomes of stock are not those of stock.tsv;
+- with --stock, the fresh outcomes of stock are not those of stock.tsv. The stock side is there to justify a red of ours: a test that
+  stock.tsv holds as passed, that passes on the wrapper and failed on stock this time is printed and is not red;
 - against <base>, on the same commit of the suite, differences.tsv gained a line or stock.tsv lost a test;
 - the version of this package differs from <base> (or --release) and a line of differences.tsv belongs to a group still open.
 """
@@ -59,7 +60,12 @@ def read_reports(root) -> tuple:
     return results, broken
 
 
-def judge(stock, differences, groups, results, broken, fresh_stock=False, release=False) -> list:
+def stock_alone_failed(recorded, fresh, ours) -> bool:
+    """We pass the test, stock.tsv says stock does too, and this time only stock failed it: its outcome is not ours to answer for."""
+    return recorded == "passed" and fresh == "failed" and ours == "passed"
+
+
+def judge(stock, differences, groups, results, broken, fresh_stock=False, release=False, notes=None) -> list:
     reds = [f"broken: {line}" for line in broken]
     for key, group in sorted(differences.items()):
         if group not in groups:
@@ -93,7 +99,10 @@ def judge(stock, differences, groups, results, broken, fresh_stock=False, releas
             fresh = results.get(("stock", system), {})
             for test in sorted({t for s, t in stock if s == system} | set(fresh)):
                 was, now = stock.get((system, test)), fresh.get(test, ("missing",))[0]
-                if was != now:
+                if stock_alone_failed(was, now, ours.get(test, ("missing",))[0]):
+                    if notes is not None:
+                        notes.append(f"{system} {test}: stock failed this time, the wrapper passed (not red)")
+                elif was != now:
                     reds.append(f"{system} {test}: stock.tsv says {was}, stock gave {now}")
     return reds
 
@@ -107,7 +116,12 @@ def shortened(base_stock, stock, base_differences, differences) -> list:
 def proposed(out: pathlib.Path, stock, differences, results, fresh_stock) -> None:
     """The two lists as this round would write them: what to copy when a line has to go or stock has to be read again."""
     if fresh_stock:
-        stock = {(system, test): value[0] for (side, system), tests in results.items() if side == "stock" for test, value in tests.items()}
+        fresh = {(system, test): value[0] for (side, system), tests in results.items() if side == "stock" for test, value in tests.items()}
+        for (system, test), now in fresh.items():
+            ours = results.get(("ours", system), {}).get(test, ("missing",))[0]
+            if stock_alone_failed(stock.get((system, test)), now, ours):
+                fresh[(system, test)] = stock[(system, test)]
+        stock = fresh
     now = {}
     for (system, test), expected in stock.items():
         value = results.get(("ours", system), {}).get(test)
@@ -162,7 +176,8 @@ def main(argv) -> int:
     differences = read_differences((HERE / "differences.tsv").read_text(encoding="utf-8"))
     groups = {row["group"]: row for row in table((HERE / "groups.tsv").read_text(encoding="utf-8"))}
     results, broken = read_reports(reports)
-    reds = judge(stock, differences, groups, results, broken, fresh, release)
+    notes = []
+    reds = judge(stock, differences, groups, results, broken, fresh, release, notes)
     if "--base" in flags:
         base = flags[flags.index("--base") + 1]
         if at(base, "official_suite/SHA") == (HERE / "SHA").read_text(encoding="utf-8"):
@@ -171,7 +186,7 @@ def main(argv) -> int:
     proposed(out, stock, differences, results, fresh)
     (out / "red.txt").write_text("".join(line + "\n" for line in reds), encoding="utf-8")
     print(f"{len(stock)} tests expected, {len(differences)} listed differences, {len(reds)} red")
-    print("\n".join(reds[:200]))
+    print("\n".join(notes + reds[:200]))
     return 1 if reds else 0
 
 

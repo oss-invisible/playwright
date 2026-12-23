@@ -57,6 +57,18 @@ def test_a_failed_test_writes_its_messages_without_the_credentials(log):
     assert len(text.splitlines()) == len(MESSAGES) + 2
 
 
+def test_a_failure_that_is_listed_writes_nothing(log, monkeypatch):
+    monkeypatch.setattr(plugin_trace, "listed", lambda: frozenset({"tests.async.test_x::test_a[b:c]"}))
+    plugin_trace.pytest_runtest_logreport(report(True))
+    assert list(log.glob("*.trace")) == []
+
+
+def test_the_listed_tests_are_those_of_this_system():
+    system = "windows" if sys.platform == "win32" else "linux"
+    differences = plugin_trace.judge.read_differences((plugin_trace.judge.HERE / "differences.tsv").read_text(encoding="utf-8"))
+    assert plugin_trace.listed() == {test for name, test in differences if name == system} != frozenset()
+
+
 def test_a_test_that_passes_writes_nothing(log):
     plugin_trace.pytest_runtest_logreport(report(False))
     assert list(log.glob("*.trace")) == []

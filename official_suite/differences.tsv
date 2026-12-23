@@ -657,7 +657,6 @@ tests.async.test_keyboard::test_should_throw_unknown_keys[firefox]	linux	F178g
 tests.async.test_keyboard::test_should_throw_unknown_keys[firefox]	windows	F178g
 tests.async.test_launcher::test_browser_type_executable_path_should_work[firefox]	linux	F178-4
 tests.async.test_launcher::test_browser_type_executable_path_should_work[firefox]	windows	F178-4
-tests.async.test_launcher::test_browser_type_launch_should_reject_all_promises_when_browser_is_closed[firefox]	linux	F178g
 tests.async.test_launcher::test_browser_type_launch_should_reject_if_executable_path_is_invalid[firefox]	linux	F178-4
 tests.async.test_launcher::test_browser_type_launch_should_reject_if_executable_path_is_invalid[firefox]	windows	F178-4
 tests.async.test_locators::test_drop_should_drop_a_file_by_local_path[firefox]	linux	F178p
@@ -746,8 +745,6 @@ tests.async.test_page::test_add_style_tag_should_throw_when_added_with_content_t
 tests.async.test_page::test_add_style_tag_should_throw_when_added_with_content_to_the_CSP_page[firefox]	windows	F178f
 tests.async.test_page::test_close_event_should_work_with_window_close[firefox]	linux	F178-2
 tests.async.test_page::test_close_event_should_work_with_window_close[firefox]	windows	F178-2
-tests.async.test_page::test_close_should_reject_all_promises[firefox]	linux	F178d
-tests.async.test_page::test_close_should_reject_all_promises[firefox]	windows	F178d
 tests.async.test_page::test_close_should_run_beforeunload_if_asked_for[firefox]	linux	F178d
 tests.async.test_page::test_close_should_run_beforeunload_if_asked_for[firefox]	windows	F178d
 tests.async.test_page::test_drag_and_drop_with_tweened_mouse_movement[firefox]	linux	F178f
@@ -1015,7 +1012,6 @@ tests.async.test_page_route::test_page_route_should_show_custom_HTTP_headers[fir
 tests.async.test_page_route::test_page_route_should_work_with_custom_referer_headers[firefox]	linux	F178p
 tests.async.test_page_route::test_page_route_should_work_with_custom_referer_headers[firefox]	windows	F178p
 tests.async.test_page_route::test_page_route_should_work_with_encoded_server___2[firefox]	linux	F178h
-tests.async.test_page_route::test_page_route_should_work_with_encoded_server___2[firefox]	windows	F178h
 tests.async.test_page_route::test_page_route_should_work_with_redirects_for_subresources[firefox]	linux	F178h
 tests.async.test_page_route::test_page_route_should_work_with_redirects_for_subresources[firefox]	windows	F178h
 tests.async.test_page_route::test_request_fulfill_should_work_with_status_code_422[firefox]	linux	F178h
@@ -1834,8 +1830,6 @@ tests.sync.test_screencast::test_show_actions_should_accept_cursor_param[firefox
 tests.sync.test_screencast::test_show_actions_should_accept_cursor_param[firefox]	windows	F178-3x
 tests.sync.test_sync::test_click_should_accept_timedelta_for_timeout[firefox]	linux	F178e
 tests.sync.test_sync::test_click_should_accept_timedelta_for_timeout[firefox]	windows	F178e
-tests.sync.test_sync::test_close_should_reject_all_promises[firefox]	linux	F178d
-tests.sync.test_sync::test_close_should_reject_all_promises[firefox]	windows	F178d
 tests.sync.test_sync::test_console_should_work[firefox]	linux	F178o
 tests.sync.test_sync::test_console_should_work[firefox]	windows	F178o
 tests.sync.test_sync::test_sync_set_default_timeout[firefox]	linux	F178e

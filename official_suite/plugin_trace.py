@@ -1,4 +1,4 @@
-"""`-p plugin_trace`: the last messages of the engine's pipe, written only for a test that fails.
+"""`-p plugin_trace`: the last messages of the engine's pipe, written only for a test that fails and that differences.tsv does not list.
 
 The messages are kept in a ring in memory, as they are: a test that passes pays one append per message and writes nothing. When a
 test fails, the ring is written next to OFFICIAL_LOG, one line per message, with the credentials taken out before the first byte
@@ -6,11 +6,16 @@ reaches the disk (`scrub`). What a test types into a field stays: the protocol d
 and its servers are public, with invented credentials. The file goes into the artifact of the part, which anyone can download.
 """
 import collections
+import functools
 import json
 import os
 import pathlib
 import re
+import sys
 import time
+
+import judge
+from run import test_name
 
 KEPT = 400
 LARGEST = 20000     # a longer message from the engine (a screenshot) is kept as its size only
@@ -90,8 +95,16 @@ def pytest_runtest_logstart(nodeid, location):
     _ring.clear()
 
 
+@functools.lru_cache(maxsize=None)
+def listed() -> frozenset:
+    """The tests that differences.tsv says fail on this system: their failure is expected and leaves no file."""
+    system = "windows" if sys.platform == "win32" else "linux"
+    differences = judge.read_differences((judge.HERE / "differences.tsv").read_text(encoding="utf-8"))
+    return frozenset(test for name, test in differences if name == system)
+
+
 def pytest_runtest_logreport(report):
-    if not report.failed:
+    if not report.failed or test_name(report.nodeid) in listed():
         return
     log = pathlib.Path(os.environ["OFFICIAL_LOG"])
     _written[0] += 1
