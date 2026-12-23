@@ -137,3 +137,7 @@ def test_a_popup_the_client_resizes_keeps_its_frame(firefox_binary):
                 popup.wait_for_function("([w, h]) => innerWidth === w && innerHeight === h", arg=[width, height])
                 seen = popup.evaluate(read)
                 assert seen == [width, height, born[2], born[3]], "a popup born %r reads %r at %dx%d" % (born, seen, width, height)
+            # The page asks again: the outer size follows its request, the one set aside by the client does not stick.
+            for script, outer in (("() => window.resizeTo(520, 430)", [520, 430]), ("() => window.resizeBy(40, 30)", [560, 460])):
+                popup.evaluate(script)
+                popup.wait_for_function("([w, h, fw, fh]) => outerWidth === w && outerHeight === h && innerWidth === w - fw && innerHeight === h - fh", arg=outer + born[2:])
