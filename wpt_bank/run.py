@@ -2,7 +2,8 @@
 
 Every page runs in a tab of its own, once on each side, retail first. Ours does not run a page that gave nothing in retail (judge.py sees it).
 The pages whose outcomes differ then run three more times on each side, alternating which side goes first.
-The pages of muted.tsv (for the suite and the retail of this round) and, on Windows, of not_comparable.tsv do not run.
+The pages of muted.tsv (for the suite and the retail of this round) and of not_comparable.tsv do not run, or do not run
+in retail: judge.skipped says which.
 Pages are dealt to the jobs by the time they took (durations.json). A new browser and profile for every pass, every result written as one JSON line as it comes.
 The only clock here is a guard against a page that never reports: it ends as NO_RESULT, an outcome like any other, and the browser is started again.
 """
@@ -273,13 +274,13 @@ def main() -> int:
     lists = judge.read_lists(lambda name: (HERE / name).read_text(encoding="utf-8"))
     muted = [url for where, url in lists["muted"] if where == system] if lists["header"] == judge.header(suite, version) else []
     muted = sorted(set(muted) & {test["url"] for test in tests})
-    skipped = set(muted) | (set(lists["not_comparable"]) if system == "windows" else set())
+    unrun, unasked = judge.skipped(lists, system, lists["header"] == judge.header(suite, version))
     costs = json.loads((HERE / "durations.json").read_text(encoding="utf-8")).get(system, {})
     if args.pages:
         wanted = args.pages.read_text(encoding="utf-8").split()
         tests = [{"url": url, "timeout": "long"} for url in wanted]
-        skipped, muted = set(), []
-    mine = deal([test for test in tests if test["url"] not in skipped], costs, args.shards)[args.shard]
+        unrun, unasked, muted = set(), set(), []
+    mine = deal([test for test in tests if test["url"] not in unrun], costs, args.shards)[args.shard]
     listing = {"system": system, "suite": suite, "retail": version, "repeats": args.repeats, "tests": [t["url"] for t in mine], "muted": muted, "left_out": left_out}
     (args.out / (f"list-{tag}.json")).write_text(json.dumps(listing), encoding="utf-8")
     print(f"{len(tests)} tests in the folders, {len(muted)} of them muted, {len(mine)} in this job", flush=True)
@@ -320,14 +321,22 @@ def main() -> int:
         def statuses(side, url):
             return {name: status for name, (status, _) in seen.get((side, url), {}).items()}
 
-        run("retail", 0, mine)
-        heard = [test for test in mine if args.pages or ("retail", test["url"]) in seen and judge.answered(seen["retail", test["url"]])]
+        def answered(url):
+            return ("retail", url) in seen and judge.answered(seen["retail", url])
+
+        def borrowed(url):  # on Linux the reference is Windows retail, which another job runs
+            return system == "linux" and ("windows", url) not in lists["not_comparable"]
+
+        run("retail", 0, [test for test in mine if test["url"] not in unasked])
+        heard = [test for test in mine if args.pages or borrowed(test["url"]) or answered(test["url"])]
         run("ours", 0, heard)
-        again = heard if args.pages else [test for test in heard if statuses("ours", test["url"]) != statuses("retail", test["url"])]
+        # the pages to repeat: those that differ from the retail of this job, and those with a listed difference
+        listed = {url for where, url, _ in lists["differences"] if where == system}
+        again = heard if args.pages else [test for test in heard if test["url"] in listed or answered(test["url"]) and statuses("ours", test["url"]) != statuses("retail", test["url"])]
         (args.out / (f"again-{tag}.json")).write_text(json.dumps({"system": system, "tests": [t["url"] for t in again]}), encoding="utf-8")
         for number in range(1, args.repeats + 1):
             for side in ("retail", "ours") if number % 2 else ("ours", "retail"):
-                run(side, number, again)
+                run(side, number, [test for test in again if side == "ours" or test["url"] not in unasked])
     (args.out / (f"time-{tag}.json")).write_text(json.dumps({"job": tag, "seconds": round(time.monotonic() - started)}), encoding="utf-8")
     return 0
 

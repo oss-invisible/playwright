@@ -19,10 +19,10 @@ def page(*subtests, harness=0):
 
 def lists(muted=(), differences=(), not_comparable=()):
     return {"header": judge.header(SUITE, RETAIL), "muted": {(s, u): "times out" for s, u in muted},
-            "differences": dict(differences), "not_comparable": {u: "r" for u in not_comparable}, "classes": CLASSES}
+            "differences": dict(differences), "not_comparable": {(s, u): "r" for s, u in not_comparable}, "classes": CLASSES}
 
 
-def round_of(ours, retail, system="linux", repeats=1, muted=()):
+def round_of(ours, retail, system="windows", repeats=1, muted=()):
     key = (system, "/a.html")
     results = {("retail", n): retail for n in range(repeats + 1)}
     results.update({("ours", n): ours for n in range(repeats + 1)})
@@ -30,12 +30,22 @@ def round_of(ours, retail, system="linux", repeats=1, muted=()):
             "suite": {SUITE}, "retail": {RETAIL}, "systems": {system}, "left_out": {}}
 
 
+def two_systems(ours, linux_retail, windows_retail, muted=()):
+    """One page of Linux and the same page of Windows, one pass each; ours of Windows equals its retail."""
+    keys = [("linux", "/a.html"), ("windows", "/a.html")]
+    sides = {keys[0]: (ours, linux_retail), keys[1]: (windows_retail, windows_retail)}
+    results = {key: {("ours", 0): a, ("retail", 0): b} for key, (a, b) in sides.items() if b is not None}
+    results.update({key: {("ours", 0): a} for key, (a, b) in sides.items() if b is None})
+    return {"pages": {key: 1 for key in keys}, "results": results, "again": set(), "muted": set(muted),
+            "suite": {SUITE}, "retail": {RETAIL}, "systems": {"linux", "windows"}, "left_out": {}}
+
+
 def reds(the_lists, got, **flags):
     return judge.judge(the_lists, got, **flags)[0]
 
 
 PASS, FAIL = page(("t", 0, None)), page(("t", 1, "boom"))
-LISTED = [(("linux", "/a.html", "t"), ("FAIL", "PASS", "F1"))]
+LISTED = [(("windows", "/a.html", "t"), ("FAIL", "PASS", "F1"))]
 
 
 def test_the_same_outcomes_are_green():
@@ -70,7 +80,7 @@ def test_a_page_that_gives_nothing_in_retail_has_to_be_listed_as_muted():
 
 
 def test_a_muted_page_that_is_not_among_the_tests_is_red():
-    assert "not among the tests" in reds(lists(muted=[("linux", "/gone.html")]), round_of(PASS, PASS))[0]
+    assert "not among the tests" in reds(lists(muted=[("windows", "/gone.html")]), round_of(PASS, PASS))[0]
 
 
 def test_a_page_retail_answers_in_part_is_judged():
@@ -81,13 +91,52 @@ def test_a_page_retail_answers_in_part_is_judged():
 
 def test_a_missing_pass_is_red():
     got = round_of(FAIL, PASS)
-    del got["results"]["linux", "/a.html"]["ours", 1]
+    del got["results"]["windows", "/a.html"]["ours", 1]
     assert reds(lists(differences=LISTED), got)[0].startswith("missing")
 
 
 def test_a_page_not_comparable_on_windows_is_judged_on_linux():
-    assert "not judged on Linux" in reds(lists(not_comparable=["/b.html"]), round_of(PASS, PASS))[0]
-    assert reds(lists(not_comparable=["/a.html"]), round_of(PASS, PASS)) == []
+    on_linux = round_of(PASS, PASS, system="linux")
+    missing_b = lists(not_comparable=[("windows", "/a.html"), ("windows", "/b.html")])
+    assert "not judged on Linux" in reds(missing_b, on_linux)[0]
+    assert reds(lists(not_comparable=[("windows", "/a.html")]), on_linux) == []
+    both = [("windows", "/a.html"), ("windows", "/b.html"), ("linux", "/b.html")]
+    assert reds(lists(not_comparable=both), on_linux) == []
+
+
+def test_on_linux_the_reference_is_windows_retail():
+    assert reds(lists(), two_systems(PASS, FAIL, PASS)) == []  # ours went to Windows
+    found = reds(lists(), two_systems(FAIL, FAIL, PASS))  # ours is what Linux does
+    assert len(found) == 1 and found[0].startswith("linux /a.html t: ours FAIL, retail PASS, not listed")
+
+
+def test_on_linux_a_page_the_windows_runner_cannot_answer_is_judged_against_linux_retail():
+    unfit = lists(not_comparable=[("windows", "/a.html")])
+    got = two_systems(FAIL, FAIL, PASS)
+    del got["pages"]["windows", "/a.html"], got["results"]["windows", "/a.html"]
+    assert reds(unfit, got) == []
+
+
+def test_a_page_linux_retail_is_not_asked_is_still_judged_against_windows():
+    got = two_systems(FAIL, None, PASS, muted=[("linux", "/a.html")])
+    assert "ours FAIL, retail PASS" in reds(lists(muted=[("linux", "/a.html")]), got)[0]
+
+
+def test_a_page_windows_did_not_run_is_red_on_linux():
+    got = two_systems(PASS, PASS, PASS)
+    del got["results"]["windows", "/a.html"]
+    assert any("Windows retail did not run" in line for line in reds(lists(), got))
+
+
+def test_which_pages_a_job_does_not_run():
+    held = lists(muted=[("linux", "/linux-mute.html"), ("windows", "/windows-mute.html"), ("linux", "/both.html")],
+                 not_comparable=[("windows", "/unfit.html"), ("windows", "/both.html"), ("linux", "/nowhere.html")])
+    windows = {"/windows-mute.html", "/unfit.html", "/both.html"}
+    assert judge.skipped(held, "windows", True) == (windows, windows)
+    unrun, unasked = judge.skipped(held, "linux", True)
+    assert unrun == {"/windows-mute.html", "/both.html", "/nowhere.html"}
+    assert unasked == unrun | {"/linux-mute.html"}
+    assert judge.skipped(held, "linux", False) == ({"/nowhere.html"}, {"/nowhere.html"})
 
 
 def test_a_port_in_a_name_is_the_same_name_on_both_sides():

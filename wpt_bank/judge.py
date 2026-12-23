@@ -1,12 +1,16 @@
 """The one verdict of the web-platform-tests bank: joins the jobs and compares, sub-test by sub-test, the outcomes of ours with those of retail Firefox.
 
+The reference is retail Firefox on Windows, for the Windows jobs and for the Linux jobs too: ours on Linux declares Windows.
+A page of not_comparable.tsv for windows is one the Windows runner cannot answer (no sound device, camera, GL...): Linux compares
+it with the Linux retail. One listed for linux is not compared on Linux either.
+
 `judge.py <reports> <out> [--base <commit>] [--release]` is red when:
 
 - a pass that had to run is missing;
-- a page gives nothing in retail and muted.tsv does not list it, or muted.tsv lists a page that the folders do not hold;
+- a page gives nothing in the retail of its job and muted.tsv does not list it, or muted.tsv lists a page that the folders do not hold;
 - an outcome differs between the two sides and differences.tsv does not list it, lists other outcomes, or lists one that no longer differs (remove the line);
 - a line names a class that classes.tsv does not hold, or, on a release, a class that is still open;
-- a page of not_comparable.tsv (not run on Windows: the runner has no sound device) is not judged on Linux;
+- a page listed for windows in not_comparable.tsv is neither judged on Linux nor listed for linux;
 - against <base>, on the same suite and retail, differences.tsv, muted.tsv or not_comparable.tsv gained a line: the lists may only shorten.
 
 <out> gets the lists as this round would write them (what to copy when a line has to go), every difference with its messages, and the durations.
@@ -85,7 +89,7 @@ def read_lists(read) -> dict:
         "header": muted_head[0] if muted_head else "",
         "muted": {(system, url): reason for system, url, reason in muted},
         "differences": {(system, url, name): (ours, retail, cls) for system, url, name, ours, retail, cls in table(read("differences.tsv"))[1]},
-        "not_comparable": {url: reason for url, reason in table(read("not_comparable.tsv"))[1]},
+        "not_comparable": {(system, url): reason for system, url, reason in table(read("not_comparable.tsv"))[1]},
         "classes": {row[0]: row for row in table(read("classes.tsv"))[1]},
     }
 
@@ -112,26 +116,50 @@ def gather(source: pathlib.Path) -> dict:
     return got
 
 
-def compare(got: dict) -> tuple:
-    """(differences with their messages, the pages that gave nothing in retail, the pages judged, the missing passes)"""
+def skipped(lists: dict, system: str, current: bool) -> tuple:
+    """(the pages a job of <system> does not run at all, the pages it does not ask its retail). <current>: muted.tsv is for this round."""
+    muted = {s: {url for where, url in lists["muted"] if where == s and current} for s in SYSTEMS}
+    unfit = {s: {url for where, url in lists["not_comparable"] if where == s} for s in SYSTEMS}
+    if system == "windows":
+        return muted["windows"] | unfit["windows"], muted["windows"] | unfit["windows"]
+    # Linux follows the reference: Windows retail, or its own where the Windows runner cannot answer
+    nothing = (muted["windows"] - unfit["windows"]) | (muted["linux"] & unfit["windows"]) | unfit["linux"]
+    return nothing, nothing | muted["linux"]
+
+
+def compare(got: dict, lists: dict) -> tuple:
+    """(differences with their messages, the pages that gave nothing in the retail of their job, the pages judged, the missing passes)"""
     differences, mute, judged, missing = {}, {}, set(), []
     for (system, url), repeats in sorted(got["pages"].items()):
         results = got["results"].get((system, url), {})
         first = results.get(("retail", 0))
-        if first is None:
-            missing.append(f"{system} {url}: retail did not run")
-            continue
-        if not answered(first):
+        if first is not None and not answered(first):
             mute[system, url] = "no result" if first["(harness)"][0] == "NO_RESULT" else "times out"
-            continue
         numbers = range(1 + repeats) if (system, url) in got["again"] else range(1)
-        lost = [(side, n) for side in ("ours", "retail") for n in numbers if (side, n) not in results]
+        borrowed = system == "linux" and ("windows", url) not in lists["not_comparable"]
+        if borrowed:
+            there = got["results"].get(("windows", url), {})
+            reference = [result for (side, _), result in sorted(there.items()) if side == "retail"]
+            if ("windows", url) in got["muted"] or (reference and not answered(reference[0])):
+                continue  # Windows retail gives nothing: its line of muted.tsv says so
+            if not reference:
+                missing.append(f"{system} {url}: Windows retail did not run")
+                continue
+            lost = [("ours", n) for n in numbers if ("ours", n) not in results]
+        else:
+            if (system, url) in mute or (first is None and (system, url) in got["muted"]):
+                continue
+            if first is None:
+                missing.append(f"{system} {url}: retail did not run")
+                continue
+            lost = [(side, n) for side in ("ours", "retail") for n in numbers if (side, n) not in results]
         if lost:
             missing.append(f"{system} {url}: missing {lost}")
             continue
         judged.add((system, url))
-        for name in sorted({name for result in results.values() for name in result}):
-            sides = {side: [results[side, n].get(name, ("MISSING", "")) for n in numbers] for side in ("ours", "retail")}
+        passes = {"ours": [results["ours", n] for n in numbers], "retail": reference if borrowed else [results["retail", n] for n in numbers]}
+        for name in sorted({name for side in passes.values() for result in side for name in result}):
+            sides = {side: [result.get(name, ("MISSING", "")) for result in found] for side, found in passes.items()}
             ours, retail = ("/".join(sorted({status for status, _ in sides[side]})) for side in ("ours", "retail"))
             if ours != retail:
                 differences[system, url, name] = (ours, retail, clean(sides["ours"][0][1]), clean(sides["retail"][0][1]))
@@ -140,7 +168,7 @@ def compare(got: dict) -> tuple:
 
 def judge(lists: dict, got: dict, release: bool = False) -> tuple:
     """(the reds, the differences, the pages that gave nothing)"""
-    differences, mute, judged, missing = compare(got)
+    differences, mute, judged, missing = compare(got, lists)
     reds = [f"missing: {line}" for line in missing]
     if len(got["suite"]) != 1 or len(got["retail"]) != 1:
         return reds + ["the jobs do not name one suite and one retail: {} {}".format(sorted(got["suite"]), sorted(got["retail"]))], differences, mute
@@ -163,7 +191,8 @@ def judge(lists: dict, got: dict, release: bool = False) -> tuple:
         if key[0] in got["systems"] and key not in differences:
             reds.append("{}: no longer differs: remove its line from differences.tsv".format(" ".join(key)))
     if "linux" in got["systems"]:
-        reds += [f"{url}: in not_comparable.tsv and not judged on Linux" for url in sorted(lists["not_comparable"]) if ("linux", url) not in judged]
+        reds += [f"{url}: listed for windows in not_comparable.tsv and not judged on Linux" for system, url in sorted(lists["not_comparable"])
+                 if system == "windows" and ("linux", url) not in judged and ("linux", url) not in lists["not_comparable"]]
     return reds, differences, mute
 
 
