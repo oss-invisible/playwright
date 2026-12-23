@@ -6,7 +6,8 @@ name resolved, and the cell could not tell the product from the lab. Two things 
 
 * the launch of ours gives the server ``context_options={"ignoreHTTPSErrors": True}`` (the server applies it to every context the stock client creates without saying; the engine implements it per user
   context, as ``test_doh_through_the_proxy_e2e.py`` relies on), with the proxy and the DoH provider of the test as prefs (``_doh_prefs()``: the formula of ``_doh_servers.DOH_PROVIDER_PREFS`` and
-  ``network.trr.allow-rfc1918``, on ``doh.gateway.test:443``, not the random port of the FakeDoh of ``lab.provider_prefs()``), and no other pref is added;
+  ``network.trr.allow-rfc1918``, on ``doh.gateway.test:443``, not the random port of the FakeDoh of ``lab.provider_prefs()``), and the one other pref is
+  ``network.trr.confirmationNS`` ``skip`` (``_ours_prefs()``): the DoH of the road of the launch is confirmed in user context 0, which cannot believe the certificate of the FakeDoh;
 * the control is a persistent context of the stock client (``firefox.launch_persistent_context``) with the same prefs and ``network.trr.mode`` 3, ``ignore_https_errors=True`` (stock does not carry the user context into the
   TRR channel, so its DoH runs in the user context 0 and that context must trust the FakeDoh) and its drive is given ``context.browser``; the context is closed and the profile folder deleted also when the drive fails;
 * every double (one for each leg) ends a CONNECT to port 443 of the DoH host and of its bootstrap at the FakeDoh of the lab, before the leg starts its browser
@@ -127,8 +128,8 @@ def test_the_launch_of_ours_gives_the_server_the_trust_of_the_lab_and_nothing_el
     assert launch["args"] == ()
     assert launch["context_options"] == {"ignoreHTTPSErrors": True}, ("the launch of ours must give the server ignoreHTTPSErrors, or ours does not trust the FakeDoh of the lab and no name resolves: %r" % launch)
     assert launch["proxy"] == {"server": "socks5://127.0.0.1:%d" % double.port}
-    assert launch["extra_prefs"] == dict(DOH_PROVIDER_PREFS, **{"network.trr.allow-rfc1918": True}), ("the launch of ours must give the DoH provider of the test (doh.gateway.test:443) and allow-rfc1918, as the formula of _doh_servers: %r" % launch)
-    assert launch["extra_prefs"] == cell._doh_prefs() and launch["extra_prefs"] != _Lab.PREFS and "network.trr.mode" not in launch["extra_prefs"]
+    assert launch["extra_prefs"] == dict(DOH_PROVIDER_PREFS, **{"network.trr.allow-rfc1918": True, "network.trr.confirmationNS": "skip"}), ("the launch of ours must give the DoH provider of the test (doh.gateway.test:443), allow-rfc1918 and no confirmation (user context 0 cannot believe the lab's certificate): %r" % launch)
+    assert launch["extra_prefs"] == cell._ours_prefs() and launch["extra_prefs"] != _Lab.PREFS and "network.trr.mode" not in launch["extra_prefs"]
     assert launch["headless"] is True and launch["binary_path"] == "/the/binary"
     assert set(launch) == {"args", "headless", "binary_path", "proxy", "extra_prefs", "context_options"}, "the launch of ours changed more than the trust of the lab: %s" % sorted(launch)
 

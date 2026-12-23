@@ -8,7 +8,8 @@ were at `AudioContext::MaxChannelCount`, which answered offline contexts too, an
 answered a context that had no output stream yet (retail reads 0 there).
 
 A page reads both on an `AudioContext` once it runs after a click, with no permission. The values declared here (37 ms and 6 channels) are ones no runner
-produces: a runner with no audio device answers 0 or 2.
+produces: a runner with no audio device answers 0 or 2. From firefox-78 such a host plays into the silent output and its context runs; on the engines before,
+its context never plays and both are read on a context no gesture has started.
 
 Negative control, in the same test: with the engine off (`hw_seed` 0, stock Firefox: an active engine refuses a declaration pref cleared) the same page reads the host's values,
 and they differ from the declared ones. The control reads what the host answers without asserting what it is: a runner with no audio
@@ -46,6 +47,24 @@ LATER = """async () => {
 }"""
 
 
+# The engines before firefox-78 answer the declared card on a context that no gesture has started and have no silent output:
+# on a host with no audio device their context never plays, so nothing there waits for `running`.
+READ = """() => {
+  const ctx = new AudioContext();
+  return {outputLatency: ctx.outputLatency, maxChannelCount: ctx.destination.maxChannelCount};
+}"""
+
+
+def read_before_firefox_78(binary, prefs):
+    from invisible_playwright import InvisiblePlaywright
+
+    with InvisiblePlaywright(seed=42, binary_path=binary, headless=True, locale="en-US",
+                             timezone="America/New_York", extra_prefs=prefs) as browser:
+        page = browser.new_page()
+        page.goto("about:blank", timeout=60_000)
+        return page.evaluate(READ)
+
+
 def read(binary, prefs):
     from invisible_playwright import InvisiblePlaywright
 
@@ -59,12 +78,17 @@ def read(binary, prefs):
 
 
 def test_the_audio_context_answers_the_declared_latency_and_channel_count(firefox_binary, engine_reaches):
+    if not engine_reaches("firefox-78"):
+        declared = read_before_firefox_78(firefox_binary, {OUTPUT_LATENCY: 37, MAX_CHANNELS: 6})
+        assert declared == {"outputLatency": 0.037, "maxChannelCount": 6}, declared
+        host = read_before_firefox_78(firefox_binary, {HW_SEED: 0})
+        assert host["outputLatency"] != 0.037 and host["maxChannelCount"] != 6, host
+        return
     declared = read(firefox_binary, {OUTPUT_LATENCY: 37, MAX_CHANNELS: 6})
     assert declared["maxChannelCount"] == 6, declared
     assert declared["running"] == declared["suspended"] == declared["second"] == 0.037, declared
     # Retail: nothing to report before the output stream has started.
-    before = 0 if engine_reaches("firefox-78") else 0.037
-    assert declared["before"] == before and declared["stamp"] == 0, declared
+    assert declared["before"] == 0 and declared["stamp"] == 0, declared
 
     host = read(firefox_binary, {HW_SEED: 0})
     assert host["running"] != 0.037, host

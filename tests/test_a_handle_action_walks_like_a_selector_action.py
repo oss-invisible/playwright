@@ -108,10 +108,13 @@ class FakeInjected:
         self.measured.append(el)
         return dict(self.conn.box)
 
+    def border_widths(self, f, el):
+        return (0.0, 0.0)
+
     def dispose(self, f, el):
         self.disposed.append(el)
 
-    def element_states(self, f, el, states):
+    def element_states(self, f, el, states, unless_hidden=False):
         return {"ok": True}
 
     def element_state(self, f, el, state):
@@ -126,8 +129,13 @@ class FakeInjected:
         inside = b["x"] <= point[0] < b["x"] + b["width"] and b["y"] <= point[1] < b["y"] + b["height"]
         return "done" if inside else "other"
 
-    def scroll_into_view(self, *a, **k):
-        raise AssertionError("not expected: the box is on screen")
+    def scroll_into_view(self, f, el, rect=None):
+        # The client asks on every turn and the engine decides whether to move.
+        # These boxes are on screen, so nothing moves; what is asked about is
+        # one point inside the element.
+        box = self.conn.box
+        assert rect is not None and rect["width"] == rect["height"] == 0, rect
+        assert 0 <= rect["x"] <= box["width"] and 0 <= rect["y"] <= box["height"], rect
 
 
 class Life:

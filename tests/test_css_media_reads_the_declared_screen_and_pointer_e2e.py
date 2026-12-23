@@ -7,8 +7,10 @@ What it fixes, from the page's side (`matchMedia`):
   * `(pointer: ...)` / `(any-pointer: ...)` / `(hover: ...)` are the declared pointer capabilities
     (`zoom.stealth.pointer.primary` / `.all`, the bitmask Coarse 1, Fine 2, Hover 4), not the host's (a Windows machine
     with a digitizer adds Coarse by itself).
-  * A context made with `has_touch=True` (Juggler's touch override) still reads a COARSE pointer when a fine one is
-    declared: the override of the context decides before the declaration does.
+  * `has_touch=True` on a PC that declares a touch screen: up to firefox-77 Juggler's touch override decides before the
+    declaration and the context reads a COARSE pointer; from firefox-78 no call turns the touch on, the context reads
+    what every other one reads. A retail Firefox on a PC with a mouse and a touch screen says `(pointer: fine)` and
+    `(any-pointer: coarse)`, and the core declares exactly that for a PC with touch points.
 
 Engine hook: `fingerprint/screen-window/css-media` of the engine series (`layout/style/nsMediaFeatures.cpp`:
 `GetDeviceSize`, `GetPointerCapabilities`; the declarations in `StealthMediaFeatures.h`).
@@ -86,15 +88,27 @@ def test_a_declared_pointer_is_what_the_media_queries_read(firefox_binary):
         "a fine pointer with hover is declared and the page reads %r" % fine)
 
 
-def test_has_touch_reads_a_coarse_pointer_even_when_a_fine_one_is_declared(firefox_binary):
-    with _launch(firefox_binary, pin=TOUCH_PC, extra_prefs={"zoom.stealth.pointer.primary": FINE | HOVER,
-                                              "zoom.stealth.pointer.all": FINE | HOVER}) as browser:
+def test_has_touch_reads_a_coarse_pointer_even_when_a_fine_one_is_declared(firefox_binary, engine_reaches):
+    """Up to firefox-77 the context's override wins over a declared fine pointer. From firefox-78 the pointer of a PC with a
+    touch screen is its declaration in every context: fine as the primary one, a coarse one among the others."""
+    declared_by_the_machine = engine_reaches("firefox-78")
+    # firefox-78: the core's own declaration for a PC with a touch screen. Before it: a fine pointer alone, to be overridden.
+    prefs = None if declared_by_the_machine else {"zoom.stealth.pointer.primary": FINE | HOVER,
+                                                  "zoom.stealth.pointer.all": FINE | HOVER}
+    with _launch(firefox_binary, pin=TOUCH_PC, extra_prefs=prefs) as browser:
         plain = browser.new_context().new_page()
         plain.goto("about:blank", timeout=30000)
         touch = browser.new_context(has_touch=True).new_page()
         touch.goto("about:blank", timeout=30000)
         without = plain.evaluate(READ_POINTER)
         with_touch = touch.evaluate(READ_POINTER)
+    if declared_by_the_machine:
+        assert without == {"pointer_coarse": False, "pointer_fine": True, "any_coarse": True, "any_fine": True,
+                           "hover_none": False, "any_hover_none": False}, (
+            "a PC with a mouse and a touch screen reads %r" % without)
+        assert with_touch == without, (
+            "a context with has_touch reads %r, the others %r: no call changes the declared pointer" % (with_touch, without))
+        return
     # the control: the same launch, a context without the override, reads the declared fine pointer
     assert without["pointer_fine"] is True and without["pointer_coarse"] is False, (
         "a context without has_touch reads %r under a declared fine pointer" % without)

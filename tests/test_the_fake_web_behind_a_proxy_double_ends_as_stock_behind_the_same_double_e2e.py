@@ -142,6 +142,13 @@ def _doh_prefs() -> Dict[str, Any]:
     return dict(_doh_servers.DOH_PROVIDER_PREFS, **{"network.trr.allow-rfc1918": True})
 
 
+def _ours_prefs() -> Dict[str, Any]:
+    """``_doh_prefs()`` and no confirmation of the DoH (``network.trr.confirmationNS`` ``skip``, ``StealthTRRWarm.cpp:381-384``), for ours only."""
+    # The lab's DoH has a certificate that user context 0 cannot believe (ignoreHTTPSErrors reaches only the client's contexts), so at birth the road
+    # would be marked doh-none and the names would go to the proxy. The real confirmation is measured in test_doh_through_the_proxy_e2e.py.
+    return dict(_doh_prefs(), **{"network.trr.confirmationNS": "skip"})
+
+
 def _route_doh(lab: Lab, proxy: lab_of.LabProxy) -> None:
     """The double ends a CONNECT to port 443 of the DoH host and of its bootstrap at the FakeDoh of the lab (``LabProxy.serve_hosts``), before the browser starts."""
     proxy.serve_hosts([_doh_servers.DOH_HOST, _doh_servers.DOH_BOOTSTRAP], ("127.0.0.1", lab.doh.port), _doh_servers.DOH_PORT)
@@ -177,7 +184,7 @@ def _ours(sync_playwright: Any, lab: Lab, proxy: lab_of.LabProxy, kind: str, bin
     from through the double, and the authority of the echoes is the one it is given for that question (``REQUESTS_CA_BUNDLE``, as the dual-stack lab gives it), for the length of the session. The birth of ours ends when the launch returns:
     the double is marked there, before the first page.
 
-    The prefs are ``_doh_prefs()`` (the DoH provider of the test on ``doh.gateway.test:443``, ``network.trr.allow-rfc1918``), the same the control is given, not ``Lab.provider_prefs`` (that one names the random port of the FakeDoh).
+    The prefs are ``_ours_prefs()``: ``_doh_prefs()`` (the DoH provider of the test on ``doh.gateway.test:443``, ``network.trr.allow-rfc1918``), which the control is given too, and no confirmation of the DoH. Not ``Lab.provider_prefs`` (that one names the random port of the FakeDoh).
     The server is given ``context_options={"ignoreHTTPSErrors": True}`` and nothing else new: it applies them to every context the stock client creates, the engine implements them per user context, and the DoH request of a
     resolution carries the user context of that resolution (``test_doh_through_the_proxy_e2e.py``), so the resolutions of the pages accept the certificate of the FakeDoh, which is a leaf of the CA of the lab. The trust model of
     the other cells is not used: it is written by the retail Firefox, which the legs of the row ``wrapper.e2e.fakeweb`` do not have (it would end "MISSING REFERENCE"). The resolutions of the default context (the background
@@ -187,7 +194,7 @@ def _ours(sync_playwright: Any, lab: Lab, proxy: lab_of.LabProxy, kind: str, bin
     from invisible_playwright._juggler.remote import launch_server
 
     with mock.patch.dict(os.environ, {cells.CA_BUNDLE_VARIABLE: str(echoes.bundle)}):
-        server = launch_server(headless=True, binary_path=binary, proxy={"server": "%s://127.0.0.1:%d" % (kind, proxy.port)}, extra_prefs=_doh_prefs(),
+        server = launch_server(headless=True, binary_path=binary, proxy={"server": "%s://127.0.0.1:%d" % (kind, proxy.port)}, extra_prefs=_ours_prefs(),
                                context_options={"ignoreHTTPSErrors": True})
         proxy.mark("birth")
         try:
@@ -205,8 +212,14 @@ def _p2_problems(candidate, stock, may_lose) -> List[str]:
     fails, broken, unsettled = profile_p2.verdict(candidate, stock, PAGES["stock_firefox"], may_lose, profile_p4.read_stock_idle_quiet_s())
     for key, why in unsettled:
         print("STOCK UNSETTLED  %s round %d: %s" % (key[1], key[0], why))
-    return (["ours, round %d %s%s: %s" % (key[0], key[1], " (canary after %s)" % key[3] if key[2] else "", err) for key, err in fails]
-            + ["BROKEN CONTROL, the control (Playwright's Firefox with the resolver settings of ours) did not idle on %s round %d: %s" % (key[1], key[0], err) for key, err in broken])
+    def saw(cells, key):
+        """The lines after the first of the message of a cell that hung: what the client heard and what the site saw."""
+        cell = next((c for c in cells if (c["round"], c["pattern"], c["canary"], c["after"]) == key), None)
+        return "".join("\n    " + line for line in (cell.get("hung") or "").splitlines()[1:]) if cell else ""
+
+    return (["ours, round %d %s%s: %s%s" % (key[0], key[1], " (canary after %s)" % key[3] if key[2] else "", err, saw(candidate, key)) for key, err in fails]
+            + ["BROKEN CONTROL, the control (Playwright's Firefox with the resolver settings of ours) did not idle on %s round %d: %s%s" % (key[1], key[0], err, saw(stock, key))
+               for key, err in broken])
 
 
 def _p4_problems(candidate, stock, logs, site_records) -> List[str]:
