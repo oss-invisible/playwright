@@ -5,25 +5,31 @@ from invisible_playwright import InvisiblePlaywright
 
 pytestmark = pytest.mark.e2e
 
-PAGE = ("<!DOCTYPE html><html><body><button onclick=\"window.result='Clicked'\">Click target</button>"
-        "</body></html>")
+HELPER = ("<script>window.addEventListener('DOMContentLoaded', () => { const d = document.createElement('pw-pointer');"
+          "d.style.cssText = 'pointer-events:none;position:absolute;width:20px;height:20px;';"
+          "document.body.appendChild(d); document.addEventListener('mousemove', e => { d.style.left = e.pageX + 'px';"
+          "d.style.top = e.pageY + 'px'; }, true); }, false);</script>")
+PAGE = ("<!DOCTYPE html><html><head><title>Button test</title></head><body>" + HELPER +
+        "<button onclick=\"window.result='Clicked'\">Click target</button></body></html>")
 
 WHERE = """() => { const b = document.querySelector('button'); const r = b.getBoundingClientRect();
   const x = r.x + 8 + 1900, y = r.y + 8 + 1910; const hit = document.elementFromPoint(x, y);
-  return {scroll: [scrollX, scrollY], rect: [r.x, r.y, r.width, r.height], inner: [innerWidth, innerHeight],
+  return {dpr: devicePixelRatio, screen: [screen.width, screen.height], scroll: [scrollX, scrollY], rect: [r.x, r.y, r.width, r.height], inner: [innerWidth, innerHeight],
           doc: [document.documentElement.scrollWidth, document.documentElement.scrollHeight],
           point: [x, y], hit: hit && hit.tagName, result: window.result || null}; }"""
 
 
-@pytest.fixture
-def page(firefox_binary):
-    with InvisiblePlaywright(seed=42, headless=True, binary_path=firefox_binary) as browser:
-        context = browser.new_context(viewport={"width": 1280, "height": 720})
+@pytest.fixture(params=[4242, 42])
+def page(request, firefox_binary):
+    with InvisiblePlaywright(request.param, headless=True, timezone="UTC", locale="en-US", humanize=False,
+                             binary_path=firefox_binary) as browser:
+        context = browser.new_context()
         yield context.new_page()
 
 
 def _big(page):
-    page.set_content(PAGE)
+    page.route("**/probe.html", lambda route: route.fulfill(body=PAGE, content_type="text/html"))
+    page.goto("https://probe.test/probe.html")
     page.eval_on_selector("button", "b => b.style.borderWidth = '8px'")
     page.eval_on_selector("button", "b => b.style.height = b.style.width = '2000px'")
 
