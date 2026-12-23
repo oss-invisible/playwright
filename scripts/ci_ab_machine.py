@@ -261,6 +261,8 @@ def main(argv=None) -> int:
         return 2
     write_json(args.out / MACHINE_FILE, doc)
     moved = sorted({k for body in doc["seeds"].values() for k in body["moved"]})
+    print("bridged %d seeds of core %s to the machine of core %s: %d keys pinned, %d prefs carried, keys moved: %s" % (
+        len(doc["seeds"]), doc["core"], doc["export_core"], len(doc["pinned"]), len(doc["overlay"]), ", ".join(moved) or "none"))
     return 0
 
 

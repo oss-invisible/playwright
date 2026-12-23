@@ -2026,6 +2026,12 @@ def test_a_css_size_that_differs_where_both_cores_read_the_same_scale_or_by_anot
     monkeypatch.setattr(machine, "_prefs_module", lambda: fake)
     with pytest.raises(machine.NotTheSameMachine, match=r"screen\.width is 1 here"):
         machine.bridge(exported, overlay={})
+    pin = exported["seeds"]["2494"]["pin"]
+    by_the_windows_scale = int(pin["screen.width"] / pin["screen.dpr"] + 0.5)  # the panel by the scale Windows names: what a core that did not live 60 / 27 would say
+    fake = _published_that_reads(machine, add={p + "screen.width": by_the_windows_scale})
+    monkeypatch.setattr(machine, "_prefs_module", lambda: fake)
+    with pytest.raises(machine.NotTheSameMachine, match=rf"screen\.width is {by_the_windows_scale} here"):
+        machine.bridge(exported, overlay={})
 
 
 def test_a_published_core_that_refuses_the_machine_of_a_seed_is_a_problem_with_the_seed_and_not_a_crash(monkeypatch):
