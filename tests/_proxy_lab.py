@@ -959,14 +959,14 @@ def retail_page(lab: Lab, native: bool = False, prefs: Optional[Dict[str, Any]] 
 
 
 @contextlib.contextmanager
-def stock_page(lab: Lab, kind: str) -> Iterator[Tuple[Callable[[str], Any], Callable[[], Any], LabProxy]]:
+def stock_page(lab: Lab, kind: str, prefs: Optional[Dict[str, Any]] = None) -> Iterator[Tuple[Callable[[str], Any], Callable[[], Any], LabProxy]]:
     """Retail Firefox 159 with its default prefs behind a lab proxy of ``kind``, the reference for the outcome of a cell of ours behind the same proxy: ``(evaluate, pause, proxy)``, on the page of the lab. The proxy is
     started for it (UDP both, as :func:`_start_proxy` makes it) and stopped after the browser ended; the browser is given :data:`RETAIL_PREFS`, no TRR pref (its lookups are the resolver's, as for a user who has not turned DoH on) and
-    the prefs of the road a user's proxy settings write (``cells.retail_road_prefs``)."""
+    the prefs of the road a user's proxy settings write (``cells.retail_road_prefs``). ``prefs`` are put under those of the road: none by default."""
     proxy = _start_proxy(lab, kind, "stock-" + kind)
     try:
         road = cells.retail_road_prefs({"kind": kind, "host": "127.0.0.1", "port": proxy.port})
-        with _retail_driver(lab, native=True, prefs=road) as (driver, pause):
+        with _retail_driver(lab, native=True, prefs=dict(prefs or {}, **road)) as (driver, pause):
             driver.goto(lab.page_url())
             yield driver.eval, pause, proxy
     finally:

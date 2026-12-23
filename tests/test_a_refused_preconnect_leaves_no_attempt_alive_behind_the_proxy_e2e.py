@@ -4,8 +4,7 @@ What it proves. Behind the SOCKS5 proxy of the lab (an exit with IPv4 only) the 
 value Mozilla's release rollout gives it). The preconnect of ``<link rel=preconnect>`` makes an HTTP/3 attempt for the name, the attempt is refused, and the UDP connection establisher of it is destroyed.
 Retail Firefox 159 at the same system, with no proxy and no IPv6 road, is read for the same preconnect and printed.
 
-What it does not ask. A name that resolves to a local address is refused by Mozilla's ``ConnectionEstablisher::RefuseIfLocalAddress``, whose attempt can stay alive in retail Firefox too (Mozilla's defect,
-D71): nothing here is asserted about a local address.
+A preconnect to a name at a local address is another road (Mozilla's refusal, D71): ``test_a_refused_preconnect_to_a_local_address_keeps_its_attempt_e2e``.
 
 The refusal is asserted before anything is counted. The counts come from the engine's own log (``MOZ_LOG``), written to the test's own folder and removed with it.
 
