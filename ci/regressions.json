@@ -2402,7 +2402,7 @@
   ],
   "why_os": "a job object is a Windows kernel object: on Linux there is no job handle to leave open, and the list of the handles of the process has none of that kind",
   "defect": "On Windows every launch left a job object handle open in the client for as long as the process lived",
-  "fix": "oss-invisible/playwright@6f437106b221979b0598155e482856b60f288848",
+  "fix": "oss-invisible/playwright@8daf01591656e432a82b61f3f5506af17e3a0750",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-23"
  },
