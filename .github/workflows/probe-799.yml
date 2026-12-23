@@ -78,8 +78,8 @@ jobs:
         run: |
           cp -a "$(dirname "$FF")" "$RUNNER_TEMP/plain"
           python -I scripts/probe_799/instrument.py "$RUNNER_TEMP/plain"
-          cp -a "$RUNNER_TEMP/plain" "$RUNNER_TEMP/wait"
-          python -I scripts/probe_799/patch_omni.py "$RUNNER_TEMP/wait"
+          cp -a "$(dirname "$FF")" "$RUNNER_TEMP/wait"
+          python -I scripts/probe_799/instrument.py "$RUNNER_TEMP/wait" --wait
           for arm in plain wait; do
             env -u INVISIBLE_SEAL_FILE -u INVPW_BINARY_PATH INVISIBLE_CORE_AUTOFIX=off INVISIBLE_CORE_PIN=allow \
               python -m invisible_core seal --binary "$RUNNER_TEMP/$arm/$(basename "$FF")" --tag "$TAG" -o "$RUNNER_TEMP/$arm.seal.json"

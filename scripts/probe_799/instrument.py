@@ -81,8 +81,22 @@ def frame_tree(text):
                 " || target?.documentURI, inner: (target?.ownerGlobal || target?.defaultView)?.windowGlobalChild?.innerWindowId});\n")
 
 
+def activation_wait(text):
+    """motore-C's candidate change: after window.focus(), wait for the window's activate when another of ours is active."""
+    wait = ("const activeWindow = Services.focus.activeWindow;\n"
+            "      const activated = activeWindow && activeWindow !== this._window\n"
+            "          ? Promise.race([helper.awaitEvent(this._window, 'activate'), helper.awaitEvent(this._window, 'unload')])\n"
+            "          : null;\n"
+            "      this._window.focus();\n"
+            "      await activated;\n")
+    assert text.count("this._window.focus();\n") == 1, "focus call found %d times" % text.count("this._window.focus();\n")
+    return text.replace("this._window.focus();\n", wait)
+
+
 def main():
     wanted = {"protocol/PageHandler.js": page_handler, "content/FrameTree.js": frame_tree}
+    if "--wait" in sys.argv[2:]:
+        wanted["TargetRegistry.js"] = activation_wait
     done = []
     for jar in ("omni.ja", "browser/omni.ja"):
         path = os.path.join(sys.argv[1], jar)
@@ -100,7 +114,7 @@ def main():
                 info.compress_type = zipfile.ZIP_STORED if method == 0 else zipfile.ZIP_DEFLATED
                 out.writestr(info, body)
         os.replace(path + ".new", path)
-    assert len(done) == 2, "juggler files changed: %s" % done
+    assert len(done) == len(wanted), "juggler files changed: %s" % done
     print("instrumented", done)
 
 
