@@ -17,6 +17,7 @@ import datetime
 import gzip
 import ipaddress
 import json
+import math
 import os
 import re
 import shutil
@@ -59,6 +60,12 @@ PRINT_WAYS = ("print", "print-click")
 #: A reading of ``nav`` or ``requests`` that differs is taken this many times on both sides, each time on a name of its own: retail Firefox itself does not always give the same one (a race of the network stack).
 REPEATS = 10
 _RACY = ("nav", "requests")
+#: ``nav[_SECURE]`` is ``secureConnectionStart > 0``: whether the navigation took a connection already open or opened its own. Two speculative connections of the browser
+#: (the one of the hover or press on the link and the one of the navigation) race, each one independently in both browsers, so a row whose ``nav`` differs there is read
+#: SHARE_READINGS times a side and the two shares are compared with Fisher's exact test: red when p < SHARE_P, in this one run. No threshold is widened by hand.
+_SECURE = 6
+SHARE_READINGS = 30
+SHARE_P = 0.001
 #: The rows that stock Playwright also walks, on the same road and on its own Firefox, in the one way named: what a client gets on a page that ends in an error, or in no document, is Playwright's behaviour, not a site reading.
 #: The readings of a way that reach the client: judged against stock Playwright where stock walks the way, never against the retail browser.
 _CLIENT = {"goto-load": ("api",), "open": ("uri", "ready", "title", "log", "nav", "windows", "stuck"), "print": ("api",), "print-click": ("api",)}
@@ -693,7 +700,7 @@ class Road:
         self.closed_port = closed.getsockname()[1]
         self.closers.append(closed.close)
         self.hosts = self._names_of(ROWS, MODES + PRINT_WAYS)
-        again = ["%s-%d" % (way, n) for way in MODES + PRINT_WAYS for n in range(1, REPEATS)]
+        again = ["%s-%d" % (way, n) for way in MODES + PRINT_WAYS for n in range(1, SHARE_READINGS)]
         self.again = {row: self._names_of([row], again) for row in ROWS}
         #: The row whose extra names the direct road resolves now ("" for the names of the table): the preference that lists them is not one to fill with every row's.
         self.repeating = ""
@@ -1111,7 +1118,7 @@ def judge(road: Road, row: Row) -> List[str]:
             road.repeating = row.name
             try:
                 pairs = [(ours, theirs)]
-                for n in range(1, REPEATS):
+                for n in range(1, SHARE_READINGS if _secure(ours) != _secure(theirs) else REPEATS):
                     retail_reading = road.theirs(row, way, n)
                     pairs.append((road.ours(row, way, n, _requests(retail_reading)), retail_reading))
                 # The third side says whose a race is: recorded in the evidence, judging nothing.
@@ -1128,6 +1135,34 @@ def judge(road: Road, row: Row) -> List[str]:
     return found
 
 
+def _nav(reading: Any) -> Optional[List[Any]]:
+    try:
+        value = json.loads(reading) if isinstance(reading, str) and reading else None
+    except ValueError:
+        return None
+    return value if isinstance(value, list) and len(value) > _SECURE else None
+
+
+def _secure(reading: Dict[str, Any]) -> Optional[bool]:
+    """``secureConnectionStart > 0`` of a reading; None when it has no navigation entry."""
+    value = _nav(reading.get("nav"))
+    return None if value is None else bool(value[_SECURE])
+
+
+def _without_secure(nav: Any) -> Any:
+    """``nav`` with the one flag that is judged as a share left out; anything else as it is."""
+    value = _nav(nav)
+    return nav if value is None else json.dumps(value[:_SECURE] + value[_SECURE + 1:])
+
+
+def fisher_exact(a: int, n: int, b: int, m: int) -> float:
+    """Two-sided Fisher exact p of ``a`` of ``n`` against ``b`` of ``m``."""
+    hits = a + b
+    weight = lambda x: math.comb(n, x) * math.comb(m, hits - x)
+    observed = weight(a)
+    return sum(w for w in (weight(x) for x in range(max(0, hits - m), min(n, hits) + 1)) if w <= observed) / math.comb(n + m, hits)
+
+
 def over_the_readings(row: Row, way: str, pairs: List[Tuple[Dict[str, Any], Dict[str, Any]]], stock: Optional[Dict[str, Any]] = None) -> Tuple[List[str], Dict[str, Any]]:
     """The differences of a row over several readings of both: a key that races is different when ours gives a value retail never gave; every other key is judged reading by reading."""
     lines: List[str] = []
@@ -1135,12 +1170,20 @@ def over_the_readings(row: Row, way: str, pairs: List[Tuple[Dict[str, Any], Dict
         lines += [line for line in differences(row, way, ours, theirs, stock) if line.split(":", 1)[0] not in _RACY and line not in lines]
     seen: Dict[str, Any] = {}
     for key in _RACY:
-        mine = Counter(json.dumps(ours.get(key)) for ours, _ in pairs)
-        retail_gave = Counter(json.dumps(theirs.get(key)) for _, theirs in pairs)
+        mine = Counter(json.dumps(_without_secure(ours.get(key)) if key == "nav" else ours.get(key)) for ours, _ in pairs)
+        retail_gave = Counter(json.dumps(_without_secure(theirs.get(key)) if key == "nav" else theirs.get(key)) for _, theirs in pairs)
         seen[key] = {"ours": mine, "retail": retail_gave}
         only_ours = sorted(set(mine) - set(retail_gave))
         if only_ours:
             lines.append("%s: in %d readings each, ours gives %s, retail only %s" % (key, len(pairs), only_ours, sorted(retail_gave)))
+    with_secure = [(_secure(ours), _secure(theirs)) for ours, theirs in pairs]
+    mine_open, retail_open = sum(a is True for a, _ in with_secure), sum(b is True for _, b in with_secure)
+    total_mine, total_retail = sum(a is not None for a, _ in with_secure), sum(b is not None for _, b in with_secure)
+    if total_mine and total_retail:
+        p = fisher_exact(mine_open, total_mine, retail_open, total_retail)
+        seen["secureConnectionStart>0"] = {"ours": [mine_open, total_mine], "retail": [retail_open, total_retail], "p": p}
+        if p < SHARE_P:
+            lines.append("nav: secureConnectionStart > 0 in %d of %d readings of ours and %d of %d of retail (Fisher p=%.2g)" % (mine_open, total_mine, retail_open, total_retail, p))
     return lines, {"values": seen}
 
 
