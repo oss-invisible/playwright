@@ -109,9 +109,13 @@ def test_every_frame_answers_right_after_it_attaches_in_two_pages_at_once(firefo
 def test_a_frame_of_another_site_that_gets_no_document_keeps_its_blank(firefox_binary):
     async def body(context):
         page = await _page(context)
-        async with page.expect_response("http://other.test/nothing"):
+        # A 204 that answers the navigation of a frame is told as a failed request and no
+        # response, by the stock client too.
+        async with page.expect_event("requestfailed",
+                                     lambda request: request.url == "http://other.test/nothing") as told:
             await page.evaluate("url => { const f = document.createElement('iframe'); f.src = url; "
                                 "document.body.appendChild(f); }", "http://other.test/nothing")
+        assert (await told.value).failure == "NS_BINDING_ABORTED"
         assert await page.frames[-1].evaluate("() => location.href") == "about:blank"
 
     _drive(firefox_binary, body)
