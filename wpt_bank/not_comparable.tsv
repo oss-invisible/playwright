@@ -1,0 +1,17 @@
+url	reason
+/mediacapture-streams/MediaDevices-enumerateDevices-not-allowed-camera.https.html	the Windows runner has no sound device
+/mediacapture-streams/MediaDevices-enumerateDevices-not-allowed-mic.https.html	the Windows runner has no sound device
+/mediacapture-streams/MediaStreamTrack-transfer-video.https.html	the Windows runner has no sound device
+/mediacapture-streams/idlharness.https.window.html	the Windows runner has no sound device
+/webaudio/the-audio-api/the-audiocontext-interface/audiocontext-sinkid-constructor.https.html	the Windows runner has no sound device
+/webaudio/the-audio-api/the-audiocontext-interface/audiocontext-sinkid-state-change.https.html	the Windows runner has no sound device
+/webaudio/the-audio-api/the-audiocontext-interface/audiocontextoptions.html	the Windows runner has no sound device
+/webaudio/the-audio-api/the-biquadfilternode-interface/biquad-getFrequencyResponse.html	the Windows runner has no sound device
+/webaudio/the-audio-api/the-destinationnode-interface/destination.html	the Windows runner has no sound device
+/webrtc/RTCRtpParameters-codec.html?rest	the Windows runner has no sound device
+/webrtc/RTCRtpTransceiver-stopping.https.html?rest	the Windows runner has no sound device
+/webrtc/RTCRtpTransceiver.https.html?interop-2026	the Windows runner has no sound device
+/webrtc/RTCRtpTransceiver.https.html?rest	the Windows runner has no sound device
+/webrtc/RollbackEvents.https.html	the Windows runner has no sound device
+/webrtc/protocol/h264-profile-levels.https.html?interop-2026	the Windows runner has no sound device
+/webrtc/protocol/h264-profile-levels.https.html?rest	the Windows runner has no sound device

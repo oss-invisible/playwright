@@ -28,7 +28,7 @@ def main() -> int:
     absent, gone = sorted(series - set(table())), sorted(set(table()) - series)
     empty = sorted(key for key, value in table().items() if not value)
     for label, names in (("in the series and not in folders.json", absent), ("in folders.json and not in the series", gone), ("with neither a folder nor a reason", empty)):
-        print("%s: %s" % (label, ", ".join(names) or "none"))
+        print("{}: {}".format(label, ", ".join(names) or "none"))
     return 1 if absent or gone or empty or not series else 0
 
 

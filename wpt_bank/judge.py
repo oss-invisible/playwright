@@ -1,0 +1,236 @@
+"""The one verdict of the web-platform-tests bank: joins the jobs and compares, sub-test by sub-test, the outcomes of ours with those of retail Firefox.
+
+`judge.py <reports> <out> [--base <commit>] [--release]` is red when:
+
+- a pass that had to run is missing;
+- a page gives nothing in retail and muted.tsv does not list it, or muted.tsv lists a page that the folders do not hold;
+- an outcome differs between the two sides and differences.tsv does not list it, lists other outcomes, or lists one that no longer differs (remove the line);
+- a line names a class that classes.tsv does not hold, or, on a release, a class that is still open;
+- a page of not_comparable.tsv (not run on Windows: the runner has no sound device) is not judged on Linux;
+- against <base>, on the same suite and retail, differences.tsv, muted.tsv or not_comparable.tsv gained a line: the lists may only shorten.
+
+<out> gets the lists as this round would write them (what to copy when a line has to go), every difference with its messages, and the durations.
+"""
+from __future__ import annotations
+
+import collections
+import json
+import pathlib
+import re
+import subprocess
+import sys
+
+HERE = pathlib.Path(__file__).resolve().parent
+ROOT = HERE.parent
+SYSTEMS = ("linux", "windows")
+
+SUBTEST = {0: "PASS", 1: "FAIL", 2: "TIMEOUT", 3: "NOTRUN", 4: "PRECONDITION_FAILED"}
+HARNESS = {0: "OK", 1: "ERROR", 2: "TIMEOUT", 3: "PRECONDITION_FAILED"}
+# the test server hands out ports of its own, and some sub-tests carry them in their name
+PORT = re.compile(r"(\bport |:)\d{4,5}\b")
+
+
+def outcomes(line: dict) -> dict:
+    """sub-test name -> (status, message) of one page in one pass."""
+    report = line["report"]
+    if report is None:
+        return {"(harness)": (line["outcome"].split(":")[0], line["outcome"])}
+    out = {"(harness)": (HARNESS.get(report["harness"][0], str(report["harness"][0])), report["harness"][1])}
+    seen = collections.Counter()
+    for name, status, message in report["tests"]:
+        name = clean(PORT.sub(r"\1*", name))
+        seen[name] += 1
+        key = name if seen[name] == 1 else f"{name} #{seen[name]}"
+        out[key] = (SUBTEST.get(status, str(status)), message)
+    return out
+
+
+def clean(text: str) -> str:
+    return " ".join(str(text).split())[:200].encode("ascii", "backslashreplace").decode()
+
+
+def answered(result: dict) -> bool:
+    """True if a page gave a result: a sub-test other than TIMEOUT and NOTRUN, or a harness that did not run out of time."""
+    harness = result["(harness)"][0]
+    subtests = [status for name, (status, _) in result.items() if name != "(harness)"]
+    return harness not in ("TIMEOUT", "NO_RESULT") or any(status not in ("TIMEOUT", "NOTRUN") for status in subtests)
+
+
+def table(text: str) -> tuple:
+    """(the header lines starting with #, the rows as tuples) of a list; the first other line names the columns."""
+    lines = [line for line in text.split("\n") if line]
+    head = [line for line in lines if line.startswith("#")]
+    return head, [tuple(line.split("\t")) for line in lines if not line.startswith("#")][1:]
+
+
+def write(path: pathlib.Path, head: list, columns: tuple, rows: list) -> None:
+    path.write_bytes("".join(line + "\n" for line in head + ["\t".join(columns)] + ["\t".join(row) for row in sorted(rows)]).encode("ascii"))
+
+
+def header(suite: str, retail: str) -> str:
+    return f"# suite {suite} retail {retail}"
+
+
+def read_lists(read) -> dict:
+    """The lists of the bank; `read(name)` gives the text of one."""
+    muted_head, muted = table(read("muted.tsv"))
+    return {
+        "header": muted_head[0] if muted_head else "",
+        "muted": {(system, url): reason for system, url, reason in muted},
+        "differences": {(system, url, name): (ours, retail, cls) for system, url, name, ours, retail, cls in table(read("differences.tsv"))[1]},
+        "not_comparable": {url: reason for url, reason in table(read("not_comparable.tsv"))[1]},
+        "classes": {row[0]: row for row in table(read("classes.tsv"))[1]},
+    }
+
+
+def gather(source: pathlib.Path) -> dict:
+    """What the jobs wrote: the pages of each, and every result by (system, url) and (side, pass)."""
+    got = {"pages": {}, "results": collections.defaultdict(dict), "again": set(), "muted": set(), "suite": set(), "retail": set(), "systems": set(), "left_out": {}}
+    for path in sorted(source.rglob("list-*.json")):
+        listing = json.loads(path.read_text(encoding="utf-8"))
+        system = listing["system"]
+        got["systems"].add(system)
+        got["suite"].add(listing["suite"])
+        got["retail"].add(listing["retail"])
+        got["muted"].update((system, url) for url in listing["muted"])
+        got["pages"].update({(system, url): listing["repeats"] for url in listing["tests"]})
+        got["left_out"] = listing["left_out"]
+    for path in sorted(source.rglob("again-*.json")):
+        found = json.loads(path.read_text(encoding="utf-8"))
+        got["again"].update((found["system"], url) for url in found["tests"])
+    for path in sorted(source.rglob("results-*.jsonl")):
+        for text in path.read_text(encoding="utf-8").splitlines():
+            line = json.loads(text)
+            got["results"][(line["system"], line["url"])][(line["side"], line["pass"])] = outcomes(line)
+    return got
+
+
+def compare(got: dict) -> tuple:
+    """(differences with their messages, the pages that gave nothing in retail, the pages judged, the missing passes)"""
+    differences, mute, judged, missing = {}, {}, set(), []
+    for (system, url), repeats in sorted(got["pages"].items()):
+        results = got["results"].get((system, url), {})
+        first = results.get(("retail", 0))
+        if first is None:
+            missing.append(f"{system} {url}: retail did not run")
+            continue
+        if not answered(first):
+            mute[system, url] = "no result" if first["(harness)"][0] == "NO_RESULT" else "times out"
+            continue
+        numbers = range(1 + repeats) if (system, url) in got["again"] else range(1)
+        lost = [(side, n) for side in ("ours", "retail") for n in numbers if (side, n) not in results]
+        if lost:
+            missing.append(f"{system} {url}: missing {lost}")
+            continue
+        judged.add((system, url))
+        for name in sorted({name for result in results.values() for name in result}):
+            sides = {side: [results[side, n].get(name, ("MISSING", "")) for n in numbers] for side in ("ours", "retail")}
+            ours, retail = ("/".join(sorted({status for status, _ in sides[side]})) for side in ("ours", "retail"))
+            if ours != retail:
+                differences[system, url, name] = (ours, retail, clean(sides["ours"][0][1]), clean(sides["retail"][0][1]))
+    return differences, mute, judged, missing
+
+
+def judge(lists: dict, got: dict, release: bool = False) -> tuple:
+    """(the reds, the differences, the pages that gave nothing)"""
+    differences, mute, judged, missing = compare(got)
+    reds = [f"missing: {line}" for line in missing]
+    if len(got["suite"]) != 1 or len(got["retail"]) != 1:
+        return reds + ["the jobs do not name one suite and one retail: {} {}".format(sorted(got["suite"]), sorted(got["retail"]))], differences, mute
+    now = header(*got["suite"], *got["retail"])
+    if lists["header"] != now:
+        reds.append("muted.tsv is for '{}', this round is '{}': copy the lists of the verdict".format(lists["header"], now))
+    reds += ["{} {}: gives nothing in retail and muted.tsv does not list it".format(*key) for key in sorted(mute) if key not in lists["muted"]]
+    reds += ["{} {}: listed in muted.tsv and not among the tests".format(*key) for key in sorted(lists["muted"]) if key[0] in got["systems"] and key not in got["muted"] and key not in mute]
+    for key, (ours, retail, *messages) in sorted(differences.items()):
+        listed = lists["differences"].get(key)
+        if listed is None:
+            reds.append("{}: ours {}, retail {}, not listed: {} | {}".format(" ".join(key), ours, retail, *messages))
+        elif listed[:2] != (ours, retail):
+            reds.append("{}: listed as {}/{}, now ours {}, retail {}".format(" ".join(key), listed[0], listed[1], ours, retail))
+    for key, (_, _, cls) in sorted(lists["differences"].items()):
+        if cls not in lists["classes"]:
+            reds.append("{}: class {} is not in classes.tsv".format(" ".join(key), cls))
+        elif release and lists["classes"][cls][2] == "yes":
+            reds.append("{}: class {} is still open, a release cannot carry it".format(" ".join(key), cls))
+        if key[0] in got["systems"] and key not in differences:
+            reds.append("{}: no longer differs: remove its line from differences.tsv".format(" ".join(key)))
+    if "linux" in got["systems"]:
+        reds += [f"{url}: in not_comparable.tsv and not judged on Linux" for url in sorted(lists["not_comparable"]) if ("linux", url) not in judged]
+    return reds, differences, mute
+
+
+def shortened(base: dict, lists: dict) -> list:
+    """The reds for lines the base did not hold, when the base is for the same suite and retail."""
+    if base["header"] != lists["header"]:
+        return []
+    return [f"{key}: a new line of {name}.tsv: the list may only shorten" for name in ("differences", "muted", "not_comparable") for key in sorted(set(lists[name]) - set(base[name]))]
+
+
+def proposed(out: pathlib.Path, lists: dict, got: dict, differences: dict, mute: dict) -> None:
+    """The lists as this round would write them, every difference with its messages, and the durations."""
+    now = header(min(got["suite"]), min(got["retail"]))
+    muted = {key: reason for key, reason in lists["muted"].items() if lists["header"] == now and (key[0] not in got["systems"] or key in got["muted"])}
+    muted.update(mute)
+    write(out / "muted.tsv", [now], ("system", "url", "reason"), [(*key, reason) for key, reason in muted.items()])
+    rows = {key: value for key, value in lists["differences"].items() if key[0] not in got["systems"]}
+    rows.update({key: (value[0], value[1], lists["differences"].get(key, ("", "", "?"))[2]) for key, value in differences.items()})
+    write(out / "differences.tsv", [], ("system", "url", "subtest", "ours", "retail", "class"), [(*key, *value) for key, value in rows.items()])
+    write(out / "messages.tsv", [], ("system", "url", "subtest", "ours", "retail", "ours message", "retail message"), [(*key, *value) for key, value in differences.items()])
+
+
+def write_durations(source: pathlib.Path, target: pathlib.Path) -> None:
+    """The seconds of the pages that take a second or more, per system: the next durations.json."""
+    seconds: dict = collections.defaultdict(lambda: collections.defaultdict(list))
+    for path in sorted(source.rglob("results-*.jsonl")):
+        for text in path.read_text(encoding="utf-8").splitlines():
+            line = json.loads(text)
+            seconds[line["system"]][line["url"]].append(line["seconds"])
+    found = {system: {url: round(sum(v) / len(v), 1) for url, v in sorted(pages.items()) if sum(v) / len(v) >= 1} for system, pages in seconds.items()}
+    target.write_text(json.dumps(found, indent=0) + "\n", encoding="utf-8")
+
+
+def git(*args):
+    return subprocess.run(["git", *args], check=False, cwd=ROOT, capture_output=True, text=True, encoding="utf-8")
+
+
+def at(base: str, path: str):
+    """The file at <base>, None when <base> does not hold it. A <base> that cannot be read is an error, never "no file"."""
+    if git("cat-file", "-e", base + "^{commit}").returncode:
+        raise SystemExit(f"the base commit {base} is not in this checkout")
+    got = git("show", f"{base}:{path}")
+    return got.stdout if got.returncode == 0 else None
+
+
+def version_of(pyproject: str) -> str:
+    return re.search(r'(?m)^version = "([^"]+)"', pyproject).group(1)
+
+
+def main(argv) -> int:
+    source, out, flags = pathlib.Path(argv[0]), pathlib.Path(argv[1]), argv[2:]
+    base = flags[flags.index("--base") + 1] if "--base" in flags else None
+    release = "--release" in flags or (base is not None and version_of(at(base, "pyproject.toml")) != version_of((ROOT / "pyproject.toml").read_text(encoding="utf-8")))
+    lists = read_lists(lambda name: (HERE / name).read_text(encoding="utf-8"))
+    got = gather(source)
+    if not got["pages"]:
+        print("no job wrote its list of pages")
+        return 1
+    reds, differences, mute = judge(lists, got, release)
+    if base is not None and at(base, "wpt_bank/muted.tsv") is not None:
+        reds += shortened(read_lists(lambda name: at(base, "wpt_bank/" + name)), lists)
+    out.mkdir(parents=True, exist_ok=True)
+    proposed(out, lists, got, differences, mute)
+    write_durations(source, out / "durations.json")
+    times = sorted(json.loads(p.read_text(encoding="utf-8"))["seconds"] for p in source.rglob("time-*.json"))
+    head = [
+        f"pages {len(got['pages'])}, pages that give nothing in retail {len(mute)}, differences {len(differences)}, listed {len(lists['differences'])}, red {len(reds)}",
+        "left out (not run): " + ", ".join(f"{kind} {len(urls)}" for kind, urls in sorted(got["left_out"].items())),
+        f"jobs finished {len(times)}, seconds per job {times}",
+    ]
+    (out / "summary.txt").write_text("\n".join(head + reds) + "\n", encoding="utf-8")
+    print("\n".join(head + reds[:200]))
+    return 1 if reds else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

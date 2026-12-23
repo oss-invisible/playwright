@@ -1,13 +1,15 @@
 """One job of the web-platform-tests bank: the testharness tests of some folders, run by ours and by retail Firefox.
 
-Every page runs once on each side. The pages whose outcomes differ then run three more times on each side, alternating which side goes first.
-The pages of timeouts.json never report in retail: only retail runs them, once, so that merge.py sees when one starts to report.
-Pages are dealt to the jobs by the time they took (durations.json). One tab, a new browser and profile for every pass, every result written as one JSON line as it comes.
+Every page runs in a tab of its own, once on each side, retail first. Ours does not run a page that gave nothing in retail (judge.py sees it).
+The pages whose outcomes differ then run three more times on each side, alternating which side goes first.
+The pages of muted.tsv (for the suite and the retail of this round) and, on Windows, of not_comparable.tsv do not run.
+Pages are dealt to the jobs by the time they took (durations.json). A new browser and profile for every pass, every result written as one JSON line as it comes.
 The only clock here is a guard against a page that never reports: it ends as NO_RESULT, an outcome like any other, and the browser is started again.
 """
 from __future__ import annotations
 
 import argparse
+import configparser
 import contextlib
 import json
 import os
@@ -25,19 +27,22 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "tests"))
 sys.path.insert(0, str(HERE))
 
-import _dualstack_cells as cells  # noqa: E402
-import _retail_reference as retail  # noqa: E402
-import collect  # noqa: E402
-import folders  # noqa: E402
-import merge  # noqa: E402
-import webfont_probe  # noqa: E402
-from _stock_twin import MARIONETTE_ARGS, OwnDisplay  # noqa: E402
+from typing import Self
+
+import _dualstack_cells as cells
+import _retail_reference as retail
+import collect
+import folders
+import judge
+import webfont_probe
+from _stock_twin import MARIONETTE_ARGS, OwnDisplay
 
 SEED = 1
 REPEATS = 3
 UNKNOWN_S = 0.3
 GUARD_S = {None: 30.0, "long": 90.0}
-OPENING = {"url": "/_invpw/opening.https.html", "timeout": "long"}  # our own page, in the first job
+ZONE = "America/Los_Angeles"  # the time zone ours declares; the workflow sets the runner to it, so retail reads the same
+LANGUAGE = "en-US"  # the language of the retail build, and the one ours declares
 
 
 class Retail(retail.RetailSession):
@@ -47,7 +52,21 @@ class Retail(retail.RetailSession):
         super().__init__(executable, dpr)
         self.trust_model = trust_model
 
-    def __enter__(self) -> "Retail":
+    def __exit__(self, *exc) -> None:
+        keep = os.environ.get("INVPW_KEEP_LOG")
+        if keep and self._profile:
+            with contextlib.suppress(OSError):
+                shutil.copyfile(webfont_probe.launch_log_path(self._profile), os.path.join(keep, f"retail-{time.monotonic_ns()}.log"))
+        super().__exit__(*exc)
+
+    def go(self, url: str) -> None:
+        """The page in a tab of its own: what a page leaves behind (history, session storage, focus) does not reach the next one."""
+        tab = self.call("content", "WebDriver:NewWindow", {"type": "tab", "focus": True})["handle"]
+        self.call("content", "WebDriver:CloseWindow", {})
+        self.call("content", "WebDriver:SwitchToWindow", {"handle": tab, "focus": True})
+        self.call("content", "WebDriver:Navigate", {"url": url})
+
+    def __enter__(self) -> Self:
         try:
             self._profile = tempfile.mkdtemp(prefix="invpw-retail-")
             prefs = dict(retail.PROFILE_PREFS)
@@ -77,9 +96,17 @@ def ours(trust_model: Path, dpr: float):
     profile = Path(tempfile.mkdtemp(prefix="invpw-ours-profile-"))
     try:
         cells.copy_trust_model(trust_model, profile)
-        with InvisiblePlaywright(seed=SEED, headless=True, humanize=False, show_cursor=False, profile_dir=profile) as context:
-            page = context.pages[0] if context.pages else context.new_page()
-            yield lambda url: page.goto(url, wait_until="commit", timeout=30000)
+        with InvisiblePlaywright(seed=SEED, headless=True, humanize=False, show_cursor=False, profile_dir=profile, timezone=ZONE, locale=LANGUAGE) as context:
+            open_page = context.pages[0] if context.pages else context.new_page()
+
+            def go(url):
+                nonlocal open_page
+                page = context.new_page()
+                open_page.close()
+                open_page = page
+                page.goto(url, wait_until="commit", timeout=30000)
+
+            yield go
     finally:
         shutil.rmtree(profile, ignore_errors=True)
 
@@ -87,7 +114,7 @@ def ours(trust_model: Path, dpr: float):
 @contextlib.contextmanager
 def real(trust_model: Path, dpr: float):
     with Retail(retail.retail_executable(), dpr, trust_model) as session:
-        yield lambda url: session.call("content", "WebDriver:Navigate", {"url": url})
+        yield session.go
 
 
 SIDES = {"ours": ours, "retail": real}
@@ -120,6 +147,13 @@ def manifest_tests(manifest: dict, folders: list) -> tuple:
     return sorted(chosen, key=lambda test: test["url"]), left_out
 
 
+def retail_version(executable: str) -> str:
+    """The version of the retail build, from its application.ini."""
+    ini = configparser.ConfigParser(interpolation=None)
+    ini.read(Path(executable).resolve().parent / "application.ini", encoding="utf-8")
+    return ini["App"]["Version"]
+
+
 def deal(tests: list, costs: dict, shards: int) -> list:
     """The tests of each job: the longest page first, always to the job with the least to do."""
     jobs, loads = [[] for _ in range(shards)], [0.0] * shards
@@ -135,10 +169,10 @@ def address(url: str) -> str:
     flags = path.rsplit("/", 1)[1].split(".")[1:-1]
     host = "www.web-platform.test" if "www" in flags else "web-platform.test"
     if "h2" in flags:
-        return "https://%s:9000%s" % (host, url)
+        return f"https://{host}:9000{url}"
     if "https" in flags or "serviceworker" in flags or "serviceworker-module" in flags:
-        return "https://%s:8443%s" % (host, url)
-    return "http://%s:8000%s" % (host, url)
+        return f"https://{host}:8443{url}"
+    return f"http://{host}:8000{url}"
 
 
 @contextlib.contextmanager
@@ -146,7 +180,7 @@ def server(root: Path, venv: Path, reports: Path, log_path: Path):
     shutil.copyfile(HERE / "report.js", root / "resources" / "testharnessreport.js")
     (root / "_invpw").mkdir(exist_ok=True)
     shutil.copyfile(HERE / "collect.py", root / "_invpw" / "collect.py")
-    shutil.copyfile(HERE / "opening.https.html", root / "_invpw" / "opening.https.html")
+    shutil.copyfile(HERE / "opening.https.html", root / "_invpw" / "opening.https.html")  # our own page of readings, for --pages
     env = dict(os.environ, INVPW_WPT_REPORTS=str(reports))
     with open(log_path, "wb") as log:
         process = subprocess.Popen([sys.executable, "wpt", "--skip-venv-setup", "--venv", str(venv), "serve"], cwd=root, env=env, stdout=log, stderr=log, start_new_session=True)
@@ -164,7 +198,7 @@ def server(root: Path, venv: Path, reports: Path, log_path: Path):
             yield
         finally:
             if os.name == "nt":
-                subprocess.run(["taskkill", "/T", "/F", "/PID", str(process.pid)], capture_output=True)
+                subprocess.run(["taskkill", "/T", "/F", "/PID", str(process.pid)], check=False, capture_output=True)
             else:
                 with contextlib.suppress(ProcessLookupError):
                     os.killpg(process.pid, signal.SIGKILL)
@@ -188,7 +222,7 @@ def one_pass(side: str, tests: list, trust_model: Path, dpr: float, reports: Pat
                     while time.monotonic() < end and not report.exists():
                         time.sleep(0.02)
                 except Exception as failure:  # noqa: BLE001  the failure of one page is its outcome
-                    outcome = "%s: %s" % (type(failure).__name__, str(failure)[:300])
+                    outcome = f"{type(failure).__name__}: {str(failure)[:300]}"
                 if report.exists():
                     record(test["url"], time.monotonic() - started, json.loads(report.read_bytes()), None)
                     continue
@@ -205,37 +239,42 @@ def main() -> int:
     parser.add_argument("--out", required=True, type=Path)
     parser.add_argument("--shard", required=True, type=int)
     parser.add_argument("--shards", required=True, type=int)
-    parser.add_argument("--only", choices=["retail"], help="a measurement: this side once, ours only on our own opening page")
+    parser.add_argument("--pages", type=Path, help="a study of these pages only, every one of them run in every pass")
+    parser.add_argument("--repeats", type=int, default=REPEATS)
     args = parser.parse_args()
     started = time.monotonic()
     args.out.mkdir(parents=True, exist_ok=True)
     system = platform.system().lower()
-    tag = "%s-%d" % (system, args.shard)
+    tag = f"{system}-{args.shard}"
     tests, left_out = manifest_tests(json.loads(args.manifest.read_text(encoding="utf-8")), folders.run_folders())
-    silent = json.loads((HERE / "timeouts.json").read_text(encoding="utf-8")).get(system, {})
-    costs = dict(json.loads((HERE / "durations.json").read_text(encoding="utf-8")).get(system, {}))
-    costs.update({url: costs.get(url, UNKNOWN_S) / 2 for url in silent})
-    mine = deal(tests, costs, args.shards)[args.shard]
-    if args.shard == 0:
-        mine.insert(0, OPENING)
-    listed = [test["url"] for test in mine if test["url"] in silent]
-    listing = {"system": system, "repeats": REPEATS, "tests": [t["url"] for t in mine], "silent": listed, "left_out": left_out}
-    (args.out / ("list-%s.json" % tag)).write_text(json.dumps(listing), encoding="utf-8")
-    print("%d tests in the folders, %d in this job, %d of them only on retail" % (len(tests), len(mine), len(listed)), flush=True)
+    suite, version = (HERE / "SHA").read_text(encoding="utf-8").strip(), retail_version(retail.retail_executable())
+    lists = judge.read_lists(lambda name: (HERE / name).read_text(encoding="utf-8"))
+    muted = [url for where, url in lists["muted"] if where == system] if lists["header"] == judge.header(suite, version) else []
+    muted = sorted(set(muted) & {test["url"] for test in tests})
+    skipped = set(muted) | (set(lists["not_comparable"]) if system == "windows" else set())
+    costs = json.loads((HERE / "durations.json").read_text(encoding="utf-8")).get(system, {})
+    if args.pages:
+        wanted = args.pages.read_text(encoding="utf-8").split()
+        tests = [{"url": url, "timeout": "long"} for url in wanted]
+        skipped, muted = set(), []
+    mine = deal([test for test in tests if test["url"] not in skipped], costs, args.shards)[args.shard]
+    listing = {"system": system, "suite": suite, "retail": version, "repeats": args.repeats, "tests": [t["url"] for t in mine], "muted": muted, "left_out": left_out}
+    (args.out / (f"list-{tag}.json")).write_text(json.dumps(listing), encoding="utf-8")
+    print(f"{len(tests)} tests in the folders, {len(muted)} of them muted, {len(mine)} in this job", flush=True)
 
     work = Path(tempfile.mkdtemp(prefix="invpw-wpt-"))
     reports = work / "reports"
     reports.mkdir()
     trust_model = work / "trust"
     cells.prepare_trust_model(retail.retail_executable(), str(args.wpt / "tools" / "certs" / "cacert.pem"), trust_model)
-    with server(args.wpt.resolve(), args.venv, reports, args.out / ("server-%s.log" % tag)), open(args.out / ("results-%s.jsonl" % tag), "w", encoding="utf-8") as results:
+    with server(args.wpt.resolve(), args.venv, reports, args.out / (f"server-{tag}.log")), open(args.out / (f"results-{tag}.jsonl"), "w", encoding="utf-8") as results:
         # retail is given the scale ours declares
         from invisible_playwright import InvisiblePlaywright
 
-        with InvisiblePlaywright(seed=SEED, headless=True) as browser:
+        with InvisiblePlaywright(seed=SEED, headless=True, timezone=ZONE, locale=LANGUAGE) as browser:
             page = browser.new_page()
             dpr = page.evaluate("devicePixelRatio")
-        print("device pixel ratio of ours: %s" % dpr, flush=True)
+        print(f"device pixel ratio of ours: {dpr}", flush=True)
         seen: dict = {}
 
         def run(side, number, pages):
@@ -248,20 +287,23 @@ def main() -> int:
                 results.write(json.dumps(line) + "\n")
                 results.flush()
                 if number == 0:
-                    seen[side, url] = {name: status for name, (status, _) in merge.outcomes(line).items()}
+                    seen[side, url] = judge.outcomes(line)
 
             one_pass(side, pages, trust_model, dpr, reports, record)
-            print("pass %d %s: %d pages, %.0f s" % (number, side, len(pages), time.monotonic() - begun), flush=True)
+            print(f"pass {number} {side}: {len(pages)} pages, {time.monotonic() - begun:.0f} s", flush=True)
 
-        both = [test for test in mine if test["url"] not in silent]
-        run("ours", 0, [test for test in both if args.only is None or test is OPENING])
+        def statuses(side, url):
+            return {name: status for name, (status, _) in seen.get((side, url), {}).items()}
+
         run("retail", 0, mine)
-        again = [] if args.only else [test for test in both if seen.get(("ours", test["url"])) != seen.get(("retail", test["url"]))]
-        (args.out / ("again-%s.json" % tag)).write_text(json.dumps({"system": system, "tests": [t["url"] for t in again]}), encoding="utf-8")
-        for number in range(1, REPEATS + 1):
+        heard = [test for test in mine if args.pages or ("retail", test["url"]) in seen and judge.answered(seen["retail", test["url"]])]
+        run("ours", 0, heard)
+        again = heard if args.pages else [test for test in heard if statuses("ours", test["url"]) != statuses("retail", test["url"])]
+        (args.out / (f"again-{tag}.json")).write_text(json.dumps({"system": system, "tests": [t["url"] for t in again]}), encoding="utf-8")
+        for number in range(1, args.repeats + 1):
             for side in ("retail", "ours") if number % 2 else ("ours", "retail"):
                 run(side, number, again)
-    (args.out / ("time-%s.json" % tag)).write_text(json.dumps({"job": tag, "seconds": round(time.monotonic() - started)}), encoding="utf-8")
+    (args.out / (f"time-{tag}.json")).write_text(json.dumps({"job": tag, "seconds": round(time.monotonic() - started)}), encoding="utf-8")
     return 0
 
 

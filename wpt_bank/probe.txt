@@ -1,0 +1,11 @@
+/_invpw/opening.https.html
+/fetch/compression-dictionary/dictionary-decompression.tentative.https.html
+/fetch/compression-dictionary/dictionary-fetch-with-link-element-baseURL.tentative.https.html
+/fetch/api/redirect/redirect-keepalive.https.any.html
+/fetch/api/credentials/cookies.any.worker.html
+/fetch/fetch-later/quota/cross-origin-iframe/multiple-iframes.https.window.html
+/navigation-timing/nav2-test-timing-persistent.html
+/navigation-timing/test-timing-attributes-dependent-on-document-load.html
+/resource-timing/resource_timing_content_length.html
+/navigation-api/precommit-handler/precommitHandler-redirect-throws.html
+/hr-time/timing-attack.html
