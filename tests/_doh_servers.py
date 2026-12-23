@@ -101,6 +101,12 @@ SERVER_IDLE_S = 60.0
 _LAB_EVENTS = itertools.count(1)
 
 
+def probe_t(what: str) -> None:
+    """PROBE: one line with the monotonic and the wall clock (the wall one to read it against MOZ_LOG)."""
+    now = time.time()
+    print("PROBE-T mono=%.4f utc=%s.%06d %s" % (time.monotonic(), time.strftime("%H:%M:%S", time.gmtime(now)), int(now % 1 * 1e6), what), flush=True)
+
+
 def lab_event() -> int:
     """The next number of the events of the lab. It orders what happened (an answer of the FakeDoh, a CONNECT at a proxy) by the
     order it happened in, never by a clock; ``next`` of an ``itertools.count`` is atomic."""
@@ -595,8 +601,11 @@ class FakeDoh:
                 self._local.peer = sock.getpeername()[1]
             no_delay(sock)      # a DoH server answers small records back to back: no Nagle stall (see _tcp_nodelay)
             sock.settimeout(60)
+            probe_t("TLS-start conn=%s via=%s" % (connection, via))
             tls = self._context.wrap_socket(sock, server_side=True)
+            probe_t("TLS-end conn=%s alpn=%s" % (connection, tls.selected_alpn_protocol()))
         except (ssl.SSLError, OSError) as exc:
+            probe_t("TLS-fail conn=%s %s: %s" % (connection, type(exc).__name__, exc))
             with self._lock:
                 self.tls_failures.append((via, "%s: %s" % (type(exc).__name__, exc)))
             try:
@@ -659,6 +668,7 @@ class FakeDoh:
         call it BEFORE the bytes are written, and the event of the answer is taken here, so it is lower than that of anything the
         client does with the answer."""
         if record is not None:
+            probe_t("ANSWER %s type=%s %s" % (record[0], record[1], record[3]))
             now = time.perf_counter()
             with self._lock:
                 self.answer_events.append((lab_event(), record[0], record[1], record[2], record[3]))
@@ -710,6 +720,7 @@ class FakeDoh:
         except ValueError:
             return bad(400)
         with self._lock:
+            probe_t("QUERY %s type=%s conn=%s" % (query.name, query.qtype, getattr(self._local, "connection", None)))
             self.queries.append(DohQuery(query.name, query.qtype, via))
             self.query_events.append((lab_event(), query.name, query.qtype, via, getattr(self._local, "opened", 0)))
             self._changed.notify_all()
@@ -955,7 +966,7 @@ class DohGateway(Gateway):
     as soon as the request is read. ``("page-a.test", 80)`` in :attr:`connects` is not a fault by itself: the engine names the destination to a
     proxy whose road is not measured, as a retail Firefox does, and only after the DoH answered it (:func:`zone_name_problems`). :attr:`credentials_seen` lists every
     username/password offered, ``first_connection_delay`` holds the first accepted connection that many seconds
-    before it is answered (a gateway that is slow to say hello), and :meth:`kill` makes the gateway dead: the port
+    before it is answered (a gateway that is slow to say hello), ``first_doh_connect_delay`` holds the reply to the first CONNECT to the DoH that many seconds (a road that is slow only to open the connection to the DoH), and :meth:`kill` makes the gateway dead: the port
     refuses, and every open tunnel is closed.
 
     It carries nothing past loopback, so the question of the exit cannot leave through it (``forwards_for_real`` is False: it declares
@@ -968,13 +979,14 @@ class DohGateway(Gateway):
     forwards_for_real = False
 
     def __init__(self, name: str, doh: FakeDoh, *, user: Optional[str] = None, password: Optional[str] = None,
-                 first_connection_delay: float = 0.0, **gateway: object):
+                 first_connection_delay: float = 0.0, first_doh_connect_delay: float = 0.0, **gateway: object):
         # ``gateway`` goes to the base Gateway as it is (``udp="relay"``, ``relay_host``, ``rtt_ms``, ``exit_host``,
         # ``tcp_exit``, ``udp_exit``, ``tcp_data_delay``): a road with UDP is this same class, not another gateway.
         # State first: the base constructor starts the accept thread.
         self.name = name
         self.doh = doh
         self.first_connection_delay = first_connection_delay
+        self._first_doh_connect_delay = first_doh_connect_delay
         #: Every (username, password) a client offered.
         self.credentials_seen: List[Tuple[str, str]] = []
         #: Every CONNECT that was refused: (host, port).
@@ -1030,8 +1042,14 @@ class DohGateway(Gateway):
     # --- CONNECT ---------------------------------------------------------------------------------------------------
     def _connect(self, c: socket.socket, host: str, port: int) -> None:
         self.connect_events.append((lab_event(), host, port))
+        probe_t("CONNECT-req %s:%s conn=%s" % (host, port, getattr(self._local, "index", None)))
         if (host, port) in DOH_TARGETS:
             self.connects.append((host, port))
+            with self._live_lock:
+                delay, self._first_doh_connect_delay = self._first_doh_connect_delay, 0.0
+            if delay:
+                time.sleep(delay)
+            probe_t("CONNECT-reply %s:%s conn=%s delayed=%s" % (host, port, getattr(self._local, "index", None), delay))
             self._send(c, self._reply(0))
             connection = getattr(self._local, "index", None)     # the control connection that carries this tunnel: said to the DoH
             if self.tcp_data_delay and self.rtt:   # a far gateway: every chunk of the tunnel waits half the round trip

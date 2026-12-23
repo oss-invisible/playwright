@@ -70,6 +70,7 @@ proxy that resolves it), so the DoH is triggered there by an ICE server name, wh
 from __future__ import annotations
 
 import base64
+import os
 import http.server
 import ipaddress
 import threading
@@ -595,3 +596,85 @@ def test_a_session_without_a_proxy_resolves_with_the_system_resolver(firefox_bin
     assert watcher.watched_pids, "the watcher never saw a browser process: %s" % watcher.process_names
     assert _direct_to_the_doh(watcher) == [], (
         "a session with no proxy reached a DoH (or a DNS server) instead of the system resolver: %s" % watcher.describe())
+
+
+# ----------------------------------------------------------------------------------------- a DoH that is slow to confirm
+#: Longer than a lookup is given (network.trr.request_timeout_ms, 1500), shorter than the confirmation of Firefox is given (network.trr.confirmation_timeout_ms, 6000).
+SLOW_S = 3.0
+#: Longer than any time the browser gives a DoH: the answer is never sent.
+NEVER_S = 600.0
+
+
+def _load_page_a(firefox_binary, doh, gw, pages, tmp_path):
+    """The page of the default context of a persistent launch, whose profile trusts the lab CA that signs the DoH: the confirmation is put at the birth of the road of the launch, before any context can be told to
+    ignore certificate errors, so a certificate it does not trust would refuse it for that and not for its time."""
+    ca = LabCa(tmp_path)
+    doh.use_certificate(*ca.leaf("doh", [ds.DOH_HOST], ["127.0.0.1"], None))
+    profile = tmp_path / "profile"
+    for line in add_ca_to_profile(firefox_binary, profile, ca.ca_b64, tmp_path / "xpcshell"):
+        print("LAB-CA %s" % line)
+    os.environ["MOZ_LOG"] = "timestamp,sync,nsHostResolver:4,nsSocketTransport:5"
+    os.environ["MOZ_LOG_FILE"] = str(Path(os.environ.get("PROBE_LOGS", str(tmp_path))) / (tmp_path.name + "-moz-%PID.log"))
+    ds.probe_t("LAUNCH %s" % tmp_path.name)
+    try:
+        with _launch(firefox_binary, gw.proxy, profile_dir=profile) as session:
+            page = session.pages[0] if session.pages else session.new_page()
+            ds.probe_t("GOTO")
+            page.goto(pages.url("page-a.test"), wait_until="load", timeout=30000)
+            ds.probe_t("LOADED")
+            return _text(page)
+    finally:
+        os.environ.pop("MOZ_LOG", None)
+        os.environ.pop("MOZ_LOG_FILE", None)
+        prefs = profile / "prefs.js"
+        roads = [l for l in prefs.read_text(errors="replace").splitlines() if "stealth.roads" in l or "trr.stealth" in l] if prefs.exists() else []
+        print("PROBE-R %s roads=%s" % (tmp_path.name, " | ".join(roads) or "(none)"), flush=True)
+
+
+def _named_for_the_pages(gw, pages):
+    """The hosts the browser named to the gateway for the pages (the CONNECTs to their port)."""
+    return {host for host, port in gw.connects if port == pages.port}
+
+
+def test_a_doh_slow_only_to_open_its_first_connection_leaves_the_road_by_address(firefox_binary, doh, pages, gateway, watcher, tmp_path):
+    """The confirmation is the first question, so it pays for the CONNECT, TLS and h2 that no lookup after it pays. A DoH that is slow only there is confirmed, and the road takes addresses."""
+    gw1 = gateway("gw1", first_doh_connect_delay=SLOW_S)
+    text = _load_page_a(firefox_binary, doh, gw1, pages, tmp_path)
+    watcher.stop()
+
+    why = _why(doh, gw1)
+    assert "HOST=page-a.test:%d" % pages.port in text, "the page did not load through the proxy: %r" % text
+    assert ds.confirmation_ns() in [q.name for q in doh.queries], "the DoH was never asked to confirm itself" + why
+    named = _named_for_the_pages(gw1, pages)
+    assert named == {"127.0.0.1"}, "the page must be reached by address: only the first connection to the DoH was slow; the gateway was asked for %s" % sorted(named) + why
+    assert watcher.direct == [], "the browser connected past the gateway: %s" % watcher.describe()
+
+
+@pytest.mark.parametrize("delay_s", [SLOW_S, NEVER_S], ids=["every-answer-slow", "never-answers"])
+def test_a_doh_that_would_fail_the_lookups_leaves_the_name_to_the_proxy(firefox_binary, doh, pages, gateway, watcher, tmp_path, delay_s):
+    """A DoH whose every answer is slower than a lookup is given, or that never answers, is not confirmed: the proxy is given the name."""
+    doh.delay_s = delay_s
+    gw1 = gateway("gw1")
+    text = _load_page_a(firefox_binary, doh, gw1, pages, tmp_path)
+    watcher.stop()
+
+    why = _why(doh, gw1)
+    assert "HOST=page-a.test:%d" % pages.port in text, "the page did not load through the proxy: %r" % text
+    assert ds.confirmation_ns() in [q.name for q in doh.queries], "the DoH was never asked to confirm itself" + why
+    named = _named_for_the_pages(gw1, pages)
+    assert named == {"page-a.test"}, "the page must be reached by name: a lookup would not be answered in time; the gateway was asked for %s" % sorted(named) + why
+    assert watcher.direct == [], "the browser connected past the gateway: %s" % watcher.describe()
+
+
+@pytest.mark.parametrize("i", range(10))
+@pytest.mark.parametrize("delay_s", [0.0, 1.0, 2.0, 3.0], ids=["d0", "d1", "d2", "d3"])
+def test_probe_arm(firefox_binary, doh, pages, gateway, tmp_path, delay_s, i):
+    """PROBE (never merged): the first CONNECT to the DoH, whoever opens it, is held ``delay_s``. Records, never judges the road."""
+    gw1 = gateway("gw1", first_doh_connect_delay=delay_s)
+    text = "(no page)"
+    try:
+        text = _load_page_a(firefox_binary, doh, gw1, pages, tmp_path)
+    finally:
+        print("PROBE-V delay=%s i=%d named=%s confirmation_asked=%s loaded=%s doh_connects=%d" % (
+            delay_s, i, sorted(_named_for_the_pages(gw1, pages)), ds.confirmation_ns() in [q.name for q in doh.queries],
+            "HOST=page-a.test" in text, sum(1 for c in gw1.connects if c in ds.DOH_TARGETS)), flush=True)
