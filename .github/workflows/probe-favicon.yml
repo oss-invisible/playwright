@@ -2,7 +2,7 @@ name: probe-favicon
 
 on:
   push:
-    branches: [probe/favicon-profile2]
+    branches: [probe/favicon-count]
 
 permissions:
   contents: read
@@ -34,7 +34,7 @@ jobs:
         road: [http]
     needs: [core-on-index, linux-deps-e2e]
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with: { fetch-depth: 1 }
@@ -81,15 +81,8 @@ jobs:
         timeout-minutes: 10
         uses: ./.github/actions/retail-firefox
       - name: The probe
-        timeout-minutes: 35
+        timeout-minutes: 55
         env:
           PYTHONUNBUFFERED: "1"
           PROBE_ROAD: ${{ matrix.road }}
-          PROFILE_DIR: ${{ runner.temp }}/profiles
-        run: xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" env PYTHONPATH=tests INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u scripts/probe_favicon.py
-      - name: The profiles
-        if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: profiles-${{ matrix.road }}
-          path: ${{ runner.temp }}/profiles
+        run: xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" env PYTHONPATH=tests INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u scripts/probe_favicon_count.py
