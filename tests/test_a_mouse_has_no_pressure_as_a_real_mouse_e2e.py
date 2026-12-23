@@ -11,6 +11,7 @@ Windows leg proves on retail.
 from __future__ import annotations
 
 import ctypes
+import itertools
 import json
 import sys
 import time
@@ -97,9 +98,10 @@ class _SystemMouse:
         event = self._input(0, self._mouse(dx, dy, 0, flags, 0, 0))
         assert self._user32.SendInput(1, ctypes.byref(event), ctypes.sizeof(event)) == 1, "SendInput refused the event: error %d" % ctypes.get_last_error()
 
-    def move(self, x: float, y: float, dragstarted: Any = None) -> None:
+    def move(self, x: float, y: float, dragstarted: Any = None, arrived: Any = None) -> None:
         """Move to ``(x, y)``. In a drag, where ``dragstarted`` says whether the page has told the server of ``dragstart``, the mouse moves as a hand does: a first move starts the
-        drag, and after ``dragstart`` come eleven positions one pixel apart. The drag loop of Windows calls ``DragOver`` only for a new mouse message, so one move gives none."""
+        drag, and after ``dragstart`` come eleven positions one pixel apart, then it goes on
+        between the last two until the page has heard ``dragover`` there (``arrived``): the drag loop of the system may begin after the beacon of ``dragstart``. The drag loop of Windows calls ``DragOver`` only for a new mouse message, so one move gives none."""
         if dragstarted is None:
             self._place(x, y)
             return
@@ -109,6 +111,9 @@ class _SystemMouse:
         for left in range(10, -1, -1):
             self._place(x - left, y)
             time.sleep(0.016)  # one move for a frame, as a hand's
+        back = itertools.cycle((1, 0))
+        wait_until(arrived, _DEADLINE_S, lambda: (self._place(x - next(back), y), time.sleep(0.016)))  # the verdict is read by the caller
+        self._place(x, y)
 
     def _place(self, x: float, y: float) -> None:
         width, height = self._user32.GetSystemMetrics(0), self._user32.GetSystemMetrics(1)
@@ -219,8 +224,8 @@ return JSON.stringify({x: win.mozInnerScreenX + b.left, y: win.mozInnerScreenY +
         def pump() -> None:
             driver.wait_for_timeout(50)
 
-        def move(x: float, y: float, dragstarted: Any = None) -> None:
-            mouse.move((origin["x"] + x) * origin["dpr"], (origin["y"] + y) * origin["dpr"], dragstarted)
+        def move(x: float, y: float, dragstarted: Any = None, arrived: Any = None) -> None:
+            mouse.move((origin["x"] + x) * origin["dpr"], (origin["y"] + y) * origin["dpr"], dragstarted, arrived)
 
         def dragstarted() -> bool:
             return any(seen["query"]["type"] == ["dragstart"] for seen in sites.seen("A", "/drag"))
@@ -231,7 +236,7 @@ return JSON.stringify({x: win.mozInnerScreenX + b.left, y: win.mozInnerScreenY +
             mouse.button,
             pump,
             dragged=lambda kind, x, y: _heard_at(sites, kind, x, y),
-            drag_move=lambda x, y: move(x, y, dragstarted),
+            drag_move=lambda x, y: move(x, y, dragstarted, lambda: _heard_at(sites, "dragover", x, y)),
             told=lambda: [(seen["query"]["type"][0], seen["query"]["x"][0], seen["query"]["y"][0]) for seen in sites.seen("A", "/drag")])
 
 
