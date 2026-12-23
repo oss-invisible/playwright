@@ -159,6 +159,10 @@ def cells() -> List["Cell"]:    # noqa: F821
         ids = NAMES_ONLY_CELL_IDS if names_only else CELL_IDS
         refused = class_cell(ids[REFUSES], road(REFUSES, names_only), WORKLOAD)
         silent = class_cell(ids[SILENT], road(SILENT, names_only), WORKLOAD)
+        if not names_only:
+            # The browser dials the two literals of the dual name through the gateway and the first TLS handshake wins: the site completes the one of IPv6 before it answers the ClientHello of IPv4, so the family is decided by that
+            # event and not by which tunnel the machine served first, for ours and for retail through the same double (run 51328581802, tcp.dual: ours IPv4, retail IPv6).
+            refused, silent = (dataclasses.replace(c, tls_after_ipv6=True, ref_outcome=dataclasses.replace(c.ref_outcome, tls_after_ipv6=True)) for c in (refused, silent))
         # ``road_references`` gives a road with ``udp`` ``both`` no reference of the UDP of its own (the home line carries UDP): this relay carries none, so the cell is read against the home that carries none.
         found += [refused, dataclasses.replace(silent, ref_udp=m.Reference("cli46u", WORKLOAD))]
     return found
