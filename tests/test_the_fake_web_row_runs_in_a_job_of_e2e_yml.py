@@ -1,6 +1,6 @@
 """The row `wrapper.e2e.fakeweb` of ci/required-suites.json runs in a job of e2e.yml, on both systems, exactly as the row says (no browser here).
 
-The row (five files, the fragments that add to its minimum, `stock_firefox: true`) was run by one place only: the gate of the candidate of the engine, on the engine under
+The row (six files, the fragments that add to its minimum, `stock_firefox: true`) was run by one place only: the gate of the candidate of the engine, on the engine under
 test. No job of this repository's own rounds ran it: the whole-suite rows (`wrapper.e2e.suite.*`) leave out the file of the fake web behind a double of a proxy BY NAME
 (tests/test_the_e2e_suite_is_accounted_for.py: it needs Playwright's own Firefox, which the whole-suite jobs do not install), and fakeweb.yml runs the two profiles' walks
 (`scripts/run_fakeweb.py`, the row's extra step `fakeweb_profiles`), not these tests. So a change that broke the third file was green in every round until a candidate. The jobs
@@ -170,7 +170,7 @@ def test_the_jobs_of_the_network_cells_have_the_same_if_as_the_job_of_the_networ
 
 def test_the_effective_minimum_of_the_row_is_the_list_plus_its_fragments():
     row = _row()
-    assert row["min_tests"] > 0 and len(row["tests"]) == 7
+    assert row["min_tests"] > 0 and len(row["tests"]) == 8
     base = next(r for r in ci_verdict.read_required(ROOT / "ci" / "required-suites.json").base if r["id"] == ROW)
     assert row["min_tests"] >= base["min_tests"], "the effective minimum is the list plus its fragments, never less"
 
