@@ -33,9 +33,10 @@ def instrument(binary, label):
     log = work / (label + ".log")
     omni = home / "browser" / "omni.ja"
     tree = work / (label + "-omni")
-    done = subprocess.run([shutil.which("unzip") or r"C:\Program Files\Git\usr\bin\unzip.exe", "-q", str(omni), "-d", str(tree)])
+    extract = ["7z", "x", "-y", "-bso0", "-o%s" % tree, str(omni)] if sys.platform == "win32" else ["unzip", "-q", str(omni), "-d", str(tree)]
+    done = subprocess.run(extract)
     if done.returncode not in (0, 1, 2):
-        raise SystemExit("probe: unzip %d" % done.returncode)
+        raise SystemExit("probe: extract %d" % done.returncode)
     shutil.rmtree(tree / "jsloader", ignore_errors=True)
     child, parent, loader = tree / CHILD, tree / PARENT, tree / LOADER
     replace(child, "  addRootIcon() {\n", PROBE_METHOD + "  addRootIcon() {\n    this.probe(\"addRootIcon seen=\" + this.seenTabIcon + \" scheme=\" + this.document.documentURIObject.scheme);\n")
