@@ -4,6 +4,7 @@ Every fact is printed as one `FACT {json}` line on stdout, so a read-only contai
 script with a deadline that only says "blocked", never a comparison.
 """
 import base64
+import ctypes
 import http.server
 import json
 import os
@@ -25,6 +26,7 @@ PAGE = ("<!doctype html><meta charset=utf-8><style>body{margin:0;background:#c00
 CANVAS_JS = ("const c=document.getElementById('c').getContext('2d');c.fillStyle='rgb(0,128,0)';c.fillRect(0,0,40,40);"
              "return Array.from(c.getImageData(5,5,1,1).data).join(',')")
 CANVAS_OK = "0,128,0,255"
+AVC1_JS = "async () => (await VideoEncoder.isConfigSupported({codec: 'avc1.42001f', width: 640, height: 480})).supported"
 #: Where the lab's host writes the cores (`kernel.core_pattern`, set by the workflow): inside the container's own /tmp.
 CORES = "/tmp/census-cores"
 #: Our own tap of Xvfb's stderr, beside the cores: a file of the probe, not one the browser leaves.
@@ -89,6 +91,17 @@ def colours(png):
         if y % 8 == 0:
             seen.update(bytes(line[i:i + bpp]) for i in range(0, stride, bpp * 8))
     return len(seen)
+
+
+def host_libavcodec():
+    """True when a libavcodec that Firefox can open is on this system: it opens it by soname (libavcodec.so.53 and later)."""
+    for major in range(53, 70):
+        try:
+            ctypes.CDLL("libavcodec.so.%d" % major)
+            return True
+        except OSError:
+            pass
+    return False
 
 
 def judge(seen):
@@ -265,6 +278,8 @@ def run_ours(url, launch):
             step = "read"
             seen["text"] = page.inner_text("#t")
             seen["canvas"] = page.evaluate("() => {%s}" % CANVAS_JS)
+            step = "h264 encoder"
+            fact(browser="ours", avc1_encoder=page.evaluate(AVC1_JS), libavcodec=host_libavcodec())
             step = "screenshot"
             seen["colours"] = colours(page.screenshot())
             step = "download"
