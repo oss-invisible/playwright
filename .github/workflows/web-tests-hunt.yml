@@ -1,4 +1,4 @@
-# Temporary, on the probe branch r78/web-tests-nr only (never merged): wpt_bank/hunt.py loads pages with a worker again and again.
+# Temporary, on the probe branch r78/web-tests-nr only (never merged): wpt_bank/hunt.py loads one page again and again, one load per arm in turn.
 name: web-tests-hunt
 
 on:
@@ -38,9 +38,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04]
+        os: [ubuntu-24.04, windows-latest]
         engine: ['77', '78c4']
-        job: [0, 1, 2, 3, 4, 5]
+        job: [0, 1, 2, 3, 4]
     defaults:
       run:
         shell: bash
@@ -175,15 +175,14 @@ jobs:
           sudo mkswap /mnt/wpt-swap
           sudo swapon /mnt/wpt-swap
           free -h
-      - name: The debugger of the hunt
-        if: env.SYSTEM == 'linux'
-        run: command -v gdb || { sudo apt-get update -qq && sudo apt-get install -y -qq gdb; }
       - name: The hunt
-        timeout-minutes: 68
+        timeout-minutes: 38
         run: |
           set -euo pipefail
           mkdir -p out
-          RUN=(python -u wpt_bank/hunt.py --wpt wpt --manifest "$RUNNER_TEMP/MANIFEST.json" --venv "$RUNNER_TEMP/venv" --out out --engine-name ${{ matrix.engine }} --job ${{ matrix.job }} --minutes 55)
+          BINARY="${INVPW_BINARY_PATH:-$FF}"
+          if command -v cygpath > /dev/null 2>&1; then BINARY="$(cygpath -m "$BINARY")"; fi
+          RUN=(python -u wpt_bank/hunt.py --wpt wpt --venv "$RUNNER_TEMP/venv" --out out --binary "$BINARY" --engine-name ${{ matrix.engine }} --job ${{ matrix.job }} --minutes 25)
           if [ "$SYSTEM" = linux ]; then xvfb-run -a -s "-screen 0 1920x1080x24 -noreset" "${RUN[@]}"; else "${RUN[@]}"; fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
