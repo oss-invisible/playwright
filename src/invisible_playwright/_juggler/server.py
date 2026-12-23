@@ -207,6 +207,8 @@ _HANDLE = "<element handle>"
 #: marked finished and `save_as`, `path` and `failure` waited forever on a download that was complete. This
 #: marker is what a pop returns when nothing was recorded, so the two are told apart.
 _NOT_FINISHED_EARLY = object()
+#: Stock Playwright's text for what is over because its browser is (`TargetClosedError`): what a wait on a download ends with.
+_TARGET_CLOSED = "Target page, context or browser has been closed"
 #: How many finishes of downloads not announced yet a browser keeps (see `BrowserDispatcher._on_download_finished`).
 _EARLY_FINISHES_KEPT = 64
 
@@ -5704,6 +5706,10 @@ class ArtifactDispatcher(Dispatcher):
         super().__init__(server, parent, {"absolutePath": path})
 
     def report_finished(self, error: Optional[str]) -> None:
+        """The first end of a download is its end, as in stock (`Artifact.reportFinished`): a finish that arrives after the browser
+        has gone changes nothing."""
+        if self.finished.is_set():
+            return
         self.error = error
         self.finished.set()
 
@@ -5819,6 +5825,9 @@ class BrowserContextDispatcher(Dispatcher):
         #: ⛔ Set by `begin_closing`, the FIRST step of `op_close`, and never cleared: `disposed` comes at the END of the close, and in between the
         #: engine takes the targets away, so whoever asked `disposed` read a tab of a closing context as a tab that went away by itself.
         self.closing = False
+        #: `announce_closed` once: a close and the end of the engine can both reach it, from two threads.
+        self._announce_lock = threading.RLock()
+        self._announced_closed = False
         # ⛔ THE THREE CHILDREN COME FIRST. `_browser_context.py` resolves all
         # of them with `from_channel` inside its constructor, so a context whose
         # initializer names one that does not exist yet raises before any page.
@@ -6255,14 +6264,18 @@ class BrowserContextDispatcher(Dispatcher):
         # sets `is_closed()` and fires `page.on("close")` from that event, so
         # a page belonging to a closed context stayed "open" forever, and any
         # code waiting for it to close waited for good.
-        self.browser.end_waits_of(self)
-        for page in list(self.pages):
-            try:
-                page.announce_closed()
-            except Exception:
-                pass
-        self.emit("close")
-        self.dispose()
+        with self._announce_lock:
+            if self._announced_closed:
+                return
+            self._announced_closed = True
+            self.browser.end_waits_of(self)
+            for page in list(self.pages):
+                try:
+                    page.announce_closed()
+                except Exception:
+                    pass
+            self.emit("close")
+            self.dispose()
 
 
 # The value Playwright's client sends for "this option is not overridden".
@@ -6596,10 +6609,44 @@ class BrowserDispatcher(Dispatcher):
         # most the downloads in flight.
         self._download_contexts: Dict[str, Optional[str]] = {}
         self._downloads_root: Optional[str] = None
+        #: Who announces the end of the browser: the one that takes it first, `op_close` or the end of the engine's connection.
+        self._end_lock = threading.Lock()
+        self._end_claimed = False
         # ⛔ Adoptions start HERE, not at `add_listener` above. Anything the
         # engine attached in between predates every context (see the note on
         # the target map): recorded for its session, never built into a page.
         self._adopt_enabled = True
+        # ⛔ AN ENGINE THAT DIES SAYS NOTHING: no detach, no reply. Without this the client never heard `disconnected` and a wait on a
+        # download never ended. Registered last: it runs at once on a connection already gone, and needs everything above.
+        conn.add_close_listener(self._engine_ended)
+
+    def _claim_the_end(self) -> bool:
+        """Whether the caller is the one that announces the end of the browser: true once."""
+        with self._end_lock:
+            if self._end_claimed:
+                return False
+            self._end_claimed = True
+            return True
+
+    def _close_what_it_holds(self) -> None:
+        """The end of everything in the browser, in stock's order (`FFBrowser._onDisconnect`, then `Browser.didClose`): pages and contexts
+        close; the downloads still under way fail. A download is failed before the dispose of its context, so a wait on it finds
+        the error and not only that its object is gone."""
+        for artifact in list(self._artifacts.values()):
+            artifact.report_finished(_TARGET_CLOSED)
+        for context in list(self.contexts):
+            if not context.disposed:
+                self.begin_closing(context)
+                context.announce_closed()
+
+    def _engine_ended(self) -> None:
+        """The engine's connection has ended without anybody closing the browser: the client is told what `op_close` tells it."""
+        if not self._claim_the_end():
+            return
+        self.stop_persona_watch()
+        self._close_what_it_holds()
+        self.emit("close")
+        self.dispose()
 
     @property
     def thread_starter(self) -> "ThreadStarterLease":
@@ -7736,16 +7783,16 @@ class BrowserDispatcher(Dispatcher):
     def op_close(self, params: Dict) -> Any:
         self.stop_persona_watch()
         # Every context closes with its browser, and the client is told about each page and context before the browser itself.
-        for context in list(self.contexts):
-            if not context.disposed:
-                self.begin_closing(context)
-                context.announce_closed()
+        first = self._claim_the_end()
+        if first:
+            self._close_what_it_holds()
         try:
             self.conn.close()
         except Exception:
             pass
-        self.emit("close")
-        self.dispose()
+        if first:
+            self.emit("close")
+            self.dispose()
         return None
 
 
