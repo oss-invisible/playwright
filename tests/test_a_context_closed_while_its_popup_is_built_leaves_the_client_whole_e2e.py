@@ -41,6 +41,7 @@ import pytest
 from _evidence_on_failure import FailureEvidence
 from _servers import LocalServer
 from _wire_oracle import WireOracle
+from _waits import GESTURE_NEVER_EXPIRES
 
 pytestmark = pytest.mark.e2e
 
@@ -385,13 +386,14 @@ def _drive(mode, firefox_binary, rig, case, site, rounds=None):
     if mode == "in-process":
         from invisible_playwright import InvisiblePlaywright
 
-        with InvisiblePlaywright(seed=42, binary_path=firefox_binary, headless=True, humanize=False) as browser:
+        with InvisiblePlaywright(seed=42, binary_path=firefox_binary, headless=True, humanize=False, extra_prefs=GESTURE_NEVER_EXPIRES) as browser:
             rounds(rig, case, site, browser.new_context)
         return
     sync_playwright = importlib.import_module("playwright.sync_api").sync_playwright     # the stock client, on purpose (see test_fork)
     from invisible_playwright._juggler.remote import launch_server
 
-    server = launch_server(headless=True, binary_path=firefox_binary, locale="en-US", timezone="Europe/Rome")
+    server = launch_server(headless=True, binary_path=firefox_binary, locale="en-US", timezone="Europe/Rome",
+                           extra_prefs=GESTURE_NEVER_EXPIRES)
     try:
         with sync_playwright() as p:
             browser = p.firefox.connect(server.ws_endpoint)

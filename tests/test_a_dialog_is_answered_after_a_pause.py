@@ -19,6 +19,7 @@ from invisible_playwright._juggler import dialogs
 from invisible_playwright._juggler import server as server_mod
 from invisible_playwright._juggler.dispatcher import Server
 from invisible_playwright._juggler.server import PageDispatcher
+from _module_time import own_time
 
 SEED = 4242
 
@@ -83,8 +84,8 @@ def _open_then_answer(monkeypatch: Any, seed: Any, handler_took_s: float,
     clock = {"now": 100.0}
     slept: List[float] = []
     sent: List[Any] = []
-    monkeypatch.setattr(server_mod.time, "monotonic", lambda: clock["now"])
-    monkeypatch.setattr(server_mod.time, "sleep", slept.append)
+    own_time(monkeypatch, server_mod, monotonic=lambda: clock["now"])
+    own_time(monkeypatch, server_mod, sleep=slept.append)
     page = _page(seed, sent)
     page._on_juggler_event("Page.dialogOpened",
                            {"dialogId": "d1", "type": "confirm", "message": message})
@@ -117,8 +118,8 @@ def test_the_second_dialog_of_a_page_draws_its_own_pause(monkeypatch):
     clock = {"now": 100.0}
     slept: List[float] = []
     sent: List[Any] = []
-    monkeypatch.setattr(server_mod.time, "monotonic", lambda: clock["now"])
-    monkeypatch.setattr(server_mod.time, "sleep", slept.append)
+    own_time(monkeypatch, server_mod, monotonic=lambda: clock["now"])
+    own_time(monkeypatch, server_mod, sleep=slept.append)
     page = _page(SEED, sent)
     for dialog_id in ("d1", "d2"):
         page._on_juggler_event("Page.dialogOpened",
@@ -134,7 +135,7 @@ def test_the_answer_goes_out_even_when_the_pause_cannot_be_planned(monkeypatch):
     planning the pause is a warning, never a swallowed answer."""
     slept: List[float] = []
     sent: List[Any] = []
-    monkeypatch.setattr(server_mod.time, "sleep", slept.append)
+    own_time(monkeypatch, server_mod, sleep=slept.append)
     page = _page(SEED, sent)
     page._on_juggler_event("Page.dialogOpened",
                            {"dialogId": "d1", "type": "alert", "message": "Hi"})
@@ -150,8 +151,8 @@ def test_an_answer_over_the_channel_waits_the_same_pause(monkeypatch):
     clock = {"now": 100.0}
     slept: List[float] = []
     sent: List[Any] = []
-    monkeypatch.setattr(server_mod.time, "monotonic", lambda: clock["now"])
-    monkeypatch.setattr(server_mod.time, "sleep", slept.append)
+    own_time(monkeypatch, server_mod, monotonic=lambda: clock["now"])
+    own_time(monkeypatch, server_mod, sleep=slept.append)
     page = _page(SEED, sent)
     page._on_juggler_event("Page.dialogOpened",
                            {"dialogId": "d1", "type": "prompt", "message": "Name?"})
