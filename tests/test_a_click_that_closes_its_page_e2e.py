@@ -1,7 +1,9 @@
-"""A click that closes its own page ends as with Playwright's Firefox: at once, with `TargetClosedError`.
+"""A click that closes its own page, and a `goto` in flight in a page that closes, end as with Playwright's Firefox: at once, with
+`TargetClosedError`.
 
 Until now it raised, 5 s later, "the page did not handle mouse event": the engine does not answer the event of a page that
-went away under it, and the core kept waiting for that answer.
+went away under it, and the core kept waiting for that answer. A `goto` raised `NS_BINDING_ABORTED`: the engine reports the
+abort of the navigation right before the detach of the page.
 """
 from __future__ import annotations
 
@@ -15,8 +17,17 @@ from invisible_playwright import InvisiblePlaywright
 pytestmark = pytest.mark.e2e
 
 
+_ASKED = threading.Event()      # the slow document has been asked for
+_ENDED = threading.Event()      # the test is over: the slow document may be answered
+
+
 class _Site(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
+        if self.path == "/slow":
+            _ASKED.set()
+            _ENDED.wait()
+        elif self.path == "/asked":
+            _ASKED.wait()
         handler = self.path.partition("?")[2]
         body = ('<button id=c %s="window.close()">close</button>' % handler if handler
                 else "<button id=o onclick=\"window.open('?' + this.dataset.w)\">open</button>")
@@ -51,5 +62,26 @@ def test_the_click_ends_with_the_page(firefox_binary, site, handler):
         with pytest.raises(Exception) as raised:
             child.click("#c")
         assert "Target page, context or browser has been closed" in str(raised.value), raised.value
+        assert type(raised.value).__name__ == "TargetClosedError", raised.value
+        assert child.is_closed()
+
+
+def test_a_goto_in_flight_ends_with_the_page(firefox_binary, site):
+    _ASKED.clear()
+    _ENDED.clear()
+    with InvisiblePlaywright(seed=4245, binary_path=firefox_binary, headless=True) as browser:
+        page = browser.new_page()
+        page.goto(site)
+        with page.expect_popup() as opened:
+            page.click("#o")
+        child = opened.value
+        child.wait_for_selector("#c")
+        # The page closes itself once the server has the request of the goto below.
+        child.evaluate("() => { fetch('/asked').then(() => window.close()); }")
+        try:
+            with pytest.raises(Exception) as raised:
+                child.goto(site + "slow")
+        finally:
+            _ENDED.set()
         assert type(raised.value).__name__ == "TargetClosedError", raised.value
         assert child.is_closed()
