@@ -9,8 +9,8 @@ differs from <base>. `judge <reports> <out> [--stock] [--base <commit>] [--relea
 - a test of a group of class `race` (a race whose cause is proven, fixed by an engine or a change not yet in use) fails with another
   message; it alone may also end as on stock, its line stays until the fix is in use, and a release cannot carry it;
 - with --stock, the fresh outcomes of stock are not those of stock.tsv. The stock side is there to justify a red of ours: a test that
-  stock.tsv holds as passed, that failed on stock this time and that either passes on the wrapper or fails there with its line in
-  differences.tsv is printed and is not red;
+  stock.tsv holds as passed, that failed or ended in error on stock this time and that either passes on the wrapper or fails or
+  ends in error there with its line in differences.tsv is printed and is not red;
 - against <base>, on the same commit of the suite, differences.tsv gained a line or stock.tsv lost a test;
 - the version of this package differs from <base> (or --release) and a line of differences.tsv belongs to a group still open.
 
@@ -65,9 +65,9 @@ def read_reports(root) -> tuple:
 
 
 def stock_alone_failed(recorded, fresh, ours, listed) -> bool:
-    """stock.tsv says stock passes the test and this time it failed it. The stock side only justifies a red of ours, so it is not ours to
-    answer for when we pass the test, or when we fail it and its line in differences.tsv already says so."""
-    return recorded == "passed" and fresh == "failed" and (ours == "passed" or (listed and ours == "failed"))
+    """stock.tsv says stock passes the test and this time it failed it or ended in error. The stock side only justifies a red of ours, so it
+    is not ours to answer for when we pass the test, or when we fail it (or end in error) and its line in differences.tsv already says so."""
+    return recorded == "passed" and fresh in ("failed", "error") and (ours == "passed" or (listed and ours in ("failed", "error")))
 
 
 LATE_ERRORS_TESTS = tuple(f"tests.{api}.test_page_event_pageerror::test_page_errors_should_work[firefox]" for api in ("async", "sync"))

@@ -83,23 +83,50 @@ def test_fresh_stock_has_to_be_stock_tsv():
     assert any("stock.tsv says passed, stock gave failed" in r for r in reds({}, results, fresh_stock=True))
 
 
-def test_stock_alone_failing_is_said_and_is_not_red():
+@pytest.mark.parametrize("stock_end", ["failed", "error"])
+def test_stock_alone_failing_is_said_and_is_not_red(stock_end):
     results = ours()
-    results[("stock", "linux")] = {"m::a": ("passed", ""), "m::b": ("failed", "")}
+    results[("stock", "linux")] = {"m::a": ("passed", ""), "m::b": (stock_end, "")}
     notes = []
     assert reds({}, results, fresh_stock=True, notes=notes) == []
     assert len(notes) == 1 and "m::b" in notes[0]
 
 
-def test_stock_failing_a_listed_failure_of_ours_is_said_and_is_not_red():
+@pytest.mark.parametrize("our_end", ["failed", "error"])
+@pytest.mark.parametrize("stock_end", ["failed", "error"])
+def test_stock_failing_a_listed_failure_of_ours_is_said_and_is_not_red(stock_end, our_end):
     listed = {("linux", "m::b"): "F178z"}
-    results = ours(b=("failed", "x"))
-    results[("stock", "linux")] = {"m::a": ("passed", ""), "m::b": ("failed", "")}
+    results = ours(b=(our_end, "x"))
+    results[("stock", "linux")] = {"m::a": ("passed", ""), "m::b": (stock_end, "")}
     notes = []
     assert reds(listed, results, fresh_stock=True, notes=notes) == []
     assert len(notes) == 1 and "m::b" in notes[0]
     results[("ours", "linux")]["m::b"] = ("skipped", "")
-    assert any("stock.tsv says passed, stock gave failed" in r for r in reds(listed, results, fresh_stock=True))
+    assert any(f"stock.tsv says passed, stock gave {stock_end}" in r for r in reds(listed, results, fresh_stock=True))
+
+
+def test_an_error_of_ours_that_is_not_listed_stays_red_when_stock_ends_in_error():
+    results = ours(b=("error", "x"))
+    results[("stock", "linux")] = {"m::a": ("passed", ""), "m::b": ("error", "")}
+    said = reds({}, results, fresh_stock=True)
+    assert len(said) == 2 and any("stock.tsv says passed, stock gave error" in r for r in said), said
+
+
+def test_a_listed_error_of_ours_still_has_to_name_the_refused_feature_when_stock_ends_in_error():
+    results = ours(b=("error", "assert 1 == 2"))
+    results[("stock", "linux")] = {"m::a": ("passed", ""), "m::b": ("error", "")}
+    said = reds({("linux", "m::b"): "F178-3x"}, results, fresh_stock=True)
+    assert len(said) == 1 and "does not name" in said[0], said
+
+
+@pytest.mark.parametrize("stock_end", ["skipped", "missing"])
+def test_a_test_that_stock_skipped_or_did_not_run_stays_red(stock_end):
+    results = ours()
+    results[("stock", "linux")] = {"m::a": ("passed", "")}
+    if stock_end != "missing":
+        results[("stock", "linux")]["m::b"] = (stock_end, "")
+    said = reds({}, results, fresh_stock=True)
+    assert said == [f"linux m::b: stock.tsv says passed, stock gave {stock_end}"], said
 
 
 def test_a_listed_failure_that_stock_is_recorded_to_share_stays_red_when_stock_passes():
