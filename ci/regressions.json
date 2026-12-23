@@ -6141,5 +6141,16 @@
   "fix": "oss-invisible/firefox_antidetect_patch@af9e5d9648a",
   "pr": "oss-invisible/firefox_antidetect_patch#0",
   "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_the_declared_frame_of_a_window_follows_the_core_owned_display_linux_e2e.py::test_a_display_the_core_does_not_own_without_a_window_manager_gives_the_declared_frame",
+  "os": [
+   "linux"
+  ],
+  "defect": "on a display without a window manager that the core did not create, a page read a window with no title bar and no border and maximize did nothing, which no Firefox on Windows shows",
+  "fix": "oss-invisible/firefox_antidetect_patch@233bbf5020a25e948ee5b1c743d1fb195f14cb28",
+  "pr": "oss-invisible/firefox_antidetect_patch#0",
+  "added": "2026-12-23",
+  "why_os": "the declared frame of a window is added by our GTK code; on Windows the frame is the system's own"
  }
 ]
