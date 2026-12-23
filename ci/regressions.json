@@ -5968,5 +5968,16 @@
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-23",
   "why_os": "only GTK activates a window asynchronously: on Windows SetFocus gives the focus before it returns, so the old code has no such race there"
+ },
+ {
+  "test": "tests/test_ab_oracle.py::test_a_pref_that_only_the_candidate_emits_is_declared_in_the_machine_file_and_any_other_absent_pref_is_exit_2",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the A/B oracle of a candidate ended as broken control (exit 2) on both systems: zoom.stealth.screen.min_track_width and .height are emitted by the candidate's core and not by the published one (F141), and no pin or extra_pref can give them to the published side; the bridge now declares them under 'derived' (NEW_PREFS), a row is stale once the published core emits its pref, any other absent pref is still exit 2",
+  "fix": "oss-invisible/playwright@725c67b111dc73cc67fa740999afecc615a1e66f",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-23"
  }
 ]
