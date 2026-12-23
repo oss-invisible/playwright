@@ -16,6 +16,7 @@ import http.server
 import json
 import os
 import re
+import sys
 import tempfile
 import threading
 import time
@@ -31,6 +32,8 @@ from _waits import open_by_key
 
 #: Seconds a whole side may run before the bench calls it stuck. A guard: it decides no outcome of a healthy run.
 GUARD_S = 900.0
+#: The longest a reaper is waited for before a count (its own grace and timeout are a few seconds).
+REAPER_S = 60.0
 SIDES = ("stock", "ours", "stock", "ours")
 
 PAGE = b"""<!doctype html><title>p</title><img src="/img.svg"><a id="open" href="/popup" target="_blank">open</a>
@@ -135,9 +138,28 @@ def _open_fds(process: psutil.Process) -> List[str]:
     return out
 
 
+def _wait_for_the_reapers() -> None:
+    """What follows the close of our browser runs on threads of its own (the core's reaper: the tree, then the session's folders), so
+    a count taken before they end counts the last session as held. Waited on the threads, never a fixed time."""
+    for thread in threading.enumerate():
+        if thread.name.startswith("invisible-reaper"):
+            thread.join(REAPER_S)
+
+
+def _launch_objects_alive() -> List[str]:
+    """The launch's objects still alive in this process, each with what refers to it: one kept alive keeps its pipes and handles."""
+    alive = [o for o in gc.get_objects() if type(o).__name__ in ("Popen", "Connection") and type(o).__module__.startswith(("subprocess", "invisible_core"))]
+    out = []
+    for found in alive:
+        referrers = sorted({type(r).__name__ for r in gc.get_referrers(found) if r is not alive and r is not sys._getframe()})
+        out.append("alive %s referred to by %s" % (type(found).__name__, ",".join(referrers) or "nothing"))
+    return out
+
+
 def sample() -> Dict[str, Any]:
     """What this process and everything below it holds now: ``all_*`` for the whole tree, ``browser_*`` for the processes of Firefox. ``names``
     are the temporary files and (on Linux) the targets of the open descriptors."""
+    _wait_for_the_reapers()
     gc.collect()
     me = psutil.Process()
     out: Dict[str, Any] = {}
@@ -153,6 +175,11 @@ def sample() -> Dict[str, Any]:
             out["all_" + key] = out.get("all_" + key, 0) + value
             if "firefox" in name:
                 out["browser_" + key] = out.get("browser_" + key, 0) + value
+    if os.name == "nt":
+        import _handles_nt
+
+        names.extend("handle python %s" % handle for handle in _handles_nt.handles())
+    names.extend(_launch_objects_alive())
     temp = _temp_names()
     out["temp_files"] = len(temp)
     out["names"] = names + ["temp " + os.path.relpath(path, tempfile.gettempdir()) for path in temp]
@@ -167,7 +194,7 @@ def _kind(name: str) -> str:
 def growth(before: Dict[str, Any], after: Dict[str, Any], actions: int) -> Dict[str, Any]:
     out: Dict[str, Any] = {key: (after.get(key, 0) - before.get(key, 0)) / actions for key in sorted(set(before) | set(after)) if key != "names"}
     new = Counter(_kind(name) for name in after["names"]) - Counter(_kind(name) for name in before["names"])
-    out["new"] = dict(new.most_common(25))
+    out["new"] = dict(new.most_common(60))
     return out
 
 
