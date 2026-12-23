@@ -370,6 +370,17 @@
   "added": "2026-12-12"
  },
  {
+  "test": "tests/test_a_strict_query_selector_is_refused_as_on_stock_e2e.py::test_a_strict_query_selector_is_refused_as_on_stock",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "page.query_selector with strict=True answered the first of several matches where stock Playwright raises a strict mode violation",
+  "fix": "oss-invisible/playwright@dda3d881b15d4497d9af2fa8fa5a5e09335fc0b1",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
+ },
+ {
   "test": "tests/test_the_lab_egress_answers_the_echoes_of_the_published_core.py::test_the_exit_of_the_gateway_answers_every_echo_asked_through_its_proxy",
   "os": [
    "linux",
@@ -5090,6 +5101,17 @@
   ],
   "defect": "a call held behind a message without reply got no answer at all when the session ended before the turn closed",
   "fix": "oss-invisible/playwright@165f4525b17cc05e3eba857cd2a8930bc0ac1ed3",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_evaluate_replies_keep_the_order_of_the_browser.py::test_a_strict_query_of_the_document_says_so_to_the_page",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "strict=True of a query of the document never reached the injected script: query_selector and eval_on_selector took the first of several matches",
+  "fix": "oss-invisible/playwright@dda3d881b15d4497d9af2fa8fa5a5e09335fc0b1",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-24"
  },
