@@ -124,20 +124,22 @@
     "Segoe UI Emoji",
     "Segoe UI Historic",
     "Segoe UI Symbol",
-    "Yu Gothic UI Light",
-    "Yu Gothic UI Semibold",
-    "Yu Gothic UI Semilight"
+    "Yu Gothic UI Light"
    ]
   },
   "ar (none)": {
    "latin": [
+    "Corbel Light",
     "Ebrima",
+    "Franklin Gothic Medium",
     "Gadugi",
     "Segoe UI",
     "Yu Gothic UI"
    ],
    "script": [
+    "Corbel Light",
     "Ebrima",
+    "Franklin Gothic Medium",
     "Gadugi",
     "Segoe UI",
     "Yu Gothic UI",
@@ -154,9 +156,7 @@
     "Segoe UI Emoji",
     "Segoe UI Historic",
     "Segoe UI Symbol",
-    "Yu Gothic UI Light",
-    "Yu Gothic UI Semibold",
-    "Yu Gothic UI Semilight"
+    "Yu Gothic UI Light"
    ]
   },
   "ar cursive": {
@@ -184,13 +184,17 @@
   },
   "ar sans-serif": {
    "latin": [
+    "Corbel Light",
     "Ebrima",
+    "Franklin Gothic Medium",
     "Gadugi",
     "Segoe UI",
     "Yu Gothic UI"
    ],
    "script": [
+    "Corbel Light",
     "Ebrima",
+    "Franklin Gothic Medium",
     "Gadugi",
     "Segoe UI",
     "Yu Gothic UI",
@@ -207,9 +211,7 @@
     "Segoe UI Emoji",
     "Segoe UI Historic",
     "Segoe UI Symbol",
-    "Yu Gothic UI Light",
-    "Yu Gothic UI Semibold",
-    "Yu Gothic UI Semilight"
+    "Yu Gothic UI Light"
    ]
   },
   "ar serif": {
@@ -222,13 +224,17 @@
   },
   "ar system-ui": {
    "latin": [
+    "Corbel Light",
     "Ebrima",
+    "Franklin Gothic Medium",
     "Gadugi",
     "Segoe UI",
     "Yu Gothic UI"
    ],
    "script": [
+    "Corbel Light",
     "Ebrima",
+    "Franklin Gothic Medium",
     "Gadugi",
     "Segoe UI",
     "Yu Gothic UI",
@@ -245,9 +251,7 @@
     "Segoe UI Emoji",
     "Segoe UI Historic",
     "Segoe UI Symbol",
-    "Yu Gothic UI Light",
-    "Yu Gothic UI Semibold",
-    "Yu Gothic UI Semilight"
+    "Yu Gothic UI Light"
    ]
   },
   "bn (none)": {
@@ -383,9 +387,7 @@
     "Segoe UI Emoji",
     "Segoe UI Historic",
     "Segoe UI Symbol",
-    "Yu Gothic UI Light",
-    "Yu Gothic UI Semibold",
-    "Yu Gothic UI Semilight"
+    "Yu Gothic UI Light"
    ]
   },
   "bo (none)": {
@@ -575,9 +577,7 @@
     "Segoe UI Emoji",
     "Segoe UI Historic",
     "Segoe UI Symbol",
-    "Yu Gothic UI Light",
-    "Yu Gothic UI Semibold",
-    "Yu Gothic UI Semilight"
+    "Yu Gothic UI Light"
    ]
   },
   "el (none)": {
@@ -735,11 +735,8 @@
     "Wingdings",
     "Yu Gothic",
     "Yu Gothic Light",
-    "Yu Gothic Medium",
     "Yu Gothic UI",
-    "Yu Gothic UI Light",
-    "Yu Gothic UI Semibold",
-    "Yu Gothic UI Semilight"
+    "Yu Gothic UI Light"
    ]
   },
   "en (none)": {
@@ -752,9 +749,6 @@
   },
   "en cursive": {
    "latin": [
-    "Comic Sans MS"
-   ],
-   "script": [
     "Comic Sans MS"
    ]
   },
@@ -806,9 +800,7 @@
     "Yu Gothic UI"
    ],
    "script": [
-    "Ebrima",
-    "Segoe UI",
-    "Leelawadee UI"
+    "Segoe UI"
    ]
   },
   "gu (none)": {
@@ -928,9 +920,7 @@
     "Segoe UI Emoji",
     "Segoe UI Historic",
     "Segoe UI Symbol",
-    "Yu Gothic UI Light",
-    "Yu Gothic UI Semibold",
-    "Yu Gothic UI Semilight"
+    "Yu Gothic UI Light"
    ]
   },
   "he (none)": {
@@ -1021,9 +1011,7 @@
     "Segoe UI Historic",
     "Segoe UI Symbol",
     "Yu Gothic UI",
-    "Yu Gothic UI Light",
-    "Yu Gothic UI Semibold",
-    "Yu Gothic UI Semilight"
+    "Yu Gothic UI Light"
    ]
   },
   "hi cursive": {
@@ -1097,9 +1085,7 @@
     "Segoe UI Historic",
     "Segoe UI Symbol",
     "Yu Gothic UI",
-    "Yu Gothic UI Light",
-    "Yu Gothic UI Semibold",
-    "Yu Gothic UI Semilight"
+    "Yu Gothic UI Light"
    ]
   },
   "hi sans-serif": {
@@ -1124,9 +1110,7 @@
     "Segoe UI Historic",
     "Segoe UI Symbol",
     "Yu Gothic UI",
-    "Yu Gothic UI Light",
-    "Yu Gothic UI Semibold",
-    "Yu Gothic UI Semilight"
+    "Yu Gothic UI Light"
    ]
   },
   "hi serif": {
@@ -1164,9 +1148,7 @@
     "Segoe UI Emoji",
     "Segoe UI Historic",
     "Segoe UI Symbol",
-    "Yu Gothic UI Light",
-    "Yu Gothic UI Semibold",
-    "Yu Gothic UI Semilight"
+    "Yu Gothic UI Light"
    ]
   },
   "hy (none)": {
@@ -1357,9 +1339,7 @@
     "Segoe UI Emoji",
     "Segoe UI Historic",
     "Segoe UI Symbol",
-    "Yu Gothic UI Light",
-    "Yu Gothic UI Semibold",
-    "Yu Gothic UI Semilight"
+    "Yu Gothic UI Light"
    ]
   },
   "ja (none)": {
@@ -1370,8 +1350,7 @@
     "Yu Gothic",
     "Microsoft PhagsPa",
     "Microsoft YaHei Light",
-    "Yu Gothic Light",
-    "Yu Gothic Medium"
+    "Yu Gothic Light"
    ]
   },
   "ja cursive": {
@@ -1455,8 +1434,7 @@
     "Yu Gothic",
     "Microsoft PhagsPa",
     "Microsoft YaHei Light",
-    "Yu Gothic Light",
-    "Yu Gothic Medium"
+    "Yu Gothic Light"
    ]
   },
   "ja serif": {
@@ -1467,8 +1445,7 @@
     "Yu Gothic",
     "Microsoft PhagsPa",
     "Microsoft YaHei Light",
-    "Yu Gothic Light",
-    "Yu Gothic Medium"
+    "Yu Gothic Light"
    ]
   },
   "ja system-ui": {
@@ -1670,9 +1647,7 @@
     "Segoe UI Emoji",
     "Segoe UI Historic",
     "Segoe UI Symbol",
-    "Yu Gothic UI Light",
-    "Yu Gothic UI Semibold",
-    "Yu Gothic UI Semilight"
+    "Yu Gothic UI Light"
    ]
   },
   "kn (none)": {
@@ -1792,9 +1767,7 @@
     "Segoe UI Emoji",
     "Segoe UI Historic",
     "Segoe UI Symbol",
-    "Yu Gothic UI Light",
-    "Yu Gothic UI Semibold",
-    "Yu Gothic UI Semilight"
+    "Yu Gothic UI Light"
    ]
   },
   "ko (none)": {
@@ -1819,9 +1792,7 @@
     "Segoe UI Historic",
     "Segoe UI Symbol",
     "Yu Gothic UI",
-    "Yu Gothic UI Light",
-    "Yu Gothic UI Semibold",
-    "Yu Gothic UI Semilight"
+    "Yu Gothic UI Light"
    ]
   },
   "ko cursive": {
@@ -1907,9 +1878,7 @@
     "Segoe UI Historic",
     "Segoe UI Symbol",
     "Yu Gothic UI",
-    "Yu Gothic UI Light",
-    "Yu Gothic UI Semibold",
-    "Yu Gothic UI Semilight"
+    "Yu Gothic UI Light"
    ]
   },
   "ko serif": {
@@ -1948,9 +1917,7 @@
     "Segoe UI Emoji",
     "Segoe UI Historic",
     "Segoe UI Symbol",
-    "Yu Gothic UI Light",
-    "Yu Gothic UI Semibold",
-    "Yu Gothic UI Semilight"
+    "Yu Gothic UI Light"
    ]
   },
   "ml (none)": {
@@ -2070,9 +2037,7 @@
     "Segoe UI Emoji",
     "Segoe UI Historic",
     "Segoe UI Symbol",
-    "Yu Gothic UI Light",
-    "Yu Gothic UI Semibold",
-    "Yu Gothic UI Semilight"
+    "Yu Gothic UI Light"
    ]
   },
   "or (none)": {
@@ -2192,9 +2157,7 @@
     "Segoe UI Emoji",
     "Segoe UI Historic",
     "Segoe UI Symbol",
-    "Yu Gothic UI Light",
-    "Yu Gothic UI Semibold",
-    "Yu Gothic UI Semilight"
+    "Yu Gothic UI Light"
    ]
   },
   "pa (none)": {
@@ -2314,9 +2277,7 @@
     "Segoe UI Emoji",
     "Segoe UI Historic",
     "Segoe UI Symbol",
-    "Yu Gothic UI Light",
-    "Yu Gothic UI Semibold",
-    "Yu Gothic UI Semilight"
+    "Yu Gothic UI Light"
    ]
   },
   "ru (none)": {
@@ -2504,9 +2465,7 @@
     "Segoe UI Emoji",
     "Segoe UI Historic",
     "Segoe UI Symbol",
-    "Yu Gothic UI Light",
-    "Yu Gothic UI Semibold",
-    "Yu Gothic UI Semilight"
+    "Yu Gothic UI Light"
    ]
   },
   "ta (none)": {
@@ -2626,9 +2585,7 @@
     "Segoe UI Emoji",
     "Segoe UI Historic",
     "Segoe UI Symbol",
-    "Yu Gothic UI Light",
-    "Yu Gothic UI Semibold",
-    "Yu Gothic UI Semilight"
+    "Yu Gothic UI Light"
    ]
   },
   "te (none)": {
@@ -2748,9 +2705,7 @@
     "Segoe UI Emoji",
     "Segoe UI Historic",
     "Segoe UI Symbol",
-    "Yu Gothic UI Light",
-    "Yu Gothic UI Semibold",
-    "Yu Gothic UI Semilight"
+    "Yu Gothic UI Light"
    ]
   },
   "th (none)": {
@@ -2859,9 +2814,72 @@
     "Segoe UI Emoji",
     "Segoe UI Historic",
     "Segoe UI Symbol",
-    "Yu Gothic UI Light",
-    "Yu Gothic UI Semibold",
-    "Yu Gothic UI Semilight"
+    "Yu Gothic UI Light"
+   ]
+  },
+  "vi (none)": {
+   "latin": [
+    "Times New Roman"
+   ],
+   "script": [
+    "Times New Roman"
+   ]
+  },
+  "vi cursive": {
+   "latin": [
+    "Comic Sans MS"
+   ]
+  },
+  "vi fantasy": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial"
+   ]
+  },
+  "vi math": {
+   "latin": [
+    "Cambria Math"
+   ],
+   "script": [
+    "Cambria Math"
+   ]
+  },
+  "vi monospace": {
+   "latin": [
+    "Consolas"
+   ],
+   "script": [
+    "Consolas"
+   ]
+  },
+  "vi sans-serif": {
+   "latin": [
+    "Arial"
+   ],
+   "script": [
+    "Arial"
+   ]
+  },
+  "vi serif": {
+   "latin": [
+    "Times New Roman"
+   ],
+   "script": [
+    "Times New Roman"
+   ]
+  },
+  "vi system-ui": {
+   "latin": [
+    "Ebrima",
+    "Gadugi",
+    "Segoe UI",
+    "Yu Gothic UI"
+   ],
+   "script": [
+    "Segoe UI",
+    "Leelawadee UI"
    ]
   },
   "zh-CN (none)": {
@@ -2886,9 +2904,7 @@
     "Segoe UI Historic",
     "Segoe UI Symbol",
     "Yu Gothic UI",
-    "Yu Gothic UI Light",
-    "Yu Gothic UI Semibold",
-    "Yu Gothic UI Semilight"
+    "Yu Gothic UI Light"
    ]
   },
   "zh-CN cursive": {
@@ -2974,9 +2990,7 @@
     "Segoe UI Historic",
     "Segoe UI Symbol",
     "Yu Gothic UI",
-    "Yu Gothic UI Light",
-    "Yu Gothic UI Semibold",
-    "Yu Gothic UI Semilight"
+    "Yu Gothic UI Light"
    ]
   },
   "zh-CN serif": {
@@ -3015,9 +3029,7 @@
     "Segoe UI Emoji",
     "Segoe UI Historic",
     "Segoe UI Symbol",
-    "Yu Gothic UI Light",
-    "Yu Gothic UI Semibold",
-    "Yu Gothic UI Semilight"
+    "Yu Gothic UI Light"
    ]
   },
   "zh-HK (none)": {
@@ -3158,9 +3170,7 @@
     "Segoe UI Emoji",
     "Segoe UI Historic",
     "Segoe UI Symbol",
-    "Yu Gothic UI Light",
-    "Yu Gothic UI Semibold",
-    "Yu Gothic UI Semilight"
+    "Yu Gothic UI Light"
    ]
   },
   "zh-TW (none)": {
@@ -3172,6 +3182,9 @@
    ]
   },
   "zh-TW cursive": {
+   "latin width": [
+    "Arial"
+   ],
    "script": [
     "Courier New",
     "SimSun-ExtG",
@@ -3179,6 +3192,9 @@
    ]
   },
   "zh-TW fantasy": {
+   "latin width": [
+    "Arial"
+   ],
    "script": [
     "Courier New",
     "SimSun-ExtG",
@@ -3186,6 +3202,10 @@
    ]
   },
   "zh-TW math": {
+   "latin width": [
+    "Cambria Math",
+    "Cambria"
+   ],
    "script": [
     "Gabriola",
     "MS Gothic",
