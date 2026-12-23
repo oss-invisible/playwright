@@ -7,9 +7,11 @@ nav_order: 3
 
 # Using invisible_playwright with Crawlee for JavaScript
 
-Crawlee's JavaScript side takes a browser type and a bag of Playwright launch
-options, so swapping the engine is configuration instead of a subclass. Both halves
-fit: the patched binary and the seeded preferences.
+Crawlee's JavaScript side takes a browser type, Playwright launch options and a
+`userDataDir`. The engine refuses preferences sent by a client (`firefoxUserPrefs`), so
+the identity has to be in that folder before the browser starts: Python writes it, the
+crawler opens it. This project tests that launch with the official Python client only; the
+Node side is not tested here.
 
 Verified against `apify/crawlee` on `master`
 (`packages/playwright-crawler/src/internals/playwright-launcher.ts`):
@@ -21,40 +23,53 @@ launchOptions?: LaunchOptions & ...;    // Playwright's own LaunchOptions
 
 Written against `invisible-playwright` 0.4.6.
 
-## The two values, from a JavaScript project
+## Write the profile, from a JavaScript project
 
-The engine and the identity are produced by the Python package even though the
-crawler is Node. Get them once, at install or deploy time:
+The engine and the identity are produced by the Python package even though the crawler is
+Node. Run this in a uv project; [the README's install steps](https://github.com/oss-invisible/playwright#install) create one.
 
 ```bash
 uv add invisible-playwright
-uv run invisible-playwright fetch > .browser-path
-uv run python -c "import json;from invisible_playwright import get_default_stealth_prefs;print(json.dumps(get_default_stealth_prefs(seed=1, humanize=True)))" > prefs.json
 ```
 
-Run them in a uv project; [the README's install steps](https://github.com/oss-invisible/playwright#install) create one.
+```python
+import subprocess
+from invisible_core import build_launch_plan
+from invisible_playwright import ensure_binary
 
-Yes, a Python dependency in a Node project. That is the real cost of this route,
-and if it is unacceptable, the answer is a Chromium-based tool rather than a
-workaround.
+plan = build_launch_plan(
+    1,
+    profile_dir="invisible-profile",
+    binary_path=str(ensure_binary()),
+    timezone="Asia/Tokyo",
+    locale="ja-JP",
+)
+
+# node inherits plan.env, and so does the browser it starts
+subprocess.run(["node", "crawl.mjs", str(plan.profile_dir), plan.binary], env=plan.env, check=True)
+```
+
+Yes, a Python dependency in a Node project. That is the real cost of this route, and if it
+is unacceptable, the answer is a Chromium-based tool rather than a workaround.
 
 ## The crawler
+
+Install the Playwright 1.61 line (`npm install playwright@1.61.0 crawlee`).
 
 ```js
 import { PlaywrightCrawler } from 'crawlee';
 import { firefox } from 'playwright';
-import { readFileSync } from 'node:fs';
 
-const executablePath = readFileSync('.browser-path', 'utf8').trim();
-const firefoxUserPrefs = JSON.parse(readFileSync('prefs.json', 'utf8'));
+const [userDataDir, executablePath] = process.argv.slice(2);
 
 const crawler = new PlaywrightCrawler({
     launchContext: {
         launcher: firefox,
+        userDataDir,
         launchOptions: {
             executablePath,
-            firefoxUserPrefs,
-            headless: true,
+            headless: false,
+            viewport: null,
         },
     },
     browserPoolOptions: {
@@ -70,6 +85,9 @@ const crawler = new PlaywrightCrawler({
 
 await crawler.run(['https://crawlee.dev']);
 ```
+
+The launch is headed, so a Linux server needs a display, for example `xvfb-run`. Do not
+use `useIncognitoPages`: a new context has no profile folder to take the identity from.
 
 ## `useFingerprints: false` is not optional
 
@@ -87,33 +105,19 @@ scored one at a time.
 
 The same argument applies to `userAgent` anywhere in your config: do not set it.
 
-## Persistent profiles
+## One profile, one seed
 
-`useIncognitoPages` and the persistent-context path both work as they normally do,
-and `launchOptions` is typed to accept `launchPersistentContext` parameters too, so a
-`userDataDir` belongs there. Pair a stable profile with a stable seed: the profile
-keeps cookies and storage, the seed keeps the machine those cookies belong to. One
-without the other is a session whose history and hardware disagree about how long it
-has existed. Which number to write down and where to keep it is
+The folder keeps cookies and storage between runs, and the seed keeps the machine those
+cookies belong to. Pair a stable folder with a stable seed. Only one browser at a time can
+use a folder. Which number to write down and where to keep it is
 [the seed's own page](reproducible-agent-browser-identity-seed.md).
 
 ## What this route gives up
 
-The same two things every non-Python route gives up:
-
-- **Humanised pointer motion.** The preference enables it, but the paths are drawn
-  from the seed by the Python driver, so from Node the pointer teleports.
-- **Timezone and locale resolved from the proxy exit.** The Python wrapper resolves
-  those at launch against the IP you actually leave from. What you get instead is
-  whatever `prefs.json` was generated with, so if Crawlee is rotating proxies across
-  countries the browser will contradict the exit.
-
-That second point matters more in Crawlee than in most places, because rotating
-proxies is a normal thing to do here. If your proxy pool spans countries, either
-generate a `prefs.json` per region and select it per session, or accept that the
-timezone will be wrong for most of them, which is
-[a mismatch a page can check in one line](timezone-proxy-mismatch.md) and not a
-subtlety anyone has to dig for.
+- **A proxy.** `build_launch_plan` refuses one; a proxy needs the Python wrapper
+  (`InvisiblePlaywright(proxy=...)`).
+- **Humanised pointer motion.** The paths are drawn by this package's client, so from Node
+  the pointer teleports.
 
 ## Checking it worked
 
@@ -128,14 +132,15 @@ const gpu = await page.evaluate(() => {
 
 The user agent should say Firefox at the version `invisible-playwright version`
 reports. The renderer should be consumer hardware; if it says basic or software, the
-prefs did not apply or the machine has no GPU, and both are worth knowing before you
+profile was not used or the machine has no GPU, and both are worth knowing before you
 trust a run.
 
 ## Short answers to the questions that lead here
 
 **Can I use a patched Firefox with Crawlee in Node without Python?** Not for the setup
-step. The engine and the preferences are produced by the Python package. Once you have
-the binary path and `prefs.json`, the crawler itself is pure Node.
+step. The profile is written by the Python package.
+
+**Can I pass `firefoxUserPrefs` in `launchOptions`?** No. The engine refuses it.
 
 **Why `useFingerprints: false`?** Because Crawlee's fingerprint generator and the
 engine both want to decide who this browser is, and their answers will not match. The
@@ -145,10 +150,4 @@ disagreement is a stronger signal than either value being unusual on its own.
 *class*, which is the thing that knows how to speak to a Firefox. `executablePath`
 decides which binary it actually starts.
 
-**Can I use persistent profiles?** Yes, through `launchOptions` and a `userDataDir`.
-Pair a stable profile with a stable seed, or the session's history and its hardware
-disagree about how long it has existed.
-
-**What breaks if my proxy pool spans countries?** The timezone and the locale, which
-are frozen into `prefs.json` when it is generated. Produce one per region and select
-it per session, or accept the mismatch.
+**Can I use a proxy?** Not on this route.

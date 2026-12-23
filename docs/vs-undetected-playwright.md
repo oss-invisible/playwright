@@ -62,10 +62,9 @@ for how a second project arrived at close to the same technique.
 
 ## What a patched Firefox binary does instead
 
-This project takes the third layer. Instead of cleaning up the injection or forking the
-driver, it patches the Firefox build itself so the values the browser reports are the
-values of a plausible real machine, and drives that build with stock, unmodified
-Playwright.
+This project takes the third layer. Instead of cleaning up the injection, it patches the Firefox build itself so the values the browser reports are the
+values of a plausible real machine, and drives that build with a fork of the Playwright
+client that keeps the standard API.
 
 Because the fingerprint is generated inside the engine, it is internally consistent by
 construction: the canvas hash, the WebGL renderer, the font set, the audio context and
