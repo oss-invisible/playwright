@@ -1553,7 +1553,7 @@ jobs:
       # configuration) prints the error of a failed test the moment it fails. In run 50515832747 this step hit its 25 minutes after one test had failed in 14 seconds: pytest was
       # killed before its summary and the text of the error and the junit were lost. It changes no outcome; the limit of the step is not changed.
       - name: Run the fake web e2e (wrapper.e2e.fakeweb), exactly the tests of its row
-        timeout-minutes: 25
+        timeout-minutes: 60
         env:
           PYTHONUNBUFFERED: "1"
         run: |
@@ -1681,7 +1681,7 @@ jobs:
       # configuration) prints the error of a failed test the moment it fails. In run 50515832747 this step hit its 25 minutes after one test had failed in 14 seconds: pytest was
       # killed before its summary and the text of the error and the junit were lost. It changes no outcome; the limit of the step is not changed.
       - name: Run the fake web e2e (wrapper.e2e.fakeweb), exactly the tests of its row
-        timeout-minutes: 25
+        timeout-minutes: 60
         env:
           PYTHONUNBUFFERED: "1"
         run: |

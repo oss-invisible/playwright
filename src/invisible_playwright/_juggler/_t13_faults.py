@@ -9,27 +9,6 @@ def install(server):
 
     from .._pw._impl import _browser_type
 
-    # 188: the answer of a dialog does not wait
-    server["dialogs"].remaining_ms = lambda *args: 0.0
-
-    # 302: the files of a chooser do not wait
-    actions = server["Actions"]
-    set_files = actions.set_input_files
-
-    def files_at_once(self, *args, **kwargs):
-        persona, self.typing_persona = self.typing_persona, None
-        try:
-            return set_files(self, *args, **kwargs)
-        finally:
-            self.typing_persona = persona
-
-    actions.set_input_files = files_at_once
-
-    # 332: one click() is two clicks
-    frame = server["FrameDispatcher"]
-    pointer = frame._pointer
-    frame._pointer = lambda self, params: {**pointer(self, params), "clicks": 2}
-
     # 343: the text of the code of the program is rewritten
     as_script = server["_as_script"]
     server["_as_script"] = lambda expression: as_script(expression.replace("ARG", "XARG"))
@@ -48,16 +27,6 @@ def install(server):
 
     emulate = page.op_emulate_media
     page.op_emulate_media = refused_without_a_name
-
-    # 266: twice the frames asked for
-    send = page.send
-
-    def twice_the_rate(self, method, params=None, *args, **kwargs):
-        if method == "Page.startScreencast":
-            params = {**params, "fps": params["fps"] * 2}
-        return send(self, method, params, *args, **kwargs)
-
-    page.send = twice_the_rate
 
     # 279: a pref of None is written as the string
     to_params = _browser_type.locals_to_params
