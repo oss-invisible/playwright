@@ -34,17 +34,37 @@ def _starts(cell_id, tmp_path):
     assert lab.judge(result) == [], errors or result["tail"]
 
 
-def _part(number):
-    """The test of the cells of part `number` of PARTS."""
+def _cells(number):
+    """The parametrize mark of the cells of part `number` of PARTS."""
     cells = lab.part("%d/%d" % (number, PARTS))
-
-    @pytest.mark.parametrize("cell_id", cells, ids=[lab.NAMES.get(c, c) for c in cells])
-    def test(cell_id, tmp_path):
-        _starts(cell_id, tmp_path)
-
-    test.__name__ = "test_the_engine_starts_in_part_%d" % number
-    return test
+    return pytest.mark.parametrize("cell_id", cells, ids=[lab.NAMES.get(c, c) for c in cells])
 
 
-for _number in range(1, PARTS + 1):
-    globals()["test_the_engine_starts_in_part_%d" % _number] = _part(_number)
+@_cells(1)
+def test_the_engine_starts_in_part_1(cell_id, tmp_path):
+    _starts(cell_id, tmp_path)
+
+
+@_cells(2)
+def test_the_engine_starts_in_part_2(cell_id, tmp_path):
+    _starts(cell_id, tmp_path)
+
+
+@_cells(3)
+def test_the_engine_starts_in_part_3(cell_id, tmp_path):
+    _starts(cell_id, tmp_path)
+
+
+@_cells(4)
+def test_the_engine_starts_in_part_4(cell_id, tmp_path):
+    _starts(cell_id, tmp_path)
+
+
+@_cells(5)
+def test_the_engine_starts_in_part_5(cell_id, tmp_path):
+    _starts(cell_id, tmp_path)
+
+
+@_cells(6)
+def test_the_engine_starts_in_part_6(cell_id, tmp_path):
+    _starts(cell_id, tmp_path)
