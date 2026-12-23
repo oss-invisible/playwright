@@ -38,6 +38,10 @@ HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parent
 SYSTEMS = ("linux", "windows")
 LISTS = ("SHA", "differences.tsv", "groups.tsv", "stock.tsv")
+# How many tests of one system may be read as "stock failed this time" in one run. With more, the stock side is what broke and the run compares
+# nothing. The most seen in the 65 branch runs with a verdict from 23 December, once the notes existed: 1 on linux (run 51400527787), 1 on
+# windows (run 51343695078). The number only goes down.
+MOST_STOCK_ALONE_FAILED = {"linux": 1, "windows": 1}
 
 
 def table(text: str):
@@ -177,13 +181,18 @@ def judge(stock, differences, groups, results, broken, fresh_stock=False, releas
         reds += [f"{system} {test}: ran and is not in stock.tsv" for test in sorted(ours) if (system, test) not in stock]
         if fresh_stock:
             fresh = results.get(("stock", system), {})
+            alone = []
             for test in sorted({t for s, t in stock if s == system} | set(fresh)):
                 was, now = stock.get((system, test)), fresh.get(test, ("missing",))[0]
                 if stock_alone_failed(was, now, ours.get(test, ("missing",))[0], (system, test) in differences):
+                    alone.append(test)
                     if notes is not None:
                         notes.append(f"{system} {test}: stock failed this time and the wrapper does not depend on it (not red)")
                 elif was != now:
                     reds.append(f"{system} {test}: stock.tsv says {was}, stock gave {now}")
+            if len(alone) > MOST_STOCK_ALONE_FAILED[system]:
+                reds.append(f"{system}: stock failed this time {len(alone)} tests, more than the {MOST_STOCK_ALONE_FAILED[system]} ever seen, "
+                            f"so the comparison proves nothing: {', '.join(alone[:20])}")
     return reds
 
 
