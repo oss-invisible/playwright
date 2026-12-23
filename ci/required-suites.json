@@ -1676,6 +1676,7 @@
  },
  {
   "id": "wrapper.e2e.suite.linux.1",
+  "stock_firefox": true,
   "giro": "G2",
   "os": [
    "linux"
@@ -2317,6 +2318,7 @@
  },
  {
   "id": "wrapper.e2e.suite.windows.5",
+  "stock_firefox": true,
   "giro": "G2",
   "os": [
    "windows"
