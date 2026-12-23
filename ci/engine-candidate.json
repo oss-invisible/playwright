@@ -1,17 +1,17 @@
 {
-  "line": "e78",
-  "run_id": 51301031643,
-  "series_sha": "b089c6d77f0eae9464b1645cdfb91d94763e1f9b",
-  "core_sha": "58973ab3e46d8597ede04c1d0f5130627b149c32",
+  "line": "e78-unione-4",
+  "run_id": 51380919346,
+  "series_sha": "ec47acb9c16560b09a795c0c82dcb1eeca16c554",
+  "core_sha": "0ff6b6e09c8289bb121850946c6e7cd92cbdc4d1",
   "seal_tag": "firefox-78-candidate",
   "systems": {
     "linux-x86_64": {
       "artifact": "asset-linux-x86_64",
-      "sha256": "bd0588f7692308f00da6e4d05dad306e7d66e754c9758741b0def0a60354eb7b"
+      "sha256": "81b7909d93c95cb13485aefe169432a19a26e8721cb0167c8d8745d7cf914b10"
     },
     "win-x86_64": {
       "artifact": "asset-win-x86_64",
-      "sha256": "5ab56932ed5bd73689763f994b16bd0cfa02346fe48a40b8aed2698ac3cacf92"
+      "sha256": "2785d8fbe49b16d2948307c545dc866cad1a7ac643d121fc263ae1ec270b50c2"
     }
   }
 }
