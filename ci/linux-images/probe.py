@@ -230,6 +230,20 @@ def crash_backtrace():
     return "\n".join(re.sub(r"0x[0-9a-f]{6,}", place, line)[:300] for line in frames[:40]) or out[-2000:]
 
 
+def without_traces(diagnose):
+    """A diagnosis of a failed launch makes files of its own (a profile for each browser run by hand, crash reports, a display socket): they
+    are removed when it ends, so the leftovers of a cell are those of the product and of nobody else."""
+    before = files()
+    try:
+        return diagnose()
+    finally:
+        for path in sorted(files() - before, key=len, reverse=True):
+            try:
+                os.rmdir(path) if os.path.isdir(path) and not os.path.islink(path) else os.remove(path)
+            except OSError:
+                pass
+
+
 def run_ours(url, launch):
     seen, step = {}, "import"
     log = os.path.join(CORES, XVFB_LOG % os.getpid())
@@ -267,10 +281,10 @@ def run_ours(url, launch):
         if os.path.exists(log):
             extra["xvfb_stderr"] = open(log, errors="replace").read()[-1200:]
         if launch == 1 and type(error).__name__ == "TimeoutError":
-            extra["browser_output"] = browser_output()
+            extra["browser_output"] = without_traces(browser_output)
         if launch == 1 and step == "launch":
-            extra["backtrace"] = crash_backtrace()
-            extra["by_hand"] = by_hand()
+            extra["backtrace"] = without_traces(crash_backtrace)
+            extra["by_hand"] = without_traces(by_hand)
         fact(browser="ours", launch=launch, ok=False, step=step, error=("%s: %s" % (type(error).__name__, error))[:1500], **extra)
 
 
