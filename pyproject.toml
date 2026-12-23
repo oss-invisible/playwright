@@ -146,7 +146,7 @@ markers = [
     "e2e: needs something outside this process - the network, the real patched binary, or a display",
     "slow: builds a wheel or an sdist - opt-in only",
     "linux_only: requires Linux",
-    "wall_clock: its verdict reads a wall-clock duration - the e2e run gives it the machine alone, after the parallel tests",
+    "wall_clock: its verdict reads a wall-clock duration - or it drives the system mouse, one per desktop - the e2e run gives it the machine alone, after the parallel tests",
 ]
 # Both exclusions in ONE addopts: declaring the key twice is a TOML error, not
 # a merge, and pytest then sees neither value.
