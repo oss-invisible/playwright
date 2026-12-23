@@ -195,10 +195,11 @@ def hung_facts(heard, may_lose_url, state, mark, committed, last_m, exc):
             "received": received, "silence_s": None if last_m is None else round(time.perf_counter() - last_m, 3)}
 
 
-def page_aborted(page):
-    """The ids of the fetches the page itself saw end in AbortError (`abortedFetches` of the pattern in sites.py), None when the page cannot be asked."""
+def page_aborted(page, hang_guard_ms=HANG_GUARD_MS):
+    """The ids of the fetches the page itself saw end in AbortError (`abortedFetches` of the pattern in sites.py), None when the page cannot be asked (a page that
+    answers nothing within the hang guard included)."""
     try:
-        return page.evaluate("() => window.abortedFetches || []")
+        return page.wait_for_function("() => window.abortedFetches || []", timeout=hang_guard_ms).json_value()      # an array is truthy: the first answer ends the wait
     except Exception:
         return None
 
@@ -289,7 +290,7 @@ def navigate(page, url, *, hang_guard_ms=HANG_GUARD_MS, may_lose_url=None, state
             else:
                 rec["hung_facts"] = hung_facts(heard, may_lose_url, state, mark, committed, last_m[0], failure)
                 if committed and may_lose_url:
-                    rec["hung_facts"]["aborted"] = page_aborted(page)
+                    rec["hung_facts"]["aborted"] = page_aborted(page, hang_guard_ms)
                 rec["hung"] = hung_message(url, heard, may_lose_url, state, mark, norm, hang_guard_ms, failure)
                 rec["err"] = rec["hung"].splitlines()[0][:200]
     finally:

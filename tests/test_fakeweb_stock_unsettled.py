@@ -131,13 +131,22 @@ def test_the_page_records_the_abort_of_each_fetch_where_the_load_reads_it():
     assert "window.abortedFetches.push('cab' + i)" in js and "e.name === 'AbortError'" in js
     asked = []
 
-    class Page:
-        def evaluate(self, expression):
-            asked.append(expression)
+    class Handle:
+        def json_value(self):
             return ["cab0"]
 
-    assert profile_p2.page_aborted(Page()) == ["cab0"]
-    assert "window.abortedFetches" in asked[0]
+    class Page:
+        def wait_for_function(self, expression, timeout):
+            asked.append((expression, timeout))
+            return Handle()
+
+    class Hung(Page):
+        def wait_for_function(self, expression, timeout):
+            raise RuntimeError("Timeout %dms exceeded." % timeout)
+
+    assert profile_p2.page_aborted(Page(), 1234) == ["cab0"]
+    assert "window.abortedFetches" in asked[0][0] and asked[0][1] == 1234
+    assert profile_p2.page_aborted(Hung()) is None
 
 
 def test_every_may_lose_entry_is_a_page_stock_declares_idle_and_its_url_names_the_aborted_fetch_only():
