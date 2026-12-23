@@ -8,13 +8,14 @@ OUT = Path(os.environ["PROFILE_DIR"])
 OUT.mkdir(parents=True, exist_ok=True)
 
 import _broken_sites as sites  # noqa: E402
+import invisible_core.environment as engine_env  # noqa: E402
 
 PROFILER = {
     "MOZ_PROFILER_STARTUP": "1",
     "MOZ_PROFILER_STARTUP_FEATURES": "js,stackwalk,leaf,cpu,ipcmessages",
     "MOZ_PROFILER_STARTUP_FILTERS": "GeckoMain",
-    "MOZ_PROFILER_STARTUP_INTERVAL": "0.5",
-    "MOZ_PROFILER_STARTUP_ENTRIES": "16000000",
+    "MOZ_PROFILER_STARTUP_INTERVAL": "1",
+    "MOZ_PROFILER_STARTUP_ENTRIES": "48000000",
 }
 
 
@@ -42,6 +43,11 @@ def starting(cls, column):
     cls.__enter__ = with_profiler
 
 
+# The core drops the MOZ_* of the host; the profiler's own are let through for this probe only.
+_NAMES = ("MOZ_PROFILER_STARTUP", "MOZ_PROFILER_STARTUP_FEATURES", "MOZ_PROFILER_STARTUP_FILTERS", "MOZ_PROFILER_STARTUP_INTERVAL", "MOZ_PROFILER_STARTUP_ENTRIES", "MOZ_PROFILER_SHUTDOWN")
+engine_env.MOZ_PASSED += _NAMES
+engine_env.FAMILIES_PASSED += _NAMES
+sites.LINGER_S = 5.0
 OURS = os.environ["FF"]
 starting(sites.CellRetailSession, lambda s: "nojuggler" if s.executable == OURS else "retail")
 starting(sites.EndingPlaywright, lambda s: "ours")
@@ -80,16 +86,16 @@ def column(label, run, offset):
         if not failed:
             done += 1
             asked += got
-        print("READING column=%s host=%s began=%.3f asked=%s%s" % (label, host, began, got, failed), flush=True)
+        print("READING column=%s host=%s began=%.3f took=%.1f asked=%s%s" % (label, host, began, time.time() - began, got, failed), flush=True)
     print("TOTAL column=%s favicon %d/%d" % (label, asked, done), flush=True)
 
 
 try:
     column("retail", road.theirs, 0)
-    column("ours", road.ours, 10)
     key, (browser, retail_session) = road._pair
-    # the retail browser quits as a user's does, so its profile is written
+    # the retail browser quits as a user's does, right after its readings, so its profile is written before the ring buffer drops them
     retail_session.quit()
+    column("ours", road.ours, 10)
     try:
         nojuggler = sites.CellRetailSession(OURS, road._retail_prefs(False), {}, trust_model=road.model,
                                             session_parameters={"pageLoadStrategy": "none", "unhandledPromptBehavior": "ignore"})
