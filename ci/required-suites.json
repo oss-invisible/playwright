@@ -1921,10 +1921,11 @@
   "os": [
    "linux"
   ],
-  "min_tests": 134,
+  "min_tests": 136,
   "exact": true,
   "tests": [
    "tests/test_a_call_in_flight_at_a_close_raises_playwrights_error_e2e.py",
+   "tests/test_a_change_of_window_gives_the_focus_before_the_key_e2e.py",
    "tests/test_a_click_in_an_iframe_lands_at_the_frames_own_screen_origin_e2e.py",
    "tests/test_a_click_reaches_an_element_a_scrolling_box_hides_e2e.py",
    "tests/test_a_context_route_leaves_the_cache_on_e2e.py",
@@ -2173,9 +2174,10 @@
   "os": [
    "windows"
   ],
-  "min_tests": 185,
+  "min_tests": 187,
   "exact": true,
   "tests": [
+   "tests/test_a_change_of_window_gives_the_focus_before_the_key_e2e.py",
    "tests/test_a_click_reaches_an_element_a_scrolling_box_hides_e2e.py",
    "tests/test_a_click_that_must_scroll_or_wait_walks_like_any_other_e2e.py",
    "tests/test_a_frame_reads_only_declared_origins_while_it_loads_e2e.py",
