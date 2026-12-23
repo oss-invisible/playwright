@@ -29,7 +29,7 @@ jobs:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with: { fetch-depth: 1 }
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
-        with: { repository: oss-invisible/core, ref: 0e1cc583a66202b4cdb6e03150d53e22c9cd2cea, path: core-src, fetch-depth: 0 }
+        with: { repository: oss-invisible/core, ref: 1089ea1b6ab7a277adf02157eefc985e09a79797, path: core-src, fetch-depth: 0 }
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with: { python-version: '3.11' }
       - if: matrix.os == 'windows'
@@ -52,7 +52,7 @@ jobs:
       - uses: ./.github/actions/engine
         with:
           core-source: branch
-          core-sha: 0e1cc583a66202b4cdb6e03150d53e22c9cd2cea
+          core-sha: 1089ea1b6ab7a277adf02157eefc985e09a79797
       - run: python -m invisible_core seal --binary "$FF" --tag firefox-78-candidate -o gate.seal.json
       - uses: ./.github/actions/retail-firefox
         timeout-minutes: 10
