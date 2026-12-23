@@ -382,6 +382,12 @@ class LabProxy(dsp.Proxy):
                 for port, tunnel in self._local.tunnels:
                     self._open[port].discard(tunnel)
 
+    def _record_dial(self, command: str, dial: dsp.Dial, port: int, atyp: Optional[int] = None, **extra: Any) -> None:
+        """As the relay records it, with ``upstream_port``: the port the connection to the destination left from, by which a server of the lab says which tunnel it answered."""
+        if dial.upstream is not None:
+            extra["upstream_port"] = dial.upstream.getsockname()[1]
+        super()._record_dial(command, dial, port, atyp, **extra)
+
     def _dial(self, host: str, port: int, declared_name: bool = False) -> dsp.Dial:
         with self._guard:
             field = self._field if self._field is not None and port == self._field.port else None
