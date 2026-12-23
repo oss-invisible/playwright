@@ -1,9 +1,9 @@
-# Temporary, on the probe branch r78/web-tests-nr only (never merged): wpt_bank/hunt.py loads one page again and again, one load per arm in turn.
+# Temporary, on the probe branch r78/web-tests-f290 only (never merged): wpt_bank/hunt.py loads one page again and again, one load per arm in turn.
 name: web-tests-hunt
 
 on:
   push:
-    branches: [r78/web-tests-nr]
+    branches: [r78/web-tests-f290]
 
 permissions:
   contents: read
