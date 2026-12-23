@@ -1,8 +1,8 @@
-name: probe-favicon
+name: probe-request-times
 
 on:
   push:
-    branches: [probe/favicon-broken-gzip]
+    branches: [probe/request-times]
 
 permissions:
   contents: read
@@ -27,7 +27,12 @@ jobs:
       playwright_wrapper_ref: ${{ github.sha }}
 
   probe:
+    name: probe-${{ matrix.road }}
     needs: [core-on-index, linux-deps-e2e]
+    strategy:
+      fail-fast: false
+      matrix:
+        road: [direct]
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
@@ -76,7 +81,15 @@ jobs:
         timeout-minutes: 10
         uses: ./.github/actions/retail-firefox
       - name: The probe
-        timeout-minutes: 25
+        timeout-minutes: 30
         env:
           PYTHONUNBUFFERED: "1"
-        run: xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" env PYTHONPATH=tests INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u scripts/probe_favicon.py
+          PROBE_ROAD: ${{ matrix.road }}
+          PROBE_LOADS: "30"
+          PROBE_OUT: probe-out
+        run: xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" env PYTHONPATH=tests STEALTHFOX_E2E_BINARY="$FF" INVPW_BINARY_PATH="$FF" python -u scripts/probe_request_times.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: probe-request-times-${{ matrix.road }}
+          path: probe-out
