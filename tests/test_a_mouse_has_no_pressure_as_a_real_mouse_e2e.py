@@ -133,7 +133,14 @@ def _perform(evaluate, move, button, pump, dragged=None, told=None) -> Dict[str,
                 # made only after the drag is over the point it is made at, or the drop is refused; the drop is waited for after the last step
                 if step[0] == "move":
                     move(step[1], step[2])
-                    if not wait_until(lambda step=step: dragged("dragover", step[1], step[2]), _DEADLINE_S, pump):
+
+                    def keep_moving(step=step) -> None:
+                        # the drag session of the system starts after the move that crossed its threshold, so a mouse that then stays still gives it none; a hand does not stay still
+                        move(step[1] + 1, step[2])
+                        pump()
+                        move(step[1], step[2])
+
+                    if not wait_until(lambda step=step: dragged("dragover", step[1], step[2]), _DEADLINE_S, keep_moving):
                         # the button is let go so that the page answers again, and the report says what reached the server only then
                         button(("up", "left"), 1)
                         wait_until(lambda: "dragend" in types(), _DEADLINE_S, pump)

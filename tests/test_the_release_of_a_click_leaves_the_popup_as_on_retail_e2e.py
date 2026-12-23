@@ -20,10 +20,12 @@ def _click_that_opens(url: str):
     def measure(driver: Driver) -> Dict[str, Any]:
         driver.goto(url)
         driver.eval("(window.__focus = [], true)")
+        # read before the click: the chrome side reads the most recent browser window, and after it that is the popup
+        scales = driver.scales()
         driver.click(110, 34)
         assert wait_for(driver, lambda: driver.eval(LOADED), DEADLINE_S), "the popup did not load on %s" % driver.kind
         assert wait_for(driver, lambda: driver.eval(IN_FRONT), DEADLINE_S), "the popup is not in front on %s: %r" % (driver.kind, driver.eval(READ))
-        return {"read": driver.eval(READ), "scales": driver.scales()}
+        return {"read": driver.eval(READ), "scales": scales}
 
     return measure
 
