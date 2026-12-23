@@ -261,7 +261,8 @@
   "9": 1.0
  },
  "excluded": {
-  "zoom.stealth.media.enumeration_ms": "the time of the first enumerateDevices(): a draw from its own stream, hundreds of values, no class of seeds to cover"
+  "zoom.stealth.media.enumeration_ms": "the time of the first enumerateDevices(): a draw from its own stream, hundreds of values, no class of seeds to cover",
+  "zoom.stealth.storage.disk_capacity_kib": "the size of the volume: a disk size and the partitions beside it, each a draw of its own stream, thousands of values, and the quota a page reads is the cap on every one"
  },
  "features": {
   "0": {
