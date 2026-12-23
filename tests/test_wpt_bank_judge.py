@@ -257,7 +257,7 @@ def test_a_study_of_another_retail_suite_or_runner_image_is_red():
 
 
 def test_two_lines_of_one_study_for_one_sub_test_are_refused():
-    two = {"unstable.tsv": "system\turl\tsubtest\tstudy\tretail\tours\n" + "linux\t/a.html\tt\t1\tPASS:11/11\tPASS:11/11\n" * 2}
+    two = {"unstable.tsv": "system\turl\tsubtest\tstudy\tretail\tours\tlinux_retail\n" + "linux\t/a.html\tt\t1\tPASS:11/11\tPASS:11/11\t-\n" * 2}
     with pytest.raises(ValueError, match="two lines of study 1"):
         judge.read_lists(lambda name: two.get(name, "column\n"))
 
@@ -299,7 +299,7 @@ def studied_of(retail, ours=None, system="windows", run="1"):
 
 def test_a_study_writes_the_sub_tests_retail_does_not_settle_with_the_times_of_both():
     one = studied_of([PASS] * 10 + [FAIL], ours=[page(("t", 2, None))] + [PASS] * 10)
-    assert judge.studied(lists(), [one]) == ([(*KEY, "1", "FAIL:1/11 PASS:10/11", "PASS:10/11 TIMEOUT:1/11")], [])
+    assert judge.studied(lists(), [one]) == ([(*KEY, "1", "FAIL:1/11 PASS:10/11", "PASS:10/11 TIMEOUT:1/11", "-")], [])
     assert judge.studied(lists(), [studied_of([PASS] * 11)]) == ([], [])
     assert judge.studied(lists(), [studied_of([PASS] * 11, ours=[FAIL] * 5 + [PASS] * 6)]) == ([], [])
 
@@ -338,3 +338,54 @@ def test_a_study_of_a_linux_page_takes_the_outcomes_of_the_retail_it_is_judged_a
     assert [(found[0], found[4]) for found in both] == [("linux", "PASS:10/11 TIMEOUT:1/11"), ("windows", "PASS:10/11 TIMEOUT:1/11")]
     own = judge.studied(lists(not_comparable=[("windows", "/a.html")]), [("1", got)])[0]
     assert [found[0] for found in own] == ["windows"]
+
+
+LINUX_KEY = ("linux", "/a.html", "t")
+
+
+def borrowed_line(retail="FAIL:1/11 PASS:10/11", ours="FAIL:10/11 PASS:1/11", linux="FAIL:8/11 PASS:3/11"):
+    the_lists = lists(unstable=[(LINUX_KEY, {"1": (retail, ours)})])
+    the_lists["stock"] = {(*LINUX_KEY, "1"): linux} if linux else {}
+    return the_lists
+
+
+def linux_study(linux_retail, ours, windows_retail, run="1"):
+    keys = [("linux", "/a.html"), ("windows", "/a.html")]
+    results = {key: {} for key in keys}
+    for n in range(11):
+        results[keys[0]][("retail", n)] = linux_retail[n]
+        results[keys[0]][("ours", n)] = ours[n]
+        results[keys[1]][("retail", n)] = windows_retail[n]
+        results[keys[1]][("ours", n)] = windows_retail[n]
+    got = two_systems(PASS, PASS, PASS)
+    got.update(pages={key: 10 for key in keys}, results=results)
+    return run, got
+
+
+def test_the_frequency_of_a_borrowed_linux_line_is_compared_with_the_linux_retail_of_the_runner():
+    assert reds(borrowed_line(), two_systems(PASS, PASS, PASS)) == []
+    assert "a defect, not unstable" in reds(borrowed_line(linux=None), two_systems(PASS, PASS, PASS))[0]
+
+
+def test_an_outcome_only_the_linux_retail_gives_is_red():
+    hung = page(("t", 2, None))
+    the_lists = borrowed_line(linux="TIMEOUT:11/11", ours="FAIL:1/11 PASS:10/11")
+    found = reds(the_lists, two_systems(hung, hung, PASS))
+    assert any("ours TIMEOUT, retail PASS, not listed" in red for red in found), found
+
+
+def test_a_frequency_that_is_not_the_one_of_the_linux_retail_is_red():
+    for ours, linux in (("FAIL:11/11", "FAIL:1/11 PASS:10/11"), ("PASS:11/11", "FAIL:11/11")):
+        found = reds(borrowed_line(ours=ours, linux=linux), two_systems(PASS, PASS, PASS))
+        assert len(found) == 1 and "do not fail as often" in found[0], found
+
+
+def test_a_study_compares_the_linux_frequency_only_for_a_page_unstable_already_holds():
+    windows, slow = [PASS] * 10 + [FAIL], [FAIL] * 10 + [PASS]
+    held = lists(unstable=[(("linux", "/a.html", "other"), {"1": ("FAIL:1/11 PASS:10/11", "PASS:11/11")})])
+    rows, notes = judge.studied(held, [linux_study(slow, slow, windows)])
+    assert [row for row in rows if row[0] == "linux"] == [(*LINUX_KEY, "1", "FAIL:1/11 PASS:10/11", "FAIL:10/11 PASS:1/11", "FAIL:10/11 PASS:1/11")], notes
+    rows, notes = judge.studied(lists(), [linux_study(slow, slow, windows)])
+    assert [row for row in rows if row[0] == "linux"] == [] and "more often than retail" in notes[0]
+    rows, notes = judge.studied(held, [linux_study([PASS] * 11, [FAIL] * 11, windows)])
+    assert [row for row in rows if row[0] == "linux"] == [] and "not as often as the Linux retail" in notes[0]

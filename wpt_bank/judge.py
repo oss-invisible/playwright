@@ -100,18 +100,21 @@ def read_lists(read) -> dict:
     """The lists of the bank; `read(name)` gives the text of one."""
     muted_head, muted = table(read("muted.tsv"))
     unstable_head, unstable = table(read("unstable.tsv"))
-    studies, rows = {}, {}
+    studies, rows, stock = {}, {}, {}
     for line in unstable_head:
         found = re.fullmatch(r"# study (\d+) suite (\S+) retail (\S+) linux (\S+) windows (\S+)", line)
         if found:
             studies[found[1]] = (found[2], found[3], {"linux": found[4], "windows": found[5]})
-    for system, url, name, study, retail, ours in unstable:
+    for system, url, name, study, retail, ours, linux in unstable:
         if study in rows.setdefault((system, url, name), {}):
             raise ValueError(f"unstable.tsv: two lines of study {study} for {system} {url} {name}")
         rows[system, url, name][study] = (retail, ours)
+        if linux != "-":
+            stock[system, url, name, study] = linux
     return {
         "studies": studies,
         "unstable": rows,
+        "stock": stock,
         "header": muted_head[0] if muted_head else "",
         "muted": {(system, url): reason for system, url, reason in muted},
         "differences": {(system, url, name): (ours, retail, cls) for system, url, name, ours, retail, cls in table(read("differences.tsv"))[1]},
@@ -242,9 +245,16 @@ def worse(retail: dict, ours: dict) -> float:
     return fisher(ours_failed, ours_total, retail_failed, retail_total)
 
 
+def apart(stock: dict, ours: dict) -> float:
+    """The p that ours and the retail of the same runner fail at different rates, whichever of the two fails more often."""
+    return min(worse(stock, ours), worse(ours, stock))
+
+
 def unstable_reds(lists: dict, got: dict) -> list:
     """The reds of unstable.tsv: every line comes from a study of the retail build and the runner image of this round, retail did not
-    settle its sub-test, and ours does not fail it more often than retail did in that study."""
+    settle its sub-test, and ours does not fail it more often than retail did in that study. A Linux page judged against Windows retail
+    takes its outcomes from it, but how often each comes depends on the speed of the machine: a line that counts the Linux retail of the
+    same runner and study is compared with that frequency instead."""
     reds = []
     for key, by_study in sorted(lists["unstable"].items()):
         name = " ".join(key)
@@ -268,9 +278,16 @@ def unstable_reds(lists: dict, got: dict) -> list:
                 if got["images"].get(system) != {images[system]}:
                     reds.append("{}: study {} ran on the {} image {}, this round on {}: study the pages again".format(
                         name, study, system, images[system], "/".join(sorted(got["images"].get(system, {""})))))
+            linux = lists.get("stock", {}).get((*key, study))
             counts = tally(retail), tally(ours)
-            if None in counts:
+            if linux is not None and (where == key[0] or tally(linux) is None):
+                reds.append("{}: unstable.tsv counts '{}' for the Linux retail of study {}, which is for the passes of a Linux page judged against Windows retail".format(name, linux, study))
+            elif None in counts:
                 reds.append("{}: unstable.tsv counts '{}' and '{}', not the times of retail and ours over {} passes".format(name, retail, ours, STUDY_PASSES))
+            elif linux is not None:
+                if apart(tally(linux), counts[1]) < SIGNIFICANT:
+                    reds.append("{}: in study {} ours and the Linux retail of the runner do not fail as often, {} against {} (p {:.2g}): not unstable".format(
+                        name, study, ours, linux, apart(tally(linux), counts[1])))
             elif worse(*counts) < SIGNIFICANT:
                 reds.append("{}: in study {} ours fails more often than retail, {} against {} (p {:.2g}): a defect, not unstable".format(
                     name, study, ours, retail, worse(*counts)))
@@ -329,8 +346,10 @@ def studied(lists: dict, studies: list) -> tuple:
     than one outcome over them, one row per study with the times each outcome came in retail and in ours; Windows retail for a Linux page
     that is judged against it. And the lines saying what was left out: pages whose sides did not run all the passes, and sub-tests that ours
     fails more often than retail in one study (a defect). Retail: a pass without a result tells nothing and an absent sub-test is not an
-    outcome. Ours: both count, so that a hang of ours is a failure of ours."""
+    outcome. Ours: both count, so that a hang of ours is a failure of ours. For a Linux page judged against Windows retail that
+    unstable.tsv already holds, the frequency is compared with the Linux retail of the study (the last column, "-" otherwise)."""
     found, notes = collections.defaultdict(dict), []
+    listed = {key[:2] for key in lists["unstable"]}
     for study, got in studies:
         for system, url in sorted(got["pages"]):
             where = "windows" if system == "linux" and borrows(url, lists, got["muted"]) else system
@@ -339,21 +358,28 @@ def studied(lists: dict, studies: list) -> tuple:
             if any(len(results) != STUDY_PASSES for results in sides.values()):
                 notes.append(f"study {study} {system} {url}: {len(sides['retail'])} passes of retail, {len(sides['ours'])} of ours")
                 continue
+            stock = []
+            if where != system and (system, url) in listed:
+                own = [result for (side, _), result in sorted(got["results"].get((system, url), {}).items()) if side == "retail"]
+                stock = [result for result in own if answered(result)] if len(own) == STUDY_PASSES else []
             retail = [result for result in sides["retail"] if answered(result)]
             for name in sorted({name for result in retail for name in result}):
                 ours = collections.Counter(
                     result["(harness)"][0] if not answered(result) else result.get(name, ("MISSING", ""))[0] for result in sides["ours"])
-                found[system, url, name][study] = (collections.Counter(result[name][0] for result in retail if name in result), ours)
+                found[system, url, name][study] = (collections.Counter(result[name][0] for result in retail if name in result), ours,
+                                                  collections.Counter(result[name][0] for result in stock if name in result))
     rows = []
     for key, by_study in sorted(found.items()):
-        if len({status for retail, _ in by_study.values() for status in retail}) < 2:
+        if len({status for retail, _, _ in by_study.values() for status in retail}) < 2:
             continue
-        bad = [(study, worse(retail, ours)) for study, (retail, ours) in by_study.items() if worse(retail, ours) < SIGNIFICANT]
+        found_p = {study: (apart(stock, ours), "not as often as the Linux retail of the runner") if stock else (worse(retail, ours), "more often than retail")
+                   for study, (retail, ours, stock) in by_study.items()}
+        bad = [(how, study, p) for study, (p, how) in sorted(found_p.items()) if p < SIGNIFICANT]
         if bad:
-            notes.append("{}: not admitted, ours fails more often than retail in study {} (p {:.2g}): a defect".format(" ".join(key), *bad[0]))
+            notes.append("{}: not admitted, ours fails {} in study {} (p {:.2g}): a defect".format(" ".join(key), *bad[0]))
             continue
         written_as = lambda counts: " ".join(f"{status}:{counts[status]}/{STUDY_PASSES}" for status in sorted(counts))  # noqa: E731
-        rows += [(*key, study, written_as(retail), written_as(ours)) for study, (retail, ours) in sorted(by_study.items())]
+        rows += [(*key, study, written_as(retail), written_as(ours), written_as(stock) or "-") for study, (retail, ours, stock) in sorted(by_study.items())]
     return rows, notes
 
 
@@ -374,7 +400,7 @@ def study(out: pathlib.Path, lists: dict, asked: list) -> int:
         heads.append("# study {} suite {} retail {} linux {} windows {}".format(run_id, min(got["suite"]), min(got["retail"]), named["linux"], named["windows"]))
     rows, notes = studied(lists, studies)
     out.mkdir(parents=True, exist_ok=True)
-    write(out / "unstable.tsv", heads, ("system", "url", "subtest", "study", "retail", "ours"), rows)
+    write(out / "unstable.tsv", heads, ("system", "url", "subtest", "study", "retail", "ours", "linux_retail"), rows)
     print("\n".join(notes + [f"{len({row[:3] for row in rows})} sub-tests that retail does not settle"]))
     return 0
 
