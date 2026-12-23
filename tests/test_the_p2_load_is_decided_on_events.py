@@ -410,9 +410,9 @@ def test_a_hung_load_keeps_what_it_saw_as_data(state, monkeypatch):
     monkeypatch.setattr(profile_p2, "time", SimpleNamespace(perf_counter=lambda: float(next(ticks)), monotonic=lambda: 0.0, time=lambda: 0.0))
     page = Page(scenarios=[lambda p: load(state, p, lost=None)])
     the = the_load(cells_of(page))
-    assert the.get("hung_facts") == {"committed": True, "timed_out": True, "open": [], "unheard": [], "silence_s": 1.0}, the
+    assert the.get("hung_facts") == {"committed": True, "timed_out": True, "open": [], "unheard": [], "received": None, "silence_s": 1.0, "aborted": None}, the
     page = Page(goto_error=Exception("Page.goto: net::ERR_ABORTED"))
-    assert the_load(cells_of(page)).get("hung_facts") == {"committed": False, "timed_out": False, "open": [], "unheard": [], "silence_s": None}
+    assert the_load(cells_of(page)).get("hung_facts") == {"committed": False, "timed_out": False, "open": [], "unheard": [], "received": None, "silence_s": None}
 
 
 def test_a_candidate_cell_that_hung_is_a_fail_whether_stock_idled_hung_or_was_unsettled():
@@ -480,3 +480,23 @@ def test_start_keeps_the_state_of_the_running_server_for_the_driver():
         assert getattr(sites, "STATE", None) is stop.state
     finally:
         stop()
+
+
+# the report of a hung load says what the site got of every request that is still open, and the cell behind a double prints it -------------------------------------
+def test_the_message_of_a_hung_load_says_that_the_site_never_received_the_open_request(state):
+    def never_reaches_the_site(page):
+        load(state, page, lost=None)
+        page.emit("request", Req(CAB6))
+
+    page = Page(scenarios=[never_reaches_the_site])
+    lines = the_load(cells_of(page))["hung"].splitlines()
+    assert lines[7:] == ["at the site, %s: received 0, ended by its handler 0, closed by the browser 0" % CAB6.replace(O, "O").replace(A, "A")], lines
+
+
+def test_the_cell_behind_a_double_prints_what_a_hung_load_saw():
+    import test_the_fake_web_behind_a_proxy_double_ends_as_stock_behind_the_same_double_e2e as behind
+    hung = dict(cell(), idle=False, hung="neither\nthe wait that ended it: x\nat the site, O/cab: received 0", err="neither")
+    ours = behind._p2_problems([hung], [cell()], MAY_LOSE)
+    control = behind._p2_problems([cell()], [hung], MAY_LOSE)
+    for row in (ours[0], control[0]):
+        assert row.endswith("neither\n    the wait that ended it: x\n    at the site, O/cab: received 0"), row

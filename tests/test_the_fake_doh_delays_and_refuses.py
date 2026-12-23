@@ -18,10 +18,12 @@ import select
 import ssl
 import threading
 import time
+from types import SimpleNamespace
 
 import pytest
 
 import _doh_servers as ds
+from _recorded_sleeps import recorded_sleeps
 from _doh_servers import CANCELLED, SERVER_CLOSED, DOH_HOST, DOH_PATH, FakeDoh, QTYPE_A, QTYPE_AAAA, encode_query
 from _waits import wait_until
 from test_the_fake_doh_answers import NAMES, _h1_request, _tls, read_response
@@ -29,8 +31,6 @@ from test_the_fake_doh_answers import NAMES, _h1_request, _tls, read_response
 pytestmark = pytest.mark.unit
 
 DELAY = 0.6
-#: Slack for a loaded machine: the answer must not come EARLIER than the delay, and not much later.
-LATE = 1.5
 
 
 # ------------------------------------------------------------------------------------------------- clients
@@ -88,7 +88,8 @@ def _h2_exchange(doh, messages):
 
 
 # ----------------------------------------------------------------------------------------------- the defaults
-def test_the_defaults_change_nothing():
+def test_the_defaults_change_nothing(monkeypatch):
+    slept = recorded_sleeps(monkeypatch, ds)
     with FakeDoh(NAMES, h2=False) as doh:
         assert (doh.delay_s, doh.delay_names, doh.fail_first) == (0.0, {}, {})
         tls = _tls(("127.0.0.1", doh.port), alpn=["http/1.1"])
@@ -96,14 +97,14 @@ def test_the_defaults_change_nothing():
             status, body, took = _h1_post(tls, "page-a.test")
         finally:
             tls.close()
-        assert status == 200 and read_response(body)[4] and took < DELAY
+        assert status == 200 and read_response(body)[4] and slept == [], slept
         (answer,) = doh.answers
         assert (answer.name, answer.qtype, answer.via, answer.outcome) == ("page-a.test", QTYPE_A, "direct", "answered")
-        assert answer.delay < DELAY
 
 
 # ----------------------------------------------------------------------------------------------------- latency
-def test_every_answer_over_http1_is_held_for_the_delay():
+def test_every_answer_over_http1_is_held_for_the_delay(monkeypatch):
+    slept = recorded_sleeps(monkeypatch, ds)
     with FakeDoh(NAMES, h2=False, delay_s=DELAY) as doh:
         tls = _tls(("127.0.0.1", doh.port), alpn=["http/1.1"])
         try:
@@ -112,21 +113,35 @@ def test_every_answer_over_http1_is_held_for_the_delay():
         finally:
             tls.close()
         for status, body, took in (first, second):
-            assert status == 200 and DELAY - 0.05 <= took < DELAY + LATE, took
+            assert status == 200 and DELAY - 0.05 <= took, took
+        assert slept == [DELAY, DELAY], "each answer is held once, for the delay: %r" % slept
         assert read_response(first[1])[4], "the answer is the normal one, only late"
         assert [round(a.delay, 1) for a in doh.answers] == [round(DELAY, 1)] * 2
         assert all(a.delay >= DELAY - 0.05 for a in doh.answers)
 
 
-def test_every_answer_over_h2_is_held_for_the_delay_and_the_a_and_the_aaaa_wait_together():
+def test_every_answer_over_h2_is_held_for_the_delay_and_the_a_and_the_aaaa_wait_together(monkeypatch):
+    # The server's clock stands still and moves once, by the delay, when it has read both queries: two answers held at the same time leave together,
+    # and one held after the other (a sleep between the reads, or a due time counted from the previous one) never leaves and the client's own guard ends it.
+    now = [0.0]
+    monkeypatch.setattr(ds, "time", SimpleNamespace(perf_counter=lambda: now[0], monotonic=time.monotonic, sleep=time.sleep, time=time.time))
     with FakeDoh(NAMES, delay_s=DELAY) as doh:
+        answer, asked = doh._answer, []
+
+        def read(*args):
+            reply = answer(*args)
+            asked.append(reply)
+            if len(asked) == 2:
+                now[0] = DELAY
+            return reply
+
+        monkeypatch.setattr(doh, "_answer", read)
         a, aaaa = _h2_exchange(doh, [encode_query("page-a.test", QTYPE_A), encode_query("page-a.test", QTYPE_AAAA)])
-    for status, _body, took in (a, aaaa):
-        assert status == "200" and DELAY - 0.05 <= took < 2 * DELAY + 0.3, (
-            "both answers are held in parallel: %.2f s, not %.2f s" % (took, 2 * DELAY))
+    for status, _body, _took in (a, aaaa):
+        assert status == "200"
+    assert [x.delay for x in doh.answers] == [DELAY, DELAY]
     assert read_response(a[1])[4] and not read_response(aaaa[1])[4]
     assert {x.qtype for x in doh.answers_for("page-a.test")} == {QTYPE_A, QTYPE_AAAA}
-    assert all(x.delay >= DELAY - 0.05 for x in doh.answers)
 
 
 def test_the_delay_of_a_name_only_holds_that_name_and_the_names_under_it():
@@ -243,7 +258,8 @@ def test_a_gateway_hands_the_knobs_over_with_the_connection():
 
 
 # ------------------------------------------------------------------------------------------------ latency of a type, and when an answer was sent
-def test_a_type_delay_and_the_log_of_the_sent_answers_are_empty_by_default_and_change_nothing():
+def test_a_type_delay_and_the_log_of_the_sent_answers_are_empty_by_default_and_change_nothing(monkeypatch):
+    slept = recorded_sleeps(monkeypatch, ds)
     with FakeDoh(NAMES, h2=False) as doh:
         assert doh.delay_types == {} and doh.sent == [] and doh.sent_at("page-a.test", QTYPE_A) is None
         before = time.perf_counter()
@@ -253,7 +269,7 @@ def test_a_type_delay_and_the_log_of_the_sent_answers_are_empty_by_default_and_c
         finally:
             tls.close()
         after = time.perf_counter()
-        assert status == 200 and read_response(body)[4] and took < DELAY
+        assert status == 200 and read_response(body)[4] and slept == [], slept
         (name, qtype, outcome, at), = doh.sent
         assert (name, qtype, outcome) == ("page-a.test", QTYPE_A, "answered") and before <= at <= after, "the time is the perf_counter of the moment the answer was sent"
         assert doh.sent_at("PAGE-A.test.", QTYPE_A) == at, "the name is read as the server reads it"

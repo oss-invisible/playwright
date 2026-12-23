@@ -19,6 +19,7 @@ from http.server import BaseHTTPRequestHandler
 import pytest
 
 from _servers import LocalServer
+from _waits import GESTURE_NEVER_EXPIRES
 
 pytestmark = pytest.mark.e2e
 
@@ -106,7 +107,7 @@ def _check(page, popup_of, site, opener):
 def test_a_popup_reaches_an_in_process_client(firefox_binary, site, opener, routed):
     from invisible_playwright import InvisiblePlaywright
 
-    with InvisiblePlaywright(seed=42, binary_path=firefox_binary, headless=True, humanize=False) as b:
+    with InvisiblePlaywright(seed=42, binary_path=firefox_binary, headless=True, humanize=False, extra_prefs=GESTURE_NEVER_EXPIRES) as b:
         ctx = b.new_context()
         if routed:
             ctx.route("**/*", _router(0.05))
@@ -121,7 +122,8 @@ def test_a_popup_reaches_a_stock_client_of_a_served_browser(firefox_binary, site
     from invisible_playwright._juggler.remote import launch_server
     sync_playwright = _stock_client("playwright.sync_api").sync_playwright   # a stock client, as production uses
 
-    server = launch_server(headless=True, binary_path=firefox_binary, locale="en-US", timezone="Europe/Rome")
+    server = launch_server(headless=True, binary_path=firefox_binary, locale="en-US", timezone="Europe/Rome",
+                           extra_prefs=GESTURE_NEVER_EXPIRES)
     try:
         with sync_playwright() as p:
             browser = p.firefox.connect(server.ws_endpoint)

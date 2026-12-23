@@ -60,7 +60,15 @@ on:
         type: boolean
   # branch.yml runs this file on the push of a branch that has no pull request;
   # the inputs of the dispatch read as empty there, as on a push.
+  # tests.yml calls it twice more on a pull request that raises the version (scripts/ci_hunt.py): `copy` keeps the artifacts and the concurrency group
+  # of the two copies apart, they are in one run.
   workflow_call:
+    inputs:
+      copy:
+        description: "the suffix of this copy (-copy2, -copy3); empty for the run of the workflow itself"
+        required: false
+        default: ""
+        type: string
 
 permissions:
   contents: read
@@ -85,7 +93,7 @@ permissions:
 # pending run is not replaced by a newer one either (a group with a fixed name
 # drops the older pending run, cancel or not).
 concurrency:
-  group: e2e-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
+  group: e2e-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}${{ inputs.copy }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Engine and GeoIP downloads go through the release API with this token.
@@ -107,6 +115,7 @@ jobs:
     with:
       from-branch: ${{ github.event_name == 'pull_request' || github.ref != 'refs/heads/main' }}
       caller: e2e
+      copy: ${{ inputs.copy }}
 
   # THE UBUNTU PACKAGES OF THE LINUX JOBS, from Ubuntu's archive once per runner image and list (linux-deps.yml), never by a job: a run lost a green leg to its time
   # limit because a mirror served `playwright install-deps firefox` at 102 kB/s. One list for every Linux job of this file: xvfb (with xauth, its recommend, for
@@ -120,7 +129,7 @@ jobs:
     if: needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a'
     uses: ./.github/workflows/linux-deps.yml
     with:
-      name: e2e
+      name: e2e${{ inputs.copy }}
       packages: xvfb strace gdb elfutils iproute2 nftables libnss3-tools
       playwright_wrapper_ref: ${{ github.sha }}
 
@@ -339,10 +348,10 @@ jobs:
           sudo chmod -R go+rX /opt/ff
           ROOT_FF="/opt/ff/$(basename "$FF")"
           JUNIT="${RUNNER_TEMP}/root-e2e.xml"
-          sudo -H -E env -u PYTEST_ADDOPTS -u XDG_RUNTIME_DIR INVPW_REQUIRE_TRAP=1 "PATH=$PATH" INVPW_BINARY_PATH="$ROOT_FF" STEALTHFOX_E2E_BINARY="$ROOT_FF" bash scripts/ci_run_in_private_resolver.sh python -m pytest $ROOT_FILES $ROOT_NODES -m e2e -o addopts='' -o junit_family=xunit2 -q -p no:cacheprovider -p no:rerunfailures -rs --junitxml="$JUNIT" || true
+          sudo -H -E env -u PYTEST_ADDOPTS -u XDG_RUNTIME_DIR INVPW_REQUIRE_TRAP=1 "PATH=$PATH" INVPW_BINARY_PATH="$ROOT_FF" STEALTHFOX_E2E_BINARY="$ROOT_FF" bash scripts/ci_run_in_private_resolver.sh python -m pytest $ROOT_FILES $ROOT_NODES -m e2e -o addopts='' -o junit_family=xunit2 -q -p no:cacheprovider -p no:rerunfailures -rfEs --junitxml="$JUNIT" || true
           # The tests that ask for the resolver trap, as root too, in a run and a junit of their own: both runs end before the count is read, so a red of one does not hide the other.
           TRAP_JUNIT="${RUNNER_TEMP}/root-trap-e2e.xml"
-          sudo -H -E env -u PYTEST_ADDOPTS -u XDG_RUNTIME_DIR INVPW_REQUIRE_TRAP=1 "PATH=$PATH" INVPW_BINARY_PATH="$ROOT_FF" STEALTHFOX_E2E_BINARY="$ROOT_FF" bash scripts/ci_run_in_private_resolver.sh python -m pytest $TRAP_NODES -m e2e -o addopts='' -o junit_family=xunit2 -q -p no:cacheprovider -p no:rerunfailures -rs --junitxml="$TRAP_JUNIT" || true
+          sudo -H -E env -u PYTEST_ADDOPTS -u XDG_RUNTIME_DIR INVPW_REQUIRE_TRAP=1 "PATH=$PATH" INVPW_BINARY_PATH="$ROOT_FF" STEALTHFOX_E2E_BINARY="$ROOT_FF" bash scripts/ci_run_in_private_resolver.sh python -m pytest $TRAP_NODES -m e2e -o addopts='' -o junit_family=xunit2 -q -p no:cacheprovider -p no:rerunfailures -rfEs --junitxml="$TRAP_JUNIT" || true
           python - <<'PY'
           import os, sys, xml.etree.ElementTree as ET
           bad = []
@@ -376,7 +385,7 @@ jobs:
         run: |
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           JUNIT="${RUNNER_TEMP}/sandbox-e2e.xml"
-          xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" env -u PYTEST_ADDOPTS INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -m pytest $SANDBOX_FILES $SANDBOX_NODES -m e2e -o addopts='' -o junit_family=xunit2 -q -p no:cacheprovider -p no:rerunfailures -rs --junitxml="$JUNIT" || true
+          xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" env -u PYTEST_ADDOPTS INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -m pytest $SANDBOX_FILES $SANDBOX_NODES -m e2e -o addopts='' -o junit_family=xunit2 -q -p no:cacheprovider -p no:rerunfailures -rfEs --junitxml="$JUNIT" || true
           python - <<'PY'
           import os, sys, xml.etree.ElementTree as ET
           root = ET.parse(os.path.join(os.environ["RUNNER_TEMP"], "sandbox-e2e.xml")).getroot()
@@ -418,7 +427,7 @@ jobs:
           sudo chmod -R go+rX /opt/ff
           ROOT_FF="/opt/ff/$(basename "$FF")"
           TRAP_JUNIT="${RUNNER_TEMP}/root-trap-context-e2e.xml"
-          sudo -H -E env -u PYTEST_ADDOPTS -u XDG_RUNTIME_DIR INVPW_REQUIRE_TRAP=1 "PATH=$PATH" INVPW_BINARY_PATH="$ROOT_FF" STEALTHFOX_E2E_BINARY="$ROOT_FF" bash scripts/ci_run_in_private_resolver.sh python -m pytest $TRAP_NODES -m e2e -o addopts='' -o junit_family=xunit2 -q -p no:cacheprovider -p no:rerunfailures -rs --junitxml="$TRAP_JUNIT" || true
+          sudo -H -E env -u PYTEST_ADDOPTS -u XDG_RUNTIME_DIR INVPW_REQUIRE_TRAP=1 "PATH=$PATH" INVPW_BINARY_PATH="$ROOT_FF" STEALTHFOX_E2E_BINARY="$ROOT_FF" bash scripts/ci_run_in_private_resolver.sh python -m pytest $TRAP_NODES -m e2e -o addopts='' -o junit_family=xunit2 -q -p no:cacheprovider -p no:rerunfailures -rfEs --junitxml="$TRAP_JUNIT" || true
           python - <<'PY'
           import os, sys, xml.etree.ElementTree as ET
           root = ET.parse(os.path.join(os.environ["RUNNER_TEMP"], "root-trap-context-e2e.xml")).getroot()
@@ -477,7 +486,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: e2e-watchdog-linux-${{ matrix.part }}-${{ github.run_id }}-${{ github.run_attempt }}
+          name: e2e-watchdog-linux-${{ matrix.part }}-${{ github.run_id }}-${{ github.run_attempt }}${{ inputs.copy }}
           path: ${{ runner.temp }}/e2e-watchdog.log
           if-no-files-found: warn
           retention-days: 14
@@ -488,7 +497,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: e2e-junit-linux-${{ matrix.part }}-${{ github.run_id }}-${{ github.run_attempt }}
+          name: e2e-junit-linux-${{ matrix.part }}-${{ github.run_id }}-${{ github.run_attempt }}${{ inputs.copy }}
           path: |
             ${{ runner.temp }}/e2e-junit-*.xml
             ${{ runner.temp }}/root-e2e.xml
@@ -505,7 +514,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: invpw-evidence-linux-${{ matrix.part }}-${{ github.run_id }}-${{ github.run_attempt }}
+          name: invpw-evidence-linux-${{ matrix.part }}-${{ github.run_id }}-${{ github.run_attempt }}${{ inputs.copy }}
           path: ${{ runner.temp }}/invpw-evidence
           if-no-files-found: ignore
           retention-days: 14
@@ -625,7 +634,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: invpw-evidence-windows-control-a-${{ github.run_id }}-${{ github.run_attempt }}
+          name: invpw-evidence-windows-control-a-${{ github.run_id }}-${{ github.run_attempt }}${{ inputs.copy }}
           path: ${{ runner.temp }}/invpw-evidence
           if-no-files-found: ignore
           retention-days: 14
@@ -771,7 +780,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: e2e-watchdog-windows-${{ matrix.part }}-${{ github.run_id }}-${{ github.run_attempt }}
+          name: e2e-watchdog-windows-${{ matrix.part }}-${{ github.run_id }}-${{ github.run_attempt }}${{ inputs.copy }}
           path: ${{ runner.temp }}/e2e-watchdog.log
           if-no-files-found: warn
           retention-days: 14
@@ -779,7 +788,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: e2e-junit-windows-${{ matrix.part }}-${{ github.run_id }}-${{ github.run_attempt }}
+          name: e2e-junit-windows-${{ matrix.part }}-${{ github.run_id }}-${{ github.run_attempt }}${{ inputs.copy }}
           path: ${{ runner.temp }}/e2e-junit-*.xml
           if-no-files-found: warn
           retention-days: 14
@@ -791,7 +800,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: invpw-evidence-windows-${{ matrix.part }}-${{ github.run_id }}-${{ github.run_attempt }}
+          name: invpw-evidence-windows-${{ matrix.part }}-${{ github.run_id }}-${{ github.run_attempt }}${{ inputs.copy }}
           path: ${{ runner.temp }}/invpw-evidence
           if-no-files-found: ignore
           retention-days: 14
@@ -880,7 +889,7 @@ jobs:
         env:
           PYTHONUNBUFFERED: "1"
         run: |
-          xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" env -u PYTEST_ADDOPTS INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_ab_network_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rs -v --junitxml="$RUNNER_TEMP/network-e2e.xml"
+          xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" env -u PYTEST_ADDOPTS INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_ab_network_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rfEs -v --junitxml="$RUNNER_TEMP/network-e2e.xml"
           python - "$RUNNER_TEMP/network-e2e.xml" <<'PY'
           import sys, xml.etree.ElementTree as ET
           root = ET.parse(sys.argv[1]).getroot()
@@ -902,7 +911,7 @@ jobs:
         env:
           PYTHONUNBUFFERED: "1"
         run: |
-          xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" env -u PYTEST_ADDOPTS INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_the_channel_asks_the_https_record_of_its_origin_as_retail_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rs -v --junitxml="$RUNNER_TEMP/channel-https-e2e.xml"
+          xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" env -u PYTEST_ADDOPTS INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_the_channel_asks_the_https_record_of_its_origin_as_retail_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rfEs -v --junitxml="$RUNNER_TEMP/channel-https-e2e.xml"
           python - "$RUNNER_TEMP/channel-https-e2e.xml" <<'PY'
           import sys, xml.etree.ElementTree as ET
           root = ET.parse(sys.argv[1]).getroot()
@@ -921,7 +930,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: invpw-evidence-network-${{ github.run_id }}-${{ github.run_attempt }}
+          name: invpw-evidence-network-${{ github.run_id }}-${{ github.run_attempt }}${{ inputs.copy }}
           path: |
             ${{ runner.temp }}/invpw-evidence
             ${{ runner.temp }}/network-e2e.xml
@@ -1014,7 +1023,7 @@ jobs:
         env:
           PYTHONUNBUFFERED: "1"
         run: |
-          xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" env -u PYTEST_ADDOPTS INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_connects_to_a_proxy_that_asks_for_credentials_are_as_retail_sends_them_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rs -v --junitxml="$RUNNER_TEMP/proxy-credentials-e2e.xml"
+          xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" env -u PYTEST_ADDOPTS INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_connects_to_a_proxy_that_asks_for_credentials_are_as_retail_sends_them_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rfEs -v -s --durations=0 --junitxml="$RUNNER_TEMP/proxy-credentials-e2e.xml"
           python - "$RUNNER_TEMP/proxy-credentials-e2e.xml" <<'PY'
           import sys, xml.etree.ElementTree as ET
           root = ET.parse(sys.argv[1]).getroot()
@@ -1033,7 +1042,7 @@ jobs:
         env:
           PYTHONUNBUFFERED: "1"
         run: |
-          xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" env -u PYTEST_ADDOPTS INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_the_doh_questions_of_a_visit_behind_a_proxy_are_the_ones_retail_asks_direct_per_host_and_type_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rs -v --junitxml="$RUNNER_TEMP/doh-questions-e2e.xml"
+          xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" env -u PYTEST_ADDOPTS INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_the_doh_questions_of_a_visit_behind_a_proxy_are_the_ones_retail_asks_direct_per_host_and_type_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rfEs -v --junitxml="$RUNNER_TEMP/doh-questions-e2e.xml"
           python - "$RUNNER_TEMP/doh-questions-e2e.xml" <<'PY'
           import sys, xml.etree.ElementTree as ET
           root = ET.parse(sys.argv[1]).getroot()
@@ -1052,7 +1061,7 @@ jobs:
         env:
           PYTHONUNBUFFERED: "1"
         run: |
-          xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" env -u PYTEST_ADDOPTS INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_a_slow_doh_ends_a_lookup_at_the_trr_only_timeout_as_retail_in_trr_mode_3_e2e.py::test_a_slow_doh_reads_behind_a_proxy_as_at_home_in_trr_mode_3 -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rs -v --junitxml="$RUNNER_TEMP/slow-doh-e2e.xml"
+          xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" env -u PYTEST_ADDOPTS INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_a_slow_doh_ends_a_lookup_at_the_trr_only_timeout_as_retail_in_trr_mode_3_e2e.py::test_a_slow_doh_reads_behind_a_proxy_as_at_home_in_trr_mode_3 -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rfEs -v --junitxml="$RUNNER_TEMP/slow-doh-e2e.xml"
           python - "$RUNNER_TEMP/slow-doh-e2e.xml" <<'PY'
           import sys, xml.etree.ElementTree as ET
           root = ET.parse(sys.argv[1]).getroot()
@@ -1070,7 +1079,7 @@ jobs:
         env:
           PYTHONUNBUFFERED: "1"
         run: |
-          xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" env -u PYTEST_ADDOPTS INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_speak_of_a_declared_voice_ends_as_retail_on_windows_and_as_error_on_linux_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rs -v --junitxml="$RUNNER_TEMP/speak-e2e.xml"
+          xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" env -u PYTEST_ADDOPTS INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_speak_of_a_declared_voice_ends_as_retail_on_windows_and_as_error_on_linux_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rfEs -v --junitxml="$RUNNER_TEMP/speak-e2e.xml"
           python - "$RUNNER_TEMP/speak-e2e.xml" <<'PY'
           import sys, xml.etree.ElementTree as ET
           root = ET.parse(sys.argv[1]).getroot()
@@ -1088,7 +1097,7 @@ jobs:
         env:
           PYTHONUNBUFFERED: "1"
         run: |
-          xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" env -u PYTEST_ADDOPTS INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_an_http_page_in_a_connect_to_the_origin_reads_as_retail_in_the_absolute_form_when_the_origin_has_an_https_record_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rs -v --junitxml="$RUNNER_TEMP/connect-https-rr-e2e.xml"
+          xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" env -u PYTEST_ADDOPTS INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_an_http_page_in_a_connect_to_the_origin_reads_as_retail_in_the_absolute_form_when_the_origin_has_an_https_record_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rfEs -v --junitxml="$RUNNER_TEMP/connect-https-rr-e2e.xml"
           python - "$RUNNER_TEMP/connect-https-rr-e2e.xml" <<'PY'
           import sys, xml.etree.ElementTree as ET
           root = ET.parse(sys.argv[1]).getroot()
@@ -1107,7 +1116,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: invpw-evidence-network-cells-${{ matrix.part }}-${{ github.run_id }}-${{ github.run_attempt }}
+          name: invpw-evidence-network-cells-${{ matrix.part }}-${{ github.run_id }}-${{ github.run_attempt }}${{ inputs.copy }}
           path: |
             ${{ runner.temp }}/invpw-evidence
             ${{ runner.temp }}/proxy-credentials-e2e.xml
@@ -1209,7 +1218,7 @@ jobs:
         env:
           PYTHONUNBUFFERED: "1"
         run: |
-          INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_ab_network_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rs -v --junitxml="$RUNNER_TEMP/network-e2e.xml"
+          INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_ab_network_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rfEs -v --junitxml="$RUNNER_TEMP/network-e2e.xml"
           python - "$RUNNER_TEMP/network-e2e.xml" <<'PY'
           import sys, xml.etree.ElementTree as ET
           root = ET.parse(sys.argv[1]).getroot()
@@ -1231,7 +1240,7 @@ jobs:
         env:
           PYTHONUNBUFFERED: "1"
         run: |
-          INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_the_channel_asks_the_https_record_of_its_origin_as_retail_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rs -v --junitxml="$RUNNER_TEMP/channel-https-e2e.xml"
+          INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_the_channel_asks_the_https_record_of_its_origin_as_retail_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rfEs -v --junitxml="$RUNNER_TEMP/channel-https-e2e.xml"
           python - "$RUNNER_TEMP/channel-https-e2e.xml" <<'PY'
           import sys, xml.etree.ElementTree as ET
           root = ET.parse(sys.argv[1]).getroot()
@@ -1259,7 +1268,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: invpw-evidence-network-windows-${{ github.run_id }}-${{ github.run_attempt }}
+          name: invpw-evidence-network-windows-${{ github.run_id }}-${{ github.run_attempt }}${{ inputs.copy }}
           path: |
             ${{ runner.temp }}/invpw-evidence
             ${{ runner.temp }}/network-e2e.xml
@@ -1364,7 +1373,7 @@ jobs:
         env:
           PYTHONUNBUFFERED: "1"
         run: |
-          INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_connects_to_a_proxy_that_asks_for_credentials_are_as_retail_sends_them_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rs -v --junitxml="$RUNNER_TEMP/proxy-credentials-e2e.xml"
+          INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_connects_to_a_proxy_that_asks_for_credentials_are_as_retail_sends_them_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rfEs -v -s --durations=0 --junitxml="$RUNNER_TEMP/proxy-credentials-e2e.xml"
           python - "$RUNNER_TEMP/proxy-credentials-e2e.xml" <<'PY'
           import sys, xml.etree.ElementTree as ET
           root = ET.parse(sys.argv[1]).getroot()
@@ -1383,7 +1392,7 @@ jobs:
         env:
           PYTHONUNBUFFERED: "1"
         run: |
-          INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_the_doh_questions_of_a_visit_behind_a_proxy_are_the_ones_retail_asks_direct_per_host_and_type_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rs -v --junitxml="$RUNNER_TEMP/doh-questions-e2e.xml"
+          INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_the_doh_questions_of_a_visit_behind_a_proxy_are_the_ones_retail_asks_direct_per_host_and_type_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rfEs -v --junitxml="$RUNNER_TEMP/doh-questions-e2e.xml"
           python - "$RUNNER_TEMP/doh-questions-e2e.xml" <<'PY'
           import sys, xml.etree.ElementTree as ET
           root = ET.parse(sys.argv[1]).getroot()
@@ -1402,7 +1411,7 @@ jobs:
         env:
           PYTHONUNBUFFERED: "1"
         run: |
-          INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_a_slow_doh_ends_a_lookup_at_the_trr_only_timeout_as_retail_in_trr_mode_3_e2e.py::test_a_slow_doh_reads_behind_a_proxy_as_at_home_in_trr_mode_3 -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rs -v --junitxml="$RUNNER_TEMP/slow-doh-e2e.xml"
+          INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_a_slow_doh_ends_a_lookup_at_the_trr_only_timeout_as_retail_in_trr_mode_3_e2e.py::test_a_slow_doh_reads_behind_a_proxy_as_at_home_in_trr_mode_3 -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rfEs -v --junitxml="$RUNNER_TEMP/slow-doh-e2e.xml"
           python - "$RUNNER_TEMP/slow-doh-e2e.xml" <<'PY'
           import sys, xml.etree.ElementTree as ET
           root = ET.parse(sys.argv[1]).getroot()
@@ -1420,7 +1429,7 @@ jobs:
         env:
           PYTHONUNBUFFERED: "1"
         run: |
-          INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_speak_of_a_declared_voice_ends_as_retail_on_windows_and_as_error_on_linux_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rs -v --junitxml="$RUNNER_TEMP/speak-e2e.xml"
+          INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_speak_of_a_declared_voice_ends_as_retail_on_windows_and_as_error_on_linux_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rfEs -v --junitxml="$RUNNER_TEMP/speak-e2e.xml"
           python - "$RUNNER_TEMP/speak-e2e.xml" <<'PY'
           import sys, xml.etree.ElementTree as ET
           root = ET.parse(sys.argv[1]).getroot()
@@ -1438,7 +1447,7 @@ jobs:
         env:
           PYTHONUNBUFFERED: "1"
         run: |
-          INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_an_http_page_in_a_connect_to_the_origin_reads_as_retail_in_the_absolute_form_when_the_origin_has_an_https_record_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rs -v --junitxml="$RUNNER_TEMP/connect-https-rr-e2e.xml"
+          INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_an_http_page_in_a_connect_to_the_origin_reads_as_retail_in_the_absolute_form_when_the_origin_has_an_https_record_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rfEs -v --junitxml="$RUNNER_TEMP/connect-https-rr-e2e.xml"
           python - "$RUNNER_TEMP/connect-https-rr-e2e.xml" <<'PY'
           import sys, xml.etree.ElementTree as ET
           root = ET.parse(sys.argv[1]).getroot()
@@ -1466,7 +1475,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: invpw-evidence-network-cells-windows-${{ matrix.part }}-${{ github.run_id }}-${{ github.run_attempt }}
+          name: invpw-evidence-network-cells-windows-${{ matrix.part }}-${{ github.run_id }}-${{ github.run_attempt }}${{ inputs.copy }}
           path: |
             ${{ runner.temp }}/invpw-evidence
             ${{ runner.temp }}/proxy-credentials-e2e.xml
@@ -1551,7 +1560,7 @@ jobs:
           mapfile -t ARGS < <(tr -d '\r' < "$RUNNER_TEMP/fakeweb_args.txt")
           JUNIT="$RUNNER_TEMP/fakeweb-e2e.xml"
           rc=0
-          xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" env -u PYTEST_ADDOPTS PYTHONPATH=tests INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest "${ARGS[@]}" -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -p _print_failures_at_once -rs -v --junitxml="$JUNIT" || rc=$?
+          xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" env -u PYTEST_ADDOPTS PYTHONPATH=tests INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest "${ARGS[@]}" -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -p _print_failures_at_once -rfEs -v --junitxml="$JUNIT" || rc=$?
           python - "$JUNIT" <<'PY'
           import sys, xml.etree.ElementTree as ET
           sys.path.insert(0, "scripts")
@@ -1577,7 +1586,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: e2e-junit-fakeweb-linux-${{ github.run_id }}-${{ github.run_attempt }}
+          name: e2e-junit-fakeweb-linux-${{ github.run_id }}-${{ github.run_attempt }}${{ inputs.copy }}
           path: ${{ runner.temp }}/fakeweb-e2e.xml
           if-no-files-found: warn
           retention-days: 14
@@ -1585,7 +1594,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: invpw-evidence-fakeweb-linux-${{ github.run_id }}-${{ github.run_attempt }}
+          name: invpw-evidence-fakeweb-linux-${{ github.run_id }}-${{ github.run_attempt }}${{ inputs.copy }}
           path: ${{ runner.temp }}/invpw-evidence
           if-no-files-found: ignore
           retention-days: 14
@@ -1679,7 +1688,7 @@ jobs:
           mapfile -t ARGS < <(tr -d '\r' < "$RUNNER_TEMP/fakeweb_args.txt")
           JUNIT="$RUNNER_TEMP/fakeweb-e2e.xml"
           rc=0
-          PYTHONPATH=tests INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest "${ARGS[@]}" -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -p _print_failures_at_once -rs -v --junitxml="$JUNIT" || rc=$?
+          PYTHONPATH=tests INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest "${ARGS[@]}" -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -p _print_failures_at_once -rfEs -v --junitxml="$JUNIT" || rc=$?
           python - "$JUNIT" <<'PY'
           import sys, xml.etree.ElementTree as ET
           sys.path.insert(0, "scripts")
@@ -1710,7 +1719,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: e2e-junit-fakeweb-windows-${{ github.run_id }}-${{ github.run_attempt }}
+          name: e2e-junit-fakeweb-windows-${{ github.run_id }}-${{ github.run_attempt }}${{ inputs.copy }}
           path: ${{ runner.temp }}/fakeweb-e2e.xml
           if-no-files-found: warn
           retention-days: 14
@@ -1722,7 +1731,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: invpw-evidence-fakeweb-windows-${{ github.run_id }}-${{ github.run_attempt }}
+          name: invpw-evidence-fakeweb-windows-${{ github.run_id }}-${{ github.run_attempt }}${{ inputs.copy }}
           path: ${{ runner.temp }}/invpw-evidence
           if-no-files-found: ignore
           retention-days: 14
@@ -1807,7 +1816,7 @@ jobs:
         env:
           PYTHONUNBUFFERED: "1"
         run: |
-          xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" env -u PYTEST_ADDOPTS INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_ab_host_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rs -v --junitxml="$RUNNER_TEMP/host-e2e.xml"
+          xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" env -u PYTEST_ADDOPTS INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_ab_host_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rfEs -v --junitxml="$RUNNER_TEMP/host-e2e.xml"
           python - "$RUNNER_TEMP/host-e2e.xml" <<'PY'
           import sys, xml.etree.ElementTree as ET
           root = ET.parse(sys.argv[1]).getroot()
@@ -1824,7 +1833,7 @@ jobs:
         env:
           PYTHONUNBUFFERED: "1"
         run: |
-          xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" env -u PYTEST_ADDOPTS INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_ab_host_crash_linux_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rs -v --junitxml="$RUNNER_TEMP/host-crash-e2e.xml"
+          xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" env -u PYTEST_ADDOPTS INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_ab_host_crash_linux_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rfEs -v --junitxml="$RUNNER_TEMP/host-crash-e2e.xml"
           python - "$RUNNER_TEMP/host-crash-e2e.xml" <<'PY'
           import sys, xml.etree.ElementTree as ET
           root = ET.parse(sys.argv[1]).getroot()
@@ -1843,7 +1852,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: invpw-evidence-host-${{ github.run_id }}-${{ github.run_attempt }}
+          name: invpw-evidence-host-${{ github.run_id }}-${{ github.run_attempt }}${{ inputs.copy }}
           path: |
             ${{ runner.temp }}/invpw-evidence
             ${{ runner.temp }}/host-e2e.xml
@@ -1980,7 +1989,7 @@ jobs:
         env:
           PYTHONUNBUFFERED: "1"
         run: |
-          INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_ab_host_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rs -v --junitxml="$RUNNER_TEMP/host-e2e.xml"
+          INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_ab_host_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rfEs -v --junitxml="$RUNNER_TEMP/host-e2e.xml"
           python - "$RUNNER_TEMP/host-e2e.xml" <<'PY'
           import sys, xml.etree.ElementTree as ET
           root = ET.parse(sys.argv[1]).getroot()
@@ -2032,7 +2041,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: invpw-evidence-host-windows-${{ github.run_id }}-${{ github.run_attempt }}
+          name: invpw-evidence-host-windows-${{ github.run_id }}-${{ github.run_attempt }}${{ inputs.copy }}
           path: |
             ${{ runner.temp }}/invpw-evidence
             ${{ runner.temp }}/host-e2e.xml
@@ -2119,7 +2128,7 @@ jobs:
         env:
           PYTHONUNBUFFERED: "1"
         run: |
-          xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" env -u PYTEST_ADDOPTS INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_ab_oracle_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rs -v --junitxml="$RUNNER_TEMP/page-e2e.xml"
+          xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" env -u PYTEST_ADDOPTS INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_ab_oracle_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rfEs -v --junitxml="$RUNNER_TEMP/page-e2e.xml"
           python - "$RUNNER_TEMP/page-e2e.xml" <<'PY'
           import sys, xml.etree.ElementTree as ET
           root = ET.parse(sys.argv[1]).getroot()
@@ -2138,7 +2147,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: invpw-evidence-page-${{ github.run_id }}-${{ github.run_attempt }}
+          name: invpw-evidence-page-${{ github.run_id }}-${{ github.run_attempt }}${{ inputs.copy }}
           path: |
             ${{ runner.temp }}/invpw-evidence
             ${{ runner.temp }}/page-e2e.xml
@@ -2231,7 +2240,7 @@ jobs:
         env:
           PYTHONUNBUFFERED: "1"
         run: |
-          INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_ab_oracle_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rs -v --junitxml="$RUNNER_TEMP/page-e2e.xml"
+          INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_ab_oracle_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rfEs -v --junitxml="$RUNNER_TEMP/page-e2e.xml"
           python - "$RUNNER_TEMP/page-e2e.xml" <<'PY'
           import sys, xml.etree.ElementTree as ET
           root = ET.parse(sys.argv[1]).getroot()
@@ -2259,7 +2268,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: invpw-evidence-page-windows-${{ github.run_id }}-${{ github.run_attempt }}
+          name: invpw-evidence-page-windows-${{ github.run_id }}-${{ github.run_attempt }}${{ inputs.copy }}
           path: |
             ${{ runner.temp }}/invpw-evidence
             ${{ runner.temp }}/page-e2e.xml
@@ -2372,7 +2381,7 @@ jobs:
           AB_ORACLE_SEED_SET: final
           AB_ORACLE_SHARD: ${{ matrix.shard }}/5
         run: |
-          xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" env -u PYTEST_ADDOPTS INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_ab_oracle_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rs -v --junitxml="$RUNNER_TEMP/page-final-e2e.xml"
+          xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" env -u PYTEST_ADDOPTS INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_ab_oracle_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rfEs -v --junitxml="$RUNNER_TEMP/page-final-e2e.xml"
           python - "$RUNNER_TEMP/page-final-e2e.xml" <<'PY'
           import sys, xml.etree.ElementTree as ET
           root = ET.parse(sys.argv[1]).getroot()
@@ -2391,7 +2400,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: invpw-evidence-page-final-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}
+          name: invpw-evidence-page-final-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}${{ inputs.copy }}
           path: |
             ${{ runner.temp }}/invpw-evidence
             ${{ runner.temp }}/page-final-e2e.xml
@@ -2484,7 +2493,7 @@ jobs:
           AB_ORACLE_SEED_SET: final
           AB_ORACLE_SHARD: ${{ matrix.shard }}/5
         run: |
-          INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_ab_oracle_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rs -v --junitxml="$RUNNER_TEMP/page-final-e2e.xml"
+          INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_ab_oracle_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rfEs -v --junitxml="$RUNNER_TEMP/page-final-e2e.xml"
           python - "$RUNNER_TEMP/page-final-e2e.xml" <<'PY'
           import sys, xml.etree.ElementTree as ET
           root = ET.parse(sys.argv[1]).getroot()
@@ -2512,7 +2521,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: invpw-evidence-page-final-windows-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}
+          name: invpw-evidence-page-final-windows-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}${{ inputs.copy }}
           path: |
             ${{ runner.temp }}/invpw-evidence
             ${{ runner.temp }}/page-final-e2e.xml
@@ -2744,7 +2753,7 @@ jobs:
             ( sudo -H -E env -u PYTEST_ADDOPTS -u XDG_RUNTIME_DIR "PATH=$PATH" INVPW_BINARY_PATH="$ROOT_FF" STEALTHFOX_E2E_BINARY="$ROOT_FF" \
               DUALSTACK_NS_PREFIX="$PREFIX" DUALSTACK_PART="$PART/$DUALSTACK_PARTS" DUALSTACK_REPORT_DIR="$RUNNER_TEMP/dualstack-report/part-$PART" \
               GEOIP_USED_OUT="$(dirname "$GEOIP_USED_OUT")/geoip-used-$PART.json" \
-              python -u -m pytest tests/test_dualstack_matrix_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -q -p no:cacheprovider -p no:rerunfailures -rs \
+              python -u -m pytest tests/test_dualstack_matrix_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -q -p no:cacheprovider -p no:rerunfailures -rfEs \
               --basetemp="/tmp/dualstack-work-$PREFIX" --junitxml="$RUNNER_TEMP/dualstack-e2e-$PART.xml"
               echo "$?" > "$RUNNER_TEMP/dualstack-exit-$PART" ) 2>&1 | sed -u "s/^/[part $PART, $PREFIX] /" &
             PIDS+=("$!")
@@ -2806,7 +2815,7 @@ jobs:
           sudo chmod -R go+rX /opt/ff
           ROOT_FF="/opt/ff/$(basename "$FF")"
           sudo -H -E env -u PYTEST_ADDOPTS -u XDG_RUNTIME_DIR "PATH=$PATH" INVPW_BINARY_PATH="$ROOT_FF" STEALTHFOX_E2E_BINARY="$ROOT_FF" GEOIP_USED_OUT="$(dirname "$GEOIP_USED_OUT")/geoip-used-lookup.json" \
-            python -u -m pytest tests/test_a_page_loads_behind_a_proxy_that_takes_the_name_when_the_lookup_of_the_name_gets_no_answer_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rs -v --junitxml="$RUNNER_TEMP/lookup-e2e.xml"
+            python -u -m pytest tests/test_a_page_loads_behind_a_proxy_that_takes_the_name_when_the_lookup_of_the_name_gets_no_answer_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rfEs -v --junitxml="$RUNNER_TEMP/lookup-e2e.xml"
           python - "$RUNNER_TEMP/lookup-e2e.xml" <<'PY'
           import sys, xml.etree.ElementTree as ET
           root = ET.parse(sys.argv[1]).getroot()
@@ -2834,7 +2843,7 @@ jobs:
           sudo chmod -R go+rX /opt/ff
           ROOT_FF="/opt/ff/$(basename "$FF")"
           sudo -H -E env -u PYTEST_ADDOPTS -u XDG_RUNTIME_DIR "PATH=$PATH" DOH_WARM_REPORT_DIR="$RUNNER_TEMP/doh-warm-report" INVPW_BINARY_PATH="$ROOT_FF" STEALTHFOX_E2E_BINARY="$ROOT_FF" GEOIP_USED_OUT="$(dirname "$GEOIP_USED_OUT")/geoip-used-doh-warm.json" \
-            python -u -m pytest tests/test_a_new_context_behind_a_proxy_finds_its_doh_connection_open_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rs -v --junitxml="$RUNNER_TEMP/doh-warm-e2e.xml"
+            python -u -m pytest tests/test_a_new_context_behind_a_proxy_finds_its_doh_connection_open_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rfEs -v --junitxml="$RUNNER_TEMP/doh-warm-e2e.xml"
           python - "$RUNNER_TEMP/doh-warm-e2e.xml" <<'PY'
           import sys, xml.etree.ElementTree as ET
           root = ET.parse(sys.argv[1]).getroot()
@@ -2862,7 +2871,7 @@ jobs:
           sudo chmod -R go+rX /opt/ff
           ROOT_FF="/opt/ff/$(basename "$FF")"
           sudo -H -E env -u PYTEST_ADDOPTS -u XDG_RUNTIME_DIR "PATH=$PATH" INVPW_BINARY_PATH="$ROOT_FF" STEALTHFOX_E2E_BINARY="$ROOT_FF" GEOIP_USED_OUT="$(dirname "$GEOIP_USED_OUT")/geoip-used-doh-close.json" \
-            python -u -m pytest tests/test_closing_a_context_ends_the_doh_lookups_it_holds_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rs -v --junitxml="$RUNNER_TEMP/doh-close-e2e.xml"
+            python -u -m pytest tests/test_closing_a_context_ends_the_doh_lookups_it_holds_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rfEs -v --junitxml="$RUNNER_TEMP/doh-close-e2e.xml"
           python - "$RUNNER_TEMP/doh-close-e2e.xml" <<'PY'
           import sys, xml.etree.ElementTree as ET
           root = ET.parse(sys.argv[1]).getroot()
@@ -2890,7 +2899,7 @@ jobs:
           sudo chmod -R go+rX /opt/ff
           ROOT_FF="/opt/ff/$(basename "$FF")"
           sudo -H -E env -u PYTEST_ADDOPTS -u XDG_RUNTIME_DIR "PATH=$PATH" INVPW_BINARY_PATH="$ROOT_FF" STEALTHFOX_E2E_BINARY="$ROOT_FF" GEOIP_USED_OUT="$(dirname "$GEOIP_USED_OUT")/geoip-used-captive-portal.json" \
-            python -u -m pytest tests/test_the_proxy_sees_one_request_without_credentials_for_the_captive_portal_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rs -v --junitxml="$RUNNER_TEMP/captive-portal-e2e.xml"
+            python -u -m pytest tests/test_the_proxy_sees_one_request_without_credentials_for_the_captive_portal_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rfEs -v --junitxml="$RUNNER_TEMP/captive-portal-e2e.xml"
           python - "$RUNNER_TEMP/captive-portal-e2e.xml" <<'PY'
           import sys, xml.etree.ElementTree as ET
           root = ET.parse(sys.argv[1]).getroot()
@@ -2934,7 +2943,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: dualstack-linux-${{ matrix.pair }}-${{ github.run_id }}-${{ github.run_attempt }}
+          name: dualstack-linux-${{ matrix.pair }}-${{ github.run_id }}-${{ github.run_attempt }}${{ inputs.copy }}
           path: |
             ${{ runner.temp }}/dualstack-report
             ${{ runner.temp }}/invpw-evidence
@@ -2958,7 +2967,7 @@ jobs:
   e2e-dualstack-run-seconds:
     name: e2e (dualstack, linux, seconds of each run)
     needs: [core-on-index, e2e-dualstack-linux]
-    if: always() && needs.core-on-index.outputs.available == 'true' && needs.e2e-dualstack-linux.result != 'skipped'
+    if: always() && !inputs.copy && needs.core-on-index.outputs.available == 'true' && needs.e2e-dualstack-linux.result != 'skipped'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -2989,7 +2998,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: dualstack-run-seconds-${{ github.run_id }}-${{ github.run_attempt }}
+          name: dualstack-run-seconds-${{ github.run_id }}-${{ github.run_attempt }}${{ inputs.copy }}
           path: ${{ runner.temp }}/dualstack-run-seconds/dualstack_run_seconds.json
           if-no-files-found: warn
           retention-days: 14
@@ -3131,7 +3140,7 @@ jobs:
           PYTHONUNBUFFERED: "1"
         run: |
           mkdir -p "$RUNNER_TEMP/dualstack-report"
-          INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" DUALSTACK_PART="${{ matrix.part }}/$DUALSTACK_PARTS" DUALSTACK_REPORT_DIR="$RUNNER_TEMP/dualstack-report" python -u -m pytest tests/test_dualstack_matrix_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rs -v --junitxml="$RUNNER_TEMP/dualstack-e2e.xml"
+          INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" DUALSTACK_PART="${{ matrix.part }}/$DUALSTACK_PARTS" DUALSTACK_REPORT_DIR="$RUNNER_TEMP/dualstack-report" python -u -m pytest tests/test_dualstack_matrix_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rfEs -v --junitxml="$RUNNER_TEMP/dualstack-e2e.xml"
           python - "$RUNNER_TEMP/dualstack-e2e.xml" <<'PY'
           import sys, xml.etree.ElementTree as ET
           root = ET.parse(sys.argv[1]).getroot()
@@ -3140,6 +3149,10 @@ jobs:
           print(counts)
           sys.exit(0 if counts == {"tests": 3, "failures": 0, "errors": 0, "skipped": 0} else 1)
           PY
+      # Two Windows jobs of this matrix were canceled by themselves while every other one passed: what the program of GitHub wrote about renewing the job (times and host names only).
+      - name: What the program of GitHub wrote about renewing this job
+        if: always()
+        run: python scripts/runner_renewals.py
       # The page behind a proxy that takes the name, once for the system (the first part): tests/test_a_page_loads_behind_a_proxy_that_takes_the_name_when_the_lookup_of_the_name_gets_no_answer_e2e.py, a file of the row
       # wrapper.e2e.doh, which no other job of this file runs. Retail Firefox 159 and ours behind the same class of proxy, on loopback, on the engine the core of the lab seals (the input `core_ref` of a dispatch names
       # another core, and with it another engine). Its verdict is its own: it runs whatever the matrix said, and its own GeoIP record keeps the record of the part apart.
@@ -3149,7 +3162,7 @@ jobs:
         env:
           PYTHONUNBUFFERED: "1"
         run: |
-          GEOIP_USED_OUT="$(dirname "$GEOIP_USED_OUT")/geoip-used-lookup.json" INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_a_page_loads_behind_a_proxy_that_takes_the_name_when_the_lookup_of_the_name_gets_no_answer_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rs -v --junitxml="$RUNNER_TEMP/lookup-e2e.xml"
+          GEOIP_USED_OUT="$(dirname "$GEOIP_USED_OUT")/geoip-used-lookup.json" INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_a_page_loads_behind_a_proxy_that_takes_the_name_when_the_lookup_of_the_name_gets_no_answer_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rfEs -v --junitxml="$RUNNER_TEMP/lookup-e2e.xml"
           python - "$RUNNER_TEMP/lookup-e2e.xml" <<'PY'
           import sys, xml.etree.ElementTree as ET
           root = ET.parse(sys.argv[1]).getroot()
@@ -3171,7 +3184,7 @@ jobs:
           PYTHONUNBUFFERED: "1"
         run: |
           mkdir -p "$RUNNER_TEMP/doh-warm-report"
-          GEOIP_USED_OUT="$(dirname "$GEOIP_USED_OUT")/geoip-used-doh-warm.json" DOH_WARM_REPORT_DIR="$RUNNER_TEMP/doh-warm-report" INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_a_new_context_behind_a_proxy_finds_its_doh_connection_open_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rs -v --junitxml="$RUNNER_TEMP/doh-warm-e2e.xml"
+          GEOIP_USED_OUT="$(dirname "$GEOIP_USED_OUT")/geoip-used-doh-warm.json" DOH_WARM_REPORT_DIR="$RUNNER_TEMP/doh-warm-report" INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_a_new_context_behind_a_proxy_finds_its_doh_connection_open_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rfEs -v --junitxml="$RUNNER_TEMP/doh-warm-e2e.xml"
           python - "$RUNNER_TEMP/doh-warm-e2e.xml" <<'PY'
           import sys, xml.etree.ElementTree as ET
           root = ET.parse(sys.argv[1]).getroot()
@@ -3193,7 +3206,7 @@ jobs:
         env:
           PYTHONUNBUFFERED: "1"
         run: |
-          GEOIP_USED_OUT="$(dirname "$GEOIP_USED_OUT")/geoip-used-doh-close.json" INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_closing_a_context_ends_the_doh_lookups_it_holds_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rs -v --junitxml="$RUNNER_TEMP/doh-close-e2e.xml"
+          GEOIP_USED_OUT="$(dirname "$GEOIP_USED_OUT")/geoip-used-doh-close.json" INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_closing_a_context_ends_the_doh_lookups_it_holds_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rfEs -v --junitxml="$RUNNER_TEMP/doh-close-e2e.xml"
           python - "$RUNNER_TEMP/doh-close-e2e.xml" <<'PY'
           import sys, xml.etree.ElementTree as ET
           root = ET.parse(sys.argv[1]).getroot()
@@ -3215,7 +3228,7 @@ jobs:
         env:
           PYTHONUNBUFFERED: "1"
         run: |
-          GEOIP_USED_OUT="$(dirname "$GEOIP_USED_OUT")/geoip-used-captive-portal.json" INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_the_proxy_sees_one_request_without_credentials_for_the_captive_portal_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rs -v --junitxml="$RUNNER_TEMP/captive-portal-e2e.xml"
+          GEOIP_USED_OUT="$(dirname "$GEOIP_USED_OUT")/geoip-used-captive-portal.json" INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_the_proxy_sees_one_request_without_credentials_for_the_captive_portal_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rfEs -v --junitxml="$RUNNER_TEMP/captive-portal-e2e.xml"
           python - "$RUNNER_TEMP/captive-portal-e2e.xml" <<'PY'
           import sys, xml.etree.ElementTree as ET
           root = ET.parse(sys.argv[1]).getroot()
@@ -3249,7 +3262,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: dualstack-windows-${{ matrix.part }}-${{ github.run_id }}-${{ github.run_attempt }}
+          name: dualstack-windows-${{ matrix.part }}-${{ github.run_id }}-${{ github.run_attempt }}${{ inputs.copy }}
           path: |
             ${{ runner.temp }}/dualstack-report
             ${{ runner.temp }}/dualstack-e2e.xml
@@ -3274,7 +3287,7 @@ jobs:
   e2e-dualstack-run-seconds-windows:
     name: e2e (dualstack, windows, seconds of each run)
     needs: [core-on-index, e2e-dualstack-windows]
-    if: always() && needs.core-on-index.outputs.available == 'true' && needs.e2e-dualstack-windows.result != 'skipped'
+    if: always() && !inputs.copy && needs.core-on-index.outputs.available == 'true' && needs.e2e-dualstack-windows.result != 'skipped'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -3305,7 +3318,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: dualstack-run-seconds-windows-${{ github.run_id }}-${{ github.run_attempt }}
+          name: dualstack-run-seconds-windows-${{ github.run_id }}-${{ github.run_attempt }}${{ inputs.copy }}
           path: ${{ runner.temp }}/dualstack-run-seconds-windows/dualstack_run_seconds_windows.json
           if-no-files-found: warn
           retention-days: 14

@@ -247,7 +247,8 @@ def test_a_step_with_no_hold_is_not_busy_when_every_closed_request_was_heard(sta
 def test_a_hung_step_keeps_what_its_message_says_as_data(state, monkeypatch):
     records = walk_one_step(monkeypatch, state, Context(idle_after_ms=None), a_step_with(False, ["/api/items"], []))
     facts = records[0].get("hung_facts")
-    assert facts == {"noise_done": True, "timed_out": True, "open": ["fetch api/items"], "holds": [], "unheard": [["A/api/items", 1, 0]]}, records[0]
+    assert facts == {"noise_done": True, "timed_out": True, "open": ["fetch api/items"], "holds": [], "unheard": [["A/api/items", 1, 0]],
+                     "at_site": ["at the site, A/api/items: received 1, ended by its handler 1, closed by the browser 0"]}, records[0]
     assert "closed by the site in this step, end not heard by the client: A/api/items (closed 1, ends heard 0)" in records[0]["hung"].splitlines()
 
 
@@ -271,6 +272,7 @@ def test_nothing_within_the_guard_is_hung_and_the_message_says_what_the_client_s
         "holds open until a later step: none",
         "closed by the site in this step, end not heard by the client: none",
         "last request event the client heard: request GET A/r?kind=json&id=late7",
+        "at the site, A/r?kind=json&id=late7: received 0, ended by its handler 0, closed by the browser 0",
     ]
     assert log[0]["idle_error"] == lines[0] and log[0]["open_at_idle_end"] == ["fetch r?kind=json&id=late7"]
     assert {"m_action_end", "m_idle_end", "t_idle_end", "in_flight_at_idle_end"} <= set(log[0])

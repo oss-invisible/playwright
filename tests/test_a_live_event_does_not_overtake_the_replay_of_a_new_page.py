@@ -137,8 +137,6 @@ def test_a_patch_of_the_class_made_after_the_browser_was_built_still_sees_the_ev
 def test_a_gate_that_is_never_let_go_costs_the_reader_one_wait_and_is_said():
     """The bound is on the hold, not on each event: the first event waits GATE_WAIT_S, the next ones are delivered at once, and the
     connection records it."""
-    import time
-
     world = World()
     held, release, got = threading.Event(), threading.Event(), []
     try:
@@ -152,14 +150,12 @@ def test_a_gate_that_is_never_let_go_costs_the_reader_one_wait_and_is_said():
         t.start()
         assert held.wait(5)
         world.conn.add_listener(lambda m, p, s: got.append(m) if s == "S-stuck" else None)
-        began = time.monotonic()
         for n in range(3):
             world.conn.dispatch_event("Page.e%d" % n, {}, "S-stuck")
-        took = time.monotonic() - began
         assert got == ["Page.e0", "Page.e1", "Page.e2"], got
-        assert took < 1.0, "the reader waited %.2fs for three events: the bound is per event" % took
+        # the gate is held for good, so every wait of the reader ends at its bound and is counted and said: one of them, not one per event
         assert world.browser._gate_timeouts == 1
-        assert any("events gate" in str(e) for e in world.conn.handler_errors), world.conn.handler_errors
+        assert [e for e in world.conn.handler_errors if "events gate" in str(e)] == world.conn.handler_errors and len(world.conn.handler_errors) == 1, world.conn.handler_errors
     finally:
         release.set()
         world.close()

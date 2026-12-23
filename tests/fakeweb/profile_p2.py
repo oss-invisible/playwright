@@ -14,10 +14,10 @@ import json
 import pathlib
 import re
 import time
-from urllib.parse import urlsplit
+from urllib.parse import parse_qsl, urlsplit
 
 from fakeweb import sites
-from fakeweb.profile_p4 import HANG_GUARD_MS, first_line, timed_out
+from fakeweb.profile_p4 import HANG_GUARD_MS, at_the_site, first_line, timed_out
 
 BLOCKED = ("image", "media")
 PAGES = pathlib.Path(__file__).with_name("pages.json")
@@ -174,6 +174,10 @@ def hung_message(url, heard, may_lose_url, state, mark, norm, guard_ms, exc):
             "; ".join("%s (closed %d, ends heard %d)" % (norm(u), c, e) for u, c, e in detail["unheard"]) or "none"),
         "last request event the client heard: %s" % ("none" if last is None else "%s %s %s" % (last[0], last[1], norm(last[2]))),
     ]
+    if state is not None:
+        with state.lock:
+            records = state.records[mark:]
+        lines += at_the_site(list(heard.open.values()) + [u for u, _c, _e in detail["unheard"]], records, state.origins, norm)
     return "\n".join(lines)
 
 
@@ -183,8 +187,21 @@ def hung_facts(heard, may_lose_url, state, mark, committed, last_m, exc):
         _yes, detail = unsettled_now(heard, may_lose_url, state, mark)
     except Exception as problem:
         detail = {"open": ["not readable: %s" % first_line(problem)], "unheard": []}
+    received = None
+    if state is not None and len(detail["open"]) == 1:
+        with state.lock:
+            received = sum(1 for r in state.records[mark:] if r.get("ev") == "request" and _site_url(state, r) == detail["open"][0])
     return {"committed": committed, "timed_out": timed_out(exc), "open": detail["open"], "unheard": [list(u) for u in detail["unheard"]],
-            "silence_s": None if last_m is None else round(time.perf_counter() - last_m, 3)}
+            "received": received, "silence_s": None if last_m is None else round(time.perf_counter() - last_m, 3)}
+
+
+def page_aborted(page, hang_guard_ms=HANG_GUARD_MS):
+    """The ids of the fetches the page itself saw end in AbortError (`abortedFetches` of the pattern in sites.py), None when the page cannot be asked (a page that
+    answers nothing within the hang guard included)."""
+    try:
+        return page.wait_for_function("() => window.abortedFetches || []", timeout=hang_guard_ms).json_value()      # an array is truthy: the first answer ends the wait
+    except Exception:
+        return None
 
 
 def navigate(page, url, *, hang_guard_ms=HANG_GUARD_MS, may_lose_url=None, state=None, client_log=None, lifecycle_probe=None):
@@ -272,6 +289,8 @@ def navigate(page, url, *, hang_guard_ms=HANG_GUARD_MS, may_lose_url=None, state
                               % (", ".join(norm(u) for u in sorted(heard.open.values())) or "none"))[:200]
             else:
                 rec["hung_facts"] = hung_facts(heard, may_lose_url, state, mark, committed, last_m[0], failure)
+                if committed and may_lose_url:
+                    rec["hung_facts"]["aborted"] = page_aborted(page, hang_guard_ms)
                 rec["hung"] = hung_message(url, heard, may_lose_url, state, mark, norm, hang_guard_ms, failure)
                 rec["err"] = rec["hung"].splitlines()[0][:200]
     finally:
@@ -527,6 +546,24 @@ def _lost_networkidle(s, stock, declared, quiet_s):
             % (silence, quiet_s))
 
 
+def _aborted_never_sent(s, declared, may_lose):
+    """The line for a stock cell that hung only on a fetch the page aborted and the site never received, else None. All of: the page is declared idle and has an entry in `may_lose`;
+    the load committed and waited until the hang guard; the only request open is one that entry names; the client heard every end of what the site closed; the site has no record of
+    that request; and the page recorded the AbortError of that very fetch (`aborted`, its id). No time is part of it. Read for the control only: a candidate cell that hung is
+    always a fail."""
+    f = s.get("hung_facts")
+    entry = may_lose.get(s["pattern"])
+    if not entry or declared.get(s["pattern"]) != "idle" or not isinstance(f, dict):
+        return None
+    if f.get("committed") is not True or f.get("timed_out") is not True or f.get("unheard") != [] or len(f.get("open") or []) != 1 or f.get("received") != 0:
+        return None
+    lost = f["open"][0]
+    fetch_id = dict(parse_qsl(urlsplit(lost).query)).get("id")
+    if not re.search(entry["url"], lost) or fetch_id not in (f.get("aborted") or []):
+        return None
+    return "%s: the page aborted it (AbortError), the site never received it, the client never heard its end (pages.json stock_firefox_may_lose)" % lost
+
+
 def verdict(candidate, stock, declared, may_lose=None, quiet_s=None):
     """Returns (fails, broken, unsettled).
 
@@ -537,7 +574,7 @@ def verdict(candidate, stock, declared, may_lose=None, quiet_s=None):
     every request in flight at the expiry is one the entry names; and the stock cells that hung because the client lost its networkidle event
     (`_lost_networkidle`; `quiet_s`, how long the client waits, from `profile_p4.read_stock_idle_quiet_s`, None: off). Not a broken control.
     A cell that hung (`hung`, the message of what the client heard and the site saw) is its own row: a stock cell that hung is a broken control unless it is such a lost
-    event; a candidate cell that hung is a fail, whatever stock did."""
+    event or a fetch the page aborted before the site received it (`_aborted_never_sent`); a candidate cell that hung is a fail, whatever stock did."""
     may_lose = may_lose or {}
     key = lambda c: (c["round"], c["pattern"], c["canary"], c["after"])      # noqa: E731
     stock_by = {key(c): c for c in stock}
@@ -545,7 +582,7 @@ def verdict(candidate, stock, declared, may_lose=None, quiet_s=None):
     unsettled_keys = set()
     for s in stock:
         if s.get("hung"):
-            lost = _lost_networkidle(s, stock, declared, quiet_s)
+            lost = _lost_networkidle(s, stock, declared, quiet_s) or _aborted_never_sent(s, declared, may_lose)
             if lost:
                 unsettled.append((key(s), lost))
                 unsettled_keys.add(key(s))
