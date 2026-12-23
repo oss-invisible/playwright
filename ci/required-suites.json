@@ -1912,9 +1912,10 @@
   "os": [
    "linux"
   ],
-  "min_tests": 134,
+  "min_tests": 139,
   "exact": true,
   "tests": [
+   "tests/test_a_change_of_window_gives_the_focus_before_the_key_e2e.py",
    "tests/test_a_click_in_an_iframe_lands_at_the_frames_own_screen_origin_e2e.py",
    "tests/test_a_click_reaches_an_element_a_scrolling_box_hides_e2e.py",
    "tests/test_a_context_route_leaves_the_cache_on_e2e.py",
@@ -1947,6 +1948,8 @@
    "tests/test_the_callers_code_runs_once_e2e.py",
    "tests/test_the_evaluated_code_has_no_debugger_name_e2e.py",
    "tests/test_the_font_list_is_the_bundle_e2e.py",
+   "tests/test_the_release_of_a_click_leaves_the_popup_as_on_retail_e2e.py",
+   "tests/test_the_release_of_a_gesture_leaves_the_popup_in_front_e2e.py",
    "tests/test_wait_for_function.py",
    "tests/test_webgl_declared_parameters_e2e.py",
    "tests/test_webgpu_adapter_is_declared_e2e.py",
@@ -2161,9 +2164,10 @@
   "os": [
    "windows"
   ],
-  "min_tests": 185,
+  "min_tests": 190,
   "exact": true,
   "tests": [
+   "tests/test_a_change_of_window_gives_the_focus_before_the_key_e2e.py",
    "tests/test_a_click_reaches_an_element_a_scrolling_box_hides_e2e.py",
    "tests/test_a_click_that_must_scroll_or_wait_walks_like_any_other_e2e.py",
    "tests/test_a_frame_reads_only_declared_origins_while_it_loads_e2e.py",
@@ -2188,6 +2192,8 @@
    "tests/test_shadow_trusted_input.py",
    "tests/test_the_association_is_ready_when_the_peerconnection_is_born_e2e.py",
    "tests/test_the_parent_methods_of_the_window_origin_are_not_exposed_to_a_page_e2e.py",
+   "tests/test_the_release_of_a_click_leaves_the_popup_as_on_retail_e2e.py",
+   "tests/test_the_release_of_a_gesture_leaves_the_popup_in_front_e2e.py",
    "tests/test_the_windows_version_is_the_declared_one_e2e.py",
    "tests/test_waiting_for_hidden_with_no_element_returns_at_once_e2e.py",
    "tests/test_webgl_declared_parameters_e2e.py"
