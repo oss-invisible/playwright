@@ -226,7 +226,7 @@ def test_a_handle_press_is_preceded_by_a_walk_and_not_a_single_jump(kind):
         assert len(before) > 1, "seed %d: a handle %s made %d mousemove before its press: %r" % (seed, kind, len(before), before)
 
 
-@pytest.mark.parametrize("kind", ["click", "dblclick", "tap"])
+@pytest.mark.parametrize("kind", ["click", "dblclick"])
 def test_a_handle_press_does_not_land_on_the_exact_centre(kind):
     """The point a press lands on is the session's own landing point, not the centre of the quad that every install would share."""
     centred = []
@@ -271,7 +271,7 @@ def test_a_handle_and_a_selector_enter_the_box_alike_over_the_same_seeds_and_box
         dict(sorted(histograms["handle"].items())), dict(sorted(histograms["selector"].items())))
 
 
-@pytest.mark.parametrize("kind", ["click", "dblclick", "hover", "tap", "check"])
+@pytest.mark.parametrize("kind", ["click", "dblclick", "hover", "check"])
 def test_a_handle_action_draws_the_same_events_as_the_selector_action_of_the_name(kind):
     """One path, not two similar ones: same seed, same page, same box, the engine receives the same events at the same points."""
     for seed in (4242, 9, 31):

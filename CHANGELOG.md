@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+- `has_touch=True` is refused when the browser declares a PC without a touch screen (`hardware.max_touch_points` is `0`, as for every
+  persona), and `tap()` is refused with a message: a tap is not yet made as a finger on a screen makes it, and use `click()` instead.
+
 ## [77.65.2] - 2026-12-22
 
 77.65.1 was tagged but never published; its changes ship in 77.65.2. One of its tests let two threads decide the order of two commands,
