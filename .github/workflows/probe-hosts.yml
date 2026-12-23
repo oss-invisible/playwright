@@ -12,7 +12,7 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
         with:
@@ -34,7 +34,7 @@ jobs:
         run: |
           f=/etc/hosts; [ "$RUNNER_OS" = Windows ] && f=/c/Windows/System32/drivers/etc/hosts
           s=; [ "$RUNNER_OS" = Linux ] && s=sudo
-          printf '\n127.0.0.1 hostsprobe.test\n127.0.0.1 example.org\n127.0.0.1 example.com\n' | $s tee -a $f
+          printf '\n127.0.0.1 hostsprobe.test\n127.0.0.1 example.org\n127.0.0.1 example.com\n127.0.0.1 github.com\n' | $s tee -a $f
       - name: probe
         shell: bash
         run: |
