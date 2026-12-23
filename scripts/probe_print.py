@@ -8,6 +8,16 @@ PAGE = (b"<script>function e(n){navigator.sendBeacon('/ev/'+n+'?'+Math.round(per
         b"document.addEventListener('visibilitychange',function(){e('visibility-'+document.visibilityState)});"
         b"addEventListener('load',function(){fetch('/go').then(function(){e('before');window.print();e('returned')})})</script>")
 READINGS = 10
+# The page and the worker of the row print-after-load of tests/_broken_sites.py, byte for byte.
+_PRINT_AFTER_LOAD = ("<script>function e(n){navigator.sendBeacon('/ev/'+n)}"
+                     "addEventListener('beforeprint',function(){e('beforeprint');e(matchMedia('print').matches?'media-print':'media-screen')});"
+                     "addEventListener('afterprint',function(){e('afterprint')});addEventListener('blur',function(){e('blur')});"
+                     "document.addEventListener('visibilitychange',function(){e('visibility-'+document.visibilityState)});"
+                     "var w=new Worker('/worker.js');w.onmessage=function(m){if(m.data==='ping')w.postMessage('pong')};"
+                     "addEventListener('load',function(){fetch('/go').then(function(){w.postMessage('calling');e('before');window.print();e('returned')})})</script>")
+_PRINT_WORKER = (b"var answered=false;function held(){return fetch('/held')}onmessage=function(m){if(m.data==='pong'){answered=true}else{"
+                 b"held().then(function(){postMessage('ping');return held()}).then(function(){return fetch(answered?'/ev/running':'/ev/stopped')})}}")
+
 seen = []
 
 
@@ -21,9 +31,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.send_response(204)
             self.end_headers()
             return
-        body = PAGE if self.path == "/" else b"ok"
+        if self.path == "/held":
+            time.sleep(1.0)
+        body = {"/": PAGE, "/bench": _PRINT_AFTER_LOAD.encode(), "/worker.js": _PRINT_WORKER}.get(self.path, b"ok")
         self.send_response(200)
-        self.send_header("Content-Type", "text/html")
+        self.send_header("Content-Type", "application/javascript" if self.path == "/worker.js" else "text/html")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
@@ -40,9 +52,9 @@ threading.Thread(target=server.serve_forever, daemon=True).start()
 URL = "http://127.0.0.1:%d/" % server.server_port
 
 
-def read(page):
+def read(page, path=""):
     del seen[:]
-    page.goto(URL, wait_until="load", timeout=60000)
+    page.goto(URL + path, wait_until="load", timeout=60000)
     time.sleep(6)
     out = list(seen)
     return out
@@ -79,6 +91,46 @@ def stock_persistent(which):
             context.close()
 
 
+def reused(launch):
+    """One browser for all the readings, a new context for each, as the bench runs its rows."""
+    state = {}
+
+    def run():
+        if not state:
+            state["browser"], state["close"] = launch()
+        context = state["browser"].new_context()
+        try:
+            return read(context.new_page(), "bench")
+        finally:
+            context.close()
+
+    return run
+
+
+def ours_launch():
+    from invisible_playwright import InvisiblePlaywright
+    session = InvisiblePlaywright(seed=42, binary_path=os.environ["FF"], headless=True, humanize=False, timezone="America/New_York", locale="en-US",
+                                  profile_dir=tempfile.mkdtemp(prefix="probe-print-"))
+    context = session.__enter__()
+    session._patch_new_context_defaults(context.browser)
+    return context.browser, lambda: session.__exit__(None, None, None)
+
+
+def stock_launch():
+    from playwright.sync_api import sync_playwright
+    playwright = sync_playwright().start()
+    context = playwright.firefox.launch_persistent_context(tempfile.mkdtemp(prefix="probe-print-stock-"), headless=True)
+    return context.browser, lambda: (context.close(), playwright.stop())
+
+
+def ours_bench_fresh():
+    browser, close = ours_launch()
+    try:
+        return read(browser.new_context().new_page(), "bench")
+    finally:
+        close()
+
+
 def stock(headless):
     from playwright.sync_api import sync_playwright
     with sync_playwright() as p:
@@ -90,16 +142,9 @@ def stock(headless):
 
 
 VARIANTS = {
-    "ours-headless": lambda: ours(True, None),
-    "ours-persistent-new": lambda: ours_persistent("new"),
-    "ours-persistent-first": lambda: ours_persistent("first"),
-    "ours-persistent-new-no-occlusion": lambda: ours_persistent("new", {"zoom.stealth.widget.occlusion_tracking.enabled": False}),
-    "stock-persistent-new": lambda: stock_persistent("new"),
-    "stock-persistent-first": lambda: stock_persistent("first"),
-    "ours-headful": lambda: ours(False, None),
-    "ours-headless-no-occlusion": lambda: ours(True, {"zoom.stealth.widget.occlusion_tracking.enabled": False}),
-    "stock-headless": lambda: stock(True),
-    "stock-headful": lambda: stock(False),
+    "ours-bench-fresh": ours_bench_fresh,
+    "ours-bench-reused": reused(ours_launch),
+    "stock-bench-reused": reused(stock_launch),
 }
 
 for name, run in VARIANTS.items():
