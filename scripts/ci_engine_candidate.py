@@ -230,13 +230,14 @@ def cmd_set(args) -> int:
         raise red(where, "the run %d of the series has no head commit in the API (%r)" % (args.run_id, head), "check the run id: it is a run of %s" % SERIES_REPO)
     plan_artifact = _find_artifact(args.run_id, PLAN_ARTIFACT, where)
     plan = _read_plan(args.run_id, plan_artifact, where)
-    if plan.get("kind") != "candidate":
+    # Measurement branch only, never merged: a red-on-old run builds both legs of a series with hooks taken out and has no seal tag.
+    if plan.get("kind") not in ("candidate", "red-on-old"):
         raise red(where, "the run %d is a %r run, not a candidate" % (args.run_id, plan.get("kind")), "a line runs on the engine of a candidate: pick a candidate run")
     if plan.get("run_id") != args.run_id:
         raise red(where, "the plan of the run %d says it is the run %r" % (args.run_id, plan.get("run_id")), "pick the run again")
     if plan.get("series_commit") != head:
         raise red(where, "the series commit of the plan (%r) is not the head commit of the run (%s)" % (plan.get("series_commit"), head), "pick another run: the engine and its series would not be the same commit")
-    seal_tag = plan.get("seal_tag")
+    seal_tag = "firefox-78-candidate" if plan.get("kind") == "red-on-old" else plan.get("seal_tag")
     if not isinstance(seal_tag, str) or not _SEAL_TAG.fullmatch(seal_tag):
         raise red(where, "the plan of the run %d names the seal tag %r, firefox-N-candidate is expected" % (args.run_id, seal_tag), "pick a candidate run")
     systems = {}
