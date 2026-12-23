@@ -123,8 +123,21 @@ window.__geo_ask = () => {
   return true;
 };
 window.__popups = [];
+window.__refs = [];
+window.__ev = [];
+const note = (e) => { window.__ev.push([Math.round(performance.now()), e.type, e.key || '', (e.target && e.target.id) || (e.target === window ? 'window' : e.target === document ? 'document' : '?'), document.visibilityState, document.hasFocus()]); if (window.__ev.length > 40) window.__ev.shift(); };
+for (const t of ['keydown', 'keyup', 'mousedown', 'mouseup', 'click', 'focus', 'blur', 'visibilitychange']) addEventListener(t, note, true);
+window.__now = () => ({at: Math.round(performance.now()), visibility: document.visibilityState, focus: document.hasFocus(), active: (document.activeElement || {}).id || (document.activeElement || {}).tagName, popups: window.__popups.length});
+window.__state = () => new Promise((done) => {
+  let frames = 0, last = null; const start = performance.now();
+  const tick = () => { frames++; last = Math.round(performance.now() - start); requestAnimationFrame(tick); };
+  requestAnimationFrame(tick);
+  setTimeout(() => done(Object.assign(window.__now(), {
+    raf_frames_in_1s: frames, raf_last_ms: last, window: [screenX, screenY, outerWidth, outerHeight], events: window.__ev,
+    open: window.__refs.map((w) => { try { return !w || w.closed ? 'closed' : [w.document.visibilityState, w.document.hasFocus(), w.screenX, w.screenY, w.outerWidth, w.outerHeight]; } catch (e) { return String(e); } })})), 1000);
+});
 window.__open = () => {
-  try { const w = window.open('about:blank'); window.__popups.push(w ? READ(w) : {error: 'window.open returned ' + w}); }
+  try { const w = window.open('about:blank'); window.__refs.push(w); window.__popups.push(w ? READ(w) : {error: 'window.open returned ' + w}); }
   catch (e) { window.__popups.push({error: String(e)}); }
 };
 </script><button id="open" onclick="window.__open()">open</button>@FRAME@"""
@@ -229,8 +242,31 @@ class Arm:
         """A popup opened by a click and read by the opener in the same task, as a page that opens a window reads it; while it does not say ``expected``'s zone, another one is opened (each is a new window, born now)."""
         def open_one() -> Any:
             index = self.top("window.__popups.length")
-            self.click_open()
-            return self.answer(self.top, "window.__popups[%d]" % index, "the popup", "popup")
+            before = self.top("window.__now()")
+
+            def state(label: str) -> None:
+                try:
+                    print("F217 %s %s who=%s when=%s before=%s state=%s" % (label, time.strftime("%H:%M:%S"), self.who, self.when, json.dumps(before), json.dumps(self.top("window.__state()"))), flush=True)
+                except Exception as exc:  # the hunt reports what it can read
+                    print("F217 %s state unreadable: %r" % (label, exc), flush=True)
+
+            try:
+                self.click_open()
+            except Exception as exc:
+                print("F217 CLICK-FAILED %r" % (exc,), flush=True)
+                state("CLICK-FAILED")
+                raise
+            seen = self.answer(self.top, "window.__popups[%d]" % index, "the popup", "popup")
+            if isinstance(seen, dict) and "absent" in seen:
+                state("LOST")
+                try:
+                    self.click_open()
+                    self.pump()
+                    print("F217 second activation: popups %s -> %s" % (index, self.top("window.__popups.length")), flush=True)
+                except Exception as exc:
+                    print("F217 second activation failed: %r" % (exc,), flush=True)
+                state("AFTER-SECOND")
+            return seen
 
         return {"popup": self.settle("popup", open_one, says(expected), wants_the_zone(expected))}
 
