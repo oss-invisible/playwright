@@ -60,7 +60,6 @@ jobs:
     outputs:
       linux: ${{ steps.plan.outputs.linux }}
       windows: ${{ steps.plan.outputs.windows }}
-      retail: ${{ steps.plan.outputs.retail }}
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with: { fetch-depth: 1 }
@@ -113,6 +112,7 @@ jobs:
         run: |
           printf '%s' "$CORE_REF" | grep -Eq '^[0-9a-f]{7,40}$' || { echo "core_ref must be a hexadecimal commit sha of 7 to 40 characters"; exit 1; }
           python -m pip install --no-deps --force-reinstall "invisible-core @ git+https://github.com/oss-invisible/core@${CORE_REF}"
+          python scripts/ci_e2e_cells.py pinned-core
       - name: The Linux packages (the run's linux-deps-cells job, no mirror)
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
@@ -138,21 +138,25 @@ jobs:
           FF="$(python -m invisible_playwright fetch | tail -1)"
           echo "FF=$FF" >> "$GITHUB_ENV"
       - name: The engine of the candidate
+        id: candidate
         if: inputs.engine == 'candidate'
         uses: ./.github/actions/engine
         with:
           core-source: ${{ needs.core-on-index.outputs.source }}
           core-sha: ${{ needs.core-on-index.outputs.core_sha }}
+      - name: A candidate was asked, so the published engine is a red
+        if: inputs.engine == 'candidate' && steps.candidate.outputs.mode != 'candidate'
+        run: |
+          echo "engine=candidate, but this branch names no candidate (ci/engine-candidate.json): the engine action chose the published one"; exit 1
       - name: The GeoIP database (made by the repository, same bytes every run)
         run: python scripts/ci_lab_geoip.py build
       - name: The add-on of the redirect e2e (pinned by sha256)
         run: python scripts/ci_lab_addon.py fetch
-      - name: The retail Firefox 159.0 (only when a named test asks for it)
-        if: needs.plan.outputs.retail == 'true'
-        timeout-minutes: 4
+      - name: The retail Firefox 159.0 (fetched, signature and sha256 verified, never installed)
+        timeout-minutes: 8
         uses: ./.github/actions/retail-firefox
       - name: The named tests, and the table
-        timeout-minutes: 14
+        timeout-minutes: 10
         env:
           PYTHONUNBUFFERED: "1"
           INVPW_TEST_WATCHDOG_FILE: ${{ runner.temp }}/e2e-watchdog.log
@@ -207,6 +211,7 @@ jobs:
         run: |
           printf '%s' "$CORE_REF" | grep -Eq '^[0-9a-f]{7,40}$' || { echo "core_ref must be a hexadecimal commit sha of 7 to 40 characters"; exit 1; }
           python -m pip install --no-deps --force-reinstall "invisible-core @ git+https://github.com/oss-invisible/core@${CORE_REF}"
+          python scripts/ci_e2e_cells.py pinned-core
       - name: The security state (a fixed directory of the repository)
         run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
       - name: The published engine
@@ -216,21 +221,25 @@ jobs:
           FF="$(python -m invisible_playwright fetch | tail -1 | tr -d '\r')"
           echo "FF=$FF" >> "$GITHUB_ENV"
       - name: The engine of the candidate
+        id: candidate
         if: inputs.engine == 'candidate'
         uses: ./.github/actions/engine
         with:
           core-source: ${{ needs.core-on-index.outputs.source }}
           core-sha: ${{ needs.core-on-index.outputs.core_sha }}
+      - name: A candidate was asked, so the published engine is a red
+        if: inputs.engine == 'candidate' && steps.candidate.outputs.mode != 'candidate'
+        run: |
+          echo "engine=candidate, but this branch names no candidate (ci/engine-candidate.json): the engine action chose the published one"; exit 1
       - name: The GeoIP database (made by the repository, same bytes every run)
         run: python scripts/ci_lab_geoip.py build
       - name: The add-on of the redirect e2e (pinned by sha256)
         run: python scripts/ci_lab_addon.py fetch
-      - name: The retail Firefox 159.0 (only when a named test asks for it)
-        if: needs.plan.outputs.retail == 'true'
-        timeout-minutes: 4
+      - name: The retail Firefox 159.0 (fetched, signature and sha256 verified, never installed)
+        timeout-minutes: 8
         uses: ./.github/actions/retail-firefox
       - name: The named tests, and the table
-        timeout-minutes: 14
+        timeout-minutes: 10
         env:
           PYTHONUNBUFFERED: "1"
           INVPW_TEST_WATCHDOG_FILE: ${{ runner.temp }}/e2e-watchdog.log

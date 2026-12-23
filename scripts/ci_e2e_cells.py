@@ -3,7 +3,7 @@
 
 NOT a gate and not a proof to merge: the verdict on a commit stays the `branch` round on that exact commit.
 
-  plan   checks the names, and says which systems to run and whether a named test asks for the retail Firefox
+  plan   checks the names and says which systems to run
   step   prints the `run` block of a step of e2e.yml, so the setup of a cell has one recipe, the one of e2e.yml
   run    runs each named test `repeat` times, each time as its own pytest process, and prints the table
 
@@ -27,8 +27,12 @@ ROOT = Path(__file__).resolve().parents[1]
 E2E = ROOT / ".github" / "workflows" / "e2e.yml"
 NOTICE = ("Not a gate and not a proof to merge: the verdict on a commit stays the `branch` round on that exact commit.")
 MAX_REPEAT = 30
-#: No new pytest process starts after this many seconds, so the table is printed before the limit of the step.
-BUDGET_S = 12 * 60
+#: Every pytest process ends by this many seconds after the first one starts (the one still running is stopped and red), so the
+#: table is printed before the 10 minutes of the step.
+BUDGET_S = 9 * 60
+#: As e2e.yml does: everything as the runner's user first, then the sandbox tests (a sysctl is set for them), the root ones last
+#: (run 43271443150: launches that followed the root ones hung).
+ORDER = ("user", "sandbox", "root")
 _NAME = re.compile(r"tests/[A-Za-z0-9_./-]+\.py(::.+)?")
 
 
@@ -66,21 +70,28 @@ def listed(text: str, key: str) -> list[str]:
     return words
 
 
-def cells(wanted: list[str], text: str) -> list[tuple[str, str]]:
-    """(kind, name) of each pytest process of one repeat: kind is "user", "root" or "sandbox"."""
+def cells(wanted: list[str], text: str) -> list[tuple[str, str, str, list[str]]]:
+    """(kind, asked name, what pytest runs, nodes it leaves out) of each pytest process of one repeat, in the order of ORDER."""
     root_files = set(listed(text, "ROOT_FILES"))
     root_nodes = listed(text, "ROOT_NODES") + listed(text, "TRAP_NODES")
-    sandbox = set(listed(text, "SANDBOX_FILES")) | set(listed(text, "SANDBOX_NODES"))
-    out: list[tuple[str, str]] = []
+    sandbox_files = set(listed(text, "SANDBOX_FILES"))
+    sandbox_nodes = listed(text, "SANDBOX_NODES")
+    out: list[tuple[str, str, str, list[str]]] = []
     for name in wanted:
         file, bare = name.split("::")[0], name.split("[")[0]
         if file in root_files or bare in root_nodes:
-            out.append(("root", name))
-            continue
-        out.append(("sandbox" if file in sandbox or bare in sandbox else "user", name))
-        if "::" not in name:
-            out += [("root", node) for node in root_nodes if node.split("::")[0] == file]
-    return out
+            out.append(("root", name, name, []))
+        elif file in sandbox_files or bare in sandbox_nodes:
+            out.append(("sandbox", name, name, []))
+        elif "::" in name:
+            out.append(("user", name, name, []))
+        else:
+            roots = [n for n in root_nodes if n.split("::")[0] == file]
+            boxed = [n for n in sandbox_nodes if n.split("::")[0] == file]
+            out.append(("user", name, name, roots + [n for n in boxed if n not in roots]))
+            out += [("sandbox", name, node, []) for node in boxed]
+            out += [("root", name, node, []) for node in roots]
+    return sorted(out, key=lambda cell: ORDER.index(cell[0]))
 
 
 def read_junit(path: Path) -> list[tuple[str, str, float, str]]:
@@ -108,8 +119,9 @@ def table(results: dict[str, dict], notes: list[str]) -> str:
     return "\n".join([NOTICE, ""] + rows + notes) + "\n"
 
 
-def command(kind: str, name: str, ff: str, out: Path, env: dict[str, str]) -> tuple[list[str], Path]:
+def command(kind: str, name: str, left_out: list[str], ff: str, out: Path, env: dict[str, str]) -> tuple[list[str], Path]:
     """The command of one pytest process and the junit it writes."""
+    deselect = [word for node in left_out for word in ("--deselect", node)]
     if kind == "root":
         junit = out / "root.xml"
         keep = ["%s=%s" % (k, v) for k, v in (("INVPW_REQUIRE_TRAP", "1"), ("PATH", env["PATH"]),
@@ -117,18 +129,29 @@ def command(kind: str, name: str, ff: str, out: Path, env: dict[str, str]) -> tu
         return (["sudo", "-H", "-E", "env", "-u", "PYTEST_ADDOPTS", "-u", "XDG_RUNTIME_DIR", "-u", "DISPLAY", "-u", "XAUTHORITY"] + keep
                 + ["bash", "scripts/ci_run_in_private_resolver.sh", "python", "-m", "pytest", name, "-m", "e2e", "-o", "addopts=",
                    "-o", "junit_family=xunit2", "-v", "--tb=short", "--timeout", "420", "-p", "no:cacheprovider",
-                   "-p", "no:rerunfailures", "-rfEs", "--junitxml=%s" % junit]), junit
+                   "-p", "no:rerunfailures", "-rfEs", "--junitxml=%s" % junit] + deselect), junit
     env["INVPW_E2E_JUNIT_DIR"] = str(out)
-    return [sys.executable, "-u", "scripts/run_e2e.py", ff, name, "-n", "1"], out / "e2e-junit-e2e.xml"
+    return [sys.executable, "-u", "scripts/run_e2e.py", ff, name, "-n", "1"] + deselect, out / "e2e-junit-e2e.xml"
+
+
+def bounded(cmd: list[str], env: dict[str, str], seconds: float) -> int | None:
+    """The exit code of one pytest process, or None when it was still running after `seconds` and its whole tree was stopped."""
+    posix = os.name == "posix"
+    process = subprocess.Popen(cmd, cwd=ROOT, env=env, start_new_session=posix)
+    try:
+        return process.wait(timeout=seconds)
+    except subprocess.TimeoutExpired:
+        stop = ["sudo", "kill", "-KILL", "--", "-%d" % process.pid] if posix else ["taskkill", "/T", "/F", "/PID", str(process.pid)]
+        subprocess.run(stop, check=False)
+        process.wait(timeout=30)
+        return None
 
 
 def run(wanted: list[str], repeat: int, ff: str, work: Path) -> int:
     planned = cells(wanted, E2E.read_text(encoding="utf-8"))
     linux = sys.platform.startswith("linux")
     root_ff = ff
-    if linux and any(kind == "sandbox" for kind, _ in planned):
-        subprocess.run(["sudo", "sysctl", "-w", "kernel.apparmor_restrict_unprivileged_userns=0"], check=True)
-    if linux and any(kind == "root" for kind, _ in planned):
+    if linux and any(cell[0] == "root" for cell in planned):
         # Root runs a root-owned copy of the engine, as in e2e.yml.
         for cmd in (["rm", "-rf", "/opt/ff"], ["cp", "-a", os.path.dirname(ff), "/opt/ff"],
                     ["chown", "-R", "root:root", "/opt/ff"], ["chmod", "-R", "go+rX", "/opt/ff"]):
@@ -136,50 +159,59 @@ def run(wanted: list[str], repeat: int, ff: str, work: Path) -> int:
         root_ff = "/opt/ff/" + os.path.basename(ff)
     results: dict[str, dict] = {}
     notes: list[str] = []
+    green: dict[str, int] = {name: 0 for name in wanted}
     began = time.monotonic()
     done = 0
-    for turn in range(1, repeat + 1):
-        for index, (kind, name) in enumerate(planned):
-            if time.monotonic() - began > BUDGET_S:
-                break
-            out = work / ("%d-%d" % (turn, index))
-            shutil.rmtree(out, ignore_errors=True)
-            out.mkdir(parents=True)
-            env = dict(os.environ)
-            if kind == "root" and not linux:
-                kind = "user"  # there is no root run on Windows: the test skips or runs as it does in e2e.yml
-            cmd, junit = command(kind, name, root_ff if kind == "root" else ff, out, env)
-            print("\n=== repeat %d of %d: %s (%s)" % (turn, repeat, name, kind), flush=True)
-            code = subprocess.run(cmd, cwd=ROOT, env=env).returncode
-            done += 1
-            cases = read_junit(junit) if junit.is_file() else []
-            if not cases or (code != 0 and not any(c[1] == "failed" for c in cases)):
-                cases = cases + [(name, "failed", 0.0, "pytest ended with exit code %d and no failed case" % code)]
-            for test, outcome, seconds, why in cases:
-                r = results.setdefault(test, {"passed": 0, "failed": 0, "skipped": 0, "runs": 0, "seconds": 0.0, "why": ""})
-                r[outcome] += 1
-                r["runs"] += 1
-                r["seconds"] += seconds
-                if outcome == "failed" and not r["why"]:
-                    r["why"] = why
+    sandboxed = False
+    # Every repeat of the user tests, then every repeat of the sandbox ones, then of the root ones.
+    for kind, turn, index, cell in [(k, t, i, c) for k in ORDER for t in range(1, repeat + 1) for i, c in enumerate(planned) if c[0] == k]:
+        _, asked, name, left_out = cell
+        left = BUDGET_S - (time.monotonic() - began)
+        if left <= 0:
+            break
+        out = work / ("%d-%d" % (turn, index))
+        shutil.rmtree(out, ignore_errors=True)
+        out.mkdir(parents=True)
+        env = dict(os.environ)
+        if not linux:
+            kind = "user"  # there is no root or sandbox run on Windows: the test skips or runs as it does in e2e.yml
+        elif kind == "sandbox" and not sandboxed:
+            subprocess.run(["sudo", "sysctl", "-w", "kernel.apparmor_restrict_unprivileged_userns=0"], check=True)
+            sandboxed = True
+        cmd, junit = command(kind, name, left_out, root_ff if kind == "root" else ff, out, env)
+        print("\n=== repeat %d of %d: %s (%s)" % (turn, repeat, name, kind), flush=True)
+        code = bounded(cmd, env, left)
+        done += 1
+        cases = read_junit(junit) if junit.is_file() else []
+        if code is None:
+            cases = cases + [(name, "failed", 0.0, "stopped at the time limit of the run")]
+        elif not cases or (code != 0 and not any(c[1] == "failed" for c in cases)):
+            cases = cases + [(name, "failed", 0.0, "pytest ended with exit code %d and no failed case" % code)]
+        for test, outcome, seconds, why in cases:
+            r = results.setdefault(test, {"passed": 0, "failed": 0, "skipped": 0, "runs": 0, "seconds": 0.0, "why": ""})
+            r[outcome] += 1
+            r["runs"] += 1
+            r["seconds"] += seconds
+            green[asked] += outcome == "passed"
+            if outcome == "failed" and not r["why"]:
+                r["why"] = why
     if done < repeat * len(planned):
         notes = ["", "STOPPED AT THE TIME LIMIT: %d of %d pytest processes ran. Lower `repeat` or name fewer tests." % (done, repeat * len(planned))]
+    for name in wanted:
+        if not green[name]:
+            notes += ["", "NOTHING PASSED for %s: it was skipped, or it did not run." % name]
     text = table(results, notes)
     print("\n" + text, flush=True)
     if os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as fh:
             fh.write(text)
-    passed = sum(r["passed"] for r in results.values())
-    failed = sum(r["failed"] for r in results.values())
-    return 1 if failed or notes or not passed else 0
+    return 1 if notes or any(r["failed"] for r in results.values()) else 0
 
 
-def plan(wanted: list[str], system: str, repeat: str) -> dict[str, str]:
+def plan(system: str, repeat: str) -> dict[str, str]:
     if not repeat.isdigit() or not 1 <= int(repeat) <= MAX_REPEAT:
         sys.exit("`repeat` is a number from 1 to %d, not %r" % (MAX_REPEAT, repeat))
-    retail = any(re.search(r"_retail_reference|INVPW_RETAIL_FIREFOX", (ROOT / n.split("::")[0]).read_text(encoding="utf-8")) for n in wanted)
-    return {"linux": json.dumps(system in ("linux", "both")), "windows": json.dumps(system in ("windows", "both")),
-            "retail": json.dumps(retail)}
+    return {"linux": json.dumps(system in ("linux", "both")), "windows": json.dumps(system in ("windows", "both"))}
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -189,16 +221,25 @@ def main(argv: list[str] | None = None) -> int:
     step = sub.add_parser("step")
     step.add_argument("--job", required=True)
     step.add_argument("--name", required=True)
+    sub.add_parser("pinned-core")
     runner = sub.add_parser("run")
     runner.add_argument("--ff", required=True)
     args = parser.parse_args(argv)
     if args.what == "step":
         sys.stdout.write(step_block(E2E.read_text(encoding="utf-8"), args.job, args.name))
         return 0
+    if args.what == "pinned-core":
+        # The wrapper reinstalls its pinned core when another version is there, so a named commit with another version would not be what runs.
+        import importlib.metadata
+        pin = re.search(r"invisible-core==([0-9][0-9.]*)", (ROOT / "pyproject.toml").read_text(encoding="utf-8")).group(1)
+        here = importlib.metadata.version("invisible-core")
+        if here != pin:
+            sys.exit("core_ref installed invisible-core %s but pyproject.toml pins %s: name a commit that carries the pinned version" % (here, pin))
+        return 0
     wanted = names(os.environ.get("CELLS_TESTS", ""))
     repeat = os.environ.get("CELLS_REPEAT") or "1"
     if args.what == "plan":
-        out = plan(wanted, os.environ.get("CELLS_OS") or "both", repeat)
+        out = plan(os.environ.get("CELLS_OS") or "both", repeat)
         with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
             fh.writelines("%s=%s\n" % item for item in out.items())
         print(NOTICE, out)
