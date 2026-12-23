@@ -137,8 +137,6 @@ def test_a_patch_of_the_class_made_after_the_browser_was_built_still_sees_the_ev
 def test_a_gate_that_is_never_let_go_costs_the_reader_one_wait_and_is_said():
     """The bound is on the hold, not on each event: the first event waits GATE_WAIT_S, the next ones are delivered at once, and the
     connection records it."""
-    import time
-
     world = World()
     held, release, got = threading.Event(), threading.Event(), []
     try:

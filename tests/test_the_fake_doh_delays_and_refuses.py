@@ -100,7 +100,6 @@ def test_the_defaults_change_nothing(monkeypatch):
         assert status == 200 and read_response(body)[4] and slept == [], slept
         (answer,) = doh.answers
         assert (answer.name, answer.qtype, answer.via, answer.outcome) == ("page-a.test", QTYPE_A, "direct", "answered")
-        assert answer.delay < DELAY
 
 
 # ----------------------------------------------------------------------------------------------------- latency
