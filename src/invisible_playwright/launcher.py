@@ -140,7 +140,11 @@ class InvisiblePlaywright(_session.CommonLaunch):
                 prefs, the default context's locale and the q-valued
                 ``Accept-Language`` header. A region with no Firefox build of
                 its own reports the list's first entry everywhere (an
-                Australian egress gives ``en-US, en``, so ``en-US``).
+                Australian egress gives ``en-US, en``, so ``en-US``). When the
+                exit has no country (its address was not seen, or the database
+                has none for it), the language is that of the declared
+                timezone's country, and ``en-US`` only for a zone that is in no
+                country, like UTC.
             timezone: IANA zone (e.g. ``"America/New_York"``) - used as-is
                 when set, the only way to force a specific zone. ``""``
                 (default) or ``"auto"`` ALWAYS resolves from the egress IP:
