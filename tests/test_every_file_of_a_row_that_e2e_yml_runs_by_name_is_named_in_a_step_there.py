@@ -121,6 +121,14 @@ def test_every_file_of_a_row_that_e2e_yml_runs_by_name_is_named_in_a_step_or_is_
     assert not found, "%d file(s) counted and not run by the branch round:\n  %s" % (len(found), "\n  ".join(found))
 
 
+def test_the_rows_the_branch_round_took_only_in_part_or_not_at_all_are_run_whole():
+    """wrapper.e2e.doh, doh_native, stock_twin.* and host_floor: the rows that had files only the candidate ran."""
+    late = ("wrapper.e2e.doh", "wrapper.e2e.doh_native", "wrapper.e2e.stock_twin.", "wrapper.e2e.host_floor")
+    rows = [row for row in _rows() if row["id"].startswith(late)]
+    assert {row["id"] for row in rows} >= {"wrapper.e2e.doh", "wrapper.e2e.doh_native", "wrapper.e2e.host_floor"}, rows
+    assert not problems(rows, _workflows()), problems(rows, _workflows())
+
+
 ROW = {"id": "wrapper.e2e.doh", "os": ["linux"], "tests": ["tests/a_e2e.py", "tests/b_e2e.py::test_one"]}
 HEAD = "jobs:\n  j:\n    runs-on: ubuntu-24.04\n    steps:\n"
 RUN_A = HEAD + "      - run: python -m pytest tests/a_e2e.py -m e2e\n"
