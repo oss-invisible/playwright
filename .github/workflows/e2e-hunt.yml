@@ -38,7 +38,6 @@ jobs:
       matrix:
         include:
           - { os: linux, runner: ubuntu-24.04, leg: linux-x86_64, exe: firefox, platform: linux-x86_64 }
-          - { os: windows, runner: windows-latest, leg: win-x86_64, exe: firefox.exe, platform: win64 }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     defaults:
@@ -104,30 +103,22 @@ jobs:
           echo "INVISIBLE_SEAL_FILE=$PWD/gate.seal.json" >> "$GITHUB_ENV"
           python engine-ci/platform/ci/src/scripts/ci/retail_ref.py verify --core core-retail --version 159.0 --platform ${{ matrix.platform }} \
             --house "$RUNNER_TEMP/retail-house" --work "$RUNNER_TEMP/retail" --env INVPW_RETAIL_FIREFOX
-      - name: The geometry readings
+      - name: The popup with the widget log
         run: |
           set -u
           export INVISIBLE_CORE_AUTOFIX=off INVISIBLE_CORE_PIN=allow INVPW_BINARY_PATH="$FF_EXE" STEALTHFOX_E2E_BINARY="$FF_EXE" PYTHONUNBUFFERED=1
-          cp probe/geometry_probe.py tests/_probe_geometry_test.py
-          mkdir -p logs
+          cp probe/widget_probe.py tests/_probe_widget_test.py
           run() {
-            python -m pytest tests/_probe_geometry_test.py -m e2e -o addopts= -q -s -p no:cacheprovider 2>&1 | grep -a -E "^GEO|passed|failed|^E " | tee -a logs/geo.txt | cut -c1-300
+            mkdir -p "logs/$1"
+            MOZ_LOG="timestamp,sync,Widget:5,WidgetPopup:5" MOZ_LOG_FILE="$PWD/logs/$1/moz-%PID.log" GEO_LABEL="$1" \
+              xvfb-run -a -s "-screen 0 1920x1080x24 -noreset" bash -c "$2 python -m pytest tests/_probe_widget_test.py -k 'dpr1.0 or dpr1.25' -m e2e -o addopts= -q -s -p no:cacheprovider" 2>&1 \
+              | grep -a -E "^GEO|passed|failed|^E " | tee -a logs/geo.txt | cut -c1-600
           }
-          if [ "$RUNNER_OS" = Linux ]; then
-            for screen in 1280x1024 1920x1080; do
-              export GEO_HEADED=1
-              GEO_LABEL="xvfb-$screen-nowm" xvfb-run -a -s "-screen 0 ${screen}x24 -noreset" bash -c 'python -m pytest tests/_probe_geometry_test.py -m e2e -o addopts= -q -s -p no:cacheprovider 2>&1' | grep -a -E "^GEO|passed|failed|^E " | tee -a logs/geo.txt | cut -c1-300
-              GEO_LABEL="xvfb-$screen-openbox" xvfb-run -a -s "-screen 0 ${screen}x24 -noreset" bash -c 'openbox & sleep 2; python -m pytest tests/_probe_geometry_test.py -m e2e -o addopts= -q -s -p no:cacheprovider 2>&1' | grep -a -E "^GEO|passed|failed|^E " | tee -a logs/geo.txt | cut -c1-300
-            done
-          else
-            GEO_LABEL=win-desktop GEO_HEADED=1 run
-            GEO_LABEL=win-hidden GEO_HEADED=0 run
-            powershell -Command "Set-DisplayResolution -Width 1920 -Height 1080 -Force" || true
-            GEO_LABEL=win-1920 GEO_HEADED=1 run
-          fi
+          run nowm ""
+          run openbox "openbox & sleep 2;"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
-          name: geometry-${{ matrix.os }}
+          name: widget-${{ matrix.os }}
           path: logs
           retention-days: 7
