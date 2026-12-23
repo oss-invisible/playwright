@@ -6097,5 +6097,16 @@
   "fix": "oss-invisible/firefox_antidetect_patch@937bf4f33fa5c390e740f2cf7770e68e9d42e908",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_linux_images_verdict.py::test_our_profile_lock_stays_on_the_loopback_address",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "on Linux the profile lock looked up the machine's own host name (fixed in the engine since 0.52.0), and no launch asked it: the cells of the Linux images now read the lock against the official Firefox",
+  "fix": "oss-invisible/playwright@42e71ccb56e8c144661d0070a0c573058054f52f",
+  "pr": "oss-invisible/playwright#790",
+  "added": "2026-12-23"
  }
 ]
