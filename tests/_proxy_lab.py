@@ -643,6 +643,19 @@ class H2SiteServer:
                         order = self._streams_on.get(number, 0)
                         self._streams_on[number] = order + 1
                         self.streams.append({"conn": number, "host": request.get(":authority", "").split(":")[0], "path": request.get(":path", "/"), "order": order})
+                    # PROBE: the answer to /go/<pre-preface|pre-ack>/<last connection> is the EVENT the page starts its request on: it goes out when a newer connection has sent its preface (or its ACK).
+                    if request.get(":path", "").startswith("/go/"):
+                        import time
+                        _, _, kind, last = request[":path"].split("/")
+                        end = time.monotonic() + 5.0
+                        found = None
+                        while found is None and time.monotonic() < end:
+                            for other, frames in list(self.h2_trace.items()):
+                                if other > int(last) and any(f[0] == "SETTINGS" and (kind == "pre-preface" or "ACK" in f[1]) for f in list(frames)):
+                                    found = other
+                                    break
+                            time.sleep(0.0005)
+                        self.__dict__.setdefault("h2_go", {})[int(last)] = found
                     page = request.get(":path") == "/"      # the page of a top-level name (``Lab.new_top_level_url``); every other path is the plain answer
                     body = PAGE.encode() if page else b"x"
                     connection.send_headers(event.stream_id, [(":status", "200"), ("content-type", "text/html; charset=utf-8" if page else "text/plain"), ("content-length", str(len(body))),

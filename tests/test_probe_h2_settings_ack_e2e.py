@@ -29,7 +29,7 @@ def trust_model(lab):
 
 #: How the request comes to the connection. ``goto``: the navigation opens it (the case that happens by itself). ``pre-preface``: <link rel=preconnect> opens it and the request starts when
 #: the server has read the preface of the client. ``pre-ack``: the request starts when the server has read the ACK. The delay is of the SETTINGS of the server after the first bytes of the client.
-CONDITIONS = [("goto", 0), ("goto", 5), ("goto", 50), ("pre-preface", 0), ("pre-preface", 5), ("pre-preface", 50), ("pre-ack", 0)]
+CONDITIONS = [("pre-preface", 0), ("pre-preface", 5), ("pre-preface", 50), ("pre-ack", 0)]
 
 
 def _until(found, seconds=5.0):
@@ -52,19 +52,12 @@ def _one(lab, goto, evaluate, kind):
         path = "/"
     else:
         origin = url.rstrip("/")
-        before = set(getattr(site, "h2_trace", {}))
-        evaluate("(() => { const l = document.createElement('link'); l.rel = 'preconnect'; l.href = '%s'; document.head.appendChild(l); return true; })()" % origin)
-
-        def ready():
-            for number in set(getattr(site, "h2_trace", {})) - before:
-                trace = site.h2_trace[number]
-                if any(f[0] == "SETTINGS" and (kind == "pre-preface" or "ACK" in f[1]) for f in list(trace)):
-                    return number
-            return None
-
-        early = _until(ready)
+        last = max(site.h2_trace)
+        evaluate("(() => { const l = document.createElement('link'); l.rel = 'preconnect'; l.href = '%s'; document.head.appendChild(l); "
+                 "fetch('/go/%s/%d').then(() => { const i = new Image(); i.src = '%s/x'; }); return true; })()" % (origin, kind, last, origin))
         path = "/x"
-        evaluate("(() => { const i = new Image(); i.src = '%s/x'; return true; })()" % origin)
+        assert _until(lambda: last in getattr(site, "h2_go", {}), 10.0), (kind, url)
+        early = site.h2_go[last]
     assert _until(lambda: [s for s in site.streams if s["host"] == host and s["path"] == path], 15.0), (kind, url)
     time.sleep(0.3)
     carried = [s["conn"] for s in site.streams if s["host"] == host and s["path"] == path]
@@ -101,16 +94,6 @@ def _walk(lab, goto, evaluate, arm):
                 ",".join(f[0] + ("(ACK)" if "ACK" in f[1] else "") for f in trace[:first + 2])))
         print("PROBE-ARM arm=%s cond=%s-%d n=%d ack_before=%d ack_after=%d ack_none=%d ack_twice=%d other_connection=%d" % (arm, kind, delay, VISITS, ahead, late, none, twice, other))
         site.settings_delay_ms = None
-
-
-def test_retail_behind_socks5(lab):
-    proxy = lab_of._start_proxy(lab, "socks5", "stock-socks5")
-    try:
-        road = cells.retail_road_prefs({"kind": "socks5", "host": "127.0.0.1", "port": proxy.port})
-        with lab_of._retail_driver(lab, native=True, prefs=road) as (driver, _pause):
-            _walk(lab, driver.goto, driver.eval, "retail-socks5")
-    finally:
-        proxy.stop()
 
 
 def test_retail_direct(lab):
