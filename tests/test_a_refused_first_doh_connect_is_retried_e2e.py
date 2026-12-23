@@ -320,3 +320,71 @@ def test_a_burst_of_refused_doh_connects_on_a_slow_proxy_is_retried(kind, lab, r
     carried = [r for r in doh if r["arrival"] > first and r.get("outcome") == dsp.OK]
     assert carried and lab.doh.queries_for(host, 1), ("the lookup did not go on a new tunnel: DoH CONNECTs that arrived after the first DoH answer and were served: %d; A questions of %s at the FakeDoh: %d; "
                                                       "the DoH CONNECTs at the proxy of the page's context: %s" % (len(carried), host, len(lab.doh.queries_for(host, 1)), timeline))
+
+
+@pytest.mark.parametrize("kind", ("socks5",))
+def test_a_doh_that_answers_late_at_the_birth_of_a_context_is_asked_again_at_a_navigation(kind, lab, retail_loaded_top_level, trust_model, engine_at_least, tmp_path):
+    """A SOCKS5 proxy that holds the DoH of a context longer than the engine waits at the birth of its road, and answers at once later: the first page opens by the name, and a later navigation of the
+    context finds the lookup back, as a browser whose DoH is back does.
+
+    The stimulus: at the birth of the context P2 answers every CONNECT to the DoH server ``ACCEPT_S`` after it arrived, longer than the wait of the confirmation (1500 ms), so the road of the context
+    starts without the DoH and the page is opened by the name. After the first page P2 answers at once. Nothing asks the DoH again on a clock: the start of a navigation of the context does, one attempt
+    at a time and not more often than the step of the backoff of TRR, so the test navigates to a new name until one navigation goes by the address. Red on an engine that keeps the mark for the life of
+    the context: no navigation ever asks the DoH the A of its name, and the proxy is sent the name for ever.
+
+    The controls: retail loads the page (BROKEN CONTROL if not), the first page went to the proxy by name (else the proxy was not slow enough for the case under test), and the page's context was
+    alone behind P2."""
+    engine_at_least("firefox-78")
+    if "error" in retail_loaded_top_level:
+        raise BrokenControl("BROKEN CONTROL, no finding about ours: retail Firefox 159, connected directly with DNS over HTTPS to the FakeDoh, did not load the https page of a new name: %s (after %d ms)"
+                            % (retail_loaded_top_level["error"], retail_loaded_top_level["ms"]))
+
+    def hold_the_doh_at_the_birth(page_proxy: LabProxy) -> None:
+        page_proxy.answer_after(lab.doh.port, ACCEPT_S, ACCEPT_S)
+
+    def to_the_site(records: List[Dict[str, Any]]) -> List[str]:
+        """The kind of the target (name or address) of each CONNECT to the site among ``records``."""
+        return [r.get("target_kind") for r in records if r.get("command") == "CONNECT" and r.get("port") == lab.site_port]
+
+    visits: List[Dict[str, Any]] = []
+    delays = dict(lab.doh.delay_types)
+    with ours_tab_in_a_context_of_its_own(lab, kind, trust_model, tmp_path, before_context=hold_the_doh_at_the_birth) as (evaluate, pause, page_proxy, launch_proxy, goto):
+        begin = _mark(page_proxy, launch_proxy)
+
+        def navigate() -> None:
+            mark = len(page_proxy.records)
+            url = lab.new_url()
+            reading = _top_level(goto, url)
+            reading["host"] = lab_of.host_of(url)
+            reading["connects"] = to_the_site(page_proxy.records[mark:])
+            visits.append(reading)
+
+        navigate()
+        first = visits[0]
+        assert "error" not in first, "the first page did not open behind the proxy that holds the DoH: %s" % first
+        assert first["connects"] and set(first["connects"]) == {"name"}, (
+            "the first page did not go to the proxy by name (a lab failure unless the engine now waits longer than %.2f s at the birth): %s" % (ACCEPT_S, first))
+        asked_before = len([r for r in page_proxy.records if r.get("port") == lab.doh.port])
+        page_proxy.answer_after(lab.doh.port, 0.0, 0.0)
+        try:
+            lab.doh.delay_types = {**delays, 1: 0.05}   # the A answer is held, so the DNS phase of the navigation that asks it is measurable
+
+            def back_by_the_address() -> bool:
+                last = visits[-1]
+                return "error" not in last and set(last["connects"]) == {"lit4"} and bool(lab.doh.queries_for(last["host"], 1))
+
+            def step() -> None:
+                pause()
+                navigate()
+
+            found = wait_until(back_by_the_address, CLOSE_DEADLINE_S, step)
+            dns_ms = evaluate("(() => { const n = performance.getEntriesByType('navigation')[0]; return n.domainLookupEnd - n.domainLookupStart; })()")
+        finally:
+            lab.doh.delay_types = delays
+        end = _mark(page_proxy, launch_proxy)
+    doh = [r for r in page_proxy.records if r.get("port") == lab.doh.port]
+    summary = str([(v["host"], v.get("error", "loaded"), v["connects"]) for v in visits])
+    assert len(doh) > asked_before, "the proxy of the page's context never saw the DoH again after the first page: %d CONNECTs to the DoH server; the navigations (name, outcome, CONNECT kinds): %s" % (len(doh), summary)
+    assert found, "no navigation of the context went by the address within %d s of navigations: the lookup never came back; the navigations (name, outcome, CONNECT kinds): %s" % (CLOSE_DEADLINE_S, summary)
+    assert dns_ms > 0, "the navigation that went by the address has no DNS phase (%r ms): %s" % (dns_ms, summary)
+    _assert_the_page_context_was_alone(lab, page_proxy, launch_proxy, begin, end)

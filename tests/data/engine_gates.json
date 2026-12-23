@@ -49,10 +49,12 @@
   },
   "firefox-78": {
     "carries": [
+      "behind a proxy, a DoH that did not answer at the birth of a road is asked again at the start of a navigation",
       "behind a proxy the lookup of a name holds the new connection that needs it, not the request, and is the DNS phase of that connection, on the name road too",
       "a proxy that stops taking the credentials ends the lookup of a name; it is not asked again without end"
     ],
     "files": {
+      "tests/test_a_refused_first_doh_connect_is_retried_e2e.py": "behind a SOCKS5 proxy that holds the DoH longer than the engine waits at the birth of a context, a later navigation of the context asks the DoH again and goes by the address; on an older engine the road keeps the name for the life of the context",
       "tests/test_a_new_name_costs_dns_time_behind_a_proxy_e2e.py": "behind a SOCKS5 proxy that takes names, a visit whose numbers are those of the name road is red from firefox-78; an older engine may give them",
       "tests/test_a_proxy_that_stops_taking_the_credentials_ends_the_lookup_e2e.py": "when the proxy starts to answer 407 to the CONNECT of the DoH server, the navigation fails and the CONNECTs stop; on an older engine the lookup is asked again with no end",
       "tests/test_a_request_waits_for_the_lookup_of_its_name_only_when_it_opens_a_connection_e2e.py": "behind a proxy a request that opens a connection reads the lookup of its name as that connection's DNS phase with no gap, and a request on an open connection does not wait for the lookup of an expired name"

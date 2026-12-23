@@ -5435,5 +5435,16 @@
   "fix": "oss-invisible/playwright@ca198ac061d11dc6293c36280b866d4a7d47542d",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_a_refused_first_doh_connect_is_retried_e2e.py::test_a_doh_that_answers_late_at_the_birth_of_a_context_is_asked_again_at_a_navigation[socks5]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a proxy that answers the first CONNECT to the DoH server later than the engine waits at the birth of a road (1.5 s, common among residential proxies) left the road without the DoH for the life of the context: every name went to the proxy, and the lookup never came back when the proxy answered",
+  "fix": "oss-invisible/firefox_antidetect_patch@91240fcaae92ce1326de3536e2fc0e501cf49f3a",
+  "pr": "oss-invisible/firefox_antidetect_patch#0",
+  "added": "2026-12-23"
  }
 ]
