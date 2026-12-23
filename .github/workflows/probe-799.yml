@@ -11,18 +11,18 @@ permissions:
 
 env:
   GITHUB_TOKEN: ${{ github.token }}
-  TURNS: "3"
+  TURNS: "200"
 
 jobs:
   probe:
     name: probe ${{ matrix.engine }} ${{ matrix.n }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 75
     strategy:
       fail-fast: false
       matrix:
         engine: [e77, fourth]
-        n: [0]
+        n: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
     defaults:
       run:
         shell: bash
@@ -81,7 +81,7 @@ jobs:
             LOAD=idle
           fi
           xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" python -u scripts/probe_799/probe.py "${{ matrix.engine }}-$LOAD-${{ matrix.n }}" \
-            "$RUNNER_TEMP/traced/$(basename "$FF")" "$RUNNER_TEMP/traced.seal.json" "$RUNNER_TEMP/red-turns" "$TURNS" 1500
+            "$RUNNER_TEMP/traced/$(basename "$FF")" "$RUNNER_TEMP/traced.seal.json" "$RUNNER_TEMP/red-turns" "$TURNS" 3600
       - name: Upload the traces of the red turns
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
