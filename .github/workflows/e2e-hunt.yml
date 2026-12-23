@@ -113,21 +113,9 @@ jobs:
         run: |
           set -u
           export INVISIBLE_CORE_AUTOFIX=off PYTHONUNBUFFERED=1
-          mkdir -p logs
-          gcc -shared -fPIC -o "$RUNNER_TEMP/wm_shim.so" probe/wm_shim.c -ldl
-          cell() {
-            page=$1; label="e78-headed-$page"
-            mkdir -p "logs/$label"
-            INVISIBLE_CORE_PIN=allow PROBE_BINARY="$FF_EXE" MOZ_LOG="timestamp,sync,Widget:5" MOZ_LOG_FILE="$PWD/logs/$label/moz-%PID.log" \
-              SHIM_LOG="$PWD/logs/$label/shim.log" \
-              timeout 300 xvfb-run -a -s "-screen 0 1920x1080x24 -noreset" sh -c \
-                'xprop -root _NET_SUPPORTING_WM_CHECK _NET_SUPPORTED; LD_PRELOAD="$0" exec python probe/window_probe.py headed "$1" "$2"' \
-                "$RUNNER_TEMP/wm_shim.so" "$page" "$label" 2>&1 \
-              | grep -a -E "^CELL|_NET|Error|rror:" | tee -a logs/cells.txt | cut -c1-700
-            echo "== $label"; grep -a SHIM "logs/$label/shim.log" | sort | uniq -c | head -20 || true
-          }
-          cell noview
-          cell default
+          mkdir -p logs/frame
+          INVISIBLE_CORE_PIN=allow PROBE_BINARY="$FF_EXE" MOZ_LOG="timestamp,sync,Widget:5" MOZ_LOG_FILE="$PWD/logs/frame/moz-%PID.log" \
+            timeout 300 python probe/frame_probe.py 2>&1 | grep -a -E "^CELL|Error|rror:" | tee -a logs/cells.txt | cut -c1-700
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
