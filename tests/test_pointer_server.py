@@ -216,8 +216,8 @@ def _tap_the_walk(page, params):
     """The server refuses every tap; the golden session holds one, so it is drawn here as the server drew it: the frame's walk, then the core's tap."""
     frame = page.frame
     frame_id, selector = frame.enter_frames(params["selector"])
-    frame._by_hand(params, frame_id, selector, lambda position, timeout: page.actions.tap(
-        selector, timeout=timeout, frame_id=frame_id, **frame._act_opts(params), position=position))
+    frame._by_hand(params, frame_id, selector, lambda position, timeout, **over: page.actions.tap(
+        selector, timeout=timeout, frame_id=frame_id, **{**frame._act_opts(params), **over}, position=position))
 
 
 def play(page, clock, ops):
