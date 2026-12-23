@@ -1,6 +1,6 @@
-name: wheel measure
+name: drag popup measure
 
-# A measurement on the branch e78/measure-wheel only: what a wheel notch is for a page, on the retail Firefox and in ours.
+# A measurement on the branch e78/measure-wheel only: the points of the drag events of the retail Firefox after a drop.
 on:
   push:
     branches: [e78/measure-wheel]
@@ -35,14 +35,14 @@ jobs:
           python -m pip install "playwright==$(cat scripts/playwright_pin.txt)"
       - uses: ./.github/actions/retail-firefox
         timeout-minutes: 15
-      - name: What a wheel notch is
+      - name: The points of a drag
         env:
           PYTHONUNBUFFERED: "1"
           PYTHONIOENCODING: "utf-8"
-        run: timeout 1500 python scripts/wheel_retail_measure.py
+        run: timeout 1500 python scripts/drag_popup_retail_measure.py
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: wheel-${{ matrix.os }}
-          path: wheel-measure.json
+          name: drag-${{ matrix.os }}
+          path: drag-popup-measure.json
           if-no-files-found: warn
