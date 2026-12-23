@@ -65,5 +65,14 @@
   "reason": "the published core 77.91.0 reads the CSS size by the lived scale as the candidate does, so the bridge's derived branch and its only test are gone",
   "decided_by": "pm",
   "date": "2026-12-23"
+ },
+ {
+  "file": "tests/test_a_windows_host_below_the_declared_builds_is_refused_e2e.py",
+  "reason": "F187: the engine no longer refuses a Windows host older than the declared build; the same leg now holds that the browser starts and opens a page (test_a_windows_host_below_the_declared_builds_opens_a_page_e2e.py)",
+  "tests": {
+   "wrapper.e2e.host_floor": 1
+  },
+  "decided_by": "pm",
+  "date": "2026-12-23"
  }
 ]
