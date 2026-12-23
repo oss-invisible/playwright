@@ -28,6 +28,7 @@ jobs:
           cat "$RUNNER_TEMP/retail/build.json"
           PYTHONPATH=tests python probe/orientation_record.py retail
           PYTHONPATH=tests python probe/orientation_record.py ours
+          PYTHONPATH=tests python probe/stack_names.py
   linux:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
