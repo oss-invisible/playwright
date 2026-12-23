@@ -79,10 +79,11 @@ def cells(wanted: list[str], text: str) -> list[tuple[str, str, str, list[str]]]
     out: list[tuple[str, str, str, list[str]]] = []
     for name in wanted:
         file, bare = name.split("::")[0], name.split("[")[0]
-        if file in root_files or bare in root_nodes:
-            out.append(("root", name, name, []))
-        elif file in sandbox_files or bare in sandbox_nodes:
-            out.append(("sandbox", name, name, []))
+        as_root = file in root_files or bare in root_nodes
+        boxed_name = file in sandbox_files or bare in sandbox_nodes
+        if as_root or boxed_name:
+            # A node in both lists runs both ways, as in e2e.yml.
+            out += [(kind, name, name, []) for kind, on in (("sandbox", boxed_name), ("root", as_root)) if on]
         elif "::" in name:
             out.append(("user", name, name, []))
         else:
@@ -231,7 +232,10 @@ def main(argv: list[str] | None = None) -> int:
     if args.what == "pinned-core":
         # The wrapper reinstalls its pinned core when another version is there, so a named commit with another version would not be what runs.
         import importlib.metadata
-        pin = re.search(r"invisible-core==([0-9][0-9.]*)", (ROOT / "pyproject.toml").read_text(encoding="utf-8")).group(1)
+        found = re.search(r'"invisible[-_]core==([0-9][0-9.]*)"', (ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+        if not found:
+            sys.exit("pyproject.toml has no pinned invisible_core dependency to compare with")
+        pin = found.group(1)
         here = importlib.metadata.version("invisible-core")
         if here != pin:
             sys.exit("core_ref installed invisible-core %s but pyproject.toml pins %s: name a commit that carries the pinned version" % (here, pin))
