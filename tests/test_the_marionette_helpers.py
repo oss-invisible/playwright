@@ -5,6 +5,7 @@ different xdist workers at once, and a port that was free when it was asked for 
 browser is launched with port 0 and the port it got is read from `<profile>/MarionetteActivePort`. And a connection that fails says what
 the engine says about its Marionette (e2e Windows part 2, run 43704738537: a refused
 connection for 120 s and nothing else to read)."""
+import contextlib
 import pathlib
 import re
 import socket
@@ -39,16 +40,25 @@ def test_no_test_gives_a_browser_a_fixed_marionette_port():
     assert not fixed, "a fixed Marionette port: %s" % fixed
 
 
+@contextlib.contextmanager
+def _a_port_nobody_listens_on():
+    """A port that stays bound, and never listens, for as long as it is used: a connection to it is refused and no other process can take
+    it. A port that is released is anybody's (run 51208037333: another process was listening on it by the time it was dialled)."""
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as holder:
+        if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):  # Windows: without it a socket that asks SO_REUSEADDR binds the same port
+            holder.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        holder.bind(("127.0.0.1", 0))
+        yield holder.getsockname()[1]
+
+
 def test_a_failed_connection_says_what_the_engine_says_about_its_marionette():
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
-        probe.bind(("127.0.0.1", 0))
-        port = probe.getsockname()[1]
-    try:
-        webfont_probe._Marionette(port, timeout=0)
-    except OSError as failure:
-        text = str(failure)
-    else:
-        raise AssertionError("a connection to a port nobody listens on succeeded")
+    with _a_port_nobody_listens_on() as port:
+        try:
+            webfont_probe._Marionette(port, timeout=0)
+        except OSError as failure:
+            text = str(failure)
+        else:
+            raise AssertionError("a connection to a port nobody listens on succeeded")
     assert "Marionette did not answer on port %d" % port in text, text
     assert "no engine process below this one" in text, text
     assert "listening on %d: nobody" % port in text, text

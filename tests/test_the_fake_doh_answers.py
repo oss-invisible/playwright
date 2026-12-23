@@ -16,6 +16,7 @@ import threading
 import pytest
 
 import _doh_servers as ds
+from _recorded_sleeps import recorded_sleeps
 from _doh_servers import (DOH_BOOTSTRAP, DOH_HOST, DOH_PATH, DohGateway, FakeDoh, QTYPE_A, QTYPE_AAAA, QTYPE_HTTPS,
                           encode_query, parse_query)
 
@@ -485,16 +486,16 @@ def test_a_connect_by_name_is_resolved_with_the_zone_and_relayed_when_it_maps_to
     assert doh.queries == [], "the gateway resolves with the zone, it never asks the DoH"
 
 
-def test_the_first_connection_can_be_answered_late(doh):
+def test_the_first_connection_can_be_answered_late(doh, monkeypatch):
     import time
+    slept = recorded_sleeps(monkeypatch, ds)
     with DohGateway("gw1", doh, first_connection_delay=0.6) as gw:
         started = time.monotonic()
         s, code = _socks_connect(gw.port, DOH_BOOTSTRAP, 443)
         assert code == 0 and time.monotonic() - started >= 0.55
         s.close()
-        started = time.monotonic()
         s, code = _socks_connect(gw.port, DOH_BOOTSTRAP, 443)
-        assert code == 0 and time.monotonic() - started < 0.5, "only the first one is late"
+        assert code == 0 and slept == [0.6], "only the first one is late: %r" % slept
         s.close()
 
 

@@ -6,7 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+- `new_context(screen=...)` with a screen other than the one the seed declares is now refused with an error naming both sizes. Before, the
+  value was ignored without a word and a page read the seed's screen. Leave `screen` out, or pin the screen at launch.
+
 ### Fixed
+- With `humanize`, a click, double click, hover, check or uncheck on an element below the fold, or one that appears after the call,
+  walks the pointer to it like on an element in view. The page read a single `pointermove` onto the exact centre of the box (#764).
+  Such a call now scrolls first and then walks, so it takes about 0.6 s longer.
+- With `humanize`, when the browser does not confirm a movement of the walk, the action still goes to the point chosen for it, not to
+  the centre of the box.
 - A call waiting on a page that closes under it, as a click that runs `window.close()`, ends at once with
   `TargetClosedError`, as in Playwright. The click raised "the page did not handle mouse event" 5 s later.
 

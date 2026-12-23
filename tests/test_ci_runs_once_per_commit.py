@@ -24,6 +24,10 @@ the files themselves:
      has no `branches` list. The called files key their groups on their own
      names (`tests-`, `e2e-`): in a called workflow `github.workflow` is the
      caller's, and the two would share one group.
+  3c. A push to a release line (`release/**`) runs tests.yml and e2e.yml whole,
+     through release-line.yml, which starts on nothing else, has no group,
+     cancels nothing and answers with one verdict. branch.yml ignores the line,
+     or the commit would run twice.
   4. A hunt workflow has its own group and caps every matrix at 8 parallel
      jobs.
   5. The check `e2e (linux, xvfb)` is green only when every part of the Linux
@@ -382,6 +386,43 @@ def test_the_branch_round_calls_both_rounds_when_no_pull_request_covers_the_comm
     # called, `github.workflow` is the caller's name: each file keys its group on its own
     assert _load(WORKFLOWS / "tests.yml")["concurrency"]["group"].startswith("tests-")
     assert _load(WORKFLOWS / "e2e.yml")["concurrency"]["group"].startswith("e2e-")
+
+
+def problems_release_line(spec: dict) -> list[str]:
+    """Why this is not the round of a release line."""
+    out = []
+    ev = triggers(spec)
+    if list(ev) != ["push"] or ev["push"] != {"branches": ["release/**"]}:
+        out.append(f"release-line.yml: must start on a push to release/** and on nothing else ({ev!r})")
+    if "concurrency" in spec:
+        out.append("release-line.yml: every commit of a line keeps its round, so it takes no concurrency group")
+    used = {job.get("uses"): job for job in spec.get("jobs", {}).values()}
+    for called in ("tests.yml", "e2e.yml"):
+        job = used.get("./.github/workflows/" + called)
+        if job is None or "if" in job or "needs" in job:
+            out.append(f"release-line.yml: must call {called} on every push of the line")
+    return out
+
+
+def test_a_push_to_a_release_line_runs_the_rounds_of_main():
+    spec = _load(WORKFLOWS / "release-line.yml")
+    assert problems_release_line(spec) == []
+    # ONE ANSWER for the push, and branch.yml leaves the line to this file
+    verdict = spec["jobs"]["verdict"]
+    assert verdict["needs"] == ["tests", "e2e"] and verdict["if"] == "always()"
+    assert "release/**" in triggers(_load(WORKFLOWS / "branch.yml"))["push"]["branches-ignore"]
+
+
+@pytest.mark.parametrize("broken, said", [
+    ({"on": {"push": {"branches": ["main"]}}}, "release/**"),
+    ({"on": {"push": {"branches": ["release/**"]}, "pull_request": None}}, "nothing else"),
+    ({"concurrency": {"group": "g", "cancel-in-progress": True}}, "concurrency"),
+    ({"jobs": {}}, "must call"),
+])
+def test_a_release_line_round_that_skips_a_commit_is_caught(broken, said):
+    spec = _load(WORKFLOWS / "release-line.yml")
+    problems = problems_release_line({**spec, **broken})
+    assert problems and all(said in p for p in problems), problems
 
 
 def test_the_names_the_release_and_the_branch_protection_read_are_unchanged():
