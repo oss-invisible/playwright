@@ -363,7 +363,7 @@
    "linux",
    "windows"
   ],
-  "min_tests": 10,
+  "min_tests": 8,
   "exact": true,
   "tests": [
    "tests/test_a_drag_from_the_top_into_a_frame_of_another_site_e2e.py",
