@@ -72,7 +72,7 @@ def test_the_check_runs_the_core_checker_with_the_suites_and_the_registry_of_mai
     assert "matrix.python == '3.11'" in step and "startsWith(matrix.os, 'ubuntu')" in step, "the check runs on the Linux leg of 3.11 only"
     assert "always()" in step
     assert re.search(r'python "\$%s" check --registry ci/regressions\.json "\$\{main_args\[@\]\}" --root \. --suites ci/required-suites\.json' % CHECKER_VAR, step)
-    assert "git show origin/main:ci/regressions.json" in step and "--main-registry" in step
+    assert 'git show "$MAIN_PIN:ci/regressions.json"' in step and "--main-registry" in step
     assert "continue-on-error" not in step
     assert ".core-main" not in step and "ci_regressions.py" not in step, "the step reads the checker only through the variable the core's main step sets"
     # the order: main is fetched before, and the core is checked out before the check
