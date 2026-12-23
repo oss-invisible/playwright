@@ -81,6 +81,12 @@ class Site:
         self._server.server_close()
 
 
+_LISTEN = ("() => { window.seen = []; for (const type of ['mousemove', 'mousedown', 'mouseup', 'click'])"
+           " addEventListener(type, () => window.seen.push(type + ' ' + Math.round(performance.now())), true); }")
+_RECEIVED = ("() => ({seen: window.seen, at: Math.round(performance.now()), shown: document.visibilityState,"
+             " focus: document.hasFocus()})")
+
+
 def visit(page: Any, base: str, downloads_to: str = "") -> None:
     """One visit of a person: a page with its resources, the same through an interception, a popup, a download.
 
@@ -93,8 +99,15 @@ def visit(page: Any, base: str, downloads_to: str = "") -> None:
         open_by_key(page, "#open")
     popup.value.wait_for_load_state()
     popup.value.close()
+    page.evaluate(_LISTEN)
     with page.expect_download() as download:
-        page.click("#dl")
+        try:
+            page.click("#dl")
+        except Exception as error:
+            # Late or lost: what the page had received when the click gave up, and ten seconds after.
+            then = page.evaluate(_RECEIVED)
+            page.wait_for_timeout(10000)
+            raise AssertionError("%s; the page had %s; ten seconds later %s" % (error, then, page.evaluate(_RECEIVED))) from error
     if downloads_to:
         saved = os.path.join(downloads_to, "f-%d.bin" % threading.get_ident())
         download.value.save_as(saved)
