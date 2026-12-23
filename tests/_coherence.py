@@ -318,6 +318,8 @@ def walk(driver, sites, top: str) -> dict:
 
     press("open")
     until("%s.every(n => n in window.__reads) && window.__popup.closed" % json.dumps(list(GATHERED)))
+    closed = wait_until(lambda: driver.windows() == 1, 60, lambda: driver.wait_for_timeout(200))
+    assert closed, "the popup closed itself and its window is still there: %d windows" % driver.windows()
     reads = driver.eval("window.__reads")
     driver.eval("(window.__old = 1, 1)")
     press("reload")
