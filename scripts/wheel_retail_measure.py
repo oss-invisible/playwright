@@ -4,6 +4,7 @@ A tall page and a box that scrolls. The page reads each wheel event in two order
 deltaY in pixels to a page that has not read deltaMode. The positions of the scroll are sampled at each animation frame.
 """
 import ctypes
+from ctypes import wintypes
 import http.server
 import json
 import os
@@ -23,6 +24,8 @@ window.__order = 'delta';
 window.__log = [];
 window.__frames = [];
 window.__scrolls = 0;
+window.__moves = [];
+addEventListener('mousemove', e => window.__moves.push([e.clientX, e.clientY, e.screenX, e.screenY]), {capture: true});
 const box = document.getElementById('box');
 function wheel(e) {
   const r = {type: e.type, t: e.timeStamp, target: e.target === box || box.contains(e.target) ? 'box' : 'root'};
@@ -45,6 +48,7 @@ function frame(t) {
 requestAnimationFrame(frame);
 window.__reset = order => { window.__order = order; scrollTo({top: 0, behavior: 'instant'}); box.scrollTop = 0; };
 window.__clear = () => { window.__log = []; window.__frames = []; window.__scrolls = 0; };
+window.__seen = () => JSON.stringify({moves: window.__moves.length, last: window.__moves[window.__moves.length - 1] || null, focus: document.hasFocus(), screen: [screen.width, screen.height]});
 window.__read = () => JSON.stringify({events: window.__log, frames: window.__frames, scrolls: window.__scrolls, rootY: window.scrollY, boxY: box.scrollTop, dpr: devicePixelRatio});
 </script>
 """
@@ -101,6 +105,26 @@ def notch():
     send(INPUT(0, UNION(mi=MOUSEINPUT(0, 0, -120, 0x0800, 0, 0))))  # MOUSEEVENTF_WHEEL, one notch towards the user
 
 
+def windows_seen():
+    """What the system says is under the pointer and in the foreground: where a wheel message goes."""
+    point = wintypes.POINT()
+    user32.GetCursorPos(ctypes.byref(point))
+    user32.WindowFromPoint.restype = wintypes.HWND
+    user32.GetForegroundWindow.restype = wintypes.HWND
+
+    def name(hwnd):
+        text = ctypes.create_unicode_buffer(128)
+        pid = wintypes.DWORD()
+        user32.GetClassNameW(wintypes.HWND(hwnd), text, 128)
+        user32.GetWindowThreadProcessId(wintypes.HWND(hwnd), ctypes.byref(pid))
+        return [text.value, pid.value]
+
+    routing = wintypes.DWORD()
+    user32.SystemParametersInfoW(0x201C, 0, ctypes.byref(routing), 0)  # SPI_GETMOUSEWHEELROUTING
+    return {"cursor": [point.x, point.y], "under": name(user32.WindowFromPoint(point)),
+            "foreground": name(user32.GetForegroundWindow()), "wheelRouting": routing.value}
+
+
 def retail(url, label):
     report = {"clientAreaAnimation": system(SPI_GETCLIENTAREAANIMATION), "wheelScrollLines": system(SPI_GETWHEELSCROLLLINES), "cases": {}}
     print("retail, %s: clientAreaAnimation %d, wheelScrollLines %d" % (label, report["clientAreaAnimation"], report["wheelScrollLines"]))
@@ -117,6 +141,11 @@ return JSON.stringify({x: win.mozInnerScreenX + b.left, y: win.mozInnerScreenY +
         dpr = origin["dpr"]
         mouse_click((origin["x"] + 700) * dpr, (origin["y"] + 450) * dpr)
         time.sleep(1)
+        report["origin"] = origin
+        move((origin["x"] + 600) * dpr, (origin["y"] + 350) * dpr)
+        time.sleep(0.5)
+        report["seen"] = {"page": json.loads(script(session, "return window.__seen();")), "windows": windows_seen()}
+        print("retail, %s: origin %s seen %s" % (label, origin, report["seen"]))
         for target, (x, y) in TARGETS.items():
             for order in ORDERS:
                 for name, count, apart in SPINS:
