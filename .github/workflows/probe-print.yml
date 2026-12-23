@@ -84,3 +84,4 @@ jobs:
           xvfb-run -a -s "-screen 0 2560x1440x24 -noreset" python -u scripts/probe_print.py
           xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" python -u scripts/probe_late.py
           xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" python -u scripts/probe_print.py
+          xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" python -u -m pytest tests/test_the_windowless_viewport_and_screen_origin_read_retail_e2e.py -k smaller_than_the_declared -m e2e -o addopts= -p no:cacheprovider -p no:rerunfailures -rfE -q || true

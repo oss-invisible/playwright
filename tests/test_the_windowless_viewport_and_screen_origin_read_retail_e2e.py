@@ -3,8 +3,12 @@
 """
 from __future__ import annotations
 
+import contextlib
+import sys
+
 import pytest
 from _fission_frames import Sites
+from _os_focus import a_display_of_its_own
 import _retail_maximized_cells as retail_cells
 import _retail_window_formula as formula
 
@@ -50,6 +54,40 @@ def test_the_main_window_with_no_viewport_reads_the_retail_sizes(firefox_binary,
             "%s: %s reads %r, retail Firefox 159.0 on Windows reads %r (whole reading: %r)" % (step, name, window[key], expected[key], window))
     if spec["probe"] is not None:       # a formula cell gives the window, not the probe
         _check_probe(step, probe, spec["probe"], "retail Firefox 159.0 on Windows")
+
+
+#: The rows of a 1920x1080 panel: the declared maximized window is larger than a 1280x1024 display at every one of their scales.
+ROWS_1920 = [row for row in ROWS if (row[0], row[1]) == (1920, 1080)]
+
+
+@pytest.mark.parametrize("row", ROWS_1920, ids=retail_cells.case_id)
+def test_a_headed_window_on_a_display_smaller_than_the_declared_screen_reads_the_retail_sizes(firefox_binary, monkeypatch, row):
+    """A visible window, not pinned to the declared viewport, on a host display smaller than the declared screen, still reads the declared maximized window.
+
+    A page never reads the host: the inner size, the outer size and the position are the ones of retail maximized on the declared screen, whatever display the
+    browser is drawn on. On Linux the display is a private Xvfb of 1280x1024, smaller than the declared window; on Windows it is the desktop of the runner.
+    Red on firefox-77 on Linux: ``innerWidth`` and ``innerHeight`` were the host display's while ``outerWidth`` and ``outerHeight`` were the declared ones."""
+    from invisible_playwright import InvisiblePlaywright
+
+    spec = _spec(row)
+    expected = spec["maximized"]
+    panel = spec["panel"]
+    pin = {"screen.width": panel[0], "screen.height": panel[1], "screen.dpr": spec["scale"]}
+    display = a_display_of_its_own(monkeypatch, "1280x1024x24") if sys.platform.startswith("linux") else contextlib.nullcontext()
+    with display, Sites() as s:
+        s.route("A", "/page", PAGE)
+        with InvisiblePlaywright(seed=42, pin=pin, binary_path=firefox_binary, headless=False, humanize=False) as browser:
+            page = browser.new_page(no_viewport=True)
+            assert page.viewport_size is None, "%s: new_page(no_viewport=True) gave a page with viewport %r" % (spec["case"], page.viewport_size)
+            page.goto(s.url("A", "/page"), wait_until="load", timeout=30000)
+            window = _stable(page, None)
+
+    step = "a headed window with no viewport on a small display (%s)" % spec["case"]
+    _check_screen(step, window, spec)
+    for key, name in (("iw", "innerWidth"), ("ih", "innerHeight"), ("ow", "outerWidth"), ("oh", "outerHeight"),
+                      ("sx", "screenX"), ("sy", "screenY"), ("mx", "mozInnerScreenX"), ("my", "mozInnerScreenY")):
+        assert window[key] == pytest.approx(expected[key], abs=FLOAT), (
+            "%s: %s reads %r, retail Firefox 159.0 on Windows reads %r (whole reading: %r)" % (step, name, window[key], expected[key], window))
 
 
 @pytest.mark.parametrize("row", ROWS, ids=retail_cells.case_id)
