@@ -145,3 +145,26 @@ def test_publish_judges_a_tag_started_by_hand_and_records_with_the_script():
         assert "\n        if: startsWith(github.ref, 'refs/tags/')\n" in by_name[name], name
     assert not re.search(r"(?m)^\s+if:.*event_name == 'push'", gate)
     assert "does not name the version" in by_name["the tag names the version being built"]
+
+
+@pytest.mark.parametrize("row, published, code", [
+    ({"pr": "oss-invisible/x#0"}, [], 1),
+    ({"pr": "oss-invisible/x#5", "replaced": {"pr": "oss-invisible/x#0"}}, [], 1),
+    ({"pr": "oss-invisible/x#10"}, [], 0),
+    ({"pr": "oss-invisible/x#0"}, ["77.66.0"], 0),
+])
+def test_no_tag_is_cut_while_a_row_of_the_register_has_no_number(tmp_path, monkeypatch, capsys, row, published, code):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("GITHUB_OUTPUT", raising=False)
+    monkeypatch.setattr(rl, "tree_version", lambda: "77.66.0")
+    monkeypatch.setattr(rl, "git", lambda *args, **kw: "")
+    monkeypatch.setattr(rl, "pinned_core", lambda: "77.92.0")
+    monkeypatch.setattr(rl, "on_index", lambda package, version: True)
+    (tmp_path / "CHANGELOG.md").write_text("## [77.66.0] - 2026-12-23\n", encoding="utf-8")
+    (tmp_path / "ci").mkdir()
+    (tmp_path / "ci" / "regressions.json").write_text(json.dumps([{"test": "tests/test_x.py::test_x", **row}]), encoding="utf-8")
+    (tmp_path / "PUBLISHED.json").write_text(json.dumps({"released": [{"version": v} for v in published]}), encoding="utf-8")
+    assert rl.main(["decide", "--branch", "release/77.x", "--sha", "a" * 40]) == code
+    out = capsys.readouterr().out
+    assert ("tag=v77.66.0" in out) == (code == 0 and not published), out
+    assert ("`#0`" in out) == (code == 1), out
