@@ -54,7 +54,8 @@ def _steps(page, chrome, face):
 def test_a_position_lands_inside_the_border_as_on_stock(firefox_binary, monkeypatch):
     monkeypatch.setenv("MOZ_REMOTE_ALLOW_SYSTEM_ACCESS", "1")      # the chrome-scope reads of the record
     case = sorted(CASES)[0]
-    face = "@font-face{font-family:OneFont;src:url(data:font/ttf;base64,%s);ascent-override:100%%;descent-override:25%%}" % base64.b64encode(a_font_file(firefox_binary).read_bytes()).decode("ascii")
+    face = ("@font-face{font-family:OneFont;ascent-override:100%%;descent-override:25%%;line-gap-override:0%%;"
+            "src:url(data:font/ttf;base64,%s)}" % base64.b64encode(a_font_file(firefox_binary).read_bytes()).decode("ascii"))
     stock, ours = run_twin(case, firefox_binary, lambda page, chrome: _steps(page, chrome, face))
     assert stock["measured"][0] == ["mousedown", "a", 25, 19], "BROKEN CONTROL: %r" % stock["measured"]
     assert stock["lines"] == 2 and stock["measured"][-1][1] == "l", "BROKEN CONTROL: %r" % (stock,)
