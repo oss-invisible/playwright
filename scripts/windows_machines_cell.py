@@ -184,6 +184,7 @@ def child(path):
     with open(path, encoding="utf-8") as handle:
         request = json.load(handle)
     try:
+        os.environ.update(request["job"])
         os.environ["TEMP"] = os.environ["TMP"] = request["temp"]
         tempfile.tempdir = None
         if request["environment"]:
@@ -223,27 +224,30 @@ def run_cell(cell, binary, url, work):
         for number in range(1, cell["sessions"] + 1):
             request = os.path.join(work, "%s-%d.json" % (cell["name"], number))
             with open(request, "w", encoding="utf-8") as handle:
-                json.dump({"binary": engine, "url": url, "temp": temp, "environment": cell["environment"],
+                # A session of another user does not inherit the job's environment: what names the engine of the round goes with it.
+                job = {k: v for k, v in os.environ.items() if k.startswith(("INVISIBLE_", "INVPW_"))}
+                json.dump({"binary": engine, "url": url, "temp": temp, "job": job, "environment": cell["environment"],
                            "desktop": cell["desktop"]}, handle)
             requests.append(request)
         said = {}
+        commands = [([sys.executable, os.path.abspath(__file__), "--child", request], request) for request in requests]
 
-        def session(request):
-            argv = [sys.executable, os.path.abspath(__file__), "--child", request]
+        def session(command):
+            argv, request = command
             try:
-                if cell["standard_user"]:
-                    said[request] = host.run_as_standard_user(argv, request, 150)
-                else:
-                    done = subprocess.run(argv, capture_output=True, text=True, errors="replace", timeout=150)
-                    said[request] = (done.returncode, done.stdout + done.stderr)
+                done = subprocess.run(argv, capture_output=True, text=True, errors="replace", timeout=150)
+                said[request] = (done.returncode, done.stdout + done.stderr)
             except Exception:
                 said[request] = (1, traceback.format_exc())
 
-        threads = [threading.Thread(target=session, args=(request,)) for request in requests]
-        for thread in threads:
-            thread.start()
-        for thread in threads:
-            thread.join()
+        if cell["standard_user"]:
+            said = dict(zip(requests, host.run_as_standard_user(commands, 150)))
+        else:
+            threads = [threading.Thread(target=session, args=(command,)) for command in commands]
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join()
         for number, request in enumerate(requests, 1):
             label = "%s session %d" % (cell["name"], number)
             answer = {}
@@ -275,6 +279,8 @@ def main():
     args = parser.parse_args()
     if args.child:
         return child(args.child)
+    # The paths of the cells are not Latin, and a runner prints in cp1252.
+    sys.stdout.reconfigure(encoding="utf-8", errors="backslashreplace")
     import windows_machines_host as host
 
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Page)

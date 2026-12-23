@@ -4,6 +4,7 @@ Every setting is verified by reading it back: a setting that did not take effect
 computer under the name of a changed one.
 """
 import ctypes
+import json
 import os
 import shutil
 import subprocess
@@ -123,21 +124,31 @@ def processes_under(directory):
     return sorted(out.stdout.split())
 
 
-def run_as_standard_user(argv, log, timeout):
-    """Run `argv` logged on as the local user T9_USER (not an administrator), whose password is in T9_PASSWORD."""
+def run_as_standard_user(commands, timeout):
+    """Run every (argv, log) of `commands` at once, logged on as the local user T9_USER (not an administrator), whose password
+    is in T9_PASSWORD. One PowerShell starts them one after the other (two Start-Process -Credential at the same instant fail
+    with "an instance of the service is already running") and then waits for all. Returns [(exit code, what it said)]."""
     script = (
         "$p = ConvertTo-SecureString $env:T9_PASSWORD -AsPlainText -Force;"
         " $c = New-Object System.Management.Automation.PSCredential($env:T9_USER, $p);"
-        " $q = Start-Process -FilePath $env:T9_EXE -ArgumentList $env:T9_ARGS -Credential $c -LoadUserProfile -PassThru"
-        " -WorkingDirectory $env:T9_CWD -RedirectStandardOutput ($env:T9_LOG + '.out') -RedirectStandardError ($env:T9_LOG + '.err');"
-        " $null = $q.Handle; if (-not $q.WaitForExit([int]$env:T9_WAIT)) { $q.Kill(); exit 98 }; exit $q.ExitCode")
-    env = dict(os.environ, T9_EXE=argv[0], T9_ARGS=subprocess.list2cmdline(argv[1:]), T9_LOG=log, T9_CWD=os.path.dirname(log),
-               T9_WAIT=str(timeout * 1000))
+        " $all = @(foreach ($j in ($env:T9_JOBS | ConvertFrom-Json)) {"
+        " $q = Start-Process -FilePath $j.exe -ArgumentList $j.args -Credential $c -LoadUserProfile -PassThru"
+        " -WorkingDirectory $j.cwd -RedirectStandardOutput ($j.log + '.out') -RedirectStandardError ($j.log + '.err');"
+        " $null = $q.Handle; $q });"
+        " foreach ($q in $all) { if (-not $q.WaitForExit([int]$env:T9_WAIT)) { $q.Kill(); 'code 98' } else { 'code ' + $q.ExitCode } }")
+    jobs = [{"exe": argv[0], "args": subprocess.list2cmdline(argv[1:]), "log": log, "cwd": os.path.dirname(log)}
+            for argv, log in commands]
+    env = dict(os.environ, T9_JOBS=json.dumps(jobs), T9_WAIT=str(timeout * 1000))
     done = subprocess.run(["powershell", "-NoProfile", "-Command", script], env=env, capture_output=True, text=True,
-                          timeout=timeout + 60)
-    said = done.stdout + done.stderr
-    for suffix in (".out", ".err"):
-        if os.path.isfile(log + suffix):
-            with open(log + suffix, encoding="utf-8", errors="replace") as handle:
-                said += handle.read()
-    return done.returncode, said
+                          errors="replace", timeout=timeout * len(commands) + 60)
+    codes = [int(line[5:]) for line in done.stdout.splitlines() if line.startswith("code ")]
+    codes += [done.returncode or 1] * (len(commands) - len(codes))
+    results = []
+    for code, (_, log) in zip(codes, commands):
+        said = done.stderr
+        for suffix in (".out", ".err"):
+            if os.path.isfile(log + suffix):
+                with open(log + suffix, encoding="utf-8", errors="replace") as handle:
+                    said += handle.read()
+        results.append((code, said))
+    return results
