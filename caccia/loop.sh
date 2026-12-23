@@ -11,7 +11,7 @@ if [ "$RUNNER_OS" = Linux ]; then
   ( sleep 100; grep -qE 'F217-T|^\.' "$RUNNER_TEMP/round.log" 2>/dev/null || sudo bash caccia/stacks.sh ) &
 fi
 files="tests/test_the_zone_follows_the_exit_against_retail_e2e.py tests/test_an_exit_change_and_a_persona_file_change_in_one_session_are_read_by_every_surface_e2e.py"
-while [ "$(date +%s)" -lt "$end" ] && [ "$red" -eq 0 ]; do
+while [ "$(date +%s)" -lt "$end" ]; do
   n=$((n+1))
   if [ "$RUNNER_OS" = Linux ]; then
     sudo -H -E env -u PYTEST_ADDOPTS -u XDG_RUNTIME_DIR INVPW_REQUIRE_TRAP=1 "PATH=$PATH" INVPW_BINARY_PATH="$ROOT_FF" STEALTHFOX_E2E_BINARY="$ROOT_FF" \
@@ -23,6 +23,6 @@ while [ "$(date +%s)" -lt "$end" ] && [ "$red" -eq 0 ]; do
   lost=$(grep -c 'F217 ' "$RUNNER_TEMP/round.log")
   echo "round $n exit $rc f217 lines $lost popup ms: $(grep -o 'F217-T open_ms=[0-9]*' "$RUNNER_TEMP/round.log" | cut -d= -f2 | sort -n | awk '{a[NR]=$1} END{if (NR) printf "n=%d median=%d max=%d", NR, a[int((NR+1)/2)], a[NR]; else print "n=0"}')"
   grep -E '[0-9]+ (passed|failed)' "$RUNNER_TEMP/round.log" | tail -2
-  if [ "$lost" -ne 0 ] || [ "$rc" -ne 0 ]; then red=1; grep -vE "^(DOH-|MEASURE)" "$RUNNER_TEMP/round.log" | cut -c1-3000; fi
+  if [ "$lost" -ne 0 ] || [ "$rc" -ne 0 ]; then red=$((red+1)); [ "$red" -gt 1 ] && { grep -E "F217 LOST |^FAILED" "$RUNNER_TEMP/round.log" | cut -c1-6000; continue; }; grep -vE "^(DOH-|MEASURE)" "$RUNNER_TEMP/round.log" | cut -c1-3000; fi
 done
 echo "F217-SUMMARY rounds=$n red_rounds=$red"

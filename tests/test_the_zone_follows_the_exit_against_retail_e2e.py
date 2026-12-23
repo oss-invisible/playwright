@@ -268,9 +268,6 @@ class Arm:
             if isinstance(seen, dict) and "absent" in seen:
                 print("F217 LOST sent_epoch_ms=%.0f (the page reads origin+timeStamp of its events; entered without a popup = window.open has not returned)" % (sent * 1000), flush=True)
                 state("LOST")
-                if sys.platform.startswith("linux"):
-                    subprocess.run(["bash", "caccia/stacks.sh"], stdout=sys.stdout, check=False)
-                    sys.stdout.flush()
                 try:
                     self.click_open()
                     self.pump()

@@ -13,6 +13,41 @@ jobs:
       matrix:
         include:
           - {os: linux, runner: ubuntu-24.04, n: 1}
+          - {os: linux, runner: ubuntu-24.04, n: 2}
+          - {os: linux, runner: ubuntu-24.04, n: 3}
+          - {os: linux, runner: ubuntu-24.04, n: 4}
+          - {os: linux, runner: ubuntu-24.04, n: 5}
+          - {os: linux, runner: ubuntu-24.04, n: 6}
+          - {os: linux, runner: ubuntu-24.04, n: 7}
+          - {os: linux, runner: ubuntu-24.04, n: 8}
+          - {os: linux, runner: ubuntu-24.04, n: 9}
+          - {os: linux, runner: ubuntu-24.04, n: 10}
+          - {os: linux, runner: ubuntu-24.04, n: 11}
+          - {os: linux, runner: ubuntu-24.04, n: 12}
+          - {os: linux, runner: ubuntu-24.04, n: 13}
+          - {os: linux, runner: ubuntu-24.04, n: 14}
+          - {os: linux, runner: ubuntu-24.04, n: 15}
+          - {os: linux, runner: ubuntu-24.04, n: 16}
+          - {os: linux, runner: ubuntu-24.04, n: 17}
+          - {os: linux, runner: ubuntu-24.04, n: 18}
+          - {os: linux, runner: ubuntu-24.04, n: 19}
+          - {os: linux, runner: ubuntu-24.04, n: 20}
+          - {os: linux, runner: ubuntu-24.04, n: 21}
+          - {os: linux, runner: ubuntu-24.04, n: 22}
+          - {os: linux, runner: ubuntu-24.04, n: 23}
+          - {os: linux, runner: ubuntu-24.04, n: 24}
+          - {os: linux, runner: ubuntu-24.04, n: 25}
+          - {os: linux, runner: ubuntu-24.04, n: 26}
+          - {os: linux, runner: ubuntu-24.04, n: 27}
+          - {os: linux, runner: ubuntu-24.04, n: 28}
+          - {os: linux, runner: ubuntu-24.04, n: 29}
+          - {os: linux, runner: ubuntu-24.04, n: 30}
+          - {os: linux, runner: ubuntu-24.04, n: 31}
+          - {os: linux, runner: ubuntu-24.04, n: 32}
+          - {os: linux, runner: ubuntu-24.04, n: 33}
+          - {os: linux, runner: ubuntu-24.04, n: 34}
+          - {os: linux, runner: ubuntu-24.04, n: 35}
+          - {os: linux, runner: ubuntu-24.04, n: 36}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 50
     defaults:
@@ -57,4 +92,3 @@ jobs:
       - uses: ./.github/actions/retail-firefox
         timeout-minutes: 10
       - run: bash caccia/loop.sh
-        env: { BUDGET: '420' }
