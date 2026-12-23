@@ -341,7 +341,8 @@
    "tests/test_fakeweb_p2_e2e.py",
    "tests/test_fakeweb_p4_e2e.py",
    "tests/test_the_fake_web_behind_a_proxy_double_ends_as_stock_behind_the_same_double_e2e.py",
-   "tests/test_sizes_are_counted_as_on_stock_e2e.py"
+   "tests/test_sizes_are_counted_as_on_stock_e2e.py",
+   "tests/test_what_the_program_asks_arrives_as_with_stock_e2e.py"
   ],
   "marker": "e2e",
   "needs_root": false,
@@ -1903,8 +1904,7 @@
    "tests/test_webrtc_realness.py::test_not_blocked_behind_tcp_only_socks",
    "tests/test_webrtc_realness.py::test_the_first_candidate_of_a_gather_does_not_wait_for_a_gateway_that_is_far_away",
    "tests/test_webrtc_realness.py::test_the_turn_over_tcp_of_a_context_goes_through_the_proxy_of_that_context",
-   "tests/test_webrtc_realness.py::test_two_contexts_with_two_proxies_each_gets_the_srflx_of_its_own",
-   "tests/test_what_the_program_asks_arrives_as_with_stock_e2e.py"
+   "tests/test_webrtc_realness.py::test_two_contexts_with_two_proxies_each_gets_the_srflx_of_its_own"
   ],
   "marker": "e2e",
   "needs_root": false,
@@ -2134,8 +2134,7 @@
    "tests/test_the_parent_methods_of_the_window_origin_are_not_exposed_to_a_page_e2e.py",
    "tests/test_the_windows_version_is_the_declared_one_e2e.py",
    "tests/test_waiting_for_hidden_with_no_element_returns_at_once_e2e.py",
-   "tests/test_webgl_declared_parameters_e2e.py",
-   "tests/test_what_the_program_asks_arrives_as_with_stock_e2e.py"
+   "tests/test_webgl_declared_parameters_e2e.py"
   ],
   "marker": "e2e",
   "needs_root": false,

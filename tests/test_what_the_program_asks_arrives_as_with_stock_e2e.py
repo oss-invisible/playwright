@@ -75,12 +75,16 @@ def test_the_text_of_the_code_of_the_program_is_not_rewritten(firefox_binary):
     assert ours == stock == [[5, "ARG7", 5], "ARGARGARG"], "ours %r, stock %r" % (ours, stock)
 
 
-def test_a_pref_of_none_is_refused_by_name(firefox_binary):
+def test_a_pref_of_none_is_not_written(firefox_binary, tmp_path):
+    """The client leaves a value of None out, as stock Playwright does; a released version wrote the string "None" as the value of the pref."""
     from invisible_playwright._pw.sync_api import sync_playwright
 
     with sync_playwright() as p:
-        with pytest.raises(Exception, match="'media.peerconnection.enabled' is a NoneType"):
-            p.firefox.launch(executable_path=firefox_binary, headless=True, firefox_user_prefs={"media.peerconnection.enabled": None}).close()
+        p.firefox.launch_persistent_context(str(tmp_path), executable_path=firefox_binary, headless=True,
+                                            firefox_user_prefs={"invpw.test.unset": None, "invpw.test.control": 7}).close()
+    written = (tmp_path / "user.js").read_text(encoding="utf-8")
+    assert 'user_pref("invpw.test.control", 7);' in written, "the prefs of the program did not reach the profile: %r" % written[:200]
+    assert "invpw.test.unset" not in written, [line for line in written.splitlines() if "invpw.test.unset" in line]
 
 
 @pytest.mark.parametrize("feature, option", [("reducedMotion", {"reduced_motion": "reduce"}), ("forcedColors", {"forced_colors": "active"}),

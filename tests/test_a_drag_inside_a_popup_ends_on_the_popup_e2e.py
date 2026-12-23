@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import pytest
 
+from _waits import GESTURE_NEVER_EXPIRES
+
 pytestmark = pytest.mark.e2e
 
 POPUP = """<!doctype html><title>popup</title>
@@ -25,7 +27,7 @@ to.addEventListener('drop', e => { e.preventDefault(); note(e); });
 def test_the_events_of_a_drag_in_a_popup_are_those_of_the_popup(firefox_binary):
     from invisible_playwright import InvisiblePlaywright
 
-    with InvisiblePlaywright(seed=4267, binary_path=firefox_binary, headless=True) as browser:
+    with InvisiblePlaywright(seed=4267, binary_path=firefox_binary, headless=True, extra_prefs=GESTURE_NEVER_EXPIRES) as browser:
         page = browser.new_page()
         page.set_content("<button onclick=\"window.open('', '', 'left=420,top=300,width=600,height=500')\">open</button>")
         with page.expect_popup() as opened:
