@@ -17,10 +17,10 @@ import inspect
 import traceback
 from typing import Awaitable, Callable, Dict
 
-import greenlet
-
 from invisible_playwright._pw._impl._connection import ChannelOwner
 from invisible_playwright._pw._impl._errors import Error, is_target_closed_error
+# MODIFIED by invisible_playwright: the wait of a sync call takes its callback with it (upstream 1.65, #3230 and #3311).
+from invisible_playwright._pw._impl._sync_base import wait_for_future
 
 
 class Disposable(ChannelOwner):
@@ -76,14 +76,10 @@ class DisposableStub:
         if self._loop.is_closed():
             coro.close()  # type: ignore
             raise Error("Event loop is closed! Is Playwright already stopped?")
-        g_self = greenlet.getcurrent()
         task = self._loop.create_task(coro)  # type: ignore
         setattr(task, "__pw_stack__", inspect.stack(0))
         setattr(task, "__pw_stack_trace__", traceback.extract_stack(limit=10))
-        task.add_done_callback(lambda _: g_self.switch())
-        while not task.done():
-            self._dispatcher_fiber.switch()  # type: ignore
-        asyncio._set_running_loop(self._loop)
+        wait_for_future(self._loop, self._dispatcher_fiber, task)
         return task.result()
 
     async def close(self) -> None:

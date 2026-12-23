@@ -54,7 +54,7 @@ from ._reaped import SessionRemoval
 from .exit_follow import ExitFollow
 from ._threads import ThreadStarterLease
 from .pointer import Pointer
-from .dispatcher import (Dispatcher, ExpectNotMet, ProtocolException,
+from .dispatcher import (Announcements, Dispatcher, ExpectNotMet, ProtocolException,
                          Server, current_call)
 from invisible_core.juggler.injected import (ContextDestroyed, EvaluationError,
                                              InjectedScript, js_truthy)
@@ -4351,7 +4351,7 @@ class PageDispatcher(Dispatcher):
             # ⛔ AND NOT STARTED HERE EITHER: `Thread.start` waits for the new thread to run, and this is the reader.
             # The browser's thread starter does it (`ThreadStarter`).
             self.context.browser.thread_starter.start(
-                target=self._announce_file_chooser, args=(params,))
+                target=self._file_chooser_in_turn, args=(self._announcements.arrived(), params))
         elif method == "Page.bindingCalled":
             self._on_binding_called(params)
         elif method == "Page.crashed":
@@ -4505,6 +4505,12 @@ class PageDispatcher(Dispatcher):
         if request is None or request.response is None:
             return None
         return request.response.channel
+
+    def _file_chooser_in_turn(self, number: int, params: Dict) -> None:
+        try:
+            self._announce_file_chooser(params)
+        finally:
+            self._announcements.said(number)
 
     def _announce_file_chooser(self, params: Dict) -> None:
         """Build the handle the client expects and emit `fileChooser`.
@@ -5166,7 +5172,7 @@ class PageDispatcher(Dispatcher):
         call = _bindings.read_call(payload)
         if call is None:
             return
-        self._binding_jobs.put((params.get("executionContextId"), call))
+        self._binding_jobs.put((self._announcements.arrived(), params.get("executionContextId"), call))
         with self._binding_lock:
             if self._binding_running:
                 return
@@ -5177,7 +5183,7 @@ class PageDispatcher(Dispatcher):
     def _binding_loop(self) -> None:
         while True:
             try:
-                context_id, call = self._binding_jobs.get(timeout=30.0)
+                number, context_id, call = self._binding_jobs.get(timeout=30.0)
             except queue.Empty:
                 with self._binding_lock:
                     if self._binding_jobs.empty():
@@ -5188,6 +5194,8 @@ class PageDispatcher(Dispatcher):
                 self._announce_binding(context_id, *call)
             except Exception:
                 pass
+            finally:
+                self._announcements.said(number)
 
     def _announce_binding(self, context_id: str, name: str, seq: int, args: List[Any]) -> None:
         """A BindingCall to the client, or an error to the page when nobody exposed `name` here (left alone the
@@ -5438,6 +5446,25 @@ class PageDispatcher(Dispatcher):
     def released(self) -> None:
         """The page left the registry (its own `dispose`, or an ancestor's): whoever waits on it wakes (`wait_while_open`)."""
         self._over.set()
+
+    @property
+    def _announcements(self) -> Announcements:
+        """Made by the first event that needs it, on the engine's reader: a page with no function exposed and no file chooser has none."""
+        made = self.__dict__.get("_owed_events")
+        if made is None:
+            made = self.__dict__.setdefault("_owed_events", Announcements())
+        return made
+
+    def events_owed(self) -> Optional[Callable[[], None]]:
+        owed = self.__dict__.get("_owed_events")
+        last = owed.owed() if owed is not None else None
+        if last is None:
+            return None
+
+        def over() -> bool:        # a closed page, or an engine that is gone, says nothing more
+            return self._over.is_set() or bool(getattr(self.conn, "_closed", False))
+
+        return lambda: owed.wait_for(last, over)
 
     def wait_while_open(self, seconds: float) -> None:
         """Wait `seconds`, unless the page is over or the connection ends first (a browser that dies, or a `stop` without closing it,
