@@ -35,7 +35,7 @@ def _cover(page, popups):
         page.bring_to_front()
         with page.expect_popup():
             page.click("#open")
-    assert page.evaluate("document.visibilityState") == "hidden"
+    page.wait_for_function("document.visibilityState === 'hidden'", polling=100)  # the tab switch lands after the popup is reported
     page.evaluate("window.log = []")
 
 
