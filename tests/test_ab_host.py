@@ -4766,6 +4766,12 @@ COLOR_FILES = ["c:\\windows\\system32\\mscms.dll", "c:\\windows\\system32\\spool
                "c:\\windows\\system32\\spool\\drivers\\color\\photo.gmmp", "c:\\windows\\system32\\spool\\drivers\\color\\srgb color space profile.icm"]
 
 
+#: The folder of the local application data the parent process of the published engine creates and the candidate does not (candidate run 51228374371).
+LOCAL_DIFF = Path(__file__).resolve().parent / "data" / "ab_host_windows" / "diff-51228374371.json"
+LOCAL_RUN = "51228374371"
+LOCAL_FOLDER = "<profile>\\appdata\\local\\mozilla\\firefox"
+
+
 def windows_diff():
     return json.loads(WINDOWS_DIFF.read_text(encoding="utf-8"))
 
@@ -4808,9 +4814,11 @@ def test_the_host_only_row_of_windows_is_what_the_script_writes_from_the_diff_of
 def test_the_live_rows_of_windows_are_what_the_script_writes_from_the_diff_of_the_run_and_are_red_when_the_difference_is_gone():
     diff = json.loads(COLOR_DIFF.read_text(encoding="utf-8"))
     derived, refused = retail.derive_host_only(diff, COLOR_RUN, retail.sha256_file(COLOR_DIFF), os_name="windows")
-    live = host.load_expected(LIVE_ROWS)
-    assert refused == [] and derived == live, "the live rows are the script's output on the diff of the run: rerun `ci_ab_retail.py host-only --os windows --write`"
-    assert [r["name"] for r in live] == COLOR_FILES
+    local, local_refused = retail.derive_host_only(json.loads(LOCAL_DIFF.read_text(encoding="utf-8")), LOCAL_RUN, retail.sha256_file(LOCAL_DIFF), os_name="windows")
+    every = host.load_expected(LIVE_ROWS)
+    assert refused == [] and local_refused == [] and derived + local == every, "the live rows are the script's output on the diff of each run: rerun `ci_ab_retail.py host-only --os windows --write` on each"
+    assert [r["name"] for r in every] == COLOR_FILES + [LOCAL_FOLDER]
+    live = derived
     assert {(r["os"], r["published"], r["candidate"], r["reason"], r["note"]) for r in live} == {("windows", "present", "absent", "host only", retail.NOTE_COLOR_PROFILE)}
     assert retail.sha256_file(COLOR_DIFF) == "cf0116e4f02f089198185b393467d75a728e2b30d7ce243e6804a63fea5c152e", "the fixture is the diff.json of the run with the reduction of tests/data/ab_host_windows/SOURCES.md"
     assert len(diff["differences"]) == 4 * len({d["seed"] for d in diff["differences"]}) == 28
@@ -4822,6 +4830,23 @@ def test_the_live_rows_of_windows_are_what_the_script_writes_from_the_diff_of_th
     assert with_rows["verdict"] == "green", with_rows["problems"]
     opened_again = judge(published, windows_footprint("candidate", WINDOWS_FILES + COLOR_FILES), expected=live)
     assert opened_again["verdict"] == "red" and len(opened_again["stale"]) == 4, "a candidate that opens them again makes every row stale"
+
+
+def test_the_row_of_the_local_application_data_folder_covers_every_difference_of_its_run_and_is_stale_when_it_does_not_show():
+    diff = json.loads(LOCAL_DIFF.read_text(encoding="utf-8"))
+    (row,) = [r for r in host.load_expected(LIVE_ROWS) if r["name"] == LOCAL_FOLDER]
+    assert (row["os"], row["category"], row["published"], row["candidate"], row["reason"], row["note"]) == ("windows", "file", "present", "absent", "host only", retail.NOTE_LOCAL_MOZILLA)
+    assert row["source"] == {"run_id": LOCAL_RUN, "diff": "diff.json", "diff_sha256": retail.sha256_file(LOCAL_DIFF)}
+    assert diff["mode"] == "a-b" and diff["stale"] == [] and len(diff["differences"]) == 7
+    assert all(host._declared_covers(row, d, (), diff["user_root"]) for d in diff["differences"]), "the seven differences of the run are the row's"
+    folder = "c:\\profiles\\someone\\appdata\\local\\mozilla\\firefox"
+    published = dict(windows_footprint("firefox-77", WINDOWS_FILES + [folder]), user_root="c:\\profiles")
+    candidate = dict(windows_footprint("candidate", WINDOWS_FILES), user_root="c:\\profiles")
+    assert judge(published, candidate, expected=[])["verdict"] == "red"
+    with_row = judge(published, candidate, expected=[row])
+    assert with_row["verdict"] == "green", with_row["problems"]
+    again = judge(published, dict(candidate, seeds=published["seeds"]), expected=[row])
+    assert again["verdict"] == "red" and again["stale"] == [row["id"]], "a candidate that creates the folder again makes the row stale"
 
 
 def test_the_row_covers_the_four_differences_of_the_real_run_and_nothing_else():
