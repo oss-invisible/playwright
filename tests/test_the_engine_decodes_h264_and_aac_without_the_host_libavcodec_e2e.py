@@ -12,6 +12,10 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
+import pytest
+
+pytestmark = pytest.mark.e2e
+
 DATA = Path(__file__).parent / "data" / "bundled_codecs"
 ORIGIN = "http://codecs.test"
 TYPES = {"v.mp4": ("gizmo-short.mp4", "video/mp4"), "a.aac": ("adts.aac", "audio/aac")}
