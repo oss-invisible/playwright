@@ -5,8 +5,8 @@ about a load from a listener it had on that window: after `page.set_content`, th
 event of the page.
 
 A page's own `document.open()` says no second `load` to the client, as stock Playwright 1.61.0: in
-`driver/package/lib/coreBundle.js`, `Frame.onLifecycleEvent` drops a state the frame has already told, and only
-`Frame._onClearLifecycle`, which `setContent` calls, forgets them.
+`driver/package/lib/coreBundle.js`, `Frame.onLifecycleEvent` drops a state the frame has already told; only
+`Frame._onClearLifecycle` forgets them, which `setContent` and the commit of a new document call.
 """
 import pytest
 
