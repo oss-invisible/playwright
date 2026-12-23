@@ -79,6 +79,7 @@ def serve(c):
         if head is None:
             return
         method, target, _ = head.split("\r\n")[0].split(" ")
+        print(f"proxy got {time.time():.1f} {method} {target[:100]}", flush=True)
         if method == "CONNECT":
             host, port = split(target, 443)
             if host in LOOP:
@@ -87,6 +88,7 @@ def serve(c):
             if host == "example.com":
                 c.sendall(b"HTTP/1.1 200 Connection established\r\n\r\n")
                 head, rest = head_of(c)
+                print(f"proxy got in the tunnel to {target}: {(head or 'nothing')[:100]!r}", flush=True)
                 if head is None:
                     return
                 return page(c, head.split(" ")[1], head, rest)
@@ -177,7 +179,10 @@ def main():
     retail(exe, "retail159-proxy", url, proxy)
     retail(exe, "retail159-direct", url, None)
     with InvisiblePlaywright(proxy={"server": f"http://127.0.0.1:{proxy}"}) as browser:
-        browser.new_page().goto(url + "&label=ours-proxy", timeout=60000)
+        try:
+            browser.new_page().goto(url + "&label=ours-proxy", timeout=60000)
+        except Exception as e:
+            print(f"ours-proxy: goto failed: {e}", flush=True)
         show("ours-proxy")
 
 
