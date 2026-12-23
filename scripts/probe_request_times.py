@@ -1,7 +1,7 @@
 """Probe (not part of the suite): the time between the birth of a request and its writing, as Resource Timing tells a page, in our browser, retail Firefox and stock Playwright on the same machine.
 
 PROBE_ROAD = direct | http | socks5. PROBE_LOADS page loads a side and protocol, each of WARM requests one after another on a warm connection and COLD requests each on a new one."""
-import json, math, os, subprocess, sys, tempfile, time, shutil
+import functools, json, math, os, subprocess, sys, tempfile, time, shutil
 from pathlib import Path
 
 sys.path.insert(0, "tests")
@@ -163,7 +163,7 @@ def run(lab: Lab, sink):
                 record("retail", [next(them)])
             list(ours)
             context.close()
-            record("stock", in_a_thread_of_its_own(lambda: stock(urls["stock"]), timeout=900))
+            record("stock", in_a_thread_of_its_own(functools.partial(stock, urls["stock"]), timeout=900))
             print("round %d done" % (turn + 1))
     finally:
         session.__exit__(None, None, None)
