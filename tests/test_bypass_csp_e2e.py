@@ -1,101 +1,209 @@
-"""`bypass_csp=True` lifts the page's policy; without it the policy holds.
+"""`bypass_csp=True` lets the CLIENT's scripts and styles through; the page's policy stays in force.
 
-⛔ KNOWN-BAD, issue #295, reproduced on firefox-40: a context created with
-`bypass_csp=True` kept enforcing every policy the page sent. The wrapper sent
-`Browser.setBypassCSP`, Juggler wrote `docShell.bypassCSPEnabled`, and nothing
-in the engine read it: the attribute had been ported as storage only. From
-firefox-41 the CSP code reads it, for the header and for a <meta> policy.
+⛔ WHAT A PAGE MUST NOT SEE. Retail Firefox has no switch that drops a document's policy. Until firefox-77 the option dropped it
+for the whole document: the page's own inline script and `eval` ran, no `securitypolicyviolation` was fired and nothing reached
+`report-uri`, which a site reads in one line. So a hostile page reads here everything it can read about its own policy, with the
+option and without it, and the two readings have to be equal, reports included.
 
-⛔ AND THE OTHER HALF IS NOT DECORATION. The same port left that docshell flag
-uninitialized, so a docshell Juggler never wrote to could have bypassed CSP by
-accident once something read the flag. Fresh contexts WITHOUT the option must
-still block the page's inline script and eval; several of them, because an
-uninitialized bit is not wrong every time.
+⛔ WHAT THE OPTION STILL DOES. `add_script_tag` and `add_style_tag` work against the policy, the way an extension's do: the
+element is written by the client's world, whose principal expands the document's. The script a tag runs says nothing of this
+package in its stack, and `document.currentScript` is the tag.
+
+`set_content` writes with the page's own principal, so under a policy that limits scripts or styles it cannot keep the promise of
+the option and says so.
 """
 from __future__ import annotations
 
 import http.server
+import re
 import socket
 import threading
+import time
 
 import pytest
 
-POLICY = "script-src 'self'"
-PAGES = {
-    "/header": (b"<!doctype html><p>header</p><script>window.inline = 1</script>", True),
-    "/meta": (b"<!doctype html><head><meta http-equiv=\"Content-Security-Policy\" content=\""
-              + POLICY.encode() + b"\"></head><p>meta</p><script>window.inline = 1</script>", False),
+POLICY = "default-src 'none'; script-src 'self' 'nonce-x'; style-src 'self'; report-uri /r"
+
+PAGE = """<!doctype html><head>%(meta)s</head><body><div id="t">t</div><p id="s" style="color: rgb(1, 2, 3)">s</p>
+<script>window.inline = 1</script>
+<script nonce="x">
+const violations = [];
+document.addEventListener('securitypolicyviolation',
+    e => violations.push(e.effectiveDirective + ' ' + e.blockedURI));
+window.failures = [];
+window.addEventListener('error', e => failures.push([e.filename, e.error ? e.error.stack : e.message]));
+const settled = (target, start) => new Promise(done => {
+  target.onload = () => done('load');
+  target.onerror = () => done('error');
+  start();
+});
+window.report = async () => {
+  const appended = document.createElement('script');
+  appended.textContent = 'window.appended = 1';
+  document.body.appendChild(appended);
+  const image = new Image();
+  const imageResult = await settled(image, () => { image.src = '/i.png'; });
+  const frame = document.createElement('iframe');
+  await settled(frame, () => {
+    frame.srcdoc = '<script>parent.fromFrame = 1</' + 'script>';
+    document.body.appendChild(frame);
+  });
+  let worker;
+  try {
+    const w = new Worker(URL.createObjectURL(new Blob(['postMessage(1)'])));
+    worker = await settled(w, () => { w.onmessage = () => w.onload(); });
+  } catch (e) { worker = e.name; }
+  // The sentinel: the events of the violations above are queued before the one of this refused image.
+  const last = new Image();
+  await settled(last, () => { last.src = '/last.png'; });
+  await new Promise(done => setTimeout(done, 300));
+  let evaluated;
+  try { evaluated = window.eval('2 + 2'); } catch (e) { evaluated = e.name; }
+  return {inline: window.inline === 1, appended: window.appended === 1, eval: evaluated,
+          styleAttribute: getComputedStyle(document.getElementById('s')).color,
+          image: imageResult, fromFrame: window.fromFrame === 1, worker: worker,
+          violations: violations.slice().sort()};
+};
+window.violationsNow = () => violations.length;
+</script>"""
+
+META = '<meta http-equiv="Content-Security-Policy" content="%s">' % POLICY
+
+EXTERNAL = {
+    "/ext.js": ("text/javascript", b"window.ext = 1"),
+    "/ext.css": ("text/css", b"#t { background-color: rgb(7, 8, 9) }"),
 }
 
 
-def _serve():
-    class H(http.server.BaseHTTPRequestHandler):
-        def do_GET(self):
-            body, header = PAGES.get(self.path, (b"", False))
-            self.send_response(200 if self.path in PAGES else 404)
-            self.send_header("Content-Type", "text/html")
-            if header:
-                self.send_header("Content-Security-Policy", POLICY)
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            self.wfile.write(body)
+class _Server:
+    def __init__(self):
+        reports = self.reports = []
 
-        def log_message(self, *a):
-            pass
+        class H(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                header = False
+                if self.path in ("/header", "/meta"):
+                    kind, header = "text/html", self.path == "/header"
+                    body = (PAGE % {"meta": META if self.path == "/meta" else ""}).encode()
+                elif self.path in EXTERNAL:
+                    kind, body = EXTERNAL[self.path]
+                elif self.path == "/plain":
+                    kind, body = "text/html", b"<!doctype html><p>plain</p>"
+                else:
+                    self.send_error(404)
+                    return
+                self.send_response(200)
+                self.send_header("Content-Type", kind)
+                if header:
+                    self.send_header("Content-Security-Policy", POLICY)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
 
-    s = socket.socket()
-    s.bind(("127.0.0.1", 0))
-    port = s.getsockname()[1]
-    s.close()
-    srv = http.server.ThreadingHTTPServer(("127.0.0.1", port), H)
-    srv.daemon_threads = True
-    threading.Thread(target=srv.serve_forever, daemon=True).start()
-    return srv, "http://127.0.0.1:%d" % port
+            def do_POST(self):
+                self.rfile.read(int(self.headers.get("Content-Length") or 0))
+                if self.path == "/r":
+                    reports.append(self.path)
+                self.send_response(204)
+                self.end_headers()
 
+            def log_message(self, *a):
+                pass
 
-def _what_the_page_could_do(page):
-    """What the PAGE's own code could do under its policy.
+        s = socket.socket()
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+        s.close()
+        self.server = http.server.ThreadingHTTPServer(("127.0.0.1", port), H)
+        self.server.daemon_threads = True
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.base = "http://127.0.0.1:%d" % port
 
-    ⛔ THE PAGE'S `eval`, `window.eval`, NOT THE CALLER'S. Since firefox-49 the
-    caller's code runs in a world of its own ([B322]), and its own `eval` is
-    that world's, which the page's policy does not govern (see the last
-    assertion of the test). `window.eval` is the page's function, so calling it
-    asks the page's policy, as an `eval` in the page's own script would."""
-    page.add_script_tag(content="window.added = 7")
-    return {
-        "inline": page.evaluate("() => window.inline === 1"),
-        "eval": page.evaluate(
-            "() => { try { return window.eval('2 + 2'); } catch (e) { return e.name; } }"),
-        "added": page.evaluate("() => window.added === 7"),
-    }
+    def reports_settled(self, at_least: int) -> int:
+        """The count of the reports once `at_least` have arrived and no more come for half a second."""
+        end = time.monotonic() + 10
+        while time.monotonic() < end and len(self.reports) < at_least:
+            time.sleep(0.05)
+        count = -1
+        while count != len(self.reports):
+            count = len(self.reports)
+            time.sleep(0.5)
+        return count
+
+    def close(self):
+        self.server.shutdown()
 
 
 @pytest.mark.e2e
-def test_bypass_csp_lifts_the_page_policy_and_its_absence_keeps_it(firefox_binary):
+def test_bypass_csp_lets_the_client_through_and_leaves_the_page_policy_in_force(firefox_binary):
     from invisible_playwright import InvisiblePlaywright
+    from invisible_playwright.sync_api import Error
 
-    srv, base = _serve()
-    blocked = {"inline": False, "eval": "EvalError", "added": False}
-    lifted = {"inline": True, "eval": 4, "added": True}
+    site, other = _Server(), _Server()
+
+    def load(browser, path, **options):
+        """A fresh context on `path`: what the page reads of its own policy, and the report count before the load."""
+        before = len(site.reports)
+        context = browser.new_context(**options)
+        page = context.new_page()
+        page.goto(site.base + path, wait_until="load")
+        return context, page, page.evaluate("() => window.report()"), before
+
     try:
-        with InvisiblePlaywright(seed=4245, binary_path=firefox_binary,
-                                 headless=True) as browser:
-            for path in PAGES:
-                for _ in range(4):
-                    ctx = browser.new_context()
-                    page = ctx.new_page()
-                    page.goto(base + path, wait_until="load")
-                    assert _what_the_page_could_do(page) == blocked, (
-                        "%s: without bypass_csp the page's policy must hold" % path)
-                    # the caller's own eval is its world's, which the page's
-                    # policy does not govern ([B322])
-                    assert page.evaluate("() => eval('2 + 2')") == 4
-                    ctx.close()
-                ctx = browser.new_context(bypass_csp=True)
-                page = ctx.new_page()
-                page.goto(base + path, wait_until="load")
-                assert _what_the_page_could_do(page) == lifted, (
-                    "%s: bypass_csp=True left the page's policy in force" % path)
-                ctx.close()
+        with InvisiblePlaywright(seed=4245, binary_path=firefox_binary, headless=True) as browser:
+            for path in ("/header", "/meta"):
+                context, page, without, before = load(browser, path)
+                # report-uri is ignored in a <meta> policy, so only the header variant sends reports
+                sent = site.reports_settled(before + (1 if path == "/header" else 0)) - before
+                assert (sent > 0) == (path == "/header"), (path, sent)
+                # the baseline is a policy that holds
+                assert without["inline"] is False and without["appended"] is False and without["eval"] == "EvalError"
+                assert without["violations"], "%s: the page saw no violation" % path
+                with pytest.raises(Error):
+                    page.add_script_tag(url=other.base + "/ext.js")
+                page.add_script_tag(content="window.added = 7")
+                assert page.evaluate("() => [window.ext === undefined, window.added === undefined]") == [True, True]
+                context.close()
+
+                context, page, lifted, before = load(browser, path, bypass_csp=True)
+                assert lifted == without, "%s: bypass_csp=True changed what the page reads of its own policy" % path
+                assert site.reports_settled(before + sent) - before == sent, path
+
+                seen = page.evaluate("() => window.violationsNow()")
+                tags = [page.add_script_tag(url=other.base + "/ext.js"),
+                        page.add_script_tag(content="window.added = 7; window.where = [new Error().stack, "
+                                                    "document.currentScript && document.currentScript.tagName]"),
+                        page.add_style_tag(content="#t { color: rgb(4, 5, 6) }"),
+                        page.add_style_tag(url=other.base + "/ext.css")]
+                assert [tag.evaluate("e => e.isConnected") for tag in tags] == [True] * 4, path
+                assert page.evaluate("() => [window.ext, window.added]") == [1, 7], path
+                assert page.evaluate("() => [getComputedStyle(document.getElementById('t')).color,"
+                                     " getComputedStyle(document.getElementById('t')).backgroundColor]") == [
+                    "rgb(4, 5, 6)", "rgb(7, 8, 9)"], path
+                assert page.evaluate("() => window.violationsNow()") == seen, "%s: a client tag was a violation" % path
+
+                # what the script of a tag can say of where it runs from: the frame of a script of the page, and the tag
+                stack, current = page.evaluate("() => window.where")
+                assert current == "SCRIPT"
+                assert re.match(r"^@blob:%s/[0-9a-f-]+:\d+:\d+\n?$" % re.escape(site.base), stack), stack
+                page.add_script_tag(content="throw new Error('boom')")
+                filename, stack = page.evaluate("() => window.failures[window.failures.length - 1]")
+                assert filename.startswith("blob:" + site.base), filename
+                for text in (filename, stack):
+                    for word in ("debugger", "juggler", "stealth", "chrome://", "resource://", "eval code", "injected"):
+                        assert word not in text.lower(), (word, text)
+
+                # the page's own policy still refuses what the page does afterwards
+                assert page.evaluate("() => window.report()")["eval"] == "EvalError"
+
+                markup = "<!doctype html><p id=w>written</p><script>window.written = 1</script>"
+                with pytest.raises(Error, match="bypass_csp"):
+                    page.set_content(markup)
+                assert page.query_selector("#t") is not None and page.query_selector("#w") is None
+                page.goto(site.base + "/plain")
+                page.set_content(markup)
+                assert page.evaluate("() => window.written") == 1
+                context.close()
     finally:
-        srv.shutdown()
+        site.close()
+        other.close()
