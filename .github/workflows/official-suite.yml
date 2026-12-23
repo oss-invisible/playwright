@@ -110,6 +110,8 @@ jobs:
         with:
           artifact: ${{ inputs.core_artifact }}
       - name: The client of the side
+        env:
+          GITHUB_TOKEN: ""  # the requirements of the downloaded suite are installed here
         run: |
           # pip 26.3 refuses the sdist of autobahn 23.1.2 (a direct URL in an extra nobody asks for), which the suite pins: the pip of before it.
           python -m pip install "pip==26.2"

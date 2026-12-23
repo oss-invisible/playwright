@@ -1,5 +1,6 @@
 """The judge and the runner of the upstream suite (official_suite/): what is red, what is green, and what the downloaded tests are given."""
 import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -7,6 +8,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "official_suite"))
 import judge  # noqa: E402
+import plugin_log  # noqa: E402
 import run  # noqa: E402
 
 pytestmark = pytest.mark.unit
@@ -107,33 +109,52 @@ def test_a_listed_failure_that_stock_is_recorded_to_share_stays_red_when_stock_p
     assert any("stock.tsv says failed, stock gave passed" in r for r in reds({("linux", "m::b"): "F178z"}, results, stock=recorded, fresh_stock=True))
 
 
-def late(numbers):
-    return "AssertionError: should return last errors assert [%s..." % ", ".join(f"'error{n}'" for n in numbers)
+def errors(*ranges):
+    return [f"error{n}" for r in ranges for n in r]
 
 
 def test_page_errors_missing_only_the_last_ones_count_as_passed_on_both_sides():
     name = judge.LATE_ERRORS_TESTS[0]
-    results = {(side, "linux"): {name: ("failed", late(range(177, 198)) + ", 'error19")} for side in ("ours", "stock")}
+    message = plugin_log.late_errors(errors(range(78, 278)))
+    results = {(side, "linux"): {name: ("failed", message)} for side in ("ours", "stock")}
     notes = []
     judge.settle(results, notes)
     assert [results[(side, "linux")][name] for side in ("ours", "stock")] == [("passed", "")] * 2
     assert len(notes) == 2
 
 
+def test_any_other_list_of_page_errors_is_not_said_to_be_late():
+    assert plugin_log.late_errors(errors(range(0, 250), range(251, 280))) is None  # a hole past what a cut message shows
+    assert plugin_log.late_errors(errors(range(101, 301))) is None  # the last one is there
+    assert plugin_log.late_errors(errors(range(177, 100, -1))) is None
+    assert plugin_log.late_errors(errors(range(150, 249))) is None  # fewer than the test asks
+    assert plugin_log.late_errors(errors(range(0, 200)) + ["boom"]) is None
+    assert plugin_log.late_errors([]) is None
+
+
 def test_any_other_ending_of_the_page_errors_test_stays_as_it_is():
-    name = judge.LATE_ERRORS_TESTS[1]
+    late = plugin_log.late_errors(errors(range(78, 278)))
     others = [
-        (name, late([177, 178, 180])),
-        (name, late([179, 178, 177])),
-        (name, late(range(202, 210))),
-        (name, late([177])),
-        (name, "AssertionError: should be at least 100 errors assert 0 >= 100 + where 0 = len([])"),
-        ("m::b", late(range(177, 198))),
+        (judge.LATE_ERRORS_TESTS[1], "AssertionError: should be at least 100 errors assert 0 >= 100 + where 0 = len([])"),
+        (judge.LATE_ERRORS_TESTS[1], "AssertionError: should return last errors assert ['error177', 'error178'..."),
+        ("m::b", late),
     ]
     for test, message in others:
         results = {("ours", "linux"): {test: ("failed", message)}}
         judge.settle(results, [])
         assert results[("ours", "linux")][test] == ("failed", message)
+
+
+def test_the_plugin_reads_the_whole_list_of_the_failed_test(tmp_path):
+    (tmp_path / "test_errors.py").write_text(
+        "def test_page_errors_should_work():\n"
+        "    messages = [f'error{i}' for i in range(0, 278)]\n"
+        "    assert messages[-100:] == [f'error{i}' for i in range(201, 301)], 'should return last errors'\n", encoding="utf-8")
+    log = tmp_path / "log.jsonl"
+    env = dict(os.environ, OFFICIAL_LOG=str(log), PYTHONPATH=str(judge.HERE))
+    subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "plugin_log", "-p", "no:cacheprovider", "test_errors.py"],
+                   cwd=tmp_path, env=env, capture_output=True)
+    assert "late page errors: error0 to error277 of 301" in log.read_text(encoding="utf-8")
 
 
 def test_the_lists_only_shorten():

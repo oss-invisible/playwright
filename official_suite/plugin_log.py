@@ -5,6 +5,9 @@ of the file. The log keeps what ran, and run.py starts the file again for the te
 """
 import json
 import os
+import re
+
+import pytest
 
 RANK = {"passed": 0, "skipped": 1, "failed": 2, "error": 3}
 _seen = {}
@@ -36,7 +39,29 @@ def pytest_runtest_logstart(nodeid, location):
     _write({"start": nodeid})
 
 
+def late_errors(messages, expected_total=301):
+    """The page errors test raises error0 to error300 and reads the last ones. When every error it holds is in order, without a hole,
+    and they stop before error300, only the last ones had not arrived: said from the whole list, the message of the assert is cut."""
+    found = [re.fullmatch(r"error(\d+)", m) for m in messages or []]
+    if len(found) < 100 or not all(found):
+        return None
+    numbers = [int(m[1]) for m in found]
+    if numbers != list(range(numbers[0], numbers[-1] + 1)) or numbers[-1] >= expected_total - 1:
+        return None
+    return f"late page errors: error{numbers[0]} to error{numbers[-1]} of {expected_total}, in order, the last ones had not arrived"
+
+
+@pytest.hookimpl(hookwrapper=True)
+def pytest_runtest_makereport(item, call):
+    report = (yield).get_result()
+    if report.when == "call" and report.failed and getattr(item, "originalname", "") == "test_page_errors_should_work":
+        if "should return last errors" in str(call.excinfo.value):
+            report.late_errors = late_errors(call.excinfo.traceback[-1].frame.f_locals.get("messages"))
+
+
 def _message(report):
+    if getattr(report, "late_errors", None):
+        return report.late_errors
     crash = getattr(report.longrepr, "reprcrash", None)
     if crash is not None:
         return crash.message

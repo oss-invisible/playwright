@@ -74,13 +74,8 @@ LATE_ERRORS_TESTS = tuple(f"tests.{api}.test_page_event_pageerror::test_page_err
 
 
 def only_the_last_errors_are_missing(message: str) -> bool:
-    """The exact failure of the page errors test when the last errors had not arrived: it compares the last 100 received with error201
-    to error300, and what it received is an unbroken run that starts earlier. The message is cut, so only its first list is read."""
-    head = "AssertionError: should return last errors assert ["
-    if not message.startswith(head):
-        return False
-    numbers = [int(n) for n in re.findall(r"'error(\d+)'", message[len(head):].split("]")[0])]
-    return len(numbers) > 1 and numbers[0] < 201 and numbers == list(range(numbers[0], numbers[0] + len(numbers)))
+    """The exact message plugin_log writes, from the whole list the test received, when the last errors had not arrived."""
+    return re.fullmatch(r"late page errors: error\d+ to error\d+ of 301, in order, the last ones had not arrived", message) is not None
 
 
 def settle(results, notes) -> None:
