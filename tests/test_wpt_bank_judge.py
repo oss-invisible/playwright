@@ -182,6 +182,12 @@ def test_a_variant_with_spaces_is_one_page():
     assert judge.pages_of("/a.html?x y z\n/b.html\n\n") == ["/a.html?x y z", "/b.html"]
 
 
+def test_every_browser_of_the_bank_is_the_engine_of_the_round():
+    source = (Path(judge.__file__).parent / "run.py").read_text(encoding="utf-8")
+    launches = [line for line in source.splitlines() if "with InvisiblePlaywright(" in line]
+    assert launches and all("binary_path=ENGINE" in line for line in launches)
+
+
 def test_the_lists_of_this_tree_hold_together():
     held = judge.read_lists(lambda name: (judge.HERE / name).read_text(encoding="utf-8"))
     assert {value[2] for value in held["differences"].values()} <= set(held["classes"])

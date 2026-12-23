@@ -43,6 +43,8 @@ REPEATS = 3
 UNKNOWN_S = 0.3
 ZONE = "America/Los_Angeles"  # the time zone ours declares; the workflow sets the runner to it, so retail reads the same
 LANGUAGE = "en-US"  # the language of the retail build, and the one ours declares
+# the engine of the round (.github/actions/engine): on a round of a line it is the candidate, which nothing can download
+ENGINE = os.environ.get("INVPW_BINARY_PATH") or None
 
 
 class Retail(retail.RetailSession):
@@ -98,7 +100,7 @@ def ours(trust_model: Path, dpr: float):
     profile = Path(tempfile.mkdtemp(prefix="invpw-ours-profile-"))
     try:
         cells.copy_trust_model(trust_model, profile)
-        with InvisiblePlaywright(seed=SEED, headless=True, humanize=False, show_cursor=False, profile_dir=profile, timezone=ZONE, locale=LANGUAGE) as context:
+        with InvisiblePlaywright(seed=SEED, binary_path=ENGINE, headless=True, humanize=False, show_cursor=False, profile_dir=profile, timezone=ZONE, locale=LANGUAGE) as context:
             open_page = context.pages[0] if context.pages else context.new_page()
 
             def go(url):
@@ -297,7 +299,7 @@ def main() -> int:
         # retail is given the scale ours declares
         from invisible_playwright import InvisiblePlaywright
 
-        with InvisiblePlaywright(seed=SEED, headless=True, timezone=ZONE, locale=LANGUAGE) as browser:
+        with InvisiblePlaywright(seed=SEED, binary_path=ENGINE, headless=True, timezone=ZONE, locale=LANGUAGE) as browser:
             page = browser.new_page()
             dpr = page.evaluate("devicePixelRatio")
         print(f"device pixel ratio of ours: {dpr}", flush=True)
@@ -336,7 +338,7 @@ def main() -> int:
         run("retail", 0, [test for test in mine if test["url"] not in unasked])
         heard = [test for test in mine if args.pages or borrowed(test["url"]) or answered(test["url"])]
         run("ours", 0, heard)
-        # the pages to repeat: those that differ from the retail of this job, and those with a listed difference
+        # the pages to repeat: those whose outcomes are not the ones of the retail run of this job, and those with a listed line
         listed = {url for where, url, _ in lists["differences"] if where == system}
         again = heard if args.pages else [test for test in heard if test["url"] in listed or answered(test["url"]) and statuses("ours", test["url"]) != statuses("retail", test["url"])]
         (args.out / (f"again-{tag}.json")).write_text(json.dumps({"system": system, "tests": [t["url"] for t in again]}), encoding="utf-8")
