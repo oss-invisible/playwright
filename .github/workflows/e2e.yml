@@ -712,7 +712,7 @@ jobs:
         run: |
           if [ "$RUNNER_OS" = Windows ]; then cd "$RUNNER_TEMP"; fi
           OLD="$(python -m invisible_playwright fetch | tail -1 | tr -d '\r')"
-          [ -n "$OLD" ] || { echo "FAIL: 'python -m invisible_playwright fetch' printed no path of a browser"; exit 1; }
+          [ -n "$OLD" ] || { echo "FAIL: the fetch command printed no path of a browser"; exit 1; }
           echo "OLD_FF=$OLD" >> "$GITHUB_ENV"
       - name: The engine of the round (the new package)
         uses: ./.github/actions/engine

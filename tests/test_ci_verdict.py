@@ -904,6 +904,7 @@ def test_every_retired_test_names_a_file_its_row_runs_and_counts_what_the_collec
             continue  # already out of the tree
         case = re.search(r"\[([\w.-]+\.yml)\]$", name)
         if case and not (ROOT / ".github" / "workflows" / case.group(1)).exists():
+            assert entry["count"] == 1, "%s in %s: one case of a removed workflow is one test, declared %d" % (nid, row["id"], entry["count"])
             continue  # the case of a removed workflow is out of the tree; the other cases of its test stay
         done = subprocess.run([sys.executable, "-m", "pytest", "--collect-only", "-q", "-p", "no:cacheprovider", "-o", "addopts=",
                                "-m", row["marker"], nid], cwd=str(ROOT), capture_output=True, text=True)
