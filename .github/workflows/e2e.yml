@@ -121,7 +121,7 @@ jobs:
     uses: ./.github/workflows/linux-deps.yml
     with:
       name: e2e
-      packages: xvfb strace gdb elfutils iproute2 nftables libnss3-tools
+      packages: xvfb strace gdb elfutils iproute2 nftables libnss3-tools libavcodec60
       playwright_wrapper_ref: ${{ github.sha }}
 
   # THE e2e ON LINUX, IN PARTS. One job ran the whole Linux e2e in 24.6 minutes on a normal runner and 35.7 on a slow one (the same tests, every

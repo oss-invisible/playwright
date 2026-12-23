@@ -1646,6 +1646,7 @@
    "tests/test_ua_widget_not_selectable.py",
    "tests/test_voices_e2e.py",
    "tests/test_web_fonts_of_closed_contexts_e2e.py",
+   "tests/test_webcodecs_h264_times_are_those_of_windows_e2e.py",
    "tests/test_webgpu_canvas_readback_is_noised_e2e.py",
    "tests/test_webgpu_external_texture_e2e.py",
    "tests/test_window_occlusion_e2e.py"
@@ -1978,6 +1979,7 @@
    "tests/test_typing_a_character_without_a_key_e2e.py",
    "tests/test_wait_for_function.py",
    "tests/test_wait_for_timeout.py",
+   "tests/test_webcodecs_h264_times_are_those_of_windows_e2e.py",
    "tests/test_webgl_shader_language_e2e.py",
    "tests/test_webgpu_canvas_readback_is_noised_e2e.py",
    "tests/test_webgpu_external_texture_e2e.py",
