@@ -83,3 +83,4 @@ jobs:
           export PYTHONPATH=tests INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF"
           xvfb-run -a -s "-screen 0 2560x1440x24 -noreset" python -u scripts/probe_print.py
           xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" python -u scripts/probe_late.py
+          xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" python -u scripts/probe_print.py
