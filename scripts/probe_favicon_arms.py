@@ -1,10 +1,10 @@
-"""Probe (not part of the suite): how often /favicon.ico of broken-gzip reaches the server through the HTTP proxy, READINGS per arm, no instrument.
+"""Probe (not part of the suite): how often /favicon.ico of broken-gzip reaches the server through the HTTP proxy, READINGS per arm, no instrument, each runner on its own.
 
-One driver for the four arms (Marionette, one process per arm for all its readings, the same user.js, proxy, server and lab root), so one thing changes between them:
-retail; ours77 (our binary as it is, no Juggler client); noactors (a copy of ours77 whose omni.ja does not register the JugglerFrame actors); ours78 (the binary of the candidate, as it is).
-Before the readings are read, a control outside them: a profile of one visit per arm says which juggler URLs appear in which process.
+One driver for every arm (Marionette, one process per arm for all its readings, the same user.js, proxy, server and lab root), the arms in turn:
+retail; noactors (a copy of our binary whose omni.ja does not register the JugglerFrame actors); noimports (noactors whose Juggler.js imports nothing of juggler either);
+retail_ouromni (a copy of retail with the omni.ja of noimports: our toolkit scripts on Mozilla's binaries).
 
-Criterion, written before any number: an arm is "under retail" when its count is lower and the two-sided Fisher p is < SHARE_P (0.001) of the bench."""
+Criterion, written before any number: the difference is real if our arms read 0 on every runner and retail reads above 0 on every runner; otherwise it is runner noise. Nothing is added across runners."""
 import json, os, re, shutil, struct, sys, tempfile, time, zlib
 from pathlib import Path
 
@@ -17,7 +17,8 @@ import _broken_sites as sites  # noqa: E402
 
 sites.LINGER_S = 5.0
 ROW = sites.ROWS["broken-gzip"]
-READINGS = 20
+READINGS = 40
+RUNNER = os.environ["PROBE_RUNNER"]
 FAVICON = (("https", "site", "GET", "/favicon.ico"),)
 CALL = b"ActorManagerParent.addJSWindowActors("
 NOTHING = b"void" + b" " * (len(CALL) - 5) + b"("
@@ -32,8 +33,8 @@ def settle(self, row, host, read, poke, since, expect=()):
 sites.Road.settle = settle
 
 
-def unregister(omni):
-    """Rewrites juggler/components/Juggler.js inside omni.ja in place: the call that registers the actors becomes `void (...)`."""
+def unregister(omni, imports=False):
+    """Rewrites juggler/components/Juggler.js inside omni.ja in place: the call that registers the actors becomes `void (...)`; with `imports` the top-level lines that load juggler scripts become blank."""
     data = bytearray(omni.read_bytes())
     at, found = 0, []
     while True:
@@ -57,6 +58,10 @@ def unregister(omni):
     if text.count(CALL) != 1:
         raise RuntimeError("the call is in Juggler.js %d times" % text.count(CALL))
     text = text.replace(CALL, NOTHING)
+    if imports:
+        head = text.index(b"// Load SimpleChannel")
+        tail = text.index(b"const helper = new Helper();") + len(b"const helper = new Helper();")
+        text = text[:head] + re.sub(rb"[^\n]", b" ", text[head:tail]) + text[tail:]
     if method == 8:
         pack = zlib.compressobj(9, zlib.DEFLATED, -15)
         out = pack.compress(text) + pack.flush()
@@ -72,28 +77,30 @@ def unregister(omni):
 
 
 OURS = Path(os.environ["FF"]).resolve()
-shutil.copytree(OURS.parent, work / "noactors", symlinks=True)
-unregister(work / "noactors" / "omni.ja")
-binaries = {"retail": sites.retail.retail_executable(), "ours77": str(OURS), "noactors": str(work / "noactors" / OURS.name),
-            "ours78": os.environ["FF78"]}
+RETAIL = Path(sites.retail.retail_executable()).resolve()
+binaries = {"retail": str(RETAIL)}
+for arm, imports in (("noactors", False), ("noimports", True)):
+    shutil.copytree(OURS.parent, work / arm, symlinks=True)
+    unregister(work / arm / "omni.ja", imports)
+    binaries[arm] = str(work / arm / OURS.name)
+shutil.copytree(RETAIL.parent, work / "retail_ouromni", symlinks=True)
+shutil.copyfile(work / "noimports" / "omni.ja", work / "retail_ouromni" / "omni.ja")
+binaries["retail_ouromni"] = str(work / "retail_ouromni" / RETAIL.name)
 ARMS = tuple(binaries)
 for arm, binary in binaries.items():
     ini = Path(binary).parent / "application.ini"
     print("BINARY arm=%s %s" % (arm, " ".join(l for l in ini.read_text().splitlines() if l.startswith(("Version=", "BuildID=", "SourceStamp=")))), flush=True)
 
-START_JS = """
-const [resolve] = arguments;
-Services.profiler.StartProfiler(1 << 22, 1, ["js", "ipcmessages"], ["GeckoMain"]).then(() => resolve("ok"), e => resolve(String(e)));
-"""
-DUMP_JS = """
-const [path, resolve] = arguments;
-Services.profiler.dumpProfileToFileAsync(path).then(() => Services.profiler.StopProfiler()).then(() => resolve("ok"), e => resolve(String(e)));
-"""
-ACTOR_JS = """
+LOADED_JS = """
 const [resolve] = arguments;
 const win = Services.wm.getMostRecentWindow("navigator:browser");
-try { win.gBrowser.selectedBrowser.browsingContext.currentWindowGlobal.getActor("JugglerFrame"); resolve("registered"); }
-catch (e) { resolve("absent " + e.name); }
+let actor;
+try { win.gBrowser.selectedBrowser.browsingContext.currentWindowGlobal.getActor("JugglerFrame"); actor = "registered"; }
+catch (e) { actor = "absent " + e.name; }
+const out = ["actor=" + actor];
+for (const name of ["TargetRegistry.js", "NetworkObserver.js", "protocol/Dispatcher.js", "Helper.js"])
+  out.push(name.split("/").pop() + "=" + Cu.isESModuleLoaded("resource://gre/modules/juggler/" + name));
+resolve(out.join(" "));
 """
 
 road = sites.Road(os.environ["PROBE_ROAD"], str(OURS), Path(tempfile.mkdtemp(prefix="probe-road-", dir=work)))
@@ -124,36 +131,21 @@ def control(arm, again):
     session.__enter__()
     try:
         time.sleep(1)
-        started = chrome(session, START_JS)
         visit(session, again)
-        actor = chrome(session, ACTOR_JS)
-        path = logs / ("control-%s.json" % arm)
-        dumped = chrome(session, DUMP_JS, str(path))
+        print("CONTROL runner=%s arm=%s %s" % (RUNNER, arm, chrome(session, LOADED_JS)), flush=True)
     finally:
         road._pair = None
         session.__exit__(None, None, None)
-    profile = json.loads(path.read_text(errors="replace"))
-    processes, todo = [], [profile]
-    while todo:
-        one = todo.pop()
-        processes.append(one)
-        todo.extend(one.get("processes", []))
-    seen = {}
-    for one in processes:
-        own = {k: v for k, v in one.items() if k != "processes"}
-        kinds = sorted({str(t.get("processType")) for t in own.get("threads", [])})
-        urls = set(re.findall(r"(?:resource|chrome)://[\w./-]*[Jj]uggler[\w./-]*", json.dumps(own)))
-        for kind in kinds:
-            seen.setdefault(kind, set()).update(urls)
-    for kind, urls in sorted(seen.items()):
-        print("CONTROL arm=%s process=%s juggler_urls=%d %s" % (arm, kind, len(urls), " ".join(sorted(u.rsplit("/", 1)[-1] for u in urls))), flush=True)
-    print("CONTROL arm=%s actor=%s start=%s dump=%s processes=%d" % (arm, actor, started, dumped, len(processes)), flush=True)
 
 
 open_sessions = {}
 try:
-    for k, arm in enumerate(ARMS[1:]):
-        control(arm, k + 1)
+    for k, arm in enumerate(ARMS):
+        try:
+            control(arm, k + 1)
+        except Exception as error:  # noqa: BLE001
+            print("CONTROL runner=%s arm=%s dropped: %r" % (RUNNER, arm, error), flush=True)
+            ARMS = tuple(a for a in ARMS if a != arm)
     for arm in ARMS:
         open_sessions[arm] = session_of(arm)
         open_sessions[arm].__enter__()
@@ -163,13 +155,13 @@ try:
             arm = ARMS[(n + k) % len(ARMS)]
             began, failed, got = time.time(), "", False
             try:
-                got = visit(open_sessions[arm], (ARMS.index(arm) + 1) * READINGS + n)
+                got = visit(open_sessions[arm], (list(binaries).index(arm) + 1) * READINGS + n)
             except Exception as error:  # noqa: BLE001
                 failed = " raised %r" % error
             asked, done = TALLY.get(arm, (0, 0))
             if not failed:
                 TALLY[arm] = (asked + got, done + 1)
-            print("READING arm=%s n=%d took=%.1f asked=%s%s" % (arm, n, time.time() - began, got, failed), flush=True)
+            print("READING runner=%s arm=%s n=%d took=%.1f asked=%s%s" % (RUNNER, arm, n, time.time() - began, got, failed), flush=True)
 finally:
     road._pair = None
     for session in open_sessions.values():
@@ -177,8 +169,7 @@ finally:
     road.close()
     base = TALLY.get("retail", (0, 0))
     for arm, (asked, done) in TALLY.items():
-        line = "TOTAL arm=%s favicon %d/%d" % (arm, asked, done)
+        line = "TOTAL runner=%s arm=%s favicon %d/%d" % (RUNNER, arm, asked, done)
         if arm != "retail" and done and base[1]:
-            p = sites.fisher_exact(asked, done, base[0], base[1])
-            line += " fisher_p_vs_retail=%.3g under_retail=%s" % (p, p < sites.SHARE_P and asked / done < base[0] / base[1])
+            line += " fisher_p_vs_retail=%.3g" % sites.fisher_exact(asked, done, base[0], base[1])
         print(line, flush=True)
