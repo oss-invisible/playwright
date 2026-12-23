@@ -789,14 +789,6 @@ tests.async.test_page::test_set_content_should_respect_default_navigation_timeou
 tests.async.test_page::test_set_content_should_respect_default_navigation_timeout[firefox]	windows	F178b
 tests.async.test_page::test_set_content_should_respect_timeout[firefox]	linux	F178b
 tests.async.test_page::test_set_content_should_respect_timeout[firefox]	windows	F178b
-tests.async.test_page::test_set_content_should_work[firefox]	linux	F178b
-tests.async.test_page::test_set_content_should_work[firefox]	windows	F178b
-tests.async.test_page::test_set_content_should_work_with_HTML_4_doctype[firefox]	linux	F178b
-tests.async.test_page::test_set_content_should_work_with_HTML_4_doctype[firefox]	windows	F178b
-tests.async.test_page::test_set_content_should_work_with_doctype[firefox]	linux	F178b
-tests.async.test_page::test_set_content_should_work_with_doctype[firefox]	windows	F178b
-tests.async.test_page::test_set_content_should_work_with_domcontentloaded[firefox]	linux	F178b
-tests.async.test_page::test_set_content_should_work_with_domcontentloaded[firefox]	windows	F178b
 tests.async.test_page::test_should_emulate_contrast[firefox]	linux	F178-3y
 tests.async.test_page::test_should_emulate_contrast[firefox]	windows	F178-3y
 tests.async.test_page::test_should_emulate_forced_colors[firefox]	linux	F178-3y
