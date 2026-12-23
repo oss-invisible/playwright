@@ -11,7 +11,7 @@ run() {
     bash scripts/ci_run_in_private_resolver.sh python -u -m pytest tests/test_nothing_leaves_but_the_proxy_e2e.py -k "closing or hints" -m e2e -o addopts='' -q -p no:cacheprovider -p no:rerunfailures -rfEs --tb=short 2>&1 | grep -E "passed|failed|^E .*(sent the NAME|AssertionError|CONNECTs)|^FAILED|PASSED" | cut -c1-600
 }
 run control
-sed -i 's/server = FakeDoh(ZONE)$/server = FakeDoh(ZONE, delay_types={2: 3.0})/' tests/test_nothing_leaves_but_the_proxy_e2e.py
-grep -n "server = FakeDoh" tests/test_nothing_leaves_but_the_proxy_e2e.py
+sed -i 's/server = FakeDoh(ZONE)/server = FakeDoh(ZONE, delay_types={2: 3.0})/' tests/test_nothing_leaves_but_the_proxy_e2e.py
+grep -n "server = FakeDoh(ZONE, delay_types" tests/test_nothing_leaves_but_the_proxy_e2e.py || { echo "HUNT delay not applied"; exit 1; }
 run ns-held-3s
 echo "F217-SUMMARY done"
