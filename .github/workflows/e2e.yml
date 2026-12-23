@@ -1088,11 +1088,11 @@ jobs:
           print(counts)
           sys.exit(0 if counts == {"tests": 1, "failures": 0, "errors": 0, "skipped": 0} else 1)
           PY
-      # A proxy that opens tunnels only to an allow list, with a zone written (the row wrapper.e2e.doh, two tests, HTTP and SOCKS5): retail Firefox 159 and ours load the same page behind the same lab proxy. The retail build is the one fetched above. Part 4 of this job. The limit of the step, 3 minutes, is
+      # A proxy that opens tunnels only to an allow list, with a zone written (the row wrapper.e2e.doh, two tests, HTTP and SOCKS5): retail Firefox 159 and ours load the same page behind the same lab proxy. The retail build is the one fetched above. Part 4 of this job. The limit of the step, 2 minutes, is
       # to be measured on the first run: there is no measured duration of this step yet (docs/decisions/ci-release-19: about the double of its normal duration).
       - name: Run a proxy that opens only an allow list, retail and ours
         if: matrix.part == 4
-        timeout-minutes: 3
+        timeout-minutes: 2
         env:
           PYTHONUNBUFFERED: "1"
         run: |
@@ -1455,11 +1455,11 @@ jobs:
           print(counts)
           sys.exit(0 if counts == {"tests": 1, "failures": 0, "errors": 0, "skipped": 0} else 1)
           PY
-      # A proxy that opens tunnels only to an allow list, with a zone written (the row wrapper.e2e.doh, two tests, HTTP and SOCKS5): retail Firefox 159 and ours load the same page behind the same lab proxy. The retail build is the one fetched above. Part 4 of this job. The limit of the step, 3 minutes, is
+      # A proxy that opens tunnels only to an allow list, with a zone written (the row wrapper.e2e.doh, two tests, HTTP and SOCKS5): retail Firefox 159 and ours load the same page behind the same lab proxy. The retail build is the one fetched above. Part 4 of this job. The limit of the step, 2 minutes, is
       # to be measured on the first run: there is no measured duration of this step yet (docs/decisions/ci-release-19: about the double of its normal duration).
       - name: Run a proxy that opens only an allow list, retail and ours
         if: matrix.part == 4
-        timeout-minutes: 3
+        timeout-minutes: 2
         env:
           PYTHONUNBUFFERED: "1"
         run: |
