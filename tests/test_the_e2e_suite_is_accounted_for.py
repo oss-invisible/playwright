@@ -205,9 +205,11 @@ EXCLUDED = {
         (_BOTH, "wrapper.e2e.distributions.linux.1 to .6: the cells of ci/linux-images with the package of the checkout and the engine under test, split in six parts, one test function each, in jobs of their own; the whole-suite rows have no images"),
     "tests/test_a_windows_host_without_native_https_records_connects_as_retail_e2e.py":
         (_BOTH, "wrapper.e2e.host_floor: needs a Windows host below build 22000 (windows-2022), so it has its own row; Linux has no Windows resolver"),
+    "tests/test_a_mouse_has_no_pressure_as_a_real_mouse_e2e.py::test_a_move_of_the_system_mouse_does_not_turn_a_press_of_the_driver_into_a_drag":
+        (("linux",), "skips on Linux: the mouse of the system is moved with SendInput, which is Windows'"),
 }
 #: Changed by hand, together with the list above: an exclusion is a test the candidate does not run, and it may not be added in silence.
-EXCLUDED_COUNT = 75
+EXCLUDED_COUNT = 76
 
 
 @functools.lru_cache(maxsize=None)
