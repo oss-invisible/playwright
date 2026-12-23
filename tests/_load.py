@@ -121,12 +121,17 @@ def _temp_names() -> List[str]:
 def _open_fds(process: psutil.Process) -> List[str]:
     """What each descriptor of a process points at, where the system says it (Linux): the name of a leaked one is the first fact of its cause."""
     folder = "/proc/%d/fd" % process.pid
-    out = []
     try:
-        for fd in os.listdir(folder):
-            out.append("fd %s %s" % (process.name(), os.readlink(os.path.join(folder, fd))))
+        name, numbers = process.name(), os.listdir(folder)
     except (OSError, psutil.Error):
-        pass
+        return []
+    out = []
+    for fd in numbers:
+        # One by one: the descriptor of this very listing is gone by now, and must not take the others with it.
+        try:
+            out.append("fd %s %s" % (name, os.readlink(os.path.join(folder, fd))))
+        except OSError:
+            pass
     return out
 
 
