@@ -70,8 +70,8 @@ The page loads as a real browser
 and pointing `executablePath` at a Firefox build while the keyword still thinks it is
 launching Chromium fails in a way that is confusing to read.
 
-**Do not use the browser's own headless mode with these preferences.** In it Firefox draws without a window and
-builds a screen of its own, 1366x768, instead of reading one, which no Firefox on a user's desk does. Launch it with a
+**The browser's own headless mode is not supported for normal use.** In it Firefox draws without a window and builds a
+screen of its own, so a page reads a screen of 1366x768 instead of the one the preferences declare. Launch it with a
 window. To keep the window out of sight, give it a display of its own (on Linux, `xvfb-run` in front of the command),
 or use the Python wrapper, whose `headless=True` means exactly that: a normal window on a hidden surface.
 
