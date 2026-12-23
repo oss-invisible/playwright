@@ -13,7 +13,9 @@ import time
 
 import pytest
 
+import _socks_servers
 import _turn_chain as c
+from _recorded_sleeps import recorded_sleeps
 from _waits import wait_until
 from _doh_servers import DOH_BOOTSTRAP, DOH_HOST, DOH_PATH, DOH_PORT, QTYPE_A, QTYPE_AAAA, encode_query
 
@@ -203,13 +205,15 @@ def test_a_silent_browser_is_explained_by_what_each_server_saw():
         assert "no datagram reached the TURN server" in chain.explain({"status": "TIMEOUT"}).splitlines()[-1]
 
 
-def test_every_step_of_the_gateway_costs_its_round_trip():
+def test_every_step_of_the_gateway_costs_its_round_trip(monkeypatch):
+    slept = recorded_sleeps(monkeypatch, _socks_servers)
     with c.Chain(rtt_ms=130, relay_host="127.0.0.1") as chain:
         began = time.monotonic()
         t, _relay = _socks_associate(chain)
         took = time.monotonic() - began
         t.close()
-    assert 0.25 <= took < 1.5, took          # the greeting and the request each wait one round trip
+    assert 0.25 <= took, took          # the greeting and the request each wait one round trip
+    assert slept == [0.13, 0.13], slept
     assert chain.associations and chain.associations[0][1] is not None
 
 

@@ -2,7 +2,8 @@ name: branch
 
 # The test rounds (tests.yml and e2e.yml) on every push of a branch that is not
 # main, so a change is judged on the commit that was pushed and not only once a
-# pull request exists. main has its own rounds (their `push` trigger), and a
+# pull request exists. main has its own rounds (their `push` trigger), a release
+# line has release-line.yml, and a
 # pull request has its own (their `pull_request` trigger); this workflow starts
 # neither of those and only calls the two files as they are.
 #
@@ -22,7 +23,7 @@ on:
   push:
     # Tags do not start this workflow: with only branches filtered, a tag push
     # is not matched. The merge queue branches are rounds of their own.
-    branches-ignore: [main, "gh-readonly-queue/**"]
+    branches-ignore: [main, "gh-readonly-queue/**", "release/**"]
 
 permissions:
   contents: read

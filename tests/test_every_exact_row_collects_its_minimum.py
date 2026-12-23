@@ -11,7 +11,8 @@ updates only some of the rows is red in the round, after a long run, with "colle
 by assertion, in the unit round.
 
 With no browser. For the system the test runs on (Linux or Windows), the rows taken are the effective rows (the list plus its fragments, the loader
-``ci_verdict.effective_rows``) with ``exact: true`` whose ``os`` has that system. For each distinct marker one ``pytest --collect-only`` runs, over the union
+``ci_verdict.effective_rows``) with ``exact: true`` whose ``os`` has that system. For each distinct marker the one collection of
+``tests/_one_collection.py`` is read, over the union
 of the entries of the rows that have it, and each row counts the collected node ids that belong to its entries: a file entry counts the nodes of that
 file, a node id counts itself and its parameters, a folder (``x/``) counts the nodes under it. The comparison with the effective minimum is one assertion
 at the end that lists EVERY row that is wrong (its id, the system, the collected count, the processes of its job (`runs`), the minimum, and the count of the
@@ -30,7 +31,6 @@ Known-bad input: the tree of 8dd16cc9, where a case added to a file named by thr
 from __future__ import annotations
 
 import re
-import subprocess
 import sys
 from pathlib import Path
 
@@ -45,8 +45,9 @@ RUNS_JOB = "e2e-dualstack-linux"
 sys.path.insert(0, str(ROOT / "scripts"))
 import ci_verdict  # noqa: E402  (the loader of the rows: min_tests is the list plus its fragments)
 
+import _one_collection
+
 SYSTEM = "windows" if sys.platform.startswith("win") else "linux"
-COLLECT_TIMEOUT_SECONDS = 900
 MAX_SHARED_LISTED = 12
 
 
@@ -107,15 +108,12 @@ def runs_problems(rows, workflow_text):
 
 
 def _collect(marker, entries):
-    """Every node id ``pytest --collect-only`` finds for the marker over the entries; a failed collection is a red assertion."""
-    args = [sys.executable, "-m", "pytest", "--collect-only", "-q", "-p", "no:cacheprovider", "-o", "addopts="]
-    if marker:
-        args += ["-m", marker]
-    args += sorted(entries)
-    done = subprocess.run(args, cwd=ROOT, capture_output=True, text=True, timeout=COLLECT_TIMEOUT_SECONDS)
-    assert done.returncode == 0, "the collection of the marker %r failed (exit %s): %s" % (
-        marker, done.returncode, (done.stdout[-1500:] + done.stderr[-500:]))
-    return [_norm(line) for line in done.stdout.splitlines() if "::" in line]
+    """The node ids of the marker under the entries. An entry that names a missing file, or a test its file does not hold, is a red assertion."""
+    everything = [node for node, _ in _one_collection.every_node()]
+    gone = sorted(e for e in entries if not (ROOT / e.split("::", 1)[0]).exists() or ("::" in e and not any(_belongs(n, e) for n in everything)))
+    assert not gone, "the rows of the marker %r name tests that are not there: %s" % (marker, gone)
+    named = [f for f in map(_file_of, entries) if f]
+    return [n for n in map(_norm, _one_collection.collected(marker, named)) if any(_belongs(n, e) for e in entries)]
 
 
 def test_every_exact_row_collects_its_minimum():

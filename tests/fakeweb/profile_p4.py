@@ -651,13 +651,27 @@ def timed_out(exc):
     return bool(re.search(r"Timeout \d+ms exceeded", first_line(exc)))
 
 
+def at_the_site(urls, records, origins, norm):
+    """One line per URL of `urls`: how many times the site received it, how many of those its handler ended and on how many it saw the browser close the connection. A URL the site never
+    received says 0: the request is between the browser and the site, not at the site."""
+    lines = []
+    for url in sorted(set(urls)):
+        same = [r for r in records if r.get("ev") == "request" and origins[r["site"]] + r["path"] == url]
+        lines.append("at the site, %s: received %d, ended by its handler %d, closed by the browser %d" % (
+            norm(url), len(same), sum(r.get("m_done") is not None for r in same), sum(r.get("m_peer_closed_seen") is not None for r in same)))
+    return lines
+
+
 def hung_facts(j, n, tracer, walk, state, noise_seen, exc):
     """What a hung step saw, as data: `hung_message` prints it and `judge` reads it (never compared, not in FIELDS)."""
     try:
         _busy, detail = busy_now(tracer, n, walk, state)
     except Exception as problem:
         detail = {"holds": ["not readable: %s" % first_line(problem)], "unheard": []}
-    return {"noise_done": noise_seen, "timed_out": timed_out(exc), "open": list(tracer.snapshot()),
+    with state.lock:
+        records = [r for r in state.records if r.get("walk") == walk]
+    at_site = at_the_site(list(tracer.heard.values()) + [u for u, _c, _e in detail["unheard"]], records, state.origins, j.norm)
+    return {"noise_done": noise_seen, "timed_out": timed_out(exc), "open": list(tracer.snapshot()), "at_site": at_site,
             "holds": [j.norm(u) for u in detail["holds"]], "unheard": [[j.norm(u), c, e] for u, c, e in detail["unheard"]]}
 
 
@@ -678,6 +692,7 @@ def hung_message(j, pg, n, tracer, facts, exc):
         "closed by the site in this step, end not heard by the client: %s" % (
             "; ".join("%s (closed %d, ends heard %d)" % (u, c, e) for u, c, e in facts["unheard"]) or "none"),
         "last request event the client heard: %s" % ("none" if last is None else "%s %s %s" % (last[0], last[1], j.norm(last[2]))),
+        *facts.get("at_site", []),
     ]
     return "\n".join(lines)
 
