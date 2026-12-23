@@ -1396,7 +1396,7 @@ class FrameDispatcher(Dispatcher):
     AT_ONCE = {
         "drop": "refuses at once: no engine command exists for it",
         "registerSelectorEngine": "refuses at once: the engines are baked into the injected script",
-        "setTestIdAttributeName": "refuses at once: the attribute is baked into the injected script",
+        "setTestIdAttributeName": "refuses at once: no client sends it to a Frame",
     }
 
     METHODS = {
@@ -2555,7 +2555,7 @@ class FrameDispatcher(Dispatcher):
             "is a pointer gesture and works")
 
     def op_register_selector_engine(self, params: Dict) -> Any:
-        """⛔ REFUSED for the same reason as `set_test_id_attribute`: the
+        """⛔ REFUSED: the
         engines are handed to the injected script AT CONSTRUCTION, in
         `customEngines`, and the script is built once per frame. Registering
         one afterwards would need every live InjectedScript rebuilt, and a
@@ -2579,11 +2579,11 @@ class FrameDispatcher(Dispatcher):
         return None
 
     def op_set_test_id(self, params: Dict) -> Any:
+        """A Frame is not sent this: the client sends it to each BrowserContext, without asking for a reply, and `set_test_id_attribute` needs
+        nothing from the server, because the client writes the attribute's name into every `get_by_test_id` selector it builds."""
         raise ProtocolException(
-            "set_test_id_attribute() cannot be honoured after the injected "
-            "script is built: the attribute name is baked into it at "
-            "construction. Pass it when the page is created instead of "
-            "changing it mid-session")
+            "a Frame has no setTestIdAttributeName: the attribute's name "
+            "travels in each get_by_test_id selector")
 
     # ── tags the page runs ──────────────────────────────────────────────────
     def _add_tag(self, params: Dict, tag: str) -> Any:
@@ -3123,10 +3123,10 @@ class ResponseDispatcher(Dispatcher):
         # the JSON and the script came back and the document answered
         # `Request "17" is not found`.
         #
-        # The deadline is short and its expiry is not fatal: the send below
-        # runs anyway, and a genuine absence still surfaces as the engine's
-        # error rather than as a hang.
-        self.request.wait_end(10.0)
+        # No time limit, as in Playwright: a response that streams for longer than
+        # any number of seconds is still read at its end. The wait also ends when
+        # the request can no longer end (its page is gone, or the connection).
+        self.request.wait_end()
         rid = self.request.request_id
 
         # ⛔ `page.send`, NOT `page.conn.send`: the command lives on
