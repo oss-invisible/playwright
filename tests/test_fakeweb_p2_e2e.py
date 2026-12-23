@@ -96,33 +96,18 @@ def _web_processes(root_pid):
     return found
 
 
-def _quiet(root_pid, seconds=3.0, limit=30.0):
-    """The processes once their set has not changed for `seconds`."""
-    import time
-
-    end = time.time() + limit
-    last, since = _web_processes(root_pid), time.time()
-    while time.time() < end:
-        time.sleep(0.25)
-        now = _web_processes(root_pid)
-        if now != last:
-            last, since = now, time.time()
-        elif time.time() - since >= seconds:
-            break
-    return last
-
-
 def test_the_other_origin_of_the_fake_web_is_another_site_in_another_process(firefox_binary):
     """The page origin and the other origin must be two SITES (127.0.0.1 and localhost), or a frame of the other origin stays in the
     page's process and the fake web can never exercise a request of a frame of another process (the third cause of the stalled
     networkidle). With the spares off every new content process was started for a page: the page `ad_iframes` has frames of the
-    other origin, so loading it must add at least one."""
+    other origin, so loading it must add at least one. With no spare and no preloaded new tab a content process starts only for a
+    document, so the set read once a page has loaded is complete: nothing is waited for by a duration."""
     from invisible_playwright._juggler.remote import launch_server
 
     sync_playwright = _stock_client()
     origin, other, stop = sites.start((0, 0))
     server = launch_server(headless=True, binary_path=firefox_binary, locale="en-US", timezone="Europe/Rome",
-                           extra_prefs={"dom.ipc.processPrelaunch.enabled": False})
+                           extra_prefs={"dom.ipc.processPrelaunch.enabled": False, "browser.newtab.preload": False})
     try:
         assert origin.split(":")[1] != other.split(":")[1], "A and O are the same host: %s %s" % (origin, other)
         with sync_playwright() as p:
@@ -130,11 +115,11 @@ def test_the_other_origin_of_the_fake_web_is_another_site_in_another_process(fir
             context = browser.new_context()
             page = context.new_page()
             page.goto(origin + "/p/quiet", wait_until="load")
-            before = _quiet(server.process.pid)
+            before = _web_processes(server.process.pid)
             page.goto(origin + "/p/ad_iframes", wait_until="load")
             # until the engine has the new process (a condition, with a deadline far beyond a healthy run), not after a fixed pause
             wait_until(lambda: len(_web_processes(server.process.pid) - before) >= 1, 60, lambda: page.wait_for_timeout(100))
-            after = _quiet(server.process.pid)
+            after = _web_processes(server.process.pid)
             context.close()
             browser.close()
     finally:
