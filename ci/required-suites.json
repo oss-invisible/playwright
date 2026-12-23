@@ -356,6 +356,24 @@
   ]
  },
  {
+  "id": "wrapper.e2e.load",
+  "giro": "G2",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "min_tests": 5,
+  "exact": true,
+  "tests": [
+   "tests/test_length_of_a_session_e2e.py",
+   "tests/test_load_of_many_browsers_e2e.py"
+  ],
+  "marker": "e2e",
+  "needs_root": false,
+  "note": "Many browsers at once and long sessions (tests/_load.py): the actions of a person are counted, never the hours. Every action finishes with browsers of many threads and of one loop; what the whole tree holds per action (memory, handles, threads, processes, temporary files) is no more than stock Playwright with its own Firefox holds in the same job, each side twice in turns, the margin being the difference between the two runs of stock.",
+  "stock_firefox": true
+ },
+ {
   "id": "wrapper.e2e.stock_twin.dnd",
   "giro": "G2",
   "os": [

@@ -1,0 +1,187 @@
+"""The bench for the errors that only come with many browsers, many pages or a long session: the actions of a person, repeated a counted number of
+times, and what the browser and its client still hold afterwards.
+
+The unit of measure is the action, never an hour. The verdict of a long session is "what stock Playwright with its own Firefox holds, in the same job":
+each side runs twice, in turns (stock, ours, stock, ours), and the growth per action of ours may pass the larger of the two of stock by no more than the
+difference between them. No number here is chosen by hand.
+
+A side is the whole tree below this process plus the process itself: the stock client has a driver process of its own, ours runs in this process, so
+"files, threads and processes held by the client" is only comparable as the whole tree. The browser's own processes are also counted apart.
+"""
+from __future__ import annotations
+
+import functools
+import gc
+import http.server
+import json
+import os
+import tempfile
+import threading
+import time
+from typing import Any, Callable, Dict, List
+
+import psutil
+
+from _popup_geometry import in_a_thread_of_its_own
+from _servers import LocalServer
+from _stock_twin import OwnDisplay, stock_client
+
+#: Seconds a whole side may run before the bench calls it stuck. A guard: it decides no outcome of a healthy run.
+GUARD_S = 900.0
+SIDES = ("stock", "ours", "stock", "ours")
+
+PAGE = b"""<!doctype html><title>p</title><img src="/img.svg"><a id="open" href="/popup" target="_blank">open</a>
+<a id="dl" href="/file">file</a><script>fetch('/data').then(r => r.text()).then(t => document.body.dataset.data = t)</script>"""
+
+
+class _Site(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def do_GET(self):
+        path = self.path.split("?")[0]
+        headers = {"Cache-Control": "no-store"}
+        if path == "/img.svg":
+            body, kind = b'<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"/>', "image/svg+xml"
+        elif path == "/data":
+            body, kind = b"x" * 4096, "text/plain"
+        elif path == "/file":
+            body, kind = b"y" * 65536, "application/octet-stream"
+            headers["Content-Disposition"] = 'attachment; filename="f.bin"'
+        elif path == "/popup":
+            body, kind = b"<!doctype html><title>popup</title>popup", "text/html"
+        else:
+            body, kind = PAGE, "text/html"
+        self.send_response(200)
+        self.send_header("Content-Type", kind)
+        self.send_header("Content-Length", str(len(body)))
+        for name, value in headers.items():
+            self.send_header(name, value)
+        self.end_headers()
+        self.wfile.write(body)
+
+
+class Site:
+    """The local site of the bench, on a thread of its own."""
+
+    def __enter__(self) -> str:
+        self._server = LocalServer(("127.0.0.1", 0), _Site)
+        self._thread = threading.Thread(target=self._server.serve_forever, daemon=True)
+        self._thread.start()
+        return "http://127.0.0.1:%d" % self._server.server_address[1]
+
+    def __exit__(self, *exc: Any) -> None:
+        self._server.shutdown()
+        self._server.server_close()
+
+
+def visit(page: Any, base: str) -> None:
+    """One visit of a person: a page with its resources, the same through an interception, a popup, a download."""
+    page.goto(base + "/")
+    page.route("**/again*", lambda route: route.continue_())
+    page.goto(base + "/again")
+    page.wait_for_selector("body[data-data]")
+    with page.expect_popup() as popup:
+        page.click("#open")
+    popup.value.wait_for_load_state()
+    popup.value.close()
+    with page.expect_download() as download:
+        page.click("#dl")
+    assert os.path.getsize(download.value.path()) == 65536
+
+
+def context_cycle(browser: Any, base: str) -> None:
+    context = browser.new_context()
+    try:
+        visit(context.new_page(), base)
+    finally:
+        context.close()
+
+
+def _of(process: psutil.Process) -> Dict[str, int]:
+    out = {"memory": 0, "handles": 0, "threads": 0, "processes": 0}
+    try:
+        with process.oneshot():
+            out["memory"] = process.memory_full_info().uss
+            out["handles"] = process.num_handles() if os.name == "nt" else process.num_fds()
+            out["threads"] = process.num_threads()
+            out["processes"] = 1
+    except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
+        pass
+    return out
+
+
+def _temp_files() -> int:
+    count = 0
+    for _root, _dirs, files in os.walk(tempfile.gettempdir(), onerror=lambda error: None):
+        count += len(files)
+    return count
+
+
+def sample() -> Dict[str, int]:
+    """What this process and everything below it holds now: ``all_*`` for the whole tree, ``browser_*`` for the processes of Firefox."""
+    gc.collect()
+    me = psutil.Process()
+    out: Dict[str, int] = {}
+    for process in [me] + me.children(recursive=True):
+        held = _of(process)
+        try:
+            name = process.name().lower()
+        except psutil.Error:
+            continue
+        for key, value in held.items():
+            out["all_" + key] = out.get("all_" + key, 0) + value
+            if "firefox" in name:
+                out["browser_" + key] = out.get("browser_" + key, 0) + value
+    out["temp_files"] = _temp_files()
+    return out
+
+
+def growth(before: Dict[str, int], after: Dict[str, int], actions: int) -> Dict[str, float]:
+    return {key: (after.get(key, 0) - before.get(key, 0)) / actions for key in sorted(set(before) | set(after))}
+
+
+def on_side(side: str, firefox_binary: str, use: Callable[[Callable[[], Any]], Any]) -> Any:
+    """``use(launch)`` on one side, in a thread of its own; ``launch()`` is a context manager of one browser of that side."""
+    import contextlib
+
+    from invisible_playwright import InvisiblePlaywright
+
+    def run() -> Any:
+        if side == "ours":
+            return use(functools.partial(InvisiblePlaywright, seed=20260723, binary_path=firefox_binary, headless=True))
+        with stock_client()() as playwright, OwnDisplay() as display:
+
+            @contextlib.contextmanager
+            def launch():
+                browser = playwright.firefox.launch(headless=False, env=display.environ())
+                try:
+                    yield browser
+                finally:
+                    browser.close()
+
+            return use(launch)
+
+    started = time.monotonic()
+    result = in_a_thread_of_its_own(run, timeout=GUARD_S)
+    print("side %s took %.0f s" % (side, time.monotonic() - started), flush=True)
+    return result
+
+
+def judge(name: str, runs: List[Dict[str, Any]]) -> List[str]:
+    """``runs``: the growth per action of each entry of ``SIDES``, in order. Prints the table; returns the keys on which ours passes stock."""
+    print("\n%s: growth per action (stock, ours, stock, ours)" % name)
+    over = []
+    for key in sorted(set().union(*runs)):
+        stock = [run.get(key, 0.0) for side, run in zip(SIDES, runs) if side == "stock"]
+        ours = [run.get(key, 0.0) for side, run in zip(SIDES, runs) if side == "ours"]
+        print("  %-20s stock %14.2f %14.2f   ours %14.2f %14.2f" % (key, stock[0], stock[1], ours[0], ours[1]))
+        limit = max(stock) + abs(stock[0] - stock[1])
+        if sum(ours) / len(ours) > limit:
+            over.append("%s: ours %.2f per action, stock at most %.2f" % (key, sum(ours) / len(ours), limit))
+    if os.environ.get("RUNNER_TEMP"):
+        evidence = os.path.join(os.environ["RUNNER_TEMP"], "invpw-evidence", "load")
+        os.makedirs(evidence, exist_ok=True)
+        with open(os.path.join(evidence, "load-%s.json" % name), "w", encoding="utf-8") as out:
+            json.dump({"sides": SIDES, "growth": runs, "over": over}, out, indent=1)
+    return over
