@@ -4759,6 +4759,13 @@ ROWS_OF_77 = Path(__file__).resolve().parent / "data" / "ab_host_expected_firefo
 WINDOWS_FILES = ["c:\\windows\\system32\\dwmapi.dll", "c:\\windows\\system32\\kernel32.dll", "c:\\windows\\system32\\user32.dll", UPDATE_STATUS]
 
 
+COLOR_DIFF = Path(__file__).resolve().parent / "data" / "ab_host_windows" / "diff-51167766658.json"
+COLOR_RUN = "51167766658"
+#: The files of the colour profiles of Windows the published engine opens and the candidate does not (the live rows of ci/ab-host-expected.json).
+COLOR_FILES = ["c:\\windows\\system32\\mscms.dll", "c:\\windows\\system32\\spool\\drivers\\color\\d65.camp",
+               "c:\\windows\\system32\\spool\\drivers\\color\\photo.gmmp", "c:\\windows\\system32\\spool\\drivers\\color\\srgb color space profile.icm"]
+
+
 def windows_diff():
     return json.loads(WINDOWS_DIFF.read_text(encoding="utf-8"))
 
@@ -4789,13 +4796,32 @@ def test_the_host_only_row_of_windows_is_what_the_script_writes_from_the_diff_of
     derived, refused = retail.derive_host_only(windows_diff(), WINDOWS_RUN, retail.sha256_file(WINDOWS_DIFF), os_name="windows")
     derived_sapi, refused_sapi = retail.derive_host_only(sapi_diff(), SAPI_RUN, retail.sha256_file(SAPI_DIFF), os_name="windows")
     assert refused == [] and refused_sapi == [] and derived + derived_sapi == windows_rows() == host.load_expected(ROWS_OF_77), "the file of the rows is the script's output on the diff of each run: rerun `ci_ab_retail.py host-only --os windows --write` on each"
-    assert host.load_expected(LIVE_ROWS) == [], "the published engine is firefox-77: the live file declares nothing"
+    assert not any(r in host.load_expected(LIVE_ROWS) for r in host.load_expected(ROWS_OF_77)), "the published engine is firefox-77: no row of the 77 is left in the live file"
     assert derived == update_rows()
     (row,) = derived
     assert (row["os"], row["category"], row["name"], row["published"], row["candidate"], row["reason"]) == ("windows", "file", UPDATE_VERSION, "present", "absent", "host only")
     assert row["note"] == retail.NOTE_UPDATE_VERSION and "no page can read it" in row["note"] and "49951965644" in row["note"]
     assert row["source"] == {"run_id": WINDOWS_RUN, "diff": "diff.json", "diff_sha256": retail.sha256_file(WINDOWS_DIFF)}
     assert retail.sha256_file(WINDOWS_DIFF) == "ce067e37c0f2fad2468cf95d6335f44db8683dd87f27cf28dcfd752f5e2f51c4", "the fixture is the diff.json of the run with the reduction of tests/data/ab_host_windows/SOURCES.md"
+
+
+def test_the_live_rows_of_windows_are_what_the_script_writes_from_the_diff_of_the_run_and_are_red_when_the_difference_is_gone():
+    diff = json.loads(COLOR_DIFF.read_text(encoding="utf-8"))
+    derived, refused = retail.derive_host_only(diff, COLOR_RUN, retail.sha256_file(COLOR_DIFF), os_name="windows")
+    live = host.load_expected(LIVE_ROWS)
+    assert refused == [] and derived == live, "the live rows are the script's output on the diff of the run: rerun `ci_ab_retail.py host-only --os windows --write`"
+    assert [r["name"] for r in live] == COLOR_FILES
+    assert {(r["os"], r["published"], r["candidate"], r["reason"], r["note"]) for r in live} == {("windows", "present", "absent", "host only", retail.NOTE_COLOR_PROFILE)}
+    assert retail.sha256_file(COLOR_DIFF) == "cf0116e4f02f089198185b393467d75a728e2b30d7ce243e6804a63fea5c152e", "the fixture is the diff.json of the run with the reduction of tests/data/ab_host_windows/SOURCES.md"
+    assert len(diff["differences"]) == 4 * len({d["seed"] for d in diff["differences"]}) == 28
+    assert all(any(host._declared_covers(r, d, (), diff["user_root"]) for r in live) for d in diff["differences"]), "every difference of the run is a row's"
+    published = windows_footprint("firefox-77", WINDOWS_FILES + COLOR_FILES)
+    without = judge(published, windows_footprint("candidate", WINDOWS_FILES), expected=[])
+    assert without["verdict"] == "red" and {d["leaf"] for d in without["differences"]} == {"file." + name for name in COLOR_FILES}
+    with_rows = judge(published, windows_footprint("candidate", WINDOWS_FILES), expected=live)
+    assert with_rows["verdict"] == "green", with_rows["problems"]
+    opened_again = judge(published, windows_footprint("candidate", WINDOWS_FILES + COLOR_FILES), expected=live)
+    assert opened_again["verdict"] == "red" and len(opened_again["stale"]) == 4, "a candidate that opens them again makes every row stale"
 
 
 def test_the_row_covers_the_four_differences_of_the_real_run_and_nothing_else():

@@ -90,6 +90,23 @@ def test_an_entry_is_a_reviewed_sentence_of_a_closed_kind():
         assert item["rule"] in clocks.RULES and item["class"] == clocks.CLASS[item["rule"]], item
     problems = clocks.protocol_port_problems(document, clocks.scan())
     assert problems == [], "an entry of kind protocol-port is not exact:\n  " + "\n  ".join(problems)
+    problems = clocks.injected_delay_problems(document)
+    assert problems == [], "an entry of kind injected-delay is not exact:\n  " + "\n  ".join(problems)
+
+
+def test_an_injected_delay_entry_is_a_bound_of_the_wall_clock_lane_with_its_numbers(tmp_path):
+    (tmp_path / "test_lane.py").write_text("pytestmark = [pytest.mark.wall_clock]\n", encoding="utf-8")
+    (tmp_path / "test_other.py").write_text("pytestmark = [pytest.mark.e2e]\n", encoding="utf-8")
+    entry = {"file": "test_lane.py", "scope": "test_x", "rule": "bound", "nth": 1, "kind": "injected-delay", "reason": "Under 250 ms of the 500 ms the lab injects."}
+
+    def problems(**change):
+        return clocks.injected_delay_problems({"entries": [dict(entry, **change)]}, tmp_path)
+
+    assert problems() == []
+    assert len(problems(rule="sleep")) == 1 and "rule sleep" in problems(rule="sleep")[0]
+    assert len(problems(file="test_other.py")) == 1 and "wall_clock" in problems(file="test_other.py")[0]
+    assert len(problems(reason="Under half of the delay that the lab injects.")) == 1
+    assert problems(kind="stimulus", rule="sleep") == [], "the check is only of the kind injected-delay"
 
 
 def test_a_protocol_port_entry_is_on_the_rule_port_and_on_a_number_a_protocol_fixes():
