@@ -1,0 +1,67 @@
+name: probe-h2-settings-ack
+
+# Study probe (never merged): SETTINGS ACK before or after the first HEADERS, retail Windows against the engine of the fourth candidate (run 51380919346).
+on:
+  push:
+    branches: [probe/h2-settings-ack]
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  probe:
+    name: probe (${{ matrix.os }}, ${{ matrix.leg }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest]
+        leg: [1, 2, 3]
+    env:
+      CORE_SHA: bf6fef9e07662eb949f0f9735c896a7bda748b51
+      INVISIBLE_CORE_AUTOFIX: "off"
+      INVISIBLE_CORE_PIN: allow
+      PYTHONUNBUFFERED: "1"
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { fetch-depth: 1 }
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with: { python-version: '3.11' }
+      - name: The core of the rollouts branch and the wrapper of this branch
+        run: |
+          set -euo pipefail
+          python -m pip install --upgrade pip
+          python -m pip install "git+https://github.com/oss-invisible/core@$CORE_SHA"
+          python -m pip install ".[dev]"
+          if [ "$RUNNER_OS" = Linux ]; then
+            python -m playwright install-deps firefox
+            sudo apt-get install -y -q xvfb
+          fi
+      - name: The security state (a fixed directory of the repository)
+        run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
+      - name: The engine of the fourth candidate (run 51380919346)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          os=$([ "$RUNNER_OS" = Windows ] && echo windows || echo linux)
+          python scripts/ci_engine_candidate.py set --run-id 51380919346 --line probe --core-sha "$CORE_SHA" --pointer "$RUNNER_TEMP/pointer.json"
+          python scripts/ci_engine_candidate.py resolve --os "$os" --core-source branch --core-sha "$CORE_SHA" --pointer "$RUNNER_TEMP/pointer.json" --out "$RUNNER_TEMP/plan.json" | tee "$RUNNER_TEMP/resolve.txt"
+          SEAL_TAG="$(sed -n 's/^seal_tag=//p' "$RUNNER_TEMP/resolve.txt" | tr -d '\r')"
+          FF="$(python scripts/ci_engine_candidate.py download --plan "$RUNNER_TEMP/plan.json" --dest "$RUNNER_TEMP/engine" | tail -n 1 | tr -d '\r')"
+          [ -f "$FF" ]
+          python -m invisible_core seal --binary "$FF" --tag "$SEAL_TAG" -o "$RUNNER_TEMP/engine.seal.json"
+          { echo "INVPW_BINARY_PATH=$FF"; echo "STEALTHFOX_E2E_BINARY=$FF"; echo "INVISIBLE_SEAL_FILE=$RUNNER_TEMP/engine.seal.json"; } >> "$GITHUB_ENV"
+      - name: The GeoIP database (made by the repository, same bytes every run)
+        run: python scripts/ci_lab_geoip.py build
+      - name: The retail Firefox 159.0 the control is
+        timeout-minutes: 10
+        uses: ./.github/actions/retail-firefox
+      - name: The SETTINGS ACK and the first HEADERS, per arm
+        timeout-minutes: 30
+        run: python -u -m pytest tests/test_probe_h2_settings_ack_e2e.py -m e2e -o addopts= -p no:cacheprovider -p no:rerunfailures -rA -v -s

@@ -608,10 +608,19 @@ class H2SiteServer:
         connection = h2.connection.H2Connection(config=h2.config.H2Configuration(client_side=False, header_encoding="utf-8"))
         connection.initiate_connection()
         tls.sendall(connection.data_to_send())
+        # PROBE: the frames of the client, each with the moment its bytes were read, counted from the send of the SETTINGS of the server
+        import time
+        from _wire_capture import FrameTap
+        born = time.perf_counter()
+        tap = FrameTap()
+        trace = self.__dict__.setdefault("h2_trace", {}).setdefault(number, [])
         while True:
             data = tls.recv(65536)
             if not data:
                 return
+            now = (time.perf_counter() - born) * 1000
+            for record in tap.feed(data):
+                trace.append((record["type"], tuple(record["flags"]), now))
             try:
                 events = connection.receive_data(data)
             except h2.exceptions.ProtocolError:
