@@ -1554,6 +1554,248 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+  # The rows of ci/required-suites.json that no other step of this workflow runs whole, run here in parts (scripts/ci_row_part.py): the files come from the row and
+  # from nowhere else, so a new file of a row runs without a change to this file. The candidate's gate runs the same rows whole; before this job a file that no step
+  # named by hand was counted in its row and never run by the branch round. tests/test_every_file_of_a_row_that_e2e_yml_runs_by_name_is_named_in_a_step_there.py is
+  # red for a row, on an OS, that neither a step nor a matrix here runs (every part of it).
+  e2e-rows:
+    name: e2e (rows, linux, ${{ matrix.suite }} ${{ matrix.part }}/${{ matrix.of }})
+    needs: [core-on-index, linux-deps-e2e]
+    if: needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a' && inputs.only != 'dualstack'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { suite: wrapper.e2e.doh, part: 1, of: 4, root: true }
+          - { suite: wrapper.e2e.doh, part: 2, of: 4, root: true }
+          - { suite: wrapper.e2e.doh, part: 3, of: 4, root: true }
+          - { suite: wrapper.e2e.doh, part: 4, of: 4, root: true }
+          - { suite: wrapper.e2e.doh_native, part: 1, of: 1, root: true }
+          - { suite: wrapper.e2e.stock_twin.dnd, part: 1, of: 1 }
+          - { suite: wrapper.e2e.stock_twin.select, part: 1, of: 1 }
+          - { suite: wrapper.e2e.stock_twin.tooltip, part: 1, of: 1 }
+          - { suite: wrapper.e2e.stock_twin.intersection, part: 1, of: 1 }
+          - { suite: wrapper.e2e.stock_twin.bodies, part: 1, of: 1 }
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { fetch-depth: 1 }
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with: { python-version: '3.11' }
+      - name: the core built from the branch (a branch round whose pin is not on the index yet)
+        uses: ./.github/actions/core-from-branch
+        with:
+          artifact: ${{ needs.core-on-index.outputs.artifact }}
+      - name: Install wrapper + test deps, and the stock Playwright client
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install ".[dev]"
+          python -m pip install "playwright==$(cat scripts/playwright_pin.txt)"
+      - name: The Linux packages (the run's linux-deps-e2e job, no mirror)
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: ${{ needs.linux-deps-e2e.outputs.artifact }}
+          path: /tmp/linux-deps
+      - name: System deps (xvfb + Firefox runtime libs; the repository of the linux-deps-e2e job)
+        shell: bash
+        run: |
+          set -euo pipefail
+          read -r OS VER < /tmp/linux-deps/image.txt
+          echo "the repository was read on $OS $VER; this runner is $ImageOS $ImageVersion"
+          sudo mkdir -p /tmp/linux-deps-apt/lists/partial /tmp/linux-deps-apt/parts
+          echo "deb [trusted=yes] file:/tmp/linux-deps ./" | sudo tee /tmp/linux-deps-apt/sources.list >/dev/null
+          APT="-o Dir::Etc::SourceList=/tmp/linux-deps-apt/sources.list -o Dir::Etc::SourceParts=/tmp/linux-deps-apt/parts -o Dir::State::Lists=/tmp/linux-deps-apt/lists -o Acquire::Languages=none"
+          sudo apt-get $APT update
+          sudo cp /tmp/linux-deps/*.deb /var/cache/apt/archives/
+          sudo apt-get $APT install -y --no-download --no-install-recommends $(cat /tmp/linux-deps/roots.txt)
+      - name: Playwright's own Firefox (the control)
+        run: python -m playwright install firefox
+      - name: The security state (a fixed directory of the repository)
+        shell: bash
+        run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
+      - name: The engine of the round
+        uses: ./.github/actions/engine
+        with:
+          core-source: ${{ needs.core-on-index.outputs.source }}
+          core-sha: ${{ needs.core-on-index.outputs.core_sha }}
+      - name: The GeoIP database (made by the repository, same bytes every run)
+        run: python scripts/ci_lab_geoip.py build
+      - name: The retail Firefox 159.0 (fetched, signature and sha256 verified, never installed)
+        timeout-minutes: 10
+        uses: ./.github/actions/retail-firefox
+      - name: The files of this part of the row
+        shell: bash
+        run: python scripts/ci_row_part.py args --required ci/required-suites.json --suite "${{ matrix.suite }}" --os linux --part ${{ matrix.part }} --of ${{ matrix.of }} > "$RUNNER_TEMP/row_args.txt"
+      - name: Run this part of the row
+        timeout-minutes: 25
+        shell: bash
+        env:
+          PYTHONUNBUFFERED: "1"
+        run: |
+          mapfile -t ARGS < <(tr -d '\r' < "$RUNNER_TEMP/row_args.txt")
+          JUNIT="$RUNNER_TEMP/row.xml"
+          PYTEST=(python -u -m pytest "${ARGS[@]}" -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -p _print_failures_at_once -rfEs -v --junitxml="$JUNIT")
+          if [ "${{ matrix.root }}" = "true" ]; then
+            # as the gate: the engine where root can run it, the resolver trap required (a private copy of /etc/resolv.conf: scripts/ci_run_in_private_resolver.sh)
+            sudo rm -rf /opt/ff
+            sudo cp -a "$(dirname "$FF")" /opt/ff
+            sudo chown -R root:root /opt/ff
+            sudo chmod -R go+rX /opt/ff
+            ROOT_FF="/opt/ff/$(basename "$FF")"
+            rc=0
+            sudo -H -E env -u PYTEST_ADDOPTS -u XDG_RUNTIME_DIR INVPW_REQUIRE_TRAP=1 "PATH=$PATH" PYTHONPATH=tests INVPW_BINARY_PATH="$ROOT_FF" STEALTHFOX_E2E_BINARY="$ROOT_FF" bash scripts/ci_run_in_private_resolver.sh "${PYTEST[@]}" || rc=$?
+            sudo chmod -R a+rwX "$RUNNER_TEMP/row.xml" "$RUNNER_TEMP/invpw-evidence" 2>/dev/null || true
+            exit "$rc"
+          fi
+          xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" env -u PYTEST_ADDOPTS PYTHONPATH=tests INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" "${PYTEST[@]}"
+      - name: The leg ran with the pinned GeoIP database
+        if: always()
+        shell: bash
+        run: |
+          python scripts/ci_lab_geoip.py evidence --out "$(dirname "$GEOIP_USED_OUT")/geoip-evidence.json" > /dev/null
+          python scripts/ci_lab_geoip.py verify --evidence "$(dirname "$GEOIP_USED_OUT")/geoip-evidence.json" --used "$GEOIP_USED_OUT"
+      - name: Upload the junit of this part
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: e2e-row-junit__${{ matrix.suite }}__linux__${{ matrix.part }}__${{ github.run_id }}-${{ github.run_attempt }}${{ inputs.copy }}
+          path: ${{ runner.temp }}/row.xml
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Upload what the tests saved
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: invpw-evidence-rows-linux-${{ matrix.suite }}-${{ matrix.part }}-${{ github.run_id }}-${{ github.run_attempt }}${{ inputs.copy }}
+          path: ${{ runner.temp }}/invpw-evidence
+          if-no-files-found: ignore
+          retention-days: 14
+
+  e2e-rows-windows:
+    name: e2e (rows, windows, ${{ matrix.suite }} ${{ matrix.part }}/${{ matrix.of }})
+    needs: core-on-index
+    if: needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a' && inputs.only != 'dualstack'
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { suite: wrapper.e2e.doh, part: 1, of: 7, runner: windows-latest }
+          - { suite: wrapper.e2e.doh, part: 2, of: 7, runner: windows-latest }
+          - { suite: wrapper.e2e.doh, part: 3, of: 7, runner: windows-latest }
+          - { suite: wrapper.e2e.doh, part: 4, of: 7, runner: windows-latest }
+          - { suite: wrapper.e2e.doh, part: 5, of: 7, runner: windows-latest }
+          - { suite: wrapper.e2e.doh, part: 6, of: 7, runner: windows-latest }
+          - { suite: wrapper.e2e.doh, part: 7, of: 7, runner: windows-latest }
+          - { suite: wrapper.e2e.stock_twin.dnd, part: 1, of: 1, runner: windows-latest }
+          - { suite: wrapper.e2e.stock_twin.select, part: 1, of: 1, runner: windows-latest }
+          - { suite: wrapper.e2e.stock_twin.tooltip, part: 1, of: 1, runner: windows-latest }
+          - { suite: wrapper.e2e.stock_twin.intersection, part: 1, of: 1, runner: windows-latest }
+          - { suite: wrapper.e2e.stock_twin.bodies, part: 1, of: 1, runner: windows-latest }
+          - { suite: wrapper.e2e.host_floor, part: 1, of: 1, runner: windows-2022 }
+    env:
+      TEMP: 'D:\a\_temp'
+      TMP: 'D:\a\_temp'
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { fetch-depth: 1 }
+      - name: The runner's screen is 1920x1080, larger than the browser window is tall (read back)
+        shell: pwsh
+        run: |
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force
+          Add-Type -AssemblyName System.Windows.Forms
+          $b = [System.Windows.Forms.SystemInformation]::VirtualScreen
+          "the runner's screen: $($b.Width)x$($b.Height) at $($b.X),$($b.Y)"
+          if ($b.Width -lt 1920 -or $b.Height -lt 1080) { Write-Error "the runner's screen is $($b.Width)x$($b.Height), not 1920x1080: the OS cursor could not be parked outside the browser window"; exit 1 }
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with: { python-version: '3.11' }
+      - name: the core built from the branch (a branch round whose pin is not on the index yet)
+        uses: ./.github/actions/core-from-branch
+        with:
+          artifact: ${{ needs.core-on-index.outputs.artifact }}
+      - name: Install wrapper + test deps, and the stock Playwright client
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install ".[dev]"
+          python -m pip install "playwright==$(cat scripts/playwright_pin.txt)"
+      - name: Playwright's own Firefox (the control)
+        run: python -m playwright install firefox
+      - name: The security state (a fixed directory of the repository)
+        run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
+      - name: The engine of the round
+        uses: ./.github/actions/engine
+        with:
+          core-source: ${{ needs.core-on-index.outputs.source }}
+          core-sha: ${{ needs.core-on-index.outputs.core_sha }}
+      - name: The GeoIP database (made by the repository, same bytes every run)
+        run: python scripts/ci_lab_geoip.py build
+      - name: The retail Firefox 159.0 (fetched, signature and sha256 verified, never installed)
+        timeout-minutes: 10
+        uses: ./.github/actions/retail-firefox
+      - name: The files of this part of the row
+        run: python scripts/ci_row_part.py args --required ci/required-suites.json --suite "${{ matrix.suite }}" --os windows --part ${{ matrix.part }} --of ${{ matrix.of }} > "$RUNNER_TEMP/row_args.txt"
+      - name: Run this part of the row
+        timeout-minutes: 25
+        env:
+          PYTHONUNBUFFERED: "1"
+        run: |
+          mapfile -t ARGS < <(tr -d '\r' < "$RUNNER_TEMP/row_args.txt")
+          JUNIT="$RUNNER_TEMP/row.xml"
+          PYTHONPATH=tests INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest "${ARGS[@]}" -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -p _print_failures_at_once -rfEs -v --junitxml="$JUNIT"
+      - name: The leg ran with the pinned GeoIP database
+        if: always()
+        run: |
+          python scripts/ci_lab_geoip.py evidence --out "$(dirname "$GEOIP_USED_OUT")/geoip-evidence.json" > /dev/null
+          python scripts/ci_lab_geoip.py verify --evidence "$(dirname "$GEOIP_USED_OUT")/geoip-evidence.json" --used "$GEOIP_USED_OUT"
+      - name: Close every Firefox left
+        if: always()
+        shell: pwsh
+        run: |
+          Get-Process firefox -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+          "left: " + @(Get-Process firefox -ErrorAction SilentlyContinue).Count
+      - name: Upload the junit of this part
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: e2e-row-junit__${{ matrix.suite }}__windows__${{ matrix.part }}__${{ github.run_id }}-${{ github.run_attempt }}${{ inputs.copy }}
+          path: ${{ runner.temp }}/row.xml
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Upload what the tests saved
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: invpw-evidence-rows-windows-${{ matrix.suite }}-${{ matrix.part }}-${{ github.run_id }}-${{ github.run_attempt }}${{ inputs.copy }}
+          path: ${{ runner.temp }}/invpw-evidence
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # The count of a row over its parts: each part is red on its own failed test, this is red for a row whose parts together hold fewer (or, exact, other) tests than the row.
+  e2e-rows-verdict:
+    name: e2e (rows, the count of each row over its parts)
+    needs: [core-on-index, e2e-rows, e2e-rows-windows]
+    if: (success() || failure()) && needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a' && inputs.only != 'dualstack'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { fetch-depth: 1 }
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with: { python-version: '3.11' }
+      - name: The junits of the parts
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: e2e-row-junit__*__${{ github.run_id }}-${{ github.run_attempt }}${{ inputs.copy }}
+          path: ${{ runner.temp }}/row-junits
+      - name: Every row, over all its parts, holds its tests, all passed
+        shell: bash
+        run: python scripts/ci_row_part.py judge-folder --required ci/required-suites.json "$RUNNER_TEMP/row-junits"
+
   # THE FAKE WEB, the row `wrapper.e2e.fakeweb` of ci/required-suites.json (stock_firefox: true): the files of the row, with Playwright's own Firefox next to ours as
   # the control, on the published engine, on Linux and on Windows. The gate of the candidate runs this row on the engine under test; no job of this file ran it
   # (the whole-suite rows leave out the file of the fake web behind a double of a proxy by name: they have no Playwright Firefox). The files come from
