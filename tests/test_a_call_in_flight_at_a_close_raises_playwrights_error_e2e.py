@@ -18,7 +18,7 @@ CLOSED = "Target page, context or browser has been closed"
 def test_the_call_in_flight_raises_the_closed_target_error(firefox_binary, closed):
     from invisible_playwright.async_api import InvisiblePlaywright
 
-    from playwright.async_api import Error
+    from invisible_playwright.async_api import Error
 
     async def go():
         async with InvisiblePlaywright(seed=4264, binary_path=firefox_binary, headless=True) as browser:
