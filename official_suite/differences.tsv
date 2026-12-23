@@ -286,10 +286,6 @@ tests.async.test_dispatch_event::test_should_dispatch_drag_and_drop_events_eleme
 tests.async.test_dispatch_event::test_should_dispatch_drag_and_drop_events_element_handle[firefox]	windows	F178f
 tests.async.test_dispatch_event::test_should_dispatch_drag_drop_events[firefox]	linux	F178p
 tests.async.test_dispatch_event::test_should_dispatch_drag_drop_events[firefox]	windows	F178p
-tests.async.test_download::test_should_delete_downloads_on_browser_gone[firefox]	linux	F178t
-tests.async.test_download::test_should_delete_downloads_on_browser_gone[firefox]	windows	F178t
-tests.async.test_download::test_should_delete_downloads_on_context_destruction[firefox]	linux	F178t
-tests.async.test_download::test_should_delete_downloads_on_context_destruction[firefox]	windows	F178t
 tests.async.test_download::test_should_error_when_saving_after_deletion[firefox]	linux	F178t
 tests.async.test_download::test_should_error_when_saving_after_deletion[firefox]	windows	F178t
 tests.async.test_download::test_should_error_when_saving_with_downloads_disabled[firefox]	linux	F178t
