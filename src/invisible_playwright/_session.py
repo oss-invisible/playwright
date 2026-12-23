@@ -663,7 +663,7 @@ class CommonLaunch:
     ⛔ WHAT THIS CLASS EXPECTS, said out loud because a mixin's contract is
     otherwise invisible: both subclasses set `seed`, `_binary_path`,
     `_cursor_engine`, `_extra_prefs`, `_headless`, `_humanize`,
-    `_lifetime_guard`, `_locale` (the core's SessionLocale, None until
+    `_locale` (the core's SessionLocale, None until
     `__enter__` decides it), `_profile`, `_session_token`, `_show_cursor`,
     `_timezone`, `_timezone_requested` (the ``timezone=`` of the caller), `_session_geo_contexts` (the live contexts that took the zone or the position of the session, `_take_session_geo`) and `_virtual_display` in their own
     `__init__`; `_exit` (the core's `Exit`, None until `__enter__` measures it) and `_geolocation` (the position the session declares, the
