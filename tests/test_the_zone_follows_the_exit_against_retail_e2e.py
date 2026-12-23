@@ -42,6 +42,8 @@ from __future__ import annotations
 import itertools
 import json
 import math
+import subprocess
+import sys
 import time
 from typing import Any, Callable, Dict, Iterable, List, Optional
 
@@ -262,9 +264,13 @@ class Arm:
                 state("CLICK-FAILED")
                 raise
             seen = self.answer(self.top, "window.__popups[%d]" % index, "the popup", "popup")
+            print("F217-T open_ms=%.0f" % ((time.time() - sent) * 1000), flush=True)
             if isinstance(seen, dict) and "absent" in seen:
                 print("F217 LOST sent_epoch_ms=%.0f (the page reads origin+timeStamp of its events; entered without a popup = window.open has not returned)" % (sent * 1000), flush=True)
                 state("LOST")
+                if sys.platform.startswith("linux"):
+                    subprocess.run(["bash", "caccia/stacks.sh"], stdout=sys.stdout, check=False)
+                    sys.stdout.flush()
                 try:
                     self.click_open()
                     self.pump()
