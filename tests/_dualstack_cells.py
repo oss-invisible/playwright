@@ -1205,7 +1205,7 @@ def prepare_nimbus_model(executable: str, model: Path, trust_model: Path, prefs:
         raise ValueError("prepare_nimbus_model needs the profile files that trust the CA of the lab: %s is not a directory" % trust_model)
     session = CellRetailSession(executable, dict(prefs or {}), {}, trust_model=Path(trust_model))
     model = Path(model)
-    # The model stands for a browser whose rollouts came from its enrollments: it declares none of them, and what the enrollment wrote in its prefs.js stays there.
+    # The model stands for a browser whose rollouts came from its enrollments: its session declares none of them, and none of their names is taken out of its prefs.js.
     from_the_enrolment = tuple(rollout.pref for rollout in ROLLOUTS if rollout.pref not in session.prefs)
     session.left_to_the_enrolment = from_the_enrolment
     with session:
