@@ -538,6 +538,8 @@ tests.async.test_focus::test_should_emit_blur_event[firefox]	windows	F178u
 tests.async.test_focus::test_should_emit_focus_event[firefox]	windows	F178u
 tests.async.test_frames::test_frame_element_throw_when_detached[firefox]	linux	F178g
 tests.async.test_frames::test_frame_element_throw_when_detached[firefox]	windows	F178g
+tests.async.test_frames::test_frame_name[firefox]	linux	F215
+tests.async.test_frames::test_frame_name[firefox]	windows	F215
 tests.async.test_frames::test_strict_mode[firefox]	linux	F178f
 tests.async.test_frames::test_strict_mode[firefox]	windows	F178f
 tests.async.test_geolocation::test_should_throw_when_invalid_longitude[firefox]	linux	F178f

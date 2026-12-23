@@ -6,6 +6,8 @@ differs from <base>. `judge <reports> <out> [--stock] [--base <commit>] [--relea
 - a test of stock.tsv did not run on the wrapper, or a test ran that stock.tsv does not hold;
 - a test does not end here as it ends on the stock client and differences.tsv does not list it, or it is listed and now does (remove the line);
 - a listed test of a refused feature fails with a message that does not name it (groups.tsv);
+- a test of a group of class `race` (a race whose cause is proven, fixed by an engine not yet in use) fails with another message; it
+  alone may also end as on stock, its line stays until the engine is in use, and a release cannot carry it;
 - with --stock, the fresh outcomes of stock are not those of stock.tsv;
 - against <base>, on the same commit of the suite, differences.tsv gained a line or stock.tsv lost a test;
 - the version of this package differs from <base> (or --release) and a line of differences.tsv belongs to a group still open.
@@ -80,7 +82,8 @@ def judge(stock, differences, groups, results, broken, fresh_stock=False, releas
                 if outcome != expected:
                     reds.append(f"{system} {test}: {outcome}, stock {expected}, not listed: {message}")
             elif outcome == expected:
-                reds.append(f"{system} {test}: {outcome} as stock: remove its line from differences.tsv")
+                if groups.get(group, {}).get("class") != "race":
+                    reds.append(f"{system} {test}: {outcome} as stock: remove its line from differences.tsv")
             elif group in groups and groups[group]["message"] != "-" and not re.search(groups[group]["message"], message):
                 reds.append(f"{system} {test}: listed as {group} and the message does not name the refused feature: {message}")
         reds += [f"{system} {test}: ran and is not in stock.tsv" for test in sorted(ours) if (system, test) not in stock]

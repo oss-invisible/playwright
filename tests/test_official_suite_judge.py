@@ -43,6 +43,15 @@ def test_a_refused_feature_has_to_be_named():
     assert "does not name" in reds(listed, ours(b=("failed", "assert 1 == 2")))[0]
 
 
+def test_a_listed_race_may_end_either_way_and_only_with_its_own_message():
+    groups = {"F215": {"class": "race", "open": "yes", "message": "theFrameName"}}
+    listed = {("linux", "m::b"): "F215"}
+    assert judge.judge(STOCK, listed, groups, ours(), []) == []
+    assert judge.judge(STOCK, listed, groups, ours(b=("failed", "'' == 'theFrameName'")), []) == []
+    assert "does not name" in judge.judge(STOCK, listed, groups, ours(b=("failed", "Timeout")), [])[0]
+    assert "still open" in judge.judge(STOCK, listed, groups, ours(), [], release=True)[0]
+
+
 def test_a_test_that_did_not_run_and_an_unknown_one_are_red():
     results = {("ours", "linux"): {"m::a": ("passed", ""), "m::c": ("passed", "")}}
     assert [r.split(": ")[1] for r in reds({}, results)] == ["did not run on the wrapper", "ran and is not in stock.tsv"]
