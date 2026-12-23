@@ -51,6 +51,7 @@ import os
 import queue
 import tempfile
 import threading
+import time
 import urllib.parse
 from pathlib import Path
 
@@ -943,14 +944,17 @@ def test_the_beacon_of_the_last_page_of_a_context_asks_in_the_language_of_its_co
     srv, base = _serve(arrivals)
     asked = []
 
-    def hear(kind):
-        """Takes arrivals until one of ``kind`` is in ``asked``; False if none comes before the guard."""
-        while not any(a["kind"] == kind for a in asked):
-            try:
-                asked.append(arrivals.get(timeout=15))
-            except queue.Empty:
-                return False
-        return True
+    from _waits import wait_until
+
+    def heard(prefix):
+        """Takes what has arrived into ``asked``; True once an arrival whose kind starts with ``prefix`` is there."""
+        while not arrivals.empty():
+            asked.append(arrivals.get_nowait())
+        return any(a["kind"].startswith(prefix) for a in asked)
+
+    def hear(prefix):
+        """Waits for that arrival; False if it does not come before the guard."""
+        return wait_until(lambda: heard(prefix), 15, lambda: time.sleep(0.05))
 
     try:
         with InvisiblePlaywright(seed=5150, binary_path=firefox_binary, headless=True, locale="it-IT",
@@ -966,11 +970,7 @@ def test_the_beacon_of_the_last_page_of_a_context_asks_in_the_language_of_its_co
                     if any(a["kind"].startswith("beacon") for a in asked):
                         break
                 # the last beacon can still be on its way when the keepalive of its page is in
-                if not any(a["kind"].startswith("beacon") for a in asked):
-                    try:
-                        asked.append(arrivals.get(timeout=15))
-                    except queue.Empty:
-                        pass
+                hear("beacon")
             finally:
                 ctx.close()
     finally:

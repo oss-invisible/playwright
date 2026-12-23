@@ -239,6 +239,7 @@ defaults, and they are not sampled.
 | `desktop.select_styling` | bool | `True` | A page may style a `<select>`'s popup, as on Windows. |
 | `desktop.word_select_eats_space` | bool | `True` | A double click selects the word and the space after it, as on Windows; a page reads it with `getSelection()` after a real double click. |
 | `desktop.os_client_certs` | bool | `False` | Whether the operating system's personal certificates answer a server that asks for one. Off: the persona has none. |
+| `desktop.srgb_output` | bool | `True` | Images that carry a colour profile are converted to sRGB, whatever profile the host's monitor has; a page reads the result from a canvas. |
 | `desktop.theme_accent` | bool | `False` | Whether the page-visible `AccentColor` follows the desktop theme's accent; on Windows it does not. |
 | `desktop.hour_cycle` | int | `0` | The clock format, `0` meaning the locale decides, as on Windows; otherwise the host's 12/24-hour setting changes every `toLocaleTimeString()`. |
 | `desktop.select_on_focus` | bool | `True` | Tabbing into a pre-filled field selects all of it, as on Windows. |

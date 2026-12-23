@@ -183,7 +183,7 @@ return JSON.stringify({x: win.mozInnerScreenX + b.left, y: win.mozInnerScreenY +
             lambda where, expression: driver.eval(expression) if where == "top" else driver.eval_in_frame(expression),
             lambda x, y: mouse.move((origin["x"] + x) * origin["dpr"], (origin["y"] + y) * origin["dpr"]),
             mouse.button,
-            lambda: driver.wait_for_timeout(50),
+            pump=lambda: driver.wait_for_timeout(50),
             pause=lambda: time.sleep(0.2))
 
 
@@ -205,7 +205,7 @@ def _ours(firefox_binary: str, url: str, humanize: bool) -> Dict[str, List[List[
         def button(step: Tuple[str, str]) -> None:
             (page.mouse.down if step[0] == "down" else page.mouse.up)(button=step[1])
 
-        return _perform(evaluate, page.mouse.move, button, lambda: page.wait_for_timeout(50))
+        return _perform(evaluate, page.mouse.move, button, pump=lambda: page.wait_for_timeout(50))
 
 
 @pytest.mark.parametrize("humanize", [False, True], ids=["direct", "humanized"])
