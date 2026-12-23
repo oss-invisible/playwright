@@ -1,8 +1,12 @@
-"""The host side of the Linux census: the list of cells, one cell (build the user's image, run the probe in it), and the table.
+"""The host side of the Linux images suite: the list of cells, one cell (build the user's image with the package of this checkout, run the probe
+in it), and the verdict over every cell.
 
-    python lab.py matrix                 the cells, as a GitHub Actions matrix
-    python lab.py cell <id> <out.json>   build and run one cell; a non-zero exit is a failure of the LAB, never of a browser
-    python lab.py table <folder>         the table of every cell's out.json
+    python lab.py matrix <set>              the cells of a set (pr, all), as a GitHub Actions matrix
+    python lab.py cell <id> <out.json>      build and run one cell; a non-zero exit is a failure of the LAB, never of a browser
+    python lab.py verdict <set> <folder>    the table of every cell's out.json and the one verdict
+
+The expected outcome of a cell is not written down: it is what the official Firefox does in the same container. Where it works, ours works and
+leaves nothing behind; where it does not, ours either works or says what the system lacks.
 """
 import hashlib
 import itertools
@@ -81,6 +85,43 @@ def cells():
     return found
 
 
+#: The fewest cells of each set: a list that got shorter is red.
+FLOORS = {"pr": 12, "all": 55}
+#: What the product says when the system, not the browser, is what is missing (invisible_core._linux_deps).
+SAYS_WHAT_IS_MISSING = ("Install what the browser needs", "the browser cannot run on this system")
+
+
+def chosen(name):
+    """The pull request runs the pairs of the container conditions; a candidate runs every cell."""
+    return sorted(c for c in cells() if name == "all" or c.startswith("cond.pair-"))
+
+
+def launches(facts, browser):
+    """True when the browser's two launches both did everything."""
+    found = [f for f in facts if f.get("browser") == browser and "launch" in f]
+    return len(found) == 2 and all(f["ok"] for f in found)
+
+
+def judge(result):
+    """The reasons one cell is red; none when it is green."""
+    facts = result["facts"]
+    if not any(f.get("done") for f in facts):
+        return ["the probe did not finish (exit %s)" % result["exit"]]
+    env = next(f for f in facts if f.get("env"))
+    bad = ["%s failed" % name for name in ("pip", "fetch") if env[name]["rc"]]
+    reference = launches(facts, "ref-headless") or launches(facts, "ref-xvfb")
+    if not launches(facts, "ours"):
+        errors = [f["error"] for f in facts if f.get("browser") == "ours" and "launch" in f and not f["ok"]]
+        if reference:
+            bad.append("the official Firefox works here and ours does not")
+        elif len(errors) != 2 or not all(any(words in e for words in SAYS_WHAT_IS_MISSING) for e in errors):
+            bad.append("neither browser works and ours does not say what is missing")
+    left = next((f for f in facts if f.get("browser") == "ours" and f.get("leftovers")), None)
+    if left is None or left["processes"] or left["files"]:
+        bad.append("left behind: %s" % (left and (left["processes"] + left["files"])))
+    return bad
+
+
 def download(url, sha256, target):
     urllib.request.urlretrieve(url, target)
     with open(target, "rb") as handle:
@@ -103,8 +144,10 @@ def cell(cell_id, out):
         os.remove(archive)
     for name in ("probe.py", "Dockerfile"):
         shutil.copy(os.path.join(HERE, name), context)
+    package = os.path.join(context, "package")
+    shutil.copytree(os.path.dirname(os.path.dirname(HERE)), package, ignore=shutil.ignore_patterns(".git", "__pycache__", "tests", "docs", "ci"))
     args = {"BASE": image["base"], "SETUP": image["setup"], "DEPS": image["deps"] if spec["variant"] == "deps" else "true",
-            "PY": image["python"], "ROOT": root, "PACKAGE": CONFIG["package"], "CORE": CONFIG.get("core", "")}
+            "PY": image["python"], "ROOT": root}
     build = ["docker", "build", "--progress=plain", "-t", "census", "--secret", "id=gh,env=GITHUB_TOKEN"]
     for key, value in args.items():
         build += ["--build-arg", "%s=%s" % (key, value)]
@@ -143,7 +186,7 @@ def cell(cell_id, out):
         raise SystemExit("LAB: docker could not start the container")
 
 
-def table(folder):
+def verdict(name, folder):
     results = []
     for top, _, leaves in os.walk(folder):
         for leaf in leaves:
@@ -151,7 +194,14 @@ def table(folder):
                 with open(os.path.join(top, leaf)) as handle:
                     results.append(json.load(handle))
     results.sort(key=lambda r: r["cell"])
-    print("cells: %d of %d" % (len(results), len(cells())))
+    expected = chosen(name)
+    red = {cell_id: ["no result"] for cell_id in expected if cell_id not in {r["cell"] for r in results}}
+    if len(expected) < FLOORS[name]:
+        red["(list)"] = ["%d cells, the floor is %d" % (len(expected), FLOORS[name])]
+    for result in results:
+        if judge(result):
+            red[result["cell"]] = judge(result)
+    print("cells: %d of %d" % (len(results), len(expected)))
     print("| cell | conditions | ref headless | ref xvfb | ours | ours: step, error | userns | missing libs ours / ref | left (ours) |")
     print("|---|---|---|---|---|---|---|---|---|")
     for result in results:
@@ -174,19 +224,18 @@ def table(folder):
             result["cell"], changed, outcome("ref-headless"), outcome("ref-xvfb"), outcome("ours"),
             why.replace("\n", " ").replace("|", "/")[:400], env.get("userns", "-"), " ".join(missing.get("ours", [])), " ".join(missing.get("ref", [])),
             len(left.get("processes", [])), len(left.get("files", []))))
+    print("")
+    for cell_id in sorted(red):
+        print("RED %s: %s" % (cell_id, "; ".join(red[cell_id])))
+    print("verdict: %s" % ("%d red" % len(red) if red else "green"))
+    return 1 if red else 0
 
 
 if __name__ == "__main__":
     command = sys.argv[1]
     if command == "matrix":
-        chosen = sorted(cells())
-        only = os.path.join(HERE, "only.txt")  # a branch that chases one defect runs the cells it names
-        if os.path.exists(only):
-            with open(only) as handle:
-                named = handle.read().split()
-            chosen = [name for name in chosen if name in named]
-        print(json.dumps({"cell": chosen}))
+        print(json.dumps({"cell": chosen(sys.argv[2])}))
     elif command == "cell":
         cell(sys.argv[2], sys.argv[3])
     else:
-        table(sys.argv[2])
+        sys.exit(verdict(sys.argv[2], sys.argv[3]))

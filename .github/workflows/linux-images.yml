@@ -1,14 +1,16 @@
-# The census of the Linux images and container conditions: in every cell the published package, installed as a user installs it, next to the
-# official Firefox for Linux. A red job here is a failure of the lab (an image or a download); what the browsers did is in the table.
+# The package of the checkout, installed as a user installs it, in the Linux images and container conditions of ci/linux-images, each next to the
+# official Firefox for Linux. A pull request runs the pairs of the conditions; a candidate (set=all) every cell. One verdict: the last job.
 name: linux-images
 
 on:
+  pull_request:
   push:
-    branches: [r78/linux-images, r78/linux-crash]
-    paths:
-      - 'ci/linux-images/**'
-      - '.github/workflows/linux-images.yml'
+    branches: [r78/linux-images]
   workflow_dispatch:
+    inputs:
+      set:
+        description: 'pr (the pairs) or all (every cell)'
+        default: all
 
 permissions:
   contents: read
@@ -16,6 +18,10 @@ permissions:
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # A push of the suite's own branch runs every cell; a pull request the pairs.
+  SET: ${{ inputs.set || (github.event_name == 'pull_request' && 'pr' || 'all') }}
 
 jobs:
   cells:
@@ -27,13 +33,13 @@ jobs:
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
       - id: matrix
-        run: echo "matrix=$(python3 ci/linux-images/lab.py matrix)" | tee -a "$GITHUB_OUTPUT"
+        run: echo "matrix=$(python3 ci/linux-images/lab.py matrix "$SET")" | tee -a "$GITHUB_OUTPUT"
 
   cell:
     name: ${{ matrix.cell }}
     needs: cells
     runs-on: ubuntu-24.04
-    timeout-minutes: 75
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       max-parallel: 30
@@ -54,8 +60,8 @@ jobs:
           path: result.json
           if-no-files-found: ignore
 
-  table:
-    name: table
+  verdict:
+    name: verdict
     needs: cell
     if: always()
     runs-on: ubuntu-24.04
@@ -66,7 +72,8 @@ jobs:
         with:
           pattern: cell-*
           path: results
-      - run: python3 ci/linux-images/lab.py table results | tee table.md "$GITHUB_STEP_SUMMARY"
+      - shell: bash
+        run: python3 ci/linux-images/lab.py verdict "$SET" results | tee table.md "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: table
