@@ -1,0 +1,8 @@
+{
+ "wrapper.unit.all.linux": -2,
+ "wrapper.unit.all.windows": -2,
+ "consumes": [
+  "tests/test_ci_linux_legs_read_no_mirror.py::test_no_linux_leg_reads_the_mirror_and_each_installs_the_repository_of_its_linux_deps_job[dualstack-probe.yml]",
+  "tests/test_ci_windows_temp_is_on_d.py::test_every_windows_job_keeps_the_profiles_on_d[dualstack-probe.yml]"
+ ]
+}

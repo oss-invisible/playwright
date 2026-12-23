@@ -88,6 +88,17 @@
   "added": "2026-12-08"
  },
  {
+  "test": "tests/test_an_element_handle_serves_every_method_of_the_client_e2e.py::test_wait_for_selector_sees_only_what_is_inside_the_element",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "ElementHandle.wait_for_selector was answered as a method this server does not have",
+  "fix": "oss-invisible/playwright@49a4725723db0fb61e47fd050ec61dbdf7d9c702",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-23"
+ },
+ {
   "test": "tests/test_an_exception_inside_an_expect_block_leaves_no_callback.py::test_the_wait_of_a_block_that_raised_resumes_nothing",
   "os": [
    "linux",
@@ -264,6 +275,13 @@
   "added": "2026-12-10"
  },
  {
+  "test": "tests/test_a_doh_tunnel_is_of_the_navigation_by_its_question.py::test_a_second_tunnel_of_the_start_recorded_after_the_navigation_began_is_not_the_navigations",
+  "defect": "The cell that says a new context behind a proxy finds its DoH connection open counted as opened by the navigation every DoH tunnel recorded after the navigation began. A Firefox that starts can open two tunnels a few milliseconds apart; the wait ends on the first, so the second could land after the navigation began and turn a WARM navigation into OTHER.",
+  "fix": "oss-invisible/playwright@33250844c1ed8899270ed49004fee9ab6c050d9e",
+  "pr": "oss-invisible/playwright#793",
+  "added": "2026-12-23"
+ },
+ {
   "test": "tests/test_a_drag_lands_where_a_hand_would.py::test_without_positions_each_end_is_the_hand_s_to_choose",
   "os": [
    "linux",
@@ -438,6 +456,17 @@
   "fix": "oss-invisible/firefox_antidetect_patch@c7c1884bae2ddb131e491a7d5ee73f5406e45e8e",
   "pr": "oss-invisible/firefox_antidetect_patch#119",
   "added": "2026-12-13"
+ },
+ {
+  "test": "tests/test_a_frame_tap_needs_a_context_with_touch.py::test_every_tap_is_refused_and_nothing_is_sent",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "tap() sent an event no finger on a screen makes, and has_touch overrode a declared PC without a touch screen",
+  "fix": "oss-invisible/playwright@502e4131cee965aecf1b819ade5a558adb86da4c",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-23"
  },
  {
   "test": "tests/test_dualstack_matrix_e2e.py::test_every_cell_reads_what_retail_reads_or_its_difference_is_declared",
@@ -2433,6 +2462,17 @@
   "added": "2026-12-20"
  },
  {
+  "test": "tests/test_closing_the_browser_closes_its_pages_and_contexts_e2e.py::test_closing_the_browser_closes_its_pages_and_contexts",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "browser.close() never told the client that its pages and contexts closed",
+  "fix": "oss-invisible/playwright@94b65bdb2d0650f4753c55abe5a07c8bc355c0a9",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-23"
+ },
+ {
   "test": "tests/test_the_questions_to_the_resolver_of_the_machine_are_read_by_the_processes_of_each_run.py::test_a_question_ours_asks_the_resolver_of_the_machine_that_retail_through_the_same_proxy_does_not_is_a_difference",
   "os": [
    "linux",
@@ -2596,6 +2636,17 @@
   "fix": "oss-invisible/core@895372b0ecb996b6e9709c1c4503483b5c215502",
   "pr": "oss-invisible/core#444",
   "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_a_command_on_a_closed_target_says_playwrights_error.py::test_a_target_that_is_gone_is_said_as_playwright_says_it",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a command whose page, context or browser closed under it failed with the engine's own words (cannot find session) instead of Playwright's TargetClosedError",
+  "fix": "oss-invisible/playwright@b90658202db9d3467215dc3101630f4ea0af0b7e",
+  "pr": "oss-invisible/playwright#780",
+  "added": "2026-12-23"
  },
  {
   "test": "tests/test_the_h3_line_helpers.py::test_an_answer_that_meets_the_end_of_its_association_is_dropped_and_recorded_not_a_send_error",
@@ -2926,6 +2977,17 @@
   "fix": "oss-invisible/playwright@9a6092aa7ffa88d8d8a5391fc701a171a0112000",
   "pr": "oss-invisible/playwright#713",
   "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_a_crash_that_starts_no_reporter_is_not_a_reporter_missed.py::test_a_crash_that_started_no_reporter_misses_none",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a forced crash that started no crash reporter process was judged a reporter the census missed, though nothing promises that the process is born (55 of 2680 cycles of run 51227324456; the cause inside Firefox is not proven)",
+  "fix": "oss-invisible/playwright@9f95878e479fb51bd938c925a68ebe8d140150b4",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-23"
  },
  {
   "test": "tests/test_a_persistent_context_measures_the_exit_once_per_change.py::test_one_change_of_the_exit_is_followed_once_in_a_persistent_context_with_a_proxy",
@@ -4278,6 +4340,13 @@
   "added": "2026-12-20"
  },
  {
+  "test": "tests/test_every_job_that_runs_pytest_has_a_ceiling.py::test_every_job_that_runs_pytest_declares_timeout_minutes",
+  "defect": "the unit and publish jobs that run pytest declared no timeout-minutes: a hung py3.13 leg cost 44 minutes of a round (run 51255115203) and would have lasted six hours, keeping no log; every job that runs pytest now has a ceiling and a test still running after 300 s writes the stack of every thread",
+  "fix": "oss-invisible/playwright@a78a080ebd299df90039059acfb5af7407b685ea",
+  "pr": "oss-invisible/playwright#792",
+  "added": "2026-12-23"
+ },
+ {
   "test": "tests/test_the_root_e2e_that_run_the_trap_go_through_the_private_resolver.py::test_every_run_of_the_trap_as_root_goes_through_the_private_resolver_and_the_steps_are_the_three",
   "os": [
    "linux",
@@ -4362,11 +4431,16 @@
   "added": "2026-12-21"
  },
  {
-  "test": "tests/test_ab_oracle.py::test_the_css_size_of_a_screen_at_a_scale_the_two_cores_divide_differently_is_declared_in_the_machine_file_and_not_given_to_the_published_core",
+  "test": "tests/test_ab_oracle.py::test_a_css_size_that_differs_where_both_cores_read_the_same_scale_or_by_another_value_is_not_the_same_machine",
   "defect": "the A/A of the A/B oracle stopped the candidate 16 with 'non è la stessa macchina: 2 pref(s)' (BROKEN CONTROL): at 225% (seed 2494) the same pins (panel 2880x1800, scale 2.25) give the published core a screen of 1280x800 CSS pixels (the panel by the scale Windows names) and the candidate 1296x810 (the scale a page lives, 60 / 27 app units per device pixel, as retail Firefox), and the two prefs are not pin keys, so no pin could close it; the bridge now gives the published side the candidate's two prefs by extra_prefs, only when they differ (red on the parent of the fix: bridge raised NotTheSameMachine for zoom.stealth.screen.width and .height); 21/12 (decision of the pm, pr 728): the published core 74.88.0 refuses the scale 60/27 and the published engine refuses 1296 at 2.25 over a 2880 panel (run 50808685132), so the published side is NOT given the css size: the bridge writes it per seed under 'derived' (both values and the reason), only for these two prefs where 60/round(60/dpr) != dpr, and the test renamed here is red on the previous bridge by its assertion that extra_prefs holds no screen.width/height",
   "fix": "oss-invisible/playwright@813cd5ad3a0fc73be3d50df2745afac3a10db7e2",
   "pr": "oss-invisible/playwright#727",
-  "added": "2026-12-21"
+  "added": "2026-12-21",
+  "replaced": {
+   "old": "tests/test_ab_oracle.py::test_the_css_size_of_a_screen_at_a_scale_the_two_cores_divide_differently_is_declared_in_the_machine_file_and_not_given_to_the_published_core",
+   "why": "the published core reads the css size by the lived scale too, so the bridge branch and its test are gone; the heir refuses every css size difference at one scale or with another value",
+   "pr": "oss-invisible/playwright#792"
+  }
  },
  {
   "test": "tests/test_dualstack_deadlines.py::test_the_wait_that_the_update_ended_is_no_load_of_the_machine",
@@ -5563,6 +5637,17 @@
   "added": "2026-12-22"
  },
  {
+  "test": "tests/test_a_route_url_of_another_protocol_leaves_the_browser_alive_e2e.py::test_a_route_url_of_another_protocol_leaves_the_browser_alive",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a route URL of another protocol reached the engine instead of being refused",
+  "fix": "oss-invisible/playwright@f68b2f0dba27832d77137d72633490a030eacb12",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-23"
+ },
+ {
   "test": "tests/test_a_server_of_the_tests_reads_the_whole_request.py::test_every_server_of_the_tests_that_takes_a_post_reads_its_body",
   "os": [
    "linux",
@@ -5853,6 +5938,17 @@
   "defect": "the Linux images suite did not build the core of the branch: with a pin that the index does not have yet, every cell was red on pip install (run 51285689566)",
   "fix": "oss-invisible/playwright@16818c0bb9d572249450ad26a80d70ddc6fe0a12",
   "pr": "oss-invisible/playwright#790",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_cli.py::test_fetch_brings_the_geoip_database_too",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "`fetch` did not download the GeoIP database, so an image prepared with `fetch` still downloaded it at the first launch and could not launch without the network (#635)",
+  "fix": "oss-invisible/playwright@ffe9508b84af11a239d869ff6aff5060552d5e1e",
+  "pr": "oss-invisible/playwright#791",
   "added": "2026-12-23"
  }
 ]
