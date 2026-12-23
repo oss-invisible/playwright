@@ -350,6 +350,9 @@ class FakeDoh:
         #: socket to :meth:`serve` called it (the index of the control connection of the gateway that carried the CONNECT to this
         #: DoH; None for a socket nobody named). It says WHICH connection carried each question, exactly, with no guess from ports.
         self.question_connections: List[Tuple[str, int, Optional[int]]] = []
+        #: ``(name, type, peer port)`` of every query that arrived at this server's own listener (via ``"direct"``), where nobody names the connection: the port is the one the other end of the connection left from, so a proxy that
+        #: dialled it can say which of its tunnels carried the question (``_proxy_lab.LabProxy`` records it as ``upstream_port``). Questions that came through a gateway are not in it.
+        self.direct_questions: List[Tuple[str, int, int]] = []
         #: ``(event, name, type, via, opened)`` of every query, in the order it arrived: ``event`` is :func:`lab_event` taken when the query was read, before it is held or answered, so it orders a query against an answer
         #: (``answer_events``), a CONNECT at a gateway (``DohGateway.connect_events``) and a moment of the test (a ``lab_event()`` it takes itself) by integers, never by a clock; ``opened`` is the :func:`lab_event` taken as
         #: the TLS connection that carried the query entered ``open_connections``. It is a field of the query and not a list of its own, so a query is judged against the connection it arrived on with no join.
@@ -556,7 +559,10 @@ class FakeDoh:
         """Serve one connection (TLS first) that arrived by ``via``, named ``connection`` by whoever hands it over (see
         :attr:`question_connections`). Blocks until it ends, and closes ``sock``."""
         self._local.connection = connection
+        self._local.peer = None
         try:
+            if via == "direct":
+                self._local.peer = sock.getpeername()[1]
             no_delay(sock)      # a DoH server answers small records back to back: no Nagle stall (see _tcp_nodelay)
             sock.settimeout(60)
             tls = self._context.wrap_socket(sock, server_side=True)
@@ -678,6 +684,8 @@ class FakeDoh:
             self.query_events.append((lab_event(), query.name, query.qtype, via, getattr(self._local, "opened", 0)))
             self._changed.notify_all()
             self.question_connections.append((query.name, query.qtype, getattr(self._local, "connection", None)))
+            if getattr(self._local, "peer", None) is not None:
+                self.direct_questions.append((query.name, query.qtype, self._local.peer))
             names = dict(self.names)
             record_rdata = self.records.get((query.name, query.qtype))
             https_rdata = self.https_records.get(query.name) if query.qtype == QTYPE_HTTPS else None

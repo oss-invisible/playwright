@@ -258,6 +258,7 @@ jobs:
     needs: [core-on-index, version-raised]
     if: needs.core-on-index.outputs.available == 'true'
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
     # TEMP and TMP on D:\a\_temp (the runner's temp folder): the Firefox profiles land in TEMP and on C: they saturate the disk (queue up to 144,
     # latencies up to 4 s, parent main thread still 40-60 s). On the job, not in a step: `runner.temp` is not readable in a job's `env`.
     env:
@@ -671,8 +672,18 @@ jobs:
       core-source: ${{ needs.core-on-index.outputs.source }}
       core-sha: ${{ needs.core-on-index.outputs.core_sha }}
 
+  # The upstream test suite of the client on this wrapper, against stock (official-suite.yml). The gate needs it.
+  official:
+    needs: core-on-index
+    if: needs.core-on-index.outputs.available == 'true'
+    uses: ./.github/workflows/official-suite.yml
+    with:
+      core_artifact: ${{ needs.core-on-index.outputs.artifact }}
+      core_source: ${{ needs.core-on-index.outputs.source }}
+      core_sha: ${{ needs.core-on-index.outputs.core_sha }}
+
   gate:
-    needs: [core-on-index, version-raised, copy-2, copy-3, changed-tests, unit, wheel, docs-api, english, claims, version, way-in, install-job, noreply-identity, list-against-main, regressions-prove]
+    needs: [core-on-index, version-raised, copy-2, copy-3, changed-tests, unit, wheel, docs-api, english, claims, version, way-in, install-job, noreply-identity, list-against-main, regressions-prove, official]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -711,6 +722,7 @@ jobs:
           echo "install-job:   ${{ needs.install-job.result }}"
           echo "noreply-identity: ${{ needs.noreply-identity.result }}"
           echo "list-against-main: ${{ needs.list-against-main.result }}"
+          echo "official:      ${{ needs.official.result }}"
           case "${{ needs.changed-tests.result }}" in
             failure|cancelled) echo "a changed test file is red"; exit 1 ;;
           esac
@@ -754,6 +766,12 @@ jobs:
           fi
           if [ "${{ needs.list-against-main.result }}" != "success" ]; then
             echo "the suite list does not agree with main's, or it was not compared"; exit 1
+          fi
+          # A suite that did not run is red; it is skipped only when the core of the pin is not to be had.
+          if [ "${{ needs.official.result }}" != "success" ]; then
+            if [ "${{ needs.official.result }}" != "skipped" ] || [ "${{ needs.core-on-index.outputs.available }}" = "true" ]; then
+              echo "the official suite is not green"; exit 1
+            fi
           fi
           echo "ok"
 
@@ -799,6 +817,7 @@ jobs:
   version:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
         with:
