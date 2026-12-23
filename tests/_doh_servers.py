@@ -955,7 +955,7 @@ class DohGateway(Gateway):
     as soon as the request is read. ``("page-a.test", 80)`` in :attr:`connects` is not a fault by itself: the engine names the destination to a
     proxy whose road is not measured, as a retail Firefox does, and only after the DoH answered it (:func:`zone_name_problems`). :attr:`credentials_seen` lists every
     username/password offered, ``first_connection_delay`` holds the first accepted connection that many seconds
-    before it is answered (a gateway that is slow to say hello), ``first_doh_connect_delay`` holds the reply to the first CONNECT to the DoH that many seconds (a road that is slow only to open the connection to the DoH), and :meth:`kill` makes the gateway dead: the port
+    before it is answered (a gateway that is slow to say hello), ``doh_connect_delay`` holds the reply to every CONNECT to the DoH that many seconds (a road that is slow only to open a connection to the DoH), and :meth:`kill` makes the gateway dead: the port
     refuses, and every open tunnel is closed.
 
     It carries nothing past loopback, so the question of the exit cannot leave through it (``forwards_for_real`` is False: it declares
@@ -968,14 +968,14 @@ class DohGateway(Gateway):
     forwards_for_real = False
 
     def __init__(self, name: str, doh: FakeDoh, *, user: Optional[str] = None, password: Optional[str] = None,
-                 first_connection_delay: float = 0.0, first_doh_connect_delay: float = 0.0, **gateway: object):
+                 first_connection_delay: float = 0.0, doh_connect_delay: float = 0.0, **gateway: object):
         # ``gateway`` goes to the base Gateway as it is (``udp="relay"``, ``relay_host``, ``rtt_ms``, ``exit_host``,
         # ``tcp_exit``, ``udp_exit``, ``tcp_data_delay``): a road with UDP is this same class, not another gateway.
         # State first: the base constructor starts the accept thread.
         self.name = name
         self.doh = doh
         self.first_connection_delay = first_connection_delay
-        self._first_doh_connect_delay = first_doh_connect_delay
+        self.doh_connect_delay = doh_connect_delay
         #: Every (username, password) a client offered.
         self.credentials_seen: List[Tuple[str, str]] = []
         #: Every CONNECT that was refused: (host, port).
@@ -1033,10 +1033,8 @@ class DohGateway(Gateway):
         self.connect_events.append((lab_event(), host, port))
         if (host, port) in DOH_TARGETS:
             self.connects.append((host, port))
-            with self._live_lock:
-                delay, self._first_doh_connect_delay = self._first_doh_connect_delay, 0.0
-            if delay:
-                time.sleep(delay)
+            if self.doh_connect_delay:
+                time.sleep(self.doh_connect_delay)
             self._send(c, self._reply(0))
             connection = getattr(self._local, "index", None)     # the control connection that carries this tunnel: said to the DoH
             if self.tcp_data_delay and self.rtt:   # a far gateway: every chunk of the tunnel waits half the round trip

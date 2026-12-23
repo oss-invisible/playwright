@@ -623,9 +623,10 @@ def _named_for_the_pages(gw, pages):
     return {host for host, port in gw.connects if port == pages.port}
 
 
-def test_a_doh_slow_only_to_open_its_first_connection_leaves_the_road_by_address(firefox_binary, doh, pages, gateway, watcher, tmp_path):
-    """The confirmation is the first question, so it pays for the CONNECT, TLS and h2 that no lookup after it pays. A DoH that is slow only there is confirmed, and the road takes addresses."""
-    gw1 = gateway("gw1", first_doh_connect_delay=SLOW_S)
+def test_a_doh_slow_only_to_open_a_connection_leaves_the_road_by_address(firefox_binary, doh, pages, gateway, watcher, tmp_path):
+    """The confirmation is the first question, so it pays for the CONNECT, TLS and h2 that a lookup on an open connection does not pay. A DoH that is slow only there is confirmed, and the road takes addresses: the proxy is given no name.
+    Every CONNECT to the DoH is held, because the browser opens several at once and one that is not held would carry the confirmation."""
+    gw1 = gateway("gw1", doh_connect_delay=SLOW_S)
     text = _load_page_a(firefox_binary, doh, gw1, pages, tmp_path)
     watcher.stop()
 
@@ -633,7 +634,7 @@ def test_a_doh_slow_only_to_open_its_first_connection_leaves_the_road_by_address
     assert "HOST=page-a.test:%d" % pages.port in text, "the page did not load through the proxy: %r" % text
     assert ds.confirmation_ns() in [q.name for q in doh.queries], "the DoH was never asked to confirm itself" + why
     named = _named_for_the_pages(gw1, pages)
-    assert named == {"127.0.0.1"}, "the page must be reached by address: only the first connection to the DoH was slow; the gateway was asked for %s" % sorted(named) + why
+    assert named == {"127.0.0.1"}, "the page must be reached by address: only opening a connection to the DoH was slow; the gateway was asked for %s" % sorted(named) + why
     assert watcher.direct == [], "the browser connected past the gateway: %s" % watcher.describe()
 
 
