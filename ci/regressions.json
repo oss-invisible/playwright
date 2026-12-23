@@ -5834,7 +5834,7 @@
   ],
   "defect": "`fetch` did not download the GeoIP database, so an image prepared with `fetch` still downloaded it at the first launch and could not launch without the network (#635)",
   "fix": "oss-invisible/playwright@ffe9508b84af11a239d869ff6aff5060552d5e1e",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/playwright#791",
   "added": "2026-12-23"
  }
 ]
