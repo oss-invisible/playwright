@@ -407,7 +407,8 @@
   ],
   "exact": true,
   "tests": [
-   "tests/test_a_tooltip_opens_at_the_pointer_e2e.py"
+   "tests/test_a_tooltip_opens_at_the_pointer_e2e.py",
+    "tests/test_two_reads_of_the_client_differ_from_stock_playwright_e2e.py"
   ],
   "marker": "e2e",
   "needs_root": false,
