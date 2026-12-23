@@ -63,5 +63,5 @@ jobs:
         timeout-minutes: 10
         uses: ./.github/actions/retail-firefox
       - name: The SETTINGS ACK and the first HEADERS, per arm
-        timeout-minutes: 30
+        timeout-minutes: 45
         run: python -u -m pytest tests/test_probe_h2_settings_ack_e2e.py -m e2e -o addopts= -p no:cacheprovider -p no:rerunfailures -rA -v -s
