@@ -49,7 +49,6 @@ from invisible_core.juggler import PageActs, popup_number
 from invisible_core.juggler import connection as juggler
 from invisible_core.juggler.actions import Actions
 from invisible_core.juggler.deadline import Deadline
-from invisible_core.juggler.lifecycle import IDLE_QUIET
 from . import _bindings, dialogs, perimeter
 from ._reaped import SessionRemoval
 from .exit_follow import ExitFollow
@@ -2165,47 +2164,43 @@ class FrameDispatcher(Dispatcher):
         from there it answers `The operation is insecure` every single time -
         the same defect the fork already fixed inside the driver. The caller's
         world has the page's principal.
+
+        ⛔ THE NEW DOCUMENT IS ANNOUNCED BY A MARKER (F229). `document.open()`
+        starts it without a navigation and with no event, so the lifecycle
+        would keep the states of the OLD document and a wait on them would
+        answer before the new one has loaded anything. As Playwright's server
+        does, the script logs a marker between `open()` and `write()`: the
+        engine sends it before any event of the new document, the page's own
+        listener (`_on_juggler_event`) starts the lifecycle of the frame over
+        on it, and nobody else hears it.
         """
         state = params.get("waitUntil") or "load"
         deadline = Deadline(self._timeout(params))
-        # THE NEW DOCUMENT IS WAITED FOR FROM INSIDE IT (F229).
-        # `document.open()` starts it without a navigation, so the lifecycle
-        # keeps the states of the OLD document and a wait on them answers
-        # before the new one has loaded anything. The listener goes on the
-        # window after `open()`, which removes the ones there, and before
-        # `write()`. In the caller's world the method is the native one and the
-        # page cannot see the listener.
-        event = {"commit": None, "domcontentloaded": "DOMContentLoaded"}.get(state, "load")
-        listen = "" if event is None else (
-            "window.addEventListener(%s, () => done(), {once: true}); " % _js_string(event))
-        script = ("(() => new Promise(done => { document.open(); %s"
-                  "document.write(%s); document.close(); %s}))()"
-                  % (listen, _js_string(params["html"]), "done(); " if event is None else ""))
+        marker = "--set-content--" + secrets.token_hex(16)
+        opened = threading.Event()
+        script = ("(() => { document.open(); console.debug(%s); document.write(%s); document.close(); })()"
+                  % (_js_string(marker), _js_string(params["html"])))
+        self.page._set_content_markers[marker] = (self.frame_id, opened)
         try:
-            self.injected.evaluate_in_caller(
-                self.frame_id, script, by_value=True, timeout=deadline.left())
-        except ContextDestroyed:
-            # The written document navigated away: the states of the document
-            # that replaced it start at its navigation.
+            try:
+                self.injected.evaluate_in_caller(
+                    self.frame_id, script, by_value=True, timeout=deadline.left())
+            except ContextDestroyed:
+                # The written document navigated away, after its marker.
+                if not opened.is_set():
+                    raise
+            except juggler.ReplyTimeout:
+                raise TimeoutError("the content set did not reach '%s' in %.0fs"
+                                   % (state, deadline.seconds))
+            while not opened.is_set():
+                if deadline.passed():
+                    raise TimeoutError("the content set did not reach '%s' in %.0fs"
+                                       % (state, deadline.seconds))
+                self.page.wait_while_open(deadline.slice(0.05))
             self.lifecycle.wait_for_state(self.frame_id, state, timeout=deadline.left())
-            return None
-        except juggler.ReplyTimeout:
-            raise TimeoutError("the content set did not reach '%s' in %.0fs"
-                               % (state, self._timeout(params)))
-        if state == "networkidle":
-            self._wait_for_quiet(deadline)
+        finally:
+            self.page._set_content_markers.pop(marker, None)
         return None
-
-    def _wait_for_quiet(self, deadline: Deadline) -> None:
-        """networkidle of a document that had no navigation: IDLE_QUIET with
-        nothing in flight, counted from now, the moment of its `load`."""
-        since = time.monotonic()
-        while (self.lifecycle._open
-               or time.monotonic() - max(self.lifecycle._last_activity, since) < IDLE_QUIET):
-            if deadline.passed():
-                raise TimeoutError("the content set did not reach 'networkidle' in %.0fs"
-                                   % deadline.seconds)
-            self.page.wait_while_open(deadline.slice(0.05))
 
     def op_wait_for_timeout(self, params: Dict) -> Any:
         # `waitTimeout`, not `timeout`, because that is what the client sends.
@@ -3830,6 +3825,8 @@ class PageDispatcher(Dispatcher):
         # would exhaust the memory of the process DRIVING it. Playwright keeps
         # the same logs and caps them for the same reason.
         self._console_log: List[Dict] = []
+        #: The markers `set_content` waits for: the text its script logs -> (frame, event). See `op_set_content`.
+        self._set_content_markers: Dict[str, tuple] = {}
         self._error_log: List[Dict] = []
         #: ⛔ Capped like the others: a page that fetches in a loop
         #: must not exhaust the process driving it.
@@ -4178,6 +4175,13 @@ class PageDispatcher(Dispatcher):
             # `_onSameDocumentNavigation` sends.
             child.url = url or ""
             child.emit("navigated", {"url": child.url, "name": child.name})
+        elif what == "documentOpened":
+            # A `document.open()` of `set_content`: the states of the old document are gone, and the new one says its own.
+            if self._announced_closed:
+                return
+            self._forget_said_before_announcement(child)
+            for state in ("domcontentloaded", "load", "networkidle"):
+                child.emit("loadstate", {"remove": state})
         elif what == "commit":
             # ⛔ FROM HERE, LIKE `sameDocument`, AND FOR THE SAME REASON. Sent
             # from `_on_juggler_event`, this page's own listener, it ran after
@@ -4348,10 +4352,17 @@ class PageDispatcher(Dispatcher):
             # `_remember` only appends and the client-side transform
             # (`_replace_guids_with_channels`) builds a new dict rather than
             # mutating this one.
+            text = _console_text(params.get("args") or [])
+            marked = self._set_content_markers.pop(text, None)
+            if marked:
+                # `set_content`'s marker (`op_set_content`), not a message of the page.
+                self.lifecycle.document_opened(marked[0])
+                marked[1].set()
+                return
             entry = {
                 "page": self.channel,
                 "type": params.get("type") or "log",
-                "text": _console_text(params.get("args") or []),
+                "text": text,
                 "args": [],
                 "location": _location(params.get("location")),
             }

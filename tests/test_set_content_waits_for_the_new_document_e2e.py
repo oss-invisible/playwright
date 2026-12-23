@@ -59,3 +59,80 @@ def test_it_waits_for_what_the_written_document_loads(firefox_binary, wait_until
             assert await page.text_content("#p") == "written"
 
     asyncio.run(go())
+
+
+#: A document that opens itself again from a timer, before its load: the image
+#: the first one asks for is never answered, so only the second one can end.
+REOPENS = (
+    "<img src='/first'><script>setTimeout(() => { document.open(); "
+    "document.write(\"<p id='p'>written</p><img src='/held'>\"); document.close(); }, 0)</script>")
+
+
+def _on_a_written_page(firefox_binary, content, check):
+    """Open the hostile page, then hand `check` the page, the `set_content`
+    arguments it wants and the route that holds `/held`."""
+    from invisible_playwright.async_api import InvisiblePlaywright
+
+    async def go():
+        async with InvisiblePlaywright(seed=4264, binary_path=firefox_binary, headless=True) as browser:
+            page = await (await browser.new_context()).new_page()
+            held = asyncio.get_running_loop().create_future()
+
+            async def serve(route):
+                if route.request.url.endswith("/held"):
+                    held.set_result(route)
+                elif not route.request.url.endswith("/first"):
+                    await route.fulfill(content_type="text/html", body=HOSTILE)
+
+            await page.route("http://site.test/**", serve)
+            await page.goto("http://site.test/", wait_until="networkidle")
+            await check(page, content, held)
+
+    asyncio.run(go())
+
+
+async def _still_waiting(page, call):
+    for _ in range(5):
+        await page.evaluate("1")
+    assert not call.done(), "the wait answered while the document was still loading"
+
+
+@pytest.mark.parametrize("state", ["load", "networkidle"])
+def test_a_wait_after_commit_is_for_the_written_document(firefox_binary, state):
+    async def check(page, content, held):
+        await page.set_content(content, wait_until="commit")
+        route = await held
+        call = asyncio.create_task(page.wait_for_load_state(state))
+        await _still_waiting(page, call)
+        await route.fulfill(content_type="text/css", body="p {}")
+        await call
+
+    _on_a_written_page(firefox_binary, SHEET, check)
+
+
+@pytest.mark.parametrize("content", [SHEET, REOPENS], ids=["timeout_0", "reopened_by_a_timer"])
+def test_it_answers_once_the_document_that_stays_has_loaded(firefox_binary, content):
+    async def check(page, content, held):
+        call = asyncio.create_task(page.set_content(content, timeout=0 if content == SHEET else None))
+        route = await held
+        await _still_waiting(page, call)
+        await route.fulfill(content_type="text/css", body="p {}")
+        await call
+        assert await page.text_content("#p") == "written"
+
+    _on_a_written_page(firefox_binary, content, check)
+
+
+def test_the_marker_reaches_no_reader_of_the_console(firefox_binary):
+    async def check(page, content, held):
+        heard = []
+        page.on("console", lambda message: heard.append(message.text))
+        await page.set_content(content)
+        async with page.expect_console_message() as after:
+            await page.evaluate("console.log('after')")
+        await after.value
+        assert heard == ["after"]
+        assert [m.text for m in await page.console_messages()][-1:] == ["after"]
+        assert not [m.text for m in await page.console_messages() if m.text.startswith("--set-content--")]
+
+    _on_a_written_page(firefox_binary, "<p>x</p>", check)
