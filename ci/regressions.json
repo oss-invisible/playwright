@@ -5050,6 +5050,28 @@
   "added": "2026-12-22"
  },
  {
+  "test": "tests/test_evaluate_replies_keep_the_order_of_the_browser.py::test_the_replies_reach_the_client_in_the_order_the_browser_answered",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "two evaluate calls sent together could end at the client in another order than the browser answered them, each reply waited for on a thread of its own",
+  "fix": "oss-invisible/playwright@eff8cd39d5b9fefc6468c9338a856979be5175fe",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_evaluate_replies_keep_the_order_of_the_browser.py::test_the_replies_of_the_queries_reach_the_client_in_the_order_the_browser_answered",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a query or a wait_for_function sent with another call could end at the client in another order than the browser answered them, each reply waited for on a thread of its own",
+  "fix": "oss-invisible/playwright@27dfab8cfc048bebf038cb9489f48a240b018d52",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
+ },
+ {
   "test": "tests/test_dualstack_matrix_verdict.py::test_a_retail_that_closed_the_connection_of_its_preconnect_before_the_site_ended_the_handshake_made_it",
   "os": [
    "linux",
@@ -5938,17 +5960,6 @@
   "defect": "`fetch` did not download the GeoIP database, so an image prepared with `fetch` still downloaded it at the first launch and could not launch without the network (#635)",
   "fix": "oss-invisible/playwright@ffe9508b84af11a239d869ff6aff5060552d5e1e",
   "pr": "oss-invisible/playwright#791",
-  "added": "2026-12-23"
- },
- {
-  "test": "tests/test_evaluate_replies_keep_the_order_of_the_browser.py::test_the_replies_reach_the_client_in_the_order_the_browser_answered",
-  "os": [
-   "linux",
-   "windows"
-  ],
-  "defect": "two evaluate calls sent together could end at the client in another order than the browser answered them, each reply waited for on a thread of its own",
-  "fix": "oss-invisible/playwright@eff8cd39d5b9fefc6468c9338a856979be5175fe",
-  "pr": "oss-invisible/playwright#0",
   "added": "2026-12-23"
  }
 ]
