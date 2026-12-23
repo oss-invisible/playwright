@@ -8,9 +8,11 @@ import http.server
 import json
 import os
 import re
+import stat
 import struct
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import traceback
@@ -405,6 +407,22 @@ def files():
     return found
 
 
+def own_state(new, tmp, uid):
+    """The state directory the product uses when its cache cannot be written (that exact path and no other) taken apart from the other new
+    files, with what the verdict checks of it: what it is, its mode, its owner and everything in it (a directory ends with "/")."""
+    path = os.path.join(tmp, "invisible-playwright-state-%d" % uid)
+    if path not in new:
+        return set(new), None
+    info = os.lstat(path)
+    entries = []
+    for folder, names, leaves in os.walk(path):
+        for leaf, mark in [(n, "/") for n in names] + [(n, "") for n in leaves]:
+            entries.append(os.path.relpath(os.path.join(folder, leaf), path).replace(os.sep, "/") + mark)
+    state = {"dir": path, "directory": stat.S_ISDIR(info.st_mode), "mode": info.st_mode & 0o7777, "owner": info.st_uid, "uid": uid,
+             "entries": sorted(entries)}
+    return {p for p in new if p != path and not p.startswith(path + os.sep)}, state
+
+
 def shell(command):
     done = subprocess.run(command, shell=True, capture_output=True, text=True, errors="replace")
     return (done.stdout + done.stderr).strip()
@@ -461,7 +479,8 @@ def main():
         for name in running:
             if name in left:
                 left.remove(name)
-        fact(browser=kind, leftovers=True, processes=left[:20], files=sorted(files() - before)[:30])
+        new, state = own_state(files() - before, tempfile.gettempdir(), os.getuid())
+        fact(browser=kind, leftovers=True, processes=left[:20], files=sorted(new)[:30], state=state)
     fact(done=True)
 
 

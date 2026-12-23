@@ -12,12 +12,12 @@ _SPEC.loader.exec_module(lab)
 ADVICE = "RuntimeError: missing libraries: libgtk-3.so.0\n  Install what the browser needs: sudo apt-get install -y libgtk-3-0"
 
 
-def cell(ours=True, ref=True, error="", processes=(), files=(), done=True, pip=0, name="debian-12.deps", home="ok"):
+def cell(ours=True, ref=True, error="", processes=(), files=(), done=True, pip=0, name="debian-12.deps", home="ok", rootfs="rw", state=None):
     facts = [{"env": True, "pip": {"rc": pip}, "fetch": {"rc": 0}}]
     for browser, ok in (("ref-headless", ref), ("ours", ours)):
         facts += [{"browser": browser, "launch": n, "ok": ok, "error": "" if ok else error} for n in (1, 2)]
-    facts.append({"browser": "ours", "leftovers": True, "processes": list(processes), "files": list(files)})
-    return {"cell": name, "exit": 0, "spec": {"conditions": {"home": home}}, "facts": facts + ([{"done": True}] if done else [])}
+    facts.append({"browser": "ours", "leftovers": True, "processes": list(processes), "files": list(files), "state": state})
+    return {"cell": name, "exit": 0, "spec": {"conditions": {"home": home, "rootfs": rootfs}}, "facts": facts + ([{"done": True}] if done else [])}
 
 
 BARE = "debian-12.bare"  # no libraries: the official Firefox does not open
@@ -38,8 +38,21 @@ def without_home(said, error=OURS, home="unset", ref_hand=None):
     return by_hand(cell(ours=False, ref=False, error=error, name=CLOSED, home=home), hand, hand)
 
 
+WRITTEN = ["fonts/", "fonts/bundle-fonts-13d4d24f2314a509.list", "geoip/", "geoip/.download.lock", "geoip/.last-check.json",
+           "geoip/2026.12.16/", "geoip/2026.12.16/geoip-aio-all.mmdb"]
+
+
+def state(**changed):
+    """The product's fallback state directory as the probe reports it."""
+    return dict({"dir": "/tmp/invisible-playwright-state-12345", "directory": True, "mode": 0o700, "owner": 12345, "uid": 12345,
+                 "entries": WRITTEN}, **changed)
+
+
 @pytest.mark.parametrize("result", [
     cell(),
+    cell(rootfs="ro", state=state()),                          # the cache is read-only: the state goes to the temporary directory
+    cell(home="unwritable", state=state()),
+    cell(home="unset", state=state()),
     cell(ref=False, name=BARE),
     cell(ours=False, ref=False, error=ADVICE, name=BARE),
     cell(ours=False, ref=False, error=ADVICE, name=CLOSED),
@@ -62,6 +75,14 @@ def test_a_green_cell(result):
     cell(files=["/tmp/x"]),
     cell(done=False),
     cell(pip=1),
+    cell(state=state()),                                       # the cache can be written: that directory is a residue
+    cell(home="docker", state=state()),
+    cell(rootfs="ro", state=state(mode=0o755)),
+    cell(rootfs="ro", state=state(owner=0)),
+    cell(rootfs="ro", state=state(directory=False, entries=[])),
+    cell(rootfs="ro", state=state(entries=WRITTEN + ["geoip/token"])),
+    cell(rootfs="ro", state=state(entries=WRITTEN + ["fonts/bundle-fonts-13d4d24f2314a509.list.7.tmp"])),
+    cell(rootfs="ro", state=state(), files=["/tmp/x"]),
     without_home("Another reason"),                            # the official one gave a different line
     without_home(NO_HOME, error="TargetClosedError"),          # ours does not report it
     without_home(NO_HOME, home="ok"),                          # a HOME is set
@@ -119,3 +140,20 @@ def test_a_diagnosis_leaves_no_file_of_its_own(tmp_path, monkeypatch):
 
     assert probe.without_traces(diagnose) == "told"
     assert [p.name for p in tmp_path.iterdir()] == ["of_the_product"]
+
+
+def test_only_the_exact_state_directory_is_taken_apart(tmp_path):
+    spec = importlib.util.spec_from_file_location("linux_images_probe", Path(__file__).parents[1] / "ci" / "linux-images" / "probe.py")
+    probe = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(probe)
+    own = tmp_path / "invisible-playwright-state-12345"
+    (own / "geoip").mkdir(parents=True)
+    (own / "geoip" / ".download.lock").write_text("")
+    near = tmp_path / "invisible-playwright-state-123450"
+    near.mkdir()
+    new = {str(p) for p in tmp_path.rglob("*")}
+    others, state = probe.own_state(new, str(tmp_path), 12345)
+    assert others == {str(near)}
+    assert (state["dir"], state["directory"], state["uid"]) == (str(own), True, 12345)
+    assert state["entries"] == ["geoip/", "geoip/.download.lock"]
+    assert probe.own_state({str(near)}, str(tmp_path), 12345) == ({str(near)}, None)
