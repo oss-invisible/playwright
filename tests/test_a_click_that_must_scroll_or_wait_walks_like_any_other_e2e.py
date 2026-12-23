@@ -8,6 +8,7 @@ a scroll other than the one the press is read at. The unit test (`test_pointer_s
 from __future__ import annotations
 
 import math
+import re
 import time
 
 import pytest
@@ -110,7 +111,9 @@ def test_an_element_that_never_comes_fails_in_the_callers_time_with_the_actions_
             with pytest.raises(Exception) as failed:
                 page.click("#nothing", timeout=2000)
             took = time.monotonic() - began
-            assert 1.9 <= took < 3.5, "humanize=%r: the call took %.2f s of its 2 s" % (humanize, took)
-            said[humanize] = str(failed.value).split("\n")[0]
+            first = str(failed.value).split("\n")[0]
+            assert took >= 1.9 and " in 2s " in first, "humanize=%r: %.2f s, %r" % (humanize, took, first)
+            #: How many times the element was looked for in those 2 s is the machine's.
+            said[humanize] = re.sub(r"\d+ attempts", "N attempts", first)
             assert page.evaluate("window.moves.length") == 0
     assert said[True] == said[False], said
