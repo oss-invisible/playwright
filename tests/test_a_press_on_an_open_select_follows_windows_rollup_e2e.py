@@ -204,7 +204,7 @@ def _past_the_double_click_time(page: Any) -> None:
     """A second press within 500 ms and 4 pixels of the opening one is a WM_LBUTTONDBLCLK on Windows, which nsWindow::DealWithPopups does not take as a rollup (it lists the DOWN messages only). The retail records these cases
     come from closed the popup with the second press, so their presses were further apart than that; the client's mouse waits the same."""
     start = page.evaluate("performance.now()")
-    page.wait_for_function("start => performance.now() - start > 700", arg=start)
+    page.wait_for_function("start => performance.now() - start > 700", arg=start)  # past the declared double-click time
 
 
 def _open_select(page: Any, chrome: Chrome, at: Tuple[float, float] = ANCHOR_CENTRE) -> None:
