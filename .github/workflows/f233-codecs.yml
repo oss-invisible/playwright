@@ -54,6 +54,9 @@ jobs:
           sudo apt-get remove -y -q 'libavcodec*' >/dev/null
           ! ldconfig -p | grep -q libavcodec
           F233_EVIDENCE=f233-linux-without.json xvfb-run -a python scripts/f233_codecs.py ours
+      - name: F237, the cube map uploads without a base level
+        if: always() && runner.os == 'Linux'
+        run: xvfb-run -a python scripts/f237_probe.py
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
