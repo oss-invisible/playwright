@@ -189,12 +189,12 @@ def serve(html: str):
 
 
 @contextlib.contextmanager
-def launched(firefox_binary, html: str, noised: bool = True, pin=None, viewport=None):
+def launched(firefox_binary, html: str, noised: bool = True, pin=None, viewport=None, hw_seed: int = HW_SEED):
     """The page open in a browser of the product: the engine on (a declared noise seed no runner has), and, when ``noised`` is false, the
     canvas noise declared off and nothing else. One browser, closed on leaving."""
     from invisible_playwright import InvisiblePlaywright
 
-    prefs = {"zoom.stealth.fpp.hw_seed": HW_SEED}
+    prefs = {"zoom.stealth.fpp.hw_seed": hw_seed}
     if not noised:
         prefs["zoom.stealth.canvas.substitute_pixels"] = False
     with serve(html) as url:
