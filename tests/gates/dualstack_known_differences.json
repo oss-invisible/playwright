@@ -279,6 +279,18 @@
       "closes": "78: intended difference (project decision of 2026-12-21)"
     },
     {
+      "cell": "socks5-names-only",
+      "signature": "dns.dual ours=a-lookup retail=no-lookup",
+      "why": "Intended difference, project decision of 2026-12-21: behind a proxy a page reads the times of a user at home, so a new connection waits for the session's own DNS lookup and that lookup is its DNS phase, where retail through the same double reads a phase with no duration (it leaves the name to the proxy). On the road that sends the name the wait is in the engine since the speculative connection waits for the lookup there (source commit 298429edd60f): it is in candidate run 51243429625 and not in 51167766658, which read the retail phase on these two cells. Measured against retail in the same run by tests/test_dualstack_matrix_e2e.py::test_every_cell_reads_what_retail_reads_or_its_difference_is_declared (column dns.dual); candidate run 51243429625 (engine 78), seen on Linux and on Windows.",
+      "closes": "78: intended difference (project decision of 2026-12-21)"
+    },
+    {
+      "cell": "http-names-only",
+      "signature": "dns.dual ours=a-lookup retail=no-lookup",
+      "why": "Intended difference, project decision of 2026-12-21: behind a proxy a page reads the times of a user at home, so a new connection waits for the session's own DNS lookup and that lookup is its DNS phase, where retail through the same double reads a phase with no duration (it leaves the name to the proxy). On the road that sends the name the wait is in the engine since the speculative connection waits for the lookup there (source commit 298429edd60f): it is in candidate run 51243429625 and not in 51167766658, which read the retail phase on these two cells. Measured against retail in the same run by tests/test_dualstack_matrix_e2e.py::test_every_cell_reads_what_retail_reads_or_its_difference_is_declared (column dns.dual); candidate run 51243429625 (engine 78), seen on Linux and on Windows.",
+      "closes": "78: intended difference (project decision of 2026-12-21)"
+    },
+    {
       "cell": "names-only-literal",
       "signature": "dns.dual ours=a-lookup retail=no-lookup",
       "why": "Intended difference, project decision of 2026-12-21: behind a proxy a page reads the times of a user at home, so a new connection waits for the session's own DNS lookup and that lookup is its DNS phase, where retail through the same double reads a phase with no duration (it leaves the name to the proxy). Seen or not from one run to the other: in the same run Windows read a phase and Linux did not, so both are fine until the engine 79, where it is judged again. Measured against retail in the same run by tests/test_dualstack_matrix_e2e.py::test_every_cell_reads_what_retail_reads_or_its_difference_is_declared (column dns.dual); candidate run 51167766658 (engine 78), seen on Windows, not on Linux.",
