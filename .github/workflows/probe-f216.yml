@@ -49,5 +49,6 @@ jobs:
       - name: The windows of closed pages
         env:
           PYTHONUNBUFFERED: "1"
+          MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: "1"
         run: |
           timeout 900 xvfb-run -a -s "-screen 0 1920x1080x24 -noreset" python -u scripts/probe_f216/probe.py "$RUNNER_TEMP/work" "$RUNNER_TEMP/stock/firefox/firefox" "$FF" "$RUNNER_TEMP/patched/$(basename "$FF")" "$RUNNER_TEMP/patched.seal.json"
