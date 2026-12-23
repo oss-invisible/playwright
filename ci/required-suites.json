@@ -849,6 +849,7 @@
    "tests/test_the_journey_waits_for_the_events_of_the_site.py",
    "tests/test_the_journey_waits_have_a_hang_guard.py",
    "tests/test_the_json_files_are_in_english.py",
+   "tests/test_the_judge_of_one_value_names_the_road.py",
    "tests/test_the_keyboard_follows_the_session_language.py",
    "tests/test_the_lab_ca_and_its_ocsp_leaf.py",
    "tests/test_the_lab_dns_answers_while_its_log_is_still_being_written.py",
@@ -992,8 +993,7 @@
    "tests/unit/test_fontconfig_host_files_criterion.py",
    "tests/unit/test_processes_counts_sites.py",
    "tests/unit/test_the_popup_probe_never_changes_the_outcome.py",
-   "tests/unit/test_the_rebuilt_page_asks_its_new_worker_once.py",
-   "tests/test_the_judge_of_one_value_names_the_road.py"
+   "tests/unit/test_the_rebuilt_page_asks_its_new_worker_once.py"
   ],
   "marker": "not slow and not e2e",
   "needs_root": false,
@@ -1368,6 +1368,7 @@
    "tests/test_the_journey_waits_for_the_events_of_the_site.py",
    "tests/test_the_journey_waits_have_a_hang_guard.py",
    "tests/test_the_json_files_are_in_english.py",
+   "tests/test_the_judge_of_one_value_names_the_road.py",
    "tests/test_the_keyboard_follows_the_session_language.py",
    "tests/test_the_lab_ca_and_its_ocsp_leaf.py",
    "tests/test_the_lab_dns_answers_while_its_log_is_still_being_written.py",
@@ -1511,8 +1512,7 @@
    "tests/unit/test_fontconfig_host_files_criterion.py",
    "tests/unit/test_processes_counts_sites.py",
    "tests/unit/test_the_popup_probe_never_changes_the_outcome.py",
-   "tests/unit/test_the_rebuilt_page_asks_its_new_worker_once.py",
-   "tests/test_the_judge_of_one_value_names_the_road.py"
+   "tests/unit/test_the_rebuilt_page_asks_its_new_worker_once.py"
   ],
   "marker": "not slow and not e2e",
   "needs_root": false,
@@ -1860,6 +1860,7 @@
    "tests/test_an_isolated_page_and_the_next_e2e.py",
    "tests/test_context_locale_e2e.py",
    "tests/test_e2e.py",
+   "tests/test_every_road_reads_one_value_e2e.py",
    "tests/test_fakeweb_p2_e2e.py",
    "tests/test_geolocation_reads_nothing_of_the_host_windows_e2e.py",
    "tests/test_goto_and_every_way_it_is_stopped_e2e.py",
@@ -1891,8 +1892,7 @@
    "tests/test_webrtc_realness.py::test_not_blocked_behind_tcp_only_socks",
    "tests/test_webrtc_realness.py::test_the_first_candidate_of_a_gather_does_not_wait_for_a_gateway_that_is_far_away",
    "tests/test_webrtc_realness.py::test_the_turn_over_tcp_of_a_context_goes_through_the_proxy_of_that_context",
-   "tests/test_webrtc_realness.py::test_two_contexts_with_two_proxies_each_gets_the_srflx_of_its_own",
-   "tests/test_every_road_reads_one_value_e2e.py"
+   "tests/test_webrtc_realness.py::test_two_contexts_with_two_proxies_each_gets_the_srflx_of_its_own"
   ],
   "marker": "e2e",
   "needs_root": false,
@@ -2228,6 +2228,7 @@
    "tests/test_canvas_reads_as_drawn.py",
    "tests/test_closing_one_of_four_browsers_does_not_hold_the_loop_e2e.py",
    "tests/test_control_a_selects_all_in_a_field_e2e.py",
+   "tests/test_every_road_reads_one_value_e2e.py",
    "tests/test_fakeweb_p2_e2e.py",
    "tests/test_fingerprint_surface.py",
    "tests/test_goto_and_every_way_it_is_stopped_e2e.py",
@@ -2250,8 +2251,7 @@
    "tests/test_webrtc_realness.py::test_not_blocked_behind_tcp_only_socks",
    "tests/test_webrtc_realness.py::test_the_first_candidate_of_a_gather_does_not_wait_for_a_gateway_that_is_far_away",
    "tests/test_webrtc_realness.py::test_the_turn_over_tcp_of_a_context_goes_through_the_proxy_of_that_context",
-   "tests/test_webrtc_realness.py::test_two_contexts_with_two_proxies_each_gets_the_srflx_of_its_own",
-   "tests/test_every_road_reads_one_value_e2e.py"
+   "tests/test_webrtc_realness.py::test_two_contexts_with_two_proxies_each_gets_the_srflx_of_its_own"
   ],
   "marker": "e2e",
   "needs_root": false,
