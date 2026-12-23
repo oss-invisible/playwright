@@ -12,10 +12,12 @@ _SPEC.loader.exec_module(lab)
 ADVICE = "RuntimeError: missing libraries: libgtk-3.so.0\n  Install what the browser needs: sudo apt-get install -y libgtk-3-0"
 
 
-def cell(ours=True, ref=True, error="", processes=(), files=(), done=True, pip=0, name="debian-12.deps"):
+def cell(ours=True, ref=True, error="", processes=(), files=(), done=True, pip=0, name="debian-12.deps", avc1=False, libavcodec=False):
     facts = [{"env": True, "pip": {"rc": pip}, "fetch": {"rc": 0}}]
     for browser, ok in (("ref-headless", ref), ("ours", ours)):
         facts += [{"browser": browser, "launch": n, "ok": ok, "error": "" if ok else error} for n in (1, 2)]
+    if ours and avc1 is not None:
+        facts.append({"browser": "ours", "avc1_encoder": avc1, "libavcodec": libavcodec})
     facts.append({"browser": "ours", "leftovers": True, "processes": list(processes), "files": list(files)})
     return {"cell": name, "exit": 0, "facts": facts + ([{"done": True}] if done else [])}
 
@@ -26,6 +28,7 @@ CLOSED = "cond.pair-02"  # a condition the official Firefox does not open in
 
 @pytest.mark.parametrize("result", [
     cell(),
+    cell(avc1=True, libavcodec=True),
     cell(ref=False, name=BARE),
     cell(ours=False, ref=False, error=ADVICE, name=BARE),
     cell(ours=False, ref=False, error=ADVICE, name=CLOSED),
@@ -47,6 +50,9 @@ def test_a_green_cell(result):
     cell(files=["/tmp/x"]),
     cell(done=False),
     cell(pip=1),
+    cell(avc1=True),                                           # the declared H.264 difference is gone where it is declared
+    cell(libavcodec=True),                                     # and shows where it is not
+    cell(avc1=None),                                           # no reading at all
 ])
 def test_a_red_cell(result):
     assert lab.judge(result)

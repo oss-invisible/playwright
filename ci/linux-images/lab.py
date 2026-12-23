@@ -130,6 +130,16 @@ def launches(facts, browser):
     return len(found) == 2 and all(f["ok"] for f in found)
 
 
+def h264_encoder(facts):
+    """A declared difference from Firefox on Windows, which encodes H.264 everywhere: on Linux the encoder is the one of the system's libavcodec,
+    so VideoEncoder says false for avc1 where the system has none. Red both ways: false with a libavcodec, and true without one."""
+    seen = [f for f in facts if f.get("browser") == "ours" and "avc1_encoder" in f]
+    if not seen:
+        return ["no H.264 encoder reading"]
+    return sorted({"VideoEncoder avc1 is %s with libavcodec=%s: the declared difference is false only without one" % (f["avc1_encoder"], f["libavcodec"])
+                   for f in seen if f["avc1_encoder"] is not f["libavcodec"]})
+
+
 def judge(result):
     """The reasons one cell is red; none when it is green."""
     facts = result["facts"]
@@ -146,6 +156,8 @@ def judge(result):
             bad.append("the official Firefox works here and ours does not")
         elif len(errors) != 2 or not all(says_what_is_missing(e) for e in errors):
             bad.append("neither browser works and ours does not say what is missing")
+    else:
+        bad += h264_encoder(facts)
     left = next((f for f in facts if f.get("browser") == "ours" and f.get("leftovers")), None)
     if left is None or left["processes"] or left["files"]:
         bad.append("left behind: %s" % (left and (left["processes"] + left["files"])))
