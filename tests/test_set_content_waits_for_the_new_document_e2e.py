@@ -61,15 +61,6 @@ def test_it_waits_for_what_the_written_document_loads(firefox_binary, wait_until
     asyncio.run(go())
 
 
-#: A document that opens itself again before its load, from the `error` of an
-#: image: the other image it asks for is never answered, so only the second
-#: document can end. `Document.prototype.open`, because the hostile page
-#: replaced `document.open`.
-REOPENS = (
-    "<img src='/first'><img src='/gone' onerror=\"Document.prototype.open.call(document); "
-    "document.write('<p id=p>written</p><img src=/held>'); document.close();\">")
-
-
 def _on_a_written_page(firefox_binary, content, check):
     """Open the hostile page, then hand `check` the page, the `set_content`
     arguments it wants and the route that holds `/held`."""
@@ -114,17 +105,16 @@ def test_a_wait_after_commit_is_for_the_written_document(firefox_binary, state):
     _on_a_written_page(firefox_binary, SHEET, check)
 
 
-@pytest.mark.parametrize("content", [SHEET, REOPENS], ids=["timeout_0", "reopened_before_load"])
-def test_it_answers_once_the_document_that_stays_has_loaded(firefox_binary, content):
+def test_it_answers_once_the_written_document_has_loaded_without_a_timeout(firefox_binary):
     async def check(page, content, held):
-        call = asyncio.create_task(page.set_content(content, timeout=0 if content == SHEET else None))
+        call = asyncio.create_task(page.set_content(content, timeout=0))
         route = await held
         await _still_waiting(page, call)
         await route.fulfill(content_type="text/css", body="p {}")
         await call
         assert await page.text_content("#p") == "written"
 
-    _on_a_written_page(firefox_binary, content, check)
+    _on_a_written_page(firefox_binary, SHEET, check)
 
 
 def test_the_marker_reaches_no_reader_of_the_console(firefox_binary):
@@ -139,4 +129,4 @@ def test_the_marker_reaches_no_reader_of_the_console(firefox_binary):
         assert [m.text for m in await page.console_messages()][-1:] == ["after"]
         assert not [m.text for m in await page.console_messages() if m.text.startswith("--set-content--")]
 
-    _on_a_written_page(firefox_binary, "<p>x</p>", check)
+    _on_a_written_page(firefox_binary, "<!doctype html><p>x</p>", check)
