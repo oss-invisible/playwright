@@ -42,7 +42,7 @@ def test_the_url_of_a_popup_at_the_page_event_is_stocks(firefox_binary):
             for kind in KINDS:
                 before = len(seen)
                 page.click("#" + kind)
-                if not wait_until(lambda: len(seen) > before, 20, lambda: page.wait_for_timeout(100)):
+                if not wait_until(lambda before=before: len(seen) > before, 20, lambda: page.wait_for_timeout(100)):
                     record[kind] = "no page event"
                     continue
                 popup, at_event = seen[before]
