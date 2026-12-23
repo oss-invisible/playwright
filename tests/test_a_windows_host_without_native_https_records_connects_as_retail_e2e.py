@@ -176,9 +176,9 @@ def visit(goto, evaluate, url: str):
         return "navigation failed: %s" % type(failure).__name__
 
 
-def pref_of_ours(profile) -> object:
-    """``HE_PREF`` as the running browser of ours on ``profile`` uses it, read through its Marionette in chrome scope."""
-    marionette = webfont_probe._Marionette(webfont_probe.marionette_active_port(profile))
+def pref_of_ours() -> object:
+    """``HE_PREF`` as the running browser of ours uses it, read through its Marionette in chrome scope (the profile is found in its command line)."""
+    marionette = webfont_probe._Marionette(webfont_probe.marionette_active_port())
     try:
         marionette.call("WebDriver:NewSession", {"capabilities": {"alwaysMatch": {}}})
         marionette.call("Marionette:SetContext", {"value": "chrome"})
@@ -188,7 +188,7 @@ def pref_of_ours(profile) -> object:
         marionette.close()
 
 
-def test_no_native_https_record_and_the_first_connection_of_retail(firefox_binary, tmp_path, monkeypatch):
+def test_no_native_https_record_and_the_first_connection_of_retail(firefox_binary, monkeypatch):
     from invisible_playwright import InvisiblePlaywright
 
     host_build = sys.getwindowsversion().build
@@ -230,13 +230,11 @@ def test_no_native_https_record_and_the_first_connection_of_retail(firefox_binar
                 driver = retail.RetailDriver(session)
                 reading(retail_side, (driver.goto, driver.eval))
                 held[retail_side] = cells.read_pref(session, HE_PREF)["value"]
-            profile = tmp_path / ours_side
-            profile.mkdir()
-            with InvisiblePlaywright(seed=SEED, binary_path=firefox_binary, headless=True, profile_dir=profile, extra_args=list(MARIONETTE_ARGS),
-                                     extra_prefs={HE_PREF: state, "marionette.port": 0}) as context:
-                page = context.new_page()
+            with InvisiblePlaywright(seed=SEED, binary_path=firefox_binary, headless=True, extra_args=list(MARIONETTE_ARGS),
+                                     extra_prefs={HE_PREF: state, "marionette.port": 0}) as browser:
+                page = browser.new_context().new_page()
                 reading(ours_side, (page.goto, page.evaluate))
-                held[ours_side] = pref_of_ours(profile)
+                held[ours_side] = pref_of_ours()
 
     for state, label in ((False, "off"), (True, "on")):
         retail_read, ours_read = readings["retail-" + label], readings["ours-" + label]
