@@ -26,7 +26,7 @@ jobs:
         uses: ./.github/actions/retail-firefox
       - run: |
           cat "$RUNNER_TEMP/retail/build.json"
-          PYTHONPATH=tests python tests/test_the_editing_keys_move_as_on_retail_windows_e2e.py "$RUNNER_TEMP/record.json"
+          PYTHONPATH=tests python probe/editing_keys_record.py "$RUNNER_TEMP/record.json"
   linux:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
