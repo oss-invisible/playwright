@@ -98,7 +98,7 @@
    "linux",
    "windows"
   ],
-  "min_tests": 19,
+  "min_tests": 21,
   "needs_retail": [
    "linux",
    "windows"

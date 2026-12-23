@@ -1353,7 +1353,7 @@ jobs:
           print(counts)
           sys.exit(0 if counts == {"tests": 1, "failures": 0, "errors": 0, "skipped": 0} else 1)
           PY
-      # The source of the entry of the lookup that only a new connection waits for (the row wrapper.e2e.doh, one file, four tests): retail Firefox 159 connected directly to the FakeDoh is the control. Part 6 of this job.
+      # The source of the entry of the lookup that only a new connection waits for (the row wrapper.e2e.doh, one file, six tests): retail Firefox 159 connected directly to the FakeDoh is the control. Part 6 of this job.
       # The limit of the step, 3 minutes, is provisional: the step has not run yet, and it is derived again from the first measured run (the double of its longest duration, rounded up to a whole minute).
       - name: Run the wait for the lookup of a name, retail connected directly and ours behind a proxy
         if: matrix.part == 6
@@ -1368,7 +1368,7 @@ jobs:
           suite = root if root.tag == "testsuite" else root.find("testsuite")
           counts = {k: int(suite.get(k, 0)) for k in ("tests", "failures", "errors", "skipped")}
           print(counts)
-          sys.exit(0 if counts == {"tests": 4, "failures": 0, "errors": 0, "skipped": 0} else 1)
+          sys.exit(0 if counts == {"tests": 6, "failures": 0, "errors": 0, "skipped": 0} else 1)
           PY
       # The source of the entry of a name whose lookup fails on the name road of a SOCKS5 proxy (the row wrapper.e2e.doh, one file, one test): the CONNECT goes on by name, so the page loads as behind that proxy on a retail Firefox.
       # The limit of the step, 2 minutes, is provisional: the step has not run yet, and it is derived again from the first measured run. Part 6 of this job.
@@ -1792,7 +1792,7 @@ jobs:
           print(counts)
           sys.exit(0 if counts == {"tests": 1, "failures": 0, "errors": 0, "skipped": 0} else 1)
           PY
-      # The source of the entry of the lookup that only a new connection waits for (the row wrapper.e2e.doh, one file, four tests): retail Firefox 159 connected directly to the FakeDoh is the control. Part 6 of this job.
+      # The source of the entry of the lookup that only a new connection waits for (the row wrapper.e2e.doh, one file, six tests): retail Firefox 159 connected directly to the FakeDoh is the control. Part 6 of this job.
       # The limit of the step, 3 minutes, is provisional: the step has not run yet, and it is derived again from the first measured run (the double of its longest duration, rounded up to a whole minute).
       - name: Run the wait for the lookup of a name, retail connected directly and ours behind a proxy
         if: matrix.part == 6
@@ -1807,7 +1807,7 @@ jobs:
           suite = root if root.tag == "testsuite" else root.find("testsuite")
           counts = {k: int(suite.get(k, 0)) for k in ("tests", "failures", "errors", "skipped")}
           print(counts)
-          sys.exit(0 if counts == {"tests": 4, "failures": 0, "errors": 0, "skipped": 0} else 1)
+          sys.exit(0 if counts == {"tests": 6, "failures": 0, "errors": 0, "skipped": 0} else 1)
           PY
       # The source of the entry of a page behind a proxy whose DoH does not answer (the row wrapper.e2e.doh, one file, eight cases): retail Firefox 159 behind the same proxy and provider is the control of every case. Part 7 of this job.
       # The limit of the step, 8 minutes, is provisional: the step has not run yet, and it is derived again from the first measured run (the double of its longest duration, rounded up to a whole minute).
