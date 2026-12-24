@@ -26,6 +26,7 @@ also the loopback of an h2 site, and the page of the error of a navigation. A di
 from __future__ import annotations
 
 import json
+import os
 import re
 import secrets
 import shutil
@@ -133,9 +134,19 @@ PRELOADED = re.compile(r"^\[(?P<process>\w+ \d+): [^\]]*\]: D/DOMLeakInner DOMWI
 
 def _held(windows: Set[str], text: str) -> Set[str]:
     """Of the ``windows`` the log does not say were destroyed, those something still holds. A content process that exits takes its windows with it and writes no line for them, so a window of a process
-    that no longer runs holds nothing; and the preloaded new tab is not a window of the pages."""
+    that no longer runs holds nothing; and the preloaded new tab is not a window of the pages. A process runs while it is below this one (the browser and its processes are): a number that the system
+    has given again to another process is not one of them."""
     preloaded = {"%s/%s" % (line.group("process"), line.group("at")) for line in PRELOADED.finditer(text)}
-    return {window for window in windows if psutil.pid_exists(int(window.split()[1].split("/")[0])) and window.rsplit("/", 1)[0] not in preloaded}
+    running = _running_below_this_process()
+    return {window for window in windows if _process_of(window) in running and window.rsplit("/", 1)[0] not in preloaded}
+
+
+def _process_of(window: str) -> int:
+    return int(window.split()[1].split("/")[0])
+
+
+def _running_below_this_process() -> Set[int]:
+    return {process.pid for process in psutil.Process(os.getpid()).children(recursive=True)}
 
 
 def _windows(text: str) -> Tuple[Set[str], Set[str]]:
@@ -205,6 +216,7 @@ def test_a_refused_ipv6_address_of_an_h3_site_leaves_no_attempt_channel_or_windo
             stays = opened[0]
             goto(lab.page_url())
             windows_before = _all_windows(_all_logs(logs))
+            assert {_process_of(window) for window in windows_before} & _running_below_this_process(), "no process of a window of the log runs below this one, so a count of 0 windows held would say nothing"
             # The context of the one tab is owned by it and takes no other page: the pages of the test are in a context of their own, on the launch proxy, open until the count is read.
             pages_context = stays.context.browser.new_context(ignore_https_errors=True)
             for _ in range(PAGES):
