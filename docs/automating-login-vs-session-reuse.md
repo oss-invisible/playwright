@@ -80,7 +80,7 @@ first-time login already does.
 A session was created by a specific browser, on a specific machine, presenting a
 specific fingerprint at the moment of login. Replaying that session's cookies from a
 different fingerprint is asking a site to believe that the same identity suddenly
-changed its GPU, its font list, its canvas output and its TLS handshake between one
+changed its GPU, its canvas output and its TLS handshake between one
 request and the next - which is exactly the kind of cross-session inconsistency
 [a detector is built to catch](timezone-proxy-mismatch.md), regardless of whether the
 cookie itself is genuinely valid.

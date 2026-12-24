@@ -155,13 +155,13 @@ route priced every morning, which is dozens or hundreds of searches. This is whe
 browser you run the scan with starts to matter as much as the waits.
 
 The streaming endpoint that feeds you fares sees every search you make. If each search
-arrives from what looks like a different machine - a different GPU string, a different WebGL drawing, a different font list, a different screen - that is a pattern a real user
+arrives from what looks like a different machine - a different GPU string, a different WebGL drawing, a different screen - that is a pattern a real user
 never produces, and a search that looks like a fresh unfamiliar device is one a
 provider-aggregating backend can reasonably choose to deprioritise or serve more slowly.
 The fix is not to hide; it is to be the *same* real browser on every search of the scan.
 
 That is what a seed gives you. `InvisiblePlaywright(seed=42)` derives hundreds of
-fingerprint fields - GPU, audio, fonts, screen, canvas - from one number, and the same
+fingerprint fields - GPU, audio, screen, canvas - from one number, and the same
 seed produces the same fields every run. So a scan that reuses one seed is one consistent
 Firefox making many searches, which is what a person doing a fare hunt actually looks
 like:
@@ -249,7 +249,7 @@ provider-aggregating backend can deprioritise. A seed keeps every search the sam
 browser.
 
 **How do I run a hundred searches without looking like a hundred machines?** Pin one seed
-for the whole scan. Every search then derives the same GPU, fonts, screen and canvas
+for the whole scan. Every search then derives the same GPU, screen and canvas
 hash, so the scan is one consistent Firefox rather than a new device each time.
 
 ## Sources

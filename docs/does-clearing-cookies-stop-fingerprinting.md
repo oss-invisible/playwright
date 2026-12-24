@@ -100,7 +100,7 @@ with InvisiblePlaywright(seed=42) as browser:
 with InvisiblePlaywright(seed=1337) as browser:
     page = browser.new_page()
     page.goto("https://example.com")
-    # different WebGL drawing, different renderer, different fonts
+    # different WebGL drawing, different renderer
 ```
 
 Two different seeds produce two different fingerprints. The same seed produces the
@@ -165,7 +165,7 @@ built from. Same machine, same fingerprint.
 
 **Then how do I actually change my fingerprint?** By changing the underlying values in
 a self-consistent way. In invisible_playwright that is a different seed, which redraws
-the GPU, canvas, fonts, audio and screen together so they still agree.
+the GPU, canvas, audio and screen together so they still agree.
 
 **If I clear cookies in a loop, do I look like many visitors?** No. Every iteration
 presents the same fingerprint, so you look like one visitor repeatedly clearing
@@ -181,7 +181,7 @@ which is most checks but not all of them. Behaviour, pacing and IP are still on 
 
 ## Sources
 
-- This project's fingerprint generator, which derives canvas, WebGL, font, audio and
+- This project's fingerprint generator, which derives canvas, WebGL, audio and
   screen values together from a single seed so a new identity is internally consistent.
 - MDN Web Docs, [`HTMLCanvasElement.toDataURL()`](https://developer.mozilla.org/en-US/docs/Web/API/HTMLCanvasElement/toDataURL),
   [`WEBGL_debug_renderer_info`](https://developer.mozilla.org/en-US/docs/Web/API/WEBGL_debug_renderer_info),

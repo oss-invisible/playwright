@@ -43,7 +43,7 @@ seed-derived identity gives you.
 ## One seed per watched identity
 
 `invisible_playwright` derives roughly 400 fingerprint fields - GPU string, canvas hash,
-audio context, font list, screen geometry - from a single integer seed. Pass the same
+audio context, screen geometry - from a single integer seed. Pass the same
 seed and you get the same machine, deterministically, every run:
 
 ```python

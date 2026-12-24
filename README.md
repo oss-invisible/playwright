@@ -90,7 +90,7 @@ again from zero when the engine changes. To stay on one engine, ask for `invisib
 + with InvisiblePlaywright() as browser:
 ```
 
-Every session gets a distinct fingerprint (GPU, audio, fonts, screen, ~200 fields) and Bezier-curve mouse motion.
+Every session gets a distinct fingerprint (GPU, audio, screen, ~200 fields) and Bezier-curve mouse motion.
 
 **Sync**
 ```python

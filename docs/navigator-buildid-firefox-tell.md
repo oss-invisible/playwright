@@ -119,7 +119,7 @@ is the stronger position and the one the rest of this page argues for.
 
 The broader principle sits behind the whole design. The build spoofs the machine
 surfaces that genuinely differ between hosts, the GPU, the audio device, the
-fonts, the screen, all derived from one seed so they agree with each other. But
+screen, all derived from one seed so they agree with each other. But
 the browser's own identity, the parts that describe the engine rather than the
 machine, are left to be what the engine actually is. A patched build gets this
 for free where a JavaScript shim has to fabricate it, and fabricating a build

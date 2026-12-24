@@ -92,7 +92,7 @@ with InvisiblePlaywright(seed=42) as browser:
 ```
 
 The `seed` is the reproducibility knob. Every fingerprint field - GPU, canvas hash, audio
-context, fonts, screen - is derived from it, so the same seed gives the same machine on
+context, screen - is derived from it, so the same seed gives the same machine on
 every run. That is what turns a flaky failure into a debuggable one: you can replay the
 exact identity that failed instead of hoping the next random draw reproduces it.
 

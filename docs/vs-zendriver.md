@@ -45,7 +45,7 @@ you drive it with stock Playwright - every standard `page` method, sync or
 async, unchanged. The difference is not a page-level script that overrides
 properties after load. It is a browser whose fingerprint surfaces are generated
 together from a single seed, so canvas, WebGL, audio, the `navigator` fields,
-the fonts and the screen are consistent *with each other*, not each
+and the screen are consistent *with each other*, not each
 patched in isolation.
 
 That cross-surface consistency is the point. A detector's strongest move is not

@@ -111,7 +111,7 @@ invisible_playwright takes a different route: instead of patching values on top
 of a browser, it ships a Firefox patched at the C++ level and drives it with
 stock Playwright. Every surface listed above - navigator, screen, canvas, WebGL,
 AudioContext, fonts, timezone, WebRTC - is answered by one real engine, and all
-of them are derived from a single seed, so they agree with each other by
+of them belong to one identity, drawn from a single seed, so they agree with each other by
 construction rather than by a lookup table that has to be kept consistent by
 hand. The TLS and HTTP/2 fingerprint read as a genuine Firefox because the
 request is made by a genuine Firefox.

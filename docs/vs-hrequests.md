@@ -114,7 +114,7 @@ with InvisiblePlaywright(seed=42) as browser:
 ```
 
 The seed is the second difference. One seed derives one coherent identity - GPU, canvas
-hash, audio context, fonts, screen - and passing the same seed reproduces it field for
+hash, audio context, screen - and passing the same seed reproduces it field for
 field, which is what makes a failing run replayable instead of a fresh random draw every
 time. Behind a proxy the browser timezone is auto-derived from the egress IP by default:
 

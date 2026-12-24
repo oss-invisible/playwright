@@ -190,7 +190,7 @@ present is to not get the simplified variant in the first place. That is a
 fingerprint-consistency problem, not a parsing one.
 
 A real browser with a coherent fingerprint is precisely what makes the site serve the
-full page, JSON-LD and all. Every session here derives its GPU, audio, fonts and
+full page, JSON-LD and all. Every session here derives its GPU, audio and
 screen from one seed, so the machine that requests the page looks like a machine that
 exists, and the values agree with each other rather than contradicting the way a
 half-spoofed browser does. When we run our own canonical extraction set through the

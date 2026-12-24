@@ -189,7 +189,7 @@ A stable fingerprint solves the coherence problem, not the volume problem, and k
 two apart is the honest division of labour most guides skip.
 
 Across the whole city-by-category matrix a stable fingerprint presents as one consistent
-device: the same GPU, the same fonts, the same screen, the same audio stack, session after
+device: the same GPU, the same screen, the same audio stack, session after
 session, because they all come from one seed. The site sees a single visitor doing a lot of
 browsing, which is an ordinary thing, instead of a thousand devices each doing one search,
 which is not. That is real and it is worth having,

@@ -179,7 +179,7 @@ contradiction a consistency-oriented detector reads immediately, and
 
 A popup opened with `context.expect_page()` stays inside the same browser context, so it
 inherits the same seed-derived fingerprint as the tab that spawned it. The GPU string, the
-canvas and audio hashes, the font list, the timezone and language all match, because they
+canvas and audio hashes, the timezone and language all match, because they
 come from one seed for the whole context. The second tab reads as the same person opening a
 second tab, which is what it is.
 

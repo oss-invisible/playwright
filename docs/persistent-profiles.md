@@ -49,8 +49,8 @@ easy to hit because the two settings live in different places.
 The profile says: this browser has been here before, it has cookies from weeks ago, it
 has a cache.
 
-The seed says: this browser runs on a particular machine, with a particular GPU, screen,
-font set and audio device.
+The seed says: this browser runs on a particular machine, with a particular GPU, screen
+and audio device.
 
 Pair a stable profile with a **changing** seed and you have described a session whose
 history spans weeks and whose hardware changed overnight. Nobody replaces a graphics

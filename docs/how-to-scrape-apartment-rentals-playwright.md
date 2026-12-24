@@ -65,7 +65,7 @@ with InvisiblePlaywright(seed=42) as browser:
 ```
 
 The `seed=42` is doing more than making the run repeatable. It fixes the whole synthetic
-machine behind the browser: GPU, canvas, audio, fonts, screen, roughly 400 fields, all
+machine behind the browser: GPU, canvas, audio, screen, roughly 400 fields, all
 derived from that one number. The same seed gives the same device every run, which matters
 later when you revisit the same building day after day to watch a unit. More on that below.
 

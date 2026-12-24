@@ -109,7 +109,7 @@ Aim for a machine somebody bought:
 
 ## How this project handles it
 
-All three come from the same seeded profile as the GPU, the screen and the fonts, drawn
+All three come from the same seeded profile as the GPU and the screen, drawn
 from ranges that go together rather than sampled independently. The storage quota in
 particular is conditioned on the class of machine the rest of the profile describes, so
 a low-end integrated-graphics identity does not report a workstation's disk.

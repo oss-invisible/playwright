@@ -60,7 +60,7 @@ the state is created by the act, not by the address.
 Before touching the steps, fix the identity. A wizard is a long session, and long
 sessions are where a shifting fingerprint gets noticed.
 
-Pass a seed. Every field it implies - GPU, canvas hash, audio context, fonts, screen, and
+Pass a seed. Every field it implies - GPU, canvas hash, audio context, screen, and
 the hundreds of others that make up a fingerprint - is derived from that seed and held
 constant for the life of the context. One browser, one page, all steps inside the same
 `with` block:

@@ -88,8 +88,7 @@ contradiction no real device produces. That is the [same class of self-inflicted
 as any hand-set value that disagrees with the rest](playwright-detected-as-bot.md).
 
 invisible-playwright presents a **Windows desktop** fingerprint by default: desktop GPU,
-desktop screen, desktop fonts, mouse pointer, all cross-consistent and all derived from one
-seed. Run that through a mobile exit and you get the tethering story, which is coherent.
+desktop screen, desktop fonts, mouse pointer, all cross-consistent. Run that through a mobile exit and you get the tethering story, which is coherent.
 The failure mode is only if you then bolt a phone user agent on top of a desktop machine.
 Do not. If you genuinely need a phone identity, that is a whole-device decision, not a
 header - see [Playwright Firefox mobile emulation](playwright-firefox-mobile-emulation.md)

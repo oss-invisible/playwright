@@ -20,7 +20,7 @@ two lines:
 + with InvisiblePlaywright() as browser:
 ```
 
-Every session gets a distinct fingerprint (GPU, audio, fonts, screen, roughly 400
+Every session gets a distinct fingerprint (GPU, audio, screen, roughly 400
 fields) and Bezier-curve mouse motion, with no further configuration required.
 
 ## Sync
@@ -89,7 +89,7 @@ already call on `playwright.sync_api.Browser` / `playwright.async_api.Browser`;
 there is no wrapped subset of the API to learn.
 
 **Does every session get a different fingerprint automatically?** Yes. GPU, audio,
-fonts, screen and the rest of the roughly 400 fields are generated fresh per session
+screen and the rest of the roughly 400 fields are generated fresh per session
 with no configuration required, and each gets Bezier-curve mouse motion by default too.
 
 **How do I make a fingerprint reproducible across runs instead of random?** Pass

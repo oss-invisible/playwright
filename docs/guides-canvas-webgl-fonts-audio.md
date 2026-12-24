@@ -34,9 +34,9 @@ platform the browser claims to be, not just look plausible in isolation.
 - [Detecting installed fonts in JavaScript by width](detect-installed-fonts-javascript.md) - A width-comparison probe tells present from absent, and headless browsers fail it.
 - [Emoji fingerprinting: why emoji look the same on any OS](emoji-fingerprinting-cross-platform.md) - Firefox draws colour emoji from a bundled font, so they look identical everywhere.
 - [Why headless browsers render different fonts](headless-fonts-differ.md) - Headless and headful render differently because of OS font configuration and rasterising.
-- [measureText and TextMetrics as a fingerprinting surface](measuretext-textmetrics-fingerprinting.md) - These leak font and platform data with no prompt; per-glyph noise backfires, so we fixed it differently.
+- [measureText and TextMetrics as a fingerprinting surface](measuretext-textmetrics-fingerprinting.md) - These leak font and platform data with no prompt; per-glyph noise backfires, so this package adds none.
 
 ## Audio
 
-- [AudioContext fingerprinting, and why adding noise backfired](audiocontext-fingerprinting.md) - We shipped the noise defence, measured it, and it made sessions easier to detect.
+- [AudioContext fingerprinting, and why adding noise backfired](audiocontext-fingerprinting.md) - Measured on and off, the noise defence makes sessions easier to detect.
 - [AudioContext sampleRate and latency as a fingerprint](audiocontext-samplerate-latency-fingerprint.md) - sampleRate, outputLatency and maxChannelCount come from the driver, so a headless server leaks.

@@ -59,5 +59,5 @@ telling the difference before you ship a fix, not after.
 ## Canvas, screenshots and fingerprint noise
 
 - [Canvas fingerprint changes every run: use a seed](canvas-fingerprint-changes-every-run.md) - WebGL hashes can change each run; pass a fixed seed to make readbacks byte-identical.
-- [Playwright screenshot returns noise: readback fix](playwright-screenshot-returns-noise.md) - why page.screenshot() once returned a noise PNG, a closed canvas readback bug.
+- [Playwright screenshot returns noise: readback fix](playwright-screenshot-returns-noise.md) - how to check that page.screenshot() returns the real page and not a noise PNG.
 - [Missing fonts in Docker break Playwright screenshots](playwright-firefox-fonts-docker.md) - A container ships almost no fonts, so text renders as boxes or as the wrong family.

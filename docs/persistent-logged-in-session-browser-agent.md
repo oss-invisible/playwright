@@ -77,7 +77,7 @@ consistent fingerprint underneath them, not a new API to learn.
 logged in from. You want both to be stable, and stable together.
 
 Every session in this engine is generated from a seed: GPU, canvas hash, audio context,
-fonts, screen and the rest, roughly four hundred fields. Leave the seed out and each run
+screen and the rest, roughly four hundred fields. Leave the seed out and each run
 draws a new device. Pass the same seed and every one of those fields comes back identical:
 
 ```python

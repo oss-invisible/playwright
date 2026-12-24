@@ -36,7 +36,7 @@ changes. What changes is the thing on the other side of `screenshot()` and `clic
 
 `LocalPlaywrightComputer` drives a stock automation build. invisible_playwright is a
 Firefox patched at the C++ level and driven by stock Playwright, generating a full,
-internally consistent identity per session - GPU, canvas, audio, fonts, screen, roughly
+internally consistent identity per session - GPU, canvas, audio, screen, roughly
 400 fields - from one seed. Point the `Computer` interface at one of its pages and two
 concrete things move:
 

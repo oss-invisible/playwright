@@ -71,7 +71,7 @@ The fix is a guard: before altering anything, count the distinct colours in the 
 If there are only a few, the render is a reference probe rather than a fingerprint, and
 you leave it alone. Small buffers get the same treatment, for the same reason.
 
-We shipped without that guard and learned it from a detector telling us so. The general
+Without that guard a detector reports the altered probe. The general
 form is the same one that appears in audio and everywhere else:
 
 > A detector does not have to recognise your noise. It only has to ask a question whose
@@ -201,17 +201,14 @@ your QR decoder from a fingerprinting probe. This package applies none at readba
   a Firefox extension whose modes include per-call random noise, and Mozilla's own
   [Resist Fingerprinting support page](https://support.mozilla.org/en-US/kb/resist-fingerprinting)
   for what `privacy.resistFingerprinting` changes on a canvas read, both retrieved 2026-08-29.
-- This project's own testing notes: an earlier version shipped readback noise without the
-  solid-fill guard and learned it from a detector.
 
 **See also:** [AudioContext fingerprinting](audiocontext-fingerprinting.md), where the
-same per-call mistake has the same consequence and where our own noise turned out to be
-the thing being detected, [what sannysoft checks](sannysoft-explained.md), whose
+same per-call mistake has the same consequence and where noise turns out to be the
+thing being detected, [what sannysoft checks](sannysoft-explained.md), whose
 canvas-in-iframe rows are a consistency test rather than a fingerprint test, and
 [how a raw-value inspector reports the canvas and WebGL hash](canvas-webgl-readback-hash-explained.md).
 
 ---
 
 *From the notes of [invisible_playwright](https://github.com/oss-invisible/playwright),
-a Firefox patched at the C++ level. We once shipped readback noise; the package no longer
-changes any byte at readback.*
+a Firefox patched at the C++ level. This package changes no byte at readback.*
