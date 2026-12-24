@@ -213,6 +213,21 @@ def test_playwrights_firefox_is_asked_for_by_a_row_of_a_suite_that_puts_it_next_
     assert "stock_linux=false" in lines and "stock_windows=true" in lines
 
 
+def test_the_retail_firefox_is_installed_for_a_row_of_a_suite_that_declares_it(tmp_path):
+    repo, base = _repo(tmp_path, {"tests/test_page_e2e.py": FALLS})
+    suites = [{**SUITES[0], "needs_retail": ["windows"]}]
+    (repo / "ci" / "required-suites.json").write_text(json.dumps(suites), encoding="utf-8")
+    out_file = tmp_path / "out"
+    assert prove.main(_argv("plan", repo, base, "--output", str(out_file))) == 0
+    lines = out_file.read_text(encoding="utf-8").split()
+    assert "retail_linux=false" in lines and "retail_windows=true" in lines
+    job = _job("regressions-prove")
+    step = job.split("- name: The retail Firefox 159.0")[1].split("- name:")[0]
+    assert "if: env.NEEDS_RETAIL == 'true'" in step and "uses: ./.github/actions/retail-firefox" in step
+    assert "needs.prove-plan.outputs.retail_windows" in job and "needs.prove-plan.outputs.retail_linux" in job
+    assert job.index("- name: The retail Firefox 159.0") < job.index("scripts/ci_regressions_prove.py run")
+
+
 def test_a_row_of_the_base_is_not_proved_again_and_needs_no_engine(tmp_path, capfd):
     repo, base = _repo(tmp_path, {"tests/test_page_e2e.py": STAYS})
     base.write_text((repo / "ci" / "regressions.json").read_text(encoding="utf-8"), encoding="utf-8")

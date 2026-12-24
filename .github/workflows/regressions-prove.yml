@@ -35,6 +35,8 @@ jobs:
       engine_windows: ${{ steps.plan.outputs.engine_windows }}
       stock_linux: ${{ steps.plan.outputs.stock_linux }}
       stock_windows: ${{ steps.plan.outputs.stock_windows }}
+      retail_linux: ${{ steps.plan.outputs.retail_linux }}
+      retail_windows: ${{ steps.plan.outputs.retail_windows }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
       - name: Set up Python
@@ -91,6 +93,7 @@ jobs:
       TMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
       NEEDS_ENGINE: ${{ startsWith(matrix.os, 'windows') && needs.prove-plan.outputs.engine_windows || needs.prove-plan.outputs.engine_linux }}
       NEEDS_STOCK: ${{ startsWith(matrix.os, 'windows') && needs.prove-plan.outputs.stock_windows || needs.prove-plan.outputs.stock_linux }}
+      NEEDS_RETAIL: ${{ startsWith(matrix.os, 'windows') && needs.prove-plan.outputs.retail_windows || needs.prove-plan.outputs.retail_linux }}
     steps:
       # The whole history: the parent of each fix is checked out next to the branch.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
@@ -161,6 +164,11 @@ jobs:
         run: |
           python -m pip install "playwright==$(cat scripts/playwright_pin.txt)"
           python -m playwright install firefox
+      # The reference of a row of a suite with needs_retail (tests/_retail_reference.py), as e2e.yml installs it.
+      - name: The retail Firefox 159.0 (fetched, signature and sha256 verified, never installed)
+        if: env.NEEDS_RETAIL == 'true'
+        timeout-minutes: 8
+        uses: ./.github/actions/retail-firefox
       - name: The add-on of the lab
         if: env.NEEDS_ENGINE == 'true'
         shell: bash
