@@ -4,7 +4,16 @@ import sys
 
 from playwright.sync_api import sync_playwright
 
-from _waits import launch, open_by_key
+from invisible_playwright import InvisiblePlaywright
+
+
+def launch(binary, headless):
+    return InvisiblePlaywright(seed=42, binary_path=binary, headless=headless, locale="en-US", timezone="America/New_York")
+
+
+def open_by_key(page, selector):
+    page.focus(selector)
+    page.keyboard.press("Enter")
 
 PAGE = """<!doctype html><button id="open">open</button><script>
 window.__n = {keydown: 0, keyup: 0, click: 0, popups: 0, nulls: 0};
