@@ -12,9 +12,10 @@ channel of a tunnelled request does not ask the HTTPS record of its origin (``ns
 (``netwerk/protocol/http/nsHttp.cpp:1169``, ``nsHttpChannel.cpp:1113``: ``shouldSkipUpgradeWithHTTPSRR`` skips the lookup when it is not ``PROXY_DNS_STRATEGY_ORIGIN``), so retail BEHIND THE PROXY does not upgrade, and that is a reading of the proxy, not of the user at home. The measure decides: if ours and the direct retail read
 different things the test stays red, and it is never loosened.
 
-What a site can read. ``location.protocol`` of the page it was loaded as, and the scheme and the port of the connection its own servers saw. A page upgraded by the record reads ``https:`` and is served over TLS, by the TLS site of the lab at the port of the record or, when the record arrives after the connection, at the port of the origin; one that is not reads ``http:`` and is served in plain by the plain page.
-The port is not asserted: the https transaction of the upgrade does not wait for the record (netwerk/protocol/http/nsHttpTransaction.cpp:390-418: the wait is only under ``network.dns.force_use_https_rr``), so when the record is not at hand
-the connection is opened at the port of the origin and the record arrives after the transaction is active (:3776-3818, ``mActivated``: stage 2). A real https origin speaks TLS at that port, and so does the port of the plain page of this lab
+What a site can read. ``location.protocol`` of the page it was loaded as, and the scheme and the port of the connection its own servers saw. A page upgraded by the record reads ``https:`` and is served over TLS, by the TLS site of the lab at the port of the record or at the port of the origin; one that is not reads ``http:`` and is served in plain by the plain page.
+The port is not asserted: Happy Eyeballs tries the endpoints of the record first and the plain origin after them (third_party/rust/happy-eyeballs/src/lib.rs:1630-1643), and starts the next attempt in parallel when the
+first one is not through after ``network.http.happy_eyeballs_connection_attempt_delay`` (50 ms, modules/libpref/init/StaticPrefList.yaml:17361-17363), so on a slow handshake the port of the origin is reached too.
+A real https origin speaks TLS at that port, and so does the port of the plain page of this lab
 (``Lab`` ``page_speaks_tls``): the page is then served over TLS by it.
 
 One lab (``_proxy_lab.Lab``: a FakeDoh, the CA, the plain page, the TLS site, the lab proxies; loopback only), one fresh browser per arm and a new name of the zone for each, because a browser caches the HTTPS record after its first lookup. In every arm of the proxy the name has the record

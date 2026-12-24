@@ -26,9 +26,10 @@ StaticPrefList.yaml:5148) is true, but HTTPS-First upgrades only the default por
 
 The record. ``1 . alpn=http/1.1 port=<port of the TLS site of the lab>``: the TLS site of the lab (``Lab`` ``site_port``, made with ``site_alpn`` so that it selects ``http/1.1``: a browser told to use an ALPN abandons a connection whose server selects none) answers HTTP/1.1 and its certificate is ``*.<zone>`` (``Lab.site_certificate``, signed by the lab CA),
 so it covers every new name of the zone (the test checks the name is in the zone and the certificate's names). The origin of the navigation is the PLAIN page of the lab (``Lab.page_port``), so the upgrade makes the browser
-load the page over TLS, at the port of the record (the TLS site) or, when the record arrives after the connection, at the port of the origin, and ``location.port`` stays the port of the plain page.
-The port is not asserted: the https transaction of the upgrade does not wait for the record (netwerk/protocol/http/nsHttpTransaction.cpp:390-418: the wait is only under ``network.dns.force_use_https_rr``), so when the record is not at hand
-the connection is opened at the port of the origin and the record arrives after the transaction is active (:3776-3818, ``mActivated``: stage 2). A real https origin speaks TLS at that port, and so does the port of the plain page of this lab
+load the page over TLS, at the port of the record (the TLS site) or at the port of the origin, and ``location.port`` stays the port of the plain page.
+The port is not asserted: Happy Eyeballs tries the endpoints of the record first and the plain origin after them (third_party/rust/happy-eyeballs/src/lib.rs:1630-1643), and starts the next attempt in parallel when the
+first one is not through after ``network.http.happy_eyeballs_connection_attempt_delay`` (50 ms, modules/libpref/init/StaticPrefList.yaml:17361-17363), so on a slow handshake the port of the origin is reached too.
+A real https origin speaks TLS at that port, and so does the port of the plain page of this lab
 (``Lab`` ``page_speaks_tls``): the page is then served over TLS by it.
 
 The stimulus: the top-level navigation to ``http://<name>:<port of the plain page>/``, waited to its load.
