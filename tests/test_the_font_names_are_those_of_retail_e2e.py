@@ -176,7 +176,7 @@ def test_the_font_names_are_those_of_retail(firefox_binary, monkeypatch, page_ur
     assert not local, "local() answers otherwise than retail after its loader (retail, ours): %r" % local
     for label, read in (("on the first page", ours["first"]), ("later", ours["localized"])):
         localized = {n: (v, read[n]) for n, v in retail["localized"].items() if v != read[n]}
-        assert not localized, "%d localized names %s differ from retail (width retail, ours): %r" % (len(localized), label, localized)
+        assert not localized, "%d localized names %s are not those of retail (width retail, ours): %r" % (len(localized), label, localized)
     differing = {n: (retail["names"][n], ours["names"][n]) for n in FAMILIES + ALIASES + WARM if retail["names"][n] != ours["names"][n]}
     assert not differing, "%d names differ from retail ([local, width] retail, ours): %r" % (len(differing), differing)
     faces = {n: (v, ours["faces"][n]) for n, v in retail["faces"].items() if v != ours["faces"][n]}

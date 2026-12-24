@@ -247,7 +247,7 @@ jobs:
         shell: bash
         run: python scripts/ci_lab_addon.py fetch
 
-      # A test of parts 3 and 5 compares with retail Firefox (their rows declare needs_retail). One step per part: the guard of the step limits counts a step held to one part
+      # A test of parts 3, 5 and 6 compares with retail Firefox (their rows declare needs_retail). One step per part: the guard of the step limits counts a step held to one part
       # in that part only.
       - name: The retail Firefox 159.0 for part 3 (fetched, signature and sha256 verified, never installed)
         if: matrix.part == 3
@@ -255,6 +255,10 @@ jobs:
         uses: ./.github/actions/retail-firefox
       - name: The retail Firefox 159.0 for part 5 (fetched, signature and sha256 verified, never installed)
         if: matrix.part == 5
+        timeout-minutes: 8
+        uses: ./.github/actions/retail-firefox
+      - name: The retail Firefox 159.0 for part 6 (fetched, signature and sha256 verified, never installed)
+        if: matrix.part == 6
         timeout-minutes: 8
         uses: ./.github/actions/retail-firefox
       # test_release_e2e.py and test_upgrade_e2e.py (pip, uv, PyPI, the GitHub release) are NOT in this run or in the Windows legs below: tests/conftest.py leaves
@@ -3912,7 +3916,7 @@ jobs:
           sudo chmod -R go+rX /opt/ff
           ROOT_FF="/opt/ff/$(basename "$FF")"
           sudo -H -E env -u PYTEST_ADDOPTS -u XDG_RUNTIME_DIR "PATH=$PATH" INVPW_BINARY_PATH="$ROOT_FF" STEALTHFOX_E2E_BINARY="$ROOT_FF" GEOIP_USED_OUT="$(dirname "$GEOIP_USED_OUT")/geoip-used-refused-h3.json" \
-            python -u -m pytest tests/test_a_refused_h3_address_leaves_nothing_of_the_attempt_behind_the_proxy_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rs -v --junitxml="$RUNNER_TEMP/refused-h3-e2e.xml"
+            python -u -m pytest tests/test_a_refused_h3_address_leaves_nothing_of_the_attempt_behind_the_proxy_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rfEs -v --junitxml="$RUNNER_TEMP/refused-h3-e2e.xml"
           python - "$RUNNER_TEMP/refused-h3-e2e.xml" <<'PY'
           import sys, xml.etree.ElementTree as ET
           root = ET.parse(sys.argv[1]).getroot()
@@ -3935,7 +3939,7 @@ jobs:
           sudo chmod -R go+rX /opt/ff
           ROOT_FF="/opt/ff/$(basename "$FF")"
           sudo -H -E env -u PYTEST_ADDOPTS -u XDG_RUNTIME_DIR "PATH=$PATH" INVPW_BINARY_PATH="$ROOT_FF" STEALTHFOX_E2E_BINARY="$ROOT_FF" GEOIP_USED_OUT="$(dirname "$GEOIP_USED_OUT")/geoip-used-refused-preconnect.json" \
-            python -u -m pytest tests/test_a_refused_preconnect_leaves_no_attempt_alive_behind_the_proxy_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rs -v --junitxml="$RUNNER_TEMP/refused-preconnect-e2e.xml"
+            python -u -m pytest tests/test_a_refused_preconnect_leaves_no_attempt_alive_behind_the_proxy_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rfEs -v --junitxml="$RUNNER_TEMP/refused-preconnect-e2e.xml"
           python - "$RUNNER_TEMP/refused-preconnect-e2e.xml" <<'PY'
           import sys, xml.etree.ElementTree as ET
           root = ET.parse(sys.argv[1]).getroot()
@@ -3958,7 +3962,7 @@ jobs:
           sudo chmod -R go+rX /opt/ff
           ROOT_FF="/opt/ff/$(basename "$FF")"
           sudo -H -E env -u PYTEST_ADDOPTS -u XDG_RUNTIME_DIR "PATH=$PATH" INVPW_BINARY_PATH="$ROOT_FF" STEALTHFOX_E2E_BINARY="$ROOT_FF" GEOIP_USED_OUT="$(dirname "$GEOIP_USED_OUT")/geoip-used-local-preconnect.json" \
-            python -u -m pytest tests/test_a_refused_preconnect_to_a_local_address_keeps_its_attempt_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rs -v --junitxml="$RUNNER_TEMP/local-preconnect-e2e.xml"
+            python -u -m pytest tests/test_a_refused_preconnect_to_a_local_address_keeps_its_attempt_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rfEs -v --junitxml="$RUNNER_TEMP/local-preconnect-e2e.xml"
           python - "$RUNNER_TEMP/local-preconnect-e2e.xml" <<'PY'
           import sys, xml.etree.ElementTree as ET
           root = ET.parse(sys.argv[1]).getroot()
@@ -4439,7 +4443,7 @@ jobs:
         env:
           PYTHONUNBUFFERED: "1"
         run: |
-          GEOIP_USED_OUT="$(dirname "$GEOIP_USED_OUT")/geoip-used-refused-h3.json" INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_a_refused_h3_address_leaves_nothing_of_the_attempt_behind_the_proxy_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rs -v --junitxml="$RUNNER_TEMP/refused-h3-e2e.xml"
+          GEOIP_USED_OUT="$(dirname "$GEOIP_USED_OUT")/geoip-used-refused-h3.json" INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_a_refused_h3_address_leaves_nothing_of_the_attempt_behind_the_proxy_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rfEs -v --junitxml="$RUNNER_TEMP/refused-h3-e2e.xml"
           python - "$RUNNER_TEMP/refused-h3-e2e.xml" <<'PY'
           import sys, xml.etree.ElementTree as ET
           root = ET.parse(sys.argv[1]).getroot()
@@ -4456,7 +4460,7 @@ jobs:
         env:
           PYTHONUNBUFFERED: "1"
         run: |
-          GEOIP_USED_OUT="$(dirname "$GEOIP_USED_OUT")/geoip-used-refused-preconnect.json" INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_a_refused_preconnect_leaves_no_attempt_alive_behind_the_proxy_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rs -v --junitxml="$RUNNER_TEMP/refused-preconnect-e2e.xml"
+          GEOIP_USED_OUT="$(dirname "$GEOIP_USED_OUT")/geoip-used-refused-preconnect.json" INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_a_refused_preconnect_leaves_no_attempt_alive_behind_the_proxy_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rfEs -v --junitxml="$RUNNER_TEMP/refused-preconnect-e2e.xml"
           python - "$RUNNER_TEMP/refused-preconnect-e2e.xml" <<'PY'
           import sys, xml.etree.ElementTree as ET
           root = ET.parse(sys.argv[1]).getroot()
@@ -4473,7 +4477,7 @@ jobs:
         env:
           PYTHONUNBUFFERED: "1"
         run: |
-          GEOIP_USED_OUT="$(dirname "$GEOIP_USED_OUT")/geoip-used-local-preconnect.json" INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_a_refused_preconnect_to_a_local_address_keeps_its_attempt_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rs -v --junitxml="$RUNNER_TEMP/local-preconnect-e2e.xml"
+          GEOIP_USED_OUT="$(dirname "$GEOIP_USED_OUT")/geoip-used-local-preconnect.json" INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_a_refused_preconnect_to_a_local_address_keeps_its_attempt_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rfEs -v --junitxml="$RUNNER_TEMP/local-preconnect-e2e.xml"
           python - "$RUNNER_TEMP/local-preconnect-e2e.xml" <<'PY'
           import sys, xml.etree.ElementTree as ET
           root = ET.parse(sys.argv[1]).getroot()
