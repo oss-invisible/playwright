@@ -52,6 +52,26 @@ def test_a_refused_feature_has_to_be_named():
     assert "does not name" in reds(listed, ours(b=("failed", "assert 1 == 2")))[0]
 
 
+@pytest.mark.parametrize("call", ["Error: load not reached in 45s", "TimeoutError: Page.goto: Timeout 30000ms exceeded."])
+def test_the_teardown_names_a_refusal_when_the_call_only_timed_out(call):
+    listed = {("linux", "m::b"): "F178-3x"}
+    assert reds(listed, ours(b=("failed", f"{call} | teardown: Error: Clock is not served"))) == []
+
+
+def test_the_teardown_does_not_name_a_refusal_when_the_call_failed_for_another_reason():
+    listed = {("linux", "m::b"): "F178-3x"}
+    said = reds(listed, ours(b=("failed", "assert 1 == 2 | teardown: Error: Clock is not served after Timeout 5ms exceeded")))
+    assert len(said) == 1 and "does not name" in said[0], said
+
+
+def test_a_race_is_not_named_by_its_teardown():
+    groups = {"F215": {"class": "race", "open": "yes", "message": "theFrameName"}}
+    listed = {("linux", "m::b"): "F215"}
+    message = "TimeoutError: Timeout 30000ms exceeded. | teardown: AssertionError: assert '' == 'theFrameName'"
+    said = judge.judge(STOCK, listed, groups, ours(b=("failed", message)), [])
+    assert len(said) == 1 and "does not name" in said[0], said
+
+
 def test_a_listed_race_may_end_either_way_and_only_with_its_own_message():
     groups = {"F215": {"class": "race", "open": "yes", "message": "theFrameName"}}
     listed = {("linux", "m::b"): "F215"}
@@ -88,6 +108,31 @@ def test_a_race_line_on_the_engine_that_fixes_it_is_red_in_every_round(group, en
 def test_fixed_by_is_taken_only_from_a_race_with_message_and_source(group):
     got = fixed_later(group, 77)
     assert any("fixed_by names the engine" in r for r in got) and any("still open" in r for r in got)
+
+
+def test_a_gap_only_the_engine_closes_is_carried_until_that_engine_and_is_not_a_race():
+    gap = race(**{"class": "engine"})
+    failed = ours(b=("failed", "'' == 'theFrameName'"))
+    assert fixed_later(gap, 77, failed) == []
+    assert "remove its line" in fixed_later(gap, 78, failed)[0]
+    assert "as stock: remove its line" in fixed_later(gap, 77)[0]
+
+
+def test_a_gap_of_the_engine_is_not_named_by_its_teardown():
+    gap = race(**{"class": "engine"})
+    message = "Timeout 30000ms exceeded." + judge.TEARDOWN + "theFrameName"
+    assert not judge.named(gap, message)
+    assert judge.named(dict(gap, **{"class": "3"}), message)
+
+
+@pytest.mark.parametrize("group", ["F178za", "F178zb"])
+def test_the_gap_of_the_saved_local_storage_accepts_only_its_own_message(group):
+    groups = {row["group"]: row for row in judge.table((judge.HERE / "groups.tsv").read_text(encoding="utf-8"))}
+    listed = {("linux", "m::b"): group}
+    real = MESSAGES_OF_THE_PROVEN_RACES[group]
+    assert judge.judge(STOCK, listed, groups, ours(b=("failed", real)), [], engine=77) == []
+    for other in ("assert 1 == 2 + where 1 = len([{}])", real + " and another thing"):
+        assert "does not name" in judge.judge(STOCK, listed, groups, ours(b=("failed", other)), [], engine=77)[0]
 
 
 @pytest.mark.parametrize("pointer,engine", [(None, 77), ("firefox-78-candidate", 78), ("firefox-76-candidate", 77)])
@@ -248,6 +293,23 @@ def test_the_plugin_reads_the_whole_list_of_the_failed_test(tmp_path):
     assert "late page errors: error0 to error277 of 301" in log.read_text(encoding="utf-8")
 
 
+def test_a_teardown_error_does_not_hide_why_the_test_failed(tmp_path):
+    (tmp_path / "test_launch.py").write_text(
+        "import pytest\n"
+        "@pytest.fixture\n"
+        "def closes():\n"
+        "    yield\n"
+        "    raise AssertionError('teardown')\n"
+        "def test_launch(closes):\n"
+        "    raise ValueError('refused by name')\n", encoding="utf-8")
+    log = tmp_path / "log.jsonl"
+    env = dict(os.environ, OFFICIAL_LOG=str(log), PYTHONPATH=str(judge.HERE))
+    subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "plugin_log", "-p", "no:cacheprovider", "test_launch.py"],
+                   cwd=tmp_path, env=env, capture_output=True)
+    end = [line for line in map(json.loads, log.read_text(encoding="utf-8").splitlines()) if "end" in line]
+    assert [(line["outcome"], line["message"]) for line in end] == [("failed", "ValueError: refused by name | teardown: AssertionError: teardown")]
+
+
 def test_the_lists_only_shorten():
     listed = {("linux", "m::a"): "F178a"}
     old = {"F178a": {"open": "yes", "class": "1", "message": "-", "source": "server.py"}}
@@ -337,6 +399,35 @@ def test_a_line_of_the_base_that_moves_to_a_race_needs_the_proof_of_a_new_one(so
     assert bool(got) == red
 
 
+ENGINE_GAP = dict(PROVEN, **{"class": "engine"})
+
+
+@pytest.mark.parametrize("state", ["yes", "no"])
+def test_a_new_line_of_a_proven_gap_of_the_engine_comes_with_its_new_group(state):
+    assert raced(dict(ENGINE_GAP, open=state)) == []
+
+
+def test_a_new_line_of_a_gap_of_the_engine_without_its_proof_is_red():
+    got = raced(dict(ENGINE_GAP, open="no", source="juggler/content/PageAgent.js:116"))
+    assert len(got) == 1 and "proof of the cause" in got[0]
+
+
+def test_a_line_of_the_base_that_moves_to_a_gap_of_the_engine_needs_the_proof_of_a_new_one():
+    before = {("linux", "m::a"): "F178a"}
+    after = {("linux", "m::a"): "F236"}
+    bad = dict(ENGINE_GAP, source="juggler/content/PageAgent.js:116")
+    got = judge.shortened(STOCK, STOCK, before, after, {"F178a": {}}, {"F178a": {}, "F236": bad}, engine=77)
+    assert len(got) == 1 and "moved to an engine gap" in got[0]
+
+
+@pytest.mark.parametrize("was, red", [("3", True), ("engine", False)])
+def test_a_group_of_the_base_that_becomes_a_gap_of_the_engine_is_judged_again(was, red):
+    listed = {("linux", "m::a"): "F236"}
+    before = {"F236": dict(ENGINE_GAP, **{"class": was})}
+    got = judge.shortened(STOCK, STOCK, listed, listed, before, {"F236": ENGINE_GAP}, engine=77)
+    assert bool(got) == red
+
+
 def test_a_new_line_of_a_race_in_a_group_of_the_base_is_red():
     got = judge.shortened(STOCK, STOCK, {}, {("linux", "m::a"): "F236"}, {"F236": PROVEN}, {"F236": PROVEN}, engine=77)
     assert len(got) == 1 and "is not new" in got[0]
@@ -372,6 +463,10 @@ MESSAGES_OF_THE_PROVEN_RACES = {
     "F229b": "assert [True] == [] Left contains one more item: True Full diff: - [] + [ + True, + ]",
     "F280": ("invisible_playwright._pw._impl._errors.Error: Mouse.click: Page.dispatchMouseEvent: "
              "the page did not handle mouse event 3 within 5 s"),
+    "F229c": "assert None",
+    "F229d": "AssertionError",
+    "F178za": "assert 0 == 2 + where 0 = len([])",
+    "F178zb": "assert []",
 }
 
 

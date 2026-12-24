@@ -203,7 +203,7 @@ def test_resolve_selector_of_nothing_is_an_error_without_waiting(page):
     hop = " >> internal:control=enter-frame >> "
     with pytest.raises(ProtocolException, match="^No element matching "):
         page.frame.op_resolve_selector({"selector": "#no-frame" + hop + "#x"})
-    page.injected.query_selector.assert_called_with("main", "#no-frame")
+    page.injected.query_selector.assert_called_with("main", "#no-frame", strict=False)
 
 
 def test_owner_frame_is_the_frame_of_the_nodes_document(page):
