@@ -6573,5 +6573,16 @@
   "fix": "oss-invisible/firefox_antidetect_patch@66a97c73b7904c04404bf13851c380be5971101a",
   "pr": "oss-invisible/firefox_antidetect_patch#0",
   "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_a_second_press_on_the_control_does_not_move_the_mouse_e2e.py::test_a_second_click_presses_where_the_pointer_is",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a second action on the control the pointer was already on moved it to a new point first, which a hand does not do",
+  "fix": "oss-invisible/playwright@479cb9a24f9fb2fd1d293673a0e9d55cea86ee48",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
  }
 ]
