@@ -23,7 +23,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - On a graphics card without an AV1 decoder, a page is now told that AV1 is not power efficient.
 - The mouse of a session now moves like one person in every tab and gesture.
 - `bypass_csp=True` no longer switches the page's Content Security Policy off: it stays in force, and only what your code adds gets
-  through.
+  through, a data block (`application/json`) included; an import map given as `content` is refused with an error.
 - The browser no longer asks a STUN server of its own each time the proxy exit changes.
 - No motion or orientation sensor event of the machine reaches a page.
 - `page.mouse.wheel` scrolls whole notches, at least one.
