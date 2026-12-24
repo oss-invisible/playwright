@@ -127,7 +127,7 @@
    "windows"
   ],
   "defect": "An engine that died said nothing to the client: disconnected never fired and a wait on a download never ended.",
-  "fix": "oss-invisible/playwright@59b40fb35e2bfe2fcf460c0ee30189f9880424f7",
+  "fix": "oss-invisible/playwright@13c8437b01a5d997dd652a638073218380498b21",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-23"
  },
