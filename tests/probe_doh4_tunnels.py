@@ -2,10 +2,13 @@
 import statistics
 import time
 
+import pytest
+
 import _dualstack_cells as cells
 import _proxy_lab as lab_of
 from _proxy_lab import Lab, ours_page, retail_page, visit
 
+pytestmark = [pytest.mark.e2e, pytest.mark.wall_clock]
 VISITS = 8
 HE = "network.http.happy_eyeballs_enabled"
 
