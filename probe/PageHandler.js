@@ -1522,6 +1522,9 @@ export class PageHandler {
   // The load itself does not wait for that end: a document that has its start and not its end does not commit until its
   // server says the rest, and the load is what cuts it. So the answer is also released by the end of a navigation that
   // came after the load, its own included: a commit of any, or an abort of one that was not in flight before it.
+  // A commit restored from the back-forward cache has an id of its own ('nav-bfcache-N') and releases like any other.
+  // Limit of goBack, goForward and reload: the client reads their end from the first navigation that starts after its
+  // command, not from the answer, so a commit of the moved page that arrives late can still be read as theirs.
   async _replyAfterMoved(movedId, load) {
     const top = this._pageTarget.linkedBrowser()?.browsingContext;
     const frameId = top && helper.browsingContextToFrameId(top);
