@@ -1,0 +1,81 @@
+name: probe-f293-doh-mute
+
+# Study probe (never merged), F293: a DoH that goes mute after the birth of the road. Engine of the fourth candidate (run 51380919346) with this branch, and the published firefox-77 with the wrapper v77.65.2.
+on:
+  push:
+    branches: [probe/f293-doh-mute]
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  probe:
+    name: probe (${{ matrix.engine }})
+    runs-on: windows-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [quarta, e77]
+    env:
+      CORE_SHA: bf6fef9e07662eb949f0f9735c896a7bda748b51
+      INVISIBLE_CORE_AUTOFIX: "off"
+      INVISIBLE_CORE_PIN: allow
+      PYTHONUNBUFFERED: "1"
+      PYTHONIOENCODING: utf-8
+      PROBE_ENGINE: ${{ matrix.engine }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { fetch-depth: 1 }
+      - name: The probe, kept aside
+        run: cp scripts/f293_doh_mute/test_probe_f293_doh_mute_e2e.py "$RUNNER_TEMP/"
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        if: matrix.engine == 'e77'
+        with: { fetch-depth: 1, ref: v77.65.2 }
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with: { python-version: '3.11' }
+      - name: The wrapper of the leg and its core
+        run: |
+          set -euo pipefail
+          python -m pip install --upgrade pip
+          if [ "$PROBE_ENGINE" = quarta ]; then python -m pip install "git+https://github.com/oss-invisible/core@$CORE_SHA"; fi
+          python -m pip install ".[dev]"
+          cp "$RUNNER_TEMP/test_probe_f293_doh_mute_e2e.py" tests/
+      - name: The security state (a fixed directory of the repository)
+        run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
+      - name: The engine of the fourth candidate (run 51380919346)
+        if: matrix.engine == 'quarta'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python scripts/ci_engine_candidate.py set --run-id 51380919346 --line probe --core-sha "$CORE_SHA" --pointer "$RUNNER_TEMP/pointer.json"
+          python scripts/ci_engine_candidate.py resolve --os windows --core-source branch --core-sha "$CORE_SHA" --pointer "$RUNNER_TEMP/pointer.json" --out "$RUNNER_TEMP/plan.json" | tee "$RUNNER_TEMP/resolve.txt"
+          SEAL_TAG="$(sed -n 's/^seal_tag=//p' "$RUNNER_TEMP/resolve.txt" | tr -d '\r')"
+          FF="$(python scripts/ci_engine_candidate.py download --plan "$RUNNER_TEMP/plan.json" --dest "$RUNNER_TEMP/engine" | tail -n 1 | tr -d '\r')"
+          [ -f "$FF" ]
+          python -m invisible_core seal --binary "$FF" --tag "$SEAL_TAG" -o "$RUNNER_TEMP/engine.seal.json"
+          { echo "INVPW_BINARY_PATH=$FF"; echo "STEALTHFOX_E2E_BINARY=$FF"; echo "INVISIBLE_SEAL_FILE=$RUNNER_TEMP/engine.seal.json"; } >> "$GITHUB_ENV"
+      - name: The published engine of the 77 line
+        if: matrix.engine == 'e77'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          FF="$(python -m invisible_playwright fetch | tail -n 1 | tr -d '\r')"
+          [ -f "$FF" ]
+          { echo "INVPW_BINARY_PATH=$FF"; echo "STEALTHFOX_E2E_BINARY=$FF"; } >> "$GITHUB_ENV"
+      - name: The GeoIP database (made by the repository, same bytes every run)
+        run: python scripts/ci_lab_geoip.py build
+      - name: The retail Firefox 159.0 the control is
+        timeout-minutes: 10
+        uses: ./.github/actions/retail-firefox
+      - name: The mute DoH, per arm
+        timeout-minutes: 70
+        env:
+          PROBE_RETAIL: ${{ matrix.engine == 'quarta' && '1' || '0' }}
+        run: python -u -m pytest tests/test_probe_f293_doh_mute_e2e.py -m e2e -o addopts= -p no:cacheprovider -p no:rerunfailures -rA -v -s
