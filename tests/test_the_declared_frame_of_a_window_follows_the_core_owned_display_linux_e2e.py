@@ -31,8 +31,9 @@ The launches of a popup (``window.open`` from a click, 500x400), the screen pinn
   4. ``test_a_display_the_core_does_not_own_without_a_window_manager_gives_the_declared_frame``: the same launch with no window manager. X width less ``innerWidth``
      is ``2 * border``.
   5. ``test_a_window_manager_started_after_the_first_window_changes_nothing_a_page_reads_of_it``: the launch of 4; with the page and one popup open, openbox is started.
-     The inner and outer sizes of both windows are the ones read before, neither saw a ``resize`` event, and the popup still has ``2 * border``. A popup opened after it
-     asks again and has Mozilla's frame.
+     The inner and outer sizes and the places (``screenX``, ``screenY``, ``mozInnerScreenX``, ``mozInnerScreenY``) of both windows are the ones read before, neither saw a
+     ``resize`` event, and the popup still has ``2 * border``. A popup opened after it asks again and has Mozilla's frame. The X width is read from the client window, at any
+     depth: a window manager puts it into a frame of its own.
 
 Before the second half of the decision, 3 was "no declared frame on a display the core does not own", with no window manager: that expectation was the defect (the page
 read the host's sizes), and its case is now 4; 3 keeps the expectation for the display a window manager runs on.
@@ -104,7 +105,7 @@ def _real_width_less_inner_width(binary, headless, display_of, answer_as_a_windo
 
                 def settled():
                     inner = popup.evaluate("() => innerWidth")
-                    window = x.window_titled(POPUP_TITLE)
+                    window = x.client_titled(POPUP_TITLE)
                     seen["now"] = {"inner_width": inner, "x_width": x.width_of(window) if window else None}
                     return window is not None and inner > 0 and seen["now"]["x_width"] - inner == expected
 
@@ -161,7 +162,7 @@ def test_a_display_the_core_does_not_own_without_a_window_manager_gives_the_decl
 
 
 #: What a page reads of its own window, and how many ``resize`` events it saw since the listener was put on it.
-SIZES = "() => ({iw: innerWidth, ih: innerHeight, ow: outerWidth, oh: outerHeight, resizes: window.resizes})"
+SIZES = "() => ({iw: innerWidth, ih: innerHeight, ow: outerWidth, oh: outerHeight, sx: screenX, sy: screenY, mx: mozInnerScreenX, my: mozInnerScreenY, resizes: window.resizes})"
 COUNT_RESIZES = "() => { window.resizes = 0; addEventListener('resize', () => window.resizes++); }"
 
 
