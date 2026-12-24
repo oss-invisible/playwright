@@ -68,6 +68,8 @@ EXCLUDED = {
         (_BOTH, "wrapper.e2e.stock_twin.dnd: the same steps on a reference (Playwright's own Firefox, or retail Firefox 159 for the chrome popups) and on ours, which only the legs of that row install; the whole-suite rows have neither"),
     "tests/test_a_select_dropdown_opens_at_its_element_e2e.py":
         (_BOTH, "wrapper.e2e.stock_twin.select: the same steps on a reference (Playwright's own Firefox, or retail Firefox 159 for the chrome popups) and on ours, which only the legs of that row install; the whole-suite rows have neither"),
+    "tests/test_a_window_opens_only_after_a_gesture_as_on_retail_e2e.py":
+        (_BOTH, "wrapper.e2e.stock_twin.popup_blocker: the same page on retail Firefox 159 and on ours, which only the legs of that row install; the whole-suite rows have neither"),
     "tests/test_a_tooltip_opens_at_the_pointer_e2e.py":
         (_BOTH, "wrapper.e2e.stock_twin.tooltip: the same steps on a reference (Playwright's own Firefox, or retail Firefox 159 for the chrome popups) and on ours, which only the legs of that row install; the whole-suite rows have neither"),
     "tests/test_a_position_lands_inside_the_border_as_on_stock_e2e.py":
