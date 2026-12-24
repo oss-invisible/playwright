@@ -45,7 +45,9 @@ if (location.hostname === '127.0.0.2') {
   Object.defineProperty(Navigator.prototype, 'product', {get: () => 'xx', configurable: true});
   Object.defineProperty(Navigator.prototype, 'webdriver', {get: () => true, configurable: true});
   const resolved = Intl.DateTimeFormat.prototype.resolvedOptions;
-  Intl.DateTimeFormat.prototype.resolvedOptions = function () { return Object.assign(resolved.call(this), {timeZone: 'xx'}); };
+  Intl.DateTimeFormat.prototype.resolvedOptions = function () { return Object.assign(resolved.call(this), {timeZone: 'xx', locale: 'xx'}); };
+  Number.prototype.toLocaleString = () => 'xx';
+  Object.defineProperty(window, 'devicePixelRatio', {get: () => 9, configurable: true});
   Response.prototype.arrayBuffer = async () => new ArrayBuffer(10);
   // the road of the headers: a request of this document that says another language
   fetch('/falsified', {headers: {'Accept-Language': 'xx'}});
@@ -67,7 +69,8 @@ if (location.hostname === '127.0.0.2') {
 FALSIFIED = ("nav.language", "nav.userAgent", "math.values", "media.decoding", "font.widths", "gl.unmaskedRenderer", "screen.size",
              "nav.hardwareConcurrency", "tz.offsets", "canvas.hash", "css.media", "css.colors",
              "media.webrtc", "gl.pixels", "opfs.backslash", "speech.voices", "media.devices", "font.present",
-             "gl.params", "gl2.params", "gl.extensions", "nav.product", "nav.webdriver", "tz.zone", "gzip.os")
+             "gl.params", "gl2.params", "gl.extensions", "nav.product", "nav.webdriver", "tz.zone", "gzip.os",
+             "intl.locale", "intl.number", "win.dpr")
 
 
 def _declared(seed: int, locale: str) -> dict:
