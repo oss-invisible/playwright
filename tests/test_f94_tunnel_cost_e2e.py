@@ -8,7 +8,8 @@ the distance. Red on the engines up to the candidate 51481304390: the first cell
 The second cell holds a site 60 ms from the exit: both browsers open two connections (measured: GitHub runs 51581204915 and 51582476658, engine of the run 51549227523, the site 30 to 100 ms from the
 exit: retail opened two in every reading from 55 ms, and ours the same connections at 55, 60, 80 and 100 ms). Under 50 ms no cell is held, because neither browser reads one value there: retail opened
 one in every reading up to 45 ms of the first run and two at 40 ms in the second; ours opened more than one in one reading of three at 30 ms, [6, 6, 4], and at 45 ms, [6, 4]. That is open (F370 of
-the list of the next release), not declared. In this lab the whole leg that leaves the proxies is delayed, so a DoH server far from the exit while the site is near is not measured here.
+the list of the next release), not declared. At 30 ms the retail reference itself read [6, 4] once (run 51676694055, job 159742711562), a second attempt after a stall longer than the delay of Happy Eyeballs, so the control
+accepts that reading too; ours is held to one connection, [6], whatever the reference read. In this lab the whole leg that leaves the proxies is delayed, so a DoH server far from the exit while the site is near is not measured here.
 
 Needs root, netem, the engine under test (INVPW_BINARY_PATH) and the retail build (INVPW_RETAIL_FIREFOX); a missing one is red, never a skip.
 """
@@ -17,6 +18,8 @@ from __future__ import annotations
 import contextlib
 
 import pytest
+
+from _stock_twin import BrokenControl
 
 import _dualstack_lab as lab
 import _dualstack_matrix as matrix
@@ -109,8 +112,9 @@ def test_a_proxy_30_ms_away_adds_no_connection_the_retail_browser_does_not_make(
         ours = f94.ours_behind_the_proxy("ours-proxy-30")
     with _netem("cli46", 30):
         retail = f94.retail_direct("retail-direct-30")
-    assert retail == [6], retail
-    assert ours == retail, "connections the site accepted: ours behind the proxy %s, retail at that distance %s" % (ours, retail)
+    if retail not in ([6], [6, 4]):
+        raise BrokenControl("BROKEN CONTROL, no finding about ours: the retail browser at that distance opens the IPv6 connection, at most with a second one over IPv4 after it: %s" % retail)
+    assert ours == [6], "connections the site accepted: ours behind the proxy %s, retail at that distance %s" % (ours, retail)
 
 
 def _far_site(world, milliseconds):

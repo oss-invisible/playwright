@@ -2600,6 +2600,10 @@ def telemetry_connect(event: Dict[str, Any]) -> bool:
 def note_telemetry(lab: Lab, seed: int, launch_name: str) -> None:
     count = sum(1 for e in lab.rec.events if telemetry_connect(e))
     TELEMETRY_CONNECTS.setdefault(str(seed), {})[launch_name] = count
+    # Who opened every CONNECT to the telemetry, counted as the parent's or kept as a leaf: without it a leaf cannot be told from an attribution that found no process.
+    openers = [str(e.get("opener")) for e in lab.rec.events if e.get("kind") == "connect" and e.get("target") == TELEMETRY_TARGET]
+    if openers:
+        print("telemetry CONNECT openers, seed %d %s: %s" % (seed, launch_name, ", ".join(openers)), flush=True)
 
 
 def sentinel_signature(lab: Lab) -> Dict[str, Any]:
