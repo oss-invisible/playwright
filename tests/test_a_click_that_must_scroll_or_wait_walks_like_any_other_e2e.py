@@ -114,6 +114,23 @@ def _at_the_speed_of_the_plan(moves, plans, what):
             "%s: %.0f px in %.1f ms, the plan's peak is %.1f px/ms: %r" % (what, step, ms, peak, moves))
 
 
+def _reach(plans):
+    """The longest step the pacer can send: twice a plan's largest step, or its first point from where the pointer stands."""
+    reaches = []
+    for origin, evs in plans:
+        step = max((math.hypot(b[1] - a[1], b[2] - a[2]) for a, b in zip(evs, evs[1:])), default=0.0)
+        reaches.append(max(2.0 * step, math.hypot(evs[0][1] - origin[0], evs[0][2] - origin[1]) if evs else 0.0))
+    return max(reaches)
+
+
+def _no_step_beyond_the_reach(moves, plans, what):
+    """Whatever time passed: a merge stays within the pacer's reach, so a longer step is a jump, even one stamped at the plan's pace."""
+    reach = _reach(plans)
+    for a, b in zip(moves, moves[1:]):
+        step = math.hypot(b[0] - a[0], b[1] - a[1])
+        assert step <= reach + PIXEL_SLACK, "%s: one step of %.0f px, the pacer's reach is %.0f: %r" % (what, step, reach, moves)
+
+
 def _every_planned_point_is_near_one_read(read, plans, what):
     """The page read the points of the plan but those the pacer merged: it drops one only while the next lies within its reach,
     twice the plan's largest step, of the last one sent (`invisible_core.juggler._pacing.Pacer`)."""
@@ -133,10 +150,13 @@ def _walked(seen, what):
     assert any(evs for _, evs in plans), "%s: the click walked no plan: %r" % (what, plans)
     _at_the_speed_of_the_plan(moves, plans, what)
     _every_planned_point_is_near_one_read(moves + seen["outside"], plans, what)
-    #: The judgement is red on a jump: one point 296 px further, 8 ms after the last.
+    _no_step_beyond_the_reach(moves, plans, what)
+    #: The judgements are red on a jump: one point 296 px further 8 ms after the last, and one past the reach however late.
     last = moves[-1]
     with pytest.raises(AssertionError):
         _at_the_speed_of_the_plan(moves + [[last[0] + 296, last[1], last[2], last[3] + 8.0]], plans, what)
+    with pytest.raises(AssertionError):
+        _no_step_beyond_the_reach(moves + [[last[0] + _reach(plans) + 50, last[1], last[2], last[3] + 1000.0]], plans, what)
     assert {m[2] for m in moves} == {down[2]}, "%s: a pointermove was read before the page had scrolled to the element: %r" % (what, seen)
 
 
