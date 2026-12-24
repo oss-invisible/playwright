@@ -40,7 +40,6 @@ pytestmark = pytest.mark.unit
 
 PREF = heorder.ENABLED_PREF
 PREFS_JS_DONE = 'user_pref("%s", true);\nuser_pref("%s", true);\n' % (nimbus.UPDATE_DONE_PREF, PREF)
-#: What Firefox writes first: the timer of the loader is registered with the pref at 0 (UpdateTimerManager.sys.mjs:400-404), long before the update ends.
 #: The file at the tick that starts the update: the timer has its time (UpdateTimerManager.sys.mjs:289-294) and the update is not over.
 PREFS_JS_TICKED = 'user_pref("app.update.lastUpdateTime.rs-experiment-loader-timer", 1797400000);\n'
 #: A real entry of the store, as Nimbus writes it for the rollout of Happy Eyeballs.
