@@ -416,10 +416,21 @@ def test_a_caller_supplied_position_is_never_overridden(clock):
 
 def test_the_landing_is_off_the_centre_and_differs_between_actions(clock):
     page = build_page(clock, _boxes_of("x"), seed=4242, number=0, budget=1.5)
-    play(page, clock, [["click", "#b"], ["wait", 0.1], ["click", "#b"]])
+    # a hand that has left the control alone for a long while: after a short pause it presses where it is (the test below)
+    play(page, clock, [["click", "#b"], ["wait", 30.0], ["click", "#b"]])
     downs = [(e["x"], e["y"]) for e in page.log if e["type"] == "mousedown"]
     assert len(downs) == 2 and downs[0] != downs[1]
     assert (450.0, 320.0) not in downs
+
+
+def test_a_second_action_on_the_control_presses_where_the_hand_is(clock):
+    page = build_page(clock, _boxes_of("x"), seed=4242, number=0, budget=1.5)
+    play(page, clock, [["click", "#b"]])
+    first = len(page.log)
+    play(page, clock, [["wait", 0.1], ["click", "#b"]])
+    downs = [(e["x"], e["y"]) for e in page.log if e["type"] == "mousedown"]
+    assert len(downs) == 2 and downs[0] == downs[1]
+    assert [e for e in page.log[first:] if e.get("type") == "mousemove"] == []
 
 
 def test_the_landing_can_be_switched_off(clock, monkeypatch):
