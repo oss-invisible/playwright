@@ -5,6 +5,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   core-on-index:
@@ -31,20 +32,24 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: [user]
+        variant: [e77, e78]
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with: { fetch-depth: 1 }
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with: { python-version: '3.11' }
       - name: the core built from the branch (a branch round whose pin is not on the index yet)
+        if: matrix.variant == 'e77'
         uses: ./.github/actions/core-from-branch
         with:
           artifact: ${{ needs.core-on-index.outputs.artifact }}
       - name: Install wrapper + test deps, and the stock Playwright client
         run: |
           python -m pip install --upgrade pip
-          python -m pip install ".[dev]"
+          if [ "${{ matrix.variant }}" = e77 ]; then python -m pip install ".[dev]"; else
+            python -m pip install "git+https://github.com/oss-invisible/core@66905e0ecef57e5c541225dd3cde195dba8218dd"
+            python -m pip install "git+https://github.com/oss-invisible/playwright@17c1acd82a0b23b94653e77be4863a94d62472f8"
+          fi
           python -m pip install "playwright==$(cat scripts/playwright_pin.txt)"
       - name: The Linux packages (the run's linux-deps-e2e job, no mirror)
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
@@ -69,10 +74,27 @@ jobs:
         shell: bash
         run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
       - name: The engine of the round
+        if: matrix.variant == 'e77'
         uses: ./.github/actions/engine
         with:
           core-source: ${{ needs.core-on-index.outputs.source }}
           core-sha: ${{ needs.core-on-index.outputs.core_sha }}
+      - name: The engine of the candidate 51481304390
+        if: matrix.variant == 'e78'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          D="$RUNNER_TEMP/e78"; mkdir -p "$D/asset" "$D/engine"
+          gh run download 51481304390 -R oss-invisible/firefox_antidetect_patch -n asset-linux-x86_64 -D "$D/asset"
+          ls -l "$D/asset"
+          for f in "$D"/asset/*.tar.*; do [ -f "$f" ] && tar -xf "$f" -C "$D/engine"; done
+          for f in "$D"/asset/*.zip; do [ -f "$f" ] && unzip -q "$f" -d "$D/engine"; done
+          FF="$(find "$D/engine" -type f -name firefox | head -n 1)"
+          [ -n "$FF" ]
+          INVISIBLE_CORE_AUTOFIX=off INVISIBLE_CORE_PIN=allow python -m invisible_core seal --binary "$FF" --tag firefox-78-candidate -o "$D/engine.seal.json"
+          { echo "FF=$FF"; echo "INVPW_BINARY_PATH=$FF"; echo "INVISIBLE_SEAL_FILE=$D/engine.seal.json"; } >> "$GITHUB_ENV"
       - name: The GeoIP database (made by the repository, same bytes every run)
         run: python scripts/ci_lab_geoip.py build
       - name: The retail Firefox 159.0 (fetched, signature and sha256 verified, never installed)

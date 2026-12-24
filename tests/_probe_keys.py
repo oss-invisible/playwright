@@ -58,6 +58,7 @@ def run(arm, browser):
     for step, act in (("after new_page: Enter", lambda p: open_by_key(p, "#open")),
                       ("after new_page: press without focus()", lambda p: (p.evaluate("document.getElementById('open').focus()"), p.keyboard.press("Enter"))),
                       ("after new_page: Shift then Enter", lambda p: then(p, lambda q: (q.focus("#open"), q.keyboard.press("Shift")), lambda q: q.keyboard.press("Enter"))),
+                      ("after new_page: click", lambda p: p.click("#open")),
                       ("after new_page: bring_to_front then Enter", lambda p: then(p, lambda q: q.bring_to_front(), lambda q: open_by_key(q, "#open")))):
         context, page = fresh(browser)
         context.new_page()
