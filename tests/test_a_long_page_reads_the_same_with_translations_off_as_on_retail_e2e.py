@@ -45,7 +45,8 @@ from 0.76 to 1.06 for ``loadEventEnd``: losing the import at birth is red on bot
 most 6.8, 7.7 and 3.6 ms against 17, 17 and 7); those of the same page on Linux come from run 51577868939. On the same page under Windows the difference does not grow with the machine (retail
 reads a longest gap of 6 or 7 ms in every job), so floor and ceiling are in ms, from 24 jobs of the engine 78, one machine each (run 51620968407): mean of the middle half of each job, then mean
 +-3.09 standard deviations over the jobs, rounded to 0.1 ms. ``domContentLoadedEventEnd`` 5.11 (sd 0.50), ceiling 6.6; ``loadEventEnd`` 5.51 (sd 0.74), ceiling 7.8; longest gap 0.39 (sd 0.40),
-floor -0.9, ceiling 1.6. 8 jobs with the published engine 77 (run 51620972832) read 4.71, 5.59 and 0.80: the difference is there in the published version. 8 Linux jobs of run 51620968407 read
+floor -0.9, ceiling 1.6. With that floor the loss of the difference of the gap alone
+is not told (red only if it grows, or ours is shorter by more than 0.9 ms); the floors of 0 of the other two readings tell it. 8 jobs with the published engine 77 (run 51620972832) read 4.71, 5.59 and 0.80: the difference is there in the published version. 8 Linux jobs of run 51620968407 read
 1.90, 2.10 and 0.26, and the gap of the same page is not declared there. On Linux the gap of 2 ms is not told
 from zero with certainty, so its floor is -1: only its growth, or ours shorter, is red.
 stock-test: tests/test_a_long_page_reads_the_same_with_translations_off_as_on_retail_e2e.py::test_a_long_page_in_another_language_reads_as_on_retail
