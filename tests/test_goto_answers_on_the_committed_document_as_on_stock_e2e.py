@@ -69,7 +69,7 @@ def test_goto_answers_on_the_committed_document_when_the_page_moves_on_as_on_sto
                 browser.close()
 
     try:
-        stock, _ = in_a_thread_of_its_own(on_stock)
+        stock = in_a_thread_of_its_own(on_stock)
         arrived.clear()
         release.clear()
         with InvisiblePlaywright(seed=4245, binary_path=firefox_binary, headless=True) as browser:
