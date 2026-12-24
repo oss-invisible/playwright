@@ -430,7 +430,8 @@ jobs:
           done < "$RUNNER_TEMP/unit_args.txt"
           rc=0
           python -m pytest "@$RUNNER_TEMP/unit_args.txt" -n 4 --dist loadfile --max-worker-restart 0 -o addopts='' -o junit_family=xunit2 -q --tb=short -p no:cacheprovider -p no:rerunfailures -rfEs --junitxml="$RUNNER_TEMP/unit-junit.xml" || rc=$?
-          python -m pytest tests/ "@$RUNNER_TEMP/unit_ignore.txt" -n 4 --dist loadfile --max-worker-restart 0 -v --tb=short -rfEs || rc=$?
+          # A record of use of its own: with one file this run wrote over what the run above had asked GitHub.
+          GEOIP_USED_OUT="$GEOIP_USED_OUT.rest" python -m pytest tests/ "@$RUNNER_TEMP/unit_ignore.txt" -n 4 --dist loadfile --max-worker-restart 0 -v --tb=short -rfEs || rc=$?
           exit $rc
 
       # The leg ran with the pinned database, and the core never went past it to GitHub (tests/geoip_used.py wrote what it did).
@@ -440,6 +441,9 @@ jobs:
         run: |
           python scripts/ci_lab_geoip.py evidence --out "$(dirname "$GEOIP_USED_OUT")/geoip-evidence.json" > /dev/null
           python scripts/ci_lab_geoip.py verify --evidence "$(dirname "$GEOIP_USED_OUT")/geoip-evidence.json" --used "$GEOIP_USED_OUT"
+          if [ "${{ matrix.python == '3.11' || env.JUDGED == 'yes' }}" = "true" ]; then
+            python scripts/ci_lab_geoip.py verify --evidence "$(dirname "$GEOIP_USED_OUT")/geoip-evidence.json" --used "$GEOIP_USED_OUT.rest"
+          fi
 
       # This repo has the largest suite of the three and was the only one with
       # no floor. pytest's exit code cannot distinguish "everything passed"
