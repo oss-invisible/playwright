@@ -851,14 +851,18 @@ UNORDERED_CELLS = {
 def test_every_cell_judged_on_a_declared_family_has_its_answers_ordered_by_the_lab_or_is_the_race_or_asks_no_aaaa():
     """The family ours is read against for a name of ``HE_DESTINATIONS`` is a fact of the network only if the lab decides which answer comes first: a cell that resolves with the lab's DNS (``aaaa_first``, a held type) or with its DoH
     behind a road (``doh_aaaa_first``). A cell with none of them reads the family of a race the machine decides."""
-    unordered = {}
+    unordered, judged = {}, set()
     for cell in m.cells_catalogue():
         assert not (cell.aaaa_first and cell.doh_aaaa_first), cell.id
-        if cell.ref_family is None or m.declared_family(cell.ref_family) is None or not m.he_hosts(cell.workload):
+        # the workload of a cell with contexts lists no destination of its own: each context says what it visits
+        read = m.reads_of(cell.workload) + [d for context in cell.contexts for d in context.destinations]
+        if cell.ref_family is None or m.declared_family(cell.ref_family) is None or not set(read) & set(m.HE_DESTINATIONS):
             continue
+        judged.add(cell.id)
         if cell.aaaa_first or cell.held or cell.doh_aaaa_first or cell.sync or m.ipv6_off_in_the_browser(cell.prefs, cell.declaration):
             continue
         unordered[cell.id] = lab.client(cell.net).families
+    assert {"context-a", "context-b", "context-d", "context-e"} <= judged, sorted(judged)
     assert sorted(unordered) == sorted(UNORDERED_CELLS), unordered
     assert all(len(families) == 1 for families in unordered.values()), unordered
 

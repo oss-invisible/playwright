@@ -391,8 +391,8 @@ class Cell:
     #: The site holds the TLS of the IPv4 connection until the IPv6 one completed (``Reference.tls_after_ipv6``): its references are given the same network.
     tls_after_ipv6: bool = False
     #: The type of answer the network of the cell holds back (``Reference.held``): its references are given the same network. None: nothing is held, and a cell that ``aaaa_first`` says so of (both families at its client, IPv6 on in its browser, no road, no road in a context, not ``sync``) is then given the order ``AAAA_FIRST`` (``Cell.aaaa_first``);
-    #: Behind a road (its own or a context's), where nothing is held, the DoH of the lab alone sends the AAAA first (``doh_aaaa_first``).
     #: the family ours must read for a name of ``HE_DESTINATIONS`` is the one the condition of its reference declares (``declared_family``), whoever wins the race.
+    #: Behind a road (its own or a context's), where nothing is held, the DoH of the lab alone sends the AAAA first (``doh_aaaa_first``).
     held: Optional[str] = None
     #: A preconnect cell towards ``https://pre.test`` only: retail run directly in the same network towards ``http://pre.test`` (its twin cell's reference). Where the real request of the retail run of the
     #: families went over QUIC, ``preconnect.reuse`` and ``preconnect.openings`` are read against this one (``check_preconnect_readings``). None in every other cell.
