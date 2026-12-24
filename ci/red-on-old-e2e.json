@@ -5,8 +5,7 @@
    "linux"
   ],
   "tests": {
-   "tests/test_a_viewport_restores_the_window_as_retail_e2e.py::test_set_viewport_size_restores_the_window_with_one_resize": "differs; read",
-   "tests/test_a_viewport_restores_the_window_as_retail_e2e.py::test_a_context_with_a_viewport_opens_a_restored_window": "differs; read"
+   "tests/test_leaving_fullscreen_returns_to_the_restored_window_e2e.py::test_the_window_after_fullscreen_is_the_restored_one": "differs; read"
   }
  }
 ]
