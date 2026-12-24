@@ -530,8 +530,6 @@ tests.async.test_frames::test_frame_element_throw_when_detached[firefox]	linux	F
 tests.async.test_frames::test_frame_element_throw_when_detached[firefox]	windows	F178g
 tests.async.test_frames::test_frame_name[firefox]	linux	F215
 tests.async.test_frames::test_frame_name[firefox]	windows	F215
-tests.async.test_frames::test_strict_mode[firefox]	linux	F178f
-tests.async.test_frames::test_strict_mode[firefox]	windows	F178f
 tests.async.test_geolocation::test_should_throw_when_invalid_longitude[firefox]	linux	F178f
 tests.async.test_geolocation::test_should_throw_when_invalid_longitude[firefox]	windows	F178f
 tests.async.test_geolocation::test_should_use_context_options_for_popup[firefox]	linux	F178-2
@@ -686,8 +684,6 @@ tests.async.test_navigation::test_frame_goto_should_continue_after_client_redire
 tests.async.test_navigation::test_frame_goto_should_continue_after_client_redirect[firefox]	windows	F178e
 tests.async.test_navigation::test_frame_goto_should_reject_when_frame_detaches[firefox]	linux	F178z
 tests.async.test_navigation::test_frame_goto_should_reject_when_frame_detaches[firefox]	windows	F178z
-tests.async.test_navigation::test_frame_wait_for_nav_should_fail_when_frame_detaches[firefox]	linux	F230
-tests.async.test_navigation::test_frame_wait_for_nav_should_fail_when_frame_detaches[firefox]	windows	F230
 tests.async.test_navigation::test_goto_should_fail_when_exceeding_browser_context_navigation_timeout[firefox]	linux	F178e
 tests.async.test_navigation::test_goto_should_fail_when_exceeding_browser_context_navigation_timeout[firefox]	windows	F178e
 tests.async.test_navigation::test_goto_should_fail_when_exceeding_browser_context_timeout[firefox]	linux	F178e
@@ -726,7 +722,6 @@ tests.async.test_navigation::test_wait_for_load_state_should_wait_for_load_state
 tests.async.test_navigation::test_wait_for_load_state_should_wait_for_load_state_of_popup_with_network_url_and_noopener_[firefox]	windows	F178-2
 tests.async.test_navigation::test_wait_for_load_state_should_work_with_pages_that_have_loaded_before_being_connected_to[firefox]	linux	F178-2
 tests.async.test_navigation::test_wait_for_load_state_should_work_with_pages_that_have_loaded_before_being_connected_to[firefox]	windows	F178-2
-tests.async.test_navigation::test_wait_for_nav_should_work_when_subframe_issues_window_stop[firefox]	windows	F234
 tests.async.test_navigation::test_wait_for_nav_should_work_with_clicking_on_links_which_do_not_commit_navigation[firefox]	linux	F178e
 tests.async.test_navigation::test_wait_for_nav_should_work_with_clicking_on_links_which_do_not_commit_navigation[firefox]	windows	F178e
 tests.async.test_network::test_set_extra_http_headers_should_override_extra_headers_from_browser_context[firefox]	linux	F178p
@@ -785,14 +780,6 @@ tests.async.test_page::test_set_content_should_respect_default_navigation_timeou
 tests.async.test_page::test_set_content_should_respect_default_navigation_timeout[firefox]	windows	F178b
 tests.async.test_page::test_set_content_should_respect_timeout[firefox]	linux	F178b
 tests.async.test_page::test_set_content_should_respect_timeout[firefox]	windows	F178b
-tests.async.test_page::test_set_content_should_work[firefox]	linux	F178b
-tests.async.test_page::test_set_content_should_work[firefox]	windows	F178b
-tests.async.test_page::test_set_content_should_work_with_HTML_4_doctype[firefox]	linux	F178b
-tests.async.test_page::test_set_content_should_work_with_HTML_4_doctype[firefox]	windows	F178b
-tests.async.test_page::test_set_content_should_work_with_doctype[firefox]	linux	F178b
-tests.async.test_page::test_set_content_should_work_with_doctype[firefox]	windows	F178b
-tests.async.test_page::test_set_content_should_work_with_domcontentloaded[firefox]	linux	F178b
-tests.async.test_page::test_set_content_should_work_with_domcontentloaded[firefox]	windows	F178b
 tests.async.test_page::test_should_emulate_contrast[firefox]	linux	F178-3y
 tests.async.test_page::test_should_emulate_contrast[firefox]	windows	F178-3y
 tests.async.test_page::test_should_emulate_forced_colors[firefox]	linux	F178-3y
@@ -1203,8 +1190,6 @@ tests.async.test_video::test_should_not_error_if_page_not_closed_before_save_as[
 tests.async.test_video::test_should_not_error_if_page_not_closed_before_save_as[firefox]	windows	F178f
 tests.async.test_wait_for_function::test_should_avoid_side_effects_after_timeout[firefox]	linux	F178e
 tests.async.test_wait_for_function::test_should_avoid_side_effects_after_timeout[firefox]	windows	F178e
-tests.async.test_wait_for_function::test_should_poll_on_interval[firefox]	linux	F228
-tests.async.test_wait_for_function::test_should_poll_on_interval[firefox]	windows	F228
 tests.async.test_websocket::test_should_emit_binary_frame_events[firefox]	linux	F178d
 tests.async.test_websocket::test_should_emit_binary_frame_events[firefox]	windows	F178d
 tests.async.test_websocket::test_should_emit_close_events[firefox]	linux	F178d
