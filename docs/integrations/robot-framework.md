@@ -132,13 +132,27 @@ which is where the profile goes.
 
 The awkward part is real: there are several hundred preferences in a generated
 profile and this argument takes them as a semicolon-separated string of calls, so
-generate it rather than typing it:
+generate it rather than typing it. The engine also reads the environment of the launch
+plan (`plan.env`) when it starts, so start `robot` with it:
 
 ```python
-from invisible_playwright import get_default_stealth_prefs
+# with_engine.py
+import subprocess
 
-prefs = get_default_stealth_prefs(seed=1, humanize=True)
+from invisible_core import build_launch_plan
+from invisible_playwright import ensure_binary, get_default_stealth_prefs
+
+plan = build_launch_plan(
+    1,
+    profile_dir="invisible-profile",
+    binary_path=str(ensure_binary()),
+    timezone="Asia/Tokyo",
+    locale="ja-JP",
+)
+prefs = get_default_stealth_prefs(seed=1, timezone="Asia/Tokyo", locale="ja-JP", humanize=True)
 print(';'.join(f'set_preference("{k}", {v!r})' for k, v in prefs.items()))
+
+subprocess.run(["robot", "tests/"], env=plan.env, check=True)
 ```
 
 `Browser` is the better library for this and for most things. This section exists
