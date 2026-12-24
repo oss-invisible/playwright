@@ -399,11 +399,10 @@ def test_every_at_once_entry_is_a_method_of_its_type_with_a_reason():
 
 def test_no_at_once_handler_reaches_a_wait():
     found = {}
-    for cls, method, handler, _reason in _entries():
-        if handler:
-            sinks = sinks_of(cls, handler)
-            if sinks:
-                found["%s.%s (%s)" % (cls.__name__, method, handler)] = sinks
+    for cls, handler in _written_handlers():
+        sinks = sinks_of(cls, handler)
+        if sinks:
+            found["%s.%s" % (cls.__name__, handler)] = sinks
     assert not found, (
         "these commands are answered on a transport worker and can wait, against the rule of #592 that a command that waits holds no worker; "
         "take them out of AT_ONCE (they then answer later) or make them not wait:\n"
@@ -424,11 +423,10 @@ def test_no_path_a_worker_runs_before_the_deferred_reaches_a_wait():
 
 def test_every_engine_command_of_an_at_once_handler_is_answered_by_the_parent_alone():
     found = {}
-    for cls, method, handler, _reason in _entries():
-        if handler:
-            unlisted = unlisted_commands(cls, handler)
-            if unlisted:
-                found["%s.%s (%s)" % (cls.__name__, method, handler)] = unlisted
+    for cls, handler in _written_handlers():
+        unlisted = unlisted_commands(cls, handler)
+        if unlisted:
+            found["%s.%s" % (cls.__name__, handler)] = unlisted
     assert not found, (
         "these commands are answered on a transport worker and send the engine a command that is not known to be answered by the parent "
         "process alone, against the rule of #592 that a command that waits holds no worker; read in Juggler whether the command waits for "

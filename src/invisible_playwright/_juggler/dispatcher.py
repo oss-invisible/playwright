@@ -144,6 +144,8 @@ class Deferred:
         self._context = contextvars.copy_context()
         #: Set when the work has ended and its answer has been handed over (or when it could never begin).
         self.finished = threading.Event()
+        #: Called once, when the work has ended.
+        self.on_end: Optional[Callable[[], None]] = None
 
     def begin(self, done: Callable[[Any, Optional[BaseException]], None]) -> None:
         """Run the work on a thread of the server's pool and hand `done(result, failure)` its end. Called by the worker that took the
@@ -220,6 +222,8 @@ class CallLog:
     def __init__(self, title: str) -> None:
         self.title = title
         self.lines: List[str] = []
+        #: Whether this call has written a command to the engine (`PageDispatcher.may_send_now`).
+        self.written = False
 
     def log(self, line: str) -> None:
         self.lines.append(line)
@@ -274,6 +278,17 @@ PREPARE = object()
 
 def _raise(failure: BaseException) -> None:
     raise failure
+
+
+#: Where `Server.admit` leaves in a message the call it will be: its log, and the page it is of (None for a call of no page).
+ADMITTED = "__admitted__"
+
+
+def note_written() -> None:
+    """The call being answered has written a command to the engine."""
+    call = _CURRENT_CALL.get(None)
+    if call is not None:
+        call.written = True
 
 
 def current_call() -> CallLog:
@@ -477,6 +492,14 @@ class Dispatcher:
         """Run by the worker that took a `SENT_AT_ONCE` call: write its command, wait for nothing, and return the rest of the call."""
         raise NotImplementedError("%s names %r in SENT_AT_ONCE and does not send it" % (self.TYPE, method))
 
+    def of_page(self) -> "Optional[Dispatcher]":
+        """The page this object's calls are calls of (the page, its frames, its elements), or None."""
+        return None
+
+    def may_send_now(self, method: str) -> bool:
+        """Whether a `SENT_AT_ONCE` call may be written by the worker that takes it, asked when it takes it."""
+        return True
+
     def take_place(self, method: str) -> None:
         """Run by the worker that took a call answered later, before the next message of the client may start (`ORDERED_METHODS`):
         where an object notes what it has been told and has not written yet."""
@@ -595,6 +618,8 @@ class Server:
     def _deferred_ended(self, deferred: Deferred) -> None:
         with self._starter_lock:
             self._deferred.discard(deferred)
+        if deferred.on_end is not None:
+            deferred.on_end()
         deferred.finished.set()
 
     def _wait_for_deferred(self) -> None:
@@ -881,7 +906,36 @@ class Server:
             starter.stop()
 
     # ── the entry point ─────────────────────────────────────────────────────
+    def admit(self, message: Dict) -> None:
+        """Called by the thread that reads a connection's messages, IN THE CLIENT'S ORDER, before any worker takes `message`: a call of a
+        page is among that page's `unwritten` ones from here to its end, so a later `Page.close` sees it whichever worker is first."""
+        with self._lock:
+            obj = self._objects.get(message.get("guid"))
+        if obj is None:
+            return
+        method = message.get("method")
+        log = CallLog((message.get("metadata") or {}).get("title") or method or "")
+        page = obj.of_page()
+        if page is not None and not (obj is page and method == "close"):
+            page.unwritten.add(log)
+        message[ADMITTED] = (log, page)
+
     def handle(self, message: Dict) -> Any:
+        if ADMITTED not in message:
+            self.admit(message)        # a caller with no queue of its own
+        log, page = message.pop(ADMITTED, None) or (None, None)
+        answer = None
+        try:
+            answer = self._handle(message, log)
+            return answer
+        finally:
+            if page is not None:
+                if isinstance(answer, Deferred):
+                    answer.on_end = functools.partial(page.unwritten.discard, log)
+                else:
+                    page.unwritten.discard(log)
+
+    def _handle(self, message: Dict, log: Optional[CallLog]) -> Any:
         guid = message.get("guid")
         method = message.get("method")
         params = message.get("params") or {}
@@ -927,13 +981,13 @@ class Server:
         # gets the answer itself. And the work of a `Deferred` is never itself one: the flag is down while it runs.
         defers = _CAN_ANSWER_LATER.get()
         flag = _CAN_ANSWER_LATER.set(False)
-        token = _CURRENT_CALL.set(CallLog(metadata.get("title") or method or ""))
+        token = _CURRENT_CALL.set(log or CallLog(metadata.get("title") or method or ""))
         try:
             if defers and obj.answers_later(method, params):
                 chain = obj.chain_for(method, params) if prepare is None else None
                 if chain is not None:
                     return Stepped(self, obj, *chain)
-                if prepare is None and method in obj.SENT_AT_ONCE:
+                if prepare is None and method in obj.SENT_AT_ONCE and obj.may_send_now(method):
                     try:
                         rest = obj.send_now(method, params)
                     except Exception as refused:  # noqa: BLE001 - an error reply, after the events like every other

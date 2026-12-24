@@ -59,7 +59,7 @@ from ._threads import ThreadStarterLease
 from .pointer import Pointer
 from .dispatcher import (Announcements, Dispatcher, ExpectNotMet, ProtocolException,
                          _target_is_gone,
-                         Server, current_call)
+                         Server, current_call, note_written)
 from invisible_core.juggler.injected import (CALLER_WORLD, UTILITY_WORLD, ContextDestroyed, EvaluationError,
                                              InjectedScript, init_script_list, js_truthy)
 from invisible_core.juggler.keyboard import MODIFIER_MASK
@@ -1091,6 +1091,9 @@ class ElementHandleDispatcher(Dispatcher):
                 self.frame.frame_id, [self.object_id], params, by_value=False)
         return {"handle": (yield from self.frame._handle_of(remote)).channel}
 
+    def of_page(self) -> Any:
+        return self.frame.page
+
     def chain_for(self, method: str, params: Dict) -> Optional[tuple]:
         chain = {"evaluateExpression": self._evaluate, "evaluateExpressionHandle": self._evaluate_handle,
                  "querySelector": functools.partial(self.frame._query_selector_chain, root=self.object_id)}.get(method)
@@ -1601,6 +1604,9 @@ class FrameDispatcher(Dispatcher):
     def gc_bucket(self) -> str:
         """Playwright counts the main frame and the others apart (`frameDispatcher.ts`)."""
         return "MainFrame" if getattr(self, "parent_frame", None) is None else "Frame"
+
+    def of_page(self) -> Any:
+        return self.page
 
     def __init__(self, server, page: "PageDispatcher", frame_id: str,
                  url: str = "about:blank", name: str = "",
@@ -5957,7 +5963,21 @@ class PageDispatcher(Dispatcher):
         earlier version did the second thing always, and it looked correct
         because the tests open one page per context.
         """
-        return self._send_close()()
+        return self.send_now("close", params)()
+
+    def of_page(self) -> "PageDispatcher":
+        return self
+
+    @property
+    def unwritten(self) -> set:
+        """The calls of this page (its frames', its elements') taken and not ended, each a `CallLog` that says whether it has written."""
+        return self.__dict__.setdefault("_unwritten", set())
+
+    def may_send_now(self, method: str) -> bool:
+        """⛔ A close is written by its worker only when no call of the page taken before it still has its first command to write: written
+        ahead of a `goto` not awaited, the navigation the client asked for would never leave. Otherwise it goes to the pool, with no wait
+        for the others: a call that writes nothing (`waitForTimeout`) does not hold it."""
+        return method != "close" or all(call.written for call in tuple(self.unwritten))
 
     @property
     def owed_answers(self) -> set:
@@ -6968,6 +6988,25 @@ NO_OVERRIDE = "no-override"
 NO_OVERRIDE_OPTIONS = ("colorScheme", "reducedMotion", "forcedColors")
 
 
+def _note_the_writes_of(conn: Any) -> None:
+    """Every command to the engine leaves through `send_async` (`send` is it and a wait) or `post`: the call writing one is marked
+    (`note_written`), whichever thread it runs on, its log travelling in the context."""
+    if getattr(conn, "_writes_are_noted", False):
+        return
+    for name in ("send_async", "post"):
+        write = getattr(conn, name, None)
+        if write is None:
+            continue
+
+        def noted(*args: Any, _write: Callable = write, **kwargs: Any) -> Any:
+            written = _write(*args, **kwargs)
+            note_written()
+            return written
+
+        setattr(conn, name, noted)
+    conn._writes_are_noted = True
+
+
 class BrowserDispatcher(Dispatcher):
     TYPE = "Browser"
     METHODS = {"newContext": "op_new_context", "close": "op_close",
@@ -7070,6 +7109,7 @@ class BrowserDispatcher(Dispatcher):
                  declared_screen: Optional[Dict[str, Any]] = None,
                  touch_points: Optional[int] = None) -> None:
         self.conn = conn
+        _note_the_writes_of(conn)
         # ⛔ THE EVENTS OF A SESSION GO THROUGH A GATE. A new page is handed the events it missed (`replay`) by the thread that builds it,
         # while the engine's reader goes on delivering the live ones to the same subscribers: a popup's destination committed (live) in the
         # middle of the replay of its first events, and the replay then went on with older ones (the initial about:blank, the
