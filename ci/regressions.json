@@ -6430,5 +6430,16 @@
   "fix": "oss-invisible/playwright@527ff709fff19395c73bda71e9af5d4eb10b7158",
   "pr": "oss-invisible/playwright#819",
   "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_the_resolver_trap_counts_its_own_users.py::test_a_row_that_one_reading_of_the_table_skips_is_found_by_the_next",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the resolver trap of the tests read the table of the sockets once; a socket another process closed between two pieces of the reading made it skip the row of the one that had asked, and the trap did not know whose question it was (run 51568214962, job 159380362540)",
+  "fix": "oss-invisible/playwright@d5267c830994c2ff5fac80eb59a01180ce19e75c",
+  "pr": "oss-invisible/playwright#820",
+  "added": "2026-12-24"
  }
 ]
