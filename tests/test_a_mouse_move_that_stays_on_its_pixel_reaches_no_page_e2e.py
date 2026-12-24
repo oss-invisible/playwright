@@ -25,6 +25,10 @@ def test_a_move_repeated_on_its_point_reaches_each_page_once(firefox_binary):
         pages = [browser.new_context().new_page() for _ in range(2)]
         for page in pages:
             page.set_content(PAGE)
+        # The two windows are on the same spot of the screen, so the same move
+        # is the same pixel of the screen for both pages.
+        origins = [page.evaluate("[window.mozInnerScreenX, window.mozInnerScreenY]") for page in pages]
+        assert origins[0] == origins[1]
         # The same moves, one page after the other: the second page's move on the
         # point the first has just been to is its own.
         for point in ((500, 300), (500, 300), (501, 300)):
@@ -34,4 +38,7 @@ def test_a_move_repeated_on_its_point_reaches_each_page_once(firefox_binary):
             assert page.evaluate("window.moves") == [[500, 300], [501, 300]]
         # A hover that finds the pointer on its point already is not a miss.
         pages[0].hover("#b")
+        hovered = [[500, 300], [501, 300], [400, 240]]
+        assert pages[0].evaluate("window.moves") == hovered
         pages[0].hover("#b")
+        assert pages[0].evaluate("window.moves") == hovered
