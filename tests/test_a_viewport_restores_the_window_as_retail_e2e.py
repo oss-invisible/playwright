@@ -50,10 +50,16 @@ def _rows(scale):
     return {step: row for step, row in RETAIL["scales"][scale].items() if step != "first"}
 
 
+#: At 150% and above the largest window of the capture (``resize_to_small``, 700 CSS px high) is taller than the work area of the panel of the capture,
+#: and a viewport that does not fit the usable area of the declared screen is refused. Those scales declare a larger screen: what the page reads in a
+#: restored window (inner and outer size, its place, the origin of its content) is that of the window, not of the screen, so the expectations are the same.
+LARGER_PANEL = (2560, 1440)
+
+
 def _launch(firefox_binary, scale):
     from invisible_playwright import InvisiblePlaywright
 
-    width, height = RETAIL["capture"]["panel"]
+    width, height = RETAIL["capture"]["panel"] if float(scale) < 1.5 else LARGER_PANEL
     pin = {"screen.width": width, "screen.height": height, "screen.dpr": float(scale)}
     return InvisiblePlaywright(seed=42, pin=pin, binary_path=firefox_binary, headless=True, humanize=False)
 
