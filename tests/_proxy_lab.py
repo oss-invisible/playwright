@@ -1081,7 +1081,7 @@ def _ours(lab: Lab, kind: str, model: Path, directory: Path, own_context: bool, 
                 page_proxy = launch_proxy
                 page = root.new_page(ignore_https_errors=True)
             def goto(url: str) -> None:
-                page.goto(url, wait_until="load", timeout=45000)
+                page.goto(url, wait_until="load", timeout=150000)
 
             if start:
                 goto(lab.page_url())

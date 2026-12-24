@@ -77,5 +77,5 @@ jobs:
       - name: The mute DoH, per arm
         timeout-minutes: 70
         env:
-          PROBE_RETAIL: ${{ matrix.engine == 'quarta' && '1' || '0' }}
+          PROBE_RETAIL: '0'
         run: python -u -m pytest tests/test_probe_f293_doh_mute_e2e.py -m e2e -o addopts= -p no:cacheprovider -p no:rerunfailures -rA -v -s

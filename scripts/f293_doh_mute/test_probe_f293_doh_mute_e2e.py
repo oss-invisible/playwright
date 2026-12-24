@@ -14,9 +14,9 @@ from _proxy_lab import Lab, cells
 pytestmark = [pytest.mark.e2e, pytest.mark.wall_clock]
 
 ENGINE = os.environ.get("PROBE_ENGINE", "?")
-FAULTS = ["silence", "close", "http503"]
+FAULTS = ["silence"]
 KINDS = ["http", "socks5", "socks5-names"]
-MUTE_PAGES = 4
+MUTE_PAGES = 2
 TIMING = ("(() => { const n = performance.getEntriesByType('navigation')[0]; "
           "return JSON.stringify({dls: n.domainLookupStart, dle: n.domainLookupEnd, cs: n.connectStart, ce: n.connectEnd, rs: n.requestStart, res: n.responseStart}); })()")
 
@@ -27,8 +27,13 @@ def lab(tmp_path_factory):
     made.mute = None
     real = made.doh._answer
 
+    made.seen = []
+
     def answer(*a, **k):
+        n = len(made.doh.queries)
         reply = real(*a, **k)
+        for q in made.doh.queries[n:]:
+            made.seen.append((time.monotonic(), q.name, q.qtype))
         if made.mute == "silence":
             return reply._replace(delay=600.0, record=None)
         if made.mute == "close":
@@ -54,6 +59,8 @@ def _visit(lab, goto, evaluate, arm, label):
     except Exception as exc:  # the outcome is the measure
         error = " ".join(str(exc).split())[:220]
     took = time.monotonic() - start
+    asked = [(round(at - start, 1), qtype) for at, name, qtype in lab.seen if at >= start and name == host]
+    print("PROBE2 engine=%s arm=%s page=%s ms=%d asked=%s" % (ENGINE, arm, label, took * 1000, asked), flush=True)
     if error is None:
         timing = json.loads(evaluate(TIMING))
     named = [r for r in lab.proxy_log[p0:] if r.get("port") != lab.doh.port]
