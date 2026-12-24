@@ -7015,7 +7015,7 @@
    "windows"
   ],
   "defect": "linux-deps searched the output of apt-cache show through a pipe under pipefail: grep left at the first line, apt-cache got SIGPIPE and a real package was read as a name provided by nobody, red at random (core job 159277259513)",
-  "fix": "oss-invisible/playwright@fd66ad106586f3fdd86ca7fc5ebe2d0b52ac75b6",
+  "fix": "oss-invisible/playwright@947687d315dee918f8130dbb5ae67bbf837e74df",
   "pr": "oss-invisible/playwright#817",
   "added": "2026-12-24"
  },
@@ -7157,7 +7157,7 @@
    "linux",
    "windows"
   ],
-  "defect": "a click that first had to scroll to its element or wait for it, with the cursor on, pressed without moving the pointer to it; and a core that scrolls to another alignment after a covered point asked the fake injected scripts of the wrapper for scroll_element, which they lacked: two unit tests failed with AttributeError",
+  "defect": "a click that first had to scroll to its element or wait for it, with the cursor on, pressed without moving the pointer to it",
   "fix": "oss-invisible/playwright@e68584e239b5d86812203fff526e74181802dd84",
   "pr": "oss-invisible/playwright#770",
   "added": "2026-12-23"
@@ -7209,7 +7209,7 @@
    "windows"
   ],
   "defect": "the e2e tests that look for the engine of a launch listed its processes and read them after; a content process that ended in between raised psutil.NoSuchProcess and failed the test (run 51556647022, windows part 6)",
-  "fix": "oss-invisible/playwright@da4a747423de761d5e3cf777b7e9eda1ced1c106",
+  "fix": "oss-invisible/playwright@527ff709fff19395c73bda71e9af5d4eb10b7158",
   "pr": "oss-invisible/playwright#819",
   "added": "2026-12-24"
  },
