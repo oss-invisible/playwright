@@ -86,11 +86,11 @@ def test_a_request_is_of_one_group_by_its_headers(path, headers, group):
     (lambda r: _shift(r, "long_tasks", -50), "long_tasks (the total duration of the long tasks): ours is shorter"),
     (lambda r: _shift(r, "load", -100), "load (responseEnd to loadEventEnd): what F372 declares is gone"),
     (lambda r: _shift(r, "load", -5), "load (responseEnd to loadEventEnd): what F372 declares is gone"),
-    (lambda r: _shift(r, "load", 9), "load (responseEnd to loadEventEnd): what F372 declares has grown"),
+    (lambda r: _shift(r, "load", 90), "load (responseEnd to loadEventEnd): what F372 declares has grown"),
     (lambda r: _shift(r, "dom_content_loaded", -5), "dom_content_loaded (responseEnd to domContentLoadedEventEnd): what F372 declares is gone"),
-    (lambda r: _shift(r, "dom_content_loaded", 9), "dom_content_loaded (responseEnd to domContentLoadedEventEnd): what F372 declares has grown"),
+    (lambda r: _shift(r, "dom_content_loaded", 70), "dom_content_loaded (responseEnd to domContentLoadedEventEnd): what F372 declares has grown"),
     (lambda r: _shift(r, "longest_gap", -5), "longest_gap (the longest gap between two turns of the zero-delay timer chain in the first 2 s): what F372 declares is gone"),
-    (lambda r: _shift(r, "longest_gap", 3), "longest_gap (the longest gap between two turns of the zero-delay timer chain in the first 2 s): what F372 declares has grown"),
+    (lambda r: _shift(r, "longest_gap", 155), "longest_gap (the longest gap between two turns of the zero-delay timer chain in the first 2 s): what F372 declares has grown"),
 ], ids=["requests", "ours-background", "neither-group", "document", "document-timed-load", "readings-missing", "readings-missing-timed", "entry-types", "other-longer", "other-shorter", "declared-shorter", "load-gone", "load-grown",
         "dcl-gone", "dcl-grown", "gap-gone", "gap-grown"])
 def test_a_difference_is_red(change, word):
@@ -98,6 +98,29 @@ def test_a_difference_is_red(change, word):
     change(ours)
     problems = twin._verdict(_record(), ours, DECLARED)
     assert problems and word in "\n".join(problems), problems
+
+
+@pytest.mark.parametrize("retail_ms, longer, red", [(48.0, 32.0, False), (48.0, 44.0, True), (96.0, 64.0, False), (38.0, 35.0, True)],
+                         ids=["slow-machine-inside", "slow-machine-over", "twice-as-slow-inside", "engine-77"])
+def test_the_ceiling_of_a_new_page_under_windows_follows_the_time_of_retail(retail_ms, longer, red):
+    retail = _record()
+    for load in retail["loads"]:
+        load["times"]["load"] = retail_ms
+    ours = copy.deepcopy(retail)
+    for load in ours["loads"]:
+        load["times"]["load"] += longer
+        for name in ("dom_content_loaded", "longest_gap"):
+            load["times"][name] += 5
+    assert ("load (responseEnd to loadEventEnd): what F372 declares has grown" in "\n".join(twin._verdict(retail, ours, DECLARED))) == red
+
+
+def test_the_other_ceilings_are_in_ms():
+    ours = _record()
+    for load in ours["loads"]:
+        for name in ("dom_content_loaded", "load", "longest_gap"):
+            load["times"][name] += 5
+    _shift(ours, "load", 13)
+    assert "ceiling 17.0 ms" in "\n".join(twin._verdict(_record(), ours, twin.DECLARED["linux", False]))
 
 
 def test_the_same_page_arm_declares_no_gap():

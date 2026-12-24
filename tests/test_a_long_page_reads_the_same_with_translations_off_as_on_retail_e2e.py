@@ -35,18 +35,22 @@ thumbnail of the most visited sites of the new tab page, refreshed at the tick o
 declaration: retail sends at most one for each tick of five minutes of its session, ours none; red if ours sends one (the difference is gone, the declaration then goes).
 stock-test: tests/test_a_long_page_reads_the_same_with_translations_off_as_on_retail_e2e.py::test_a_long_page_in_another_language_reads_as_on_retail
 
-THE NUMBERS. Bootstrap of the verdict, the rounds resampled whole, on the samples of run 51581376226 (24 loads of a new page per browser, modules at birth) and of run 51577868939 (same
-page, which the import does not touch). With ``LOADS`` = 10, 24, 40 the rank-sum criterion at ``ALPHA`` called the new-page difference of ``domContentLoadedEventEnd`` gone in 91, 44, 11 of 100 runs
-on Linux and 84, 15, 1 on Windows: it is not used on the declared readings. This criterion, at 40, calls a declared difference that is there gone or grown in under 1 run of 1000 for every arm and
-system (the worst is a new page on Linux: 7 of 10000 for ``loadEventEnd``, 10 of 10000 for any of its three readings; at 32 ``loadEventEnd`` alone is 17). The price: if a difference went to
-zero, one run would call it gone only about 1 time in 2. Without the import at birth the new-page difference of the two instants is called grown in 98 and more of 100 runs. On Linux the gap of
-2 ms is not told from zero with that certainty, so its floor is -1: only its growth, or ours shorter, is red.
+THE NUMBERS. A declared reading is not used with the rank-sum criterion (with ``LOADS`` = 10, 24, 40 it called the new-page difference of ``domContentLoadedEventEnd`` gone in 91, 44, 11 of 100
+runs on Linux and 84, 15, 1 on Windows, bootstrap of the samples of run 51581376226). On a new page under Windows the difference grows with how slow the machine is (run 51614764635, 24 jobs,
+one machine each: correlation 0.83 between the difference of ``loadEventEnd`` and the time of retail, difference from 7.3 to 32.1 ms), so a ceiling in ms measured in one run is not one of the
+machines a run can get (gate 51610741143 was red at 21.9, 34.0 and 17.1 ms against 13, 13 and 7). The ceiling is there a ``Share`` of the median of retail over the loads of the same run: the
+mean plus 3.09 standard deviations (99.9% of a normal distribution) of difference over median of retail in 25 jobs, those 24 and the job of that gate, rounded up to 0.05: 0.60, 0.75, 1.30.
+8 jobs with the published engine 77, whose content processes import Juggler at their first document (run 51616303405), read from 0.75 to 1.20 for ``domContentLoadedEventEnd`` and
+from 0.76 to 1.06 for ``loadEventEnd``: losing the import at birth is red on both, not on the gap (0.54 to 1.29). The other ceilings are in ms, from the bootstrap of run 51581376226 and of run
+51577868939 (same page, which the import does not touch), and held in 8 Linux jobs of run 51614764635 (at most 6.8, 7.7 and 3.6 ms against 17, 17 and 7). On Linux the gap of 2 ms is not told
+from zero with certainty, so its floor is -1: only its growth, or ours shorter, is red.
 stock-test: tests/test_a_long_page_reads_the_same_with_translations_off_as_on_retail_e2e.py::test_a_long_page_in_another_language_reads_as_on_retail
 """
 from __future__ import annotations
 
 import contextlib
 import functools
+import statistics
 import sys
 import threading
 import time
@@ -73,10 +77,15 @@ TIMES = {"dom_content_loaded": "responseEnd to domContentLoadedEventEnd",
          "load": "responseEnd to loadEventEnd",
          "longest_gap": "the longest gap between two turns of the zero-delay timer chain in the first 2 s",
          "long_tasks": "the total duration of the long tasks"}
-#: What F372 declares, per (system, arm): for each declared reading the floor and the ceiling in ms of the mean of the middle half of the per-round differences ours minus retail (module docstring).
+class Share(float):
+    """A ceiling given as a share of the median of retail over the loads of the run, for a difference that grows with how slow the machine is."""
+
+
+#: What F372 declares, per (system, arm): for each declared reading the floor in ms and the ceiling, in ms or a ``Share``, of the mean of the middle half of the per-round differences ours minus
+#: retail (module docstring).
 _SAME_PAGE = {"dom_content_loaded": (0, 7), "load": (0, 7)}
 DECLARED = {
-    ("win32", False): {"dom_content_loaded": (0, 13), "load": (0, 13), "longest_gap": (0, 7)},
+    ("win32", False): {"dom_content_loaded": (0, Share(0.60)), "load": (0, Share(0.75)), "longest_gap": (0, Share(1.30))},
     ("linux", False): {"dom_content_loaded": (0, 17), "load": (0, 17), "longest_gap": (-1, 7)},
     ("win32", True): _SAME_PAGE,
     ("linux", True): _SAME_PAGE,
@@ -254,11 +263,12 @@ def _verdict(retail: Dict[str, Any], ours: Dict[str, Any], declared: Dict[str, T
         mine = [load["times"][name] for load in ours["loads"]]
         if name in declared:
             floor, ceiling = declared[name]
+            limit = ceiling * statistics.median(theirs) if isinstance(ceiling, Share) else ceiling
             middle = _middle_mean([m - t for m, t in zip(mine, theirs)])
             if middle <= floor:
                 out.append("%s (%s): what F372 declares is gone, ours minus retail %.1f ms, floor %s: ours %r, retail %r" % (name, what, middle, floor, mine, theirs))
-            elif middle > ceiling:
-                out.append("%s (%s): what F372 declares has grown, ours minus retail %.1f ms, ceiling %s: ours %r, retail %r" % (name, what, middle, ceiling, mine, theirs))
+            elif middle > limit:
+                out.append("%s (%s): what F372 declares has grown, ours minus retail %.1f ms, ceiling %.1f ms: ours %r, retail %r" % (name, what, middle, limit, mine, theirs))
             continue
         theirs, mine = theirs[:DOCUMENT_LOADS], mine[:DOCUMENT_LOADS]
         for direction, p in (("longer", _rank_sum_p(theirs, mine)), ("shorter", _rank_sum_p(mine, theirs))):
