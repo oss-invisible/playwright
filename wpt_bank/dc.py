@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import json
+import subprocess
 import os
 import tempfile
 import time
@@ -97,27 +98,42 @@ def main() -> int:
 
         with InvisiblePlaywright(seed=run.SEED, binary_path=run.ENGINE, headless=True, timezone=run.ZONE, locale=run.LANGUAGE) as browser:
             dpr = browser.new_page().evaluate("devicePixelRatio")
-        with contextlib.ExitStack() as stack:
-            theirs = stack.enter_context(run.Retail(retail, dpr, trust_model))
-            mine = stack.enter_context(hunt.apart(run.ours(trust_model, dpr)))
-            deadline = time.monotonic() + args.minutes * 60
-            turn = 0
-            while time.monotonic() < deadline:
-                for side, go in (("retail", theirs.go), ("ours", mine)):
-                    page = TRACED if turn % 3 else SOURCE
-                    got, lines = load(go, reports, page)
-                    arm = f"{side} {'traced' if page == TRACED else 'plain'}"
-                    counts.setdefault(arm, []).append(got)
-                    print(f"LOAD {arm} {json.dumps(got)}", flush=True)
-                    outcome = (arm, got["tally"].get(0, 0) > 1)
-                    if lines and shown.get(outcome, 0) < 2:
-                        shown[outcome] = shown.get(outcome, 0) + 1
-                        for line in lines[:120]:
-                            print(f"STEP {arm} passed={outcome[1]} #{shown[outcome]} {line}", flush=True)
-                turn += 1
-    for arm, got in sorted(counts.items()):
-        print(f"TOTAL {arm}: loads {len(got)}, with more than one pass {sum(g['tally'].get(0, 0) > 1 for g in got)}", flush=True)
+        def theirs():
+            return run.Retail(retail, dpr, trust_model)
+
+        def mine():
+            return hunt.apart(run.ours(trust_model, dpr))
+
+        # Which browser was already up, with one load of the page done, when the measured one started.
+        phases = (("retail-alone", None, theirs), ("retail-after-retail", theirs, theirs), ("retail-after-ours", mine, theirs),
+                  ("ours-after-retail", theirs, mine), ("retail-alone-again", None, theirs))
+        for phase, before, measured in phases:
+            with contextlib.ExitStack() as stack:
+                def up(maker):
+                    got = stack.enter_context(maker())
+                    return got.go if isinstance(got, run.Retail) else got
+
+                if before:
+                    print(f"LOAD {phase} first {json.dumps(load(up(before), reports, SOURCE)[0])}", flush=True)
+                go = up(measured)
+                for n in range(6):
+                    print(f"LOAD {phase} {n} {json.dumps(load(go, reports, SOURCE)[0])}", flush=True)
+                    if n == 0:
+                        holders(phase)
     return 0
+
+
+def holders(phase: str) -> None:
+    """Who holds the mDNS port on the runner while the measured browser runs."""
+    names = {}
+    for line in subprocess.run(["tasklist", "/fo", "csv", "/nh"], capture_output=True, text=True).stdout.splitlines():
+        part = line.split('","')
+        if len(part) > 1:
+            names[part[1]] = part[0].strip('"')
+    for line in subprocess.run(["netstat", "-ano", "-p", "UDP"], capture_output=True, text=True).stdout.splitlines():
+        part = line.split()
+        if len(part) == 4 and part[1].endswith(":5353"):
+            print(f"PORT {phase} {part[1]} {names.get(part[3], '?')} {part[3]}", flush=True)
 
 
 if __name__ == "__main__":
