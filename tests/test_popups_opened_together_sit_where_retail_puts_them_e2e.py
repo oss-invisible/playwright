@@ -18,11 +18,13 @@ from math import floor
 from typing import Any, Dict
 
 import pytest
+import sys
 from _fission_frames import Sites
 from _retail_reference import SEND_JS, BrokenControl, PlaywrightDriver, RetailDriver, RetailSession, retail_executable
 from _waits import GESTURE_NEVER_EXPIRES, wait_until
 
-pytestmark = pytest.mark.e2e
+# wall_clock: a reference that reads the focus has the desktop of the job alone (on Windows one desktop has one foreground window; on Linux each session has its own X display)
+pytestmark = [pytest.mark.e2e, *([pytest.mark.wall_clock] if sys.platform == "win32" else [])]
 
 POPUPS = 6
 

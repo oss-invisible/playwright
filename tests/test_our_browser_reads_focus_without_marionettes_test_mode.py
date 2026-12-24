@@ -5,7 +5,8 @@ Marionette sets ``focusmanager.testmode`` (``remote/shared/RecommendedPreference
 focus or input, passes ``PRODUCT_FOCUS_PREFS`` (``_stock_twin.py``) in ``extra_prefs``, or turns all of Marionette's prefs off (``remote.prefs.recommended``). A test that needs no Marionette
 starts none. A reference (retail or stock), launched with ``args=`` or by hand, has the recommended prefs of Marionette off (``RETAIL_FOCUS_PREFS``, or the pref written out), in the call or in the
 functions of its module that build the prefs; no file that reads focus or input asks a session to keep them (``marionette_recommended=True``). The shared references (``SHARED``) turn them off only for
-a test that says it reads focus: a file that reads focus or input and uses one passes ``reads_focus=True``. A test that does not read focus keeps the references as they are (with those prefs off, the
+a test that says it reads focus: a file that reads focus or input and uses one passes ``reads_focus=True``. A file that passes ``reads_focus=True``
+also runs alone (``wall_clock`` on the module): a desktop has one foreground window. A test that does not read focus keeps the references as they are (with those prefs off, the
 translations panel of retail opens on a page in another language).
 """
 from __future__ import annotations
@@ -108,6 +109,25 @@ def test_the_check_sees_a_launch_that_keeps_the_test_mode():
     assert _offenders("test_x.py", 'PREFS = {"remote.prefs.recommended": False}\n' + launch) == []
     assert _offenders("_helper.py", "launch(extra_args=['-marionette'])\n") == [1]
     assert _offenders("test_x.py", "launch(extra_args=['-marionette'])\n") == []
+
+
+def _shared_desktop(source: str) -> bool:
+    """A file whose reference reads the focus and that runs beside other browsers: it lacks ``wall_clock`` on the module."""
+    tree = ast.parse(source)
+    reads = any(k.arg == "reads_focus" and isinstance(k.value, ast.Constant) and k.value.value is True for n in ast.walk(tree) if isinstance(n, ast.Call) for k in n.keywords)
+    alone = any(isinstance(n, ast.Assign) and any(getattr(t, "id", None) == "pytestmark" for t in n.targets) and "wall_clock" in ast.unparse(n.value) for n in tree.body)
+    return reads and not alone
+
+
+def test_every_reference_that_reads_focus_has_the_desktop_of_the_job_alone():
+    found = [path.name for path in sorted(TESTS.glob("test_*_e2e.py")) if _shared_desktop(path.read_text(encoding="utf-8"))]
+    assert not found, "a foreground window is one per desktop; these files read the focus of a reference and run beside other browsers (mark the module wall_clock): %r" % found
+
+
+def test_the_check_sees_a_reference_that_shares_the_desktop():
+    body = "def test_x(b):\n    run_retail_twin(CASE, b, measure, reads_focus=True)\n"
+    assert _shared_desktop("pytestmark = pytest.mark.e2e\n" + body)
+    assert not _shared_desktop("pytestmark = [pytest.mark.e2e, pytest.mark.wall_clock]\n" + body)
 
 
 def test_no_reference_reads_focus_under_marionettes_recommended_prefs():

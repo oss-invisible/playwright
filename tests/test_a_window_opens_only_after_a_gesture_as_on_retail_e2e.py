@@ -14,6 +14,7 @@ import json
 from typing import Any, Dict
 
 import pytest
+import sys
 
 from _fission_frames import Sites
 from _retail_reference import Driver, run_retail_twin
@@ -21,7 +22,8 @@ from _waits import open_by_key
 from _stock_twin import both, differences
 from _window_origin import CASES, DEADLINE_S, wait_for
 
-pytestmark = pytest.mark.e2e
+# wall_clock: a reference that reads the focus has the desktop of the job alone (on Windows one desktop has one foreground window; on Linux each session has its own X display)
+pytestmark = [pytest.mark.e2e, *([pytest.mark.wall_clock] if sys.platform == "win32" else [])]
 
 #: The blocker does not read the scale of the screen: one case of the retail runs.
 CASE = sorted(CASES)[0]

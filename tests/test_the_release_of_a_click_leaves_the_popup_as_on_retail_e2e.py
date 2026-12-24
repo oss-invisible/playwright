@@ -11,12 +11,14 @@ from __future__ import annotations
 from typing import Any, Dict
 
 import pytest
+import sys
 from _fission_frames import Sites
 from _retail_reference import Driver, run_retail_twin
 from _window_origin import DEADLINE_S, wait_for
 from test_the_release_of_a_gesture_leaves_the_popup_in_front_e2e import CASE, EXPECTED, IN_FRONT, LOADED, OPENER, POPUP, READ
 
-pytestmark = pytest.mark.e2e
+# wall_clock: a reference that reads the focus has the desktop of the job alone (on Windows one desktop has one foreground window; on Linux each session has its own X display)
+pytestmark = [pytest.mark.e2e, *([pytest.mark.wall_clock] if sys.platform == "win32" else [])]
 
 
 def _click_that_opens(url: str):

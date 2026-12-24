@@ -30,11 +30,13 @@ from __future__ import annotations
 from typing import Any, Dict, List
 
 import pytest
+import sys
 from _fission_frames import Sites
 from _stock_twin import BrokenControl, Chrome, both, differences, run_twin
 from _window_origin import CASES, DEADLINE_S, observe, wait_for
 
-pytestmark = pytest.mark.e2e
+# wall_clock: a reference that reads the focus has the desktop of the job alone (on Windows one desktop has one foreground window; on Linux each session has its own X display)
+pytestmark = [pytest.mark.e2e, *([pytest.mark.wall_clock] if sys.platform == "win32" else [])]
 
 #: The input, 200 x 30 at (20, 20); the far box, 250 x 100 at (450, 250), and the point of the press, its centre. The smallest viewport of the cases is 800 x 479 CSS pixels, so every point is inside it.
 INPUT_CENTRE = (120, 35)
