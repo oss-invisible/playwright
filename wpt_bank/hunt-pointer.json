@@ -1,0 +1,13 @@
+{
+  "line": "e78-lettura-4",
+  "run_id": 51519461973,
+  "series_sha": "235b9c772689fd5ab627c0bfd186f62dac852d5e",
+  "core_sha": "b78feea18429749cb4c40a867f98196777884994",
+  "seal_tag": "firefox-78-candidate",
+  "systems": {
+    "linux-x86_64": {
+      "artifact": "asset-linux-x86_64",
+      "sha256": "44a501994d57a718e511e41589a8bb37ba01fc34540a357c23c4e13c50174a18"
+    }
+  }
+}

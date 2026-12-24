@@ -1,0 +1,191 @@
+# Temporary, on the probe branch probe/f341 only (never merged): the four pages of F341-F344, 25 passes a side in each job, four Linux jobs, on the engine of the fourth reading.
+name: web-tests-hunt
+
+on:
+  push:
+    branches: [probe/f341]
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  GITHUB_TOKEN: ${{ github.token }}
+
+jobs:
+  core-on-index:
+    uses: ./.github/workflows/core-on-index.yml
+    with:
+      from-branch: true
+      caller: web-tests-hunt
+
+  linux-deps:
+    uses: ./.github/workflows/linux-deps.yml
+    with:
+      name: web-tests-hunt
+      packages: xvfb libnss3-tools pulseaudio pulseaudio-utils
+      playwright_wrapper_ref: ${{ github.sha }}
+
+  hunt:
+    name: ${{ startsWith(matrix.os, 'windows') && 'windows' || 'linux' }} ${{ matrix.engine }} ${{ matrix.job }}
+    needs: [core-on-index, linux-deps]
+    runs-on: ${{ matrix.os }}
+    env:
+      SYSTEM: ${{ startsWith(matrix.os, 'windows') && 'windows' || 'linux' }}
+      TEMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
+      TMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
+    timeout-minutes: 85
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04]
+        engine: ['78c4']
+        job: [0, 1, 2, 3]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { fetch-depth: 1, persist-credentials: false }
+      - name: The screen, the time zone and the system animations of the Windows runner, before either browser starts
+        if: env.SYSTEM == 'windows'
+        shell: pwsh
+        run: |
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force
+          tzutil /s "Pacific Standard Time"
+          Add-Type -Namespace Invpw -Name User -MemberDefinition @'
+          [DllImport("user32.dll", EntryPoint = "SystemParametersInfo")] public static extern bool Set(uint action, uint param, System.IntPtr value, uint flags);
+          [DllImport("user32.dll", EntryPoint = "SystemParametersInfo")] public static extern bool Get(uint action, uint param, ref bool value, uint flags);
+          '@
+          # SPI_SETCLIENTAREAANIMATION: the runner image has the animations off, and a page reads it (prefers-reduced-motion, smooth scrolling).
+          [Invpw.User]::Set(0x1043, 0, [IntPtr]1, 3) | Out-Null
+          $on = $false
+          [Invpw.User]::Get(0x1042, 0, [ref]$on, 0) | Out-Null
+          if (-not $on) { throw "the system animations of the runner are still off" }
+      - name: The time zone of the Linux runner, the one ours declares
+        if: env.SYSTEM == 'linux'
+        run: sudo timedatectl set-timezone America/Los_Angeles
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with: { python-version: '3.11' }
+      - name: The commit of the suite
+        id: suite
+        run: echo "sha=$(tr -d '[:space:]' < wpt_bank/SHA)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          repository: web-platform-tests/wpt
+          ref: ${{ steps.suite.outputs.sha }}
+          path: wpt
+          persist-credentials: false
+          sparse-checkout: |
+            docs
+            tools
+            resources
+            common
+            fonts
+            images
+            media
+            interfaces
+            css/support
+            css/fonts
+            html/resources
+            html/common
+            service-workers/service-worker/resources
+      - name: The folders of the suite that folders.json names
+        run: git -C wpt sparse-checkout add $(python wpt_bank/folders.py list | tr -d '\r')
+      - name: the core built from the branch (a branch round whose pin is not on the index yet)
+        uses: ./.github/actions/core-from-branch
+        with:
+          artifact: ${{ needs.core-on-index.outputs.artifact }}
+      - name: The Linux packages (the run's linux-deps job)
+        if: env.SYSTEM == 'linux'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: ${{ needs.linux-deps.outputs.artifact }}
+          path: /tmp/linux-deps
+      - name: System deps
+        if: env.SYSTEM == 'linux'
+        run: |
+          set -euo pipefail
+          sudo mkdir -p /tmp/linux-deps-apt/lists/partial /tmp/linux-deps-apt/parts
+          echo "deb [trusted=yes] file:/tmp/linux-deps ./" | sudo tee /tmp/linux-deps-apt/sources.list >/dev/null
+          APT="-o Dir::Etc::SourceList=/tmp/linux-deps-apt/sources.list -o Dir::Etc::SourceParts=/tmp/linux-deps-apt/parts -o Dir::State::Lists=/tmp/linux-deps-apt/lists -o Acquire::Languages=none"
+          sudo apt-get $APT update
+          sudo cp /tmp/linux-deps/*.deb /var/cache/apt/archives/
+          sudo apt-get $APT install -y --no-download --no-install-recommends $(cat /tmp/linux-deps/roots.txt)
+      - name: A sound output and a microphone that go nowhere, the same for both browsers (the runner has no sound card)
+        if: env.SYSTEM == 'linux'
+        run: |
+          set -euo pipefail
+          mkdir -m 700 "$RUNNER_TEMP/xdg"
+          export XDG_RUNTIME_DIR="$RUNNER_TEMP/xdg"
+          pulseaudio --start --exit-idle-time=-1
+          pactl load-module module-null-sink sink_name=speaker rate=48000
+          pactl load-module module-remap-source master=speaker.monitor source_name=microphone
+          pactl set-default-sink speaker
+          pactl set-default-source microphone
+          pactl load-module module-native-protocol-unix auth-anonymous=1 socket=/tmp/invpw-pulse
+          # In the client configuration and not in the environment: a browser on a display of its own is started without PULSE_SERVER and XDG_RUNTIME_DIR.
+          mkdir -p "$HOME/.config/pulse"
+          printf 'default-server = unix:/tmp/invpw-pulse\nautospawn = no\n' > "$HOME/.config/pulse/client.conf"
+          env -u XDG_RUNTIME_DIR pactl info
+          env -u XDG_RUNTIME_DIR pactl list short sources
+      - name: The wrapper, and what the test server needs
+        run: |
+          set -euo pipefail
+          python -m pip install ".[dev]" -r wpt/tools/serve/requirements.txt -r wpt/tools/manifest/requirements.txt -r wpt/tools/webtransport/requirements.txt
+      - name: The security state (a fixed directory of the repository)
+        run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
+      - name: The engine of the round (published firefox-77)
+        if: matrix.engine == '77'
+        uses: ./.github/actions/engine
+        with:
+          core-source: ${{ needs.core-on-index.outputs.source }}
+          core-sha: ${{ needs.core-on-index.outputs.core_sha }}
+      - name: The engine and the core of the fourth 78 reading (series run 51519461973)
+        if: matrix.engine == '78c4'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          CORE_SHA="$(python -c "import json;print(json.load(open('wpt_bank/hunt-pointer.json'))['core_sha'])")"
+          python -m pip install --no-deps --force-reinstall "git+https://github.com/oss-invisible/core@$CORE_SHA"
+          TEMP_DIR="$RUNNER_TEMP"
+          if command -v cygpath > /dev/null 2>&1; then TEMP_DIR="$(cygpath -m "$RUNNER_TEMP")"; fi
+          SEAL_TAG="$(python scripts/ci_engine_candidate.py resolve --os "$SYSTEM" --core-source branch --core-sha "$CORE_SHA" --pointer wpt_bank/hunt-pointer.json --out "$TEMP_DIR/engine-plan.json" | sed -n 's/^seal_tag=//p' | tr -d '\r')"
+          FF="$(python scripts/ci_engine_candidate.py download --plan "$TEMP_DIR/engine-plan.json" --dest "$TEMP_DIR/engine" | tail -n 1 | tr -d '\r')"
+          [ -f "$FF" ]
+          INVISIBLE_CORE_AUTOFIX=off INVISIBLE_CORE_PIN=allow python -m invisible_core seal --binary "$FF" --tag "$SEAL_TAG" -o "$TEMP_DIR/engine.seal.json"
+          { echo "INVPW_BINARY_PATH=$FF"; echo "INVISIBLE_SEAL_FILE=$TEMP_DIR/engine.seal.json"; echo "INVISIBLE_CORE_PIN=allow"; echo "INVISIBLE_CORE_AUTOFIX=off"; } >> "$GITHUB_ENV"
+      - uses: ./.github/actions/retail-firefox
+        timeout-minutes: 3
+      - name: The test server's names, and its list of tests
+        run: |
+          set -euo pipefail
+          # a checkout with no .git makes the manifest read the folders that are there
+          rm -rf wpt/.git
+          cd wpt
+          python wpt --skip-venv-setup --venv "$RUNNER_TEMP/venv" make-hosts-file > "$RUNNER_TEMP/hosts"
+          if [ "$SYSTEM" = linux ]; then sudo tee -a /etc/hosts < "$RUNNER_TEMP/hosts" >/dev/null; else cat "$RUNNER_TEMP/hosts" >> /c/Windows/System32/drivers/etc/hosts; fi
+          python wpt --skip-venv-setup --venv "$RUNNER_TEMP/venv" manifest --no-download -p "$RUNNER_TEMP/MANIFEST.json"
+      - name: Swap on the Linux runner, for the pages that fill its memory in both browsers (hr-time/timing-attack)
+        if: env.SYSTEM == 'linux'
+        run: |
+          sudo fallocate -l 16G /mnt/wpt-swap
+          sudo chmod 600 /mnt/wpt-swap
+          sudo mkswap /mnt/wpt-swap
+          sudo swapon /mnt/wpt-swap
+          free -h
+      - name: The hunt
+        timeout-minutes: 38
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          BINARY="${INVPW_BINARY_PATH:-$FF}"
+          if command -v cygpath > /dev/null 2>&1; then BINARY="$(cygpath -m "$BINARY")"; fi
+          RUN=(python -u wpt_bank/run.py --wpt wpt --manifest "$RUNNER_TEMP/MANIFEST.json" --venv "$RUNNER_TEMP/venv" --out out --shard 0 --shards 1 --pages wpt_bank/f341.txt --repeats 25)
+          if [ "$SYSTEM" = linux ]; then xvfb-run -a -s "-screen 0 1920x1080x24 -noreset" "${RUN[@]}"; else "${RUN[@]}"; fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: hunt-${{ env.SYSTEM }}-${{ matrix.engine }}-${{ matrix.job }}
+          path: out
