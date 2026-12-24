@@ -1,7 +1,9 @@
 """A frame of another site lives in another process, and the client hears the same
-contexts for it as for a frame of the page's own site: the initial about:blank and
-the document. Stock Playwright, which keeps every site in one process, hears those
-two.
+contexts for it as for a frame of another origin of the page's own site, which
+stays in the page's process: the initial about:blank and the document. A frame of
+the page's own origin hears one: its document takes the window of the initial
+about:blank (Gecko, ``nsGlobalWindowOuter::WouldReuseInnerWindow``: an uncommitted
+initial document and the same origin).
 
 The process of a frame of another site starts on a transient about:blank of its
 own, which no script of the page sees. Contexts announced for it could be taken
@@ -87,9 +89,11 @@ def test_the_contexts_of_a_frame_do_not_depend_on_its_site(firefox_binary, monke
     async def body(context):
         page = await _page(context)
         assert await _attach_and_read(page, TOP + "same") == TOP + "same"
+        assert await _attach_and_read(page, "http://sub.site.test/child") == "http://sub.site.test/child"
         assert await _attach_and_read(page, "http://other.test/child") == "http://other.test/child"
         counts = _main_contexts(seen)
-        assert len(counts) == 2 and counts[1] == counts[0], (counts, seen)
+        # same origin, same site of another origin, another site
+        assert counts == [1, 2, 2], (counts, seen)
 
     _drive(firefox_binary, body)
 
