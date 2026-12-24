@@ -7023,5 +7023,15 @@
   "fix": "oss-invisible/playwright@c4812a2bb15d9625de04ad5425cf68d46449d403",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_copied_html_is_shaped_as_on_windows_e2e.py::test_a_contenteditable_reads_the_fragment_of_a_copy",
+  "os": [
+   "windows"
+  ],
+  "defect": "The retail half of a copy and paste read the page only through wrappedJSObject, which the retail window under Marionette did not have, and both tests failed before they compared anything",
+  "fix": "oss-invisible/playwright@a78f449a0b36f6721c7e7133311635a33ee419f5",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
  }
 ]
