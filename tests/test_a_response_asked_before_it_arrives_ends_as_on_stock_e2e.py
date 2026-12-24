@@ -1,5 +1,6 @@
 """`request.response()` asked while the server holds the answer waits, as on Playwright's own Firefox, whose outcomes ours are compared
-with (the response, a redirect, a request that fails, a page that closes, a page that crashes).
+with (the response, a redirect, a request that fails, a page that closes, a page that crashes). The page that closes and the page that crashes are compared from firefox-78 on: an older engine
+says the end of the request before the page goes, and `response()` ends as None.
 """
 from __future__ import annotations
 
@@ -112,7 +113,7 @@ async def _what_response_says(browser, site):
     return said
 
 
-def test_the_response_asked_before_it_arrives_ends_as_on_stock(firefox_binary, holds):
+def test_the_response_asked_before_it_arrives_ends_as_on_stock(firefox_binary, holds, engine_reaches):
     from invisible_playwright.async_api import InvisiblePlaywright
 
     stock_playwright = importlib.import_module("playwright.async_api").async_playwright
@@ -136,4 +137,7 @@ def test_the_response_asked_before_it_arrives_ends_as_on_stock(firefox_binary, h
     assert [outcome[0] for outcome in stock.values()] == [True] * 6, stock
     assert [stock[path][1] for path in ("/answered", "/moved", "/after", "/dropped")] == [200, 302, 200, None], stock
     assert stock["/crashed"][1] == "Error" and stock["/crashed"][2].endswith("Page crashed"), stock
+    if not engine_reaches("firefox-78"):      # the engine before it says requestFailed for what a page that goes was loading
+        for path in ("/closed", "/crashed"):
+            del ours[path], stock[path]
     assert ours == stock, "ours %r, stock %r" % (ours, stock)
