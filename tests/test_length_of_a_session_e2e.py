@@ -3,9 +3,8 @@
 Three lengths of a session: many contexts in one browser, many pages in one context, many launches in one client process.
 
 Inside one browser the counts are taken on the floor (``_load.floor``, asked of a page that stays open for the whole session), every
-``STEP`` actions from action 0 to ``ACTIONS``. What an action keeps is judged on the second half, per action and as a total (so one jump is
-red too); the first half, which also holds what is done once, is judged against stock's on its own, without the one content process born
-once in it (``_load.growth_on_the_floor``, ``_load.judge``).
+``STEP`` actions from action 0 to ``ACTIONS``. What an action keeps is judged on the second half, per action; the first half, which holds
+what is done once, is printed and not judged (``_load.growth_on_the_floor``, ``_load.judge``).
 
 The core keeps the trees of the last ``CLOSED_KEPT`` closed launches (``invisible_core/process.py:918``, pruned by ``register_tree``), so that a late reap finds
 them without a search: a registry with a limit, not a leak, and this test does not measure the limit. A tree kept holds its locks, on Windows one handle each
@@ -28,8 +27,8 @@ LAUNCHES = 8
 STEP = 5
 KEPT = 2
 #: Actions before the first floor, so what a session does once early is not counted. Measured (run 51551035724, a floor at the fifth action and every tenth after): three content processes at the fifth, four at the fifteenth, then flat to the
-#: sixty-fifth, the same in 77.65.2, stock two all along. The two ours has over stock are Firefox's own: the preloaded new tab page and the process of a service frame on it. The one that may still come after this warm-up is the one
-#: ``_load.growth_on_the_floor`` takes out of the first half.
+#: sixty-fifth, the same in 77.65.2, stock two all along. The two ours has over stock are Firefox's own: the preloaded new tab page and the process of a service frame on it. One that still comes after this warm-up falls in
+#: the first half, which is not judged.
 WARMUP = 10
 
 

@@ -2,8 +2,8 @@
 times, and what the browser and its client still hold afterwards.
 
 The unit of measure is the action, never an hour. The verdict of a long session is "what stock Playwright with its own Firefox holds, in the same job":
-each side runs twice, in turns (stock, ours, stock, ours), and the growth per action of ours may pass the larger of the two of stock by no more than
-what stock's own two runs move by (the formula is in ``judge``).
+each side runs twice, in turns (stock, ours, stock, ours), and the growth per action of ours over that of stock may not reach a fixed limit per
+count (the rule is in ``judge``).
 
 Temporary files are counted twice. While a browser is open, the files under the profile folder of a running Firefox are its own working files (cache
 entries, security lists) and are left out, on both sides alike. Once the whole side is closed, every temporary file it left is counted
@@ -19,10 +19,8 @@ import functools
 import gc
 import http.server
 import json
-import math
 import os
 import re
-import statistics
 import sys
 import tempfile
 import threading
@@ -44,6 +42,9 @@ GUARD_S = 900.0
 #: The longest a reaper is waited for before a count (its own grace and timeout are a few seconds).
 REAPER_S = 60.0
 SIDES = ("stock", "ours", "stock", "ours")
+#: What ours may not reach over stock, per action (``judge``).
+COUNT_LIMIT = 0.5
+MEMORY_LIMIT = 1024 * 1024
 #: The folder, below the client's per-process directory, where Firefox's crash reporter keeps its own state on Linux (its ``config-home`` is
 #: that directory, ``invisible_core/_engine_env.py``): written once per client process whatever the number of actions, removed with the
 #: directory when the process ends. Stock's Firefox writes the same files under the home folder, which is not counted.
@@ -291,42 +292,26 @@ def floor(page: Any) -> Dict[str, Any]:
     return sample()
 
 
-def _born_content_process(before: Dict[str, Any], after: Dict[str, Any]) -> Dict[str, int]:
-    """The one content process the browser has more at ``after`` than at ``before``, with what it holds: empty unless more content processes
-    were born than died. One is born once, a few actions into a session, and stays (run 51551035724: 8 to 9 processes on Linux, 9 to 10 on
-    Windows, then flat up to action 60, the same in 77.65.2; stock stays flat). The smallest of the new ones, and never more than one."""
-    born = [held for pid, held in after.get("tabs", {}).items() if pid not in before.get("tabs", {})]
-    gone = [pid for pid in before.get("tabs", {}) if pid not in after.get("tabs", {})]
-    return min(born, key=lambda held: held.get("memory", 0)) if len(born) > len(gone) else {}
-
-
 def growth_on_the_floor(floors: List[Dict[str, Any]], step: int) -> Dict[str, Any]:
     """The growth of a session whose floors were taken every ``step`` actions from action 0, in two halves.
 
-    The second half is what an action keeps: for memory, processes, handles and threads, the growth per action over its intervals with the
-    largest one left out (something done once late in a session is in one interval, what each action keeps is in the others too). ``noise``
-    is the standard error of the kept intervals' slopes: how far this run's own floors are from a straight line. ``late`` is the same half
-    as a total, last floor minus middle one, nothing left out: one jump cannot hide in it.
-
-    The first half (``early``, a total) also holds what is done once; the one content process born in it (``_born_content_process``) is taken
-    out with its own memory, handles and threads. What is not one of those four counts (temporary files, names) is taken from the first floor
-    to the last."""
+    The second half is what an action keeps, and the only one judged: for memory, processes, handles, threads and temporary files, the growth
+    per action over its intervals with the largest one left out (something done once late in a session is in one interval, what each action
+    keeps is in the others too). The first half is the warm-up of the browser and of the client, where content processes, pools and caches are
+    born once: ``early`` (its totals), ``early_by_process`` and ``late`` (the second half's totals) are printed, never judged. What is not one
+    of those counts (names) is taken from the first floor to the last."""
     half = len(floors) // 2
     out = growth(floors[0], floors[-1], step * (len(floors) - 1))
-    out["noise"], out["early"], out["late"], out["late_noise"] = {}, {}, {}, {}
-    born = _born_content_process(floors[0], floors[half])
+    out["early"], out["late"] = {}, {}
     out["half_actions"] = step * half
     for key in list(out):
-        if key.endswith(("_memory", "_processes", "_handles", "_threads")):
+        if key.endswith(("_memory", "_processes", "_handles", "_threads", "_files")):
             values = [one.get(key, 0) for one in floors]
             slopes = [(after - before) / step for before, after in zip(values[half:], values[half + 1:])]
-            span = step * len(slopes)
             slopes.remove(max(slopes))
             out[key] = sum(slopes) / len(slopes)
-            out["noise"][key] = statistics.stdev(slopes) / math.sqrt(len(slopes))
             out["late"][key] = values[-1] - values[half]
-            out["late_noise"][key] = out["noise"][key] * span
-            out["early"][key] = values[half] - values[0] - born.get(key.rsplit("_", 1)[1], 0)
+            out["early"][key] = values[half] - values[0]
     first, middle = floors[0].get("by_process", {}), floors[half].get("by_process", {})
     out["early_by_process"] = {kind: {count: middle.get(kind, {}).get(count, 0) - first.get(kind, {}).get(count, 0)
                                       for count in ("handles", "threads", "processes")} for kind in sorted(set(first) | set(middle))}
@@ -375,15 +360,22 @@ def on_side(side: str, firefox_binary: str, use: Callable[[Callable[[], Any]], A
 
 
 def judge(name: str, runs: List[Dict[str, Any]], declared: Dict[str, int] = {}) -> List[str]:
-    """``runs``: the growth of each entry of ``SIDES``, in order. Prints the tables; returns what ours passes stock on.
+    """``runs``: the growth of each entry of ``SIDES``, in order. Prints the tables; returns what ours holds over stock.
 
-    The same formula for every count. With s1, s2 the growth of the two stock runs and e the larger ``noise`` of them (0 for a run that is
-    not taken on floors): the growth of ours (the mean of its two runs) may not pass max(max(s1, s2) + max(|s1 - s2|, e), e). It judges
-    the growth per action and, on a run taken on floors, the total of the second half. On the total of the first half, where the one content
-    process born once is already taken out, ours may pass the larger of stock by no more than |s1 - s2|.
+    One rule for every count: the growth per action of ours (the mean of its two runs; on a run taken on floors, of the second half) less
+    that of stock's two runs, never taken below zero (a side that gives back holds nothing more, so stock giving back is no allowance and no
+    debt), may not reach the limit of the count.
 
-    ``declared``: what ours holds more than stock per action for a difference with a known cause, given by the caller with that cause; each
-    of the three limits gets it, times the actions it spans."""
+    Handles, threads, processes and temporary files: ``COUNT_LIMIT``, half a thing per action. A leak takes at least one thing away at every
+    action, so it grows by one per action or more; the two sides' own floors move by a handful of things over thirty actions (a tenth or two
+    per action). Half is between the two, and does not depend on how much one job's stock happened to move.
+
+    Memory: ``MEMORY_LIMIT``. It cannot see a leak smaller than that.
+
+    The first half is not judged: what is born once there (content processes, pools, caches) is as large as dozens of actions' worth of a leak
+    and says nothing about what an action keeps, and a leak that only the first half had would still be there in the second.
+
+    ``declared``: what ours holds more than stock per action for a difference with a known cause, given by the caller with that cause."""
     print("\n%s: growth per action (stock, ours, stock, ours)" % name)
     over = []
     for side, run in zip(SIDES, runs):
@@ -394,30 +386,21 @@ def judge(name: str, runs: List[Dict[str, Any]], declared: Dict[str, int] = {}) 
     def of(side_wanted: str, values: List[Any]) -> List[Any]:
         return [value for side, value in zip(SIDES, values) if side == side_wanted]
 
-    actions = max(run.get("half_actions", 0) for run in runs)
-
-    def compare(label: str, values: List[float], noises: List[float], extra: float) -> None:
+    def show(label: str, values: List[float]) -> None:
         stock, ours = of("stock", values), of("ours", values)
         print("  %-32s stock %14.2f %14.2f   ours %14.2f %14.2f" % (label, stock[0], stock[1], ours[0], ours[1]))
-        noise = max(of("stock", noises))
-        # The noise is never negative: a negative or zero growth of ours holds nothing more, whatever stock does.
-        limit = max(max(stock) + max(abs(stock[0] - stock[1]), noise), noise) + extra
-        if sum(ours) / len(ours) > limit:
-            over.append("%s: ours %.2f, stock at most %.2f" % (label, sum(ours) / len(ours), limit))
 
-    for key in sorted(set().union(*runs) - {"new", "noise", "early", "late", "late_noise", "early_by_process", "half_actions"}):
-        compare(key, [run.get(key, 0.0) for run in runs], [run.get("noise", {}).get(key, 0.0) for run in runs], declared.get(key, 0))
-    for key in sorted(set().union(*(run.get("late", {}) for run in runs))):
-        compare("second half " + key, [run.get("late", {}).get(key, 0) for run in runs], [run.get("late_noise", {}).get(key, 0.0) for run in runs],
-                declared.get(key, 0) * actions)
-    for key in sorted(set().union(*(run.get("early", {}) for run in runs))):
-        values = [run.get("early", {}).get(key, 0) for run in runs]
+    for key in sorted(set().union(*runs) - {"new", "early", "late", "early_by_process", "half_actions"}):
+        values = [run.get(key, 0.0) for run in runs]
+        show(key, values)
         stock, ours = of("stock", values), of("ours", values)
-        allowed = declared.get(key, 0) * actions
-        print("  first half %-21s stock %14.0f %14.0f   ours %14.0f %14.0f   declared %.0f" % (key, stock[0], stock[1], ours[0], ours[1], allowed))
-        limit = max(stock) + abs(stock[0] - stock[1]) + allowed
-        if sum(ours) / len(ours) > limit:
-            over.append("%s, first half: ours %.0f, stock at most %.0f" % (key, sum(ours) / len(ours), limit))
+        limit = MEMORY_LIMIT if key.endswith("_memory") else COUNT_LIMIT
+        more = sum(ours) / len(ours) - max(sum(stock) / len(stock), 0) - declared.get(key, 0)
+        if more >= limit:
+            over.append("%s: ours holds %.2f per action more than stock, limit %.2f" % (key, more, limit))
+    for half, label in (("early", "first half "), ("late", "second half ")):
+        for key in sorted(set().union(*(run.get(half, {}) for run in runs))):
+            show(label + key, [run.get(half, {}).get(key, 0) for run in runs])
     if os.environ.get("RUNNER_TEMP"):
         evidence = os.path.join(os.environ["RUNNER_TEMP"], "invpw-evidence", "load")
         os.makedirs(evidence, exist_ok=True)

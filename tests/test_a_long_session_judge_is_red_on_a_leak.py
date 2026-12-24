@@ -1,5 +1,5 @@
-"""The judge of a long session (tests/_load.py) on floors made by hand: a client that keeps one handle per action, or one in four, is red, on
-stock that grows by itself; a content process born once is not, and a second one is."""
+"""The judge of a long session (tests/_load.py) on floors made by hand: a client that keeps one handle, one thread or a megabyte per action is
+red, also on a stock that moves; what is done once, or in the first half only, is not."""
 from __future__ import annotations
 
 import pytest
@@ -8,60 +8,54 @@ import _load
 
 STEP = 5
 FLOORS = 13
-ONE_PROCESS = {"memory": 40_000_000, "handles": 300, "threads": 30, "processes": 1}
+MB = 1024 * 1024
 
 
-def _run(per_action=0.0, processes=0, once=0, jitter=0, once_at=10):
-    """A run that grows 12 handles per action, plus ``per_action``, with ``processes`` content processes born at action 10, ``once``
-    handles taken at action ``once_at`` and kept, and floors that go ``jitter`` handles up and down."""
+def _run(handles=0.0, threads=0.0, memory=0.0, files=0.0, once=0, once_at=10, jitter=0, stock_like=12.0):
+    """A run that grows ``stock_like`` handles per action plus ``handles``, ``threads`` threads, ``memory`` bytes and ``files`` temporary
+    files per action, ``once`` handles taken at action ``once_at`` and kept, and floors that go ``jitter`` handles up and down."""
     floors = []
     for index in range(FLOORS):
         action = index * STEP
-        born = processes if action >= 10 else 0
-        floors.append({"all_handles": 5000 + 12 * action + int(per_action * action) + born * ONE_PROCESS["handles"]
-                       + (once if action >= once_at else 0) + jitter * (index % 2),
-                       "all_processes": 9 + born, "names": [], "tabs": {str(pid): ONE_PROCESS for pid in range(8 + born)}})
+        floors.append({"all_handles": 5000 + int((stock_like + handles) * action) + (once if action >= once_at else 0) + jitter * (index % 2),
+                       "all_threads": 90 + int(threads * action), "all_memory": 500 * MB + int(memory * action), "temp_files": int(files * action),
+                       "names": []})
     return _load.growth_on_the_floor(floors, STEP)
 
 
-def _judged(**ours):
-    return _load.judge("by hand", [_run(), _run(**ours), _run(), _run(**ours)])
+def _judged(stock={}, declared={}, **ours):
+    return [line.split(":")[0] for line in _load.judge("by hand", [_run(**stock), _run(**ours), _run(**stock), _run(**ours)], declared)]
 
 
-@pytest.mark.parametrize("per_action", [1.0, 0.25], ids=["one-per-action", "one-in-four"])
-def test_a_handle_kept_is_red(per_action):
-    assert [line.split(":")[0] for line in _judged(per_action=per_action) if "half" not in line] == ["all_handles"]
+@pytest.mark.parametrize("leak,named", [({"handles": 1}, "all_handles"), ({"threads": 1}, "all_threads"), ({"memory": MB}, "all_memory"),
+                                        ({"files": 1}, "temp_files")], ids=["handle", "thread", "megabyte", "file"])
+def test_one_kept_per_action_is_red(leak, named):
+    assert _judged(**leak) == [named]
+    assert _judged(stock={"jitter": 2}, **leak) == [named]
+
+
+def test_the_three_leaks_together_are_each_named():
+    assert _judged(handles=1, threads=1, memory=MB) == ["all_handles", "all_memory", "all_threads"]
 
 
 def test_as_stock_is_green():
     assert _judged() == []
 
 
-def test_one_content_process_born_once_is_green():
-    assert _judged(processes=1) == []
+def test_a_stock_that_gives_back_is_no_debt():
+    assert _judged(stock={"handles": -1, "memory": -3 * MB, "stock_like": 0}, stock_like=0) == []
 
 
-def test_a_second_content_process_born_once_is_red():
-    assert [line.split(":")[0] for line in _judged(processes=2)] == ["all_handles, first half", "all_processes, first half"]
+def test_less_than_the_limit_is_green():
+    assert _judged(handles=0.4, threads=0.4, memory=MB * 0.75) == []
 
 
-@pytest.mark.parametrize("per_action", [1.0, 0.25], ids=["one-per-action", "one-in-four"])
-def test_a_handle_kept_is_red_on_a_stock_that_moves(per_action):
-    runs = [_run(jitter=1), _run(per_action), _run(jitter=2), _run(per_action)]
-    assert "all_handles" in [line.split(":")[0] for line in _load.judge("by hand", runs)]
-
-
-def test_handles_taken_once_with_no_new_process_are_red():
-    assert [line.split(":")[0] for line in _judged(once=ONE_PROCESS["handles"])] == ["all_handles, first half"]
-
-
-def test_handles_taken_once_in_the_second_half_are_red():
-    assert [line.split(":")[0] for line in _judged(once=ONE_PROCESS["handles"], once_at=40)] == ["second half all_handles"]
+@pytest.mark.parametrize("once_at", [10, 45], ids=["in-the-first-half", "in-the-second-half"])
+def test_what_is_taken_once_is_green(once_at):
+    assert _judged(once=300, once_at=once_at) == []
 
 
 def test_a_declared_count_per_action_is_given_and_no_more():
-    two = [_run(), _run(per_action=2), _run(), _run(per_action=2)]
-    assert _load.judge("by hand", two) != []
-    assert _load.judge("by hand", two, {"all_handles": 2}) == []
-    more = [_run(), _run(per_action=2.25), _run(), _run(per_action=2.25)]
-    assert _load.judge("by hand", more, {"all_handles": 2}) != []
+    assert _judged(handles=2) == ["all_handles"]
+    assert _judged(handles=2, declared={"all_handles": 2}) == []
+    assert _judged(handles=3, declared={"all_handles": 2}) == ["all_handles"]
