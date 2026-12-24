@@ -1,4 +1,4 @@
-"""An HTTP proxy on 127.0.0.1 that asks for credentials, and carries the DoH road to a :class:`FakeDoh`.
+"""An HTTP proxy on 127.0.0.1 (or on an IPv6 address the host holds, ``host=``) that asks for credentials, and carries the DoH road to a :class:`FakeDoh`.
 
 The counterpart of :class:`_doh_servers.DohGateway` for the ``http`` scheme:
 
@@ -62,7 +62,8 @@ class Seen(NamedTuple):
 class HttpProxy:
     """See the module docstring. ``user=None`` means no authentication is asked."""
 
-    def __init__(self, name: str, doh: FakeDoh, *, user: Optional[str] = None, password: Optional[str] = None, tunnels_port_80: bool = True):
+    def __init__(self, name: str, doh: FakeDoh, *, user: Optional[str] = None, password: Optional[str] = None, tunnels_port_80: bool = True,
+                 host: str = "127.0.0.1"):
         self.name = name
         self.doh = doh
         self.user, self.password = user, password
@@ -74,9 +75,11 @@ class HttpProxy:
         #: :func:`_doh_servers.lab_event`, taken before the credentials check and any answer.
         self.connect_events: List[Tuple[int, str, int]] = []
         self._lock = threading.Lock()
-        self._listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        #: The address it listens on: 127.0.0.1, or an IPv6 address the host holds.
+        self.host = host
+        self._listener = socket.socket(socket.AF_INET6 if ":" in host else socket.AF_INET, socket.SOCK_STREAM)
         self._listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        self._listener.bind(("127.0.0.1", 0))
+        self._listener.bind((host, 0))
         self._listener.listen(LISTEN_QUEUE)
         self.port: int = self._listener.getsockname()[1]
         self._closed = False
@@ -85,7 +88,7 @@ class HttpProxy:
     # --- what the test hands to the product ---------------------------------------------------------------------
     @property
     def server(self) -> str:
-        return "http://127.0.0.1:%d" % self.port
+        return "http://%s:%d" % ("[%s]" % self.host if ":" in self.host else self.host, self.port)
 
     @property
     def proxy(self) -> dict:
