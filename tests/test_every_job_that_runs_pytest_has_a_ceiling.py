@@ -9,7 +9,6 @@ import os
 import re
 import subprocess
 import sys
-import time
 from pathlib import Path
 
 import pytest
@@ -86,31 +85,33 @@ def test_the_stacks_of_a_hung_test_are_dumped_before_the_lowest_ceiling():
     assert _unit_watchdog.DEFAULT_S < 60 * min(ceilings), "the dump would come after the job is already cancelled"
 
 
+@pytest.mark.timeout(60)
 def test_the_child_that_hangs():
-    """Returns at once, unless the test below runs it in a pytest of its own and tells it which file releases it."""
-    release = os.environ.get("INVPW_CEILING_RELEASE")
-    if release:
-        deadline = time.monotonic() + 120
-        while not Path(release).exists() and time.monotonic() < deadline:
-            time.sleep(0.05)
+    """Returns at once, unless the test below runs it in a pytest of its own and holds it on its stdin until the dump is read."""
+    if os.environ.get("INVPW_CEILING_HOLD"):
+        sys.stdin.readline()
 
 
+@pytest.mark.timeout(120)
 def test_a_test_that_hangs_writes_its_stacks_to_the_stderr_of_the_run_and_does_not_fail(tmp_path):
-    release = tmp_path / "release"
-    env = {**os.environ, "INVPW_UNIT_WATCHDOG_S": "0.2", "INVPW_CEILING_RELEASE": str(release)}
-    child = subprocess.Popen(
-        [sys.executable, "-m", "pytest", "%s::test_the_child_that_hangs" % Path(__file__), "-q", "-p", "no:cacheprovider", "-o", "addopts="],
-        cwd=ROOT, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, errors="replace")
-    seen = []
-    for line in child.stderr:
-        seen.append(line)
-        if "in test_the_child_that_hangs" in line:
-            release.touch()
-    code = child.wait()
+    env = {**os.environ, "INVPW_UNIT_WATCHDOG_S": "0.2", "INVPW_CEILING_HOLD": "1"}
+    # its stdout goes to a file, so a child that ends before the dump says why in the message of the red
+    stdout = tmp_path / "stdout.txt"
+    with stdout.open("w", encoding="utf-8") as out:
+        child = subprocess.Popen(
+            [sys.executable, "-m", "pytest", "%s::test_the_child_that_hangs" % Path(__file__), "-q", "-s", "-p", "no:cacheprovider", "-o", "addopts="],
+            cwd=ROOT, env=env, stdin=subprocess.PIPE, stdout=out, stderr=subprocess.PIPE, text=True, errors="replace")
+        seen = []
+        for line in child.stderr:
+            seen.append(line)
+            if "in test_the_child_that_hangs" in line and not child.stdin.closed:
+                child.stdin.close()
+        code = child.wait()
     said = "".join(seen)
-    assert "in test_the_child_that_hangs" in said, "no stack of the hung test reached the stderr of the run: %r" % said[-2000:]
-    assert "::test_the_child_that_hangs ---" in said, said[-2000:]
-    assert code == 0, (code, said[-2000:])
+    ended = "exit %s, stderr %r, stdout %r" % (code, said[-2000:], stdout.read_text(encoding="utf-8", errors="replace")[-2000:])
+    assert "in test_the_child_that_hangs" in said, "no stack of the hung test reached the stderr of the run: %s" % ended
+    assert "::test_the_child_that_hangs ---" in said, ended
+    assert code == 0, ended
 
 
 @pytest.mark.parametrize("command", ["python -m pytest tests -q", "xvfb-run -a python -u -m pytest -m e2e", "python scripts/ci_regressions_prove.py --x", "python scripts/run_e2e.py -k x"])
