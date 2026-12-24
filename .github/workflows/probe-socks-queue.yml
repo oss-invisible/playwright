@@ -47,7 +47,7 @@ jobs:
           sed -i 's/self\._srv\.listen(16)/self._srv.listen(${{ matrix.queue }})/' tests/test_proxy_socks_auth_e2e.py
           grep -n 'self._srv.listen' tests/test_proxy_socks_auth_e2e.py
           FF="$(tr -d '\r' < "$RUNNER_TEMP/ff.txt")"
-          for w in 1 2 3 4; do PROBE_WHAT=queue PROBE_ARM=q${{ matrix.queue }} PROBE_FF="$FF" PROBE_TURNS=20 python -u -m pytest -q -s -p no:cacheprovider tests/test_probe_socks_queue.py > "$RUNNER_TEMP/w$w.log" 2>&1 & done
+          for w in 1 2 3 4; do PROBE_WHAT=queue PROBE_ARM=q${{ matrix.queue }} PROBE_FF="$FF" PROBE_TURNS=20 python -u -m pytest -m e2e -q -s -p no:cacheprovider tests/test_probe_socks_queue.py > "$RUNNER_TEMP/w$w.log" 2>&1 & done
           wait
           grep -H . "$RUNNER_TEMP"/w*.log | cut -c1-500
 
@@ -110,7 +110,7 @@ jobs:
         timeout-minutes: 12
         run: |
           if [ "${{ matrix.engine }}" = retail ]; then
-            for mode in 2 3; do PROBE_WHAT=doh PROBE_ARM="retail-mode$mode" PROBE_FF="$INVPW_RETAIL_FIREFOX" PROBE_TURNS=5 python -u -m pytest -q -s tests/test_probe_socks_queue.py | cut -c1-900; done
+            for mode in 2 3; do PROBE_WHAT=doh PROBE_ARM="retail-mode$mode" PROBE_FF="$INVPW_RETAIL_FIREFOX" PROBE_TURNS=5 python -u -m pytest -m e2e -q -s tests/test_probe_socks_queue.py | cut -c1-900; done
           else
-            PROBE_WHAT=doh PROBE_ARM="${{ matrix.engine }}" PROBE_FF="$FF" PROBE_TURNS=5 python -u -m pytest -q -s tests/test_probe_socks_queue.py | cut -c1-900
+            PROBE_WHAT=doh PROBE_ARM="${{ matrix.engine }}" PROBE_FF="$FF" PROBE_TURNS=5 python -u -m pytest -m e2e -q -s tests/test_probe_socks_queue.py | cut -c1-900
           fi
