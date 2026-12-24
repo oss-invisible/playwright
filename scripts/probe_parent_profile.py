@@ -351,4 +351,5 @@ def report(rows):
                     print("      %7.2f  %s" % (n / per if key == "markers" else 100.0 * n / max(busy, 1), str(name)[:170]))
 
 
-main()
+if __name__ == "__main__":
+    main()

@@ -11,6 +11,8 @@ import sys
 import threading
 import time
 import zipfile
+import struct
+import zlib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import probe_parent_profile as base
@@ -34,21 +36,41 @@ PATCHES = {
 }
 
 
+def entries(path):
+    """(name, bytes) of omni.ja: Mozilla puts the central directory at offset 4, which zipfile does not read."""
+    with open(path, "rb") as fh:
+        blob = fh.read()
+    if blob[4:8] != b"PK\x01\x02":
+        with zipfile.ZipFile(path) as z:
+            return [(i.filename, z.read(i.filename)) for i in z.infolist()]
+    out, pos = [], 4
+    while blob[pos:pos + 4] == b"PK\x01\x02":
+        method, csize = struct.unpack_from("<H", blob, pos + 10)[0], struct.unpack_from("<I", blob, pos + 20)[0]
+        n, extra, comment = struct.unpack_from("<HHH", blob, pos + 28)
+        local = struct.unpack_from("<I", blob, pos + 42)[0]
+        name = blob[pos + 46:pos + 46 + n].decode("utf-8")
+        ln, lx = struct.unpack_from("<HH", blob, local + 26)
+        data = blob[local + 30 + ln + lx:local + 30 + ln + lx + csize]
+        out.append((name, zlib.decompress(data, -15) if method == 8 else data))
+        pos += 46 + n + extra + comment
+    return out
+
+
 def instrument(folder):
     path = os.path.join(folder, "omni.ja")
     done = set()
-    with zipfile.ZipFile(path) as old, zipfile.ZipFile(path + ".new", "w", zipfile.ZIP_STORED) as new:
-        for info in old.infolist():
-            data = old.read(info.filename)
+    found = entries(path)
+    with zipfile.ZipFile(path + ".new", "w", zipfile.ZIP_STORED) as new:
+        for name, data in found:
             for suffix, patches in PATCHES.items():
-                if info.filename.endswith(suffix):
+                if name.endswith(suffix):
                     text = data.decode("utf-8")
                     for before, after in patches:
-                        assert before in text, (info.filename, before)
+                        assert before in text, (name, before)
                         text = text.replace(before, after, 1)
                     data = text.encode("utf-8")
                     done.add(suffix)
-            new.writestr(info.filename, data)
+            new.writestr(name, data)
     assert done == set(PATCHES), done
     os.replace(path + ".new", path)
 
