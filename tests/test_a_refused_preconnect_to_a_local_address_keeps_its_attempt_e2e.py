@@ -4,7 +4,7 @@ What it proves. ``ConnectionEstablisher::RefuseIfLocalAddress`` (Mozilla's) refu
 attempt stays in memory (Mozilla's defect, D71; the engine does not patch it). The declared cells, by the sign of the refused establishers still alive after the waits:
 
 * directly, retail and ours keep some;
-* behind a SOCKS5 proxy, retail keeps none (it lets the proxy resolve the name, so it never has the address), and ours keeps some: ``StealthSpeculativeConnectionInfo`` turns Happy Eyeballs on for the session's
+* behind a SOCKS5 proxy, retail keeps none (Mozilla makes no speculative connection through a proxy, ``nsIOService.cpp``, so it asks the connection manager for none and refuses none), and ours keeps some: ``StealthSpeculativeConnectionInfo`` turns Happy Eyeballs on for the session's
   SOCKS5 proxy and the session resolves the name itself (DoH), so the preconnect reaches the local address.
 
 A cell that changes sign reds the test. No threshold on the counts: they are printed, by kind and address, with the speculative connections the connection manager was asked.
@@ -106,6 +106,7 @@ def test_a_preconnect_to_a_local_address_keeps_its_attempt_where_declared(tmp_pa
         folders.append(_logs(tmp_path, monkeypatch, "retail socks5"))
         with stock_page(lab, "socks5", prefs=dict(shared.RETAIL_USER_PREFS, **HAPPY_EYEBALLS)) as (evaluate, pause, _proxy):
             read["retail socks5"] = _preconnect(evaluate, pause, folders[-1], name, "speculative")
+        assert "HttpBaseChannel::Init" in _log(folders[-1]), "retail behind the proxy wrote no line of its channels, so its counts of 0 would say nothing"
 
         folders.append(_logs(tmp_path, monkeypatch, "ours socks5"))
         with ours_tab(lab, "socks5", lab.trust_model(), tmp_path, extra_prefs=HAPPY_EYEBALLS) as (evaluate, pause, goto, _proxy):
@@ -114,8 +115,9 @@ def test_a_preconnect_to_a_local_address_keeps_its_attempt_where_declared(tmp_pa
 
         for cell, seen in read.items():
             print(cell, seen)
-        for cell, seen in read.items():
-            assert seen["speculative"], "%s: the preconnect never reached the connection manager: %s" % (cell, read)
+        assert not read["retail socks5"]["speculative"] and not read["retail socks5"]["refused"], "retail behind the proxy made a speculative connection, declared none: %s" % read
+        for cell in ("retail direct", "ours direct", "ours socks5"):
+            assert read[cell]["speculative"], "%s: the preconnect never reached the connection manager: %s" % (cell, read)
         for cell in ("retail direct", "ours direct", "ours socks5"):
             assert read[cell]["refused"], "%s never refused the preconnect to the local address, so there is nothing to count: %s" % (cell, read)
         assert lab.doh.queries_for(name), "behind the proxy the session never resolved the name, so it had no local address to refuse: %s" % read

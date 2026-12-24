@@ -57,7 +57,7 @@ HAPPY_EYEBALLS = {"network.http.happy_eyeballs_enabled": True}
 PAGES = 3
 #: The collections asked before the counts are read as they are: a number of round trips, not a time.
 COLLECTIONS = 40
-#: What the engine writes for the objects this test counts, and for the windows of the parent process.
+#: What the engine writes for the objects this test counts, and for the windows of every process.
 MOZ_LOG = "sync,nsHttp:5,DocShellAndDOMWindowLeak:4"
 #: What a page reads of the fetch: the rejection, or that it resolved; the signal ends a request that never answers, so that the reading is one of the page and the test does not hang.
 FETCH = "fetch('%s', {mode: 'no-cors', cache: 'no-store', signal: AbortSignal.timeout(20000)}).then(() => 'resolved', e => e.name + ': ' + e.message)"
@@ -78,8 +78,13 @@ def _parent_log(folder: Path) -> str:
     return "".join(text for text in texts if "nsHttp" in text and "HttpBaseChannel::Init" in text)
 
 
-def _alive(text: str, name: str, windows_before: Set[str]) -> Dict[str, Any]:
-    """The establishers, attempts, channels of ``name`` and windows of the parent that the log says were made and not destroyed (the windows: those made after ``windows_before``), the HTTP/3 attempts for the name, and how many of each the log says were made (``made``: a count of 0 alive says something only of what was made)."""
+def _all_logs(folder: Path) -> str:
+    """The text of the logs of every process: the window of a page is made and destroyed in its content process, and the parent says nothing of it."""
+    return "".join(path.read_text(encoding="utf-8", errors="replace") for path in sorted(folder.glob("*")))
+
+
+def _alive(text: str, window_text: str, name: str, windows_before: Set[str]) -> Dict[str, Any]:
+    """The establishers, attempts, channels of ``name`` (in ``text``, the parent) and windows (in ``window_text``, every process) that the log says were made and not destroyed (the windows: those made after ``windows_before``), the HTTP/3 attempts for the name, and how many of each the log says were made (``made``: a count of 0 alive says something only of what was made)."""
     establishers: Set[str] = set()
     attempts: Set[str] = set()
     channels: Set[str] = set()
@@ -112,12 +117,11 @@ def _alive(text: str, name: str, windows_before: Set[str]) -> Dict[str, Any]:
         end = CHANNEL_END.search(message)
         if end:
             channels.discard(end.group("at"))
-        window = WINDOW.search(message)
-        if window:
-            key = "%s/%s" % (window.group("pid"), window.group("serial"))
-            (windows.add if window.group("what") == "++" else windows.discard)(key)
-            if window.group("what") == "++" and key not in windows_before:
-                made["windows"].add(key)
+    for window in WINDOW.finditer(window_text):
+        key = "%s/%s" % (window.group("pid"), window.group("serial"))
+        (windows.add if window.group("what") == "++" else windows.discard)(key)
+        if window.group("what") == "++" and key not in windows_before:
+            made["windows"].add(key)
     return {"establishers": sorted(establishers), "attempts": sorted(attempts), "channels": sorted(channels), "windows": sorted(windows - windows_before), "udp_for_name": udp_for_name, "made": {what: len(found) for what, found in made.items()}}
 
 
@@ -171,7 +175,7 @@ def test_a_refused_ipv6_address_of_an_h3_site_leaves_no_attempt_channel_or_windo
         with ours_tab(lab, "socks5", lab.trust_model(), tmp_path, extra_prefs=dict(HTTP3_PREFS, **HAPPY_EYEBALLS), udp_stun_servers=["%s:%d" % stun.address], pages=opened) as (_evaluate, _pause, goto, _proxy):
             stays = opened[0]
             goto(lab.page_url())
-            windows_before = _all_windows(_parent_log(logs))
+            windows_before = _all_windows(_all_logs(logs))
             # The context of the one tab is owned by it and takes no other page: the pages of the test are in a context of their own, on the launch proxy, open until the count is read.
             pages_context = stays.context.browser.new_context(ignore_https_errors=True)
             for _ in range(PAGES):
@@ -181,14 +185,14 @@ def test_a_refused_ipv6_address_of_an_h3_site_leaves_no_attempt_channel_or_windo
                 page.close()
 
             # The refusal, before any count: an HTTP/3 attempt for the name, and no datagram of the relay for the address.
-            read = _alive(_parent_log(logs), name, windows_before)
+            read = _alive(_parent_log(logs), _all_logs(logs), name, windows_before)
             assert read["udp_for_name"], "no HTTP/3 connection attempt for %s was made, so nothing was refused (the fetches read %s)" % (name, ours)
             datagrams = [r for r in lab.proxy_log if r.get("command") == "UDP" and r.get("atyp") == ATYP_IPV6]
             assert not datagrams, "the relay saw datagrams for the address the engine refuses: %s" % datagrams[:3]
 
             for _ in range(COLLECTIONS):
                 stays.request_gc()
-                read = _alive(_parent_log(logs), name, windows_before)
+                read = _alive(_parent_log(logs), _all_logs(logs), name, windows_before)
                 if not (read["establishers"] or read["attempts"] or read["channels"] or read["windows"]):
                     break
         unseen = [what for what, count in read["made"].items() if not count]
