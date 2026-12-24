@@ -6,9 +6,15 @@ go before the popup has the front (a popup window: held 0, 30 and 100 ms; a tab:
 (a window: 400 ms; a tab: 30, 100 and 400 ms). Measures: repository oss-invisible/TextInput, note ``notes/popup-keyup.md``.
 
 ``keyboard.press(delay=)`` sends the press and the release as one stroke, each with its instant. How soon the popup has the front
-depends on the machine, so the side of a held key is not written here: the test reads it from the focus and blur events of the two
-pages. A key held 0 ms goes to the opener on every machine (the popup is opened by the handler of that keydown), and a key let go
-after the popup has said it has the focus goes to the popup.
+depends on the machine, so the side of a held key is not written here. A key held 0 ms goes to the opener on every machine (the
+popup is opened by the handler of that keydown), the opener receives no release born after its blur, and a key let go after the
+popup has said it has the focus goes to the popup.
+
+The popup may receive the keyup before it has said it has the focus, and retail does: with the machine loaded (two busy processes
+per CPU, 60 rounds a case, run 51578689240 of oss-invisible/playwright) a tab with a key held 20 ms gave the popup the keyup before
+its focus and before the opener's blur in 12 rounds of 120; a window with 100 to 300 ms gave it after both in all 191 rounds in
+which only the keyup reached the popup (2 more, where it also got the keydown, are not counted). The key message is sent at input priority (``dom/ipc/PBrowser.ipdl:782-784``) and the activation that brings the
+focus at normal priority (``PBrowser.ipdl:666-668``), so in the content process the key can overtake it.
 
 Red on the engine that chooses who receives a release when the command's turn comes: that turn is after the keydown's handler, so the
 popup is already in front and receives the keyup of a press of 0 ms.
@@ -82,16 +88,13 @@ def site():
 def _front_at_release(keys, hold):
     """What is wrong with where the keyup went, read from what the two pages heard, in the order they heard it.
 
-    The opener keeps a release let go before it lost the front, so its keyup is not born after its blur. The popup receives a
-    release only once it has said it has the focus. A key held 0 ms is let go before there is a popup in front.
+    The opener keeps a release let go before it lost the front, so its keyup is not born after its blur. A key held 0 ms is let go
+    before there is a popup in front. No order is asked between the popup's keyup and its focus: retail has both.
     """
     up = next(k for k in keys if k[1] == "keyup")
-    heard = keys[:keys.index(up)]
     if up[0] == "popup":
         if hold == 0:
             return "the keyup of a key held 0 ms reached the popup, retail gives it to the opener"
-        if not any(k[0] == "popup" and k[1] == "focus" for k in heard):
-            return "the popup received the keyup before it had the focus: %r" % keys
     elif any(k[0] == "opener" and k[1] == "blur" and k[2] < up[2] for k in keys):
         return "the opener received a keyup born after it had lost the front: %r" % keys
     return None
