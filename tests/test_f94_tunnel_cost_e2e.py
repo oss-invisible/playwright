@@ -27,7 +27,7 @@ DIRECT = matrix.Reference("cli46", "dual-only")
 
 
 def _proxy_cell():
-    road = matrix.road(proxies.SOCKS5, proxies.V6FIRST, proxies.UDP_NONE, klass="tunnel-cost")
+    road = matrix.NO_UDP_V6_ROAD
     return matrix.Cell("f94-proxy", "proxy", "clipx", road=road, workload="dual-only", prefs=matrix._ours_proxy_prefs(), ref_family=DIRECT,
                        ref_outcome=matrix.retail_through("dual-only", road), expect_v6=matrix.road_expects_v6(road, DIRECT), checks=("declaration", "atyp", "doh"))
 
