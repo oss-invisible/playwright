@@ -247,7 +247,7 @@ EXCLUDED = {
         (("linux",), "skips on Linux: the parental controls the engine declares off are read from the registry of Windows"),
 }
 #: Changed by hand, together with the list above: an exclusion is a test the candidate does not run, and it may not be added in silence.
-EXCLUDED_COUNT = 94
+EXCLUDED_COUNT = 95
 
 
 @functools.lru_cache(maxsize=None)

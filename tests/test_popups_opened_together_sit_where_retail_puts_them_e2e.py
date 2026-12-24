@@ -109,7 +109,7 @@ def read_popups(driver, url: str, before_click) -> Dict[str, Any]:
     for n in range(1, POPUPS + 1):
         before_click()
         driver.click(100, 50)
-        wait_until(lambda: len(read()) == n and all(read()), 30, lambda: driver.wait_for_timeout(100))
+        wait_until(lambda n=n: len(read()) == n and all(read()), 30, lambda: driver.wait_for_timeout(100))
         assert len(read()) == n and all(read()), "popup %d of %s never came: %r" % (n, driver.kind, read())
     return {"screen": screen, "popups": read()}
 
