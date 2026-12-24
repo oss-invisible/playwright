@@ -88,7 +88,7 @@ def _gh(path: str, dest: str | None = None) -> str | None:
     command = ["gh", "api", path]
     try:
         if dest is None:
-            done = subprocess.run(command, capture_output=True, text=True, timeout=API_TIMEOUT_SECONDS)
+            done = subprocess.run(command, capture_output=True, text=True, encoding="utf-8", timeout=API_TIMEOUT_SECONDS)
         else:
             with open(dest, "wb") as handle:
                 done = subprocess.run(command, stdout=handle, stderr=subprocess.PIPE, text=True, timeout=DOWNLOAD_TIMEOUT_SECONDS)
