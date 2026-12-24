@@ -90,6 +90,20 @@ EDITS["PageAgent.js"] += [
      "      helper.on(this._frameTree, 'documentinserted', this._onDocumentInserted.bind(this)),\n"
      "      helper.on(this._frameTree, 'jprobe', (frame, message) => this._browserPage.emit('pageUncaughtError', {frameId: frame.id(), message: 'JPROBE ' + message, stack: '', location: {url: '', lineNumber: 0, columnNumber: 0}})),\n"),
 ]
+# Who writes the pending navigation id of a frame, and whether the renderer-side notification arrives at all.
+EDITS["FrameTree.js"] += [
+    ("    this._lastCommittedNavigationId = null;\n    this._pendingNavigationId = null;\n",
+     "    this._lastCommittedNavigationId = null;\n"
+     "    this._wlog = '';\n"
+     "    let pendingValue = null;\n"
+     "    Object.defineProperty(this, '_pendingNavigationId', {get: () => pendingValue, set: v => { pendingValue = v; if (v !== null || this._wlog) this._wlog = (this._wlog + ' [' + Date.now() % 100000 + ' ' + v + ' ' + new Error().stack.split('\\n').slice(1, 3).join(' < ').replace(/resource:\\S*\\//g, '') + ']').slice(-700); }});\n"
+     "    this._pendingNavigationId = null;\n"),
+    ("        const frame = this.frameForDocShell(docShell);\n        if (!frame)\n          return;\n        frame._pendingNavigationId = helper.toProtocolNavigationId(loadIdentifier);\n",
+     "        const frame = this.frameForDocShell(docShell);\n"
+     "        try { this.emit('jprobe', frame || this._mainFrame, 'NS known=' + !!frame + ' id=' + loadIdentifier + ' bc=' + docShell.QueryInterface(Ci.nsIDocShell).browsingContext?.id); } catch (e) { dump('jprobe ' + e); }\n"
+     "        if (!frame)\n          return;\n        frame._pendingNavigationId = helper.toProtocolNavigationId(loadIdentifier);\n"),
+    ("' pend ' + f?._pendingNavigationId + m", "' pend ' + f?._pendingNavigationId + ' W=' + f?._wlog + m"),
+]
 done = {}
 for jar in [ff / "omni.ja", ff / "browser" / "omni.ja"]:
     entries = read_jar(jar)
