@@ -214,7 +214,11 @@ def main():
         last = time.monotonic()
         if gap > 1.5:
             log({"k": "machinegap", "s": round(gap, 2), "machine": machine()})
-        for beat in BASE.glob("rep-*/*.beat"):
+        try:
+            beats = list(BASE.glob("rep-*/*.beat"))
+        except OSError:
+            continue
+        for beat in beats:
             try:
                 written, pid = int(beat.read_text() or 0), int(beat.stem)
             except (OSError, ValueError):
