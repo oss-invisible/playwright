@@ -5496,7 +5496,7 @@
    "windows"
   ],
   "defect": "a closed context left every file it had downloaded on disk until the end of the session, so a long session that opens and closes contexts grew without limit; Playwright removes them with the context",
-  "fix": "oss-invisible/playwright@2b730538984864fa902835ef9b49deaa95fa36cc",
+  "fix": "oss-invisible/playwright@d9611aa7070e9022c5e1f4ececc9deea435140a2",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-23"
  },
@@ -5507,7 +5507,7 @@
    "windows"
   ],
   "defect": "after its context closed, path() and save_as() of a download answered that tracing is not implemented instead of that the target is closed, as Playwright answers",
-  "fix": "oss-invisible/playwright@6494d660939ebaae5579ef5c5b522f631ed671ce",
+  "fix": "oss-invisible/playwright@f6ac6981da420d98b6ce8de613d0b0b06ba2c748",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-23"
  },
@@ -6134,7 +6134,7 @@
    "windows"
   ],
   "defect": "`expect()` through a `frame_locator` whose `<iframe>` was not in the page yet failed at once instead of waiting for it",
-  "fix": "oss-invisible/playwright@743709339f418ea8a9cb444f22b0a11b351572e3",
+  "fix": "oss-invisible/playwright@1041ebfd996ee0e00b878cd4004cd7ef9c46eaa7",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-23"
  },
@@ -6145,7 +6145,7 @@
    "windows"
   ],
   "defect": "`element_handle.owner_frame()` answered the frame the handle was taken in, not the frame of the element's own document",
-  "fix": "oss-invisible/playwright@743709339f418ea8a9cb444f22b0a11b351572e3",
+  "fix": "oss-invisible/playwright@1041ebfd996ee0e00b878cd4004cd7ef9c46eaa7",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-23"
  },
@@ -6156,7 +6156,7 @@
    "windows"
   ],
   "defect": "`locator.normalize()` answered the selector it was given instead of the one Playwright generates for the element and each `<iframe>` above it",
-  "fix": "oss-invisible/playwright@9046d9cc3f3924380bd99bccf232c9d3506800de",
+  "fix": "oss-invisible/playwright@71cbf7667d66569fab2ce7f4329f15162f1e83af",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-23"
  },
@@ -6167,7 +6167,7 @@
    "windows"
   ],
   "defect": "The public pages told readers to hand `firefox_user_prefs` to the official Playwright client with this package's binary, which the engine refuses, so the documented recipe failed at launch",
-  "fix": "oss-invisible/playwright@f5ce7409f16e2dee2e72191df80f03f17dbec030",
+  "fix": "oss-invisible/playwright@d28dc73d4b7de88831b09b6939326296ce351757",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-23"
  },
