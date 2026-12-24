@@ -130,7 +130,7 @@ def command(kind: str, name: str, left_out: list[str], ff: str, out: Path, env: 
         return (["sudo", "-H", "-E", "env", "-u", "PYTEST_ADDOPTS", "-u", "XDG_RUNTIME_DIR", "-u", "DISPLAY", "-u", "XAUTHORITY"] + keep
                 + ["bash", "scripts/ci_run_in_private_resolver.sh", "python", "-m", "pytest", name, "-m", "e2e", "-o", "addopts=",
                    "-o", "junit_family=xunit2", "-v", "--tb=short", "--timeout", "420", "-p", "no:cacheprovider",
-                   "-p", "no:rerunfailures", "-rfEs", "--junitxml=%s" % junit] + deselect), junit
+                   "-p", "no:rerunfailures", "-rfEs", "-s", "--junitxml=%s" % junit] + deselect), junit
     env["INVPW_E2E_JUNIT_DIR"] = str(out)
     return [sys.executable, "-u", "scripts/run_e2e.py", ff, name, "-n", "1"] + deselect, out / "e2e-junit-e2e.xml"
 
