@@ -21,7 +21,6 @@ import http.server
 import json
 import os
 import re
-import statistics
 import sys
 import tempfile
 import threading
@@ -265,13 +264,15 @@ def floor(page: Any) -> Dict[str, Any]:
 
 
 def growth_on_the_floor(floors: List[Dict[str, Any]], step: int) -> Dict[str, Any]:
-    """``growth`` of a session from the floors taken every ``step`` actions. Memory is the median of the slopes of the intervals: what an
-    action keeps is there in every interval, what Firefox loads once (a list or a store it downloads) is in one of them and in no slope."""
+    """``growth`` of a session from the floors taken every ``step`` actions. Memory is the slope of the intervals with the largest one left
+    out: what Firefox loads once (a list or a store it downloads) is in one interval, and what an action keeps is there in the others too. A
+    load that happens in one interval only cannot be told from the first by a session of this length."""
     print("FLOORS (all MB, browser MB, processes, handles, threads, temp)", [(f["all_memory"] >> 20, f["browser_memory"] >> 20, f["all_processes"], f["all_handles"], f["all_threads"], f["temp_files"]) for f in floors], flush=True)
     out = growth(floors[0], floors[-1], step * (len(floors) - 1))
     for key in out:
         if key.endswith("_memory"):
-            out[key] = statistics.median(after[key] - before[key] for before, after in zip(floors, floors[1:])) / step
+            slopes = [after[key] - before[key] for before, after in zip(floors, floors[1:])]
+            out[key] = (sum(slopes) - max(slopes)) / (step * (len(slopes) - 1))
     return out
 
 
