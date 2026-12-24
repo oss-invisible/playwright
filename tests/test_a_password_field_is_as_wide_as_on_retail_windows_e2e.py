@@ -105,6 +105,7 @@ def _the_wrappers_launch_masks_a_password_as_retail(firefox_binary, headless):
 
 
 def test_the_headless_launch_of_the_core_masks_a_password_as_retail_windows(firefox_binary):
+    from invisible_core import get_default_stealth_prefs
     from invisible_core.juggler import instance
     from invisible_core.launch import build_launch_plan
 
@@ -126,7 +127,7 @@ def test_the_headless_launch_of_the_core_masks_a_password_as_retail_windows(fire
     with LocalServer(("127.0.0.1", 0), Recording) as server:
         threading.Thread(target=server.serve_forever, daemon=True).start()
         try:
-            browser = instance.launch(firefox_binary, prefs=plan.prefs, profile_dir=profile_dir, env=plan.env, headless=True, exit=None, seed=SEED)
+            browser = instance.launch(firefox_binary, prefs=get_default_stealth_prefs(SEED, timezone="UTC", locale="en-US"), profile_dir=profile_dir, env=plan.env, headless=True, exit=None, seed=SEED)
             try:
                 page = browser.new_context().new_page()
                 page.lifecycle.goto("http://127.0.0.1:%d/index.html?dpr1" % server.server_address[1], until="load", timeout=DEADLINE_MS / 1000)
