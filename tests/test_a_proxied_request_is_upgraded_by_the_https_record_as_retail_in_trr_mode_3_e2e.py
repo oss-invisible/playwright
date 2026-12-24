@@ -95,8 +95,8 @@ def test_a_navigation_to_an_http_origin_with_an_https_record_is_upgraded_behind_
         with_record, without = readings["retail, record"], readings["retail, no record"]
         if with_record != {"protocol": "https:", "served": [("https", lab.site_port)]} or without != {"protocol": "http:", "served": [("http", lab.page_port)]}:
             raise BrokenControl("retail Firefox 159 in TRR mode 3 did not read https: from the page whose origin has the HTTPS record (served by the TLS site) and http: from the page whose origin has none (served by the plain page), "
-                                "so the lab or the reference is broken and this says nothing about ours. %s. TLS handshakes the servers of the lab saw fail: %s; certificate of the TLS site: %s"
-                                % (listing, lab.tls_errors or "none", lab.site_certificate[0]))
+                                "so the lab or the reference is broken and this says nothing about ours. %s. TLS handshakes the servers of the lab saw fail: %s; certificate of the TLS site: %s\n  %s"
+                                % (listing, lab.tls_errors or "none", lab.site_certificate[0], timeline(lab.doh, [])))
         with ours_tab(lab, "socks5", lab.trust_model(), tmp_path) as (evaluate, _pause, goto, proxy):
             readings["ours, record"] = _read(lab, goto, evaluate, names[2][1], True)
             seen = timeline(lab.doh, [proxy])
