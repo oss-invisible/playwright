@@ -7585,5 +7585,16 @@
   "fix": "oss-invisible/playwright@9e2c92402c6bed77255349e43d0c9ad7a53a2cba",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_bypass_csp_e2e.py::test_bypass_csp_lets_the_client_through_and_leaves_the_page_policy_in_force",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the test counted the reports of a load after half a second of silence, so a report that arrived later was counted with the next load and the run was red on a loaded runner",
+  "fix": "oss-invisible/playwright@8874c231f15c82884e05c1d743d116df3f82a49b",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
  }
 ]
