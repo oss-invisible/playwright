@@ -7508,5 +7508,16 @@
   "fix": "oss-invisible/firefox_antidetect_patch@33bf397e4cd7c3bead1763d973d1009453afcacc",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_the_translations_twin_verdict_sees_each_difference.py::test_the_ceiling_of_a_new_page_under_windows_follows_the_time_of_retail[slow-machine-inside]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the ceilings of F372 for a new page under Windows were milliseconds taken from the spread inside one machine, so a slower runner went over them with the product unchanged: stock_twin.translations was red for the machine of the job",
+  "fix": "oss-invisible/playwright@2be0b5a303fa20f79bab4b3341a6be559a1fa2f8",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
  }
 ]

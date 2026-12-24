@@ -39,8 +39,8 @@ THE NUMBERS. A declared reading is not used with the rank-sum criterion (with ``
 runs on Linux and 84, 15, 1 on Windows, bootstrap of the samples of run 51581376226). On a new page under Windows the difference grows with how slow the machine is (run 51614764635, 24 jobs,
 one machine each: correlation 0.83 between the difference of ``loadEventEnd`` and the time of retail, difference from 7.3 to 32.1 ms), so a ceiling in ms measured in one run is not one of the
 machines a run can get (gate 51610741143 was red at 21.9, 34.0 and 17.1 ms against 13, 13 and 7). The ceiling is there a ``Share`` of the median of retail over the loads of the same run: the
-mean plus 3.09 standard deviations (99.9% of a normal distribution) of difference over median of retail in 25 jobs, those 24 and the job of that gate, rounded up to 0.05: 0.60, 0.75, 1.30.
-8 jobs with the published engine 77, whose content processes import Juggler at their first document (run 51616303405), read from 0.75 to 1.20 for ``domContentLoadedEventEnd`` and
+mean plus 3.09 standard deviations (99.9% of a normal distribution) of difference over median of retail in 25 jobs, those 24 and the job of that gate, rounded to the nearest 0.05: 0.60, 0.75, 1.30.
+8 jobs with the published engine 77, whose content processes import Juggler at their first document (run 51616303405), read from 0.75 to 1.22 for ``domContentLoadedEventEnd`` and
 from 0.76 to 1.06 for ``loadEventEnd``: losing the import at birth is red on both, not on the gap (0.54 to 1.29). The other ceilings are in ms, from the bootstrap of run 51581376226 and of run
 51577868939 (same page, which the import does not touch), and held in 8 Linux jobs of run 51614764635 (at most 6.8, 7.7 and 3.6 ms against 17, 17 and 7). On Linux the gap of 2 ms is not told
 from zero with certainty, so its floor is -1: only its growth, or ours shorter, is red.
