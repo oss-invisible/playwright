@@ -205,11 +205,21 @@ def test_a_refused_ipv6_address_of_an_h3_site_leaves_no_attempt_channel_or_windo
             datagrams = [r for r in lab.proxy_log if r.get("command") == "UDP" and r.get("atyp") == ATYP_IPV6]
             assert not datagrams, "the relay saw datagrams for the address the engine refuses: %s" % datagrams[:3]
 
-            for _ in range(COLLECTIONS):
+            import time as _time
+            start, asked, steps = _time.monotonic(), 0, []
+            while _time.monotonic() - start < 120:
                 stays.request_gc()
+                asked += 1
                 read = _alive(_parent_log(logs), _all_logs(logs), name, windows_before)
-                if not (read["establishers"] or read["attempts"] or read["channels"] or read["windows"]):
+                step = tuple(len(read[what]) for what in ("establishers", "attempts", "channels", "windows"))
+                if not steps or steps[-1][2] != step or asked == COLLECTIONS:
+                    steps.append((round(_time.monotonic() - start, 2), asked, step))
+                if not any(step):
                     break
+                if asked >= COLLECTIONS:
+                    _time.sleep(1)
+            ends = [r.get("command") for r in lab.proxy_log]
+            pytest.fail("PROBE steps (seconds, collections, (establishers, attempts, channels, windows)): %r\nPROBE windows %r\nPROBE relay %r" % (steps, read["windows"], {c: ends.count(c) for c in ends}))
         unseen = [what for what, count in read["made"].items() if not count]
         assert not unseen, "the log shows none of these made, so their count of 0 alive would say nothing: %s" % unseen
         left = {what: len(read[what]) for what in ("establishers", "attempts", "channels", "windows")}
