@@ -30,6 +30,7 @@ import subprocess
 import sys
 import textwrap
 import threading
+import time
 
 import pytest
 
@@ -167,3 +168,67 @@ def test_the_close_returns_while_the_sender_lives_and_the_reaper_leaves_nothing(
     assert wait_until_gone(token, timeout=30), "processes of the session after the reaper: %s" % [
         (p.pid, p.name()) for p in find_processes(token)]
     assert not os.path.exists(profile), "the profile is still there once the reaper has finished: %s" % profile
+
+
+#: An address that answers nothing (TEST-NET-1): the shutdown pings stay unanswered, so each sender of the engine lives for
+#: tens of seconds, with the processes it starts.
+UNANSWERED = {"network.dns.forceResolve": "192.0.2.1"}
+
+
+def _senders_of(members):
+    """The processes of the session that the core knows for senders by their own command line."""
+    import psutil
+
+    from invisible_core.process import outlives_the_browser
+
+    found = []
+    for proc in members:
+        try:
+            if outlives_the_browser(proc.cmdline()):
+                found.append(proc)
+        except psutil.Error:
+            continue
+    return found
+
+
+def _ended(proc):
+    import psutil
+
+    try:
+        return not proc.is_running() or proc.status() == psutil.STATUS_ZOMBIE
+    except psutil.Error:
+        return True
+
+
+def test_a_close_behind_an_unanswered_ping_destination_waits_for_no_process_of_a_sender(firefox_binary):
+    """The engine's own senders, not a stand-in: each is a background task with processes of its own, whose command lines
+    say nothing of the task. `close()` returns while senders are ALIVE (red on the core that took their socket process
+    for a process of the browser: there the close returns once they are all gone). A sender that is ended takes its
+    processes with it (seen while the other senders live, so it is not the reaper's doing), and the reaper leaves nothing."""
+    from _waits import wait_until
+    from invisible_core.process import SessionToken, find_processes, wait_until_gone
+    from invisible_playwright import InvisiblePlaywright
+    from invisible_playwright._juggler._reaped import wait_reaped
+
+    session = InvisiblePlaywright(seed=7105, binary_path=firefox_binary, humanize=False, headless=True,
+                                  extra_prefs=UNANSWERED)
+    with session as browser:
+        browser.new_page().set_content("<p>a page</p>")
+        token = SessionToken(session._session_token.value)
+
+    senders = _senders_of(find_processes(token))
+    assert senders, "close() returned with no sender alive: it waited for what outlives the browser"
+    assert wait_until(lambda: any(s.children() for s in senders if not _ended(s)), 30, lambda: time.sleep(0.05)), (
+        "no sender started a process of its own: the case this test is for did not happen")
+    chosen = next(s for s in senders if not _ended(s) and s.children())
+    others = [s for s in senders if s.pid != chosen.pid]
+    started = chosen.children(recursive=True)
+    chosen.kill()
+    assert wait_until(lambda: all(_ended(p) for p in started), 30, lambda: time.sleep(0.01)), (
+        "processes of a sender that was ended are still alive: %r" % [p.pid for p in started if not _ended(p)])
+    assert not others or any(not _ended(s) for s in others), (
+        "every sender had ended by then: it is not shown that the processes left with their own sender")
+
+    assert wait_reaped(token, timeout=60), "the reaper did not finish within 60 s"
+    assert wait_until_gone(token, timeout=30), "processes of the session after the reaper: %s" % [
+        (p.pid, p.name()) for p in find_processes(token)]

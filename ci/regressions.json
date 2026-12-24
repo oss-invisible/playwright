@@ -6375,5 +6375,38 @@
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-24",
   "why_os": "only GTK activates a window asynchronously: on Windows SetFocus gives the focus before it returns, so the old code has no such race there"
+ },
+ {
+  "test": "tests/test_the_close_returns_when_the_browser_has_exited_e2e.py::test_a_close_behind_an_unanswered_ping_destination_waits_for_no_process_of_a_sender",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "close() waited about 30 s when the destination of the shutdown pings did not answer: the socket process of the ping background task was taken for a process of the browser (red on the 77.x core on Linux in runs 51420756516 and 51428974187: close() returned with no sender alive)",
+  "fix": "oss-invisible/core@7ba5608c28ef455af1bbf4c12a1efbba1942b620",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_a_popup_of_a_download_reads_no_url_as_on_stock_e2e.py::test_the_url_of_a_popup_at_the_page_event_is_stocks",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the popup of a download read about:blank in page.url where stock Playwright reads an empty string: the initial commit of a tab that never gets Page.ready was told to the client (F111)",
+  "fix": "oss-invisible/playwright@8a3ba9a928fa2ce66c822a6947b0821fc8a6c647",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_dualstack_deadlines.py::test_a_launch_of_ours_below_the_deadline_is_not_blocked_whatever_retail_took",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the guard of the launch deadline said blocked when the launch of retail took half of the deadline or more even when ours was below the deadline (run 50877991670: ours 11.1 s, retail 9.1 s, deadline 15 s), where no load of the machine can hide a late launch",
+  "fix": "oss-invisible/playwright@e894f325ebfcf9874bc021528f402ec919fd93d7",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
  }
 ]
