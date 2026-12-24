@@ -105,6 +105,7 @@ def _serve(body):
 
 
 def _open(binary, body):
+    from _first_page_spy import logged_env, watched_first_page
     from invisible_core import windows_version_to_declare
     from invisible_core.launch import build_launch_plan
     from invisible_core._udp_exit import launch_proxy_command
@@ -117,7 +118,7 @@ def _open(binary, body):
                               locale="en-US")
     srv = LocalServer(("127.0.0.1", 0), _serve(body))
     threading.Thread(target=srv.serve_forever, daemon=True).start()
-    c = conn.launch(binary, profile_dir, headless=True, env=plan.env, proxy_command=launch_proxy_command(None, exit=None), windows_version=windows_version_to_declare(9))
+    c = conn.launch(binary, profile_dir, headless=True, env=logged_env(plan.env, profile_dir), proxy_command=launch_proxy_command(None, exit=None), windows_version=windows_version_to_declare(9))
     # ⛔ THE PAGE'S LISTENERS ARE BORN ON THE ATTACH, on the reader thread, before the next event of the session is delivered:
     # the connection hands each event to the listeners of that moment (dispatch_event copies the list), so a Lifecycle built
     # later from this thread missed the page's first frameAttached and Page.ready when they came in between, and waited for
@@ -127,10 +128,11 @@ def _open(binary, body):
         sessions.__setitem__(p["targetInfo"]["targetId"], (p["sessionId"], Lifecycle(c, p["sessionId"]),
                                                            InjectedScript(c, p["sessionId"])))
         if m == "Browser.attachedToTarget" else None))
-    c.send("Browser.enable", {"attachToDefaultContext": True})
-    ctx = c.send("Browser.createBrowserContext", {"removeOnDetach": True})
-    page = c.send("Browser.newPage",
-                  {"browserContextId": ctx["browserContextId"]})
+    with watched_first_page(c, profile_dir):
+        c.send("Browser.enable", {"attachToDefaultContext": True})
+        ctx = c.send("Browser.createBrowserContext", {"removeOnDetach": True})
+        page = c.send("Browser.newPage",
+                      {"browserContextId": ctx["browserContextId"]})
     deadline = time.time() + 20
     while page["targetId"] not in sessions and time.time() < deadline:
         time.sleep(0.02)
