@@ -1,0 +1,17 @@
+{
+  "line": "e78-noise-limits",
+  "run_id": 51628333771,
+  "series_sha": "31e6d1f521aede24ada8b052567de9648f6219d8",
+  "core_sha": "d172722adbd8216a9bd8e27a856ae932a98b5d0a",
+  "seal_tag": "firefox-78-candidate",
+  "systems": {
+    "linux-x86_64": {
+      "artifact": "asset-linux-x86_64",
+      "sha256": "7a4b6486f9e6c5ea9a6d6173b1245d30637ed7601f4d78b0ed94dd8a0d767b9f"
+    },
+    "win-x86_64": {
+      "artifact": "asset-win-x86_64",
+      "sha256": "f5f32a0872240ec28a9bf23e1200180f40f6d4937e58eef3fbdfbde761888b9a"
+    }
+  }
+}

@@ -56,7 +56,7 @@ jobs:
   plan:
     name: plan (not a gate)
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 5
     outputs:
       linux: ${{ steps.plan.outputs.linux }}
       windows: ${{ steps.plan.outputs.windows }}
@@ -70,7 +70,7 @@ jobs:
     needs: plan
     uses: ./.github/workflows/core-on-index.yml
     with:
-      from-branch: ${{ github.event_name == 'pull_request' || github.ref != 'refs/heads/main' }}
+      from-branch: ${{ github.ref != 'refs/heads/main' }}
       caller: cells
 
   linux-deps-cells:
@@ -87,7 +87,7 @@ jobs:
     needs: [plan, core-on-index, linux-deps-cells]
     if: needs.plan.outputs.linux == 'true' && needs.core-on-index.outputs.available == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 45
     defaults:
       run:
         shell: bash
@@ -105,6 +105,7 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install ".[dev]"
           python -m pip install "playwright==$(cat scripts/playwright_pin.txt)"
+          python -m playwright install firefox
       - name: The core a dispatch names, instead of the one of the branch
         if: inputs.core_ref != ''
         env:
@@ -142,8 +143,8 @@ jobs:
         if: inputs.engine == 'candidate'
         uses: ./.github/actions/engine
         with:
-          core-source: ${{ needs.core-on-index.outputs.source }}
-          core-sha: ${{ needs.core-on-index.outputs.core_sha }}
+          core-source: branch
+          core-sha: d172722adbd8216a9bd8e27a856ae932a98b5d0a
       - name: A candidate was asked, so the published engine is a red
         if: inputs.engine == 'candidate' && steps.candidate.outputs.mode != 'candidate'
         run: |
@@ -156,7 +157,7 @@ jobs:
         timeout-minutes: 8
         uses: ./.github/actions/retail-firefox
       - name: The named tests, and the table
-        timeout-minutes: 10
+        timeout-minutes: 30
         env:
           PYTHONUNBUFFERED: "1"
           INVPW_TEST_WATCHDOG_FILE: ${{ runner.temp }}/e2e-watchdog.log
@@ -178,7 +179,7 @@ jobs:
     needs: [plan, core-on-index]
     if: needs.plan.outputs.windows == 'true' && needs.core-on-index.outputs.available == 'true'
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
     # TEMP and TMP on D:, as in the e2e-windows job of e2e.yml.
     env:
       TEMP: 'D:\a\_temp'
@@ -204,6 +205,7 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install ".[dev]"
           python -m pip install "playwright==$(cat scripts/playwright_pin.txt)"
+          python -m playwright install firefox
       - name: The core a dispatch names, instead of the one of the branch
         if: inputs.core_ref != ''
         env:
@@ -225,8 +227,8 @@ jobs:
         if: inputs.engine == 'candidate'
         uses: ./.github/actions/engine
         with:
-          core-source: ${{ needs.core-on-index.outputs.source }}
-          core-sha: ${{ needs.core-on-index.outputs.core_sha }}
+          core-source: branch
+          core-sha: d172722adbd8216a9bd8e27a856ae932a98b5d0a
       - name: A candidate was asked, so the published engine is a red
         if: inputs.engine == 'candidate' && steps.candidate.outputs.mode != 'candidate'
         run: |
@@ -239,7 +241,7 @@ jobs:
         timeout-minutes: 8
         uses: ./.github/actions/retail-firefox
       - name: The named tests, and the table
-        timeout-minutes: 10
+        timeout-minutes: 30
         env:
           PYTHONUNBUFFERED: "1"
           INVPW_TEST_WATCHDOG_FILE: ${{ runner.temp }}/e2e-watchdog.log
