@@ -6639,5 +6639,16 @@
   "fix": "oss-invisible/playwright@479cb9a24f9fb2fd1d293673a0e9d55cea86ee48",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_a_retail_crash_leaves_its_record.py::test_a_retail_that_a_signal_ends_at_quit_leaves_its_record_and_the_code_is_the_same",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "A retail Firefox that a signal ended on Linux (-11 after Marionette:Quit in the dual-stack matrix, run 51497988589) left no record of the crash, so its signature could not be matched or filed",
+  "fix": "oss-invisible/playwright@0219e3620b0c8997f4324602d99e985235586601",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
  }
 ]
