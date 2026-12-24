@@ -9,6 +9,7 @@ of attribute changes, which an observer that says each one would slow.
 from __future__ import annotations
 
 import threading
+from urllib.parse import urlsplit
 
 import pytest
 
@@ -60,7 +61,12 @@ def _go(page, frame, index, url):
     page.evaluate("([index, url]) => new Promise(done => {"
                   "  const frame = document.querySelectorAll('iframe')[index];"
                   "  frame.onload = () => done(); frame.src = url; })", [index, url])
-    assert wait_for(page, lambda: frame.url == url), "%r, not %r" % (frame.url, url)
+    # On a red: what the page says the <iframe> holds, and every frame the client has, so the artifact tells a navigation
+    # the client was not told of from a document that never changed.
+    assert wait_for(page, lambda: frame.url == url), "%r, not %r; the element holds %r, detached %r, the client has %r" % (
+        frame.url, url, page.evaluate("index => document.querySelectorAll('iframe')[index].contentWindow.location.href",
+                                      index) if urlsplit(url).netloc == urlsplit(page.url).netloc else "another site",
+        frame.is_detached(), [f.url for f in page.frames])
 
 
 def _read(page, frame):
