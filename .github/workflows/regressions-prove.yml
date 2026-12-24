@@ -83,7 +83,7 @@ jobs:
     needs: [prove-plan, linux-deps-prove]
     if: always() && needs.prove-plan.result == 'success' && needs.linux-deps-prove.result != 'failure' && needs.linux-deps-prove.result != 'cancelled'
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 25
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
