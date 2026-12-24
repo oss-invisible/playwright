@@ -1293,6 +1293,7 @@
    "tests/unit/test_fontconfig_cache_criterion.py",
    "tests/unit/test_fontconfig_host_files_criterion.py",
    "tests/unit/test_processes_counts_sites.py",
+   "tests/unit/test_the_ca_of_the_lab_reaches_the_background_processes_of_the_browser.py",
    "tests/unit/test_the_lab_names_its_own_connections_and_its_own_ca.py",
    "tests/unit/test_the_popup_probe_never_changes_the_outcome.py",
    "tests/unit/test_the_rebuilt_page_asks_its_new_worker_once.py"
@@ -1858,6 +1859,7 @@
    "tests/unit/test_fontconfig_cache_criterion.py",
    "tests/unit/test_fontconfig_host_files_criterion.py",
    "tests/unit/test_processes_counts_sites.py",
+   "tests/unit/test_the_ca_of_the_lab_reaches_the_background_processes_of_the_browser.py",
    "tests/unit/test_the_lab_names_its_own_connections_and_its_own_ca.py",
    "tests/unit/test_the_popup_probe_never_changes_the_outcome.py",
    "tests/unit/test_the_rebuilt_page_asks_its_new_worker_once.py"

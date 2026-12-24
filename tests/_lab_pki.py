@@ -17,6 +17,7 @@ It changes nothing: the verdict is the result file the script writes after ``add
 """
 from __future__ import annotations
 
+import atexit
 import base64
 import contextlib
 import datetime
@@ -262,6 +263,32 @@ class TlsPage:
 
 
 # ------------------------------------------------------------------------------------------------------- the profile
+#: The CAs this process added to the store of the machine (``trust_in_the_machine_store``).
+_IN_THE_MACHINE_STORE: set = set()
+
+
+def in_the_machine_store() -> bool:
+    """True once a CA of this process is in the Root store of the machine: every process of Firefox on it trusts that CA."""
+    return bool(_IN_THE_MACHINE_STORE)
+
+
+def trust_in_the_machine_store(ca: "LabCa") -> None:
+    """Puts ``ca`` in the Root store of a Windows machine of GitHub, and takes it out when this process ends; anywhere else it does nothing.
+
+    The profile of a launch is not the only one that needs the CA: the browser sends its telemetry with ``--backgroundtask pingsender``, a
+    process with a profile of its own, whose DoH lookup refused the FakeDoh and put the NAME in the CONNECT. A real provider has a public CA,
+    which that process trusts, so the lab's has to reach it too. Firefox reads the Root stores of Windows (``security.enterprise_roots``, true
+    by default). The store of the machine, not of the user: Windows asks the user to confirm a root added to theirs, and nobody answers on a
+    runner. Never on a PC of a person. On Linux Firefox takes no root from the system."""
+    if os.name != "nt" or os.environ.get("GITHUB_ACTIONS") != "true" or ca.ca_b64 in _IN_THE_MACHINE_STORE:
+        return
+    from cryptography.hazmat.primitives import hashes
+
+    subprocess.run(["certutil", "-addstore", "-f", "Root", str(ca.ca_pem)], check=True, capture_output=True, timeout=60)
+    _IN_THE_MACHINE_STORE.add(ca.ca_b64)
+    atexit.register(subprocess.run, ["certutil", "-delstore", "Root", ca._cert.fingerprint(hashes.SHA1()).hex()], capture_output=True, timeout=60)
+
+
 def xpcshell_commands(binary: str) -> List[Tuple[str, List[str]]]:
     """The ways to start the engine's xpcshell, the plain one first (the one that worked on both systems)."""
     exe = str(Path(binary).resolve())
@@ -353,6 +380,7 @@ def trust_on_proxied_launches(wanted: Callable[[], Optional["LabCa"]]):
     starts on a profile whose NSS database trusts that CA. The road of the launch confirms its DoH when the session starts, before any
     context that could ignore certificate errors exists: the DoH of the lab must be trusted by then, as a real provider is. A launch with
     no proxy is left alone: its default context does not use the DoH, and the tests tell a leak to it by the refused certificate.
+    On Windows in CI the CA also goes in the store of the machine, for the background processes of the browser (``trust_in_the_machine_store``).
     The model profile is made once for each engine, with its own xpcshell (``add_ca_to_profile``); each launch gets a copy."""
     from invisible_playwright._juggler.server import BrowserTypeDispatcher
 
@@ -362,6 +390,8 @@ def trust_on_proxied_launches(wanted: Callable[[], Optional["LabCa"]]):
     with tempfile.TemporaryDirectory(prefix="invpw-lab-trust-", ignore_cleanup_errors=True) as directory:
         def op_launch(self, params, *args, **kwargs):
             ca, binary = wanted(), params.get("executablePath")
+            if isinstance(ca, LabCa) and params.get("proxy"):
+                trust_in_the_machine_store(ca)
             if ca is None or not binary or not params.get("proxy") or params.get("userDataDir"):
                 return original(self, params, *args, **kwargs)
             model = models.get((binary, ca.ca_b64))

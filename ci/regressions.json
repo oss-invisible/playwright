@@ -7343,5 +7343,16 @@
   "fix": "oss-invisible/playwright@52e26938bfc12c65debd38123e01c5eb5a33b669",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-24"
+ },
+ {
+  "test": "tests/unit/test_the_ca_of_the_lab_reaches_the_background_processes_of_the_browser.py::test_with_the_ca_in_the_store_of_the_machine_the_telemetry_name_is_not_excused",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the background process of the browser that sends the telemetry did not have the CA of the lab DoH, refused it and put the name in a CONNECT on a road that accepts addresses",
+  "fix": "oss-invisible/playwright@018472c8feeeb5813895da38a70ace74061516fe",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
  }
 ]

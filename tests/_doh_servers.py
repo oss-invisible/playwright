@@ -56,7 +56,7 @@ from typing import Callable, Dict, Iterable, List, NamedTuple, Optional, Sequenc
 from urllib.parse import parse_qs, urlsplit
 
 from _lab_echo import NoRoute, connect, is_destination, route
-from _lab_pki import LabCa
+from _lab_pki import LabCa, in_the_machine_store
 from _servers import LISTEN_QUEUE, taken_or_reset
 from _socks_servers import EXIT, UNKNOWN_NAME_REASON, Gateway, WEB_NAME, WHOAMI4, WHOAMI6, _REQUEST, echo_source_of
 from _tcp_nodelay import no_delay
@@ -1353,7 +1353,10 @@ def excused_telemetry_connect(double: object, doh: FakeDoh, event: int, host: st
 
     The browser sends its telemetry with ``firefox.exe --backgroundtask pingsender``, a process with a profile of its own, which the lab cannot give its CA. Its DoH lookup fails on the certificate of
     the FakeDoh (805a1ff3, unknown issuer) and it falls back to the name in the CONNECT (run 51566562148 of e2e-cells, job of the probe of the processes; intermittent, one run of five). The CA of a
-    real DoH provider is a public one, so the product does not do this: it is the lab's. The same CONNECT without that refusal, and any other name, stay a problem."""
+    real DoH provider is a public one, so the product does not do this: it is the lab's. The same CONNECT without that refusal, and any other name, stay a problem.
+    Where the CA of the lab is in the store of the machine (Windows in CI) that process trusts it too, and nothing is excused."""
+    if in_the_machine_store():
+        return False
     return host == TELEMETRY_HOST and port == 443 and any(via == double.name and refused < event for refused, via in list(doh.unknown_ca))
 
 
