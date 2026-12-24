@@ -14,8 +14,9 @@ Windows and 40 against 11 on Linux).
 """
 from __future__ import annotations
 
+import json
+import queue
 import threading
-import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import _retail_reference
@@ -78,12 +79,11 @@ async function iteration() {
   placeholder.remove();
   return result;
 }
-window.results = null;
 const results = [];
 try {
   for (let i = 0; i < ITERATIONS; i++) { results.push(await iteration()); await frame(); }
 } catch (e) { results.push("error " + e); }
-window.results = results;
+await fetch("/result", {method: "POST", body: JSON.stringify(results)});
 </script></body>
 """.replace("__ITERATIONS__", str(ITERATIONS))
 
@@ -94,7 +94,10 @@ def _more_upside_down(retail, ours):
 
 
 @pytest.fixture
-def page_url():
+def served():
+    """The page's URL and the queue its results arrive in: the page sends them itself, so no driver reads the page while the race runs."""
+    posted = queue.Queue()
+
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
             body = PAGE.encode()
@@ -104,48 +107,46 @@ def page_url():
             self.end_headers()
             self.wfile.write(body)
 
+        def do_POST(self):
+            posted.put(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
+            self.send_response(204)
+            self.end_headers()
+
         def log_message(self, *args):
             pass
 
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    yield f"http://127.0.0.1:{server.server_address[1]}/"
+    yield f"http://127.0.0.1:{server.server_address[1]}/", posted
     server.shutdown()
     server.server_close()
 
 
-def _ours_launch(binary, url, seed):
+def _ours_launch(binary, url, posted, seed):
     from invisible_playwright import InvisiblePlaywright
 
     with InvisiblePlaywright(seed=seed, binary_path=binary, headless=True) as browser:
-        page = browser.new_page()
-        page.goto(url)
-        page.wait_for_function("window.results !== null", timeout=150000)
-        return page.evaluate("window.results")
+        browser.new_page().goto(url)
+        return posted.get(timeout=150)
 
 
-def _retail_launch(executable, url):
+def _retail_launch(executable, url, posted):
     with _retail_reference.RetailSession(executable, 1.0) as session:
-        driver = _retail_reference.RetailDriver(session)
-        driver.goto(url)
-        deadline = time.monotonic() + 150
-        results = None
-        while results is None:
-            assert time.monotonic() < deadline, "retail gave no result in 150 s"
-            time.sleep(0.5)
-            results = driver.eval("window.wrappedJSObject ? window.wrappedJSObject.results : window.results")
-        return results
+        # The bare navigation: RetailDriver.goto reads document.readyState from the page until it is complete.
+        session.call("content", "WebDriver:Navigate", {"url": url})
+        return posted.get(timeout=150)
 
 
 @pytest.mark.e2e
-def test_the_canvas_of_a_worker_is_upside_down_no_more_often_than_on_retail(firefox_binary, engine_reaches, page_url, monkeypatch):
+def test_the_canvas_of_a_worker_is_upside_down_no_more_often_than_on_retail(firefox_binary, engine_reaches, served, monkeypatch):
     # The runner's virtual machine has no GPU and retail blocks WebGL2 on it; the preference lets it draw.
     monkeypatch.setitem(_retail_reference.PROFILE_PREFS, "webgl.force-enabled", True)
     executable = _retail_reference.retail_executable()
+    url, posted = served
     readings = {"retail": [], "ours": []}
     for seed in range(1, LAUNCHES + 1):
-        readings["retail"].append(_retail_launch(executable, page_url))
-        readings["ours"].append(_ours_launch(firefox_binary, page_url, seed))
+        readings["retail"].append(_retail_launch(executable, url, posted))
+        readings["ours"].append(_ours_launch(firefox_binary, url, posted, seed))
     counts = {}
     for who, launches in readings.items():
         flat = [value for launch in launches for value in launch]
