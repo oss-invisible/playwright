@@ -29,7 +29,13 @@ def wrap(method, label):
             "    finally { ChromeUtils.addProfilerMarker('JugglerNet', began, '%s'); }\n  }\n\n  _timed_%s(" % (method, method, label, method))
 
 
+# every process writes its shutdown profile to one path and they overwrite each other: the parent dumps its own, children inside
+MARK_CLOSE = ("    this._onclose();\n    Services.startup.quit(Ci.nsIAppStartup.eForceQuit);",
+              "    await Services.profiler.dumpProfileToFileAsync(Services.env.get(\"MOZ_PROFILER_SHUTDOWN\") + \".parent\");\n"
+              "    this._onclose();\n    Services.startup.quit(Ci.nsIAppStartup.eForceQuit);")
+
 PATCHES = {
+    "juggler/protocol/BrowserHandler.js": [MARK_CLOSE],
     "juggler/SimpleChannel.js": [MARK_SEND, MARK_RECV],
     "juggler/NetworkObserver.js": [wrap(m, m) for m in ("_sendOnRequest", "_sendOnResponse", "_sendOnRequestFinished",
                                                         "onDataAvailable", "onStartRequest", "onStopRequest")],
@@ -100,7 +106,9 @@ def count(folder):
     # every process writes its shutdown profile to the same path: the parent's, with the others inside, is the largest
     # concurrent writers can leave a version cut or mixed: the largest one that parses
     files = glob.glob(os.path.join(folder, "v*.json")) + glob.glob(os.path.join(folder, "prof.json"))
-    for path in sorted(files, key=os.path.getsize, reverse=True):
+    own = os.path.join(folder, "prof.json.parent")
+    print("== parent dump %s" % (os.path.getsize(own) if os.path.exists(own) else "missing"), flush=True)
+    for path in ([own] if os.path.exists(own) else []) + sorted(files, key=os.path.getsize, reverse=True):
         try:
             with open(path, encoding="utf-8") as fh:
                 prof = json.load(fh)
