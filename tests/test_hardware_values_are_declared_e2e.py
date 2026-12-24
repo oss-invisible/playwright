@@ -3,7 +3,7 @@
 What it fixes, in the published engine (firefox-68), one test per hook:
 
 * Firefox's own pref `dom.maxtouchpoints.testing.value`: a page's `navigator.maxTouchPoints` is its value, and the host's
-  answer at -1, Firefox's default, whether the engine is active or not; the core derives it from the
+  answer at -1, Firefox's default (an active engine refuses a launch with it, so only with the engine off); the core derives it from the
   persona (0 for every persona today: a desktop) and a pin (`hardware.max_touch_points`) changes it.
 * `fingerprint/hardware/profile` and `fingerprint/hardware/concurrency`, `Navigator::HardwareConcurrency` (`dom/base/Navigator.cpp`) and
   `WorkerNavigator::HardwareConcurrency` (`dom/workers/WorkerNavigator.cpp`): `zoom.stealth.hw_concurrency` when it is > 0, in the page, in a
@@ -14,7 +14,7 @@ What it fixes, in the published engine (firefox-68), one test per hook:
 A page reads all three with no permission (the storage estimate needs a secure context: the page is served from 127.0.0.1).
 The values declared here (5 touch points, 7 cores, 123 MiB) are ones no runner has.
 
-Negative controls, in each test: touch points with no pin (the persona's own value, 0) and with the pref at -1 (the host's
+Negative controls, in each test: touch points with no pin (the persona's own value, 0) and with the engine off and the pref at -1 (the host's
 answer, which is not 5); cores and quota with the engine off (`hw_seed` 0, stock Firefox: the engine refuses a launch that is active with a declaration pref cleared),
 which are not 7 and not 123 MiB.
 The prefs are set through `extra_prefs` (the overlay the core applies last), the touch points through the pin the wrapper exposes.
@@ -80,8 +80,8 @@ def test_max_touch_points_is_the_pinned_count_while_the_engine_is_active(firefox
     assert unpinned == 0
     assert unpinned != pinned
 
-    # Control 2: the same pin with the pref back at Firefox's default: the page reads what the host answers, not the declaration.
-    engine_off = read(firefox_binary, url, TOUCH, extra_prefs={"dom.maxtouchpoints.testing.value": -1}, pin={"hardware.max_touch_points": 5})
+    # Control 2: the same pin with the engine off (hw_seed 0) and the pref back at Firefox's default: the page reads what the host answers, not the declaration.
+    engine_off = read(firefox_binary, url, TOUCH, extra_prefs={HW_SEED: 0, "dom.maxtouchpoints.testing.value": -1}, pin={"hardware.max_touch_points": 5})
     assert engine_off != 5, engine_off
 
 
