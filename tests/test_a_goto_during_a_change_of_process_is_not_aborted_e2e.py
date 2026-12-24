@@ -166,7 +166,7 @@ def test_a_goto_right_after_a_cross_site_replace_is_not_aborted(firefox_binary):
 def test_a_goto_after_a_goto_that_timed_out_is_not_aborted(firefox_binary):
     """The client gives a goto up while the page is moving for it, and goes elsewhere."""
     from invisible_playwright import InvisiblePlaywright
-    from playwright.sync_api import TimeoutError as PlaywrightTimeout
+    from invisible_playwright.sync_api import TimeoutError as PlaywrightTimeout
 
     sites = Sites()
     try:
@@ -174,17 +174,17 @@ def test_a_goto_after_a_goto_that_timed_out_is_not_aborted(firefox_binary):
             evidence.arm()
             with InvisiblePlaywright(seed=42, binary_path=firefox_binary, humanize=False, headless=True) as browser:
                 context = browser.new_context()
-                failures, late = [], []
+                failures, gave_up = [], []
                 for round_ in range(ROUNDS):
                     for after in GIVE_UP_AFTER_MS:
                         key = "?n=%d-%d" % (round_, after)
                         page = context.new_page()
                         page.goto(sites.at("127.0.0.1", "/start" + key))
-                        late.append(sites.at("localhost", "/late" + key))
+                        late = sites.at("localhost", "/late" + key)
                         try:
-                            page.goto(late[-1], timeout=LATE_S * 1000 + after)
+                            page.goto(late, timeout=LATE_S * 1000 + after)
                         except PlaywrightTimeout:
-                            pass
+                            gave_up.append(late)
                         target = sites.at("localhost", "/read" + key)
                         try:
                             response = page.goto(target)
@@ -193,8 +193,8 @@ def test_a_goto_after_a_goto_that_timed_out_is_not_aborted(firefox_binary):
                             failures.append("%d-%d: %s" % (round_, after, str(error).splitlines()[0]))
                         page.close()
                 lines = read_trace(evidence.trace_dir)
-            assert any(moved_lines(lines, navigation_ids_of(lines, url)) for url in late), \
-                "broken test: no change of process in any round"
+            assert any(moved_lines(lines, navigation_ids_of(lines, url)) for url in gave_up), \
+                "broken test: no goto that was given up moved the page"
             assert failures == []
     finally:
         sites.close()
