@@ -1,4 +1,4 @@
-"""PROBE F94 (never merged): how many connections the site counts, ours and retail, with the same delay on the road: (a) direct on a network with netem, (b) behind a SOCKS5 proxy that serves every CONNECT late."""
+"""PROBE F94 (never merged): how many connections the site counts, ours and retail, with the same delay on the road: (a) direct on a network with netem, (b) behind a SOCKS5 proxy that dials at once, with netem on the leg from the client to the proxy."""
 from __future__ import annotations
 
 import contextlib
@@ -36,8 +36,8 @@ def _direct_cell():
 
 
 @contextlib.contextmanager
-def _netem(delay):
-    ns = lab.namespace_name(NET)
+def _netem(delay, net=NET):
+    ns = lab.namespace_name(net)
     script = 'set -e; for d in $(ls /sys/class/net); do [ "$d" = lo ] || tc qdisc %s dev "$d" root%s; done'
     if delay:
         lab.run(["ip", "netns", "exec", ns, "sh", "-c", script % ("add", " netem delay %dms" % delay)])
@@ -60,7 +60,7 @@ def _summary(name, data):
 def test_probe_f94(tmp_path_factory, request, monkeypatch):
     missing = e2e._inputs_missing()
     assert not missing, missing
-    probe_cells = [_proxy_cell(d) for d in DELAYS] + [_direct_cell()]
+    probe_cells = [_proxy_cell(0), _direct_cell()]
     catalogue = matrix.cells_catalogue
     monkeypatch.setattr(matrix, "cells_catalogue", lambda: tuple(catalogue()) + tuple(probe_cells))
     kept = {matrix.RESOLUTION_DELAY_PREF: "probe: the default of Firefox", matrix.ATTEMPT_DELAY_PREF: "probe: the default of Firefox"}
@@ -91,9 +91,10 @@ def test_probe_f94(tmp_path_factory, request, monkeypatch):
 
         for repeat in range(REPEATS):
             for delay in DELAYS:
-                cell = _proxy_cell(delay)
-                ours(cell, "ours-proxy-%d-r%d" % (delay, repeat))
-                retail(cell.ref_outcome, "retail-proxy-%d-r%d" % (delay, repeat))
+                cell = _proxy_cell(0)
+                with _netem(delay, "clipx"):
+                    ours(cell, "ours-proxy-%d-r%d" % (delay, repeat))
+                    retail(cell.ref_outcome, "retail-proxy-%d-r%d" % (delay, repeat))
         for repeat in range(REPEATS):
             for delay in DELAYS:
                 with _netem(delay):
