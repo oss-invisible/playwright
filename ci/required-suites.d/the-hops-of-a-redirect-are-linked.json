@@ -1,5 +1,5 @@
 {
  "wrapper.unit.all.linux": 3,
  "wrapper.unit.all.windows": 3,
- "wrapper.e2e.stock_twin.intersection": 1
+ "wrapper.e2e.fakeweb": 1
 }
