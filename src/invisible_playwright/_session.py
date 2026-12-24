@@ -338,9 +338,6 @@ def build_prefs(
         show_cursor=show_cursor,
         # None (the caller did not say) writes nothing in the core; False / True are declarations.
         preload_newtab=preload_newtab,
-        # The list the session measures a proxy's UDP exit from; None is "the defaults of the core". Only this measurement asks
-        # these servers: the engine asks none.
-        udp_stun_servers=udp_stun_servers or None,
     ).prefs
     # ⛔ THE TYPING SEED RIDES IN THE PREFS AND NEVER REACHES THE PROFILE.
     #

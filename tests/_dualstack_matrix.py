@@ -680,7 +680,7 @@ def road_expects_v6(r: Road, family: Reference) -> bool:
 
 #: The first engine whose declaration is ``v4=<address>;v6=<0|1>`` and no more: the engine 74 refuses a third field, the engine 73 reads ``p6`` beside them.
 ENGINE_WITHOUT_P6 = 74
-#: The first engine whose core takes an IPv6 STUN server (``[ip]:port``) in ``udp_stun_servers`` and writes it to ``stealthfox.network.exit_stun_servers``: ours is launched with the lab's STUN over IPv4 and
+#: The first engine whose core takes an IPv6 STUN server (``[ip]:port``) in ``udp_stun_servers``: ours is launched with the lab's STUN over IPv4 and
 #: over IPv6 from this engine on, and over IPv4 alone before it, where the core refuses an IPv6 literal (on Linux every cell; on Windows the cells that ask it, and from this engine on only, see ``build_case``).
 ENGINE_WITH_STUN6 = 74
 #: The first engine whose HTTP/2 CONNECT names an origin the browser does not replace with an address it resolved as Mozilla's expression does (engine source commit 0510a2bbec, netwerk/protocol/http/StealthConnectTarget.cpp,
