@@ -3961,6 +3961,10 @@ class PageDispatcher(Dispatcher):
         "emulateMedia": "one engine command of the parent process",
         "setNetworkInterceptionPatterns": "one engine command of the parent process (the interception switch)",
     }
+    SENT_AT_ONCE = {
+        "close": "Page.close is written on the worker that takes it, without waiting for a thread of the pool: it leaves at once also "
+                 "when no thread of the pool gets the processor",
+    }
 
     METHODS = {
         "screencastFrameAck": "op_noop",
@@ -5899,11 +5903,31 @@ class PageDispatcher(Dispatcher):
         earlier version did the second thing always, and it looked correct
         because the tests open one page per context.
         """
+        return self._send_close()()
+
+    def send_now(self, method: str, params: Dict) -> Callable[[], Any]:
+        return self._send_close()
+
+    def _send_close(self) -> Callable[[], Any]:
+        """Write `Page.close` and return what waits for the close to end. Run by the worker that took the client's `close`
+        (`SENT_AT_ONCE`): nothing here waits."""
         self._stop_screencast()
         try:
-            self.conn.send(
+            written = self.conn.send_async(
                 "Page.close", {"runBeforeUnload": False},
-                session=self.session, timeout=None)
+                session=self.session)
+        except Exception:
+            # The target or the connection is already gone: nothing is left to wait for.
+            return functools.partial(self._close_ended, None)
+        return functools.partial(self._close_ended, written)
+
+    def _close_ended(self, written: Any) -> None:
+        """Wait for the engine's answer to `Page.close` and for the page to be over; `written` is None when it could not be sent."""
+        if written is None:
+            self.announce_closed()
+            return None
+        try:
+            written.wait(None)
         except Exception:
             # The target or the connection is already gone: nothing is left to wait for.
             self.announce_closed()

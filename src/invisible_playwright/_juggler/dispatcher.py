@@ -459,6 +459,15 @@ class Dispatcher:
     #: transport has workers (issue #592). tests/test_no_command_that_waits_holds_a_worker.py walks the closure of every entry and fails at a wait.
     AT_ONCE: Dict[str, str] = {}
 
+    #: The methods of `METHODS` whose command the worker that takes them WRITES itself, the answer being given later, each with why
+    #: (method -> reason). Such a method is not in `AT_ONCE`: `send_now` writes without waiting and the wait is what it hands back. For a
+    #: command that must leave on the worker that takes it, without waiting for a thread of the pool, which may get the processor late.
+    SENT_AT_ONCE: Dict[str, str] = {}
+
+    def send_now(self, method: str, params: Dict) -> Callable[[], Any]:
+        """Run by the worker that took a `SENT_AT_ONCE` call: write its command, wait for nothing, and return the rest of the call."""
+        raise NotImplementedError("%s names %r in SENT_AT_ONCE and does not send it" % (self.TYPE, method))
+
     def chain_for(self, method: str, params: Dict) -> Optional[tuple]:
         """`(lane, chain)` for a call whose work is a chain of commands (`steps.STEPPED_METHODS`): `lane` is the frame it runs in, `chain` makes
         the generator. None for every other call."""
@@ -911,6 +920,9 @@ class Server:
                 chain = obj.chain_for(method, params) if prepare is None else None
                 if chain is not None:
                     return Stepped(self, obj, *chain)
+                if prepare is None and method in obj.SENT_AT_ONCE:
+                    rest = obj.send_now(method, params)
+                    return self.later(lambda: self._after_the_events(obj, rest)())
                 return self.later(lambda: self._after_the_events(obj, work)())
             if method in NO_REPLY_METHODS:
                 return work()

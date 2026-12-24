@@ -13,6 +13,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   persona), and `tap()` is refused with a message: a tap is not yet made as a finger on a screen makes it, and use `click()` instead.
 
 ### Fixed
+- `page.close()` sends the close as soon as the client asks for it. On a loaded machine it could leave tens of milliseconds late, so a
+  request let go with `route.continue_()` just before it could get its response before the page closed.
 - `storage_state()` answers U+FFFD for a surrogate that has no pair in a `localStorage` name or value, as Playwright does.
 - A popup whose inline script opened an `alert`, `confirm` or `prompt` was sometimes never announced, so `expect_popup` timed out: the
   page is now handed over without asking it anything, and the dialog can be answered.
