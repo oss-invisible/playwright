@@ -30,7 +30,7 @@ the same test.
 - in one of its studies, or over the sum of its studies of one suite and retail build, ours fails the sub-test of a line of unstable.tsv
   more often than retail (Fisher, p < 0.001);
 - against <base>, on the same suite and retail, differences.tsv, muted.tsv or not_comparable.tsv gained a line: those lists may only shorten;
-- against <base>, on the same suite and retail, unstable.tsv gained a sub-test without its proof, a study in which retail does not always
+- against <base>, on the same suite and retail, unstable.tsv gained a sub-test without its proof, studies in which retail does not always
   give one outcome, or a sub-test gained an outcome of retail that no study new to it counts.
 
 unstable.tsv holds the sub-tests whose outcome retail itself does not settle, one line per study of repeated runs, with how often each
@@ -467,7 +467,7 @@ def shortened(base: dict, lists: dict) -> list:
             held = base["unstable"].get(key)
             if held is None:
                 if len(retail_outcomes(by_study)) < 2:
-                    reds.append(f"{key}: a new line of unstable.tsv without its proof, a study in which retail gives more than one outcome")
+                    reds.append(f"{key}: a new line of unstable.tsv without its proof, studies in which retail does not always give one outcome")
                 continue
             counted = retail_outcomes({study: row for study, row in by_study.items() if study not in held})
             if not retail_outcomes(by_study) <= retail_outcomes(held) | counted:
