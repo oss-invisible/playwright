@@ -288,7 +288,7 @@ def table(jobs):
         for name in sorted(groups):
             ts = groups[name]
             d = sorted(t["delay_ms"] for t in ts if t["delay_ms"] is not None)
-            q = lambda f: d[min(len(d) - 1, int(f * len(d)))] if d else "-"
+            q = lambda f, d=d: d[min(len(d) - 1, int(f * len(d)))] if d else "-"
             lines.append("| %s | %d | %d | %d | %s | %s | %s |" % (" ".join(map(str, name)), len(ts), sum(t["lost1"] for t in ts),
                                                                 sum(t["lost2"] for t in ts), q(0.5), q(0.95), d[-1] if d else "-"))
         return lines
