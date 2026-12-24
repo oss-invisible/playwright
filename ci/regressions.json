@@ -1,5 +1,16 @@
 [
  {
+  "test": "tests/test_a_bare_launch_is_the_machine_of_its_prefs.py::test_a_bare_launch_is_invisible_playwright_of_the_same_machine",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a plain Playwright launch with the preferences of get_default_stealth_prefs got a second machine drawn at random: another declared screen, Windows version and network, and a viewport refused against a screen nobody asked for (F254)",
+  "fix": "oss-invisible/playwright@4f1546fe8b24013a408e13390d3c82e921652e9c",
+  "pr": "oss-invisible/playwright#803",
+  "added": "2026-12-23"
+ },
+ {
   "test": "tests/test_the_core_of_a_crash_is_read_by_gdb_after_a_failed_test.py::test_a_core_is_read_by_one_test_and_a_test_beside_it_never_deletes_it_unread",
   "os": [
    "linux",
@@ -1510,6 +1521,13 @@
   "added": "2026-12-18"
  },
  {
+  "test": "tests/test_no_workflow_puts_a_growing_file_list_on_a_command_line.py::test_no_workflow_expands_a_list_that_can_be_too_long_for_a_command_line",
+  "defect": "The unit step passed every test file name to pytest on the command line; on Windows the list passed 32767 characters and the step failed with Argument list too long after all tests had passed.",
+  "fix": "oss-invisible/playwright@ed7c46f9f39642a67ed67a4d471ef056283be68e",
+  "pr": "oss-invisible/playwright#799",
+  "added": "2026-12-23"
+ },
+ {
   "test": "tests/test_node_is_timed_from_the_first_line_of_its_script.py::test_no_test_runs_node_without_the_helper",
   "os": [
    "linux",
@@ -2596,6 +2614,17 @@
   "fix": "oss-invisible/firefox_antidetect_patch@a67edd7434f222a0b6104c55ef43416df22d484d",
   "pr": "oss-invisible/firefox_antidetect_patch#140",
   "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_content_reads_as_on_stock_e2e.py::test_content_reads_as_on_stock",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "page.content() copied the root element with cloneNode, so on a page with a customized built-in root element it ran the page's constructor at every call",
+  "fix": "oss-invisible/core@9575c347f47a8f0cba087dd11130767e5f89f2ec",
+  "pr": "oss-invisible/core#516",
+  "added": "2026-12-23"
  },
  {
   "test": "tests/test_the_doh_questions_of_a_visit_behind_a_proxy_are_the_ones_retail_asks_direct_per_host_and_type_e2e.py::test_the_doh_questions_of_a_visit_behind_a_proxy_are_the_ones_retail_asks_direct_per_host_and_type",
@@ -4434,6 +4463,28 @@
   "added": "2026-12-21"
  },
  {
+  "test": "tests/test_the_transport_delivers_one_message_a_turn.py::test_the_waiter_of_an_event_is_listening_before_the_next_event_is_dispatched",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the transport dispatched two ready messages in one turn of the loop, so a wait armed on the first missed the second: the framenavigated of a subframe after its frameattached was lost and the wait ran into its timeout",
+  "fix": "oss-invisible/playwright@a353f36aa13bdbaaf360a9c353baf8284d18f44c",
+  "pr": "oss-invisible/playwright#806",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_the_transport_delivers_one_message_a_turn.py::test_the_waiter_of_an_event_runs_before_the_reply_behind_it_is_dispatched",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the transport dispatched a reply in the same turn as the event before it, so whoever waited for the event ran after the reply had already been handled, unlike with the stock pipe",
+  "fix": "oss-invisible/playwright@a353f36aa13bdbaaf360a9c353baf8284d18f44c",
+  "pr": "oss-invisible/playwright#806",
+  "added": "2026-12-24"
+ },
+ {
   "test": "tests/test_the_browser_that_prepares_the_trust_model_ends_by_quit_and_not_by_kill.py::test_the_browser_that_makes_the_model_is_ended_by_quit_before_the_session_is_left",
   "defect": "prepare_trust_model left its retail session without quit, so RetailSession.__exit__ killed the tree and end_session_processes waited SESSION_END_DEADLINE_S (30 s) for it, inside the launch that run_side times: every cell on a new profile (retail and ours) read 34-35 s on Linux against 7.6-7.8 s on Windows (launch.deadline blocked in by-name-socks5-context, gateway-several-addresses(-context), http-525-late, run 50780337162; a silence of 30.6 s in the DNS log of the double between the browser of the model and the real one); the browser of the model now ends by quit with its exit code checked",
   "fix": "oss-invisible/playwright@47e2f646a3e7f8858ac79ae3eddcb96768949507",
@@ -5268,6 +5319,17 @@
   "fix": "oss-invisible/playwright@27b81682b2ef2e2de4cc9f83c3cc84fab5f6cd67",
   "pr": "oss-invisible/playwright#736",
   "added": "2026-12-22"
+ },
+ {
+  "test": "tests/test_a_context_that_closes_walks_a_copy_of_its_downloads.py::test_a_download_announced_during_the_walk_does_not_break_the_close",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "closing a context could fail with 'dictionary changed size during iteration': the closing thread walked the map of the announced downloads while the reader thread added one",
+  "fix": "oss-invisible/playwright@dc728c27faca1a58a4b9267185d24f5509dfcc2f",
+  "pr": "oss-invisible/playwright#800",
+  "added": "2026-12-23"
  },
  {
   "test": "tests/test_a_page_whose_tab_closes_sends_only_what_firefox_carries_out.py::test_the_wait_of_the_closed_tab_is_not_ended_by_a_request_another_page_sends_late",
@@ -6228,6 +6290,17 @@
   "defect": "The census image of the Linux distributions copied the engine and the retail Firefox once more for a chmod in a later layer, and the build failed with no space left on the runner",
   "fix": "oss-invisible/playwright@402069cf7913fbb8b8698e736ede71862ca1bbcd",
   "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_the_lab_proxies_answer_a_connect_to_a_site_that_resets.py::test_an_http_proxy_answers_200_and_records_it",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a lab proxy whose site reset the connection before its own connect returned gave the browser no answer and no record (SOCKS5: cannot connect), so the proxy-reset case was red at random on Linux (F316)",
+  "fix": "oss-invisible/playwright@481b1f81510d6d1b1fb3137b9291754f2f16b81e",
+  "pr": "oss-invisible/playwright#806",
   "added": "2026-12-24"
  }
 ]

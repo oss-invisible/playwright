@@ -13,11 +13,13 @@ differs from <base>. `judge <reports> <out> [--stock] [--base <commit>] [--relea
 - the message of a group accepts two failures with nothing in common (`.*`);
 - a group says `fixed_by` and is not a race with a message and a source;
 - with --stock, the fresh outcomes of stock are not those of stock.tsv. The stock side is there to justify a red of ours: a test that
-  stock.tsv holds as passed, that failed on stock this time and that either passes on the wrapper or fails there with its line in
-  differences.tsv is printed and is not red;
+  stock.tsv holds as passed, that failed or ended in error on stock this time and that either passes on the wrapper or fails or
+  ends in error there with its line in differences.tsv is printed and is not red;
 - against <base>, on the same commit of the suite, stock.tsv lost a test, or differences.tsv gained a line that is not a difference decided
   now: its group has to be new in groups.tsv, closed (open `no`), not a race, name the whole message of the failure, and give as source what
-  retail Firefox does, `retail: <study repository> <file>.md, <value>`;
+  retail Firefox does, `retail: <study repository> <file>.md, <value>`; or it is a race that a newer engine fixes: a new group of class
+  `race` with `fixed_by` above the engine of the round, the whole message of the failure, as source the proof of the cause,
+  `proof: <owner>/<repo>/actions/runs/<id>, <file>:<line>`, and one test only;
 - the version of this package differs from <base> (or --release) and a line of differences.tsv belongs to a group still open.
 
 The engine of a round is the first number of this package, or that of the candidate `ci/engine-candidate.json` points at when it is newer.
@@ -97,9 +99,9 @@ def read_reports(root) -> tuple:
 
 
 def stock_alone_failed(recorded, fresh, ours, listed) -> bool:
-    """stock.tsv says stock passes the test and this time it failed it. The stock side only justifies a red of ours, so it is not ours to
-    answer for when we pass the test, or when we fail it and its line in differences.tsv already says so."""
-    return recorded == "passed" and fresh == "failed" and (ours == "passed" or (listed and ours == "failed"))
+    """stock.tsv says stock passes the test and this time it failed it or ended in error. The stock side only justifies a red of ours, so it
+    is not ours to answer for when we pass the test, or when we fail it (or end in error) and its line in differences.tsv already says so."""
+    return recorded == "passed" and fresh in ("failed", "error") and (ours == "passed" or (listed and ours in ("failed", "error")))
 
 
 LATE_ERRORS_TESTS = tuple(f"tests.{api}.test_page_event_pageerror::test_page_errors_should_work[firefox]" for api in ("async", "sync"))
@@ -111,7 +113,8 @@ UNRELATED = ("zq 0", "AssertionError: kx")
 
 def named(group, message: str) -> bool:
     """Whether the message is the one of the group: a decided difference states the whole message, the others a part of it."""
-    find = re.fullmatch if RETAIL_SOURCE.match(group.get("source", "")) else re.search
+    source = group.get("source", "")
+    find = re.fullmatch if RETAIL_SOURCE.match(source) or RACE_PROOF.match(source) else re.search
     return find(group["message"], message) is not None
 
 
@@ -187,28 +190,55 @@ def judge(stock, differences, groups, results, broken, fresh_stock=False, releas
 RETAIL_SOURCE = re.compile(r"retail: \S+ \S+\.md, .*\S")
 
 
-def not_a_decided_difference(name: str, base_groups, groups):
+RACE_PROOF = re.compile(r"proof: [\w.-]+/[\w.-]+/actions/runs/\d+(?:/job/\d+)?, [\w./-]+:\d+.*")
+
+
+def not_a_proven_race(name: str, group, tests: int, engine: int):
+    """Why a new line of a race does not come in; None when it does."""
+    fixer = fixing_engine(group)
+    if fixer is None or fixer <= engine:
+        return f"group {name} is a race that no engine newer than firefox-{engine} fixes (fixed_by)"
+    if not RACE_PROOF.match(group["source"]):
+        return f"group {name} does not give the proof of the cause (proof: <owner>/<repo>/actions/runs/<id>, <file>:<line>)"
+    if tests != 1:
+        return f"group {name} is a new race with {tests} tests: one group for one test"
+    return None
+
+
+def not_a_decided_difference(name: str, base_groups, groups, tests: int, engine: int):
     """Why the group of a new line does not let it in; None when it does."""
     if name in base_groups:
         return f"group {name} is not new: the list may only shorten"
     group = groups.get(name)
     if group is None:
         return f"group {name} is not in groups.tsv"
-    if group["open"] != "no" or group["class"] == "race":
+    if group["class"] != "race" and group["open"] != "no":
         return f"group {name} is not closed: a new line states a decided difference, not an open one or a race"
     if group["message"] in ("", "-"):
         return f"group {name} names no message"
+    if group["class"] == "race":
+        return not_a_proven_race(name, group, tests, engine)
     if not RETAIL_SOURCE.match(group["source"]):
         return f"group {name} does not say what retail does (retail: <study repository> <file>.md, <value>)"
     return None
 
 
-def shortened(base_stock, stock, base_differences, differences, base_groups, groups) -> list:
+def shortened(base_stock, stock, base_differences, differences, base_groups, groups, engine=None) -> list:
+    engine = engine_in_use() if engine is None else engine
     reds = []
-    for key in sorted(set(differences) - set(base_differences)):
-        why = not_a_decided_difference(differences[key], base_groups, groups)
+    for key in sorted(differences):
+        name = differences[key]
+        what = "a new line of differences.tsv"
+        if key in base_differences:
+            # A line of the base is judged again when its group became a race: the key is old, the difference it declares is not.
+            was_race = base_differences[key] == name and (base_groups.get(name) or {}).get("class") == "race"
+            if was_race or (groups.get(name) or {}).get("class") != "race":
+                continue
+            what = "a line of differences.tsv moved to a race"
+        tests = {test for (_system, test), group in differences.items() if group == name}
+        why = not_a_decided_difference(name, base_groups, groups, len(tests), engine)
         if why:
-            reds.append(f"{key}: a new line of differences.tsv: {why}")
+            reds.append(f"{key}: {what}: {why}")
     reds += [f"{key}: stock.tsv lost this test" for key in sorted(set(base_stock) - set(stock))]
     return reds
 

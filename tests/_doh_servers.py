@@ -57,7 +57,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from _lab_echo import NoRoute, connect, is_destination, route
 from _lab_pki import LabCa
-from _servers import LISTEN_QUEUE
+from _servers import LISTEN_QUEUE, taken_or_reset
 from _socks_servers import EXIT, UNKNOWN_NAME_REASON, Gateway, WEB_NAME, WHOAMI4, WHOAMI6, _REQUEST, echo_source_of
 from _tcp_nodelay import no_delay
 
@@ -1083,9 +1083,12 @@ class DohGateway(Gateway):
             return
         self.connects.append((host, port))
         try:
-            upstream = socket.create_connection((target, port), timeout=30)
+            upstream = taken_or_reset(socket.create_connection, (target, port), timeout=30)
         except OSError:
             self._send(c, self._reply(5))
+            return
+        if upstream is None:
+            self._send(c, self._reply(0))
             return
         with self._live_lock:
             self._live.append(upstream)
