@@ -85,7 +85,7 @@ def serve(log, version):
             n = parse_qs(url.query).get("n", ["-"])[0]
             with log.lock:
                 self.record["requests"].append("%s %s" % (self.command, self.path))
-                log.hits[(url.path, n)].append((self.number, len(self.record["requests"]) - 1))
+                log.hits[(url.path, n)].append((self.number, len(self.record["requests"]) - 1, time.monotonic()))
             return url.path
 
         def do_GET(self):
@@ -211,6 +211,15 @@ def scene(name, browser):
     print("RESULT", sys.argv[1], name, "arrived", json.dumps(on), flush=True)
     print("RESULT", sys.argv[1], name, "connections", len(connections), "without request", len(empty),
           "ends", json.dumps(ends.most_common(8)), flush=True)
+    if name == "a":
+        life = {}
+        for n in ran:
+            if got[n] and ("/next", n) in hits:
+                life[n] = round(1000 * (max(hits[("/" + e, n)][0][2] for e in got[n]) - hits[("/next", n)][0][2]), 2)
+        v = sorted(life.values()) or [0]
+        print("RESULT", sys.argv[1], name, "ms from the next request to the last beacon: pages", len(life),
+              "p10 %s p50 %s p90 %s p99 %s max %s" % tuple(v[int(q * (len(v) - 1))] for q in (0.1, 0.5, 0.9, 0.99, 1)), flush=True)
+        (pathlib.Path(os.environ.get("RUNNER_TEMP", ".")) / ("life-%s.json" % sys.argv[1])).write_text(json.dumps(life))
     for line in failures[:3]:
         print("FAILURE", name, line, flush=True)
     out = pathlib.Path(os.environ.get("RUNNER_TEMP", ".")) / "invpw-evidence"
@@ -221,5 +230,5 @@ def scene(name, browser):
 
 if __name__ == "__main__":
     with {"ours": Ours, "retail": Retail}[sys.argv[1]]() as browser:
-        for name in ("a", "b", "c", "c10"):
+        for name in os.environ.get("PROBE_SCENES", "a b c c10").split():
             scene(name, browser)
