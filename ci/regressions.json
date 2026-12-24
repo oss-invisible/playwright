@@ -6123,7 +6123,7 @@
    "windows"
   ],
   "defect": "while a navigation had started and not committed, wait_for_load_state on the page hung until the new document: the load states of the committed document were removed at the request",
-  "fix": "oss-invisible/core@f8bea0fad47776158866695424794536e03465b3",
+  "fix": "oss-invisible/core@2063d988948c119c07deebd02f9a8c128da34b96",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-24"
  },
