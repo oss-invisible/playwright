@@ -302,6 +302,7 @@ def main() -> int:
     parser.add_argument("--shards", required=True, type=int)
     parser.add_argument("--pages", type=Path, help="a study of these pages only, every one of them run in every pass")
     parser.add_argument("--repeats", type=int, default=REPEATS)
+    parser.add_argument("--frequency", type=int, help="this job is one of the judge.FREQUENCY_JOBS that run the pages of frequency.tsv, and only them")
     args = parser.parse_args()
     started = time.monotonic()
     args.out.mkdir(parents=True, exist_ok=True)
@@ -318,8 +319,16 @@ def main() -> int:
         wanted = judge.pages_of(args.pages.read_text(encoding="utf-8"))
         tests = [{"url": url, "timeout": "long"} for url in wanted]
         unrun, unasked, muted = set(), set(), []
-    mine = deal([test for test in tests if test["url"] not in unrun], costs, args.shards)[args.shard]
-    listing = {"system": system, "suite": suite, "retail": version, "repeats": args.repeats, "image": os.environ.get("ImageOS", ""), "tests": [t["url"] for t in mine], "muted": muted, "left_out": left_out}
+    share = judge.FREQUENCY_PASSES // judge.FREQUENCY_JOBS
+    if args.frequency is not None:
+        tag = f"{system}-frequency-{args.frequency}"
+        mine = [test for test in tests if test["url"] in lists["frequency"]]
+        if len(mine) != len(lists["frequency"]):
+            raise RuntimeError("frequency.tsv names pages that are not among the tests: " + ", ".join(sorted(lists["frequency"] - {t["url"] for t in mine})))
+    else:
+        unrun = unrun | (set() if args.pages else lists["frequency"])
+        mine = deal([test for test in tests if test["url"] not in unrun], costs, args.shards)[args.shard]
+    listing = {"system": system, "suite": suite, "retail": version, "repeats": args.repeats, "image": os.environ.get("ImageOS", ""), "tests": [] if args.frequency is not None else [t["url"] for t in mine], "muted": muted, "left_out": left_out}
     (args.out / (f"list-{tag}.json")).write_text(json.dumps(listing), encoding="utf-8")
     print(f"{len(tests)} tests in the folders, {len(muted)} of them muted, {len(mine)} in this job", flush=True)
 
@@ -348,6 +357,8 @@ def main() -> int:
                 line = {"system": system, "side": side, "pass": number, "url": url, "seconds": round(seconds, 2), "report": report, "outcome": outcome}
                 results.write(json.dumps(line) + "\n")
                 results.flush()
+                if args.frequency is not None and side == "retail" and report is not None:
+                    retail_seconds.setdefault(url, seconds)  # this job may not hold the first pass
                 if number == 0:
                     seen[side, url] = judge.outcomes(line)
                     if side == "retail" and report is not None:
@@ -368,6 +379,13 @@ def main() -> int:
         def borrowed(url):  # on Linux the reference is Windows retail, which another job runs
             return system == "linux" and judge.borrows(url, lists, listed_muted)
 
+        if args.frequency is not None:
+            first = args.frequency * share
+            for number in range(first, first + share):
+                for side in ("retail", "ours") if number % 2 else ("ours", "retail"):
+                    run(side, number, mine)
+            (args.out / (f"time-{tag}.json")).write_text(json.dumps({"job": tag, "seconds": round(time.monotonic() - started)}), encoding="utf-8")
+            return 0
         run("retail", 0, [test for test in mine if test["url"] not in unasked])
         heard = [test for test in mine if args.pages or borrowed(test["url"]) or answered(test["url"])]
         run("ours", 0, heard)

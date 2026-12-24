@@ -199,18 +199,6 @@ linux	/resource-timing/internal-resources-not-counted.html	Resource timing shoul
 linux	/resource-timing/internal-resources-not-counted.html	Resource timing should not include internal resources.	51447820594	FAIL:10/11 PASS:1/11	FAIL:6/11 PASS:5/11	FAIL:8/11 PASS:3/11
 linux	/resource-timing/internal-resources-not-counted.html	Resource timing should not include internal resources.	51455262200	FAIL:8/11 PASS:3/11	FAIL:5/11 PASS:6/11	FAIL:7/11 PASS:4/11
 linux	/resource-timing/internal-resources-not-counted.html	Resource timing should not include internal resources.	51472654917	FAIL:11/11	FAIL:2/11 PASS:9/11	FAIL:8/11 PASS:3/11
-linux	/resource-timing/object-not-found-after-TAO-cross-origin-redirect.html	(harness)	51376179612	OK:11/11	ERROR:1/11 OK:10/11	OK:11/11
-linux	/resource-timing/object-not-found-after-TAO-cross-origin-redirect.html	(harness)	51422923511	OK:11/11	ERROR:1/11 OK:10/11	ERROR:2/11 OK:9/11
-linux	/resource-timing/object-not-found-after-TAO-cross-origin-redirect.html	(harness)	51436363019	OK:11/11	ERROR:2/11 OK:9/11	ERROR:4/11 OK:7/11
-linux	/resource-timing/object-not-found-after-TAO-cross-origin-redirect.html	(harness)	51447820594	ERROR:1/11 OK:10/11	ERROR:1/11 OK:10/11	ERROR:1/11 OK:10/11
-linux	/resource-timing/object-not-found-after-TAO-cross-origin-redirect.html	(harness)	51455262200	OK:11/11	ERROR:3/11 OK:8/11	ERROR:1/11 OK:10/11
-linux	/resource-timing/object-not-found-after-TAO-cross-origin-redirect.html	(harness)	51472654917	OK:11/11	ERROR:2/11 OK:9/11	ERROR:2/11 OK:9/11
-linux	/resource-timing/object-not-found-after-TAO-cross-origin-redirect.html	There should be one entry.	51376179612	PASS:11/11	FAIL:1/11 PASS:10/11	PASS:11/11
-linux	/resource-timing/object-not-found-after-TAO-cross-origin-redirect.html	There should be one entry.	51422923511	PASS:11/11	FAIL:1/11 PASS:10/11	FAIL:2/11 PASS:9/11
-linux	/resource-timing/object-not-found-after-TAO-cross-origin-redirect.html	There should be one entry.	51436363019	PASS:11/11	FAIL:2/11 PASS:9/11	FAIL:4/11 PASS:7/11
-linux	/resource-timing/object-not-found-after-TAO-cross-origin-redirect.html	There should be one entry.	51447820594	FAIL:1/11 PASS:10/11	FAIL:1/11 PASS:10/11	FAIL:1/11 PASS:10/11
-linux	/resource-timing/object-not-found-after-TAO-cross-origin-redirect.html	There should be one entry.	51455262200	PASS:11/11	FAIL:3/11 PASS:8/11	FAIL:1/11 PASS:10/11
-linux	/resource-timing/object-not-found-after-TAO-cross-origin-redirect.html	There should be one entry.	51472654917	PASS:11/11	FAIL:2/11 PASS:9/11	FAIL:2/11 PASS:9/11
 linux	/resource-timing/resource_timing_content_length.html	encodedBodySize should be equal to the actual byte size of the content	51376179612	PASS:11/11	PASS:11/11	PASS:11/11
 linux	/resource-timing/resource_timing_content_length.html	encodedBodySize should be equal to the actual byte size of the content	51422923511	PASS:11/11	PASS:11/11	PASS:11/11
 linux	/resource-timing/resource_timing_content_length.html	encodedBodySize should be equal to the actual byte size of the content	51436363019	FAIL:3/11 PASS:8/11	PASS:11/11	PASS:11/11
@@ -235,11 +223,6 @@ linux	/resource-timing/resource_timing_content_length.html	encodedBodySize shoul
 linux	/resource-timing/resource_timing_content_length.html	encodedBodySize should be equal to the actual byte size of the content when no header present	51447820594	FAIL:7/11 PASS:4/11	FAIL:10/11 PASS:1/11	FAIL:7/11 PASS:4/11
 linux	/resource-timing/resource_timing_content_length.html	encodedBodySize should be equal to the actual byte size of the content when no header present	51455262200	FAIL:6/11 PASS:5/11	FAIL:8/11 PASS:3/11	FAIL:10/11 PASS:1/11
 linux	/resource-timing/resource_timing_content_length.html	encodedBodySize should be equal to the actual byte size of the content when no header present	51472654917	FAIL:8/11 PASS:3/11	FAIL:9/11 PASS:2/11	FAIL:10/11 PASS:1/11
-linux	/webrtc/RTCDataChannel-close.html	Close peerconnection causes close event and error on many channels, datachannel	51422923511	FAIL:1/11	PASS:11/11	PASS:11/11
-linux	/webrtc/RTCDataChannel-close.html	Close peerconnection causes close event and error on many channels, datachannel	51436363019	PASS:1/11	PASS:11/11	PASS:11/11
-linux	/webrtc/RTCDataChannel-close.html	Close peerconnection causes close event and error on many channels, datachannel	51447820594	PASS:1/11	PASS:11/11	PASS:11/11
-linux	/webrtc/RTCDataChannel-close.html	Close peerconnection causes close event and error on many channels, datachannel	51455262200	PASS:1/11	PASS:11/11	PASS:11/11
-linux	/webrtc/RTCDataChannel-close.html	Close peerconnection causes close event and error on many channels, datachannel	51472654917	PASS:1/11	PASS:11/11	PASS:11/11
 linux	/webrtc/RTCPeerConnection-getStats-timestamp.https.html	(harness)	51376179612	OK:1/11 TIMEOUT:10/11	OK:11/11	OK:11/11
 linux	/webrtc/RTCPeerConnection-getStats-timestamp.https.html	(harness)	51422923511	OK:1/11 TIMEOUT:10/11	OK:11/11	OK:11/11
 linux	/webrtc/RTCPeerConnection-getStats-timestamp.https.html	(harness)	51436363019	OK:1/11 TIMEOUT:10/11	OK:11/11	OK:11/11
@@ -258,12 +241,6 @@ windows	/content-security-policy/frame-ancestors/frame-ancestors-path-ignored.wi
 windows	/content-security-policy/frame-ancestors/frame-ancestors-path-ignored.window.html	A 'frame-ancestors' CSP directive with a URL that includes a path should be ignored.	51447820594	FAIL:10/11 PASS:1/11	FAIL:9/11 PASS:2/11	-
 windows	/content-security-policy/frame-ancestors/frame-ancestors-path-ignored.window.html	A 'frame-ancestors' CSP directive with a URL that includes a path should be ignored.	51455262200	FAIL:11/11	FAIL:11/11	-
 windows	/content-security-policy/frame-ancestors/frame-ancestors-path-ignored.window.html	A 'frame-ancestors' CSP directive with a URL that includes a path should be ignored.	51472654917	FAIL:10/11 PASS:1/11	FAIL:11/11	-
-windows	/content-security-policy/img-src/img-src-none-blocks-css-background-image.html	Test that spv event is fired	51376179612	FAIL:2/11 PASS:9/11	FAIL:5/11 PASS:6/11	-
-windows	/content-security-policy/img-src/img-src-none-blocks-css-background-image.html	Test that spv event is fired	51422923511	FAIL:6/11 PASS:5/11	FAIL:3/11 PASS:8/11	-
-windows	/content-security-policy/img-src/img-src-none-blocks-css-background-image.html	Test that spv event is fired	51436363019	FAIL:8/11 PASS:3/11	FAIL:2/11 PASS:9/11	-
-windows	/content-security-policy/img-src/img-src-none-blocks-css-background-image.html	Test that spv event is fired	51447820594	FAIL:7/11 PASS:4/11	FAIL:6/11 PASS:5/11	-
-windows	/content-security-policy/img-src/img-src-none-blocks-css-background-image.html	Test that spv event is fired	51455262200	FAIL:6/11 PASS:5/11	FAIL:4/11 PASS:7/11	-
-windows	/content-security-policy/img-src/img-src-none-blocks-css-background-image.html	Test that spv event is fired	51472654917	FAIL:7/11 PASS:4/11	FAIL:5/11 PASS:6/11	-
 windows	/css/cssom-view/scroll-behavior-main-frame-root.html	Main frame with smooth scroll-behavior ; scroll() with auto behavior	51376179612	PASS:11/11	PASS:11/11	-
 windows	/css/cssom-view/scroll-behavior-main-frame-root.html	Main frame with smooth scroll-behavior ; scroll() with auto behavior	51422923511	PASS:11/11	PASS:11/11	-
 windows	/css/cssom-view/scroll-behavior-main-frame-root.html	Main frame with smooth scroll-behavior ; scroll() with auto behavior	51436363019	PASS:11/11	PASS:11/11	-
@@ -448,18 +425,6 @@ windows	/resource-timing/internal-resources-not-counted.html	Resource timing sho
 windows	/resource-timing/internal-resources-not-counted.html	Resource timing should not include internal resources.	51447820594	FAIL:10/11 PASS:1/11	FAIL:11/11	-
 windows	/resource-timing/internal-resources-not-counted.html	Resource timing should not include internal resources.	51455262200	FAIL:8/11 PASS:3/11	FAIL:11/11	-
 windows	/resource-timing/internal-resources-not-counted.html	Resource timing should not include internal resources.	51472654917	FAIL:11/11	FAIL:10/11 PASS:1/11	-
-windows	/resource-timing/object-not-found-after-TAO-cross-origin-redirect.html	(harness)	51376179612	OK:11/11	OK:11/11	-
-windows	/resource-timing/object-not-found-after-TAO-cross-origin-redirect.html	(harness)	51422923511	OK:11/11	ERROR:1/11 OK:10/11	-
-windows	/resource-timing/object-not-found-after-TAO-cross-origin-redirect.html	(harness)	51436363019	OK:11/11	OK:11/11	-
-windows	/resource-timing/object-not-found-after-TAO-cross-origin-redirect.html	(harness)	51447820594	ERROR:1/11 OK:10/11	OK:11/11	-
-windows	/resource-timing/object-not-found-after-TAO-cross-origin-redirect.html	(harness)	51455262200	OK:11/11	ERROR:2/11 OK:9/11	-
-windows	/resource-timing/object-not-found-after-TAO-cross-origin-redirect.html	(harness)	51472654917	OK:11/11	OK:11/11	-
-windows	/resource-timing/object-not-found-after-TAO-cross-origin-redirect.html	There should be one entry.	51376179612	PASS:11/11	PASS:11/11	-
-windows	/resource-timing/object-not-found-after-TAO-cross-origin-redirect.html	There should be one entry.	51422923511	PASS:11/11	FAIL:1/11 PASS:10/11	-
-windows	/resource-timing/object-not-found-after-TAO-cross-origin-redirect.html	There should be one entry.	51436363019	PASS:11/11	PASS:11/11	-
-windows	/resource-timing/object-not-found-after-TAO-cross-origin-redirect.html	There should be one entry.	51447820594	FAIL:1/11 PASS:10/11	PASS:11/11	-
-windows	/resource-timing/object-not-found-after-TAO-cross-origin-redirect.html	There should be one entry.	51455262200	PASS:11/11	FAIL:2/11 PASS:9/11	-
-windows	/resource-timing/object-not-found-after-TAO-cross-origin-redirect.html	There should be one entry.	51472654917	PASS:11/11	PASS:11/11	-
 windows	/resource-timing/resource_timing_content_length.html	encodedBodySize should be equal to the actual byte size of the content	51376179612	PASS:11/11	PASS:11/11	-
 windows	/resource-timing/resource_timing_content_length.html	encodedBodySize should be equal to the actual byte size of the content	51422923511	PASS:11/11	FAIL:3/11 PASS:8/11	-
 windows	/resource-timing/resource_timing_content_length.html	encodedBodySize should be equal to the actual byte size of the content	51436363019	FAIL:3/11 PASS:8/11	PASS:11/11	-
@@ -484,11 +449,6 @@ windows	/resource-timing/resource_timing_content_length.html	encodedBodySize sho
 windows	/resource-timing/resource_timing_content_length.html	encodedBodySize should be equal to the actual byte size of the content when no header present	51447820594	FAIL:7/11 PASS:4/11	FAIL:9/11 PASS:2/11	-
 windows	/resource-timing/resource_timing_content_length.html	encodedBodySize should be equal to the actual byte size of the content when no header present	51455262200	FAIL:6/11 PASS:5/11	FAIL:8/11 PASS:3/11	-
 windows	/resource-timing/resource_timing_content_length.html	encodedBodySize should be equal to the actual byte size of the content when no header present	51472654917	FAIL:8/11 PASS:3/11	FAIL:9/11 PASS:2/11	-
-windows	/webrtc/RTCDataChannel-close.html	Close peerconnection causes close event and error on many channels, datachannel	51422923511	FAIL:1/11	PASS:11/11	-
-windows	/webrtc/RTCDataChannel-close.html	Close peerconnection causes close event and error on many channels, datachannel	51436363019	PASS:1/11	PASS:11/11	-
-windows	/webrtc/RTCDataChannel-close.html	Close peerconnection causes close event and error on many channels, datachannel	51447820594	PASS:1/11	PASS:11/11	-
-windows	/webrtc/RTCDataChannel-close.html	Close peerconnection causes close event and error on many channels, datachannel	51455262200	PASS:1/11	PASS:11/11	-
-windows	/webrtc/RTCDataChannel-close.html	Close peerconnection causes close event and error on many channels, datachannel	51472654917	PASS:1/11	PASS:11/11	-
 windows	/webrtc/RTCPeerConnection-getStats-timestamp.https.html	(harness)	51376179612	OK:1/11 TIMEOUT:10/11	OK:11/11	-
 windows	/webrtc/RTCPeerConnection-getStats-timestamp.https.html	(harness)	51422923511	OK:1/11 TIMEOUT:10/11	OK:11/11	-
 windows	/webrtc/RTCPeerConnection-getStats-timestamp.https.html	(harness)	51436363019	OK:1/11 TIMEOUT:10/11	OK:11/11	-

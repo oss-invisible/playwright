@@ -454,3 +454,39 @@ def test_a_study_refuses_what_ours_fails_more_often_than_retail_over_the_sum_of_
     assert [found[3] for found in rows] == ["1"] and notes == []
     rows, notes = judge.studied(lists(), [studied_of(half, ours=[FAIL] * 11), studied_of(half, ours=[FAIL] * 11, run="2")])
     assert rows == [] and "over its studies ours fails more often than retail" in notes[0], notes
+
+
+def frequency_round(ours_failed, retail_failed, passes=None):
+    """One page of frequency.tsv on Windows: ours fails <ours_failed> of its passes, retail <retail_failed>."""
+    passes = judge.FREQUENCY_PASSES if passes is None else passes
+    key = ("windows", "/a.html")
+    results = {("ours", n): FAIL if n < ours_failed else PASS for n in range(passes)}
+    results.update({("retail", n): FAIL if n < retail_failed else PASS for n in range(passes)})
+    return {"pages": {}, "results": {key: results}, "again": set(), "muted": set(),
+            "suite": {SUITE}, "retail": {RETAIL}, "systems": {"windows"}, "images": {s: {i} for s, i in IMAGES.items()}, "left_out": {}}
+
+
+FREQUENT = dict(lists(), frequency={"/a.html"})
+
+
+@pytest.mark.parametrize("ours, retail, red", [(0, 25, True), (30, 36, False), (0, 100, True), (100, 76, True), (40, 40, False)])
+def test_a_page_of_frequencies_is_red_only_when_an_outcome_does_not_come_as_often(ours, retail, red):
+    found = reds(FREQUENT, frequency_round(ours, retail))
+    assert bool(found) is red, found
+
+
+def test_two_outcomes_that_are_both_failures_are_not_as_often():
+    got = frequency_round(100, 0)
+    got["results"][("windows", "/a.html")].update({("retail", n): page(("t", 2, None)) for n in range(judge.FREQUENCY_PASSES)})
+    assert reds(FREQUENT, got)
+
+
+def test_a_page_of_frequencies_without_all_its_passes_is_red():
+    assert [line for line in reds(FREQUENT, frequency_round(0, 0, passes=90)) if line.startswith("missing:")]
+
+
+def test_a_gap_too_small_for_one_round_shows_in_the_sum_of_rounds():
+    one = frequency_round(8, 25)
+    assert reds(FREQUENT, one) == []
+    assert judge.summed(FREQUENT, [one, one, one])
+    assert judge.summed(FREQUENT, [frequency_round(30, 36)] * 3) == []

@@ -4,7 +4,18 @@ The reference is retail Firefox on Windows, for the Windows jobs and for the Lin
 A page of not_comparable.tsv for windows is one the Windows runner cannot answer (no sound device, camera, GL...): Linux compares
 it with the Linux retail. One listed for linux is not compared on Linux either.
 
+The pages of frequency.tsv are judged by how often, not by which outcomes: each runs FREQUENCY_PASSES (100) times per side and system,
+alternating in the same job (split over jobs, the same number per side in each, the counts summed), against the retail of the same
+machines, on Linux too. A sub-test is red when the times of one outcome differ between the sides: Fisher's exact test, two-sided,
+p < FREQUENCY_P (1e-4). Over 39 sub-tests a red by chance is at most 39 x 1e-4 = 0.4% a round. What it sees with 99% probability: retail
+failing 0% of the times, ours from 23%; retail 10%, ours from 49%; retail 50%, ours at most 10% or at least 90%; retail 76%, ours at most
+32% or 100%. Smaller gaps are invisible in one round and no threshold can give both no red by chance and no difference hidden: to see
+them, `judge.py --sum <artifacts> <artifacts> ...` adds the counts of several rounds of one suite, retail and runner images and applies
+the same test.
+
 `judge.py <reports> <out> [--base <commit>] [--release]` is red when:
+
+- a page of frequency.tsv lacks one of its passes, or one of its sub-tests differs in frequency;
 
 - a pass that had to run is missing;
 - a page gives nothing in the retail of its job and muted.tsv does not list it, or muted.tsv lists a page that the folders do not hold;
@@ -45,6 +56,9 @@ HARNESS = {0: "OK", 1: "ERROR", 2: "TIMEOUT", 3: "PRECONDITION_FAILED"}
 STUDY_PASSES = 11  # a study runs a page once and ten times more
 SIGNIFICANT = 0.001  # below this, a sub-test that ours fails more often than retail is a defect, not a sub-test retail does not settle
 SUCCESS = ("PASS", "OK")
+FREQUENCY_PASSES = 100  # per side and system, of a page of frequency.tsv
+FREQUENCY_JOBS = 20  # that share them on each system
+FREQUENCY_P = 1e-4
 # the test server hands out ports of its own, and some sub-tests carry them in their name
 PORT = re.compile(r"(\bport |:)\d{4,5}\b")
 
@@ -121,6 +135,7 @@ def read_lists(read) -> dict:
         "differences": {(system, url, name): (ours, retail, cls) for system, url, name, ours, retail, cls in table(read("differences.tsv"))[1]},
         "not_comparable": {(system, url): reason for system, url, reason in table(read("not_comparable.tsv"))[1]},
         "classes": {row[0]: row for row in table(read("classes.tsv"))[1]},
+        "frequency": {row[0] for row in table(read("frequency.tsv") or "url")[1]},
     }
 
 
@@ -270,6 +285,56 @@ def over_studies(counted: list):
             return
 
 
+def two_sided(ours: int, ours_total: int, retail: int, retail_total: int) -> float:
+    """Fisher's exact test, two-sided: the chance of a split at least as unlikely as this one if both sides have the same rate."""
+    hits, total = ours + retail, ours_total + retail_total
+    ways = [math.comb(ours_total, k) * math.comb(retail_total, hits - k) for k in range(max(0, hits - retail_total), min(ours_total, hits) + 1)]
+    seen = math.comb(ours_total, ours) * math.comb(retail_total, retail)
+    return sum(way for way in ways if way <= seen) / math.comb(total, hits)
+
+
+def frequency_counts(lists: dict, got: dict) -> tuple:
+    """((system, url, sub-test) -> (times of each outcome in ours, in retail), the pages that lack passes) for the pages of frequency.tsv."""
+    counts, missing = {}, []
+    for system in sorted(got["systems"]):
+        for url in sorted(lists.get("frequency", ())):
+            results = got["results"].get((system, url), {})
+            sides = {side: [results[side, n] for n in range(FREQUENCY_PASSES) if (side, n) in results] for side in ("ours", "retail")}
+            if any(len(found) != FREQUENCY_PASSES for found in sides.values()):
+                missing.append("{} {}: {} passes of ours and {} of retail, not {} each".format(system, url, len(sides["ours"]), len(sides["retail"]), FREQUENCY_PASSES))
+                continue
+            for name in sorted({name for found in sides.values() for result in found for name in result}):
+                counts[system, url, name] = tuple(collections.Counter(result.get(name, ("MISSING", ""))[0] for result in sides[side]) for side in ("ours", "retail"))
+    return counts, missing
+
+
+def frequency_reds(counts: dict) -> list:
+    """The sub-tests in which one outcome does not come as often in ours as in retail."""
+    reds = []
+    for key, (ours, retail) in sorted(counts.items()):
+        totals = sum(ours.values()), sum(retail.values())
+        found = min((two_sided(ours[status], totals[0], retail[status], totals[1]), status) for status in set(ours) | set(retail))
+        if found[0] < FREQUENCY_P:
+            reds.append("{}: {} comes {} of {} times in ours and {} of {} in retail (p {:.2g})".format(
+                " ".join(key), found[1], ours[found[1]], totals[0], retail[found[1]], totals[1], found[0]))
+    return reds
+
+
+def summed(lists: dict, rounds: list) -> list:
+    """The reds of the frequency pages over the sum of several rounds (gathered results)."""
+    builds = {(tuple(sorted(got["suite"])), tuple(sorted(got["retail"])), tuple(sorted((s, tuple(sorted(i))) for s, i in got["images"].items()))) for got in rounds}
+    if len(builds) != 1:
+        return ["the rounds are not of one suite, retail and runner images: {}".format(sorted(builds))]
+    counts, reds = {}, []
+    for got in rounds:
+        found, missing = frequency_counts(lists, got)
+        reds += [f"missing: {line}" for line in missing]
+        for key, (ours, retail) in found.items():
+            before = counts.get(key, (collections.Counter(), collections.Counter()))
+            counts[key] = (before[0] + ours, before[1] + retail)
+    return reds + frequency_reds(counts)
+
+
 def failed_of(counts: dict) -> str:
     return "{} of {}".format(sum(n for status, n in counts.items() if status not in SUCCESS), sum(counts.values()))
 
@@ -352,6 +417,8 @@ def judge(lists: dict, got: dict, release: bool = False) -> tuple:
         if key[0] in got["systems"] and key not in differences:
             reds.append("{}: no longer differs: remove its line from differences.tsv".format(" ".join(key)))
     reds += unstable_reds(lists, got)
+    counts, lacking = frequency_counts(lists, got)
+    reds += [f"missing: {line}" for line in lacking] + frequency_reds(counts)
     if "linux" in got["systems"]:
         reds += [f"{url}: listed for windows in not_comparable.tsv and not judged on Linux" for system, url in sorted(lists["not_comparable"])
                  if system == "windows" and ("linux", url) not in judged and ("linux", url) not in lists["not_comparable"]]
@@ -364,7 +431,7 @@ def shortened(base: dict, lists: dict) -> list:
     """The reds for lines the base did not hold, when the base is for the same suite and retail."""
     if base["header"] != lists["header"]:
         return []
-    names = ["differences", "muted", "not_comparable"] + (["unstable"] if base["studies"] else [])
+    names = ["differences", "muted", "not_comparable"] + (["unstable"] if base["studies"] else []) + (["frequency"] if base.get("frequency") else [])
     reds = [f"{key}: a new line of {name}.tsv: the list may only shorten" for name in names for key in sorted(set(lists[name]) - set(base[name]))]
     if base["studies"]:
         reds += [f"{key}: a new outcome in its lines of unstable.tsv: the list may only shorten" for key, by_study in sorted(lists["unstable"].items())
@@ -489,6 +556,10 @@ def version_of(pyproject: str) -> str:
 
 
 def main(argv) -> int:
+    if argv[:1] == ["--sum"]:
+        reds = summed(read_lists(lambda name: (HERE / name).read_text(encoding="utf-8")), [gather(pathlib.Path(source)) for source in argv[1:]])
+        print("\n".join(reds) or "no frequency differs over the rounds")
+        return 1 if reds else 0
     if argv[:1] == ["--studies"]:
         return study(pathlib.Path(argv[1]), read_lists(lambda name: (HERE / name).read_text(encoding="utf-8")), argv[2:])
     source, out, flags = pathlib.Path(argv[0]), pathlib.Path(argv[1]), argv[2:]

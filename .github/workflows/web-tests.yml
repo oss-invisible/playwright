@@ -69,6 +69,8 @@ jobs:
           - { os: windows-latest, shard: 25 }
           - { os: windows-latest, shard: 26 }
           - { os: windows-latest, shard: 27 }
+        # The pages of wpt_bank/frequency.tsv, in judge.FREQUENCY_JOBS jobs per system.
+        include: ${{ fromJSON(inputs.pages != '' && '[]' || '[{"os":"ubuntu-24.04","shard":"f0","frequency":"0"},{"os":"ubuntu-24.04","shard":"f1","frequency":"1"},{"os":"ubuntu-24.04","shard":"f2","frequency":"2"},{"os":"ubuntu-24.04","shard":"f3","frequency":"3"},{"os":"ubuntu-24.04","shard":"f4","frequency":"4"},{"os":"ubuntu-24.04","shard":"f5","frequency":"5"},{"os":"ubuntu-24.04","shard":"f6","frequency":"6"},{"os":"ubuntu-24.04","shard":"f7","frequency":"7"},{"os":"ubuntu-24.04","shard":"f8","frequency":"8"},{"os":"ubuntu-24.04","shard":"f9","frequency":"9"},{"os":"ubuntu-24.04","shard":"f10","frequency":"10"},{"os":"ubuntu-24.04","shard":"f11","frequency":"11"},{"os":"ubuntu-24.04","shard":"f12","frequency":"12"},{"os":"ubuntu-24.04","shard":"f13","frequency":"13"},{"os":"ubuntu-24.04","shard":"f14","frequency":"14"},{"os":"ubuntu-24.04","shard":"f15","frequency":"15"},{"os":"ubuntu-24.04","shard":"f16","frequency":"16"},{"os":"ubuntu-24.04","shard":"f17","frequency":"17"},{"os":"ubuntu-24.04","shard":"f18","frequency":"18"},{"os":"ubuntu-24.04","shard":"f19","frequency":"19"},{"os":"windows-latest","shard":"f0","frequency":"0"},{"os":"windows-latest","shard":"f1","frequency":"1"},{"os":"windows-latest","shard":"f2","frequency":"2"},{"os":"windows-latest","shard":"f3","frequency":"3"},{"os":"windows-latest","shard":"f4","frequency":"4"},{"os":"windows-latest","shard":"f5","frequency":"5"},{"os":"windows-latest","shard":"f6","frequency":"6"},{"os":"windows-latest","shard":"f7","frequency":"7"},{"os":"windows-latest","shard":"f8","frequency":"8"},{"os":"windows-latest","shard":"f9","frequency":"9"},{"os":"windows-latest","shard":"f10","frequency":"10"},{"os":"windows-latest","shard":"f11","frequency":"11"},{"os":"windows-latest","shard":"f12","frequency":"12"},{"os":"windows-latest","shard":"f13","frequency":"13"},{"os":"windows-latest","shard":"f14","frequency":"14"},{"os":"windows-latest","shard":"f15","frequency":"15"},{"os":"windows-latest","shard":"f16","frequency":"16"},{"os":"windows-latest","shard":"f17","frequency":"17"},{"os":"windows-latest","shard":"f18","frequency":"18"},{"os":"windows-latest","shard":"f19","frequency":"19"}]') }}
     defaults:
       run:
         shell: bash
@@ -191,10 +193,12 @@ jobs:
         timeout-minutes: ${{ inputs.pages != '' && 90 || 25 }}
         env:
           PAGES: ${{ inputs.pages }}
+          FREQUENCY: ${{ matrix.frequency }}
           SHARDS: ${{ inputs.pages != '' && 20 || (startsWith(matrix.os, 'windows') && 24 || 28) }}
         run: |
           RUN=(python -u wpt_bank/run.py --wpt wpt --manifest "$RUNNER_TEMP/MANIFEST.json" --venv "$RUNNER_TEMP/venv" --out out
-               --shard ${{ matrix.shard }} --shards "$SHARDS")
+               --shards "$SHARDS")
+          if [ -n "$FREQUENCY" ]; then RUN+=(--shard 0 --frequency "$FREQUENCY"); else RUN+=(--shard "${{ matrix.shard }}"); fi
           if [ -n "$PAGES" ]; then mkdir -p out; RUN+=(--pages "$PAGES" --repeats 10); export INVPW_KEEP_LOG="$PWD/out"; fi
           if [ "$SYSTEM" = linux ]; then xvfb-run -a -s "-screen 0 1920x1080x24 -noreset" "${RUN[@]}"; else "${RUN[@]}"; fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
