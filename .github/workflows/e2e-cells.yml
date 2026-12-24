@@ -144,7 +144,7 @@ jobs:
         uses: ./.github/actions/engine
         with:
           core-source: branch
-          core-sha: 0ff6b6e09c8289bb121850946c6e7cd92cbdc4d1
+          core-sha: 66905e0ecef57e5c541225dd3cde195dba8218dd
       - name: A candidate was asked, so the published engine is a red
         if: inputs.engine == 'candidate' && steps.candidate.outputs.mode != 'candidate'
         run: |
@@ -228,7 +228,7 @@ jobs:
         uses: ./.github/actions/engine
         with:
           core-source: branch
-          core-sha: 0ff6b6e09c8289bb121850946c6e7cd92cbdc4d1
+          core-sha: 66905e0ecef57e5c541225dd3cde195dba8218dd
       - name: A candidate was asked, so the published engine is a red
         if: inputs.engine == 'candidate' && steps.candidate.outputs.mode != 'candidate'
         run: |
