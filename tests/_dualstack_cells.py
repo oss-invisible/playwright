@@ -1766,9 +1766,47 @@ def _is_public(address: str, public: Dict[int, Any]) -> bool:
     return parsed in public[parsed.version]
 
 
-def relations_of(parsed: Sequence[Dict[str, Any]], public: Optional[Dict[int, Any]] = None) -> Dict[str, Any]:
+#: The dynamic UDP ports of Windows, the range a port 0 comes from and ours too: after the last comes the first.
+HOST_PORTS_DYNAMIC = (49152, 65535)
+
+
+def host_port_climbs(ports: Sequence[int], kept: Sequence[Sequence[int]] = ()) -> List[int]:
+    """The climbs between the ports of one connection, counted in the ports the system could give: the ports of the ``kept`` blocks between two of them do not count, so 1 is the next port it could give. With every port in
+    ``HOST_PORTS_DYNAMIC`` the ports are on a circle and the longest climb is left out: it is the stretch the connection did not go through."""
+    ordered = sorted(ports)
+    first, last = HOST_PORTS_DYNAMIC
+
+    def held(low: int, high: int) -> int:
+        return sum(max(0, min(end, high) - max(start, low) + 1) for start, end in kept)
+
+    climbs = [b - a - held(a + 1, b - 1) for a, b in zip(ordered, ordered[1:])]
+    if all(first <= port <= last for port in ordered):
+        low, high = ordered[0], ordered[-1]
+        climbs.append((last - high) + (low - first) + 1 - held(high + 1, last) - held(first, low - 1))
+        climbs.remove(max(climbs))
+    return climbs
+
+
+def ports_of_the_two_families_are_next(ports4: Sequence[int], ports6: Sequence[int], read_kept: Optional[Callable[[], Sequence[Sequence[int]]]] = None,
+                                       errors: Optional[List[str]] = None) -> Optional[bool]:
+    """Whether a port of one family is the next the system could give after a port of the other (``host_port_climbs``: the blocks it keeps, read with ``read_kept``, are not counted). The blocks are read only where no two
+    ports are a distance of 1 apart, which no block can change; None when they could not be read then. ``read_kept`` None: the system keeps none."""
+    pairs = [(a, b) for a in ports4 for b in ports6]
+    if any(abs(a - b) == 1 for a, b in pairs):
+        return True
+    try:
+        kept = read_kept() if read_kept is not None else ()
+    except lab.LabError as failure:
+        if errors is not None:
+            errors.append("webrtc: the ports the system keeps could not be read: %s" % redact(str(failure)))
+        return None
+    return any(host_port_climbs(pair, kept) == [1] for pair in pairs)
+
+
+def relations_of(parsed: Sequence[Dict[str, Any]], public: Optional[Dict[int, Any]] = None, read_kept: Optional[Callable[[], Sequence[Sequence[int]]]] = None,
+                 errors: Optional[List[str]] = None) -> Dict[str, Any]:
     """What the candidates say of each other, without an address: for each server-reflexive candidate, whether a host candidate has the same address and port; whether the UDP host candidates
-    of the two families have consecutive ports (None when a family has none to compare); for each family (``v4``, ``v6``) whether the host candidates are at the public address of that family
+    of the two families have consecutive ports (``ports_of_the_two_families_are_next``; None when a family has none to compare); for each family (``v4``, ``v6``) whether the host candidates are at the public address of that family
     (``public_addresses``: True when all are, False when one is not, None when there is no host candidate with an address, a name having none) and whether there is a server-reflexive candidate."""
     public = public_addresses() if public is None else public
     hosts = [c for c in parsed if c["type"] == "host"]
@@ -1777,7 +1815,7 @@ def relations_of(parsed: Sequence[Dict[str, Any]], public: Optional[Dict[int, An
     ports = {family: [h["port"] for h in hosts if h["protocol"] == "udp" and _family(h["address"]) == family] for family in (4, 6)}
     consecutive: Optional[bool] = None
     if ports[4] and ports[6]:
-        consecutive = any(abs(a - b) == 1 for a in ports[4] for b in ports[6])
+        consecutive = ports_of_the_two_families_are_next(ports[4], ports[6], read_kept, errors)
     host_is_public: Dict[str, Optional[bool]] = {}
     for family in (4, 6):
         addresses = [h["address"] for h in hosts if _family(h["address"]) == family]
@@ -1806,7 +1844,7 @@ def webrtc_result(state: Dict[str, Any], permission: bool, errors: List[str]) ->
         errors.append("webrtc: the page said %s" % redact(str(state["error"])))
     names = plan_names()
     return {"permission": permission, "gathering": state.get("gathering") or UNMEASURED, "ice_connection": state.get("ice_connection") or UNMEASURED, "connection": state.get("connection") or UNMEASURED,
-            "candidates": [describe_candidate(c, names) for c in parsed], "relations": relations_of(parsed), "get_user_media": state.get("gum") if permission else None}
+            "candidates": [describe_candidate(c, names) for c in parsed], "relations": relations_of(parsed, read_kept=lab.kept_udp_ports, errors=errors), "get_user_media": state.get("gum") if permission else None}
 
 
 # ---------------------------------------------------------------------------------------------------------------------------------------------- the measurement
