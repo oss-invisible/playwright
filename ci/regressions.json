@@ -7332,5 +7332,16 @@
   "fix": "oss-invisible/playwright@7ff498965b219ec863a8a36f09472cd5698cb419",
   "pr": "oss-invisible/playwright#820",
   "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_pointer_server.py::test_a_plain_action_draws_the_walk_the_client_used_to_draw[session_a]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a hover whose walk ended under a pixel from its point sent one more mousemove beside it, at the same instant as the move onto it",
+  "fix": "oss-invisible/playwright@35cdf9e01906e78e2c270572f9f67eb85afc4475",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
  }
 ]
