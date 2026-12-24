@@ -17,7 +17,7 @@ import psutil
 BASE = pathlib.Path(sys.argv[1])
 OUT = BASE / "watchdog"
 OUT.mkdir(parents=True, exist_ok=True)
-STALL_MS = 2000
+STALL_MS = 5000  # the losses seen take 6 s and more; a browser closing its windows is not one
 MAX_EPISODES = 20
 
 user32 = ctypes.WinDLL("user32", use_last_error=True)
@@ -53,6 +53,7 @@ class GUITHREADINFO(ctypes.Structure):
 
 
 lock = threading.Lock()
+dumping = threading.Lock()
 WINDOWS = {}  # desktop -> {"t": ms, "rows": [...], "foreground": ...}
 
 
@@ -139,8 +140,9 @@ def dump(pid, path):
     if not process:
         return "OpenProcess %d" % ctypes.get_last_error()
     handle = kernel32.CreateFileW(str(path), 0x40000000, 0, None, 2, 0x80, None)
-    ok = dbghelp.MiniDumpWriteDump(process, pid, handle, 0x1000 | 0x20, None, None, None)
-    error = ctypes.get_last_error()
+    with dumping:  # dbghelp is not thread safe
+        ok = dbghelp.MiniDumpWriteDump(process, pid, handle, 0x1000 | 0x20, None, None, None)
+        error = ctypes.get_last_error()
     kernel32.CloseHandle(handle)
     kernel32.CloseHandle(process)
     return "ok" if ok else "MiniDumpWriteDump %d" % error
@@ -234,10 +236,13 @@ def main():
                 continue
             if key in stalled or not psutil.pid_exists(pid):
                 continue
+            with lock:
+                if not any(r["pid"] == pid for d in WINDOWS.values() for r in d["rows"]):
+                    continue
             stalled.add(key)
             if episodes < MAX_EPISODES:
                 episodes += 1
-                episode(episodes, pid, {"beatAgeMs": age, "watchdogGapS": round(gap, 2)})
+                threading.Thread(target=episode, args=(episodes, pid, {"beatAgeMs": age, "watchdogGapS": round(gap, 2)})).start()
             else:
                 log({"k": "stall-nodump", "pid": pid, "beatAgeMs": age})
         last = time.monotonic()
