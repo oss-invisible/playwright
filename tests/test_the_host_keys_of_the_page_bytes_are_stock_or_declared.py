@@ -241,10 +241,11 @@ def test_the_host_of_a_machine_that_is_not_windows_says_so(monkeypatch):
 
 # ------------------------------------------------------------------------------------------------------ the declaration file
 
-def test_the_committed_declaration_has_its_fields_and_declares_the_11_text_keys_only():
+def test_the_committed_declaration_has_its_fields_and_declares_the_9_text_keys_only():
     raw = pb.load_declared()
     assert pb.declared_shape_problems(raw) == []
-    assert set(raw["keys"]) == set(pb.HOST_TEXT_KEYS)
+    # The two OffscreenCanvas keys are stock's bytes on Windows (oss-invisible/firefox_antidetect_patch run 51585262718, job 159438131563, core 06b0f9af): no longer declared, so a difference in them is red.
+    assert set(raw["keys"]) == set(pb.HOST_TEXT_KEYS) - {"c2d.offscreen.getImageData", "c2d.offscreen.convertToBlob"}
     assert raw["stock_test"] == "tests/test_software_compositing_is_declared_e2e.py::test_the_bytes_a_page_reads_are_the_reference_of_the_system"
     assert all(entry["closes"].startswith("phase 4: text from idwr") for entry in raw["keys"].values())
 

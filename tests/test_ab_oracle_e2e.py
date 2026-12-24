@@ -9,7 +9,7 @@ DPR. Like the network and host oracles, it has two modes, told by whether there 
   (exit 2): what is compared is not stable. Both dumps and the diff are saved under $AB_ORACLE_OUT or, on a runner, $RUNNER_TEMP/invpw-evidence/ab-oracle (which the e2e jobs upload);
 * with a candidate (INVPW_BINARY_PATH the candidate's binary, INVISIBLE_SEAL_FILE its seal, as the gate's ab_oracle leg sets them): the A/A first, on every seed of the set, then the published engine
   (fetched the way the core fetches an engine: the release's seal.json and the archive checked against it) against the candidate. If the A/A is broken the A/B is not run. AB_ORACLE_SEED_SET=final and
-  AB_ORACLE_SHARD=i/n run the 25 seeds that reach every value of every dimension, split over n jobs.
+  AB_ORACLE_SHARD=i/n run the seeds that reach every value of every dimension, split over n jobs.
 
 The published side is given the candidate's declared machine (scripts/ci_ab_machine.py): with a candidate, `machine.json` is in the out folder, has an entry for every seed visited and is
 attached to the verdict (`_check_machine`: the keys it moved per seed are in oracle.log); on a pull request (the published engine is the engine under test) there is none.

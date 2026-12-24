@@ -3299,8 +3299,8 @@ jobs:
   # telemetry notification flow that decides whether the pingsender is spawned at shutdown) raced with a loaded machine. One test, serial; 45 minutes for the job,
   # 35 for the test.
 
-  # ``The page oracle, final seeds``: the A/A of the 25 seeds of the `final` set of ci/persona-seeds.json (every value of every dimension the core declares), split in five
-  # shards of five seeds, on a pull request that changes a file of the page oracle (scripts/ci_ab_pr_seeds.py holds the list; `ci_ab_oracle.py touched` reads it). The
+  # ``The page oracle, final seeds``: the A/A of the seeds of the `final` set of ci/persona-seeds.json (every value of every dimension the core declares), split in five
+  # shards (as even as the count divides, the left over in the last ones), on a pull request that changes a file of the page oracle (scripts/ci_ab_pr_seeds.py holds the list; `ci_ab_oracle.py touched` reads it). The
   # shared jobs run the first seeds of the `candidate` set, or the five of it when the oracle is touched; they do not grow. This one is the control the final candidate's
   # gate leg rests on: the published engine against itself on every seed, zero differences, before any A/B of the final set is accepted. Each shard is one test
   # (tests/test_ab_oracle_e2e.py with AB_ORACLE_SEED_SET=final and AB_ORACLE_SHARD=i/5: its hang guard is sized from the shard's seeds) and the job refuses anything but that one test, passed.
