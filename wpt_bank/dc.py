@@ -133,7 +133,7 @@ def holders(phase: str) -> None:
     for line in subprocess.run(["netstat", "-ano", "-p", "UDP"], capture_output=True, text=True).stdout.splitlines():
         part = line.split()
         if len(part) == 4 and part[1].endswith(":5353"):
-            print(f"PORT {phase} {part[1]} {names.get(part[3], '?')} {part[3]}", flush=True)
+            print(f"PORT {phase} {'v6' if part[1].startswith('[') else 'v4'} {names.get(part[3], '?')} {part[3]}", flush=True)
 
 
 if __name__ == "__main__":
