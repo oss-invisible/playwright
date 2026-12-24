@@ -16,7 +16,7 @@ pytestmark = pytest.mark.e2e
 PAGE = """<!doctype html><meta charset=utf-8><style>html,body{margin:0}
 div{position:absolute;width:200px;height:120px;border-style:solid;border-width:12px 4px 4px 20px;background:#aaa}
 #a{left:40px;top:40px}#b{left:400px;top:300px}
-p{position:absolute;left:40px;top:220px;width:200px;margin:0;font-size:0;line-height:20px}p span{display:inline-block;height:10px}
+p{position:absolute;left:40px;top:220px;width:200px;margin:0;font-size:0;line-height:20px}p span{display:inline-block;height:10px}#l{padding:5px 0}
 </style><body><div id=a></div><div id=b></div>
 <p><span style="width:120px"></span><a id=l href="#l"><span style="width:60px"></span> <span style="width:100px"></span></a></p><script>
 window.log = [];
@@ -36,7 +36,7 @@ def _steps(page, chrome):
     page.dblclick("#b", position={"x": 150, "y": 90})
     page.hover("#a", position={"x": 33, "y": 21})
     page.drag_and_drop("#a", "#b", source_position={"x": 9, "y": 11}, target_position={"x": 161, "y": 93})
-    page.click("#l", position={"x": 5, "y": 15})  # a link on two lines: the offset is from the box of both
+    page.click("#l", position={"x": 5, "y": 22})  # a link on two lines: the offset is from the box of both
     return {"scales": scales, "lines": page.evaluate("document.querySelector('a').getClientRects().length"),
             "measured": page.evaluate("window.log")}
 
