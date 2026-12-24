@@ -2704,6 +2704,7 @@
    "tests/test_the_scrollbar_is_the_one_of_windows_e2e.py",
    "tests/test_the_stock_client_gets_the_persona_from_a_profile_e2e.py",
    "tests/test_the_storage_quota_is_the_one_the_browser_enforces_e2e.py",
+   "tests/test_the_text_leaves_are_those_of_retail_e2e.py",
    "tests/test_the_whole_udp_chain_by_name_e2e.py::test_a_turn_srflx_by_name_arrives_through_the_relay_when_the_exit_of_the_lab_is_loopback",
    "tests/test_trial_does_not_act.py",
    "tests/test_webauthn_capabilities_are_the_windows_ones_e2e.py",

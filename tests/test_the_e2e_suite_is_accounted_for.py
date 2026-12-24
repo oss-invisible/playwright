@@ -145,6 +145,8 @@ EXCLUDED = {
         (("windows",), "wrapper.e2e.stock_twin.fonts: on Windows it runs on the windows-11-arm leg, whose font files are those of the retail record; on Linux it is in the whole suite, against that record"),
     "tests/test_css_generics_are_the_windows_font_prefs_e2e.py":
         (("windows",), "wrapper.e2e.stock_twin.fonts: on Windows it runs on the windows-11-arm leg, whose font files are those of the reference set the record was read on; on Linux it is in the whole suite"),
+    "tests/test_the_text_leaves_are_those_of_retail_e2e.py":
+        (("linux",), "the glyphs of Linux are FreeType's (F100) and the A/B oracle holds those leaves by digest; on Windows it is in the whole suite, against the retail record"),
     "tests/test_the_text_metrics_are_those_of_retail_e2e.py":
         (("windows",), "wrapper.e2e.stock_twin.fonts: on Windows it runs on the windows-11-arm leg, whose font files are those of the retail record; on Linux it is in the whole suite, against that record"),
     "tests/test_the_links_of_a_page_are_resolved_as_on_retail_behind_a_proxy_e2e.py":
@@ -288,7 +290,7 @@ EXCLUDED = {
         (_BOTH, "wrapper.e2e.coherence.4: one block of the seeds that hold every value of every family, its own row, so that the whole-suite rows keep their time"),
 }
 #: Changed by hand, together with the list above: an exclusion is a test the candidate does not run, and it may not be added in silence.
-EXCLUDED_COUNT = 115
+EXCLUDED_COUNT = 116
 
 
 @functools.lru_cache(maxsize=None)
