@@ -113,26 +113,30 @@ def test_a_context_that_is_the_only_proxy_resolves_its_names_by_doh_through_it(f
     # failed handshake).
 
 
-def test_a_context_does_not_take_the_doh_connection_of_the_session(firefox_binary, doh, pages, gateway):
-    """With ``network.trr.async_connInfo`` on (Mozilla's default before a release) the DoH channel takes one connection
-    info made from the proxy of the session, here none, and skips the proxy lookup of its own request. A lookup of a context
-    must not take it: it goes to the DoH through the proxy of that context. Two names are loaded one after the other, so
-    the second one is asked after the connection info of the session is there.
-
-    Red without the hook of `TRR::SendHTTPRequest` (`StealthTRRConnInfoUsable`): the DoH is reached with no proxy, or the
-    page does not load."""
+@pytest.mark.parametrize("pref", [
+    # Mozilla's default before a release: the DoH channel takes one connection info made from the proxy of the session,
+    # here none, and skips the proxy lookup of its own request. Red without the hook of `TRR::SendHTTPRequest`.
+    "network.trr.async_connInfo",
+    # The DoH runs in the socket process, and the proxy lookup of its channel crosses to the parent: the context of the
+    # lookup must cross with it. Red without the hooks of `ProxyConfigLookupChild::Create` and of
+    # `SocketProcessParent::RecvPProxyConfigLookupConstructor`.
+    "network.http.network_access_on_socket_process.enabled",
+])
+def test_a_context_keeps_the_doh_of_its_proxy_with_a_pref_of_the_user(firefox_binary, doh, pages, gateway, pref):
+    """A lookup of a context goes to the DoH through the proxy of that context, also with a pref a user can turn on that
+    takes the DoH channel on another path. Two names are loaded one after the other, so the second one is asked after the
+    connection info of the session is there. A failure here is a DoH reached with no proxy, or a page that does not load."""
     gw = gateway("gw")
-    prefs = {**PREFS, "network.trr.async_connInfo": True}
-    with EndingPlaywright(seed=42, binary_path=firefox_binary, proxy=None, extra_prefs=prefs, headless=True,
-                          timezone=TIMEZONE, locale=LOCALE) as browser:
+    with EndingPlaywright(seed=42, binary_path=firefox_binary, proxy=None, extra_prefs={**PREFS, pref: True},
+                          headless=True, timezone=TIMEZONE, locale=LOCALE) as browser:
         context, page = _page_in(browser, proxy=gw.proxy)
         for name in ("page-a.test", "page-b.test"):
             page.goto(pages.url(name), wait_until="load", timeout=30000)
-            assert "HOST=%s:%d" % (name, pages.port) in _text(page), name + " did not load" + _why(doh, gw)
+            assert "HOST=%s:%d" % (name, pages.port) in _text(page), "%s: %s did not load" % (pref, name) + _why(doh, gw)
         context.close()
 
     why = _why(doh, gw)
     for name in ("page-a.test", "page-b.test"):
-        assert doh.vias_of(name, QTYPE_A) == {"gw"}, "%s (A) was not asked through the proxy of the context only" % name + why
-    assert "direct" not in {q.via for q in doh.queries}, "the DoH was reached with no proxy" + why
+        assert doh.vias_of(name, QTYPE_A) == {"gw"}, "%s: %s (A) was not asked by the proxy of the context only" % (pref, name) + why
+    assert "direct" not in {q.via for q in doh.queries}, "%s: the DoH was reached with no proxy" % pref + why
     _assert_every_connection_went_through_the_gateway(doh, gw)
