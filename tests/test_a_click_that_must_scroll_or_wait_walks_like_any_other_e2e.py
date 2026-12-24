@@ -98,20 +98,62 @@ def _clicked(browser, case, plans):
     return seen
 
 
-def _at_the_speed_of_the_plan(moves, plans, what):
+def _planned_times(moves, plans):
+    """For each point read, `(index, t_ms)` of the planned point it is, on one clock over the walks of the click, or None.
+
+    Taken in order: a read point never takes a planned one at or before one already taken."""
+    points, clock = [], 0.0
+    for origin, evs in plans:
+        own = [(0.0, origin[0], origin[1])] + evs
+        points += [(clock + t, x, y) for t, x, y in own]
+        clock += own[-1][0]
+    found, at = [], 0
+    for m in moves:
+        hit = next((i for i in range(at, len(points)) if math.hypot(points[i][1] - m[0], points[i][2] - m[1]) <= PIXEL_SLACK), None)
+        found.append(None if hit is None else (hit, points[hit][0]))
+        if hit is not None:
+            at = hit + 1
+    return found
+
+
+def _at_the_speed_of_the_plan(moves, plans, what, sent_late):
     """No two points read are further apart than the plan's peak speed carries in the time between their `timeStamp`s.
 
     The engine gives each event of a stroke the birth its plan has, however late it is sent (`juggler/StrokeBirth.js`), and a sample
-    the pacer drops adds its distance and its time to the next: a slow machine stretches times and steps together, a jump does not."""
+    the pacer drops adds its distance and its time to the next: a slow machine stretches times and steps together, a jump does not.
+
+    `sent_late` (an engine before firefox-79): the birth crosses to the window as a latency counted back from the instant of the send,
+    so a machine that pauses between the two moves a `timeStamp` later and the next one comes closer than planned. There, two points read
+    that are two CONSECUTIVE points of the plan get the longer of the time read and the time planned between them; every other pair,
+    and every pair from firefox-79 on, gets the time read. Accepted while it is no regression from firefox-77, closed by firefox-79,
+    whose engine carries the birth itself. The hand that the plan models is held here; no retail session is driven.
+    stock-test: tests/test_a_click_that_must_scroll_or_wait_walks_like_any_other_e2e.py::test_a_click_walks_and_lands_off_the_centre_whether_it_scrolls_waits_or_is_in_a_frame"""
     speeds = []
     for origin, evs in plans:
         points = [(0.0, origin[0], origin[1])] + evs
         speeds += [math.hypot(b[1] - a[1], b[2] - a[2]) / (b[0] - a[0]) for a, b in zip(points, points[1:]) if b[0] > a[0]]
     peak = max(speeds)
-    for a, b in zip(moves, moves[1:]):
+    found = _planned_times(moves, plans) if sent_late else [None] * len(moves)
+    for a, b, here, there in zip(moves, moves[1:], found, found[1:]):
         step, ms = math.hypot(b[0] - a[0], b[1] - a[1]), b[3] - a[3]
-        assert step <= peak * (ms + TIMESTAMP_SLACK_MS) + PIXEL_SLACK, (
-            "%s: %.0f px in %.1f ms, the plan's peak is %.1f px/ms: %r" % (what, step, ms, peak, moves))
+        carried = ms
+        if here and there and there[0] == here[0] + 1:
+            carried = max(ms, there[1] - here[1])
+        assert step <= peak * (carried + TIMESTAMP_SLACK_MS) + PIXEL_SLACK, (
+            "%s: %.0f px in %.1f ms (%.1f ms carried), the plan's peak is %.1f px/ms: %r" % (what, step, ms, carried, peak, moves))
+
+
+def _the_speed_judge_bites():
+    """On a plan of three steps of 20 px in 10 ms: a late send is let through only between consecutive planned points and only before
+    firefox-79; two planned steps read as one in the time of one are red either way."""
+    plans = [((0.0, 0.0), [(10.0, 20.0, 0.0), (20.0, 40.0, 0.0), (30.0, 60.0, 0.0)])]
+    squeezed = [[0, 0, 0, 0.0], [20, 0, 0, 10.0], [40, 0, 0, 10.0]]
+    _at_the_speed_of_the_plan(squeezed, plans, "the control", sent_late=True)
+    with pytest.raises(AssertionError):
+        _at_the_speed_of_the_plan(squeezed, plans, "the control", sent_late=False)
+    for sent_late in (True, False):
+        with pytest.raises(AssertionError):
+            _at_the_speed_of_the_plan([[0, 0, 0, 0.0], [20, 0, 0, 10.0], [60, 0, 0, 15.0]], plans, "the control", sent_late=sent_late)
 
 
 def _reach(plans):
@@ -143,34 +185,36 @@ def _every_planned_point_is_near_one_read(read, plans, what):
                 "%s: the planned point (%.0f, %.0f) is %.0f px from any point read, the pacer's reach is %.0f: %r" % (what, x, y, near, reach, read))
 
 
-def _walked(seen, what):
+def _walked(seen, what, sent_late):
     assert seen["clicks"] == 1, "%s: the button was not clicked: %r" % (what, seen)
     moves, down, plans = seen["moves"], seen["down"], seen["plans"]
     assert len(moves) > 3, "%s: the page read %d pointermove before the press (a jump, not a walk): %r" % (what, len(moves), seen)
     assert any(evs for _, evs in plans), "%s: the click walked no plan: %r" % (what, plans)
-    _at_the_speed_of_the_plan(moves, plans, what)
+    _at_the_speed_of_the_plan(moves, plans, what, sent_late)
     _every_planned_point_is_near_one_read(moves + seen["outside"], plans, what)
     _no_step_beyond_the_reach(moves, plans, what)
     #: The judgements are red on a jump: one point 296 px further 8 ms after the last, and one past the reach however late.
     last = moves[-1]
     with pytest.raises(AssertionError):
-        _at_the_speed_of_the_plan(moves + [[last[0] + 296, last[1], last[2], last[3] + 8.0]], plans, what)
+        _at_the_speed_of_the_plan(moves + [[last[0] + 296, last[1], last[2], last[3] + 8.0]], plans, what, sent_late)
     with pytest.raises(AssertionError):
         _no_step_beyond_the_reach(moves + [[last[0] + _reach(plans) + 50, last[1], last[2], last[3] + 1000.0]], plans, what)
     assert {m[2] for m in moves} == {down[2]}, "%s: a pointermove was read before the page had scrolled to the element: %r" % (what, seen)
 
 
 @pytest.mark.e2e
-def test_a_click_walks_and_lands_off_the_centre_whether_it_scrolls_waits_or_is_in_a_frame(firefox_binary, monkeypatch):
+def test_a_click_walks_and_lands_off_the_centre_whether_it_scrolls_waits_or_is_in_a_frame(firefox_binary, monkeypatch, engine_reaches):
     from invisible_playwright import InvisiblePlaywright
 
+    _the_speed_judge_bites()
+    sent_late = not engine_reaches("firefox-79")
     plans = _record_plans(monkeypatch)
     pressed = {case: [] for case in CASES}
     for seed in SEEDS:
         with InvisiblePlaywright(seed=seed, binary_path=firefox_binary, headless=True, humanize=True) as browser:
             for case in CASES:
                 seen = _clicked(browser, case, plans)
-                _walked(seen, "%s, seed %d" % (case, seed))
+                _walked(seen, "%s, seed %d" % (case, seed), sent_late)
                 x, y, scrolled = seen["down"]
                 top = BELOW_THE_FOLD if case == "below the fold" else TOP
                 pressed[case].append((x - (LEFT + WIDTH / 2), y + scrolled - (top + HEIGHT / 2)))
