@@ -139,7 +139,6 @@ jobs:
   # branch protection read.
 
   probe-linux:
-    if: false
     name: probe-linux
     needs: [core-on-index, linux-deps-e2e]
     runs-on: ubuntu-24.04
@@ -212,9 +211,23 @@ jobs:
         run: python scripts/ci_lab_geoip.py build
       - name: Playwright's own Firefox (the control)
         run: python -m playwright install firefox
-      - name: goto probe
-        timeout-minutes: 25
-        run: PYTHONPATH=tests PYTHONUNBUFFERED=1 INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest -s -q -p no:cacheprovider -m e2e tests/test_length_of_a_session_e2e.py
+      - name: the published 77.65.2 in its own environment, with its engine
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          T="$RUNNER_TEMP"; if command -v cygpath > /dev/null 2>&1; then T="$(cygpath -m "$RUNNER_TEMP")"; fi
+          python -m venv "$T/v77"
+          "$T/v77/bin/python" -m pip install -q "invisible-playwright==77.65.2"
+          env -u INVISIBLE_SEAL_FILE -u INVISIBLE_CORE_PIN "$T/v77/bin/python" -m invisible_playwright fetch | tail -3
+          echo "PY77=$T/v77/bin/python" >> "$GITHUB_ENV"
+      - name: goto three arms
+        timeout-minutes: 30
+        shell: bash
+        run: |
+          xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" env PYTHONPATH=tests PYTHONUNBUFFERED=1 INVPW_BINARY_PATH="$FF" python -u tests/_goto3.py
+
   probe-windows:
     name: probe-windows
     needs: core-on-index
@@ -309,10 +322,20 @@ jobs:
           { echo "FF=$FF"; echo "INVISIBLE_SEAL_FILE=$SEAL"; echo "INVISIBLE_CORE_PIN=allow"; echo "INVISIBLE_CORE_AUTOFIX=off"; } >> "$GITHUB_ENV"
       - name: The GeoIP database (made by the repository, same bytes every run)
         run: python scripts/ci_lab_geoip.py build
-      - name: goto probe
-        timeout-minutes: 25
-        run: PYTHONPATH=tests PYTHONUNBUFFERED=1 INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u tests/_goto_probe.py
-      - name: length bench
-        if: always()
-        timeout-minutes: 20
-        run: PYTHONPATH=tests PYTHONUNBUFFERED=1 INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest -s -q -p no:cacheprovider -m e2e tests/test_length_of_a_session_e2e.py
+      - name: the published 77.65.2 in its own environment, with its engine
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          T="$RUNNER_TEMP"; if command -v cygpath > /dev/null 2>&1; then T="$(cygpath -m "$RUNNER_TEMP")"; fi
+          python -m venv "$T/v77"
+          "$T/v77/Scripts/python.exe" -m pip install -q "invisible-playwright==77.65.2"
+          env -u INVISIBLE_SEAL_FILE -u INVISIBLE_CORE_PIN "$T/v77/Scripts/python.exe" -m invisible_playwright fetch | tail -3
+          echo "PY77=$T/v77/Scripts/python.exe" >> "$GITHUB_ENV"
+      - name: goto three arms
+        timeout-minutes: 30
+        shell: bash
+        run: |
+          PYTHONPATH=tests PYTHONUNBUFFERED=1 INVPW_BINARY_PATH="$FF" python -u tests/_goto3.py
+
