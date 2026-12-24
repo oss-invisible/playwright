@@ -15,10 +15,12 @@ from unittest.mock import Mock
 
 import pytest
 
+from invisible_core._fpforge import generate_profile
+from invisible_core.prefs import translate_profile_to_prefs
 from invisible_core.juggler.connection import EventListeners
 from invisible_core.juggler.lifecycle import Lifecycle
 from invisible_playwright._juggler.dispatcher import Dispatcher, ProtocolException
-from invisible_playwright._juggler.server import (BrowserDispatcher, ElementHandleDispatcher, FrameDispatcher, JugglerServer,
+from invisible_playwright._juggler.server import (TOUCH_POINTS_PREF, BrowserDispatcher, ElementHandleDispatcher, FrameDispatcher, JugglerServer,
                                                 PageDispatcher)
 
 pytestmark = pytest.mark.unit
@@ -105,3 +107,9 @@ def test_a_context_with_touch_is_refused_by_a_pc_without_a_touch_screen():
     with pytest.raises(ProtocolException) as failure:
         browser._apply_context_options("ctx", {"hasTouch": True, "viewport": None, "noDefaultViewport": True})
     assert str(failure.value) == NO_TOUCH_SCREEN
+
+
+def test_the_server_reads_the_touch_points_under_the_name_the_core_declares():
+    """Known-bad: the server reads a pref the core no longer writes, so a declared touch PC counts as one without a touch screen."""
+    prefs = translate_profile_to_prefs(generate_profile(seed=42, pin={"hardware.max_touch_points": 5}), locale="en-US", timezone="UTC")
+    assert prefs.get(TOUCH_POINTS_PREF) == 5
