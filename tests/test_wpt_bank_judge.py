@@ -138,7 +138,10 @@ def four_passes(ours, linux_retail):
     ([FAIL, FAIL, FAIL, PASS], [FAIL, FAIL, FAIL, FAIL]),  # F344: the Linux retail of the runner fails it every time
 ])
 def test_a_linux_count_the_linux_retail_shares_is_not_a_difference(ours, linux_retail):
-    assert reds(lists(), four_passes(ours, linux_retail)) == []
+    shared = []
+    assert reds(lists(), four_passes(ours, linux_retail), shared=shared) == []
+    counts = [f"{sum(result is FAIL for result in side)}/4" for side in (ours, linux_retail)]
+    assert shared == ["linux /a.html t: ours failed {}, Linux retail {}, Windows retail PASS".format(*counts)]
 
 
 @pytest.mark.parametrize("ours, linux_retail", [

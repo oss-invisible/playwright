@@ -195,8 +195,14 @@ def as_the_runner(ours: list, windows: list, linux: list) -> bool:
     return bool(mine.keys() & reference.keys()) and mine.keys() <= reference.keys() | stock.keys() and bool(stock) and apart(stock, mine) >= FREQUENCY_P
 
 
-def compare(got: dict, lists: dict) -> tuple:
-    """(differences with their messages, the pages that gave nothing in the retail of their job, the pages judged, the missing passes)"""
+def failures(passes: list) -> str:
+    """"failed/passes" of one sub-test over the passes of one side."""
+    return f"{sum(status not in SUCCESS for status, _ in passes)}/{len(passes)}"
+
+
+def compare(got: dict, lists: dict, shared: list = None) -> tuple:
+    """(differences with their messages, the pages that gave nothing in the retail of their job, the pages judged, the missing passes).
+    <shared> gets one line, with the counts, for each sub-test that differs from Windows retail and is accepted as the runner's."""
     differences, mute, judged, missing = {}, {}, set(), []
     for (system, url), repeats in sorted(got["pages"].items()):
         results = got["results"].get((system, url), {})
@@ -233,6 +239,8 @@ def compare(got: dict, lists: dict) -> tuple:
                 if borrowed and (system, url, name) not in lists["differences"]:
                     here = [results["retail", n].get(name, ("MISSING", "")) for n in numbers if ("retail", n) in results]
                     if as_the_runner(sides["ours"], sides["retail"], here):
+                        if shared is not None:
+                            shared.append(f"{system} {url} {name}: ours failed {failures(sides['ours'])}, Linux retail {failures(here)}, Windows retail {retail}")
                         continue
                 differences[system, url, name] = (ours, retail, clean(sides["ours"][0][1]), clean(sides["retail"][0][1]))
     return differences, mute, judged, missing
@@ -404,9 +412,9 @@ def unstable_reds(lists: dict, got: dict) -> list:
     return reds
 
 
-def judge(lists: dict, got: dict, release: bool = False) -> tuple:
+def judge(lists: dict, got: dict, release: bool = False, shared: list = None) -> tuple:
     """(the reds, the differences, the pages that gave nothing)"""
-    differences, mute, judged, missing = compare(got, lists)
+    differences, mute, judged, missing = compare(got, lists, shared)
     reds = [f"missing: {line}" for line in missing]
     if len(got["suite"]) != 1 or len(got["retail"]) != 1:
         return reds + ["the jobs do not name one suite and one retail: {} {}".format(sorted(got["suite"]), sorted(got["retail"]))], differences, mute
@@ -584,7 +592,8 @@ def main(argv) -> int:
     if not got["pages"]:
         print("no job wrote its list of pages")
         return 1
-    reds, differences, mute = judge(lists, got, release)
+    shared = []
+    reds, differences, mute = judge(lists, got, release, shared)
     if base is not None and at(base, "wpt_bank/muted.tsv") is not None:
         reds += shortened(read_lists(lambda name: at(base, "wpt_bank/" + name) or ""), lists)
     out.mkdir(parents=True, exist_ok=True)
@@ -595,6 +604,8 @@ def main(argv) -> int:
         f"pages {len(got['pages'])}, pages that give nothing in retail {len(mute)}, differences {len(differences)}, listed {len(lists['differences'])}, red {len(reds)}",
         "left out (not run): " + ", ".join(f"{kind} {len(urls)}" for kind, urls in sorted(got["left_out"].items())),
         f"jobs finished {len(times)}, seconds per job {times}",
+        f"accepted as the Linux retail of the job (not red) {len(shared)}",
+        *shared,
     ]
     (out / "summary.txt").write_text("\n".join(head + reds) + "\n", encoding="utf-8")
     print("\n".join(head + reds[:200]))
