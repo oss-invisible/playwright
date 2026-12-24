@@ -65,7 +65,7 @@ from invisible_playwright._pw._impl._helper import parse_error
 from invisible_playwright._pw._impl._transport import Transport
 
 from . import wire
-from .dispatcher import NO_REPLY_METHODS, Deferred, may_answer_later
+from .dispatcher import NO_REPLY_METHODS, ORDERED_METHODS, Deferred, may_answer_later
 from .steps import STEPPED_METHODS
 
 
@@ -112,7 +112,7 @@ class _Ticket:
 class Turns:
     """The order of ONE connection's messages where the client does not wait for the reply. One instance per connection.
 
-    ⛔ A MESSAGE WITH NO REPLY HOLDS BACK THE ONES AFTER IT, UP TO ITS HANDLER'S RETURN, AND NOTHING ELSE. The client sends
+    ⛔ A MESSAGE WITH NO REPLY, OR ONE OF `ORDERED_METHODS`, HOLDS BACK THE ONES AFTER IT, UP TO ITS HANDLER'S RETURN, AND NOTHING ELSE. The client sends
     `updateSubscription` (it arms the engine for `fileChooser`) with no reply, and the click follows at once; the workers took the two
     in no order, so the click could reach the engine before the subscription, with the interception not yet armed. `admit` is called by the thread
     that reads the connection's messages, IN THE CLIENT'S ORDER: a message whose method is in `NO_REPLY_METHODS` gets a turn of its own,
@@ -123,7 +123,12 @@ class Turns:
     ⛔ NO DEADLOCK: a message waits only for a turn opened before it, by a message the queue (first in, first out) already gave to a worker,
     and a handler of a message with no reply waits for nothing that comes after it. The first unfinished message of the chain
     waits for no one, so the chain always moves; `end` closes every turn (and the ones admitted after it are born closed), so a connection
-    that ends does not leave a worker waiting."""
+    that ends does not leave a worker waiting.
+
+    ⛔ ON THE WIRE THE ORDER IS THE CLIENT'S. `Page.close` is written by the worker that takes it (not when a call of its page taken
+    before has still to write its first command: `PageDispatcher.may_send_now`), so what answers something the browser is
+    holding (`ORDERED_METHODS`: an intercepted request, a dialog) must be out before a later message starts: a close cannot overtake it.
+    Such a message opens a turn too. Its handler only writes (`SENT_AT_ONCE`), so the turn is held for a write and never for a reply."""
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
@@ -137,7 +142,7 @@ class Turns:
         with self._lock:
             before = self._last if self._last is not None and not self._last.is_set() else None
             own = None
-            if method in NO_REPLY_METHODS:
+            if method in NO_REPLY_METHODS or method in ORDERED_METHODS:
                 own = threading.Event()
                 if self._ended:
                     own.set()
@@ -305,6 +310,7 @@ class InProcessTransport(Transport):
 
         ⛔ THE TURN IS TAKEN HERE, not by the worker: `send` is called on the loop in the order of the client's messages, which a pool of
         workers cannot give back (see `Turns`)."""
+        self._server.admit(message)
         ticket = self._turns.admit(message)
         line = getattr(self._server, "steps", None)
         if line is not None and message.get("method") in STEPPED_METHODS:

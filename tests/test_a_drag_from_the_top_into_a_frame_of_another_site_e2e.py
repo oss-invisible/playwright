@@ -34,12 +34,14 @@ from __future__ import annotations
 from typing import Any, Dict, Tuple
 
 import pytest
+import sys
 from _drag_record import RECORDER_JS, read_events, read_record, recorded, verdict
 from _fission_frames import Sites, wait_frame
 from _stock_twin import Chrome, run_twin
 from _window_origin import CASES, DEADLINE_S, wait_for
 
-pytestmark = pytest.mark.e2e
+# wall_clock: a reference that reads the focus has the desktop of the job alone (on Windows one desktop has one foreground window; on Linux each session has its own X display)
+pytestmark = [pytest.mark.e2e, *([pytest.mark.wall_clock] if sys.platform == "win32" else [])]
 
 #: The box that is dragged: 80x50 at (20, 20) of the top document; the mouse goes down at its centre.
 SOURCE = (60, 45)

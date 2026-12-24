@@ -1540,7 +1540,7 @@ def test_the_exit_pings_are_the_connects_to_the_proxy_towards_the_telemetry_host
     assert compare(_with_pings(transcript("a"), three, direct=leak), _with_pings(transcript("b"), three, direct=leak))["verdict"] == "red"
 
 
-def test_the_telemetry_connect_of_the_browsers_parent_is_counted_in_the_evidence_and_is_no_leaf_and_a_second_one_or_another_opener_is_red(tmp_path, monkeypatch):
+def test_the_telemetry_connects_of_the_browsers_parent_are_counted_in_the_evidence_and_are_no_leaf_whatever_their_number_and_another_opener_is_red(tmp_path, monkeypatch):
     """The first run of the 78: the parent's CONNECT to the telemetry host was in one side's window and not in the other's (idle c2 destinations, exit pings), six differences."""
     def side(label, openers):
         with ab.Lab(host="127.0.0.1") as lab:
@@ -1563,7 +1563,8 @@ def test_the_telemetry_connect_of_the_browsers_parent_is_counted_in_the_evidence
     assert one["verdict"] == "green" and one["differences"] == [], one["differences"]
     assert one["telemetry_connects"][one["b"]] == {"11": {"exit-pings": 1}}
     two = compare(side("a", []), side("b", ["browser:parent"] * 2))
-    assert two["verdict"] == "red" and any("more than one" in p for p in two["problems"])
+    assert two["verdict"] == "green" and two["differences"] == [], (two["problems"], two["differences"])      # pings at the close: how many depends on the moment
+    assert two["telemetry_connects"][two["b"]] == {"11": {"exit-pings": 2}}
     for other in ("other:pingsender.exe", None):
         red = compare(side("a", []), side("b", [other]))
         assert red["verdict"] == "red" and any("/idle/exit_pings/counts/" + TELEMETRY in d["path"] for d in red["differences"])

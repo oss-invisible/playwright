@@ -16,7 +16,7 @@ DECLARED = twin.DECLARED["win32", False]
 def _record():
     loads = [{"types": ["navigation"], "snapshots": ["<html>a</html>"] * (len(twin.SNAPSHOTS) if n < twin.DOCUMENT_LOADS else 2),
               "times": {name: 100.0 + n for name in twin.TIMES}} for n in range(twin.LOADS)]
-    return {"loads": loads, "requests": ["/page"] * twin.LOADS}
+    return {"loads": loads, "gotos": twin.LOADS, "seconds": 343.0, "requests": ["/page"] * twin.LOADS, "background": 0, "neither": []}
 
 
 def _ours():
@@ -34,11 +34,49 @@ def _shift(record, name, ms):
 
 
 def test_the_declared_difference_alone_is_green():
-    assert twin._verdict(_record(), _ours(), DECLARED) == []
+    retail = _record()
+    retail["background"] = 1
+    assert twin._verdict(retail, _ours(), DECLARED) == []
+
+
+@pytest.mark.parametrize("background, seconds", [(1, 299.0), (2, 599.0)], ids=["before-the-first-tick", "two-in-one-tick"])
+def test_more_loads_in_the_background_on_retail_than_ticks_is_red(background, seconds):
+    retail = _record()
+    retail["background"], retail["seconds"] = background, seconds
+    assert "F383 declares at most" in "\n".join(twin._verdict(retail, _ours(), DECLARED))
+
+
+def test_a_goto_that_neither_browser_asks_for_is_red():
+    retail, ours = _record(), _ours()
+    retail["requests"].pop()
+    ours["requests"].pop()
+    assert "one each of 40" in "\n".join(twin._verdict(retail, ours, DECLARED))
+
+
+#: The headers of the two requests of run 51609069431, the ones the grouping reads.
+_GOTO = {"sec-fetch-dest": "document", "sec-fetch-mode": "navigate", "sec-fetch-site": "none", "sec-fetch-user": "?1"}
+_BACKGROUND = {"sec-fetch-dest": "document", "sec-fetch-mode": "navigate", "sec-fetch-site": "none", "pragma": "no-cache", "cache-control": "no-cache"}
+
+
+@pytest.mark.parametrize("path, headers, group", [
+    ("/page", _GOTO, "goto"),
+    ("/page", _BACKGROUND, "background"),
+    ("/model", _GOTO, "neither"),
+    ("/page", dict(_GOTO, pragma="no-cache"), "neither"),
+    ("/page", dict(_BACKGROUND, cookie="a=1"), "neither"),
+    ("/page", {name: value for name, value in _BACKGROUND.items() if name != "pragma"}, "neither"),
+    ("/page", {name: value for name, value in _GOTO.items() if name != "sec-fetch-user"}, "neither"),
+    ("/page", dict(_BACKGROUND, **{"sec-fetch-dest": "image"}), "neither"),
+], ids=["goto", "background", "other-path", "goto-with-no-cache", "background-with-cookie", "background-without-pragma", "goto-without-user", "background-not-a-document"])
+def test_a_request_is_of_one_group_by_its_headers(path, headers, group):
+    assert twin._group(path, headers) == group
+    assert twin._seen([(path, headers), ("/favicon.ico", {})])["requests"] == (["/page"] if group == "goto" else [])
 
 
 @pytest.mark.parametrize("change, word", [
     (lambda r: r["requests"].append("/model"), "requests"),
+    (lambda r: r.__setitem__("background", 1), "F383 declares is gone"),
+    (lambda r: r["neither"].append(("/model", [])), "neither of a goto nor a load in the background"),
     (lambda r: r["loads"][3]["snapshots"].__setitem__(2, "<html>b</html>"), "document"),
     (lambda r: r["loads"][30]["snapshots"].__setitem__(1, "<html>b</html>"), "load 31: the document"),
     (lambda r: r["loads"][3]["snapshots"].pop(), "load 4: the page read its document 2 times (3 expected)"),
@@ -48,12 +86,12 @@ def test_the_declared_difference_alone_is_green():
     (lambda r: _shift(r, "long_tasks", -50), "long_tasks (the total duration of the long tasks): ours is shorter"),
     (lambda r: _shift(r, "load", -100), "load (responseEnd to loadEventEnd): what F372 declares is gone"),
     (lambda r: _shift(r, "load", -5), "load (responseEnd to loadEventEnd): what F372 declares is gone"),
-    (lambda r: _shift(r, "load", 9), "load (responseEnd to loadEventEnd): what F372 declares has grown"),
+    (lambda r: _shift(r, "load", 90), "load (responseEnd to loadEventEnd): what F372 declares has grown"),
     (lambda r: _shift(r, "dom_content_loaded", -5), "dom_content_loaded (responseEnd to domContentLoadedEventEnd): what F372 declares is gone"),
-    (lambda r: _shift(r, "dom_content_loaded", 9), "dom_content_loaded (responseEnd to domContentLoadedEventEnd): what F372 declares has grown"),
+    (lambda r: _shift(r, "dom_content_loaded", 70), "dom_content_loaded (responseEnd to domContentLoadedEventEnd): what F372 declares has grown"),
     (lambda r: _shift(r, "longest_gap", -5), "longest_gap (the longest gap between two turns of the zero-delay timer chain in the first 2 s): what F372 declares is gone"),
-    (lambda r: _shift(r, "longest_gap", 3), "longest_gap (the longest gap between two turns of the zero-delay timer chain in the first 2 s): what F372 declares has grown"),
-], ids=["requests", "document", "document-timed-load", "readings-missing", "readings-missing-timed", "entry-types", "other-longer", "other-shorter", "declared-shorter", "load-gone", "load-grown",
+    (lambda r: _shift(r, "longest_gap", 155), "longest_gap (the longest gap between two turns of the zero-delay timer chain in the first 2 s): what F372 declares has grown"),
+], ids=["requests", "ours-background", "neither-group", "document", "document-timed-load", "readings-missing", "readings-missing-timed", "entry-types", "other-longer", "other-shorter", "declared-shorter", "load-gone", "load-grown",
         "dcl-gone", "dcl-grown", "gap-gone", "gap-grown"])
 def test_a_difference_is_red(change, word):
     ours = copy.deepcopy(_ours())
@@ -62,7 +100,55 @@ def test_a_difference_is_red(change, word):
     assert problems and word in "\n".join(problems), problems
 
 
+@pytest.mark.parametrize("retail_ms, longer, red", [(48.0, 32.0, False), (48.0, 44.0, True), (96.0, 64.0, False), (38.0, 35.0, True)],
+                         ids=["slow-machine-inside", "slow-machine-over", "twice-as-slow-inside", "engine-77"])
+def test_the_ceiling_of_a_new_page_under_windows_follows_the_time_of_retail(retail_ms, longer, red):
+    retail = _record()
+    for load in retail["loads"]:
+        load["times"]["load"] = retail_ms
+    ours = copy.deepcopy(retail)
+    for load in ours["loads"]:
+        load["times"]["load"] += longer
+        for name in ("dom_content_loaded", "longest_gap"):
+            load["times"][name] += 5
+    assert ("load (responseEnd to loadEventEnd): what F372 declares has grown" in "\n".join(twin._verdict(retail, ours, DECLARED))) == red
+
+
+def test_the_other_ceilings_are_in_ms():
+    ours = _record()
+    for load in ours["loads"]:
+        for name in ("dom_content_loaded", "load", "longest_gap"):
+            load["times"][name] += 5
+    _shift(ours, "load", 13)
+    assert "ceiling 17.0 ms" in "\n".join(twin._verdict(_record(), ours, twin.DECLARED["linux", False]))
+
+
 def test_the_same_page_arm_declares_no_gap():
     ours = _ours()
     _shift(ours, "longest_gap", 50)
     assert "longest_gap (" in "\n".join(twin._verdict(_record(), ours, twin.DECLARED["linux", True]))
+
+
+@pytest.mark.parametrize("name, longer, red", [("longest_gap", 0.0, False), ("longest_gap", 1.7, False), ("longest_gap", 1.9, True), ("longest_gap", -1.0, True),
+                                               ("dom_content_loaded", 6.7, False), ("dom_content_loaded", 6.9, True), ("load", 7.9, False), ("load", 8.1, True)])
+def test_the_same_page_arm_under_windows_keeps_floor_and_ceiling_of_the_machines(name, longer, red):
+    ours = _record()
+    for load in ours["loads"]:
+        load["times"]["dom_content_loaded"] += 5
+        load["times"]["load"] += 5
+    for load, theirs in zip(ours["loads"], _record()["loads"]):
+        load["times"][name] = theirs["times"][name] + longer
+    assert any(line.startswith(name + " (") for line in twin._verdict(_record(), ours, twin.DECLARED["win32", True])) == red
+
+
+
+def test_the_longer_gap_the_published_version_has_on_the_same_page_under_windows_is_green():
+    retail = _record()
+    for load in retail["loads"]:
+        load["times"]["longest_gap"] = 6.0
+    ours = copy.deepcopy(retail)
+    for load in ours["loads"]:
+        load["times"]["dom_content_loaded"] += 5
+        load["times"]["load"] += 5
+        load["times"]["longest_gap"] += 1
+    assert twin._verdict(retail, ours, twin.DECLARED["win32", True]) == []

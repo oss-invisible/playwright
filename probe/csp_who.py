@@ -223,6 +223,13 @@ def main():
         print("-- load", n, "GET", DOCS[n])
         for e in by_load[n]:
             print("  ", line(*e))
+    head = [n for n in loads if n % 4]
+    common = collections.Counter(len(by_load.get(n, [])) for n in head).most_common(1)[0][0]
+    for n in head:
+        if len(by_load.get(n, [])) != common:
+            print("OUTLIER load", n, "of", loads[-1], "reports", len(by_load.get(n, [])), "expected", common)
+            for e in by_load.get(n, []):
+                print("  ", line(*e))
     for n in loads[:2] + [4]:
         print("-- sample load", n)
         for e in by_load.get(n, []):

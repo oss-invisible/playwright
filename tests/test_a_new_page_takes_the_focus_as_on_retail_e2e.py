@@ -14,6 +14,7 @@ Red on an engine whose window takes no focus when it is shown on a display witho
 from __future__ import annotations
 
 import json
+import sys
 import time
 from typing import Any, List
 
@@ -23,7 +24,8 @@ from _retail_reference import RetailSession, retail_executable
 from _waits import GESTURE_NEVER_EXPIRES, wait_until
 from _window_origin import launch_case, wait_for
 
-pytestmark = pytest.mark.e2e
+# wall_clock: a reference that reads the focus has the desktop of the job alone (on Windows one desktop has one foreground window; on Linux each session has its own X display)
+pytestmark = [pytest.mark.e2e, *([pytest.mark.wall_clock] if sys.platform == "win32" else [])]
 
 CASE = "1920x1080-dpr1.0"
 DEADLINE_S = 20.0

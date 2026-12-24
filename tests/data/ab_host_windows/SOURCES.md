@@ -71,7 +71,7 @@ The same as for the fixture of run 49951965644 above, and nothing else of the fi
 - **Users folder.** `users` is renamed `profiles` in every path (35 of them, all under the runner's own profile folder) and in the `user_root` of the file. The folder is still found through `user_root`, so the row the script derives names the profile folder as `<profile>`.
 - The origin file holds no public address, so no address is replaced.
 
-The row of `ci/ab-host-expected.json` for the local application data folder is the output of `scripts/ci_ab_retail.py host-only --os windows` on this fixture, so its `diff_sha256` is the fixture's. The A/B of the run is red on this one leaf only, in seeds 0, 2, 10, 56, 323, 666 and 2494.
+The row for the local application data folder (in `ci/ab-host-expected.json` while the published set created the folder) is the output of `scripts/ci_ab_retail.py host-only --os windows` on this fixture, so its `diff_sha256` is the fixture's. The A/B of the run is red on this one leaf only, in seeds 0, 2, 10, 56, 323, 666 and 2494.
 
 # Source of the fixture of run 51301031643
 

@@ -652,9 +652,11 @@ class H2SiteServer:
 
 class Lab:
     """The FakeDoh, the CA, the page and the site of a test. ``delay_s`` is the time the FakeDoh holds every answer for the names of the zone (0: none). ``site_alpn`` is the list of protocols the TLS site
-    (the h1 site) selects from the client's ALPN offer; by default it selects none, as it always did, and a browser that was told by an HTTPS record to connect with an ALPN needs the site to select one."""
+    (the h1 site) selects from the client's ALPN offer; by default it selects none, as it always did, and a browser that was told by an HTTPS record to connect with an ALPN needs the site to select one.
+    With ``page_speaks_tls`` the port of the plain page answers a TLS ClientHello too, with the certificate of the site, as the https origin of a real site does at the same address: the first byte is read without
+    taking it (0x16: TLS, otherwise plain HTTP) and the request is recorded as ``https`` at the port of the page. Without it (the default) that port speaks plain HTTP only."""
 
-    def __init__(self, directory: Path, delay_s: float = 0.0, site_alpn: Optional[List[str]] = None) -> None:
+    def __init__(self, directory: Path, delay_s: float = 0.0, site_alpn: Optional[List[str]] = None, page_speaks_tls: bool = False) -> None:
         self.directory = directory
         self._trust_model: Optional[Path] = None
         self.ca = _lab_pki.LabCa(directory, "dns timing CA")
@@ -683,7 +685,16 @@ class Lab:
             def setup(self) -> None:
                 if self.tls:
                     self.request = outer.site_context.wrap_socket(self.request, server_side=True)    # the handshake is made in the thread of the connection
+                elif page_speaks_tls and self.request.recv(1, socket.MSG_PEEK) == b"\x16":
+                    self.tls = True
+                    self.request = outer.site_context.wrap_socket(self.request, server_side=True)
                 super().setup()
+
+            def parse_request(self) -> bool:
+                # a ClientHello on the plain server raises nothing (it is answered 400) and the browser only says nssFailure2: the lab says it in its list of failed handshakes
+                if not self.tls and self.raw_requestline[:1] == b"\x16":
+                    outer.tls_errors.append("port %d: a TLS ClientHello reached the plain server" % self.server.server_address[1])
+                return super().parse_request()
 
             def do_GET(self) -> None:  # noqa: N802
                 outer.requests.append({"scheme": "https" if self.tls else "http", "port": self.server.server_address[1], "host": self.headers.get("Host", ""), "path": self.path})

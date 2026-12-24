@@ -7345,17 +7345,6 @@
   "added": "2026-12-24"
  },
  {
-  "test": "tests/unit/test_the_ca_of_the_lab_reaches_the_background_processes_of_the_browser.py::test_with_the_ca_in_the_store_of_the_machine_the_telemetry_name_is_not_excused",
-  "os": [
-   "linux",
-   "windows"
-  ],
-  "defect": "the background process of the browser that sends the telemetry did not have the CA of the lab DoH, refused it and put the name in a CONNECT on a road that accepts addresses",
-  "fix": "oss-invisible/playwright@018472c8feeeb5813895da38a70ace74061516fe",
-  "pr": "oss-invisible/playwright#0",
-  "added": "2026-12-24"
- },
- {
   "test": "tests/unit/test_the_ca_of_the_lab_reaches_the_background_processes_of_the_browser.py::test_two_workers_with_the_same_label_never_give_their_ca_the_same_name",
   "os": [
    "linux",
@@ -7429,6 +7418,182 @@
   ],
   "defect": "the e2e of the H.264 times was red on Windows now and then: it took one succession of times as the expected one, and stock Firefox 159 gives another one in 1 decode of 200",
   "fix": "oss-invisible/playwright@be59736a38646560cc087ce11c2decf23e284f03",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_an_answer_leaves_before_the_close_sent_after_it.py::test_the_answer_is_written_before_the_close_the_client_sent_after_it",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "page.close is written by the transport worker that takes it, and the answers of an intercepted request were written by another worker with no order between them: the close could leave first and the continue was then never written; an answer to a dialog waits its reading pause on the pool and the close overtook it",
+  "fix": "oss-invisible/playwright@22740dbd4d9a4bf1b10453ee6d6fa74402d9fcff",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_an_answer_leaves_before_the_close_sent_after_it.py::test_a_close_does_not_leave_the_worker_ahead_of_a_call_that_has_written_nothing",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "page.close written by the transport worker that takes it left ahead of a call of the page not awaited and still to write its first command (goto, evaluate, click): the navigation the client had asked for was never sent",
+  "fix": "oss-invisible/playwright@a59110683f176d2fe6f755ba0d0c7462483fb8cc",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/unit/test_the_ca_of_the_lab_reaches_the_background_processes_of_the_browser.py::test_every_launch_behind_a_proxy_gives_the_ca_to_the_machine_and_a_launch_with_no_proxy_does_not",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the background process of the browser that sends the telemetry did not have the CA of the lab DoH, refused it and put the name in a CONNECT on a road that accepts addresses",
+  "fix": "oss-invisible/playwright@018472c8feeeb5813895da38a70ace74061516fe",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_the_http_proxy_helper_asks_for_credentials.py::test_the_telemetry_of_the_parent_may_be_named_only_on_the_road_of_the_launch",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the telemetry of the browser's parent, named in a CONNECT on the road of the launch, made a browser test red each time a ping left at a moment of its own",
+  "fix": "oss-invisible/playwright@07ccfa86463d400591f30e7ec4122e0a7bb43e0a",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_ab_network.py::test_the_telemetry_connects_of_the_browsers_parent_are_counted_in_the_evidence_and_are_no_leaf_whatever_their_number_and_another_opener_is_red",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the network A/B was red for two telemetry CONNECTs of the parent in one launch, a number that depends on the moment",
+  "fix": "oss-invisible/playwright@07ccfa86463d400591f30e7ec4122e0a7bb43e0a",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_a_popup_is_in_front_whatever_else_is_on_the_screen_e2e.py::test_a_popup_takes_the_focus_and_gives_it_back_behind_no_strangers_window",
+  "os": [
+   "windows"
+  ],
+  "why_os": "the refusal is of the Windows widget: a window is shown without the focus while the window in front belongs to another program. The Linux widget has no such rule, and the display of the Linux jobs has no window of another program",
+  "defect": "with a window of another application in front of the desktop, a popup window was shown without being activated: it heard no focus, the opener no blur, and a key let go then reached the opener",
+  "fix": "oss-invisible/firefox_antidetect_patch@33bf397e4cd7c3bead1763d973d1009453afcacc",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_a_microtask_runs_between_two_listeners_of_an_input_event_e2e.py::test_a_microtask_of_a_listener_runs_before_the_next_one_where_it_does_in_retail",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a key and an inserted text were sent from inside a script of the engine's own, so no microtask ran between two listeners of the page: a page that queued one in the first listener of keydown, keypress or keyup read in the second that it had not run, which no key of a user does",
+  "fix": "oss-invisible/firefox_antidetect_patch@33bf397e4cd7c3bead1763d973d1009453afcacc",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_a_microtask_runs_between_two_listeners_of_an_input_event_e2e.py::test_preventdefault_asked_in_a_microtask_stops_the_key",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a preventDefault() asked in a microtask of a keydown listener came after the key had been handled, so the character was typed; for a key of a user it stops the character",
+  "fix": "oss-invisible/firefox_antidetect_patch@33bf397e4cd7c3bead1763d973d1009453afcacc",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_the_translations_twin_verdict_sees_each_difference.py::test_the_ceiling_of_a_new_page_under_windows_follows_the_time_of_retail[slow-machine-inside]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the ceilings of F372 for a new page under Windows were milliseconds taken from the spread inside one machine, so a slower runner went over them with the product unchanged: stock_twin.translations was red for the machine of the job",
+  "fix": "oss-invisible/playwright@2be0b5a303fa20f79bab4b3341a6be559a1fa2f8",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_the_translations_twin_verdict_sees_each_difference.py::test_the_longer_gap_the_published_version_has_on_the_same_page_under_windows_is_green",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the difference F372 declares was not declared for the longest gap of the same page under Windows, where the published 77 has it too: the rank-sum criterion on 10 loads was red in 2 jobs of 16 with the product unchanged",
+  "fix": "oss-invisible/playwright@4ece9c194fcf383a0fa0f9cab1451b9b7bf00215",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_the_fake_doh_answers.py::test_a_client_that_refuses_the_certificate_ends_the_connection_in_order",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the client of the lab that refuses the certificate of the fake DoH closed with the server's flight still unread, which sends a reset: on Windows the reset discarded the alert at the server, which recorded WinError 10054 and no refusal of its CA, a red of the unit suite that no product change caused",
+  "fix": "oss-invisible/playwright@0d20ff304591f90edd4d237d3cc2dc47de49eba6",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_a_click_reaches_an_element_a_scrolling_box_hides_e2e.py::test_an_item_of_a_scrolling_list_is_scrolled_to_and_clicked",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a click, a hover or a check on an element that a scrolling box hides timed out: the engine and the core looked only at the window, saw the element in view and did not scroll the box",
+  "fix": "oss-invisible/firefox_antidetect_patch@1cee4b22b58ce4a42ebdbaf27dd3a42ea17d2afb",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_a_core_goes_to_the_worker_that_launched_its_pid.py::test_the_test_that_ends_first_leaves_the_core_of_another_worker",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the folder of the cores is one for every worker of pytest-xdist, so the test that ended first read and removed the core of a browser another worker had launched: it went red with a crash that was not its own, and the test that crashed reported nothing about it (run 51590786889, job 159455942283)",
+  "fix": "oss-invisible/playwright@91385a8d282a9ed354f418022f1e4a922d203b4b",
+  "pr": "oss-invisible/playwright#821",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_every_e2e_run_has_a_step_timeout_and_a_memory_guard.py::test_no_step_of_a_workflow_that_runs_tests_has_a_limit_under_ten_minutes",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the limit of a step that runs tests was about twice its duration, so a slow runner passed it: run 51605671831, job 159509188925, a step of 3 minutes with three of its four cases passed",
+  "fix": "oss-invisible/playwright@481b63b3e56c62bc5933d3fa50f4e5e751ee38bb",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_our_browser_reads_focus_without_marionettes_test_mode.py::test_every_reference_that_reads_focus_has_the_desktop_of_the_job_alone",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a Windows run compared with a retail reference that read the focus beside the browsers of the other workers: one desktop has one foreground window, and another test's window took it",
+  "fix": "oss-invisible/playwright@9e2c92402c6bed77255349e43d0c9ad7a53a2cba",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_bypass_csp_e2e.py::test_bypass_csp_lets_the_client_through_and_leaves_the_page_policy_in_force",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the test counted the reports of a load after half a second of silence, so a report that arrived later was counted with the next load and the run was red on a loaded runner",
+  "fix": "oss-invisible/playwright@8874c231f15c82884e05c1d743d116df3f82a49b",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-24"
  }

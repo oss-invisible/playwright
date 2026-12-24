@@ -24,17 +24,20 @@ from invisible_playwright._juggler.server import (
 pytestmark = pytest.mark.unit
 
 
-def _put(server, cls, guid, seen, monkeypatch, ops):
+def _put(server, cls, guid, seen, monkeypatch, ops, **fields):
     """One `cls` object in the server, its operations `ops` replaced by a
-    recorder of the timeout they would wait, read the way the real ones do."""
+    recorder of the timeout they would wait, read the way the real ones do.
+    `fields` is what the server reads of it before the call (its page)."""
     obj = cls.__new__(cls)
     obj.server, obj.guid, obj.parent, obj.disposed = server, guid, None, False
+    vars(obj).update(fields)
     server.register(obj)
     for op in ops:
         def record(self, params, _op=op):
             seen.append((_op, _caller_timeout(params), dict(params)))
             return {}
         monkeypatch.setattr(cls, op, record)
+    return obj
 
 
 def _timeout_of(server, seen, guid, method, params, metadata=None):
@@ -58,12 +61,12 @@ CASES = [
 @pytest.fixture
 def world(monkeypatch):
     server, seen = Server(), []
-    _put(server, FrameDispatcher, "frame@1", seen, monkeypatch,
-         ("op_goto", "op_click", "op_fill", "op_wait_for_selector"))
-    _put(server, PageDispatcher, "page@1", seen, monkeypatch,
-         ("op_reload", "op_screenshot"))
+    page = _put(server, PageDispatcher, "page@1", seen, monkeypatch,
+                ("op_reload", "op_screenshot"))
+    frame = _put(server, FrameDispatcher, "frame@1", seen, monkeypatch,
+                 ("op_goto", "op_click", "op_fill", "op_wait_for_selector"), page=page)
     _put(server, ElementHandleDispatcher, "handle@1", seen, monkeypatch,
-         ("op_click",))
+         ("op_click",), frame=frame)
     return server, seen
 
 

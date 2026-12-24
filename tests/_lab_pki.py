@@ -269,6 +269,9 @@ class TlsPage:
 #: The CAs this process added to the store of the machine (``trust_in_the_machine_store``).
 _IN_THE_MACHINE_STORE: set = set()
 
+#: The proxy servers that a launch of this process was given (``trust_on_proxied_launches``): the roads of the launches, which a context's proxy is not (``_doh_servers.parent_telemetry``).
+LAUNCH_ROADS: set = set()
+
 
 def in_the_machine_store() -> bool:
     """True once a CA of this process is in the Root store of the machine: every process of Firefox on it trusts that CA."""
@@ -393,6 +396,8 @@ def trust_on_proxied_launches(wanted: Callable[[], Optional["LabCa"]]):
     with tempfile.TemporaryDirectory(prefix="invpw-lab-trust-", ignore_cleanup_errors=True) as directory:
         def op_launch(self, params, *args, **kwargs):
             ca, binary = wanted(), params.get("executablePath")
+            if params.get("proxy"):
+                LAUNCH_ROADS.add(params["proxy"]["server"])
             if isinstance(ca, LabCa) and params.get("proxy"):
                 trust_in_the_machine_store(ca)
             if ca is None or not binary or not params.get("proxy") or params.get("userDataDir"):

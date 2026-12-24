@@ -21,7 +21,8 @@ import pytest
 
 from _waits import wait_until
 
-pytestmark = pytest.mark.e2e
+# wall_clock: a reference that reads the focus has the desktop of the job alone (on Windows one desktop has one foreground window; on Linux each session has its own X display)
+pytestmark = [pytest.mark.e2e, *([pytest.mark.wall_clock] if sys.platform == "win32" else [])]
 
 PAGE = r"""<!doctype html><meta charset=utf-8><body>
 <button id=b style="position:fixed;left:10px;top:10px;width:80px;height:30px">go</button>

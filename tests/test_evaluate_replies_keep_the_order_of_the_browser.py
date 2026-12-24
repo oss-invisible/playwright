@@ -87,13 +87,13 @@ def expression_of(command: dict) -> str:
 
 
 class APage:
-    """What a frame reads of its page here: the injected script and its frames."""
+    """What a frame reads of its page here: the injected script, its frames and the calls that have written nothing yet (`Server.admit`)."""
 
     def wait_while_open(self, seconds):
         time.sleep(seconds)
 
     def __init__(self, injected, frames) -> None:
-        self.injected, self.frames = injected, frames
+        self.injected, self.frames, self.unwritten = injected, frames, set()
 
     def frame_for(self, frame_id):
         return self.frames[frame_id]

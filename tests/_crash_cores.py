@@ -13,7 +13,11 @@ code wanted from a bad access. The core can: `gMozCrashReason` says the reason o
   (no core included); after the teardown of a test that did not fail, the cores left are read the same way into `<evidence>/cores/after-passing/<nodeid>/`,
   deleted, and listed in `<evidence>/cores/after-passing-tests.txt` (a crash in a passing test is information too). `<evidence>` is
   `$RUNNER_TEMP/invpw-evidence`, the folder the e2e jobs upload.
-* ONE TEST READS A CORE. The cores are one folder for every xdist worker of the job. A test takes a core first by renaming it (`claimed.<pid>.<core>`, one
+* A CORE GOES TO WHOEVER LAUNCHED ITS PID. The cores are one folder for every xdist worker of the job, and a browser dies while other workers' tests end:
+  by moment, a passing test beside it took the core and the failing one said "no core file" (run 51590786889, playwright PR 821). Every process a pytest
+  process starts is written down beside the cores (`owner.<pid>.<pid of pytest>`, `_write_down_what_this_process_starts`), and a test leaves a core whose pid another
+  process wrote. A core whose pid nobody wrote (a child of the browser, a browser started by a script a test runs) goes to the first test that sees it.
+* ONE TEST READS A CORE. A test takes a core first by renaming it (`claimed.<pid>.<core>`, one
   atomic rename: of two tests that see it, one only gets it), and only then reads and deletes it; the other test notes that the core was taken. Before,
   a passing test beside a failing one deleted the cores it saw unread, the failing test's own among them: in run 47733526136 (playwright PR 626, Linux
   part 1) the bare launch's browser crashed in a thread `pool`, and gdb found `core.pool.87315` gone while it opened it.
@@ -52,6 +56,8 @@ AFTER_PASSING_FOLDER = "after-passing"
 CLAIMED = "claimed."
 #: The start of the thread name (`%e` of `core.%e.%p.%t`, at most 15 characters) of a process a test crashes for itself; `$INVPW_CORE_OWNER` holds the whole name.
 OWNED = "own-"
+#: The prefix of the note that says which pytest process started a pid: `owner.<pid>.<pid of pytest>`, beside the cores.
+OWNER = "owner."
 #: How long gdb may take to read a core of the engine, and to read its header only.
 GDB_TIMEOUT_S = 600
 HEADER_TIMEOUT_S = 120
@@ -79,9 +85,51 @@ _REFUSED_IN_AN_ARTIFACT = re.compile(r'[":<>|*?\r\n/\\]')
 _FAILED = set()
 
 
+def _write_down(pid):
+    where = os.environ.get("INVPW_CORE_DIR")
+    if where:
+        with contextlib.suppress(OSError):
+            Path(where, "%s%d.%d" % (OWNER, pid, os.getpid())).touch()
+
+
+def _write_down_what_this_process_starts():
+    """`os.posix_spawn` (the core's launch of the engine on Linux) and `subprocess.Popen` (everything else) write down the pid they started. Once."""
+    if getattr(subprocess.Popen, "_invpw_written_down", False):
+        return
+    execute_child = subprocess.Popen._execute_child
+
+    def written_down(self, *args, **kwargs):
+        execute_child(self, *args, **kwargs)
+        _write_down(self.pid)
+
+    subprocess.Popen._execute_child = written_down
+    subprocess.Popen._invpw_written_down = True
+    spawn = getattr(os, "posix_spawn", None)
+    if spawn is not None:
+        def spawned(*args, **kwargs):
+            pid = spawn(*args, **kwargs)
+            _write_down(pid)
+            return pid
+
+        os.posix_spawn = spawned
+
+
+def started_by_another(core):
+    """True when another pytest process, and not this one, wrote down the pid in the core's name (`core.<name>.<pid>[.<time>]`)."""
+    numbers = core.name.split(".")[-2:]
+    # `%t` is seconds since 1970 (ten digits); a pid has at most seven.
+    pid = numbers[0] if len(numbers) == 2 and len(numbers[1]) > 8 else numbers[-1]
+    if not pid.isdigit():
+        return False
+    owners = [note.name.rsplit(".", 1)[1] for note in core.parent.glob("%s%s.*" % (OWNER, pid))]
+    return bool(owners) and str(os.getpid()) not in owners
+
+
 def lift_the_core_limit_of_the_session():
     """Linux: RLIMIT_CORE of this process raised, inherited by every child. As root (a Linux runner's limit is soft 0, hard 0, and root may lift the hard one) both the soft
-    and the hard limit become unlimited, so a browser that crashes leaves its core; as another user the soft one is raised to the hard one. Elsewhere, or if it is refused, nothing."""
+    and the hard limit become unlimited, so a browser that crashes leaves its core; as another user the soft one is raised to the hard one. Elsewhere, or if it is refused, nothing.
+    On every system, first: what this process starts from now on is written down (a core goes to whoever launched its pid)."""
+    _write_down_what_this_process_starts()
     if not sys.platform.startswith("linux"):
         return
     try:
@@ -129,7 +177,7 @@ def _cores():
     if not where or not Path(where).is_dir():
         return None, []
     owner = os.environ.get("INVPW_CORE_OWNER")
-    seen = (path for path in Path(where).glob("core*") if path.is_file() and _visible_to(path.name, owner))
+    seen = (path for path in Path(where).glob("core*") if path.is_file() and _visible_to(path.name, owner) and not started_by_another(path))
     return Path(where), sorted(seen, key=lambda path: path.stat().st_mtime)
 
 

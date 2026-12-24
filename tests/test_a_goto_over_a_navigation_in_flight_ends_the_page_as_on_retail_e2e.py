@@ -11,6 +11,7 @@ document it is about to leave. Both browsers run without Marionette's recommende
 from __future__ import annotations
 
 import json
+import sys
 import threading
 from http.server import BaseHTTPRequestHandler
 from typing import Any, Dict
@@ -24,7 +25,8 @@ from _stock_twin import both
 from _waits import wait_until
 from _window_origin import CASES, DEADLINE_S
 
-pytestmark = pytest.mark.e2e
+# wall_clock: a reference that reads the focus has the desktop of the job alone (on Windows one desktop has one foreground window; on Linux each session has its own X display)
+pytestmark = [pytest.mark.e2e, *([pytest.mark.wall_clock] if sys.platform == "win32" else [])]
 
 #: The scale of the screen changes nothing of this: one case of the retail runs.
 CASE = sorted(CASES)[0]
@@ -142,7 +144,7 @@ def test_a_goto_over_a_navigation_in_flight_ends_the_page_as_on_retail(listener,
             for event, paths in (("load-two", ("/hold-fetch", "/hold-img")), ("leave", ("/hold-nav",))):
                 driver.eval("document.dispatchEvent(new Event('%s'))" % event)
                 wanted = {(name, path) for path in paths}
-                held = wait_until(lambda: wanted <= set(holding.seen), DEADLINE_S, lambda: driver.wait_for_timeout(50))
+                held = wait_until(lambda wanted=wanted: wanted <= set(holding.seen), DEADLINE_S, lambda: driver.wait_for_timeout(50))
                 assert held, "BROKEN CONTROL: %r did not reach the server: %r" % (paths, holding.seen)
             target = holding.url("/next" + query)
             if driver.kind == "ours":
