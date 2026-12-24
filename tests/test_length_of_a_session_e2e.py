@@ -91,7 +91,7 @@ def test_a_long_session_holds_no_more_than_stock(firefox_binary, monkeypatch, na
         # registered and the one before it, whose reaper may still be running.
         assert len(core_process._registry) <= KEPT + 2
     # A download's artifact of ours holds two locks our server makes (``_juggler/server.py``, ``finished`` and ``_reading``), semaphores on
-    # Windows, freed with the context as Playwright frees the artifact: the pages session, one download per action on one context, holds them
-    # through its first half (79-lista.md F365). The second half is judged against stock's own growth.
-    declared = {"all_handles": 2 * ACTIONS // 2} if name == "pages" and os.name == "nt" else {}
+    # Windows, freed with the context as Playwright frees the artifact: the pages session, one download per action on one context, holds two
+    # handles more per action for as long as the context lives (79-lista.md F365).
+    declared = {"all_handles": 2} if name == "pages" and os.name == "nt" else {}
     assert _load.judge(name, runs, declared) == []

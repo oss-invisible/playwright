@@ -29,7 +29,7 @@ import threading
 import time
 import uuid
 from collections import Counter
-from typing import Any, Callable, Dict, List
+from typing import Any, Callable, Dict, List, Tuple
 
 import psutil
 from invisible_core import _engine_env
@@ -172,13 +172,16 @@ def _profile_of(process: psutil.Process) -> str:
     return ""
 
 
-def _type_of(process: psutil.Process, name: str) -> str:
-    """The process's kind: for a child of Firefox the last word of its command line (``tab`` is a content process), else its name."""
+def _type_of(process: psutil.Process, name: str) -> Tuple[bool, str]:
+    """Whether the process is Firefox's, and its kind. A child of Firefox is known by ``-contentproc`` in its command line, not by its name
+    (Linux names them "Web Content", "Isolated Web Co"); the last word of that line is its type (``tab`` is a content process)."""
     try:
         argv = process.cmdline()
     except psutil.Error:
-        return name
-    return "%s %s" % (name, argv[-1]) if "-contentproc" in argv else name
+        argv = []
+    if "-contentproc" in argv:
+        return True, "firefox %s" % argv[-1]
+    return "firefox" in name, name
 
 
 def _temp_names_outside(profiles: List[str]) -> List[str]:
@@ -244,15 +247,15 @@ def sample() -> Dict[str, Any]:
         except psutil.Error:
             continue
         names.extend(_open_fds(process))
-        if "firefox" in name and _profile_of(process):
+        firefox, kind = _type_of(process, name)
+        if firefox and _profile_of(process):
             profiles.append(_profile_of(process))
-        kind = _type_of(process, name)
-        if "firefox" in name and kind.endswith(" tab"):
+        if firefox and kind.endswith(" tab"):
             tabs[str(process.pid)] = held
         by_process.setdefault(kind, Counter()).update(held)
         for key, value in held.items():
             out["all_" + key] = out.get("all_" + key, 0) + value
-            if "firefox" in name:
+            if firefox:
                 out["browser_" + key] = out.get("browser_" + key, 0) + value
     if os.name == "nt":
         import _handles_nt
@@ -312,6 +315,7 @@ def growth_on_the_floor(floors: List[Dict[str, Any]], step: int) -> Dict[str, An
     out = growth(floors[0], floors[-1], step * (len(floors) - 1))
     out["noise"], out["early"], out["late"], out["late_noise"] = {}, {}, {}, {}
     born = _born_content_process(floors[0], floors[half])
+    out["half_actions"] = step * half
     for key in list(out):
         if key.endswith(("_memory", "_processes", "_handles", "_threads")):
             values = [one.get(key, 0) for one in floors]
@@ -376,8 +380,10 @@ def judge(name: str, runs: List[Dict[str, Any]], declared: Dict[str, int] = {}) 
     The same formula for every count. With s1, s2 the growth of the two stock runs and e the larger ``noise`` of them (0 for a run that is
     not taken on floors): the growth of ours (the mean of its two runs) may not pass max(max(s1, s2) + max(|s1 - s2|, e), e). It judges
     the growth per action and, on a run taken on floors, the total of the second half. On the total of the first half, where the one content
-    process born once is already taken out, ours may pass the larger of stock by no more than |s1 - s2| plus ``declared``: what a
-    difference with a known cause holds in that half, given by the caller with its cause."""
+    process born once is already taken out, ours may pass the larger of stock by no more than |s1 - s2|.
+
+    ``declared``: what ours holds more than stock per action for a difference with a known cause, given by the caller with that cause; each
+    of the three limits gets it, times the actions it spans."""
     print("\n%s: growth per action (stock, ours, stock, ours)" % name)
     over = []
     for side, run in zip(SIDES, runs):
@@ -388,23 +394,26 @@ def judge(name: str, runs: List[Dict[str, Any]], declared: Dict[str, int] = {}) 
     def of(side_wanted: str, values: List[Any]) -> List[Any]:
         return [value for side, value in zip(SIDES, values) if side == side_wanted]
 
-    def compare(label: str, values: List[float], noises: List[float]) -> None:
+    actions = max(run.get("half_actions", 0) for run in runs)
+
+    def compare(label: str, values: List[float], noises: List[float], extra: float) -> None:
         stock, ours = of("stock", values), of("ours", values)
         print("  %-32s stock %14.2f %14.2f   ours %14.2f %14.2f" % (label, stock[0], stock[1], ours[0], ours[1]))
         noise = max(of("stock", noises))
         # The noise is never negative: a negative or zero growth of ours holds nothing more, whatever stock does.
-        limit = max(max(stock) + max(abs(stock[0] - stock[1]), noise), noise)
+        limit = max(max(stock) + max(abs(stock[0] - stock[1]), noise), noise) + extra
         if sum(ours) / len(ours) > limit:
             over.append("%s: ours %.2f, stock at most %.2f" % (label, sum(ours) / len(ours), limit))
 
-    for key in sorted(set().union(*runs) - {"new", "noise", "early", "late", "late_noise", "early_by_process"}):
-        compare(key, [run.get(key, 0.0) for run in runs], [run.get("noise", {}).get(key, 0.0) for run in runs])
+    for key in sorted(set().union(*runs) - {"new", "noise", "early", "late", "late_noise", "early_by_process", "half_actions"}):
+        compare(key, [run.get(key, 0.0) for run in runs], [run.get("noise", {}).get(key, 0.0) for run in runs], declared.get(key, 0))
     for key in sorted(set().union(*(run.get("late", {}) for run in runs))):
-        compare("second half " + key, [run.get("late", {}).get(key, 0) for run in runs], [run.get("late_noise", {}).get(key, 0.0) for run in runs])
+        compare("second half " + key, [run.get("late", {}).get(key, 0) for run in runs], [run.get("late_noise", {}).get(key, 0.0) for run in runs],
+                declared.get(key, 0) * actions)
     for key in sorted(set().union(*(run.get("early", {}) for run in runs))):
         values = [run.get("early", {}).get(key, 0) for run in runs]
         stock, ours = of("stock", values), of("ours", values)
-        allowed = declared.get(key, 0)
+        allowed = declared.get(key, 0) * actions
         print("  first half %-21s stock %14.0f %14.0f   ours %14.0f %14.0f   declared %.0f" % (key, stock[0], stock[1], ours[0], ours[1], allowed))
         limit = max(stock) + abs(stock[0] - stock[1]) + allowed
         if sum(ours) / len(ours) > limit:

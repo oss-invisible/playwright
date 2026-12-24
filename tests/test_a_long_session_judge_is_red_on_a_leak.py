@@ -59,7 +59,9 @@ def test_handles_taken_once_in_the_second_half_are_red():
     assert [line.split(":")[0] for line in _judged(once=ONE_PROCESS["handles"], once_at=40)] == ["second half all_handles"]
 
 
-def test_a_declared_count_is_given_in_the_first_half_only():
-    runs = [_run(), _run(once=60), _run(), _run(once=60)]
-    assert _load.judge("by hand", runs, {"all_handles": 60}) == []
-    assert _load.judge("by hand", runs, {"all_handles": 59}) != []
+def test_a_declared_count_per_action_is_given_and_no_more():
+    two = [_run(), _run(per_action=2), _run(), _run(per_action=2)]
+    assert _load.judge("by hand", two) != []
+    assert _load.judge("by hand", two, {"all_handles": 2}) == []
+    more = [_run(), _run(per_action=2.25), _run(), _run(per_action=2.25)]
+    assert _load.judge("by hand", more, {"all_handles": 2}) != []
