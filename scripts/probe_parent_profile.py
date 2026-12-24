@@ -99,15 +99,24 @@ def keep_every_version(folder, stop):
     os.close(fd)
 
 
-def set_env(folder):
-    os.environ.update({"MOZ_PROFILER_STARTUP": "1", "MOZ_PROFILER_STARTUP_FEATURES": "js,stackwalk,cpu,ipcmessages",
+WARMUP_S = 6.0          # both arms: the jobs of a brand new profile run first
+
+
+def set_env(folder, profiled):
+    os.environ.update({"MOZ_LOG": "LoadGroup:5,DocumentChannel:5,SHIPBFCache:5,timestamp,sync",
+                       "MOZ_LOG_FILE": os.path.join(folder, "log-%PID")})
+    if profiled:
+        os.environ.update(profiler_env(folder))
+
+
+def profiler_env(folder):
+    return ({"MOZ_PROFILER_STARTUP": "1", "MOZ_PROFILER_STARTUP_FEATURES": "js,stackwalk,cpu,ipcmessages",
                        "MOZ_PROFILER_STARTUP_FILTERS": "GeckoMain", "MOZ_PROFILER_STARTUP_INTERVAL": "0.25",
-                       "MOZ_PROFILER_STARTUP_ENTRIES": "16777216", "MOZ_PROFILER_SHUTDOWN": os.path.join(folder, "prof.json"),
-                       "MOZ_LOG": "LoadGroup:5,DocumentChannel:5,SHIPBFCache:5,timestamp,sync",
-                       "MOZ_LOG_FILE": os.path.join(folder, "log-%PID"), "MOZ_DISABLE_CONTENT_SANDBOX": "1"})
+                       "MOZ_PROFILER_STARTUP_ENTRIES": "4194304", "MOZ_PROFILER_SHUTDOWN": os.path.join(folder, "prof.json")})
 
 
 def scenario(case, goto, run, script, back, base):
+    time.sleep(WARMUP_S)
     if case == "away":
         goto("http://a.test:%d/top-worker?r=1" % base)
         run("window.__ask()"), run("window.__ask()")
@@ -121,20 +130,23 @@ def scenario(case, goto, run, script, back, base):
     return {"frames": script()}
 
 
-def ours(case, exe, port, folder):
+def ours(case, exe, port, folder, profiled):
+    from invisible_core import environment
     from invisible_playwright import InvisiblePlaywright
-    set_env(folder)
+    set_env(folder, profiled)
+    # the core drops every MOZ_ variable of the host: this probe, and only it, lets the profiler's through
+    environment.FAMILIES_PASSED = tuple(environment.FAMILIES_PASSED) + tuple(profiler_env(folder))
     with InvisiblePlaywright(seed=42, binary_path=exe, humanize=False, headless=False, extra_prefs=dict(PREFS)) as browser:
         page = browser.new_context().new_page()
         page.set_default_timeout(20000)
         return scenario(case, lambda u: page.goto(u), lambda js: page.evaluate(js), lambda: page.evaluate("window.__run()"), lambda: page.go_back(), port)
 
 
-def retail(case, exe, port, folder):
+def retail(case, exe, port, folder, profiled):
     from selenium import webdriver
     from selenium.webdriver.firefox.options import Options
     from selenium.webdriver.firefox.service import Service
-    set_env(folder)
+    set_env(folder, profiled)
     options = Options()
     options.binary_location = exe
     for k, v in PREFS.items():
@@ -244,18 +256,19 @@ def main():
     port = int(server.stdout.readline())
     clean = dict(os.environ)
     rows = []
-    for case, rounds in (("away", AWAY_ROUNDS), ("frames", FRAME_ROUNDS)):
+    for case, rounds, profiled in (("away", AWAY_ROUNDS, False), ("away", AWAY_ROUNDS // 2, True), ("frames", FRAME_ROUNDS // 2, True)):
+        tag = case + ("-prof" if profiled else "-plain")
         for n in range(rounds):
             arms = [("ours", ours, exe), ("retail", retail, retail_exe)]
             for arm, launch, binary in (arms if n % 2 == 0 else arms[::-1]):
-                folder = os.path.join(out, "%s-%s-%02d" % (case, arm, n))
+                folder = os.path.join(out, "%s-%s-%02d" % (tag, arm, n))
                 os.makedirs(folder, exist_ok=True)
                 stop = threading.Event()
                 watcher = threading.Thread(target=keep_every_version, args=(folder, stop))
                 watcher.start()
-                row = {"case": case, "arm": arm, "n": n}
+                row = {"case": tag, "arm": arm, "n": n}
                 try:
-                    row.update(launch(case, binary, port, folder))
+                    row.update(launch(case, binary, port, folder, profiled))
                 except Exception as exc:  # noqa: BLE001 - a launch that failed is its own finding
                     row["exception"] = str(exc).splitlines()[0][:200]
                 time.sleep(1.0)
@@ -283,13 +296,13 @@ def main():
 
 
 def report(rows):
-    for case in ("away", "frames"):
+    for case in ("away-plain", "away-prof", "frames-prof"):
         for arm in ("ours", "retail"):
             sel = [r for r in rows if r["case"] == case and r["arm"] == arm]
             got = [r["profile"] for r in sel if r.get("profile")]
             med = lambda k, sel=sel: round(statistics.median([r[k] for r in sel if r.get(k) is not None]), 2) if any(r.get(k) is not None for r in sel) else None
             print("\n== %s %s: launches %d, profiles with a window %d, failed %d" % (case, arm, len(sel), len(got), sum("exception" in r for r in sel)))
-            if case == "away":
+            if case.startswith("away"):
                 print("   restored %d | claim first %d | claim ms %s | decision ms %s" % (sum(bool(r.get("restored")) for r in sel), sum(bool(r.get("claim_first")) for r in sel),
                                                                                       med("claim_ms"), med("decision_ms")))
             else:
