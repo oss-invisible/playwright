@@ -15,12 +15,17 @@ the option and says so.
 from __future__ import annotations
 
 import http.server
+import json
 import re
 import socket
 import threading
 import time
 
 import pytest
+
+# The reports of one call of report() that the page's listener does not hear: the inline script of the srcdoc frame is
+# refused in the frame's document, which sends its own report.
+UNHEARD = 1
 
 POLICY = "default-src 'none'; script-src 'self' 'nonce-x'; style-src 'self'; report-uri /r"
 
@@ -37,7 +42,18 @@ const settled = (target, start) => new Promise(done => {
   target.onerror = () => done('error');
   start();
 });
+// Resolves once a violation that ends in `text` is among those heard since `from`.
+const heard = (from, text) => new Promise(done => {
+  const look = () => {
+    if (!violations.slice(from).some(v => v.endsWith(text))) return;
+    document.removeEventListener('securitypolicyviolation', look);
+    done();
+  };
+  document.addEventListener('securitypolicyviolation', look);
+  look();
+});
 window.report = async () => {
+  const mark = violations.length;
   const appended = document.createElement('script');
   appended.textContent = 'window.appended = 1';
   document.body.appendChild(appended);
@@ -53,12 +69,15 @@ window.report = async () => {
     const w = new Worker(URL.createObjectURL(new Blob(['postMessage(1)'])));
     worker = await settled(w, () => { w.onmessage = () => w.onload(); });
   } catch (e) { worker = e.name; }
-  // The sentinel: the events of the violations above are queued before the one of this refused image.
-  const last = new Image();
-  await settled(last, () => { last.src = '/last.png'; });
-  await new Promise(done => setTimeout(done, 300));
   let evaluated;
   try { evaluated = window.eval('2 + 2'); } catch (e) { evaluated = e.name; }
+  const last = new Image();
+  await settled(last, () => { last.src = '/last.png'; });
+  // The list is complete when it holds the events of this call's refused image and eval, and the one of the favicon,
+  // which the browser asks for on its own, once per document.
+  await heard(mark, '/last.png');
+  await heard(mark, ' eval');
+  await heard(0, '/favicon.ico');
   return {inline: window.inline === 1, appended: window.appended === 1, eval: evaluated,
           styleAttribute: getComputedStyle(document.getElementById('s')).color,
           image: imageResult, fromFrame: window.fromFrame === 1, worker: worker,
@@ -101,9 +120,10 @@ class _Server:
                 self.wfile.write(body)
 
             def do_POST(self):
-                self.rfile.read(int(self.headers.get("Content-Length") or 0))
+                body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
                 if self.path == "/r":
-                    reports.append(self.path)
+                    report = json.loads(body)["csp-report"]
+                    reports.append((report["violated-directive"], report["blocked-uri"]))
                 self.send_response(204)
                 self.end_headers()
 
@@ -153,9 +173,11 @@ def test_bypass_csp_lets_the_client_through_and_leaves_the_page_policy_in_force(
         with InvisiblePlaywright(seed=4245, binary_path=firefox_binary, headless=True) as browser:
             for path in ("/header", "/meta"):
                 context, page, without, before = load(browser, path)
-                # report-uri is ignored in a <meta> policy, so only the header variant sends reports
-                sent = site.reports_settled(before + (1 if path == "/header" else 0)) - before
-                assert (sent > 0) == (path == "/header"), (path, sent)
+                # report-uri is ignored in a <meta> policy, so only the header variant sends reports. How many it sends is what
+                # the page heard, plus the ones it cannot hear: a quiet spell does not say that the last report has arrived.
+                expected = len(without["violations"]) + UNHEARD if path == "/header" else 0
+                sent = site.reports_settled(before + expected) - before
+                assert sent == expected, (path, expected, without["violations"], site.reports[before:])
                 # the baseline is a policy that holds
                 assert without["inline"] is False and without["appended"] is False and without["eval"] == "EvalError"
                 assert without["violations"], "%s: the page saw no violation" % path
@@ -164,7 +186,8 @@ def test_bypass_csp_lets_the_client_through_and_leaves_the_page_policy_in_force(
                 page.add_script_tag(content="window.added = 7")
                 assert page.evaluate("() => [window.ext === undefined, window.added === undefined]") == [True, True]
                 # the two refused tags are reported too: those reports belong to this context, so they arrive before the next count starts
-                site.reports_settled(before + sent + (2 if path == "/header" else 0))
+                refused = 2 if path == "/header" else 0
+                assert site.reports_settled(before + sent + refused) - before == sent + refused, (path, site.reports[before:])
                 context.close()
 
                 context, page, lifted, before = load(browser, path, bypass_csp=True)
@@ -195,8 +218,11 @@ def test_bypass_csp_lets_the_client_through_and_leaves_the_page_policy_in_force(
                     for word in ("debugger", "juggler", "stealth", "chrome://", "resource://", "eval code", "injected"):
                         assert word not in text.lower(), (word, text)
 
-                # the page's own policy still refuses what the page does afterwards
-                assert page.evaluate("() => window.report()")["eval"] == "EvalError"
+                # the page's own policy still refuses what the page does afterwards, and those reports arrive before the context goes
+                again = page.evaluate("() => window.report()")
+                assert again["eval"] == "EvalError"
+                repeated = len(again["violations"]) - len(lifted["violations"]) + UNHEARD if path == "/header" else 0
+                assert site.reports_settled(before + sent + repeated) - before == sent + repeated, (path, site.reports[before:])
 
                 markup = "<!doctype html><p id=w>written</p><script>window.written = 1</script>"
                 with pytest.raises(Error, match="bypass_csp"):
