@@ -34,13 +34,14 @@ window.addEventListener('languagechange', () => {
 window.__worker = new Worker('/language-worker.js');
 window.__worker.onmessage = event => {
   if (event.data.type === 'ready') window.__worker_ready = true;
-  else window.__worker_events.push({languages: event.data.languages, language: event.data.language});
+  else window.__worker_events.push({languages: event.data.languages, language: event.data.language, locale: event.data.locale});
 };
 </script>"""
 
 WORKER = b"""
 self.addEventListener('languagechange', () => {
-  postMessage({type: 'languagechange', languages: Array.from(navigator.languages), language: navigator.language});
+  postMessage({type: 'languagechange', languages: Array.from(navigator.languages), language: navigator.language,
+               locale: Intl.DateTimeFormat().resolvedOptions().locale});
 });
 postMessage({type: 'ready'});
 """
@@ -107,10 +108,12 @@ def test_a_window_hears_one_languagechange_and_reads_the_new_list_in_the_same_ha
 
 
 def test_a_dedicated_worker_hears_one_languagechange_and_reads_the_new_list(session):
-    """Retail: a dedicated worker is told when ``intl.accept_languages`` changes; its ``navigator.languages`` is the new list inside the handler, once."""
+    """Retail: a dedicated worker is told when ``intl.accept_languages`` changes; its ``navigator.languages`` is the new list inside the handler, once,
+    and its ``Intl`` locale is the new first language."""
     edit(session.profile, languages=session.first)
     session.wait(lambda seen: len(seen["worker"]) >= 1, "the dedicated worker heard no languagechange after the file named a new list")
-    expected = {"languages": list(session.first), "language": session.first[0]}
+    # the worker's Intl takes the first tag of the new list, as its navigator.language does
+    expected = {"languages": list(session.first), "language": session.first[0], "locale": session.first[0]}
     assert session.seen["worker"] == [expected], "the handler of the worker read %r, the file says %r" % (session.seen["worker"], expected)
     session.change_the_zone_alone(session.zone)
     assert session.seen["worker"] == [expected], "an event came after the list was settled: %r" % (session.seen["worker"],)
@@ -135,4 +138,5 @@ def test_two_changes_in_a_row_are_two_events_not_one_and_not_three(session):
     session.change_the_zone_alone(session.zone)
     expected = [{"languages": list(session.first), "language": session.first[0]}, {"languages": list(session.second), "language": session.second[0]}]
     assert session.seen["window"] == expected, "the window heard %r, expected one event for each list: %r" % (session.seen["window"], expected)
+    expected = [dict(event, locale=event["language"]) for event in expected]
     assert session.seen["worker"] == expected, "the worker heard %r, expected one event for each list: %r" % (session.seen["worker"], expected)

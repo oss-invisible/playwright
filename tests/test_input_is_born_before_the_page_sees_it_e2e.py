@@ -74,3 +74,40 @@ def test_every_key_and_move_is_born_before_its_handler_runs(firefox_binary):
         # backdated beyond the declared latency, and the load would have to delay every handler of the run to turn it red.
         youngest = max(ages)
         assert youngest >= -(LATENCY_MAX_MS + TIMER_PRECISION_MS), (kind, youngest, rows)
+
+
+#: A latency no dispatch or load of the machine can be mistaken for: the age of an event born with it is this much, whatever the machine does.
+FAR_LATENCY_MS = 2000.0
+
+FAR_PAGE = """<!doctype html><body>
+<script>
+window.L = [];
+for (const t of ['mousedown', 'mouseup', 'wheel']) document.addEventListener(t, e => {
+  L.push([t, e.timeStamp - performance.now()]);
+}, {capture: true, passive: true});
+</script>"""
+
+
+def test_a_press_a_release_and_a_wheel_are_born_the_latency_the_client_declares_before_the_page_sees_them(firefox_binary, monkeypatch):
+    """The latency the client sends with an event is the age of that event in the page: the engine takes it where Mozilla's synthesizers
+    hand the event over (the mouse's and the wheel's), and without it the event is born at its dispatch."""
+    from invisible_core.juggler._behaviour import InputLatency
+    from invisible_playwright import InvisiblePlaywright
+
+    monkeypatch.setattr(InputLatency, "draw", lambda self, nonce: FAR_LATENCY_MS)
+    with InvisiblePlaywright(seed=42, binary_path=firefox_binary,
+                             headless=True) as browser:
+        page = browser.new_page()
+        page.set_content(FAR_PAGE)
+        # older than the latency, so a birth in the past is still after the document's start and the time stamp stays above zero
+        page.wait_for_timeout(2500)
+        page.mouse.down()
+        page.mouse.up()
+        page.mouse.wheel(0, 100)
+        page.wait_for_function("() => L.some(r => r[0] === 'wheel')")
+        log = page.evaluate("window.L")
+    for kind in ("mousedown", "mouseup", "wheel"):
+        ages = [r[1] for r in log if r[0] == kind]
+        assert ages, (kind, log)
+        # half of the latency: the page reads the age after the event was born, so a slow machine only makes it older
+        assert all(age <= -FAR_LATENCY_MS / 2 for age in ages), (kind, ages, log)
