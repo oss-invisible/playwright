@@ -48,6 +48,10 @@ OVERLAY: dict = {}
 #: The prefs that the candidate's core names otherwise than the published one, for the same value: {name of the candidate: name of the published core}. Both sides are written with the
 #: candidate's name. A row whose new name the published core emits is stale.
 RENAMED = {"media.cubeb.force_sample_rate": personas.P + "audio.sample_rate"}
+#: The prefs that both cores emit and compute with another formula: the candidate's value of the seed is given to the published side as an extra pref, so its engine reads the same
+#: declared machine. Each row says the change. A row goes when the published core computes the candidate's formula (the published 77 does not).
+REFORMULATED = {"zoom.stealth.media.decode_support": "78: AV1 is decoded in hardware only where the declared card has an AV1 decoder",
+                "zoom.stealth.media.decoding_info": "78: the AV1 rows are power efficient only where the declared card has an AV1 decoder"}
 #: What a pref reads as on a side that does not emit it.
 ABSENT = "<absent>"
 #: Why a pref is written under `derived`. Which prefs are is not a list: they are the prefs of the machine that the candidate's core emits and the published core emits for no seed of the
@@ -217,7 +221,8 @@ def bridge(exported: dict, varies_seeds: int | None = None, overlay: dict | None
     for seed_text, body in exported["seeds"].items():
         seed = int(seed_text)
         pin = {k: body["pin"][k] for k in pinned if k in body["pin"]}
-        extra = {pref: body["prefs"][pref] for pref in carried.values() if pref in body["prefs"]}
+        given = list(carried.values()) + (list(REFORMULATED) if other_core else [])
+        extra = {pref: body["prefs"][pref] for pref in given if pref in body["prefs"]}
         own = fp.generate_profile(seed)
         try:
             own_prefs = machine_prefs(own)
