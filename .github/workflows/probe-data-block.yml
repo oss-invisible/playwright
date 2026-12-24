@@ -47,4 +47,4 @@ jobs:
         timeout-minutes: 5
         run: |
           RUN=""; [ "$RUNNER_OS" = Linux ] && RUN="xvfb-run -a"
-          $RUN python -m pytest tests/test_bypass_csp_e2e.py -rA -p no:cacheprovider
+          $RUN python -m pytest tests/test_bypass_csp_e2e.py -m e2e -rA -p no:cacheprovider
