@@ -99,6 +99,8 @@ def test_a_key_let_go_reaches_what_was_in_front_at_that_instant(firefox_binary, 
                         wrong.append("%s: the keyup reached the %s, retail gives it to the %s" % (case, up[0][0], expected))
                     if abs(up[0][2] - down[0][2] - hold) > SLACK_MS:
                         wrong.append("%s: keyup-keydown %.1f ms" % (case, up[0][2] - down[0][2]))
+                if not wait_until(lambda: len(context.pages) == 2, WAIT_S, lambda: page.wait_for_timeout(50)):
+                    wrong.append("%s: %d pages, not the page and its popup" % (case, len(context.pages)))
                 for other in context.pages:
                     if other != page:
                         other.close()
