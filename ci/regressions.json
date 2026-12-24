@@ -7054,5 +7054,25 @@
   "defect": "workflow steps piped into grep -q or head under pipefail: the writer gets SIGPIPE when the reader leaves and the step fails at random",
   "fix": "oss-invisible/playwright@28d0b2c0edd39f71f2700f081f5a611d87f7a3d7",
   "pr": "oss-invisible/playwright#0"
+ },
+ {
+  "test": "tests/test_ab_oracle.py::test_a_pref_the_two_cores_compute_with_another_formula_is_given_to_the_published_side_as_the_candidates",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the control of the A/B oracle was refused once the candidate computed the codec answers of the declared card with another formula than the published core (gates 51527390354 and 51528135343)",
+  "fix": "oss-invisible/playwright@842f79402df0ce1f05486b88d915ed8864b93246",
+  "pr": "oss-invisible/playwright#0"
+ },
+ {
+  "test": "tests/test_ab_host.py::test_the_digest_of_the_font_manifest_is_not_a_difference_and_the_rest_of_its_path_is",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the host A/B on Windows was red on every seed because the wrapper names the font manifest by the digest of its content, which differs between two cores (gates 51527390354 and 51528135343)",
+  "fix": "oss-invisible/playwright@842f79402df0ce1f05486b88d915ed8864b93246",
+  "pr": "oss-invisible/playwright#0"
  }
 ]
