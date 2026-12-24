@@ -5,17 +5,11 @@ A page hands a canvas to a worker (``transferControlToOffscreen``), the worker d
 (``OffscreenCanvasDisplayHelper::GetSurfaceSnapshot`` reads the origin before the commit declares it). 6 launches of 12 iterations, 72 readings, for our product and for
 retail Firefox 159 on the same machine. It is a race of Mozilla's code, so the two rates are compared as distributions: red when ours reads upside down more often than
 retail with Fisher p < 0.001 in one run. Before firefox-78 the answer of Juggler to the worker's message delayed the worker's commit and ours was far above retail
-(59 of 72 against 0); from firefox-78 the rate on Windows is retail's.
-
-A difference from retail stays on Linux until firefox-79, and this test measures it: the worker's first commit still comes later there, so more reads get ahead of it.
-stock-test: tests/test_a_webgl_canvas_drawn_in_a_worker_is_not_read_upside_down_e2e.py::test_the_canvas_of_a_worker_is_upside_down_no_more_often_than_on_retail
-On the runners of GitHub ours read 15 and 22 of 72 upside down where retail read 8 and 2; firefox-77 read 43. Until firefox-79 the run on Linux is red when half of the
-readings or more are upside down, which is firefox-77 and not firefox-78; from firefox-79 it is judged as the one on Windows.
+(59 of 72 against 0); from firefox-78 the rate is retail's.
 """
 from __future__ import annotations
 
 import math
-import sys
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -164,7 +158,5 @@ def test_the_canvas_of_a_worker_is_upside_down_no_more_often_than_on_retail(fire
     ours, retail = counts["ours"].get("flipped", 0), counts["retail"].get("flipped", 0)
     p = _fisher(ours, total, retail, total)
     print(f"flipped: ours {ours}, retail {retail} of {total} each, Fisher p = {p:.3g}")
-    if engine_reaches("firefox-78") and not engine_reaches("firefox-79") and sys.platform != "win32":
-        assert 2 * ours < total, f"ours reads the worker's canvas upside down in half of the readings or more, over the difference declared until firefox-79: {counts}"
-    elif engine_reaches("firefox-78"):
+    if engine_reaches("firefox-78"):
         assert not (ours > retail and p < 0.001), f"ours reads the worker's canvas upside down more often than retail: {counts} (p = {p:.3g})"
