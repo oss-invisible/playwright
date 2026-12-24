@@ -99,32 +99,46 @@ path keeps cookies and storage between runs, on the profile the seed pins.
 
 ## Route two: settings only, which gets you less
 
-If you cannot add a provider class, `PLAYWRIGHT_LAUNCH_OPTIONS` is forwarded verbatim
-into `browser_type.launch()`, so you can pass the binary and the preferences directly:
+If you cannot add a provider class, write the profile in `settings.py` and hand it to a
+persistent context. Preferences in `PLAYWRIGHT_LAUNCH_OPTIONS` do not work: the engine
+refuses preferences sent by a client. `scrapy-playwright` sends the keys of a context
+with a `user_data_dir` to `launch_persistent_context`:
 
 ```python
-from invisible_playwright import ensure_binary, get_default_stealth_prefs
+from invisible_core import build_launch_plan
+from invisible_playwright import ensure_binary
+
+plan = build_launch_plan(
+    1,
+    profile_dir="invisible-profile",
+    binary_path=str(ensure_binary()),
+    timezone="Asia/Tokyo",
+    locale="ja-JP",
+)
 
 PLAYWRIGHT_BROWSER_TYPE = 'firefox'
-PLAYWRIGHT_LAUNCH_OPTIONS = {
-    'executable_path': str(ensure_binary()),
-    'firefox_user_prefs': get_default_stealth_prefs(seed=1, humanize=True),
-    'headless': True,
+PLAYWRIGHT_CONTEXTS = {
+    'default': {
+        'user_data_dir': str(plan.profile_dir),
+        'executable_path': plan.binary,
+        'headless': False,
+        'no_viewport': True,
+        'env': plan.env,
+    },
 }
 ```
 
+`launch_persistent_context` with these arguments is what this project tests; the
+Scrapy wiring around it is not tested here. The launch is headed, so a Linux server
+needs a display, for example `xvfb-run`.
+
 **What this route does not give you**, and the difference is not cosmetic:
 
-- **Humanised pointer motion.** The preference turns the feature on, but the paths
-  are drawn by the driver from the seed. Without the wrapper the cursor still
-  teleports.
-- **Timezone and locale from the exit IP.** `timezone="auto"` and `locale="auto"`
-  are resolved at launch by the wrapper, against the proxy you are actually leaving
-  from. Here you get whatever the prefs were generated with, so a proxy in another
-  country will disagree with the browser.
-- **The pin check.** The wrapper refuses to run a binary that does not match the
-  config that produced the prefs. Upgrade one and not the other and nothing warns
-  you.
+- **A proxy.** `build_launch_plan` refuses one.
+- **Humanised pointer motion.** The paths are drawn by the wrapper's client.
+- **A new context per request.** A context without a `user_data_dir` has no profile to
+  take the identity from.
+- **The pin check.** Nothing verifies that the binary matches the profile.
 
 Use route two when route one is impossible. Otherwise it is strictly less.
 
@@ -173,15 +187,11 @@ to route the traffic or to authenticate.
 **Route two cannot carry a proxy.** The proxy reaches the engine only with the command
 `Browser.setBrowserProxy`, which carries the road of the exit the launch measured, and
 the engine refuses a proxy command without it. This package sends it; Playwright's own
-`proxy=` does not. `get_default_stealth_prefs(proxy=...)` writes no routing or
-authentication preference either: it validates the endpoint and sets
-`network.proxy.allow_bypass` to false. For a proxy, take route one.
+`proxy=` does not, and `build_launch_plan` refuses a proxy. For a proxy, take route one.
 [The full account of how the credentials reach the engine](playwright-socks5-proxy-authentication.md)
 is worth reading before assuming a working proxy is a broken one.
 
-On route one, leave locale and timezone on `auto` so they follow the exit. On route
-two they cannot follow anything, which is the main reason to prefer route one when a
-proxy is involved at all.
+On route one, leave locale and timezone on `auto` so they follow the exit.
 
 ## When to use something else
 
@@ -195,12 +205,11 @@ what to change first, which is rarely the setting people reach for.
 ## Short answers to the questions that lead here
 
 **Can Scrapy use a custom Firefox binary?** Not by itself. Scrapy does not launch a
-browser. `scrapy-playwright` does, and it passes `PLAYWRIGHT_LAUNCH_OPTIONS` into
-Playwright's `launch()`, where `executable_path` lives.
+browser. `scrapy-playwright` does, through `executable_path` in its launch or context
+settings.
 
-**How do I set `firefox_user_prefs` in Scrapy?** Through `PLAYWRIGHT_LAUNCH_OPTIONS`
-on route two, or inside your provider on route one. There is no Scrapy setting for it,
-because it is a Playwright launch option and not a Scrapy concept.
+**Can I set `firefox_user_prefs` in Scrapy?** No. The engine refuses it. Use the
+provider of route one, or a profile folder on route two.
 
 **Does `HttpProxyMiddleware` work with scrapy-playwright?** No. The browser makes the
 request, so Scrapy's proxy middleware never sees it. Pass the proxy in the launch

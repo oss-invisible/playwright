@@ -221,9 +221,11 @@ class SlowSocket:
 
     def __init__(self):
         self.release = threading.Event()
+        self.entered = threading.Event()  # the writer is inside `send`, a text in its hands
         self.sent = []
 
     async def send(self, text):
+        self.entered.set()
         while not self.release.is_set():
             await asyncio.sleep(0.01)
         self.sent.append(text)
@@ -242,17 +244,18 @@ def test_the_outbox_grows_with_a_client_that_does_not_read_and_returns_to_zero(c
         endpoint.clients.append(client)
         for _ in range(11):
             client.post("a" * 1000)
-        deadline = time.time() + 5
-        while probe.sample("tick")["outbox_max_messages"] < 10 and time.time() < deadline:
-            time.sleep(0.01)
+        # `post` hands each text to the loop: this empty coroutine runs after all of them are in the queue
+        asyncio.run_coroutine_threadsafe(_reached(), loop).result(5)
+        assert socket.entered.wait(5), "the writer never reached `send`"
         grown = probe.sample("tick")
         # one text is in the writer's hands, in `send`: ten wait in the queue
         assert grown["outbox_total_bytes"] == 10 * 1000
         assert grown["outbox_max_messages"] == 10
         assert grown["clients"] == 1
         socket.release.set()
+        # the queue is empty as soon as the writer takes the last text, before that text is sent: wait for the sending
         deadline = time.time() + 5
-        while probe.sample("tick")["outbox_total_bytes"] and time.time() < deadline:
+        while len(socket.sent) < 11 and time.time() < deadline:
             time.sleep(0.01)
         drained = probe.sample("tick")
         assert drained["outbox_total_bytes"] == 0 and drained["outbox_max_messages"] == 0
@@ -269,6 +272,10 @@ async def _make_client(endpoint, socket, loop):
     client = remote.RemoteClient(endpoint, socket, loop, {})
     client.pump_task = asyncio.create_task(client.pump())
     return client
+
+
+async def _reached():
+    pass
 
 
 # ── the trim ───────────────────────────────────────────────────────────────

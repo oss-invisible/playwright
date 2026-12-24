@@ -12,6 +12,7 @@ import threading
 import pytest
 
 from invisible_playwright import InvisiblePlaywright
+from _servers import LISTEN_QUEUE
 
 #: Measured on a signed retail Firefox 151.0 whose only pref is the
 #: intl.accept_languages invisible_core writes for it-IT ("it-IT, it, en-US,
@@ -35,7 +36,7 @@ def _serve(seen):
     """A server that keeps each request's path and raw Accept-Language lines."""
     s = socket.socket()
     s.bind(("127.0.0.1", 0))
-    s.listen(16)
+    s.listen(LISTEN_QUEUE)
 
     def one(conn):
         buf = b""

@@ -18,6 +18,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   Such a call now scrolls first and then walks, so it takes about 0.6 s longer.
 - With `humanize`, when the browser does not confirm a movement of the walk, the action still goes to the point chosen for it, not to
   the centre of the box.
+- The files a context downloaded are removed when it closes, as with Playwright; before, they stayed on disk until the session ended. What a
+  client then asks of one of those downloads is answered that the target was closed.
 
 ## [77.65.2] - 2026-12-22
 

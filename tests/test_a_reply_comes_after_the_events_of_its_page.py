@@ -209,6 +209,8 @@ def test_closing_the_browser_ends_the_wait_for_an_event_that_never_comes():
     browser.conn = page.context.browser.conn
     browser.conn.close = lambda: None
     browser._starter = page.context.browser.thread_starter
+    browser._end_lock, browser._end_claimed, browser._artifacts = threading.Lock(), False, {}
+    context._announce_lock, context._announced_closed = threading.RLock(), False
     browser.contexts = [context]
     browser.stop_persona_watch = lambda: None
     browser.begin_closing = browser.end_waits_of = lambda closing: None

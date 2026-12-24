@@ -398,7 +398,14 @@ def test_each_run_is_given_the_network_its_reference_or_cell_declares_what_it_ho
     assert (held["held"], held["aaaa_first"]) == ("AAAA", False), "a network that holds the AAAA back declares no order of its own"
     assert session.runs[e2e._run_name("retail-" + matrix.Reference("cli46", "dual-only", held="AAAA").id)]["aaaa_first"] is False
     late = [e2e._run_name("ours-late-aaaa-cli46"), e2e._run_name("retail-" + matrix.Reference("cli46", "dual-only", held="AAAA", tls_after_ipv6=True).id)]
-    assert sorted(name for name, r in session.runs.items() if r["tls_after_ipv6"]) == sorted(late), "only the late cell and its reference hold the TLS of the IPv4 connection"
+    listed = set(matrix.TLS_OF_IPV4_HELD_BEHIND_A_ROAD) | {"udp-associate-refused", "udp-associate-silent"}
+    through_a_road = [c for c in matrix.cells_catalogue() if c.id in listed]
+    assert len(through_a_road) == len(listed)
+    not_in_this_part = sorted(c.id for c in through_a_road if e2e._run_name("ours-" + c.id) not in session.runs)
+    assert not_in_this_part == ["e1e-permission-no-udp", "udp-443-socks5-webrtc"], "the two cells of the STUN at the exit are not run by the lab of this test"
+    through_a_road = [c for c in through_a_road if c.id not in not_in_this_part]
+    roads = {e2e._run_name("ours-" + c.id) for c in through_a_road}
+    assert sorted(name for name, r in session.runs.items() if r["tls_after_ipv6"]) == sorted(set(late) | roads), "only the late cell and ours in the listed cells behind a road hold the TLS of the IPv4 connection"
     assert session.runs[e2e._run_name("ours-direct-cli4")]["aaaa_first"] is False and session.runs[e2e._run_name("retail-" + matrix.Reference("cli4", "standard").id)]["aaaa_first"] is False, "no IPv6 at the client"
     assert session.runs[e2e._run_name("ours-proxy-socks5-both-v6first")]["aaaa_first"] is False, "a run through a road: the family is the proxy's"
     assert session.runs[e2e._run_name("ours-proxy-socks5-both-v6first")]["doh_aaaa_first"] is True, "ours resolves with the DoH behind the road: it sends the AAAA first"

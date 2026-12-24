@@ -1,7 +1,7 @@
 """`selectors.set_test_id_attribute` is honoured: the client writes the attribute's name into every `get_by_test_id` selector.
 
-The server answers nothing to the `setTestIdAttributeName` the client sends each context without asking for a reply, and needs nothing from it: the
-selector itself says which attribute to read. So the call works on a page made before it, and inside a frame.
+`get_by_test_id` works on a page made before the call, and inside a frame: the selector itself says which attribute to read. The server passes the
+name on to the injected script, so the selectors it prints (a strict mode violation lists them) name the same attribute.
 """
 from __future__ import annotations
 
@@ -29,5 +29,9 @@ def test_get_by_test_id_reads_the_attribute_the_client_set(firefox_binary):
             for page in (before, after):
                 assert page.get_by_test_id("go").inner_text() == "chosen"
                 assert page.frame_locator("iframe").get_by_test_id("in").inner_text() == "framed"
+            for page in (before, after):
+                page.set_content('<div data-qa="one">a</div><div data-qa="two">b</div>')
+                with pytest.raises(Exception, match=r"get_by_test_id\(\"one\"\)"):
+                    page.locator("div").inner_text()
         finally:
             launcher._pw.selectors.set_test_id_attribute("data-testid")

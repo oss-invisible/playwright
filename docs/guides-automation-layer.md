@@ -36,7 +36,7 @@ override from the page, because the page is not where the tell originates.
 
 ## Connecting, protocol, and process lifecycle
 
-- [Stock Playwright, patched Firefox: how they connect](stock-playwright-patched-binary.md) - Joining unmodified Playwright to a patched binary through a prefs and environment contract.
+- [Stock Playwright, patched Firefox: how they connect](stock-playwright-patched-binary.md) - Starting the patched binary from the official Playwright client, with a profile written by the core.
 - [Playwright connect_over_cdp does not work with Firefox](playwright-connect-over-cdp-firefox.md) - Firefox ships no DevTools Protocol; the Juggler-based connect() path that replaces it, with runnable code.
 - [Why a Playwright upgrade broke 97 of 133 tests overnight](playwright-protocol-drift.md) - One undeclared field broke tests while the browser launched fine: what protocol drift is and how to catch it.
 - [Firefox launches but Playwright can't drive it: packaging gap](juggler-missing-packaged-build.md) - A build launches and screenshots fine yet fails at launch with TargetClosedError; the cause is packaging, not the driver.

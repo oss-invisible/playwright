@@ -26,6 +26,7 @@ import socket
 import threading
 
 import pytest
+from _servers import LISTEN_QUEUE
 
 pytestmark = pytest.mark.e2e
 
@@ -82,7 +83,7 @@ def _serve(seen):
     """A server that keeps each request's path and raw Accept-Language lines."""
     s = socket.socket()
     s.bind(("127.0.0.1", 0))
-    s.listen(16)
+    s.listen(LISTEN_QUEUE)
 
     def one(conn):
         buf = b""

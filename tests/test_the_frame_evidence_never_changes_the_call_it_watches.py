@@ -13,15 +13,21 @@ recording is made to fail on purpose, and the watched call is the same:
   with lines that are not JSON, or a file that is not there, gives records and no exception;
 * the reading of the wire also says, for every command with no answer whatever its code, where it was sent (context, frame, url), how long it has
   waited and whether its context was destroyed since: the ``Runtime.evaluate`` of ``set_content`` has no marker in its code;
+* the line says what the witness saw: each test that reads it builds both states on its own clock, a process that never stopped and one that
+  stopped once, so the verdict does not depend on how the runner scheduled this process;
 * the stall witness and the load sampler that ``OnFailure`` may start never raise into the body, whatever they or the exception's own
   ``add_note`` do, and what they say is a note on the exception, not a change of it.
 """
 from __future__ import annotations
 
+import itertools
 import json
+import time
 
 import pytest
 
+import _frame_evidence
+from _far_away_probes import StallWitness
 from _frame_evidence import FrameWatch, OnFailure, ProcessProbes, Records, summarize_wire
 
 pytestmark = pytest.mark.unit
@@ -351,14 +357,40 @@ class _Exploding:
         raise RuntimeError("line")
 
 
-def test_the_probes_start_stop_and_say_one_line_in_wire_time():
-    probes = ProcessProbes(load_source=_Load())
-    probes.start()
-    probes.stop()
-    line = probes.line()
-    assert "no stall of the test process" in line and "runner CPU max 40%" in line
-    assert probes.witness.beats >= 2 and probes.load_records.records[-1]["cpu_percent"] == 40.0
-    assert probes.stall_records.records[-1]["event"] == "the witness stopped"
+#: the two states of the process, built on the witness's own clock, and what the line says of each
+_STATES = ((False, "no stall of the test process over 200 ms"),
+           (True, "1 stall(s) of the test process over 200 ms: 0.50s at m=0.00"))
+
+
+def _witness_on_a_clock(monkeypatch, stalled):
+    """The witness of the next ``ProcessProbes`` reads a clock of its own: 1 ms from one beat to the next, plus 0.5 s before the second beat
+    when ``stalled``. Returns the clocks ``ProcessProbes`` asked for."""
+    asked, calls = [], itertools.count()
+
+    def clock():
+        n = next(calls)
+        return n * 0.001 + (0.5 if stalled and n else 0.0)
+
+    def witness(records, epoch, clock_asked):
+        asked.append(clock_asked)
+        return StallWitness(records, epoch, clock=clock)
+
+    monkeypatch.setattr(_frame_evidence, "StallWitness", lambda records, epoch, **kw: witness(records, epoch, kw["clock"]))
+    return asked
+
+
+def test_the_probes_start_stop_and_say_one_line_in_wire_time(monkeypatch):
+    for stalled, said in _STATES:
+        asked = _witness_on_a_clock(monkeypatch, stalled)
+        probes = ProcessProbes(load_source=_Load())
+        probes.start()
+        probes.stop()
+        line = probes.line()
+        assert asked == [time.perf_counter]                 # in the product of the probes the clock is the wire's
+        assert said in line and "runner CPU max 40%" in line
+        assert ("no stall" in line) is not stalled
+        assert probes.witness.beats >= 2 and probes.load_records.records[-1]["cpu_percent"] == 40.0
+        assert probes.stall_records.records[-1]["event"] == "the witness stopped"
 
 
 def test_a_load_source_that_fails_is_a_record_and_a_line_still_comes():
@@ -398,25 +430,27 @@ def test_an_exception_that_refuses_a_note_is_still_the_same_exception(tmp_path):
     assert caught.value is problem and evidence.saved == [(Refuses, problem)]
 
 
-def test_a_failure_carries_the_process_line_as_a_note_and_the_probes_run_for_the_body(tmp_path):
-    wire = tmp_path / "wire.jsonl"
-    evidence = _Evidence(wire)
-    watch = FrameWatch()
-    probes = ProcessProbes(load_source=_Load())
-    problem = ValueError("no response in 30s")
-    with pytest.raises(ValueError) as caught:
-        with OnFailure(evidence, watch, probes):
-            assert probes.witness.beats >= 1            # started with the body
-            _write(wire, [_row(watch.started_m + 1.0, "out", {"id": 1, "method": "Runtime.evaluate",
-                                                              "params": {"executionContextId": "c", "expression": "1"}})])
-            raise problem
-    assert caught.value is problem and str(problem) == "no response in 30s"
-    notes = getattr(problem, "__notes__", None)
-    if notes is not None:                               # Python 3.11 and later
-        assert len(notes) == 1 and "Runtime.evaluate #1 to context c" in notes[0] and "no stall of the test process" in notes[0]
-    said = [r for r in watch.records if r["event"] == "said at the failure"][0]["data"]["lines"]
-    assert said[0].startswith("wire: ") and said[1].startswith("process: ")
-    assert probes.stall_records.records[-1]["event"] == "the witness stopped"          # stopped before the evidence was saved
+def test_a_failure_carries_the_process_line_as_a_note_and_the_probes_run_for_the_body(tmp_path, monkeypatch):
+    for stalled, said_of_the_process in _STATES:
+        _witness_on_a_clock(monkeypatch, stalled)
+        wire = tmp_path / ("wire-%d.jsonl" % stalled)
+        evidence = _Evidence(wire)
+        watch = FrameWatch()
+        probes = ProcessProbes(load_source=_Load())
+        problem = ValueError("no response in 30s")
+        with pytest.raises(ValueError) as caught:
+            with OnFailure(evidence, watch, probes):
+                assert probes.witness.beats >= 1            # started with the body
+                _write(wire, [_row(watch.started_m + 1.0, "out", {"id": 1, "method": "Runtime.evaluate",
+                                                                  "params": {"executionContextId": "c", "expression": "1"}})])
+                raise problem
+        assert caught.value is problem and str(problem) == "no response in 30s"
+        notes = getattr(problem, "__notes__", None)
+        if notes is not None:                               # Python 3.11 and later
+            assert len(notes) == 1 and "Runtime.evaluate #1 to context c" in notes[0] and said_of_the_process in notes[0]
+        said = [r for r in watch.records if r["event"] == "said at the failure"][0]["data"]["lines"]
+        assert said[0].startswith("wire: ") and said[1].startswith("process: ")
+        assert probes.stall_records.records[-1]["event"] == "the witness stopped"          # stopped before the evidence was saved
 
 
 def test_a_body_that_passes_stops_the_probes_and_says_nothing(tmp_path):

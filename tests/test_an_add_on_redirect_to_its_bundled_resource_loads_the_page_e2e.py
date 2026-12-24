@@ -73,13 +73,13 @@ def _addon_id(xpi: Path) -> str:
     return (manifest.get("browser_specific_settings") or manifest.get("applications"))["gecko"]["id"]
 
 
-def _image_width(firefox_binary, site, profile, xpi=None):
+def _image_width(firefox_binary, site, profile, xpi=None, prefs=PREFS):
     from invisible_playwright import InvisiblePlaywright
 
     if xpi is not None:
         (profile / "extensions").mkdir(parents=True)
         (profile / "extensions" / (_addon_id(xpi) + ".xpi")).write_bytes(xpi.read_bytes())
-    with InvisiblePlaywright(binary_path=firefox_binary, headless=True, seed=1, profile_dir=profile, extra_prefs=PREFS) as browser:
+    with InvisiblePlaywright(binary_path=firefox_binary, headless=True, seed=1, profile_dir=profile, extra_prefs=prefs) as browser:
         page = browser.new_page()
         page.goto(site, wait_until="load")
         width = page.evaluate("document.getElementById('ad').naturalWidth")
@@ -96,3 +96,18 @@ def test_an_add_on_redirect_of_an_image_to_its_bundled_resource_loads_the_page(f
 def test_without_the_add_on_the_same_page_shows_what_the_server_answers(firefox_binary, site, tmp_path):
     """The control: the same page with no add-on gets the server's 8 bytes, which are no image (0)."""
     assert _image_width(firefox_binary, site, tmp_path / "without") == 0
+
+
+def test_an_add_on_of_the_profile_stays_enabled_after_a_restart(firefox_binary, site, tmp_path):
+    """The add-on a user put in the profile is still active at the next launch of the same profile, which is given no
+    pref about add-ons (oss-invisible/playwright discussion 38)."""
+    profile = tmp_path / "kept"
+    assert _image_width(firefox_binary, site, profile, _addon()) == 1
+    assert _image_width(firefox_binary, site, profile, prefs={}) == 1, "the add-on is off at the second launch"
+
+
+def test_the_page_tells_a_disabled_add_on_from_an_enabled_one(firefox_binary, site, tmp_path):
+    """The control of the test above: with the scope of the profile disabled at startup, as retail ships it, the same add-on
+    in the same folder does nothing to the page."""
+    retail = {"extensions.autoDisableScopes": 15, "extensions.enabledScopes": 15}
+    assert _image_width(firefox_binary, site, tmp_path / "off", _addon(), prefs=retail) == 0

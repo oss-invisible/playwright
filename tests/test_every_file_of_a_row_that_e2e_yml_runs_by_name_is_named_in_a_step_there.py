@@ -1,25 +1,26 @@
-"""Every file of an e2e row that e2e.yml runs by the names of its files is named in a step of e2e.yml, or is a declared debt: a file counted in a row and run by no step of the branch round is red here.
+"""Every file of every row of ``ci/required-suites.json`` is run, on every OS of the row, by the branch round (``e2e.yml`` and ``tests.yml``): no list of exceptions.
 
-The hole (run 50685517722, branch lab77/connect80-https-rr at 5e9ffc6e). The test of an http page in a CONNECT to its origin was added to the row ``wrapper.e2e.doh`` (the list of its files in ``ci/required-suites.json``
-and a fragment of ``ci/required-suites.d/``), and every check of the repository was green: ``test_the_e2e_suite_is_accounted_for.py`` takes the files of the rows against the e2e tests the collection finds (a file is in one row, or is a named exclusion with its
-reason, a free text), and ``test_every_exact_row_collects_its_minimum.py`` takes the minimum of a row against what a ``--collect-only`` finds in its files. Neither reads ``e2e.yml``. The candidate runs the row whole (the gate takes its files from the row), but the branch round
-runs some rows by the NAMES of their files in steps of ``e2e.yml``: the file nobody named there was counted (+1 in the fragment) and never run, and the branch round that was to measure it ended green without it.
+The hole (run 50685517722, branch lab77/connect80-https-rr at 5e9ffc6e). The test of an http page in a CONNECT to its origin was added to the row ``wrapper.e2e.doh``, and every check of the repository was green:
+``test_the_e2e_suite_is_accounted_for.py`` takes the files of the rows against the e2e tests the collection finds, ``test_every_exact_row_collects_its_minimum.py`` the minimum of a row against what a ``--collect-only``
+finds. Neither reads a workflow. The candidate runs a row whole, but the branch round ran some rows by the NAMES of their files and others not at all: the file nobody named was counted and never run (in run
+51421661007 two new e2e did not start, with no red), and the first round of the row whole was the candidate's.
 
-What is checked. For every row ``wrapper.e2e.*`` of ``ci/required-suites.json`` that ``e2e.yml`` runs by the names of its files (it names at least one of them in a line that is not a comment, and no step takes the row's files from the row: ``--suite <row>``): every file of the row is named
-in a line of ``e2e.yml`` that is not a comment (a comment that names a file runs nothing), or is in ``DEBT`` with its reason. The files a step takes from the row (``scripts/ci_verdict.py args --suite ...``) are run by the row, and the rows that ``e2e.yml`` names no file of are out of
-the perimeter: the whole-suite rows, the fake web (run as a row), and the rows the candidate alone runs (the census below). A node entry (``file::test``) is the file.
+What is checked. A file of a row is run on an OS by a job of ``e2e.yml`` or ``tests.yml`` on that OS when the job names the file in a line that is not a comment (``--ignore`` and ``--deselect`` name a file they do
+not run), or takes the files of the row from the row (``--suite <row>``; ``--suite`` with ``${{ matrix.suite }}`` takes the rows of the matrix of the job, a row split in ``of`` parts only when every part is in the
+matrix). A new file of a row that a job takes from the row runs without a change to a workflow. The name of the test function still says "declared debt": the registry knows it by that name; the debt is gone.
 
-The census of the debt (this commit, the rows of ``ci/required-suites.json`` against ``e2e.yml``): two rows are run by name and only in part, ``wrapper.e2e.udp`` (6 files that no step of ``e2e.yml`` names) and ``wrapper.e2e.doh`` (11). The 17 files are the debt, each with the reason that the
-candidate runs them by their row; the debt only SHORTENS: a file that a step names leaves it (a stale entry is red), and a new file is never added to it in silence (``DEBT_COUNT`` is changed by hand, together with the list). The rows that ``e2e.yml`` names no file of
-(``wrapper.e2e.web``, ``.page``, ``.stock_twin.*``, ``.fontconfig``, ``.securitystate``, ``.host_floor``, ``.doh_native``) are the candidate's alone, and a branch round never ran them: a widening of the perimeter to them is a decision of the pm and a census first.
+Known-bad inputs, on workflows and rows written in this file: a second file no step names; the same file only in a comment or only in ``--ignore``; a file run on the other OS only; a row split in parts with one
+part missing from the matrix (all red); a row taken whole by a step or by the parts of a matrix (green). And the real rows against the real workflow without the jobs that take the rows: the files they alone run
+are red by name.
 
-Known-bad inputs, on a workflow and rows written in this file: a row whose second file no step names (red, with the file and the row); the same file only in a comment (red); the same file in ``DEBT`` (green); the same row taken from the row by a step (green); and the real rows against
-the real workflow without the step that runs the file of the CONNECT (red with that file). The green case is the state of the repository.
+Also held here: ``scripts/ci_row_part.py``, which splits a row in parts for the matrix (each file in one part, no empty part) and judges the row over the junits of its
+parts (a failed or skipped test, too few tests, no junit at all: red).
 """
 from __future__ import annotations
 
 import json
 import re
+import sys
 from pathlib import Path
 
 import pytest
@@ -27,133 +28,203 @@ import pytest
 pytestmark = pytest.mark.unit
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "scripts"))
 REQUIRED = ROOT / "ci" / "required-suites.json"
-WORKFLOW = ROOT / ".github" / "workflows" / "e2e.yml"
+WORKFLOWS = (ROOT / ".github" / "workflows" / "e2e.yml", ROOT / ".github" / "workflows" / "tests.yml")
 CONNECT_FILE = "tests/test_an_http_page_in_a_connect_to_the_origin_reads_as_retail_in_the_absolute_form_when_the_origin_has_an_https_record_e2e.py"
 
-_BY_THE_ROW = "the candidate runs it by its row (the gate takes the files of the row from ci/required-suites.json); no step of e2e.yml names it, so the branch round does not run it"
-#: file -> why no step of e2e.yml names it. May only SHORTEN: a file that a step names is taken out (a stale entry is red below), and DEBT_COUNT is changed by hand with the list.
-DEBT = {
-    "tests/test_a_held_ice_port_blinds_the_loopback_checks_e2e.py": _BY_THE_ROW,
-    "tests/test_a_page_over_ipv6_gathers_on_a_machine_declared_without_it_e2e.py": _BY_THE_ROW,
-    "tests/test_declared_host_network_e2e.py": _BY_THE_ROW,
-    "tests/test_preload_newtab_turns_the_privileged_about_process_off_e2e.py": _BY_THE_ROW,
-    "tests/test_the_association_is_ready_when_the_peerconnection_is_born_e2e.py": _BY_THE_ROW,
-    "tests/test_turn_over_tcp_is_tried_for_real_e2e.py": _BY_THE_ROW,
-    "tests/test_a_new_name_costs_dns_time_behind_a_proxy_e2e.py": _BY_THE_ROW,
-    "tests/test_a_proxied_request_is_upgraded_by_the_https_record_as_retail_in_trr_mode_3_e2e.py": _BY_THE_ROW,
-    "tests/test_a_refused_first_doh_connect_is_retried_e2e.py": _BY_THE_ROW,
-    "tests/test_connections_are_split_by_top_level_site_behind_a_proxy_e2e.py": _BY_THE_ROW,
-    "tests/test_doh_under_stress_e2e.py": _BY_THE_ROW,
-    "tests/test_the_channel_of_a_proxied_request_waits_for_the_https_record_as_retail_in_trr_mode_3_e2e.py": _BY_THE_ROW,
-    "tests/test_the_first_visit_of_a_proxied_request_to_an_h3_site_is_h3_as_retail_in_trr_mode_3_e2e.py": _BY_THE_ROW,
-    "tests/test_the_hosts_file_of_the_host_is_never_read_e2e.py": _BY_THE_ROW,
-    "tests/test_the_links_of_a_page_are_resolved_as_on_retail_behind_a_proxy_e2e.py": _BY_THE_ROW,
-    "tests/test_the_road_follows_the_exit_against_retail_e2e.py": _BY_THE_ROW,
-    "tests/test_the_zone_follows_the_exit_against_retail_e2e.py": _BY_THE_ROW,
-    "tests/test_a_change_of_the_persona_file_reaches_a_service_worker_and_a_dedicated_worker_e2e.py": _BY_THE_ROW,
-    "tests/test_an_exit_change_and_a_persona_file_change_in_one_session_are_read_by_every_surface_e2e.py": _BY_THE_ROW,
-}
-#: Changed by hand, together with the list above: a debt is a test the branch round does not run, and it may not be added in silence.
-DEBT_COUNT = 19
+HOW = ("how to fix: add the row (or its parts) to the matrix of the job e2e-rows / e2e-rows-windows of .github/workflows/e2e.yml, which takes the files from the row "
+       "(scripts/ci_row_part.py), or name the file in a step of a job on that OS")
+RULE = ("rule: a file counted in a row (ci/required-suites.json, its fragment) that no job of the branch round runs on an OS of the row is a test nobody ran before the candidate "
+        "(runs 50685517722 and 51421661007)")
 
-HOW = ("how to fix: name the file in a step of .github/workflows/e2e.yml (a line of a `run:`, with its step limit, its junit and its count of tests; the network cells jobs take one as a part), "
-       "or, if the branch round cannot run it, add it to DEBT of tests/test_every_file_of_a_row_that_e2e_yml_runs_by_name_is_named_in_a_step_there.py with the reason and raise DEBT_COUNT")
-RULE = ("rule: a file counted in a row (ci/required-suites.json, its fragment) that e2e.yml runs by the names of its files and no step names is a test the branch round never ran "
-        "(run 50685517722: the CONNECT test was counted +1 in wrapper.e2e.doh and no step ran it)")
+_ENTRY = re.compile(r"tests/[A-Za-z0-9_/]+\.py")
+_SUITE = re.compile(r'--suite[ =]+("[^"\n]*"|\S+)')
+_JOB = re.compile(r"^  ([\w-]+):\s*$")
+_INCLUDE = re.compile(r"^\s*- \{(.*)\}\s*$", re.M)
 
 
-def code_of(workflow_text: str) -> str:
-    """The workflow without its comment lines: a comment that names a file runs nothing."""
-    return "\n".join(line for line in workflow_text.splitlines() if not line.lstrip().startswith("#"))
+def jobs_of(workflow_text: str) -> list:
+    """The body of each job under ``jobs:``, without the comment lines: a comment that names a file runs nothing."""
+    lines = workflow_text.splitlines()
+    start = next((n for n, line in enumerate(lines) if re.match(r"^jobs:\s*$", line)), len(lines))
+    heads = [n for n in range(start + 1, len(lines)) if _JOB.match(lines[n])]
+    ends = heads[1:] + [len(lines)]
+    return ["\n".join(line for line in lines[a:b] if not line.lstrip().startswith("#")) for a, b in zip(heads, ends)]
 
 
-def rows_taken_from_the_row(code: str) -> list:
-    """The ``--suite`` values of the steps that take their files from a row; a name with an expression (``wrapper.e2e.suite.linux.${{ matrix.part }}``) is kept up to the expression."""
-    return re.findall(r'--suite\s+"?([^\s"]+)"?', code)
+def oses_of(body: str) -> set:
+    on = re.search(r"^    runs-on:(.*)$", body, re.M)
+    text = on.group(1) if on else ""
+    if "matrix" in text:
+        text = body
+    return {name for name, word in (("linux", "ubuntu-"), ("windows", "windows-")) if word in text}
 
 
-def is_named(file: str, code: str) -> bool:
-    """The file is a word of the code (not the end of another path: ``tests/test_e2e.py`` is not in ``tests/test_x_e2e.py``)."""
-    return re.search(r"(?<![\w/.-])%s(?![\w.-])" % re.escape(file), code) is not None
+def matrix_rows(body: str) -> dict:
+    """{row: the parts the matrix of the job has of it}, for the ``- { suite: ..., part: i, of: n }`` lines; a line with no part is the row whole."""
+    found: dict = {}
+    for inside in _INCLUDE.findall(body):
+        fields = dict(re.findall(r"(\w+): *([^,]+?) *(?:,|$)", inside))
+        if "suite" in fields:
+            found.setdefault(fields["suite"], []).append((int(fields.get("part", 1)), int(fields.get("of", 1))))
+    return found
+
+
+def rows_taken_whole(body: str, os_name: str) -> set:
+    taken = set()
+    for value in _SUITE.findall(body):
+        value = value.strip('"').replace("$SUITE_OS", os_name)
+        if value == "$" + "{{" or value.startswith("$" + "{{ matrix.suite"):
+            for suite, parts in matrix_rows(body).items():
+                of = {n for _i, n in parts}
+                if len(of) == 1 and sorted(i for i, _n in parts) == list(range(1, of.pop() + 1)):
+                    taken.add(suite)
+            continue
+        if "matrix.part" in value:
+            listed = re.search(r"^ +part: *\[([0-9, ]+)\]", body, re.M)
+            taken.update(re.sub(r"\$\{\{ *matrix\.part *\}\}", n.strip(), value) for n in (listed.group(1).split(",") if listed else []))
+            continue
+        taken.add(value)
+    return taken
 
 
 def files_of(row: dict) -> list:
     return sorted({entry.split("::")[0] for entry in row.get("tests", [])})
 
 
-def problems(rows: list, workflow_text: str, debt: dict) -> list:
-    code = code_of(workflow_text)
-    taken = rows_taken_from_the_row(code)
-    found = []
-    for row in rows:
-        ident = row["id"]
-        if not ident.startswith("wrapper.e2e."):
-            continue
-        if any(ident == t or (t.endswith("${{") and ident.startswith(t[:-3])) for t in taken):
-            continue
-        files = files_of(row)
-        named = [f for f in files if is_named(f, code)]
-        if not named:
-            continue
-        for file in files:
-            if is_named(file, code) or file in debt:
-                continue
-            found.append("%s: the row %s counts the file %s, e2e.yml runs the row by the names of its files (%d of %d are named) and no step names it\n    %s\n    %s"
-                         % (WORKFLOW.name, ident, file, len(named), len(files), HOW, RULE))
-    return found
+def problems(rows: list, workflow_texts: list) -> list:
+    by_id = {row["id"]: row for row in rows}
+    run = {"linux": set(), "windows": set()}
+    for text in workflow_texts:
+        for body in jobs_of(text):
+            for os_name in oses_of(body):
+                run[os_name].update(_ENTRY.findall(re.sub(r"--(?:ignore|deselect)[= ]\S+", "", body)))
+                for suite in rows_taken_whole(body, os_name):
+                    if suite in by_id:
+                        run[os_name].update(files_of(by_id[suite]))
+    return ["%s on %s: the file %s is counted in the row and no job of e2e.yml or tests.yml runs it\n    %s\n    %s" % (row["id"], os_name, file, HOW, RULE)
+            for row in rows for os_name in row["os"] for file in files_of(row) if file not in run[os_name]]
 
 
 def _rows() -> list:
     return json.loads(REQUIRED.read_text(encoding="utf-8"))
 
 
+def _workflows() -> list:
+    return [path.read_text(encoding="utf-8") for path in WORKFLOWS]
+
+
 def test_every_file_of_a_row_that_e2e_yml_runs_by_name_is_named_in_a_step_or_is_a_declared_debt():
-    found = problems(_rows(), WORKFLOW.read_text(encoding="utf-8"), DEBT)
+    found = problems(_rows(), _workflows())
     assert not found, "%d file(s) counted and not run by the branch round:\n  %s" % (len(found), "\n  ".join(found))
 
 
-def test_the_debt_is_what_the_workflow_leaves_unnamed_and_its_count_is_written_by_hand():
-    code = code_of(WORKFLOW.read_text(encoding="utf-8"))
-    taken = rows_taken_from_the_row(code)
-    unnamed = set()
-    for row in _rows():
-        ident = row["id"]
-        if not ident.startswith("wrapper.e2e.") or any(ident == t or (t.endswith("${{") and ident.startswith(t[:-3])) for t in taken):
-            continue
-        files = files_of(row)
-        if any(is_named(f, code) for f in files):
-            unnamed.update(f for f in files if not is_named(f, code))
-    stale = sorted(set(DEBT) - unnamed)
-    assert not stale, "the debt names file(s) that a step now names, or that no row run by name counts: take them out of DEBT (it only shortens): %s" % stale
-    assert len(DEBT) == DEBT_COUNT, "DEBT has %d files and DEBT_COUNT says %d: a debt is not added in silence" % (len(DEBT), DEBT_COUNT)
-    assert all(DEBT.values()), "every file of the debt has its reason"
+def test_the_rows_the_branch_round_took_only_in_part_or_not_at_all_are_run_whole():
+    """wrapper.e2e.doh, doh_native, stock_twin.* and host_floor: the rows that had files only the candidate ran."""
+    late = ("wrapper.e2e.doh", "wrapper.e2e.doh_native", "wrapper.e2e.stock_twin.", "wrapper.e2e.host_floor")
+    rows = [row for row in _rows() if row["id"].startswith(late)]
+    assert {row["id"] for row in rows} >= {"wrapper.e2e.doh", "wrapper.e2e.doh_native", "wrapper.e2e.host_floor"}, rows
+    assert not problems(rows, _workflows()), problems(rows, _workflows())
 
 
-ROW = {"id": "wrapper.e2e.doh", "tests": ["tests/a_e2e.py", "tests/b_e2e.py::test_one"]}
-RUN_A = "      - name: a\n        run: |\n          python -m pytest tests/a_e2e.py -m e2e\n"
+ROW = {"id": "wrapper.e2e.doh", "os": ["linux"], "tests": ["tests/a_e2e.py", "tests/b_e2e.py::test_one"]}
+HEAD = "jobs:\n  j:\n    runs-on: ubuntu-24.04\n    steps:\n"
+RUN_A = HEAD + "      - run: python -m pytest tests/a_e2e.py -m e2e\n"
+TAKE = "      - run: python scripts/ci_row_part.py args --suite \"${{ matrix.suite }}\" --part ${{ matrix.part }}\n"
+
+
+def _matrix(parts: list, of: int) -> str:
+    lines = "".join("          - { suite: wrapper.e2e.doh, part: %d, of: %d }\n" % (i, of) for i in parts)
+    return "jobs:\n  j:\n    runs-on: ubuntu-24.04\n    strategy:\n      matrix:\n        include:\n" + lines + "    steps:\n" + TAKE
 
 
 @pytest.mark.parametrize(
-    "rows, workflow, debt, expected",
+    "rows, workflow, expected",
     [
-        pytest.param([ROW], RUN_A, {}, ["tests/b_e2e.py"], id="a-second-file-no-step-names-is-red"),
-        pytest.param([ROW], RUN_A + "      # tests/b_e2e.py runs somewhere else\n", {}, ["tests/b_e2e.py"], id="a-file-named-only-in-a-comment-is-red"),
-        pytest.param([ROW], RUN_A, {"tests/b_e2e.py": "why"}, [], id="a-declared-debt-is-green"),
-        pytest.param([ROW], RUN_A + "          python -m pytest tests/b_e2e.py::test_one\n", {}, [], id="a-file-named-by-a-step-is-green"),
-        pytest.param([ROW], RUN_A + "          python scripts/ci_verdict.py args --required ci/required-suites.json --suite wrapper.e2e.doh --os linux\n", {}, [], id="a-row-taken-from-the-row-is-green"),
-        pytest.param([ROW], "      - name: nothing\n        run: echo\n", {}, [], id="a-row-the-workflow-names-no-file-of-is-out-of-the-perimeter"),
+        pytest.param([ROW], RUN_A, ["tests/b_e2e.py"], id="a-second-file-no-step-names-is-red"),
+        pytest.param([ROW], RUN_A + "      # tests/b_e2e.py runs somewhere else\n", ["tests/b_e2e.py"], id="a-file-named-only-in-a-comment-is-red"),
+        pytest.param([ROW], RUN_A + "      - run: pytest --ignore=tests/b_e2e.py\n", ["tests/b_e2e.py"], id="a-file-only-ignored-is-red"),
+        pytest.param([dict(ROW, os=["linux", "windows"])], RUN_A + "      - run: pytest tests/b_e2e.py\n", ["tests/a_e2e.py", "tests/b_e2e.py"], id="a-file-run-on-the-other-os-only-is-red"),
+        pytest.param([ROW], HEAD + "      - run: echo\n", ["tests/a_e2e.py", "tests/b_e2e.py"], id="a-row-no-step-runs-is-red"),
+        pytest.param([ROW], _matrix([1], 2), ["tests/a_e2e.py", "tests/b_e2e.py"], id="a-matrix-with-a-part-missing-is-red"),
+        pytest.param([ROW], _matrix([1, 2], 2), [], id="a-matrix-with-every-part-takes-the-row"),
+        pytest.param([ROW], RUN_A + "      - run: pytest tests/b_e2e.py::test_one\n", [], id="a-file-named-by-a-step-is-green"),
+        pytest.param([ROW], RUN_A + "      - run: python scripts/ci_verdict.py args --suite wrapper.e2e.doh --os linux\n", [], id="a-row-taken-from-the-row-is-green"),
     ],
 )
-def test_known_bad_and_green_inputs(rows, workflow, debt, expected):
-    found = problems(rows, workflow, debt)
-    assert [f for f in expected if any(("file %s," % f) in line for line in found)] == expected and len(found) == len(expected), found
+def test_known_bad_and_green_inputs(rows, workflow, expected):
+    found = problems(rows, [workflow])
+    assert len(found) == len(expected) and all(any(("file %s is" % f) in line for line in found) for f in expected), found
 
 
-def test_the_real_rows_against_the_workflow_without_the_step_of_the_connect_file_name_that_file():
-    """The state of the branch at 5e9ffc6e: the file is counted in the row and no step names it."""
-    text = WORKFLOW.read_text(encoding="utf-8")
-    assert CONNECT_FILE in code_of(text), "the step that runs the file of the CONNECT is gone from e2e.yml"
-    old = "\n".join(line for line in text.splitlines() if CONNECT_FILE not in line)
-    found = problems(_rows(), old, DEBT)
-    assert len(found) == 1 and ("file %s," % CONNECT_FILE) in found[0] and "wrapper.e2e.doh" in found[0], found
+def test_the_real_rows_against_the_workflow_without_the_jobs_that_take_the_rows_name_the_files_nobody_names():
+    """The state of the branch before the jobs e2e-rows: the files of wrapper.e2e.doh, doh_native, stock_twin.* and host_floor that no step named."""
+    e2e, tests = _workflows()
+    start = e2e.index("\n  e2e-rows:\n")
+    end = e2e.index("\n  e2e-fakeweb:\n")
+    found = problems(_rows(), [e2e[:start] + e2e[end:], tests])
+    named = {line.split(" the file ")[1].split()[0] for line in found}
+    assert "tests/test_a_windows_host_below_the_declared_builds_is_refused_e2e.py" in named and "tests/test_the_zone_follows_the_exit_against_retail_e2e.py" in named, found
+    assert CONNECT_FILE in e2e, "the step that runs the file of the CONNECT is gone from e2e.yml"
+
+
+def test_the_parts_of_a_row_hold_each_file_once_with_the_heavy_ones_apart():
+    import ci_row_part
+    entries = ["tests/a.py", "tests/b.py::one", "tests/b.py::two", "tests/c.py", "tests/d.py"]
+    parts = ci_row_part.split(entries, 2, {"tests/a.py": 100, "tests/b.py": 90, "tests/c.py": 5, "tests/d.py": 5})
+    assert sorted(entry for part in parts for entry in part) == sorted(entries), parts
+    assert [sum("tests/b.py" in e for e in part) for part in parts].count(2) == 1, "the two tests of one file are in one part: %r" % parts
+    assert not any("tests/a.py" in part and "tests/b.py::one" in part for part in parts), parts
+    with pytest.raises(ci_row_part.ci_verdict.Usage):
+        ci_row_part.split(entries, 5, {})
+
+
+def _row_list(tmp_path: Path) -> str:
+    (tmp_path / "required-suites.d").mkdir()
+    (tmp_path / "required-suites.d" / "consumed.json").write_text("[]", encoding="utf-8")
+    path = tmp_path / "required-suites.json"
+    path.write_text(json.dumps([{"id": "wrapper.e2e.doh", "os": ["linux"], "min_tests": 2, "exact": True, "marker": "e2e", "tests": ["tests/a_e2e.py", "tests/b_e2e.py"]}]), encoding="utf-8")
+    return str(path)
+
+
+def _junit(path: Path, cases: str) -> str:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("<testsuites><testsuite>%s</testsuite></testsuites>" % cases, encoding="utf-8")
+    return str(path)
+
+
+def test_the_parts_take_their_files_and_their_marker_from_the_row(tmp_path):
+    import ci_row_part
+    listed = _row_list(tmp_path)
+    got = [ci_row_part.args(listed, "wrapper.e2e.doh", "linux", i, 2, seconds={}) for i in (1, 2)]
+    assert got == [["-m", "e2e", "tests/a_e2e.py"], ["-m", "e2e", "tests/b_e2e.py"]], got
+
+
+@pytest.mark.parametrize(
+    "second, word",
+    [
+        pytest.param('<testcase name="b"/>', None, id="all-passed-is-green"),
+        pytest.param('<testcase name="b"><failure/></testcase>', "failed", id="a-failed-test-is-red"),
+        pytest.param('<testcase name="b"><skipped/></testcase>', "skipped", id="a-skipped-test-is-red"),
+        pytest.param("", "fewer than the minimum", id="a-part-with-no-test-is-red"),
+        pytest.param('<testcase name="b"/><testcase name="c"/>', "the row is exact", id="more-tests-than-an-exact-row-is-red"),
+    ],
+)
+def test_the_row_is_judged_over_the_junits_of_all_its_parts(tmp_path, second, word):
+    import ci_row_part
+    listed = _row_list(tmp_path)
+    junits = [_junit(tmp_path / "j" / "one.xml", '<testcase name="a"/>'), _junit(tmp_path / "j" / "two.xml", second)]
+    found = ci_row_part.judge(listed, "wrapper.e2e.doh", "linux", junits)
+    assert (not found) if word is None else any(word in line for line in found), found
+
+
+def test_a_folder_with_no_junit_of_a_part_is_red_and_one_with_every_part_is_green(tmp_path):
+    import ci_row_part
+    listed = _row_list(tmp_path)
+    folder = tmp_path / "junits"
+    folder.mkdir()
+    assert ci_row_part.judge_folder(listed, str(folder)) == 1
+    for i, name in ((1, "a"), (2, "b")):
+        _junit(folder / ("e2e-row-junit__wrapper.e2e.doh__linux__%d" % i) / "junit.xml", '<testcase name="%s"/>' % name)
+    assert ci_row_part.judge_folder(listed, str(folder)) == 0

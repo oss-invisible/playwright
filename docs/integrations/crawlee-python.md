@@ -25,7 +25,8 @@ uv add crawlee[playwright] invisible-playwright
 
 The patched Firefox binary is downloaded on first launch and cached, so the first
 run is slow and every later one is not. Nothing else to install: the package brings
-its own engine and drives it with stock Playwright.
+its own engine. The plugin below launches it with the official Playwright client that
+Crawlee installs; keep that on the 1.61 line.
 
 ## Two routes, and they are not equivalent
 
@@ -40,10 +41,11 @@ Configuration.get_global_configuration().default_browser_path = str(ensure_binar
 ```
 
 **That gets you the patched engine and not the profile.** The binary is only half of
-it: the fingerprint lives in the `firefox_user_prefs` that the profile generates from
-a seed, and `default_browser_path` has no way to pass them. You get a browser that is
-harder to fingerprint than stock Firefox and that still reports whatever the build
-defaults to, with no seeding and no reproducibility.
+it: the fingerprint lives in the profile generated from a seed, and
+`default_browser_path` has no way to carry it (the engine refuses preferences sent by a
+client, so a `firefox_user_prefs` launch option does not work either). You get a browser
+that is harder to fingerprint than stock Firefox and that still reports whatever the
+build defaults to, with no seeding and no reproducibility.
 
 Use the one-liner if you only want the engine. Use the plugin below if you want the
 thing this package is actually for.
@@ -51,12 +53,16 @@ thing this package is actually for.
 ## The plugin
 
 Crawlee's extension point is `PlaywrightBrowserPlugin`. Override `new_browser`,
-launch whatever browser you want, and hand it back in a
-`PlaywrightBrowserController`. The subclass below keeps every other behaviour of
-the base plugin, including incognito pages and the persistent-profile path.
+write the profile with the core, and hand back a persistent browser on that folder. The
+subclass below keeps the other behaviour of the base plugin. It opens one persistent
+context per browser, so `use_incognito_pages=True` is not supported: a new context has no
+folder to take the identity from. The calls inside are the ones this project tests with
+the official client; the Crawlee wiring around them is not tested here.
 
 ```python
 import asyncio
+import secrets
+import tempfile
 
 from crawlee.browsers import (
     BrowserPool,
@@ -65,22 +71,21 @@ from crawlee.browsers import (
     PlaywrightPersistentBrowser,
 )
 from crawlee.crawlers import PlaywrightCrawler, PlaywrightCrawlingContext
-from invisible_playwright import (
-    ensure_binary,
-    get_default_args,
-    get_default_stealth_prefs,
-)
+from invisible_core import build_launch_plan
+from invisible_playwright import ensure_binary
 from typing_extensions import override
 
 
 class InvisiblePlaywrightPlugin(PlaywrightBrowserPlugin):
-    """Launches the patched Firefox, keeps the rest of PlaywrightBrowserPlugin."""
+    """Launches the patched Firefox on a profile the core wrote."""
 
     def __init__(self, *args, seed: int | None = None, **kwargs) -> None:
         # browser_type is forced: this plugin only knows how to launch Firefox.
         kwargs['browser_type'] = 'firefox'
         super().__init__(*args, **kwargs)
-        self._seed = seed
+        if self._use_incognito_pages:
+            raise ValueError('This plugin needs a persistent context.')
+        self._seed = secrets.randbits(31) if seed is None else seed
 
     @override
     async def new_browser(self) -> PlaywrightBrowserController:
@@ -88,28 +93,26 @@ class InvisiblePlaywrightPlugin(PlaywrightBrowserPlugin):
             raise RuntimeError('Playwright browser plugin is not initialized.')
 
         options = dict(self._browser_launch_options)
-        options.pop('executable_path', None)
-        options.pop('firefox_user_prefs', None)
         if options.pop('proxy', None):
             # A proxy reaches the engine only through InvisiblePlaywright(proxy=...).
             raise ValueError('This plugin does not carry a proxy.')
-        options['executable_path'] = str(ensure_binary())
-        options['args'] = [*options.get('args', []), *get_default_args()]
-        options['firefox_user_prefs'] = get_default_stealth_prefs(
-            seed=self._seed,
-            humanize=True,
+
+        plan = build_launch_plan(
+            self._seed,
+            profile_dir=self._user_data_dir or tempfile.mkdtemp(prefix='invisible-'),
+            binary_path=str(ensure_binary()),
+        )
+        options.pop('firefox_user_prefs', None)  # the engine refuses it
+        options.update(
+            executable_path=plan.binary,
+            headless=False,
+            no_viewport=True,
+            env=plan.env,
         )
 
-        if self._use_incognito_pages:
-            browser = await self._playwright.firefox.launch(**options)
-        else:
-            browser = PlaywrightPersistentBrowser(
-                self._playwright.firefox, self._user_data_dir, options
-            )
-
         return PlaywrightBrowserController(
-            browser,
-            use_incognito_pages=self._use_incognito_pages,
+            PlaywrightPersistentBrowser(self._playwright.firefox, plan.profile_dir, options),
+            use_incognito_pages=False,
             max_open_pages_per_browser=self._max_open_pages_per_browser,
             # The fingerprint is compiled into the engine, so Crawlee's own
             # generator would be a second, disagreeing opinion. Leave it off.
@@ -136,6 +139,10 @@ async def main() -> None:
 if __name__ == '__main__':
     asyncio.run(main())
 ```
+
+The launch is headed, so a Linux server needs a display, for example `xvfb-run`. A
+temporary profile folder stays on disk after the run; pass `user_data_dir` to keep one
+identity folder instead, and then run one browser on it at a time.
 
 ## Three things that will bite you otherwise
 
@@ -192,8 +199,8 @@ workstation, worth thinking about in a container image you rebuild often.
 ## Short answers to the questions that lead here
 
 **Does Crawlee for Python support a custom browser binary?** Yes, through the browser
-plugin interface. The plugin owns the launch, so anything Playwright's `launch()`
-accepts is reachable.
+plugin interface. The plugin owns the launch, so it can open a profile written by the
+core with `launch_persistent_context`.
 
 **Do I have to turn off Crawlee's fingerprint generation?** Yes. Crawlee generates a
 fingerprint and matching headers on the assumption that it owns the browser identity.

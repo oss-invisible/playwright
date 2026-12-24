@@ -198,8 +198,8 @@ integer.
   (the same seed must yield the same values on relaunch) and that a suppressed or absent
   signal counts as a failure rather than a pass.
 - Playwright's own [`Browser` API reference](https://playwright.dev/python/docs/api/class-browser)
-  for what `new_page` returns: the object every example above drives is the standard
-  Playwright API, not a fork of it.
+  for what `new_page` returns: the objects every example above drives follow that API.
+  They come from this package's fork of the Playwright client.
 - MDN's [`WEBGL_debug_renderer_info`](https://developer.mozilla.org/en-US/docs/Web/API/WEBGL_debug_renderer_info)
   and [`HTMLCanvasElement.toDataURL()`](https://developer.mozilla.org/en-US/docs/Web/API/HTMLCanvasElement/toDataURL)
   references for the two readback methods the reproduction proof above uses.

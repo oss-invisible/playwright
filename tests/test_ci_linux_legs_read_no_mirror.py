@@ -18,6 +18,8 @@ workflows promise, checked on the files themselves:
   4. A workflow calls linux-deps.yml once per name, and each call names what the artifact is for.
   5. linux-deps.yml builds the repository (closure, `apt-get download`, Packages index, roots.txt, every root checked), never with --download-only, and reads
      the archive only in the steps that run when the cache entry is missing.
+  6. A virtual display is started INSIDE `sudo`, never around it: root would inherit the XAUTHORITY of the runner's display, and Firefox refuses to start headed as
+     root in the session of another user.
 
 The checker is tested on known-bad inputs first, because a check that has only ever said "fine" is not known to be able to say anything else. PyYAML is not a
 dependency of this package, so the files are read as text: jobs by their header at two spaces, comments dropped, a line continued by a backslash joined.
@@ -112,6 +114,9 @@ def violations(name, text):
         for line in lines:
             if re.search(INSTALL_DEPS, line):
                 bad.append("%s %s: `playwright install-deps` or `--with-deps` installs from the archive: %s" % (name, job, line.strip()))
+        for line in lines:
+            if re.search(r"\bxvfb-run\b.*\bsudo\b", line):
+                bad.append("%s %s: `sudo` runs inside the display of the runner, so root gets its XAUTHORITY: %s" % (name, job, line.strip()))
         for line in apt_lines:
             if line not in ALLOWED:
                 bad.append("%s %s: an apt line that is not one of the two the repository allows: %s" % (name, job, line))
@@ -262,6 +267,12 @@ def test_a_leg_with_a_virtual_display_and_no_package_step_is_found():
     assert any("xvfb-run" in v for v in violations("x.yml", bare)), violations("x.yml", bare)
 
 
+def test_a_root_command_inside_the_display_of_the_runner_is_found():
+    around = GOOD.replace("xvfb-run -a true", "xvfb-run -a sudo -E true")
+    assert any("XAUTHORITY" in v for v in violations("x.yml", around)), violations("x.yml", around)
+    assert violations("x.yml", GOOD.replace("xvfb-run -a true", "sudo -E xvfb-run -a true")) == []
+
+
 def test_two_calls_of_one_name_are_found():
     twice = GOOD + GOOD[GOOD.index("  linux-deps-x:"):GOOD.index("  leg:")].replace("linux-deps-x", "linux-deps-y")
     assert any("same name" in v for v in violations("x.yml", twice)), violations("x.yml", twice)
@@ -333,7 +344,7 @@ def test_the_workflows_that_had_apt_in_their_legs_call_linux_deps(workflow, call
 def test_the_legs_of_e2e_yml_that_start_a_display_install_the_repository_of_the_one_list():
     jobs = jobs_of((WORKFLOWS / "e2e.yml").read_text(encoding="utf-8"))
     legs = {j for j, c in jobs.items() if "xvfb-run" in c}
-    assert legs == {"e2e-linux", "e2e-network", "e2e-network-cells", "e2e-fakeweb", "e2e-host", "e2e-page", "e2e-page-final"}, legs
+    assert legs == {"e2e-linux", "e2e-network", "e2e-network-cells", "e2e-fakeweb", "e2e-host", "e2e-page", "e2e-page-final", "e2e-rows"}, legs
     for leg in legs:
         assert "linux-deps-e2e" in needs_of(jobs[leg]), leg
     pkgs = re.search(r"(?m)^      packages: (.+)$", jobs["linux-deps-e2e"]).group(1).split()

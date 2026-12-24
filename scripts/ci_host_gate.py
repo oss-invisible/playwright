@@ -687,8 +687,9 @@ class _AbSite(BaseHTTPRequestHandler):
         if url.path.startswith("/ab/probe"):
             return self._send(200, "image/gif", _GIF)
         name = url.path[len("/ab/"):] if url.path.startswith("/ab/") else ""
-        path = AB_DIR / name
-        if not name or "/" in name or "\\" in name or path.suffix not in _AB_TYPES or not path.is_file():
+        # The file is picked from what the directory holds, so no path is built from the request.
+        path = next((p for p in AB_DIR.iterdir() if p.name == name and p.suffix in _AB_TYPES and p.is_file()), None)
+        if path is None:
             return self._send(404, "text/plain", b"not found")
         return self._send(200, _AB_TYPES[path.suffix], path.read_bytes())
 

@@ -44,6 +44,7 @@ import _dualstack_dns as dns
 import _dualstack_lab as lab
 import _dualstack_proxies as px
 from _doh_servers import make_certificate
+from _servers import LISTEN_QUEUE
 
 pytestmark = pytest.mark.unit
 
@@ -128,7 +129,7 @@ class FamilyTargets:
         only4 = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         only4.bind((LOOP4, 0))
         for listener in (tcp4, tcp6, only4):
-            listener.listen(32)
+            listener.listen(LISTEN_QUEUE)
         self.tcp_port, self.udp_port, self.v4_only_port = tcp4.getsockname()[1], udp4.getsockname()[1], only4.getsockname()[1]
         for sock, what in ((tcp4, ("tcp", 4)), (tcp6, ("tcp", 6)), (only4, ("tcp", 4)), (udp4, ("udp", 4)), (udp6, ("udp", 6))):
             self._sockets[sock] = what
@@ -1099,7 +1100,7 @@ def _a_second_port_of_the_test():
     """A port of the system's pick that this test listens on, beside the one of the sites: what is accepted there is closed. A test never dials a port it does not own (who listens on it is the machine's choice)."""
     listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     listener.bind((LOOP4, 0))
-    listener.listen()
+    listener.listen(LISTEN_QUEUE)
     port = listener.getsockname()[1]
     stop = threading.Event()
 
@@ -1620,7 +1621,7 @@ def _a_port_free_at_the_first_address_and_held_at_the_second() -> Tuple[socket.s
         port = probe.getsockname()[1]
         try:
             holder.bind((LOOP4_B, port))
-            holder.listen(1)
+            holder.listen(LISTEN_QUEUE)
         except OSError as error:
             probe.close()
             holder.close()

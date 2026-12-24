@@ -866,7 +866,7 @@ class SiteServer:
         with self._v6_changed:
             released = self._v6_changed.wait_for(lambda: key in self._v6_done, self._profile.guard())
         self._record({"service": self.name, "event": TLS_HELD, "transport": "tcp", "family": 4, "host": name, "conn": conn, "port": self.port, "client": lab.client_of_source(source),
-                      "released_on": RELEASED_BY_IPV6_HANDSHAKE if released else RELEASED_BY_GUARD})
+                      "released_on": RELEASED_BY_IPV6_HANDSHAKE if released else RELEASED_BY_GUARD, "wall": time.time()})
 
     @staticmethod
     def _server_name_seen(tls: Any, server_name: Optional[str], _context: Any) -> None:
@@ -894,7 +894,7 @@ class SiteServer:
                 raise
             alpn = tls.selected_alpn_protocol() or "http/1.1"
             self._record({"service": self.name, "event": "handshake", "transport": "tcp", "family": family_of(source), "alpn": alpn, "host": getattr(tls, "lab_server_name", ""), "conn": conn,
-                          "port": self.port, "client": lab.client_of_source(source)})
+                          "port": self.port, "client": lab.client_of_source(source), "wall": time.time()})
             if family_of(source) == 6:        # after its record: the handshake it releases is logged after it
                 self._v6_completed(source, getattr(tls, "lab_server_name", ""))
             if alpn == "h2":
@@ -1316,13 +1316,21 @@ class StunServer:
     """A STUN server on UDP sockets (one thread each): answers every Binding request with the address it came from (the declared exit of its family when ``exits`` is given and the client came from the address it reached, ``reported_address``) and records the family, ``via`` (the kind
     of ICE server of the socket the request reached, ``via_of``), ``port`` (the source port of the request, the port the answer reports back) and ``mapped`` (the class, as ``_dualstack_cells.address_class`` gives it, of the
     address the answer reports back: never the address). ``stop`` wakes each thread with a datagram of its own
-    (closing a socket does not wake a ``recvfrom`` in another thread on Linux), joins it and closes the socket."""
+    (closing a socket does not wake a ``recvfrom`` in another thread on Linux), joins it and closes the socket.
+
+    THE ORDER OF THE TWO ANSWERS OF ONE CLIENT IS THE SERVER'S, NOT THE NETWORK'S. The name and the literal of the STUN report the same address back, and nICEr keeps one of two such candidates by the rank of the server
+    that gave it (nr_ice_component_maybe_prune_candidate, the name is listed first): the page sees two candidates when the literal answers first and one when the name does. So an answer of the name leaves only after the
+    answer of a literal has left for the same client (address and port), and that literal lets one answer of the name leave: a port a later client reuses starts over. It waits for no time: a client with no literal server gets it on the first retransmission of the same transaction."""
 
     def __init__(self, sockets: Sequence[socket.socket], record: Callable[[Dict[str, Any]], None], exits: Optional[Dict[int, str]] = None) -> None:
         self._sockets, self._record, self._exits = list(sockets), record, exits
         self.port: int = self._sockets[0].getsockname()[1]
         self._classify = _classifier()
         self._via = {s: via_of(s.getsockname()[0]) for s in self._sockets}
+        self._order = threading.Lock()      # held while an answer leaves, so that a held answer of the name leaves after the literal's
+        self._by_literal: Set[Tuple[str, int]] = set()                      # the clients a literal has answered
+        self._asked_by_name: Set[Tuple[Tuple[str, int], bytes]] = set()     # (client, transaction) of each request the name has seen
+        self._held: Dict[Tuple[str, int], Dict[bytes, Tuple[socket.socket, bytes, Tuple[Any, ...], Dict[str, Any]]]] = {}
         self._closing = threading.Event()
         self._threads = [threading.Thread(target=self._serve, args=(s,), name="dsrv-stun-%d" % i, daemon=True) for i, s in enumerate(self._sockets)]
 
@@ -1344,12 +1352,32 @@ class StunServer:
             response = binding_response(data, (peer[0], peer[1]), reported)
             if response is None:
                 continue
-            self._record({"service": "stun", "family": family_of(peer[0]), "client": lab.client_of_source(peer[0]), "via": self._via[sock], "port": peer[1], "mapped": self._classify(reported)})
-            try:
-                sock.sendto(response, peer)
-            except OSError:
-                if self._closing.is_set():
-                    return
+            record = {"service": "stun", "family": family_of(peer[0]), "client": lab.client_of_source(peer[0]), "via": self._via[sock], "port": peer[1], "mapped": self._classify(reported)}
+            client, transaction = (peer[0], peer[1]), data[8:20]
+            with self._order:
+                if self._via[sock] != VIA_NAME:
+                    self._answer(sock, response, peer, record)
+                    held = self._held.pop(client, {})
+                    if not held:
+                        self._by_literal.add(client)        # the name has not asked yet
+                    for waiting in held.values():
+                        self._answer(*waiting)
+                elif client in self._by_literal or (client, transaction) in self._asked_by_name:
+                    self._by_literal.discard(client)        # taken by this answer
+                    self._asked_by_name.add((client, transaction))
+                    self._held.get(client, {}).pop(transaction, None)
+                    self._answer(sock, response, peer, record)
+                else:
+                    self._asked_by_name.add((client, transaction))
+                    self._held.setdefault(client, {})[transaction] = (sock, response, peer, record)
+
+    def _answer(self, sock: socket.socket, response: bytes, peer: Tuple[Any, ...], record: Dict[str, Any]) -> None:
+        """Records one answer and sends it: a request the server holds has no record until its answer leaves."""
+        self._record(record)
+        try:
+            sock.sendto(response, peer)
+        except OSError:
+            pass                                  # nobody to answer: the client's business, not the end of the server
 
     def stop(self) -> List[str]:
         self._closing.set()

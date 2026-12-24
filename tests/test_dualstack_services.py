@@ -206,14 +206,19 @@ async def _h3_get(host: str, port: int, bundle: Path, path: Optional[str], serve
         return int(client.headers[b":status"]), client.headers, client.body
 
 
-def stun_request(address: str, port: int) -> Tuple[bytes, bytes, Tuple[str, int]]:
-    """One Binding request sent from ``address`` to the server: (the transaction id, the response, the source address and port the client really had)."""
+def binding_request(transaction: bytes) -> bytes:
+    return b"\x00\x01\x00\x00" + b"\x21\x12\xa4\x42" + transaction
+
+
+def stun_request(address: str, port: int, times: int = 1) -> Tuple[bytes, bytes, Tuple[str, int]]:
+    """One Binding request sent from ``address`` to the server, ``times`` times as one transaction (the second is its retransmission): (the transaction id, the response, the source address and port the client really had)."""
     family = socket.AF_INET6 if ":" in address else socket.AF_INET
     transaction = os.urandom(12)
     with socket.socket(family, socket.SOCK_DGRAM) as client:
         client.settimeout(DEAD_MAN)
         client.bind((address, 0))
-        client.sendto(b"\x00\x01\x00\x00" + b"\x21\x12\xa4\x42" + transaction, (address, port))
+        for _ in range(times):
+            client.sendto(binding_request(transaction), (address, port))
         response, _peer = client.recvfrom(2048)
         return transaction, response, client.getsockname()[:2]
 
@@ -630,7 +635,7 @@ def test_the_record_of_the_stun_carries_the_server_of_the_page_the_source_port_a
     server.start()
     try:
         for target, via in ((on_name, "name"), (on_literal, "lit4")):
-            transaction, response, source = stun_request(LOOP4 if via == "name" else "127.0.0.2", target.getsockname()[1])
+            transaction, response, source = stun_request(LOOP4 if via == "name" else "127.0.0.2", target.getsockname()[1], times=2 if via == "name" else 1)
             assert read_xor_mapped(response, transaction) == (source[0], source[1])
             record = records[-1]
             assert record["via"] == via and record["port"] == source[1] and record["mapped"] == "other", "via %s: %s" % (via, record)
@@ -642,6 +647,54 @@ def test_the_record_of_the_stun_carries_the_server_of_the_page_the_source_port_a
     client = lab.CLIENTS[0].v4.client
     assert services._classifier()(client) == "%s.lan4" % lab.CLIENTS[0].label
     assert services.via_of(services.STUN_NAME6) == "name" and services.via_of(services.STUN6) == "lit6" and services.via_of(services.STUN4) == "lit4"
+
+
+def test_the_name_of_the_stun_answers_a_client_after_the_literal_did_whatever_order_its_requests_arrive_in():
+    """Two addresses of the server report the same candidate back, and nICEr keeps one or two of them by which answer comes first (nr_ice_component_maybe_prune_candidate): the server fixes the order, the literal
+    first. Three clients at once, of two families, each asking the name BEFORE the literal: the literal of one client releases only that client's name."""
+    records: List[Dict[str, Any]] = []
+    sockets = {}
+    for which, address in (("name4", LOOP4), ("lit4", "127.0.0.2"), ("name6", LOOP6), ("lit6", LOOP6)):
+        sockets[which] = socket.socket(socket.AF_INET6 if ":" in address else socket.AF_INET, socket.SOCK_DGRAM)
+        sockets[which].bind((address, 0))
+    server = services.StunServer(list(sockets.values()), records.append)
+    server._via = {sockets[which]: which[:-1] for which in sockets}      # the loopbacks are not the lab's addresses: the test says which socket stands for which server
+    server.start()
+    clients = []
+    try:
+        for address, family in ((LOOP4, "4"), (LOOP4, "4"), (LOOP6, "6")):
+            client = socket.socket(socket.AF_INET6 if family == "6" else socket.AF_INET, socket.SOCK_DGRAM)
+            client.settimeout(DEAD_MAN)
+            client.bind((address, 0))
+            clients.append((client, family))
+        for turn in ("its first request", "the same port again, as a later client that reuses it"):
+            asked = [(client, family, os.urandom(12), os.urandom(12)) for client, family in clients]
+            for client, family, by_name, _by_literal in asked:
+                client.sendto(binding_request(by_name), sockets["name" + family].getsockname()[:2])
+            for client, family, by_name, by_literal in reversed(asked):
+                client.sendto(binding_request(by_literal), sockets["lit" + family].getsockname()[:2])
+                answered = [client.recvfrom(2048)[0][8:20] for _ in range(2)]
+                assert answered == [by_literal, by_name], "%s, the client of family %s was answered %s: the literal first, then the name" % (turn, family, ["literal" if t == by_literal else "name" if t == by_name else "another" for t in answered])
+    finally:
+        for client, _family in clients:
+            client.close()
+        assert server.stop() == []
+    assert [r["via"] for r in records] == ["lit", "name"] * 6, "one record for each answer, in the order the answers left: %s" % [r["via"] for r in records]
+
+
+def test_the_name_of_the_stun_answers_a_client_with_no_literal_server_at_the_retransmission():
+    records: List[Dict[str, Any]] = []
+    on_name = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    on_name.bind((LOOP4, 0))
+    server = services.StunServer([on_name], records.append)
+    server._via = {on_name: services.VIA_NAME}
+    server.start()
+    try:
+        transaction, response, source = stun_request(LOOP4, on_name.getsockname()[1], times=2)
+        assert read_xor_mapped(response, transaction) == (source[0], source[1])
+    finally:
+        assert server.stop() == []
+    assert [r["via"] for r in records] == ["name"], "the request the server held has no record, its retransmission is answered once: %s" % records
 
 
 # ---------------------------------------------------------------------------------------------------------------------------------------------- the echoes

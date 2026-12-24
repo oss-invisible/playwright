@@ -1,159 +1,77 @@
 ---
 title: "Using the engine from Go, Java, C#, Ruby and Rust"
-description: "The package is Python; the engine is not. Every official Playwright binding exposes the two launch options this engine needs, in Go, Java, C#, Ruby or Rust."
+description: "The package is Python; the engine is not. The route from another language: Python writes the profile, your binding opens it with its persistent context call."
 parent: "Integrations"
 nav_order: 8
 ---
 
 # Using the engine from Go, Java, C#, Ruby and Rust
 
-The package is Python. The engine is not, and you can drive this patched Firefox from
-Go, Java, C#, Ruby or Rust, because every
-official Playwright binding exposes the two launch options it needs. Python is how
-you obtain and configure the browser, not a requirement for driving it.
+The engine refuses preferences sent by a client, so `firefoxUserPrefs` (in any binding)
+makes the launch fail. The identity has to be in a profile folder before the browser
+starts. Python writes that folder; your program opens it with its binding's
+`launchPersistentContext` call.
 
-Every official Playwright binding exposes the same two launch options, because they
-all mirror the same API: `executablePath` and `firefoxUserPrefs`. Those are exactly
-the two halves this project needs, so the patched Firefox runs from any of them. The
-Python package is how you obtain and configure it, not a requirement for driving it.
+**What is tested.** This project tests that route with the official Python client only
+([stock Playwright and the patched binary](../stock-playwright-patched-binary.md)). The
+other bindings are not tested here. A binding without a persistent context call is not
+supported.
 
-Verified 2026-07-27 by reading each binding's own launch options.
+## Step one: write the profile and start your program
 
-| Binding | Both options present |
-|---|---|
-| [playwright-go](https://github.com/mxschmitt/playwright-go) | `ExecutablePath`, `FirefoxUserPrefs` in `generated-structs.go` |
-| [playwright-dotnet](https://github.com/microsoft/playwright-dotnet) | `ExecutablePath`, `FirefoxUserPrefs` in `BrowserTypeLaunchOptions.cs` |
-| [playwright-java](https://github.com/microsoft/playwright-java) | `setExecutablePath`, `setFirefoxUserPrefs` on `LaunchOptions` |
-| [playwright-ruby-client](https://github.com/YusukeIwaki/playwright-ruby-client) | `executablePath:`, `firefoxUserPrefs:` on `launch` |
-| [playwright-rust](https://github.com/padamson/playwright-rust) | `executable_path()`, `firefox_user_prefs()` on the launch builder |
-
-## Step one: get the two values
-
-Run the commands below in a uv project; [the README's install steps](https://github.com/oss-invisible/playwright#install) create one.
-
-The binary has a CLI:
+Run this in a uv project; [the README's install steps](https://github.com/oss-invisible/playwright#install) create one.
 
 ```bash
 uv add invisible-playwright
-uv run invisible-playwright fetch     # downloads and caches it once, prints the absolute path
 ```
 
-The preferences do not, and that is a real gap instead of an omission from this
-page: there is no `prefs` subcommand today, so you generate them with a one-liner
-and keep the JSON.
+```python
+import subprocess
+from invisible_core import build_launch_plan
+from invisible_playwright import ensure_binary
 
-```bash
-uv run python -c "import json;from invisible_playwright import get_default_stealth_prefs;print(json.dumps(get_default_stealth_prefs(seed=1, humanize=True)))" > prefs.json
-```
-
-Regenerate it when you upgrade the package, since the pref set moves with the engine.
-Treat `prefs.json` as belonging to a specific seed and a specific version, and keep
-the seed written down next to it. Which version it belongs to is not a convention
-either: [the engine is pinned by a seal](pinning.md), and the pairing that file
-describes is the one you are reproducing by hand here.
-
-## Step two: launch
-
-**Go**
-
-```go
-pw, _ := playwright.Run()
-prefs := map[string]interface{}{}
-raw, _ := os.ReadFile("prefs.json")
-json.Unmarshal(raw, &prefs)
-
-browser, _ := pw.Firefox.Launch(playwright.BrowserTypeLaunchOptions{
-    ExecutablePath:   playwright.String("/path/from/invisible-playwright fetch"),
-    FirefoxUserPrefs: prefs,
-    Headless:         playwright.Bool(true),
-})
-```
-
-**Java**
-
-```java
-Map<String, Object> prefs = new ObjectMapper()
-        .readValue(new File("prefs.json"), new TypeReference<>() {});
-
-Browser browser = playwright.firefox().launch(new BrowserType.LaunchOptions()
-        .setExecutablePath(Paths.get("/path/from/invisible-playwright fetch"))
-        .setFirefoxUserPrefs(prefs)
-        .setHeadless(true));
-```
-
-**C#**
-
-```csharp
-var prefs = JsonSerializer.Deserialize<Dictionary<string, object>>(
-        File.ReadAllText("prefs.json"));
-
-var browser = await playwright.Firefox.LaunchAsync(new BrowserTypeLaunchOptions
-{
-    ExecutablePath   = "/path/from/invisible-playwright fetch",
-    FirefoxUserPrefs = prefs,
-    Headless         = true,
-});
-```
-
-**Ruby**
-
-```ruby
-prefs = JSON.parse(File.read('prefs.json'))
-
-playwright.firefox.launch(
-  executablePath: '/path/from/invisible-playwright fetch',
-  firefoxUserPrefs: prefs,
-  headless: true,
+plan = build_launch_plan(
+    42,
+    profile_dir="invisible-profile",
+    binary_path=str(ensure_binary()),
+    timezone="Asia/Tokyo",
+    locale="ja-JP",
 )
+
+# your program inherits plan.env, and so does the browser it starts
+subprocess.run(["./my-program", str(plan.profile_dir), plan.binary], env=plan.env, check=True)
 ```
 
-## What you give up outside Python
+The environment is part of the recipe: the engine needs what is in `plan.env`, not only the
+profile. Rebuild the profile whenever you upgrade the package.
 
-Be clear-eyed about this. The Python wrapper does more than hand over two values, and
-none of the extra is in the JSON:
+## Step two: open the folder
 
-- **Timezone and locale resolution.** `timezone="auto"` and `locale="auto"` look up
-  the proxy's exit IP at launch and derive the zone and language list from it. Here
-  you get whatever the prefs were generated with, so a session leaving from another
-  country will disagree with itself unless you regenerate per proxy.
-- **Humanised pointer motion.** The prefs turn the feature on, but the paths are
-  drawn from the seed by the driver, so the pointer moves like a pointer only in
-  Python.
-- **The pin check.** The wrapper refuses to run a binary that does not match the
-  version of the config that produced the prefs. Nothing enforces that pairing here.
-  If you upgrade the binary and keep an old `prefs.json`, nothing will tell you, and
-  the way that goes wrong is quiet: prefs the engine no longer reads simply
-  [do not apply, with no error anywhere](firefox-prefs-not-applying.md).
+In your program, call `launchPersistentContext` with the two paths it received:
 
-So this route is right when the surrounding system is already in Go or Java and
-rewriting it is not on the table. When the choice is open, Python gets you the parts
-that are hard to reproduce by hand.
+- the user data directory is the profile folder;
+- the executable path is the binary;
+- headless is off, so a Linux server needs a display, for example `xvfb-run`;
+- the default viewport is off.
 
-## Checking it worked
+Use the Playwright 1.61 line of your binding; see
+[protocol drift](../playwright-protocol-drift.md).
 
-Navigate to any fingerprint page and read back the user agent and the WebGL renderer.
-The user agent should say Firefox and the version should match
-`invisible-playwright version`. If the renderer comes back as a software or basic
-renderer, the prefs did not apply, or the machine has no GPU, and either way that is
-worth knowing before you trust the session.
+## What you give up outside the wrapper
+
+- **A proxy.** `build_launch_plan` refuses one. A proxy needs `InvisiblePlaywright(proxy=...)`.
+- **Humanised pointer motion.** The paths are drawn by this package's client.
+- **The pin check.** Nothing verifies that the binary matches the profile you built.
+
+When the choice is open, Python with `InvisiblePlaywright` gets all three.
 
 ## Short answers to the questions that lead here
 
-**Can I use this from Go, Java, C# or Ruby?** Yes. Every official Playwright binding
-exposes `executablePath` and `firefoxUserPrefs`, because they all mirror the same API,
-and those two options are the whole contract.
+**Can I use this from Go, Java, C# or Ruby?** Through a profile written by Python and your
+binding's persistent context. This project has tested that call only from Python.
 
-**Do I still need Python?** Only to obtain the binary and to generate the preferences
-once. The automation itself does not.
+**Can I pass `firefoxUserPrefs`?** No. The engine refuses it.
 
-**Is there a CLI for the preferences?** Not today. There is `fetch` for the binary,
-which prints its path as its last line; the preferences come from a one-line Python
-call whose JSON you keep.
+**Do I still need Python?** Yes, to get the binary and to write the profile.
 
-**How often do I regenerate `prefs.json`?** Whenever you upgrade the package. The
-preference set moves with the engine, and an old file paired with a new binary is a
-mismatch that nothing warns you about.
-
-**What do I lose outside Python?** Humanised pointer motion, timezone and locale
-resolved from the proxy exit, and the pin check that refuses a binary which does not
-match the config that produced the prefs.
+**Can I set a proxy?** Not on this route.

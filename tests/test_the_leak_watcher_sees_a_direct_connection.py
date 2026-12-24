@@ -18,6 +18,7 @@ import pytest
 
 import _doh_servers as ds
 from _leaks import ResolverTrap, Watcher
+from _servers import LISTEN_QUEUE
 
 pytestmark = pytest.mark.unit
 
@@ -63,7 +64,7 @@ def test_the_watcher_flags_a_connection_in_flight_to_a_non_loopback_address():
 def test_the_watcher_ignores_loopback_connections_tcp_and_udp():
     listener = socket.socket()
     listener.bind(("127.0.0.1", 0))
-    listener.listen(4)
+    listener.listen(LISTEN_QUEUE)
     udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     udp.bind(("127.0.0.1", 0))
     code = """
@@ -177,7 +178,7 @@ def test_the_trap_goes_to_the_next_loopback_address_when_the_first_has_its_port_
             except OSError:
                 self.sock.close()
                 raise
-            self.sock.listen(1)
+            self.sock.listen(LISTEN_QUEUE)
             self.server_address = self.sock.getsockname()
 
         def server_close(self):

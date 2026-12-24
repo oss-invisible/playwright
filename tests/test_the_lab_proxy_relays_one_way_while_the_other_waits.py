@@ -31,6 +31,7 @@ import pytest
 import _dualstack_proxies as px
 from _doh_servers import make_certificate
 from _waits import wait_until
+from _servers import LISTEN_QUEUE
 
 pytestmark = pytest.mark.unit
 
@@ -55,7 +56,7 @@ class Site:
         if not reads:
             self.listener.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096)      # a connection it accepts has this buffer
         self.listener.bind((LOOP, 0))
-        self.listener.listen(8)
+        self.listener.listen(LISTEN_QUEUE)
         self.reads = reads
         self.port = self.listener.getsockname()[1]
         self.conn: Optional[socket.socket] = None

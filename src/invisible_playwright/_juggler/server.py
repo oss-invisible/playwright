@@ -210,6 +210,8 @@ _HANDLE = "<element handle>"
 #: marked finished and `save_as`, `path` and `failure` waited forever on a download that was complete. This
 #: marker is what a pop returns when nothing was recorded, so the two are told apart.
 _NOT_FINISHED_EARLY = object()
+#: Stock Playwright's text for what is over because its browser is (`TargetClosedError`): what a wait on a download ends with.
+_TARGET_CLOSED = "Target page, context or browser has been closed"
 #: How many finishes of downloads not announced yet a browser keeps (see `BrowserDispatcher._on_download_finished`).
 _EARLY_FINISHES_KEPT = 64
 
@@ -874,7 +876,6 @@ class ElementHandleDispatcher(Dispatcher):
     TYPE = "ElementHandle"
     #: The methods answered on the worker that takes them, each with why (`Dispatcher.AT_ONCE`); every other one of METHODS answers later.
     AT_ONCE = {
-        "ownerFrame": "reads the frame the handle was made in: bookkeeping",
     }
 
     METHODS = {
@@ -1302,7 +1303,16 @@ class ElementHandleDispatcher(Dispatcher):
         return page.op_screenshot(dict(params, clip=clip))
 
     def op_owner_frame(self, params: Dict) -> Any:
-        return {"frame": self.frame.channel}
+        """The frame of the node's own document, which the engine names: a
+        handle made in one frame can point into the document of another
+        (`iframe.contentWindow.document.body`). Null when it has none."""
+        result = self.page.send("Page.describeNode",
+                                {"frameId": self.frame.frame_id,
+                                 "objectId": self.object_id}) or {}
+        owner_frame_id = result.get("ownerFrameId")
+        if not owner_frame_id:
+            return {"frame": None}
+        return {"frame": self.page.frame_for(owner_frame_id).channel}
 
     def op_content_frame(self, params: Dict) -> Any:
         """The frame this element CONTAINS, for an iframe.
@@ -1888,6 +1898,10 @@ class FrameDispatcher(Dispatcher):
     def enter_frames(self, selector: str, root: Optional[str] = None):
         """`(frame_id, tail)` for a selector that crosses into an iframe.
 
+        The error for an owner that matches nothing carries `owner_missing`:
+        `expect` waits for that frame, as stock's `resolveFrameForSelector`
+        answers null there.
+
         `root` is the element an element handle looks inside: the owner of the
         FIRST frame is looked for in it, and nothing after (stock's
         `scope: i === 0 ? scope : undefined`).
@@ -1915,9 +1929,11 @@ class FrameDispatcher(Dispatcher):
             owner = frame._first(frame.frame_id, head, root)
             root = None
             if not owner:
-                raise ProtocolException(
+                error = ProtocolException(
                     "the frame owner %r matched nothing, so there is nothing "
                     "to enter" % head)
+                error.owner_missing = True
+                raise error
             try:
                 described = frame.page.send(
                     "Page.describeNode",
@@ -2627,10 +2643,16 @@ class FrameDispatcher(Dispatcher):
                 "as the expected value is not implemented yet: the page's value "
                 "lives in another realm, and comparing it would always say it "
                 "differs. A primitive value is compared.")
+        # A frame owner that is not there yet: nothing matches, and the reading
+        # is made in this frame with no element, as stock's `_expectInternal`
+        # does, so the condition is retried until the expect's own timeout.
+        frame_id, sel = self.frame_id, None
         if selector:
-            frame_id, sel = self.enter_frames(selector)
-        else:
-            frame_id, sel = self.frame_id, None
+            try:
+                frame_id, sel = self.enter_frames(selector)
+            except ProtocolException as error:
+                if not getattr(error, "owner_missing", False):
+                    raise
         options = {k: params[k] for k in self._EXPECT_OPTIONS if k in params}
         if params.get("expectedValue") is not None:
             refuse_handles(params["expectedValue"], "expect's expectedValue",
@@ -2689,9 +2711,49 @@ class FrameDispatcher(Dispatcher):
         raise ProtocolException(perimeter.SELECTOR_ENGINES_REFUSED)
 
     def op_resolve_selector(self, params: Dict) -> Any:
-        """The frame and selector a locator finally points at."""
-        frame_id, selector = self.enter_frames(params.get("selector") or "")
-        return {"frame": self.page.frame_for(frame_id).channel, "selector": selector}
+        """`locator.normalize()`: stock's `Frame.resolveSelector`. The first
+        match gets the selector the injected script writes for it, then each
+        frame on the way up gets one for its `<iframe>`, joined by the frame
+        hop. One attempt: nothing there is an error."""
+        selector = params.get("selector") or ""
+        missing = ProtocolException("No element matching %s" % selector)
+        try:
+            frame_id, tail = self.enter_frames(selector)
+        except ProtocolException as error:
+            if getattr(error, "owner_missing", False):
+                raise missing
+            raise
+        element = self.injected.query_selector(
+            frame_id, tail, strict=self._act_opts(params)["strict"])
+        if not element:
+            raise missing
+        frame = self.page.frame_for(frame_id)
+        chunks = [self._generated_selector(frame.frame_id, element, selector)]
+        while frame.parent_frame is not None:
+            parent = frame.parent_frame
+            owner = self.injected.adopt(frame.frame_id, into=parent.frame_id)
+            if owner:
+                chunks.append(self._generated_selector(
+                    parent.frame_id, owner, selector))
+            frame = parent
+        return {"resolvedSelector":
+                (" %s " % self.ENTER_FRAME.strip()).join(reversed(chunks))}
+
+    def _generated_selector(self, frame_id: str, element: str,
+                            asked: str) -> str:
+        """The selector the injected script writes for `element`, which is
+        released here."""
+        try:
+            generated = self.injected.call(
+                frame_id,
+                "(injected, node) => injected.generateSelectorSimple(node)",
+                {"objectId": element})
+        finally:
+            self.injected.dispose(frame_id, element)
+        if not generated:
+            raise ProtocolException(
+                "Unable to generate locator for %s" % asked)
+        return generated
 
     def op_wait_for_element_state(self, params: Dict) -> Any:
         frame_id, selector = self.enter_frames(params["selector"])
@@ -2701,8 +2763,7 @@ class FrameDispatcher(Dispatcher):
         return None
 
     def op_set_test_id(self, params: Dict) -> Any:
-        """A Frame is not sent this: the client sends it to each BrowserContext, without asking for a reply, and `set_test_id_attribute` needs
-        nothing from the server, because the client writes the attribute's name into every `get_by_test_id` selector it builds."""
+        """A Frame is not sent this: the client sends it to each BrowserContext, without asking for a reply."""
         raise ProtocolException(
             "a Frame has no setTestIdAttributeName: the attribute's name "
             "travels in each get_by_test_id selector")
@@ -3812,6 +3873,19 @@ class PageDispatcher(Dispatcher):
         "setNetworkInterceptionPatterns": "op_set_interception",
     }
 
+    @property
+    def injected(self) -> "InjectedScript":
+        """The scripts of this page, naming test ids by the context's `set_test_id_attribute` name. The name is handed over here, on
+        use, because the command that changes it is sent with no reply and only stores it."""
+        name = getattr(getattr(self, "context", None), "test_id_attribute", None)
+        if isinstance(name, str):
+            self._injected.set_test_id_attribute(name)
+        return self._injected
+
+    @injected.setter
+    def injected(self, value: "InjectedScript") -> None:
+        self._injected = value
+
     def __init__(self, server, context: "BrowserContextDispatcher",
                  session: str, target_id: str, number: int,
                  opener: Optional["PageDispatcher"] = None, is_gone=None,
@@ -3911,7 +3985,7 @@ class PageDispatcher(Dispatcher):
         try:
             with context.browser.events_gate():
                 self.lifecycle = Lifecycle(conn, session)
-                self.injected = InjectedScript(conn, session)
+                self._injected = InjectedScript(conn, session)
                 conn.add_listener(self._route_juggler_event)
                 # ⛔ THE EVENTS THIS PAGE ALREADY MISSED, handed over now that the two things that need them exist. `Page.frameAttached` and
                 # the `Runtime.executionContextCreated` pair are sent by the browser BEFORE the `Browser.newPage` reply that told us which
@@ -5956,9 +6030,15 @@ class ArtifactDispatcher(Dispatcher):
         self.path = path
         self.finished = threading.Event()
         self.error: Optional[str] = None
+        #: Held while the file is being copied or opened: the end of the context waits for it before it removes the file.
+        self._reading = threading.Lock()
         super().__init__(server, parent, {"absolutePath": path})
 
     def report_finished(self, error: Optional[str]) -> None:
+        """The first end of a download is its end, as in stock (`Artifact.reportFinished`): a finish that arrives after the browser
+        has gone changes nothing."""
+        if self.finished.is_set():
+            return
         self.error = error
         self.finished.set()
 
@@ -5967,6 +6047,16 @@ class ArtifactDispatcher(Dispatcher):
         every context for the life of the browser, the path and the Event
         with it."""
         self.parent.browser._artifacts.pop(self.uuid, None)
+
+    def wait_for_readers(self) -> None:
+        """Return once no `save_as` is copying the file and no stream of it is being opened. Called with the artifact already disposed, so a
+        reader that comes later is refused."""
+        with self._reading:
+            pass
+
+    def _refuse_if_gone(self) -> None:
+        if self.disposed:
+            raise ProtocolException("Target page, context or browser has been closed")
 
     def _until_finished(self) -> None:
         """Wait for the download to end, or for the target to go: a page, a context or a browser that closes ends the wait."""
@@ -5988,12 +6078,16 @@ class ArtifactDispatcher(Dispatcher):
         import shutil
         target = params["path"]
         os.makedirs(os.path.dirname(os.path.abspath(target)), exist_ok=True)
-        shutil.copyfile(self.path, target)
+        with self._reading:
+            self._refuse_if_gone()
+            shutil.copyfile(self.path, target)
         return None
 
     def op_save_as_stream(self, params: Dict) -> Any:
         self._wait()
-        return {"stream": StreamDispatcher(self.server, self, self.path).channel}
+        with self._reading:
+            self._refuse_if_gone()
+            return {"stream": StreamDispatcher(self.server, self, self.path).channel}
 
     def op_stream(self, params: Dict) -> Any:
         return self.op_save_as_stream(params)
@@ -6023,6 +6117,7 @@ class BrowserContextDispatcher(Dispatcher):
     #: The methods answered on the worker that takes them, each with why (`Dispatcher.AT_ONCE`); every other one of METHODS answers later.
     AT_ONCE = {
         "updateSubscription": "answers nothing: bookkeeping",
+        "setTestIdAttributeName": "stores a name: bookkeeping",
         "addCookies": "one engine command of the parent process",
         "cookies": "one engine command of the parent process",
         "clearCookies": "one engine command of the parent process",
@@ -6051,6 +6146,7 @@ class BrowserContextDispatcher(Dispatcher):
         "setSessionGeo": "op_set_session_geo",
         "setSessionRoad": "op_set_session_road",
         "setOffline": "op_set_offline",
+        "setTestIdAttributeName": "op_set_test_id_attribute",
         "setExtraHTTPHeaders": "op_set_extra_headers",
         "storageState": "op_storage_state",
         "setStorageState": "op_set_storage_state",
@@ -6067,6 +6163,9 @@ class BrowserContextDispatcher(Dispatcher):
         self._upload_folders: List[str] = []
         self._upload_folders_lock = threading.Lock()
         self.options = options
+        #: `selectors.set_test_id_attribute`, for the scripts of this context's pages: the client passes it with a new context and
+        #: sends it again to each context it changes afterwards. None is the script's own default.
+        self.test_id_attribute: Optional[str] = options.get("testIdAttributeName")
         #: `None` is the DEFAULT context - userContextId 0, the one whose
         #: cookies and storage are the profile's. It is what a persistent
         #: launch hands back; every other context is a Juggler container.
@@ -6074,6 +6173,9 @@ class BrowserContextDispatcher(Dispatcher):
         #: ⛔ Set by `begin_closing`, the FIRST step of `op_close`, and never cleared: `disposed` comes at the END of the close, and in between the
         #: engine takes the targets away, so whoever asked `disposed` read a tab of a closing context as a tab that went away by itself.
         self.closing = False
+        #: `announce_closed` once: a close and the end of the engine can both reach it, from two threads.
+        self._announce_lock = threading.RLock()
+        self._announced_closed = False
         # ⛔ THE THREE CHILDREN COME FIRST. `_browser_context.py` resolves all
         # of them with `from_channel` inside its constructor, so a context whose
         # initializer names one that does not exist yet raises before any page.
@@ -6186,6 +6288,24 @@ class BrowserContextDispatcher(Dispatcher):
         if forget is not None:
             forget(self.context_id)
         self._remove_upload_folders()
+        # The default context is closed by closing the browser, which is still running here: `op_close` removes its downloads afterwards.
+        if self.context_id is not None:
+            self._remove_downloads(self.server.descendants_of(self))
+
+    def _remove_downloads(self, below: list) -> None:
+        """The files this context downloaded go with it, as with Playwright, once nobody is reading them: a `save_as` in course ends first,
+        and an open stream of one is closed (a Windows folder with an open file in it does not go).
+        `below` is what the context holds, its artifacts and their streams among them."""
+        remove = getattr(self.browser, "_remove_downloads_of", None)
+        if remove is None:
+            return
+        for artifact in below:
+            if isinstance(artifact, ArtifactDispatcher):
+                artifact.wait_for_readers()
+        for stream in below:
+            if isinstance(stream, StreamDispatcher):
+                stream.released()
+        remove(self.context_id)
 
     def op_create_temp_files(self, params: Dict) -> Any:
         """The streams a client on a remote connection copies its files into (`set_input_files` with a path, over `connect`).
@@ -6319,6 +6439,12 @@ class BrowserContextDispatcher(Dispatcher):
         # for a forced reload. A routed page asks the network what an
         # unrouted one asks, and keeps what it would keep.
         self.intercepting = wanted
+        return None
+
+    def op_set_test_id_attribute(self, params: Dict) -> Any:
+        """The attribute the injected script names test ids by, in the selectors it prints (a strict mode violation lists them):
+        `get_by_test_id` itself needs nothing, the client writes the name into the selector. Nothing reaches the engine or the page."""
+        self.test_id_attribute = params["testIdAttributeName"]
         return None
 
     def op_set_ws_interception(self, params: Dict) -> Any:
@@ -6489,8 +6615,10 @@ class BrowserContextDispatcher(Dispatcher):
             # whose only context it is. `Browser.removeBrowserContext` on it
             # would make Juggler's `destroy()` unregister the default from its
             # maps and leave a browser that no command can address.
+            below = self.server.descendants_of(self)    # read before the dispose forgets them
             self.announce_closed()
             self.browser.op_close({})
+            self._remove_downloads(below)
             return None
         try:
             self.conn.send("Browser.removeBrowserContext",
@@ -6510,14 +6638,18 @@ class BrowserContextDispatcher(Dispatcher):
         # sets `is_closed()` and fires `page.on("close")` from that event, so
         # a page belonging to a closed context stayed "open" forever, and any
         # code waiting for it to close waited for good.
-        self.browser.end_waits_of(self)
-        for page in list(self.pages):
-            try:
-                page.announce_closed()
-            except Exception:
-                pass
-        self.emit("close")
-        self.dispose()
+        with self._announce_lock:
+            if self._announced_closed:
+                return
+            self._announced_closed = True
+            self.browser.end_waits_of(self)
+            for page in list(self.pages):
+                try:
+                    page.announce_closed()
+                except Exception:
+                    pass
+            self.emit("close")
+            self.dispose()
 
 
 # The value Playwright's client sends for "this option is not overridden".
@@ -6851,10 +6983,46 @@ class BrowserDispatcher(Dispatcher):
         # most the downloads in flight.
         self._download_contexts: Dict[str, Optional[str]] = {}
         self._downloads_root: Optional[str] = None
+        # The folders of closed contexts that did not go at their close: tried again at the next one (`_remove_downloads_of`).
+        self._downloads_left: List[str] = []
+        #: Who announces the end of the browser: the one that takes it first, `op_close` or the end of the engine's connection.
+        self._end_lock = threading.Lock()
+        self._end_claimed = False
         # ⛔ Adoptions start HERE, not at `add_listener` above. Anything the
         # engine attached in between predates every context (see the note on
         # the target map): recorded for its session, never built into a page.
         self._adopt_enabled = True
+        # ⛔ AN ENGINE THAT DIES SAYS NOTHING: no detach, no reply. Without this the client never heard `disconnected` and a wait on a
+        # download never ended. Registered last: it runs at once on a connection already gone, and needs everything above.
+        conn.add_close_listener(self._engine_ended)
+
+    def _claim_the_end(self) -> bool:
+        """Whether the caller is the one that announces the end of the browser: true once."""
+        with self._end_lock:
+            if self._end_claimed:
+                return False
+            self._end_claimed = True
+            return True
+
+    def _close_what_it_holds(self) -> None:
+        """The end of everything in the browser, in stock's order (`FFBrowser._onDisconnect`, then `Browser.didClose`): pages and contexts
+        close; the downloads still under way fail. A download is failed before the dispose of its context, so a wait on it finds
+        the error and not only that its object is gone."""
+        for artifact in list(self._artifacts.values()):
+            artifact.report_finished(_TARGET_CLOSED)
+        for context in list(self.contexts):
+            if not context.disposed:
+                self.begin_closing(context)
+                context.announce_closed()
+
+    def _engine_ended(self) -> None:
+        """The engine's connection has ended without anybody closing the browser: the client is told what `op_close` tells it."""
+        if not self._claim_the_end():
+            return
+        self.stop_persona_watch()
+        self._close_what_it_holds()
+        self.emit("close")
+        self.dispose()
 
     @property
     def thread_starter(self) -> "ThreadStarterLease":
@@ -7839,6 +8007,25 @@ class BrowserDispatcher(Dispatcher):
         # else: announced, and its artifact is gone (its context was already closed, or the client released it):
         # nobody can read this finish, so nothing is kept.
 
+    def _remove_downloads_of(self, context_id: Optional[str]) -> None:
+        """Remove the folder of one context's downloads, never the root (it goes with the session). A folder that does not go (on Windows,
+        a file the browser has not yet let go of) is tried again when the next context closes, and said only if it is still there then:
+        a warning at every close of a download in course would be noise. A `close()` does not fail for it."""
+        root = self._downloads_root
+        if root is None:
+            return
+        import shutil
+        left, self._downloads_left = self._downloads_left, []
+        for folder in left:
+            shutil.rmtree(folder, ignore_errors=True)
+            if os.path.exists(folder):
+                warnings.warn("invisible_playwright: the downloads of a closed context were not all removed, they go at the end of the "
+                              "session: %s" % folder, RuntimeWarning, stacklevel=2)
+        folder = os.path.join(root, context_id or "default")
+        shutil.rmtree(folder, ignore_errors=True)
+        if os.path.exists(folder):
+            self._downloads_left.append(folder)
+
     def _forget_downloads_of(self, context_id: Optional[str]) -> None:
         """The end of a context: the downloads it announced and that never finished are forgotten with it."""
         # The reader thread writes this map at every `downloadCreated`: walk a copy.
@@ -7993,16 +8180,16 @@ class BrowserDispatcher(Dispatcher):
     def op_close(self, params: Dict) -> Any:
         self.stop_persona_watch()
         # Every context closes with its browser, and the client is told about each page and context before the browser itself.
-        for context in list(self.contexts):
-            if not context.disposed:
-                self.begin_closing(context)
-                context.announce_closed()
+        first = self._claim_the_end()
+        if first:
+            self._close_what_it_holds()
         try:
             self.conn.close()
         except Exception:
             pass
-        self.emit("close")
-        self.dispose()
+        if first:
+            self.emit("close")
+            self.dispose()
         return None
 
 
@@ -8120,6 +8307,9 @@ class BrowserTypeDispatcher(Dispatcher):
         removal = SessionRemoval(files.remove, session_token)
         self.server.note_session_token(session_token)
         self.server.after_shutdown(removal.after_shutdown)
+        if self.server.ending:
+            # The caller has gone: the step above has run already (it removed what `SessionFiles` made), and nothing is started.
+            raise juggler.TargetClosedError("Target page, context or browser has been closed")
         env, profile = files.env, files.profile
         # ⛔ THE TYPING SEED TRAVELS IN THE PREFS AND IS TAKEN OUT AGAIN HERE,
         # before a single byte reaches the profile.

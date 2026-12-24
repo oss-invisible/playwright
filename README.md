@@ -112,7 +112,7 @@ async with InvisiblePlaywright(proxy={"server": "socks5://...", "username": "u",
     await page.click("#submit")
 ```
 
-The `browser` object is a `playwright.sync_api.Browser` / `playwright.async_api.Browser` - every Playwright method works as-is.
+The `browser` object follows the Playwright `Browser` API (sync and async), served by this package's fork of the Playwright client.
 
 Log the seed to replay a run:
 

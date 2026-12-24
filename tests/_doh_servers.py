@@ -80,6 +80,19 @@ DOH_PATH = "/dns-query"
 #: The two prefs that make a session use the FakeDoh as its provider (applied with ``extra_prefs``).
 DOH_PROVIDER_PREFS = {"network.trr.uri": "https://%s%s" % (DOH_HOST, DOH_PATH),
                       "network.trr.bootstrapAddr": DOH_BOOTSTRAP}
+#: The time the engine gives the confirmation of the DoH of a road (read by ``StealthTRRWarm.cpp``; the product keeps Firefox's 1500 ms).
+CONFIRMATION_TIMEOUT_PREF = "network.trr.request_timeout_ms"
+#: A confirmation that runs out leaves the road without DoH, and the first load goes to the proxy by NAME while the next attempt is in flight: the designed behaviour
+#: (from engine 78 a navigation asks the DoH again, and its test comes with that engine). On a loaded runner 1500 ms can run out with a DoH that answers.
+CONFIRMATION_TIMEOUT_UNDER_ANY_LOAD_MS = 20000
+
+
+def provider_prefs_confirmed_under_any_load() -> Dict[str, object]:
+    """``DOH_PROVIDER_PREFS`` with a confirmation the load of the runner cannot run out: for every session whose test asks for the form of the road by ADDRESS, so that
+    its outcome answers for the product and not for the runner. A test that judges a slow or absent DoH keeps the value of the product."""
+    return dict(DOH_PROVIDER_PREFS, **{CONFIRMATION_TIMEOUT_PREF: CONFIRMATION_TIMEOUT_UNDER_ANY_LOAD_MS})
+
+
 #: Every CONNECT target the gateways hand to the FakeDoh.
 DOH_TARGETS = frozenset({(DOH_BOOTSTRAP, DOH_PORT), (DOH_HOST, DOH_PORT)})
 
@@ -1285,7 +1298,7 @@ def road_form_problems(double: object, doh: FakeDoh, zone: Optional[object] = No
 
 
 __all__ = [
-    "DOH_BOOTSTRAP", "DOH_HOST", "DOH_PATH", "DOH_PORT", "DOH_PROVIDER_PREFS", "DOH_TARGETS", "DOH_TTL", "H2_AVAILABLE", "QTYPE_A", "QTYPE_NS", "CONFIRMATION_NS_PREF", "FIREFOX_CONFIRMATION_NS", "CONFIRMATION_ATTEMPTS", "confirmation_ns", "asked_outside",
+    "DOH_BOOTSTRAP", "DOH_HOST", "DOH_PATH", "DOH_PORT", "DOH_PROVIDER_PREFS", "CONFIRMATION_TIMEOUT_PREF", "CONFIRMATION_TIMEOUT_UNDER_ANY_LOAD_MS", "provider_prefs_confirmed_under_any_load", "DOH_TARGETS", "DOH_TTL", "H2_AVAILABLE", "QTYPE_A", "QTYPE_NS", "CONFIRMATION_NS_PREF", "FIREFOX_CONFIRMATION_NS", "CONFIRMATION_ATTEMPTS", "confirmation_ns", "asked_outside",
     "QTYPE_AAAA", "QTYPE_HTTPS", "RCODE_NXDOMAIN", "RCODE_OK", "RCODE_REFUSED", "RCODE_SERVFAIL", "DohAnswer", "DohGateway", "DohQuery",
     "FAILURE_KINDS", "FakeDoh", "Query",
     "answer_for", "build_response", "encode_query", "is_loopback", "make_certificate", "parse_query", "pump",
