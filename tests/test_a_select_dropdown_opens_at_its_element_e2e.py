@@ -47,7 +47,8 @@ from _retail_reference import Driver, run_retail_twin
 from _stock_twin import both, differences
 from _window_origin import CASES, DEADLINE_S, wait_for
 
-pytestmark = pytest.mark.e2e
+# wall_clock: a reference that reads the focus has the desktop of the job alone (one desktop has one foreground window)
+pytestmark = [pytest.mark.e2e, pytest.mark.wall_clock]
 
 TOP = """<!doctype html><meta charset=utf-8><title>select</title>
 <style>html,body{margin:0;padding:0}

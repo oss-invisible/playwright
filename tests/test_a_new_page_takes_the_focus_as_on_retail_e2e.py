@@ -23,7 +23,8 @@ from _retail_reference import RetailSession, retail_executable
 from _waits import GESTURE_NEVER_EXPIRES, wait_until
 from _window_origin import launch_case, wait_for
 
-pytestmark = pytest.mark.e2e
+# wall_clock: a reference that reads the focus has the desktop of the job alone (one desktop has one foreground window)
+pytestmark = [pytest.mark.e2e, pytest.mark.wall_clock]
 
 CASE = "1920x1080-dpr1.0"
 DEADLINE_S = 20.0

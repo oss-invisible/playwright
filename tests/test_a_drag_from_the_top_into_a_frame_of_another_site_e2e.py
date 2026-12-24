@@ -39,7 +39,8 @@ from _fission_frames import Sites, wait_frame
 from _stock_twin import Chrome, run_twin
 from _window_origin import CASES, DEADLINE_S, wait_for
 
-pytestmark = pytest.mark.e2e
+# wall_clock: a reference that reads the focus has the desktop of the job alone (one desktop has one foreground window)
+pytestmark = [pytest.mark.e2e, pytest.mark.wall_clock]
 
 #: The box that is dragged: 80x50 at (20, 20) of the top document; the mouse goes down at its centre.
 SOURCE = (60, 45)
