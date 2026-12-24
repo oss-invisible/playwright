@@ -2008,7 +2008,8 @@
    "tests/test_webgl_declared_limits_e2e.py",
    "tests/test_a_worker_measuring_text_while_the_page_lays_it_out_does_not_hang_e2e.py",
    "tests/test_no_motion_sensor_event_reaches_a_page_e2e.py",
-   "tests/test_playready_names_answer_like_windows_e2e.py"
+   "tests/test_playready_names_answer_like_windows_e2e.py",
+   "tests/test_an_unfocused_window_waits_for_the_device_list_e2e.py"
   ],
   "marker": "e2e",
   "needs_root": false,
@@ -2272,7 +2273,8 @@
    "tests/test_webgl_shader_language_e2e.py",
    "tests/test_webgpu_canvas_readback_is_noised_e2e.py",
    "tests/test_webgpu_external_texture_e2e.py",
-   "tests/test_window_occlusion_e2e.py"
+   "tests/test_window_occlusion_e2e.py",
+   "tests/test_an_unfocused_window_waits_for_the_device_list_e2e.py"
   ],
   "marker": "e2e",
   "needs_root": false,
