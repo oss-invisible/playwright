@@ -1,7 +1,7 @@
 """A DoH that answered when the road was born and does not any more, on the three forms a road of a proxy can take.
 
 Behind a proxy the browser resolves with the DoH of the session through that proxy (retail Firefox does not do DoH there), so a DoH that goes mute after birth is a fault only
-we can have. On a road with a name form a late lookup has the DoH of the road confirmed again, and the connection goes on by name within a few times the time of a lookup; on a road that takes both forms through SOCKS5 the two rounds of
+we can have. On a road with a name form a late lookup has the DoH of the road confirmed again, and the connection goes on by name within the time of a lookup plus the time of a confirmation; on a road that takes both forms through SOCKS5 the two rounds of
 a connection have half the time of the TRR-only mode each, the navigation ends with the error of a name in that time and not in twice that, and the road goes by name from
 the next connection. A DoH that is healthy and slow is not an error."""
 from __future__ import annotations
@@ -20,13 +20,15 @@ from test_doh_through_the_proxy_e2e import (PREFS_AS_THE_PRODUCT, _demand_the_tr
 
 pytestmark = [pytest.mark.e2e, pytest.mark.wall_clock, pytest.mark.usefixtures("the_udp_line")]
 
-#: The times of a lookup, from modules/libpref/init/StaticPrefList.yaml: network.trr.request_timeout_ms (1500, :16240) and network.trr.request_timeout_mode_trronly_ms (30000, :16246).
+#: The times, from modules/libpref/init/StaticPrefList.yaml: network.trr.request_timeout_ms (1500, :16240), network.trr.request_timeout_mode_trronly_ms (30000, :16246) and
+#: network.trr.confirmation_timeout_ms (6000, :16259), the one time of the confirmation of a road.
 ROUND_S = 1.5
+CONFIRMATION_S = 6.0
 TRR_ONLY_S = 30.0
-#: A threshold sits half way between what the engine takes and the nearest wrong time, so that only a different behaviour crosses it. By name: two rounds of ROUND_S (the HTTPS record, then
-#: the address) against one round of half the TRR-only time, the time of a road that needs the address. Both forms: two rounds of TRR_ONLY_S / 2 against one round (below) and against two
+#: A threshold sits half way between what the engine takes and the nearest wrong time, so that only a different behaviour crosses it. By name: a late lookup is noticed after ROUND_S and the
+#: road waits for the verdict of the confirmation, at most CONFIRMATION_S, against one round of half the TRR-only time, the time of a road that needs the address. Both forms: two rounds of TRR_ONLY_S / 2 against one round (below) and against two
 #: rounds of TRR_ONLY_S (above, what the engine did before the fix).
-BY_NAME_S = (2 * ROUND_S + TRR_ONLY_S / 2) / 2
+BY_NAME_S = (ROUND_S + CONFIRMATION_S + TRR_ONLY_S / 2) / 2
 BOTH_FORMS_S = ((TRR_ONLY_S / 2 + TRR_ONLY_S) / 2, (TRR_ONLY_S + 2 * TRR_ONLY_S) / 2)
 
 
@@ -171,7 +173,8 @@ def test_a_healthy_doh_that_answers_in_three_seconds_is_no_error(road, firefox_b
             assert carried and name not in carried, "a slow DoH changed the form of the road" + why
         else:
             assert name in carried, "the CONNECT of the page did not carry its name" + why
-            # Here the round of a lookup is shorter than this DoH: the lookup fails and the road is confirmed again. Its answer is the event the road is read after.
+            # This DoH is slower than the step a lookup is looked at with, so the road is confirmed again while the lookup goes on to its answer. That answer is inside the time of the
+            # confirmation, the road stays as it is, and the answer of the confirmation is the event the road is read after.
             assert ds.wait_until(lambda: len(doh.answers_for(confirmation_ns())) >= 2, 60), "the road was not confirmed again after a lookup the DoH was too slow for" + why
         doh.delay_s = 0.0
         second = "page-e.test"
