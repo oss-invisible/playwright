@@ -1,8 +1,8 @@
-name: probe-favicon
+name: probe-mdns
 
 on:
   push:
-    branches: [probe/favicon-count]
+    branches: [probe/mdns-f333]
 
 permissions:
   contents: read
@@ -27,12 +27,7 @@ jobs:
       playwright_wrapper_ref: ${{ github.sha }}
 
   probe:
-    name: probe (linux, ${{ matrix.road }}, runner ${{ matrix.runner }})
-    strategy:
-      fail-fast: false
-      matrix:
-        road: [http]
-        runner: [1, 2, 3, 4]
+    name: probe (linux, mdns)
     needs: [core-on-index, linux-deps-e2e]
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -105,16 +100,7 @@ jobs:
           INVISIBLE_CORE_AUTOFIX=off INVISIBLE_CORE_PIN=allow python -m invisible_core seal --binary "$FF78" --tag firefox-78-candidate -o "$RUNNER_TEMP/e78/engine.seal.json"
           { echo "INVISIBLE_SEAL_FILE=$RUNNER_TEMP/e78/engine.seal.json"; echo "INVISIBLE_CORE_PIN=allow"; echo "INVISIBLE_CORE_AUTOFIX=off"; } >> "$GITHUB_ENV"
       - name: The probe
-        timeout-minutes: 55
+        timeout-minutes: 45
         env:
           PYTHONUNBUFFERED: "1"
-          PROBE_ROAD: ${{ matrix.road }}
-          PROBE_RUNNER: ${{ matrix.runner }}
-        run: xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" env PYTHONPATH=tests INVPW_BINARY_PATH="$FF78" STEALTHFOX_E2E_BINARY="$FF78" python -u scripts/probe_fetchstart.py
-      - name: The Juggler trace
-        if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: trace-${{ matrix.runner }}
-          path: ${{ runner.temp }}/juggler-trace
-          retention-days: 5
+        run: xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" env PYTHONPATH=tests INVPW_BINARY_PATH="$FF78" STEALTHFOX_E2E_BINARY="$FF78" python -u scripts/probe_mdns.py
