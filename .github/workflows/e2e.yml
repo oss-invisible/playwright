@@ -31,7 +31,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: [user, root-rows, root-plain, root-home-of-runner]
+        variant: [user]
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with: { fetch-depth: 1 }
@@ -88,28 +88,9 @@ jobs:
           chmod 1777 "$RUNNER_TEMP/cores"
           sudo sysctl -w kernel.core_pattern="$RUNNER_TEMP/cores/core.%e.%p.%t"
           echo "INVPW_CORE_DIR=$RUNNER_TEMP/cores" >> "$GITHUB_ENV"
-      - name: The two files, in the variant of this job (the exception is printed)
+      - name: The keys and the click of a page after another page was opened
         timeout-minutes: 15
         shell: bash
         env:
           PYTHONUNBUFFERED: "1"
-          VARIANT: ${{ matrix.variant }}
-        run: |
-          FILES="tests/test_a_proxy_that_asks_for_a_password_serves_the_page_as_with_a_saved_login_on_retail_e2e.py tests/test_the_zone_follows_the_exit_against_retail_e2e.py"
-          PYTEST=(python -u -m pytest $FILES -k "password or before_the_change or after_the_change" -m e2e -o addopts= -p no:cacheprovider -p no:rerunfailures -rfEs -v -s)
-          XVFB=(xvfb-run -a -s "-screen 0 1280x1024x24 -noreset")
-          if [ "$VARIANT" = user ]; then
-            "${XVFB[@]}" env PYTHONPATH=tests INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" "${PYTEST[@]}" || true
-            exit 0
-          fi
-          sudo rm -rf /opt/ff
-          sudo cp -a "$(dirname "$FF")" /opt/ff
-          sudo chown -R root:root /opt/ff
-          sudo chmod -R go+rX /opt/ff
-          ROOT_FF="/opt/ff/$(basename "$FF")"
-          E=(PYTHONPATH=tests "PATH=$PATH" INVPW_BINARY_PATH="$ROOT_FF" STEALTHFOX_E2E_BINARY="$ROOT_FF")
-          case "$VARIANT" in
-            root-rows) "${XVFB[@]}" sudo -H -E env -u XDG_RUNTIME_DIR INVPW_REQUIRE_TRAP=1 "${E[@]}" bash scripts/ci_run_in_private_resolver.sh "${PYTEST[@]}" || true ;;
-            root-plain) "${XVFB[@]}" sudo -H -E env -u XDG_RUNTIME_DIR "${E[@]}" "${PYTEST[@]}" || true ;;
-            root-home-of-runner) "${XVFB[@]}" sudo -E env -u XDG_RUNTIME_DIR "HOME=$HOME" "${E[@]}" "${PYTEST[@]}" || true ;;
-          esac
+        run: xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" env PYTHONPATH=tests INVPW_BINARY_PATH="$FF" python -u tests/_probe_keys.py
