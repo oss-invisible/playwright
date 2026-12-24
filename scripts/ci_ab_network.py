@@ -1659,10 +1659,26 @@ def pid_of_client(source_port: int, gateway_port: int, connections: Optional[Cal
 
         connections = lambda: psutil.net_connections("tcp")  # noqa: E731
     try:
-        for c in connections():
+        table = connections()
+        for c in table:
             if c.laddr and c.raddr and c.laddr.port == source_port and c.raddr.port == gateway_port:
+                if c.pid is None:
+                    import os as _o, psutil as _p
+                    seen = []
+                    for q in _p.process_iter():
+                        try:
+                            if q.name().lower().startswith(("firefox", "invisible")):
+                                try:
+                                    seen.append("%d fds %d" % (q.pid, len(_o.listdir("/proc/%d/fd" % q.pid))))
+                                except OSError as e:
+                                    seen.append("%d %s" % (q.pid, type(e).__name__))
+                        except Exception:
+                            pass
+                    print("opener probe: row without pid, status %s; engine processes: %s" % (c.status, "; ".join(seen)), flush=True)
                 return c.pid
-    except Exception:  # noqa: BLE001 - a table that cannot be read says nothing
+        print("opener probe: no row for the client end; rows with the client port: %s" % [(x.status, bool(x.pid)) for x in table if x.laddr and x.laddr.port == source_port], flush=True)
+    except Exception as exc:  # noqa: BLE001 - a table that cannot be read says nothing
+        print("opener probe: table not read: %s" % type(exc).__name__, flush=True)
         return None
     return None
 
