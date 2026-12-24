@@ -46,6 +46,9 @@ VARIES_SEEDS = 2000
 #: The keys a seed decides in the candidate and that the published core cannot pin, with the pref that carries each. A row lives only while the published core cannot pin its key: the
 #: published core is the 77 (ci/py-lock/published.txt), which pins every key a seed decides, so there is none.
 OVERLAY: dict = {}
+#: The prefs that the candidate's core names otherwise than the published one, for the same value: {name of the candidate: name of the published core}. Both sides are written with the
+#: candidate's name. A row whose new name the published core emits is stale.
+RENAMED = {"media.cubeb.force_sample_rate": personas.P + "audio.sample_rate"}
 #: What a pref reads as on a side that does not emit it.
 ABSENT = "<absent>"
 #: The prefs that the candidate's core emits and the published core does not, with the reason: no pin and no extra_pref can give them to the published side, whose engine does not read them.
@@ -139,6 +142,9 @@ def split_persona(emitted: dict) -> dict:
     written as the published one reads it, so the two sides are compared by what each engine reads and a pref that only one core names is not a difference of the machine. A value
     that is not those three lines is left as it is: it differs, and the check says so."""
     out = dict(emitted)
+    for new, old in RENAMED.items():
+        if old in out:
+            out[new] = out.pop(old)
     text = out.get(personas.WEBGL_PERSONA)
     lines = text.split("\n") if isinstance(text, str) else []
     if [line.partition("=")[0] for line in lines] != list(PERSONA_LINES) or not all(line.partition("=")[2] for line in lines):
