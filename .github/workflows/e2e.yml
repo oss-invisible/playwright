@@ -214,7 +214,7 @@ jobs:
         run: python -m playwright install firefox
       - name: goto probe
         timeout-minutes: 25
-        run: PYTHONPATH=tests PYTHONUNBUFFERED=1 INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest -s -q -p no:cacheprovider tests/test_length_of_a_session_e2e.py
+        run: PYTHONPATH=tests PYTHONUNBUFFERED=1 INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest -s -q -p no:cacheprovider -m e2e tests/test_length_of_a_session_e2e.py
   probe-windows:
     name: probe-windows
     needs: core-on-index
@@ -315,4 +315,4 @@ jobs:
       - name: length bench
         if: always()
         timeout-minutes: 20
-        run: PYTHONPATH=tests PYTHONUNBUFFERED=1 INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest -s -q -p no:cacheprovider tests/test_length_of_a_session_e2e.py
+        run: PYTHONPATH=tests PYTHONUNBUFFERED=1 INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest -s -q -p no:cacheprovider -m e2e tests/test_length_of_a_session_e2e.py
