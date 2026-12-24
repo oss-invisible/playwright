@@ -6408,5 +6408,27 @@
   "fix": "oss-invisible/playwright@5a68886b380a1f80ccdec63c7aa82edd195bfe95",
   "pr": "oss-invisible/playwright#816",
   "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_ci_verdict.py::test_a_retirement_of_a_suite_born_after_the_list_compared_is_left_out_and_the_others_still_count",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a publish compares with the list of the previous release; a retired test of main naming a suite born after it made the whole retired list malformed, so the fragments that consume a retirement went red with every test green (publish of core 77.92.0, run 51538000885, job 159279972174)",
+  "fix": "oss-invisible/playwright@68c467471b33d66d089b6549233fced4a1af5f34",
+  "pr": "oss-invisible/playwright#818",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/unit/test_processes_counts_sites.py::test_the_engine_of_a_launch_is_found_when_a_process_ends_between_the_list_and_the_read",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the e2e tests that look for the engine of a launch listed its processes and read them after; a content process that ended in between raised psutil.NoSuchProcess and failed the test (run 51556647022, windows part 6)",
+  "fix": "oss-invisible/playwright@527ff709fff19395c73bda71e9af5d4eb10b7158",
+  "pr": "oss-invisible/playwright#819",
+  "added": "2026-12-24"
  }
 ]
