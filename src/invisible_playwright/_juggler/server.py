@@ -8558,11 +8558,24 @@ class BrowserTypeDispatcher(Dispatcher):
         # profile sees them; without it, the language alone decides.
         keyboard_layout = prefs.pop(KEYBOARD_LAYOUT_PREF, None) or profiles_pref(
             prefs.get("intl.accept_languages") or "")
+        # ⛔ PARSED BEFORE THE BROWSER STARTS, so a proxy we cannot express
+        # refuses the launch instead of leaving a process running without one.
+        # The first command of the session is built ALWAYS, with a proxy or without one: `Browser.setBrowserProxy` or the explicit
+        # `Browser.setNoBrowserProxy`, both carrying the road of the exit the launch's geo step measured (handed here in the prefs:
+        # nothing is asked of the network here, and nothing is remembered). With no exit handed, the core builds the road of its
+        # exit nobody measured (`Exit.unmeasured`), never a claimed measurement.
+        try:
+            proxy_command = launch_proxy_command(params.get("proxy"), exit=launch_exit)
+        except ValueError as exc:
+            raise ProtocolException("launch(proxy=...) cannot be applied: "
+                                    "%s" % exc)
         # The security state is placed in the profile by this one call, FOR THE ENGINE THIS LAUNCH RUNS: a generation is tied to its
         # build id, so the core is told which binary it is (`engine=`). `engine_argv` is NOT passed: the line this launch runs is
         # headed or headless, with `-juggler-pipe` and the caller's `args`, none of which a generation may use (it is its own
         # headless run on a work profile); the core's default line for the engine is the right one.
-        write_user_js(profile, prefs, engine=executable)
+        # Behind a proxy the security lists are not fetched by the browser (32 MB of the user's proxy at every start): `proxied` tells the core so,
+        # and the core keeps their sync. `parse_proxy` cannot raise here: `launch_proxy_command` above already refused an unreadable proxy.
+        write_user_js(profile, prefs, engine=executable, proxied=parse_proxy(params.get("proxy")) is not None)
         # ⛔ THE PERSONA FILE of this profile (`invisible_core.persona_file`), written with the values this launch declares, read from the prefs the
         # browser really starts with. A launch that declared no seed (a bare `launch()` with no composed session) has no machine to describe.
         persona = values_from_declaration(prefs, persona_declared, seed=geo_seed, keyboard=keyboard_layout)
@@ -8587,17 +8600,6 @@ class BrowserTypeDispatcher(Dispatcher):
         # still had time. A startup past the deadline is a `ReplyTimeout`,
         # which is a TimeoutError and reaches the client as Playwright's.
         ready = _caller_timeout(params, default_ms=60000)
-        # ⛔ PARSED BEFORE THE BROWSER STARTS, so a proxy we cannot express
-        # refuses the launch instead of leaving a process running without one.
-        # The first command of the session is built ALWAYS, with a proxy or without one: `Browser.setBrowserProxy` or the explicit
-        # `Browser.setNoBrowserProxy`, both carrying the road of the exit the launch's geo step measured (handed here in the prefs:
-        # nothing is asked of the network here, and nothing is remembered). With no exit handed, the core builds the road of its
-        # exit nobody measured (`Exit.unmeasured`), never a claimed measurement.
-        try:
-            proxy_command = launch_proxy_command(params.get("proxy"), exit=launch_exit)
-        except ValueError as exc:
-            raise ProtocolException("launch(proxy=...) cannot be applied: "
-                                    "%s" % exc)
         # ⛔ THE PROXY IS SET BY THE CORE'S `launch`, before any page exists,
         # and a proxy the engine refuses closes the browser there: the driver
         # once accepted `proxy=` and dropped it, and a page went out on the
