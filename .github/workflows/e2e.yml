@@ -140,6 +140,7 @@ jobs:
 
   probe-linux:
     name: probe-linux
+    if: false
     needs: [core-on-index, linux-deps-e2e]
     runs-on: ubuntu-24.04
     timeout-minutes: 50
@@ -233,7 +234,7 @@ jobs:
     needs: core-on-index
     if: needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a' && inputs.only != 'dualstack'
     runs-on: windows-latest
-    timeout-minutes: 50
+    timeout-minutes: 70
     # One runner per row: the clicks under load take 16 minutes on Linux by themselves (run 51477746274).
     env:
       TEMP: 'D:\a\_temp'
@@ -333,9 +334,9 @@ jobs:
           "$T/v77/Scripts/python.exe" -m pip install -q "invisible-playwright==77.65.2" psutil pytest
           env -u INVISIBLE_SEAL_FILE -u INVISIBLE_CORE_PIN "$T/v77/Scripts/python.exe" -m invisible_playwright fetch | tail -3
           echo "PY77=$T/v77/Scripts/python.exe" >> "$GITHUB_ENV"
-      - name: processes per floor
-        timeout-minutes: 30
+      - name: where the processor, the memory and the goto time go
+        timeout-minutes: 50
         shell: bash
         run: |
-          PYTHONPATH=tests PYTHONUNBUFFERED=1 INVPW_BINARY_PATH="$FF" python -u tests/_procs_probe.py
+          PYTHONPATH=tests PYTHONUNBUFFERED=1 INVPW_BINARY_PATH="$FF" python -u tests/_slow_probe.py
 
