@@ -515,7 +515,7 @@
   "os": [
    "linux"
   ],
-  "min_tests": 5755,
+  "min_tests": 5771,
   "exact": true,
   "tests": [
    "tests/test_a_162_message_is_read_like_a_161_one.py",
@@ -658,6 +658,7 @@
    "tests/test_click_rhythm.py",
    "tests/test_connect_does_not_start_threads_on_the_loop.py",
    "tests/test_context_locale_is_a_list.py",
+   "tests/test_core_follow.py",
    "tests/test_core_pin.py",
    "tests/test_cpu_by_type_window.py",
    "tests/test_cross_origin_iframe.py",
@@ -1047,7 +1048,7 @@
   "os": [
    "windows"
   ],
-  "min_tests": 5767,
+  "min_tests": 5783,
   "exact": true,
   "tests": [
    "tests/test_a_162_message_is_read_like_a_161_one.py",
@@ -1190,6 +1191,7 @@
    "tests/test_click_rhythm.py",
    "tests/test_connect_does_not_start_threads_on_the_loop.py",
    "tests/test_context_locale_is_a_list.py",
+   "tests/test_core_follow.py",
    "tests/test_core_pin.py",
    "tests/test_cpu_by_type_window.py",
    "tests/test_cross_origin_iframe.py",
