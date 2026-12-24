@@ -94,7 +94,7 @@ jobs:
     env:
       TEMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
       TMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
-    timeout-minutes: 45
+    timeout-minutes: 75
     defaults:
       run:
         shell: bash
@@ -137,12 +137,12 @@ jobs:
           core-source: branch
           core-sha: 2e1e26a0bb275b39962543b2799ba89528e12de0
       - name: Measure
-        timeout-minutes: 30
+        timeout-minutes: 60
         env:
           PYTHONUNBUFFERED: "1"
         run: |
           export PREFF="$(python scripts/tt/preload.py "$FF" "$(cygpath -m "$RUNNER_TEMP" 2>/dev/null || echo "$RUNNER_TEMP")/pre")"
-          python -u scripts/tt/birth.py "$FF"
+          python -u scripts/tt/mem.py "$FF"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
