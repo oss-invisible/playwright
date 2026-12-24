@@ -7161,5 +7161,34 @@
   "fix": "oss-invisible/playwright@e68584e239b5d86812203fff526e74181802dd84",
   "pr": "oss-invisible/playwright#770",
   "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_the_engine_starts_on_linux_distributions_e2e.py::test_the_engine_starts_in_part_2[rhel-9]",
+  "os": [
+   "linux"
+  ],
+  "why_os": "the cells are containers of Linux distributions: there is no Windows build of them",
+  "defect": "on a distribution whose GTK/Pango has no fonts of its own (RHEL 9) the browser crashed at start, because the empty fontconfig configuration left GTK with no font for its default",
+  "fix": "oss-invisible/firefox_antidetect_patch@8ed1d7cf19d0693171c8bb919fcfccb4cfe93843",
+  "pr": "oss-invisible/playwright#790",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_the_engine_starts_on_linux_distributions_e2e.py::test_the_engine_starts_in_part_3[debian-11]",
+  "os": [
+   "linux"
+  ],
+  "why_os": "the cells are containers of Linux distributions: there is no Windows build of them",
+  "defect": "the engine did not start on Debian 11, because the Linux build did not link the C++ runtime symbols the way the official build does (MOZ_STDCXX_COMPAT)",
+  "fix": "oss-invisible/firefox_antidetect_patch@38a31424c4ea13111b4eee1ddd0010117eae8075",
+  "pr": "oss-invisible/playwright#790",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_a_branch_round_runs_the_unit_suite_on_the_core_of_its_branch.py::test_the_images_of_the_linux_suite_install_the_core_of_the_branch",
+  "defect": "the Linux images suite did not build the core of the branch: with a pin that the index does not have yet, every cell was red on pip install (run 51285689566)",
+  "fix": "oss-invisible/playwright@16818c0bb9d572249450ad26a80d70ddc6fe0a12",
+  "pr": "oss-invisible/playwright#790",
+  "added": "2026-12-23"
  }
 ]
