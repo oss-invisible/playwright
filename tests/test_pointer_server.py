@@ -151,10 +151,6 @@ class FakeInjected:
     def dispose(self, f, el):
         self.disposed.append(el)
 
-    def scroll_element(self, f, el, align):
-        """The next attempt after a point that was not the element's: these boxes are on screen, so nothing moves."""
-        assert align in ("end", "center", "start"), align
-
     def scroll_into_view(self, f, el, rect=None):
         # The client asks on every turn and the engine decides whether to move.
         # These boxes are on screen, so nothing moves; what is asked about is
