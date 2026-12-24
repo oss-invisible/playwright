@@ -27,6 +27,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          git config --global core.longpaths true
           python -m pip install -q "invisible-core @ git+https://github.com/oss-invisible/core@d172722adbd8216a9bd8e27a856ae932a98b5d0a" "invisible-playwright @ git+https://github.com/oss-invisible/playwright@ef7ce1ce2d3d4909d589c077a4a4110a32f26057"
           TEMP_DIR="$(cygpath -m "$RUNNER_TEMP")"
           gh run download 51628333771 -R oss-invisible/firefox_antidetect_patch -n asset-win-x86_64 -D "$TEMP_DIR/asset"
