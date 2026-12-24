@@ -77,7 +77,7 @@ def test_the_e2e_tests_of_the_fake_web_are_in_a_row_of_the_required_suites_on_bo
     cell = "tests/test_the_fake_web_behind_a_proxy_double_ends_as_stock_behind_the_same_double_e2e.py"      # the fake web behind a double of a proxy: the same row, it needs Playwright's Firefox as the others
     sizes = "tests/test_sizes_are_counted_as_on_stock_e2e.py"      # its own server, not a page of the fake web: here for Playwright's Firefox
     hops = "tests/test_the_hops_of_a_redirect_are_linked_e2e.py"      # its own server too, compares with Playwright's Firefox
-    late = "tests/test_a_response_body_is_read_however_late_the_response_ends.py"      # the same: its own server, Playwright's Firefox
+    late = "tests/test_a_response_asked_before_it_arrives_ends_as_on_stock_e2e.py"      # the same: its own server, Playwright's Firefox
     assert sorted(row["tests"]) == sorted(wanted + [cell, sizes, hops, late]) and len(wanted) == 2
 
 
