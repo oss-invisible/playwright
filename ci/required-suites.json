@@ -411,7 +411,8 @@
   ],
   "exact": true,
   "tests": [
-   "tests/test_a_tooltip_opens_at_the_pointer_e2e.py"
+   "tests/test_a_tooltip_opens_at_the_pointer_e2e.py",
+   "tests/test_a_popup_of_a_download_reads_no_url_as_on_stock_e2e.py"
   ],
   "marker": "e2e",
   "needs_root": false,
@@ -793,6 +794,7 @@
    "tests/test_route_abort_code.py",
    "tests/test_runner_renewals_print_no_line_of_the_logs.py",
    "tests/test_same_document_navigation.py",
+   "tests/test_scratch_branches_start_no_round.py",
    "tests/test_screencast.py",
    "tests/test_screencast_ack_race.py",
    "tests/test_screenshot_looks_where_you_are.py",
@@ -1328,6 +1330,7 @@
    "tests/test_route_abort_code.py",
    "tests/test_runner_renewals_print_no_line_of_the_logs.py",
    "tests/test_same_document_navigation.py",
+   "tests/test_scratch_branches_start_no_round.py",
    "tests/test_screencast.py",
    "tests/test_screencast_ack_race.py",
    "tests/test_screenshot_looks_where_you_are.py",
@@ -1942,6 +1945,8 @@
    "tests/test_the_evaluated_code_has_no_debugger_name_e2e.py",
    "tests/test_the_font_list_is_the_bundle_e2e.py",
    "tests/test_the_stock_client_gets_the_persona_from_a_profile_e2e.py",
+   "tests/test_the_middle_button_is_the_one_of_windows_e2e.py",
+   "tests/test_the_scrollbar_is_the_one_of_windows_e2e.py",
    "tests/test_wait_for_function.py",
    "tests/test_webgl_declared_parameters_e2e.py",
    "tests/test_webgpu_adapter_is_declared_e2e.py",
@@ -2306,6 +2311,8 @@
    "tests/test_the_font_list_is_the_bundle_e2e.py",
    "tests/test_the_launch_counter_is_one_plain_get_before_any_page_e2e.py",
    "tests/test_the_stock_client_gets_the_persona_from_a_profile_e2e.py",
+   "tests/test_the_middle_button_is_the_one_of_windows_e2e.py",
+   "tests/test_the_scrollbar_is_the_one_of_windows_e2e.py",
    "tests/test_the_whole_udp_chain_by_name_e2e.py::test_a_turn_srflx_by_name_arrives_through_the_relay_when_the_exit_of_the_lab_is_loopback",
    "tests/test_trial_does_not_act.py",
    "tests/test_webrtc_realness.py::test_a_gateway_that_is_far_away_still_gives_the_page_a_srflx_born_through_its_relay",
