@@ -12,6 +12,12 @@ in the second state (any earlier page with such a name started the loader) is an
 The localized names are what ours reads before anything else on the first page: a family asked by its name in another language is found only once the loader has read the name table. Retail is
 read after its loader, when it draws the typographic families too (a condition, never a time).
 
+THE OPTICAL NAMES OF A VARIABLE FAMILY ("Sitka Small", "Segoe UI Variable Display") are answered by retail by the order of the questions:
+asked before their family ("Sitka", "Segoe UI Variable") they draw it, asked after it they fall back. Ours answers them always. The first
+page here asks them before the family and ours is that of retail. A second browser asks the family first: DECLARED DIFFERENCE (F357),
+retail falls back and ours draws them as before; red when retail no longer falls back.
+stock-test: tests/test_the_font_names_are_those_of_retail_e2e.py::test_the_font_names_are_those_of_retail
+
 The test also reads retail before the trigger, and fails when retail stops changing: the declaration above would be stale.
 """
 from __future__ import annotations
@@ -24,7 +30,7 @@ from typing import Any, Dict
 
 import pytest
 from _font_families import FAMILIES
-from _font_loader import LOCAL_NAMES, TRIGGER
+from _font_loader import LOCAL_NAMES, TRIGGER, load_fonts
 from _retail_record import check_the_fonts_of_this_windows, keep_reading, kept, ours_alone, record_for
 from _retail_reference import Driver, run_retail_twin
 from _stock_twin import BrokenControl
@@ -44,6 +50,10 @@ LOCALIZED = ["\u5b8b\u4f53", "\u5fae\u8f6f\u96c5\u9ed1", "\ub9d1\uc740 \uace0\ub
 #: Names retail draws only after its loader, and a name no font has.
 WARM = ["Segoe UI Semibold", "Sitka", "Segoe UI Variable"]
 NONE = "nosuchfamily"
+#: The optical names retail drops when their family was asked first ("Segoe UI Variable Text" is not one: retail keeps it).
+FAMILY_FIRST = ["Segoe UI Variable Display", "Segoe UI Variable Small", "Sitka Banner", "Sitka Display", "Sitka Heading", "Sitka Small", "Sitka Subheading"]
+#: The one retail keeps in both orders.
+KEPT_AFTER_THE_FAMILY = "Segoe UI Variable Text"
 #: A face with a weight below 400 in a family without a variable font: its weight is the one DirectWrite gives it.
 FACES = [["Candara", 300, "normal"], ["Candara", 300, "italic"], ["Candara", 400, "normal"], ["Candara", 400, "italic"]]
 PAGE = """<!doctype html><meta charset="utf-8"><title>font names</title><body><script>
@@ -134,24 +144,39 @@ def _measure(driver: Driver, url: str) -> Dict[str, Any]:
         after[0] = _read(driver, "readLocal", LOCAL_NAMES)
         return after[0] != before
 
+    # Not a variable family: asking one here would change what retail answers for its optical names.
     def warm() -> bool:
-        read = _read(driver, "readAll", WARM + [NONE])
-        return all(read[n][1] != read[NONE][1] for n in WARM)
+        read = _read(driver, "readAll", WARM[:1] + [NONE])
+        return read[WARM[0]][1] != read[NONE][1]
 
     # Ours never changes: only retail is waited for.
     if driver.kind == "retail":
         wait_until(changed, 30, lambda: driver.wait_for_timeout(500))
         if not wait_until(warm, 60, lambda: driver.wait_for_timeout(500)):
-            raise BrokenControl("BROKEN CONTROL, no finding about ours: retail does not draw %r after %r" % (WARM, TRIGGER))
+            raise BrokenControl("BROKEN CONTROL, no finding about ours: retail does not draw %r after %r" % (WARM[0], TRIGGER))
     else:
         after[0] = _read(driver, "readLocal", LOCAL_NAMES)
     localized = _read(driver, "readFaces", _plain(LOCALIZED))
     return {"scales": driver.scales(), "before": before, "after": after[0], "first": first, "localized": localized,
-            "names": _read(driver, "readAll", FAMILIES + ALIASES + WARM), "faces": _read(driver, "readFaces", FACES)}
+            "names": _read(driver, "readAll", ALIASES + FAMILIES + WARM), "faces": _read(driver, "readFaces", FACES)}
+
+
+def _measure_family_first(driver: Driver, url: str) -> Dict[str, Any]:
+    """A browser of its own: it asks the variable families first, then their optical names."""
+    driver.goto(url)
+    load_fonts(driver)
+
+    def warm() -> bool:
+        read = _read(driver, "readAll", WARM + [NONE])
+        return all(read[n][1] != read[NONE][1] for n in WARM)
+
+    if not wait_until(warm, 60, lambda: driver.wait_for_timeout(500)):
+        raise BrokenControl("BROKEN CONTROL, no finding about ours: %s does not draw %r after %r" % (driver.kind, WARM, TRIGGER))
+    return {"scales": driver.scales(), "names": _read(driver, "readAll", FAMILY_FIRST + [KEPT_AFTER_THE_FAMILY, NONE])}
 
 
 def _reading(measured: Dict[str, Any]) -> Dict[str, Any]:
-    return {k: measured[k] for k in ("before", "after", "localized", "names", "faces")}
+    return {k: measured[k] for k in ("before", "after", "localized", "names", "faces", "family_first")}
 
 
 def _same(record: Dict[str, Any], live: Dict[str, Any]) -> bool:
@@ -163,11 +188,14 @@ def test_the_font_names_are_those_of_retail(firefox_binary, monkeypatch, page_ur
     if sys.platform == "win32":
         fonts = check_the_fonts_of_this_windows(firefox_binary)
         retail, ours = run_retail_twin(CASE, firefox_binary, lambda driver: _measure(driver, page_url))
+        retail_first, ours_first = run_retail_twin(CASE, firefox_binary, lambda driver: _measure_family_first(driver, page_url))
+        retail["family_first"] = retail_first["names"]
         keep_reading("font_names_retail_159", fonts, _reading(retail))
         stale = kept("font_names_retail_159")
         assert stale is None or _same(stale["reading"], _reading(retail)), "tests/data/font_names_retail_159.json is not what retail reads here: take the file of this run's evidence"
     else:
         retail, ours = record_for("font_names_retail_159", firefox_binary), ours_alone(CASE, firefox_binary, lambda driver: _measure(driver, page_url))
+        ours_first = ours_alone(CASE, firefox_binary, lambda driver: _measure_family_first(driver, page_url))
 
     assert retail["before"] != retail["after"], (
         "retail no longer changes its answer after %r: the two states declared at the top of this test are stale, read them again" % TRIGGER)
@@ -180,5 +208,12 @@ def test_the_font_names_are_those_of_retail(firefox_binary, monkeypatch, page_ur
         assert not localized, "%d localized names %s are not those of retail (width retail, ours): %r" % (len(localized), label, localized)
     differing = {n: (retail["names"][n], ours["names"][n]) for n in FAMILIES + ALIASES + WARM if retail["names"][n] != ours["names"][n]}
     assert not differing, "%d names differ from retail ([local, width] retail, ours): %r" % (len(differing), differing)
+    first = retail["family_first"]
+    kept_by_retail = [n for n in FAMILY_FIRST if first[n][1] != first[NONE][1]]
+    assert not kept_by_retail, "retail draws these after their family, take them out of the declaration (F357): %r" % kept_by_retail
+    dropped = {n: (retail["names"][n], ours_first["names"][n]) for n in FAMILY_FIRST if ours_first["names"][n] != retail["names"][n]}
+    assert not dropped, "ours answers after the family otherwise than before it (retail asked first, ours): %r" % dropped
+    assert ours_first["names"][KEPT_AFTER_THE_FAMILY] == first[KEPT_AFTER_THE_FAMILY], (
+        "%s after its family (retail, ours): %r" % (KEPT_AFTER_THE_FAMILY, (first[KEPT_AFTER_THE_FAMILY], ours_first["names"][KEPT_AFTER_THE_FAMILY])))
     faces = {n: (v, ours["faces"][n]) for n, v in retail["faces"].items() if v != ours["faces"][n]}
     assert not faces, "%d faces differ from retail (width retail, ours): %r" % (len(faces), faces)

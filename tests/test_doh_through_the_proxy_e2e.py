@@ -277,7 +277,8 @@ def test_names_resolve_through_doh_by_the_proxy(firefox_binary, doh, pages, gate
     problems = ds.zone_name_problems(gw1, doh, ZONE) + ds.declared_forms_problems(gw1)
     assert problems == [], "the form of the road of gw1 is not the one of its declaration: %s" % problems + why
     if ds.expected_form(gw1) == "address":
-        assert [h for h, p in gw1.connects if not _is_address(h) and h != ds.doh_server_target(gw1)[0] and not is_destination(h, p)] == [], (       # the question of the exit is asked by name too
+        assert [h for e, h, p in gw1.connect_events if not _is_address(h) and h != ds.doh_server_target(gw1)[0] and not is_destination(h, p)       # the question of the exit is asked by name too
+                and not ds.excused_telemetry_connect(gw1, doh, e, h, p)] == [], (       # the pingsender has no CA of the lab: the docstring of excused_telemetry_connect
             "a CONNECT carried a name: on a road that accepts addresses the browser must connect by address" + why)
         assert ("127.0.0.1", pages.port) in gw1.connects, "the page was not reached by address through gw1" + why
     else:

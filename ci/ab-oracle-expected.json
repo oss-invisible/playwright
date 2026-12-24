@@ -116,6 +116,138 @@
         "de-DE,de;q=0.9,en-US;q=0.8,en;q=0.7"
       ],
       "reason": "A context with its own locale (de-DE) sends only that language on every request it makes, the ones with no page of their own included (the service worker, the shared worker, a script of another realm, the empty document of a probe): the engine reads the language of the context from the map of the contexts (commit a008dd1b81), as retail sends one language per profile. The published engine also sent the language of the browser (ja-JP) on those requests. This leaf: ab.context.accept_language.sharedworker:/ab/shared.js."
+    },
+    {
+      "id": "linux-seed10-dpr1.25-state.normal.events.mousemove",
+      "os": "linux",
+      "seed": 10,
+      "dpr": 1.25,
+      "leaf": "state.normal.events.mousemove",
+      "published": [
+        [
+          0,
+          85
+        ],
+        [
+          0,
+          84
+        ]
+      ],
+      "candidate": [
+        [
+          0,
+          84
+        ],
+        [
+          0,
+          85
+        ]
+      ],
+      "reason": "The same set of (screen - client) pairs in another order of first appearance: at a fractional scale the offset reads 84 or 85 by the y of the point, as on retail, and which comes first is decided by the path of the hand, which changed (core commit 33651ad6, one hand per session, with its test tests/test_one_hand_per_session.py in the core; wrapper commit 6648a2403, _juggler/pointer.py)."
+    },
+    {
+      "id": "linux-seed323-dpr2.5-state.normal.events.mousemove",
+      "os": "linux",
+      "seed": 323,
+      "dpr": 2.5,
+      "leaf": "state.normal.events.mousemove",
+      "published": [
+        [
+          0,
+          85
+        ],
+        [
+          0,
+          84
+        ]
+      ],
+      "candidate": [
+        [
+          0,
+          84
+        ],
+        [
+          0,
+          85
+        ]
+      ],
+      "reason": "The same set of (screen - client) pairs in another order of first appearance: at a fractional scale the offset reads 84 or 85 by the y of the point, as on retail, and which comes first is decided by the path of the hand, which changed (core commit 33651ad6, one hand per session, with its test tests/test_one_hand_per_session.py in the core; wrapper commit 6648a2403, _juggler/pointer.py)."
+    },
+    {
+      "id": "windows-seed10-dpr1.25-state.normal.events.mousemove",
+      "os": "windows",
+      "seed": 10,
+      "dpr": 1.25,
+      "leaf": "state.normal.events.mousemove",
+      "published": [
+        [
+          0,
+          85
+        ],
+        [
+          0,
+          84
+        ]
+      ],
+      "candidate": [
+        [
+          0,
+          84
+        ],
+        [
+          0,
+          85
+        ]
+      ],
+      "reason": "The same set of (screen - client) pairs in another order of first appearance: at a fractional scale the offset reads 84 or 85 by the y of the point, as on retail, and which comes first is decided by the path of the hand, which changed (core commit 33651ad6, one hand per session, with its test tests/test_one_hand_per_session.py in the core; wrapper commit 6648a2403, _juggler/pointer.py)."
+    },
+    {
+      "id": "windows-seed323-dpr2.5-state.normal.events.mousemove",
+      "os": "windows",
+      "seed": 323,
+      "dpr": 2.5,
+      "leaf": "state.normal.events.mousemove",
+      "published": [
+        [
+          0,
+          85
+        ],
+        [
+          0,
+          84
+        ]
+      ],
+      "candidate": [
+        [
+          0,
+          84
+        ],
+        [
+          0,
+          85
+        ]
+      ],
+      "reason": "The same set of (screen - client) pairs in another order of first appearance: at a fractional scale the offset reads 84 or 85 by the y of the point, as on retail, and which comes first is decided by the path of the hand, which changed (core commit 33651ad6, one hand per session, with its test tests/test_one_hand_per_session.py in the core; wrapper commit 6648a2403, _juggler/pointer.py)."
+    }
+  ],
+  "families": [
+    {
+      "id": "linux-control.webgl",
+      "os": "linux",
+      "leaf": "control.webgl[12]",
+      "channel_max": 2,
+      "cause": "b22e410f",
+      "test": "tests/test_every_reader_of_a_webgl_canvas_agrees_e2e.py::test_every_reader_of_a_webgl_canvas_element_reads_the_same_bytes",
+      "reason": "The noise of a WebGL drawing moved from a projection of the read (the low bit of R, G and B, at most 1 level) to the interpolation of the varyings (at most 1/4096 of a pixel per axis, at most 1 level where the output does not jump at that offset; a jump of this scene's fract() would be over the limit and red), so the candidate differs from the published engine by at most 2 levels per colour channel, never in alpha. The named test holds the noised drawing to within 1 level of the drawing with no noise."
+    },
+    {
+      "id": "windows-control.webgl",
+      "os": "windows",
+      "leaf": "control.webgl[12]",
+      "channel_max": 2,
+      "cause": "b22e410f",
+      "test": "tests/test_every_reader_of_a_webgl_canvas_agrees_e2e.py::test_every_reader_of_a_webgl_canvas_element_reads_the_same_bytes",
+      "reason": "The noise of a WebGL drawing moved from a projection of the read (the low bit of R, G and B, at most 1 level) to the interpolation of the varyings (at most 1/4096 of a pixel per axis, at most 1 level where the output does not jump at that offset; a jump of this scene's fract() would be over the limit and red), so the candidate differs from the published engine by at most 2 levels per colour channel, never in alpha. The named test holds the noised drawing to within 1 level of the drawing with no noise."
     }
   ]
 }

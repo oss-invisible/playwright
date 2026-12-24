@@ -56,8 +56,8 @@ EXPECTED = {
         ('frame', 'click', True, 0, 0, 'mouse', 0, 0, 1),
     ],
     'top double click': [
-        ('top', 'pointermove', True, 0, 0, 'mouse', 0, -1, 0),
-        ('top', 'mousemove', True, None, None, None, 0, 0, 0),
+        # `move`, then `click` on the same point: the second move stays on its pixel of the screen and does not reach the page, as on Windows, where
+        # the widget drops it (widget/windows/nsWindow.cpp, `LastMouseMoveData::ShouldIgnoreMouseMoveOf`, FIREFOX_159_0_RELEASE).
         ('top', 'pointermove', True, 0, 0, 'mouse', 0, -1, 0),
         ('top', 'mousemove', True, None, None, None, 0, 0, 0),
         ('top', 'pointerdown', True, 0.5, 0, 'mouse', 1, 0, 0),
@@ -73,8 +73,8 @@ EXPECTED = {
         ('top', 'dblclick', True, None, None, None, 0, 0, 2),
     ],
     'frame right click': [
-        ('frame', 'pointermove', True, 0, 0, 'mouse', 0, -1, 0),
-        ('frame', 'mousemove', True, None, None, None, 0, 0, 0),
+        # `move`, then `click` on the same point: the second move stays on its pixel of the screen and does not reach the page, as on Windows, where
+        # the widget drops it (widget/windows/nsWindow.cpp, `LastMouseMoveData::ShouldIgnoreMouseMoveOf`, FIREFOX_159_0_RELEASE).
         ('frame', 'pointermove', True, 0, 0, 'mouse', 0, -1, 0),
         ('frame', 'mousemove', True, None, None, None, 0, 0, 0),
         ('frame', 'pointerdown', True, 0.5, 0, 'mouse', 2, 2, 0),

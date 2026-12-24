@@ -7230,5 +7230,19 @@
   "fix": "oss-invisible/playwright@a265632f0c4d0a3440cd1645a90f5f60623828ab",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_the_port_of_ours_is_not_the_retail_reference_s.py::test_the_browser_read_by_name_is_not_taken_for_the_one_under_test",
+  "defect": "A test that started the retail reference and then read the Marionette of the engine under test without a profile was given the retail's port: the search took the first parent process with a profile, and the retail starts first. Its Marionette already held a session and closed the second connection, so stock_twin.translations was red for a reason outside the engine.",
+  "fix": "oss-invisible/playwright@34b8173b0289c97ba2333d1af554124f61c9741f",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_the_host_gate_is_red_for_a_leg_that_left_no_dump.py::test_the_legs_with_a_dump_are_the_expected_ones",
+  "defect": "the host gate compared the legs it found: a leg that left no dump was compared with no one and passed in silence",
+  "fix": "oss-invisible/playwright@4c441a9b0b9c47fe96eab6ff887cca392f51758c",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
  }
 ]

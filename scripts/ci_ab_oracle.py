@@ -44,6 +44,10 @@ run made, and no matching difference): it is STALE and the verdict says "remove 
 moves to the release that holds the candidate's work, the two sides agree on those leaves, every row is stale, and the stale check forces them out. A row for a visit this run did not make (another
 shard, another seed set) is not judged here.
 
+Two other lists hold the leaves no exact row can name. "families" (the noise of a WebGL drawing): a leaf pattern whose pixels may differ by at most "channel_max" per colour channel, the alpha equal;
+a leaf over the limit stays red, and a family no leaf of which differs is stale. "digests" (leaves that differ in thousands of places, text drawn with other fonts): one row per os and leaf,
+the count and the sha256 of all its differences over the visits the row names; one value that changes is red, and a run that did not make all those visits does not judge the row.
+
     python ci_ab_oracle.py run <candidate-firefox> --candidate-seal gate.seal.json \\
         --leg linux-x86_64 --out ab-oracle [--engine-tag <the set's tag>] [--seed-set candidate|final] [--shard i/n]
     python ci_ab_oracle.py run --published-binary <firefox> --leg linux-x86_64 --out ab-oracle --limit 2   (the A/A alone)
@@ -94,6 +98,8 @@ and with a candidate dump-candidate.json and diff.json (the verdict, the compare
 from __future__ import annotations
 
 import argparse
+import base64
+import fnmatch
 import hashlib
 import json
 import os
@@ -115,6 +121,12 @@ EXPECTED_FORMAT = "ab-oracle-expected/1"
 EXPECTED_FILE = Path(__file__).resolve().parents[1] / "ci" / "ab-oracle-expected.json"
 #: What a row of the file has, and nothing else.
 EXPECTED_KEYS = ("id", "os", "seed", "dpr", "leaf", "published", "candidate", "reason")
+#: What a row of "families" has, and nothing else: a difference of pixels whose values no row can name (the noise of a WebGL drawing changes with the seed), bounded by
+#: "channel_max", the most any colour channel of any pixel may differ, taken from the formula of the noise and not from a run; the alpha is always equal.
+FAMILY_KEYS = ("id", "os", "leaf", "channel_max", "cause", "test", "reason")
+#: What a row of "digests" has, and nothing else: every difference of ONE leaf (its second launch included) over the visits it names, as their count and the sha256 of the sorted
+#: list of them (`digest_of`); for the leaves that differ in too many visits to be written one by one. Generated with `digest_rows`, never by hand.
+DIGEST_KEYS = ("id", "os", "leaf", "visits", "count", "sha256", "cause", "test", "reason")
 #: The legs the gate runs, and the os a row names for each.
 LEG_OS = {"linux-x86_64": "linux", "win-x86_64": "windows"}
 #: The control side is the PUBLISHED SET (scripts/ci_published_set.py): the wrapper the index published last, the core that wrapper pins, and the engine that core's seal pins, in a venv
@@ -264,6 +276,107 @@ def load_expected(path: Path | None = None) -> list:
     return rows
 
 
+def _load_rows(path: Path | None, key: str, keys: tuple, text: tuple) -> list:
+    """The rows under `key` (none when the file has no such key). Refused: a row that does not have exactly `keys`, an os that is not linux or windows, an empty text field, two
+    rows with one id or with one (os, leaf)."""
+    path = Path(path or EXPECTED_FILE)
+    rows = json.loads(path.read_text(encoding="utf-8")).get(key, [])
+    ids, places = set(), set()
+    for row in rows:
+        if sorted(row) != sorted(keys):
+            raise SystemExit("%s: the row %r of %s has the keys %s, it must have exactly %s" % (path, row.get("id"), key, sorted(row), sorted(keys)))
+        if row["os"] not in LEG_OS.values():
+            raise SystemExit("%s: the row %r names the os %r, it is linux or windows" % (path, row["id"], row["os"]))
+        if not all(str(row[k]).strip() for k in text):
+            raise SystemExit("%s: the row %r needs %s" % (path, row["id"], ", ".join(text)))
+        if row["id"] in ids or (row["os"], row["leaf"]) in places:
+            raise SystemExit("%s: the row %r is declared twice (by id, or by os and leaf)" % (path, row["id"]))
+        ids.add(row["id"])
+        places.add((row["os"], row["leaf"]))
+    return rows
+
+
+def load_families(path: Path | None = None) -> list:
+    """The "families" of ci/ab-oracle-expected.json (FAMILY_KEYS); channel_max is an integer of 1 or more."""
+    rows = _load_rows(path, "families", FAMILY_KEYS, ("leaf", "cause", "test", "reason"))
+    for row in rows:
+        if type(row["channel_max"]) is not int or row["channel_max"] < 1:
+            raise SystemExit("the family %r needs a channel_max of 1 or more" % row["id"])
+    return rows
+
+
+def load_digests(path: Path | None = None) -> list:
+    """The "digests" of ci/ab-oracle-expected.json (DIGEST_KEYS); visits is a list of [dpr, seed]."""
+    return _load_rows(path, "digests", DIGEST_KEYS, ("leaf", "visits", "sha256", "cause", "test", "reason"))
+
+
+def pixel_delta(a, b) -> dict | None:
+    """What two readings of RGBA pixels differ by: {"channel_max": the most any of R, G, B differs, "alpha_equal": bool}; None when they are not two images of one size."""
+    images = [v for v in (a, b) if isinstance(v, dict) and v.get("enc") == "rgba8" and "data" in v]
+    if len(images) != 2 or (a.get("w"), a.get("h")) != (b.get("w"), b.get("h")):
+        return None
+    one, two = base64.b64decode(a["data"]), base64.b64decode(b["data"])
+    if len(one) != len(two) or len(one) != 4 * a["w"] * a["h"]:
+        return None
+    return {"channel_max": max(max(abs(x - y) for x, y in zip(one[c::4], two[c::4])) for c in range(3)), "alpha_equal": one[3::4] == two[3::4]}
+
+
+def apply_families(differences: list, families: list, os_name: str) -> tuple:
+    """(the differences no family covers, the covered ones with the id of the family, the stale families).
+
+    A family covers a difference of a leaf its pattern names (fnmatch, the second launch's prefix aside) when both sides are images of one size, the alpha is equal and no colour
+    channel differs by more than its channel_max. It is stale when no difference of the run is of a leaf of its pattern."""
+    left, covered, stale = list(differences), [], []
+    for entry in families:
+        if entry["os"] != os_name:
+            continue
+        of_family = [d for d in left if fnmatch.fnmatchcase(_bare(d["leaf"]), entry["leaf"])]
+        if not of_family:
+            stale.append(entry)
+        for d in of_family:
+            seen = d.get("pixels")
+            if seen and seen["alpha_equal"] and seen["channel_max"] <= entry["channel_max"]:
+                left.remove(d)
+                covered.append(dict(d, id=entry["id"]))
+    return left, covered, stale
+
+
+def digest_of(differences: list) -> str:
+    """The sha256 of the sorted list of (leaf, seed, dpr, published, candidate): one value or one visit that changes changes it. The values are the ones diff.json has."""
+    items = sorted(json.dumps([d["leaf"], d["seed"], d["dpr"], d["a"], d["b"]], sort_keys=True) for d in differences)
+    return hashlib.sha256("\n".join(items).encode()).hexdigest()
+
+
+def digest_rows(differences: list, os_name: str, visits, pattern: str, cause: str, test: str, reason: str) -> list:
+    """The "digests" rows of the leaves `pattern` names (fnmatch), one per leaf, from the differences of a run (its diff.json) over `visits` [(dpr, seed)]."""
+    leaves: dict = {}
+    for d in differences:
+        if fnmatch.fnmatchcase(_bare(d["leaf"]), pattern) and (d["dpr"], d["seed"]) in visits:
+            leaves.setdefault(_bare(d["leaf"]), []).append(d)
+    return [{"id": "%s-%s" % (os_name, leaf), "os": os_name, "leaf": leaf, "visits": sorted([dpr, seed] for dpr, seed in visits), "count": len(found),
+             "sha256": digest_of(found), "cause": cause, "test": test, "reason": reason} for leaf, found in sorted(leaves.items())]
+
+
+def apply_digests(differences: list, digests: list, os_name: str, seen: set, expected) -> tuple:
+    """(the differences no row covers, the covered ones with the id of the row, the stale rows).
+
+    A row is judged only when it names this os and this run made every visit it names (the rows of another seed set are not this run's). It covers all the differences of its leaf in
+    those visits or none of them: the count and the sha256 must both be the row's. It is stale when the leaf does not differ at all."""
+    left, covered, stale = list(differences), [], []
+    for entry in digests:
+        visits = {(dpr, seed) for dpr, seed in entry["visits"]}
+        if entry["os"] != os_name or not all(v in expected and v in seen for v in visits):
+            continue
+        found = [d for d in left if _bare(d["leaf"]) == entry["leaf"] and (d["dpr"], d["seed"]) in visits]
+        if not found:
+            stale.append(entry)
+        elif len(found) == entry["count"] and digest_of(found) == entry["sha256"]:
+            for d in found:
+                left.remove(d)
+                covered.append(dict(d, id=entry["id"]))
+    return left, covered, stale
+
+
 def _same_value(a, b) -> bool:
     """Equal as JSON says it (1 is not true, a list is its elements in order)."""
     return json.dumps(a, sort_keys=True) == json.dumps(b, sort_keys=True)
@@ -300,7 +413,8 @@ def difference_problem(d: dict) -> str:
 
 def compare_visits(a: dict, b: dict, noise: list, min_leaves: dict | None = None,
                    expected: tuple | None = None, relaunch: tuple | None = None,
-                   declared: list | None = None, os_name: str | None = None) -> dict:
+                   declared: list | None = None, os_name: str | None = None, families: list | None = None,
+                   digests: list | None = None) -> dict:
     """a and b map (dpr, seed) to the items of that visit (as the dump returns them).
 
     Returns the report: {"verdict": "green"|"red", "problems": [str], "differences":
@@ -313,7 +427,7 @@ def compare_visits(a: dict, b: dict, noise: list, min_leaves: dict | None = None
 
     `declared` is the rows of ci/ab-oracle-expected.json, applied only with the `os_name` of the leg: the A/B passes them, the A/A never does. A difference that a row covers exactly
     is not a problem and is listed in report["declared"] with the row's id; a row that this run does not show is a problem (stale) and its id is in report["stale"]."""
-    if declared and os_name is None:
+    if (declared or families or digests) and os_name is None:
         raise ValueError("declared differences are per os: say which (os_name)")
     min_leaves = MIN_LEAVES if min_leaves is None else min_leaves
     if expected is None:
@@ -354,6 +468,9 @@ def compare_visits(a: dict, b: dict, noise: list, min_leaves: dict | None = None
             if va != vb:
                 differences.append({"seed": seed, "dpr": dpr, "leaf": leaf, "a": _clip(va), "b": _clip(vb),
                                     "what": gate.describe(va, vb)})
+                measured = pixel_delta(va, vb)
+                if measured:
+                    differences[-1]["pixels"] = measured
         compared[visit_name(dpr, seed)] = count
         if skipped:
             cascade[visit_name(dpr, seed)] = skipped
@@ -378,6 +495,13 @@ def compare_visits(a: dict, b: dict, noise: list, min_leaves: dict | None = None
     if declared:
         differences, covered, stale = apply_declared(differences, declared, os_name, {k for k in a if k in b}, expected)
         problems += ["the declared difference %r (%s) does not show in this run: it is stale, remove it" % (e["id"], e["reason"]) for e in stale]
+    both = {k for k in a if k in b}
+    for rows, apply in ((families, lambda left: apply_families(left, families, os_name)), (digests, lambda left: apply_digests(left, digests, os_name, both, expected))):
+        if not rows:
+            continue
+        differences, more, gone = apply(differences)
+        covered, stale = covered + more, stale + gone
+        problems += ["the declared difference %r (%s) does not show in this run: it is stale, remove it" % (e["id"], e["reason"]) for e in gone]
     for d in differences:
         problems.append(difference_problem(d))
     return {"verdict": "red" if problems else "green", "problems": problems, "differences": differences, "tab_crashes": crashes,
@@ -408,9 +532,10 @@ def unpack(document: dict) -> dict:
 
 
 def judge(published: dict, candidate: dict, noise: list, extra_problems=(), expected: tuple | None = None,
-          relaunch: tuple | None = None, declared: list | None = None, os_name: str | None = None) -> dict:
+          relaunch: tuple | None = None, declared: list | None = None, os_name: str | None = None, families: list | None = None,
+          digests: list | None = None) -> dict:
     """The verdict on two sets of visits. `declared` and `os_name` are the A/B's: the rows of ci/ab-oracle-expected.json and the os of the leg; the A/A is judged without them."""
-    report = compare_visits(published, candidate, noise, expected=expected, relaunch=relaunch, declared=declared, os_name=os_name)
+    report = compare_visits(published, candidate, noise, expected=expected, relaunch=relaunch, declared=declared, os_name=os_name, families=families, digests=digests)
     if extra_problems:
         crashed = [x for x in report["problems"] if x.startswith(TAB_CRASH)]  # a tab that died is named before the exit code of the dump it left
         report["problems"] = crashed + list(extra_problems) + report["problems"][len(crashed):]
@@ -799,7 +924,7 @@ def run(candidate: str, candidate_seal: Path, leg: str, out: Path, engine_tag: s
     finally:
         shutil.rmtree(work, ignore_errors=True)
     noise = gate.load_exceptions().get("noise", [])
-    report = judge(dumps[engine_tag], dumps[CANDIDATE], noise, problems, expected=tuple(visits), declared=load_expected(), os_name=os_of_leg(leg))
+    report = judge(dumps[engine_tag], dumps[CANDIDATE], noise, problems, expected=tuple(visits), declared=load_expected(), os_name=os_of_leg(leg), families=load_families(), digests=load_digests())
     excuse_known_readings(report, dumps[engine_tag], dumps[CANDIDATE], out / "crash", (engine_tag, CANDIDATE), (binary, candidate))
     report.update(format=FORMAT, engine=engine_tag, leg=leg, seconds=round(time.time() - started),
                   visits=["%d@%s" % (seed, dpr) for dpr, seed in visits])
@@ -869,7 +994,7 @@ def run_ab(leg: str, out: Path, engine_tag: str, published: tuple | None = None,
         if candidate is None:
             return 0
         cand, pc = _dump_visits(CANDIDATE, candidate, candidate_seal, leg, visits, work, out, "dump-%s.json" % CANDIDATE)
-        report = judge(first, cand, noise, pc, expected=expected, declared=load_expected(), os_name=os_of_leg(leg))
+        report = judge(first, cand, noise, pc, expected=expected, declared=load_expected(), os_name=os_of_leg(leg), families=load_families(), digests=load_digests())
         excuse_known_readings(report, first, cand, out / "crash", (engine_tag, CANDIDATE), (binary, candidate))
         report.update(format=FORMAT, engine=engine_tag, leg=leg, seconds=round(time.time() - started), visits=asked)
         write_json(out / "diff.json", report)
@@ -923,7 +1048,7 @@ def recompare(directory: Path, engine_tag: str, visits: list | None = None, a_a:
         return 0 if report["verdict"] == "green" else 2
     candidate = unpack(json.loads((directory / ("dump-%s.json" % CANDIDATE)).read_text(encoding="utf-8")))
     leg = leg or ("win-x86_64" if sys.platform == "win32" else "linux-x86_64")
-    report = judge(published, candidate, gate.load_exceptions().get("noise", []), expected=tuple(visits), declared=load_expected(), os_name=os_of_leg(leg))
+    report = judge(published, candidate, gate.load_exceptions().get("noise", []), expected=tuple(visits), declared=load_expected(), os_name=os_of_leg(leg), families=load_families(), digests=load_digests())
     if (directory / "crash").is_dir():
         excuse_known_readings(report, published, candidate, directory / "crash", (engine_tag, CANDIDATE), (published_binary, candidate_binary))
     report.update(format=FORMAT, engine=engine_tag, visits=["%d@%s" % (seed, dpr) for dpr, seed in visits])
