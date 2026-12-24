@@ -7,7 +7,7 @@
   ],
   "defect": "a plain Playwright launch with the preferences of get_default_stealth_prefs got a second machine drawn at random: another declared screen, Windows version and network, and a viewport refused against a screen nobody asked for (F254)",
   "fix": "oss-invisible/playwright@4f1546fe8b24013a408e13390d3c82e921652e9c",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/playwright#803",
   "added": "2026-12-23"
  },
  {
