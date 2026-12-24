@@ -3,6 +3,9 @@
 The cores of every xdist worker of an e2e job land in one folder. Taken by moment, the core of a browser that died at launch
 went to a passing test of another worker, and the failing test said "no core file" (run 51590786889). Here two processes use
 `tests/_crash_cores.py` as two workers do: one starts a process, this one ends a test first.
+
+Neither of the two runs gdb: the core is a file of four bytes, and the gdb a Windows runner has on its PATH never ended on it
+(run 51602088713: the helper was still in gdb when the job cleaned up its orphan processes).
 """
 from __future__ import annotations
 
@@ -18,9 +21,12 @@ import _crash_cores
 pytestmark = pytest.mark.unit
 
 OTHER_WORKER = """
-import subprocess, sys
+import faulthandler, subprocess, sys
 import _crash_cores
 
+# Not the verdict of the test: a helper that hangs ends itself and writes on stderr the stack it was in.
+faulthandler.dump_traceback_later(120, exit=True)
+_crash_cores.gdb = lambda: None
 _crash_cores.lift_the_core_limit_of_the_session()
 browser = subprocess.Popen([sys.executable, "-c", ""])
 browser.wait()
@@ -38,7 +44,9 @@ def test_the_test_that_ends_first_leaves_the_core_of_another_worker(monkeypatch,
     monkeypatch.setenv("RUNNER_TEMP", str(tmp_path))
     monkeypatch.setenv("PYTHONPATH", str(Path(__file__).parent))
     monkeypatch.setattr(_crash_cores, "gdb", lambda: None)
-    other = subprocess.Popen([sys.executable, "-c", OTHER_WORKER], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+    errors = tmp_path / "other.err"
+    with errors.open("w") as sink:
+        other = subprocess.Popen([sys.executable, "-c", OTHER_WORKER], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=sink, text=True)
     try:
         pid = int(other.stdout.readline())
         core = cores / (name % pid)
@@ -49,7 +57,7 @@ def test_the_test_that_ends_first_leaves_the_core_of_another_worker(monkeypatch,
 
         other.stdin.write("\n")
         other.stdin.flush()
-        assert other.wait(timeout=60) == 0
+        assert other.wait() == 0, "the helper worker did not end well:\n%s" % errors.read_text(errors="replace")
     finally:
         other.kill()
         other.wait()
