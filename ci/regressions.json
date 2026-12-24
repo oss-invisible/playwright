@@ -7345,17 +7345,6 @@
   "added": "2026-12-24"
  },
  {
-  "test": "tests/unit/test_the_ca_of_the_lab_reaches_the_background_processes_of_the_browser.py::test_with_the_ca_in_the_store_of_the_machine_the_telemetry_name_is_not_excused",
-  "os": [
-   "linux",
-   "windows"
-  ],
-  "defect": "the background process of the browser that sends the telemetry did not have the CA of the lab DoH, refused it and put the name in a CONNECT on a road that accepts addresses",
-  "fix": "oss-invisible/playwright@018472c8feeeb5813895da38a70ace74061516fe",
-  "pr": "oss-invisible/playwright#0",
-  "added": "2026-12-24"
- },
- {
   "test": "tests/unit/test_the_ca_of_the_lab_reaches_the_background_processes_of_the_browser.py::test_two_workers_with_the_same_label_never_give_their_ca_the_same_name",
   "os": [
    "linux",
@@ -7451,6 +7440,39 @@
   ],
   "defect": "page.close written by the transport worker that takes it left ahead of a call of the page not awaited and still to write its first command (goto, evaluate, click): the navigation the client had asked for was never sent",
   "fix": "oss-invisible/playwright@a59110683f176d2fe6f755ba0d0c7462483fb8cc",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/unit/test_the_ca_of_the_lab_reaches_the_background_processes_of_the_browser.py::test_every_launch_behind_a_proxy_gives_the_ca_to_the_machine_and_a_launch_with_no_proxy_does_not",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the background process of the browser that sends the telemetry did not have the CA of the lab DoH, refused it and put the name in a CONNECT on a road that accepts addresses",
+  "fix": "oss-invisible/playwright@018472c8feeeb5813895da38a70ace74061516fe",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_the_http_proxy_helper_asks_for_credentials.py::test_the_telemetry_of_the_parent_may_be_named_only_on_the_road_of_the_launch",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the telemetry of the browser's parent, named in a CONNECT on the road of the launch, made a browser test red each time a ping left at a moment of its own",
+  "fix": "oss-invisible/playwright@07ccfa86463d400591f30e7ec4122e0a7bb43e0a",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_ab_network.py::test_the_telemetry_connects_of_the_browsers_parent_are_counted_in_the_evidence_and_are_no_leaf_whatever_their_number_and_another_opener_is_red",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the network A/B was red for two telemetry CONNECTs of the parent in one launch, a number that depends on the moment",
+  "fix": "oss-invisible/playwright@07ccfa86463d400591f30e7ec4122e0a7bb43e0a",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-24"
  }

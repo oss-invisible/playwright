@@ -866,7 +866,6 @@ def compare_transcripts(a: Dict[str, Any], b: Dict[str, Any], volatile: List[Dic
         problems.append("only %d leaves were compared, fewer than the floor of %d: a run that saw less than it should passes anything" % (len(compared), floor))
     problems += ["a direct connection: " + d for d in direct]
     problems += ["a page on the browser's road: " + r for r in road]
-    problems += telemetry_problems(a, label_a) + telemetry_problems(b, label_b)
     notes: List[str] = []
     problems += exit_lines(a, label_a, "A", notes) + exit_lines(b, label_b, "B", notes)
     problems += invariants
@@ -2583,27 +2582,24 @@ def sentinel_questions(lab: Lab) -> frozenset:
     return frozenset({PAGE_NAME, "_%d._https.%s" % (lab.site.port, PAGE_NAME)})
 
 
-#: The one CONNECT that is not a leaf: the ping the browser's parent sends to Mozilla's telemetry, through the proxy. The 77 and the 78 both ask the A and the AAAA of that name and the
-#: CONNECT leaves after the answer, inside or outside a window of a few seconds (77: 0 of 24 launches, 78: 3 of 12; runs 51558327726, 51581698206, 51585262718): no site can see it.
-#: Only this name, this port and this opener; the pingsender, another process, another name and a connection around the proxy (``direct``) stay compared. Counted per launch in
-#: ``transcript["evidence"]["telemetry_connects"]``; more than one in a launch is red (``telemetry_problems``).
+#: The one CONNECT that is not a leaf: the telemetry of the browser's parent through the proxy (``_doh_servers.parent_telemetry``, the rule of the lab: who sends it and why its number
+#: depends on the moment). The 77 and the 78 both ask the A and the AAAA of that name and the CONNECT leaves after the answer, inside or outside a window of a few seconds (77: 0 of 24
+#: launches, 78: 3 of 12; runs 51558327726, 51581698206, 51585262718): no site can see it. The pingsender, another process, another name and a connection around the proxy (``direct``)
+#: stay compared. Counted per launch in ``transcript["evidence"]["telemetry_connects"]``.
 TELEMETRY_TARGET = "incoming.telemetry.mozilla.org:443"
 TELEMETRY_CONNECTS: Dict[str, Any] = {}
 
 
 def telemetry_connect(event: Dict[str, Any]) -> bool:
-    return event.get("kind") == "connect" and event.get("target") == TELEMETRY_TARGET and event.get("opener") == "browser:parent"
+    import _doh_servers as ds
+
+    host, _, port = str(event.get("target")).rpartition(":")
+    return event.get("kind") == "connect" and port.isdigit() and ds.parent_telemetry(host, int(port), opener=event.get("opener"))
 
 
 def note_telemetry(lab: Lab, seed: int, launch_name: str) -> None:
     count = sum(1 for e in lab.rec.events if telemetry_connect(e))
     TELEMETRY_CONNECTS.setdefault(str(seed), {})[launch_name] = count
-
-
-def telemetry_problems(transcript: Dict[str, Any], side: str) -> List[str]:
-    found = (transcript.get("evidence") or {}).get("telemetry_connects") or {}
-    return ["%s, seed %s, launch %s: %d CONNECTs to %s by the browser's parent, more than one" % (side, seed, name, count, TELEMETRY_TARGET)
-            for seed, launches in sorted(found.items()) for name, count in sorted(launches.items()) if count > 1]
 
 
 def sentinel_signature(lab: Lab) -> Dict[str, Any]:
