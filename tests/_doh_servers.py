@@ -419,6 +419,8 @@ class FakeDoh:
         self.connections: List[Tuple[str, str]] = []
         #: The TLS handshakes that did not complete (a client that refused the certificate): (via, error).
         self.tls_failures: List[Tuple[str, str]] = []
+        #: The handshakes refused because the client does not know the CA of the lab (the alert ``unknown_ca``): (:func:`lab_event`, via). It orders them against the CONNECTs a proxy recorded.
+        self.unknown_ca: List[Tuple[int, str]] = []
         #: Every HTTP request that was not a well-formed DoH query: (via, method, target, status).
         self.bad_requests: List[Tuple[str, str, str, int]] = []
         self._lock = threading.Lock()
@@ -625,6 +627,8 @@ class FakeDoh:
         except (ssl.SSLError, OSError) as exc:
             with self._lock:
                 self.tls_failures.append((via, "%s: %s" % (type(exc).__name__, exc)))
+                if "UNKNOWN_CA" in str(exc).upper():
+                    self.unknown_ca.append((lab_event(), via))
             try:
                 sock.close()
             except OSError:
@@ -1339,6 +1343,20 @@ def zone_name_problems(double: object, doh: FakeDoh, zone: object) -> List[str]:
     return problems
 
 
+#: The one name :func:`excused_telemetry_connect` may excuse.
+TELEMETRY_HOST = "incoming.telemetry.mozilla.org"
+
+
+def excused_telemetry_connect(double: object, doh: FakeDoh, event: int, host: str, port: int) -> bool:
+    """True for the one CONNECT by NAME of a process that does not have the CA of the lab: ``host`` is :data:`TELEMETRY_HOST`, port 443, and the FakeDoh had, BEFORE that CONNECT, a TLS handshake
+    by way of this double refused for an unknown CA.
+
+    The browser sends its telemetry with ``firefox.exe --backgroundtask pingsender``, a process with a profile of its own, which the lab cannot give its CA. Its DoH lookup fails on the certificate of
+    the FakeDoh (805a1ff3, unknown issuer) and it falls back to the name in the CONNECT (run 51566562148 of e2e-cells, job of the probe of the processes; intermittent, one run of five). The CA of a
+    real DoH provider is a public one, so the product does not do this: it is the lab's. The same CONNECT without that refusal, and any other name, stay a problem."""
+    return host == TELEMETRY_HOST and port == 443 and any(via == double.name and refused < event for refused, via in list(doh.unknown_ca))
+
+
 def road_form_problems(double: object, doh: FakeDoh, zone: Optional[object] = None) -> List[str]:
     """What a test of the e2e files asks of the form of the road in one call: :func:`zone_name_problems` (``zone`` defaults to the zone of ``doh``,
     names added by the test included) and :func:`declared_forms_problems`, and, on a road that accepts addresses, that no CONNECT carried a name
@@ -1347,8 +1365,9 @@ def road_form_problems(double: object, doh: FakeDoh, zone: Optional[object] = No
     problems = zone_name_problems(double, doh, doh.names if zone is None else zone) + declared_forms_problems(double)
     if expected_form(double) == "address":
         doh_may_be_named = doh_server_target(double)[0] == DOH_HOST
-        named = [host for _event, host, port in list(double.connect_events)
-                 if not _is_address(host) and not (doh_may_be_named and host == DOH_HOST) and not is_destination(host, port)]   # the question of the exit is not a form of the road of the site
+        named = [host for event, host, port in list(double.connect_events)
+                 if not _is_address(host) and not (doh_may_be_named and host == DOH_HOST) and not is_destination(host, port)   # the question of the exit is not a form of the road of the site
+                 and not excused_telemetry_connect(double, doh, event, host, port)]
         if named:
             problems.append("%s was sent a NAME in a CONNECT on a road that accepts addresses: %s" % (double.name, named))
     return problems
@@ -1359,5 +1378,5 @@ __all__ = [
     "QTYPE_AAAA", "QTYPE_HTTPS", "RCODE_NXDOMAIN", "RCODE_OK", "RCODE_REFUSED", "RCODE_SERVFAIL", "DohAnswer", "DohGateway", "DohQuery",
     "FAILURE_KINDS", "FakeDoh", "Query",
     "answer_for", "build_response", "encode_query", "is_loopback", "make_certificate", "parse_query", "pump",
-    "relay", "wait_until", "declared_forms_problems", "declared_port_80", "doh_server_problems", "doh_server_target", "expected_form", "lab_event", "page_target", "plain_http_road", "road_form_problems", "zone_name_problems",
+    "relay", "wait_until", "declared_forms_problems", "declared_port_80", "doh_server_problems", "doh_server_target", "expected_form", "lab_event", "page_target", "plain_http_road", "road_form_problems", "excused_telemetry_connect", "zone_name_problems",
 ]

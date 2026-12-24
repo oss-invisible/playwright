@@ -123,6 +123,25 @@ OUTSIDE_LAB = "refused_outside_lab"
 PORT_NOT_ALLOWED = "connect_port_not_allowed"
 LITERAL_REFUSED = "literal_refused"
 AUTH_FAILED = "auth_failed"
+
+
+def demands_never_answered(records) -> list:
+    """The ``seq`` of every request without credentials (:data:`AUTH_FAILED`) that leaves its demand unanswered, over ``records`` of a proxy in the order they were written: the destination (target
+    and port) was asked AGAIN after it, and no request after it carried the credentials. A request that carried them later answers it, and so does nothing more for that destination (the browser gave it
+    up, or closed). Not a count and not "nothing without them once one had them": a channel gets the credentials when it is born, so those born before the first 407 leave without them even when they
+    arrive after one that has them (the first start of retail Firefox 159 sends three of them, run 51567212330 of e2e-cells; ours, whose CONNECT waits for the DoH, more, run 51565629619)."""
+    destinations: dict = {}
+    for index, record in enumerate(records):
+        target = record.get("target")
+        if isinstance(target, str):
+            destinations.setdefault((target.lower(), record.get("port")), []).append(record)
+    never = []
+    for asked in destinations.values():
+        for index, record in enumerate(asked):
+            later = asked[index + 1:]
+            if record.get("outcome") == AUTH_FAILED and later and all(r.get("outcome") == AUTH_FAILED for r in later):
+                never.append(record.get("seq"))
+    return never
 NO_METHOD = "no_method"
 BAD_REQUEST = "bad_request"
 NOT_SUPPORTED = "command_not_supported"

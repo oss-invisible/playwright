@@ -713,3 +713,53 @@ def test_the_connect_of_the_question_of_the_exit_is_not_a_connect_besides_the_do
     assert declared_forms_problems(_Double((host, 443))) == []
     problems = declared_forms_problems(_Double((host, 443), ("page-a.test", 443)))
     assert len(problems) == 1 and "page-a.test" in problems[0] and host not in problems[0], problems
+
+
+def test_the_telemetry_name_is_excused_only_after_the_ca_of_the_lab_was_refused(doh, road_that_accepts_addresses):
+    """The excuse of ``excused_telemetry_connect``: it asks the name, the port, a refusal for an unknown CA by way of this proxy, and before the CONNECT."""
+    telemetry = ("incoming.telemetry.mozilla.org", 443)
+    double = _Double((_echo_host(), 443), telemetry)      # the CONNECT of the telemetry is the event 1
+
+    def red():
+        return any("was sent a NAME in a CONNECT on a road that accepts addresses" in p for p in road_form_problems(double, doh))
+
+    assert red()                                   # no handshake refused
+    doh.unknown_ca[:] = [(0, "another-proxy")]
+    assert red()                                   # refused by way of another proxy
+    doh.unknown_ca[:] = [(2, double.name)]
+    assert red()                                   # refused after the CONNECT
+    doh.unknown_ca[:] = [(0, double.name)]
+    assert not red()
+    double = _Double((_echo_host(), 443), ("page-a.test", 443))
+    assert red()                                   # another name stays red
+
+
+
+def test_a_demand_of_credentials_left_unanswered_is_found_and_the_first_start_group_is_not():
+    """``demands_never_answered``: a destination asked again without the credentials and never with them is red; the group born before the first 407, a request abandoned once and one answered later are not."""
+    from _dualstack_proxies import AUTH_FAILED, demands_never_answered
+
+    def records(*asked):
+        return [{"seq": n, "target": target, "port": 443, "outcome": AUTH_FAILED if not signed else "no_address"} for n, (target, signed) in enumerate(asked, 1)]
+
+    assert demands_never_answered(records(("a.test", False), ("a.test", False), ("a.test", False))) == [1, 2]
+    assert demands_never_answered(records(("a.test", True), ("a.test", False), ("a.test", False))) == [2]      # asked again after a success, never with them
+    assert demands_never_answered(records(("a.test", False), ("b.test", False), ("a.test", True), ("a.test", False), ("a.test", True))) == []
+    assert demands_never_answered(records(("a.test", False), ("b.test", True))) == []
+
+
+def test_the_page_of_the_lab_takes_at_most_one_request_without_credentials():
+    """The two cells that judge the exchange with a proxy that asks the login read the same rule of the page of the lab: a second request without credentials for it is red, though a later one answers both."""
+    from _dualstack_proxies import AUTH_FAILED
+    from test_a_proxy_that_asks_for_a_password_serves_the_page_as_with_a_saved_login_on_retail_e2e import _wrong
+    from test_the_proxy_sees_one_request_without_credentials_for_the_captive_portal_e2e import judge
+
+    one, two, served = ({"seq": n, "target": "127.0.0.1", "port": 443, "outcome": outcome} for n, outcome in enumerate((AUTH_FAILED, AUTH_FAILED, "ok"), 1))
+    assert _wrong([one, served], 443) == []
+    assert any("for the port of the page at seq [1, 2]" in p for p in _wrong([one, two, served], 443))
+
+    def arm(portal):
+        return {"portal": portal, "site": [], "records": portal, "settled": True, "state": {"state": 1}}
+
+    assert judge(arm([one, served])) == []
+    assert any("2 request(s) without credentials for the portal" in p for p in judge(arm([one, two, served])))
