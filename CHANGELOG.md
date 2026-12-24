@@ -57,6 +57,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - On Windows the browser starts on any Windows 10 or later (build 10240 and up) again: the limit of 77.65.0, which refused a host below build 26100
   (Windows 11 24H2), is gone. What the browser calls in Windows follows the build of the host; what a page reads still follows the seed.
 - A `goto` made right after another one, while the page moves to another site, no longer ends the first with an error.
+- A `goto` made while the page was moving to another address by itself no longer fails with `NS_BINDING_ABORTED`.
+- On a loaded machine, a click, a key or a mouse move that the page answered after more than 5 seconds ended with an error. The wait is
+  now 30 seconds, as the default of every action.
+- On Linux, every page or context that was opened and closed left about 400 KB in the main process of the browser. A long session now
+  keeps its memory.
+- On Linux, a launch no longer ends, once in a while, with a crash of the browser in its first moments.
+- A key or a text sent by the client reaches the page as one of a keyboard does: what a listener puts in a microtask runs before the next
+  listener, and a `preventDefault()` asked there stops the character.
+- On Windows, a popup takes the focus also when a window of another program is in front of the browser.
 - On Linux at a fractional scale, a click on the last column of pixels of an open drop-down list closes it, as on Windows.
 - Localized font family names and optical-size names work from the first page.
 - On Linux, a bold made for a font with no bold face is applied and drawn under the same rules as on Windows.
