@@ -24,7 +24,8 @@ from _coherence import SEEDS, SEEDS_OF_ALL_VALUES, unread, verdicts  # noqa: E40
 def _attempt(path: Path) -> int:
     """The attempt of the run in the name of the artifact the file came in (0 for a file that is in none)."""
     for part in path.parts:
-        match = re.match(r"invpw-evidence-(?:linux|windows)-\d+-\d+-(\d+)", part)
+        # the parts of the e2e (invpw-evidence-<os>-<part>-<run>-<attempt>) and the parts of a row (invpw-evidence-rows-<os>-<row>-<part>-<run>-<attempt>)
+        match = re.match(r"invpw-evidence-(?:rows-)?(?:linux|windows)-(?:[\w.]+-)?\d+-\d+-(\d+)", part)
         if match:
             return int(match.group(1))
     return 0
