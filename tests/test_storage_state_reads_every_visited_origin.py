@@ -71,10 +71,10 @@ def test_two_pages_of_one_origin_list_it_once():
 
 def test_only_web_origins_are_visited_and_each_once():
     context = _context(
-        ["about:blank", "data:text/html,x", "http://user:pass@one.test:8080/a", "http://one.test:8080/b", "https://two.test/",
+        ["about:blank", "data:text/html,x", "http://user:pass@127.0.0.1:8080/a", "http://127.0.0.1:8080/b", "https://two.test/",
          "", "blob:http://three.test/1"], [], {})
 
-    assert list(context.visited_origins) == ["http://one.test:8080", "https://two.test"]
+    assert list(context.visited_origins) == ["http://127.0.0.1:8080", "https://two.test"]
 
 
 def test_indexed_db_is_refused_before_anything_is_read():
