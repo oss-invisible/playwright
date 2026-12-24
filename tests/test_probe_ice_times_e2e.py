@@ -25,7 +25,8 @@ DECLARED = "192.168.31.7"
 PAGE = b"""<!doctype html><meta charset=utf-8><pre id=o></pre><script>
 (async () => {
   if (location.search === '?mic') await navigator.mediaDevices.getUserMedia({audio: true});
-  const cfg = location.search === '?stun' ? {iceServers: [{urls: 'stun:192.0.2.1:3478'}]} : {};
+  const q = new URLSearchParams(location.search);
+  const cfg = q.has('stun') ? {iceServers: [{urls: 'stun:' + q.get('stun')}]} : {};
   const a = new RTCPeerConnection(cfg), b = new RTCPeerConnection(cfg);
   const times = {};
   const timed = async (name, pc, d) => { const t = performance.now(); await pc.setLocalDescription(d); await done(pc); times[name] = [Math.round(performance.now() - t), pc.iceGatheringState]; };
@@ -99,8 +100,43 @@ def _kind(address, own):
     return "other-private" if ip.is_private or ip.is_link_local else "public"
 
 
+class _SilentStun:
+    """A STUN server that answers nothing, on the machine's own IPv4 (not the loopback): it counts what reaches it."""
+
+    def __init__(self):
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect(("192.0.2.1", 9))
+            host = s.getsockname()[0]
+        assert not ipaddress.ip_address(host).is_loopback
+        self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        self.sock.bind((host, 0))
+        self.server = "%s:%d" % (host, self.sock.getsockname()[1])
+        self.got = []
+        threading.Thread(target=self._read, daemon=True).start()
+
+    def _read(self):
+        while True:
+            try:
+                data, _ = self.sock.recvfrom(2048)
+            except OSError:
+                return
+            self.got.append((time.monotonic(), len(data)))
+
+
+def _candidates(sdp):
+    """(type, transport, kind of address) of every candidate line."""
+    out = []
+    for line in sdp.splitlines():
+        if line.startswith("a=candidate:"):
+            words = line.split()
+            out.append((words[7], words[2].lower(), "mdns" if words[4].endswith(".local") else
+                        "unspecified" if ipaddress.ip_address(words[4]).is_unspecified else
+                        "private" if ipaddress.ip_address(words[4]).is_private else "public"))
+    return out
+
+
 def _result(read):
-    deadline = time.monotonic() + 90
+    deadline = time.monotonic() + 200
     while time.monotonic() < deadline:
         text = read()
         if text:
@@ -123,7 +159,8 @@ def test_ice_gathering_behind_a_proxy_takes_what_it_takes_on_retail(stun, sdp_pa
     if not binary:
         pytest.skip("no patched binary (set STEALTHFOX_E2E_BINARY)")
     machine = _machine_addresses()
-    url = sdp_page + ("?stun" if stun else "")
+    silent = _SilentStun()
+    url = sdp_page + ("?stun=" + silent.server if stun else "")
     media = {}
     monkeypatch.setenv(NETWORK_ENV, V4_ONLY)
 
@@ -133,6 +170,7 @@ def test_ice_gathering_behind_a_proxy_takes_what_it_takes_on_retail(stun, sdp_pa
         page = browser.new_context().new_page()
         page.goto(url, wait_until="load", timeout=60000)
         ours = _result(lambda: page.evaluate("() => document.getElementById('o').textContent"))
+    ours_wire = (len(silent.got), socks5_tcp_only.udp_associate_attempts)
 
     with RetailSession(retail_executable(), 1.0) as session:
         driver = RetailDriver(session)
@@ -145,7 +183,11 @@ def test_ice_gathering_behind_a_proxy_takes_what_it_takes_on_retail(stun, sdp_pa
         driver.goto(url)
         retail = _result(lambda: driver.eval("document.getElementById('o').textContent"))
 
+    retail_wire = (len(silent.got) - ours_wire[0], socks5_tcp_only.udp_associate_attempts - ours_wire[1])
+    silent.sock.close()
     report = "P920 stun=%s ours=%r retail=%r" % (stun, ours["times"], retail["times"])
+    report += " | F345 (datagrams at the STUN, UDP associates) ours=%r retail=%r | candidates of the offer ours=%r retail=%r" % (
+        ours_wire, retail_wire, _candidates(ours["offer"]), _candidates(retail["offer"]))
     warnings.warn(report)
     for name in ("offer", "answer"):
         assert ours["times"][name][1] == retail["times"][name][1] == "complete", report
