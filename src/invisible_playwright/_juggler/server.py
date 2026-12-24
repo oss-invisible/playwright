@@ -3064,12 +3064,16 @@ class ResponseDispatcher(Dispatcher):
         "httpVersion": "op_http_version",
     }
 
+    #: The status the engine said; on the class for a response built without one.
+    status = 0
+
     def __init__(self, server, request: RequestDispatcher,
                  params: Dict) -> None:
         self.request = request
         self._headers = _pack_headers(
             _one_per_cookie(_headers_array(params.get("headers"))))
         self.protocol_version = params.get("protocolVersion") or ""
+        self.status = params.get("status") or 0
         self.status_text = params.get("statusText") or ""
         #: The body as the engine measured it, from `Network.requestFinished`;
         #: None until then, and for a request that failed.
@@ -3087,7 +3091,7 @@ class ResponseDispatcher(Dispatcher):
         # thought about. Matching the driver costs one word.
         super().__init__(server, request, {
             "url": request.url,
-            "status": params.get("status") or 0,
+            "status": self.status,
             "statusText": params.get("statusText") or "",
             "headers": _unpack_headers(self._headers),
             "request": request.channel,
@@ -3149,7 +3153,7 @@ class ResponseDispatcher(Dispatcher):
         # the request can no longer end (its page is gone, or the connection).
         self.request.wait_end()
         # The serie's refusal, with its words: a redirect has no body to hand out.
-        if 300 <= self.initializer["status"] <= 399:
+        if 300 <= self.status <= 399:
             raise ProtocolException("Response body is unavailable for redirect responses")
         rid = self.request.request_id
 
@@ -4445,7 +4449,7 @@ class PageDispatcher(Dispatcher):
             # A redirect stays until the next hop names it, as in Playwright's
             # server (`FFNetworkManager._onRequestFinished`).
             if (request is None or request.disposed or request.response is None
-                    or request.response.initializer["status"] not in self.REDIRECTS):
+                    or request.response.status not in self.REDIRECTS):
                 self._requests.pop(params.get("requestId"), None)
             if request is not None and not request.disposed:
                 if request.response is not None:
