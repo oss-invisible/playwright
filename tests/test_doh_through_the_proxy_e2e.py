@@ -675,5 +675,5 @@ def test_a_doh_that_would_fail_the_lookups_leaves_the_name_to_the_proxy(firefox_
         assert "page-a.test" in [q.name for q in doh.queries], "the name of the page was never looked up at the DoH" + why
         assert named == {"127.0.0.1"}, "the page must be reached by address: the DoH answers inside the time of its confirmation; the gateway was asked for %s" % sorted(named) + why
     else:
-        assert named == {"page-a.test"}, "the page must be reached by name: a lookup would not be answered in time; the gateway was asked for %s" % sorted(named) + why
+        assert named == {"page-a.test"}, "the page must be reached by name: the confirmation is not answered in time; the gateway was asked for %s" % sorted(named) + why
     assert watcher.direct == [], "the browser connected past the gateway: %s" % watcher.describe()
