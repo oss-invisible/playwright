@@ -372,6 +372,7 @@
   "tests": [
    "tests/test_a_drag_from_the_top_into_a_frame_of_another_site_e2e.py",
    "tests/test_content_reads_as_on_stock_e2e.py",
+   "tests/test_a_point_that_is_covered_is_reached_by_another_scroll_as_on_stock_e2e.py",
    "tests/test_a_position_lands_inside_the_border_as_on_stock_e2e.py",
    "tests/test_a_press_outside_an_open_datalist_list_ends_as_on_stock_e2e.py",
    "tests/test_an_h264_stream_that_declares_a_reorder_depth_over_sixteen_ends_as_on_stock_e2e.py"
