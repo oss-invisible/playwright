@@ -1,13 +1,14 @@
-"""Probe, not for merge (P9.20): the time of ICE gathering behind a proxy, ours against the retail 159 in the same job.
+"""Probe, not for merge (F345): ICE gathering of a user at home with no proxy (retail 159) against ours behind a SOCKS5 proxy that only carries TCP.
 
-The page itself gathers (offer and answer) and writes the two SDPs into the document; both browsers go through the same local SOCKS5 proxy. Ours declares one
-adapter (192.168.31.7): no address of the machine under it may appear, and every address field has the kind retail shows on its own machine."""
+The same page, three cases (no STUN server, one that answers, one whose datagrams are dropped), the two arms taking turns. It reports every candidate with
+its instant and the gathering state over time; it judges nothing but that every gathering was read."""
 from __future__ import annotations
 
 import http.server
 import ipaddress
 import json
 import socket
+import struct
 import threading
 import time
 import warnings
@@ -20,25 +21,26 @@ from test_webrtc_realness import _e2e_binary, _launch
 
 pytestmark = [pytest.mark.e2e, pytest.mark.usefixtures("the_udp_line")]
 
-DECLARED = "192.168.31.7"
-
 PAGE = b"""<!doctype html><meta charset=utf-8><pre id=o></pre><script>
 (async () => {
-  if (location.search === '?mic') await navigator.mediaDevices.getUserMedia({audio: true});
   const q = new URLSearchParams(location.search);
-  const cfg = q.has('stun') ? {iceServers: [{urls: 'stun:' + q.get('stun')}]} : {};
-  const a = new RTCPeerConnection(cfg), b = new RTCPeerConnection(cfg);
-  const times = {};
-  const timed = async (name, pc, d) => { const t = performance.now(); await pc.setLocalDescription(d); await done(pc); times[name] = [Math.round(performance.now() - t), pc.iceGatheringState]; };
-  a.createDataChannel('x');
-  const done = pc => new Promise(r => { const f = () => { if (pc.iceGatheringState === 'complete') r(); };
-    pc.addEventListener('icegatheringstatechange', f); f(); setTimeout(r, 60000); });
-  await timed('offer', a, await a.createOffer());
-  await b.setRemoteDescription(a.localDescription);
-  await timed('answer', b, await b.createAnswer());
-  document.getElementById('o').textContent = JSON.stringify({offer: a.localDescription.sdp, answer: b.localDescription.sdp, times});
+  const pc = new RTCPeerConnection(q.has('stun') ? {iceServers: [{urls: 'stun:' + q.get('stun')}]} : {});
+  pc.createDataChannel('x');
+  const offer = await pc.createOffer();
+  const events = [], t0 = performance.now(), at = () => Math.round(performance.now() - t0);
+  pc.onicecandidate = e => events.push([at(), 'cand', e.candidate ? e.candidate.candidate : null]);
+  const end = new Promise(r => { pc.onicegatheringstatechange = () => { events.push([at(), 'state', pc.iceGatheringState]); if (pc.iceGatheringState === 'complete') r(); };
+    setTimeout(r, 45000); });
+  await pc.setLocalDescription(offer);
+  events.push([at(), 'sld', pc.iceGatheringState]);
+  await end;
+  document.getElementById('o').textContent = JSON.stringify({total: at(), state: pc.iceGatheringState, events});
 })().catch(e => { document.getElementById('o').textContent = JSON.stringify({error: String(e)}); });
 </script>"""
+
+#: The address the answering server gives back: documentation range, so that the srflx candidate is never the host one.
+MAPPED = ("203.0.113.7", 40000)
+COOKIE = 0x2112A442
 
 
 class _Page(http.server.BaseHTTPRequestHandler):
@@ -54,89 +56,47 @@ class _Page(http.server.BaseHTTPRequestHandler):
 
 
 @pytest.fixture
-def sdp_page():
+def ice_page():
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _Page)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     yield "http://127.0.0.1:%d/" % server.server_address[1]
     server.shutdown()
 
 
-def _machine_addresses():
-    found = {info[4][0] for info in socket.getaddrinfo(socket.gethostname(), None)}
-    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
-        s.connect(("192.0.2.1", 9))        # sends nothing: only asks which address the default route would use
-        found.add(s.getsockname()[0])
-    return {a.split("%")[0] for a in found if not ipaddress.ip_address(a.split("%")[0]).is_loopback}
+class _Stun:
+    """A STUN server on the machine's own IPv4 (not the loopback). It counts what reaches it and answers a binding request only if asked to."""
 
-
-def _literals(sdp):
-    """(field, address) of every place an SDP writes an address."""
-    out = []
-    for line in sdp.splitlines():
-        words = line.split()
-        if line.startswith("c="):
-            out.append(("c", words[-1]))
-        elif line.startswith("o="):
-            out.append(("o", words[-1]))
-        elif line.startswith("a=rtcp:") and len(words) == 4:
-            out.append(("a=rtcp", words[-1]))
-        elif line.startswith("a=candidate:"):
-            out.append(("candidate", words[4]))
-            if "raddr" in words:
-                out.append(("raddr", words[words.index("raddr") + 1]))
-    return out
-
-
-def _kind(address, own):
-    if address in own:
-        return "own"
-    if address.endswith(".local"):
-        return "mdns"
-    ip = ipaddress.ip_address(address)
-    if ip.is_unspecified:
-        return "unspecified"
-    if ip.is_loopback:
-        return "loopback"
-    return "other-private" if ip.is_private or ip.is_link_local else "public"
-
-
-class _SilentStun:
-    """A STUN server that answers nothing, on the machine's own IPv4 (not the loopback): it counts what reaches it."""
-
-    def __init__(self):
+    def __init__(self, answers):
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
             s.connect(("192.0.2.1", 9))
             host = s.getsockname()[0]
         assert not ipaddress.ip_address(host).is_loopback
+        self.answers = answers
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.sock.bind((host, 0))
         self.server = "%s:%d" % (host, self.sock.getsockname()[1])
-        self.got = []
+        self.got = 0
         threading.Thread(target=self._read, daemon=True).start()
 
     def _read(self):
         while True:
             try:
-                data, _ = self.sock.recvfrom(2048)
+                data, peer = self.sock.recvfrom(2048)
+            except ConnectionResetError:
+                continue
             except OSError:
                 return
-            self.got.append((time.monotonic(), len(data)))
-
-
-def _candidates(sdp):
-    """(type, transport, kind of address) of every candidate line."""
-    out = []
-    for line in sdp.splitlines():
-        if line.startswith("a=candidate:"):
-            words = line.split()
-            out.append((words[7], words[2].lower(), "mdns" if words[4].endswith(".local") else
-                        "unspecified" if ipaddress.ip_address(words[4]).is_unspecified else
-                        "private" if ipaddress.ip_address(words[4]).is_private else "public"))
-    return out
+            self.got += 1
+            if self.answers and len(data) >= 20 and data[:2] == b"\x00\x01":
+                port = MAPPED[1] ^ (COOKIE >> 16)
+                address = struct.unpack("!I", socket.inet_aton(MAPPED[0]))[0] ^ COOKIE
+                value = struct.pack("!BBHI", 0, 1, port, address)
+                attribute = struct.pack("!HH", 0x0020, len(value)) + value
+                self.sock.sendto(struct.pack("!HH", 0x0101, len(attribute)) + data[4:20] + attribute, peer)
 
 
 def _result(read):
-    deadline = time.monotonic() + 200
+    deadline = time.monotonic() + 80
     while time.monotonic() < deadline:
         text = read()
         if text:
@@ -144,64 +104,55 @@ def _result(read):
             assert "error" not in got, got["error"]
             return got
         time.sleep(0.2)
-    raise AssertionError("the page never wrote its SDPs")
+    raise AssertionError("the page never wrote its result")
 
 
-def _proxy_prefs(port):
-    return {"network.proxy.type": 1, "network.proxy.socks": "127.0.0.1", "network.proxy.socks_port": port,
-            "network.proxy.socks_version": 5, "network.proxy.socks_remote_dns": True,
-            "network.proxy.allow_hijacking_localhost": True, "network.proxy.no_proxies_on": ""}
+def _short(event):
+    at, what, value = event
+    if what != "cand":
+        return "%d %s=%s" % (at, what, value)
+    if not value:
+        return "%d cand=end" % at
+    words = value.split()
+    address = words[4]
+    kind = "mdns" if address.endswith(".local") else "mapped" if address == MAPPED[0] else \
+        "unspecified" if ipaddress.ip_address(address).is_unspecified else "private" if ipaddress.ip_address(address).is_private else "public"
+    extra = " " + words[words.index("tcptype") + 1] if "tcptype" in words else ""
+    return "%d %s/%s/%s%s" % (at, words[7], words[2].lower(), kind, extra)
 
 
-@pytest.mark.parametrize("stun", [False, True], ids=["no-server", "silent-stun"])
-def test_ice_gathering_behind_a_proxy_takes_what_it_takes_on_retail(stun, sdp_page, socks5_tcp_only, monkeypatch):
+def test_ice_of_a_home_user_without_a_proxy_and_ours_behind_tcp_only(ice_page, socks5_tcp_only, monkeypatch):
     binary = _e2e_binary()
     if not binary:
         pytest.skip("no patched binary (set STEALTHFOX_E2E_BINARY)")
-    machine = _machine_addresses()
-    silent = _SilentStun()
-    url = sdp_page + ("?stun=" + silent.server if stun else "")
-    media = {}
     monkeypatch.setenv(NETWORK_ENV, V4_ONLY)
-
     prefs = {"network.proxy.allow_hijacking_localhost": True, "network.proxy.no_proxies_on": "",
-             "media.peerconnection.ice.obfuscate_host_addresses": True, **media}
-    with _launch(binary_path=binary, proxy={"server": "socks5://127.0.0.1:%d" % socks5_tcp_only.port}, extra_prefs=prefs, seed=42) as browser:
-        page = browser.new_context().new_page()
-        page.goto(url, wait_until="load", timeout=60000)
-        ours = _result(lambda: page.evaluate("() => document.getElementById('o').textContent"))
-    ours_wire = (len(silent.got), socks5_tcp_only.udp_associate_attempts)
-
-    with RetailSession(retail_executable(), 1.0) as session:
+             "media.peerconnection.ice.obfuscate_host_addresses": True}
+    read = "() => document.getElementById('o').textContent"
+    read_count = 0
+    with _launch(binary_path=binary, proxy={"server": "socks5://127.0.0.1:%d" % socks5_tcp_only.port}, extra_prefs=prefs, seed=42) as browser, \
+            RetailSession(retail_executable(), 1.0) as session:
         driver = RetailDriver(session)
-        driver.goto(url)
-        direct = _result(lambda: driver.eval("document.getElementById('o').textContent"))
-        direct_report = "F345 retail without a proxy: times %r, candidates of the offer %r" % (direct["times"], _candidates(direct["offer"]))
-        driver.goto("about:blank")
-        driver.chrome.script(
-            "for (const [k, v] of Object.entries(arguments[0])) {"
-            " if (typeof v === 'boolean') Services.prefs.setBoolPref(k, v);"
-            " else if (typeof v === 'number') Services.prefs.setIntPref(k, v);"
-            " else Services.prefs.setStringPref(k, v); } return JSON.stringify({});",
-            ({**_proxy_prefs(socks5_tcp_only.port), **media},))
-        driver.goto(url)
-        retail = _result(lambda: driver.eval("document.getElementById('o').textContent"))
-        prefs_read = driver.chrome.script(
-            "const d = Services.prefs.getDefaultBranch(''); const out = {};"
-            " for (const n of ['media.peerconnection.ice.proxy_only', 'media.peerconnection.ice.proxy_only_if_behind_proxy',"
-            " 'media.peerconnection.ice.proxy_only_if_pbmode', 'media.peerconnection.ice.default_address_only',"
-            " 'media.peerconnection.ice.no_host', 'media.peerconnection.mtransport_process', 'network.process.enabled']) {"
-            " let dv = null; try { dv = d.getBoolPref(n); } catch (e) {}"
-            " out[n] = [Services.prefs.getBoolPref(n, null), dv, Services.prefs.prefHasUserValue(n)]; }"
-            " return JSON.stringify(out);", ())
-        warnings.warn("%s | F345 retail behind the proxy, prefs [value, default, user value]: %s" % (direct_report, prefs_read))
-
-    retail_wire = (len(silent.got) - ours_wire[0], socks5_tcp_only.udp_associate_attempts - ours_wire[1])
-    silent.sock.close()
-    report = "P920 stun=%s ours=%r retail=%r" % (stun, ours["times"], retail["times"])
-    report += " | F345 (datagrams at the STUN, UDP associates) ours=%r retail=%r | candidates of the offer ours=%r retail=%r" % (
-        ours_wire, retail_wire, _candidates(ours["offer"]), _candidates(retail["offer"]))
-    warnings.warn(report)
-    for name in ("offer", "answer"):
-        assert ours["times"][name][1] == retail["times"][name][1] == "complete", report
-        assert abs(ours["times"][name][0] - retail["times"][name][0]) <= max(100, retail["times"][name][0] // 4), report
+        for rep in (1, 2):
+            for case in ("none", "answering", "silent"):
+                for arm in ("retail", "ours"):
+                    stun = _Stun(case == "answering") if case != "none" else None
+                    url = ice_page + ("?stun=" + stun.server if stun else "?n=%d%s" % (rep, arm))
+                    associates = socks5_tcp_only.udp_associate_attempts
+                    if arm == "retail":
+                        driver.goto(url)
+                        got = _result(lambda: driver.eval("document.getElementById('o').textContent"))
+                        driver.goto("about:blank")
+                    else:
+                        context = browser.new_context()
+                        page = context.new_page()
+                        page.goto(url, wait_until="load", timeout=60000)
+                        got = _result(lambda: page.evaluate(read))
+                        context.close()
+                    warnings.warn("F345 rep%d %s %s total=%d %s stun_got=%s udp_associates=%d | %s" % (
+                        rep, case, arm, got["total"], got["state"], stun.got if stun else "-",
+                        socks5_tcp_only.udp_associate_attempts - associates, "; ".join(_short(e) for e in got["events"])))
+                    read_count += 1
+                    if stun:
+                        stun.sock.close()
+    assert read_count == 12
