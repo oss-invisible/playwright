@@ -24,6 +24,7 @@ import datetime
 import ipaddress
 import json
 import os
+import secrets
 import ssl
 import subprocess
 import tempfile
@@ -99,7 +100,9 @@ class LabCa:
         self.label = label
         now = datetime.datetime.now(datetime.timezone.utc)
         self._key = ec.generate_private_key(ec.SECP256R1())
-        self._name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, label)])
+        # A name of its own for each CA. The CA of another worker can be in the Root store of the machine (``trust_in_the_machine_store``): a trusted root with the name of this issuer and
+        # another key makes the engine answer SEC_ERROR_BAD_SIGNATURE in place of the unknown issuer, and ``ignore_https_errors`` overrides only the second.
+        self._name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "%s %s" % (label, secrets.token_hex(8)))])
         self._cert = (x509.CertificateBuilder().subject_name(self._name).issuer_name(self._name).public_key(self._key.public_key())
                       .serial_number(x509.random_serial_number()).not_valid_before(now - datetime.timedelta(days=1))
                       .not_valid_after(now + datetime.timedelta(days=90))

@@ -7356,6 +7356,17 @@
   "added": "2026-12-24"
  },
  {
+  "test": "tests/unit/test_the_ca_of_the_lab_reaches_the_background_processes_of_the_browser.py::test_two_workers_with_the_same_label_never_give_their_ca_the_same_name",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "every CA of the lab had the same name: with the CA of one worker in the Root store of the machine the engine took it for the issuer of the others, a bad signature that ignore_https_errors does not override, and their DoH lookups failed",
+  "fix": "oss-invisible/playwright@f710ce02224a7e7a184d75fd3b01930098379a31",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
+ },
+ {
   "test": "tests/test_pointer_server.py::test_a_plain_action_draws_the_walk_the_client_used_to_draw[session_a]",
   "os": [
    "linux",
