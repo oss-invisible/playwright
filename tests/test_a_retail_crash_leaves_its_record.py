@@ -61,9 +61,10 @@ def evidence(tmp_path, monkeypatch):
     monkeypatch.setenv("RUNNER_TEMP", str(tmp_path))
     monkeypatch.setattr(ci_crash_evidence, "gdb_report", lambda *a, **k: GDB_TEXT)
     monkeypatch.setattr(ci_crash_evidence, "kernel_core_pattern", lambda: None)
-    monkeypatch.setattr(retail.sys, "platform", "linux")
-    monkeypatch.setattr(retail._crash_cores, "lift_the_core_limit_of_the_session", lambda: None)
-    monkeypatch.setattr(retail, "end_session_processes", lambda *a: [])
+    monkeypatch.setattr(sys, "platform", "linux")
+    if hasattr(retail, "_crash_cores"):
+        monkeypatch.setattr(retail._crash_cores, "lift_the_core_limit_of_the_session", lambda: None)
+    monkeypatch.setattr(retail, "end_session_processes", lambda *a: [], raising=False)
     return tmp_path / "invpw-evidence" / "retail-crash"
 
 
