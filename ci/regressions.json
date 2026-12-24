@@ -7244,5 +7244,16 @@
   "fix": "oss-invisible/playwright@4c441a9b0b9c47fe96eab6ff887cca392f51758c",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_a_launch_tells_the_core_it_is_behind_a_proxy.py::test_a_launch_through_a_proxy_tells_the_core_it_is_proxied",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the launch of the server did not tell the core it was behind a proxy: with no security state in the profile the browser fetched Mozilla's security lists through the user's proxy at every start, about 32 MB (run 51563333686)",
+  "fix": "oss-invisible/playwright@34df16cb09b8f81489efdc110707e805860d5cfa",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
  }
 ]

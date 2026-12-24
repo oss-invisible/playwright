@@ -72,7 +72,6 @@ DIMENSIONS = {
     "codecs": ("media.av1.enabled", "media.encoder.webm.enabled", "media.mp4.enabled", "media.webm.enabled",
                P + "media.decode_support"),
     "dark_theme": ("ui.systemUsesDarkTheme", "layout.css.prefers-color-scheme.content-override"),
-    "render_noise": (P + "fpp.hw_seed",),
 }
 #: Dimensions that are not prefs: the label of the device the persona declares (the prefs carry only its blocklist
 #: outcome, gfx_feature_status, which has fewer values than there are devices).
@@ -80,6 +79,8 @@ PROFILE_DIMENSIONS = ("gfx_device",)
 ALL_DIMENSIONS = tuple(DIMENSIONS) + PROFILE_DIMENSIONS
 #: Prefs that vary and are not covered, with the reason: a dimension with hundreds of values cannot be visited.
 EXCLUDED = {
+    P + "fpp.hw_seed": "the render noise seed: drawn from the seed over every positive int32, so no class of seeds "
+                       "reaches its values; its tests are of the seed itself",
     P + "media.enumeration_ms": "the time of the first enumerateDevices(): a draw from its own stream, hundreds of values, "
                                 "no class of seeds to cover",
     P + "storage.disk_capacity_kib": "the size of the volume: a disk size and the partitions beside it, each a draw of its "

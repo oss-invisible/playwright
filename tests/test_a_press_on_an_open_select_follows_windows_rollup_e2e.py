@@ -200,6 +200,11 @@ def _heard(page: Any, want_events: List[List[Any]]) -> bool:
     return page.evaluate("() => window.__read()")["events"] == want_events
 
 
+#: Where the select is on the screen: whether the platform takes a press for one on the anchor is decided in whole CSS pixels of the screen, so it depends on the window's origin.
+PLACE_JS = """() => { const r = document.getElementById('s').getBoundingClientRect();
+  return {mozInnerScreenX, mozInnerScreenY, devicePixelRatio, select: [r.x, r.y, r.width, r.height]}; }"""
+
+
 def _past_the_double_click_time(page: Any) -> None:
     """A second press within 500 ms and 4 pixels of the opening one is a WM_LBUTTONDBLCLK on Windows, which nsWindow::DealWithPopups does not take as a rollup (it lists the DOWN messages only). The retail records these cases
     come from closed the popup with the second press, so their presses were further apart than that; the client's mouse waits the same."""
@@ -249,7 +254,8 @@ def test_a_press_on_the_anchor_of_an_open_select_is_not_heard_but_its_release_is
             with _fresh_page(browser, chrome, sites.url("A", "/page")) as page:
                 _open_select(page, chrome)
                 want = {"events": ev(("pointerup", "s"), ("mouseup", "s"), ("click", "s")), "select": "closed", "active": "s", "selectedIndex": 0}
-                problems.append(_press_case(page, chrome, "%s, %s" % (case, name), lambda *, point=point: page.mouse.click(*point), want))
+                label = "%s, %s (point sent %r, %s)" % (case, name, point, json.dumps(page.evaluate(PLACE_JS)))
+                problems.append(_press_case(page, chrome, label, lambda *, point=point: page.mouse.click(*point), want))
     assert not [p for p in problems if p], "a press on the anchor of the open dropdown did not roll it up as the platform does:\n  " + "\n  ".join(p for p in problems if p)
 
 

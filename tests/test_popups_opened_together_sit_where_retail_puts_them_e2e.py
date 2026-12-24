@@ -19,7 +19,7 @@ from typing import Any, Dict
 
 import pytest
 from _fission_frames import Sites
-from _retail_reference import PlaywrightDriver, RetailDriver, RetailSession, retail_executable
+from _retail_reference import SEND_JS, BrokenControl, PlaywrightDriver, RetailDriver, RetailSession, retail_executable
 from _waits import GESTURE_NEVER_EXPIRES, wait_until
 
 pytestmark = pytest.mark.e2e
@@ -32,7 +32,8 @@ PAGE = """<!doctype html><title>opener</title>
 const wins = [];
 document.getElementById("open").onclick = () => wins.push(window.open("/popup?" + wins.length, "_blank", "width=500,height=400"));
 setInterval(() => {
-  document.getElementById("out").textContent = JSON.stringify(wins.map(w => w && w.document.readyState === "complete" && w.outerWidth > 0
+  // window.open answers with the first, empty document, already complete: the popup has come when the one it asked for is there
+  document.getElementById("out").textContent = JSON.stringify(wins.map(w => w && w.location.pathname === "/popup" && w.document.readyState === "complete" && w.outerWidth > 0
       ? [w.screenX, w.screenY, w.outerWidth, w.outerHeight, w.innerWidth, w.innerHeight] : null));
 }, 100);
 </script>"""
@@ -44,10 +45,19 @@ s.GetRect(l, t, w, h);
 return JSON.stringify({width: w.value, height: h.value});
 """
 
-FIRST_WINDOW_JS = """
-for (const win of Services.wm.getEnumerator("navigator:browser")) { win.focus(); break; }
-return JSON.stringify({ok: true});
-"""
+#: ``SEND_JS`` sends to the most recent browser window, and the activation that makes the opener the most recent one again is not immediate: with popups
+#: open, a click sent right after ``focus()`` can land in one of them, where there is no button. The opener is the first window of the mediator.
+MOST_RECENT = 'Services.wm.getMostRecentWindow("navigator:browser")'
+assert MOST_RECENT in SEND_JS
+OPENER_SEND_JS = SEND_JS.replace(MOST_RECENT, 'Array.from(Services.wm.getEnumerator("navigator:browser"))[0]')
+
+
+class OpenerDriver(RetailDriver):
+    """Retail's driver with every click sent to the window that opens the popups."""
+
+    def _send(self, kind: str, x: float, y: float, button: int = 0, clicks: int = 0) -> Dict[str, Any]:
+        return self.chrome.script(OPENER_SEND_JS, (kind, x, y, button, clicks))
+
 
 AVAIL = "[screen.width, screen.height, screen.availWidth, screen.availHeight, devicePixelRatio]"
 
@@ -102,14 +112,15 @@ def stagger(avail_width, avail_height, frame, dpr):
     return positions
 
 
-def read_popups(driver, url: str, before_click) -> Dict[str, Any]:
+def read_popups(driver, url: str) -> Dict[str, Any]:
     driver.goto(url)
     screen = driver.eval(AVAIL)
     read = lambda: json.loads(driver.eval("document.getElementById('out').textContent"))
     for n in range(1, POPUPS + 1):
-        before_click()
         driver.click(100, 50)
         wait_until(lambda n=n: len(read()) == n and all(read()), 30, lambda: driver.wait_for_timeout(100))
+        if driver.kind == "retail" and not (len(read()) == n and all(read())):
+            raise BrokenControl("BROKEN CONTROL, no finding about ours: popup %d of retail never came: %r" % (n, read()))
         assert len(read()) == n and all(read()), "popup %d of %s never came: %r" % (n, driver.kind, read())
     return {"screen": screen, "popups": read()}
 
@@ -124,16 +135,16 @@ def test_six_popups_kept_open_sit_where_retail_puts_them(firefox_binary, dpr):
         url = sites.url("A", "/main")
 
         with RetailSession(retail_executable(), dpr, reads_focus=True) as session:
-            retail_driver = RetailDriver(session)
+            retail_driver = OpenerDriver(session)
             session.call("content", "WebDriver:MaximizeWindow", {})
             panel = retail_driver.chrome.script(SCREEN_JS)
-            retail = read_popups(retail_driver, url, lambda: retail_driver.chrome.script(FIRST_WINDOW_JS))
+            retail = read_popups(retail_driver, url)
 
         pin = {"screen.width": panel["width"], "screen.height": panel["height"], "screen.dpr": dpr}
         with InvisiblePlaywright(seed=42, pin=pin, binary_path=firefox_binary, headless=True, humanize=False,
                                  extra_prefs=GESTURE_NEVER_EXPIRES) as browser:
             page = browser.new_page()
-            ours = read_popups(PlaywrightDriver(page, None), url, lambda: None)
+            ours = read_popups(PlaywrightDriver(page, None), url)
 
     record = "at %s on %r\n  retail screen %r popups [x, y, ow, oh, iw, ih] %r\n  ours   screen %r popups %r" % (
         dpr, panel, retail["screen"], retail["popups"], ours["screen"], ours["popups"])
