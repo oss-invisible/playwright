@@ -41,6 +41,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A `hardware.storage_quota_mb` below 10 is refused, and so are a quota and a disk size that disagree.
 
 ### Fixed
+- On Windows, the text a page draws on a canvas is no longer moved to a fixed table of levels, so in all but a few cases it has the
+  pixels Firefox draws on Windows 11.
 - `storage_state()` answers U+FFFD for a surrogate that has no pair in a `localStorage` name or value, as Playwright does.
 - A cookie from `context.cookies()` or `storage_state()` has Playwright's fields only, so `add_cookies` takes it back. It carried two
   more, and adding it again failed with an error.
@@ -85,6 +87,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   what is in its profile.
 - A `goto` right after a `goto` that timed out while the page was moving to another site can fail with `NS_BINDING_ABORTED`, as in 77.
 - On Linux, HEVC still needs the codec library of the system.
+- On Linux, text drawn on a canvas has other bytes than on Windows.
 
 ## [77.65.2] - 2026-12-22
 

@@ -95,7 +95,7 @@ Switching from stock Playwright is two lines, and after that every method is the
 ```python
 from invisible_playwright import InvisiblePlaywright
 
-# One seed drives canvas, WebGL, fonts, audio, screen, timezone and hardware
+# One seed drives WebGL, fonts, audio, screen, timezone and hardware
 # together, so the join is internally consistent and reproducible.
 with InvisiblePlaywright(seed=42) as browser:
     page = browser.new_page()

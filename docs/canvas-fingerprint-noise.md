@@ -96,8 +96,8 @@ to be Windows.
 
 Substitution is stronger for consistency in one respect: with additive noise the
 underlying rendering still carries the signature of
-[the operating system's text stack](bundled-fonts-cross-platform.md) under the
-perturbation.
+[the operating system's text stack](bundled-fonts-cross-platform.md) under the perturbation, while a substituted value
+carries none of it.
 
 Now the cost, which is real and which most write-ups omit. A change applied at
 readback does not know why the page is reading the canvas. It cannot distinguish a

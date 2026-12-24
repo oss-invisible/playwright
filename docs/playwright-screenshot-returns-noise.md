@@ -83,12 +83,12 @@ from ordinary web content. Privileged reads passed through untouched, so the
 screenshot was the real page again, and web-content reads were substituted as
 before.
 
-| Read origin (builds before firefox-78) | Pixels returned | Who can trigger it |
+| Read origin (builds before firefox-78: WebGL, WebGPU and GPU offscreen canvases) | Pixels returned | Who can trigger it |
 |---|---|---|
 | Privileged, trusted context (the screenshot capture, internal chrome and resource origins) | The real page, unchanged | Only the browser's own machinery |
 | Ordinary web content | Substituted per seed | Any page, including a detector |
 
-Since firefox-78 the second row is gone: a page reads what was drawn, and the
+In firefox-77 the 2D canvas had no noise. Since firefox-78 the second row is gone: a page reads what was drawn, and the
 only noise on drawing is inside the WebGL shaders.
 
 ## Check it: capture the page and look at the bytes

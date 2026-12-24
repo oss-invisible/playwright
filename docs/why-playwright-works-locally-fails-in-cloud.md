@@ -59,8 +59,8 @@ with InvisiblePlaywright(seed=42) as browser:
     print(page.title())
 ```
 
-`seed=42` fixes the whole identity: the same GPU string, the same canvas and audio
-hashes, the same fonts and screen, run after run, on any machine. The `browser`
+`seed=42` fixes the whole identity: the same GPU string, fonts and screen, run after run; canvas and audio
+hashes repeat on the same machine. The `browser`
 object is a real Playwright [`Browser`](https://playwright.dev/python/docs/api/class-browser),
 so every method you already use works
 unchanged.

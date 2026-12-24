@@ -192,8 +192,8 @@ and a weak one for Firefox, which draws them from a font it carries itself. This
 project leans on that: text is made to match Windows from a bundle of real Windows
 fonts, while the colour-emoji font stays the engine's own Mozilla-authored file, so
 emoji never enter the spoofed Windows family list yet always render from the same
-source a real Firefox uses. Measured across operating systems, the emoji come out
-identical. The right way to trust that is not to trust it: fix a seed, draw the
+source a real Firefox uses. The emoji therefore keep the same shapes on every operating system; this page does not claim that
+the pixel bytes match across two machines. The right way to trust that is not to trust it: fix a seed, draw the
 emoji twice, and read the pixels.
 
 ## Short answers to the questions that lead here
@@ -207,8 +207,8 @@ emoji font travels with the browser rather than coming from the host, so the hos
 OS does not change the render.
 
 **Can a detector tell the OS from a canvas emoji?** It can try, by hashing the
-pixels of a drawn emoji against a per-OS table. With an engine-provided emoji font
-the render is host-independent, so that table has nothing distinguishing to match.
+pixels of a drawn emoji against a per-OS table. With an engine-provided emoji font the shapes are those of a Firefox on any platform, though the
+pixel bytes can differ between machines.
 
 **Are the emoji spoofed or faked?** No. They are drawn from Firefox's own bundled
 emoji font, unmodified. Faking them would create a value no real Firefox emits,
@@ -219,7 +219,7 @@ is a Mozilla-authored file, not a Windows system font. Exposing it as a Windows
 family would be a contradiction; keeping it as the emoji fallback is not.
 
 **Should I still test the emoji surface?** Yes. Fix a seed, draw the same emoji
-twice, and confirm the hashes match within a session and across the machines you
+twice, and confirm the hashes match on the same machine, and that the shapes are the same on the machines you
 deploy on. A blank or changing emoji is a failure, not a pass.
 
 ## Sources

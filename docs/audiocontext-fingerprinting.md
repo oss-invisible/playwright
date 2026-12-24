@@ -106,7 +106,7 @@ Nearly an order of magnitude, from one feature. The audio noise was not one
 contributor among many, it was the dominant one.
 
 So we removed it. The un-noised audio output is still host-independent,
-because the values around it are set from the seed and the render is deterministic, and
+because the render is deterministic and reads the same under every seed, and
 it matches what a real Firefox on that configuration produces. Turning the noise off
 did not make sessions linkable: it made them identical to the honest answer, which is
 what everything else on that machine is claiming anyway.

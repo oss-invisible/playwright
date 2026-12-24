@@ -23,13 +23,13 @@ fix.
 ## What a reproducible identity actually means
 
 invisible_playwright derives the entire fingerprint from a single seed. The pipeline is
-seed to fingerprint to browser preferences: the seed picks a coherent GPU, canvas hash,
+seed to fingerprint to browser preferences: the seed picks a coherent GPU,
 audio profile, screen and timezone posture, and those get written into the engine as
 preferences before the browser starts. Nothing is drawn at random at launch time.
 
 The practical consequence is the whole point of this page: **the same seed produces the
-same device every time.** Two runs a week apart, on two different machines, with seed
-`42`, present the same GPU, the same canvas readback, the same screen metrics. A random
+same device every time.** Two runs a week apart
+with seed `42` present the same GPU and screen; on the same machine they also read the same canvas. A random
 per-launch fingerprint becomes a fixed one you chose.
 
 By default no two sessions share a fingerprint, which is the right behaviour when each
