@@ -26,7 +26,7 @@ import time
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-from _stock_twin import MARIONETTE_ARGS, SCALES_JS, BrokenControl, Chrome, OwnDisplay
+from _stock_twin import MARIONETTE_ARGS, PRODUCT_FOCUS_PREFS, SCALES_JS, BrokenControl, Chrome, OwnDisplay
 from _waits import wait_until
 from _window_origin import CASES, DEADLINE_S, launch_case
 
@@ -439,7 +439,7 @@ def run_retail_twin(case: str, firefox_binary: str, measure: Callable[[Driver], 
     compared before anything is measured: when they differ the verdict is BROKEN CONTROL, not a finding about ours. The outer size the retail window reads back is not a condition (it is whole CSS
     pixels). Both sizes are in each record (``scales.chrome_outer``, ``scales.chrome_inner``), with the outer size the retail window was asked (``scales.window_asked_outer``)."""
     executable = retail_executable()
-    with launch_case(firefox_binary, case, extra_args=MARIONETTE_ARGS, extra_prefs={"marionette.port": 0}) as browser:
+    with launch_case(firefox_binary, case, extra_args=MARIONETTE_ARGS, extra_prefs={**PRODUCT_FOCUS_PREFS, "marionette.port": 0}) as browser:
         page = browser.new_page()       # first: the window the session below waits for
         chrome = Chrome(page)
         try:

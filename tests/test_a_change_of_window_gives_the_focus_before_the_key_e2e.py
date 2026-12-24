@@ -6,12 +6,16 @@ GTK activates it only when the window manager answers, and a key that went out i
 opens right after the change stays open, although the focus-out of the window left arrives later.
 
 Two pages, two windows of one browser. Red on an engine that answers ``SetFocus`` before the window is active.
+
+The browser of the changes runs without Marionette: Marionette sets ``focusmanager.testmode`` (``remote/shared/RecommendedPreferences.sys.mjs:347``), and in that mode ``RaiseWindow`` only posts
+the activation to a later task (``dom/base/nsFocusManager.cpp:3269``), so the key leaves before the focus, on a browser no user runs. The dropdown test needs Marionette to read the menu and puts the
+pref back to the product's value.
 """
 from __future__ import annotations
 
 import pytest
 from _fission_frames import Sites
-from _stock_twin import MARIONETTE_ARGS, Chrome
+from _stock_twin import MARIONETTE_ARGS, PRODUCT_FOCUS_PREFS, Chrome
 from _window_origin import launch_case, observe, wait_for
 from test_a_select_dropdown_opens_at_its_element_e2e import CLOSE_JS, POPUP_STATE_JS
 
@@ -47,13 +51,22 @@ def _pages(browser, sites):
     return pages
 
 
-@pytest.fixture
-def two_windows(firefox_binary, monkeypatch):
-    monkeypatch.setenv("MOZ_REMOTE_ALLOW_SYSTEM_ACCESS", "1")      # the chrome-scope read of the dropdown
-    with Sites() as sites, launch_case(firefox_binary, CASE, extra_args=MARIONETTE_ARGS, extra_prefs={"marionette.port": 0}) as browser:
+def _two_windows(firefox_binary, **launch):
+    with Sites() as sites, launch_case(firefox_binary, CASE, **launch) as browser:
         for name in ("first", "second"):
             sites.route("A", "/" + name, PAGE % name)
         yield _pages(browser, sites)
+
+
+@pytest.fixture
+def two_windows(firefox_binary):
+    yield from _two_windows(firefox_binary)
+
+
+@pytest.fixture
+def two_windows_read_by_marionette(firefox_binary, monkeypatch):
+    monkeypatch.setenv("MOZ_REMOTE_ALLOW_SYSTEM_ACCESS", "1")      # the chrome-scope read of the dropdown
+    yield from _two_windows(firefox_binary, extra_args=MARIONETTE_ARGS, extra_prefs={**PRODUCT_FOCUS_PREFS, "marionette.port": 0})
 
 
 def test_every_change_of_window_is_one_blur_and_one_focus_and_the_key_finds_the_focus(two_windows):
@@ -77,8 +90,8 @@ def test_every_change_of_window_is_one_blur_and_one_focus_and_the_key_finds_the_
     assert seen[1]["focus"] == ["blur", "focus"] * half, "the second window's changes are not one blur or focus each: %r" % seen
 
 
-def test_a_dropdown_opened_right_after_a_change_of_window_stays_open(two_windows):
-    first, second = two_windows
+def test_a_dropdown_opened_right_after_a_change_of_window_stays_open(two_windows_read_by_marionette):
+    first, second = two_windows_read_by_marionette
     second.keyboard.press("Enter")
     first.keyboard.press("Enter")      # the first window is in front; the press below changes window
     chrome = Chrome(first)
