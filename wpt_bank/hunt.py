@@ -58,7 +58,7 @@ def timed_method(text: str, name: str, params: str, what: str, detail: str) -> s
 
 
 def instrument(name: str, text: str, preload: bool) -> str:
-    if name.endswith("juggler/content/JugglerFrameChild.sys.mjs"):
+    if name.endswith("juggler/JugglerFrameChild.sys.mjs"):
         text = timed_method(text, "handleEvent", "aEvent", "'event'",
                             "{ms: ChromeUtils.now() - t, type: aEvent.type, url: this.document?.documentURI, bc: this.browsingContext?.id}")
         head = '"use strict";'
