@@ -56,15 +56,11 @@ jobs:
         env:
           PYTHONUNBUFFERED: "1"
         run: |
-          for p in 1 2 3 4; do timeout 1100 python scripts/probe_activation/walk40.py ours w$p 10 > ours-w$p.log 2>&1 & done
-          wait
-          cat ours-w*.log
-          timeout 600 python scripts/probe_activation/walk40.py retail r 20 || echo "ARM FAILED $?"
+          python scripts/probe_activation/canary.py
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
           name: activation-windows
           path: |
-            focuslog-*
-            ours-w*.log
+            canary-*
 
