@@ -1,4 +1,4 @@
-# TEMPORARY probe, never merged: the first click that no page confirms within 30 s (hunt 51611016714).
+# TEMPORARY probe, never merged: who stops the main thread of the browser (hunt 51611016714, probe 51618855334).
 name: e2e
 on:
   workflow_dispatch:
@@ -9,7 +9,7 @@ env:
   GITHUB_TOKEN: ${{ github.token }}
 jobs:
   probe:
-    name: part ${{ matrix.part }}
+    name: part ${{ matrix.part }} -n ${{ matrix.part <= 32 && 4 || 1 }}
     runs-on: windows-latest
     timeout-minutes: 60
     strategy:
@@ -34,7 +34,7 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install "invisible_core @ git+https://github.com/oss-invisible/core@f23fb0bd8e21b01f4e0e34a1eebea8b83e74baf0"
           python -m pip install ".[dev]"
-          python -m pip install "playwright==$(cat scripts/playwright_pin.txt)"
+          python -m pip install "playwright==$(cat scripts/playwright_pin.txt)" psutil
       - run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
       - run: python scripts/ci_lab_geoip.py build
       - name: engine of candidate 51608221270 with Juggler instrumented
@@ -51,7 +51,6 @@ jobs:
           INVISIBLE_CORE_AUTOFIX=off INVISIBLE_CORE_PIN=allow python -m invisible_core seal --binary "$FF" --tag firefox-78-candidate -o "$T/engine.seal.json"
           mkdir -p "$T/probe-log"
           { echo "FF=$FF"; echo "INVISIBLE_SEAL_FILE=$T/engine.seal.json"; echo "INVPW_PROBE_BASE=$(cygpath -w "$T/probe-log")"; } >> "$GITHUB_ENV"
-          if [ $(( ${{ matrix.part }} % 2 )) = 1 ]; then echo "INVPW_PROBE_MOZLOG=1" >> "$GITHUB_ENV"; fi
       - name: the test, 32 times on 4 workers
         timeout-minutes: 40
         env:
@@ -59,7 +58,26 @@ jobs:
           INVPW_PROBE_REPS: "32"
         run: |
           F=tests/test_the_first_gesture_after_a_navigation_reaches_the_new_page_e2e.py
-          PYTHONPATH=tests INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest "$F::test_pages_driven_together_each_hear_their_first_click" -n 4 -m e2e -o addopts= -p no:cacheprovider -p no:rerunfailures -v --tb=short --timeout 420 --timeout-method thread 2>&1 | tee "$INVPW_PROBE_BASE/pytest.log" | grep -E "PASSED|FAILED|passed|failed|Error" || true
+          python -u probe/watchdog.py "$INVPW_PROBE_BASE" > "$INVPW_PROBE_BASE/watchdog.err" 2>&1 &
+          DOG=$!
+          PYTHONPATH=tests INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest "$F::test_pages_driven_together_each_hear_their_first_click" -n ${{ matrix.part <= 32 && 4 || 1 }} -m e2e -o addopts= -p no:cacheprovider -p no:rerunfailures -v --tb=short --timeout 420 --timeout-method thread 2>&1 | tee "$INVPW_PROBE_BASE/pytest.log" | grep -E "PASSED|FAILED|passed|failed|Error" || true
+          kill "$DOG" || true
+      - name: the stacks of the stalls
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          D="$INVPW_PROBE_BASE/watchdog"
+          cat "$INVPW_PROBE_BASE/watchdog.err" || true
+          if ! ls "$D"/*.dmp >/dev/null 2>&1; then echo "no dumps"; exit 0; fi
+          T="$(cygpath -m "$RUNNER_TEMP")"
+          gh run download 51608221270 -R oss-invisible/firefox_antidetect_patch -n symbols-win-x86_64 -D "$T/syms-zip"
+          python -c "import pathlib,sys,zipfile; [zipfile.ZipFile(a).extractall(sys.argv[2]) for a in pathlib.Path(sys.argv[1]).rglob('*symbols*.zip')]" "$T/syms-zip" "$T/syms"
+          gh release download v0.28.1 -R rust-minidump/rust-minidump -p minidump-stackwalk-x86_64-pc-windows-msvc.zip -p minidump-stackwalk-x86_64-pc-windows-msvc.zip.sha256 -D "$T/walk"
+          (cd "$T/walk" && sha256sum -c minidump-stackwalk-x86_64-pc-windows-msvc.zip.sha256)
+          python -c "import sys,zipfile; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])" "$T/walk/minidump-stackwalk-x86_64-pc-windows-msvc.zip" "$T/walk/x"
+          python probe/stacks.py "$D" "$(find "$T/walk/x" -name minidump-stackwalk.exe | head -1)" "$T/syms"
       - name: the lost ones
         if: always()
         run: |

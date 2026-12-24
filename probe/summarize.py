@@ -11,6 +11,11 @@ for f in base.glob("counts-*.txt"):
             _, s, l, x = map(int, line.split())
             reps, sends, late, lost = reps + 1, sends + s, late + l, lost + x
 print("TOTAL reps=%d sends=%d late5=%d lost_reps=%d" % (reps, sends, late, lost))
+dog = base / "watchdog" / "watchdog.jsonl"
+if dog.exists():
+    for line in dog.read_text(encoding="utf-8").split("\n"):
+        if line and '"k": "start"' not in line:
+            print("DOG", line[:1500])
 for folder in sorted(base.glob("rep-*")):
     if (folder / "lost.json").exists():
         print("LOST", folder.name, (folder / "lost.json").read_text()[:1500])
