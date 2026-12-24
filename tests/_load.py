@@ -5,6 +5,10 @@ The unit of measure is the action, never an hour. The verdict of a long session 
 each side runs twice, in turns (stock, ours, stock, ours), and the growth per action of ours may pass the larger of the two of stock by no more than the
 difference between them. No number here is chosen by hand.
 
+Temporary files are counted twice. While a browser is open, the files under the profile folder of a running Firefox are its own working files (cache
+entries, security lists) and are left out, on both sides alike. Once the whole side is closed, every temporary file it left is counted
+(``temp_files_left``), the profile folders included.
+
 A side is the whole tree below this process plus the process itself: the stock client has a driver process of its own, ours runs in this process, so
 "files, threads and processes held by the client" is only comparable as the whole tree. The browser's own processes are also counted apart.
 """
@@ -17,10 +21,12 @@ import http.server
 import json
 import os
 import re
+import statistics
 import sys
 import tempfile
 import threading
 import time
+import uuid
 from collections import Counter
 from typing import Any, Callable, Dict, List
 
@@ -111,7 +117,7 @@ def visit(page: Any, base: str, downloads_to: str = "") -> None:
                 page.wait_for_function("() => window.seen.some(one => one.startsWith('click '))", timeout=30000)
             raise AssertionError("%s; the page had %s; once it had the click or thirty seconds had passed %s" % (error, then, page.evaluate(_RECEIVED))) from error
     if downloads_to:
-        saved = os.path.join(downloads_to, "f-%d.bin" % threading.get_ident())
+        saved = os.path.join(downloads_to, "f-%s.bin" % uuid.uuid4().hex)
         download.value.save_as(saved)
     else:
         saved = download.value.path()
@@ -141,6 +147,32 @@ def _of(process: psutil.Process) -> Dict[str, int]:
 
 def _temp_names() -> List[str]:
     return [os.path.join(root, name) for root, _dirs, files in os.walk(tempfile.gettempdir(), onerror=lambda error: None) for name in files]
+
+
+def _real(path: str) -> str:
+    return os.path.normcase(os.path.realpath(path))
+
+
+def _profile_of(process: psutil.Process) -> str:
+    """The profile folder a Firefox process was started with, or "" (its content processes name none: the browser's own does)."""
+    try:
+        argv = process.cmdline()
+    except psutil.Error:
+        return ""
+    for flag, value in zip(argv, argv[1:]):
+        if flag == "-profile":
+            return _real(value)
+    return ""
+
+
+def _temp_names_outside(profiles: List[str]) -> List[str]:
+    folders = tuple(profile + os.sep for profile in profiles)
+    if not folders:
+        return _temp_names()
+    # The temporary folder is resolved once: it may be spelled short (RUNNER~1) where the command line spells it long.
+    top = tempfile.gettempdir()
+    real = _real(top)
+    return [path for path in _temp_names() if not os.path.normcase(os.path.join(real, os.path.relpath(path, top))).startswith(folders)]
 
 
 def _open_fds(process: psutil.Process) -> List[str]:
@@ -186,6 +218,7 @@ def sample() -> Dict[str, Any]:
     me = psutil.Process()
     out: Dict[str, Any] = {}
     names: List[str] = []
+    profiles: List[str] = []
     for process in [me] + me.children(recursive=True):
         held = _of(process)
         try:
@@ -193,6 +226,8 @@ def sample() -> Dict[str, Any]:
         except psutil.Error:
             continue
         names.extend(_open_fds(process))
+        if "firefox" in name and _profile_of(process):
+            profiles.append(_profile_of(process))
         for key, value in held.items():
             out["all_" + key] = out.get("all_" + key, 0) + value
             if "firefox" in name:
@@ -202,7 +237,7 @@ def sample() -> Dict[str, Any]:
 
         names.extend("handle python %s" % handle for handle in _handles_nt.handles())
     names.extend(_launch_objects_alive())
-    temp = _temp_names()
+    temp = _temp_names_outside(profiles)
     out["temp_files"] = len(temp)
     out["names"] = names + ["temp " + os.path.relpath(path, tempfile.gettempdir()) for path in temp]
     return out
@@ -217,6 +252,25 @@ def growth(before: Dict[str, Any], after: Dict[str, Any], actions: int) -> Dict[
     out: Dict[str, Any] = {key: (after.get(key, 0) - before.get(key, 0)) / actions for key in sorted(set(before) | set(after)) if key != "names"}
     new = Counter(_kind(name) for name in after["names"]) - Counter(_kind(name) for name in before["names"])
     out["new"] = dict(new.most_common(60))
+    return out
+
+
+def floor(page: Any) -> Dict[str, Any]:
+    """``sample()`` once the browser has let go of all it can: Firefox's own GC and cycle collection, asked for through Playwright's
+    ``page.request_gc()`` on both sides, three rounds (a closed chrome window leaves in one and its memory in the next). Without it a count
+    holds whatever Firefox has not collected yet, which follows its collector's clock and not the number of actions."""
+    for _ in range(3):
+        page.request_gc()
+    return sample()
+
+
+def growth_on_the_floor(floors: List[Dict[str, Any]], step: int) -> Dict[str, Any]:
+    """``growth`` of a session from the floors taken every ``step`` actions. Memory is the median of the slopes of the intervals: what an
+    action keeps is there in every interval, what Firefox loads once (a list or a store it downloads) is in one of them and in no slope."""
+    out = growth(floors[0], floors[-1], step * (len(floors) - 1))
+    for key in out:
+        if key.endswith("_memory"):
+            out[key] = statistics.median(after[key] - before[key] for before, after in zip(floors, floors[1:])) / step
     return out
 
 
@@ -241,8 +295,19 @@ def on_side(side: str, firefox_binary: str, use: Callable[[Callable[[], Any]], A
 
             return use(launch)
 
+    def run_and_count_what_is_left() -> Any:
+        before = set(_temp_names())
+        result = run()
+        _wait_for_the_reapers()
+        if isinstance(result, dict):
+            left = [path for path in _temp_names() if path not in before]
+            result["temp_files_left"] = len(left)
+            kinds = Counter(_kind("left temp " + os.path.relpath(path, tempfile.gettempdir())) for path in left)
+            result["new"] = dict(result.get("new", {}), **dict(kinds.most_common(60)))
+        return result
+
     started = time.monotonic()
-    result = in_a_thread_of_its_own(run, timeout=GUARD_S)
+    result = in_a_thread_of_its_own(run_and_count_what_is_left, timeout=GUARD_S)
     print("side %s took %.0f s" % (side, time.monotonic() - started), flush=True)
     return result
 
