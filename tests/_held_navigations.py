@@ -50,9 +50,18 @@ class HeldNavigation:
         page.lifecycle.goto = goto
         route = object.__new__(RouteDispatcher)
         route.answered = False
+        #: The thread that wrote the answer of the route.
+        self.written_by = []
+
+        def send_async(command, params, session=None):
+            self.written_by.append(threading.current_thread().name)
+            self.released.set()
+            return SimpleNamespace(wait=lambda timeout: ({}, None))
+
         route.request = SimpleNamespace(
             request_id="R%d" % number,
             overridden=lambda params: None,
-            page=SimpleNamespace(send=lambda command, params: self.released.set()))
+            page=SimpleNamespace(conn=SimpleNamespace(send_async=send_async), session="session",
+                                 send=lambda command, params: self.released.set()))
         Dispatcher.__init__(route, server, page, {})
         self.route = route

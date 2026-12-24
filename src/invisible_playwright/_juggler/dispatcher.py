@@ -33,6 +33,7 @@ from __future__ import annotations
 
 import contextlib
 import contextvars
+import functools
 import itertools
 import os
 import threading
@@ -79,6 +80,10 @@ GC_MIN_AGE_S = 10.0
 #: holds this set to what they send).
 NO_REPLY_METHODS = frozenset({"updateSubscription", "__waitInfo__", "unregisterLocatorHandler",
                               "setTestIdAttributeName", "addStackToTracingNoReply"})
+
+#: The answers to what the browser is holding (an intercepted request, an open dialog). The client's next messages start only once the handler
+#: of one of these has returned on its worker (`transport.Turns`): see the principle of the order there.
+ORDERED_METHODS = frozenset({"abort", "continue", "fulfill", "redirectNavigationRequest", "accept", "dismiss"})
 
 
 def gc_limits_from_env(environ: Optional[Dict[str, str]] = None) -> Dict[str, int]:
@@ -265,6 +270,10 @@ def _as_the_client_says_it(failure: BaseException) -> BaseException:
 #: that can wait (a served browser measures the exit through the proxy before a page or a context). `Server.handle` runs it as part of the work
 #: of the answer, so it is on the thread of a `Deferred` when there is one and never holds the worker.
 PREPARE = object()
+
+
+def _raise(failure: BaseException) -> None:
+    raise failure
 
 
 def current_call() -> CallLog:
@@ -467,6 +476,10 @@ class Dispatcher:
     def send_now(self, method: str, params: Dict) -> Callable[[], Any]:
         """Run by the worker that took a `SENT_AT_ONCE` call: write its command, wait for nothing, and return the rest of the call."""
         raise NotImplementedError("%s names %r in SENT_AT_ONCE and does not send it" % (self.TYPE, method))
+
+    def take_place(self, method: str) -> None:
+        """Run by the worker that took a call answered later, before the next message of the client may start (`ORDERED_METHODS`):
+        where an object notes what it has been told and has not written yet."""
 
     def chain_for(self, method: str, params: Dict) -> Optional[tuple]:
         """`(lane, chain)` for a call whose work is a chain of commands (`steps.STEPPED_METHODS`): `lane` is the frame it runs in, `chain` makes
@@ -921,8 +934,12 @@ class Server:
                 if chain is not None:
                     return Stepped(self, obj, *chain)
                 if prepare is None and method in obj.SENT_AT_ONCE:
-                    rest = obj.send_now(method, params)
+                    try:
+                        rest = obj.send_now(method, params)
+                    except Exception as refused:  # noqa: BLE001 - an error reply, after the events like every other
+                        rest = functools.partial(_raise, refused)
                     return self.later(lambda: self._after_the_events(obj, rest)())
+                obj.take_place(method)
                 return self.later(lambda: self._after_the_events(obj, work)())
             if method in NO_REPLY_METHODS:
                 return work()
