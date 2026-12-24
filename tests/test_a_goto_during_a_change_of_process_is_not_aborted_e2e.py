@@ -10,6 +10,10 @@ the page moved. And the wait must not be seen by the page in between: it sees th
 same that Playwright's own Firefox (no site isolation, so no change of process) gives a page that a goto replaces once it
 has loaded. A page of the fast rounds may be replaced before its script runs, then it saw nothing at all.
 
+The page in between tells the server what it sees with `navigator.sendBeacon`, numbered, and the server puts the events
+back in order. Not with `localStorage`: the page in between and the document after it live in two processes, and what a
+page writes while it leaves may reach the other one after it has read. Firefox promises no order there.
+
 The engine's own trace says that every round did change process: without that the test would pass on a browser that
 never moves a page, where there is no abort to begin with.
 """
@@ -17,7 +21,9 @@ from __future__ import annotations
 
 import collections
 import threading
+import time
 from http.server import BaseHTTPRequestHandler
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
@@ -35,21 +41,26 @@ SETTLED = None
 DELAYS_MS = (0, 1, 2, 5, 10)
 ROUNDS = 5
 
-#: The page in between writes what it sees in the storage of its site, which is read once all the rounds are over.
+#: The page in between sends each event it sees to the server of its site, with the number that puts them in order.
 MOVED_PAGE = b"""<!doctype html><title>moved</title><script>
-const key = 'seen' + location.search;
-const seen = name => localStorage.setItem(key, (localStorage.getItem(key) || '') + name + ' ');
+let sent = 0;
+const seen = name => navigator.sendBeacon('/seen' + location.search + '&at=' + sent++ + '&event=' + name);
 seen('ran');
 addEventListener('pagehide', event => seen('pagehide:' + event.persisted));
 addEventListener('unload', () => seen('unload'));
 document.addEventListener('visibilitychange', () => seen('visibilitychange:' + document.visibilityState));
 </script>"""
 
+#: What a page in between sends when a goto replaces it: the line it ran on, then one for each of its three listeners.
+EVENTS_OF_A_REPLACED_PAGE = 4
+
 
 class Sites:
     def __init__(self):
         self.requests = collections.Counter()
         requests = self.requests
+        self.beacons = []
+        beacons = self.beacons
 
         class Handler(BaseHTTPRequestHandler):
             timeout = 10
@@ -58,7 +69,7 @@ class Sites:
                 pass
 
             def do_GET(self):
-                if self.path not in ("/favicon.ico", "/read"):
+                if self.path != "/favicon.ico":
                     requests["%s %s" % (self.headers.get("Host", "").split(":")[0], self.path)] += 1
                 body = MOVED_PAGE if self.path.startswith("/moved") else (
                     "<!doctype html><title>%s</title><p>%s" % (self.path, self.path)).encode()
@@ -69,9 +80,20 @@ class Sites:
                 self.end_headers()
                 self.wfile.write(body)
 
+            def do_POST(self):
+                query = parse_qs(urlsplit(self.path).query)
+                beacons.append((query["n"][0], int(query["at"][0]), query["event"][0]))
+                self.send_response(204)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+
         self.server = LocalServer(("127.0.0.1", 0), Handler)
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         self.thread.start()
+
+    def seen(self, n):
+        """The events the page in between of round ``n`` sent, in the order it saw them."""
+        return [event for _, event in sorted((at, event) for of, at, event in list(self.beacons) if of == n)]
 
     def at(self, host, path):
         return "http://%s:%d%s" % (host, self.server.server_address[1], path)
@@ -88,6 +110,7 @@ def rounds(context, sites):
     interrupt or swallow one of the next."""
     failures, seen, expected, between = [], {}, collections.Counter(), {}
     sites.requests.clear()
+    sites.beacons.clear()
     for round_ in range(ROUNDS):
         for delay in (SETTLED,) + DELAYS_MS:
             key = "?n=%d-%s" % (round_, delay)
@@ -105,13 +128,19 @@ def rounds(context, sites):
                 assert response.url == page.url == target
             except Exception as error:  # every round is told, not the first one only
                 failures.append("%s ms: %s" % (delay, str(error).splitlines()[0]))
-            seen[(round_, delay)], between[(round_, delay)] = key, moved
+            seen[(round_, delay)], between[(round_, delay)] = "%d-%s" % (round_, delay), moved
             expected.update(("127.0.0.1 /start" + key, "localhost /moved" + key, "127.0.0.1 /next" + key))
             page.close()
-    page = context.new_page()
-    page.goto(sites.at("localhost", "/read"))
-    stored = page.evaluate("() => Object.assign({}, localStorage)")
-    seen = {which: stored.get("seen" + key, "").split() for which, key in seen.items()}
+    # A beacon is on its way when the page is gone: wait until each page that was heard from has sent all it had. The
+    # limit of time only ends the wait for a beacon that never comes, and the assertion then tells which one.
+    deadline = time.monotonic() + 10
+    while True:
+        heard = {which: sites.seen(n) for which, n in seen.items()}
+        if all(len(events) >= EVENTS_OF_A_REPLACED_PAGE for which, events in heard.items()
+               if events or which[1] is SETTLED) or time.monotonic() > deadline:
+            break
+        time.sleep(0.05)
+    seen = heard
     return failures, seen, collections.Counter(sites.requests), expected, between
 
 
