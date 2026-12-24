@@ -59,7 +59,7 @@ with InvisiblePlaywright(seed=4245, binary_path=sys.argv[1], headless=True) as b
             page = context.new_page()
             start = time.monotonic()
             page.goto(base + "/header", wait_until="load")
-            page.evaluate("() => window.report()")
+            print("page heard", page.evaluate("() => window.report()")["violations"])
             done = time.monotonic()
             time.sleep(8)
             seen = [(round((t - done) * 1000), kind, what) for t, kind, what in LOG]

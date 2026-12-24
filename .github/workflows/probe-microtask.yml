@@ -42,4 +42,4 @@ jobs:
             echo "INVISIBLE_CORE_PIN=allow"; echo "INVISIBLE_CORE_AUTOFIX=off"; } >> "$GITHUB_ENV"
       - name: The reports of one load, by name and time
         timeout-minutes: 15
-        run: python probe/csp_reports.py "$INVPW_BINARY_PATH" 30
+        run: python probe/csp_reports.py "$INVPW_BINARY_PATH" 2
