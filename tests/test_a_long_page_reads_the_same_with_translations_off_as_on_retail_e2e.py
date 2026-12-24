@@ -17,7 +17,9 @@ beyond the one declared below: for each reading of ``TIMES`` the exact one-sided
 twin of the response bodies). The requests are compared without ``/favicon.ico``, which retail too asks for in some loads and not in others. The times are counted from ``responseEnd``, so the cost of the request itself is not in them. A retail that cannot be driven, or whose translation pref is not true, is BROKEN
 CONTROL: no finding about ours.
 
-DECLARED DIFFERENCE (F372, GitHub run 51577868939), until the product is corrected: ours is longer than retail from ``responseEnd`` to ``domContentLoadedEventEnd`` and to ``loadEventEnd``. A known
+DECLARED DIFFERENCE (F372, GitHub run 51577868939), what is left of it: ours is longer than retail from ``responseEnd`` to ``domContentLoadedEventEnd`` and to ``loadEventEnd``. Juggler's
+modules are imported at the birth of a content process, not at its first document; with that, in run 51581376226 (24 loads of a new page per browser, medians of the first interval, ms) retail
+read 26.5 on Linux and 32 on Windows, ours 34.5 and 37 (47 and 47 without it). A known
 difference from retail, held by this test: for ``DECLARED_LONGER`` the p that ours is longer must be ``ALPHA`` or below, so it is red when the difference is gone (the declaration then goes) or when
 ours is shorter; on every other reading a difference is red.
 stock-test: tests/test_a_long_page_reads_the_same_with_translations_off_as_on_retail_e2e.py::test_a_long_page_in_another_language_reads_as_on_retail
