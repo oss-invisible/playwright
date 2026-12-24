@@ -119,6 +119,7 @@ def test_the_engine_waits_the_declared_time_and_never_asks_the_host(firefox_bina
     declared = generate_profile(_SEED).hardware.media_enumeration_ms
     assert text.count("declared wait: %d ms" % declared) == 1, text[-2000:]
     assert "host speakers asked: yes" not in text, text[-2000:]
+    assert "host devices asked: no" in text, text[-2000:]
 
 
 # --- the two ways the declaration is told apart from its absence ------------
@@ -182,6 +183,7 @@ def test_the_enumeration_with_no_declaration_does_not_wait_and_asks_the_host(
     assert "host speakers asked: yes" not in declared, declared[-2000:]
     assert "declared wait" not in undeclared, undeclared[-2000:]
     assert "host speakers asked: yes" in undeclared, undeclared[-2000:]
+    assert "host devices asked: yes" in undeclared, undeclared[-2000:]
     # The list is still a list of the session's devices without the declaration.
     assert len(rows) == 4 and all("audioinput" in k and "videoinput" in k for _t, k in rows), rows
 
@@ -198,6 +200,7 @@ def test_the_camera_only_enumeration_never_asks_the_host_speakers(
     undeclared, _ = _engine_log(firefox_binary, tmp_path, monkeypatch, "off", CAMERA_ONLY, 0)
     assert "videoinput" in kinds, kinds
     assert "host speakers asked: yes" not in declared, declared[-2000:]
+    assert "host speakers asked: no" in declared, declared[-2000:]
     assert "host speakers asked: yes" in undeclared, undeclared[-2000:]
 
 
