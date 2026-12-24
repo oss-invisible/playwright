@@ -1,5 +1,5 @@
 """What a red walk over ``go_back`` leaves, and a green one does not: the session history logs of the parent process for the last navigations, the
-navigation events of Juggler and the wire of ``Page.goBack``. Diagnosis only: nothing here judges, and a part that cannot be read is said in the output
+navigation events of Juggler, the ``ChildSHistory`` lines of the content processes and the wire of ``Page.goBack``. Diagnosis only: nothing here judges, and a part that cannot be read is said in the output
 and hides no red.
 
 ``go_back`` can be answered and still start no navigation (``no new navigation on frame ...``): the answer of Juggler alone does not say where the request
@@ -11,7 +11,7 @@ import json
 
 from _evidence_on_failure import FailureEvidence
 
-MOZ_LOG = "timestamp,sync,SessionHistory:5,nsSHistory:5"
+MOZ_LOG = "timestamp,sync,SessionHistory:5,nsSHistory:5,SHIPBFCache:5"
 #: The last lines of each part that are printed: a walk ends at its red navigation.
 PARENT_LINES = 150
 TRACE_LINES = 60
@@ -29,6 +29,11 @@ def _lines(paths) -> list:
 def _parent_history(work) -> list:
     """``MOZ_LOG_FILE`` carries ``%PID``: the parent's files are the ``-main.<pid>`` ones."""
     return _lines((work / "moz-log").glob("*-main.*"))[-PARENT_LINES:]
+
+
+def _content_history(work) -> list:
+    """The content process of the page is who asks the parent to traverse: without its line here the request stopped before the parent."""
+    return [line for line in _lines((work / "moz-log").glob("*-child.*")) if "ChildSHistory::" in line][-TRACE_LINES:]
 
 
 def _trace(work) -> list:
@@ -60,7 +65,7 @@ def _wire(work) -> list:
 def told(work) -> str:
     out = []
     for title, read in (("SessionHistory and nsSHistory lines of the parent", _parent_history),
-                        ("navigation trace of Juggler", _trace), ("Page.goBack and navigation events on the wire", _wire)):
+                        ("ChildSHistory lines of the content processes", _content_history), ("navigation trace of Juggler", _trace), ("Page.goBack and navigation events on the wire", _wire)):
         try:
             lines = read(work)
             out += ["--- %s, last %d:" % (title, len(lines))] + lines
