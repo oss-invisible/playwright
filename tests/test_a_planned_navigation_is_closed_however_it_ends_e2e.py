@@ -6,8 +6,8 @@ waits for the pair (`Lifecycle.wait_for_action_signals`). A "before" without its
 "after" leaves the click, or the next one, waiting until its timeout; a missing
 "before" lets the click return before the page it navigates to.
 
-Three ways a plan ends and one click that plans none: a plain link; a link
-that opens a new tab; a form submission that a second one of the same window
+Four ways a plan ends and one click that plans none: a plain link; a link to a
+fragment of the page, which starts no load; a link that opens a new tab; a form submission that a second one of the same window
 cancels before it starts (nsDocShell::CancelPlannedFormNavigation), so only the
 second form is sent; a link whose click the page cancels, where nothing is
 planned. The expected result is the one of the engine that announced the
@@ -30,6 +30,7 @@ from _waits import GESTURE_NEVER_EXPIRES
 
 TOP = (b"<title>top</title>"
        b"<a id='next' href='/next'>next</a>"
+       b"<a id='fragment' href='#part'>fragment</a>"
        b"<a id='cancelled' href='/cancelled' onclick='event.preventDefault()'>cancelled</a>"
        b"<a id='tab' href='/tab' target='_blank'>tab</a>"
        b"<form id='first' method='POST' action='/first'></form>"
@@ -90,6 +91,14 @@ def _the_next_click_still_navigates(page, url):
 @pytest.mark.e2e
 def test_a_plain_link_click_returns_on_its_page(firefox_binary):
     with _page(firefox_binary) as (page, url, _):
+        _the_next_click_still_navigates(page, url)
+
+
+@pytest.mark.e2e
+def test_a_link_to_a_fragment_returns_on_the_same_document(firefox_binary):
+    with _page(firefox_binary) as (page, url, _):
+        page.click("#fragment", timeout=30_000)
+        assert page.url == url + "#part", page.url
         _the_next_click_still_navigates(page, url)
 
 
