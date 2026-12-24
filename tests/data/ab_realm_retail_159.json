@@ -1,0 +1,37 @@
+{
+ "retail": "Firefox 159 for Windows, Windows Server 2025 (the same values on Windows 11 arm), a browser of ja-JP",
+ "reading": {
+  "launch": {
+   "canvas.measure": [
+    190.78334045410156,
+    190.78334045410156,
+    184,
+    190.78334045410156
+   ],
+   "canvas.pixels": "25600:785aa9c0-262b9808",
+   "canvas.toDataURL": "2446:35ad82ce-75531eb0",
+   "offscreen.measure": [
+    190.78334045410156,
+    190.78334045410156,
+    184,
+    190.78334045410156
+   ],
+   "offscreen.png": "2446:35ad82ce-75531eb0"
+  },
+  "context": {
+   "canvas.measure": [
+    185,
+    171.23333740234375,
+    202.39999389648438,
+    185
+   ],
+   "offscreen.measure": [
+    190.78334045410156,
+    190.78334045410156,
+    184,
+    190.78334045410156
+   ],
+   "offscreen.png": "2446:35ad82ce-75531eb0"
+  }
+ }
+}
