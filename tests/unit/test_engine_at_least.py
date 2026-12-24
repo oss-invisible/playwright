@@ -154,6 +154,7 @@ def test_the_release_being_made_carries_only_its_own_properties():
                                                        "tests/test_css_media_reads_the_declared_screen_and_pointer_e2e.py",
                                                        "tests/test_doh_through_the_proxy_e2e.py",
                                                        "tests/test_drm_decoding_info_is_the_declared_one_e2e.py",
+                                                       "tests/test_every_road_reads_one_value_e2e.py",
                                                        "tests/test_opfs_names_refuse_a_backslash_e2e.py",
                                                        "tests/test_the_engine_decodes_h264_and_aac_without_the_host_libavcodec_e2e.py",
                                                        "tests/test_the_name_of_a_frame_is_what_its_element_says_e2e.py",

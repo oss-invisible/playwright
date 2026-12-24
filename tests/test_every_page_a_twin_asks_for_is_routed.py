@@ -103,8 +103,14 @@ def uses_in(source: str) -> List[Use]:
 
 
 def runs_sites(source: str) -> bool:
-    """Whether the module builds a ``Sites()`` (a call, not a name in text)."""
-    return any(isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == "Sites" for n in ast.walk(ast.parse(source)))
+    """Whether the module builds the ``Sites()`` of ``_fission_frames.py`` (a call, not a name in text).
+
+    A module that defines its own class of that name runs its own server, which the rule about unrouted paths is not about.
+    """
+    nodes = list(ast.walk(ast.parse(source)))
+    if any(isinstance(n, ast.ClassDef) and n.name == "Sites" for n in nodes):
+        return False
+    return any(isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == "Sites" for n in nodes)
 
 
 def _same_page(asked: Use, routed: Use) -> bool:
@@ -167,6 +173,11 @@ def test_the_scan_reads_the_calls_of_the_modules_it_judges():
 
 
 # ---- known bad and known good ---------------------------------------------------------------------------------------------------------
+
+def test_only_the_modules_that_run_the_shared_fake_sites_are_judged():
+    assert runs_sites("from _fission_frames import Sites\nsites = Sites()\n")
+    assert not runs_sites("class Sites:\n    pass\nsites = Sites()\n")
+
 
 #: The shape of the intersection file when it was red: the frame's source is B /io and only A is routed.
 OLD_REGISTER = '''

@@ -31,7 +31,6 @@
   "PageDispatcher.updateSubscription": "writes one engine command (the file chooser interception) and does not wait for its answer, or does nothing",
   "RequestDispatcher.failure": "reads what the object already holds: bookkeeping",
   "RequestDispatcher.rawRequestHeaders": "reads what the object already holds: bookkeeping",
-  "RequestDispatcher.response": "reads what the object already holds: bookkeeping",
   "ResponseDispatcher.httpVersion": "reads what the object already holds: bookkeeping",
   "ResponseDispatcher.rawResponseHeaders": "reads what the object already holds: bookkeeping",
   "ResponseDispatcher.securityDetails": "reads what the object already holds: bookkeeping",

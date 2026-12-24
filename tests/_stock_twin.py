@@ -35,6 +35,9 @@ import _retail_maximized_cells as retail_cells
 from _window_origin import CASES as WINDOW_CASES, launch_case, scale_pref
 
 MARIONETTE_ARGS = ["-marionette", "-remote-allow-system-access"]
+#: Marionette sets ``focusmanager.testmode`` (``remote/shared/RecommendedPreferences.sys.mjs:347``), and the activation of a window then happens in a later task (``dom/base/nsFocusManager.cpp:3269``).
+#: A launch of ours that starts Marionette and reads focus, keys or clicks puts the product's value back.
+PRODUCT_FOCUS_PREFS = {"focusmanager.testmode": False}
 
 SCALES_JS = """
 const win = Services.wm.getMostRecentWindow("navigator:browser");
@@ -172,7 +175,7 @@ def _on_stock(case: str, measure: Callable[[Any, Chrome], Dict[str, Any]]) -> Di
 
 
 def _on_ours(case: str, firefox_binary: str, measure: Callable[[Any, Chrome], Dict[str, Any]]) -> Dict[str, Any]:
-    with launch_case(firefox_binary, case, extra_args=MARIONETTE_ARGS, extra_prefs={"marionette.port": 0}) as browser:
+    with launch_case(firefox_binary, case, extra_args=MARIONETTE_ARGS, extra_prefs={**PRODUCT_FOCUS_PREFS, "marionette.port": 0}) as browser:
         page = browser.new_page()       # first: the window the session below waits for
         chrome = Chrome(page)
         try:

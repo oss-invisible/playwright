@@ -170,7 +170,7 @@ def test_the_jobs_of_the_network_cells_have_the_same_if_as_the_job_of_the_networ
 
 def test_the_effective_minimum_of_the_row_is_the_list_plus_its_fragments():
     row = _row()
-    assert row["min_tests"] > 0 and len(row["tests"]) == 7
+    assert row["min_tests"] > 0 and len(row["tests"]) == 9
     base = next(r for r in ci_verdict.read_required(ROOT / "ci" / "required-suites.json").base if r["id"] == ROW)
     assert row["min_tests"] >= base["min_tests"], "the effective minimum is the list plus its fragments, never less"
 

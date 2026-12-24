@@ -56,7 +56,6 @@ _REQUIRED_PREFS_KEYS = (
     "zoom.stealth.fpp.hw_seed",
     "zoom.stealth.webgl.persona",
     "webgl.msaa-samples",
-    "zoom.stealth.canvas.edge_tolerance",
     # baseline sanity
     "privacy.resistFingerprinting",
     "media.peerconnection.enabled",

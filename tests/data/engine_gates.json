@@ -93,7 +93,8 @@
       "tests/test_drm_decoding_info_is_the_declared_one_e2e.py": "decodingInfo with a key system answers as the plain call does; on an older engine only the access is asserted",
       "tests/test_webgl_declared_limits_e2e.py": "a call past a declared limit is refused with the retail error; on an older engine the context takes it",
       "tests/test_the_engine_decodes_h264_and_aac_without_the_host_libavcodec_e2e.py": "H.264 and AAC decode with the host's libavcodec hidden",
-      "tests/test_the_name_of_a_frame_is_what_its_element_says_e2e.py": "frame.name follows a rename, a name set after the frame is appended and a name set before a cross-site navigation while the embedder is busy; on an older engine the name of a frame of another site does not follow its element"
+      "tests/test_the_name_of_a_frame_is_what_its_element_says_e2e.py": "frame.name follows a rename, a name set after the frame is appended and a name set before a cross-site navigation while the embedder is busy; on an older engine the name of a frame of another site does not follow its element",
+      "tests/test_every_road_reads_one_value_e2e.py": "every road of a page reads an OPFS name with a backslash as the retail of Windows does on Linux too; on an older engine Linux creates the file (declared as BEFORE_78_ON_LINUX)"
     }
   }
 }

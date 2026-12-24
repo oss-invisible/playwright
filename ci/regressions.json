@@ -11,6 +11,17 @@
   "added": "2026-12-23"
  },
  {
+  "test": "tests/test_a_response_body_is_read_however_late_the_response_ends.py::test_the_response_asked_before_it_arrives_is_the_one_that_arrives",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "request.response() asked before the answer of the server had arrived returned None at once, where Playwright waits for the response",
+  "fix": "oss-invisible/playwright@5a06e9d17a291fa76e22c3b565e692f3d039106e",
+  "pr": "oss-invisible/playwright#809",
+  "added": "2026-12-24"
+ },
+ {
   "test": "tests/test_navigation_response.py::test_the_hop_of_a_redirect_is_named_by_the_next_one_and_then_forgotten",
   "os": [
    "linux",
@@ -816,13 +827,13 @@
  {
   "test": "tests/test_the_release_of_a_click_leaves_the_popup_as_on_retail_e2e.py::test_the_release_of_a_click_leaves_the_popup_in_front_as_on_retail",
   "os": [
-   "linux",
    "windows"
   ],
   "defect": "the release of a click that opened a popup reached the opener by raising it, which a retail Firefox does not do",
   "fix": "oss-invisible/firefox_antidetect_patch@cacdcfbe0d9b819ca41956afffcdddb320adb2a7",
   "pr": "oss-invisible/playwright#0",
-  "added": "2026-12-23"
+  "added": "2026-12-23",
+  "why_os": "the retail reference of a popup is Firefox on Windows: on Linux without a window manager the retail popup takes no focus; ours is read there by the gesture test"
  },
  {
   "test": "tests/test_the_release_of_a_gesture_leaves_the_popup_in_front_e2e.py::test_the_release_leaves_the_popup_in_front",
@@ -6063,6 +6074,17 @@
   "added": "2026-12-23"
  },
  {
+  "test": "tests/test_popups_opened_together_sit_where_retail_puts_them_e2e.py::test_six_popups_kept_open_sit_where_retail_puts_them",
+  "os": [
+   "windows"
+  ],
+  "why_os": "retail Firefox leaves the position of a popup to the window manager on Linux, so only Windows has a reference",
+  "defect": "the fourth and later popups a page keeps open sat elsewhere than on retail Firefox (the walk used the size a popup was created with, not the size its window has), and a page reads screenX and screenY of each",
+  "fix": "oss-invisible/firefox_antidetect_patch@0000000000000000000000000000000000000000",
+  "pr": "oss-invisible/firefox_antidetect_patch#0",
+  "added": "2026-12-24"
+ },
+ {
   "test": "tests/test_the_hops_of_a_redirect_are_linked_e2e.py::test_the_hops_of_a_redirect_are_linked_as_on_stock",
   "os": [
    "linux",
@@ -6248,6 +6270,17 @@
   "fix": "oss-invisible/playwright@725c67b111dc73cc67fa740999afecc615a1e66f",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_ab_oracle.py::test_a_new_pref_of_the_candidate_needs_no_row_written_by_hand",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the A/B oracle of a candidate ended as broken control (exit 2) on both systems (run 51486927515): zoom.stealth.storage.disk_capacity_kib, a new pref of the candidate's core, was not in the hand written table of the prefs the published core does not emit; the table is gone and the set is derived from what the published core emits",
+  "fix": "oss-invisible/playwright@0bfb782c46d53ca6cd7f34a74ffefea401f282e6",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
  },
  {
   "test": "tests/test_a_doh_tunnel_is_of_the_navigation_by_its_question.py::test_a_second_tunnel_of_the_start_recorded_after_the_navigation_began_is_not_the_navigations",
@@ -6556,20 +6589,53 @@
    "linux",
    "windows"
   ],
-  "defect": "a first click was lost under load: on the engine 77, with eight clients of one served browser, the page saw no event and document.hasFocus() was false, for 19, 25 and 24 clicks of 400 in the three arms (run 51477746274); on the engine 77 the first-click test is red on Linux (run 51492784201: 21, 26 and 20 of 400) and green on Windows; on the engine 78 this test has not run yet (run 51455658938 ran the load case only, about 250 clicks, none lost), and which of its pieces closed it is not isolated, so the fix named is the series commit of the engine that run measured",
-  "fix": "oss-invisible/firefox_antidetect_patch@ec47acb9c16560b09a795c0c82dcb1eeca16c554",
+  "defect": "a first click was lost under load: on the engine 77, with eight clients of one served browser, the page saw no event and document.hasFocus() was false, for 19, 25 and 24 clicks of 400 in the three arms (run 51477746274); on the engine 77 the first-click test is red on Linux (run 51492784201: 21, 26 and 20 of 400) and green on Windows; on the candidate engine 78 the test is green on Linux and Windows, 400 clicks in each of the three arms and none lost (run 51497892828, build 20261224012458), and which of its pieces closed it is not isolated, so the fix named is the series commit of the engine that run measured",
+  "fix": "oss-invisible/firefox_antidetect_patch@8d55bfc43ebb0901b99a05c08eac626a5a40883e",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-24"
  },
  {
-  "test": "tests/test_popups_opened_together_sit_where_retail_puts_them_e2e.py::test_six_popups_kept_open_sit_where_retail_puts_them",
+  "test": "tests/test_our_browser_reads_focus_without_marionettes_test_mode.py::test_no_launch_of_ours_reads_focus_under_marionettes_test_mode",
   "os": [
+   "linux",
    "windows"
   ],
-  "why_os": "retail Firefox leaves the position of a popup to the window manager on Linux, so only Windows has a reference",
-  "defect": "the fourth and later popups a page keeps open sat elsewhere than on retail Firefox (the walk used the size a popup was created with, not the size its window has), and a page reads screenX and screenY of each",
-  "fix": "oss-invisible/firefox_antidetect_patch@0000000000000000000000000000000000000000",
+  "defect": "launches of ours that read focus, keys or clicks started Marionette with focusmanager.testmode on, so a change of window activated in a later task and the key left before the focus, on a browser no user runs",
+  "fix": "oss-invisible/playwright@289435944e0618033072aca3f3c53cbff2aa1565",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_the_observed_runs_of_the_dualstack_lab_come_back_from_a_model_profile.py::test_the_model_of_ours_does_not_stop_at_the_time_of_the_update_timer_it_waits_for_the_end_of_the_update_as_retail_does",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the dualstack lab read the time of the update timer of Nimbus as the end of its first update and closed the browser with the update in flight: the model of retail had no enrollment (run 51464907043)",
+  "fix": "oss-invisible/playwright@69fcea250c9ec175fec4e5aaefcf65faf17fb035",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_a_broken_gzip_body_ends_as_on_stock_e2e.py::test_a_broken_gzip_body_ends_as_on_stock",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a response whose gzip stream is damaged was not cancelled at its first piece: Juggler let pass the refusal of the channel's real listener, so the page heard the error only when the whole body had arrived",
+  "fix": "oss-invisible/firefox_antidetect_patch@66a97c73b7904c04404bf13851c380be5971101a",
   "pr": "oss-invisible/firefox_antidetect_patch#0",
   "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_a_refused_h3_address_leaves_nothing_of_the_attempt_behind_the_proxy_e2e.py::test_a_refused_ipv6_address_of_an_h3_site_leaves_no_attempt_channel_or_window_alive",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "behind a SOCKS5 proxy whose exit has no IPv6, the engine refused the UDP socket of an HTTP/3 connection to an IPv6 address inside Start(), and the connection attempt and its UDP establisher stayed alive until the browser ended",
+  "fix": "oss-invisible/firefox_antidetect_patch@23ce8a9dd83c268b60f3e1e92c12e8cb6feda95c",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-23"
  }
 ]

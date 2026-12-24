@@ -114,6 +114,8 @@ async with InvisiblePlaywright(proxy={"server": "socks5://...", "username": "u",
 
 The `browser` object is a `playwright.sync_api.Browser` / `playwright.async_api.Browser` - every Playwright method works as-is.
 
+For a key held an exact time, use `keyboard.press(key, delay=ms)`. `keyboard.down()` returns when the page has finished its handler, so with `down()`, a wait and `up()` the hold the page sees is the handler plus your wait.
+
 Log the seed to replay a run:
 
 ```python
