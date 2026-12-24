@@ -30,7 +30,7 @@ telling the difference before you ship a fix, not after.
 - [Playwright Strict Mode Violation: Resolved to N Elements](playwright-strict-mode-violation.md) - Playwright refuses to guess which matching element you meant; the fix is a more specific locator.
 - [Playwright "Element Is Not Attached to the DOM"](playwright-element-not-attached-to-dom.md) - A framework re-render swaps the element out in the gap between resolution and action.
 - [Playwright "Subtree Intercepts Pointer Events"](playwright-element-click-intercepted.md) - Something else sits on top of the target; `force:true` clicks through it instead of finding out what.
-- [Content-Security-Policy Blocks Playwright's Injected Scripts](content-security-policy-blocks-playwright-scripts.md) - A page's CSP can refuse `addInitScript`; what `bypassCSP` fixes and what it changes about the test.
+- [Content-Security-Policy Blocks Playwright's Injected Scripts](content-security-policy-blocks-playwright-scripts.md) - A page's CSP can refuse `addInitScript`; what `bypass_csp` covers while the page keeps enforcing its policy.
 - [Playwright "Executable Doesn't Exist" After Install](playwright-executable-doesnt-exist.md) - The most common first-run error, and its Docker, CI and serverless variants.
 - [Playwright "Page Crashed" Error](playwright-page-crashed-error.md) - An OOM-killed content process versus an actual engine bug, and how to tell them apart.
 - [Does Playwright Trigger hCaptcha More Often?](does-playwright-trigger-hcaptcha.md) - How hCaptcha's invisible pass reads fingerprint, IP and session inputs, and which of those an engine can actually move.

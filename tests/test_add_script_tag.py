@@ -8,6 +8,8 @@ client API so the channel the call travels on is the one under test.
 """
 from __future__ import annotations
 
+import json
+
 import pytest
 
 from invisible_playwright._juggler.server import FrameDispatcher, PageDispatcher
@@ -22,6 +24,29 @@ def test_both_tags_are_served_on_the_frame_channel():
     for method in ("addScriptTag", "addStyleTag"):
         assert method in FrameDispatcher.METHODS
         assert method in PageDispatcher.METHODS
+
+
+class _PolicyFrame:
+    """The part of a frame that `_policy_limits_scripts_or_styles` reads: the engine's answer for its document."""
+    frame_id = "frame-1"
+
+    def __init__(self, policies) -> None:
+        answer = {"policy": json.dumps({"csp-policies": policies} if policies is not None else {})}
+        self.page = type("Page", (), {"send": staticmethod(lambda method, params: answer)})
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("policies,limits", [
+    (None, False),
+    ([], False),
+    ([{"default-src": ["'none'"], "report-only": False}], True),
+    ([{"script-src-elem": ["'self'"], "report-only": False}], True),
+    ([{"style-src": ["'self'"], "report-only": False}], True),
+    ([{"img-src": ["'self'"], "report-only": False}], False),
+    ([{"default-src": ["'none'"], "report-only": True}], False),
+])
+def test_set_content_under_bypass_csp_is_refused_only_where_the_policy_would_block_what_it_writes(policies, limits):
+    assert FrameDispatcher._policy_limits_scripts_or_styles(_PolicyFrame(policies)) is limits
 
 
 @pytest.fixture

@@ -35,3 +35,22 @@ def test_a_reloaded_page_is_controlled_by_its_service_worker(firefox_binary, fix
         assert page.evaluate("navigator.serviceWorker.controller !== null"), (
             "the reloaded page is not controlled by its service worker")
         assert page.evaluate("fetch('/from-sw').then(r => r.text())") == "hello from SW"
+
+
+@pytest.mark.e2e
+def test_a_request_its_service_worker_lets_through_reaches_the_route(firefox_binary, fixture_server):
+    """The worker of this page answers `/from-sw` only. Any other request it is
+    offered goes back to the driver, which is told to answer it: without that step
+    the request goes to the network and the route handler never sees it."""
+    with InvisiblePlaywright(seed=43, binary_path=firefox_binary, headless=True) as browser:
+        ctx = browser.new_context()
+        ctx.route("**/from-network", lambda route: route.fulfill(body="from the route", content_type="text/plain"))
+        page = ctx.new_page()
+        page.goto(f"{fixture_server}/", timeout=30_000)
+        page.wait_for_function("window.__swState === 'registered'", timeout=30_000)
+        page.evaluate("navigator.serviceWorker.ready.then(() => true)")
+        page.reload(timeout=30_000)
+        wait_until(lambda: page.evaluate("navigator.serviceWorker.controller !== null"), 30,
+                   lambda: page.wait_for_timeout(50))
+        assert page.evaluate("navigator.serviceWorker.controller !== null"), "the page is not controlled by its worker"
+        assert page.evaluate("fetch('/from-network').then(r => r.text())") == "from the route"

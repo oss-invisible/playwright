@@ -2156,6 +2156,18 @@ class FrameDispatcher(Dispatcher):
                                    frame_id=self.frame_id, **ends, **opts)
         return None
 
+    def _policy_limits_scripts_or_styles(self) -> bool:
+        """Whether the frame's document has an enforced policy that limits scripts or styles.
+
+        `set_content` writes with the page's own principal, so such a policy would block what was written and the
+        promise of `bypass_csp` would be kept by half. The engine answers the policy as `document.cspJSON`, which only
+        chrome code can read."""
+        answer = self.page.send("Page.getContentSecurityPolicy", {"frameId": self.frame_id}) or {}
+        policies = json.loads(answer.get("policy") or "{}").get("csp-policies", [])
+        limits = ("default-src", "script-src", "script-src-elem", "script-src-attr",
+                  "style-src", "style-src-elem", "style-src-attr")
+        return any(not policy.get("report-only") and any(name in policy for name in limits) for policy in policies)
+
     def op_set_content(self, params: Dict) -> Any:
         """⛔ Goes through `document.open/write/close` in the CALLER'S world.
 
@@ -2176,6 +2188,8 @@ class FrameDispatcher(Dispatcher):
         """
         state = params.get("waitUntil") or "load"
         deadline = Deadline(self._timeout(params))
+        if self.page.context.options.get("bypassCSP") and self._policy_limits_scripts_or_styles():
+            _refuse_parameter("set_content", "bypass_csp")
         marker = "--set-content--" + secrets.token_hex(16)
         opened = threading.Event()
         script = ("(() => { document.open(); console.debug(%s); document.write(%s); document.close(); })()"
@@ -2627,7 +2641,9 @@ class FrameDispatcher(Dispatcher):
     def _add_tag(self, params: Dict, tag: str) -> Any:
         """`add_script_tag` / `add_style_tag`.
 
-        ⛔ THE MAIN WORLD, and that is the whole correctness of this method. A
+        ⛔ THE PAGE'S OWN GLOBAL, and that is the whole correctness of this
+        method (under `bypass_csp` the element is written from the utility world
+        instead, and its code still runs there: `_add_tag_past_policy`). A
         tag appended from the utility world would execute BEHIND THE XRAY: it
         would define nothing the page can see, which is the exact opposite of
         what these two functions promise. The utility world is right for
@@ -2654,6 +2670,9 @@ class FrameDispatcher(Dispatcher):
         if url is None and content is None:
             raise ProtocolException(
                 "add_%s_tag needs one of url, path or content" % tag)
+
+        if self.page.context.options.get("bypassCSP"):
+            return self._add_tag_past_policy(tag, url, content, params.get("type") or "text/javascript")
 
         if tag == "script":
             # `type` is the caller's: "module" makes the tag an ES module,
@@ -2698,6 +2717,54 @@ class FrameDispatcher(Dispatcher):
             raise ProtocolException(
                 "add_%s_tag appended the tag but could not hand it back" % tag)
         handle = ElementHandleDispatcher(self.server, self, adopted)
+        return {"element": handle.channel}
+
+    def _add_tag_past_policy(self, tag: str, url: Optional[str], content: Optional[str], kind: str) -> Any:
+        """The tag of a context with `bypass_csp`: the page's policy stays in force and does not apply to it.
+
+        ⛔ NOTHING IS SWITCHED OFF. A page can tell a browser whose policy was turned off (its own forbidden inline
+        script runs, no `securitypolicyviolation`, no report). Firefox lets the utility world through a document's
+        policy, as it does a content script: what that world writes on an element (`src`, `href`, `textContent`) is
+        loaded with its principal and not the page's. The script still runs in the page's global.
+
+        A script given as `content` has no address of its own, and Firefox has no way for an inline script to pass a
+        policy: it goes as a `blob:` of the page's origin, made in the caller's world, so the element carries a `src`
+        where a tag without `bypass_csp` carries its text.
+        """
+        blob = None
+        if tag == "script" and url is None:
+            blob = self.injected.evaluate_in_caller(
+                self.frame_id,
+                "URL.createObjectURL(new Blob([%s], {type: 'text/javascript;charset=utf-8'}))" % _js_string(content))
+        declaration = (
+            "async (injected, tag, address, text, kind, shown) => {"
+            "  const el = document.createElement(tag);"
+            "  if (tag === 'script') el.type = kind;"
+            "  else if (tag === 'style') el.type = 'text/css';"
+            "  else el.rel = 'stylesheet';"
+            "  let done = null;"
+            "  if (address === null) el.textContent = text;"
+            "  else {"
+            "    done = new Promise((ok, no) => {"
+            "      el.addEventListener('load', () => ok());"
+            "      el.addEventListener('error', () => no(new Error('failed to load ' + shown)));"
+            "    });"
+            "    if (tag === 'link') el.href = address; else el.src = address;"
+            "  }"
+            "  (document.head || document.documentElement).appendChild(el);"
+            "  await done;"
+            "  return el; }")
+        element = "link" if tag == "style" and url is not None else tag
+        try:
+            object_id = self.injected.call(
+                self.frame_id, declaration, element, blob or url, content, kind, url or "the script content",
+                by_value=False, repeatable=False)
+        finally:
+            if blob is not None:
+                self.injected.evaluate_in_caller(self.frame_id, "URL.revokeObjectURL(%s)" % _js_string(blob))
+        if not object_id:
+            raise ProtocolException("add_%s_tag appended the tag but could not hand it back" % tag)
+        handle = ElementHandleDispatcher(self.server, self, object_id)
         return {"element": handle.channel}
 
     def op_add_script_tag(self, params: Dict) -> Any:
@@ -7448,10 +7515,6 @@ class BrowserDispatcher(Dispatcher):
             self._context_send("Browser.setIgnoreHTTPSErrors",
                            {"browserContextId": context_id,
                             "ignoreHTTPSErrors": True})
-        if params.get("bypassCSP"):
-            self._context_send("Browser.setBypassCSP",
-                           {"browserContextId": context_id,
-                            "bypassCSP": True})
         # ⛔ Inverted on purpose: Playwright says `javaScriptEnabled=False`,
         # Juggler says `javaScriptDisabled=True`. Passing one straight into the
         # other would turn scripting OFF for every default context, which is
