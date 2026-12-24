@@ -9,16 +9,10 @@ What the server reads is checked too: one request for each address, as for a use
 the page moved, and the same requests as Playwright's own Firefox.
 
 What the page in between reports while it is replaced (``pagehide``, ``visibilitychange``, ``unload``) is not asserted:
-Firefox does not guarantee it when the page changes process, the old process may end first. With the three events told
-by ``sendBeacon``, pages that lost at least one, ours against the retail Firefox of the same version:
-
-* Windows, 200 pages each: 21 against 7;
-* Windows, 1000 pages each: 56 against 6;
-* Linux, 200 pages each: 1 against 1.
-
-So on Windows ours loses them several times as often as retail. That is an open defect of ours which this test does not
-cover and no other test measures yet. Writes to storage from the same events, what this test used to read, were not
-counted on retail.
+Firefox does not guarantee it when the page changes process, the old process may end first. Of 1000 pages on Windows that
+tell those events by ``sendBeacon``, the retail Firefox of the same version, set as a user's, loses some in 99 to 131 and
+ours in 48 to 57. A retail Firefox driven through Marionette loses far fewer, because Marionette turns the manager of
+process priorities off: that is not a user's browser. So the test reads the requests of the goto and not the beacons.
 
 The engine's own trace says that every round did change process: without that the test would pass on a browser that
 never moves a page, where there is no abort to begin with.
