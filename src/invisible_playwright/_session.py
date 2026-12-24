@@ -338,9 +338,8 @@ def build_prefs(
         show_cursor=show_cursor,
         # None (the caller did not say) writes nothing in the core; False / True are declarations.
         preload_newtab=preload_newtab,
-        # ⛔ THE LIST THE SESSION MEASURES WITH IS THE LIST THE ENGINE OBSERVES THE IPv6 OF THE EXIT FROM: the core writes it as
-        # `stealthfox.network.exit_stun_servers` from the very list it is given, so the Python measurement and the engine's
-        # observation never ask different servers. None is "the defaults of the core", the same ones the measurement takes.
+        # The list the session measures a proxy's UDP exit from; None is "the defaults of the core". Only this measurement asks
+        # these servers: the engine asks none.
         udp_stun_servers=udp_stun_servers or None,
     ).prefs
     # ⛔ THE TYPING SEED RIDES IN THE PREFS AND NEVER REACHES THE PROFILE.

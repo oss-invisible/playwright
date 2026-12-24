@@ -155,6 +155,8 @@ EXCLUDED = {
         (_BOTH, "wrapper.e2e.dualstack.linux.1 to .7 and wrapper.e2e.dualstack.windows.1 to .7: the same cells in the dual-stack lab on retail Firefox 159 and on ours, split by DUALSTACK_PART, run as root on Linux (network namespaces) and as an administrator on Windows (a loopback adapter), in jobs of their own in e2e.yml; the whole-suite rows have neither the lab nor the retail build"),
     "tests/test_a_proxy_that_cannot_carry_udp_leaks_nothing_direct_e2e.py":
         (_BOTH, "wrapper.e2e.udp.exit: the lab's exit is an address held on lo as root (Linux only), run in the root step"),
+    "tests/test_a_proxy_reached_over_ipv6_behind_an_exit_without_ipv6_e2e.py":
+        (_BOTH, "wrapper.e2e.udp.exit: as root (Linux only), in the root step: the proxy of the lab listens on an IPv6 address held on lo that is not ::1"),
     "tests/test_the_whole_udp_chain_by_name_e2e.py::test_a_turn_srflx_by_name_arrives_through_the_relay_before_the_tick":
         (_BOTH, "wrapper.e2e.udp.exit: as root, with the exit of the lab on lo"),
     "tests/test_the_private_resolver_hides_the_trap_from_the_machine_linux_e2e.py":
@@ -207,7 +209,7 @@ EXCLUDED = {
         (_BOTH, "wrapper.e2e.host_floor: needs a Windows host below build 22000 (windows-2022), so it has its own row; Linux has no Windows resolver"),
 }
 #: Changed by hand, together with the list above: an exclusion is a test the candidate does not run, and it may not be added in silence.
-EXCLUDED_COUNT = 75
+EXCLUDED_COUNT = 76
 
 
 @functools.lru_cache(maxsize=None)

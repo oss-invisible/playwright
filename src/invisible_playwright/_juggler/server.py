@@ -273,9 +273,7 @@ COMPOSED_PREF = "invisible.server.composed"
 #: commas). Like the seed it rides in the prefs the launcher composes, because that dict is the one thing that
 #: reaches this server from the session, and it is taken out in `op_launch` before the profile is written: it is
 #: a parameter of the Python launch, never a browser declaration. The server keeps it on the browser, so the launch
-#: and every later `new_context(proxy=...)` measure with the SAME list. The engine is given the same list by the core, as the pref
-#: `stealthfox.network.exit_stun_servers` it observes the IPv6 address of the exit from (`build_prefs` hands the core this list): that
-#: one stays in the profile, this key does not.
+#: and every later `new_context(proxy=...)` measure with the SAME list. Only this measurement asks these servers: the engine asks none.
 UDP_STUN_PREF = "invisible.server.udp_stun_servers"
 #: THE EXIT OF THE LAUNCH (`SessionGeo.exit`, the core's `Exit`: the address a site sees, the IPv4 and IPv6 exits, what the UDP relay
 #: carried), made by the launcher's geo step and handed to this server the same way as the list above: in the prefs, as the JSON of
