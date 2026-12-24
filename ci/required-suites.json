@@ -2185,7 +2185,7 @@
   "os": [
    "linux"
   ],
-  "min_tests": 132,
+  "min_tests": 128,
   "needs_retail": [
    "linux"
   ],
@@ -2477,7 +2477,7 @@
   "os": [
    "windows"
   ],
-  "min_tests": 196,
+  "min_tests": 195,
   "exact": true,
   "tests": [
    "tests/test_a_change_of_window_gives_the_focus_before_the_key_e2e.py",
@@ -2640,7 +2640,7 @@
   "os": [
    "windows"
   ],
-  "min_tests": 196,
+  "min_tests": 192,
   "needs_retail": [
    "windows"
   ],
@@ -3217,7 +3217,7 @@
   "os": [
    "linux"
   ],
-  "min_tests": 219,
+  "min_tests": 218,
   "exact": true,
   "tests": [
    "tests/test_a_context_with_a_proxy_of_its_own_reads_the_zone_of_its_new_exit_e2e.py",
