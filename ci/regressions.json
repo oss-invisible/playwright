@@ -7274,7 +7274,7 @@
    "windows"
   ],
   "defect": "the A/B oracle gave the published set the candidate's render-noise seed: the candidate takes any positive int32, the published core only the values of its own table, so the control never started (BROKEN CONTROL, no A/A and no A/B); the pin both sides share is now the published core's own value",
-  "fix": "oss-invisible/playwright@61a2f6f7878a1a0c832a6efb4c6c5f3aab4b5834",
+  "fix": "oss-invisible/playwright@697c69c26569d1d0668c1d8f247f836b42813ce8",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-24"
  }
