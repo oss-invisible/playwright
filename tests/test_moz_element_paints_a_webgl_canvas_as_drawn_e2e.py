@@ -1,20 +1,17 @@
 """``-moz-element()`` paints a WebGL canvas as it was drawn, not as a page reads it (e2e, every OS; written on firefox-68, which the engine of the series must keep).
 
-The engine's canvas noise belongs to a PAGE's reads of a WebGL canvas (``readPixels``, ``toDataURL``, ``drawImage``...). The browser's own readers
-that SHOW a canvas must not carry it: ``-moz-element`` (``nsLayoutUtils::SurfaceFromElement`` and ``nsImageRenderer::PrepareImage``), the drag image
-and the taskbar preview read the snapshot AS DRAWN (``HTMLCanvasElement::GetSurfaceSnapshotAsDrawn``, flag ``kStealthSfeAsDrawn``;
-``fingerprint/canvas/as-drawn``). A real Firefox paints the canvas the page drew, and a screenshot of the page is the page's own pixels. If the
-painter read the noised snapshot, a page could draw a canvas, paint it with ``-moz-element`` and see through a screenshot that the two differ. The
-drag image and the taskbar preview are not visible to a page: no test, the build and the hook list cover them.
+The engine's canvas noise is in the drawing of a canvas (``fingerprint/webgl/interpolator-noise``), so the canvas holds one image: the browser's
+own readers that SHOW a canvas (``-moz-element``, the drag image, the taskbar preview) and the page's reads see the same pixels, as on a real
+Firefox. A page that paints a canvas with ``-moz-element`` and reads it back through a screenshot finds no difference from its own read. The drag
+image and the taskbar preview are not visible to a page: no test covers them.
 
 What the page does: a WebGL2 canvas drawn with the scene of ``tests/_canvas_readers.py`` (ten triangles with random vertex colours, which the
 noise touches; a flat clear it would not), and a ``div`` of the same size with ``background: -moz-element(#c)``. The test takes a screenshot at a
 device pixel ratio of 1, cuts the div's box out of it, and compares it, pixel for pixel, with
 
-* the canvas read by the page's own ``readPixels`` with the noise ON: they must differ (the page's road is noised; this is the control that
-  fails on an engine without the noise, since a flat canvas would pass it without any);
-* the canvas read by ``readPixels`` with the canvas noise declared off (``zoom.stealth.canvas.substitute_pixels`` false, a second launch of the
-  same page, every other declaration the same): they must be equal, and the div's box of that launch must be the same too.
+* the canvas read by the page's own ``readPixels`` in the same launch: they must be equal, with the noise on and with it declared off;
+* the two launches' reads (``zoom.stealth.webgl.interpolator_noise`` true and false, every other declaration the same): they must differ, the
+  control that fails on an engine without the noise.
 
 The noise seed (12345) is one no runner has.
 Run: pytest tests/test_moz_element_paints_a_webgl_canvas_as_drawn_e2e.py -m e2e -v
@@ -86,18 +83,12 @@ def test_moz_element_paints_a_webgl_canvas_as_drawn(firefox_binary):
     page_on, shot_on = _paint_and_shoot(firefox_binary, True)
     page_off, shot_off = _paint_and_shoot(firefox_binary, False)
 
-    # the control: the page's own road is noised with the engine on (and only that), so the engine is active in this launch
-    n = cr.differing_pixels(page_on, page_off)
-    assert n > 0, (
-        "readPixels reads the canvas byte for byte the same with the canvas noise declared on and off: the page's road is not noised, so "
-        "this test would pass on an engine that applies no noise to the painter either")
-    # what the painter shows is what was drawn: not the page's noised read, and exactly the read of the canvas with no noise
-    assert shot_on != page_on, (
-        "the div painted by -moz-element holds exactly the pixels the page reads with readPixels (noised): the painter reads the page's "
-        "snapshot, not the canvas as drawn")
-    assert shot_on == page_off, (
-        "the div painted by -moz-element is not the canvas as it was drawn: %d pixels differ from the canvas read with the noise declared off"
-        % cr.differing_pixels(shot_on, page_off))
-    assert shot_on == shot_off, (
-        "the screenshot of the painted div differs between noise on and off (%d pixels): the browser's own readers carry the noise"
-        % cr.differing_pixels(shot_on, shot_off))
+    # the control: the noise is in the drawing, so the engine is active in this launch
+    assert cr.differing_pixels(page_on, page_off) > 0, (
+        "readPixels reads the canvas byte for byte the same with the canvas noise declared on and off: no noise reaches the drawing, so "
+        "this test would pass on an engine that rewrites the painter's read and nothing else")
+    # the canvas holds one image: what the painter shows is what the page reads, noised or not
+    assert shot_on == page_on, (
+        "the div painted by -moz-element is not what readPixels reads with the noise on: %d pixels differ" % cr.differing_pixels(shot_on, page_on))
+    assert shot_off == page_off, (
+        "the div painted by -moz-element is not what readPixels reads with the noise off: %d pixels differ" % cr.differing_pixels(shot_off, page_off))
