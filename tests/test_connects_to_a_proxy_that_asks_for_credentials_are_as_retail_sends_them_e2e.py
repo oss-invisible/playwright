@@ -31,7 +31,7 @@ The verdict. The control first (``BrokenControl`` otherwise, no finding about ou
 settings, and then sends the credentials from the first request), and retail had a CONNECT served in every part. The expected numbers are the ones of the retail run of the same test, never what the code of ours gives today. Then ours, at every destination:
   1. THE START, the birth (the records before the first ``MARK``): no count is compared. It is not comparable between the two, because the control of retail has services of the background off that ours, a user's browser, has on
      (``browser.region.network.url``, OCSP, safebrowsing, update: the list below), and how many leave before the first answer is timing: run 51578608725 had retail itself send a request without credentials on a connection opened after
-     the first ``407``. What is judged, over the whole run and on both, is that every destination asked without credentials is later asked with them (``demands_never_answered`` of ``_dualstack_proxies``), except, for ours, the
+     the first ``407``. What is judged, over the whole run and on both, is that no destination asked again after a request without credentials is left with no request that carries them (one asked once and given up is not judged; ``demands_never_answered`` of ``_dualstack_proxies``), except, for ours, the
      declared counter of launches (``COUNTER_DESTINATION``);
   2. EVERY PART OF THE VISIT (1..``SEGMENTS``): ``o[k] <= r[k]`` at every destination. Retail has none after the first answer taught it the credentials, so ours has none: a CONNECT without credentials to a new tunnel is red whatever its port;
   3. a CONNECT served at the port of the site in every part 1..``SEGMENTS`` (a client that sends no CONNECT at all would also have no ``auth_failed``).
@@ -567,7 +567,7 @@ def names(lab) -> Tuple[List[str], List[str], List[str]]:
 # ============================================================================================================ tests
 @pytest.mark.parametrize("kind", ("http", "https"))
 def test_connects_to_a_proxy_that_asks_for_credentials_carry_them_as_retail_sends_them(kind, lab, trust_model, names, tmp_path):
-    """Behind a ``kind`` proxy that asks for credentials, ours asks every destination it asked without them again with them (the declared counter apart), sends no more requests without credentials than retail does in any part of the visit, at every
+    """Behind a ``kind`` proxy that asks for credentials, ours leaves no destination asked again without them and never with them (the declared counter apart), sends no more requests without credentials than retail does in any part of the visit, at every
     destination, and it has a tunnel served in every part; and the question of its exit went through the proxy and an echo answered it (``exit_problem``).
 
     In every part the page inserts, after it has loaded and before the fetch, a ``<link rel="preconnect">`` to a name that is new in that part and that no request goes to: retail sends the proxy nothing for it (``netwerk/base/nsIOService.cpp:2202-2207``,
