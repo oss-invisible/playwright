@@ -23,15 +23,42 @@ wiring anything: a route that carries the engine and not the prefs gives you the
 build's own defaults on every launch, which is a different product from
 [one identity per session derived from a seed](reproducible-agent-browser-identity-seed.md).
 
-Get the two values first, the same way for all four:
+The prefs are only half of the recipe: the engine also reads the environment of the launch
+plan (`plan.env`) when it starts. Write the prefs and start the runner with that environment,
+the same way for all four; the browser the runner starts inherits it. No test of this project
+drives these four runners.
 
 ```bash
 uv add invisible-playwright
 uv run invisible-playwright fetch
-uv run python -c "import json;from invisible_playwright import get_default_stealth_prefs;print(json.dumps(get_default_stealth_prefs(seed=1, humanize=True)))" > prefs.json
 ```
 
-Run them in a uv project; [the README's install steps](https://github.com/oss-invisible/playwright#install) create one.
+```python
+# with_engine.py
+import json
+import shutil
+import subprocess
+import sys
+
+from invisible_core import build_launch_plan
+from invisible_playwright import ensure_binary, get_default_stealth_prefs
+
+plan = build_launch_plan(
+    1,
+    profile_dir="invisible-profile",
+    binary_path=str(ensure_binary()),
+    timezone="Asia/Tokyo",
+    locale="ja-JP",
+)
+prefs = get_default_stealth_prefs(seed=1, timezone="Asia/Tokyo", locale="ja-JP", humanize=True)
+with open("prefs.json", "w") as out:
+    json.dump(prefs, out)
+
+subprocess.run([shutil.which(sys.argv[1]), *sys.argv[2:]], env=plan.env, check=True)
+```
+
+Start each runner through it, for example `uv run python with_engine.py npx cypress run ...`.
+Run it in a uv project; [the README's install steps](https://github.com/oss-invisible/playwright#install) create one.
 
 ## Cypress
 
@@ -111,19 +138,13 @@ npx testcafe "path:/absolute/path/from/invisible-playwright fetch" tests/
 ```
 
 **This carries the engine and not the identity.** A search of the TestCafe source
-for a Firefox preference mechanism returns nothing: there is no supported way to
-inject `firefoxUserPrefs`, so the browser reports the build's own defaults rather
-than a seeded profile.
+for a Firefox preference mechanism returns nothing: there is no supported way to hand
+it a seeded profile, so the browser reports the build's own defaults.
 
 That means every run of the same build looks identical, on every machine that runs
 it. For a test suite pointed at your own staging environment, that is fine and you
 should not care. For anything where the identity matters, this is the wrong layer,
 and one of the other three runners will do the job properly.
-
-If you need it anyway, the workaround is the same as everywhere else: write the prefs
-into a profile's `user.js` once and pass that profile's directory. It pins one
-identity for that profile and not one per session, and it is a workaround rather
-than a supported path.
 
 ## Nightwatch
 

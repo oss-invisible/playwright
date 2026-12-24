@@ -81,7 +81,8 @@ def test_the_e2e_tests_of_the_fake_web_are_in_a_row_of_the_required_suites_on_bo
     hops = "tests/test_the_hops_of_a_redirect_are_linked_e2e.py"      # its own server too, compares with Playwright's Firefox
     late = "tests/test_a_response_asked_before_it_arrives_ends_as_on_stock_e2e.py"      # the same: its own server, Playwright's Firefox
     sheet = "tests/test_a_sheet_from_the_memory_cache_is_told_as_on_stock_e2e.py"      # the same: its own server, Playwright's Firefox
-    assert sorted(row["tests"]) == sorted(wanted + [cell, sizes, asked, frame, hops, late, sheet]) and len(wanted) == 2
+    downloads = "tests/test_downloads_after_the_close_answer_as_stock_e2e.py"      # the same: its own server, Playwright's Firefox as the reference
+    assert sorted(row["tests"]) == sorted(wanted + [cell, sizes, asked, frame, hops, late, sheet, downloads]) and len(wanted) == 2
 
 
 def test_no_e2e_file_of_the_row_names_a_host_of_the_internet_or_listens_on_all_interfaces():

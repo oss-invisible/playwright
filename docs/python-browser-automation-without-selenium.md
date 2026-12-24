@@ -83,8 +83,8 @@ browser build underneath, however you drive it:
   papering over them from JavaScript.
 - **On Firefox**, this project - [invisible_playwright](https://github.com/oss-invisible/playwright) -
   is the same idea taken further: a Firefox patched at the C++ source, with
-  Playwright's own unmodified API on top, so the code you write is standard
-  Playwright and the browser underneath is not a stock automation build.
+  Playwright's API on top (this package ships a fork of the Playwright client),
+  so the code you write is standard Playwright and the browser underneath is not a stock automation build.
 
 Both approaches keep Selenium out of the picture entirely and address the
 actual layer where the tells live.

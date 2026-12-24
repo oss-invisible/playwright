@@ -1948,6 +1948,7 @@ jobs:
           - { suite: wrapper.e2e.stock_twin.tooltip, part: 1, of: 1 }
           - { suite: wrapper.e2e.stock_twin.intersection, part: 1, of: 1 }
           - { suite: wrapper.e2e.stock_twin.bodies, part: 1, of: 1 }
+          - { suite: wrapper.e2e.stock_twin.popup_blocker, part: 1, of: 1 }
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with: { fetch-depth: 1 }
@@ -2024,8 +2025,9 @@ jobs:
             sudo chmod -R go+rX /opt/ff
             ROOT_FF="/opt/ff/$(basename "$FF")"
             rc=0
-            # a display for the tests that launch headed; `sudo -E` passes DISPLAY on
-            xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" sudo -H -E env -u PYTEST_ADDOPTS -u XDG_RUNTIME_DIR INVPW_REQUIRE_TRAP=1 "PATH=$PATH" PYTHONPATH=tests INVPW_BINARY_PATH="$ROOT_FF" STEALTHFOX_E2E_BINARY="$ROOT_FF" bash scripts/ci_run_in_private_resolver.sh "${PYTEST[@]}" || rc=$?
+            # A display of root's own for the tests that launch headed: the display starts INSIDE sudo. Around it, root would inherit the XAUTHORITY of the runner,
+            # and Firefox refuses to start as root in the session of another user (toolkit/xre/nsAppRunner.cpp, CheckForUserMismatch).
+            sudo -H -E env -u PYTEST_ADDOPTS -u XDG_RUNTIME_DIR INVPW_REQUIRE_TRAP=1 "PATH=$PATH" PYTHONPATH=tests INVPW_BINARY_PATH="$ROOT_FF" STEALTHFOX_E2E_BINARY="$ROOT_FF" xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash scripts/ci_run_in_private_resolver.sh "${PYTEST[@]}" || rc=$?
             sudo chmod -R a+rwX "$RUNNER_TEMP/row.xml" "$RUNNER_TEMP/invpw-evidence" 2>/dev/null || true
             exit "$rc"
           fi
@@ -2075,6 +2077,7 @@ jobs:
           - { suite: wrapper.e2e.stock_twin.tooltip, part: 1, of: 1, runner: windows-latest }
           - { suite: wrapper.e2e.stock_twin.intersection, part: 1, of: 1, runner: windows-latest }
           - { suite: wrapper.e2e.stock_twin.bodies, part: 1, of: 1, runner: windows-latest }
+          - { suite: wrapper.e2e.stock_twin.popup_blocker, part: 1, of: 1, runner: windows-latest }
           - { suite: wrapper.e2e.host_floor, part: 1, of: 1, runner: windows-2022 }
     env:
       TEMP: 'D:\a\_temp'

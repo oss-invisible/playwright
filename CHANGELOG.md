@@ -26,6 +26,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   the centre of the box.
 - On Windows the browser starts on any Windows 10 or later (build 10240 and up) again: the limit of 77.65.0, which refused a host below build 26100
   (Windows 11 24H2), is gone. What the browser calls in Windows follows the build of the host; what a page reads still follows the seed.
+- The files a context downloaded are removed when it closes, as with Playwright; before, they stayed on disk until the session ended. What a
+  client then asks of one of those downloads is answered that the target was closed.
 
 ## [77.65.2] - 2026-12-22
 

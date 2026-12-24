@@ -83,6 +83,8 @@ EXCLUDED = {
         (_BOTH, "wrapper.e2e.load: many browsers and long sessions, measured against Playwright's own Firefox, which only the legs of that row install, and with nothing else running on the machine; a whole-suite row would measure the other tests' browsers"),
     "tests/test_no_first_click_is_lost_while_a_served_browser_serves_many_clients_e2e.py":
         (_BOTH, "wrapper.e2e.first_click: 16 minutes of load from eight clients of one served browser, with nothing else running on the machine; it has its own row and jobs"),
+    "tests/test_downloads_after_the_close_answer_as_stock_e2e.py":
+        (_BOTH, "wrapper.e2e.fakeweb: the same steps on Playwright's own Firefox and on ours, which only the legs of that row install; the whole-suite rows have no reference"),
     "tests/test_ab_oracle_e2e.py":
         (_BOTH, "wrapper.e2e.ab_oracle: the page oracle (A/B of the published engine against the one under test) has its own row and job"),
     "tests/test_ab_network_e2e.py":

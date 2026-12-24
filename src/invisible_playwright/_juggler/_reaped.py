@@ -60,12 +60,17 @@ class SessionRemoval:
         gives the launch a reaper, hands the removal to it, so the shutdown does not wait for the sender or the tree."""
         conn.close()
         reaper = reaper_of(conn)
-        if reaper is None:
-            return
         with self._lock:
             if self._handed:
                 return
-            self._handed = True
+            # ⛔ A REMOVAL MADE BEFORE THE BROWSER HAD EXITED IS MADE AGAIN: a launch that outlived the shutdown ran it while the browser
+            # was still writing.
+            ran, self._done = self._done, False
+            self._handed = reaper is not None
+        if reaper is None:
+            if ran:
+                self.run()
+            return
         if self._token:
             with _lock:
                 kept = [r for r in _reapers.get(self._token, ()) if not getattr(r, "finished", False)]

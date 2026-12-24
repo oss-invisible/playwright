@@ -85,7 +85,7 @@ from invisible_playwright._juggler import server as juggler_server
 
 import _doh_servers as ds
 import _trap_policy
-from _doh_servers import DOH_BOOTSTRAP, DOH_PROVIDER_PREFS, QTYPE_A, DohGateway, FakeDoh
+from _doh_servers import CONFIRMATION_TIMEOUT_PREF, DOH_BOOTSTRAP, QTYPE_A, DohGateway, FakeDoh, provider_prefs_confirmed_under_any_load
 from _http_proxy import HttpProxy, basic
 from _lab_echo import is_destination
 from _lab_pki import LabCa, add_ca_to_profile
@@ -99,7 +99,9 @@ pytestmark = [pytest.mark.e2e, pytest.mark.usefixtures("the_udp_line")]
 #: Loopback targets go through the proxy too (as in test_proxy_socks_auth_e2e.py), so the road of a page is observable.
 #: The two `network.trr.*` entries replace the core's default provider (a preloaded host whose certificate cannot be
 #: overridden) with the FakeDoh's: https://doh.gateway.test/dns-query, found at 192.0.2.53 with no DNS.
-PREFS = {"network.proxy.allow_hijacking_localhost": True, "network.proxy.no_proxies_on": "", **DOH_PROVIDER_PREFS}
+PREFS = {"network.proxy.allow_hijacking_localhost": True, "network.proxy.no_proxies_on": "", **provider_prefs_confirmed_under_any_load()}
+#: The same session with the product's own time for the confirmation of the DoH, for the tests that judge a slow or absent DoH.
+PREFS_AS_THE_PRODUCT = {k: v for k, v in PREFS.items() if k != CONFIRMATION_TIMEOUT_PREF}
 #: The helper processes of Firefox that a session behind a proxy must never start (match on the executable's stem).
 HELPERS = ("crashreporter", "default-browser-agent", "maintenanceservice", "updater", "pingsender")
 #: The zone and the language of every session of this file (the session's own parameters, as in every launch of the tests that names them); the exit is never given: the core measures it through the proxy of the launch.
@@ -126,9 +128,9 @@ def _hermetic_session(request):
 _CONTEXT_PROXIES_DECLARED = []
 
 
-def _launch(binary, proxy, **kwargs):
+def _launch(binary, proxy, prefs=None, **kwargs):
     # headless=True: a headed browser on a virtual display the wrapper starts itself, as in every other e2e (a runner has no screen).
-    return EndingPlaywright(seed=42, binary_path=binary, proxy=proxy, extra_prefs=dict(PREFS), **{"headless": True, "timezone": TIMEZONE, "locale": LOCALE, **kwargs})
+    return EndingPlaywright(seed=42, binary_path=binary, proxy=proxy, extra_prefs=dict(PREFS if prefs is None else prefs), **{"headless": True, "timezone": TIMEZONE, "locale": LOCALE, **kwargs})
 
 
 def declare_context_proxy(proxy):

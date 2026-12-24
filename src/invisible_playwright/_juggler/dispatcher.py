@@ -512,6 +512,11 @@ class Server:
         self._on_shutdown: list = []
         #: What `shutdown` runs after every hook. See `after_shutdown`.
         self._after_shutdown: list = []
+        #: Guards the two lists and the marks saying `shutdown` has taken each: a step registered after that is run at once by whoever
+        #: registers it, so there is no moment where it is neither in the list `shutdown` runs nor run.
+        self._steps_lock = threading.Lock()
+        self._hooks_taken = False
+        self._steps_taken = False
         #: The session tokens of the launches this server made, in order: what `after_reapers` waits for.
         self._session_tokens: list = []
         self._starter: Optional[ThreadStarter] = None
@@ -772,7 +777,30 @@ class Server:
         return False
 
     def on_shutdown(self, hook: Callable[[], None]) -> None:
-        self._on_shutdown.append(hook)
+        """Run ``hook`` when the session ends, the last registered first.
+
+        ⛔ A LAUNCH CAN OUTLIVE THE SHUTDOWN: its caller was cancelled, and what it starts is registered after the hooks have run. It is
+        run then and there, or nothing ever stops it (a persona watcher thread stayed for the life of the process)."""
+        with self._steps_lock:
+            if not self._hooks_taken:
+                self._on_shutdown.append(hook)
+                return
+        self._run_step(hook)
+
+    @property
+    def ending(self) -> bool:
+        """Whether `shutdown` has begun: a launch that finds it so starts nothing."""
+        return self._hooks_taken
+
+    @staticmethod
+    def _run_step(step: Callable[[], None]) -> None:
+        try:
+            step()
+        except Exception:
+            # ⛔ One failing step must not stop the others: this runs while
+            # the session is already going away, and a browser left alive
+            # here is a process nobody will ever kill.
+            pass
 
     def after_shutdown(self, step: Callable[[], None]) -> None:
         """Run ``step`` when the session ends, after every hook, in the order
@@ -787,7 +815,11 @@ class Server:
         runs once nothing registered as a hook is running any more, whenever
         it was registered.
         """
-        self._after_shutdown.append(step)
+        with self._steps_lock:
+            if not self._steps_taken:
+                self._after_shutdown.append(step)
+                return
+        self._run_step(step)
 
     def note_session_token(self, token: Any) -> None:
         """A launch was made under ``token`` (a `SessionToken` or its value): its reaper is one of those `after_reapers` waits for."""
@@ -805,21 +837,16 @@ class Server:
         self.after_shutdown(lambda: after_the_reapers(step, *self._session_tokens))
 
     def shutdown(self) -> None:
-        for hook in reversed(self._on_shutdown):
-            try:
-                hook()
-            except Exception:
-                # ⛔ One failing hook must not stop the others: this runs while
-                # the session is already going away, and a browser left alive
-                # here is a process nobody will ever kill.
-                pass
-        self._on_shutdown.clear()
-        for step in self._after_shutdown:
-            try:
-                step()
-            except Exception:
-                pass
-        self._after_shutdown.clear()
+        with self._steps_lock:
+            hooks, self._on_shutdown = self._on_shutdown, []
+            self._hooks_taken = True
+        for hook in reversed(hooks):
+            self._run_step(hook)
+        with self._steps_lock:
+            steps, self._after_shutdown = self._after_shutdown, []
+            self._steps_taken = True
+        for step in steps:
+            self._run_step(step)
         # The engine's connection is closed (the hooks above): an answer still being worked out fails at its next command, and the wait
         # of its own (a measurement) is the only thing left to wait for.
         self._wait_for_deferred()
@@ -841,7 +868,14 @@ class Server:
         with self._lock:
             obj = self._objects.get(guid)
         if obj is None:
-            # ⛔ THE PERIMETER IS CHECKED FIRST, and this is the case the
+            # A guid this server made and disposed is a closed target whatever is asked of it: an artifact's `pathAfterFinished` after its
+            # context closed is one, and its name is also on the perimeter (tracing hands back an artifact too).
+            with self._lock:
+                gone = guid in self._disposed
+            if gone:
+                raise TargetClosedError(
+                    "Target page, context or browser has been closed")
+            # ⛔ THEN THE PERIMETER, and this is the case the
             # refusal layer exists for. An out-of-perimeter call lands on a
             # guid that was never created, so without this the answer is `no
             # object 'artifact@3' to answer 'read'` - true, unreadable, and
@@ -849,11 +883,6 @@ class Server:
             outside = perimeter.refusal(method)
             if outside:
                 raise ProtocolException(outside)
-            with self._lock:
-                gone = guid in self._disposed
-            if gone:
-                raise TargetClosedError(
-                    "Target page, context or browser has been closed")
             raise ProtocolException(
                 "no object %r to answer %r: it was never created"
                 % (guid, method))

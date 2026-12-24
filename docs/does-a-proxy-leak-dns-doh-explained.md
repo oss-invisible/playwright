@@ -136,10 +136,9 @@ unchanged. The only thing that differs from stock Playwright here is that the na
 and the HTTP connection both leave from `gate.example.com`'s exit and not from your
 network. Async is the same, from `invisible_playwright.async_api`.
 
-If you drive `firefox.launch()` yourself instead of using this class, the same proxy dict
-has to reach the launch through `get_default_stealth_prefs(proxy=...)` so the SOCKS
-preferences that route DNS are actually written. Skipping that is how a hand-rolled setup
-ends up proxying the connection and leaking the lookup.
+The proxy reaches the engine only through this class: the engine refuses the preferences
+option of a stock `firefox.launch()` and `build_launch_plan` refuses a proxy, so behind a
+proxy use `InvisiblePlaywright(proxy=proxy)`, as above.
 
 ## How to verify names exit where the traffic does
 

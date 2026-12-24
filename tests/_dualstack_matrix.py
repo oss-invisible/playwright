@@ -218,7 +218,8 @@ class Reference:
     #: The type of answer the network of the run holds back for the names that have both families (``_dualstack_latency``): None is the network of the lab (nothing is held), ``AAAA`` its twin. A network that holds nothing, for a run
     #: whose client has both families, whose browser has IPv6 and that has no road and is not a race on purpose (``aaaa_first``), declares the order too: the AAAA answer arrives first (``AAAA_FIRST``, ``aaaa_first``), so the family of the first connection to such a name is declared by the network (``declared_family``), never read from the race of retail.
     held: Optional[str] = None
-    #: The site holds the TLS handshake of the IPv4 connection until the one of IPv6 completed (``Profile.tls_after_ipv6``): the order in which the two succeed is decided by that event. Only with ``held`` ``AAAA``.
+    #: The site holds the TLS handshake of the IPv4 connection until the one of IPv6 completed (``Profile.tls_after_ipv6``): the order in which the two succeed is decided by that event. With ``held`` ``AAAA`` or nothing held
+    #: (then for the dual-stack name alone).
     tls_after_ipv6: bool = False
     #: Retail started on a NEW profile with the command-line flag ``-first-startup`` (``FirstStartup.sys.mjs``: the first window waits for the first Nimbus update). None (the default) is the rule of the core, written once in
     #: ``ours_starts_on_a_new_profile``: the flag goes on the run exactly when the browser of ours it is read against starts on a profile with no ``compatibility.ini``; a value written in the constructor says otherwise
@@ -1096,6 +1097,30 @@ OUTCOME_VERIFICATIONS: Tuple[Tuple[str, str], ...] = (
 )
 
 
+#: The cells behind a road, besides those of UDP ASSOCIATE (``_proxy_class_udp_associate``), whose browser reaches the dual-stack name with both literals through a proxy that carries IPv6: the family of the tunnel whose TLS
+#: finishes first wins, a race of the browser and of the machine (job 158570919635), so the site holds the ClientHello of IPv4 until the handshake of IPv6 completed (``Cell.tls_after_ipv6``). Only for ours: retail through
+#: the same proxy sends the name, the proxy picks the family by its exit policy and no handshake of IPv6 comes (``Cell.ref_outcome`` holds nothing). Not here: a road with an exit of one family (no race), a road that refuses or delays IPv6 (the hold would wait for a handshake that does not come), a page of plain HTTP (no TLS), a workload
+#: that does not read the dual name, and ``context-d``, one of whose contexts reaches that name by IPv4 alone.
+TLS_OF_IPV4_HELD_BEHIND_A_ROAD = (
+    "proxy-http-v6first", "proxy-http-v4first", "proxy-https-v6first", "proxy-https-v4first", "proxy-socks5-both-v6first", "proxy-socks5-both-v4first", "proxy-socks5-v4-v6first", "proxy-socks5-v4-v4first",
+    "proxy-socks5-none-v6first", "proxy-socks5-none-v4first", "e1e-permission-no-udp", "connect-port-80-http", "udp-443-socks5-webrtc", "http-522-late-v6first", "http-522-late-v4first",
+    "e2-https-connect-allowed")
+
+
+def _with_the_tls_of_ipv4_held(cells: Sequence[Cell]) -> List[Cell]:
+    missing = sorted(set(TLS_OF_IPV4_HELD_BEHIND_A_ROAD) - {c.id for c in cells})
+    if missing:
+        raise ValueError("TLS_OF_IPV4_HELD_BEHIND_A_ROAD names cells the catalogue does not have: %s" % ", ".join(missing))
+    return [c if c.id not in TLS_OF_IPV4_HELD_BEHIND_A_ROAD else replace(c, tls_after_ipv6=True) for c in cells]
+
+
+def outcome_hold_problems(cell: Cell, ours: RunData, outcome_red: bool) -> List[str]:
+    """The handshakes of IPv4 the network held in ours and no IPv6 one released, when the outcome is red: the cell ends there, before the control that reads them (``he_control``)."""
+    if not (cell.tls_after_ipv6 and outcome_red):
+        return []
+    return ["he.control %s" % p for p in heorder.tls_hold_problems("ours", destination_host("dual"), ours.site_log) if ": blocked: " in p]
+
+
 def cells_catalogue() -> Tuple[Cell, ...]:
     """The cells of the matrix: the direct ones, those behind each kind of proxy, the extra ones, those of the proxy that takes names only (and its HTTPS record, ``_names_only_h3_cells``), the cells of the preconnect of the road that sends the name
     (``_preconnect_names_cells``, the group ``preconnect-names-only``) and those of each module of ``CELL_MODULES`` (the classes of the catalogue of
@@ -1105,7 +1130,7 @@ def cells_catalogue() -> Tuple[Cell, ...]:
     found: List[Cell] = []
     for name in CELL_MODULES:
         found += _proxy_classes.check_cells(name, list(_proxy_classes.load_module(name).cells()))
-    return tuple(_direct_cells() + _proxy_cells() + _extra_cells() + _names_only_cells() + _names_only_h3_cells() + _preconnect_names_cells() + found)
+    return tuple(_with_the_tls_of_ipv4_held(_direct_cells() + _proxy_cells() + _extra_cells() + _names_only_cells() + _names_only_h3_cells() + _preconnect_names_cells() + found))
 
 
 def judged_ids() -> List[str]:
@@ -3667,7 +3692,10 @@ def declared_family(reference: Reference) -> Optional[int]:
 
 def condition_text(reference: Reference) -> str:
     """The condition of the network of ``reference`` in words, as the lab error says it."""
-    held = "the lab holds the %s answer back%s" % (reference.held, ", and the TLS of the IPv4 connection until IPv6 completed its own" if reference.tls_after_ipv6 else "") if reference.held is not None else ("nothing is held, %s" % AAAA_FIRST if reference.aaaa_first else "nothing is held")
+    tls = ", and the TLS of the IPv4 connection until IPv6 completed its own" if reference.tls_after_ipv6 else ""
+    held = "the lab holds the %s answer back%s" % (reference.held, tls) if reference.held is not None else ("nothing is held, %s" % AAAA_FIRST if reference.aaaa_first else "nothing is held")
+    if reference.held is None:
+        held += tls
     return "network %s with the families %s, %s" % (reference.net, "+".join(str(f) for f in lab.client(reference.net).families), held)
 
 
@@ -3740,6 +3768,9 @@ def he_control(cell: Cell, ours: RunData, family_run: Optional[RunData]) -> Tupl
     found_by_side: Dict[str, List[str]] = {}
     sourced: Dict[str, Dict[str, Optional[str]]] = {}
     for side, run, road, held, prefs, order, https_held, tls_held in sides:
+        if run is not None and road is not None and tls_held:
+            # Behind a road only a held handshake that no IPv6 one released is a problem: whether the browser opens its IPv4 connection at all is its own race, not the lab's condition.
+            problems += ["he.control %s" % p for p in heorder.tls_hold_problems(side, destination_host("dual"), run.site_log) if ": blocked: " in p]
         if run is None or run.mozlog is None or road is not None or not hosts:
             continue
         attempts = heorder.read_files(run.mozlog) if run.mozlog else []
@@ -3946,6 +3977,7 @@ def _judge_cell(cell: Cell, ours: RunData, references: Dict[str, RunData], ports
         reference_problems_of_the_outcome = bool(result.reference_problems)
         outcome_red = bool(result.differences or result.reference_problems)      # only the outcome stops the comparison of the other columns: a difference of the questions to the resolver of the machine is one more, never the end of the cell
         outcome_run = references.get(cell.ref_outcome.id)
+        result.reference_problems += outcome_hold_problems(cell, ours, outcome_red)
         if cell.road is not None and cell.road.kind in proxies.KINDS and outcome_run is not None:      # the questions the processes of each run put to the resolver of the machine, read against retail through the same proxy (a run of it that was not made is the problem ``judge_outcome`` says)
             found, broken, asked_ours, asked_retail = machine_resolver.check(ours.record.get("machine_resolver"), outcome_run.record.get("machine_resolver"), machine_expectation(cell, ports), not reference_problems_of_the_outcome)
             result.differences += found

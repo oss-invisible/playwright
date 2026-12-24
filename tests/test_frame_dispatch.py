@@ -10,6 +10,7 @@ from invisible_playwright._juggler.dispatcher import Dispatcher, ProtocolExcepti
 from invisible_core.juggler.connection import EventListeners
 from invisible_core.juggler.lifecycle import Lifecycle
 from invisible_playwright._juggler.server import (
+    BrowserContextDispatcher,
     ElementHandleDispatcher,
     FrameDispatcher,
     JugglerServer,
@@ -215,6 +216,16 @@ def test_owner_frame_is_the_frame_of_the_nodes_document(page):
         "Page.describeNode", {"frameId": "main", "objectId": "node"})
     page.send = Mock(return_value={})
     assert handle.op_owner_frame({}) == {"frame": None}
+
+
+def test_the_test_id_name_reaches_the_scripts_of_the_contexts_pages():
+    context = object.__new__(BrowserContextDispatcher)
+    context.test_id_attribute = None
+    page = object.__new__(PageDispatcher)
+    page.context, page.injected = context, Mock()
+    page.injected.set_test_id_attribute.assert_not_called()
+    context.call("setTestIdAttributeName", {"testIdAttributeName": "data-qa"})
+    page.injected.set_test_id_attribute.assert_called_with("data-qa")
 
 
 def _expect_in_a_frame(page, owners):

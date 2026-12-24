@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import os
 import sys
+import threading
 import time
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -134,6 +135,66 @@ def test_a_top_level_navigation_and_back_restore_the_page_with_its_frame_usable(
     assert restored.evaluate("location.origin") == sites.url("B")
     assert restored.locator("#p").inner_text() == "h2"
     assert_other_process(page.main_frame, restored)
+
+
+def _held(gate, body):
+    """A route body the server does not send until ``gate`` is set."""
+    def answer(request):
+        gate.wait(60)
+        return body
+    return answer
+
+
+def _release_when_asked(page, url, gate):
+    """Set ``gate`` when the client hears of the request for ``url``. The sync client hears its events only inside one
+    of its calls, so the answer held by ``gate`` leaves while the call that follows is waiting."""
+    page.on("request", lambda request: gate.set() if request.url == url else None)
+
+
+def _frame_of_the_top_site(page, sites, body):
+    """A page of A whose frame is of A too, so it starts in the process of the page."""
+    sites.route("A", "/s-top", "<!doctype html><title>s-top</title><iframe id='f' src='%s'></iframe>"
+                % sites.url("A", "/s-in"))
+    sites.route("A", "/s-in", body)
+    page.goto(sites.url("A", "/s-top"), wait_until="domcontentloaded")
+    return wait_frame(page, sites.url("A"), "/s-in")
+
+
+def test_a_goto_of_a_frame_that_changes_process_ends_with_its_answer(page, sites):
+    """The frame goes from the site of the page to another and back. The server holds each answer until the client
+    has heard of the request, so the ``goto`` is waiting when the frame leaves its process and when it returns,
+    and each call ends with its own response."""
+    frame = _frame_of_the_top_site(page, sites, "<!doctype html><title>in</title>")
+    for site, name in (("B", "away"), ("A", "back")):
+        url, gate = sites.url(site, "/" + name), threading.Event()
+        sites.route(site, "/" + name, _held(gate, "<!doctype html><title>%s</title>" % name))
+        _release_when_asked(page, url, gate)
+        response = frame.goto(url)
+        assert gate.is_set() and response.ok and response.url == url
+        assert frame.url == url and frame.evaluate("document.title") == name
+        if site == "B":
+            assert_other_process(page.main_frame, frame)
+
+
+def test_a_load_wait_on_a_frame_goes_on_while_the_frame_changes_process(page, sites):
+    """The page sends its frame to another site while ``wait_for_load_state`` waits for it: the wait ends with the
+    load of the new document. The first document cannot load before that: the server holds its image to the end."""
+    image, go, answer = threading.Event(), threading.Event(), threading.Event()
+    sites.route("A", "/held.png", _held(image, b""), ctype="image/png")
+    frame = _frame_of_the_top_site(page, sites, "<!doctype html><title>in</title><img src='/held.png'>")
+    away = sites.url("B", "/away")
+    sites.route("A", "/go", _held(go, "go"))
+    sites.route("B", "/away", _held(answer, "<!doctype html><title>away</title>"))
+    _release_when_asked(page, away, answer)
+    try:
+        page.evaluate("url => { fetch('/go').then(() => { document.getElementById('f').src = url; }); }", away)
+        go.set()  # the frame is sent away only from here on, and the client hears of it inside the wait
+        frame.wait_for_load_state("load")
+        assert frame.url == away and frame.evaluate("document.title") == "away"
+        assert_other_process(page.main_frame, frame)
+    finally:
+        for gate in (go, answer, image):
+            gate.set()
 
 
 # ---------------------------------------------------------------------------

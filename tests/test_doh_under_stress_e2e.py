@@ -39,7 +39,7 @@ import pytest
 from test_doh_through_the_proxy_e2e import (  # noqa: F401  (the hermetic session is autouse and imported by name; the
     # other fixtures of the DoH e2e are in conftest.py)
     DOH_ADDRESSES, _asked_outside, _assert_every_connection_went_through_the_gateway, _direct_to_the_doh,
-    _hermetic_session, _is_address, _launch, _page_in, _text, _why)
+    PREFS_AS_THE_PRODUCT, _hermetic_session, _is_address, _launch, _page_in, _text, _why)
 
 import _doh_servers as ds
 from _doh_servers import QTYPE_A, QTYPE_AAAA
@@ -123,7 +123,7 @@ def test_a_slow_doh_still_resolves_the_name_of_a_proxied_context(firefox_binary,
     gw = gateway("gw")
     text = error = None
     seconds = 0.0
-    with _launch(firefox_binary, None) as browser:             # no launch proxy: only the context has one
+    with _launch(firefox_binary, None, prefs=PREFS_AS_THE_PRODUCT) as browser:             # no launch proxy: only the context has one
         context, page = _page_in(browser, proxy=gw.proxy)
         started = time.monotonic()
         try:

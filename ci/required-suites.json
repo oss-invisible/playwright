@@ -357,7 +357,8 @@
    "tests/test_the_hops_of_a_redirect_are_linked_e2e.py",
    "tests/test_what_the_program_asks_arrives_as_with_stock_e2e.py",
    "tests/test_a_sheet_from_the_memory_cache_is_told_as_on_stock_e2e.py",
-   "tests/test_a_response_asked_before_it_arrives_ends_as_on_stock_e2e.py"
+   "tests/test_a_response_asked_before_it_arrives_ends_as_on_stock_e2e.py",
+   "tests/test_downloads_after_the_close_answer_as_stock_e2e.py"
   ],
   "marker": "e2e",
   "needs_root": false,
@@ -723,7 +724,7 @@
   "os": [
    "linux"
   ],
-  "min_tests": 5756,
+  "min_tests": 5773,
   "exact": true,
   "tests": [
    "tests/test_a_162_message_is_read_like_a_161_one.py",
@@ -1255,7 +1256,13 @@
    "tests/unit/test_processes_counts_sites.py",
    "tests/unit/test_the_lab_names_its_own_connections_and_its_own_ca.py",
    "tests/unit/test_the_popup_probe_never_changes_the_outcome.py",
-   "tests/unit/test_the_rebuilt_page_asks_its_new_worker_once.py"
+   "tests/unit/test_the_rebuilt_page_asks_its_new_worker_once.py",
+   "tests/test_a_context_that_closes_takes_its_downloads.py",
+   "tests/test_a_step_registered_after_the_shutdown_runs_at_once.py",
+   "tests/test_an_engine_that_dies_ends_the_browser.py",
+   "tests/test_core_follow.py",
+   "tests/test_no_page_hands_preferences_to_the_official_client.py",
+   "tests/test_the_tests_that_ask_for_the_address_form_confirm_the_doh_under_any_load.py"
   ],
   "marker": "not slow and not e2e",
   "needs_root": false,
@@ -1268,7 +1275,7 @@
   "os": [
    "windows"
   ],
-  "min_tests": 5765,
+  "min_tests": 5782,
   "exact": true,
   "tests": [
    "tests/test_a_162_message_is_read_like_a_161_one.py",
@@ -1802,7 +1809,13 @@
    "tests/unit/test_processes_counts_sites.py",
    "tests/unit/test_the_lab_names_its_own_connections_and_its_own_ca.py",
    "tests/unit/test_the_popup_probe_never_changes_the_outcome.py",
-   "tests/unit/test_the_rebuilt_page_asks_its_new_worker_once.py"
+   "tests/unit/test_the_rebuilt_page_asks_its_new_worker_once.py",
+   "tests/test_a_context_that_closes_takes_its_downloads.py",
+   "tests/test_a_step_registered_after_the_shutdown_runs_at_once.py",
+   "tests/test_an_engine_that_dies_ends_the_browser.py",
+   "tests/test_core_follow.py",
+   "tests/test_no_page_hands_preferences_to_the_official_client.py",
+   "tests/test_the_tests_that_ask_for_the_address_form_confirm_the_doh_under_any_load.py"
   ],
   "marker": "not slow and not e2e",
   "needs_root": false,
@@ -2205,7 +2218,10 @@
    "tests/test_webrtc_realness.py::test_not_blocked_behind_tcp_only_socks",
    "tests/test_webrtc_realness.py::test_the_first_candidate_of_a_gather_does_not_wait_for_a_gateway_that_is_far_away",
    "tests/test_webrtc_realness.py::test_the_turn_over_tcp_of_a_context_goes_through_the_proxy_of_that_context",
-   "tests/test_webrtc_realness.py::test_two_contexts_with_two_proxies_each_gets_the_srflx_of_its_own"
+   "tests/test_webrtc_realness.py::test_two_contexts_with_two_proxies_each_gets_the_srflx_of_its_own",
+   "tests/test_a_cancelled_launch_leaves_no_thread_e2e.py",
+   "tests/test_an_engine_that_is_killed_ends_the_browser_e2e.py",
+   "tests/test_the_stock_client_gets_the_persona_from_a_profile_e2e.py"
   ],
   "marker": "e2e",
   "needs_root": false,
@@ -2558,7 +2574,6 @@
    "tests/test_screencast.py",
    "tests/test_the_beacon_of_a_closing_tab_arrives_e2e.py",
    "tests/test_the_device_enumeration_takes_the_declared_time_e2e.py",
-
    "tests/test_the_maximized_window_frames_and_popups_read_retail_e2e.py",
    "tests/test_the_name_of_a_frame_is_what_its_element_says_e2e.py",
    "tests/test_the_sdp_behind_a_proxy_names_no_address_of_the_machine_e2e.py",
@@ -2636,7 +2651,10 @@
    "tests/test_webrtc_realness.py::test_not_blocked_behind_tcp_only_socks",
    "tests/test_webrtc_realness.py::test_the_first_candidate_of_a_gather_does_not_wait_for_a_gateway_that_is_far_away",
    "tests/test_webrtc_realness.py::test_the_turn_over_tcp_of_a_context_goes_through_the_proxy_of_that_context",
-   "tests/test_webrtc_realness.py::test_two_contexts_with_two_proxies_each_gets_the_srflx_of_its_own"
+   "tests/test_webrtc_realness.py::test_two_contexts_with_two_proxies_each_gets_the_srflx_of_its_own",
+   "tests/test_a_cancelled_launch_leaves_no_thread_e2e.py",
+   "tests/test_an_engine_that_is_killed_ends_the_browser_e2e.py",
+   "tests/test_the_stock_client_gets_the_persona_from_a_profile_e2e.py"
   ],
   "marker": "e2e",
   "needs_root": false,

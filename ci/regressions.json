@@ -1107,7 +1107,7 @@
   ],
   "defect": "a click on a page covered by many tabs that animate ran out its whole timeout waiting for the element to be stable, because the page was hidden until the first mouse event",
   "fix": "oss-invisible/core@63179f4375a639d2d3403fcab413692f6f83e50b",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/core#498",
   "added": "2026-12-23"
  },
  {
@@ -1603,8 +1603,8 @@
  {
   "test": "tests/test_every_fake_server_listens_with_the_queue_of_a_real_server.py::test_no_test_file_listens_with_a_number_of_its_own",
   "defect": "the servers of the tests listened with a queue of their own, smaller than a real server's, and a page that opens many connections at once could be refused",
-  "fix": "oss-invisible/playwright@7f73e26a67a88100af64ccd4b36d84fa777aee91",
-  "pr": "oss-invisible/playwright#0",
+  "fix": "oss-invisible/playwright@a4007c97afc0deadec86204a3e2923067b7b5737",
+  "pr": "oss-invisible/playwright#814",
   "added": "2026-12-23"
  },
  {
@@ -5973,7 +5973,7 @@
   ],
   "defect": "selectors.register() was accepted in silence and no engine was ever served",
   "fix": "oss-invisible/playwright@464df34c0bb8ce0b8afc7a91ab103171e862de59",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/playwright#785",
   "added": "2026-12-23"
  },
  {
@@ -6159,8 +6159,8 @@
    "windows"
   ],
   "defect": "`expect()` through a `frame_locator` whose `<iframe>` was not in the page yet failed at once instead of waiting for it",
-  "fix": "oss-invisible/playwright@743709339f418ea8a9cb444f22b0a11b351572e3",
-  "pr": "oss-invisible/playwright#0",
+  "fix": "oss-invisible/playwright@1041ebfd996ee0e00b878cd4004cd7ef9c46eaa7",
+  "pr": "oss-invisible/playwright#814",
   "added": "2026-12-23"
  },
  {
@@ -6170,8 +6170,8 @@
    "windows"
   ],
   "defect": "`element_handle.owner_frame()` answered the frame the handle was taken in, not the frame of the element's own document",
-  "fix": "oss-invisible/playwright@743709339f418ea8a9cb444f22b0a11b351572e3",
-  "pr": "oss-invisible/playwright#0",
+  "fix": "oss-invisible/playwright@1041ebfd996ee0e00b878cd4004cd7ef9c46eaa7",
+  "pr": "oss-invisible/playwright#814",
   "added": "2026-12-23"
  },
  {
@@ -6181,8 +6181,8 @@
    "windows"
   ],
   "defect": "`locator.normalize()` answered the selector it was given instead of the one Playwright generates for the element and each `<iframe>` above it",
-  "fix": "oss-invisible/playwright@9046d9cc3f3924380bd99bccf232c9d3506800de",
-  "pr": "oss-invisible/playwright#0",
+  "fix": "oss-invisible/playwright@71cbf7667d66569fab2ce7f4329f15162f1e83af",
+  "pr": "oss-invisible/playwright#814",
   "added": "2026-12-23"
  },
  {
@@ -6215,7 +6215,7 @@
   ],
   "defect": "ElementHandle.wait_for_selector was answered as a method this server does not have",
   "fix": "oss-invisible/playwright@49a4725723db0fb61e47fd050ec61dbdf7d9c702",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/playwright#789",
   "added": "2026-12-23"
  },
  {
@@ -6226,7 +6226,7 @@
   ],
   "defect": "tap() sent an event no finger on a screen makes, and has_touch overrode a declared PC without a touch screen",
   "fix": "oss-invisible/playwright@502e4131cee965aecf1b819ade5a558adb86da4c",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/playwright#789",
   "added": "2026-12-23"
  },
  {
@@ -6237,7 +6237,7 @@
   ],
   "defect": "browser.close() never told the client that its pages and contexts closed",
   "fix": "oss-invisible/playwright@94b65bdb2d0650f4753c55abe5a07c8bc355c0a9",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/playwright#779",
   "added": "2026-12-23"
  },
  {
@@ -6259,7 +6259,7 @@
   ],
   "defect": "a forced crash that started no crash reporter process was judged a reporter the census missed, though nothing promises that the process is born (55 of 2680 cycles of run 51227324456; the cause inside Firefox is not proven)",
   "fix": "oss-invisible/playwright@9f95878e479fb51bd938c925a68ebe8d140150b4",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/playwright#781",
   "added": "2026-12-23"
  },
  {
@@ -6270,7 +6270,7 @@
   ],
   "defect": "the e2e memory guard walked the process tree with no record of the processes already seen, so a parent pid given again to a descendant made the walk grow until MemoryError",
   "fix": "oss-invisible/playwright@cc53537f731da2143070db3562bf63108ec33038",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/playwright#784",
   "added": "2026-12-23"
  },
  {
@@ -6281,7 +6281,7 @@
   ],
   "defect": "a route URL of another protocol reached the engine instead of being refused",
   "fix": "oss-invisible/playwright@f68b2f0dba27832d77137d72633490a030eacb12",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/playwright#789",
   "added": "2026-12-23"
  },
  {
@@ -6438,8 +6438,8 @@
    "windows"
   ],
   "defect": "the dual-stack lab read the command line of a process once: a ping process seen before the end of its exec stayed unread, and its questions turned the cell red as not measured (run 51417491378)",
-  "fix": "oss-invisible/playwright@acaf70118321763ef0354bbf7e37d52b4f1e7466",
-  "pr": "oss-invisible/playwright#0",
+  "fix": "oss-invisible/playwright@4e229c867f04ec5acf281739e93e1dc0389ee682",
+  "pr": "oss-invisible/playwright#814",
   "added": "2026-12-23"
  },
  {
@@ -6449,8 +6449,8 @@
    "windows"
   ],
   "defect": "the name and the literal of the lab's STUN answered in whatever order the network gave, and nICEr keeps one or two of the two equal candidates by that order, so a WebRTC cell read one candidate more or less by chance, retail and ours alike (run 51407084253)",
-  "fix": "oss-invisible/playwright@b99001d6b4386238ba1be7f5a3a46fcac3de85ad",
-  "pr": "oss-invisible/playwright#0",
+  "fix": "oss-invisible/playwright@6ee94f1da9e36d5e55abd5afae0b348b64e9c752",
+  "pr": "oss-invisible/playwright#814",
   "added": "2026-12-23"
  },
  {
@@ -6570,8 +6570,8 @@
    "windows"
   ],
   "defect": "20 files counted in the rows wrapper.e2e.doh, doh_native, stock_twin.* and host_floor were run by no job of the branch round (two new e2e did not start in run 51421661007, with no red): the guard covered only the rows the workflow ran by name and listed 19 files as a debt. Red on the e2e.yml of release/77.x at a49fbd3e: 20 files counted and not run (38 problems, file by OS)",
-  "fix": "oss-invisible/playwright@4b3594301b959458eb3018bf1f1ca76d96ed7ee0",
-  "pr": "oss-invisible/playwright#0",
+  "fix": "oss-invisible/playwright@74bee23db15c00caf17a113478031a52c9d8fe4f",
+  "pr": "oss-invisible/playwright#814",
   "added": "2026-12-23"
  },
  {
@@ -6825,5 +6825,115 @@
   "fix": "oss-invisible/playwright@fb707b1741ab997f2f37739ed21ac66e5070c494",
   "pr": "oss-invisible/playwright#812",
   "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_an_engine_that_dies_ends_the_browser.py::test_the_client_is_told_the_page_the_context_and_the_browser_closed_in_that_order[launched]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "An engine that died said nothing to the client: disconnected never fired and a wait on a download never ended.",
+  "fix": "oss-invisible/playwright@b136637ff491c7492f84a856592201e344411342",
+  "pr": "oss-invisible/playwright#814",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_a_context_that_closes_takes_its_downloads.py::test_the_downloads_of_a_context_go_when_it_closes_and_only_its_own",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a closed context left every file it had downloaded on disk until the end of the session, so a long session that opens and closes contexts grew without limit; Playwright removes them with the context",
+  "fix": "oss-invisible/playwright@d9611aa7070e9022c5e1f4ececc9deea435140a2",
+  "pr": "oss-invisible/playwright#814",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_a_context_that_closes_takes_its_downloads.py::test_what_a_client_asks_of_a_download_after_the_close_is_answered_as_a_closed_target",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "after its context closed, path() and save_as() of a download answered that tracing is not implemented instead of that the target is closed, as Playwright answers",
+  "fix": "oss-invisible/playwright@f6ac6981da420d98b6ce8de613d0b0b06ba2c748",
+  "pr": "oss-invisible/playwright#814",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_a_step_registered_after_the_shutdown_runs_at_once.py::test_a_step_registered_after_the_shutdown_runs_at_once_and_once",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "A launch cancelled as the browser started registered its shutdown steps after the shutdown had run: the persona watcher thread and the engine stayed.",
+  "fix": "oss-invisible/playwright@f9f0d75f267acda21ab9881523e1f5f70c2cb31e",
+  "pr": "oss-invisible/playwright#814",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_the_tests_that_ask_for_the_address_form_confirm_the_doh_under_any_load.py::test_every_browser_test_that_asks_for_the_address_form_confirms_the_doh_under_any_load",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a test that demands the address form behind a proxy took the product's 1500 ms confirmation of the DoH: on a loaded runner the confirmation ran out, the first page of the road went to the proxy by name, and the test failed for the load of the runner and not for the product (run 51267375346, job 158364397550)",
+  "fix": "oss-invisible/playwright@983c39c7b65d375a4c3717a8764e07f054de36fc",
+  "pr": "oss-invisible/playwright#814",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_dualstack_matrix_homes.py::test_each_run_is_given_the_network_its_reference_or_cell_declares_what_it_holds_back_and_the_order_of_its_answers",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the two cells behind a gateway that carries no UDP let the two literals of the dual-stack name race through it on the machine's time: under load the IPv4 tunnel finished its TLS first and ours read IPv4 where retail read IPv6 (run 51328581802, job 158570919635)",
+  "fix": "oss-invisible/playwright@5f86b82be98f11b5669bec95c6bb8ed61f61377f",
+  "pr": "oss-invisible/playwright#794",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_the_dualstack_control_of_the_network_that_holds_nothing.py::test_a_held_handshake_of_ours_with_a_red_outcome_is_named",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "behind a proxy that carries both families, every cell that reaches the dual-stack name leaves the order of the two TLS handshakes to the machine's time, so under load either side can read IPv4; only the two cells without UDP held it, and a cell ending at its outcome said nothing of a handshake held and never released",
+  "fix": "oss-invisible/playwright@b20a226f42775f4dd5c228343d9acfc548c11e9e",
+  "pr": "oss-invisible/playwright#794",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_ci_linux_legs_read_no_mirror.py::test_no_linux_leg_reads_the_mirror_and_each_installs_the_repository_of_its_linux_deps_job[e2e.yml]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the root leg of the rows started its virtual display around sudo, so root inherited the XAUTHORITY of the runner and Firefox refused to start headed as root in the session of another user: the headed test behind a proxy that asks for a password read an error of ours where retail, headless, loaded the page (run 51469234003)",
+  "fix": "oss-invisible/playwright@b7f93ab86e66321f5bf13f10371ec707d4642f20",
+  "pr": "oss-invisible/playwright#814",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_networkidle_reaches_the_client_e2e.py::test_the_load_states_stay_those_of_the_committed_document_while_a_navigation_is_pending",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "while a navigation had started and not committed, wait_for_load_state on the page hung until the new document: the load states of the committed document were removed at the request",
+  "fix": "oss-invisible/core@2063d988948c119c07deebd02f9a8c128da34b96",
+  "pr": "oss-invisible/playwright#814",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_no_page_hands_preferences_to_the_official_client.py::test_no_page_hands_preferences_to_the_official_client",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "The public pages told readers to hand `firefox_user_prefs` to the official Playwright client with this package's binary, which the engine refuses, so the documented recipe failed at launch",
+  "fix": "oss-invisible/playwright@d28dc73d4b7de88831b09b6939326296ce351757",
+  "pr": "oss-invisible/playwright#814",
+  "added": "2026-12-23"
  }
 ]
