@@ -14,13 +14,14 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
+from _browser_census import closes_with_the_test
 
-from invisible_core._fpforge import generate_profile
-from invisible_core.prefs import translate_profile_to_prefs
+from invisible_core.config import get_default_stealth_prefs
 from invisible_core.juggler.connection import EventListeners
 from invisible_core.juggler.lifecycle import Lifecycle
 from invisible_playwright._juggler.dispatcher import Dispatcher, ProtocolException
-from invisible_playwright._juggler.server import (TOUCH_POINTS_PREF, BrowserDispatcher, ElementHandleDispatcher, FrameDispatcher, JugglerServer,
+from invisible_playwright._juggler import server as juggler_server
+from invisible_playwright._juggler.server import (BrowserDispatcher, ElementHandleDispatcher, FrameDispatcher, JugglerServer,
                                                 PageDispatcher)
 
 pytestmark = pytest.mark.unit
@@ -109,7 +110,42 @@ def test_a_context_with_touch_is_refused_by_a_pc_without_a_touch_screen():
     assert str(failure.value) == NO_TOUCH_SCREEN
 
 
-def test_the_server_reads_the_touch_points_under_the_name_the_core_declares():
-    """Known-bad: the server reads a pref the core no longer writes, so a declared touch PC counts as one without a touch screen."""
-    prefs = translate_profile_to_prefs(generate_profile(seed=42, pin={"hardware.max_touch_points": 5}), locale="en-US", timezone="UTC")
-    assert prefs.get(TOUCH_POINTS_PREF) == 5
+class _Engine(EventListeners):
+    def __init__(self):
+        EventListeners.__init__(self)
+        closes_with_the_test(self)
+
+    def send(self, method, params=None, session=None, timeout=30.0):
+        return {"browserContextId": "ctx-1", "targetId": "t-1"}
+
+    def startup_send(self, method, params=None):
+        return self.send(method, params, timeout=None)
+
+    def close(self, timeout=5.0):
+        pass
+
+
+def test_the_server_reads_the_touch_points_under_the_name_the_core_declares(monkeypatch, local_egress_echo):
+    """Known-bad: the server reads a pref the core no longer writes, so a declared touch PC counts as one without a touch screen.
+
+    Read at the launch: the prefs the core translates go in, and what the browser is built with comes out."""
+    import invisible_core._security_state as security_state
+
+    monkeypatch.setattr(security_state, "ensure_security_state", lambda *a, **kw: None)
+    monkeypatch.setattr(juggler_server.juggler, "launch", lambda executable, profile_dir, **kwargs: _Engine())
+    built = []
+
+    class _Seen(juggler_server.BrowserDispatcher):
+        def __init__(self, *args, **kwargs):
+            built.append(kwargs["touch_points"])
+            super().__init__(*args, **kwargs)
+
+    monkeypatch.setattr(juggler_server.BrowserTypeDispatcher, "browser_class", _Seen)
+    prefs = get_default_stealth_prefs(seed=42, pin={"hardware.max_touch_points": 5}, locale="en-US", timezone="UTC")
+    server = juggler_server.JugglerServer()
+    server.attach(type("R", (), {"emit_message": lambda self, m: None})())
+    try:
+        juggler_server.BrowserTypeDispatcher(server).op_launch({"executablePath": "the-engine-of-this-launch", "firefoxUserPrefs": prefs})
+    finally:
+        server.shutdown()
+    assert built == [5]

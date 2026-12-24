@@ -11,7 +11,6 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "official_suite"))
-import engine_proof  # noqa: E402
 import judge  # noqa: E402
 import ours as ours_side  # noqa: E402
 import plugin_log  # noqa: E402
@@ -562,6 +561,8 @@ def _archives(tmp_path):
 
 
 def test_a_launch_of_the_ours_side_is_recorded_with_the_identity_of_its_browser(tmp_path, monkeypatch):
+    import engine_proof  # in the body: a code before the engine proof has to fail a test, not the collection
+
     from invisible_playwright._juggler import remote
 
     exe = _browser(tmp_path / "ff")
@@ -577,6 +578,8 @@ def test_a_launch_of_the_ours_side_is_recorded_with_the_identity_of_its_browser(
 
 
 def test_every_ours_part_has_to_prove_it_ran_the_candidate(tmp_path, monkeypatch):
+    import engine_proof  # in the body: a code before the engine proof has to fail a test, not the collection
+
     archives = _archives(tmp_path)
     reports = tmp_path / "reports"
     good = _browser(tmp_path / "good")

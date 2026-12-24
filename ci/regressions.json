@@ -6982,7 +6982,7 @@
    "windows"
   ],
   "defect": "The lab database test expected the table's zone, and the core declares the name Windows shows (Asia/Calcutta, Australia/Sydney)",
-  "fix": "oss-invisible/playwright@62fa2bef0584ff8b27de5896177a3d0a60bafcc2",
+  "fix": "oss-invisible/core@069f7823fb67666df2309e4582f533420ce2d96b",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-24"
  },
