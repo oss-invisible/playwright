@@ -14,9 +14,12 @@ The expected values are those retail Firefox 159 gave on Windows to this page.
 from __future__ import annotations
 
 import http.server
+import sys
 import threading
 
 import pytest
+
+from _waits import wait_until
 
 pytestmark = pytest.mark.e2e
 
@@ -168,3 +171,70 @@ def test_copied_html_is_shaped_as_on_windows(firefox_binary, engine_reaches, pag
     assert got["dragstart"]["text/html"] == FRAGMENT.replace("\n", "\r\n"), got
     # Control: the plain text is the one of Windows already.
     assert got["dragstart"]["text/plain"] == "alpha\r\nbeta\r\n\r\none\r\ntwo", got
+
+
+def _paste_after_copy(firefox_binary, page_url, at):
+    """What the page read when a selection it copied was pasted at `at`."""
+    from invisible_playwright import InvisiblePlaywright
+
+    with InvisiblePlaywright(seed=42, binary_path=firefox_binary, headless=True) as browser:
+        page = browser.new_page()
+        page.goto(page_url)
+        page.evaluate("() => { window.step = 'copy'; window.done = window.pasted = ''; }")
+        page.mouse.click(50, 25)
+        page.wait_for_function("() => window.done === 'copy'")
+        page.mouse.click(*at)
+        page.keyboard.press("Control+V")
+        page.wait_for_function("() => window.pasted === 'copy'")
+        return page.evaluate("() => window.r")
+
+
+def _retail_paste_after_copy(page_url, at):
+    """What the page read in retail Firefox 159 on Windows when a selection it copied was pasted at `at`."""
+    from _retail_reference import RetailDriver, RetailSession, retail_executable
+
+    with RetailSession(retail_executable(), 1.0) as session:
+        session.set_inner_size((800, 500))
+        driver = RetailDriver(session)
+        driver.goto(page_url)
+        # Marionette reads the page through Xrays: the page's own globals are behind wrappedJSObject
+        driver.eval("(window.wrappedJSObject.step = 'copy', window.wrappedJSObject.done = window.wrappedJSObject.pasted = '')")
+        driver.click(50, 25)
+        assert wait_until(lambda: driver.eval("window.wrappedJSObject.done") == "copy", 30, lambda: driver.wait_for_timeout(100)), "BROKEN CONTROL: retail never copied"
+        driver.click(*at)
+        driver.chrome.script('Services.wm.getMostRecentWindow("navigator:browser").goDoCommand("cmd_paste"); return "{}";')
+        assert wait_until(lambda: driver.eval("window.wrappedJSObject.pasted") == "copy", 30, lambda: driver.wait_for_timeout(100)), "BROKEN CONTROL: retail never pasted"
+        return driver.eval("window.wrappedJSObject.r")
+
+
+#: `DataTransfer.types` of that paste, in order, as retail Firefox 159 on Windows gives them (measured by the test below, whose Windows leg holds the constant against retail).
+TYPES_ON_WINDOWS = ["text/html", "text/plain"]
+
+
+@pytest.mark.wall_clock  # the clipboard is one per system, and retail and ours use it one after the other
+def test_a_contenteditable_reads_the_fragment_of_a_copy(firefox_binary, engine_reaches, monkeypatch, page_url):
+    if sys.platform == "win32":
+        monkeypatch.setenv("MOZ_REMOTE_ALLOW_SYSTEM_ACCESS", "1")
+        retail = _retail_paste_after_copy(page_url, (410, 20))
+        assert retail["editor_copy"] == FRAGMENT, "BROKEN CONTROL: retail gave %r" % (retail,)
+    got = _paste_after_copy(firefox_binary, page_url, (410, 20))
+    if not engine_reaches("firefox-78"):
+        print("contenteditable on this engine: %r" % (got,))
+        return
+    assert got["editor_copy"] == FRAGMENT, got
+
+
+@pytest.mark.wall_clock  # the clipboard is one per system, and retail and ours use it one after the other
+def test_the_types_of_a_paste_after_a_copy_are_those_of_windows(firefox_binary, engine_reaches, monkeypatch, page_url):
+    types, html = TYPES_ON_WINDOWS, _envelope(FRAGMENT)
+    if sys.platform == "win32":
+        monkeypatch.setenv("MOZ_REMOTE_ALLOW_SYSTEM_ACCESS", "1")
+        retail = _retail_paste_after_copy(page_url, (100, 85))["paste_copy"]
+        assert list(retail) == TYPES_ON_WINDOWS and retail["text/html"] == html, "BROKEN CONTROL: retail gave %r" % (retail,)
+        types, html = list(retail), retail["text/html"]
+    got = _paste_after_copy(firefox_binary, page_url, (100, 85))
+    if not engine_reaches("firefox-78"):
+        print("paste types on this engine: %r" % (got,))
+        return
+    assert list(got["paste_copy"]) == types, got
+    assert got["paste_copy"]["text/html"] == html, got
