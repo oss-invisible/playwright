@@ -54,11 +54,11 @@ def test_a_microtask_of_a_listener_runs_before_the_next_one_where_it_does_in_ret
     page.keyboard.press("b")
     page.keyboard.insert_text("\u00e9")
     page.click("#b")
+    page.drag_and_drop("#s", "#t")
     page.hover("#w")
     with page.expect_event("console", predicate=lambda m: m.text == "scrolled"):
         page.evaluate("() => addEventListener('scroll', () => console.log('scrolled'), {once: true})")
         page.mouse.wheel(0, 100)
-    page.drag_and_drop("#s", "#t")
     page.wait_for_function("types => types.every(type => window.__seen[type])", arg=list(RUNS + DOES_NOT_RUN))
 
     seen = page.evaluate("() => window.__seen")
