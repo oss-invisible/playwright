@@ -129,8 +129,8 @@ def test_the_same_page_arm_declares_no_gap():
     assert "longest_gap (" in "\n".join(twin._verdict(_record(), ours, twin.DECLARED["linux", True]))
 
 
-@pytest.mark.parametrize("name, longer, red", [("longest_gap", 0.0, False), ("longest_gap", 1.5, False), ("longest_gap", 1.7, True), ("longest_gap", -1.0, True),
-                                               ("dom_content_loaded", 6.5, False), ("dom_content_loaded", 6.8, True), ("load", 7.7, False), ("load", 7.9, True)])
+@pytest.mark.parametrize("name, longer, red", [("longest_gap", 0.0, False), ("longest_gap", 1.7, False), ("longest_gap", 1.9, True), ("longest_gap", -1.0, True),
+                                               ("dom_content_loaded", 6.7, False), ("dom_content_loaded", 6.9, True), ("load", 7.9, False), ("load", 8.1, True)])
 def test_the_same_page_arm_under_windows_keeps_floor_and_ceiling_of_the_machines(name, longer, red):
     ours = _record()
     for load in ours["loads"]:

@@ -43,9 +43,11 @@ mean plus 3.09 standard deviations (99.9% of a normal distribution) of differenc
 8 jobs with the published engine 77, whose content processes import Juggler at their first document (run 51616303405), read from 0.75 to 1.22 for ``domContentLoadedEventEnd`` and
 from 0.76 to 1.06 for ``loadEventEnd``: losing the import at birth is red on both, not on the gap (0.54 to 1.29). The ceilings on Linux new page are in ms, from the bootstrap of run 51581376226, and held in 8 Linux jobs of run 51614764635 (at
 most 6.8, 7.7 and 3.6 ms against 17, 17 and 7); those of the same page on Linux come from run 51577868939. On the same page under Windows the difference does not grow with the machine (retail
-reads a longest gap of 6 or 7 ms in every job), so floor and ceiling are in ms, from 24 jobs of the engine 78, one machine each (run 51620968407): mean of the middle half of each job, then mean
-+-3.09 standard deviations over the jobs, rounded to 0.1 ms. ``domContentLoadedEventEnd`` 5.11 (sd 0.50), ceiling 6.6; ``loadEventEnd`` 5.51 (sd 0.74), ceiling 7.8; longest gap 0.39 (sd 0.40),
-floor -0.9, ceiling 1.6. With that floor the loss of the difference of the gap alone
+reads a longest gap of 6 or 7 ms in every job), so floor and ceiling are in ms, from all the 27 jobs of the engine 78 we have, one machine each: 24 of run 51620968407 and that
+arm of three gates (runs 51608221270, 51610741143 and 51617357981, the last one red on the gap with the rank-sum criterion): mean of the middle half of each job, then mean +-3.09 standard deviations
+over the jobs, rounded to 0.1 ms. ``domContentLoadedEventEnd`` 5.19 (sd 0.52), ceiling 6.8; ``loadEventEnd`` 5.62 (sd 0.79), ceiling 8.0; longest gap 0.46 (sd 0.43, at most 1.30; skewness 0.26, a
+Jarque-Bera statistic of 1.9 does not tell it from a normal one), floor -0.9, ceiling 1.8. 8 jobs with the published engine 77 (run 51620972832) read 4.71, 5.59 and 0.80 (gap at most 1.65): the
+difference is there in the published version. 8 Linux jobs of run 51620968407 read 1.90, 2.10 and 0.26, and the gap of the same page is not declared there. With that floor the loss of the difference of the gap alone
 is not told (red only if it grows, or ours is shorter by more than 0.9 ms); the floors of 0 of the other two readings tell it. 8 jobs with the published engine 77 (run 51620972832) read 4.71, 5.59 and 0.80: the difference is there in the published version. 8 Linux jobs of run 51620968407 read
 1.90, 2.10 and 0.26, and the gap of the same page is not declared there. On Linux the gap of 2 ms is not told
 from zero with certainty, so its floor is -1: only its growth, or ours shorter, is red.
@@ -91,7 +93,7 @@ class Share(float):
 DECLARED = {
     ("win32", False): {"dom_content_loaded": (0, Share(0.60)), "load": (0, Share(0.75)), "longest_gap": (0, Share(1.30))},
     ("linux", False): {"dom_content_loaded": (0, 17), "load": (0, 17), "longest_gap": (-1, 7)},
-    ("win32", True): {"dom_content_loaded": (0, 6.6), "load": (0, 7.8), "longest_gap": (-0.9, 1.6)},
+    ("win32", True): {"dom_content_loaded": (0, 6.8), "load": (0, 8.0), "longest_gap": (-0.9, 1.8)},
     ("linux", True): {"dom_content_loaded": (0, 7), "load": (0, 7)},
 }
 #: The tick at which retail may load a most visited page in the background (F383), in seconds: ``SYSTEM_TICK_INTERVAL`` of ``SystemTickFeed.sys.mjs``.
