@@ -350,7 +350,8 @@ def judge(name: str, runs: List[Dict[str, Any]]) -> List[str]:
     The same formula for every count. With s1, s2 the growth of the two stock runs and e the larger ``noise`` of them (0 for a run that is
     not taken on floors): the growth per action of ours (the mean of its two runs) may not pass max(max(s1, s2) + max(|s1 - s2|, e), e).
     On a run taken on floors the growth of the first half is judged too: the mean of ours may pass the larger of stock by no more than
-    |s1 - s2| of that half plus ``ONCE_BORN`` content processes (1 for processes; for memory, handles and threads what one holds)."""
+    |s1 - s2| of that half plus the content processes ours did get on top of stock in it, ``ONCE_BORN`` at most (1 each for processes; for
+    memory, handles and threads what one of stock's holds)."""
     print("\n%s: growth per action (stock, ours, stock, ours)" % name)
     over = []
     for side, run in zip(SIDES, runs):
@@ -371,9 +372,12 @@ def judge(name: str, runs: List[Dict[str, Any]]) -> List[str]:
     for key in sorted(set().union(*(run.get("early", {}) for run in runs))):
         values = [run.get("early", {}).get(key, 0) for run in runs]
         stock, ours = of("stock", values), of("ours", values)
-        kind = key.rsplit("_", 1)[1]
-        one = [1 if kind == "processes" else run.get("one_content_process", {}).get(kind, 0) for run in runs]
-        allowed = ONCE_BORN * sum(of("ours", one)) / len(of("ours", one))
+        whose, kind = key.rsplit("_", 1)
+        processes = [run.get("early", {}).get(whose + "_processes", 0) for run in runs]
+        # Given only for the processes ours did get on top of stock, and at the size stock's content process has, never ours.
+        extra = [min(max(value - max(of("stock", processes)), 0), ONCE_BORN) for value in of("ours", processes)]
+        one = 1 if kind == "processes" else max(of("stock", [run.get("one_content_process", {}).get(kind, 0) for run in runs]))
+        allowed = one * sum(extra) / len(extra)
         print("  first half %-20s stock %14.0f %14.0f   ours %14.0f %14.0f   once born %.0f" % (key, stock[0], stock[1], ours[0], ours[1], allowed))
         limit = max(stock) + abs(stock[0] - stock[1]) + allowed
         if sum(ours) / len(ours) > limit:
