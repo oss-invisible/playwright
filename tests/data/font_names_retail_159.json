@@ -175,6 +175,44 @@
    "Candara 400 italic": 247.38333129882812,
    "Candara 400 normal": 253.26666259765625
   },
+  "family_first": {
+   "Segoe UI Variable Display": [
+    false,
+    228.8000030517578
+   ],
+   "Segoe UI Variable Small": [
+    false,
+    228.8000030517578
+   ],
+   "Segoe UI Variable Text": [
+    false,
+    252.76666259765625
+   ],
+   "Sitka Banner": [
+    false,
+    228.8000030517578
+   ],
+   "Sitka Display": [
+    false,
+    228.8000030517578
+   ],
+   "Sitka Heading": [
+    false,
+    228.8000030517578
+   ],
+   "Sitka Small": [
+    false,
+    228.8000030517578
+   ],
+   "Sitka Subheading": [
+    false,
+    228.8000030517578
+   ],
+   "nosuchfamily": [
+    false,
+    228.8000030517578
+   ]
+  },
   "localized": {
    "宋体 400 normal": 208,
    "微軟正黑體 400 normal": 279.73333740234375,
@@ -569,11 +607,11 @@
    ],
    "Segoe UI Variable Display": [
     false,
-    228.8000030517578
+    252.76666259765625
    ],
    "Segoe UI Variable Small": [
     false,
-    228.8000030517578
+    252.76666259765625
    ],
    "Segoe UI Variable Text": [
     false,
@@ -597,23 +635,23 @@
    ],
    "Sitka Banner": [
     false,
-    228.8000030517578
+    236.73333740234375
    ],
    "Sitka Display": [
     false,
-    228.8000030517578
+    236.73333740234375
    ],
    "Sitka Heading": [
     false,
-    228.8000030517578
+    236.73333740234375
    ],
    "Sitka Small": [
     false,
-    228.8000030517578
+    236.73333740234375
    ],
    "Sitka Subheading": [
     false,
-    228.8000030517578
+    236.73333740234375
    ],
    "Sitka Text": [
     true,
@@ -724,6 +762,6 @@
  "retail": {
   "BuildID": "20261022150525",
   "Version": "159.0",
-  "date": "2026-12-23"
+  "date": "2026-12-24"
  }
 }
