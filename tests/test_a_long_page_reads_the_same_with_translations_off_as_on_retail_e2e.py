@@ -48,8 +48,7 @@ arm of three gates (runs 51608221270, 51610741143 and 51617357981, the last one 
 over the jobs, rounded to 0.1 ms. ``domContentLoadedEventEnd`` 5.19 (sd 0.52), ceiling 6.8; ``loadEventEnd`` 5.62 (sd 0.79), ceiling 8.0; longest gap 0.46 (sd 0.43, at most 1.30; skewness 0.26, a
 Jarque-Bera statistic of 1.9 does not tell it from a normal one), floor -0.9, ceiling 1.8. 8 jobs with the published engine 77 (run 51620972832) read 4.71, 5.59 and 0.80 (gap at most 1.65): the
 difference is there in the published version. 8 Linux jobs of run 51620968407 read 1.90, 2.10 and 0.26, and the gap of the same page is not declared there. With that floor the loss of the difference of the gap alone
-is not told (red only if it grows, or ours is shorter by more than 0.9 ms); the floors of 0 of the other two readings tell it. 8 jobs with the published engine 77 (run 51620972832) read 4.71, 5.59 and 0.80: the difference is there in the published version. 8 Linux jobs of run 51620968407 read
-1.90, 2.10 and 0.26, and the gap of the same page is not declared there. On Linux the gap of 2 ms is not told
+is not told (red only if it grows, or ours is shorter by more than 0.9 ms); the floors of 0 of the other two readings tell it. On Linux the gap of 2 ms is not told
 from zero with certainty, so its floor is -1: only its growth, or ours shorter, is red.
 stock-test: tests/test_a_long_page_reads_the_same_with_translations_off_as_on_retail_e2e.py::test_a_long_page_in_another_language_reads_as_on_retail
 """
