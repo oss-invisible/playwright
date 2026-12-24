@@ -51,82 +51,20 @@ jobs:
         run: python scripts/ci_lab_geoip.py build
       - uses: ./.github/actions/retail-firefox
         timeout-minutes: 8
-      - name: Published 77.65.2 in its own environment
-        run: |
-          python -m venv "$RUNNER_TEMP/v77"
-          PY77="$RUNNER_TEMP/v77/bin/python"; [ -x "$PY77" ] || PY77="$RUNNER_TEMP/v77/Scripts/python.exe"
-          echo "PY77=$PY77" >> "$GITHUB_ENV"
-          env -u INVISIBLE_SEAL_FILE -u INVPW_BINARY_PATH "$PY77" -m pip install -q "invisible-playwright==77.65.2"
-          cd "$RUNNER_TEMP"
-          env -u INVISIBLE_SEAL_FILE -u INVPW_BINARY_PATH "$PY77" -m invisible_playwright fetch | tail -1
-          env -u INVISIBLE_SEAL_FILE "$PY77" -m pip list 2>/dev/null | grep -i invisible
       - name: Arms
-        timeout-minutes: 25
+        timeout-minutes: 32
         env:
           PYTHONUNBUFFERED: "1"
         run: |
-          timeout 420 python scripts/probe_activation/probe.py --arm cand78 --kind ours || echo "ARM FAILED $?"
-          env -u INVISIBLE_SEAL_FILE -u INVPW_BINARY_PATH timeout 420 "$PY77" scripts/probe_activation/probe.py --arm pub77 --kind ours || echo "ARM FAILED $?"
-          timeout 420 python scripts/probe_activation/probe.py --arm retail159 --kind retail || echo "ARM FAILED $?"
-          timeout 420 python scripts/probe_activation/probe.py --arm cand78-headed --kind ours --headed || echo "ARM FAILED $?"
+          for p in 1 2 3 4; do timeout 1100 python scripts/probe_activation/walk40.py ours w$p 10 > ours-w$p.log 2>&1 & done
+          wait
+          cat ours-w*.log
+          timeout 600 python scripts/probe_activation/walk40.py retail r 20 || echo "ARM FAILED $?"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
           name: activation-windows
-          path: probe-*.json
+          path: |
+            focuslog-*
+            ours-w*.log
 
-  linux:
-    name: activation (linux)
-    needs: core-on-index
-    runs-on: ubuntu-24.04
-    timeout-minutes: 40
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
-        with: { fetch-depth: 1 }
-      - name: Linux packages
-        run: sudo apt-get update -q && sudo apt-get install -y -q xvfb openbox libavcodec60
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
-        with: { python-version: '3.11' }
-      - uses: ./.github/actions/core-from-branch
-        with:
-          artifact: ${{ needs.core-on-index.outputs.artifact }}
-      - name: Install
-        run: |
-          python -m pip install --upgrade pip
-          python -m pip install ".[dev]"
-          python -m pip install "playwright==$(cat scripts/playwright_pin.txt)"
-          sudo "$(which python)" -m playwright install-deps firefox > /dev/null
-          python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
-      - uses: ./.github/actions/engine
-        with:
-          core-source: ${{ needs.core-on-index.outputs.source }}
-          core-sha: ${{ needs.core-on-index.outputs.core_sha }}
-      - name: GeoIP
-        run: python scripts/ci_lab_geoip.py build
-      - uses: ./.github/actions/retail-firefox
-        timeout-minutes: 8
-      - name: Published 77.65.2 in its own environment
-        run: |
-          python -m venv "$RUNNER_TEMP/v77"
-          PY77="$RUNNER_TEMP/v77/bin/python"; [ -x "$PY77" ] || PY77="$RUNNER_TEMP/v77/Scripts/python.exe"
-          echo "PY77=$PY77" >> "$GITHUB_ENV"
-          env -u INVISIBLE_SEAL_FILE -u INVPW_BINARY_PATH "$PY77" -m pip install -q "invisible-playwright==77.65.2"
-          cd "$RUNNER_TEMP"
-          env -u INVISIBLE_SEAL_FILE -u INVPW_BINARY_PATH "$PY77" -m invisible_playwright fetch | tail -1
-          env -u INVISIBLE_SEAL_FILE "$PY77" -m pip list 2>/dev/null | grep -i invisible
-      - name: Arms
-        timeout-minutes: 25
-        env:
-          PYTHONUNBUFFERED: "1"
-        run: |
-          timeout 420 python scripts/probe_activation/probe.py --arm cand78 --kind ours || echo "ARM FAILED $?"
-          env -u INVISIBLE_SEAL_FILE -u INVPW_BINARY_PATH timeout 420 "$PY77" scripts/probe_activation/probe.py --arm pub77 --kind ours || echo "ARM FAILED $?"
-          timeout 420 python scripts/probe_activation/probe.py --arm retail159 --kind retail || echo "ARM FAILED $?"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        if: always()
-        with:
-          name: activation-linux
-          path: probe-*.json
