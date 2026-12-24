@@ -27,8 +27,9 @@ ACTIONS = 60
 LAUNCHES = 8
 STEP = 5
 KEPT = 2
-#: Actions before the first floor: what a session does once is done by then. Ten, because by the tenth the browser holds every process it will hold (run 51551035724, every tenth action up to the sixtieth, the same in 77.65.2): the preloaded
-#: new tab page and, on it, its service's own content process are Firefox's, and stock Playwright's Firefox has the new tab page turned off.
+#: Actions before the first floor, so what a session does once early is not counted. Measured (run 51551035724, a floor at the fifth action and every tenth after): three content processes at the fifth, four at the fifteenth, then flat to the
+#: sixty-fifth, the same in 77.65.2, stock two all along. The two ours has over stock are Firefox's own: the preloaded new tab page and the process of a service frame on it. The one that may still come after this warm-up is the one
+#: ``_load.growth_on_the_floor`` takes out of the first half.
 WARMUP = 10
 
 
