@@ -6001,5 +6001,16 @@
   "fix": "oss-invisible/playwright@4b3594301b959458eb3018bf1f1ca76d96ed7ee0",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_no_first_click_is_lost_while_a_served_browser_serves_many_clients_e2e.py::test_no_first_click_is_lost_under_the_load_of_many_clients",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a first click was lost under load: on the engine 77, with eight clients of one served browser, the page saw no event and document.hasFocus() was false, for 19, 25 and 24 clicks of 400 in the three arms (run 51477746274); the engine 78 loses none (run 51455658938), and which of its pieces closed it is not isolated, so the fix named is the series commit of the engine that run measured",
+  "fix": "oss-invisible/firefox_antidetect_patch@ec47acb9c16560b09a795c0c82dcb1eeca16c554",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
  }
 ]

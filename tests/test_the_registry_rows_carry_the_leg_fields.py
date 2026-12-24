@@ -31,6 +31,7 @@ EXPECTED = {
     "wrapper.e2e.page": {"moz_log": "DocumentChannel:5,ProcessIsolation:5,nsDocShell:4,DocLoader:4", "juggler_trace": True},
     "wrapper.e2e.fakeweb": {"stock_firefox": True, "extra_steps": ["fakeweb_profiles"]},
     "wrapper.e2e.load": {"stock_firefox": True},
+    "wrapper.e2e.first_click": {"timeout_minutes": 50},
     "wrapper.e2e.securitystate": {"core_dumps": "invpw-cores"},
     "wrapper.e2e.stock_twin.dnd": {"stock_firefox": True},
     "wrapper.e2e.stock_twin.select": {"stock_firefox": True, "needs_retail": ["linux", "windows"]},

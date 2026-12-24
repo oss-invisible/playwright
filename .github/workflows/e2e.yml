@@ -2067,11 +2067,18 @@ jobs:
   # MANY BROWSERS AND LONG SESSIONS, the row `wrapper.e2e.load` of ci/required-suites.json (stock_firefox: true): the actions of a person, counted, with many browsers at
   # once and in long sessions, and what each side still holds per action against stock Playwright with its own Firefox in the same job (tests/_load.py).
   e2e-load:
-    name: e2e (load, linux)
+    name: e2e (${{ matrix.tag }}, linux)
     needs: [core-on-index, linux-deps-e2e]
     if: needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a' && inputs.only != 'dualstack'
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 50
+    # One runner per row: the clicks under load take 16 minutes on Linux by themselves (run 51477746274).
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { suite: wrapper.e2e.load, tag: load }
+          - { suite: wrapper.e2e.first_click, tag: first-click }
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with: { fetch-depth: 1 }
@@ -2119,12 +2126,12 @@ jobs:
       - name: The GeoIP database (made by the repository, same bytes every run)
         shell: bash
         run: python scripts/ci_lab_geoip.py build
-      - name: The files of the row (wrapper.e2e.load, in ci/required-suites.json)
-        run: python scripts/ci_verdict.py args --required ci/required-suites.json --suite wrapper.e2e.load --os linux > "$RUNNER_TEMP/load_args.txt"
+      - name: The files of the row (in ci/required-suites.json)
+        run: python scripts/ci_row_part.py args --required ci/required-suites.json --suite "${{ matrix.suite }}" --os linux --part 1 --of 1 > "$RUNNER_TEMP/load_args.txt"
       # No rerun plugin (a test that passes on its second try is not green), no options from outside, a junit that keeps the class of every test. The step reads its
       # own junit and refuses anything but exactly the number of tests of the row, all passed: a skipped test, a missing file or a shorter list is red.
-      - name: Run the load and length e2e (wrapper.e2e.load), exactly the tests of its row
-        timeout-minutes: 22
+      - name: Run the e2e of the row (${{ matrix.suite }}), exactly the tests of its row
+        timeout-minutes: 40
         env:
           PYTHONUNBUFFERED: "1"
         run: |
@@ -2132,12 +2139,12 @@ jobs:
           JUNIT="$RUNNER_TEMP/load-e2e.xml"
           rc=0
           xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" env -u PYTEST_ADDOPTS PYTHONPATH=tests INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest "${ARGS[@]}" -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -p _print_failures_at_once -rfEs -v -s --timeout 900 --timeout-method thread --junitxml="$JUNIT" || rc=$?
-          python - "$JUNIT" <<'PY'
+          python - "$JUNIT" "${{ matrix.suite }}" <<'PY'
           import sys, xml.etree.ElementTree as ET
           sys.path.insert(0, "scripts")
           import ci_verdict
-          rows = [r for r in ci_verdict.effective_rows("ci/required-suites.json") if r["id"] == "wrapper.e2e.load"]
-          assert len(rows) == 1, "the row wrapper.e2e.load is not (once) in ci/required-suites.json"
+          rows = [r for r in ci_verdict.effective_rows("ci/required-suites.json") if r["id"] == sys.argv[2]]
+          assert len(rows) == 1, "the row %s is not (once) in ci/required-suites.json" % sys.argv[2]
           root = ET.parse(sys.argv[1]).getroot()
           suite = root if root.tag == "testsuite" else root.find("testsuite")
           counts = {k: int(suite.get(k, 0)) for k in ("tests", "failures", "errors", "skipped")}
@@ -2157,7 +2164,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: e2e-junit-load-linux-${{ github.run_id }}-${{ github.run_attempt }}${{ inputs.copy }}
+          name: e2e-junit-${{ matrix.tag }}-linux-${{ github.run_id }}-${{ github.run_attempt }}${{ inputs.copy }}
           path: ${{ runner.temp }}/load-e2e.xml
           if-no-files-found: warn
           retention-days: 14
@@ -2165,17 +2172,24 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: invpw-evidence-load-linux-${{ github.run_id }}-${{ github.run_attempt }}${{ inputs.copy }}
+          name: invpw-evidence-${{ matrix.tag }}-linux-${{ github.run_id }}-${{ github.run_attempt }}${{ inputs.copy }}
           path: ${{ runner.temp }}/invpw-evidence
           if-no-files-found: ignore
           retention-days: 14
 
   e2e-load-windows:
-    name: e2e (load, windows)
+    name: e2e (${{ matrix.tag }}, windows)
     needs: core-on-index
     if: needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a' && inputs.only != 'dualstack'
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 50
+    # One runner per row: the clicks under load take 16 minutes on Linux by themselves (run 51477746274).
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { suite: wrapper.e2e.load, tag: load }
+          - { suite: wrapper.e2e.first_click, tag: first-click }
     # TEMP and TMP on D:\a\_temp, as every Windows job that launches a browser (see e2e-windows): on C: the profiles saturate the disk.
     env:
       TEMP: 'D:\a\_temp'
@@ -2246,10 +2260,10 @@ jobs:
           core-sha: ${{ needs.core-on-index.outputs.core_sha }}
       - name: The GeoIP database (made by the repository, same bytes every run)
         run: python scripts/ci_lab_geoip.py build
-      - name: The files of the row (wrapper.e2e.load, in ci/required-suites.json)
-        run: python scripts/ci_verdict.py args --required ci/required-suites.json --suite wrapper.e2e.load --os windows > "$RUNNER_TEMP/load_args.txt"
-      - name: Run the load and length e2e (wrapper.e2e.load), exactly the tests of its row
-        timeout-minutes: 22
+      - name: The files of the row (in ci/required-suites.json)
+        run: python scripts/ci_row_part.py args --required ci/required-suites.json --suite "${{ matrix.suite }}" --os windows --part 1 --of 1 > "$RUNNER_TEMP/load_args.txt"
+      - name: Run the e2e of the row (${{ matrix.suite }}), exactly the tests of its row
+        timeout-minutes: 40
         env:
           PYTHONUNBUFFERED: "1"
         run: |
@@ -2257,12 +2271,12 @@ jobs:
           JUNIT="$RUNNER_TEMP/load-e2e.xml"
           rc=0
           PYTHONPATH=tests INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest "${ARGS[@]}" -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -p _print_failures_at_once -rfEs -v -s --timeout 900 --timeout-method thread --junitxml="$JUNIT" || rc=$?
-          python - "$JUNIT" <<'PY'
+          python - "$JUNIT" "${{ matrix.suite }}" <<'PY'
           import sys, xml.etree.ElementTree as ET
           sys.path.insert(0, "scripts")
           import ci_verdict
-          rows = [r for r in ci_verdict.effective_rows("ci/required-suites.json") if r["id"] == "wrapper.e2e.load"]
-          assert len(rows) == 1, "the row wrapper.e2e.load is not (once) in ci/required-suites.json"
+          rows = [r for r in ci_verdict.effective_rows("ci/required-suites.json") if r["id"] == sys.argv[2]]
+          assert len(rows) == 1, "the row %s is not (once) in ci/required-suites.json" % sys.argv[2]
           root = ET.parse(sys.argv[1]).getroot()
           suite = root if root.tag == "testsuite" else root.find("testsuite")
           counts = {k: int(suite.get(k, 0)) for k in ("tests", "failures", "errors", "skipped")}
@@ -2287,7 +2301,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: e2e-junit-load-windows-${{ github.run_id }}-${{ github.run_attempt }}${{ inputs.copy }}
+          name: e2e-junit-${{ matrix.tag }}-windows-${{ github.run_id }}-${{ github.run_attempt }}${{ inputs.copy }}
           path: ${{ runner.temp }}/load-e2e.xml
           if-no-files-found: warn
           retention-days: 14
@@ -2299,7 +2313,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: invpw-evidence-load-windows-${{ github.run_id }}-${{ github.run_attempt }}${{ inputs.copy }}
+          name: invpw-evidence-${{ matrix.tag }}-windows-${{ github.run_id }}-${{ github.run_attempt }}${{ inputs.copy }}
           path: ${{ runner.temp }}/invpw-evidence
           if-no-files-found: ignore
           retention-days: 14

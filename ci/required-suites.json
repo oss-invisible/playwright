@@ -374,6 +374,23 @@
   "stock_firefox": true
  },
  {
+  "id": "wrapper.e2e.first_click",
+  "giro": "G2",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "min_tests": 1,
+  "exact": true,
+  "tests": [
+   "tests/test_no_first_click_is_lost_while_a_served_browser_serves_many_clients_e2e.py"
+  ],
+  "marker": "e2e",
+  "needs_root": false,
+  "timeout_minutes": 50,
+  "note": "The first click of a document while a served browser serves eight clients: 400 clicks at once, 400 after two frames, 400 after a timer wait, and none lost."
+ },
+ {
   "id": "wrapper.e2e.stock_twin.dnd",
   "giro": "G2",
   "os": [
