@@ -829,21 +829,21 @@ def visits_complete(rc, target: Path, expected) -> tuple:
     return not missing, missing
 
 
-def dump_with_exits(name: str, exe: str, seal_file, leg: str, visits, target: Path, out: Path, python: str | None = None, notes: list | None = None, control: bool = False,
+def dump_with_exits(name: str, exe: str, seal_file, leg: str, visits, target: Path, out: Path, python: str | None = None, notes: list | None = None,
                     machine: Path | None = None) -> tuple:
     """The dump of one engine run as `run_dump` makes it, with the folder where its probe writes how each browser ended (`<out>/crash/<name>`, named to the dump process by
     AB_CRASH_DIR): `(rc or "timeout", the red lines of the launches that did not end with 0, or that nobody saw)`. A dump process whose probe wrote nothing is red: an oracle
     that does not see how its browsers end does not see them.
 
-    `control` is the A/A's: a core a browser left while its parent ended with 0 is then judged against the known Mozilla defects (ci/mozilla-defects.json), with the run's measurements
-    complete only when every visit has its result (`visits_complete`); a crash that matches is a line of `notes` and not a red line. Any other dump judges no core: every core is red."""
+    In the A/A and the A/B alike a core a browser left while its parent ended with 0 is judged against the known Mozilla defects (ci/mozilla-defects.json), with the run's
+    measurements complete only when every visit has its result (`visits_complete`); a crash that matches is a line of `notes` and not a red line. Every other core is red."""
     crash_dir = out / "crash" / name
     try:
         with crash.environment(**{crash.CRASH_DIR_ENV: crash_dir}):
             rc = run_dump(exe, Path(seal_file) if seal_file else None, leg, target, visits, **({"python": python} if python else {}), **({"machine": machine} if machine else {}))
     except subprocess.TimeoutExpired:
         rc = "timeout"
-    complete, missing = visits_complete(rc, target, visits) if control else (None, [])
+    complete, missing = visits_complete(rc, target, visits)
     return rc, crash.exits_of_run(crash_dir, name, windows=leg.startswith("win"), needed=(rc == 0), notes=notes, measurements_complete=complete, missing=missing, binary=exe)
 
 
@@ -912,6 +912,7 @@ def run(candidate: str, candidate_seal: Path, leg: str, out: Path, engine_tag: s
     work = Path(tempfile.mkdtemp(prefix="ab-oracle-"))
     started = time.time()
     problems, dumps, binary = [], {}, None
+    notes: list = []  # the cores of either side that the list of known Mozilla defects names: said, not red
     try:
         binary, seal, python = split_published(published or fetch_published(engine_tag, work))
         machine = make_machine(visits, out, work, python, candidate_seal)
@@ -920,7 +921,7 @@ def run(candidate: str, candidate_seal: Path, leg: str, out: Path, engine_tag: s
             print("=== dump with %s: %s (seal %s), seeds %s"
                   % (name, exe, seal_file, " ".join("%d@%s" % (seed, dpr) for dpr, seed in visits)))
             sys.stdout.flush()
-            rc, exits = dump_with_exits(name, exe, seal_file, leg, visits, target, out, side_python, machine=machine if side_python else common_of(machine))
+            rc, exits = dump_with_exits(name, exe, seal_file, leg, visits, target, out, side_python, notes=notes, machine=machine if side_python else common_of(machine))
             if rc != 0:
                 problems.append("the dump with %s ended with %s" % (name, rc))
             problems += exits
@@ -939,9 +940,11 @@ def run(candidate: str, candidate_seal: Path, leg: str, out: Path, engine_tag: s
     report = judge(dumps[engine_tag], dumps[CANDIDATE], noise, problems, expected=tuple(visits), declared=load_expected(), os_name=os_of_leg(leg), families=load_families(), digests=load_digests())
     excuse_known_readings(report, dumps[engine_tag], dumps[CANDIDATE], out / "crash", (engine_tag, CANDIDATE), (binary, candidate))
     report.update(format=FORMAT, engine=engine_tag, leg=leg, seconds=round(time.time() - started),
-                  visits=["%d@%s" % (seed, dpr) for dpr, seed in visits])
+                  visits=["%d@%s" % (seed, dpr) for dpr, seed in visits], known_defects=notes)
     write_json(out / "diff.json", report)
     print_report(report, engine_tag)
+    for note in notes:
+        print("NOTE " + note)
     return 0 if report["verdict"] == "green" else 1
 
 
@@ -951,13 +954,13 @@ def again_name(engine_tag: str) -> str:
 
 
 def _dump_visits(name: str, exe: str, seal_file, leg: str, visits: list, work: Path, out: Path, file_name: str, python: str | None = None,
-                 notes: list | None = None, control: bool = False, machine: Path | None = None) -> tuple:
-    """One engine's dump of `visits`: ({(dpr, seed): items}, problems); the packed dump is written to out/file_name. `control` (the A/A's dumps), `notes` and `machine` (the published set's) are `dump_with_exits`'."""
+                 notes: list | None = None, machine: Path | None = None) -> tuple:
+    """One engine's dump of `visits`: ({(dpr, seed): items}, problems); the packed dump is written to out/file_name. `notes` and `machine` (the published set's) are `dump_with_exits`'."""
     target = work / name
     print("=== dump with %s: %s (seal %s), seeds %s"
           % (name, exe, seal_file or "of the core", " ".join("%d@%s" % (seed, dpr) for dpr, seed in visits)))
     sys.stdout.flush()
-    rc, exits = dump_with_exits(name, exe, seal_file, leg, visits, target, out, python, notes, control, machine)
+    rc, exits = dump_with_exits(name, exe, seal_file, leg, visits, target, out, python, notes, machine)
     problems = ([] if rc == 0 else ["the dump with %s ended with %s" % (name, rc)]) + exits
     dumped = read_visits(target) if target.is_dir() else {}
     write_json(out / file_name, pack(name, dumped))
@@ -984,8 +987,8 @@ def run_ab(leg: str, out: Path, engine_tag: str, published: tuple | None = None,
         try:
             binary, seal, python = split_published(published or fetch_published(engine_tag, work))
             machine = make_machine(visits, out, work, python, candidate_seal)  # the A/A is on the candidate's machine too: it is the control of the A/B
-            first, p1 = _dump_visits(engine_tag, binary, seal, leg, visits, work, out, dump_name(engine_tag), notes=notes, control=True, machine=machine, **({"python": python} if python else {}))
-            again, p2 = _dump_visits(engine_tag + "-again", binary, seal, leg, visits, work, out, again_name(engine_tag), notes=notes, control=True, machine=machine,
+            first, p1 = _dump_visits(engine_tag, binary, seal, leg, visits, work, out, dump_name(engine_tag), notes=notes, machine=machine, **({"python": python} if python else {}))
+            again, p2 = _dump_visits(engine_tag + "-again", binary, seal, leg, visits, work, out, again_name(engine_tag), notes=notes, machine=machine,
                                      **({"python": python} if python else {}))
             problems = p1 + p2
         except SystemExit:
@@ -1005,12 +1008,15 @@ def run_ab(leg: str, out: Path, engine_tag: str, published: tuple | None = None,
             return 2
         if candidate is None:
             return 0
-        cand, pc = _dump_visits(CANDIDATE, candidate, candidate_seal, leg, visits, work, out, "dump-%s.json" % CANDIDATE, machine=common_of(machine))
+        ab_notes: list = []  # the cores of the candidate's dump that the list names
+        cand, pc = _dump_visits(CANDIDATE, candidate, candidate_seal, leg, visits, work, out, "dump-%s.json" % CANDIDATE, notes=ab_notes, machine=common_of(machine))
         report = judge(first, cand, noise, pc, expected=expected, declared=load_expected(), os_name=os_of_leg(leg), families=load_families(), digests=load_digests())
         excuse_known_readings(report, first, cand, out / "crash", (engine_tag, CANDIDATE), (binary, candidate))
-        report.update(format=FORMAT, engine=engine_tag, leg=leg, seconds=round(time.time() - started), visits=asked)
+        report.update(format=FORMAT, engine=engine_tag, leg=leg, seconds=round(time.time() - started), visits=asked, known_defects=ab_notes)
         write_json(out / "diff.json", report)
         print_report(report, engine_tag)
+        for note in ab_notes:
+            print("NOTE " + note)
         return 0 if report["verdict"] == "green" else 1
     finally:
         shutil.rmtree(work, ignore_errors=True)

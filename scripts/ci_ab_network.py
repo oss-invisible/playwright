@@ -782,19 +782,19 @@ def measurements_of(transcript: Dict[str, Any]) -> Tuple[bool, List[str]]:
     return not missing, missing
 
 
-def exit_lines(transcript: Dict[str, Any], label: str, side: str, control: bool = False, notes: Optional[List[str]] = None) -> List[str]:
+def exit_lines(transcript: Dict[str, Any], label: str, side: str, notes: Optional[List[str]] = None) -> List[str]:
     """The red lines of the launches of one side that did not end with 0 (``exits``, which ``run`` writes: scripts/ci_crash_evidence.py). A transcript that has no ``exits``
     was not made by ``run`` and says nothing about it; one that has it and no launch in it is a run whose probe saw no browser, which is red.
 
-    ``control`` is the A/A's, the page oracle's rule (``ci_ab_oracle.dump_with_exits``): a core a browser left while its parent ended with 0 is then judged against the known Mozilla defects
-    (ci/mozilla-defects.json) with the core's matcher, with the run's measurements complete only as ``measurements_of`` says; a crash that matches is a line of ``notes`` and not a red line
-    (the engine whose version the list holds for is the ``binary`` the run recorded). Any other comparison, the A/B's, judges no core: every core is red."""
+    In the A/A and the A/B alike, on either side, a core a browser left while its parent ended with 0 is judged against the known Mozilla defects (ci/mozilla-defects.json)
+    with the core's matcher, the page oracle's rule (``ci_ab_oracle.dump_with_exits``), with the run's measurements complete only as ``measurements_of`` says; a crash that
+    matches is a line of ``notes`` and not a red line (the engine whose version the list holds for is the ``binary`` the run recorded). Every other core is red."""
     exits = transcript.get("exits")
     if exits is None:
         return []
     if not exits.get("launches"):
         return ["the run %s recorded no launch (side %s): the probe did not see a browser, so how its browsers ended is not known" % (label, side)]
-    complete, missing = measurements_of(transcript) if control else (None, [])
+    complete, missing = measurements_of(transcript)
     return crash.exit_problems(exits["launches"], label, transcript.get("platform") == "win32", side=side, notes=notes, measurements_complete=complete, missing=missing,
                                binary=transcript.get("binary"))
 
@@ -809,7 +809,7 @@ def _walked(entry: Dict[str, Any]) -> str:
 
 
 def compare_transcripts(a: Dict[str, Any], b: Dict[str, Any], volatile: List[Dict[str, str]], floor: int = 0,
-                        label_a: str = "A", label_b: str = "B", declared: Optional[List[Dict[str, Any]]] = None, control: bool = False) -> Dict[str, Any]:
+                        label_a: str = "A", label_b: str = "B", declared: Optional[List[Dict[str, Any]]] = None) -> Dict[str, Any]:
     """The verdict on two transcripts (the ``seeds`` of each, as ``run`` writes them).
 
     Red when a compared leaf differs (``differences``: path and both values), when a side reached the network around the proxy, when a page of a side asked on the browser's own road (``road_problems``), when the two sides did not
@@ -820,7 +820,7 @@ def compare_transcripts(a: Dict[str, Any], b: Dict[str, Any], volatile: List[Dic
     red and its id is in ``report["stale_declared"]``. The four kinds of entry are the headers of a request (``steps``), the HTTPS questions of the journey (``candidate_https_questions``),
     the HTTPS question of the channel of a page in the phases it names (``candidate_channel_https_questions``) and the AAAA that the candidate asks with the A (``candidate_added_type``).
 
-    ``control`` is the A/A's: the cores its two runs left are judged against the known Mozilla defects (``exit_lines``), and a crash that matches one is in ``report["known_defects"]``, said and not red."""
+    The cores the two runs left are judged against the known Mozilla defects (``exit_lines``), and a crash that matches one is in ``report["known_defects"]``, said and not red."""
     la, lb = flatten(a.get("seeds") or {}), flatten(b.get("seeds") or {})
     attribution, attribution_differences, unattributed = _udp_attribution(la, lb)
     overrun_paths, overruns = _udp_overruns(la, lb, label_a, label_b)
@@ -867,7 +867,7 @@ def compare_transcripts(a: Dict[str, Any], b: Dict[str, Any], volatile: List[Dic
     problems += ["a direct connection: " + d for d in direct]
     problems += ["a page on the browser's road: " + r for r in road]
     notes: List[str] = []
-    problems += exit_lines(a, label_a, "A", control, notes) + exit_lines(b, label_b, "B", control, notes)
+    problems += exit_lines(a, label_a, "A", notes) + exit_lines(b, label_b, "B", notes)
     problems += invariants
     problems += overruns
     problems += turn_problems
@@ -3009,7 +3009,7 @@ def compare_files(a: Path, b: Path, out: Optional[Path], floor: int, volatile_pa
     """The comparison of two transcript files. ``declared_path`` is the A/B's file of declared differences (ci/ab-network-expected.json); the A/A never has one."""
     ta, tb = read_transcript(a), read_transcript(b)
     declared = None if control or declared_path is None else load_declared(declared_path)
-    report = compare_transcripts(ta, tb, load_volatile(volatile_path), floor, ta.get("label", "A"), tb.get("label", "B"), declared, control)
+    report = compare_transcripts(ta, tb, load_volatile(volatile_path), floor, ta.get("label", "A"), tb.get("label", "B"), declared)
     report["control"] = control
     if out is not None:
         write_json(out, report)

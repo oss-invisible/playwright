@@ -2154,7 +2154,7 @@ def test_a_run_that_recorded_no_launch_is_red_because_its_probe_did_not_see_a_br
     assert report["verdict"] == "red" and "recorded no launch (side B)" in report["problems"][0]
 
 
-# The cores of the A/A control are judged against the known Mozilla defects as the page oracle's A/A does (scripts/ci_ab_oracle.py dump_with_exits): run 50780337162, ab_network-linux,
+# The cores of either side, in the A/A and the A/B, are judged against the known Mozilla defects as the page oracle does (scripts/ci_ab_oracle.py dump_with_exits): run 50780337162, ab_network-linux,
 # `a process of the browser crashed while the parent ended with 0: run firefox-74-again, side B, seed 0, launch exit-pings ... core.FSBroker14116.14043` was red though the list holds that defect.
 # The evidence is the real core of D31 and the matcher of the core's main that tests/test_known_mozilla_defects_in_crash_evidence.py uses.
 DEFECTS_DATA = ROOT / "tests" / "data" / "known_mozilla_defects"
@@ -2198,7 +2198,7 @@ def with_core(document, binary, record):
 
 def test_the_a_a_with_the_core_of_d31_and_all_its_measurements_is_green_and_says_which_defect(defects):
     a, b = transcript("firefox-74"), with_core(transcript("firefox-74-again"), defects, copy.deepcopy(D31_RECORD))
-    report = ab.compare_transcripts(a, b, [], 0, a["label"], b["label"], None, True)
+    report = ab.compare_transcripts(a, b, [], 0, a["label"], b["label"])
     assert report["verdict"] == "green" and report["problems"] == []
     [note] = report["known_defects"]
     assert note.startswith("known Mozilla defect D31") and "run firefox-74-again" in note and "launch exit-pings" in note and "side B" in note
@@ -2212,7 +2212,7 @@ def test_the_a_a_with_the_core_of_d31_and_all_its_measurements_is_green_and_says
 ])
 def test_the_a_a_with_a_core_that_is_not_exactly_the_signature_of_d31_stays_red_and_is_not_attributed_to_it(defects, change):
     a, b = transcript("firefox-74"), with_core(transcript("firefox-74-again"), defects, dict(D31_RECORD, **change))
-    report = ab.compare_transcripts(a, b, [], 0, a["label"], b["label"], None, True)
+    report = ab.compare_transcripts(a, b, [], 0, a["label"], b["label"])
     assert report["verdict"] == "red" and report["known_defects"] == []
     assert "a process of the browser crashed while the parent ended with 0: run firefox-74-again, side B, seed 11" in report["problems"][0]
     assert CORE_D31 in report["problems"][0]
@@ -2221,16 +2221,29 @@ def test_the_a_a_with_a_core_that_is_not_exactly_the_signature_of_d31_stays_red_
 def test_the_a_a_with_the_core_of_d31_and_a_measurement_missing_stays_red_and_says_which(defects):
     a, b = transcript("firefox-74"), with_core(transcript("firefox-74-again"), defects, copy.deepcopy(D31_RECORD))
     b["seeds"]["11"]["https"]["h2"]["error"] = "TimeoutError: the walk of h2 did not finish"
-    report = ab.compare_transcripts(a, b, [], 0, a["label"], b["label"], None, True)
+    report = ab.compare_transcripts(a, b, [], 0, a["label"], b["label"])
     text = "\n".join(report["problems"])
     assert report["verdict"] == "red" and report["known_defects"] == [] and CORE_D31 in text
     assert "measurement missing: the run recorded an error at seeds/11/https/h2/error" in text
 
 
-def test_the_a_b_judges_no_core_so_the_core_of_d31_is_red_there(defects):
-    a, b = transcript("firefox-74"), with_core(transcript("candidate"), defects, copy.deepcopy(D31_RECORD))
-    report = ab.compare_transcripts(a, b, [], 0, a["label"], b["label"], None, False)
-    assert report["verdict"] == "red" and report["known_defects"] == [] and "a process of the browser crashed while the parent ended with 0" in report["problems"][0]
+def test_the_a_b_with_the_core_of_d31_on_the_published_side_is_green_and_says_which_defect(defects, tmp_path, capsys):
+    # run 51581698206, ab_network-linux: the published engine (side A) left the core of D31 and the A/B was red by construction
+    a, b = with_core(transcript("firefox-77"), defects, copy.deepcopy(D31_RECORD)), transcript("candidate")
+    empty = tmp_path / "volatile.json"
+    empty.write_text(json.dumps({"format": ab.VOLATILE_FORMAT, "entries": []}), encoding="utf-8")
+    pa, pb = write(tmp_path / "a.json", a), write(tmp_path / "b.json", b)
+    assert ab.main(["compare", str(pa), str(pb), "--volatile", str(empty), "--out", str(tmp_path / "diff.json")]) == 0
+    assert "NOTE known Mozilla defect D31" in capsys.readouterr().out
+    [note] = json.loads((tmp_path / "diff.json").read_text(encoding="utf-8"))["known_defects"]
+    assert note.startswith("known Mozilla defect D31") and "run firefox-77" in note and "side A" in note
+
+
+def test_the_a_b_with_a_core_of_the_candidate_that_is_not_the_signature_of_d31_stays_red(defects):
+    a, b = transcript("firefox-74"), with_core(transcript("candidate"), defects, dict(D31_RECORD, thread="Socket Thread"))
+    report = ab.compare_transcripts(a, b, [], 0, a["label"], b["label"])
+    assert report["verdict"] == "red" and report["known_defects"] == []
+    assert "a process of the browser crashed while the parent ended with 0: run candidate, side B, seed 11" in report["problems"][0]
 
 
 def test_the_a_a_files_say_the_matched_defect_in_the_output_and_in_the_report_and_exit_0(defects, tmp_path, capsys):
