@@ -5,9 +5,11 @@ answers at once for the retail browser at the exit is still unanswered when the 
 browser makes. The site's log counts the connections accepted, by family, in the dual-stack lab of Linux (``_dualstack_lab.py``), with ``netem`` for
 the distance. Red on the engines up to the candidate 51481304390: the first cell read two connections, IPv6 and IPv4.
 
-The other two cells are the two sides of 50 ms of distance from the exit to the site, where both browsers read the same (measured: GitHub run 51581204915, engine of the run 51549227523, three readings
-each at 30, 40, 45, 55, 60, 80 and 100 ms): the retail browser at the exit opens one connection up to 45 ms and two from 55 ms, and so do we behind the proxy. Up to here no difference is declared. In this
-lab the whole leg that leaves the proxies is delayed, so a DoH server far from the exit while the site is near is not measured here.
+The other two cells are the two sides of 50 ms of distance from the exit to the site (measured: GitHub run 51581204915, engine of the run 51549227523, three readings of each browser at 30, 40, 45, 55,
+60, 80 and 100 ms). The retail browser at the exit opened one connection in every reading up to 45 ms and two in every reading from 55 ms. Ours behind the proxy opened the same at 40, 55, 60, 80 and
+100 ms; in one reading of three at 30 ms and one of three at 45 ms it opened a second connection where retail opened one. That is open (F370 of the list of the next release), not declared: a red of the
+40 ms cell or of the 30 ms cell of that shape is this, and it is not run again to make it green. In this lab the whole leg that leaves the proxies is delayed, so a DoH server far from the exit while the
+site is near is not measured here.
 
 Needs root, netem, the engine under test (INVPW_BINARY_PATH) and the retail build (INVPW_RETAIL_FIREFOX); a missing one is red, never a skip.
 """
