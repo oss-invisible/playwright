@@ -51,6 +51,10 @@ class FakeActions:
         self._page = page
         self.position = (0.0, 0.0)
 
+    def pointer_rest_ms(self):
+        """No event of the core's goes through this stand-in, so the pointer has never rested."""
+        return None
+
     def move(self, x, y, steps=1):
         self._page.moves.append((round(x, 4), round(y, 4)))
         self.position = (x, y)
