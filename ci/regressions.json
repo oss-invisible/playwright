@@ -6782,5 +6782,15 @@
   "fix": "oss-invisible/firefox_antidetect_patch@4170501e453abe0970cd595af9f7ca73248ea206",
   "pr": "oss-invisible/firefox_antidetect_patch#116",
   "added": "2026-12-08"
+ },
+ {
+  "test": "tests/test_the_frames_of_request_animation_frame_keep_the_declared_rhythm_e2e.py::test_the_median_frame_interval_is_one_declared_period",
+  "os": [
+   "linux"
+  ],
+  "defect": "at a declared 60 Hz the median interval of requestAnimationFrame was 17.08 ms on Linux instead of 16.667: the software vsync source rounded each delay down. Red on 77 (run 51510155030)",
+  "fix": "oss-invisible/firefox_antidetect_patch@235b9c772689fd5ab627c0bfd186f62dac852d5e",
+  "pr": "oss-invisible/firefox_antidetect_patch#0",
+  "added": "2026-12-24"
  }
 ]
