@@ -213,7 +213,7 @@ jobs:
       - name: lock probe
         env:
           PYTHONUNBUFFERED: "1"
-        run: xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" env PYTHONPATH=tests INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u tests/_lock_probe.py
+        run: xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" env PYTHONPATH=tests INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u tests/_launches_probe.py
 
   probe-windows:
     name: probe-windows
@@ -311,7 +311,7 @@ jobs:
         run: python scripts/ci_lab_geoip.py build
       - name: lock probe
         timeout-minutes: 15
-        run: PYTHONPATH=tests PYTHONUNBUFFERED=1 INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u tests/_lock_probe.py
+        run: PYTHONPATH=tests PYTHONUNBUFFERED=1 INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u tests/_launches_probe.py
       - name: goto probe
         if: always()
         timeout-minutes: 25
