@@ -1,0 +1,226 @@
+{
+ "scripts/ci_ab_host.py": {
+  "by-number": [
+   3,
+   "the name and the birth time of a pid of the trace: the birth time is what tells two holders of one number apart; the tree is of a root the run holds"
+  ],
+  "id": [
+   2,
+   "the objects of got['foreign_exits'] and exits are alive in the same call"
+  ]
+ },
+ "scripts/ci_ab_network.py": {
+  "id": [
+   2,
+   "the list whose ids are the keys is alive until the function returns"
+  ],
+  "port-alone": [
+   2,
+   "both ends of one connection together, the source port and the gateway port"
+  ]
+ },
+ "scripts/ci_crash_evidence.py": {
+  "id": [
+   3,
+   "the entry is popped when the launch of that connection ends, while the connection is alive"
+  ]
+ },
+ "scripts/ci_host_gate.py": {
+  "id": [
+   2,
+   "the entries of the exceptions list are alive as long as the set"
+  ]
+ },
+ "scripts/e2e_memory_guard.py": {
+  "by-number": [
+   2,
+   "the tree is frozen (SIGSTOP) and then killed, looked at again until it stops growing"
+  ]
+ },
+ "tests/_content_processes.py": {
+  "by-number": [
+   1,
+   "the descendants of a root the caller started and holds (not yet waited for), read in one look"
+  ]
+ },
+ "tests/_cpu_by_type.py": {
+  "by-number": [
+   1,
+   "the descendants of a root the caller started and holds (not yet waited for), read in one look"
+  ]
+ },
+ "tests/_dualstack_machine_resolver.py": {
+  "by-number": [
+   2,
+   "reads of the command line and state of a process; ProcessTree records them by number for one run"
+  ]
+ },
+ "tests/_dualstack_proxies.py": {
+  "port-alone": [
+   2,
+   "both ends of one connection together, the peer port and the port of the server, at the moment of accept"
+  ]
+ },
+ "tests/_os_cursor.py": {
+  "by-number": [
+   1,
+   "the descendants of a root the caller started and holds (not yet waited for), read in one look"
+  ]
+ },
+ "tests/_ports.py": {
+  "by-number": [
+   1,
+   "a name or state read for a record of the run; a process that is gone reads as gone"
+  ]
+ },
+ "tests/_process_sampler.py": {
+  "by-number": [
+   1,
+   "the descendants of a root the caller started and holds (not yet waited for), read in one look"
+  ]
+ },
+ "tests/_processes.py": {
+  "by-number": [
+   1,
+   "the descendants of a root the caller started and holds (not yet waited for), read in one look"
+  ]
+ },
+ "tests/_stack_watchdog.py": {
+  "thread-number": [
+   2,
+   "threads alive at the same instant, the keys of sys._current_frames()"
+  ]
+ },
+ "tests/_strace_stand_in.py": {
+  "by-number": [
+   1,
+   "the stand-in of this test, alive while its pid file is read"
+  ]
+ },
+ "tests/engine_process_tree.py": {
+  "by-number": [
+   1,
+   "the descendants of a root the caller started and holds (not yet waited for), read in one look"
+  ]
+ },
+ "tests/fakeweb/profile_p2.py": {
+  "id": [
+   1,
+   "a label of a request in a profiling log; the profile is no verdict"
+  ]
+ },
+ "tests/fakeweb/profile_p4.py": {
+  "id": [
+   2,
+   "a label of a request and of a page in a profiling log; the profile is no verdict"
+  ]
+ },
+ "tests/test_a_retail_session_ends_the_browser_its_launcher_leaves_behind.py": {
+  "by-number": [
+   1,
+   "the cleanup of the processes this test started"
+  ]
+ },
+ "tests/test_ab_network.py": {
+  "by-number": [
+   2,
+   "the grandchild this test's guard starts; asked until it is gone"
+  ],
+  "pid-exists": [
+   1,
+   "the same grandchild: a number given again reads as alive and the wait lasts to its deadline"
+  ]
+ },
+ "tests/test_connect_does_not_start_threads_on_the_loop.py": {
+  "thread-number": [
+   2,
+   "the calling thread is alive for the whole comparison"
+  ]
+ },
+ "tests/test_dualstack_matrix_e2e.py": {
+  "by-number": [
+   1,
+   "known: name_of(pid) reads the name after the question was put; it reaches only the report, no verdict"
+  ]
+ },
+ "tests/test_dualstack_services.py": {
+  "pid-exists": [
+   2,
+   "the grandchild of a process this test holds; a number given again in that instant is the known limit"
+  ]
+ },
+ "tests/test_fission_iframe_crash_e2e.py": {
+  "by-number": [
+   1,
+   "the content process the engine has just named, killed at once"
+  ]
+ },
+ "tests/test_reaper.py": {
+  "by-number": [
+   1,
+   "children this test started and has not waited for"
+  ]
+ },
+ "tests/test_reaper_on_windows.py": {
+  "by-number": [
+   1,
+   "the holder, a Popen not yet waited for"
+  ],
+  "pid-exists": [
+   3,
+   "the child of the holder: a number given again in that instant is the known limit"
+  ]
+ },
+ "tests/test_the_close_loop_verdicts_see_the_defects.py": {
+  "thread-number": [
+   5,
+   "the calling thread is alive while the number is compared"
+  ]
+ },
+ "tests/test_the_oracle_excuses_d45_only_with_the_log_lines_of_the_launch.py": {
+  "id": [
+   1,
+   "a name of a folder of the test, one per dict of the tuple, all alive"
+  ]
+ },
+ "tests/test_the_private_resolver_hides_the_trap_from_the_machine_linux_e2e.py": {
+  "by-number": [
+   1,
+   "the child this test holds, not yet waited for"
+  ]
+ },
+ "tests/test_the_servers_of_the_dualstack_lab_are_born_above_the_browser.py": {
+  "by-number": [
+   6,
+   "priority of the runner and of children this test holds"
+  ],
+  "port-alone": [
+   1,
+   "the holder of a listening port: a port has one listener on that address"
+  ]
+ },
+ "tests/test_the_windows_version_is_the_declared_one_e2e.py": {
+  "by-number": [
+   1,
+   "the children of the WER process the test holds"
+  ]
+ },
+ "tests/test_virtual_display_start_off_the_loop.py": {
+  "thread-number": [
+   2,
+   "the thread of the loop is alive for the whole comparison"
+  ]
+ },
+ "tests/test_window_occlusion_e2e.py": {
+  "by-number": [
+   1,
+   "a name or state read for a record of the run; a process that is gone reads as gone"
+  ]
+ },
+ "tests/webfont_probe.py": {
+  "port-alone": [
+   1,
+   "the diagnostic line of who listens on the port; no verdict"
+  ]
+ }
+}
