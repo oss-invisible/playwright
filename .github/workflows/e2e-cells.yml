@@ -81,7 +81,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { core: 190f611c, repeat: "10" }
           - { core: b6421c487cfcf47a1f3afd89b6a287ca3a843678, repeat: "3" }
     env:
       CELLS_REPEAT: ${{ matrix.repeat }}
@@ -96,6 +95,11 @@ jobs:
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with: { fetch-depth: 1 }
+      - name: probe - the wrapper of the published 77, with the new test file
+        run: |
+          git fetch --depth=1 origin tag v77.66.0
+          git checkout v77.66.0 -- src tests pyproject.toml
+          git checkout "$GITHUB_SHA" -- tests/test_a_webgl_canvas_drawn_in_a_worker_is_not_read_upside_down_e2e.py
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with: { python-version: '3.11' }
       - name: Install wrapper + test deps (+ Playwright ONLY as a system tool)
