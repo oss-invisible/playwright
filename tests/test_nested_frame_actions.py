@@ -629,8 +629,8 @@ def _zoomed_session(firefox_binary, profile_dir, *, dpr, humanize, width=3200,
 
 
 @pytest.mark.e2e
-@pytest.mark.parametrize("dpr,zoom", [(1.25, 1.2), (1, 0.5)])
-def test_zoomed_motion_and_wheel(firefox_binary, nested_origins, tmp_path, dpr, zoom):
+@pytest.mark.parametrize("dpr,zoom,notch", [pytest.param(1.25, 1.2, 102, id="1.25-1.2"), pytest.param(1, 0.5, 108, id="1-0.5")])
+def test_zoomed_motion_and_wheel(firefox_binary, nested_origins, tmp_path, dpr, zoom, notch):
     """The cursor's moves and a wheel land on the input under a saved
     zoom, in and out, combined with a fractional device scale."""
     _save_site_zoom(tmp_path, zoom)
@@ -660,9 +660,9 @@ def test_zoomed_motion_and_wheel(firefox_binary, nested_origins, tmp_path, dpr, 
         events = page.evaluate("({moves, wheels})")
         assert len(events["moves"]) > 1
         assert len(events["wheels"]) == 1
-        # 80 px are one notch of a mouse wheel, and a notch is three lines of the box it scrolls, in CSS px: 102 over the
-        # root on retail Firefox for Windows, whatever the zoom and the scale.
-        assert events["wheels"][0]["deltaY"] == pytest.approx(102, abs=1)
+        # 80 px are one notch of a mouse wheel. What a notch is worth in CSS px follows the zoom: retail Firefox 159 on
+        # Windows with the system's wheel (SendInput) answers 102 at dpr 1.25 zoom 1.2 and 108 at dpr 1 zoom 0.5 (run 51491776701).
+        assert events["wheels"][0]["deltaY"] == pytest.approx(notch, abs=1)
         for event in (events["moves"][-1], events["wheels"][0]):
             assert event["trusted"]
             assert rect["left"] <= event["x"] <= rect["right"]

@@ -872,7 +872,6 @@ class ElementHandleDispatcher(Dispatcher):
     TYPE = "ElementHandle"
     #: The methods answered on the worker that takes them, each with why (`Dispatcher.AT_ONCE`); every other one of METHODS answers later.
     AT_ONCE = {
-        "ownerFrame": "reads the frame the handle was made in: bookkeeping",
     }
 
     METHODS = {
@@ -1300,7 +1299,16 @@ class ElementHandleDispatcher(Dispatcher):
         return page.op_screenshot(dict(params, clip=clip))
 
     def op_owner_frame(self, params: Dict) -> Any:
-        return {"frame": self.frame.channel}
+        """The frame of the node's own document, which the engine names: a
+        handle made in one frame can point into the document of another
+        (`iframe.contentWindow.document.body`). Null when it has none."""
+        result = self.page.send("Page.describeNode",
+                                {"frameId": self.frame.frame_id,
+                                 "objectId": self.object_id}) or {}
+        owner_frame_id = result.get("ownerFrameId")
+        if not owner_frame_id:
+            return {"frame": None}
+        return {"frame": self.page.frame_for(owner_frame_id).channel}
 
     def op_content_frame(self, params: Dict) -> Any:
         """The frame this element CONTAINS, for an iframe.
@@ -1886,6 +1894,10 @@ class FrameDispatcher(Dispatcher):
     def enter_frames(self, selector: str, root: Optional[str] = None):
         """`(frame_id, tail)` for a selector that crosses into an iframe.
 
+        The error for an owner that matches nothing carries `owner_missing`:
+        `expect` waits for that frame, as stock's `resolveFrameForSelector`
+        answers null there.
+
         `root` is the element an element handle looks inside: the owner of the
         FIRST frame is looked for in it, and nothing after (stock's
         `scope: i === 0 ? scope : undefined`).
@@ -1913,9 +1925,11 @@ class FrameDispatcher(Dispatcher):
             owner = frame._first(frame.frame_id, head, root)
             root = None
             if not owner:
-                raise ProtocolException(
+                error = ProtocolException(
                     "the frame owner %r matched nothing, so there is nothing "
                     "to enter" % head)
+                error.owner_missing = True
+                raise error
             try:
                 described = frame.page.send(
                     "Page.describeNode",
@@ -2664,10 +2678,16 @@ class FrameDispatcher(Dispatcher):
                 "as the expected value is not implemented yet: the page's value "
                 "lives in another realm, and comparing it would always say it "
                 "differs. A primitive value is compared.")
+        # A frame owner that is not there yet: nothing matches, and the reading
+        # is made in this frame with no element, as stock's `_expectInternal`
+        # does, so the condition is retried until the expect's own timeout.
+        frame_id, sel = self.frame_id, None
         if selector:
-            frame_id, sel = self.enter_frames(selector)
-        else:
-            frame_id, sel = self.frame_id, None
+            try:
+                frame_id, sel = self.enter_frames(selector)
+            except ProtocolException as error:
+                if not getattr(error, "owner_missing", False):
+                    raise
         options = {k: params[k] for k in self._EXPECT_OPTIONS if k in params}
         if params.get("expectedValue") is not None:
             refuse_handles(params["expectedValue"], "expect's expectedValue",
@@ -2726,9 +2746,49 @@ class FrameDispatcher(Dispatcher):
         raise ProtocolException(perimeter.SELECTOR_ENGINES_REFUSED)
 
     def op_resolve_selector(self, params: Dict) -> Any:
-        """The frame and selector a locator finally points at."""
-        frame_id, selector = self.enter_frames(params.get("selector") or "")
-        return {"frame": self.page.frame_for(frame_id).channel, "selector": selector}
+        """`locator.normalize()`: stock's `Frame.resolveSelector`. The first
+        match gets the selector the injected script writes for it, then each
+        frame on the way up gets one for its `<iframe>`, joined by the frame
+        hop. One attempt: nothing there is an error."""
+        selector = params.get("selector") or ""
+        missing = ProtocolException("No element matching %s" % selector)
+        try:
+            frame_id, tail = self.enter_frames(selector)
+        except ProtocolException as error:
+            if getattr(error, "owner_missing", False):
+                raise missing
+            raise
+        element = self.injected.query_selector(
+            frame_id, tail, strict=self._act_opts(params)["strict"])
+        if not element:
+            raise missing
+        frame = self.page.frame_for(frame_id)
+        chunks = [self._generated_selector(frame.frame_id, element, selector)]
+        while frame.parent_frame is not None:
+            parent = frame.parent_frame
+            owner = self.injected.adopt(frame.frame_id, into=parent.frame_id)
+            if owner:
+                chunks.append(self._generated_selector(
+                    parent.frame_id, owner, selector))
+            frame = parent
+        return {"resolvedSelector":
+                (" %s " % self.ENTER_FRAME.strip()).join(reversed(chunks))}
+
+    def _generated_selector(self, frame_id: str, element: str,
+                            asked: str) -> str:
+        """The selector the injected script writes for `element`, which is
+        released here."""
+        try:
+            generated = self.injected.call(
+                frame_id,
+                "(injected, node) => injected.generateSelectorSimple(node)",
+                {"objectId": element})
+        finally:
+            self.injected.dispose(frame_id, element)
+        if not generated:
+            raise ProtocolException(
+                "Unable to generate locator for %s" % asked)
+        return generated
 
     def op_wait_for_element_state(self, params: Dict) -> Any:
         frame_id, selector = self.enter_frames(params["selector"])
@@ -3941,8 +4001,11 @@ class PageDispatcher(Dispatcher):
     def __init__(self, server, context: "BrowserContextDispatcher",
                  session: str, target_id: str, number: int,
                  opener: Optional["PageDispatcher"] = None, is_gone=None,
-                 hold_initial_commit: bool = False) -> None:
+                 hold_initial_commit: bool = False, popup: bool = False) -> None:
         self.context = context
+        #: A page the engine opened by itself (`window.open`, `target=_blank`), not one a caller asked for. Its construction has no bound
+        #: of its own: every wait of it ends with the engine's answer, the end of the target or a closed pipe, as Playwright's does.
+        self._popup = popup
         #: Whether the engine has taken the target away (the adoption's record says so): every wait of the build looks at it.
         self._is_gone = is_gone or (lambda: False)
         self._holds_initial_commit = hold_initial_commit
@@ -4080,7 +4143,7 @@ class PageDispatcher(Dispatcher):
                 if self._is_gone():
                     self.gone_while_building = True
                     return "gone-" + str(self.target_id)
-                if waited >= 20.0:
+                if waited >= 20.0 and not self._popup:
                     raise
 
     def _build(self, server, context: "BrowserContextDispatcher",
@@ -4091,7 +4154,7 @@ class PageDispatcher(Dispatcher):
         # the page is still built, flagged gone, and announced and closed as Playwright's is - not discarded with a warning.
         self.gone_while_building = False
         try:
-            self.injected.install()
+            self.injected.install(timeout=None if self._popup else 30.0)
         except Exception as failure:
             if not _target_is_gone(failure):
                 raise
@@ -4282,10 +4345,10 @@ class PageDispatcher(Dispatcher):
     def _is_held_initial_commit(self, frame: "FrameDispatcher", commit: Any) -> bool:
         return self._holds_initial_commit and frame is self.frame and commit is None
 
-    def settle_events(self) -> None:
+    def settle_events(self, timeout: Optional[float] = 5.0) -> None:
         """Return once every event the engine sent before this call has been handled: its reply comes after them, on one stream."""
         try:
-            self.conn.send("Browser.getInfo", {}, timeout=5.0)
+            self.conn.send("Browser.getInfo", {}, timeout=timeout)
         except Exception:
             pass
 
@@ -7344,7 +7407,8 @@ class BrowserDispatcher(Dispatcher):
         ⛔ A PAGE A CALLER ASKED FOR (`Browser.newPage`) WAITS AT MOST 20 s FOR ITS Page.ready, AND FAILS LOUDLY; A POPUP WAITS AS LONG AS
         THE ENGINE TAKES, AND SAYS NOTHING. That is Playwright's own: its popup is reported on Page.ready and not before, with no limit - a
         destination that answers 204 or never answers gives no `page` event at all (measured, stock Playwright 1.62 and its Firefox: none in
-        30 s), one that answers after 25 s gives it at 25 s. The wait ends when the target goes away or its context closes.
+        30 s), one that answers after 25 s gives it at 25 s. The wait ends when the target goes away or its context closes. The same holds
+        for every wait of a popup's construction (the utility world, the main frame, the round trip after the ready): no bound of its own.
         """
         with self._targets_lock:
             adoption = self._adoptions.get(target_id)
@@ -7361,7 +7425,7 @@ class BrowserDispatcher(Dispatcher):
                 context = self._context_for_popup(browser_context_id)
                 page = PageDispatcher(self.server, context, session, target_id,
                                       number, opener=opener, is_gone=lambda: adoption.gone,
-                                      hold_initial_commit=not requested)
+                                      hold_initial_commit=not requested, popup=not requested)
             except juggler.TargetClosedError as closed:
                 # ⛔ ITS CONTEXT CLOSED BEFORE THE TARGET ATTACHED (`_context_for_popup`) OR WHILE THE PAGE WAS BEING BUILT
                 # (`Server.announce` refused to name it under the disposed context): nothing of it reached the client. Playwright
@@ -7396,7 +7460,7 @@ class BrowserDispatcher(Dispatcher):
             # the document that made the page ready: announced between the two, the page tells its client `about:blank` (3 of 4 popups
             # to a slow destination, measured) where Playwright's says the destination. A round trip to the engine comes back after
             # everything it sent before it.
-            page.settle_events()
+            page.settle_events(timeout=5.0 if requested else None)
             # ⛔ `page` BEFORE the registration, on purpose: the client always sees the page before its close, never a close for a page it
             # has not met.
             gone_at_announce, pending = self._enter_announced(adoption, page, context)

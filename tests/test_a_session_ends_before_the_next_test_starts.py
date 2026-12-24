@@ -25,7 +25,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from invisible_core.process import EngineTree, SessionToken, guard_for, reap_session, register_tree
+from invisible_core.process import EngineTree, SessionToken, reap_session, register_tree
 from invisible_playwright import InvisiblePlaywright
 from invisible_playwright._juggler import _reaped
 
@@ -94,7 +94,7 @@ class _TheSessionBefore:
         self.reaper = conn.reaper
         _reaped.SessionRemoval(lambda: None, self.token.value).close(conn)
         conn.reaper.start()
-        _reaped.final_reap(guard_for(), self.token)
+        _reaped.final_reap(self.token)
         session._session_token = SessionToken()
 
     def clean_up(self):

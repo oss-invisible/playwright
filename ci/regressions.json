@@ -2062,6 +2062,17 @@
   "added": "2026-12-19"
  },
  {
+  "test": "tests/test_the_construction_of_a_popup_has_no_bound_of_its_own.py::test_a_popup_whose_commands_are_answered_after_45_s_is_reported",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a popup the engine built slowly lost its page event: its construction had bounds of its own where Playwright has none",
+  "fix": "oss-invisible/playwright@5e11d055391fa1fdb2ab7505e0e8a239c9bc7fb0",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-23"
+ },
+ {
   "test": "tests/test_the_names_a_browser_resolves_are_the_labs_own.py::test_a_name_the_lab_doh_answered_after_the_nxdomain_of_its_dns_is_a_name_the_lab_answered",
   "os": [
    "linux",
@@ -2412,6 +2423,17 @@
   "fix": "oss-invisible/playwright@4cedb9f44de5f241f419da9c65c12f7aa8f96d6b",
   "pr": "oss-invisible/playwright#710",
   "added": "2026-12-19"
+ },
+ {
+  "test": "tests/test_the_engine_is_born_in_the_job_e2e.py::test_a_closed_launch_leaves_no_job_handle",
+  "os": [
+   "windows"
+  ],
+  "defect": "On Windows every launch left a job object handle open in the client for as long as the process lived",
+  "fix": "oss-invisible/playwright@3efe5d76c6bd7fba508e3b1ea06116b46868f2e3",
+  "pr": "oss-invisible/playwright#0",
+  "why_os": "the job object is a Windows kernel object, Linux has no job handle to leave open",
+  "added": "2026-12-23"
  },
  {
   "test": "tests/test_the_dns_timing_lab_holds.py::test_the_connection_accepted_first_is_held_until_the_second_connect_arrives",
@@ -6054,6 +6076,17 @@
   "added": "2026-12-23"
  },
  {
+  "test": "tests/test_popups_opened_together_sit_where_retail_puts_them_e2e.py::test_six_popups_kept_open_sit_where_retail_puts_them",
+  "os": [
+   "windows"
+  ],
+  "why_os": "retail Firefox leaves the position of a popup to the window manager on Linux, so only Windows has a reference",
+  "defect": "the fourth and later popups a page keeps open sat elsewhere than on retail Firefox (the walk used the size a popup was created with, not the size its window has), and a page reads screenX and screenY of each",
+  "fix": "oss-invisible/firefox_antidetect_patch@0000000000000000000000000000000000000000",
+  "pr": "oss-invisible/firefox_antidetect_patch#0",
+  "added": "2026-12-24"
+ },
+ {
   "test": "tests/test_the_hops_of_a_redirect_are_linked_e2e.py::test_the_hops_of_a_redirect_are_linked_as_on_stock",
   "os": [
    "linux",
@@ -6117,6 +6150,39 @@
   "defect": "a control load of stock Firefox hung on a fetch the page had aborted before the site received it was judged a broken control, and the round was red for a load that says nothing about our browser",
   "fix": "oss-invisible/playwright@6ea00e5c378bd9a05662589e14047f7f638de5a1",
   "pr": "oss-invisible/playwright#777",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_frame_dispatch.py::test_expect_waits_for_the_owner_of_a_frame_that_is_not_there_yet",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "`expect()` through a `frame_locator` whose `<iframe>` was not in the page yet failed at once instead of waiting for it",
+  "fix": "oss-invisible/playwright@743709339f418ea8a9cb444f22b0a11b351572e3",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_frame_dispatch.py::test_owner_frame_is_the_frame_of_the_nodes_document",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "`element_handle.owner_frame()` answered the frame the handle was taken in, not the frame of the element's own document",
+  "fix": "oss-invisible/playwright@743709339f418ea8a9cb444f22b0a11b351572e3",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_frame_dispatch.py::test_resolve_selector_generates_a_selector_for_each_frame_on_the_way",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "`locator.normalize()` answered the selector it was given instead of the one Playwright generates for the element and each `<iframe>` above it",
+  "fix": "oss-invisible/playwright@9046d9cc3f3924380bd99bccf232c9d3506800de",
+  "pr": "oss-invisible/playwright#0",
   "added": "2026-12-23"
  },
  {
