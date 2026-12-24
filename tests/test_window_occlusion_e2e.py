@@ -133,7 +133,8 @@ HAS_FOCUS = "() => document.hasFocus()"
 #: A running page passes this many frames and ticks well inside this many seconds; a hidden one (1 Hz, 1000 ms) cannot pass them.
 RUN_COUNT, RUN_SECONDS = 30, 10
 #: Retail as a user has it: without Marionette's recommended prefs, which turn occlusion tracking off.
-RETAIL_AS_A_USER = {"remote.prefs.recommended": False}
+#: ``reads_focus`` turns the occlusion tracking off (``RETAIL_FOCUS_PREFS``), the thing this file measures: a user's Firefox has it on.
+RETAIL_AS_A_USER = {"remote.prefs.recommended": False, "widget.windows.window_occlusion_tracking.enabled": True}
 #: The engine's log of its window system, written into the evidence (a diagnostic no page reads).
 WIDGET_LOG = "Widget:4"
 
@@ -608,13 +609,13 @@ class RetailPage:
 
 def retail_uncovered_and_covered(executable, record):
     """Windows: what a retail page reads in a window that nothing covers, then what it reads once a second retail window covers it."""
-    with RetailSession(executable, 1.0, prefs={**RETAIL_AS_A_USER, "remote.prefs.recommended": False}) as first:
+    with RetailSession(executable, 1.0, prefs=RETAIL_AS_A_USER, reads_focus=True) as first:
         covered = RetailPage(first, COVERED_TITLE)
         covering = CoveringOnWindows(covered)
         try:
             covering.leave_uncovered(covered)
             uncovered = what_runs(covered)
-            with RetailSession(executable, 1.0, prefs={**RETAIL_AS_A_USER, "remote.prefs.recommended": False}) as second:
+            with RetailSession(executable, 1.0, prefs=RETAIL_AS_A_USER, reads_focus=True) as second:
                 RetailPage(second, COVER_TITLE)
                 covering.find_the_cover(covered)
                 covering.arrange(covered)
