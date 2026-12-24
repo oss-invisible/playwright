@@ -1,0 +1,63 @@
+# Diagnostic run on a throwaway branch, never merged: the loads of the client during a change of process, on the engine of an existing candidate.
+name: probe-goto
+on:
+  push:
+    branches: [probe/78-goto-gate]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    defaults:
+      run: { shell: bash }
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with: { python-version: '3.11' }
+      - name: Wrapper, core of the gate, stock client
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "invisible-core @ git+https://github.com/oss-invisible/core@efdbdbf9ea11"
+          python -m pip install ".[dev]" pytest-timeout
+          python -c "import importlib.metadata as m; print(m.version('invisible-core'))"
+          python -m pip install "playwright==$(cat scripts/playwright_pin.txt)"
+          python -m playwright install --with-deps firefox
+          if [ "$RUNNER_OS" = Linux ]; then sudo apt-get install -y xvfb; fi
+      - name: Engine of the gate, with the notes added to its Juggler
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TEMP_DIR="$RUNNER_TEMP"; NAME=asset-linux-x86_64; EXE=firefox
+          if [ "$RUNNER_OS" = Windows ]; then TEMP_DIR="$(cygpath -m "$RUNNER_TEMP")"; NAME=asset-win-x86_64; EXE=firefox.exe; fi
+          gh run download 51549227523 -R oss-invisible/firefox_antidetect_patch -n "$NAME" -D "$TEMP_DIR/asset"
+          ls -l "$TEMP_DIR/asset"
+          python -c "import glob,shutil,sys; a=sorted(f for f in glob.glob(sys.argv[1]+'/*') if f.endswith(('.zip','.tar.xz','.tar.bz2','.tar.gz'))); shutil.unpack_archive(a[0], sys.argv[2])" "$TEMP_DIR/asset" "$TEMP_DIR/engine"
+          FF="$(find "$TEMP_DIR/engine" -maxdepth 3 -type f -name "$EXE" | head -1)"
+          test -f "$FF"
+          python probe/patch_omni.py "$TEMP_DIR/engine"
+          SEAL="$TEMP_DIR/seal.json"
+          INVISIBLE_CORE_AUTOFIX=off INVISIBLE_CORE_PIN=allow python -m invisible_core seal --binary "$FF" --tag firefox-78-candidate -o "$SEAL"
+          { echo "FF=$FF"; echo "INVPW_BINARY_PATH=$FF"; echo "STEALTHFOX_E2E_BINARY=$FF"; echo "INVISIBLE_SEAL_FILE=$SEAL"
+            echo "INVISIBLE_CORE_PIN=allow"; echo "INVISIBLE_CORE_AUTOFIX=off"; } >> "$GITHUB_ENV"
+      - name: Security state and GeoIP of the lab
+        run: |
+          python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
+          python scripts/ci_lab_geoip.py build
+      - name: Navigation suite, then the two red tests five times
+        run: |
+          X=; [ "$RUNNER_OS" = Linux ] && X='xvfb-run -a'
+          FILES="$(ls tests/*navigat*e2e.py tests/*goto*e2e.py tests/*go_back*e2e.py tests/*history*e2e.py tests/*reload*e2e.py 2>/dev/null | sort -u | tr '\n' ' ')"
+          echo "$FILES"
+          rc=0
+          $X python -m pytest $FILES -q -rfE --timeout=300 || rc=1
+          for i in 1 2 3 4 5; do
+            $X python -m pytest tests/test_navigation_across_processes_e2e.py tests/test_a_goto_during_a_change_of_process_is_not_aborted_e2e.py -q -rfE --timeout=300 || rc=1
+          done
+          exit $rc
