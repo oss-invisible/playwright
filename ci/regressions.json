@@ -1676,7 +1676,7 @@
  {
   "test": "tests/test_every_fake_server_listens_with_the_queue_of_a_real_server.py::test_no_test_file_listens_with_a_number_of_its_own",
   "defect": "the servers of the tests listened with a queue of their own, smaller than a real server's, and a page that opens many connections at once could be refused",
-  "fix": "oss-invisible/playwright@7f73e26a67a88100af64ccd4b36d84fa777aee91",
+  "fix": "oss-invisible/playwright@a4007c97afc0deadec86204a3e2923067b7b5737",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-23"
  },
@@ -6163,7 +6163,7 @@
    "windows"
   ],
   "defect": "a test that demands the address form behind a proxy took the product's 1500 ms confirmation of the DoH: on a loaded runner the confirmation ran out, the first page of the road went to the proxy by name, and the test failed for the load of the runner and not for the product (run 51267375346, job 158364397550)",
-  "fix": "oss-invisible/playwright@1699782cca5241ff0088b42196bc2838ef4c1b81",
+  "fix": "oss-invisible/playwright@983c39c7b65d375a4c3717a8764e07f054de36fc",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-23"
  },
@@ -6174,7 +6174,7 @@
    "windows"
   ],
   "defect": "the two cells behind a gateway that carries no UDP let the two literals of the dual-stack name race through it on the machine's time: under load the IPv4 tunnel finished its TLS first and ours read IPv4 where retail read IPv6 (run 51328581802, job 158570919635)",
-  "fix": "oss-invisible/playwright@8fd9dd01c01f9286f192f9df0b1e4367a9dbc6b4",
+  "fix": "oss-invisible/playwright@5f86b82be98f11b5669bec95c6bb8ed61f61377f",
   "pr": "oss-invisible/playwright#794",
   "added": "2026-12-23"
  },
@@ -6185,7 +6185,7 @@
    "windows"
   ],
   "defect": "behind a proxy that carries both families, every cell that reaches the dual-stack name leaves the order of the two TLS handshakes to the machine's time, so under load either side can read IPv4; only the two cells without UDP held it, and a cell ending at its outcome said nothing of a handshake held and never released",
-  "fix": "oss-invisible/playwright@a09d4f5cf46a5ae36f36fcd192bd6428b23f6815",
+  "fix": "oss-invisible/playwright@b20a226f42775f4dd5c228343d9acfc548c11e9e",
   "pr": "oss-invisible/playwright#794",
   "added": "2026-12-23"
  },
@@ -6196,7 +6196,7 @@
    "windows"
   ],
   "defect": "the root leg of the rows started its virtual display around sudo, so root inherited the XAUTHORITY of the runner and Firefox refused to start headed as root in the session of another user: the headed test behind a proxy that asks for a password read an error of ours where retail, headless, loaded the page (run 51469234003)",
-  "fix": "oss-invisible/playwright@49f45bfaf682ec8faee741419aa40a4aecc14481",
+  "fix": "oss-invisible/playwright@b7f93ab86e66321f5bf13f10371ec707d4642f20",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-24"
  },
@@ -6218,7 +6218,7 @@
    "windows"
   ],
   "defect": "20 files counted in the rows wrapper.e2e.doh, doh_native, stock_twin.* and host_floor were run by no job of the branch round (two new e2e did not start in run 51421661007, with no red): the guard covered only the rows the workflow ran by name and listed 19 files as a debt. Red on the e2e.yml of release/77.x at a49fbd3e: 20 files counted and not run (38 problems, file by OS)",
-  "fix": "oss-invisible/playwright@4b3594301b959458eb3018bf1f1ca76d96ed7ee0",
+  "fix": "oss-invisible/playwright@74bee23db15c00caf17a113478031a52c9d8fe4f",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-23"
  },
@@ -6229,7 +6229,7 @@
    "windows"
   ],
   "defect": "the name and the literal of the lab's STUN answered in whatever order the network gave, and nICEr keeps one or two of the two equal candidates by that order, so a WebRTC cell read one candidate more or less by chance, retail and ours alike (run 51407084253)",
-  "fix": "oss-invisible/playwright@b99001d6b4386238ba1be7f5a3a46fcac3de85ad",
+  "fix": "oss-invisible/playwright@6ee94f1da9e36d5e55abd5afae0b348b64e9c752",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-23"
  },
@@ -6240,7 +6240,7 @@
    "windows"
   ],
   "defect": "the dual-stack lab read the command line of a process once: a ping process seen before the end of its exec stayed unread, and its questions turned the cell red as not measured (run 51417491378)",
-  "fix": "oss-invisible/playwright@acaf70118321763ef0354bbf7e37d52b4f1e7466",
+  "fix": "oss-invisible/playwright@4e229c867f04ec5acf281739e93e1dc0389ee682",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-23"
  },
@@ -6251,7 +6251,7 @@
    "windows"
   ],
   "defect": "the popup of a download read about:blank in page.url where stock Playwright reads an empty string: the initial commit of a tab that never gets Page.ready was told to the client (F111)",
-  "fix": "oss-invisible/playwright@8a3ba9a928fa2ce66c822a6947b0821fc8a6c647",
+  "fix": "oss-invisible/playwright@41c80498e09617e2ab2f7d571e6b643ef2300231",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-24"
  },
@@ -6262,7 +6262,7 @@
    "windows"
   ],
   "defect": "the gate of a tag read only the first 100 check-runs of the commit, so a red e2e past them passed",
-  "fix": "oss-invisible/playwright@ab179c6f2ee5b05bd765321286f1d67b2856b680",
+  "fix": "oss-invisible/playwright@336ad062ff2c3c61ee413da9f31cd540b0460f2c",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-24"
  },
@@ -6273,7 +6273,7 @@
    "windows"
   ],
   "defect": "a round of a branch whose core branch had been merged and deleted was red, though the merged commit is the head of the pull request",
-  "fix": "oss-invisible/playwright@f2f5d5c067c566dbecbb6a4713055fb46785d072",
+  "fix": "oss-invisible/playwright@ddacbbc7c0b7181fdb2fc92f9ae0931516b65557",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-24"
  },
@@ -6284,7 +6284,7 @@
    "windows"
   ],
   "defect": "a branch round started on probes and on the branches that ask for the engine of the next line, red by construction and ahead of the critical jobs in the queue",
-  "fix": "oss-invisible/playwright@fb707b1741ab997f2f37739ed21ac66e5070c494",
+  "fix": "oss-invisible/playwright@d5b0eccc5c26f2ff51a9f71f59370a81dc4560c2",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-24"
  },
