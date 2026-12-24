@@ -1,7 +1,7 @@
-"""A popup opened maximized and then resized by its own script is a restored window of the size asked for.
+"""A popup opened maximized and then moved by its own script is a restored window, as on Windows.
 
-``window.open(url, '', 'popup')`` from a maximized main window opens a popup the size of the main window; ``resizeTo(800, 600)`` in the popup restores it and gives
-it that outer size. The inner size is the outer size less the frame retail's normal popup has (``ci/retail-popup-sizes.json``, the ``width=500,height=400`` row).
+``window.open(url, '', 'popup')`` from a maximized main window opens a maximized popup (retail's sizes: ``ci/retail-popup-sizes.json``, the ``popup`` row);
+``moveTo(100, 100)`` in the popup leaves the maximized state first (``nsWindow::Move`` of the Windows widget), so the popup no longer has the maximized size.
 """
 from __future__ import annotations
 
@@ -19,9 +19,8 @@ READ = ("() => ({ow: outerWidth, oh: outerHeight, iw: innerWidth, ih: innerHeigh
         " aw: screen.availWidth, ah: screen.availHeight})")
 
 
-def test_a_popup_resized_from_maximized_reads_the_asked_size(firefox_binary):
-    sized = RETAIL[CASE]["width=500,height=400"]
-    frame = (sized["outer"][0] - sized["inner"][0], sized["outer"][1] - sized["inner"][1])
+def test_a_moved_maximized_popup_is_restored(firefox_binary):
+    maximized = tuple(RETAIL[CASE]["popup"]["outer"])
     with Sites() as sites:
         sites.route("A", "/page", TOP)
         sites.route("A", "/popup", POPUP)
@@ -34,9 +33,9 @@ def test_a_popup_resized_from_maximized_reads_the_asked_size(firefox_binary):
             popup = opened.value
             popup.wait_for_load_state("load", timeout=30000)
             before = settled(popup, lambda: popup.evaluate(READ))
-            popup.evaluate("() => resizeTo(800, 600)")
+            popup.evaluate("() => moveTo(100, 100)")
             wait_for(popup, lambda: popup.evaluate(READ) != before, DEADLINE_S)
             after = settled(popup, lambda: popup.evaluate(READ))
     seen = "before %r, after %r" % (before, after)
-    assert (after["ow"], after["oh"]) == (800, 600), "outer size after resizeTo differs; read %s" % seen
-    assert (after["iw"], after["ih"]) == (800 - frame[0], 600 - frame[1]), "inner size after resizeTo differs; read %s" % seen
+    assert (before["ow"], before["oh"]) == maximized, "the popup did not open maximized: %s" % seen
+    assert after["ow"] < maximized[0] and after["oh"] < maximized[1], "outer size after moveTo differs; read %s" % seen

@@ -5,7 +5,7 @@
    "linux"
   ],
   "tests": {
-   "tests/test_a_popup_of_a_maximized_window_takes_the_size_of_resize_to_e2e.py::test_a_popup_resized_from_maximized_reads_the_asked_size": "differs; read"
+   "tests/test_moving_a_maximized_popup_restores_it_e2e.py::test_a_moved_maximized_popup_is_restored": "differs; read"
   }
  }
 ]
