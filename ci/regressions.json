@@ -7288,5 +7288,38 @@
   "fix": "oss-invisible/playwright@d5267c830994c2ff5fac80eb59a01180ce19e75c",
   "pr": "oss-invisible/playwright#820",
   "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_ab_oracle.py::test_the_common_pins_are_the_published_cores_and_the_candidate_is_read_and_bridged_with_them",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the A/B oracle gave the published set the candidate's render-noise seed: the candidate takes any positive int32, the published core only the values of its own table, so the control never started (BROKEN CONTROL, no A/A and no A/B); the pin both sides share is now the published core's own value",
+  "fix": "oss-invisible/playwright@697c69c26569d1d0668c1d8f247f836b42813ce8",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_ci_scripts_read_a_command_in_utf8.py::test_every_python_child_read_as_utf8_writes_utf8",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a Python child whose output the CI scripts read as UTF-8 wrote it in the code page of the machine: on a Windows runner a non ASCII letter ends the read with a UnicodeDecodeError",
+  "fix": "oss-invisible/playwright@94d1e6da9fb2996544f0c23bc71c0e5301d0be7f",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_a_job_that_runs_a_test_of_the_retail_sets_it.py::test_every_job_of_e2e_prepares_what_the_rows_it_runs_need",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the part jobs of e2e.yml ran rows that launch Playwright's own Firefox without installing it, and the rows jobs ran the test of the telemetry host without the name in the hosts file: red for how the job was built",
+  "fix": "oss-invisible/playwright@09f33b229d266387f93d0449616dee67f17c35ba",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
  }
 ]

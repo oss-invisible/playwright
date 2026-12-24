@@ -15,6 +15,8 @@ is whole (the STUN server of the lab), so the engine is allowed HTTP/3 behind it
 The order of the assertions. First that the refusal happened: an HTTP/3 connection attempt for the name was made (the engine's log) and no datagram of the relay was for the address. Without that the count would pass with nothing refused. Then, after the pages are
 closed, ``page.request_gc()`` is asked until the counts are at zero (a bounded number of collections, never a time): every UDP connection establisher and every Happy Eyeballs attempt that the log says were made are destroyed, every channel of the name is destroyed,
 and every window of every process that was made for the three pages is destroyed. The counts are read from the engine's own log (``MOZ_LOG``), which is written to the test's own folder and removed at the end.
+A window the log does not say was destroyed is held only if its process still runs: a content process that exits writes no line for its windows (measured on the engine of firefox-78: nine of the ten
+windows the log showed at 120 s were of processes that had exited, one was the preloaded about:newtab of a privileged content process, the same counts after the context was closed and the proxy stopped; GitHub run 51574167026).
 
 Red on the engine of firefox-77: the attempts and the establishers stay (in these three pages the channels and the windows are destroyed).
 
@@ -31,6 +33,7 @@ import socket
 from pathlib import Path
 from typing import Any, Dict, List, Set, Tuple
 
+import psutil
 import pytest
 
 import _trr_columns as shared
@@ -121,7 +124,18 @@ def _alive(text: str, window_text: str, name: str, windows_before: Set[str]) -> 
     alive_windows = _windows(window_text)
     windows = alive_windows[1]
     made["windows"] = alive_windows[0] - windows_before
-    return {"establishers": sorted(establishers), "attempts": sorted(attempts), "channels": sorted(channels), "windows": sorted(windows - windows_before), "udp_for_name": udp_for_name, "made": {what: len(found) for what, found in made.items()}}
+    return {"establishers": sorted(establishers), "attempts": sorted(attempts), "channels": sorted(channels), "windows": sorted(_held(windows - windows_before, window_text)), "udp_for_name": udp_for_name, "made": {what: len(found) for what, found in made.items()}}
+
+
+#: The document of the page Firefox loads ahead of time for the next new tab (NewTabPagePreloading), in a content process of its own: a window of Firefox, not of a page of the test.
+PRELOADED = re.compile(r"^\[(?P<process>\w+ \d+): [^\]]*\]: D/DOMLeakInner DOMWINDOW (?P<at>\w+) SetNewDocument about:newtab\s*$", re.M)
+
+
+def _held(windows: Set[str], text: str) -> Set[str]:
+    """Of the ``windows`` the log does not say were destroyed, those something still holds. A content process that exits takes its windows with it and writes no line for them, so a window of a process
+    that no longer runs holds nothing; and the preloaded new tab is not a window of the pages."""
+    preloaded = {"%s/%s" % (line.group("process"), line.group("at")) for line in PRELOADED.finditer(text)}
+    return {window for window in windows if psutil.pid_exists(int(window.split()[1].split("/")[0])) and window.rsplit("/", 1)[0] not in preloaded}
 
 
 def _windows(text: str) -> Tuple[Set[str], Set[str]]:
