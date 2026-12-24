@@ -7481,6 +7481,7 @@
   "os": [
    "windows"
   ],
+  "why_os": "the refusal is of the Windows widget: a window is shown without the focus while the window in front belongs to another program. The Linux widget has no such rule, and the display of the Linux jobs has no window of another program",
   "defect": "with a window of another application in front of the desktop, a popup window was shown without being activated: it heard no focus, the opener no blur, and a key let go then reached the opener",
   "fix": "oss-invisible/firefox_antidetect_patch@33bf397e4cd7c3bead1763d973d1009453afcacc",
   "pr": "oss-invisible/playwright#0",
