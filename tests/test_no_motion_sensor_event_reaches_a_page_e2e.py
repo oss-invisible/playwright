@@ -17,16 +17,19 @@ WITHOUT_THE_TARGET = "-ScreenAvailToResolution,-MaxTouchPointsCollapse"
 
 SURFACE = """() => [typeof DeviceMotionEvent, typeof DeviceOrientationEvent, 'ondevicemotion' in window,
                   'ondeviceorientation' in window, 'ondeviceorientationabsolute' in window]"""
-#: Resolves after ``ms``; with ``until``, as soon as both events have arrived (``ms`` is then only the deadline of the wait).
+#: Resolves after ``ms``; with ``until``, as soon as both events have arrived (``ms`` is then only the deadline of the wait). ``took`` is the time it listened.
 LISTEN = """([ms, until]) => new Promise(done => {
-    const seen = {devicemotion: 0, deviceorientation: 0};
+    const seen = {devicemotion: 0, deviceorientation: 0}, start = performance.now();
+    const end = () => done({...seen, took: performance.now() - start});
     for (const type in seen) addEventListener(type, () => {
         seen[type]++;
-        if (until && seen.devicemotion && seen.deviceorientation) done(seen);
+        if (until && seen.devicemotion && seen.deviceorientation) end();
     });
-    setTimeout(() => done(seen), ms);
+    setTimeout(end, ms);
 })"""
-QUIET = [1000, False]
+#: The quiet arm listens at least this long, and several times as long as the control took to see both events.
+QUIET_MS = 1000
+QUIET_TIMES = 3
 ARRIVES = [30000, True]
 
 
@@ -42,10 +45,11 @@ def _read(binary, extra, listen):
 
 
 def test_a_listening_page_gets_no_motion_event_and_keeps_the_interfaces(firefox_binary):
-    surface, seen = _read(firefox_binary, {}, QUIET)
-    assert surface == ["function", "function", True, True, True]
-    assert seen == {"devicemotion": 0, "deviceorientation": 0}
     control_surface, control = _read(
         firefox_binary, {"privacy.baselineFingerprintingProtection.overrides": WITHOUT_THE_TARGET}, ARRIVES)
-    assert control_surface == surface
     assert control["devicemotion"] > 0 and control["deviceorientation"] > 0, control
+    surface, seen = _read(firefox_binary, {}, [max(QUIET_MS, QUIET_TIMES * control["took"]), False])
+    assert surface == ["function", "function", True, True, True]
+    assert control_surface == surface
+    del seen["took"]
+    assert seen == {"devicemotion": 0, "deviceorientation": 0}
