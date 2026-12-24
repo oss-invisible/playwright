@@ -233,7 +233,7 @@ Full list of pinnable keys, how pinning interacts with the Bayesian sampler, and
 
 ### Launch counter
 
-The engine counts launches with an anonymous GET to the `usage-counter` release of the engine's repository (`oss-invisible/firefox_antidetect_patch`) on GitHub. This package's launcher and server refuse the two prefs that govern it, `invisible_firefox.usage_ping.enabled` and `invisible_firefox.usage_ping.url`, in `extra_prefs`.
+The engine counts launches with an anonymous GET to the `usage-counter` release of the engine's repository (`oss-invisible/firefox_antidetect_patch`) on GitHub. The request carries no payload, goes through the proxy of the session when there is one, and is not optional.
 
 ---
 

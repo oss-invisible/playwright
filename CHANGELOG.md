@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [78.67.0] - 2026-12-25
+
 ### If you keep fixed identities, read this
 - The same seed gives the same screen, GPU and machine as in 77, but some readings change: the WebGL drawing, audio latency and audio
   hash, AV1 answers, and the path the mouse takes.
@@ -15,7 +17,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   Firefox on Windows.
 - Behind a proxy, the lookup of a site's name is now the DNS phase of the new connection, so the timings a page reads are those of a
   user at home.
-- Pins invisible-core 78.N.0 on the engine firefox-78 (Firefox 159.0).
+- Pins invisible-core 78.93.0 on the engine firefox-78 (Firefox 159.0).
 - The WebGL noise is now in what is drawn, not in the reading: shader values move by less than a pixel, and every way of reading the
   canvas gives the same bytes. WebGPU has no noise any more.
 - Each seed has its own WebGL noise value, instead of one of eight shared by everyone.
