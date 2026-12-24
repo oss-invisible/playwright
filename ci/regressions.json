@@ -7033,5 +7033,16 @@
   "fix": "oss-invisible/playwright@a78f449a0b36f6721c7e7133311635a33ee419f5",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_ci_published_set.py::test_the_publication_writes_the_published_set_once_the_index_serves_it",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "ci/py-lock/published.txt, the control side of every A/B, was written by hand after each publication: until somebody did, the check of the set was red and the oracles compared with a release that was no longer the last",
+  "fix": "oss-invisible/playwright@67f77a80a068a1cf90dab654be7486897fb4617f",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
  }
 ]
