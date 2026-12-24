@@ -735,6 +735,7 @@ def test_a_covered_window_stays_visible_unless_occlusion_tracking_is_enabled(fir
         assert product["changes"] != tracked["verdict_changes"], "enabled and disabled recorded the same changes: the declaration decides nothing"
         if sys.platform == "win32":
             uncovered, hidden = retail_uncovered_and_covered(retail_executable(), record)
+            assert uncovered["reads"] == {"state": "visible", "frames run": True, "timers run": True}, "control: uncovered retail must be running: %r" % (uncovered,)
             assert hidden["reads"] == {"state": "hidden", "frames run": False, "timers run": False}, (
                 "control: retail covered must read hidden, its frames and timers throttled: %r; uncovered it reads %r" % (hidden, uncovered))
             assert product["runs"]["reads"] == uncovered["reads"], (
