@@ -92,8 +92,9 @@ def fetch(repo, sha, token):
 
     The API gives at most 100 a page, and a release commit has more (147 on one):
     a red e2e past the first page passed this gate. Fewer check-runs than the
-    `total_count` the API announces, or a count that changes while the pages are
-    read, is not a reading (ValueError).
+    `total_count` the API announces, a count that changes while the pages are
+    read, or a check-run read twice (a re-run between two pages: one twice and
+    another never, the same total) is not a reading (ValueError).
     """
     runs, total, page = [], None, 1
     while True:
@@ -114,6 +115,9 @@ def fetch(repo, sha, token):
         page += 1
     if count is None or count != total or len(runs) != total:
         raise ValueError("%d check-runs read, the API announces %r" % (len(runs), count))
+    different = len({c.get("id") for c in runs})
+    if different != total:
+        raise ValueError("%d check-runs read, only %d of them different ones" % (total, different))
     return runs
 
 
