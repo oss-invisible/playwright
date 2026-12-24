@@ -32,6 +32,7 @@ from collections import Counter
 from typing import Any, Callable, Dict, List
 
 import psutil
+from invisible_core import _engine_env
 
 from _popup_geometry import in_a_thread_of_its_own
 from _servers import LocalServer
@@ -328,6 +329,9 @@ def on_side(side: str, firefox_binary: str, use: Callable[[Callable[[], Any]], A
             return use(launch)
 
     def run_and_count_what_is_left() -> Any:
+        # The core's one directory per CLIENT PROCESS (``_engine_env.away_from_the_host``: made by the first launch, the same for every
+        # later one, removed when the process ends) is made before the files are listed: it is not something a side leaves behind.
+        _engine_env.away_from_the_host()
         before = set(_temp_names())
         result = run()
         _wait_for_the_reapers()

@@ -6,8 +6,10 @@ Inside one browser the counts are taken on the floor (``_load.floor``, asked of 
 ``STEP`` actions from action 0 to ``ACTIONS``. What an action keeps is judged on the second half, and the first half, which also holds what
 is done once, is judged against stock's on its own (``_load.growth_on_the_floor``, ``_load.judge``).
 
-The core keeps the trees of the last ``CLOSED_KEPT`` closed launches, a cost that stops there. The launches run with ``KEPT`` of them and are counted
-from the steady state on (``KEPT + 1`` launches before), so that what a launch leaves behind for good is the only growth left.
+The core keeps the trees of the last ``CLOSED_KEPT`` closed launches (``invisible_core/process.py:918``, pruned by ``register_tree``), so that a late reap finds
+them without a search: a registry with a limit, not a leak, and this test does not measure the limit. A tree kept holds its locks, on Windows one handle each
+and 7 per launch, so the most it costs a process is 64 x 7 handles. The launches run with ``KEPT`` trees and are counted from the steady state on
+(``KEPT + 1`` launches before), so that what a launch leaves behind for good is the only growth left; that the registry stops at the limit is asserted.
 """
 from __future__ import annotations
 
@@ -81,4 +83,7 @@ def test_a_long_session_holds_no_more_than_stock(firefox_binary, monkeypatch, na
     monkeypatch.setattr(core_process, "CLOSED_KEPT", KEPT)
     with _load.Site() as base:
         runs = [_load.on_side(side, firefox_binary, session(base)) for side in _load.SIDES]
+    if name == "launches":
+        # ``register_tree`` prunes the closed trees before the newest one closes: the limit plus that one.
+        assert len(core_process._registry) <= KEPT + 1
     assert _load.judge(name, runs) == []
