@@ -5,6 +5,7 @@ of the volume, one site a fifth of that. THE SOURCE OF THE EXPECTATION is those 
 ``GetGroupLimitForLimit``, dom/quota/ActorsParent.cpp): a volume of 256 MiB gives a site 256 / 2 / 5 = 25.6 MiB, so six blocks of 4 MiB fit and the seventh is refused.
 The blocks are random bytes: the Cache compresses a body before the quota counts it (``dom/cache/FileUtils.cpp``, Snappy), and retail 159 counts
 209819 bytes of usage for 4 MiB of zeros and 4207579 for 4 MiB of random ones.
+Under the same limit (``dom.quotaManager.temporaryStorage.fixedLimit`` 131072) retail 159 takes six blocks and refuses the seventh with NS_ERROR_FILE_NO_DEVICE_SPACE.
 """
 from __future__ import annotations
 
@@ -22,6 +23,8 @@ CAPACITY_KIB = 256 * 1024
 QUOTA = CAPACITY_KIB * 1024 // 2 // 5
 MIB = 1024 * 1024
 BLOCK = 4 * MIB
+#: The name of the refusal of a Cache write over the quota, as retail 159 throws it (an Exception, not a DOMException).
+REFUSED = "NS_ERROR_FILE_NO_DEVICE_SPACE"
 
 #: Puts blocks of one cache until one is refused, from block `start` on; `written` is the count of blocks the cache holds. The cache is never deleted: its
 #: bytes are counted until the garbage collector releases it, at a time no test decides.
@@ -46,7 +49,7 @@ def test_the_quota_a_page_reads_is_the_one_a_write_meets(firefox_binary, fixture
         page = browser.new_page()
         page.goto(fixture_server + PAGE, timeout=60_000)
         read = page.evaluate(WRITE, [BLOCK, 0])
-    assert read == {"quota": QUOTA, "written": QUOTA // BLOCK, "refused": "QuotaExceededError"}, read
+    assert read == {"quota": QUOTA, "written": QUOTA // BLOCK, "refused": REFUSED}, read
 
 
 #: A quota in MiB of the persona file, before and after the change: the volume the engine is given is ten times it, one site a tenth of the volume.
@@ -71,5 +74,5 @@ def test_a_change_of_the_quota_in_the_persona_file_moves_the_limit_a_write_meets
 
         assert wait_until(moved, DEADLINE_S, lambda: page.wait_for_timeout(50)), (born, page.evaluate(ESTIMATE))
         after = page.evaluate(WRITE, [BLOCK, born["written"]])
-    assert born == {"quota": BORN_MB * MIB, "written": BORN_MB * MIB // BLOCK, "refused": "QuotaExceededError"}, born
-    assert after == {"quota": NEW_MB * MIB, "written": NEW_MB * MIB // BLOCK, "refused": "QuotaExceededError"}, after
+    assert born == {"quota": BORN_MB * MIB, "written": BORN_MB * MIB // BLOCK, "refused": REFUSED}, born
+    assert after == {"quota": NEW_MB * MIB, "written": NEW_MB * MIB // BLOCK, "refused": REFUSED}, after
