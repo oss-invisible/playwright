@@ -8,8 +8,11 @@ each one brings its page forward. Every document listens in the capture phase an
 """
 from __future__ import annotations
 
+import sys
+
 import pytest
-from _fission_frames import Sites, launch
+from _fission_frames import Sites, assert_other_process, launch
+from _waits import wait_until
 
 pytestmark = pytest.mark.e2e
 
@@ -21,7 +24,8 @@ LISTEN = """<script>
 window.strays = [];
 addEventListener('keydown', e => { if (e.target.tagName !== 'INPUT') window.strays.push(e.target.tagName + ' ' + e.key); }, true);
 </script>"""
-TOP = "<!doctype html><meta charset=utf-8>" + LISTEN + "<input id=top value=top><iframe src='%s' width=400 height=200></iframe>"
+TITLE = "K55 window"
+TOP = "<!doctype html><meta charset=utf-8><title>" + TITLE + "</title>" + LISTEN + "<input id=top value=top><iframe src='%s' width=400 height=200></iframe>"
 MID = "<!doctype html><meta charset=utf-8>" + LISTEN + "<input id=mid value=mid><iframe src='%s' width=300 height=100></iframe>"
 DEEP = "<!doctype html><meta charset=utf-8>" + LISTEN + "<input id=deep value=deep>"
 
@@ -48,8 +52,30 @@ def _strays(pages):
             for got in _scope(page, name).locator("body").evaluate("() => window.strays")]
 
 
+def _window_counter(session, monkeypatch):
+    """How many windows of their own the session's pages have, read from the system and not from the browser."""
+    if sys.platform == "win32":
+        from test_hidden_desktop import _moz_windows_on
+
+        return lambda: _moz_windows_on(session._virtual_display.name, session)
+    from _x_window_frame import XFrame
+
+    env = session._virtual_display.launch_env()
+    monkeypatch.setenv("XAUTHORITY", env["XAUTHORITY"])
+
+    def count():
+        x = XFrame(env["DISPLAY"])
+        try:
+            return x.count_titled(TITLE)
+        finally:
+            x.close()
+
+    return count
+
+
 def _plan():
-    # every round goes over the windows in another order and starts from another depth, so no command finds its window in front
+    # every round goes over the windows in another order and starts from another depth; only where the first two rounds
+    # meet (steps 3 and 4 are both window 1) does a command find its window already in front
     for r in range(ROUNDS):
         for k in range(WINDOWS):
             i = (k * (r % 2 * 2 - 1) + r) % WINDOWS
@@ -58,15 +84,26 @@ def _plan():
 
 @pytest.mark.parametrize("humanize", [False, True])
 @pytest.mark.parametrize("command", ["fill", "type", "press", "focus_then_keyboard"])
-def test_the_keys_of_a_window_brought_forward_reach_its_focused_frame(firefox_binary, command, humanize):
-    with Sites() as sites, launch(firefox_binary, humanize=humanize) as browser:
+def test_the_keys_of_a_window_brought_forward_reach_its_focused_frame(firefox_binary, monkeypatch, command, humanize):
+    session = launch(firefox_binary, humanize=humanize)
+    with Sites() as sites, session as browser:
         sites.route("C", "/deep", DEEP)
         sites.route("B", "/mid", MID % sites.url("C", "/deep"))
         sites.route("A", "/top", TOP % sites.url("B", "/mid"))
+        windows = _window_counter(session, monkeypatch)
+        before = windows()
         pages = [browser.new_page() for _ in range(WINDOWS)]
         for page in pages:
             page.goto(sites.url("A", "/top"))
             _field(page, "deep").wait_for()
+        # the case is about windows: tabs of one window would pass without the thing it measures
+        wait_until(lambda: windows() - before >= WINDOWS, 30, lambda: pages[0].wait_for_timeout(100))
+        assert windows() - before >= WINDOWS, "the %d pages do not have a window each: %d windows before, %d now" % (WINDOWS, before, windows())
+        for page in pages:
+            top, mid, deep = page.main_frame, page.frame(url=sites.url("B", "/mid")), page.frame(url=sites.url("C", "/deep"))
+            assert_other_process(top, mid)
+            assert_other_process(top, deep)
+            assert_other_process(mid, deep)
         expected = _state(pages)
         wrong = []
         for step, (i, name, value) in enumerate(_plan()):

@@ -46,6 +46,14 @@ class XFrame(XFocus):
 
     def client_titled(self, title: str) -> Optional[int]:
         """The one viewable window with a ``_NET_WM_NAME`` starting with ``title``, at any depth below the root (a window manager puts a window into a frame), or None."""
+        found = self._all_titled(title)
+        return found[0] if len(found) == 1 else None
+
+    def count_titled(self, title: str) -> int:
+        """How many viewable windows have a ``_NET_WM_NAME`` starting with ``title``."""
+        return len(self._all_titled(title))
+
+    def _all_titled(self, title: str) -> list:
         found, seen = [], [self.root]
         while seen:
             root, parent, children, count = ctypes.c_ulong(), ctypes.c_ulong(), ctypes.POINTER(ctypes.c_ulong)(), ctypes.c_uint()
@@ -58,7 +66,7 @@ class XFrame(XFocus):
                     self.x11.XFree(children)
             seen.extend(windows)
             found.extend(window for window in windows if self._title(window).startswith(title) and self._viewable(window))
-        return found[0] if len(found) == 1 else None
+        return found
 
     def answer_as_a_window_manager(self) -> None:
         """The properties of a window manager: the root and a checking window name the checking window, and the root lists ``_NET_WM_STATE_FULLSCREEN``."""
