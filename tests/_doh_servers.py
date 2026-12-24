@@ -82,10 +82,10 @@ DOH_PATH = "/dns-query"
 #: The two prefs that make a session use the FakeDoh as its provider (applied with ``extra_prefs``).
 DOH_PROVIDER_PREFS = {"network.trr.uri": "https://%s%s" % (DOH_HOST, DOH_PATH),
                       "network.trr.bootstrapAddr": DOH_BOOTSTRAP}
-#: The time the engine gives the confirmation of the DoH of a road (read by ``StealthTRRWarm.cpp``; the product keeps Firefox's 1500 ms).
-CONFIRMATION_TIMEOUT_PREF = "network.trr.request_timeout_ms"
+#: The one time the engine gives the confirmation of the DoH of a road (read by ``StealthTRRWarm.cpp``; the product keeps Firefox's 6000 ms, the time Mozilla gives its own).
+CONFIRMATION_TIMEOUT_PREF = "network.trr.confirmation_timeout_ms"
 #: A confirmation that runs out leaves the road without DoH, and the first load goes to the proxy by NAME while the next attempt is in flight: the designed behaviour
-#: (from engine 78 a navigation asks the DoH again, and its test comes with that engine). On a loaded runner 1500 ms can run out with a DoH that answers.
+#: (from engine 78 a navigation asks the DoH again, and its test comes with that engine). On a loaded runner 6000 ms can run out with a DoH that answers.
 CONFIRMATION_TIMEOUT_UNDER_ANY_LOAD_MS = 20000
 
 

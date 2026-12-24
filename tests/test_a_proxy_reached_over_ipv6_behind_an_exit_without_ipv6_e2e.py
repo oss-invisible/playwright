@@ -35,9 +35,9 @@ def proxy_over_ipv6(doh):
 def test_the_page_goes_out_through_a_proxy_reached_over_ipv6(firefox_binary, doh, pages, proxy_over_ipv6):
     from invisible_playwright import InvisiblePlaywright
 
-    from _doh_servers import DOH_PROVIDER_PREFS
+    from _doh_servers import provider_prefs_confirmed_under_any_load
 
-    prefs = {"network.proxy.allow_hijacking_localhost": True, "network.proxy.no_proxies_on": "", **DOH_PROVIDER_PREFS}
+    prefs = {"network.proxy.allow_hijacking_localhost": True, "network.proxy.no_proxies_on": "", **provider_prefs_confirmed_under_any_load()}
     navigation_error = None
     text = ""
     with InvisiblePlaywright(seed=42, binary_path=firefox_binary, humanize=False, timezone="UTC",

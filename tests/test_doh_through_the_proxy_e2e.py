@@ -622,7 +622,7 @@ def _load_page_a(firefox_binary, doh, gw, pages, tmp_path):
     profile = tmp_path / "profile"
     for line in add_ca_to_profile(firefox_binary, profile, ca.ca_b64, tmp_path / "xpcshell"):
         print("LAB-CA %s" % line)
-    with _launch(firefox_binary, gw.proxy, profile_dir=profile) as session:
+    with _launch(firefox_binary, gw.proxy, prefs=PREFS_AS_THE_PRODUCT, profile_dir=profile) as session:
         page = session.pages[0] if session.pages else session.new_page()
         page.goto(pages.url("page-a.test"), wait_until="load", timeout=30000)
         return _text(page)
