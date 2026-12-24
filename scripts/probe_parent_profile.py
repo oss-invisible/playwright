@@ -23,14 +23,17 @@ import time
 from datetime import datetime, timezone
 
 SERVER = r'''
-import sys, json
+import sys, json, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 ROUTES = json.loads(sys.stdin.readline())
 class H(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     disable_nagle_algorithm = True
+    served = 0
     def log_message(self, *a): pass
     def do_GET(self):
+        arrived = time.time() * 1000
+        self.served += 1
         ct, body = ROUTES.get(self.path.split("?")[0], ("text/plain", ""))
         data = body.replace("PORT", str(self.server.server_port)).encode()
         self.send_response(200)
@@ -38,6 +41,9 @@ class H(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
         self.wfile.write(data)
+        sys.stderr.write(json.dumps({"path": self.path, "arrived": arrived, "sent": time.time() * 1000, "port": self.client_address[1],
+                                     "nth": self.served, "agent_headers": list(self.headers.keys())}) + "\n")
+        sys.stderr.flush()
 s = ThreadingHTTPServer(("127.0.0.1", 0), H)
 print(s.server_port, flush=True)
 s.serve_forever()
@@ -117,7 +123,7 @@ def profiler_env(folder):
 
 def scenario(case, goto, run, script, back, base):
     time.sleep(WARMUP_S)
-    if case == "away":
+    if case.startswith("away"):
         goto("http://a.test:%d/top-worker?r=1" % base)
         run("window.__ask()"), run("window.__ask()")
         time.sleep(0.3)
@@ -192,7 +198,7 @@ def windows_of_away(folder):
         elif add is not None and init is None and proc == "Parent" and re.match(r"DocumentChannelParent Init .*uri=http://a\.test:\d+/other", msg):
             init = ts
         elif add is not None and proc == "Parent" and re.match(r"Checking " + top, msg):
-            return [[add, ts]], {"claim_ms": None if init is None else init - add, "decision_ms": ts - add, "claim_first": init is not None}
+            return [[add, ts]], {"init_at": init, "checking_at": ts, "claim_ms": None if init is None else init - add, "decision_ms": ts - add, "claim_first": init is not None}
     return [], {"log_lines": len(lines)}
 
 
@@ -250,19 +256,20 @@ def analyse(folder, windows):
 def main():
     exe, retail_exe, out = sys.argv[1], sys.argv[2], os.path.abspath(sys.argv[3])
     os.makedirs(out, exist_ok=True)
-    server = subprocess.Popen([sys.executable, "-u", "-c", SERVER], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+    server = subprocess.Popen([sys.executable, "-u", "-c", SERVER], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=open(os.path.join(out, "server.jsonl"), "w"), text=True)
     server.stdin.write(json.dumps(ROUTES) + "\n")
     server.stdin.flush()
     port = int(server.stdout.readline())
     clean = dict(os.environ)
     rows = []
-    for case, rounds, profiled in (("away", AWAY_ROUNDS, False), ("away", AWAY_ROUNDS // 2, True), ("frames", FRAME_ROUNDS // 2, True)):
+    for case, rounds, profiled in (("away", AWAY_ROUNDS, False),):
         tag = case + ("-prof" if profiled else "-plain")
         for n in range(rounds):
             arms = [("ours", ours, exe), ("retail", retail, retail_exe)]
             for arm, launch, binary in (arms if n % 2 == 0 else arms[::-1]):
                 folder = os.path.join(out, "%s-%s-%02d" % (tag, arm, n))
                 os.makedirs(folder, exist_ok=True)
+                before = sum(1 for x in open(os.path.join(out, "server.jsonl")) if x.startswith("{"))
                 stop = threading.Event()
                 watcher = threading.Thread(target=keep_every_version, args=(folder, stop))
                 watcher.start()
@@ -276,8 +283,10 @@ def main():
                 watcher.join()
                 os.environ.clear()
                 os.environ.update(clean)
+                seen = [json.loads(x) for x in open(os.path.join(out, "server.jsonl")) if x.startswith("{")][before:]
+                row["server"] = seen
                 windows = []
-                if case == "away":
+                if case.startswith("away"):
                     windows, times = windows_of_away(folder)
                     row.update(times)
                 elif row.get("frames"):
@@ -285,7 +294,13 @@ def main():
                     row["frame_ms"] = [round(b - a, 1) for a, b in windows]
                 got = analyse(folder, windows) if windows else None
                 row["versions"] = len(glob.glob(os.path.join(folder, "v*.json")))
-                print(json.dumps({k: v for k, v in row.items() if k != "frames"}), flush=True)
+                last = [x for x in row["server"] if x["path"] == "/other"]
+                if last and row.get("init_at"):
+                    o = last[-1]
+                    row.update({"arrived_after_init": round(o["arrived"] - row["init_at"], 2), "served_in": round(o["sent"] - o["arrived"], 2),
+                                "checking_after_sent": round(row["checking_at"] - o["sent"], 2), "nth_on_connection": o["nth"],
+                                "connections": len({x["port"] for x in row["server"]}), "header_names": o["agent_headers"]})
+                print(json.dumps({k: v for k, v in row.items() if k not in ("frames", "server")}), flush=True)
                 row["profile"] = got
                 rows.append(row)
                 if n >= 2:          # keep the raw files of the first launches only
@@ -296,7 +311,7 @@ def main():
 
 
 def report(rows):
-    for case in ("away-plain", "away-prof", "frames-prof"):
+    for case in ("away-plain",):
         for arm in ("ours", "retail"):
             sel = [r for r in rows if r["case"] == case and r["arm"] == arm]
             got = [r["profile"] for r in sel if r.get("profile")]
