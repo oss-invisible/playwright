@@ -835,7 +835,7 @@
    "windows"
   ],
   "defect": "the release of a click that opened a popup reached the opener by raising it, which a retail Firefox does not do",
-  "fix": "oss-invisible/firefox_antidetect_patch@cacdcfbe0d9b819ca41956afffcdddb320adb2a7",
+  "fix": "oss-invisible/firefox_antidetect_patch@de3ff6770ddc436c6eb7cbee6e40ba552531ddfd",
   "pr": "oss-invisible/playwright#824",
   "added": "2026-12-23",
   "why_os": "the retail reference of a popup is Firefox on Windows: on Linux without a window manager the retail popup takes no focus; ours is read there by the gesture test"
@@ -847,7 +847,7 @@
    "windows"
   ],
   "defect": "the release of a gesture that opened a popup brought the opener back to the front, so the popup was born covered and the opener got a focus it should not get",
-  "fix": "oss-invisible/firefox_antidetect_patch@cacdcfbe0d9b819ca41956afffcdddb320adb2a7",
+  "fix": "oss-invisible/firefox_antidetect_patch@de3ff6770ddc436c6eb7cbee6e40ba552531ddfd",
   "pr": "oss-invisible/playwright#824",
   "added": "2026-12-23"
  },
@@ -858,7 +858,7 @@
    "windows"
   ],
   "defect": "a keyup let go behind the popup its keydown opened reached no page, while retail Firefox gives it to the popup in front",
-  "fix": "oss-invisible/firefox_antidetect_patch@9c7f7cb3edccebc84efb579e3cf80d29c54f038a",
+  "fix": "oss-invisible/firefox_antidetect_patch@de3ff6770ddc436c6eb7cbee6e40ba552531ddfd",
   "pr": "oss-invisible/playwright#824",
   "added": "2026-12-23"
  },
@@ -3271,7 +3271,7 @@
    "linux"
   ],
   "defect": "a key sent right after a change of window reached a page that did not have the focus yet and was lost on Linux, where the window is activated asynchronously",
-  "fix": "oss-invisible/firefox_antidetect_patch@cacdcfbe0d9b819ca41956afffcdddb320adb2a7",
+  "fix": "oss-invisible/firefox_antidetect_patch@c2f3e9237eb7d1530fab72e22de1b317046504cb",
   "pr": "oss-invisible/playwright#824",
   "added": "2026-12-23",
   "why_os": "only GTK activates a window asynchronously: on Windows SetFocus gives the focus before it returns, so the old code has no such race there"
@@ -3282,7 +3282,7 @@
    "linux"
   ],
   "defect": "the late focus-out of the old window could close a dropdown just opened in the new window on Linux",
-  "fix": "oss-invisible/firefox_antidetect_patch@cacdcfbe0d9b819ca41956afffcdddb320adb2a7",
+  "fix": "oss-invisible/firefox_antidetect_patch@c2f3e9237eb7d1530fab72e22de1b317046504cb",
   "pr": "oss-invisible/playwright#824",
   "added": "2026-12-23",
   "why_os": "only GTK activates a window asynchronously: on Windows SetFocus gives the focus before it returns, so the old code has no such race there"
@@ -4965,7 +4965,7 @@
    "windows"
   ],
   "defect": "two pages driven together lost the release of the first: a key pressed and never let go, a click that never happened",
-  "fix": "oss-invisible/firefox_antidetect_patch@8ac1f45e7fceebc3be77e072568b747e04f9e971",
+  "fix": "oss-invisible/firefox_antidetect_patch@de3ff6770ddc436c6eb7cbee6e40ba552531ddfd",
   "pr": "oss-invisible/playwright#824",
   "added": "2026-12-23"
  },
@@ -6076,7 +6076,7 @@
   ],
   "why_os": "retail Firefox leaves the position of a popup to the window manager on Linux, so only Windows has a reference",
   "defect": "the fourth and later popups a page keeps open sat elsewhere than on retail Firefox (the walk used the size a popup was created with, not the size its window has), and a page reads screenX and screenY of each",
-  "fix": "oss-invisible/firefox_antidetect_patch@0000000000000000000000000000000000000000",
+  "fix": "oss-invisible/firefox_antidetect_patch@f47b750b368bc861254742bd68c89f4af2495c0b",
   "pr": "oss-invisible/firefox_antidetect_patch#157",
   "added": "2026-12-24"
  },
@@ -6285,7 +6285,7 @@
    "windows"
   ],
   "defect": "a persistent context made with ignore_https_errors asked its DoH again only at a navigation that did not wait for the answer, so whether the first connections carried the name or the address depended on timing",
-  "fix": "oss-invisible/firefox_antidetect_patch@94a22b95a74f2cd3b96f087789cd0d4803993ca0",
+  "fix": "oss-invisible/firefox_antidetect_patch@c2f3e9237eb7d1530fab72e22de1b317046504cb",
   "pr": "oss-invisible/firefox_antidetect_patch#157",
   "added": "2026-12-23"
  },
@@ -6355,7 +6355,7 @@
    "windows"
   ],
   "defect": "a WebGL canvas drawn in a worker was read upside down far more often than on retail Firefox: the answer Juggler sent back for the worker's message delayed the worker's first commit",
-  "fix": "oss-invisible/firefox_antidetect_patch@ab60f72baa7c01eb30c66e30e22ce16aa7656bdc",
+  "fix": "oss-invisible/firefox_antidetect_patch@86a82d5d128390360bc0daba779271214cbb3ff8",
   "pr": "oss-invisible/firefox_antidetect_patch#157",
   "added": "2026-12-23"
  },
@@ -6553,7 +6553,7 @@
    "windows"
   ],
   "defect": "behind a SOCKS5 proxy that declares no exit (the name road) on engine 77, with Happy Eyeballs on and a DoH that holds every answer 5 s, the first byte of a fetch of a new name came after 10085 ms where retail Firefox 159 connected directly reads 5060 ms (a ratio of 2.00; gate-only 50643700903, engine final 6 4f2f8ed8, FAILED by assertion on Linux and Windows; green on engine 76); the fix is in the engine and its sha and PR are placeholders (all zeros) until it is merged",
-  "fix": "oss-invisible/firefox_antidetect_patch@0000000000000000000000000000000000000000",
+  "fix": "oss-invisible/firefox_antidetect_patch@87cf372bec3d854294339a9ea6660409a17044be",
   "pr": "oss-invisible/firefox_antidetect_patch#157",
   "added": "2026-12-20"
  },
@@ -6574,7 +6574,7 @@
    "linux"
   ],
   "defect": "the first key sent to a page after another page was opened in its context reached it before it had the focus on Linux: the button did not click and no popup opened (red on the published 77 engine, run 51487892271, green on the engine of candidate 51481304390)",
-  "fix": "oss-invisible/firefox_antidetect_patch@cacdcfbe0d9b819ca41956afffcdddb320adb2a7",
+  "fix": "oss-invisible/firefox_antidetect_patch@c2f3e9237eb7d1530fab72e22de1b317046504cb",
   "pr": "oss-invisible/playwright#824",
   "added": "2026-12-24",
   "why_os": "only GTK activates a window asynchronously: on Windows SetFocus gives the focus before it returns, so the old code has no such race there"
@@ -6619,7 +6619,7 @@
    "windows"
   ],
   "defect": "a first click was lost under load: on the engine 77, with eight clients of one served browser, the page saw no event and document.hasFocus() was false, for 19, 25 and 24 clicks of 400 in the three arms (run 51477746274); on the engine 77 the first-click test is red on Linux (run 51492784201: 21, 26 and 20 of 400) and green on Windows; on the candidate engine 78 the test is green on Linux and Windows, 400 clicks in each of the three arms and none lost (run 51497892828, build 20261224012458), and which of its pieces closed it is not isolated, so the fix named is the series commit of the engine that run measured",
-  "fix": "oss-invisible/firefox_antidetect_patch@8d55bfc43ebb0901b99a05c08eac626a5a40883e",
+  "fix": "oss-invisible/firefox_antidetect_patch@0f9c54aba72913a97749952dc8d37ed41a113b66",
   "pr": "oss-invisible/playwright#824",
   "added": "2026-12-24"
  },
@@ -6652,7 +6652,7 @@
    "windows"
   ],
   "defect": "a response whose gzip stream is damaged was not cancelled at its first piece: Juggler let pass the refusal of the channel's real listener, so the page heard the error only when the whole body had arrived",
-  "fix": "oss-invisible/firefox_antidetect_patch@66a97c73b7904c04404bf13851c380be5971101a",
+  "fix": "oss-invisible/firefox_antidetect_patch@d6d16ac77b0415ec0c2508ee0cb59e712a26dc04",
   "pr": "oss-invisible/firefox_antidetect_patch#157",
   "added": "2026-12-24"
  },
@@ -6663,7 +6663,7 @@
    "windows"
   ],
   "defect": "behind a SOCKS5 proxy whose exit has no IPv6, the engine refused the UDP socket of an HTTP/3 connection to an IPv6 address inside Start(), and the connection attempt and its UDP establisher stayed alive until the browser ended",
-  "fix": "oss-invisible/firefox_antidetect_patch@23ce8a9dd83c268b60f3e1e92c12e8cb6feda95c",
+  "fix": "oss-invisible/firefox_antidetect_patch@6c8838c4644cb9299b41c8a5979371ea6be27568",
   "pr": "oss-invisible/playwright#824",
   "added": "2026-12-23"
  },
@@ -6773,7 +6773,7 @@
   ],
   "why_os": "red on the old engine on Linux only: with the engine of 77 the test failed 3 of 3 on Linux (run 51510155030) and passed 3 of 3 on Windows (run 51510159236), so no red on the old code exists to measure on Windows",
   "defect": "at a declared 60 Hz the median interval of requestAnimationFrame was 17.08 ms on Linux instead of 16.667: the software vsync source rounded each delay down. Red on 77 (run 51510155030)",
-  "fix": "oss-invisible/firefox_antidetect_patch@235b9c772689fd5ab627c0bfd186f62dac852d5e",
+  "fix": "oss-invisible/firefox_antidetect_patch@3ddd95c7ec5a712388bda6ab73eeaa841db4e497",
   "pr": "oss-invisible/firefox_antidetect_patch#157",
   "added": "2026-12-24"
  },
@@ -6927,7 +6927,7 @@
   ],
   "why_os": "the defect is a route the Windows network stack keeps (netsh destinationcache); it was measured red on Windows only (runs 51525707141, 51525008385). The Linux leg holds that a stock Firefox started after ours still connects there",
   "defect": "on Windows, WebRTC of this browser left a destination cache entry for 224.0.0.251 on the loopback interface, and the ICE of a stock Firefox started afterwards on the same machine failed",
-  "fix": "oss-invisible/firefox_antidetect_patch@235b9c772689fd5ab627c0bfd186f62dac852d5e",
+  "fix": "oss-invisible/firefox_antidetect_patch@3a23c2259b9c403ded573486ce1c3dd8da38eb53",
   "pr": "oss-invisible/firefox_antidetect_patch#157",
   "added": "2026-12-24"
  },
@@ -7092,7 +7092,7 @@
    "windows"
   ],
   "defect": "a key held by keyboard.press(delay=) on a button that opens a popup was let go to the popup even when let go before the popup had the front: the engine chose the receiver when the command's turn came, not at the instant of the release",
-  "fix": "oss-invisible/firefox_antidetect_patch@235b9c772689fd5ab627c0bfd186f62dac852d5e",
+  "fix": "oss-invisible/firefox_antidetect_patch@3ddd95c7ec5a712388bda6ab73eeaa841db4e497",
   "pr": "oss-invisible/playwright#824",
   "added": "2026-12-24"
  },
