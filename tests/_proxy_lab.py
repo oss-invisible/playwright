@@ -137,8 +137,8 @@ class _Hold:
     """The state of one arming of :meth:`LabProxy.hold_first_accepted`: the accept numbers of the CONNECTs registered so far (at most two), whether the arming ended without a second one, and ``recorded``,
     the event that is set when the records of both CONNECTs of the pair are written (``written`` counts them)."""
 
-    def __init__(self, port: int, hold_s: float) -> None:
-        self.port, self.hold_s = port, hold_s
+    def __init__(self, port: int, hold_s: float, of: int) -> None:
+        self.port, self.hold_s, self.of = port, hold_s, of
         self.registered: List[Optional[int]] = []
         self.closed = False
         self.written = 0
@@ -272,13 +272,14 @@ class LabProxy(dsp.Proxy):
             self._record_seq += 1
             return self._record_seq
 
-    def hold_first_accepted(self, port: int, hold_s: float) -> None:
+    def hold_first_accepted(self, port: int, hold_s: float, of: int = 2) -> None:
         """From now on, of the first two successful CONNECTs to ``port`` the one of the connection accepted FIRST is held ``hold_s`` seconds before its reply, and only when the second one has
         arrived (the event the hold is bound to): the first of the two to register waits for the other, at most :data:`HOLD_GUARD_S`. The record of the held CONNECT is written BEFORE its hold and carries
         ``hold_ms`` (the planned hold) from then on, and ``held_ms`` (the measured one) once the hold ended; the records of the two carry ``accept_no``, and the one that found no partner in the guard says ``hold="alone"``
-        and is not held. Later CONNECTs of the arming pass untouched. ``wait_for_both_connects_recorded`` says when the records of the two are written; ``disarm_hold`` ends the arming."""
+        and is not held. Later CONNECTs of the arming pass untouched. ``wait_for_both_connects_recorded`` says when the records of the two are written; ``disarm_hold`` ends the arming.
+        With ``of=1`` the pair is one CONNECT: the first that asks is held at once, with no partner to wait for, and every later one passes untouched."""
         with self._hold_cv:
-            self._hold = self._last_hold = _Hold(port, hold_s)
+            self._hold = self._last_hold = _Hold(port, hold_s, of)
 
     def disarm_hold(self) -> None:
         """End the hold (a CONNECT that waits for its partner goes on, with ``hold="disarmed"``)."""
@@ -303,12 +304,12 @@ class LabProxy(dsp.Proxy):
         number = getattr(self._local, "number", None)
         with self._hold_cv:
             hold = self._hold
-            if hold is None or hold.port != port or hold.closed or len(hold.registered) >= 2:
+            if hold is None or hold.port != port or hold.closed or len(hold.registered) >= hold.of:
                 return {}, None, None
             hold.registered.append(number)
-            if len(hold.registered) == 1:
-                self._hold_cv.wait_for(lambda: len(hold.registered) >= 2 or self._hold is not hold, HOLD_GUARD_S)
-                if len(hold.registered) < 2:
+            if len(hold.registered) < hold.of:
+                self._hold_cv.wait_for(lambda: len(hold.registered) >= hold.of or self._hold is not hold, HOLD_GUARD_S)
+                if len(hold.registered) < hold.of:
                     hold.closed = True
                     return {"accept_no": number, "hold": "alone" if self._hold is hold else "disarmed"}, None, None
             else:
@@ -333,7 +334,7 @@ class LabProxy(dsp.Proxy):
         if hold is not None:
             with self._hold_cv:
                 hold.written += 1
-                if hold.written >= 2:
+                if hold.written >= hold.of:
                     hold.recorded.set()
         if seconds is not None:
             began = time.perf_counter()

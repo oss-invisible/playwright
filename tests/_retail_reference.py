@@ -26,7 +26,7 @@ import time
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-from _stock_twin import MARIONETTE_ARGS, SCALES_JS, BrokenControl, Chrome, OwnDisplay
+from _stock_twin import MARIONETTE_ARGS, PRODUCT_FOCUS_PREFS, SCALES_JS, BrokenControl, Chrome, OwnDisplay
 from _waits import wait_until
 from _window_origin import CASES, DEADLINE_S, launch_case
 
@@ -266,6 +266,7 @@ class RetailSession:
 
     def __init__(self, executable: str, dpr: float) -> None:
         self.executable, self.dpr = executable, dpr
+        self.prefs: Dict[str, Any] = {}       # of the profile, on top of PROFILE_PREFS
         self._context: Optional[str] = None
         self._process: Optional[subprocess.Popen] = None
         self._profile: Optional[str] = None
@@ -277,7 +278,7 @@ class RetailSession:
 
         try:
             self._profile = tempfile.mkdtemp(prefix="invpw-retail-")
-            prefs = dict(PROFILE_PREFS)
+            prefs = dict(PROFILE_PREFS, **self.prefs)
             prefs["layout.css.devPixelsPerPx"] = str(self.dpr)
             Path(self._profile, "user.js").write_text(_user_js(prefs), encoding="utf-8")
             self._display = OwnDisplay().__enter__()
@@ -431,7 +432,8 @@ def size_by_content(session: Any, ours_inner: Any) -> Tuple[list, Dict[str, Any]
     return list(got["asked_outer"]), got
 
 
-def run_retail_twin(case: str, firefox_binary: str, measure: Callable[[Driver], Dict[str, Any]]) -> Tuple[Dict[str, Any], Dict[str, Any]]:
+def run_retail_twin(case: str, firefox_binary: str, measure: Callable[[Driver], Dict[str, Any]],
+                    prefs: Optional[Dict[str, Any]] = None) -> Tuple[Dict[str, Any], Dict[str, Any]]:
     """(retail's record, ours): the same ``measure(driver)`` on our engine and on the retail reference, one browser at a time. Needs MOZ_REMOTE_ALLOW_SYSTEM_ACCESS=1 for ours.
 
     Ours goes first, for its window: the retail window is given the SAME content area as ours (the maximized window of the case's declared screen, as ``launch_case`` makes it, read from the chrome
@@ -439,14 +441,17 @@ def run_retail_twin(case: str, firefox_binary: str, measure: Callable[[Driver], 
     compared before anything is measured: when they differ the verdict is BROKEN CONTROL, not a finding about ours. The outer size the retail window reads back is not a condition (it is whole CSS
     pixels). Both sizes are in each record (``scales.chrome_outer``, ``scales.chrome_inner``), with the outer size the retail window was asked (``scales.window_asked_outer``)."""
     executable = retail_executable()
-    with launch_case(firefox_binary, case, extra_args=MARIONETTE_ARGS, extra_prefs={"marionette.port": 0}) as browser:
+    prefs = dict(prefs or {})       # of both browsers, on top of what the twin needs
+    with launch_case(firefox_binary, case, extra_args=MARIONETTE_ARGS, extra_prefs={**PRODUCT_FOCUS_PREFS, **prefs, "marionette.port": 0}) as browser:
         page = browser.new_page()       # first: the window the session below waits for
         chrome = Chrome(page)
         try:
             ours = measure(PlaywrightDriver(page, chrome))
         finally:
             chrome.close()
-    with RetailSession(executable, CASES[case][0]) as session:
+    reference = RetailSession(executable, CASES[case][0])
+    reference.prefs = prefs
+    with reference as session:
         asked, got = size_by_content(session, ours["scales"]["chrome_inner"])
         if got.get("inner") != ours["scales"]["chrome_inner"]:
             raise BrokenControl("BROKEN CONTROL, no finding about ours: the retail window was asked the outer size %r (the content area of ours %r plus its own frame; the outer size of ours is %r) and answers outer %r and inner %r; "

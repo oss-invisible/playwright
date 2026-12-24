@@ -46,6 +46,7 @@ import _proxy_class_several_addresses as several
 import _proxy_class_socks5_unreachable as unreach
 import _proxy_class_takes_addresses as takes
 import _proxy_classes as pc
+from _servers import LISTEN_QUEUE
 
 pytestmark = pytest.mark.unit
 
@@ -429,7 +430,7 @@ def listening() -> Iterator[socket.socket]:
     """A TCP site: a listening socket (the kernel completes the connections; ``accept`` hands them over)."""
     site = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     site.bind((LOOP4, 0))
-    site.listen(8)
+    site.listen(LISTEN_QUEUE)
     site.settimeout(DEAD_MAN)
     try:
         yield site

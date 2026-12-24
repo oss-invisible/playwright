@@ -37,6 +37,8 @@ What each 1.62 addition becomes here:
     setStorageState and a context's `storageState`: REFUSED when asked for or
     given; WebAuthn is outside the perimeter (see `perimeter.py`). `False`,
     `None` and an empty list are not a request and pass.
+  * `indexedDB` of an origin in the state given to setStorageState or a new
+    context: REFUSED when it holds a database; it is not restored.
   * `Page.screencastFrameAck`: ACCEPTED AND DOES NOTHING (`PageDispatcher`
     answers it with `op_noop`). This server acknowledges a frame to the engine
     itself as soon as it has relayed it, so there is no frame held back for the
@@ -94,4 +96,8 @@ def to_internal(method: Optional[str], params: Dict, metadata: Dict) -> Dict:
                 isinstance(state, dict) and _present(state.get("credentials"))):
             _refuse("virtual credentials in a storage state are not available: "
                     "WebAuthn is outside the perimeter this package covers")
+        if isinstance(state, dict) and any(
+                _present(origin.get("indexedDB")) for origin in state.get("origins") or []):
+            _refuse("IndexedDB in a storage state is not available: the session restored would have none of it "
+                    "and look complete. Remove indexedDB from the origins of the state")
     return out

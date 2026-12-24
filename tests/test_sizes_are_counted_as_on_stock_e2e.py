@@ -1,7 +1,8 @@
 """`Request.sizes()` counts what stock Firefox with Playwright counts.
 
 The same steps on Playwright's own Firefox and then on ours, against one local server: a document, a POST, a compressed body, a body cut short of its
-Content-Length, and a request that a route sends on with another method, headers and body. The two browsers send headers of their own (their versions
+Content-Length, a body whose Content-Length is not a number ("+7", which a lax reader counts as 7), and a request that a route sends on with another method, headers and body.
+A size asked while the response is still arriving is not answered before its end. The two browsers send headers of their own (their versions
 and languages differ), so the request headers are compared as the gap between `requestHeadersSize` and Playwright's arithmetic over the request's own
 `all_headers()`; the other three fields are compared as they are.
 
@@ -11,7 +12,9 @@ is not the expected one. Ours is held to the bytes the server wrote, status line
 """
 from __future__ import annotations
 
+import asyncio
 import gzip
+import importlib
 import threading
 from http.server import BaseHTTPRequestHandler
 from urllib.parse import urlsplit
@@ -25,7 +28,10 @@ from _waits import wait_until
 
 pytestmark = pytest.mark.e2e
 
-PATHS = ("/", "/post", "/gzip", "/cut", "/routed", "/cookies")
+PATHS = ("/", "/post", "/gzip", "/cut", "/routed", "/cookies", "/plus")
+#: The body of "/held": the first half is written, the second waits for `HELD`.
+HALF = 3000
+HELD = threading.Event()
 ARRIVED: dict = {}
 WRITTEN: dict = {}
 
@@ -54,6 +60,17 @@ class _Site(BaseHTTPRequestHandler):
         elif self.path == "/cut":
             self.close_connection = True
             self._answer(b"x" * 10, ("Content-Type", "text/plain"), length=5000)
+        elif self.path == "/plus":
+            self.close_connection = True
+            self._answer(b"x" * 20, ("Content-Type", "text/plain"), length="+7")
+        elif self.path == "/held":
+            self.send_response(200)
+            self.send_header("Content-Length", str(2 * HALF))
+            self.end_headers()
+            self.wfile.write(b"x" * HALF)
+            self.wfile.flush()
+            HELD.wait(60)
+            self.wfile.write(b"y" * HALF)
         elif self.path == "/cookies":
             self._answer(b"ok", ("Set-Cookie", "a=1; Path=/"), ("Set-Cookie", "b=2; Path=/"))
         else:
@@ -91,7 +108,7 @@ def _steps(browser, site):
 
     page.goto(site + "/")
     heard("/")
-    for path, options in (("/post", {"method": "POST", "body": "y" * 40}), ("/gzip", {}), ("/cut", {}), ("/routed", {}), ("/cookies", {})):
+    for path, options in (("/post", {"method": "POST", "body": "y" * 40}), ("/gzip", {}), ("/cut", {}), ("/routed", {}), ("/cookies", {}), ("/plus", {})):
         page.evaluate("([url, options]) => fetch(url, options).then(r => r.arrayBuffer()).then(() => 1, () => 0)", [path, options])
         heard(path)
     counted, heads = {}, {}
@@ -126,3 +143,46 @@ def test_sizes_are_those_of_stock_firefox(firefox_binary, site):
         ours, heads = _steps(browser, site)
     assert ours == stock, "ours %r, stock %r" % (ours, stock)
     assert {path: counted for path, (counted, _) in heads.items()} == {path: written for path, (_, written) in heads.items()}, heads
+
+
+async def _body_size_asked_early(browser, site):
+    """The response body size of a request whose response is still arriving when `sizes()` is asked, and whether the answer came before its end."""
+    page = await browser.new_page()
+    await page.goto(site + "/")
+    async with page.expect_response("**/held") as arriving:
+        await page.evaluate("() => { window.body = fetch('/held').then(r => r.arrayBuffer()); }")
+    request = (await arriving.value).request
+    asked = asyncio.ensure_future(request.sizes())
+    # Round trips of the same connection: an answer that is not waiting for the end of the body has arrived by now.
+    for _ in range(20):
+        await page.evaluate("1")
+    early = asked.done()
+    HELD.set()
+    return early, (await asked)["responseBodySize"]
+
+
+def test_a_size_asked_before_the_end_of_the_response_is_that_of_the_whole_body(firefox_binary, site):
+    from invisible_playwright.async_api import InvisiblePlaywright
+
+    async def ours():
+        async with InvisiblePlaywright(seed=4261, binary_path=firefox_binary, headless=True) as browser:
+            return await _body_size_asked_early(browser, site)
+
+    async def stock():
+        async_playwright = importlib.import_module("playwright.async_api").async_playwright
+        async with async_playwright() as p:
+            browser = await p.firefox.launch()
+            try:
+                return await _body_size_asked_early(browser, site)
+            finally:
+                await browser.close()
+
+    def run(coroutine):
+        HELD.clear()
+        try:
+            return in_a_thread_of_its_own(lambda: asyncio.run(coroutine()))
+        finally:
+            HELD.set()
+
+    expected = run(stock)
+    assert run(ours) == expected == (False, 2 * HALF), "stock %r" % (expected,)

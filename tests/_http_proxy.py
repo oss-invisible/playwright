@@ -38,7 +38,7 @@ from urllib.parse import urlsplit
 from _doh_servers import (DOH_TARGETS, QTYPE_A, FakeDoh, declared_forms_problems, declared_port_80, expected_form, is_loopback, lab_event,
                           plain_http_road, relay, zone_name_problems)
 from _lab_echo import NoRoute, connect, route
-from _servers import LISTEN_QUEUE
+from _servers import LISTEN_QUEUE, taken_or_reset
 from _socks_servers import echo_source_of
 
 _REASONS = {200: "Connection Established", 403: "Forbidden", 405: "Method Not Allowed",
@@ -231,13 +231,15 @@ class HttpProxy:
             self._answer(conn, 403)
             return
         try:
-            upstream = connect(source, echo) if echo is not None else socket.create_connection((target, port), timeout=30)
+            upstream = taken_or_reset(connect, source, echo) if echo is not None else taken_or_reset(socket.create_connection, (target, port), timeout=30)
         except OSError:
             self._record("CONNECT", host, port, authorization, 502)
             self._answer(conn, 502)
             return
         self._record("CONNECT", host, port, authorization, 200)
         self._answer(conn, 200)
+        if upstream is None:
+            return
         try:
             relay(conn, upstream)
         finally:

@@ -1188,7 +1188,7 @@ def prepare_trust_model_by_retail(executable: str, bundle: str, model: Path) -> 
 
 #: How long ``prepare_nimbus_model`` waits for the end of the first update of Nimbus: a bound for a browser that never gets there, never the pace of one that does.
 NIMBUS_UPDATE_SECONDS = 300.0
-UPDATE_DONE_JS = "return Services.prefs.getIntPref(arguments[0], 0);"
+UPDATE_DONE_JS = "return Services.prefs.getBoolPref(arguments[0], false);"
 
 
 def prepare_nimbus_model(executable: str, model: Path, trust_model: Path, prefs: Optional[Dict[str, Any]] = None, seconds: float = NIMBUS_UPDATE_SECONDS,
@@ -1196,7 +1196,7 @@ def prepare_nimbus_model(executable: str, model: Path, trust_model: Path, prefs:
     """The model of a retail profile that comes back: the browser is started on a new profile that trusts the CA of the lab (``trust_model``: the directory ``prepare_trust_model`` made, in the profile before the
     start), with NO pref and NO variable that points it at another server of Remote Settings: it asks the production names, which the lab's DNS answers with the lab's address and the Mozilla of the lab
     (``_dualstack_mozilla``) answers with the record that is pinned. An override of ``services.settings.server`` would make ``Utils.LOAD_DUMPS`` false (services/settings/Utils.sys.mjs:151-155) and the browser
-    would no longer be the retail one. It waits for the end of the first update of Nimbus (the pref ``UPDATE_DONE_PREF`` that the loader sets when it has gone through every recipe, read from chrome: an event, never a
+    would no longer be the retail one. It waits for the end of the first update of Nimbus (the pref ``UPDATE_DONE_PREF`` that the loader sets when its update is over, read from chrome: an event, never a
     time), ends cleanly (``RetailSession.quit``) and its profile is copied into ``model`` without the files of its process; the preferences its ``user.js`` held are then taken out of the model's ``prefs.js``
     (``_dualstack_nimbus.strip_prefs``). Returns the active enrollments of the two stores. The lab must be up (its DNS and its Mozilla) while this runs.
     A browser that does not get to the end of the update in ``seconds``, or a model with no enrollment or with two stores that disagree, is a ``RuntimeError``. ``diagnostics`` is filled as it goes, whatever the end
@@ -1209,16 +1209,19 @@ def prepare_nimbus_model(executable: str, model: Path, trust_model: Path, prefs:
     from_the_enrolment = tuple(rollout.pref for rollout in ROLLOUTS if rollout.pref not in session.prefs)
     session.left_to_the_enrolment = from_the_enrolment
     with session:
+        seen: List[Any] = []
+
         def updated() -> bool:
             value = session.call("chrome", "WebDriver:ExecuteScript", {"script": UPDATE_DONE_JS, "args": [nimbus.UPDATE_DONE_PREF]}).get("value")
-            return bool(value)
+            seen.append(value)
+            return value is True
 
         waited = time.monotonic()
         ended = wait_until(updated, seconds, lambda: time.sleep(0.5))
         if diagnostics is not None:
             diagnostics["wait_ended_after_s"] = round(time.monotonic() - waited, 3)
         if not ended:
-            raise RuntimeError("Nimbus did not end its first update (%s is not set) in %.0f s: the Mozilla of the lab was not reached, or its record was refused" % (nimbus.UPDATE_DONE_PREF, seconds))
+            raise RuntimeError("Nimbus did not end its first update (%s is %r, not true) in %.0f s: the Mozilla of the lab was not reached, or its record was refused" % (nimbus.UPDATE_DONE_PREF, seen[-1] if seen else None, seconds))
         code = session.quit()
         if code != 0:
             raise RuntimeError("the retail browser of the model ended with code %s" % code)
@@ -1293,9 +1296,8 @@ def copy_trust_model(model: Path, profile: Path) -> Path:
 def prepare_ours_model(case: Dict[str, Any], model: Path, trust_model: Path, seconds: float = NIMBUS_UPDATE_SECONDS, diagnostics: Optional[Dict[str, Any]] = None) -> Dict[str, List[str]]:
     """The model of a profile of ours that comes back: ours is launched as ``open_ours`` launches it (``ours_session``: the seed and the options of the case) on a new profile made from ``trust_model`` (the files
     ``prepare_trust_model`` made, as ``trusting_profile`` makes it), with no pref and no variable that points it at another server of Remote Settings. Ours runs with ``-silent``: its first window, and so Nimbus, is born
-    from the first page of the client (``new_page``). Ours has no Marionette, so the end of the first update is read where the browser leaves it: the profile's ``prefs.js`` on disk holds ``UPDATE_DONE_PREF`` as an integer above 0, the state retail waits for in
-    ``prepare_nimbus_model`` (``getIntPref(name, 0)``); its presence is not enough, Firefox writes it at 0 when the timer is registered (UpdateTimerManager.sys.mjs:400-404) and sets it to the time only when the update has
-    ended (RemoteSettingsExperimentLoader.sys.mjs:587-590). The browser writes ``prefs.js`` itself shortly after a user pref changes, ``Preferences::HandleDirty``; a file that cannot be read yet is not yet. The session is then closed (a clean quit), the profile is copied into ``model`` and
+    from the first page of the client (``new_page``). Ours has no Marionette, so the end of the first update is read where the browser leaves it: the profile's ``prefs.js`` on disk holds ``UPDATE_DONE_PREF`` as true, the state retail waits for in
+    ``prepare_nimbus_model`` (``getBoolPref(name, false)``). The browser writes ``prefs.js`` itself shortly after a user pref changes, ``Preferences::HandleDirty``; a file that cannot be read yet is not yet. The session is then closed (a clean quit), the profile is copied into ``model`` and
     the prefs the core wrote in the profile's ``user.js`` are taken out of the model's ``prefs.js`` (``strip_prefs``) together with that file: the core writes its own at every launch. Returns the active enrollments of the two
     stores. A browser that does not get to the end of the update in ``seconds``, or a model with no enrollment or with two stores that disagree, is a ``RuntimeError``. ``diagnostics`` is filled as it goes, whatever the
     end (data for a report, it decides nothing and the condition of the wait is the one above): ``wait_ended_after_s``, ``update_done_value_at_end_of_wait`` (the value of ``UPDATE_DONE_PREF`` in the ``prefs.js`` of the
@@ -1316,7 +1318,7 @@ def prepare_ours_model(case: Dict[str, Any], model: Path, trust_model: Path, sec
                 diagnostics["update_done_value_at_end_of_wait"] = nimbus.pref_value_in_prefs_js(prefs_js, nimbus.UPDATE_DONE_PREF)
             if not ended:
                 seen = nimbus.pref_value_in_prefs_js(prefs_js, nimbus.UPDATE_DONE_PREF)
-                raise RuntimeError("Nimbus did not end its first update (%s is not an integer above 0 in the prefs.js of the profile: it is %r) in %.0f s: the Mozilla of the lab was not reached, or its record was refused" % (nimbus.UPDATE_DONE_PREF, seen, seconds))
+                raise RuntimeError("Nimbus did not end its first update (%s is not true in the prefs.js of the profile: it is %r) in %.0f s: the Mozilla of the lab was not reached, or its record was refused" % (nimbus.UPDATE_DONE_PREF, seen, seconds))
         written = nimbus.user_pref_names(profile / "user.js")
         nimbus.copy_profile_model(profile, model)
     finally:
@@ -1766,9 +1768,47 @@ def _is_public(address: str, public: Dict[int, Any]) -> bool:
     return parsed in public[parsed.version]
 
 
-def relations_of(parsed: Sequence[Dict[str, Any]], public: Optional[Dict[int, Any]] = None) -> Dict[str, Any]:
+#: The dynamic UDP ports of Windows, the range a port 0 comes from and ours too: after the last comes the first.
+HOST_PORTS_DYNAMIC = (49152, 65535)
+
+
+def host_port_climbs(ports: Sequence[int], kept: Sequence[Sequence[int]] = ()) -> List[int]:
+    """The climbs between the ports of one connection, counted in the ports the system could give: the ports of the ``kept`` blocks between two of them do not count, so 1 is the next port it could give. With every port in
+    ``HOST_PORTS_DYNAMIC`` the ports are on a circle and the longest climb is left out: it is the stretch the connection did not go through."""
+    ordered = sorted(ports)
+    first, last = HOST_PORTS_DYNAMIC
+
+    def held(low: int, high: int) -> int:
+        return sum(max(0, min(end, high) - max(start, low) + 1) for start, end in kept)
+
+    climbs = [b - a - held(a + 1, b - 1) for a, b in zip(ordered, ordered[1:])]
+    if all(first <= port <= last for port in ordered):
+        low, high = ordered[0], ordered[-1]
+        climbs.append((last - high) + (low - first) + 1 - held(high + 1, last) - held(first, low - 1))
+        climbs.remove(max(climbs))
+    return climbs
+
+
+def ports_of_the_two_families_are_next(ports4: Sequence[int], ports6: Sequence[int], read_kept: Optional[Callable[[], Sequence[Sequence[int]]]] = None,
+                                       errors: Optional[List[str]] = None) -> Optional[bool]:
+    """Whether a port of one family is the next the system could give after a port of the other (``host_port_climbs``: the blocks it keeps, read with ``read_kept``, are not counted). The blocks are read only where no two
+    ports are a distance of 1 apart, which no block can change; None when they could not be read then. ``read_kept`` None: the system keeps none."""
+    pairs = [(a, b) for a in ports4 for b in ports6]
+    if any(abs(a - b) == 1 for a, b in pairs):
+        return True
+    try:
+        kept = read_kept() if read_kept is not None else ()
+    except lab.LabError as failure:
+        if errors is not None:
+            errors.append("webrtc: the ports the system keeps could not be read: %s" % redact(str(failure)))
+        return None
+    return any(host_port_climbs(pair, kept) == [1] for pair in pairs)
+
+
+def relations_of(parsed: Sequence[Dict[str, Any]], public: Optional[Dict[int, Any]] = None, read_kept: Optional[Callable[[], Sequence[Sequence[int]]]] = None,
+                 errors: Optional[List[str]] = None) -> Dict[str, Any]:
     """What the candidates say of each other, without an address: for each server-reflexive candidate, whether a host candidate has the same address and port; whether the UDP host candidates
-    of the two families have consecutive ports (None when a family has none to compare); for each family (``v4``, ``v6``) whether the host candidates are at the public address of that family
+    of the two families have consecutive ports (``ports_of_the_two_families_are_next``; None when a family has none to compare); for each family (``v4``, ``v6``) whether the host candidates are at the public address of that family
     (``public_addresses``: True when all are, False when one is not, None when there is no host candidate with an address, a name having none) and whether there is a server-reflexive candidate."""
     public = public_addresses() if public is None else public
     hosts = [c for c in parsed if c["type"] == "host"]
@@ -1777,7 +1817,7 @@ def relations_of(parsed: Sequence[Dict[str, Any]], public: Optional[Dict[int, An
     ports = {family: [h["port"] for h in hosts if h["protocol"] == "udp" and _family(h["address"]) == family] for family in (4, 6)}
     consecutive: Optional[bool] = None
     if ports[4] and ports[6]:
-        consecutive = any(abs(a - b) == 1 for a in ports[4] for b in ports[6])
+        consecutive = ports_of_the_two_families_are_next(ports[4], ports[6], read_kept, errors)
     host_is_public: Dict[str, Optional[bool]] = {}
     for family in (4, 6):
         addresses = [h["address"] for h in hosts if _family(h["address"]) == family]
@@ -1806,7 +1846,7 @@ def webrtc_result(state: Dict[str, Any], permission: bool, errors: List[str]) ->
         errors.append("webrtc: the page said %s" % redact(str(state["error"])))
     names = plan_names()
     return {"permission": permission, "gathering": state.get("gathering") or UNMEASURED, "ice_connection": state.get("ice_connection") or UNMEASURED, "connection": state.get("connection") or UNMEASURED,
-            "candidates": [describe_candidate(c, names) for c in parsed], "relations": relations_of(parsed), "get_user_media": state.get("gum") if permission else None}
+            "candidates": [describe_candidate(c, names) for c in parsed], "relations": relations_of(parsed, read_kept=lab.kept_udp_ports, errors=errors), "get_user_media": state.get("gum") if permission else None}
 
 
 # ---------------------------------------------------------------------------------------------------------------------------------------------- the measurement

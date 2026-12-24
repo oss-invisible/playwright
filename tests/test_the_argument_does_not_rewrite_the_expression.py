@@ -244,7 +244,8 @@ def test_the_callers_text_is_evaluated_in_one_place_and_wrapped_in_none():
     """The other defect a builder had: copies. `handle.evaluate` was fixed to
     pass the argument while `eval_on_selector`, built by hand two methods
     away, kept dropping it. Now no literal wraps the caller's text, and the
-    text is evaluated only by `_run_callers_code` and the predicate's turn.
+    text is evaluated only by the chain `_callers_code` (which
+    `_run_callers_code` walks) and by the predicate's `turn_chain`.
 
     Known-bad: evaluate `_as_script(...)` from a dispatcher method, or write a
     `typeof r === 'function'` wrapper anywhere."""
@@ -270,5 +271,5 @@ def test_the_callers_text_is_evaluated_in_one_place_and_wrapped_in_none():
                         and node.func.id == "_as_script"):
                     evaluators.add("%s::%s" % (rel, owner.name))
     assert not wrappers, wrappers
-    assert evaluators == {"_juggler/server.py::_run_callers_code",
-                          "_juggler/server.py::turn"}, evaluators
+    assert evaluators == {"_juggler/server.py::_callers_code",
+                          "_juggler/server.py::turn_chain"}, evaluators

@@ -1,5 +1,9 @@
 name: branch
 
+# A BRANCH NAMED probe/**, proof/**, study/** OR caccia/** IS NEVER MERGED, so no round starts on its pushes. A pull request from
+# such a branch into main still has its own round (tests.yml, e2e.yml); a release line has no pull_request round but this
+# one, so scratch-branches.yml refuses such a pull request into release/**.
+
 # The test rounds (tests.yml and e2e.yml) on every push of a branch that is not
 # main, so a change is judged on the commit that was pushed and not only once a
 # pull request exists. main has its own rounds (their `push` trigger), a release
@@ -23,7 +27,7 @@ on:
   push:
     # Tags do not start this workflow: with only branches filtered, a tag push
     # is not matched. The merge queue branches are rounds of their own.
-    branches-ignore: [main, "gh-readonly-queue/**", "release/**"]
+    branches-ignore: [main, "gh-readonly-queue/**", "release/**", "probe/**", "proof/**", "study/**", "caccia/**"]
 
 permissions:
   contents: read

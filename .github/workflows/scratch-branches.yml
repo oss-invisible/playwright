@@ -1,0 +1,33 @@
+name: scratch-branches
+
+# branch.yml starts no round on the pushes of probe/**, proof/**, study/** and caccia/**, and a pull request into a release line has
+# no other round of the tests: such a pull request is refused here. Rename the branch and open the pull request again.
+
+on:
+  pull_request:
+    branches: ['release/**']
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: scratch-branches-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  verdict:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: refuse a branch whose pushes run no round
+        env:
+          HEAD: ${{ github.head_ref }}
+        run: |
+          case "$HEAD" in
+            probe/*|proof/*|study/*|caccia/*)
+              echo "FAIL no round of the tests runs on a branch named probe/, proof/, study/ or caccia/: rename $HEAD and open the pull request again"
+              exit 1
+              ;;
+          esac
+          echo "the branch $HEAD has its round"

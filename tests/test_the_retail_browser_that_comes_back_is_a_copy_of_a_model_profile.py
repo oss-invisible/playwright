@@ -203,7 +203,8 @@ class _FakeSession:
     def call(self, context: str, command: str, params: Dict[str, Any]) -> Dict[str, Any]:
         assert (context, command) == ("chrome", "WebDriver:ExecuteScript") and params["args"] == [nimbus.UPDATE_DONE_PREF]
         self.looks += 1
-        return {"value": 1797400000 if self.looks > _FakeSession.updated_after else 0}
+        assert params["script"] == "return Services.prefs.getBoolPref(arguments[0], false);", "the end of the update is the bool of the loader, not the time of its timer"
+        return {"value": self.looks > _FakeSession.updated_after}
 
     def quit(self) -> int:
         self.events.append("quit")

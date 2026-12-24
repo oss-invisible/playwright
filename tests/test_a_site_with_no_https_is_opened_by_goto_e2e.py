@@ -38,7 +38,7 @@ import pytest
 from _doh_servers import DOH_HOST, DOH_PROVIDER_PREFS, DohGateway, FakeDoh, relay
 from _http_proxy import HttpProxy
 from _lab_pki import LabCa, add_ca_to_profile, launch_on_profile
-from _servers import LocalServer
+from _servers import LocalServer, taken_or_reset
 from _session_end import EndingPlaywright
 from _socks_servers import EXIT, declare_exit, forget_exit
 from invisible_core.juggler.lifecycle import Lifecycle
@@ -124,9 +124,12 @@ class SiteGateway(DohGateway):
             return super()._connect(c, host, port)
         self.connects.append((host, port))
         try:
-            upstream = socket.create_connection(("127.0.0.1", self.ports[(host, port)]), timeout=30)
+            upstream = taken_or_reset(socket.create_connection, ("127.0.0.1", self.ports[(host, port)]), timeout=30)
         except OSError:
             self._send(c, self._reply(5))
+            return
+        if upstream is None:
+            self._send(c, self._reply(0))
             return
         with upstream:
             self._send(c, self._reply(0))
@@ -147,9 +150,12 @@ class SiteProxy(HttpProxy):
             self._record("CONNECT", host, port, authorization, 502)
             self._answer(conn, 502)
             return
-        with socket.create_connection(("127.0.0.1", self.tls_port), timeout=30) as upstream:
-            self._record("CONNECT", host, port, authorization, 200)
-            self._answer(conn, 200)
+        upstream = taken_or_reset(socket.create_connection, ("127.0.0.1", self.tls_port), timeout=30)
+        self._record("CONNECT", host, port, authorization, 200)
+        self._answer(conn, 200)
+        if upstream is None:
+            return
+        with upstream:
             relay(conn, upstream)
 
     def _forward(self, conn, host, port, authorization, split, headers, rest):

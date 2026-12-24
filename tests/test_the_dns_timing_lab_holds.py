@@ -45,6 +45,7 @@ import _leaks
 import _proxy_lab as lab
 import test_a_new_name_costs_dns_time_behind_a_proxy_e2e as dns_timing
 from _waits import wait_until
+from _servers import LISTEN_QUEUE
 
 pytestmark = pytest.mark.unit
 
@@ -64,7 +65,7 @@ class Target:
     def __init__(self) -> None:
         self.listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         self.listener.bind((LOOP, 0))
-        self.listener.listen(16)
+        self.listener.listen(LISTEN_QUEUE)
         self.port = self.listener.getsockname()[1]
         self.accepted: List[socket.socket] = []
         threading.Thread(target=self._accept, daemon=True).start()
@@ -218,6 +219,28 @@ def test_the_hold_does_not_depend_on_which_connect_comes_first(proxy, target, ga
 
 def test_the_hold_of_the_connection_accepted_first_may_begin_after_the_second_has_been_answered(proxy, target, late_gate):
     the_hold_does_not_depend_on_which_connect_comes_first(proxy, target, late_gate)
+
+
+def test_a_hold_of_one_takes_the_first_connect_at_once_and_a_second_one_passes_untouched(proxy, target, gate):
+    order: List[str] = []
+    proxy.hold_first_accepted(target.port, 0.04, of=1)
+    first = Socks5Client(proxy, order, "first")
+    second = Socks5Client(proxy, order, "second")
+    try:
+        first.connect(target.port)
+        assert gate.entered.wait(DEADLINE), "the only CONNECT of the hold waited for a partner"
+        assert proxy.wait_for_both_connects_recorded(), "the record of the held CONNECT was never reported as written"
+        second.connect(target.port)
+        assert second.replied.wait(DEADLINE), "a second CONNECT of the arming was held"
+        assert not first.replied.is_set(), "the held CONNECT answered while it was held"
+        gate.open.set()
+        assert first.replied.wait(DEADLINE), "the held CONNECT never answered"
+        assert order == ["second", "first"]
+        records = connects(proxy, target.port)
+        assert [r.get("hold_ms") for r in records].count(40) == 1 and len(records) == 2, records
+    finally:
+        first.close()
+        second.close()
 
 
 def test_a_proxy_that_is_not_armed_holds_nothing(proxy, target, gate):
@@ -973,7 +996,7 @@ def test_the_https_question_is_required_where_the_arm_asked_for_it_and_the_faked
     assert dns_timing._missing(a_visit(False)) == ["the FakeDoh never received the type 65 question _1._https.n1." + ZONE], "retail, behind no proxy, asked through the FakeDoh"
     assert dns_timing._missing(a_visit(True)) == []
     assert dns_timing._missing(a_visit(False, connections=1)) == [], "behind an HTTP(S) proxy the channel asks no HTTPS record for a tunnel"
-    assert dns_timing._missing(a_visit(False, connections=1, hold=True)) == ["the FakeDoh never received the type 65 question _1._https.n1." + ZONE, "the proxy served 0 tunnel(s) to the site, the hold needs at least 2",
+    assert dns_timing._missing(a_visit(False, connections=1, hold=True)) == ["the FakeDoh never received the type 65 question _1._https.n1." + ZONE, "the proxy served 0 tunnel(s) to the site, the hold needs exactly 1",
                                                                               "0 CONNECT(s) of the visit carry hold_ms (the mark of the held one, written before its hold), exactly 1 is needed"]
     assert dns_timing._missing(a_visit(False), https_required=True) == ["the resolver of the machine never received the type 65 question _1._https.n1." + ZONE]
     assert dns_timing._missing(a_visit(True), https_required=True) == [] and dns_timing._missing(a_visit(False), https_required=False) == []

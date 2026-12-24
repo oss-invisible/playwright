@@ -40,8 +40,8 @@ hand gave up in that case and the page saw ONE `mousemove`, onto the exact centr
 
 HOW IT STAYS THE SAME AS THE CLIENT WAS. The stroke generator, the planners
 (`_behaviour`) and the discipline events are delivered under (`Pacer`) are the
-core's, unchanged; the page's motion seed is `_cursor.page_motion_seed(session
-seed, page number)`, the budget is the session's `humanize=` cap. What changed
+core's, unchanged; the hand is the session's (`session_hand(session seed)`) and
+the page number only changes the streams drawn from it, the budget is the session's `humanize=` cap. What changed
 is only who calls them, and `tests/data/pointer_golden.json` holds what the
 engine received from the client-side code of 5d9ad70 for the same seed, page
 and targets: this module must reproduce it to the last coordinate and
@@ -61,10 +61,11 @@ from dataclasses import dataclass
 from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tuple
 
 from invisible_core.juggler import (
-    Ev as _Ev, PointerPersona, Step,
+    Ev as _Ev, Step, act_nonce,
     clamp_to_viewport as _clamp,
     fit_timeline as _fit_timeline, initial_pointer, landing_point,
-    plan_aimless_move, plan_approach, plan_idle, plan_scroll,
+    path_index, plan_aimless_move, plan_approach, plan_idle, plan_scroll,
+    session_hand,
     steps_from_waypoints, tail_within,
 )
 from invisible_core.juggler.connection import (
@@ -207,15 +208,17 @@ def _normalise_waypoints(raw: Iterable[Any], max_seconds: float) -> List[Tuple[f
 class _Hand:
     """State of one page's pointer: where it is, and how it likes to move."""
 
-    __slots__ = ("seed", "max_seconds", "_profile", "persona", "x", "y",
+    __slots__ = ("seed", "page", "paths", "max_seconds", "_profile", "persona", "x", "y",
                  "busy", "action", "last_event_at", "synced")
 
-    def __init__(self, seed: int, max_seconds: float, factory: Callable[..., Any],
-                 synced: Any) -> None:
+    def __init__(self, seed: int, page: int, max_seconds: float,
+                 factory: Callable[..., Any], synced: Any) -> None:
+        # The session seed: one hand for every page and every gesture.
         self.seed = int(seed)
+        self.page = int(page)
+        self.paths = 0
         self.max_seconds = float(max_seconds)
-        self._profile = factory(self.seed)
-        self.persona = PointerPersona.from_seed(self.seed)
+        self.persona, self._profile = session_hand(self.seed, factory)
         self.x: Optional[float] = None
         self.y: Optional[float] = None
         self.busy = False
@@ -254,10 +257,11 @@ class _Hand:
                     "using the behaviour planner's instead."
                     % (type(exc).__name__, exc),
                 )
-        return initial_pointer(self.seed, (float(w), float(h)))
+        origin = self.seed if not self.page else sub_seed(self.seed, "page:%d" % self.page)
+        return initial_pointer(origin, (float(w), float(h)))
 
     def path(self, fx: float, fy: float, tx: float, ty: float) -> List[Tuple[float, float, float]]:
-        raw = self._profile.path(fx, fy, tx, ty)
+        raw = self._profile.path(fx, fy, tx, ty, index=self._next_path())
         return _normalise_waypoints(raw, self.max_seconds)
 
     def renderer(self, bounds: Tuple[float, float]) -> Callable[..., List[Any]]:
@@ -268,6 +272,7 @@ class _Hand:
         asks for is drawn by the generator.
         """
         profile = self._profile
+        next_path = self._next_path
         nominal = self.persona.sample_ms
 
         def render(start: Tuple[float, float], end: Tuple[float, float], *,
@@ -275,7 +280,7 @@ class _Hand:
                    target_w: Optional[float] = None) -> List[Any]:
             try:
                 raw = list(profile.path(start[0], start[1], end[0], end[1],
-                                        target_w=target_w))
+                                        index=next_path(), target_w=target_w))
             except TypeError:
                 # A generator predating the target_w argument. Accepting it and
                 # dropping it is better than refusing to move: pacing degrades
@@ -298,10 +303,19 @@ class _Hand:
 
         return render
 
+    def _next_path(self) -> int:
+        """The `index` of the next curve of this page's hand."""
+        self.paths += 1
+        return path_index("hand", act_nonce(self.page, self.paths))
+
+    def nonce(self, n: int) -> int:
+        """The nonce a planner draws with: the page's, never another page's."""
+        return act_nonce(self.page, n)
+
     def rng(self, tag: str) -> random.Random:
         """A per-(page, action, purpose) stream. Reproducible from the seed."""
         return random.Random(
-            sub_seed(self.seed, "%s:%d" % (tag, self.action))
+            sub_seed(self.seed, "%s:%d" % (tag, act_nonce(self.page, self.action)))
         )
 
 
@@ -354,9 +368,8 @@ class Pointer:
         if not draws or session_seed is None or not budget_s:
             return
         factory = _cursor._motion_factory()
-        seed = _cursor.page_motion_seed(session_seed, number)
         try:
-            self.hand = _Hand(seed, budget_s, factory,
+            self.hand = _Hand(session_seed, number, budget_s, factory,
                               getattr(actions, "position", None))
         except Exception as exc:  # noqa: BLE001 - a broken generator must not break clicking
             _cursor._warn_once(
@@ -592,12 +605,12 @@ class Pointer:
             # signature on its own, whatever the paths between them look like.
             steps = plan_aimless_move(
                 hand.seed, hand.persona, here, bounds,
-                nonce=hand.action, render=hand.renderer(bounds),
+                nonce=hand.nonce(hand.action), render=hand.renderer(bounds),
             )
             return tail_within(steps, budget, here, bounds)
         steps = plan_idle(
             hand.seed, hand.persona, here, bounds, gap_ms,
-            nonce=hand.action, render=hand.renderer(bounds),
+            nonce=hand.nonce(hand.action), render=hand.renderer(bounds),
         )
         return tail_within(steps, budget, here, bounds)
 
@@ -619,7 +632,7 @@ class Pointer:
 
         steps = plan_approach(
             hand.seed, hand.persona, self._here(), aim.rect, bounds,
-            nonce=hand.action, landing=aim.landing,
+            nonce=hand.nonce(hand.action), landing=aim.landing,
             render=hand.renderer(bounds),
         )
         if steps:
@@ -903,7 +916,7 @@ class Pointer:
             def plan(ticks: int, series: int) -> List[Any]:
                 return plan_scroll(
                     hand.seed, hand.persona, origin, bounds, ticks=ticks,
-                    nonce=hand.action * 2 + series,
+                    nonce=hand.nonce(hand.action * 2 + series),
                     render=hand.renderer(bounds),
                 )
 

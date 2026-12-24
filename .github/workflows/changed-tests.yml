@@ -104,9 +104,8 @@ jobs:
         if: steps.changed.outputs.count != '0'
         shell: bash
         run: |
-          mapfile -t FILES < "$RUNNER_TEMP/changed.txt"
           rc=0
-          python -m pytest "${FILES[@]}" -n 4 --dist loadfile --max-worker-restart 0 -q --tb=short -rs -p no:cacheprovider -p no:rerunfailures || rc=$?
+          python -m pytest "@$RUNNER_TEMP/changed.txt" -n 4 --dist loadfile --max-worker-restart 0 -q --tb=short -rs -p no:cacheprovider -p no:rerunfailures || rc=$?
           # 5: nothing collected, every file is all e2e.
           if [ "$rc" = "5" ]; then echo "no unit test in the changed files"; exit 0; fi
           exit $rc

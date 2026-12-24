@@ -28,6 +28,7 @@ import _proxy_lab as lab
 import _socks_servers as servers
 from _ipv6_documentation import V6_EXIT
 from _lab_pki import LabCa
+from _servers import LISTEN_QUEUE
 
 pytestmark = pytest.mark.unit
 
@@ -182,7 +183,7 @@ def test_a_host_of_serve_hosts_is_served_where_it_was_told_and_not_at_the_echo(t
     hosts = _hosts()
     listener = socket.socket()
     listener.bind(("127.0.0.1", 0))
-    listener.listen(4)
+    listener.listen(LISTEN_QUEUE)
 
     def serve():
         try:

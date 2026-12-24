@@ -331,7 +331,7 @@ def test_the_workflows_that_had_apt_in_their_legs_call_linux_deps(workflow, call
 def test_the_legs_of_e2e_yml_that_start_a_display_install_the_repository_of_the_one_list():
     jobs = jobs_of((WORKFLOWS / "e2e.yml").read_text(encoding="utf-8"))
     legs = {j for j, c in jobs.items() if "xvfb-run" in c}
-    assert legs == {"e2e-linux", "e2e-network", "e2e-network-cells", "e2e-fakeweb", "e2e-host", "e2e-page", "e2e-page-final"}, legs
+    assert legs == {"e2e-linux", "e2e-network", "e2e-network-cells", "e2e-fakeweb", "e2e-host", "e2e-load", "e2e-page", "e2e-page-final", "e2e-rows"}, legs
     for leg in legs:
         assert "linux-deps-e2e" in needs_of(jobs[leg]), leg
     pkgs = re.search(r"(?m)^      packages: (.+)$", jobs["linux-deps-e2e"]).group(1).split()

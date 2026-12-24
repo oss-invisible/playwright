@@ -2,6 +2,9 @@
 
 The pages, the reads and the expected values are those of ``test_the_release_of_a_gesture_leaves_the_popup_in_front_e2e.py`` (imported, not copied). The retail record is held to the expected
 values too, so that they come from the reference.
+
+The reference is retail Firefox on WINDOWS: under an Xvfb display with no window manager the retail popup takes no focus (run 51486927515), so the rows of Windows run this file; ours is read on both
+systems by the gesture test.
 """
 from __future__ import annotations
 
