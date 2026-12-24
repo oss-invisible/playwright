@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict
 
 from _retail_reference import Driver, PlaywrightDriver, retail_executable
-from _stock_twin import MARIONETTE_ARGS, BrokenControl, Chrome
+from _stock_twin import MARIONETTE_ARGS, PRODUCT_FOCUS_PREFS, BrokenControl, Chrome
 from _window_origin import launch_case
 
 DATA = Path(__file__).resolve().parent / "data"
@@ -73,7 +73,7 @@ def record_for(name: str, firefox_binary: str) -> Dict[str, Any]:
 
 def ours_alone(case: str, firefox_binary: str, measure: Callable[[Driver], Dict[str, Any]]) -> Dict[str, Any]:
     """Ours, launched and driven as ``run_retail_twin`` launches and drives it."""
-    with launch_case(firefox_binary, case, extra_args=MARIONETTE_ARGS, extra_prefs={"marionette.port": 0}) as browser:
+    with launch_case(firefox_binary, case, extra_args=MARIONETTE_ARGS, extra_prefs={**PRODUCT_FOCUS_PREFS, "marionette.port": 0}) as browser:
         page = browser.new_page()
         chrome = Chrome(page)
         try:

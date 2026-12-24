@@ -123,7 +123,7 @@ def test_six_popups_kept_open_sit_where_retail_puts_them(firefox_binary, dpr):
         sites.route("A", "/popup", "<!doctype html><title>popup</title>")
         url = sites.url("A", "/main")
 
-        with RetailSession(retail_executable(), dpr) as session:
+        with RetailSession(retail_executable(), dpr, reads_focus=True) as session:
             retail_driver = RetailDriver(session)
             session.call("content", "WebDriver:MaximizeWindow", {})
             panel = retail_driver.chrome.script(SCREEN_JS)

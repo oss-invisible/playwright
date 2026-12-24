@@ -193,7 +193,7 @@ def _retail_paste_after_copy(page_url, at):
     """What the page read in retail Firefox 159 on Windows when a selection it copied was pasted at `at`."""
     from _retail_reference import RetailDriver, RetailSession, retail_executable
 
-    with RetailSession(retail_executable(), 1.0) as session:
+    with RetailSession(retail_executable(), 1.0, reads_focus=True) as session:
         session.set_inner_size((800, 500))
         driver = RetailDriver(session)
         driver.goto(page_url)

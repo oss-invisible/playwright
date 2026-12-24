@@ -134,7 +134,7 @@ def retail_at():
             scale = _declared(seed, "en-US")["win.dpr"]
             if scale not in by_scale:
                 with served() as (sites, top):
-                    with RetailSession(retail_executable(), scale, RETAIL_PREFS) as session:
+                    with RetailSession(retail_executable(), scale, RETAIL_PREFS, reads_focus=True) as session:
                         by_scale[scale] = walk(RetailDriver(session), sites, top)
             reads = by_scale[scale]
             assert not unread(reads), "(road, name) the retail did not read: %r" % unread(reads)

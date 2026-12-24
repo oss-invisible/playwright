@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import pytest
 from _fission_frames import Sites
-from _stock_twin import MARIONETTE_ARGS, Chrome
+from _stock_twin import MARIONETTE_ARGS, PRODUCT_FOCUS_PREFS, Chrome
 from _waits import GESTURE_NEVER_EXPIRES
 from _window_origin import DEADLINE_S, launch_case, wait_for
 
@@ -48,7 +48,7 @@ POPUP = "<!doctype html><meta charset=utf-8><title>popup</title><body>popup"
 
 def test_a_popup_of_a_context_closed_right_after_it_leaves_no_window(firefox_binary, monkeypatch):
     monkeypatch.setenv("MOZ_REMOTE_ALLOW_SYSTEM_ACCESS", "1")      # the chrome-scope reads
-    prefs = dict(GESTURE_NEVER_EXPIRES, **{"marionette.port": 0})
+    prefs = {**GESTURE_NEVER_EXPIRES, **PRODUCT_FOCUS_PREFS, "marionette.port": 0}
     with Sites() as sites, launch_case(firefox_binary, CASE, extra_args=MARIONETTE_ARGS, extra_prefs=prefs) as browser:
         sites.route("A", "/opener", PAGE)
         sites.route("A", "/popup", POPUP)
