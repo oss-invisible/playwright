@@ -38,6 +38,18 @@ import socketserver
 LISTEN_QUEUE = 128
 
 
+def taken_or_reset(open_connection, *args, **kwargs):
+    """What ``open_connection`` gives, or None when the far end took the connection and reset it before the call came back.
+
+    A real proxy has already answered success by then and closes the tunnel: a lab proxy does the same with None. Without this
+    the answer depends on which of the RST and the return of ``connect`` comes first. A refused connect still raises.
+    """
+    try:
+        return open_connection(*args, **kwargs)
+    except ConnectionResetError:
+        return None
+
+
 class LocalServer(socketserver.ThreadingTCPServer):
     daemon_threads = True
     # What `http.server.HTTPServer` sets, for the tests that bind a port they

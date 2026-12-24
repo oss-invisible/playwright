@@ -71,7 +71,7 @@ import weakref
 from typing import Callable, Dict, List, Optional, Set, Tuple
 
 from _lab_echo import NoRoute, connect, route
-from _servers import LISTEN_QUEUE
+from _servers import LISTEN_QUEUE, taken_or_reset
 from _udp_sockets import ignore_port_unreachable
 
 #: The name the product's STUN probe sends through the relay. The relay maps it
@@ -914,11 +914,14 @@ class Gateway:
             self._send(c, self._reply(2))      # not allowed: the gateway carries nothing outside the lab
             return
         try:
-            up = connect(echo_source_of(self.server), target) if target == echo else self._open_upstream(target)
+            up = (taken_or_reset(connect, echo_source_of(self.server), target) if target == echo
+                  else taken_or_reset(self._open_upstream, target))
         except OSError:
             self._send(c, self._reply(5))
             return
         self._send(c, self._reply(0))
+        if up is None:
+            return
         c.settimeout(None)
         up.settimeout(None)
 
@@ -1310,12 +1313,16 @@ class Socks5TcpOnly:
                 conn.close()
                 return
             try:
-                upstream = connect(echo_source_of(self.server), target) if echo is not None else socket.create_connection(target, timeout=30)
+                upstream = (taken_or_reset(connect, echo_source_of(self.server), target) if echo is not None
+                            else taken_or_reset(socket.create_connection, target, timeout=30))
             except OSError:
                 conn.sendall(b"\x05\x04\x00\x01\x00\x00\x00\x00\x00\x00")  # host unreachable
                 conn.close()
                 return
             conn.sendall(b"\x05\x00\x00\x01\x00\x00\x00\x00\x00\x00")  # success
+            if upstream is None:
+                conn.close()
+                return
             self._relay(conn, upstream)
         except Exception:
             try:
