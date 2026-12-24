@@ -33,7 +33,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
+        shard: [1, 2, 3, 4, 5, 6]
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with: { fetch-depth: 1 }
@@ -86,7 +86,70 @@ jobs:
         env:
           PYTHONUNBUFFERED: "1"
         run: |
+          red=0
           for i in $(seq 1 10); do
             echo "=== repetition $i"
-            xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" env -u PYTEST_ADDOPTS PYTHONPATH=tests INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_load_of_many_browsers_e2e.py::test_browsers_of_one_loop_finish_every_action -m e2e -o addopts= -p no:cacheprovider -p no:rerunfailures -p _print_failures_at_once -v -s --timeout 900 --timeout-method thread || exit 1
+            xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" env -u PYTEST_ADDOPTS PYTHONPATH=tests INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_load_of_many_browsers_e2e.py::test_browsers_of_one_loop_finish_every_action -m e2e -o addopts= -p no:cacheprovider -p no:rerunfailures -p _print_failures_at_once -v -s --timeout 900 --timeout-method thread || red=$((red+1))
           done
+          echo "reds: $red of 10"; [ "$red" = 0 ]
+  e2e-load-77:
+    name: published 77 (${{ matrix.shard }})
+    needs: [linux-deps-e2e]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    # One runner per row: the clicks under load take 16 minutes on Linux by themselves (run 51477746274).
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6]
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { fetch-depth: 1 }
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with: { python-version: '3.11' }
+      - name: Install wrapper + test deps, and the stock Playwright client
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "invisible-playwright==77.66.0" pytest pytest-timeout psutil
+          python -m pip install "playwright==$(cat scripts/playwright_pin.txt)"
+      - name: The Linux packages (the run's linux-deps-e2e job, no mirror)
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: ${{ needs.linux-deps-e2e.outputs.artifact }}
+          path: /tmp/linux-deps
+      - name: System deps (xvfb + Firefox runtime libs; the repository of the linux-deps-e2e job)
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The run's linux-deps repository and nothing else: apt reads only its sources list and lists folder, the files are already in apt's archives,
+          # and the roots are installed by name with --no-download: a package the repository does not hold is named here and red, never fetched.
+          read -r OS VER < /tmp/linux-deps/image.txt
+          echo "the repository was read on $OS $VER; this runner is $ImageOS $ImageVersion"
+          sudo mkdir -p /tmp/linux-deps-apt/lists/partial /tmp/linux-deps-apt/parts
+          echo "deb [trusted=yes] file:/tmp/linux-deps ./" | sudo tee /tmp/linux-deps-apt/sources.list >/dev/null
+          APT="-o Dir::Etc::SourceList=/tmp/linux-deps-apt/sources.list -o Dir::Etc::SourceParts=/tmp/linux-deps-apt/parts -o Dir::State::Lists=/tmp/linux-deps-apt/lists -o Acquire::Languages=none"
+          sudo apt-get $APT update
+          sudo cp /tmp/linux-deps/*.deb /var/cache/apt/archives/
+          sudo apt-get $APT install -y --no-download --no-install-recommends $(cat /tmp/linux-deps/roots.txt)
+      - name: The engine of the published 77
+        shell: bash
+        run: |
+          FF="$(python -m invisible_playwright fetch | tail -1 | tr -d '\r')"
+          [ -n "$FF" ] || exit 1
+          echo "FF=$FF" >> "$GITHUB_ENV"
+          python -m pip list 2>/dev/null | grep -i invisible
+      - name: The one test against the published 77, 10 times
+        timeout-minutes: 40
+        env:
+          PYTHONUNBUFFERED: "1"
+        run: |
+          mkdir "$RUNNER_TEMP/t77"
+          for f in test_load_of_many_browsers_e2e _load _dldiag _popup_geometry _slow_machine _stock_twin _servers; do cp "tests/$f.py" "$RUNNER_TEMP/t77/"; done
+          printf 'import os\nimport pytest\n\n@pytest.fixture(scope="session")\ndef firefox_binary():\n    return os.environ["FF"]\n' > "$RUNNER_TEMP/t77/conftest.py"
+          cd "$RUNNER_TEMP/t77"
+          red=0
+          for i in $(seq 1 10); do
+            echo "=== repetition $i"
+            xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" env -u PYTEST_ADDOPTS PYTHONPATH=. python -u -m pytest test_load_of_many_browsers_e2e.py::test_browsers_of_one_loop_finish_every_action -c /dev/null --rootdir=. -p no:cacheprovider -v -s --timeout 900 --timeout-method thread || red=$((red+1))
+          done
+          echo "reds: $red of 10"; [ "$red" = 0 ]

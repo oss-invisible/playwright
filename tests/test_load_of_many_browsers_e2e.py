@@ -12,12 +12,14 @@ from collections import Counter
 
 import pytest
 
+import _dldiag
 import _load
 from _popup_geometry import in_a_thread_of_its_own
 from _slow_machine import slow_machine
 from _stock_twin import stock_client
 
 pytestmark = pytest.mark.e2e
+_dldiag.install()
 
 BROWSERS = 6
 CYCLES = 5
@@ -62,6 +64,7 @@ def test_browsers_of_one_loop_finish_every_action(firefox_binary):
     from invisible_playwright.async_api import InvisiblePlaywright
 
     async def cycle(browser, base):
+        born = time.monotonic()
         context = await browser.new_context()
         await context.route("**/again*", lambda route: route.continue_())
         page = await context.new_page()
@@ -84,6 +87,7 @@ def test_browsers_of_one_loop_finish_every_action(firefox_binary):
         except Exception:
             received = await page.evaluate(_load._RECEIVED)
             print("DL DIAG page %s url %s log %s received %s now %.3f" % (page._impl_obj._guid, page.url, log, received, time.monotonic()), flush=True)
+            _dldiag.dump(born)
             raise
         await context.close()
 
