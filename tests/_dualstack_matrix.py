@@ -1933,25 +1933,7 @@ def context_webrtc_columns(record: Dict[str, Any], context: str, road: Optional[
 #: The further connections the page makes where its host ports are judged (the check ``host-ports`` and its reference), and the longest climb between two ports of one connection that still is one.
 HOST_PORTS_REPEATS = 2
 HOST_PORTS_CLIMB = 64
-#: The dynamic UDP ports of Windows, the range a port 0 comes from and ours too: after the last comes the first.
-HOST_PORTS_DYNAMIC = (49152, 65535)
-
-
-def host_port_climbs(ports: Sequence[int], kept: Sequence[Sequence[int]] = ()) -> List[int]:
-    """The climbs between the ports of one connection, counted in the ports the system could give: the ports of the ``kept`` blocks between two of them do not count, so 1 is the next port it could give. With every port in
-    ``HOST_PORTS_DYNAMIC`` the ports are on a circle and the longest climb is left out: it is the stretch the connection did not go through."""
-    ordered = sorted(ports)
-    first, last = HOST_PORTS_DYNAMIC
-
-    def held(low: int, high: int) -> int:
-        return sum(max(0, min(end, high) - max(start, low) + 1) for start, end in kept)
-
-    climbs = [b - a - held(a + 1, b - 1) for a, b in zip(ordered, ordered[1:])]
-    if all(first <= port <= last for port in ordered):
-        low, high = ordered[0], ordered[-1]
-        climbs.append((last - high) + (low - first) + 1 - held(high + 1, last) - held(first, low - 1))
-        climbs.remove(max(climbs))
-    return climbs
+HOST_PORTS_DYNAMIC, host_port_climbs = cells.HOST_PORTS_DYNAMIC, cells.host_port_climbs   # the one rule of the ports, shared with ``cells.ports_of_the_two_families_are_next``
 
 
 def host_ports_reading(webrtc: Any) -> str:
