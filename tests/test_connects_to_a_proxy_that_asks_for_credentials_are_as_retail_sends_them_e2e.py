@@ -29,12 +29,13 @@ What is counted, in two places, and no CONNECT without credentials of ours escap
 
 The verdict. The control first (``BrokenControl`` otherwise, no finding about ours): every record of retail has a ``seq``, every page of retail loaded and every fetch ended, the proxy asked retail for the credentials in the start (the birth and part 1 together, at any destination: retail with the login saved meets the first demand at the birth, on the calls of the background such as the remote
 settings, and then sends the credentials from the first request), and retail had a CONNECT served in every part. The expected numbers are the ones of the retail run of the same test, never what the code of ours gives today. Then ours, at every destination:
-  1. THE START, the birth and part 1 together: the requests without credentials of ours are not more than the ones of retail in the same two. The first challenge of the proxy can fall on any port: retail meets it on a tunnel to a
-     site, ours may meet it first on another (the tunnel of the DoH of the user at the birth, the question of the exit), so the two are counted together and by destination, and the number is not fixed (it depends on how many
-     connections a browser opens in parallel before the first answer);
+  1. THE EVENT, the whole run: no request without credentials of ours arrives on a connection the proxy accepted after it had sent its first 407 (``after_demand``), except the declared counter of launches (``COUNTER_DESTINATION``).
+     Retail has none (else ``BrokenControl``). How many leave before that 407 is not judged: it is how many connections a browser opens in parallel before the first answer, a matter of timing;
   2. EVERY LATER PART (2..``SEGMENTS``): ``o[k] <= r[k]`` at every destination. Retail has none after the first answer taught it the credentials, so ours has none: a CONNECT without credentials to a new tunnel is red whatever its port;
   3. a CONNECT served at the port of the site in every part 1..``SEGMENTS`` (a client that sends no CONNECT at all would also have no ``auth_failed``).
 The message prints both vectors at the port of the site, both vectors at every destination, and the destinations (``host:port``) of the requests without credentials.
+
+Both browsers come back on a profile that has already run behind a proxy (retail: the second launch below; ours: a first launch behind a proxy of its own, not judged, then the judged one on the same directory).
 
 How retail is given the credentials: TWO launches of one profile, as a user who saved the login and comes back. A retail user types the credentials in the dialog the proxy's ``407`` opens and lets Firefox save them; the login
 manager then has them. A control that saved the login in the launch that also visits the lab failed before any of ours ran (run 50549935938, Firefox 159: a navigation that never ended on Linux, an unexpected alert on Windows): the browser's own
@@ -250,9 +251,10 @@ def everywhere_by_part(records: Sequence[Mapping[str, Any]], outcome: str) -> Tu
 
 
 def read_arm(records: Sequence[Mapping[str, Any]], port: int, problems: List[str]) -> Dict[str, Any]:
-    """What a proxy recorded for one browser: the vectors at the port of the site (birth first), the requests without credentials at every destination by part (``all``) and where they went (``where``), and the records that have no ``seq``."""
+    """What a proxy recorded for one browser: the vectors at the port of the site (birth first), the requests without credentials at every destination by part (``all``) and where they went (``where``), the destinations of those on a connection opened after the first 407 (``late``), and the records that have no ``seq``."""
     everywhere, where = everywhere_by_part(records, AUTH_FAILED)
     return {"unsigned": count_with_birth(records, port, AUTH_FAILED), "served": count_with_birth(records, port, SERVED), "all": everywhere, "where": where,
+            "late": [destination(r) for r in records if r.get("outcome") == AUTH_FAILED and r.get("after_demand")],
             "unnumbered": sum(1 for r in records if not isinstance(r.get("seq"), int)), "problems": problems}
 
 
@@ -292,8 +294,8 @@ def exit_problem(proxy_records: Sequence[Mapping[str, Any]], echo_records: Seque
 
 def _vectors(arm: Mapping[str, Any]) -> str:
     seen = [(part, _destinations(arm["where"][part])) for part in range(len(arm.get("where", ()))) if arm["where"][part]]
-    return ("at the port of the site, without credentials: birth %s, parts %s; served: birth %s, parts %s; at every destination, without credentials: birth %s, parts %s; destinations: %s"
-            % (arm["unsigned"][:1], arm["unsigned"][1:], arm["served"][:1], arm["served"][1:], arm["all"][:1], arm["all"][1:], "; ".join("%s: %s" % ("birth" if part == BIRTH else "part %d" % part, text) for part, text in seen) or "none"))
+    return ("at the port of the site, without credentials: birth %s, parts %s; served: birth %s, parts %s; at every destination, without credentials: birth %s, parts %s; destinations: %s; on a connection opened after the first 407: %s"
+            % (arm["unsigned"][:1], arm["unsigned"][1:], arm["served"][:1], arm["served"][1:], arm["all"][:1], arm["all"][1:], "; ".join("%s: %s" % ("birth" if part == BIRTH else "part %d" % part, text) for part, text in seen) or "none", ", ".join(sorted(arm.get("late", ()))) or "none"))
 
 
 def control_problems(retail: Mapping[str, Any]) -> List[str]:
@@ -311,11 +313,17 @@ def control_problems(retail: Mapping[str, Any]) -> List[str]:
     for part, served in enumerate(retail["served"][1:], 1):
         if served < 1:
             problems.append("retail had no CONNECT served in part %d: its credentials did not arrive or its tunnel did not open" % part)
+    if retail.get("late"):
+        problems.append("retail opened a connection after the first 407 and sent no credentials on it (%s): the event this verdict is judged by does not hold for retail" % ", ".join(sorted(retail["late"])))
     return problems
 
 
+#: The declared exception: the counter of launches (series, platform/launch-counter), one request per process that retail does not send (tests/gates/proxy_requests_beyond_stock.json).
+COUNTER_DESTINATION = "github.com:443"
+
+
 def ours_problems(ours: Mapping[str, Any], retail: Mapping[str, Any]) -> List[str]:
-    """Why ours is red against a retail run that can be trusted (empty: it is not): the requests without credentials of the start (the birth and part 1 together) and of every later part, at every destination, and a part with no CONNECT served."""
+    """Why ours is red against a retail run that can be trusted (empty: it is not): a request without credentials on a connection opened after the first 407 (in the whole run), more of them than retail in a later part, at every destination, and a part with no CONNECT served."""
     problems = list(ours["problems"])
     if ours.get("exit"):
         problems.append(ours["exit"])
@@ -324,13 +332,13 @@ def ours_problems(ours: Mapping[str, Any], retail: Mapping[str, Any]) -> List[st
         return problems + [lab]
     if any(len(ours[name]) != SEGMENTS + 1 for name in ("unsigned", "served", "all")):
         return problems + ["the proxy of ours recorded %d MARK records, %d are needed" % (len(ours["unsigned"]) - 1, SEGMENTS)]
-    for part in range(1, SEGMENTS + 1):
-        if part == 1:
-            started, allowed = ours["all"][BIRTH] + ours["all"][1], retail["all"][BIRTH] + retail["all"][1]
-            if started > allowed:
-                problems.append("part 1: %d request(s) without credentials sent to the proxy from the birth to the end of part 1, at any destination (%s); retail sent %d" % (started, _where(ours, (BIRTH, 1)), allowed))
-        elif ours["all"][part] > retail["all"][part]:
+    late = sorted(d for d in ours.get("late", ()) if d != COUNTER_DESTINATION)
+    if late:
+        problems.append("%d request(s) without credentials on a connection opened after the proxy had sent its first 407 (%s); retail sent none" % (len(late), ", ".join(late)))
+    for part in range(2, SEGMENTS + 1):
+        if ours["all"][part] > retail["all"][part]:
             problems.append("part %d: %d request(s) without credentials sent to the proxy, at any destination (%s); retail sent %d" % (part, ours["all"][part], _where(ours, (part,)), retail["all"][part]))
+    for part in range(1, SEGMENTS + 1):
         if ours["served"][part] < 1:
             problems.append("part %d: no CONNECT served to the site (the proxy serves only a CONNECT that has the credentials)" % part)
     return problems
@@ -512,6 +520,10 @@ def _retail_arm(lab: Lab, kind: str, tops: Sequence[str], thirds: Sequence[str],
 
 
 def _ours_arm(lab: Lab, kind: str, trust_model: Any, directory: Any, tops: Sequence[str], thirds: Sequence[str], preconnects: Sequence[str]) -> Dict[str, Any]:
+    with _echoes(lab) as echoes:      # the first launch of the profile, as retail's: its proxy and its echoes are its own and nothing of it is judged
+        with ours_tab(lab, kind, trust_model, directory, credentials=(USER, PASSWORD), echoes=echoes) as (_evaluate, _pause, goto, _proxy):
+            goto(lab.page_url())
+    _stage("%s: ours first launch ended" % kind)
     since = time.perf_counter()
     with _echoes(lab) as echoes:
         with ours_tab(lab, kind, trust_model, directory, credentials=(USER, PASSWORD), echoes=echoes, routes=number_the_birth) as (evaluate, pause, goto, proxy):
