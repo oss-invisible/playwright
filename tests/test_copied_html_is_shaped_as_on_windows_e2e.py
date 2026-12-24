@@ -197,14 +197,14 @@ def _retail_paste_after_copy(page_url, at):
         session.set_inner_size((800, 500))
         driver = RetailDriver(session)
         driver.goto(page_url)
-        # Marionette reads the page through Xrays: the page's own globals are behind wrappedJSObject
-        driver.eval("(window.wrappedJSObject.step = 'copy', window.wrappedJSObject.done = window.wrappedJSObject.pasted = '')")
+        # Marionette may read the page through Xrays (the page's own globals are then behind wrappedJSObject) or in its own window
+        driver.eval("((window.wrappedJSObject || window).step = 'copy', (window.wrappedJSObject || window).done = (window.wrappedJSObject || window).pasted = '')")
         driver.click(50, 25)
-        assert wait_until(lambda: driver.eval("window.wrappedJSObject.done") == "copy", 30, lambda: driver.wait_for_timeout(100)), "BROKEN CONTROL: retail never copied"
+        assert wait_until(lambda: driver.eval("(window.wrappedJSObject || window).done") == "copy", 30, lambda: driver.wait_for_timeout(100)), "BROKEN CONTROL: retail never copied"
         driver.click(*at)
         driver.chrome.script('Services.wm.getMostRecentWindow("navigator:browser").goDoCommand("cmd_paste"); return "{}";')
-        assert wait_until(lambda: driver.eval("window.wrappedJSObject.pasted") == "copy", 30, lambda: driver.wait_for_timeout(100)), "BROKEN CONTROL: retail never pasted"
-        return driver.eval("window.wrappedJSObject.r")
+        assert wait_until(lambda: driver.eval("(window.wrappedJSObject || window).pasted") == "copy", 30, lambda: driver.wait_for_timeout(100)), "BROKEN CONTROL: retail never pasted"
+        return driver.eval("(window.wrappedJSObject || window).r")
 
 
 #: `DataTransfer.types` of that paste, in order, as retail Firefox 159 on Windows gives them (measured by the test below, whose Windows leg holds the constant against retail).
