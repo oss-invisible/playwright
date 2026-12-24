@@ -180,6 +180,26 @@ def test_a_listed_failure_that_stock_is_recorded_to_share_stays_red_when_stock_p
     assert any("stock.tsv says failed, stock gave passed" in r for r in reds({("linux", "m::b"): "F178z"}, results, stock=recorded, fresh_stock=True))
 
 
+@pytest.mark.parametrize("system", ["linux", "windows"])
+def test_a_stock_side_that_fails_more_tests_than_ever_seen_is_red(system):
+    most = judge.MOST_STOCK_ALONE_FAILED[system]
+    stock = {(system, f"m::{n}"): "passed" for n in range(most + 1)}
+    mine = {f"m::{n}": ("passed", "") for n in range(most + 1)}
+
+    def run_with(failed):
+        fresh = {f"m::{n}": ("failed" if n < failed else "passed", "") for n in range(most + 1)}
+        return reds({}, {("ours", system): mine, ("stock", system): fresh}, stock=stock, fresh_stock=True)
+
+    assert run_with(most) == []
+    said = run_with(most + 1)
+    assert len(said) == 1 and f"stock failed this time {most + 1} tests" in said[0]
+
+
+def test_the_most_tests_stock_may_fail_alone_only_goes_down():
+    assert sorted(judge.MOST_STOCK_ALONE_FAILED) == sorted(judge.SYSTEMS)
+    assert all(judge.MOST_STOCK_ALONE_FAILED[system] <= 1 for system in judge.SYSTEMS)
+
+
 def errors(*ranges):
     return [f"error{n}" for r in ranges for n in r]
 

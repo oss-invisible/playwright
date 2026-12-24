@@ -518,6 +518,7 @@ def execute(world: World, run_id: str, executor: str, side: str, case: Dict[str,
     processes: Dict[int, str] = {}
     roles: Dict[int, str] = {}
     process_counts: Optional[Dict[str, int]] = None
+    unread_processes: List[Dict[str, Any]] = []
     with open(stderr_file, "w", encoding="utf-8") as stderr:
         if channel:      # the executor asks on its standard output and is answered on its standard input (``_relay_marks``); it prints nothing else, and what its browser prints there is read and dropped
             process = subprocess.Popen(argv, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=stderr, text=True)
@@ -548,7 +549,7 @@ def execute(world: World, run_id: str, executor: str, side: str, case: Dict[str,
                 value = watcher.stop()
             if tree is not None:
                 processes = tree.stop()
-                roles, process_counts = tree.roles(), tree.process_counts()
+                roles, process_counts, unread_processes = tree.roles(), tree.process_counts(), tree.unread_processes()
     if relay is not None:
         relay.join(MARK_RELAY_JOIN_S)      # it ends at the end of the standard output of the executor
         with contextlib.suppress(OSError, ValueError):
@@ -576,6 +577,7 @@ def execute(world: World, run_id: str, executor: str, side: str, case: Dict[str,
         record["udp_probe"] = probe
     if asks:      # the questions the processes of the run put to the resolver of the machine (kept in the report with the rest of the record)
         record["machine_resolver"] = machine_questions(world, net, marks, mark_id, question, question_sent, processes, roles, process_counts)
+        record["machine_resolver"]["unread_processes"] = unread_processes      # which processes ``processes["unread"]`` counts, with their state and seconds: recorded, never judged
     names = {r.name for r in roads}
     slices = matrix.slices_of(world.since(marks, world.services_log), [world.since(marks, path) for path in world.proxy_logs], names)
     data = matrix.RunData(record=record, declared=value, extra=dict(record.get("extra") or {}), mozlog=carried, dns_path=lab.dns_path_of(world.description), relay_probe=relay_probe, **resolver_logs(world, marks), **slices)

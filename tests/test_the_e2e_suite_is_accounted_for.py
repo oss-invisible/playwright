@@ -56,6 +56,10 @@ _BOTH = ("linux", "windows")
 EXCLUDED = {
     "tests/test_a_new_page_takes_the_focus_as_on_retail_e2e.py::test_retail_after_a_close":
         (("linux",), "the reference of a close is retail Firefox on Windows: the rows of Windows run it; a stock Firefox on Linux under an Xvfb with no window manager is not that reference and is red in two of its three cases (run 51428762047)"),
+    "tests/test_a_screencast_shows_the_window_and_not_what_is_under_its_edge_e2e.py":
+        (_BOTH, "wrapper.e2e.fakeweb: the frame of our screencast against that of Playwright's own Firefox, which only the legs of that row install; the whole-suite rows have no reference"),
+    "tests/test_what_the_program_asks_arrives_as_with_stock_e2e.py":
+        (_BOTH, "wrapper.e2e.fakeweb: what the program asks, on Playwright's own Firefox and on ours, which only the legs of that row install; the whole-suite rows have no reference"),
     "tests/test_sizes_are_counted_as_on_stock_e2e.py":
         (_BOTH, "wrapper.e2e.fakeweb: the same steps on Playwright's own Firefox and on ours, which only the legs of that row install; the whole-suite rows have no reference"),
     "tests/test_ab_oracle_e2e.py":
@@ -207,6 +211,8 @@ EXCLUDED = {
         (("windows",), "skips on Windows: the POSIX leg does not execute there, the pipe travels as inheritable HANDLEs"),
     "tests/test_screenshot_of_text_returns_linux_e2e.py::test_a_screenshot_of_a_page_with_text_returns":
         (("windows",), "skips on Windows: the Linux text path"),
+    "tests/test_the_os_acting_on_the_window_does_not_break_the_session_windows_e2e.py":
+        (("linux",), "Windows only: it minimizes the window and moves the real pointer with user32 (ShowWindow, SetCursorPos); Linux has no such calls and its windows are on an owned display no user acts on"),
     "tests/test_the_windows_version_is_the_declared_one_e2e.py":
         (("linux",), "skips on Linux: the engine declares the version of Windows only on Windows (the process environment block is a Windows structure), and its refusal of a missing declaration is a Windows start"),
     "tests/test_a_windows_host_below_the_declared_builds_opens_a_page_e2e.py":
@@ -221,7 +227,7 @@ EXCLUDED = {
         (("linux",), "skips on Linux: the parental controls the engine declares off are read from the registry of Windows"),
 }
 #: Changed by hand, together with the list above: an exclusion is a test the candidate does not run, and it may not be added in silence.
-EXCLUDED_COUNT = 82
+EXCLUDED_COUNT = 85
 
 
 @functools.lru_cache(maxsize=None)

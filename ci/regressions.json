@@ -627,6 +627,17 @@
   "added": "2026-12-16"
  },
  {
+  "test": "tests/test_a_refused_road_reaches_the_caller_e2e.py::test_a_road_the_engine_refuses_reaches_the_caller_and_is_sent_again",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a road the engine refused on a change of exit reached nobody and the session believed it was sent",
+  "fix": "oss-invisible/playwright@43a3a8c513d766525ee3abb362db357b2e5bd9bd",
+  "pr": "oss-invisible/playwright#734",
+  "added": "2026-12-23"
+ },
+ {
   "test": "tests/test_the_fake_doh_holds_an_answer_for_the_whole_delay.py::test_an_answer_held_over_h2_is_never_released_before_its_delay",
   "os": [
    "windows"
@@ -1555,6 +1566,13 @@
   "fix": "oss-invisible/playwright@b9545fcf23cfe4554e2d44212f364a80dcf83c66",
   "pr": "oss-invisible/playwright#694",
   "added": "2026-12-18"
+ },
+ {
+  "test": "tests/test_every_fake_server_listens_with_the_queue_of_a_real_server.py::test_no_test_file_listens_with_a_number_of_its_own",
+  "defect": "the servers of the tests listened with a queue of their own, smaller than a real server's, and a page that opens many connections at once could be refused",
+  "fix": "oss-invisible/playwright@7f73e26a67a88100af64ccd4b36d84fa777aee91",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-23"
  },
  {
   "test": "tests/test_realness_behind_a_declared_exit_e2e.py::test_the_whole_browser_trusts_the_certificate_of_the_lab_doh",
@@ -5783,6 +5801,17 @@
   "added": "2026-12-23"
  },
  {
+  "test": "tests/test_a_refused_file_chooser_subscription_is_kept_e2e.py::test_a_refused_subscription_is_kept_and_the_page_answers",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the engine's error on the file chooser subscription, sent with no reply, reached nobody",
+  "fix": "oss-invisible/playwright@4cedb9f44de5f241f419da9c65c12f7aa8f96d6b",
+  "pr": "oss-invisible/playwright#710",
+  "added": "2026-12-23"
+ },
+ {
   "test": "tests/test_no_test_replaces_a_function_of_the_time_module.py::test_no_file_of_the_tests_replaces_a_function_of_the_time_module",
   "os": [
    "linux",
@@ -6216,6 +6245,17 @@
   "why_os": "the declared frame of a window is added by our GTK code; on Windows the frame is the system's own"
  },
  {
+  "test": "tests/test_the_count_of_the_ping_processes_of_a_run_does_not_depend_on_the_polling_alone.py::test_a_process_seen_before_the_end_of_its_exec_is_read_again_until_it_has_its_own_line_and_a_zombie_stays_unread_with_its_state_and_seconds",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the dual-stack lab read the command line of a process once: a ping process seen before the end of its exec stayed unread, and its questions turned the cell red as not measured (run 51417491378)",
+  "fix": "oss-invisible/playwright@acaf70118321763ef0354bbf7e37d52b4f1e7466",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-23"
+ },
+ {
   "test": "tests/test_dualstack_services.py::test_the_name_of_the_stun_answers_a_client_after_the_literal_did_whatever_order_its_requests_arrive_in",
   "os": [
    "linux",
@@ -6313,5 +6353,16 @@
   "fix": "oss-invisible/firefox_antidetect_patch@0000000000000000000000000000000000000000",
   "pr": "oss-invisible/firefox_antidetect_patch#0",
   "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_every_file_of_a_row_that_e2e_yml_runs_by_name_is_named_in_a_step_there.py::test_the_rows_the_branch_round_took_only_in_part_or_not_at_all_are_run_whole",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "20 files counted in the rows wrapper.e2e.doh, doh_native, stock_twin.* and host_floor were run by no job of the branch round (two new e2e did not start in run 51421661007, with no red): the guard covered only the rows the workflow ran by name and listed 19 files as a debt. Red on the e2e.yml of release/77.x at a49fbd3e: 20 files counted and not run (38 problems, file by OS)",
+  "fix": "oss-invisible/playwright@4b3594301b959458eb3018bf1f1ca76d96ed7ee0",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-23"
  }
 ]

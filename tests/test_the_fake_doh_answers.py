@@ -19,6 +19,7 @@ import _doh_servers as ds
 from _recorded_sleeps import recorded_sleeps
 from _doh_servers import (DOH_BOOTSTRAP, DOH_HOST, DOH_PATH, DohGateway, FakeDoh, QTYPE_A, QTYPE_AAAA, QTYPE_HTTPS,
                           encode_query, parse_query)
+from _servers import LISTEN_QUEUE
 
 pytestmark = pytest.mark.unit
 
@@ -423,7 +424,7 @@ def test_a_gateway_with_credentials_records_what_it_was_offered_and_serves_only_
 def test_a_connect_to_a_loopback_address_is_relayed_for_real_and_recorded(doh):
     echo = socket.socket()
     echo.bind(("127.0.0.1", 0))
-    echo.listen(1)
+    echo.listen(LISTEN_QUEUE)
 
     def serve():
         c, _ = echo.accept()
@@ -460,7 +461,7 @@ def test_a_connect_by_name_is_resolved_with_the_zone_and_relayed_when_it_maps_to
     doh.names["far.test"] = "198.51.100.5"
     echo = socket.socket()
     echo.bind(("127.0.0.1", 0))
-    echo.listen(1)
+    echo.listen(LISTEN_QUEUE)
 
     def serve():
         c, _ = echo.accept()

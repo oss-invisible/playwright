@@ -17,6 +17,7 @@ from __future__ import annotations
 import argparse
 import json
 import socket
+import socketserver
 import sys
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -27,6 +28,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import _dualstack_lab as lab  # noqa: E402
 from _dualstack_latency import Accepts  # noqa: E402
+from _servers import LISTEN_QUEUE  # noqa: E402
+
+# Run outside pytest too: every server of the standard library it makes listens with the queue of a real server.
+socketserver.TCPServer.request_queue_size = LISTEN_QUEUE
 
 FAMILY_PATH = "/family"
 #: How long ``server_close`` waits for an idle worker to end: a bound for a worker that is stuck, never the pace of one that works.

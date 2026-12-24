@@ -24,7 +24,7 @@ import pytest
 from invisible_playwright import InvisiblePlaywright
 
 from _lab_echo import NoRoute, connect, route
-from _servers import LocalServer
+from _servers import LISTEN_QUEUE, LocalServer
 from _socks_servers import LabGuard, asks_the_world, declare_exit, echo_source_of, forget_exit
 
 _USER = "ferd_socks_user"
@@ -41,7 +41,7 @@ class _Socks5AuthRecorder:
         self._srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         self._srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         self._srv.bind(("127.0.0.1", 0))
-        self._srv.listen(16)
+        self._srv.listen(LISTEN_QUEUE)
         self.port = self._srv.getsockname()[1]
         # It relays a CONNECT for real, so it declares its exit: the question of the exit goes through it to the echo of the lab, which answers this exit,
         # never the address of the machine that runs the test (see tests/_lab_egress.py and tests/_lab_echo.py).

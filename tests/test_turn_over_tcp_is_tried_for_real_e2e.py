@@ -25,6 +25,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import pytest
 
 from _socks_servers import EXIT, Socks5TcpOnly
+from _servers import LISTEN_QUEUE
 from test_webrtc_realness import _e2e_binary, _launch  # noqa: F401
 
 # Bound to the engine that carries the UDP line: red before the declared network (firefox-63): skips on the published engine; runs on the candidate.
@@ -60,7 +61,7 @@ class _TurnTcp:
         self._s = socket.socket()
         self._s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         self._s.bind((host, 0))
-        self._s.listen(16)
+        self._s.listen(LISTEN_QUEUE)
         self.port = self._s.getsockname()[1]
         threading.Thread(target=self._serve, daemon=True).start()
 
