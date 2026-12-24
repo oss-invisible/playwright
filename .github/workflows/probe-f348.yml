@@ -18,8 +18,8 @@ jobs:
         os: [windows-latest, ubuntu-24.04]
         engine: [78]
         arm:
-          - { name: 'old', wrapper: '6af5f7778', core: 'b78feea18429749cb4c40a867f98196777884994', other: '995993f7e03c0c97bbbfb67a8139df7d000eb1c7' }
-          - { name: 'new', wrapper: '995993f7e03c0c97bbbfb67a8139df7d000eb1c7', core: '6b2f85130306a1735e6a27cba4b70633bcbaed51' }
+          - { name: 'old', wrapper: '6af5f7778', core: 'b78feea18429749cb4c40a867f98196777884994', other: '598bc60ebae3e8afa6dc4bb74b5461f3fe53e1c8' }
+          - { name: 'new', wrapper: '598bc60ebae3e8afa6dc4bb74b5461f3fe53e1c8', core: 'ae09c352de65920a0b7f85bb52fb3eabed8e2fea' }
     defaults:
       run:
         shell: bash
@@ -62,7 +62,7 @@ jobs:
         run: |
           E2E=tests/test_a_popup_with_a_prompt_in_its_script_is_announced_e2e.py
           if [ '${{ matrix.arm.name }}' = new ]; then
-            FILES="$E2E tests/test_a_context_init_script_runs_once_e2e.py tests/test_fission_frames_route_and_bindings_e2e.py tests/test_service_worker_options.py tests/test_a_page_is_handed_over_only_when_the_engine_says_it_is_ready.py"
+            FILES="$E2E tests/test_juggler_actions.py tests/test_juggler_injected.py tests/test_juggler_posix_pipe.py tests/test_a_context_init_script_runs_once_e2e.py tests/test_fission_frames_route_and_bindings_e2e.py tests/test_service_worker_options.py tests/test_a_page_is_handed_over_only_when_the_engine_says_it_is_ready.py"
           else
             git show '${{ matrix.arm.other }}':"$E2E" > "w/$E2E"
             FILES="$E2E"
@@ -85,7 +85,7 @@ jobs:
         os: [windows-latest, ubuntu-24.04]
         sha:
           - { name: 'base', ref: 'ab491d2a2aa6' }
-          - { name: 'new', ref: '6b2f85130306a1735e6a27cba4b70633bcbaed51' }
+          - { name: 'new', ref: 'ae09c352de65920a0b7f85bb52fb3eabed8e2fea' }
     defaults:
       run:
         shell: bash
