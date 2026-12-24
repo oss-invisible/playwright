@@ -109,7 +109,7 @@ WARMUP_S = 6.0          # both arms: the jobs of a brand new profile run first
 
 
 def set_env(folder, profiled):
-    os.environ.update({"MOZ_LOG": "LoadGroup:5,DocumentChannel:5,SHIPBFCache:5,timestamp,sync",
+    os.environ.update({"MOZ_LOG": "LoadGroup:5,DocumentChannel:5,SHIPBFCache:5,nsChannelClassifier:5,UrlClassifier:3,timestamp,sync",
                        "MOZ_LOG_FILE": os.path.join(folder, "log-%PID")})
     if profiled:
         os.environ.update(profiler_env(folder))
@@ -157,6 +157,9 @@ def retail(case, exe, port, folder, profiled):
     options.binary_location = exe
     for k, v in PREFS.items():
         options.set_preference(k, v)
+    if RECOMMENDED_OFF[0]:
+        # geckodriver's own prefs off (Safe Browsing among them, RecommendedPreferences.sys.mjs): a user's Firefox
+        options.set_preference("remote.prefs.recommended", False)
     service = Service(os.path.join(os.environ["GECKOWEBDRIVER"], "geckodriver"))
     driver = webdriver.Firefox(options=options, service=service)
     try:
@@ -166,6 +169,17 @@ def retail(case, exe, port, folder, profiled):
                         lambda: driver.execute_async_script("const d = arguments[arguments.length-1]; window.__run().then(d)"), driver.back, port)
     finally:
         driver.quit()
+
+
+RECOMMENDED_OFF = [False]
+
+
+def retail_user(*args):
+    RECOMMENDED_OFF[0] = True
+    try:
+        return retail(*args)
+    finally:
+        RECOMMENDED_OFF[0] = False
 
 
 def parent_of(folder):
@@ -265,8 +279,8 @@ def main():
     for case, rounds, profiled in (("away", AWAY_ROUNDS, False),):
         tag = case + ("-prof" if profiled else "-plain")
         for n in range(rounds):
-            arms = [("ours", ours, exe), ("retail", retail, retail_exe)]
-            for arm, launch, binary in (arms if n % 2 == 0 else arms[::-1]):
+            arms = [("ours", ours, exe), ("retail", retail, retail_exe), ("retail-user", retail_user, retail_exe)]
+            for arm, launch, binary in arms[n % 3:] + arms[:n % 3]:
                 folder = os.path.join(out, "%s-%s-%02d" % (tag, arm, n))
                 os.makedirs(folder, exist_ok=True)
                 before = sum(1 for x in open(os.path.join(out, "server.jsonl")) if x.startswith("{"))
@@ -312,7 +326,7 @@ def main():
 
 def report(rows):
     for case in ("away-plain",):
-        for arm in ("ours", "retail"):
+        for arm in ("ours", "retail", "retail-user"):
             sel = [r for r in rows if r["case"] == case and r["arm"] == arm]
             got = [r["profile"] for r in sel if r.get("profile")]
             med = lambda k, sel=sel: round(statistics.median([r[k] for r in sel if r.get(k) is not None]), 2) if any(r.get(k) is not None for r in sel) else None
@@ -320,6 +334,7 @@ def report(rows):
             if case.startswith("away"):
                 print("   restored %d | claim first %d | claim ms %s | decision ms %s" % (sum(bool(r.get("restored")) for r in sel), sum(bool(r.get("claim_first")) for r in sel),
                                                                                       med("claim_ms"), med("decision_ms")))
+                print("   arrived after Init ms %s | served ms %s" % (med("arrived_after_init"), med("served_in")))
             else:
                 ms = [x for r in sel for x in r.get("frame_ms", [])]
                 print("   frame ms median %s (n %d)" % (statistics.median(ms) if ms else None, len(ms)))
