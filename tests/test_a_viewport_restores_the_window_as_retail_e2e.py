@@ -114,12 +114,12 @@ def test_set_viewport_size_restores_the_window_with_one_resize(firefox_binary, s
             with _launch(firefox_binary, scale, panel) as browser:
                 page = browser.new_page()
                 page.goto(sites.url("A", "/page"), wait_until="load", timeout=30000)
-                settled(page, lambda: page.evaluate(READ))
+                settled(page, lambda page=page: page.evaluate(READ))
                 for step, row in rows.items():
                     page.evaluate("() => { window.__events.length = 0; }")
                     page.set_viewport_size({"width": row["iw"], "height": row["ih"]})
-                    wait_for(page, lambda: page.evaluate("() => window.__events.includes('visualViewport.resize')"), DEADLINE_S)
-                    reading = settled(page, lambda: page.evaluate(READ))
+                    wait_for(page, lambda page=page: page.evaluate("() => window.__events.includes('visualViewport.resize')"), DEADLINE_S)
+                    reading = settled(page, lambda page=page: page.evaluate(READ))
                     label = "scale %s on %r, set_viewport_size %sx%s (%s)" % (scale, panel, row["iw"], row["ih"], step)
                     _check(reading, RETAIL["scales"][scale], row, label)
                     retail = [kind for kind in row["events"] if not kind.startswith("media.")]
