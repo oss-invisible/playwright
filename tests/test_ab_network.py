@@ -1540,6 +1540,36 @@ def test_the_exit_pings_are_the_connects_to_the_proxy_towards_the_telemetry_host
     assert compare(_with_pings(transcript("a"), three, direct=leak), _with_pings(transcript("b"), three, direct=leak))["verdict"] == "red"
 
 
+def test_the_telemetry_connect_of_the_browsers_parent_is_counted_in_the_evidence_and_is_no_leaf_and_a_second_one_or_another_opener_is_red(tmp_path, monkeypatch):
+    """The first run of the 78: the parent's CONNECT to the telemetry host was in one side's window and not in the other's (idle c2 destinations, exit pings), six differences."""
+    def side(label, openers):
+        with ab.Lab(host="127.0.0.1") as lab:
+            for opener in openers:
+                lab.rec.set_phase("exit")
+                lab.rec.event("connect", target=TELEMETRY, opener=opener)
+            pings = [e for e in lab.rec.of("exit", "connect") if ab.outside_the_lab(lab, e["target"]) and not getattr(ab, "telemetry_connect", lambda e: False)(e)]
+            out = ab.exit_pings_summary([e["target"] for e in pings], lab.norm, [e.get("opener") for e in pings])
+            destinations = ab.sentinel_signature(lab)
+            count = sum(1 for e in lab.rec.events if getattr(ab, "telemetry_connect", lambda e: False)(e))
+        out["direct"] = {"watcher": []}
+        t = transcript(label)
+        for seed in t["seeds"].values():
+            seed["idle"]["exit_pings"] = copy.deepcopy(out)
+            seed["idle"]["c2"] = {"destinations": copy.deepcopy(destinations)}
+        t["evidence"] = {"telemetry_connects": {"11": {"exit-pings": count}}}
+        return t
+
+    one = compare(side("a", []), side("b", ["browser:parent"]))
+    assert one["verdict"] == "green" and one["differences"] == [], one["differences"]
+    assert one["telemetry_connects"][one["b"]] == {"11": {"exit-pings": 1}}
+    two = compare(side("a", []), side("b", ["browser:parent"] * 2))
+    assert two["verdict"] == "red" and any("more than one" in p for p in two["problems"])
+    for other in ("other:pingsender.exe", None):
+        red = compare(side("a", []), side("b", [other]))
+        assert red["verdict"] == "red" and any("/idle/exit_pings/counts/" + TELEMETRY in d["path"] for d in red["differences"])
+        assert any("/idle/c2/destinations/connects" in d["path"] for d in red["differences"])
+
+
 def test_the_exit_launch_opens_a_page_waits_for_glean_then_closes_and_records_what_the_proxy_was_asked_until_the_tree_has_exited(tmp_path, monkeypatch):
     import _leaks
 
