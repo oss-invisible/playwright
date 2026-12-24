@@ -5994,5 +5994,16 @@
   "fix": "oss-invisible/playwright@8a3ba9a928fa2ce66c822a6947b0821fc8a6c647",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_a_step_asks_the_network_more_than_once.py::test_a_red_e2e_past_the_first_hundred_check_runs_refuses",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the gate of a tag read only the first 100 check-runs of the commit, so a red e2e past them passed",
+  "fix": "oss-invisible/playwright@ab179c6f2ee5b05bd765321286f1d67b2856b680",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
  }
 ]
