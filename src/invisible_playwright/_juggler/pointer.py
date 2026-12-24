@@ -797,6 +797,8 @@ class Pointer:
         try:
             return run(override, first)
         except TimeoutError as exc:
+            # The walk counts for the first attempt only: after one that went elsewhere the hand stands still (`Actions.hover`).
+            self.walked = False
             # ⛔ SLOWNESS NEVER MOVES THE CLICK. The bounded slice ran out, which on a loaded machine means only that the element was slow to be
             # stable or the page slow to answer: if the chosen point still lands on the element (the same question that chose it, on the box
             # measured again), it keeps the rest of the caller's time. Only a point that no longer lands goes back to the caller's own call

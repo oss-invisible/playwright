@@ -1156,3 +1156,20 @@ def test_the_core_we_resolve_against_decides_the_cursor_default():
     assert ip._build_prefs()["stealthfox.showcursor"] is DEFAULT_SHOW_CURSOR, (
         "the wrapper's silent default disagrees with the core's declaration; "
         "one of the two has grown a second opinion")
+
+
+@pytest.mark.unit
+def test_the_walk_counts_for_the_first_attempt_of_an_action_only(stub_motion):
+    """The second `run` of `act` is a new call: after an attempt that did not get there the hand is a hand that stood still."""
+    page, pointer = make_pointer(seed=99, max_seconds=1.0)
+    seen = []
+
+    def run(position, timeout):
+        seen.append(pointer.walked)
+        if len(seen) == 1:
+            raise TimeoutError("the first attempt ran out of time")
+
+    pointer.act("main", "#buy", None, 30.0, run)
+
+    assert seen == [True, False]
+
