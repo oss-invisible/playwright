@@ -311,10 +311,11 @@ jobs:
       # /etc/resolv.conf is pointed at, which needs root, so as the runner user of a part it was missing and nothing said so.
       - name: The root e2e (wrapper.e2e.udp.exit), as root, as the gate runs them
         if: matrix.part == 1 && (success() || failure())
-        # The limit of this step is 8 minutes: about 2.5 times what it took in run 50515832747 (linux, part 1, job 155870524466): 3 min 10 s, of which the root suite 64 s (7 passed)
-        # and the trap run 125 s (59 passed). It ends a stuck run before the job does, so that the steps with `if: always()` still upload the evidence. The limits of the steps of a
-        # part, with 2 minutes for the steps that have none, add up to at most the 40 minutes of the job (tests/test_every_e2e_run_has_a_step_timeout_and_a_memory_guard.py).
-        timeout-minutes: 8
+        # The limit of this step is 10 minutes, what the other limits of the part leave of the 40 of the job. It took 3 min 10 s in run 50515832747 (linux, part 1, job 155870524466): the root suite 64 s
+        # (7 passed) and the trap run 125 s (59 passed). The 18 cases of a mute DoH came after that run; at 15 s a case they add under 5 minutes (an estimate, to be read from the first run that has them).
+        # The limit ends a stuck run before the job does, so that the steps with `if: always()` still upload the evidence. The limits of the steps of a part, with 2 minutes for the steps that have
+        # none, add up to at most the 40 minutes of the job (tests/test_every_e2e_run_has_a_step_timeout_and_a_memory_guard.py).
+        timeout-minutes: 10
         env:
           PYTHONUNBUFFERED: "1"
           # The watchdog of tests/conftest.py (see the step of part 3 below): the stack of a blocked test, in the file the watchdog step uploads.
@@ -333,6 +334,7 @@ jobs:
           TRAP_NODES: >-
             tests/test_a_doh_that_goes_mute_e2e.py::test_a_doh_that_comes_back_takes_the_road_back
             tests/test_a_doh_that_goes_mute_e2e.py::test_a_doh_that_stops_answering_does_not_hold_the_next_names
+            tests/test_a_doh_that_goes_mute_e2e.py::test_a_healthy_doh_is_asked_the_records_of_a_name_and_each_name_has_one_connection
             tests/test_a_doh_that_goes_mute_e2e.py::test_a_healthy_doh_that_answers_in_three_seconds_is_no_error
             tests/test_context_proxy_only_resolves_by_doh_e2e.py::test_a_context_that_is_the_only_proxy_resolves_its_names_by_doh_through_it
             tests/test_doh_through_the_proxy_e2e.py::test_a_dead_proxy_does_not_fall_back
@@ -356,7 +358,7 @@ jobs:
             tests/test_realness_behind_a_declared_exit_e2e.py::test_the_timezone_of_the_page_its_offsets_and_its_worker_are_the_exits
             tests/test_realness_behind_a_declared_exit_e2e.py::test_the_whole_browser_trusts_the_certificate_of_the_lab_doh
             tests/test_resolver_race_e2e.py::test_the_first_navigation_of_a_fresh_context_never_asks_the_system_resolver
-          TRAP_TESTS: "76"
+          TRAP_TESTS: "79"
         run: |
           sudo rm -rf /opt/ff
           sudo cp -a "$(dirname "$FF")" /opt/ff

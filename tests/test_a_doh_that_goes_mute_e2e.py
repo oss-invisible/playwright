@@ -18,12 +18,16 @@ from _lab_pki import LabCa, add_ca_to_profile
 from _socks_servers import EXIT, declare_exit, forget_exit
 from test_doh_through_the_proxy_e2e import (_demand_the_trap, _launch, _road_of_the_launch, _text, _why)
 
-pytestmark = [pytest.mark.e2e, pytest.mark.usefixtures("the_udp_line")]
+pytestmark = [pytest.mark.e2e, pytest.mark.wall_clock, pytest.mark.usefixtures("the_udp_line")]
 
-#: A goto on a road that can go by name ends in this many seconds: two rounds of the time of a lookup (1.5 s each) and the margin of a runner. Before the fix it took 60 s.
-BY_NAME_S = 12
-#: A goto on a road that needs the address ends with its error in this window: two rounds of 15 s, never two of 30 s.
-BOTH_FORMS_S = (25, 45)
+#: The times of a lookup, from modules/libpref/init/StaticPrefList.yaml: network.trr.request_timeout_ms (1500, :16240) and network.trr.request_timeout_mode_trronly_ms (30000, :16246).
+ROUND_S = 1.5
+TRR_ONLY_S = 30.0
+#: A threshold sits half way between what the engine takes and the nearest wrong time, so that only a different behaviour crosses it. By name: two rounds of ROUND_S (the HTTPS record, then
+#: the address) against one round of half the TRR-only time, the time of a road that needs the address. Both forms: two rounds of TRR_ONLY_S / 2 against one round (below) and against two
+#: rounds of TRR_ONLY_S (above, what the engine did before the fix).
+BY_NAME_S = (2 * ROUND_S + TRR_ONLY_S / 2) / 2
+BOTH_FORMS_S = ((TRR_ONLY_S / 2 + TRR_ONLY_S) / 2, (TRR_ONLY_S + 2 * TRR_ONLY_S) / 2)
 
 
 class _NamesOnlyGateway(DohGateway):
@@ -65,6 +69,11 @@ def _goto(page, url):
     except PlaywrightError as problem:
         error = str(problem)
     return time.monotonic() - started, error
+
+
+def _no_resolver_of_the_machine(trap):
+    if trap is not None:
+        assert trap.queries == [], "the browser asked the resolver of the machine: %s" % trap.describe()
 
 
 def _connects_to(proxy, port):
@@ -131,6 +140,7 @@ def test_a_doh_that_stops_answering_does_not_hold_the_next_names(road, fault, fi
         why = _why(doh, s.proxy) + "\n  second: %.1f s, %s" % (took, error)
         assert not error and took <= BY_NAME_S, "the next name did not load at once" + why
         assert second in _connects_to(s.proxy, pages.port), "the CONNECT of the next page did not carry its name" + why
+        _no_resolver_of_the_machine(trap)
 
 
 @pytest.mark.parametrize("road", ROADS)
@@ -144,11 +154,20 @@ def test_a_healthy_doh_that_answers_in_three_seconds_is_no_error(road, firefox_b
         assert not error and "HOST=%s:%d" % (name, pages.port) in _text(s.page), "a slow DoH became an error" + why
         carried = _connects_to(s.proxy, pages.port)
         if road == "socks5-both":
+            # The page came by address: the lookup answered inside its round (half the TRR-only time), so nothing failed and nothing asks the road again.
             assert carried and name not in carried, "a slow DoH changed the form of the road" + why
-            road_now = _road_of_the_launch(s.profile, "socks5")
-            assert not any("doh-none" in line for line in road_now), "a slow DoH was judged mute: %s" % road_now + why
         else:
             assert name in carried, "the CONNECT of the page did not carry its name" + why
+            # Here the round of a lookup is shorter than this DoH: the lookup fails and the road is confirmed again. Its answer is the event the road is read after.
+            assert ds.wait_until(lambda: len(doh.answers_for(confirmation_ns())) >= 2, 60), "the road was not confirmed again after a lookup the DoH was too slow for" + why
+        doh.delay_s = 0.0
+        second = "page-e.test"
+        took, error = _goto(s.page, pages.url(second))
+        why = _why(doh, s.proxy) + "\n  second: %.1f s, %s" % (took, error)
+        assert not error and "HOST=%s:%d" % (second, pages.port) in _text(s.page), "the next name did not load" + why
+        road_now = _road_of_the_launch(s.profile, "socks5" if road.startswith("socks5") else "http")
+        assert road_now and not any("doh-none" in line for line in road_now), "a slow DoH was judged mute: %s" % road_now + why
+        _no_resolver_of_the_machine(trap)
 
 
 @pytest.mark.parametrize("road", ROADS)
@@ -163,6 +182,29 @@ def test_a_doh_that_comes_back_takes_the_road_back(road, firefox_binary, doh, pa
         def healed():
             # A navigation is the attempt: the road is confirmed again at the step of Mozilla's own retry.
             _goto(s.page, pages.url("page-e.test"))
-            return not any("doh-none" in line for line in _road_of_the_launch(s.profile, "*"))
+            lines = _road_of_the_launch(s.profile, "*")
+            back = any("address" in line for line in lines) == (road != "socks5-names")
+            return bool(lines) and back and not any("doh-none" in line for line in lines)
 
         assert ds.wait_until(healed, 120, step=2.0), "the road never took its DoH back" + _why(doh, s.proxy)
+        _no_resolver_of_the_machine(trap)
+
+
+@pytest.mark.parametrize("road", ROADS)
+def test_a_healthy_doh_is_asked_the_records_of_a_name_and_each_name_has_one_connection(road, firefox_binary, doh, pages, trap, tmp_path):
+    """What a healthy road does must not move with the handling of a mute DoH: the three records of a name are asked by the road and the page has one connection. How many times each is asked is judged
+    against retail in the same job, host by host, by test_the_doh_questions_of_a_visit_behind_a_proxy_are_the_ones_retail_asks_direct_per_host_and_type_e2e.py."""
+    _demand_the_trap(trap)
+    with _Session(road, firefox_binary, doh, tmp_path) as s:
+        names = ("page-d.test", "page-e.test")
+        for name in names:
+            took, error = _goto(s.page, pages.url(name))
+            assert not error, "the page did not load" + _why(doh, s.proxy) + "\n  %.1f s, %s" % (took, error)
+        why = _why(doh, s.proxy)
+        for name in names:
+            asked = {query[2] for query in doh.queries_under(s.proxy.name, name)}
+            assert asked == {1, 28, 65}, "%s was not asked its A, its AAAA and its HTTPS record: %s" % (name, sorted(asked)) + why
+        carried = _connects_to(s.proxy, pages.port)
+        assert sorted(carried) == (sorted(names) if road == "socks5-names" else ["127.0.0.1", "127.0.0.1"]), \
+            "the connections of the two pages are not one each in the form of the road: %s" % carried + why
+        _no_resolver_of_the_machine(trap)
