@@ -72,9 +72,19 @@ def test_browsers_of_one_loop_finish_every_action(firefox_binary):
             await page.focus("#open")
             await page.keyboard.press("Enter")
         await (await popup.value).close()
-        async with page.expect_download() as download:
-            await page.click("#dl")
-        await (await download.value).path()
+        log, start = [], time.monotonic()
+        page.on("request", lambda r: log.append(("request /file", round(time.monotonic() - start, 3))) if r.url.endswith("/file") else None)
+        await page.evaluate(_load._LISTEN)
+        try:
+            start = time.monotonic()
+            async with page.expect_download() as download:
+                await page.click("#dl")
+                log.append(("click returned", round(time.monotonic() - start, 3)))
+            await (await download.value).path()
+        except Exception:
+            received = await page.evaluate(_load._RECEIVED)
+            print("DL DIAG page %s url %s log %s received %s now %.3f" % (page._impl_obj._guid, page.url, log, received, time.monotonic()), flush=True)
+            raise
         await context.close()
 
     async def one(base):

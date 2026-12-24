@@ -66,6 +66,7 @@ class _Site(http.server.BaseHTTPRequestHandler):
         elif path == "/data":
             body, kind = b"x" * 4096, "text/plain"
         elif path == "/file":
+            print("DL DIAG site got /file %.3f" % time.monotonic(), flush=True)
             body, kind = b"y" * 65536, "application/octet-stream"
             headers["Content-Disposition"] = 'attachment; filename="f.bin"'
         elif path == "/popup":

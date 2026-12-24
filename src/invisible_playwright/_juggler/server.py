@@ -8334,6 +8334,8 @@ class BrowserDispatcher(Dispatcher):
         early = self._finished_early.pop(params["uuid"], _NOT_FINISHED_EARLY)
         if early is _NOT_FINISHED_EARLY:
             self._download_contexts[params["uuid"]] = params.get("browserContextId")
+        print("DL DIAG created %.3f target %s announced %s adoption %s origin %s context %s" % (__import__("time").monotonic(), target,
+              getattr(announced, "guid", None), adoption is not None, getattr(origin, "guid", None), context is not None), flush=True)
         if context is None:
             return
         directory = self._downloads_dir(params.get("browserContextId"))
