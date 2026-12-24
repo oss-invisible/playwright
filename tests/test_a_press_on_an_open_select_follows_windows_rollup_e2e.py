@@ -245,18 +245,100 @@ def _press_case(page: Any, chrome: Chrome, label: str, do: Callable[[], None], w
     do()
     return _settled(label, lambda: _reading(page, chrome, keys), page, want)
 
+# PROBE, never merged: the numbers nsXULPopupManager::Rollup compares (select), and the readings of F359.
+HOOK_JS = """
+try {
+  const win = Services.wm.getMostRecentWindow("navigator:browser");
+  const popup = win.document.querySelector("#ContentSelectDropdown > menupopup");
+  const raw = Components.utils.waiveXrays(popup);
+  const orig = raw.openPopupAtScreenRect;
+  raw.openPopupAtScreenRect = function (...args) {
+    win.document.documentElement.setAttribute("data-probe-anchor", JSON.stringify(args));
+    return orig.apply(this, args);
+  };
+  return JSON.stringify({hooked: true});
+} catch (e) { return JSON.stringify({error: String(e)}); }
+"""
+NUMBERS_JS = """
+const win = Services.wm.getMostRecentWindow("navigator:browser");
+const popup = win.document.querySelector("#ContentSelectDropdown > menupopup");
+const out = {anchorArgs: win.document.documentElement.getAttribute("data-probe-anchor"), chromeDpr: win.devicePixelRatio,
+  chromeScreen: [win.screenX, win.screenY, win.mozInnerScreenX, win.mozInnerScreenY, win.outerWidth, win.outerHeight], menuState: popup.state};
+try { const r = popup.getOuterScreenRect(); out.menuRect = [r.left, r.top, r.width, r.height]; } catch (e) { out.menuRect = String(e); }
+try {
+  const bw = win.docShell.treeOwner.QueryInterface(Ci.nsIInterfaceRequestor).getInterface(Ci.nsIBaseWindow);
+  const x = {}, y = {}, w = {}, h = {}; bw.getPositionAndSize(x, y, w, h); out.realWindowDevPx = [x.value, y.value, w.value, h.value];
+} catch (e) { out.realWindowDevPx = String(e); }
+return JSON.stringify(out);
+"""
+PAGE_NUMBERS_JS = "() => ({screenX, screenY, mozInnerScreenX, mozInnerScreenY, devicePixelRatio, outerWidth, outerHeight})"
+READ_JS = "() => ({ow: outerWidth, oh: outerHeight, iw: innerWidth, ih: innerHeight, sx: screenX, sy: screenY})"
+
+
+def _probe_log(path: str) -> List[str]:
+    import glob
+    lines: List[str] = []
+    for name in glob.glob(path + "*"):
+        with open(name, encoding="utf-8", errors="replace") as f:
+            lines += [line.rstrip().split("JugglerRollup ")[-1] for line in f if "JugglerRollup" in line]
+    return lines
+
+
+def _probe_f359(firefox_binary: str) -> None:
+    import time
+    import warnings
+    from _waits import open_by_key
+    from test_a_popup_reads_the_retail_sizes_of_a_maximized_main_window_e2e import POPUP, TOP
+    with Sites() as sites:
+        sites.route("A", "/page", TOP)
+        sites.route("A", "/popup", POPUP)
+        with launch_case(firefox_binary, "1920x1080-dpr1.0") as browser:
+            page = browser.new_page()
+            page.goto(sites.url("A", "/page"), wait_until="load", timeout=30000)
+            page.evaluate("([url, features]) => { window.__popupUrl = url; window.__popupFeatures = features; }", [sites.url("A", "/popup"), "popup"])
+            with page.expect_popup(timeout=30000) as opened:
+                open_by_key(page, "#open")
+            popup = opened.value
+            popup.wait_for_load_state("load", timeout=30000)
+
+            def watch(label: str) -> None:
+                start, seen = time.monotonic(), []
+                while time.monotonic() - start < 8:
+                    now = popup.evaluate(READ_JS)
+                    if not seen or seen[-1][1] != now:
+                        seen.append((round(time.monotonic() - start, 2), now))
+                    popup.wait_for_timeout(100)
+                warnings.warn("F359 %s: distinct readings over 8 s %r" % (label, seen))
+
+            watch("before moveTo")
+            popup.evaluate("() => moveTo(100, 100)")
+            watch("after moveTo(100,100)")
+
 
 @pytest.mark.parametrize("case", SCALES)
 def test_a_press_on_the_anchor_of_an_open_select_is_not_heard_but_its_release_is(firefox_binary, monkeypatch, case):
     problems: List[str] = []
+    import os
+    import tempfile
+    import warnings
+    if case == "1920x1080-dpr1.0":
+        _probe_f359(firefox_binary)
+    log = os.path.join(tempfile.mkdtemp(), "rollup")
+    monkeypatch.setenv("MOZ_LOG", "JugglerRollup:3,sync")
+    monkeypatch.setenv("MOZ_LOG_FILE", log)
     with _session(firefox_binary, monkeypatch, case) as (browser, chrome, sites):
         for name, point in (("the centre of the anchor", ANCHOR_CENTRE), ("the last CSS pixel inside the anchor", ANCHOR_LAST_PIXEL)):
             with _fresh_page(browser, chrome, sites.url("A", "/page")) as page:
+                warnings.warn("NUMBERS %s %s hook %r" % (case, name, chrome.script(HOOK_JS)))
                 _open_select(page, chrome)
+                warnings.warn("NUMBERS %s %s open: chrome %r" % (case, name, chrome.script(NUMBERS_JS)))
+                warnings.warn("NUMBERS %s %s open: page %r" % (case, name, page.evaluate(PAGE_NUMBERS_JS)))
+                before = len(_probe_log(log))
                 want = {"events": ev(("pointerup", "s"), ("mouseup", "s"), ("click", "s")), "select": "closed", "active": "s", "selectedIndex": 0}
                 label = "%s, %s (point sent %r, %s)" % (case, name, point, json.dumps(page.evaluate(PLACE_JS)))
                 __import__("warnings").warn(label)
                 problems.append(_press_case(page, chrome, label, lambda *, point=point: page.mouse.click(*point), want))
+                warnings.warn("NUMBERS %s %s door log of the press %r" % (case, name, _probe_log(log)[before:]))
     assert not [p for p in problems if p], "a press on the anchor of the open dropdown did not roll it up as the platform does:\n  " + "\n  ".join(p for p in problems if p)
 
 
