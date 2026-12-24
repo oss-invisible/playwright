@@ -52,6 +52,8 @@ WARM = ["Segoe UI Semibold", "Sitka", "Segoe UI Variable"]
 NONE = "nosuchfamily"
 #: The optical names retail drops when their family was asked first ("Segoe UI Variable Text" is not one: retail keeps it).
 FAMILY_FIRST = ["Segoe UI Variable Display", "Segoe UI Variable Small", "Sitka Banner", "Sitka Display", "Sitka Heading", "Sitka Small", "Sitka Subheading"]
+#: The one retail keeps in both orders.
+KEPT_AFTER_THE_FAMILY = "Segoe UI Variable Text"
 #: A face with a weight below 400 in a family without a variable font: its weight is the one DirectWrite gives it.
 FACES = [["Candara", 300, "normal"], ["Candara", 300, "italic"], ["Candara", 400, "normal"], ["Candara", 400, "italic"]]
 PAGE = """<!doctype html><meta charset="utf-8"><title>font names</title><body><script>
@@ -170,7 +172,7 @@ def _measure_family_first(driver: Driver, url: str) -> Dict[str, Any]:
 
     if not wait_until(warm, 60, lambda: driver.wait_for_timeout(500)):
         raise BrokenControl("BROKEN CONTROL, no finding about ours: %s does not draw %r after %r" % (driver.kind, WARM, TRIGGER))
-    return {"scales": driver.scales(), "names": _read(driver, "readAll", FAMILY_FIRST + [NONE])}
+    return {"scales": driver.scales(), "names": _read(driver, "readAll", FAMILY_FIRST + [KEPT_AFTER_THE_FAMILY, NONE])}
 
 
 def _reading(measured: Dict[str, Any]) -> Dict[str, Any]:
@@ -211,5 +213,7 @@ def test_the_font_names_are_those_of_retail(firefox_binary, monkeypatch, page_ur
     assert not kept_by_retail, "retail draws these after their family, take them out of the declaration (F357): %r" % kept_by_retail
     dropped = {n: (retail["names"][n], ours_first["names"][n]) for n in FAMILY_FIRST if ours_first["names"][n] != retail["names"][n]}
     assert not dropped, "ours answers after the family otherwise than before it (retail asked first, ours): %r" % dropped
+    assert ours_first["names"][KEPT_AFTER_THE_FAMILY] == first[KEPT_AFTER_THE_FAMILY], (
+        "%s after its family (retail, ours): %r" % (KEPT_AFTER_THE_FAMILY, (first[KEPT_AFTER_THE_FAMILY], ours_first["names"][KEPT_AFTER_THE_FAMILY])))
     faces = {n: (v, ours["faces"][n]) for n, v in retail["faces"].items() if v != ours["faces"][n]}
     assert not faces, "%d faces differ from retail (width retail, ours): %r" % (len(faces), faces)

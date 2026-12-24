@@ -164,6 +164,8 @@ def test_the_synthetic_bold_and_the_optical_sizes_are_those_of_retail(firefox_bi
         assert not widths, "%d widths at 400 differ from retail (retail, ours): %r" % (len(widths), widths)
         same_bold = [k for k, v in bold.items() if k.endswith(" / 700") and ours["bold"][k][0] == v[0]]
         assert not same_bold, "synthetic bold widths are those of retail, take them out of the declaration (F358): %r" % same_bold
+        no_bold = [k for k in bold if k.endswith(" / 700") and ours["bold"][k] == ours["bold"][k[:-3] + "400"]]
+        assert not no_bold, "ours draws 700 as 400, no bold is made: %r" % no_bold
 
     seen = {k: {read[k] for read in retail["optical"]} for k in retail["optical"][0]}
     unstable = {k: sorted(v) for k, v in seen.items() if len(v) > 1}
