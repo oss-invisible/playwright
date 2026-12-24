@@ -111,3 +111,24 @@ def test_a_press_a_release_and_a_wheel_are_born_the_latency_the_client_declares_
         assert ages, (kind, log)
         # half of the latency: the page reads the age after the event was born, so a slow machine only makes it older
         assert all(age <= -FAR_LATENCY_MS / 2 for age in ages), (kind, ages, log)
+
+
+def test_the_page_process_confirms_the_press_and_the_release_the_window_handed_over(firefox_binary):
+    """A click returns when the process of the page has handled its press and its release: the event the window hands to Mozilla's
+    synthesizer carries the id the page process confirms. Without it the confirmation of the click never comes."""
+    from invisible_playwright import InvisiblePlaywright
+
+    unconfirmed = None
+    with InvisiblePlaywright(seed=42, binary_path=firefox_binary,
+                             headless=True) as browser:
+        page = browser.new_page()
+        page.set_content(FAR_PAGE)
+        try:
+            page.mouse.down()
+            page.mouse.up()
+        except Exception as error:
+            # only the missing confirmation is this test's finding: any other error is raised as it is
+            if "did not handle mouse event" not in str(error):
+                raise
+            unconfirmed = str(error)
+    assert unconfirmed is None, "the process of the page did not confirm the click: %s" % unconfirmed
