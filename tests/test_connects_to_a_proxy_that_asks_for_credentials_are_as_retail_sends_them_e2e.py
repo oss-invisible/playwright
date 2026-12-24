@@ -106,6 +106,7 @@ import contextlib
 import json
 import socket
 import tempfile
+import time
 from pathlib import Path
 from typing import Any, Dict, Iterator, List, Mapping, Optional, Sequence, Tuple
 from urllib.parse import urlsplit
@@ -117,6 +118,7 @@ import _dualstack_matrix as matrix
 import _dualstack_nimbus as nimbus
 import _dualstack_services as services
 from _lab_echoes import _echoes
+from _lab_timeline import timeline
 from _proxy_lab import FETCH_DEADLINE_S, Lab, _retail_driver, _start_proxy, ours_tab
 from _stock_twin import BrokenControl
 from _waits import wait_until
@@ -491,6 +493,7 @@ def _stage(what: str) -> None:
 
 
 def _retail_arm(lab: Lab, kind: str, tops: Sequence[str], thirds: Sequence[str], preconnects: Sequence[str]) -> Dict[str, Any]:
+    since = time.perf_counter()
     proxy = _start_proxy(lab, kind, "retail-" + kind, credentials=(USER, PASSWORD))
     try:
         proxy.number_records()
@@ -502,12 +505,14 @@ def _retail_arm(lab: Lab, kind: str, tops: Sequence[str], thirds: Sequence[str],
             with _as_broken_control(kind, SECOND_LAUNCH):
                 arm = _visit_with_the_login_saved(lab, kind, proxy, model, tops, thirds, preconnects)
             _stage("%s: retail visited (second launch ended)" % kind)
+            arm["timeline"] = timeline(lab.doh, [proxy], since)
             return arm
     finally:
         proxy.stop()
 
 
 def _ours_arm(lab: Lab, kind: str, trust_model: Any, directory: Any, tops: Sequence[str], thirds: Sequence[str], preconnects: Sequence[str]) -> Dict[str, Any]:
+    since = time.perf_counter()
     with _echoes(lab) as echoes:
         with ours_tab(lab, kind, trust_model, directory, credentials=(USER, PASSWORD), echoes=echoes, routes=number_the_birth) as (evaluate, pause, goto, proxy):
             _stage("%s: ours launched" % kind)
@@ -515,6 +520,7 @@ def _ours_arm(lab: Lab, kind: str, trust_model: Any, directory: Any, tops: Seque
             _stage("%s: ours visited" % kind)
             arm = _read(proxy, lab, problems)
             arm["exit"] = exit_problem(list(proxy.records), list(echoes.records), list(echoes.failures))
+            arm["timeline"] = timeline(lab.doh, [proxy], since)
             return arm
 
 
@@ -563,4 +569,4 @@ def test_connects_to_a_proxy_that_asks_for_credentials_carry_them_as_retail_send
     ours = _ours_arm(lab, kind, trust_model, tmp_path, tops, thirds, preconnects)
     red = ours_problems(ours, retail)
     print("CONNECTs to the sites behind the %s proxy that asks for credentials, by part of the visit:\n  retail: %s\n  ours:   %s" % (kind, _vectors(retail), _vectors(ours)))
-    assert not red, "behind the %s proxy that asks for credentials ours is not as retail: %s.\n  retail: %s\n  ours:   %s" % (kind, "; ".join(red), _vectors(retail), _vectors(ours))
+    assert not red, "behind the %s proxy that asks for credentials ours is not as retail: %s.\n  retail: %s\n  ours:   %s\n  ours, %s\n  retail, %s" % (kind, "; ".join(red), _vectors(retail), _vectors(ours), ours["timeline"], retail["timeline"])
