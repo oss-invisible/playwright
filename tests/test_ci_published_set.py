@@ -665,6 +665,40 @@ def test_a_set_that_cannot_import_is_an_error_not_a_pass():
         ps.identity("py", run=lambda cmd, **k: types.SimpleNamespace(returncode=1, stdout="", stderr="ModuleNotFoundError: invisible_core"))
 
 
+def _newer_index():
+    return _index(extra={"invisible-playwright/json": _doc("invisible-playwright", "0.61.0", [], []),
+                         "invisible-playwright/0.61.0/json": _doc("invisible-playwright", "0.61.0", ["invisible-core==71.84.0"], [("w2.whl", H1, False)]),
+                         "invisible-core/71.84.0/json": _doc("invisible-core", "71.84.0", [], [("c2.whl", H3, False)])})
+
+
+def test_the_set_written_after_a_publication_waits_for_the_index_to_name_it():
+    answers = [_index(), _index(), _newer_index(), _newer_index()]   # one resolve reads the index three times
+    calls, waits = [], []
+
+    def get(url):
+        calls.append(url)
+        return answers[min((len(calls) - 1) // 3, len(answers) - 1)](url)
+
+    text = ps.resolve_at_least("0.61.0", get=get, sleep=waits.append, tries=5, pause=7)
+    assert ps.parse_lock(text)["wrapper"][0] == "0.61.0" and ps.parse_lock(text)["core"][0] == "71.84.0"
+    assert waits == [7, 7]
+
+
+def test_an_index_that_never_names_the_version_writes_no_set_and_a_later_version_is_enough():
+    with pytest.raises(ValueError, match="does not name invisible-playwright 0.61.0 or later after 3 tries; the last answer: 0.60.0"):
+        ps.resolve_at_least("0.61.0", get=_index(), sleep=lambda _: None, tries=3)
+    assert ps.parse_lock(ps.resolve_at_least("0.59.0", get=_index(), sleep=lambda _: None, tries=1))["wrapper"][0] == "0.60.0"
+
+
+def test_the_publication_writes_the_published_set_once_the_index_serves_it():
+    text = (ROOT / ".github" / "workflows" / "publish.yml").read_text(encoding="utf-8")
+    job = text[text.index("\n  published-set:\n"):]
+    assert "needs: [already-published, upload, on-index]" in job
+    assert "ref: ${{ needs.upload.outputs.branch }}" in job and "branch: ${{ steps.ledger.outputs.branch }}" in text
+    assert 'python scripts/ci_published_set.py resolve --at-least "$VERSION" --write' in job
+    assert 'git push origin "HEAD:refs/heads/$BRANCH"' in job and "--force" not in job and "push -f" not in job
+
+
 # -
 # The wiring: the lock is kept equal to the index, and these tests are run by the rounds
 

@@ -414,6 +414,9 @@ _PROC_NUMBER = re.compile(r"(?<=/)\d+(?=/|$)")
 #: The engine writes `C:\ProgramData\Mozilla-<install id>\uninstall_ping_<install hash>_<uuid>.json` (and `.json.tmp`) once per launch: a host path whose
 #: name carries the uuid of the ping. The folder and the name are compared, the random part is not.
 _UNINSTALL_PING = re.compile(r"(\\uninstall_ping_[0-9a-f]+_)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(\.json(?:\.tmp)?)$")
+#: The wrapper writes the font manifest of its core under its own cache as `bundle-fonts-<sha256 of the content, 16 digits>.list` (`invisible_core.launch.cached_font_manifest_path`):
+#: two cores with other fonts name it otherwise. The folder and the name are compared, the digest is not.
+_FONT_MANIFEST = re.compile(r"(\\cache\\fonts\\bundle-fonts-)[0-9a-f]{16}(\.list)$")
 
 
 def classify(path: str, ctx: Context) -> tuple | None:
@@ -455,7 +458,7 @@ def _classify_windows(path: str, ctx: Context):
     own = ctx.own(low)
     if own:
         return own
-    return "host", _UNINSTALL_PING.sub(r"\1<uuid>\2", low.rstrip("\\") or low)
+    return "host", _FONT_MANIFEST.sub(r"\1<sha>\2", _UNINSTALL_PING.sub(r"\1<uuid>\2", low.rstrip("\\") or low))
 
 
 def classify_paths(paths, ctx: Context) -> tuple:

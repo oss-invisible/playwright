@@ -1851,6 +1851,20 @@ def test_a_pref_of_the_machine_that_is_not_the_candidates_after_the_pins_is_exit
     assert not (tmp_path / "o" / machine.MACHINE_FILE).exists(), "no machine file for a machine that is not the same"
 
 
+def test_a_pref_the_two_cores_compute_with_another_formula_is_given_to_the_published_side_as_the_candidates():
+    """AV1 follows the declared card in the candidate and not in the published 77: without the row the control of the oracle is refused (gates 51527390354 and 51528135343). The rows go with the published 77."""
+    machine = _machine()
+    published = re.search(r"(?m)^invisible-core==(\S+)", (Path(__file__).resolve().parents[1] / "ci" / "py-lock" / "published.txt").read_text(encoding="utf-8")).group(1)
+    assert published.startswith("77."), "the published core %s computes these prefs as the candidate does: the rows of scripts/ci_ab_machine.py REFORMULATED go" % published
+    exported = machine.export([0], varies_seeds=40)
+    exported["core"] = "0.0.0"  # another release than the core of this side
+    given = {"zoom.stealth.media.decode_support": "video/av1|sw", "zoom.stealth.media.decoding_info": "video/mp4|av01|110"}
+    assert sorted(given) == sorted(machine.REFORMULATED) and all(exported["seeds"]["0"]["prefs"][pref] != value for pref, value in given.items())
+    exported["seeds"]["0"]["prefs"].update(given)
+    doc = machine.bridge(exported, overlay={})
+    assert {pref: doc["seeds"]["0"]["extra_prefs"][pref] for pref in given} == given
+
+
 def test_the_machine_file_names_the_keys_moved_for_each_seed(tmp_path):
     machine = _machine()
     exported = machine.export([6, 63], varies_seeds=60)

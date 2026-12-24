@@ -35,6 +35,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -207,6 +208,28 @@ def resolve(get=fetch_json) -> str:
     wrapper = get("%s/%s/%s/json" % (INDEX, WRAPPER, version))
     pin = core_pin_of(_release_parts(wrapper, WRAPPER)[2])
     return lock_text(wrapper, get("%s/%s/%s/json" % (INDEX, CORE, pin)))
+
+
+def _version_key(version: str) -> tuple:
+    return tuple(int(part) for part in version.split("."))
+
+
+def resolve_at_least(version: str, get=fetch_json, sleep=time.sleep, tries: int = 30, pause: float = 20) -> str:
+    """resolve(), asked again until the index names `version` or a later one as the last release of the wrapper: the job that publishes a version writes the set
+    just after the upload, when the index's answer can still be the one from before it. ValueError after the last try, so that the old set is never written as the new one."""
+    said = "nothing"
+    for attempt in range(tries):
+        if attempt:
+            sleep(pause)
+        try:
+            text = resolve(get)
+            said = parse_lock(text)["wrapper"][0]
+        except (ValueError, OSError) as e:
+            said = "%s: %s" % (type(e).__name__, e)
+            continue
+        if _version_key(said) >= _version_key(version):
+            return text
+    raise ValueError("the index does not name %s %s or later after %d tries; the last answer: %s" % (WRAPPER, version, tries, said))
 
 
 def check(get=fetch_json, path: Path = LOCK_PATH) -> list:
@@ -421,6 +444,7 @@ def main(argv=None) -> int:
     sub = ap.add_subparsers(dest="cmd", required=True)
     r = sub.add_parser("resolve")
     r.add_argument("--write", action="store_true")
+    r.add_argument("--at-least", metavar="VERSION", help="wait for the index to name this version of the wrapper, or a later one, as its last release")
     sub.add_parser("check")
     i = sub.add_parser("install")
     i.add_argument("--house", type=Path, required=True)
@@ -438,7 +462,7 @@ def main(argv=None) -> int:
     args = ap.parse_args(argv)
     try:
         if args.cmd == "resolve":
-            text = resolve()
+            text = resolve_at_least(args.at_least) if args.at_least else resolve()
             if args.write:
                 LOCK_PATH.write_text(text, encoding="utf-8", newline="\n")
                 print("wrote %s" % LOCK_PATH)

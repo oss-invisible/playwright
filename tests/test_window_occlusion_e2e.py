@@ -71,6 +71,12 @@ foreground window and its process, read once after the arrangement and again whe
 
 A page reads it from ``document.visibilityState`` and the ``visibilitychange`` event.
 
+The difference from retail: a covered window of the product reads ``visible`` and keeps running, where the same covering on retail Windows reads ``hidden``. It
+is compared with what retail reads in a window that nothing covers, the ordinary case of a user with that page in front: on Windows the covered page of the
+product reads what an uncovered retail page reads (the state, the animation frames running, the timers not throttled), and retail covered by a second retail
+window reads ``hidden`` with both throttled, so the readings do tell the two apart. ``document.hasFocus()`` is recorded and not compared: the covering window
+holds the foreground in this arrangement. stock-test: tests/test_window_occlusion_e2e.py::test_a_covered_window_stays_visible_unless_occlusion_tracking_is_enabled
+
 What the control judges: that the page recorded ``hidden`` AFTER X's ``FullyObscured`` (``control_sees_hidden``, a list of the ``visibilitychange`` events the
 page records, not the state it reads at the end). ``nsWindow::OnExposeEvent`` calls ``NotifyOcclusionState(VISIBLE)`` at every draw of the window's container,
 Mozilla's own code and the same in retail: a draw after the ``FullyObscured`` turns the window ``VISIBLE`` again, X (whose state did not change) says nothing
@@ -88,11 +94,13 @@ from __future__ import annotations
 import contextlib
 import sys
 import threading
+from urllib.parse import quote
 
 import pytest
 
 from _evidence_on_failure import FailureEvidence
 from _os_focus import a_display_of_its_own
+from _retail_reference import RetailDriver, RetailSession, retail_executable
 from _waits import watch
 from _window_sessions import DEADLINE_S, in_a_thread_of_its_own, launch, wait_for_condition
 from _x_visibility import COVER_DISPLAY_SCREEN, XVisibility, control_sees_hidden, pointer_or_focus_moved, product_stays_visible
@@ -115,6 +123,17 @@ TWO_FRAMES = "() => new Promise(done => requestAnimationFrame(() => requestAnima
 #: Names the page, so that on Windows its top-level window is found by its title.
 NAME = "(name) => { document.title = name; return document.title; }"
 COVERED_TITLE, COVER_TITLE = "occlusion-covered-window", "occlusion-covering-window"
+#: A page that counts its own animation frames and the ticks of a 10 ms interval, in attributes that both clients read the same way.
+COUNTING_PAGE = "data:text/html," + quote(
+    "<script>const d = document.documentElement; let frames = 0, ticks = 0;"
+    "(function frame() { d.setAttribute('data-frames', ++frames); requestAnimationFrame(frame); })();"
+    "setInterval(() => d.setAttribute('data-ticks', ++ticks), 10);</script>")
+COUNTS = "() => [+document.documentElement.getAttribute('data-frames'), +document.documentElement.getAttribute('data-ticks')]"
+HAS_FOCUS = "() => document.hasFocus()"
+#: A running page passes this many frames and ticks well inside this many seconds; a hidden one (1 Hz, 1000 ms) cannot pass them.
+RUN_COUNT, RUN_SECONDS = 30, 10
+#: Retail as a user has it: without Marionette's recommended prefs, which turn occlusion tracking off.
+RETAIL_AS_A_USER = {"remote.prefs.recommended": False}
 #: The engine's log of its window system, written into the evidence (a diagnostic no page reads).
 WIDGET_LOG = "Widget:4"
 
@@ -560,6 +579,53 @@ class Record:
             self.records.append(record)
 
 
+def what_runs(page):
+    """What the page reads and whether it runs: ``reads`` is compared between the two browsers, ``seen`` is for the message."""
+    start = page.evaluate(COUNTS)
+    ran = watch(lambda: page.evaluate(COUNTS), lambda now: all(now[i] - start[i] >= RUN_COUNT for i in (0, 1)), RUN_SECONDS,
+                lambda: page.wait_for_timeout(100))
+    last = page.evaluate(COUNTS)
+    frames, ticks = (last[i] - start[i] for i in (0, 1))
+    reads = {"state": page.evaluate(STATE), "frames run": frames >= RUN_COUNT, "timers run": ticks >= RUN_COUNT}
+    return {"reads": reads, "seen": {"frames": frames, "ticks": ticks, "seconds": round(ran.took, 1), "hasFocus": page.evaluate(HAS_FOCUS)}}
+
+
+class RetailPage:
+    """A retail tab with the two calls of a page that the covering and ``what_runs`` use."""
+
+    def __init__(self, session, title):
+        self.driver = RetailDriver(session)
+        self.driver.goto(COUNTING_PAGE)
+        self.session = session
+        self.evaluate(NAME, title)
+
+    def evaluate(self, function, argument=None):
+        return self.session.call("content", "WebDriver:ExecuteScript", {"script": "return (%s)(arguments[0]);" % function, "args": [argument]})["value"]
+
+    def wait_for_timeout(self, milliseconds):
+        self.driver.wait_for_timeout(milliseconds)
+
+
+def retail_uncovered_and_covered(executable, record):
+    """Windows: what a retail page reads in a window that nothing covers, then what it reads once a second retail window covers it."""
+    with RetailSession(executable, 1.0, prefs=RETAIL_AS_A_USER) as first:
+        covered = RetailPage(first, COVERED_TITLE)
+        covering = CoveringOnWindows(covered)
+        try:
+            covering.leave_uncovered(covered)
+            uncovered = what_runs(covered)
+            with RetailSession(executable, 1.0, prefs=RETAIL_AS_A_USER) as second:
+                RetailPage(second, COVER_TITLE)
+                covering.find_the_cover(covered)
+                covering.arrange(covered)
+                seen = covering.wait_for_hidden(covered)
+                assert seen.ok, "retail covered never turned hidden, so it shows no difference to compare: %s; %r" % (seen.render(), covering.evidence())
+                hidden = what_runs(covered)
+        finally:
+            record.add({"half": "retail", **covering.evidence()})
+    return uncovered, hidden
+
+
 def second_window_over_the_first(firefox_binary, tracking, record, x):
     """A dict of what the first session's page recorded after a window is up over it (on Windows the second session's, on Linux the test's own): ``state`` and ``changes`` at the end, ``verdict_changes``
     and ``not_before`` (the list of changes when the wait for ``hidden`` ended, and the index it counts from), ``windows`` (the evidence of the covering: on
@@ -573,7 +639,7 @@ def second_window_over_the_first(firefox_binary, tracking, record, x):
     second_session = contextlib.nullcontext() if x is not None else in_a_thread_of_its_own(firefox_binary)
     with launch(firefox_binary, extra_prefs=extra) as first, second_session as second:
         covered = first.new_page()
-        covered.goto("about:blank")
+        covered.goto(COUNTING_PAGE)
         covered.evaluate(NAME, COVERED_TITLE)
         on_x = CoveringOnX(x) if x is not None else None
         covering = None
@@ -607,9 +673,10 @@ def second_window_over_the_first(firefox_binary, tracking, record, x):
                 covered.evaluate(TWO_FRAMES)
                 if on_x:
                     on_x.assert_the_pointer_and_the_focus_did_not_move()
+            runs = None if tracking else what_runs(covered)
             windows = covering.evidence() if covering else on_x.evidence() if on_x else None
             return {"state": covered.evaluate(STATE), "changes": covered.evaluate(CHANGES), "verdict_changes": verdict_changes, "not_before": not_before,
-                    "windows": windows, "drawn": drawn}
+                    "windows": windows, "drawn": drawn, "runs": runs}
         finally:
             if covering:
                 record.add({"half": half, **covering.evidence()})
@@ -666,5 +733,12 @@ def test_a_covered_window_stays_visible_unless_occlusion_tracking_is_enabled(fir
             "the product's covered page reads %r, changes %r: it must stay visible, with no visibilitychange; %s; windows: %r" % (
                 product["state"], product["changes"], lines(record), product["windows"]))
         assert product["changes"] != tracked["verdict_changes"], "enabled and disabled recorded the same changes: the declaration decides nothing"
+        if sys.platform == "win32":
+            uncovered, hidden = retail_uncovered_and_covered(retail_executable(), record)
+            assert uncovered["reads"] == {"state": "visible", "frames run": True, "timers run": True}, "control: uncovered retail must be running: %r" % (uncovered,)
+            assert hidden["reads"] == {"state": "hidden", "frames run": False, "timers run": False}, (
+                "control: retail covered must read hidden, its frames and timers throttled: %r; uncovered it reads %r" % (hidden, uncovered))
+            assert product["runs"]["reads"] == uncovered["reads"], (
+                "the product's covered page reads %r, an uncovered retail page reads %r; %s" % (product["runs"], uncovered, lines(record)))
         evidence.keep("always kept: %s" % (lines(record),))
         sys.stderr.write("occlusion arrangement: %s\n" % (lines(record),))
