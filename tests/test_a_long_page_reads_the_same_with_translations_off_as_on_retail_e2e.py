@@ -47,6 +47,7 @@ from __future__ import annotations
 
 import contextlib
 import functools
+import json
 import sys
 import threading
 import time
@@ -106,6 +107,7 @@ addEventListener('load', () => { for (const ms of %s) setTimeout(() => {
 
 READ_JS = """(() => { const n = performance.getEntriesByType('navigation')[0];
   return {snapshots: window.probe.snapshots, types: window.probe.types,
+          nav: {origin: performance.timeOrigin, fetchStart: n.fetchStart, requestStart: n.requestStart, responseStart: n.responseStart, responseEnd: n.responseEnd, domInteractive: n.domInteractive, dcl: n.domContentLoadedEventEnd, load: n.loadEventEnd},
           times: {dom_content_loaded: n.domContentLoadedEventEnd - n.responseEnd, load: n.loadEventEnd - n.responseEnd, longest_gap: window.probe.gap,
                   long_tasks: window.probe.longTasks.reduce((a, b) => a + b, 0)}}; })()"""
 
@@ -169,16 +171,47 @@ def _new_window(driver: Driver) -> Iterator[Driver]:
         session.call("content", "WebDriver:SwitchToWindow", {"handle": left[0], "name": left[0], "focus": True})
 
 
+#: PROBE (not for the line): what the processes of each browser were at each load.
+PROBE: Dict[str, Any] = {}
+_PIDS_JS = "const out = []; for (const w of Services.wm.getEnumerator('navigator:browser')) for (const b of w.gBrowser.browsers) if (b.currentURI.spec.endsWith('/page')) out.push(b.browsingContext.currentWindowGlobal.osPid); return JSON.stringify({pids: out});"
+
+
+def _procs(kind: str, t_window: float, t_goto: float) -> Dict[str, Any]:
+    import os
+    import psutil
+    doc = PROBE[kind].script(_PIDS_JS)["pids"]
+    home = os.path.normcase(os.path.realpath(os.path.dirname(PROBE["exe"][kind])))
+    procs = []
+    for proc in psutil.process_iter(["name"]):
+        try:
+            if not (proc.info["name"] or "").lower().startswith(("firefox", "isolated web co", "web content", "privileged", "webextensions")):
+                continue
+            if os.path.normcase(os.path.realpath(os.path.dirname(proc.exe()))) != home:
+                continue
+            cmd = proc.cmdline()
+            if "-contentproc" not in cmd:
+                continue
+            cpu = proc.cpu_times()
+            procs.append([proc.pid, round((proc.create_time() - t_goto) * 1000), cmd[-1], round((cpu.user + cpu.system) * 1000)])
+        except psutil.Error:
+            pass
+    return {"doc": doc, "t_goto": round(t_goto * 1000), "window_ms": round((t_window - t_goto) * 1000), "procs": procs}
+
+
 def _load(site: _Site, driver: Driver, same_page: bool, document: bool) -> Dict[str, Any]:
     """One judged load of the page in a window of its own: its first load, or with ``same_page`` the second ``goto`` of the page already open."""
+    t_window = time.time()
     with _new_window(driver) as page:
+        t_goto = time.time()
         page.goto(site.url("/page"))
         if same_page:
             wait_until(lambda: page.eval("window.probe.snapshots.length >= 2"), DEADLINE_S, lambda: page.wait_for_timeout(100))
             page.goto(site.url("/page"))
         ready = "window.probe.done" if document else "window.probe.snapshots.length >= 2"
         wait_until(lambda: page.eval(ready), DEADLINE_S, lambda: page.wait_for_timeout(100))
-        return page.eval(READ_JS)
+        out = page.eval(READ_JS)
+        out["proc"] = _procs(driver.kind, t_window, t_goto)
+        return out
 
 
 def _reference(step: Callable[[], Any]) -> Any:
@@ -290,6 +323,7 @@ def test_a_long_page_in_another_language_reads_as_on_retail(same_page, firefox_b
                 try:
                     ours_pref = chrome.script(PREF_JS)["value"]
                     ours_driver = PlaywrightDriver(page, chrome)
+                    PROBE.update({"ours": chrome, "retail": retail_driver.chrome, "exe": {"ours": str(firefox_binary), "retail": str(executable)}})
                     retail_loads: List[Dict[str, Any]] = []
                     ours_loads: List[Dict[str, Any]] = []
                     for round_ in range(LOADS):
@@ -308,5 +342,12 @@ def test_a_long_page_in_another_language_reads_as_on_retail(same_page, firefox_b
         retail = {"loads": retail_loads, "gotos": gotos, "seconds": seconds, **_seen(retail_site.requests)}
         ours = {"loads": ours_loads, "gotos": gotos, "seconds": seconds, **_seen(ours_site.requests)}
     _keep(request.node.name, {"retail": retail, "ours": ours, "pref": {"retail": retail_pref, "ours": ours_pref}})
+    for who, record in (("ours", ours), ("retail", retail)):
+        for number, load in enumerate(record["loads"]):
+            print("LOAD " + json.dumps({"who": who, "n": number, "first": "ours" if number % 2 else "retail", "times": load["times"], "nav": load["nav"], "proc": load["proc"]}, separators=(",", ":")))
+    for name in TIMES:
+        mine = [load["times"][name] for load in ours["loads"]]
+        theirs = [load["times"][name] for load in retail["loads"]]
+        print("SUM " + json.dumps({"reading": name, "middle": round(_middle_mean([m - t for m, t in zip(mine, theirs)]), 2), "ours": sorted(mine)[len(mine) // 2], "retail": sorted(theirs)[len(theirs) // 2]}))
     problems = _verdict(retail, ours, DECLARED["win32" if sys.platform == "win32" else "linux", same_page])
     assert not problems, "a long page in another language (%s: retail %r, ours %r) does not read as on retail Firefox 159:\n  %s" % (PREF, retail_pref, ours_pref, "\n  ".join(problems))
