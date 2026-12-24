@@ -27,11 +27,12 @@ jobs:
       playwright_wrapper_ref: ${{ github.sha }}
 
   probe:
-    name: probe (linux, runner ${{ matrix.runner }})
+    name: probe (linux, ${{ matrix.road }}, runner ${{ matrix.runner }})
     strategy:
       fail-fast: false
       matrix:
-        runner: [1, 2, 3, 4]
+        road: [direct, http]
+        runner: [1, 2, 3, 4, 5, 6, 7, 8]
     needs: [core-on-index, linux-deps-e2e]
     runs-on: ubuntu-24.04
     timeout-minutes: 75
@@ -80,15 +81,24 @@ jobs:
       - name: The retail Firefox 159.0 the sites are compared with
         timeout-minutes: 10
         uses: ./.github/actions/retail-firefox
+      - name: The browser of the candidate of the next engine (run 51380919346, artifact asset-linux-x86_64)
+        timeout-minutes: 10
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/e78/zip" "$RUNNER_TEMP/e78/tree"
+          gh api repos/oss-invisible/firefox_antidetect_patch/actions/artifacts/17687589278/zip > "$RUNNER_TEMP/e78/asset.zip"
+          unzip -q "$RUNNER_TEMP/e78/asset.zip" -d "$RUNNER_TEMP/e78/zip"
+          tar -xzf "$RUNNER_TEMP"/e78/zip/*linux*.tar.gz -C "$RUNNER_TEMP/e78/tree"
+          FF78="$(find "$RUNNER_TEMP/e78/tree" -maxdepth 3 -type f -name firefox | head -1)"
+          test -x "$FF78"
+          echo "FF78=$FF78" >> "$GITHUB_ENV"
       - name: The probe
         timeout-minutes: 55
         env:
           PYTHONUNBUFFERED: "1"
-          PROBE_ROAD: http
+          PROBE_ROAD: ${{ matrix.road }}
           PROBE_RUNNER: ${{ matrix.runner }}
-        run: xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" env PYTHONPATH=tests INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u scripts/probe_favicon_arms.py
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        if: always()
-        with:
-          name: probe-logs-runner-${{ matrix.runner }}
-          path: probe-logs
+        run: xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" env PYTHONPATH=tests INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u scripts/probe_fetchstart.py
