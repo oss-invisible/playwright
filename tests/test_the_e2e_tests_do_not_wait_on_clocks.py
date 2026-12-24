@@ -164,6 +164,15 @@ def test_an_environ_write_is_refused_and_monkeypatch_is_not():
     assert rules_of(fake("import os\n\ndef test_x(monkeypatch):\n    monkeypatch.setenv('A', '1')\n    assert os.environ.get('A') == '1'\n")) == []
 
 
+def test_a_judge_that_returns_a_difference_on_an_absolute_bound_is_refused():
+    """The judges of the matrix hand their verdict back with ``return Difference(...)``."""
+    judge = "LIMIT_MS = 500\n\ndef judge(wall_ms):\n    if wall_ms > LIMIT_MS:\n        return Difference('t', 'slow')\n    return None\n"
+    assert rules_of(fake(judge)) == ["bound"]
+    assert rules_of(fake(judge.replace("return Difference('t', 'slow')", "return matrix.Difference('t', 'slow')"))) == ["bound"]
+    assert rules_of(fake(judge.replace("return Difference('t', 'slow')", "return wall_ms"))) == [], "an if that only hands a value back is logic"
+    assert rules_of(fake(judge.replace("wall_ms > LIMIT_MS", "wall_ms < LIMIT_MS"))) == [], "the reported condition is a lower bound"
+
+
 def test_an_absolute_upper_bound_is_refused_and_a_lower_bound_is_not():
     assert rules_of(fake("def test_x(took):\n    assert took < 4.0\n")) == ["bound"]
     assert rules_of(fake("import time\n\ndef test_x(t0):\n    assert time.monotonic() - t0 <= 10\n")) == ["bound"]
