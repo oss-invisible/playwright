@@ -7321,5 +7321,16 @@
   "fix": "oss-invisible/playwright@09f33b229d266387f93d0449616dee67f17c35ba",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_the_end_of_a_goto_the_page_interrupts.py::test_the_fall_back_of_the_page_that_comes_last_is_an_end_of_goto",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the test of a goto over an address with no https, with the page navigating at the same time, asked for one winner: the navigation of the page is upgraded too, and when the fall back of goto cancels it after its request left it falls back as well and cancels the one of goto, so goto answered NS_BINDING_ABORTED and the test was red (run 51575405219, job 159404925675)",
+  "fix": "oss-invisible/playwright@7ff498965b219ec863a8a36f09472cd5698cb419",
+  "pr": "oss-invisible/playwright#820",
+  "added": "2026-12-24"
  }
 ]
