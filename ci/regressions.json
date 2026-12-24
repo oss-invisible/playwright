@@ -7519,5 +7519,16 @@
   "fix": "oss-invisible/playwright@2be0b5a303fa20f79bab4b3341a6be559a1fa2f8",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_the_fake_doh_answers.py::test_a_client_that_refuses_the_certificate_ends_the_connection_in_order",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the client of the lab that refuses the certificate of the fake DoH closed with the server's flight still unread, which sends a reset: on Windows the reset discarded the alert at the server, which recorded WinError 10054 and no refusal of its CA, a red of the unit suite that no product change caused",
+  "fix": "oss-invisible/playwright@0d20ff304591f90edd4d237d3cc2dc47de49eba6",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
  }
 ]
