@@ -1,7 +1,4 @@
 {
- "automation/bypass-csp": [
-  "content-security-policy"
- ],
  "automation/docshell-attrs": "the change is how the automation sets docShell attributes; no page API of its own (its folders are those of the values it sets)",
  "automation/downloads": [
   "html/semantics/links/downloading-resources"
@@ -24,7 +21,8 @@
  "automation/juggler": [
   "html/browsers/browsing-the-web",
   "dom/events",
-  "pointerevents"
+  "pointerevents",
+  "content-security-policy"
  ],
  "automation/navigation": [
   "html/browsers/browsing-the-web",
@@ -46,21 +44,12 @@
  "fingerprint/audio/context-values": [
   "webaudio"
  ],
- "fingerprint/audio/noise": [
-  "webaudio"
+ "fingerprint/audio/silent-output": [
+  "webaudio",
+  "html/semantics/embedded-content/media-elements"
  ],
- "fingerprint/audio/sample-rate": [
-  "webaudio"
- ],
- "fingerprint/canvas/as-drawn": [
+ "fingerprint/canvas/color-profile": [
   "html/canvas"
- ],
- "fingerprint/canvas/noise-projection": [
-  "html/canvas"
- ],
- "fingerprint/canvas/text-metrics": [
-  "html/canvas",
-  "css/css-text"
  ],
  "fingerprint/fonts/bundle": [
   "css/css-fonts",
@@ -78,6 +67,11 @@
   "css/css-text",
   "html/canvas"
  ],
+ "fingerprint/fonts/synthetic-bold": [
+  "css/css-fonts",
+  "css/css-text",
+  "html/canvas"
+ ],
  "fingerprint/geolocation/no-host-provider": [
   "geolocation",
   "permissions"
@@ -85,35 +79,34 @@
  "fingerprint/hardware/concurrency": [
   "workers"
  ],
- "fingerprint/hardware/profile": [
-  "media-capabilities"
- ],
  "fingerprint/hardware/storage-quota": [
   "storage",
   "IndexedDB"
  ],
+ "fingerprint/input/edit-commands": [
+  "input-events",
+  "selection",
+  "uievents"
+ ],
  "fingerprint/input/event-birth": [
   "uievents",
   "pointerevents",
-  "dom/events"
+  "dom/events",
+  "event-timing",
+  "hr-time"
  ],
  "fingerprint/input/host-pointer": [
   "pointerevents",
   "css/mediaqueries"
  ],
- "fingerprint/input/latency": [
-  "event-timing",
-  "hr-time",
-  "uievents"
- ],
  "fingerprint/js-surface/branding": [
   "webidl",
   "html/webappapis"
  ],
- "fingerprint/js-surface/debugger": "what a page can see of the debugger is our own test (no web platform API)",
- "fingerprint/js-surface/eval-name": [
-  "html/webappapis"
+ "fingerprint/js-surface/clipboard-html": [
+  "clipboard-apis"
  ],
+ "fingerprint/js-surface/debugger": "what a page can see of the debugger is our own test (no web platform API)",
  "fingerprint/js-surface/gzip-os-code": [
   "compression"
  ],
@@ -121,9 +114,11 @@
   "clipboard-apis",
   "html/semantics/forms"
  ],
+ "fingerprint/js-surface/opfs-names": "read by our own end-to-end test (tests/test_opfs_names_refuse_a_backslash_e2e.py); fs/ of the suite is not in the run",
  "fingerprint/js-surface/stack-frames": [
   "html/webappapis/scripting"
  ],
+ "fingerprint/js-surface/webauthn-capabilities": "read by our own end-to-end test (tests/test_webauthn_capabilities_are_the_windows_ones_e2e.py); webauthn/ of the suite is not in the run",
  "fingerprint/locale-time/accept-language": [
   "fetch"
  ],
@@ -140,6 +135,10 @@
  "fingerprint/locale-time/workers": [
   "workers"
  ],
+ "fingerprint/media/bundled-h264-aac": [
+  "html/semantics/embedded-content/media-elements",
+  "media-capabilities"
+ ],
  "fingerprint/media/decode-declaration": [
   "media-capabilities",
   "html/semantics/embedded-content/media-elements",
@@ -149,11 +148,10 @@
   "mediacapture-streams",
   "permissions"
  ],
+ "fingerprint/media/key-systems": "read by our own end-to-end test (tests/test_playready_names_answer_like_windows_e2e.py); encrypted-media/ of the suite is not in the run",
+ "fingerprint/media/presentation-times": "read by our own end-to-end test (tests/test_webcodecs_h264_times_are_those_of_windows_e2e.py); webcodecs/ of the suite is not in the run",
  "fingerprint/media/speech-voices": [
   "speech-api"
- ],
- "fingerprint/screen-window/css-media": [
-  "css/mediaqueries"
  ],
  "fingerprint/screen-window/focus": [
   "focus",
@@ -165,6 +163,9 @@
  "fingerprint/screen-window/occlusion": [
   "page-visibility"
  ],
+ "fingerprint/screen-window/orientation": [
+  "screen-orientation"
+ ],
  "fingerprint/screen-window/popup-position": [
   "html/browsers/the-window-object",
   "css/cssom-view"
@@ -172,6 +173,12 @@
  "fingerprint/screen-window/screen": [
   "css/cssom-view",
   "screen-orientation"
+ ],
+ "fingerprint/webgl/graphics-status": [
+  "webgl"
+ ],
+ "fingerprint/webgl/interpolator-noise": [
+  "webgl"
  ],
  "fingerprint/webgl/multisample": [
   "webgl"
@@ -193,6 +200,9 @@
  "network/doh": [
   "fetch"
  ],
+ "network/file-drive-url": [
+  "url"
+ ],
  "network/ipv6-literal": [
   "fetch",
   "url"
@@ -210,10 +220,6 @@
   "fetch",
   "xhr"
  ],
- "network/socks": [
-  "fetch",
-  "websockets"
- ],
  "platform/backports/fontconfig-face-index": [
   "css/css-fonts"
  ],
@@ -221,6 +227,7 @@
  "platform/backports/tls-handshake-done-priority": [
   "fetch"
  ],
+ "platform/breach-list": "memory of the parent process, no page API",
  "platform/build-config": "build, packaging or process work with no page API of its own",
  "platform/build-tools": "build, packaging or process work with no page API of its own",
  "platform/ci": "build, packaging or process work with no page API of its own",
