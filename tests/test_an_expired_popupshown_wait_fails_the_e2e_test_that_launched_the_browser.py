@@ -6,8 +6,10 @@ The engine's Juggler writes ``WARNING: popup <id> did not say popupshown within 
 """
 from __future__ import annotations
 
+import gc
 import io
 import re
+import weakref
 from pathlib import Path
 
 import pytest
@@ -86,3 +88,21 @@ def test_an_expired_wait_for_the_press_of_a_release_fails_the_test_and_names_the
     assert UNHANDLED_PRESS in str(failed.value) and "handled by the page" in str(failed.value)
     assert output.tail(20) == CLEAN[:1] + [UNHANDLED_PRESS] + CLEAN[1:]
     assert not _browser_log.failing("the press of this release was handled by the page")
+
+
+def test_a_reader_that_reached_the_end_is_not_held_for_the_rest_of_the_test(monkeypatch):
+    sink = _browser_log.Sink()
+    _browser_log.install(monkeypatch, sink)
+    first = ProcessOutput(io.BytesIO((EXPIRED + "\n").encode()))
+    first._thread.join(5)
+    assert not first._thread.is_alive()
+    held = weakref.ref(first)
+    del first
+    second = ProcessOutput(io.BytesIO(b""))
+    second._thread.join(5)
+    gc.collect()
+    assert sink.outputs == [second]
+    assert held() is None, "the finished reader is still referenced"
+    # Its line was taken before it was let go of.
+    with pytest.raises(pytest.fail.Exception):
+        sink.fail_if_any()
