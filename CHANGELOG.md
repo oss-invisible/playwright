@@ -21,6 +21,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   more, and adding it again failed with an error.
 - A cookie whose `sameSite` is "None" and that is not `secure` is set with no SameSite attribute. `cookies()` reports a cookie that has no
   attribute that way, and Firefox refuses SameSite=None without Secure, so adding it back failed.
+- A popup whose inline script opened an `alert`, `confirm` or `prompt` was sometimes never announced, so `expect_popup` timed out: the
+  page is now handed over without asking it anything, and the dialog can be answered.
 - On Windows every launch left one job object handle open in the client for as long as the process lived. A closed launch now leaves
   none.
 - With `humanize`, a click, double click, hover, check or uncheck on an element below the fold, or one that appears after the call,

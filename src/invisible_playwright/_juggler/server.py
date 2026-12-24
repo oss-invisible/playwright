@@ -60,7 +60,7 @@ from .dispatcher import (Announcements, Dispatcher, ExpectNotMet, ProtocolExcept
                          _target_is_gone,
                          Server, current_call)
 from invisible_core.juggler.injected import (CALLER_WORLD, UTILITY_WORLD, ContextDestroyed, EvaluationError,
-                                             InjectedScript, js_truthy)
+                                             InjectedScript, init_script_list, js_truthy)
 from invisible_core.juggler.keyboard import MODIFIER_MASK
 from invisible_core.juggler.keyboard import layouts_for as keyboard_layouts_for
 from invisible_core.juggler.keyboard import profiles_pref
@@ -4165,16 +4165,10 @@ class PageDispatcher(Dispatcher):
     def _build(self, server, context: "BrowserContextDispatcher",
                session: str, conn, opener: Optional["PageDispatcher"]) -> None:
         """The rest of the construction, under `__init__`'s cleanup."""
-        # ⛔ A TARGET THAT GOES AWAY WHILE ITS PAGE IS BEING INITIALIZED (a download's empty tab, closed by the engine within milliseconds)
-        # makes the engine answer "cannot find session" to the command. That is the detach-before-ready case again, caught a step later:
-        # the page is still built, flagged gone, and announced and closed as Playwright's is - not discarded with a warning.
+        # ⛔ NOTHING HERE ASKS THE PAGE FOR AN ANSWER. A popup whose inline script opens a prompt answers no command until
+        # the prompt is closed, and only a client that has been told of the page can close it. The two worlds are declared
+        # on the context (`init_script_list`), so the page is born with them.
         self.gone_while_building = False
-        try:
-            self.injected.install(timeout=None if self._popup else 30.0)
-        except Exception as failure:
-            if not _target_is_gone(failure):
-                raise
-            self.gone_while_building = True
         self.actions = context.browser.actions_for_page(
             session, self.lifecycle, self.injected, self.number)
         #: The viewport as the client was told it (the initializer's, then
@@ -6545,8 +6539,7 @@ class BrowserContextDispatcher(Dispatcher):
         source = params.get("source") or ""
         self._init_scripts.append(source)
         self._browser_send("Browser.setInitScripts",
-                           {"scripts": [{"script": s}
-                                        for s in self._init_scripts]})
+                           {"scripts": init_script_list(self._init_scripts)})
         handle = DisposableDispatcher(self.server, self,
                                       lambda: self._remove_init_script(source))
         return {"disposable": handle.channel}
@@ -6556,8 +6549,7 @@ class BrowserContextDispatcher(Dispatcher):
         if source in self._init_scripts:
             self._init_scripts.remove(source)
         self._browser_send("Browser.setInitScripts",
-                           {"scripts": [{"script": s}
-                                        for s in self._init_scripts]})
+                           {"scripts": init_script_list(self._init_scripts)})
 
     def op_set_storage_state(self, params: Dict) -> Any:
         self.restore_storage_state(params.get("storageState") or {}, initial=False)
@@ -7902,6 +7894,8 @@ class BrowserDispatcher(Dispatcher):
             params = self._given_the_session_s_values(params)
             try:
                 self._apply_context_options(context_id, params)
+                self.conn.send("Browser.setInitScripts",
+                               _address(context_id, {"scripts": init_script_list(())}), timeout=None)
             except BaseException:
                 # A context whose birth failed is not followed (`exit_follow.py`): it would stay "in birth" for the life of the browser.
                 self.exit_follow.forget(context_id)
@@ -8387,6 +8381,7 @@ class BrowserDispatcher(Dispatcher):
             params = self._given_the_session_s_values(params, session=session_context)
             self.exit_follow.default_written = written if session else None
             self._apply_context_options(None, params)
+            self.conn.send("Browser.setInitScripts", {"scripts": init_script_list(())}, timeout=None)
             context = BrowserContextDispatcher(self.server, self, params, None)
             context.follows = follow
             self.contexts.append(context)

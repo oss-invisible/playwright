@@ -110,7 +110,7 @@ def _open(binary, body):
     from invisible_core.launch import build_launch_plan
     from invisible_core._udp_exit import launch_proxy_command
     from invisible_core.juggler import connection as conn
-    from invisible_core.juggler.injected import InjectedScript
+    from invisible_core.juggler.injected import InjectedScript, init_script_list
     from invisible_core.juggler.lifecycle import Lifecycle
 
     profile_dir = tempfile.mkdtemp(prefix="act_test_")
@@ -131,13 +131,14 @@ def _open(binary, body):
     with watched_first_page(c, profile_dir):
         c.send("Browser.enable", {"attachToDefaultContext": True})
         ctx = c.send("Browser.createBrowserContext", {"removeOnDetach": True})
+        c.send("Browser.setInitScripts", {"browserContextId": ctx["browserContextId"],
+                                          "scripts": init_script_list(())})
         page = c.send("Browser.newPage",
                       {"browserContextId": ctx["browserContextId"]})
     deadline = time.time() + 20
     while page["targetId"] not in sessions and time.time() < deadline:
         time.sleep(0.02)
     sess, lifecycle, inj = sessions[page["targetId"]]
-    inj.install()
     # The page is the caller's when the engine says it is ready, as Playwright hands it over (Page.ready); a fixed 0.4 s was a race
     # that the Windows census lost (run 43307193708: "no frame: the page has not announced its main frame yet", 6 tests).
     lifecycle.wait_for_page_ready(30)

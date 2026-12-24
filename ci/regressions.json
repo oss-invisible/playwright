@@ -7054,5 +7054,60 @@
   "defect": "workflow steps piped into grep -q or head under pipefail: the writer gets SIGPIPE when the reader leaves and the step fails at random",
   "fix": "oss-invisible/playwright@28d0b2c0edd39f71f2700f081f5a611d87f7a3d7",
   "pr": "oss-invisible/playwright#0"
+ },
+ {
+  "test": "tests/test_wpt_bank_judge.py::test_a_linux_count_the_linux_retail_shares_is_not_a_difference",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "A Linux sub-test the Linux retail of the same job fails as often was reported as a difference from Windows retail",
+  "fix": "oss-invisible/playwright@c7aa4afb046126259ec4e8f589a2266382d99a43",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_wpt_bank_judge.py::test_only_a_pass_of_the_linux_retail_that_holds_the_sub_test_explains_one_of_ours",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "A Linux retail pass that did not hold the sub-test counted as a failure of the runner and explained a failure of ours",
+  "fix": "oss-invisible/playwright@230ff8d8d51c2271a5915228716548791f16cb3d",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_a_popup_with_a_prompt_in_its_script_is_announced_e2e.py::test_a_popup_whose_script_opens_a_prompt_is_announced[alert]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a popup whose inline script opened a prompt was not announced: the server waited for the page's reply to a command before announcing it",
+  "fix": "oss-invisible/playwright@3d1e0a7f9d5ae2a387f9def987e48043d87d3850",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_a_popup_with_a_prompt_in_its_script_is_announced_e2e.py::test_a_popup_whose_script_opens_a_prompt_is_announced[prompt]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a popup whose inline script opened a prompt was not announced: the server waited for the page's reply to a command before announcing it",
+  "fix": "oss-invisible/playwright@3d1e0a7f9d5ae2a387f9def987e48043d87d3850",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_a_page_is_handed_over_only_when_the_engine_says_it_is_ready.py::test_the_adoption_of_a_popup_sends_nothing_to_its_session",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a popup whose inline script opened a prompt was not announced: the server waited for the page's reply to a command before announcing it",
+  "fix": "oss-invisible/playwright@3d1e0a7f9d5ae2a387f9def987e48043d87d3850",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
  }
 ]

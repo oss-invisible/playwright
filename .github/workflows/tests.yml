@@ -198,6 +198,16 @@ jobs:
       from-branch: ${{ github.event_name == 'pull_request' || github.ref != 'refs/heads/main' }}
       caller: tests
 
+  # The web-platform-tests in this wrapper and in retail Firefox (web-tests.yml). The gate needs it.
+  web-tests:
+    needs: core-on-index
+    if: needs.core-on-index.outputs.available == 'true'
+    uses: ./.github/workflows/web-tests.yml
+    with:
+      core_artifact: ${{ needs.core-on-index.outputs.artifact }}
+      core_source: ${{ needs.core-on-index.outputs.source }}
+      core_sha: ${{ needs.core-on-index.outputs.core_sha }}
+
   # Every commit and tag this change makes public must carry a GitHub noreply
   # email (author, committer, tagger). The judge lives in oss-invisible/core and
   # is read from its main, never from this branch.
@@ -697,7 +707,7 @@ jobs:
       core_sha: ${{ needs.core-on-index.outputs.core_sha }}
 
   gate:
-    needs: [core-on-index, version-raised, copy-2, copy-3, changed-tests, unit, wheel, docs-api, english, claims, version, way-in, install-job, install-lab, noreply-identity, list-against-main, regressions-prove, official]
+    needs: [core-on-index, version-raised, copy-2, copy-3, changed-tests, unit, wheel, docs-api, english, claims, version, way-in, install-job, install-lab, noreply-identity, list-against-main, regressions-prove, official, web-tests]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -784,6 +794,12 @@ jobs:
           fi
           if [ "${{ needs.list-against-main.result }}" != "success" ]; then
             echo "the suite list does not agree with main's, or it was not compared"; exit 1
+          fi
+          echo "web-tests:     ${{ needs.web-tests.result }}"
+          if [ "${{ needs.web-tests.result }}" != "success" ]; then
+            if [ "${{ needs.web-tests.result }}" != "skipped" ] || [ "${{ needs.core-on-index.outputs.available }}" = "true" ]; then
+              echo "the web-platform-tests are not green"; exit 1
+            fi
           fi
           # A suite that did not run is red; it is skipped only when the core of the pin is not to be had.
           if [ "${{ needs.official.result }}" != "success" ]; then

@@ -5,6 +5,7 @@ import pytest
 
 from invisible_core.juggler.connection import EventListeners, ProtocolError
 from invisible_core.juggler.protocol import COMMANDS
+from invisible_core.juggler.injected import init_script_list
 from invisible_playwright._juggler.server import (
     BrowserDispatcher,
     BrowserTypeDispatcher,
@@ -64,7 +65,22 @@ def test_block_command_precedes_context_exposure_and_other_options(persistent):
     assert conn.sent[1][0] == "Browser.setLocaleOverride"
     assert len(browser.contexts) == 1
     assert not browser.contexts[0].pages
-    assert all(name != "Browser.setInitScripts" for name, _ in conn.sent)
+    # Blocking is the engine's command, not a script: the context's list holds the two worlds and nothing else.
+    lists = [params["scripts"] for name, params in conn.sent if name == "Browser.setInitScripts"]
+    assert lists == [init_script_list(())]
+
+
+def test_every_change_to_the_scripts_of_a_context_keeps_the_two_worlds_in_its_list():
+    """The command replaces the engine's list, so a change that sent only the caller's scripts would leave the next window without
+    its worlds."""
+    browser, conn = _browser()
+    browser.op_new_context({})
+    context = browser.contexts[0]
+    conn.sent.clear()
+    context.op_context_init_script({"source": "a"})
+    context._remove_init_script("a")
+    assert [params["scripts"] for name, params in conn.sent if name == "Browser.setInitScripts"] == [
+        init_script_list(("a",)), init_script_list(())]
 
 
 @pytest.mark.parametrize("policy", [None, "allow"])
