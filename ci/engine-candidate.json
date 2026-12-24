@@ -1,0 +1,17 @@
+{
+  "line": "release/78.x",
+  "run_id": 51481304390,
+  "series_sha": "8d55bfc43ebb0901b99a05c08eac626a5a40883e",
+  "core_sha": "66905e0ecef57e5c541225dd3cde195dba8218dd",
+  "seal_tag": "firefox-78-candidate",
+  "systems": {
+    "linux-x86_64": {
+      "artifact": "asset-linux-x86_64",
+      "sha256": "ff4e294683be79f01b31dffe74b0afe9dbf226b9da6ddc4bffdc8dda33f0bd89"
+    },
+    "win-x86_64": {
+      "artifact": "asset-win-x86_64",
+      "sha256": "f8c9fa44ab932d5d1765fddc3d8af74a47f8f88e9e792874b32d6a3d32b9533e"
+    }
+  }
+}

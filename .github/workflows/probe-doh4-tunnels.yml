@@ -1,0 +1,76 @@
+name: probe-doh4-tunnels
+
+# Study probe (never merged): connections the site sees per first visit, retail 159 (direct and behind SOCKS5) against ours.
+on:
+  push:
+    branches: [probe/doh4-tunnels]
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  GITHUB_TOKEN: ${{ github.token }}
+
+jobs:
+  linux-deps-e2e:
+    name: linux-deps-e2e
+    uses: ./.github/workflows/linux-deps.yml
+    with:
+      name: e2e
+      packages: xvfb strace gdb elfutils iproute2 nftables libnss3-tools
+      playwright_wrapper_ref: ${{ github.sha }}
+
+  probe:
+    name: probe
+    needs: linux-deps-e2e
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      CORE_SHA: 66905e0ecef57e5c541225dd3cde195dba8218dd
+      INVISIBLE_CORE_AUTOFIX: "off"
+      INVISIBLE_CORE_PIN: allow
+      PYTHONUNBUFFERED: "1"
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { fetch-depth: 1 }
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with: { python-version: '3.11' }
+      - name: Install wrapper + core of the round + test deps
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "git+https://github.com/oss-invisible/core@$CORE_SHA"
+          python -m pip install ".[dev]"
+          python -m pip install "playwright==$(cat scripts/playwright_pin.txt)"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: ${{ needs.linux-deps-e2e.outputs.artifact }}
+          path: /tmp/linux-deps
+      - name: System deps
+        run: |
+          set -euo pipefail
+          sudo mkdir -p /tmp/linux-deps-apt/lists/partial /tmp/linux-deps-apt/parts
+          echo "deb [trusted=yes] file:/tmp/linux-deps ./" | sudo tee /tmp/linux-deps-apt/sources.list >/dev/null
+          APT="-o Dir::Etc::SourceList=/tmp/linux-deps-apt/sources.list -o Dir::Etc::SourceParts=/tmp/linux-deps-apt/parts -o Dir::State::Lists=/tmp/linux-deps-apt/lists -o Acquire::Languages=none"
+          sudo apt-get $APT update
+          sudo cp /tmp/linux-deps/*.deb /var/cache/apt/archives/
+          sudo apt-get $APT install -y --no-download --no-install-recommends $(cat /tmp/linux-deps/roots.txt)
+      - name: The security state (a fixed directory of the repository)
+        run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
+      - name: The engine of the round
+        uses: ./.github/actions/engine
+        with:
+          core-source: branch
+          core-sha: ${{ env.CORE_SHA }}
+      - name: The GeoIP database (made by the repository, same bytes every run)
+        run: python scripts/ci_lab_geoip.py build
+      - name: The add-on of the redirect e2e (pinned by sha256)
+        run: python scripts/ci_lab_addon.py fetch
+      - name: The retail Firefox 159.0 (fetched, signature and sha256 verified, never installed)
+        uses: ./.github/actions/retail-firefox
+      - name: Count the connections
+        timeout-minutes: 15
+        run: xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" env -u PYTEST_ADDOPTS INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/probe_doh4_tunnels.py -o addopts= -p no:cacheprovider -p no:rerunfailures -q -s --tb=long
