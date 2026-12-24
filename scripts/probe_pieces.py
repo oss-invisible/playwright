@@ -34,9 +34,13 @@ VARIANTS = {
           " : new PageAgent(data.channel, data.frameTree);")]},
     "F": {"juggler/EarlyProxyHold.js": [("protocolProxyService.registerChannelFilter(filter, 0 /* position */);", ";")]},
 }
-CASES = (("frames", ["0", "S", "L", "I", "R"], 15, ("frame_ms",)),
-         ("sync", ["0", "S", "L", "I", "R"], 12, ("blank_ms", "srcdoc_ms")),
-         ("away", ["0", "F", "R"], 30, ("on_start_after_init", "arrived_after_init", "decision_ms")))
+MAIN_WORLD = "    this._createWorldContext('', 'main');"
+VARIANTS["SL"] = {**VARIANTS["S"], **VARIANTS["L"]}
+# M: no execution context at all in a sub-frame (the main world's too: its debuggee), plus L
+VARIANTS["ML"] = {"juggler/content/FrameTree.js": [(MAIN_WORLD, "    if (this.domWindow()?.browsingContext?.parent)\n      return;\n" + MAIN_WORLD)],
+                  **VARIANTS["L"]}
+CASES = (("frames", ["0", "S", "L", "SL", "ML", "R"], 10, ("frame_ms",)),
+         ("sync", ["0", "S", "L", "SL", "ML", "R"], 10, ("blank_ms", "srcdoc_ms")))
 SYNC = """(() => { const r = {}; for (const kind of ['blank', 'srcdoc']) { const d = document.createElement('div');
 document.body.appendChild(d); const t = performance.now(); for (let i = 0; i < 100; i++) { const f = document.createElement('iframe');
 if (kind === 'srcdoc') f.srcdoc = '<p>x'; d.appendChild(f); } r[kind] = (performance.now() - t) / 100; d.remove(); } return r; })()"""
@@ -120,6 +124,22 @@ def main():
     def launcher(arm):
         return (base.retail_user, retail_exe) if arm == "R" else (base.ours, engines[arm])
 
+    plain_set_env = base.set_env
+
+    def http_env(folder, profiled):
+        plain_set_env(folder, False)
+        os.environ["MOZ_LOG"] = "nsHttp:5,nsChannelClassifier:5,DocumentChannel:5,timestamp,sync"
+
+    base.set_env = http_env
+    for arm in ("0", "R"):
+        folder = os.path.join(out, "log-" + arm)
+        os.makedirs(folder)
+        row = pa.one("away", *launcher(arm), port, folder, True, out, clean)
+        print("LOG ---- arm %s %s" % (arm, row.get("exception", "")), flush=True)
+        channel_log(folder, 140)
+        sys.stdout.flush()
+        shutil.rmtree(folder, ignore_errors=True)
+    base.set_env = plain_set_env
     rows = []
     for case, arms, rounds, _ in CASES:
         for n in range(rounds):
@@ -144,21 +164,6 @@ def main():
             if all(v is not None for v in got.values()) and got["0"] != got["R"]:
                 closed = {a: round((got["0"] - got[a]) / (got["0"] - got["R"]), 2) for a in arms if a not in ("0", "R")}
                 print("== %s %s share of the gap closed: %s" % (case, key, closed), flush=True)
-    plain_set_env = base.set_env
-
-    def http_env(folder, profiled):
-        plain_set_env(folder, False)
-        os.environ["MOZ_LOG"] = "nsHttp:5,nsChannelClassifier:5,DocumentChannel:5,timestamp,sync"
-
-    base.set_env = http_env
-    for arm in ("0", "R"):
-        folder = os.path.join(out, "log-" + arm)
-        os.makedirs(folder)
-        row = pa.one("away", *launcher(arm), port, folder, True, out, clean)
-        print("LOG ---- arm %s %s" % (arm, row.get("exception", "")), flush=True)
-        channel_log(folder, 140)
-        sys.stdout.flush()
-        shutil.rmtree(folder, ignore_errors=True)
     server.kill()
 
 
