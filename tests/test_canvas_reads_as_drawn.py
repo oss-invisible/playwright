@@ -1,8 +1,9 @@
 """A 2D canvas reads back exactly as it was drawn, as on retail Firefox 151.
 
-The canvas noise (the engine's projection) is a WebGL/WebGPU readback only from
-firefox-52 (test_webgl_noise_active.py keeps WebGL's side). A 2D canvas, on the
-page or offscreen, gives the page the pixels it drew. Each property here has its
+The engine changes no byte when a page reads a canvas. Its WebGL noise is inside
+the shaders, so it is part of what is drawn (test_webgl_noise_active.py keeps that
+side). A 2D canvas, on the page or offscreen, gives the page the pixels it drew, and
+a WebGL canvas gives the same pixels by every road. Each property here has its
 known-bad:
 
 * The random-pixel test public fingerprinting pages run: 64 random opaque 1x1
@@ -16,12 +17,12 @@ known-bad:
   per-seed change at readback.
 * A toDataURL PNG carries the deBG chunk retail 151 writes.
 * A WebGL canvas that is not premultiplied (premultipliedAlpha:false, half
-  transparent) reads the same pixels through toDataURL and toBlob, noised (the
-  engine on, hw_seed > 0); the control is the same engine, the same declared GPU
-  and the same GL, the engine's own, with only the canvas noise declared off
-  (zoom.stealth.canvas.substitute_pixels false), so a defect of our hook that
-  changed the bytes with the noise off shows in the control. In both launches, on
-  Linux, the engine's processes map the engine's own GL and no libEGL of the host's.
+  transparent) reads through toDataURL and toBlob exactly what readPixels reads,
+  with the WebGL noise on (the engine on, hw_seed > 0) and, as the control, with
+  only that noise declared off (zoom.stealth.webgl.interpolator_noise false, the
+  same declared GPU and the engine's own GL); the two launches differ by one level
+  at most. In both launches, on Linux, the engine's processes map the engine's own
+  GL and no libEGL of the host's.
 
 Runs against about:blank and a local http page, no network/proxy. Part of the
 e2e release gate.
@@ -200,7 +201,11 @@ _NON_PREMULTIPLIED_JS = """async () => {
   const bytes = new Uint8Array(await blob.arrayBuffer());
   let binary = '';
   for (let i = 0; i < bytes.length; i += 8192) binary += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192));
-  return {url, blob: btoa(binary), premultipliedAlpha: gl.getContextAttributes().premultipliedAlpha};
+  const read = new Uint8Array(128 * 128 * 4);
+  gl.readPixels(0, 0, 128, 128, gl.RGBA, gl.UNSIGNED_BYTE, read);
+  let top = '';
+  for (let y = 127; y >= 0; y--) top += String.fromCharCode.apply(null, read.subarray(y * 512, (y + 1) * 512));
+  return {url, blob: btoa(binary), direct: btoa(top), premultipliedAlpha: gl.getContextAttributes().premultipliedAlpha};
 }"""
 
 
@@ -236,17 +241,17 @@ _HW_SEED = 12345
 
 
 def _launch_prefs(noise_on: bool) -> dict:
-    """The prefs of one launch of the test below: the engine always on (the same declared GPU, the engine's own GL), with the canvas noise
-    on, or with only the canvas noise declared off (``zoom.stealth.canvas.substitute_pixels`` false: the bytes as that GPU drew them)."""
+    """The prefs of one launch of the test below: the engine always on (the same declared GPU, the engine's own GL), with the WebGL noise
+    on, or with only the WebGL noise declared off (``zoom.stealth.webgl.interpolator_noise`` false: the shaders as the page wrote them)."""
     prefs = {"zoom.stealth.fpp.hw_seed": _HW_SEED}
     if not noise_on:
-        prefs["zoom.stealth.canvas.substitute_pixels"] = False
+        prefs["zoom.stealth.webgl.interpolator_noise"] = False
     return prefs
 
 
 def _non_premultiplied(firefox_binary, noise_on, attempts=None):
-    """(the pixels of toDataURL, the pixels of toBlob) of one half-transparent, non-premultiplied WebGL canvas,
-    as 128x128 RGBA bytes, with the canvas noise on or off (``_launch_prefs``): the engine is on in both.
+    """(the pixels of toDataURL, of toBlob and of readPixels, top row first) of one half-transparent, non-premultiplied WebGL canvas,
+    as 128x128 RGBA bytes, with the WebGL noise on or off (``_launch_prefs``): the engine is on in both.
 
     When the page gets no context the first time, the assertion carries why: what the page heard on
     `webglcontextcreationerror` and, after a pause of 2 s, what a second attempt on a fresh canvas heard (and its
@@ -280,22 +285,17 @@ def _non_premultiplied(firefox_binary, noise_on, attempts=None):
     images = [unfiltered(base64.b64decode(got["url"].split(",", 1)[1])), unfiltered(base64.b64decode(got["blob"]))]
     for png in images:
         assert (png["w"], png["h"], png["channels"]) == (128, 128, 4), png
-    return images[0]["data"], images[1]["data"]
+    return images[0]["data"], images[1]["data"], base64.b64decode(got["direct"])
 
 
 @pytest.mark.e2e
 def test_a_non_premultiplied_webgl_canvas_reads_the_same_through_todataurl_and_toblob(firefox_binary):
-    """toDataURL and toBlob of a premultipliedAlpha:false WebGL canvas give the same pixels, noised.
+    """toDataURL and toBlob of a premultipliedAlpha:false WebGL canvas give the pixels readPixels gives.
 
-    The canvas noise is applied to the snapshot with its alpha type: a context that is not premultiplied stores
-    the colours as drawn, and a reader that took it for premultiplied would noise (or convert) them wrongly.
-    Both PNG readers go through the same hook (GetImageBuffer, GetInputStream in ClientWebGLContext.cpp). The
-    canvas is half transparent (alpha 128/255, colours as drawn), so a premultiplied reading changes the bytes.
-    Negative control, in the same test: the same engine, the same declared GPU and the engine's own GL, with only
-    the canvas noise declared off (``zoom.stealth.canvas.substitute_pixels`` false): the two readers are the bytes
-    as drawn, their alpha is the 128 drawn, and the noised PNG differs from them. So a defect of our hook that
-    changed the bytes with the noise off shows in the control, and no runner's Mesa is in either launch (on Linux
-    the maps of both launches hold the engine's own GL and no libEGL of the host's)."""
+    A context that is not premultiplied stores the colours as drawn, and Mozilla encodes them without a conversion, so the PNG is exact. The
+    canvas is half transparent (alpha 128/255, colours as drawn), so a premultiplied reading would change the bytes. Negative control, in the
+    same test: the same engine, the same declared GPU and the engine's own GL, with only the WebGL noise declared off
+    (``zoom.stealth.webgl.interpolator_noise`` false): the same equality holds, and the two launches differ by one level at most."""
     with FailureEvidence("canvas-webgl-non-premultiplied") as evidence:
         attempts = types.SimpleNamespace(lock=threading.Lock(), records=[])
         evidence.note_records("webgl-attempts", attempts)
@@ -304,21 +304,18 @@ def test_a_non_premultiplied_webgl_canvas_reads_the_same_through_todataurl_and_t
         # the first one's patch. gfx2d is the module of gfxCriticalNote (gfx/2d/Factory.cpp, LazyLogModule "gfx2d"); the
         # engine has no log module named GfxInfo or WebGL (none in widget/ or dom/canvas), so none is asked for.
         evidence.arm(moz_log="timestamp,gfx2d:5")
-        on_url, on_blob = _non_premultiplied(firefox_binary, True, attempts)
-        off_url, off_blob = _non_premultiplied(firefox_binary, False, attempts)
-        _the_noise_off_and_on_readings_agree(on_url, on_blob, off_url, off_blob)
+        on = _non_premultiplied(firefox_binary, True, attempts)
+        off = _non_premultiplied(firefox_binary, False, attempts)
+        _the_noise_off_and_on_readings_agree(on, off)
 
 
-def _the_noise_off_and_on_readings_agree(on_url, on_blob, off_url, off_blob):
-    alphas = {off_url[i] for i in range(3, len(off_url), 4)}
-    assert alphas <= set(range(126, 131)), (
-        "noise off: the alpha of the PNG is %s, not the 128 that was drawn" % sorted(alphas))
+def _the_noise_off_and_on_readings_agree(on, off):
     differing = lambda a, b: sum(1 for x, y in zip(a, b) if x != y)
-    assert off_blob == off_url, (
-        "noise off: %d of %d bytes of toBlob differ from toDataURL" % (differing(off_blob, off_url), len(off_url)))
-    assert differing(on_url, off_url), (
-        "toDataURL of a non-premultiplied WebGL canvas is the same with the noise on and off: no noise reaches "
-        "the page, so comparing the two readers says nothing")
-    assert on_blob == on_url, (
-        "noise on: %d of %d bytes of toBlob differ from toDataURL of the same non-premultiplied WebGL canvas"
-        % (differing(on_blob, on_url), len(on_url)))
+    for mode, (url, blob, direct) in (("noise on", on), ("noise off", off)):
+        assert len(url) == len(blob) == len(direct) == 128 * 128 * 4
+        alphas = {direct[i] for i in range(3, len(direct), 4)}
+        assert alphas <= set(range(126, 131)), "%s: the alpha read is %s, not the 128 that was drawn" % (mode, sorted(alphas))
+        assert url == direct, "%s: %d of %d bytes of toDataURL differ from readPixels" % (mode, differing(url, direct), len(direct))
+        assert blob == direct, "%s: %d of %d bytes of toBlob differ from readPixels" % (mode, differing(blob, direct), len(direct))
+    worst = max(abs(a - b) for a, b in zip(on[2], off[2]))
+    assert worst <= 1, "the noise moves a byte by %d levels" % worst

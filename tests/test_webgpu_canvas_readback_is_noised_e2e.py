@@ -1,23 +1,17 @@
-"""A WebGPU canvas is read noised through ``toDataURL`` and ``toBlob`` (e2e, every OS; written on firefox-68, which the engine of the series must keep).
+"""A WebGPU canvas reads back as it was drawn, the same by every road (e2e, every OS).
 
-The engine applies its canvas noise (``gfx::StealthProjectPixels``) when a page reads a WebGL or WebGPU canvas, never a 2D one. The WebGPU canvas has
-two roads that are its own, ``CanvasContext::GetImageBuffer`` (``toDataURL``) and ``CanvasContext::GetInputStream`` (``toBlob``), and in each the
-snapshot Mozilla takes goes through ``CanvasUtils::StealthProjectWebGPUSnapshot`` (``fingerprint/canvas/noise-projection``: dom/webgpu/CanvasContext.cpp).
-A page that reads a WebGPU canvas with either method reads the noised pixels, and the same ones with both.
+The engine puts no noise on WebGPU and changes no byte when a page reads a canvas (decision of the 78: the readback projection is removed, the
+noise is in the WebGL shaders only). Retail Firefox reads a WebGPU canvas as drawn, so the reference here is what ``copyTextureToBuffer`` gives
+of the frame, taken in the submit that draws it, and ``toDataURL``, ``toBlob``, ``drawImage`` and ``createImageBitmap`` of the canvas give those bytes.
 
 The page draws the scene of ``tests/_canvas_readers.py`` (ten triangles with random vertex colours over a white clear) with a render pipeline of
-WGSL into a canvas configured ``opaque``, and reads it. The control is in the same test: a second launch with the canvas noise declared off
-(``zoom.stealth.canvas.substitute_pixels`` false, every other declaration the same). The test asks that
-
-* ``toDataURL`` and ``toBlob`` read the same pixels with the noise on, and the same with it off;
-* the two launches differ (the noise is there), and only in the low bit of R, G and B (nothing else is written).
+WGSL into a canvas configured ``opaque``, with the engine on and a noise seed declared.
 
 NO SKIP: the core declares a GPU, so ``navigator.gpu.requestAdapter()`` answers an adapter on every runner. A page that gets ``null`` is a result
 of this test (the declaration did not reach WebGPU, or the runner has no way to give one), not a reason to leave it unrun.
 
-The frame of a WebGPU canvas reaches the readers after the submit, in the page's own time: the test reads again, with a deadline, until the PNG
-holds the opaque scene (the middle pixel has alpha 255; a canvas not yet presented reads transparent). The pixels it keeps are those of the read
-that saw the scene.
+The frame of a WebGPU canvas reaches the readers after the submit, in the page's own time: the test reads again, with a deadline, until every
+road holds the opaque scene (the middle pixel has alpha 255; a canvas not yet presented reads transparent).
 
 Run: pytest tests/test_webgpu_canvas_readback_is_noised_e2e.py -m e2e -v
 """
@@ -48,7 +42,8 @@ async function gpuStart() {
   const context = canvas.getContext('webgpu');
   if (!context) return {state: 'getContext("webgpu") answered null'};
   const format = navigator.gpu.getPreferredCanvasFormat();
-  context.configure({device, format, alphaMode: 'opaque'});
+  context.configure({device, format, alphaMode: 'opaque',
+    usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC});
   const data = new Float32Array(starVertices());
   const vertices = device.createBuffer({size: data.byteLength, usage: GPUBufferUsage.VERTEX, mappedAtCreation: true});
   new Float32Array(vertices.getMappedRange()).set(data);
@@ -62,19 +57,25 @@ async function gpuStart() {
     primitive: {topology: 'triangle-list'},
   });
   const encoder = device.createCommandEncoder();
+  const texture = context.getCurrentTexture();
   const pass = encoder.beginRenderPass({colorAttachments: [{
-    view: context.getCurrentTexture().createView(), clearValue: {r: 1, g: 1, b: 1, a: 1}, loadOp: 'clear', storeOp: 'store'}]});
+    view: texture.createView(), clearValue: {r: 1, g: 1, b: 1, a: 1}, loadOp: 'clear', storeOp: 'store'}]});
   pass.setPipeline(pipeline); pass.setVertexBuffer(0, vertices); pass.draw(30); pass.end();
+  // W * 4 is a multiple of 256, so the rows of the buffer are packed
+  const copy = device.createBuffer({size: W * H * 4, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ});
+  encoder.copyTextureToBuffer({texture}, {buffer: copy, bytesPerRow: W * 4}, [W, H]);
   device.queue.submit([encoder.finish()]);
-  await device.queue.onSubmittedWorkDone();
+  await copy.mapAsync(GPUMapMode.READ);
+  const drawn = new Uint8Array(copy.getMappedRange()).slice();
+  copy.unmap();
+  if (format === 'bgra8unorm') for (let i = 0; i < drawn.length; i += 4) { const b = drawn[i]; drawn[i] = drawn[i + 2]; drawn[i + 2] = b; }
+  window.GPU_DRAWN = drawn;
   window.GPU_CANVAS = canvas;
   return {state: 'drawn', format};
 }
 
 async function gpuRead() {
-  const canvas = window.GPU_CANVAS;
-  return {'toDataURL.png': canvas.toDataURL('image/png').split(',')[1],
-          'toBlob.png': await blobB64(await new Promise(r => canvas.toBlob(r, 'image/png')))};
+  return readersOf(window.GPU_CANVAS, () => window.GPU_DRAWN, makeElement, false);
 }
 """
 
@@ -82,9 +83,9 @@ HTML = cr.page_html(PAGE_JS)
 MIDDLE_ALPHA = ((cr.SIZE // 2) * cr.SIZE + cr.SIZE // 2) * 4 + 3
 
 
-def _draw_and_read(firefox_binary, noised):
-    """The two PNGs of the WebGPU canvas, decoded, read again until they hold the scene."""
-    with cr.launched(firefox_binary, HTML, noised=noised) as page:
+@pytest.mark.timeout(300, method="thread")
+def test_a_webgpu_canvas_reads_as_drawn_through_every_road(firefox_binary):
+    with cr.launched(firefox_binary, HTML) as page:
         started = cr.run(page, "gpuStart()")
         assert started["state"] == "drawn", (
             "the page could not draw with WebGPU: %s. The core declares a GPU, so requestAdapter() must answer one on every runner" % started["state"])
@@ -96,24 +97,9 @@ def _draw_and_read(firefox_binary, noised):
             return all(pixels[MIDDLE_ALPHA] == 255 for pixels in seen.values())
 
         assert wait_until(holds_the_scene, 120, lambda: page.wait_for_timeout(200)), (
-            "the WebGPU canvas never read as the opaque scene it was drawn with: the middle pixel's alpha is %r through toDataURL and toBlob"
+            "the WebGPU canvas never read as the opaque scene it was drawn with: the middle pixel's alpha is %r"
             % {name: pixels[MIDDLE_ALPHA] for name, pixels in seen.items()})
-        return dict(seen), started["format"]
 
-
-@pytest.mark.timeout(300, method="thread")
-def test_a_webgpu_canvas_reads_noised_through_todataurl_and_toblob(firefox_binary):
-    on, format_on = _draw_and_read(firefox_binary, True)
-    off, format_off = _draw_and_read(firefox_binary, False)
-    assert format_on == format_off, "the two launches draw into canvases of different formats (%s, %s)" % (format_on, format_off)
-
-    cr.assert_agree("WebGPU canvas, noise on", on, "toDataURL.png")
-    cr.assert_agree("WebGPU canvas, noise declared off", off, "toDataURL.png")
-    n = cr.differing_pixels(on["toDataURL.png"], off["toDataURL.png"])
-    assert n > 0, (
-        "the WebGPU canvas reads byte for byte the same with the canvas noise declared on and off: toDataURL and toBlob read the pixels "
-        "as drawn, so the page's readback of a WebGPU canvas is not noised")
-    beyond = cr.only_the_low_bit_of_rgb(on["toDataURL.png"], off["toDataURL.png"])
-    assert not beyond, (
-        "%d pixels of the noised WebGPU read differ from the plain one by more than the low bit of R, G and B (first: %r); the noise writes "
-        "nothing else" % (len(beyond), beyond[:5]))
+    assert {"direct", "drawImage", "createImageBitmap", "toDataURL.png", "toBlob.png"} <= set(seen), sorted(seen)
+    assert cr.distinct_colours(seen["direct"]) > 10, "the copy of the frame holds no scene"
+    cr.assert_agree("WebGPU canvas", seen, "direct")
