@@ -493,6 +493,24 @@
   "note": "One file, one leg. The twin of the popup blocker: which window.open answers a window with no gesture of the user (onload, setTimeout, a script of the client with and without noopener, a script's click on a target=_blank link) and after real key presses on its buttons (at once, a second one, in a later task, after the activation expired), measured against RETAIL Firefox 159 driven by Marionette alone (the leg sets INVPW_RETAIL_FIREFOX), ours first; the verdict is 'the same as the reference' (tests/_stock_twin.py, tests/_retail_reference.py). The file is in no whole-suite row: the reference is installed only for this row's legs."
  },
  {
+  "id": "wrapper.e2e.stock_twin.ice",
+  "giro": "G2",
+  "os": [
+   "windows"
+  ],
+  "min_tests": 1,
+  "needs_retail": [
+   "windows"
+  ],
+  "exact": true,
+  "tests": [
+   "tests/test_retail_connects_over_ice_after_ours_has_run_e2e.py"
+  ],
+  "marker": "e2e",
+  "needs_root": false,
+  "note": "One file, one leg, Windows. F333: retail Firefox 159 connects two peers over mDNS candidates (the control), ours does the same and is closed, and a retail started afterwards must still connect: what ours leaves on the PC is read by a page of another program. The leg sets INVPW_RETAIL_FIREFOX. The file is in no whole-suite row: the reference is installed only for this row's leg."
+ },
+ {
   "id": "wrapper.e2e.stock_twin.intersection",
   "giro": "G2",
   "os": [

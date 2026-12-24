@@ -2096,6 +2096,7 @@ jobs:
           - { suite: wrapper.e2e.stock_twin.orb, part: 1, of: 1, runner: windows-latest }
           - { suite: wrapper.e2e.stock_twin.translations, part: 1, of: 1, runner: windows-latest }
           - { suite: wrapper.e2e.stock_twin.worker_canvas, part: 1, of: 1, runner: windows-latest }
+          - { suite: wrapper.e2e.stock_twin.ice, part: 1, of: 1, runner: windows-latest }
           - { suite: wrapper.e2e.host_floor, part: 1, of: 1, runner: windows-2022 }
     env:
       TEMP: 'D:\a\_temp'
