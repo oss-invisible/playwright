@@ -6124,7 +6124,7 @@
   ],
   "defect": "close() waited about 30 s when the destination of the shutdown pings did not answer: the socket process of the ping background task was taken for a process of the browser (red on the 77.x core on Linux in runs 51420756516 and 51428974187: close() returned with no sender alive)",
   "fix": "oss-invisible/core@7ba5608c28ef455af1bbf4c12a1efbba1942b620",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/playwright#812",
   "added": "2026-12-23"
  },
  {
@@ -6135,7 +6135,7 @@
   ],
   "defect": "the popup of a download read about:blank in page.url where stock Playwright reads an empty string: the initial commit of a tab that never gets Page.ready was told to the client (F111)",
   "fix": "oss-invisible/playwright@8a3ba9a928fa2ce66c822a6947b0821fc8a6c647",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/playwright#812",
   "added": "2026-12-24"
  },
  {
@@ -6146,7 +6146,7 @@
   ],
   "defect": "the gate of a tag read only the first 100 check-runs of the commit, so a red e2e past them passed",
   "fix": "oss-invisible/playwright@ab179c6f2ee5b05bd765321286f1d67b2856b680",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/playwright#812",
   "added": "2026-12-24"
  },
  {
@@ -6157,7 +6157,7 @@
   ],
   "defect": "a round of a branch whose core branch had been merged and deleted was red, though the merged commit is the head of the pull request",
   "fix": "oss-invisible/playwright@f2f5d5c067c566dbecbb6a4713055fb46785d072",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/playwright#812",
   "added": "2026-12-24"
  },
  {
@@ -6168,7 +6168,7 @@
   ],
   "defect": "a branch round started on probes and on the branches that ask for the engine of the next line, red by construction and ahead of the critical jobs in the queue",
   "fix": "oss-invisible/playwright@fb707b1741ab997f2f37739ed21ac66e5070c494",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/playwright#812",
   "added": "2026-12-24"
  },
  {
