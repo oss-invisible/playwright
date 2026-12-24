@@ -120,8 +120,12 @@ def test_screen_under_zoom(firefox_binary, base):
         page = browser.new_page()
         page.goto(base + "/blank")
         before = page.evaluate(SCREEN)
+        page.mouse.move(200, 200)
+        page.keyboard.down("Control")
         for _ in range(3):
-            page.keyboard.press("Control+Equal")
+            page.mouse.wheel(0, -120)
+            page.wait_for_timeout(500)
+        page.keyboard.up("Control")
         page.wait_for_timeout(2000)
         after = page.evaluate(SCREEN)
     with RetailSession(retail_executable(), 1.0) as session:
@@ -132,7 +136,7 @@ def test_screen_under_zoom(firefox_binary, base):
         retail_after = json.loads(_retail_eval(session, "return JSON.stringify((window.wrappedJSObject || window).eval(%s))" % json.dumps("(%s)()" % SCREEN)))
     report = "B19 ours before=%s after=%s\nB19 retail before=%s after=%s" % (before, after, retail_before, retail_after)
     warnings.warn(report)
-    assert after["dpr"] != before["dpr"], "B19 the keys did not zoom ours: " + report
+    assert after["dpr"] != before["dpr"], "B19 Control and the wheel did not zoom ours: " + report
     assert after["mq"] == retail_after["mq"] and after["mqh"] == retail_after["mqh"], report
     for key in ("w", "h", "aw", "ah"):
         assert abs(after[key] * after["dpr"] / before["dpr"] - before[key]) <= 1.5 or retail_after[key] == retail_before[key], report
