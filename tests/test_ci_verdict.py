@@ -479,6 +479,24 @@ def test_a_malformed_retired_test_of_main_is_red(tmp_path, monkeypatch, capsys, 
     assert why in " ".join(verdict.validate_retired([_retired_test(**bad)], {"s.one"}))
 
 
+def test_a_retirement_of_a_suite_born_after_the_list_compared_is_left_out_and_the_others_still_count(tmp_path, monkeypatch, capsys):
+    """The publish of core 77.92.0 compared with the list of the previous release, which had no row for the suite of a newer retirement: the whole retired
+    list read as malformed, and the fragments that consume a retirement of it went red with 11338 tests green."""
+    monkeypatch.chdir(tmp_path)
+    main = _main_that_had_the_test(tmp_path, [_retired_test(), _retired_test(FILE_B + "::t", suite="s.new")])
+    code, _r = _judge(tmp_path, GREEN, rows=[_suite(min_tests=5), _suite(id="s.new")], fragments=_retiring(GONE_NODE), extra=["--main-required", str(main)])
+    out = capsys.readouterr().out
+    assert code == 0 and "the suite s.new is not a row of the list compared" in out, out
+
+
+def test_a_retirement_of_a_suite_of_neither_list_is_still_red(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    main = _main_that_had_the_test(tmp_path, [_retired_test(), _retired_test(FILE_B + "::t", suite="s.invented")])
+    code, _r = _judge(tmp_path, GREEN, rows=[_suite(min_tests=5), _suite(id="s.new")], fragments=_retiring(GONE_NODE), extra=["--main-required", str(main)])
+    out = capsys.readouterr().out
+    assert code == 1 and "the suite s.invented is not a row of main" in out, out
+
+
 def test_the_same_test_declared_twice_for_a_suite_is_red():
     assert any("more than once" in p for p in verdict.validate_retired([_retired_test(), _retired_test()], {"s.one"}))
     assert verdict.validate_retired([_retired_test(), _retired_test(suite="s.two")], {"s.one", "s.two"}) == []
