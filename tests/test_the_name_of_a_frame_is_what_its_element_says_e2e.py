@@ -60,7 +60,12 @@ def _go(page, frame, index, url):
     page.evaluate("([index, url]) => new Promise(done => {"
                   "  const frame = document.querySelectorAll('iframe')[index];"
                   "  frame.onload = () => done(); frame.src = url; })", [index, url])
-    assert wait_for(page, lambda: frame.url == url), "%r, not %r" % (frame.url, url)
+    # On a red: what the page says the <iframe> holds, and every frame the client has, so the artifact tells a navigation
+    # the client was not told of from a document that never changed.
+    assert wait_for(page, lambda: frame.url == url), "%r, not %r; the element holds %r, detached %r, the client has %r" % (
+        frame.url, url, page.evaluate("index => { try { return document.querySelectorAll('iframe')[index].contentWindow.location.href; }"
+                                      " catch (error) { return error.name; } }", index),
+        frame.is_detached(), [f.url for f in page.frames])
 
 
 def _read(page, frame):
