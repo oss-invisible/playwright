@@ -1,7 +1,7 @@
 """A DoH that answered when the road was born and does not any more, on the three forms a road of a proxy can take.
 
 Behind a proxy the browser resolves with the DoH of the session through that proxy (retail Firefox does not do DoH there), so a DoH that goes mute after birth is a fault only
-we can have. On a road with a name form the connection goes on by name after the time of a lookup of the mode 2; on a road that takes both forms through SOCKS5 the two rounds of
+we can have. On a road with a name form a late lookup has the DoH of the road confirmed again, and the connection goes on by name within a few times the time of a lookup; on a road that takes both forms through SOCKS5 the two rounds of
 a connection have half the time of the TRR-only mode each, the navigation ends with the error of a name in that time and not in twice that, and the road goes by name from
 the next connection. A DoH that is healthy and slow is not an error."""
 from __future__ import annotations
