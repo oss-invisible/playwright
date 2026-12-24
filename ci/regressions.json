@@ -7431,5 +7431,16 @@
   "fix": "oss-invisible/playwright@22740dbd4d9a4bf1b10453ee6d6fa74402d9fcff",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_an_answer_leaves_before_the_close_sent_after_it.py::test_a_close_does_not_leave_the_worker_ahead_of_a_call_that_has_written_nothing",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "page.close written by the transport worker that takes it left ahead of a call of the page not awaited and still to write its first command (goto, evaluate, click): the navigation the client had asked for was never sent",
+  "fix": "oss-invisible/playwright@a59110683f176d2fe6f755ba0d0c7462483fb8cc",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
  }
 ]
