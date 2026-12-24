@@ -3,8 +3,13 @@ as on a real Windows, where the window drops it before the page.
 
 The last point belongs to the page: each page has its own pointer, so two pages
 driven side by side on the same points each receive their move.
+
+`hover()` promises that the pointer is on the element now, so a hover on the point the pointer rests on moves beside it, two pixels of
+the device, and back: without that a document that came after a navigation would see no pointer. `mouse.move` onto that point stays silent.
 """
 from __future__ import annotations
+
+from urllib.parse import quote
 
 import pytest
 
@@ -40,5 +45,12 @@ def test_a_move_repeated_on_its_point_reaches_each_page_once(firefox_binary):
         pages[0].hover("#b")
         hovered = [[500, 300], [501, 300], [400, 240]]
         assert pages[0].evaluate("window.moves") == hovered
+        # A second hover on that point: beside it, two pixels of the device, and back. Nothing else.
+        beside = round(400 + 2 / pages[0].evaluate("devicePixelRatio"))
         pages[0].hover("#b")
-        assert pages[0].evaluate("window.moves") == hovered
+        assert pages[0].evaluate("window.moves") == hovered + [[beside, 240], [400, 240]]
+        # Why: the document that comes after a navigation gets the pointer from a hover on the same point.
+        pages[0].goto("data:text/html," + quote(PAGE), wait_until="load")
+        pages[0].hover("#b")
+        assert pages[0].evaluate("document.getElementById('b').matches(':hover')")
+        assert pages[0].evaluate("window.moves.length") >= 1
