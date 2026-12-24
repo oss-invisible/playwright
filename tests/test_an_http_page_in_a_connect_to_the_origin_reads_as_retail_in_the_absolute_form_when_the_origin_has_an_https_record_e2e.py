@@ -145,7 +145,7 @@ def test_an_http_page_in_a_connect_to_its_origin_reads_as_retail_does_in_the_abs
         direct = "; ".join(_line(label, readings[label]) for label in labels[:2])
         if readings[labels[0]] != {"protocol": "https:", "served": [("https", lab.site_port)]} or readings[labels[1]] != {"protocol": "http:", "served": [("http", lab.page_port)]}:
             raise BrokenControl("retail Firefox 159 in TRR mode 3, directly connected, did not read https: from the page whose origin has the HTTPS record (served by the TLS site) and http: from the page whose origin has none (served by the plain page), "
-                                "so the lab or the reference is broken and this says nothing about ours. %s" % direct)
+                                "so the lab or the reference is broken and this says nothing about ours. %s. The handshakes the TLS site of the lab saw fail: %s" % (direct, lab.tls_errors or "none"))
         # The two retail arms behind the proxy of an http kind, which must send the page in the absolute form.
         for label, native in ((labels[2], True), (labels[3], False)):
             with _retail_behind_the_proxy(lab, native) as (evaluate, goto, proxy):
