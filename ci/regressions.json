@@ -7161,5 +7161,16 @@
   "defect": "the host A/B on Windows was red on every seed because the wrapper names the font manifest by the digest of its content, which differs between two cores (gates 51527390354 and 51528135343)",
   "fix": "oss-invisible/playwright@842f79402df0ce1f05486b88d915ed8864b93246",
   "pr": "oss-invisible/playwright#0"
+ },
+ {
+  "test": "tests/test_ci_verdict.py::test_a_retirement_of_a_suite_born_after_the_list_compared_is_left_out_and_the_others_still_count",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a publish compares with the list of the previous release; a retired test of main naming a suite born after it made the whole retired list malformed, so the fragments that consume a retirement went red with every test green (publish of core 77.92.0, run 51538000885, job 159279972174)",
+  "fix": "oss-invisible/playwright@68c467471b33d66d089b6549233fced4a1af5f34",
+  "pr": "oss-invisible/playwright#818",
+  "added": "2026-12-24"
  }
 ]
