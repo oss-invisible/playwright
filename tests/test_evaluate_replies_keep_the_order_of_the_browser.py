@@ -15,6 +15,7 @@ import json
 import os
 import queue
 import threading
+import time
 
 import pytest
 
@@ -87,6 +88,9 @@ def expression_of(command: dict) -> str:
 
 class APage:
     """What a frame reads of its page here: the injected script and its frames."""
+
+    def wait_while_open(self, seconds):
+        time.sleep(seconds)
 
     def __init__(self, injected, frames) -> None:
         self.injected, self.frames = injected, frames

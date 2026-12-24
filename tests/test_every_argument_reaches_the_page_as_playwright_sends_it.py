@@ -31,6 +31,7 @@ import json
 import math
 import re
 import threading
+import time
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -135,6 +136,7 @@ def page(engine):
     page.context = context
     page.lifecycle = Lifecycle(EventListeners(), "session")
     page.injected = engine
+    page.wait_while_open = time.sleep      # the wait between two turns of a poll
     page.actions = Mock()
     page._frames = {}
     page._told_attached = set()

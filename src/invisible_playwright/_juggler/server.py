@@ -33,6 +33,7 @@ import contextlib
 import dataclasses
 import functools
 import json
+import math
 import os
 import pathlib
 import queue
@@ -2386,6 +2387,19 @@ class FrameDispatcher(Dispatcher):
         """
         deadline = Deadline(self._timeout(params))
         expression = params["expression"]
+        # THE CALLER'S `polling`, in milliseconds (F228): between one evaluation
+        # and the next goes that time, never less. Absent is "raf", which this
+        # server answers with a 50 ms turn of its own, asking nothing of the
+        # page.
+        asked = params.get("pollingInterval")
+        if asked is not None and not 0 < asked < math.inf:
+            # Playwright's own refusal and words, before anything is evaluated. `nan` and
+            # `inf` are refused too: neither is a time to wait between two evaluations.
+            said = ("NaN" if math.isnan(asked) else
+                    ("-Infinity" if asked < 0 else "Infinity") if math.isinf(asked) else
+                    int(asked) if asked == int(asked) else asked)
+            raise ProtocolException("Cannot poll with non-positive interval: %s" % said)
+        pause = 0.05 if asked is None else asked / 1000.0
         predicate = _Predicate(self.injected, self.frame_id, params,
                                objects=_object_lookup(self))
         while True:
@@ -2419,7 +2433,22 @@ class FrameDispatcher(Dispatcher):
                 raise TimeoutError(
                     "the expression never became truthy in %.0fs: %s"
                     % (self._timeout(params), expression[:120]))
-            yield Blocking(functools.partial(time.sleep, 0.05))
+            # A deadline nearer than the next turn is slept out. Against an
+            # interval the caller asked for, nothing is evaluated after it, so
+            # that no turn comes sooner than asked; the server's own turn is
+            # evaluated once more, as a predicate that became true in those
+            # last milliseconds is an answer. A page that closes meanwhile ends
+            # the sleep, however long it is.
+            left = deadline.left()
+            if left is not None and left < pause:
+                yield Blocking(functools.partial(self.page.wait_while_open, left))
+                if asked is None:
+                    continue
+                predicate.release()
+                raise TimeoutError(
+                    "the expression never became truthy in %.0fs: %s"
+                    % (self._timeout(params), expression[:120]))
+            yield Blocking(functools.partial(self.page.wait_while_open, pause))
 
     def op_expect(self, params: Dict) -> Any:
         """`expect(...)`: the condition polled until it holds, within the
