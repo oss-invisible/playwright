@@ -305,8 +305,10 @@ GEO_SEED_PREF = "invisible.server.geo_seed"
 #: the browser (`BrowserDispatcher.declared_screen`): a viewport that is asked for after the launch and does not fit `area` is refused
 #: (`viewport_outside_the_screen`), and the places that need a size before a page can say its own take the viewport the session declares (`declared_viewport`).
 DECLARED_SCREEN_PREF = "invisible.server.declared_screen"
+#: The Firefox pref the core declares the machine's touch points with (-1, Firefox's own default, declares none).
+TOUCH_POINTS_PREF = "dom.maxtouchpoints.testing.value"
 #: The two refusals of a touch, the engine's own sentences (juggler's `Helper.requireTouchScreen` and `Page.dispatchTapEvent`): the touch screen is the
-#: declared machine's (`zoom.stealth.max_touch_points`), no call turns one on, and a tap a finger on the screen would not make is not made.
+#: declared machine's (`TOUCH_POINTS_PREF`), no call turns one on, and a tap a finger on the screen would not make is not made.
 NO_TOUCH_SCREEN = ("This browser declares a PC without a touch screen: use click(), or declare a touch screen in the persona "
                    "(hardware.max_touch_points).")
 TAP_NOT_IMPLEMENTED = ("tap is not implemented: the browser cannot yet make a touch as a finger on the screen makes it; "
@@ -7012,7 +7014,7 @@ class BrowserDispatcher(Dispatcher):
         #: The screen the session declares (`DECLARED_SCREEN_PREF`, see `session_declared_screen`); None for a browser built without
         #: a declaration, which holds no viewport to an area and has no size of its own to give (`declared_viewport`).
         self.declared_screen = declared_screen
-        #: The touch points the session declares (`zoom.stealth.max_touch_points`); None for a browser built without a declaration.
+        #: The touch points the session declares (`TOUCH_POINTS_PREF`); None for a browser built without a declaration.
         self.touch_points = touch_points
         #: The exits this served browser has measured, per proxy endpoint of any kind (the core's `ExitCache`, kept the way the
         #: core's own `Browser` keeps one): the first context given an endpoint waits for its measurement, the later ones reuse
@@ -8602,7 +8604,7 @@ class BrowserTypeDispatcher(Dispatcher):
                 layout=keyboard_layout, pointer_draws=pointer_draws,
                 udp_stun_servers=udp_stun_servers, geo_seed=geo_seed,
                 declared_screen=declared_screen,
-                touch_points=int(prefs.get("zoom.stealth.max_touch_points") or 0))
+                touch_points=int(prefs.get(TOUCH_POINTS_PREF) or 0))
         except BaseException:
             conn.close()
             raise
