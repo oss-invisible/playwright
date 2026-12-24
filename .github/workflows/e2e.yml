@@ -146,10 +146,10 @@ jobs:
     needs: [core-on-index, linux-deps-e2e]
     if: needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a' && inputs.only != 'dualstack' && inputs.only != 'font-package'
     runs-on: ubuntu-24.04
-    # 50 minutes: the job carries, besides the run of its part (limit 25: the run took 16.5 minutes in run 50515832747, part 1, and 16.2 in part 3), the steps that run the trap tests again as root (part 1: root step 10 and sandbox step 10; part 4: 12).
-    # A step that runs tests has a limit of at least 10 minutes and at least five times its measured duration: a step limit only tells a hang from a slow machine, and twice the duration does not. The limits of the steps of a part, with 2 minutes for the steps
-    # that have none, may not add up to more than the limit of the job (tests/test_every_e2e_run_has_a_step_timeout_and_a_memory_guard.py): part 1 2+25+10+10 = 47.
-    timeout-minutes: 50
+    # 60 minutes: the job carries, besides the run of its part (limit 25: the run took 16.5 minutes in run 50515832747, part 1, and 16.2 in part 3), the steps that run the trap tests again as root (part 1: root step 16 and sandbox step 10; part 4: 27).
+    # A step that runs tests has a limit of at least 10 minutes and at least five times its measured duration: a step limit only tells a hang from a slow machine, and twice the duration does not. The run of a whole part stays at 25, under five times. The limits of the steps of a part, with 2 minutes for the steps
+    # that have none, may not add up to more than the limit of the job (tests/test_every_e2e_run_has_a_step_timeout_and_a_memory_guard.py): part 1 2+25+16+10 = 53, part 4 2+25+27 = 54.
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -274,7 +274,7 @@ jobs:
       - name: The files of this part (the row of the suite, in ci/required-suites.json)
         run: python scripts/ci_verdict.py args --required ci/required-suites.json --suite "wrapper.e2e.suite.linux.${{ matrix.part }}" --os linux > "$RUNNER_TEMP/e2e_args.txt"
       - name: Run this part of the e2e under a virtual display, without the root ones
-        # The step has its own timeout, under the 50 minutes of the job, and the run goes through the memory guard (scripts/e2e_memory_guard.py): in run 48707505879
+        # The step has its own timeout, under the 60 minutes of the job, and the run goes through the memory guard (scripts/e2e_memory_guard.py): in run 48707505879
         # (job 149722355039, `e2e (windows, part 2)`) the job went past its 40 minutes, this step was still in_progress when the job ended, its log never existed and the
         # steps with `if: always()` (watchdog, junit, invpw-evidence) never started. Now a stuck part ends at 25 minutes and those steps still run, and a machine
         # with no memory left is a red with its log (invpw-evidence/memory-guard.log) and not a hang.
@@ -319,11 +319,11 @@ jobs:
       # /etc/resolv.conf is pointed at, which needs root, so as the runner user of a part it was missing and nothing said so.
       - name: The root e2e (wrapper.e2e.udp.exit), as root, as the gate runs them
         if: matrix.part == 1 && (success() || failure())
-        # The limit of this step is 10 minutes, what the other limits of the part leave of the 40 of the job. It took 3 min 10 s in run 50515832747 (linux, part 1, job 155870524466): the root suite 64 s
+        # The limit of this step is 16 minutes, five times what it took. It took 3 min 10 s in run 50515832747 (linux, part 1, job 155870524466): the root suite 64 s
         # (7 passed) and the trap run 125 s (59 passed). The 18 cases of a mute DoH came after that run; at 15 s a case they add under 5 minutes (an estimate, to be read from the first run that has them).
         # The limit ends a stuck run before the job does, so that the steps with `if: always()` still upload the evidence. The limits of the steps of a part, with 2 minutes for the steps that have
-        # none, add up to at most the 50 minutes of the job (tests/test_every_e2e_run_has_a_step_timeout_and_a_memory_guard.py).
-        timeout-minutes: 10
+        # none, add up to at most the 60 minutes of the job (tests/test_every_e2e_run_has_a_step_timeout_and_a_memory_guard.py).
+        timeout-minutes: 16
         env:
           PYTHONUNBUFFERED: "1"
           # The watchdog of tests/conftest.py (see the step of part 3 below): the stack of a blocked test, in the file the watchdog step uploads.
@@ -428,10 +428,10 @@ jobs:
       # where the trap can run and is required (INVPW_REQUIRE_TRAP=1). After the run of the runner user, like the root step.
       - name: The e2e of the context rows that ask for the resolver trap, as root, with the trap required
         if: matrix.part == 4 && (success() || failure())
-        # The limit of this step is 12 minutes: about 2.5 times what it took in run 50515832747 (linux, part 3, job 155870524515): 5 min 19 s for 49 tests. It ends a stuck run before
+        # The limit of this step is 27 minutes: five times what it took in run 50515832747 (linux, part 3, job 155870524515): 5 min 19 s for 49 tests. It ends a stuck run before
         # the job does, so that the steps with `if: always()` still upload the evidence. The limits of the steps of a part, with 2 minutes for the steps that have none, add up to at
-        # most the 50 minutes of the job (tests/test_every_e2e_run_has_a_step_timeout_and_a_memory_guard.py).
-        timeout-minutes: 12
+        # most the 60 minutes of the job (tests/test_every_e2e_run_has_a_step_timeout_and_a_memory_guard.py).
+        timeout-minutes: 27
         env:
           PYTHONUNBUFFERED: "1"
           # The watchdog of tests/conftest.py, as in the step of the part: after 150 s inside ONE test it writes the stack of every thread to this file (opened in append mode, root

@@ -13,7 +13,7 @@ evidence of what the run was doing, or of the memory of the machine.
   only). The value of each is written with its reason in the workflow.
 
 * A step that runs tests (`pytest`, `scripts/run_e2e.py`, `official_suite/run.py`) has a limit of at least `MINIMUM_TEST_STEP_MINUTES`, and at least five times its measured duration
-  (the second half is written in the comments of the workflow, not read here). A step limit only tells a hang from a slow machine: at twice the duration it does not (run
+  (the second half is written in the comments of the workflow and is not checked here; the step that runs a whole part is still under it). A step limit only tells a hang from a slow machine: at twice the duration it does not (run
   51605671831, job 159509188925: a slow runner passed a limit of 3 minutes with three of four cases passed).
 
 * The limits of the steps of a job add up to no more than the limit of the job: for each value of `matrix.part` that a step of the job is held to (`if: matrix.part == N && ...`),
