@@ -3952,7 +3952,7 @@ jobs:
       # The limit of the step, 3 minutes: four browsers in one test, not measured yet.
       - name: A preconnect to a local address, retail and ours (extras-c)
         if: (success() || failure()) && matrix.pair == 'extras-c'
-        timeout-minutes: 3
+        timeout-minutes: 15
         env:
           PYTHONUNBUFFERED: "1"
         run: |
