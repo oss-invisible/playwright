@@ -6126,5 +6126,16 @@
   "fix": "oss-invisible/playwright@b871aa79528b7e5589cc4fc4b87d28acb7ae50c2",
   "pr": "oss-invisible/playwright#807",
   "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_the_lab_proxies_answer_a_connect_to_a_site_that_resets.py::test_an_http_proxy_answers_200_and_records_it",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a lab proxy whose site reset the connection before its own connect returned gave the browser no answer and no record (SOCKS5: cannot connect), so the proxy-reset case was red at random on Linux (F316)",
+  "fix": "oss-invisible/playwright@481b1f81510d6d1b1fb3137b9291754f2f16b81e",
+  "pr": "oss-invisible/playwright#806",
+  "added": "2026-12-24"
  }
 ]
