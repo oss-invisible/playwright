@@ -2095,7 +2095,8 @@
    "tests/test_typing_a_character_without_a_key_e2e.py",
    "tests/test_wait_for_function.py",
    "tests/test_wait_for_timeout.py",
-   "tests/test_webgl_declared_limits_e2e.py"
+   "tests/test_webgl_declared_limits_e2e.py",
+   "tests/test_an_unfocused_window_waits_for_the_device_list_e2e.py"
   ],
   "marker": "e2e",
   "needs_root": false,
@@ -2363,7 +2364,8 @@
    "tests/test_webgl_shader_language_e2e.py",
    "tests/test_webgpu_canvas_readback_is_noised_e2e.py",
    "tests/test_webgpu_external_texture_e2e.py",
-   "tests/test_window_occlusion_e2e.py"
+   "tests/test_window_occlusion_e2e.py",
+   "tests/test_an_unfocused_window_waits_for_the_device_list_e2e.py"
   ],
   "marker": "e2e",
   "needs_root": false,
