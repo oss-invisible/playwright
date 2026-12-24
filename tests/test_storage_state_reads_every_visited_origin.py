@@ -1,4 +1,4 @@
-"""`context.storage_state()` lists the localStorage of every origin the context visited (F178z).
+"""`context.storage_state()` lists the localStorage of every origin the context visited, and a state given back is restored (F178z).
 
 The order and the rules are Playwright's `BrowserContext.storageState`: the main frames of the open pages first, read in those
 frames, then every other visited origin, only those that hold something. The others are read by the engine in its own process
@@ -11,6 +11,7 @@ import pytest
 
 from invisible_playwright._juggler.dispatcher import ProtocolException
 from invisible_playwright._juggler.server import BrowserContextDispatcher
+from invisible_playwright._juggler.variants import to_internal
 
 
 def _context(visited, pages, engine_reads):
@@ -25,6 +26,8 @@ def _context(visited, pages, engine_reads):
         context.sent.append((command, params))
         if command == "Browser.getCookies":
             return {"cookies": [{"name": "c"}]}
+        if command != "Browser.getLocalStorage":
+            return {}
         return {"origins": [{"origin": o, "localStorage": engine_reads[o]} for o in params["origins"] if o in engine_reads]}
 
     context._browser_send = send
@@ -80,3 +83,57 @@ def test_indexed_db_is_refused_before_anything_is_read():
     with pytest.raises(ProtocolException, match="indexed_db=True"):
         context.op_storage_state({"indexedDB": True})
     assert context.sent == []
+
+
+def _restoring(visited):
+    context = _context(visited, [], {})
+    context.browser = SimpleNamespace(conn=SimpleNamespace(
+        send=lambda command, params, timeout=None: context.sent.append((command, params))))
+    return context
+
+
+_STATE = {"cookies": [{"name": "c"}], "origins": [{"origin": "http://new.test/", "localStorage": _entry("new")}]}
+
+
+def test_a_context_just_made_is_written_and_nothing_of_it_is_cleared():
+    context = _restoring([])
+
+    context.restore_storage_state(_STATE, initial=True)
+
+    assert context.sent == [
+        ("Browser.setCookies", {"cookies": [{"name": "c"}]}),
+        ("Browser.setLocalStorage", {"origins": [{"origin": "http://new.test", "localStorage": _entry("new")}]})]
+    assert list(context.visited_origins) == ["http://new.test"]
+
+
+def test_an_existing_context_loses_cache_and_cookies_and_every_visited_origin_is_restored():
+    context = _restoring(["http://old.test/"])
+
+    context.op_set_storage_state({"storageState": _STATE})
+
+    assert context.sent == [
+        ("Browser.clearCache", {}),
+        ("Browser.clearCookies", {}),
+        ("Browser.setCookies", {"cookies": [{"name": "c"}]}),
+        ("Browser.setLocalStorage", {"origins": [
+            {"origin": "http://old.test", "localStorage": []},
+            {"origin": "http://new.test", "localStorage": _entry("new")}]})]
+    assert list(context.visited_origins) == ["http://new.test"]
+
+
+def test_an_empty_state_on_a_context_that_visited_nothing_only_clears():
+    context = _restoring([])
+
+    context.restore_storage_state({}, initial=False)
+
+    assert [command for command, _ in context.sent] == ["Browser.clearCache", "Browser.clearCookies"]
+
+
+@pytest.mark.parametrize("method", ["setStorageState", "newContext"])
+def test_a_state_with_an_indexed_db_is_refused(method):
+    state = {"origins": [{"origin": "http://a.test", "localStorage": [], "indexedDB": [{"name": "db"}]}]}
+
+    with pytest.raises(ProtocolException, match="IndexedDB"):
+        to_internal(method, {"storageState": state}, {})
+    state["origins"][0]["indexedDB"] = []
+    assert to_internal(method, {"storageState": state}, {})["storageState"] == state

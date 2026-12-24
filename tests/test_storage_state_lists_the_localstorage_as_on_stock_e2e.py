@@ -1,4 +1,5 @@
-"""`context.storage_state()` lists the localStorage of the origins a context visited, as Playwright's own Firefox does (F178z).
+"""`context.storage_state()` lists the localStorage of the origins a context visited, and a saved state is restored, as Playwright's
+own Firefox does (F178z).
 
 The same steps run on stock Firefox with stock Playwright and on ours, against the same servers, and the two states are compared. Upstream
 reads the main frames of the open pages in place, then opens a page and navigates it to every other visited origin; ours reads those others
@@ -7,6 +8,9 @@ in the browser's own process. So, on ours, nothing is asked of a server, and no 
 The origins: one written and left, one only visited, one written and emptied, one with IndexedDB and no localStorage, one with a service
 worker and a `storage` listener, one written at the top and then framed by another site (whose frame writes its own, partitioned, store),
 and the one still open, written a moment before the read.
+
+Then a saved state is restored: from a file into a new context, where a page that reads its localStorage and its cookie as it loads finds
+them; and with `set_storage_state` into a context with an open page, which hears the `storage` events that stock's gives.
 
 The last test holds the one fact the engine's reader takes from Firefox without an API for it: where the localStorage of an origin is on
 disk (`<profile>/storage/default/<origin>/ls/data.sqlite`). Without it an origin whose store cannot be read would pass for an empty one.
@@ -42,14 +46,14 @@ WITH_A_WORKER = "async () => { await navigator.serviceWorker.register('/sw.js');
 
 
 @contextlib.contextmanager
-def _origins(*names):
+def _origins(*names, page=PAGE):
     """One server, so one origin, per name; `asked` records every request any of them gets."""
     asked = []
 
     class Handler(http.server.BaseHTTPRequestHandler):
         def do_GET(self):
             asked.append((self.server.server_port, self.path))
-            body, kind = (WORKER, "text/javascript") if self.path == "/sw.js" else (PAGE, "text/html")
+            body, kind = (WORKER, "text/javascript") if self.path == "/sw.js" else (page, "text/html")
             self.send_response(200)
             self.send_header("content-type", kind)
             self.send_header("content-length", str(len(body)))
@@ -115,6 +119,54 @@ def _every_origin(browser, origin, asked):
     return told
 
 
+READS_AS_IT_LOADS = "<!DOCTYPE html><title>app</title><script>window.seen = [localStorage.getItem('token'), document.cookie]</script>"
+SIGN_IN = "([value]) => { localStorage.setItem('token', value); document.cookie = 'session=' + value + '; max-age=3600'; }"
+HEAR = ("() => { sessionStorage.setItem('tab', 'kept'); window.events = []; window.addEventListener('storage',"
+        " e => window.events.push([e.key, e.oldValue, e.newValue, e.url])); }")
+NOW = "() => [Object.entries({...localStorage}).sort(), Object.entries({...sessionStorage}), document.cookie]"
+
+
+def _saved_and_reused(browser, origin, asked, path):
+    context = browser.new_context()
+    page = context.new_page()
+    for name in ("app", "other"):
+        page.goto(origin[name])
+        page.evaluate(SIGN_IN, [name])
+    context.storage_state(path=path)
+    context.close()
+    before = len(asked)
+    context = browser.new_context(storage_state=path)
+    told = {"asked": asked[before:], "pages": len(context.pages), "listed": _values(context.storage_state()), "seen": {}}
+    page = context.new_page()
+    for name in ("app", "other"):
+        page.goto(origin[name])
+        told["seen"][name] = page.evaluate("window.seen")
+    context.close()
+    return told
+
+
+def _set_into_an_open_context(browser, origin, asked):
+    context = browser.new_context()
+    left = context.new_page()
+    left.goto(origin["left"])
+    left.evaluate(SIGN_IN, ["left"])
+    left.close()
+    page = context.new_page()
+    page.goto(origin["open"])
+    page.evaluate(SIGN_IN, ["before"])
+    page.evaluate(HEAR)
+    before = len(asked)
+    context.set_storage_state({
+        "cookies": [{"name": "session", "value": "after", "domain": "127.0.0.1", "path": "/", "expires": -1,
+                     "httpOnly": False, "secure": False, "sameSite": "Lax"}],
+        "origins": [{"origin": origin["open"], "localStorage": [{"name": "token", "value": "after"}]}]})
+    page.wait_for_function("window.events.length >= 2")
+    told = {"asked": asked[before:], "pages": len(context.pages), "events": page.evaluate("window.events"),
+            "now": page.evaluate(NOW), "listed": _values(context.storage_state())}
+    context.close()
+    return told
+
+
 def _values(state):
     return {entry["origin"]: {item["name"]: item["value"] for item in entry["localStorage"]} for entry in state["origins"]}
 
@@ -154,6 +206,29 @@ def test_every_visited_origin_is_listed_as_on_stock_and_no_page_learns_of_the_re
     assert _values(stock["state"]) == expected, "broken control: stock told %r" % stock
     assert ours["state"] == stock["state"], "ours %r, stock %r" % (ours, stock)
     assert (ours["asked"], ours["heard"], ours["pages"]) == ([], 0, 2), "ours %r" % ours
+
+
+def test_a_saved_state_signs_the_site_in_again_as_on_stock(firefox_binary, tmp_path):
+    with _origins("app", "other", page=READS_AS_IT_LOADS) as (origin, asked):
+        ours, stock = _both(firefox_binary,
+                            lambda browser: _saved_and_reused(browser, origin, asked, tmp_path / "state.json"))
+
+    assert stock["listed"] == {origin[name]: {"token": name} for name in ("app", "other")}, "broken control: stock told %r" % stock
+    # Cookies do not tell ports apart: the two origins of 127.0.0.1 share the cookie written last.
+    assert stock["seen"] == {name: [name, "session=other"] for name in ("app", "other")}, "broken control: stock told %r" % stock
+    assert ours == stock, "ours %r, stock %r" % (ours, stock)
+    assert (ours["asked"], ours["pages"]) == ([], 0), "ours %r" % ours
+
+
+def test_a_state_set_into_an_open_context_is_heard_and_read_as_on_stock(firefox_binary):
+    with _origins("open", "left") as (origin, asked):
+        ours, stock = _both(firefox_binary, lambda browser: _set_into_an_open_context(browser, origin, asked))
+
+    address = origin["open"] + "/"
+    assert stock["events"] == [[None, None, None, address], ["token", None, "after", address]], "broken control: stock told %r" % stock
+    assert stock["now"] == [[["token", "after"]], [["tab", "kept"]], "session=after"], "broken control: stock told %r" % stock
+    assert ours == stock, "ours %r, stock %r" % (ours, stock)
+    assert (ours["asked"], ours["pages"]) == ([], 1), "ours %r" % ours
 
 
 def test_the_localstorage_of_an_origin_is_where_the_reader_looks_for_it(firefox_binary, tmp_path):
