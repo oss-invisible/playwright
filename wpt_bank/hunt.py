@@ -7,11 +7,13 @@ import argparse
 import contextlib
 import json
 import os
+import queue
 import re
 import shutil
 import struct
 import sys
 import tempfile
+import threading
 import time
 import zlib
 from pathlib import Path
@@ -160,6 +162,48 @@ def juggler_only(binary: Path, trust_model: Path, dpr: float, work: Path):
             context.close()
 
 
+class Own:
+    """A thread of its own for one sync Playwright: a second one cannot start on a thread that has one."""
+
+    def __init__(self):
+        self.asked, self.said = queue.Queue(), queue.Queue()
+        threading.Thread(target=self._serve, daemon=True).start()
+
+    def _serve(self):
+        while True:
+            call = self.asked.get()
+            if call is None:
+                return
+            try:
+                self.said.put((call(), None))
+            except BaseException as error:  # noqa: BLE001 - handed to the caller
+                self.said.put((None, error))
+
+    def __call__(self, call):
+        self.asked.put(call)
+        out, error = self.said.get()
+        if error is not None:
+            raise error
+        return out
+
+    def stop(self):
+        self.asked.put(None)
+
+
+@contextlib.contextmanager
+def apart(manager):
+    """The context manager entered, used and left on a thread of its own."""
+    own = Own()
+    try:
+        go = own(manager.__enter__)
+        try:
+            yield lambda url: own(lambda: go(url))
+        finally:
+            own(lambda: manager.__exit__(None, None, None))
+    finally:
+        own.stop()
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--wpt", required=True, type=Path)
@@ -196,23 +240,39 @@ def main() -> int:
         block = 0
         while time.monotonic() < deadline:
             try:
-                with run.Retail(retail, dpr, trust_model) as theirs, run.Retail(noactors, dpr, trust_model) as bare, \
-                        WithPrefs(noactors, dpr, trust_model, under) as prefs_only:
+                with contextlib.ExitStack() as stack:
+                    def up(name, manager, block=block):
+                        try:
+                            session = stack.enter_context(manager)
+                        except Exception as failure:  # noqa: BLE001  the other arms go on
+                            said = f"{type(failure).__name__}: {str(failure)[:3000]}"
+                            print(f"block {block} {name} did not start: {said}", flush=True)
+                            results.write(json.dumps({"side": "block", "arm": name, "died": said}) + "\n")
+                            return None
+                        print(f"block {block} {name}: up", flush=True)
+                        return session
+
+                    theirs = up("retail", run.Retail(retail, dpr, trust_model))
+                    bare = up("neither", run.Retail(noactors, dpr, trust_model))
+                    prefs_only = up("prefs", WithPrefs(noactors, dpr, trust_model, under))
                     for name, session in (("retail", theirs), ("neither", bare), ("prefs", prefs_only)):
-                        actor = session.call("chrome", "WebDriver:ExecuteAsyncScript", {"script": ACTOR_JS, "args": []})["value"]
-                        print(f"block {block} {name}: JugglerFrame {actor}", flush=True)
-                    with run.ours(trust_model, dpr) as mine, juggler_only(binary, trust_model, dpr, work) as plain:
-                        arms = (("retail", theirs.go), ("both", mine), ("prefs", prefs_only.go), ("juggler", plain), ("neither", bare.go))
-                        end = min(deadline, time.monotonic() + 300)
-                        turn = 0
-                        while time.monotonic() < end:
-                            for step in range(len(arms)):
-                                name, go = arms[(turn + step) % len(arms)]
-                                line = {"side": name, "engine": args.engine_name, "block": block, **load(go, reports)}
-                                counts.setdefault(name, []).append(line["reading"])
-                                results.write(json.dumps(line) + "\n")
-                            results.flush()
-                            turn += 1
+                        if session is not None:
+                            actor = session.call("chrome", "WebDriver:ExecuteAsyncScript", {"script": ACTOR_JS, "args": []})["value"]
+                            print(f"block {block} {name}: JugglerFrame {actor}", flush=True)
+                    mine = up("both", run.ours(trust_model, dpr))
+                    plain = up("juggler", apart(juggler_only(binary, trust_model, dpr, work)))
+                    arms = [(name, go) for name, go in (("retail", theirs and theirs.go), ("both", mine), ("prefs", prefs_only and prefs_only.go),
+                                                        ("juggler", plain), ("neither", bare and bare.go)) if go]
+                    end = min(deadline, time.monotonic() + 300)
+                    turn = 0
+                    while arms and time.monotonic() < end:
+                        for step in range(len(arms)):
+                            name, go = arms[(turn + step) % len(arms)]
+                            line = {"side": name, "engine": args.engine_name, "block": block, **load(go, reports)}
+                            counts.setdefault(name, []).append(line["reading"])
+                            results.write(json.dumps(line) + "\n")
+                        results.flush()
+                        turn += 1
             except Exception as failure:  # noqa: BLE001  a block that dies is a reading, the hunt goes on
                 print(f"block {block} died: {type(failure).__name__}: {str(failure)[:800]}", flush=True)
                 results.write(json.dumps({"side": "block", "died": f"{type(failure).__name__}: {str(failure)[:800]}"}) + "\n")
