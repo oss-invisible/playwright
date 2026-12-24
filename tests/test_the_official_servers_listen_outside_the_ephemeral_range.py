@@ -10,6 +10,8 @@ from pathlib import Path
 
 import pytest
 
+from _servers import LISTEN_QUEUE
+
 HERE = Path(__file__).resolve().parents[1] / "official_suite"
 sys.path.insert(0, str(HERE))
 
@@ -44,7 +46,7 @@ def _servers():
             listener = socket.socket()
             try:
                 listener.bind(("127.0.0.1", self.PORT))
-                listener.listen()
+                listener.listen(LISTEN_QUEUE)
             except OSError as failure:
                 listener.close()
                 raise _CannotListen(failure) from failure
@@ -79,7 +81,7 @@ def test_a_connection_that_takes_the_picked_port_does_not_stop_the_servers(held,
     taken.bind(("127.0.0.1", http.PORT))  # a connection gets the port between the choice and the listen
     plugin_ports.pytest_collection_modifyitems(None, None, [])
     for server in (http, https):
-        server.listen(None)
+        server.listen(factory=None)
         held.append(server.listener)
         assert not any(server.PORT in ephemeral for ephemeral in EPHEMERAL), server.PORT
         assert server.PORT in plugin_ports.stretch("")
@@ -93,14 +95,14 @@ def test_a_port_somebody_else_holds_is_passed_over_for_the_next(held):
     holder = socket.socket()
     held.append(holder)
     holder.bind(("127.0.0.1", 0))
-    holder.listen()
+    holder.listen(LISTEN_QUEUE)
     taken = holder.getsockname()[1]
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
         free = probe.getsockname()[1]
     server = _servers().HTTPServer()
     plugin_ports.listen_on(type(server), iter([taken, free]))
-    server.listen(None)
+    server.listen(factory=None)
     held.append(server.listener)
     assert server.PORT == free
 
@@ -119,7 +121,7 @@ def test_an_error_that_is_not_of_the_bind_is_not_retried():
 
     plugin_ports.listen_on(Broken, iter([20000, 20001]))
     with pytest.raises(ValueError):
-        Broken().listen(None)
+        Broken().listen(factory=None)
     assert calls == [20000]
 
 
