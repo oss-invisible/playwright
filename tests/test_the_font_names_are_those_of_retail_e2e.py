@@ -3,13 +3,16 @@
 THE NAMES below are what is asked, not what is expected: the families and the aliases of the Windows set, and ten names asked by ``local()``. The answer of retail Firefox 159 on the same
 machine is the only expectation. Retail must run on a Windows with the fonts of the reference (the job runs on windows-11-arm, whose 143 files are byte for byte those of the reference).
 
-TWO STATES OF RETAIL, and ours is the second one. Until its font loader has run, retail answers ``local()`` from the names DirectWrite gives each face; afterwards from the name table. The loader
-starts 60 s after the browser (``gfx.font_loader.delay``), or at once when a page asks for a family that does not exist whose name is a family plus a space and more ("Arial Nome"):
-gfx/thebes/gfxPlatformFontList.cpp FindAndAddFamiliesLocked (lines 1753-1777) -> InitOtherFamilyNames -> InitOtherFamilyNamesInternal (lines 3082-3085, StartLoader(0)); SharedFontList.cpp
-line 1312 is a second road. The CSS names of the optical sizes ("Sitka Small", "Segoe UI Variable Text") are part of the first state too: retail resolves them only after the loader. Ours answers from the first page as retail does after the loader, so the two differ only for the first page of a browser just opened. The inference that most users'
-sessions are already in the second state (any earlier page with such a name started the loader) is an inference, not a measurement.
+THE REFERENCE IS THE WARM RETAIL, and ours must give it from the first page. Until its font loader has run, retail answers ``local()`` from the names DirectWrite gives each face; afterwards from
+the name table. The loader starts 60 s after the browser (``gfx.font_loader.delay``), or at once when a page asks for a family that does not exist whose name is a family plus a space and more
+("Arial Nome"): gfx/thebes/gfxPlatformFontList.cpp FindAndAddFamiliesLocked (lines 1753-1777) -> InitOtherFamilyNames -> InitOtherFamilyNamesInternal (lines 3082-3085, StartLoader(0));
+SharedFontList.cpp line 1312 is a second road. Ours declares the delay 0, so the two differ only for the first page of a retail just opened. The inference that most users' sessions are already
+in the second state (any earlier page with such a name started the loader) is an inference, not a measurement.
 
-The test reads retail before and after that trigger, and fails when retail stops changing: the declaration above would be stale.
+The localized names are what ours reads before anything else on the first page: a family asked by its name in another language is found only once the loader has read the name table. Retail is
+read after its loader, when it draws the typographic families too (a condition, never a time).
+
+The test also reads retail before the trigger, and fails when retail stops changing: the declaration above would be stale.
 """
 from __future__ import annotations
 
@@ -34,16 +37,25 @@ ALIASES = [
     "Segoe UI Variable Display", "Segoe UI Variable Small", "Segoe UI Variable Text", "Sitka Banner", "Sitka Display", "Sitka Heading", "Sitka Small", "Sitka Subheading", "Small Fonts",
     "Tahoma Armenian", "Times", "Times New Roman Baltic", "Times New Roman CE", "Times New Roman CYR", "Times New Roman Greek", "Times New Roman TUR", "Tms Rmn",
 ]
+#: Families asked by their name in Simplified Chinese, Korean, Traditional Chinese and Japanese.
+LOCALIZED = ["\u5b8b\u4f53", "\u5fae\u8f6f\u96c5\u9ed1", "\ub9d1\uc740 \uace0\ub515", "\u5fae\u8edf\u6b63\u9ed1\u9ad4", "\u6e38\u30b4\u30b7\u30c3\u30af"]
+#: Names retail draws only after its loader, and a name no font has.
+WARM = ["Segoe UI Semibold", "Sitka", "Segoe UI Variable"]
+NONE = "nosuchfamily"
+#: A face with a weight below 400 in a family without a variable font: its weight is the one DirectWrite gives it.
+FACES = [["Candara", 300, "normal"], ["Candara", 300, "italic"], ["Candara", 400, "normal"], ["Candara", 400, "italic"]]
 PAGE = """<!doctype html><meta charset="utf-8"><title>font names</title><body><script>
 let id = 0;
 async function local(name) {
   const face = new FontFace("f" + (id++), 'local("' + name + '")');
   return face.load().then(() => true, () => false);
 }
-function width(name) {
+function width(name, weight, style) {
   const s = document.createElement("span");
   s.style.cssText = "position:absolute;white-space:pre;font-size:32px";
   s.style.fontFamily = '"' + name + '",monospace';
+  s.style.fontWeight = weight || 400;
+  s.style.fontStyle = style || "normal";
   s.textContent = "mmmmwwwwlli01";
   document.body.appendChild(s);
   const w = s.getBoundingClientRect().width;
@@ -61,6 +73,12 @@ window.readAll = async names => {
   window.result = null;
   const out = {};
   for (const n of names) out[n] = [await local(n), width(n)];
+  window.result = out;
+};
+window.readFaces = async faces => {
+  window.result = null;
+  const out = {};
+  for (const [n, weight, style] of faces) out[n + " " + weight + " " + style] = width(n, weight, style);
   window.result = out;
 };
 </script>"""
@@ -97,8 +115,15 @@ def _read(driver: Driver, function: str, names: list) -> Dict[str, Any]:
     return driver.eval("window.result")
 
 
+def _plain(names: list) -> list:
+    """Widths only: a local() lookup loads name tables of its own."""
+    return [[n, 400, "normal"] for n in names]
+
+
 def _measure(driver: Driver, url: str) -> Dict[str, Any]:
     driver.goto(url)
+    # Ours only, and first of all: nothing else of the page may have asked a font yet.
+    first = _read(driver, "readFaces", _plain(LOCALIZED)) if driver.kind != "retail" else None
     before = _read(driver, "readLocal", LOCAL_NAMES)
     driver.eval("(document.body.style.fontFamily = %s, document.body.offsetWidth, 1)" % json.dumps('"%s",monospace' % TRIGGER))
     after = [before]
@@ -107,12 +132,20 @@ def _measure(driver: Driver, url: str) -> Dict[str, Any]:
         after[0] = _read(driver, "readLocal", LOCAL_NAMES)
         return after[0] != before
 
+    def warm() -> bool:
+        read = _read(driver, "readAll", WARM + [NONE])
+        return all(read[n][1] != read[NONE][1] for n in WARM)
+
     # Ours never changes: only retail is waited for.
     if driver.kind == "retail":
         wait_until(changed, 30, lambda: driver.wait_for_timeout(500))
+        if not wait_until(warm, 60, lambda: driver.wait_for_timeout(500)):
+            raise BrokenControl("BROKEN CONTROL, no finding about ours: retail does not draw %r after %r" % (WARM, TRIGGER))
     else:
         after[0] = _read(driver, "readLocal", LOCAL_NAMES)
-    return {"scales": driver.scales(), "before": before, "after": after[0], "names": _read(driver, "readAll", FAMILIES + ALIASES)}
+    localized = _read(driver, "readFaces", _plain(LOCALIZED))
+    return {"scales": driver.scales(), "before": before, "after": after[0], "first": first, "localized": localized,
+            "names": _read(driver, "readAll", FAMILIES + ALIASES + WARM), "faces": _read(driver, "readFaces", FACES)}
 
 
 def test_the_font_names_are_those_of_retail(firefox_binary, monkeypatch, page_url):
@@ -124,5 +157,10 @@ def test_the_font_names_are_those_of_retail(firefox_binary, monkeypatch, page_ur
     assert ours["before"] == ours["after"], "ours changes its answer between the two reads: %r -> %r" % (ours["before"], ours["after"])
     local = {n: (retail["after"][n], ours["after"][n]) for n in LOCAL_NAMES if retail["after"][n] != ours["after"][n]}
     assert not local, "local() answers otherwise than retail after its loader (retail, ours): %r" % local
-    differing = {n: (retail["names"][n], ours["names"][n]) for n in FAMILIES + ALIASES if retail["names"][n] != ours["names"][n]}
+    for label, read in (("on the first page", ours["first"]), ("later", ours["localized"])):
+        localized = {n: (v, read[n]) for n, v in retail["localized"].items() if v != read[n]}
+        assert not localized, "%d localized names %s differ from retail (width retail, ours): %r" % (len(localized), label, localized)
+    differing = {n: (retail["names"][n], ours["names"][n]) for n in FAMILIES + ALIASES + WARM if retail["names"][n] != ours["names"][n]}
     assert not differing, "%d names differ from retail ([local, width] retail, ours): %r" % (len(differing), differing)
+    faces = {n: (v, ours["faces"][n]) for n, v in retail["faces"].items() if v != ours["faces"][n]}
+    assert not faces, "%d faces differ from retail (width retail, ours): %r" % (len(faces), faces)
