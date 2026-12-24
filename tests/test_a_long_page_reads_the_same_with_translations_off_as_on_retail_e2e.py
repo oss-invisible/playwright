@@ -94,10 +94,10 @@ _TEXT = {
 }
 _BODY = "".join('<section lang="%s">%s</section>' % (lang, "".join("<p>%s</p>" % text for _ in range(120))) for lang, text in _TEXT.items())
 PAGE = """<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Une journée au village</title><script>
-window.probe = {snapshots: [], gap: 0, longTasks: [], types: PerformanceObserver.supportedEntryTypes.slice(), done: false};
+window.probe = {snapshots: [], gaps: [], gap: 0, longTasks: [], types: PerformanceObserver.supportedEntryTypes.slice(), done: false};
 if (probe.types.includes('longtask')) { new PerformanceObserver(list => { for (const e of list.getEntries()) probe.longTasks.push(e.duration); }).observe({entryTypes: ['longtask']}); }
 { const start = performance.now(); let last = start;
-  const turn = () => { const now = performance.now(); probe.gap = Math.max(probe.gap, now - last); last = now; if (now - start < 2000) setTimeout(turn, 0); };
+  const turn = () => { const now = performance.now(); probe.gap = Math.max(probe.gap, now - last); if (now - last > 4) probe.gaps.push([Math.round(last), Math.round(now - last)]); last = now; if (now - start < 2000) setTimeout(turn, 0); };
   setTimeout(turn, 0); }
 addEventListener('load', () => { for (const ms of %s) setTimeout(() => {
   probe.snapshots.push(document.documentElement.outerHTML);
@@ -107,7 +107,7 @@ addEventListener('load', () => { for (const ms of %s) setTimeout(() => {
 
 READ_JS = """(() => { const n = performance.getEntriesByType('navigation')[0];
   return {snapshots: window.probe.snapshots, types: window.probe.types,
-          nav: {origin: performance.timeOrigin, fetchStart: n.fetchStart, requestStart: n.requestStart, responseStart: n.responseStart, responseEnd: n.responseEnd, domInteractive: n.domInteractive, dcl: n.domContentLoadedEventEnd, load: n.loadEventEnd},
+          gaps: window.probe.gaps, nav: {origin: performance.timeOrigin, fetchStart: n.fetchStart, requestStart: n.requestStart, responseStart: n.responseStart, responseEnd: n.responseEnd, domInteractive: n.domInteractive, dcl: n.domContentLoadedEventEnd, load: n.loadEventEnd},
           times: {dom_content_loaded: n.domContentLoadedEventEnd - n.responseEnd, load: n.loadEventEnd - n.responseEnd, longest_gap: window.probe.gap,
                   long_tasks: window.probe.longTasks.reduce((a, b) => a + b, 0)}}; })()"""
 
@@ -344,7 +344,7 @@ def test_a_long_page_in_another_language_reads_as_on_retail(same_page, firefox_b
     _keep(request.node.name, {"retail": retail, "ours": ours, "pref": {"retail": retail_pref, "ours": ours_pref}})
     for who, record in (("ours", ours), ("retail", retail)):
         for number, load in enumerate(record["loads"]):
-            print("LOAD " + json.dumps({"who": who, "n": number, "first": "ours" if number % 2 else "retail", "times": load["times"], "nav": load["nav"], "proc": load["proc"]}, separators=(",", ":")))
+            print("LOAD " + json.dumps({"who": who, "n": number, "first": "ours" if number % 2 else "retail", "times": load["times"], "nav": load["nav"], "gaps": load["gaps"], "proc": load["proc"]}, separators=(",", ":")))
     for name in TIMES:
         mine = [load["times"][name] for load in ours["loads"]]
         theirs = [load["times"][name] for load in retail["loads"]]

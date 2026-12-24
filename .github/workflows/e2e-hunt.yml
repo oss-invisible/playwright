@@ -25,46 +25,38 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {id: w78-01, os: windows-latest, engine: "78"}
-          - {id: w78-02, os: windows-latest, engine: "78"}
-          - {id: w78-03, os: windows-latest, engine: "78"}
-          - {id: w78-04, os: windows-latest, engine: "78"}
-          - {id: w78-05, os: windows-latest, engine: "78"}
-          - {id: w78-06, os: windows-latest, engine: "78"}
-          - {id: w78-07, os: windows-latest, engine: "78"}
-          - {id: w78-08, os: windows-latest, engine: "78"}
-          - {id: w78-09, os: windows-latest, engine: "78"}
-          - {id: w78-10, os: windows-latest, engine: "78"}
-          - {id: w78-11, os: windows-latest, engine: "78"}
-          - {id: w78-12, os: windows-latest, engine: "78"}
-          - {id: w78-13, os: windows-latest, engine: "78"}
-          - {id: w78-14, os: windows-latest, engine: "78"}
-          - {id: w78-15, os: windows-latest, engine: "78"}
-          - {id: w78-16, os: windows-latest, engine: "78"}
-          - {id: w78-17, os: windows-latest, engine: "78"}
-          - {id: w78-18, os: windows-latest, engine: "78"}
-          - {id: w78-19, os: windows-latest, engine: "78"}
-          - {id: w78-20, os: windows-latest, engine: "78"}
-          - {id: w78-21, os: windows-latest, engine: "78"}
-          - {id: w78-22, os: windows-latest, engine: "78"}
-          - {id: w78-23, os: windows-latest, engine: "78"}
-          - {id: w78-24, os: windows-latest, engine: "78"}
-          - {id: l78-01, os: ubuntu-24.04, engine: "78"}
-          - {id: l78-02, os: ubuntu-24.04, engine: "78"}
-          - {id: l78-03, os: ubuntu-24.04, engine: "78"}
-          - {id: l78-04, os: ubuntu-24.04, engine: "78"}
-          - {id: l78-05, os: ubuntu-24.04, engine: "78"}
-          - {id: l78-06, os: ubuntu-24.04, engine: "78"}
-          - {id: l78-07, os: ubuntu-24.04, engine: "78"}
-          - {id: l78-08, os: ubuntu-24.04, engine: "78"}
-          - {id: w77-01, os: windows-latest, engine: "77"}
-          - {id: w77-02, os: windows-latest, engine: "77"}
-          - {id: w77-03, os: windows-latest, engine: "77"}
-          - {id: w77-04, os: windows-latest, engine: "77"}
-          - {id: w77-05, os: windows-latest, engine: "77"}
-          - {id: w77-06, os: windows-latest, engine: "77"}
-          - {id: w77-07, os: windows-latest, engine: "77"}
-          - {id: w77-08, os: windows-latest, engine: "77"}
+          - {id: c2-01, os: windows-latest, engine: "78", build: "c2"}
+          - {id: c2-02, os: windows-latest, engine: "78", build: "c2"}
+          - {id: c2-03, os: windows-latest, engine: "78", build: "c2"}
+          - {id: c2-04, os: windows-latest, engine: "78", build: "c2"}
+          - {id: c2-05, os: windows-latest, engine: "78", build: "c2"}
+          - {id: c2-06, os: windows-latest, engine: "78", build: "c2"}
+          - {id: c2-07, os: windows-latest, engine: "78", build: "c2"}
+          - {id: c2-08, os: windows-latest, engine: "78", build: "c2"}
+          - {id: c2-09, os: windows-latest, engine: "78", build: "c2"}
+          - {id: c2-10, os: windows-latest, engine: "78", build: "c2"}
+          - {id: c2-11, os: windows-latest, engine: "78", build: "c2"}
+          - {id: c2-12, os: windows-latest, engine: "78", build: "c2"}
+          - {id: c2-13, os: windows-latest, engine: "78", build: "c2"}
+          - {id: c2-14, os: windows-latest, engine: "78", build: "c2"}
+          - {id: c2-15, os: windows-latest, engine: "78", build: "c2"}
+          - {id: c2-16, os: windows-latest, engine: "78", build: "c2"}
+          - {id: c1-01, os: windows-latest, engine: "78", build: "c1"}
+          - {id: c1-02, os: windows-latest, engine: "78", build: "c1"}
+          - {id: c1-03, os: windows-latest, engine: "78", build: "c1"}
+          - {id: c1-04, os: windows-latest, engine: "78", build: "c1"}
+          - {id: c1-05, os: windows-latest, engine: "78", build: "c1"}
+          - {id: c1-06, os: windows-latest, engine: "78", build: "c1"}
+          - {id: c1-07, os: windows-latest, engine: "78", build: "c1"}
+          - {id: c1-08, os: windows-latest, engine: "78", build: "c1"}
+          - {id: l2-01, os: ubuntu-24.04, engine: "78", build: "c2"}
+          - {id: l2-02, os: ubuntu-24.04, engine: "78", build: "c2"}
+          - {id: l2-03, os: ubuntu-24.04, engine: "78", build: "c2"}
+          - {id: l2-04, os: ubuntu-24.04, engine: "78", build: "c2"}
+          - {id: l2-05, os: ubuntu-24.04, engine: "78", build: "c2"}
+          - {id: l2-06, os: ubuntu-24.04, engine: "78", build: "c2"}
+          - {id: l2-07, os: ubuntu-24.04, engine: "78", build: "c2"}
+          - {id: l2-08, os: ubuntu-24.04, engine: "78", build: "c2"}
     runs-on: ${{ matrix.os }}
     env:
       TEMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
@@ -81,7 +73,7 @@ jobs:
       - name: The wrapper and its core (engine 77, the published pair)
         run: |
           python -m pip install --upgrade pip
-          python -m pip install "invisible-core @ git+https://github.com/oss-invisible/core@f23fb0bd8e21b01f4e0e34a1eebea8b83e74baf0"
+          python -m pip install "invisible-core @ git+https://github.com/oss-invisible/core@16b1cc29b54c1260ae511f4d7dc5b9817f2fb701"
           python -m pip install ".[dev]" psutil
           python -m pip install "playwright==$(cat scripts/playwright_pin.txt)"
           if [ "${{ matrix.engine }}" = 77 ]; then
@@ -105,12 +97,15 @@ jobs:
           sudo apt-get $APT install -y --no-download --no-install-recommends $(cat /tmp/linux-deps/roots.txt)
       - uses: ./.github/actions/retail-firefox
         timeout-minutes: 10
+      - name: The engine of this cell
+        if: matrix.engine == '78'
+        run: cp "probe-pointer-${{ matrix.build }}.json" ci/engine-candidate.json
       - id: engine
         if: matrix.engine == '78'
         uses: ./.github/actions/engine
         with:
           core-source: branch
-          core-sha: f23fb0bd8e21b01f4e0e34a1eebea8b83e74baf0
+          core-sha: 16b1cc29b54c1260ae511f4d7dc5b9817f2fb701
       - name: The published engine 77
         if: matrix.engine == '77'
         run: echo "FF=$(cd "$RUNNER_TEMP" && python -m invisible_playwright fetch | tail -1 | tr -d '\r')" >> "$GITHUB_ENV"
@@ -120,11 +115,11 @@ jobs:
           PYTHONUNBUFFERED: "1"
         run: |
           if [ "$RUNNER_OS" = "Linux" ]; then PRE=(xvfb-run -a -s "-screen 0 1280x1024x24 -noreset"); else PRE=(); fi
-          INVPW_BINARY_PATH="$FF" "${PRE[@]}" python -u -m pytest "tests/test_a_long_page_reads_the_same_with_translations_off_as_on_retail_e2e.py" -m e2e -k new-page -s -q -o addopts='' -p no:cacheprovider -p no:rerunfailures > probe.log 2>&1 || true
+          INVPW_BINARY_PATH="$FF" "${PRE[@]}" python -u -m pytest "tests/test_a_long_page_reads_the_same_with_translations_off_as_on_retail_e2e.py" -m e2e -k same-page -s -q -o addopts='' -p no:cacheprovider -p no:rerunfailures > probe.log 2>&1 || true
           grep -aE "^SUM|passed|failed|has grown|Error" probe.log | cut -c1-300 || true
           [ "$(grep -ac '^LOAD ' probe.log)" = 80 ]
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
-          name: f372-${{ matrix.id }}
+          name: same-${{ matrix.id }}
           path: probe.log

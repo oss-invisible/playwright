@@ -1,0 +1,17 @@
+{
+  "line": "r78/core-78",
+  "run_id": 51608221270,
+  "series_sha": "2c44f7833fe8309c27a6067924192d71d69c0811",
+  "core_sha": "16b1cc29b54c1260ae511f4d7dc5b9817f2fb701",
+  "seal_tag": "firefox-78-candidate",
+  "systems": {
+    "linux-x86_64": {
+      "artifact": "asset-linux-x86_64",
+      "sha256": "68c0767846cb96c8bfc87dfdfc16ab26225e913c0ffc79f91923062f0d53aaa6"
+    },
+    "win-x86_64": {
+      "artifact": "asset-win-x86_64",
+      "sha256": "eed326916999ede37cb7ebf13adefb23627c5db6e38242825c14e2595a71cf85"
+    }
+  }
+}
