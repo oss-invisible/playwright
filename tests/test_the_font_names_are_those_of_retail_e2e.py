@@ -138,11 +138,8 @@ def _measure(driver: Driver, url: str) -> Dict[str, Any]:
     first = _read(driver, "readFaces", _plain(LOCALIZED)) if driver.kind != "retail" else None
     before = _read(driver, "readLocal", LOCAL_NAMES)
     driver.eval("(document.body.style.fontFamily = %s, document.body.offsetWidth, 1)" % json.dumps('"%s",monospace' % TRIGGER))
-    after = [before]
-
     def changed() -> bool:
-        after[0] = _read(driver, "readLocal", LOCAL_NAMES)
-        return after[0] != before
+        return _read(driver, "readLocal", LOCAL_NAMES) != before
 
     # Not a variable family: asking one here would change what retail answers for its optical names.
     def warm() -> bool:
@@ -152,12 +149,14 @@ def _measure(driver: Driver, url: str) -> Dict[str, Any]:
     # Ours never changes: only retail is waited for.
     if driver.kind == "retail":
         wait_until(changed, 30, lambda: driver.wait_for_timeout(500))
+        # The read that shows the change may straddle the loader publishing every name at once: it only says the loader ended, a new one is kept.
+        after = _read(driver, "readLocal", LOCAL_NAMES)
         if not wait_until(warm, 60, lambda: driver.wait_for_timeout(500)):
             raise BrokenControl("BROKEN CONTROL, no finding about ours: retail does not draw %r after %r" % (WARM[0], TRIGGER))
     else:
-        after[0] = _read(driver, "readLocal", LOCAL_NAMES)
+        after = _read(driver, "readLocal", LOCAL_NAMES)
     localized = _read(driver, "readFaces", _plain(LOCALIZED))
-    return {"scales": driver.scales(), "before": before, "after": after[0], "first": first, "localized": localized,
+    return {"scales": driver.scales(), "before": before, "after": after, "first": first, "localized": localized,
             "names": _read(driver, "readAll", ALIASES + FAMILIES + WARM), "faces": _read(driver, "readFaces", FACES)}
 
 
