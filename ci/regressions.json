@@ -7530,5 +7530,16 @@
   "fix": "oss-invisible/playwright@0d20ff304591f90edd4d237d3cc2dc47de49eba6",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_a_click_reaches_an_element_a_scrolling_box_hides_e2e.py::test_an_item_of_a_scrolling_list_is_scrolled_to_and_clicked",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a click, a hover or a check on an element that a scrolling box hides timed out: the engine and the core looked only at the window, saw the element in view and did not scroll the box",
+  "fix": "oss-invisible/firefox_antidetect_patch@1cee4b22b58ce4a42ebdbaf27dd3a42ea17d2afb",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
  }
 ]
