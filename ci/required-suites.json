@@ -2362,6 +2362,7 @@
   ],
   "marker": "e2e",
   "needs_root": false,
+  "timeout_minutes": 45,
   "linux_twin": "wrapper.e2e.suite.linux.1",
   "note": "Part 1 of the whole e2e suite of the wrapper (every test that opens the browser: what e2e.yml runs on the published engine), on the engine under test, as two passes through scripts/ci_suite_run.py (4 browsers at once, then the wall_clock tests alone; no rerun). The files of the 4 rows of windows are the files of tests/ that tests/test_the_e2e_suite_is_accounted_for.py holds one by one: a file whole when every test of it is here, else its tests by name. Partition from the job logs of runs 50531584613 and 50532847544 (seconds per file, the larger of the two runs), balanced by the time of each of the 4 Windows parts (4 browsers). A new file is added by hand to a row of each system and the minimum of the row goes up by hand. Left out of every row, with the reason in the accounting test: the files and tests of wrapper.e2e.udp.exit and wrapper.e2e.udp.sandbox (root and user namespaces, their own rows), the files of the round after the publication (tests/_post_publication.py), and the tests that skip on windows (a skip is red in the verdict).",
   "run": "suite_run"
@@ -2500,6 +2501,7 @@
   ],
   "marker": "e2e",
   "needs_root": false,
+  "timeout_minutes": 45,
   "linux_twin": "wrapper.e2e.suite.linux.2",
   "note": "Part 2 of the whole e2e suite of the wrapper (every test that opens the browser: what e2e.yml runs on the published engine), on the engine under test, as two passes through scripts/ci_suite_run.py (4 browsers at once, then the wall_clock tests alone; no rerun). The files of the 4 rows of windows are the files of tests/ that tests/test_the_e2e_suite_is_accounted_for.py holds one by one: a file whole when every test of it is here, else its tests by name. Partition from the job logs of runs 50531584613 and 50532847544 (seconds per file, the larger of the two runs), balanced by the time of each of the 4 Windows parts (4 browsers). A new file is added by hand to a row of each system and the minimum of the row goes up by hand. Left out of every row, with the reason in the accounting test: the files and tests of wrapper.e2e.udp.exit and wrapper.e2e.udp.sandbox (root and user namespaces, their own rows), the files of the round after the publication (tests/_post_publication.py), and the tests that skip on windows (a skip is red in the verdict).",
   "run": "suite_run"
@@ -2558,6 +2560,7 @@
   ],
   "marker": "e2e",
   "needs_root": false,
+  "timeout_minutes": 45,
   "linux_twin": "wrapper.e2e.suite.linux.1",
   "note": "Part 3 of the whole e2e suite of the wrapper (every test that opens the browser: what e2e.yml runs on the published engine), on the engine under test, as two passes through scripts/ci_suite_run.py (4 browsers at once, then the wall_clock tests alone; no rerun). The files of the 4 rows of windows are the files of tests/ that tests/test_the_e2e_suite_is_accounted_for.py holds one by one: a file whole when every test of it is here, else its tests by name. Partition from the job logs of runs 50531584613 and 50532847544 (seconds per file, the larger of the two runs), balanced by the time of each of the 4 Windows parts (4 browsers). A new file is added by hand to a row of each system and the minimum of the row goes up by hand. Left out of every row, with the reason in the accounting test: the files and tests of wrapper.e2e.udp.exit and wrapper.e2e.udp.sandbox (root and user namespaces, their own rows), the files of the round after the publication (tests/_post_publication.py), and the tests that skip on windows (a skip is red in the verdict).",
   "run": "suite_run"
@@ -2609,6 +2612,7 @@
   ],
   "marker": "e2e",
   "needs_root": false,
+  "timeout_minutes": 45,
   "linux_twin": "wrapper.e2e.suite.linux.2",
   "note": "Part 4 of the whole e2e suite of the wrapper (every test that opens the browser: what e2e.yml runs on the published engine), on the engine under test, as two passes through scripts/ci_suite_run.py (4 browsers at once, then the wall_clock tests alone; no rerun). The files of the 4 rows of windows are the files of tests/ that tests/test_the_e2e_suite_is_accounted_for.py holds one by one: a file whole when every test of it is here, else its tests by name. Partition from the job logs of runs 50531584613 and 50532847544 (seconds per file, the larger of the two runs), balanced by the time of each of the 4 Windows parts (4 browsers). A new file is added by hand to a row of each system and the minimum of the row goes up by hand. Left out of every row, with the reason in the accounting test: the files and tests of wrapper.e2e.udp.exit and wrapper.e2e.udp.sandbox (root and user namespaces, their own rows), the files of the round after the publication (tests/_post_publication.py), and the tests that skip on windows (a skip is red in the verdict).",
   "run": "suite_run"
@@ -2664,6 +2668,7 @@
   ],
   "marker": "e2e",
   "needs_root": false,
+  "timeout_minutes": 45,
   "linux_twin": "wrapper.e2e.suite.linux.2",
   "note": "Part 4 of the whole e2e suite of the wrapper (every test that opens the browser: what e2e.yml runs on the published engine), on the engine under test, as two passes through scripts/ci_suite_run.py (4 browsers at once, then the wall_clock tests alone; no rerun). The files of the 4 rows of windows are the files of tests/ that tests/test_the_e2e_suite_is_accounted_for.py holds one by one: a file whole when every test of it is here, else its tests by name. Partition from the job logs of runs 50531584613 and 50532847544 (seconds per file, the larger of the two runs), balanced by the time of each of the 4 Windows parts (4 browsers). A new file is added by hand to a row of each system and the minimum of the row goes up by hand. Left out of every row, with the reason in the accounting test: the files and tests of wrapper.e2e.udp.exit and wrapper.e2e.udp.sandbox (root and user namespaces, their own rows), the files of the round after the publication (tests/_post_publication.py), and the tests that skip on windows (a skip is red in the verdict).",
   "run": "suite_run"
@@ -2740,6 +2745,7 @@
   ],
   "marker": "e2e",
   "needs_root": false,
+  "timeout_minutes": 45,
   "linux_twin": "wrapper.e2e.suite.linux.2",
   "note": "Part 4 of the whole e2e suite of the wrapper (every test that opens the browser: what e2e.yml runs on the published engine), on the engine under test, as two passes through scripts/ci_suite_run.py (4 browsers at once, then the wall_clock tests alone; no rerun). The files of the 4 rows of windows are the files of tests/ that tests/test_the_e2e_suite_is_accounted_for.py holds one by one: a file whole when every test of it is here, else its tests by name. Partition from the job logs of runs 50531584613 and 50532847544 (seconds per file, the larger of the two runs), balanced by the time of each of the 4 Windows parts (4 browsers). A new file is added by hand to a row of each system and the minimum of the row goes up by hand. Left out of every row, with the reason in the accounting test: the files and tests of wrapper.e2e.udp.exit and wrapper.e2e.udp.sandbox (root and user namespaces, their own rows), the files of the round after the publication (tests/_post_publication.py), and the tests that skip on windows (a skip is red in the verdict).",
   "run": "suite_run"
