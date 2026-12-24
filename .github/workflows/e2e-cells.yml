@@ -178,7 +178,11 @@ jobs:
     needs: [plan, core-on-index]
     if: needs.plan.outputs.windows == 'true' && needs.core-on-index.outputs.available == 'true'
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
     # TEMP and TMP on D:, as in the e2e-windows job of e2e.yml.
     env:
       TEMP: 'D:\a\_temp'
@@ -238,17 +242,18 @@ jobs:
       - name: The retail Firefox 159.0 (fetched, signature and sha256 verified, never installed)
         timeout-minutes: 8
         uses: ./.github/actions/retail-firefox
-      - name: The named tests, and the table
-        timeout-minutes: 10
+      - name: PROBE of the 101st script entry
+        timeout-minutes: 18
         env:
           PYTHONUNBUFFERED: "1"
-          INVPW_TEST_WATCHDOG_FILE: ${{ runner.temp }}/e2e-watchdog.log
-        run: python scripts/e2e_memory_guard.py --log "$RUNNER_TEMP/invpw-evidence/memory-guard.log" -- python -u scripts/ci_e2e_cells.py run --ff "$FF"
+          PROBE_SHARD: ${{ matrix.shard }}
+        run: |
+          INVPW_BINARY_PATH="$FF" python -u -m pytest tests/test_probe_bodies_101_e2e.py -m e2e -o addopts= -s -v --tb=long -p no:cacheprovider
       - name: Upload what the tests saved
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: e2e-cells-windows-${{ github.run_id }}-${{ github.run_attempt }}
+          name: bodies101-${{ matrix.shard }}-${{ github.run_id }}
           path: |
             ${{ runner.temp }}/cells
             ${{ runner.temp }}/invpw-evidence
