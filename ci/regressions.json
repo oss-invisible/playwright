@@ -6958,5 +6958,38 @@
   "fix": "oss-invisible/playwright@2fef8b68e7c4b483fbee1bee05ebbdbbf6572bc8",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_the_realness_helpers.py::test_an_exit_the_database_names_the_older_way_is_the_zone_the_browser_reports",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "The realness gate went red on an exit whose geoip zone is an older name (Asia/Calcutta): the page and the worker report the primary name (Asia/Kolkata), as Firefox does, and the comparison knew the pair only from the other side",
+  "fix": "oss-invisible/playwright@67e11765a66f696b4d64daf4f280351fc0b39223",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_no_handler_of_an_e2e_is_a_method_of_a_list.py::test_no_test_hands_the_client_a_method_of_a_builtin",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "An e2e handed `list.append` to a route of the client, which raises AttributeError for a method of a builtin, so the comparison with stock Firefox failed before it compared anything",
+  "fix": "oss-invisible/playwright@5fb8800e9db3741fe1fbd9ee10e5754f7bb3e194",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_an_e2e_reads_only_what_a_launch_plan_holds.py::test_no_test_reads_from_a_launch_plan_a_field_it_does_not_have",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "The e2e of the password mask under -headless read `plan.prefs`, which a LaunchPlan of the core does not have, so it failed with AttributeError before it launched and measured nothing",
+  "fix": "oss-invisible/playwright@ddf291c6f12cb9991126fab99f47982aa3bcaf3d",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
  }
 ]
