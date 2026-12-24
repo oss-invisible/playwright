@@ -11,43 +11,41 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2025]
-        shard: [1, 2, 3, 4]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+        arm: [stock, "off", "on"]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+    runs-on: windows-2025
+    timeout-minutes: 35
     defaults:
       run: { shell: bash }
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { ref: b5093d1fdb8055bfdb59294fc5ba551867cfed44, path: wrapper }
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with: { python-version: '3.11' }
-      - name: Core of the final line, wrapper of the branch
+      - name: Core of candidate 2, wrapper of candidate 2
         run: |
           python -m pip install --upgrade pip
-          python -m pip install "invisible-core @ git+https://github.com/oss-invisible/core@06b0f9af6fcbef93bcedf4c2d18c5181e932dcf0" psutil pytest pytest-timeout pytest-xdist "websockets>=13" "aioquic>=1.2" "cryptography>=41" "h2>=4,<5" "hyperframe>=6.1,<6.2" "playwright==$(cat scripts/playwright_pin.txt)"
-          python -m pip install --no-deps -e .
-      - name: Engine of the final candidate
+          python -m pip install "invisible-core @ git+https://github.com/oss-invisible/core@16b1cc29b54c1260ae511f4d7dc5b9817f2fb701" psutil "playwright==$(cat wrapper/scripts/playwright_pin.txt)"
+          python -m pip install --no-deps ./wrapper
+      - name: The retail Firefox 159.0
+        if: matrix.arm == 'stock'
+        timeout-minutes: 10
+        uses: ./.github/actions/retail-firefox
+      - name: Engine of candidate 2
+        if: matrix.arm != 'stock'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          TEMP_DIR="$RUNNER_TEMP"; NAME=asset-linux-x86_64; EXE=firefox
-          if [ "$RUNNER_OS" = Windows ]; then TEMP_DIR="$(cygpath -m "$RUNNER_TEMP")"; NAME=asset-win-x86_64; EXE=firefox.exe; fi
-          gh run download 51602899332 -R oss-invisible/firefox_antidetect_patch -n "$NAME" -D "$TEMP_DIR/asset"
+          TEMP_DIR="$(cygpath -m "$RUNNER_TEMP")"
+          gh run download 51608221270 -R oss-invisible/firefox_antidetect_patch -n asset-win-x86_64 -D "$TEMP_DIR/asset"
           python -c "import glob,shutil,sys; a=sorted(f for f in glob.glob(sys.argv[1]+'/*') if f.endswith(('.zip','.tar.xz','.tar.bz2','.tar.gz'))); shutil.unpack_archive(a[0], sys.argv[2])" "$TEMP_DIR/asset" "$TEMP_DIR/engine"
-          FF="$(find "$TEMP_DIR/engine" -maxdepth 3 -type f -name "$EXE" | head -1)"
+          FF="$(find "$TEMP_DIR/engine" -maxdepth 3 -type f -name firefox.exe | head -1)"
           test -f "$FF"
           SEAL="$TEMP_DIR/seal.json"
           INVISIBLE_CORE_AUTOFIX=off INVISIBLE_CORE_PIN=allow python -m invisible_core seal --binary "$FF" --tag firefox-78-candidate -o "$SEAL"
-          { echo "INVPW_BINARY_PATH=$FF"; echo "STEALTHFOX_E2E_BINARY=$FF"; echo "INVISIBLE_SEAL_FILE=$SEAL"
-            echo "INVISIBLE_CORE_PIN=allow"; echo "INVISIBLE_CORE_AUTOFIX=off"; } >> "$GITHUB_ENV"
-      - name: The bypass_csp test with the counted reports, ten times
-        timeout-minutes: 25
-        run: |
-          for i in $(seq 1 30); do
-            if [ "$RUNNER_OS" = Linux ]; then
-              xvfb-run -a python -m pytest -q -vv -p no:cacheprovider -o addopts='' tests/test_bypass_csp_e2e.py || echo FAILED-ITERATION
-            else
-              python -m pytest -q -vv -p no:cacheprovider -o addopts='' tests/test_bypass_csp_e2e.py || echo FAILED-ITERATION
-            fi
-          done
+          { echo "ENGINE=$FF"; echo "INVISIBLE_SEAL_FILE=$SEAL"; echo "INVISIBLE_CORE_PIN=allow"; echo "INVISIBLE_CORE_AUTOFIX=off"; } >> "$GITHUB_ENV"
+      - name: Every report with its load
+        timeout-minutes: 22
+        run: python -u probe/csp_who.py "${{ matrix.arm }}" 1100 "${ENGINE:-none}"
