@@ -347,6 +347,8 @@ class FakeDoh:
         #: ``{name: kind}`` (kind in :data:`FAILURE_KINDS`): the FIRST query of each type (A, AAAA...) for ``name`` is
         #: refused in that way; every later one is served as usual. Can be changed while the server runs.
         self.fail_first: Dict[str, str] = {k.lower().rstrip("."): v for k, v in (fail_first or {}).items()}
+        #: A kind of FAILURE_KINDS that refuses EVERY query from now on, or None: a DoH that was well and is not any more.
+        self.fail_all: Optional[str] = None
         for kind in self.fail_first.values():
             if kind not in FAILURE_KINDS:
                 raise ValueError("unknown failure kind %r, expected one of %s" % (kind, FAILURE_KINDS))
@@ -724,6 +726,7 @@ class FakeDoh:
                 kind = None
             elif kind is not None:
                 self._failed.add((query.name, query.qtype))
+            kind = self.fail_all or kind
         delay = self._delay_of(query.name, query.qtype)
         record = (query.name, query.qtype, via, kind or "answered")
         if kind == "close":
