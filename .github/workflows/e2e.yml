@@ -34,7 +34,7 @@ jobs:
       copy: ${{ inputs.copy }}
 
   e2e-windows:
-    name: hunt windows.6 (${{ matrix.hunt }})
+    name: hunt windows.${{ matrix.part }} (${{ matrix.hunt }})
     needs: core-on-index
     if: needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a' && inputs.only != 'dualstack' && inputs.only != 'font-package'
     runs-on: windows-latest
@@ -47,7 +47,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [6]
+        part: [3, 6]
         hunt: [1, 2, 3, 4, 5, 6, 7, 8]
     defaults:
       run:
