@@ -1,55 +1,85 @@
-# NOT a gate and not a proof to merge: the verdict on a commit stays the `branch` round on that exact commit.
-#
-# This copy, on the default branch, only declares the dispatch and its inputs: GitHub offers a workflow_dispatch only for a file that is on
-# the default branch, and then runs the file of the branch named with --ref. The workflow that runs the tests is on the release branch:
-#   gh workflow run e2e-cells.yml -R oss-invisible/playwright --ref <release branch or a branch from it> -f tests="tests/test_x_e2e.py::test_y"
-name: e2e cells
-
+name: mouse-cadence probe (not for merge)
+# What a page reads of a moving mouse: the official Firefox 159 driven by SendInput, and our browser driven by page.mouse,
+# on one path, at display scales 1 and 1.25. A probe on this branch only; the file name is that of a workflow main can dispatch.
 on:
   workflow_dispatch:
-    inputs:
-      tests:
-        description: "Test files or node ids under tests/, separated by spaces"
-        required: true
-        type: string
-      os:
-        description: "Where to run them"
-        required: false
-        default: both
-        type: choice
-        options:
-          - both
-          - linux
-          - windows
-      repeat:
-        description: "How many times each test runs, each as its own pytest process (1 to 30)"
-        required: false
-        default: "1"
-        type: string
-      engine:
-        description: "published, or candidate (the one ci/engine-candidate.json of the branch names)"
-        required: false
-        default: published
-        type: choice
-        options:
-          - published
-          - candidate
-      core_ref:
-        description: "A commit of oss-invisible/core to install instead; empty: as in a branch round (pin, twin branch, ci/core-line)"
-        required: false
-        default: ""
-        type: string
-
-permissions: {}
-
-env:
-  GITHUB_TOKEN: ${{ github.token }}
-
+permissions:
+  contents: read
+  actions: read
 jobs:
-  no-tests-here:
-    name: dispatch with --ref of a branch that carries the tests (not a gate)
-    runs-on: ubuntu-latest
-    timeout-minutes: 2
+  capture:
+    runs-on: windows-2025
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [retail, ours]
+        dpr: [1, 1.25]
+    env:
+      CORE_REF: f985bfd9fd953e1e66b00b18fdbc8bc13f0ec04b
+      WRAPPER_REF: e7fe97dd93cee0eda1ec4f02ef0203c287b7f961
+      ENGINE_ARTIFACT: "17764969887"
+      FIREFOX_VERSION: "159.0"
+      TEMP: 'D:\a\_temp'
+      TMP: 'D:\a\_temp'
+      GH_TOKEN: ${{ github.token }}
     steps:
-      - run: |
-          echo "This branch holds only the declaration of the dispatch: give --ref of a branch whose e2e-cells.yml runs the tests."; exit 1
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: oss-invisible/core
+          ref: f985bfd9fd953e1e66b00b18fdbc8bc13f0ec04b
+          path: core
+      - name: set the display
+        shell: bash
+        run: |
+          cd core/scripts/retail/window_geometry
+          python -c "import json,display; display.enable_dpi_awareness(); r=display.apply(${{ matrix.dpr }},(1920,1080)); print(json.dumps(r)); assert r['dpi_reached']"
+      - name: the official build
+        if: matrix.browser == 'retail'
+        shell: bash
+        run: python core/scripts/retail/firefox_build.py fetch --version "$FIREFOX_VERSION" --work "$RUNNER_TEMP/ff"
+      - name: capture retail
+        if: matrix.browser == 'retail'
+        shell: bash
+        run: |
+          rm -f "$RUNNER_TEMP/ff/extracted/core/updater.exe"
+          python probe/mouse-cadence/run_retail.py --firefox "$RUNNER_TEMP/ff/extracted/core/firefox.exe" --out "$RUNNER_TEMP/out"
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        if: matrix.browser == 'ours'
+        with:
+          repository: oss-invisible/playwright
+          ref: e7fe97dd93cee0eda1ec4f02ef0203c287b7f961
+          path: wrapper
+      - name: our engine and packages
+        if: matrix.browser == 'ours'
+        shell: bash
+        run: |
+          gh api "repos/oss-invisible/firefox_antidetect_patch/actions/artifacts/$ENGINE_ARTIFACT/zip" > "$RUNNER_TEMP/asset.zip"
+          7z x "$RUNNER_TEMP/asset.zip" -o"$RUNNER_TEMP/asset" > /dev/null
+          for z in "$RUNNER_TEMP"/asset/*.zip; do [ -f "$z" ] && 7z x "$z" -o"$RUNNER_TEMP/engine" > /dev/null; done
+          ls "$RUNNER_TEMP/asset"
+          ff=$(find "$RUNNER_TEMP" -name firefox.exe -type f | head -1)
+          test -n "$ff"
+          echo "FF_EXE=$(cygpath -w "$ff")" >> "$GITHUB_ENV"
+          pip install -q ./core
+          pip install -q "psutil>=5.9" "pyee>=13,<14" "greenlet>=3.1.1,<4.0.0"
+          pip install -q --no-deps ./wrapper
+      - name: capture ours
+        if: matrix.browser == 'ours'
+        shell: bash
+        env:
+          INVISIBLE_CORE_AUTOFIX: "off"
+          INVISIBLE_CORE_PIN: allow
+        run: |
+          python -m invisible_core seal --binary "$FF_EXE" --tag "firefox-78" -o seal.json
+          INVISIBLE_SEAL_FILE="$PWD/seal.json" python probe/mouse-cadence/run_ours.py --firefox "$FF_EXE" --dpr ${{ matrix.dpr }} --out "$RUNNER_TEMP/out"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: rhythm-${{ matrix.browser }}-dpr${{ matrix.dpr }}
+          path: ${{ runner.temp }}/out
+          if-no-files-found: warn

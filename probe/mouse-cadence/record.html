@@ -1,0 +1,30 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>record</title>
+<style>html,body{margin:0;height:100%;overflow:hidden;user-select:none}</style>
+<body>
+<script>
+"use strict";
+let buf = [], frame = 0, last = 0;
+(function tick() { frame++; requestAnimationFrame(tick); })();
+const pt = e => [e.timeStamp, e.clientX, e.clientY, e.screenX, e.screenY, e.movementX, e.movementY, e.pressure, e.buttons];
+function on(e) {
+  const r = { type: e.type, now: performance.now(), frame: frame, p: pt(e), trusted: e.isTrusted };
+  if (e.getCoalescedEvents) r.c = e.getCoalescedEvents().map(pt);
+  if (e.getPredictedEvents) r.q = e.getPredictedEvents().map(pt);
+  if (e.pointerType !== undefined) r.kind = [e.pointerType, e.pointerId, e.tiltX, e.tiltY, e.width, e.height];
+  buf.push(r);
+  last = performance.now();
+}
+const types = ["pointermove", "mousemove", "pointerdown", "pointerup"];
+if ("onpointerrawupdate" in window) types.push("pointerrawupdate");
+for (const t of types) window.addEventListener(t, on, { passive: true });
+const post = (path, body) => fetch(path, { method: "POST", body: JSON.stringify(body) });
+setInterval(() => {
+  if (buf.length && performance.now() - last > 700) { const out = buf; buf = []; post("/log", out); }
+}, 100);
+addEventListener("load", () => setTimeout(() => post("/ready", {
+  mx: window.mozInnerScreenX, my: window.mozInnerScreenY, dpr: devicePixelRatio, iw: innerWidth, ih: innerHeight,
+  secure: isSecureContext, raw: "onpointerrawupdate" in window, ua: navigator.userAgent,
+}), 1500));
+</script>
