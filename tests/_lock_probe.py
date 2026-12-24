@@ -45,12 +45,12 @@ def _name(obj):
     return "%s.%s" % (type(obj).__module__, type(obj).__qualname__)
 
 
-def _chain(obj, depth=7):
-    out, seen = [], {id(obj), id(sys._getframe())}
+def _chain(obj, skip, depth=8):
+    out, seen = [], set(skip) | {id(obj), id(sys._getframe())}
     for _ in range(depth):
         found = None
         for ref in gc.get_referrers(obj):
-            if id(ref) in seen or type(ref).__name__ in ("frame", "list", "list_iterator") or ref is made or ref is globals():
+            if id(ref) in seen or type(ref).__name__ in ("frame", "list_iterator") or ref is made or ref is globals():
                 continue
             found = ref
             break
@@ -102,14 +102,25 @@ def main():
         for side in ("ours", "stock"):
             start, before, after = _load.on_side(side, binary, session)
             _collect()
-            alive = [(ref(), stack) for ref, stack in made[start:] if ref() is not None]
+            alive = [(ref, stack) for ref, stack in made[start:] if ref() is not None]
             print("=== %s: %d launches, semaphore handles %d -> %d, python locks made %d, still alive %d" % (
                 side, N, before, after, len(made) - start, len(alive)), flush=True)
             groups = Counter(_short(stack) for _lock, stack in alive)
             for where, count in groups.most_common(20):
-                example = next(lock for lock, stack in alive if _short(stack) == where)
+                weak = None
+                for ref, stack in alive:
+                    if _short(stack) == where:
+                        weak = ref
+                        break
                 print("  %3d  made at %s" % (count, where))
-                print("       held by %s" % _chain(example))
+                print("       held by %s" % _chain(weak(), {id(alive)}))
+            from invisible_core import process
+
+            print("    registry: %d tokens" % len(process._registry), flush=True)
+            process._registry.clear()
+            _collect()
+            print("=== %s: after clearing process._registry: semaphore handles %d, still alive %d" % (
+                side, _semaphores(), sum(1 for ref, _stack in alive if ref() is not None)), flush=True)
             del alive
 
 
