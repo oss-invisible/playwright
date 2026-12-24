@@ -6008,8 +6008,8 @@
    "linux",
    "windows"
   ],
-  "defect": "a first click was lost under load: on the engine 77, with eight clients of one served browser, the page saw no event and document.hasFocus() was false, for 19, 25 and 24 clicks of 400 in the three arms (run 51477746274); on the engine 77 the first-click test is red on Linux (run 51492784201: 21, 26 and 20 of 400) and green on Windows; on the engine 78 this test has not run yet (run 51455658938 ran the load case only, about 250 clicks, none lost), and which of its pieces closed it is not isolated, so the fix named is the series commit of the engine that run measured",
-  "fix": "oss-invisible/firefox_antidetect_patch@ec47acb9c16560b09a795c0c82dcb1eeca16c554",
+  "defect": "a first click was lost under load: on the engine 77, with eight clients of one served browser, the page saw no event and document.hasFocus() was false, for 19, 25 and 24 clicks of 400 in the three arms (run 51477746274); on the engine 77 the first-click test is red on Linux (run 51492784201: 21, 26 and 20 of 400) and green on Windows; on the candidate engine 78 the test is green on Linux and Windows, 400 clicks in each of the three arms and none lost (run 51497892828, build 20261224012458), and which of its pieces closed it is not isolated, so the fix named is the series commit of the engine that run measured",
+  "fix": "oss-invisible/firefox_antidetect_patch@8d55bfc43ebb0901b99a05c08eac626a5a40883e",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-24"
  }
