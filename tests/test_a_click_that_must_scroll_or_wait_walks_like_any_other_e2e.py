@@ -4,6 +4,10 @@ of `pointermove`, then the press off the centre of the box (oss-invisible/playwr
 The page is asked: it keeps every `pointermove` before the press with the scroll it was read at, and the point of the press. Before the fix such a click was ONE
 `pointermove` onto the exact centre. The order asked is a hand's: the element is there, the page scrolls, the hand goes, presses; so no `pointermove` is read at
 a scroll other than the one the press is read at. The unit test (`test_pointer_server`) holds what the engine is sent; this holds what the page hears.
+
+The points are read with `getCoalescedEvents()`, each with its own `timeStamp`: Firefox fuses the moves of one refresh into one `pointermove`, so on a slow frame
+two events as dispatched are one step twice as long, and the step judged would be the machine's. `getCoalescedEvents` is only in a secure context, hence the
+`https` document.
 """
 from __future__ import annotations
 
@@ -20,7 +24,8 @@ SEEDS = (4261, 7, 991)
 
 RECORD = """<script>
 window.moves = []; window.down = null; window.clicks = 0; window.ups = 0;
-document.addEventListener('pointermove', e => { if (window.down === null) window.moves.push([e.clientX, e.clientY, window.scrollY]); }, true);
+document.addEventListener('pointermove', e => { if (window.down === null)
+    for (const c of e.getCoalescedEvents()) window.moves.push([c.clientX, c.clientY, window.scrollY, c.timeStamp]); }, true);
 document.addEventListener('pointerdown', e => { if (window.down === null) window.down = [e.clientX, e.clientY, window.scrollY]; }, true);
 document.addEventListener('pointerup', () => window.ups++, true);
 document.addEventListener('click', e => { if (e.target.id === 'b') window.clicks++; }, true);
@@ -43,10 +48,19 @@ FRAMED = _document('<iframe id="f" style="position:absolute;left:0;top:0;width:9
 CASES = {"in view": IN_VIEW, "below the fold": BELOW, "late": LATE, "in a frame": FRAMED}
 
 
+#: Secure, so that `getCoalescedEvents` is there; answered by the route, never by a network.
+URL = "https://walk.test/"
+
+
+def _load(page, document):
+    page.route(URL, lambda route: route.fulfill(content_type="text/html", body=document))
+    page.goto(URL, wait_until="load")
+
+
 def _clicked(browser, case):
     """The page's record after one `click` on the case's button."""
     page = browser.new_context().new_page()
-    page.set_content(CASES[case])
+    _load(page, CASES[case])
     if case == "in a frame":
         page.frame_locator("#f").locator("#b").click()
         frame = page.frames[1]
@@ -63,6 +77,8 @@ def _walked(seen, what):
     moves, down = seen["moves"], seen["down"]
     assert len(moves) > 3, "%s: the page read %d pointermove before the press (a jump, not a walk): %r" % (what, len(moves), seen)
     steps = [math.hypot(b[0] - a[0], b[1] - a[1]) for a, b in zip(moves, moves[1:])]
+    # The bound on one step between two points SENT: the generator draws its largest step where its speed peaks, that speed times the interval between two
+    # samples, under 250 px for the journeys here.
     assert max(steps) < 250, "%s: the path has one step of %.0f px: %r" % (what, max(steps), moves)
     assert {m[2] for m in moves} == {down[2]}, "%s: a pointermove was read before the page had scrolled to the element: %r" % (what, seen)
 
@@ -91,7 +107,7 @@ def test_a_drag_below_the_fold_walks_to_its_source(firefox_binary):
     document = _document(_button(BELOW_THE_FOLD, "a") + _button(BELOW_THE_FOLD + 200, "b"))
     with InvisiblePlaywright(seed=SEEDS[0], binary_path=firefox_binary, headless=True, humanize=True) as browser:
         page = browser.new_context().new_page()
-        page.set_content(document)
+        _load(page, document)
         page.drag_and_drop("#a", "#b")
         seen = page.evaluate("({moves: window.moves, down: window.down, ups: window.ups})")
     assert seen["ups"] == 1 and len(seen["moves"]) > 3, seen
@@ -106,7 +122,7 @@ def test_an_element_that_never_comes_fails_in_the_callers_time_with_the_actions_
     for humanize in (True, False):
         with InvisiblePlaywright(seed=SEEDS[0], binary_path=firefox_binary, headless=True, humanize=humanize) as browser:
             page = browser.new_context().new_page()
-            page.set_content(IN_VIEW)
+            _load(page, IN_VIEW)
             began = time.monotonic()
             with pytest.raises(Exception) as failed:
                 page.click("#nothing", timeout=2000)
