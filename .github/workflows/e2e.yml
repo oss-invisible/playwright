@@ -217,6 +217,11 @@ jobs:
           echo "INVPW_CORE_DIR=$RUNNER_TEMP/invpw-cores" >> "$GITHUB_ENV"
       # The security state is a ready directory of the repository (ci/security-state/, a result with no data, the sha256 in ci/security-state.pin.json): with
       # STEALTHFOX_SECURITY_STATE set the core neither downloads nor generates one. BEFORE `fetch`, which makes the state present (it would download and generate it).
+      # Part 1 holds the tests that compare with Playwright's own Firefox (its row declares stock_firefox): tests/test_a_job_that_runs_a_test_of_the_retail_sets_it.py
+      # holds that the job that runs such a row installs it.
+      - name: Playwright's own Firefox (the control of part 1)
+        if: matrix.part == 1
+        run: python -m playwright install firefox
       - name: The security state (a fixed directory of the repository)
         shell: bash
         run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
@@ -971,6 +976,11 @@ jobs:
           python -m pip install "playwright==$(cat scripts/playwright_pin.txt)"
       # The security state is a ready directory of the repository (ci/security-state/, a result with no data, the sha256 in ci/security-state.pin.json): with
       # STEALTHFOX_SECURITY_STATE set the core neither downloads nor generates one. BEFORE `fetch`, which makes the state present (it would download and generate it).
+      # Part 5 holds the tests that compare with Playwright's own Firefox (its row declares stock_firefox): tests/test_a_job_that_runs_a_test_of_the_retail_sets_it.py
+      # holds that the job that runs such a row installs it.
+      - name: Playwright's own Firefox (the control of part 5)
+        if: matrix.part == 5
+        run: python -m playwright install firefox
       - name: The security state (a fixed directory of the repository)
         shell: bash
         run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
@@ -2030,6 +2040,12 @@ jobs:
           chmod 1777 "$RUNNER_TEMP/cores"
           sudo sysctl -w kernel.core_pattern="$RUNNER_TEMP/cores/core.%e.%p.%t"
           echo "INVPW_CORE_DIR=$RUNNER_TEMP/cores" >> "$GITHUB_ENV"
+      # The test of the connections to the telemetry host (a file of wrapper.e2e.doh) needs the name at the loopback, as the gate; the sink listens on port 443, which the
+      # root leg of these parts may open. The runner is thrown away after the job.
+      - name: The telemetry host at the loopback (wrapper.e2e.doh)
+        if: matrix.suite == 'wrapper.e2e.doh'
+        run: |
+          printf '\n127.0.0.1 incoming.telemetry.mozilla.org\n' | sudo tee -a /etc/hosts >/dev/null
       - name: The files of this part of the row
         shell: bash
         run: python scripts/ci_row_part.py args --required ci/required-suites.json --suite "${{ matrix.suite }}" --os linux --part ${{ matrix.part }} --of ${{ matrix.of }} > "$RUNNER_TEMP/row_args.txt"
@@ -2167,6 +2183,14 @@ jobs:
       - name: The add-on of the redirect e2e (pinned by sha256, as the gate)
         shell: bash
         run: python scripts/ci_lab_addon.py fetch
+      # The test of the connections to the telemetry host (a file of wrapper.e2e.doh) needs the name at the loopback, as the gate. The default-browser agent of the runner's
+      # own Firefox dials that host on a schedule of its own: its scheduled tasks are disabled on this runner, which is thrown away after the job.
+      - name: The telemetry host at the loopback (wrapper.e2e.doh)
+        if: matrix.suite == 'wrapper.e2e.doh'
+        shell: bash
+        run: |
+          printf '\n127.0.0.1 incoming.telemetry.mozilla.org\n' >> /c/Windows/System32/drivers/etc/hosts
+          powershell -NoProfile -Command "Get-ScheduledTask -TaskPath '\Mozilla\' -ErrorAction SilentlyContinue | Disable-ScheduledTask | Out-Null; exit 0"
       - name: The files of this part of the row
         run: python scripts/ci_row_part.py args --required ci/required-suites.json --suite "${{ matrix.suite }}" --os windows --part ${{ matrix.part }} --of ${{ matrix.of }} > "$RUNNER_TEMP/row_args.txt"
       - name: Run this part of the row
