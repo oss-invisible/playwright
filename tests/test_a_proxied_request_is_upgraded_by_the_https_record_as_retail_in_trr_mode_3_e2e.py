@@ -27,7 +27,7 @@ StaticPrefList.yaml:5148) is true, but HTTPS-First upgrades only the default por
 The record. ``1 . alpn=http/1.1 port=<port of the TLS site of the lab>``: the TLS site of the lab (``Lab`` ``site_port``, made with ``site_alpn`` so that it selects ``http/1.1``: a browser told to use an ALPN abandons a connection whose server selects none) answers HTTP/1.1 and its certificate is ``*.<zone>`` (``Lab.site_certificate``, signed by the lab CA),
 so it covers every new name of the zone (the test checks the name is in the zone and the certificate's names). The origin of the navigation is the PLAIN page of the lab (``Lab.page_port``), so the upgrade makes the browser
 load the page over TLS, at the port of the record (the TLS site) or at the port of the origin, and ``location.port`` stays the port of the plain page.
-The port is not asserted: Happy Eyeballs tries the endpoints of the record first and the plain origin after them (third_party/rust/happy-eyeballs/src/lib.rs:1630-1643), and starts the next attempt in parallel when the
+The port that served is not asserted, the attempt at the port of the record is (the proxy of our arm records it, whichever attempt wins): Happy Eyeballs tries the endpoints of the record first and the plain origin after them (third_party/rust/happy-eyeballs/src/lib.rs:1630-1643), and starts the next attempt in parallel when the
 first one is not through after ``network.http.happy_eyeballs_connection_attempt_delay`` (50 ms, modules/libpref/init/StaticPrefList.yaml:17361-17363), so on a slow handshake the port of the origin is reached too.
 A real https origin speaks TLS at that port, and so does the port of the plain page of this lab
 (``Lab`` ``page_speaks_tls``): the page is then served over TLS by it.
@@ -109,6 +109,9 @@ def test_a_navigation_to_an_http_origin_with_an_https_record_is_upgraded_behind_
         with ours_tab(lab, "socks5", lab.trust_model(), tmp_path) as (evaluate, _pause, goto, proxy):
             readings["ours, record"] = _read(lab, goto, evaluate, names[2][1], True)
             seen = timeline(lab.doh, [proxy])
+            asked_ports = sorted({int(r["port"]) for r in proxy.records if r.get("port") in (lab.page_port, lab.site_port)})
+        assert lab.site_port in asked_ports, (
+            "ours behind a SOCKS5 proxy never asked the proxy for the port of the HTTPS record (%d), which Happy Eyeballs tries first; ports asked: %s\n  %s" % (lab.site_port, asked_ports, seen))
         assert _secured(readings["ours, record"]) == _secured(with_record), (
             "ours behind a SOCKS5 proxy did not load the page of an http origin with an HTTPS record as retail in TRR mode 3 does (retail: https:, served over TLS). %s; %s\n  %s"
             % (listing, _line("ours, record", readings["ours, record"]), seen))

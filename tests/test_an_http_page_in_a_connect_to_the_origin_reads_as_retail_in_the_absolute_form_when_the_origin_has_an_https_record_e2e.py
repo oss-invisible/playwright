@@ -13,7 +13,7 @@ channel of a tunnelled request does not ask the HTTPS record of its origin (``ns
 different things the test stays red, and it is never loosened.
 
 What a site can read. ``location.protocol`` of the page it was loaded as, and the scheme and the port of the connection its own servers saw. A page upgraded by the record reads ``https:`` and is served over TLS, by the TLS site of the lab at the port of the record or at the port of the origin; one that is not reads ``http:`` and is served in plain by the plain page.
-The port is not asserted: Happy Eyeballs tries the endpoints of the record first and the plain origin after them (third_party/rust/happy-eyeballs/src/lib.rs:1630-1643), and starts the next attempt in parallel when the
+The port that served is not asserted, the attempt at the port of the record is (the proxy of our arm records it, whichever attempt wins): Happy Eyeballs tries the endpoints of the record first and the plain origin after them (third_party/rust/happy-eyeballs/src/lib.rs:1630-1643), and starts the next attempt in parallel when the
 first one is not through after ``network.http.happy_eyeballs_connection_attempt_delay`` (50 ms, modules/libpref/init/StaticPrefList.yaml:17361-17363), so on a slow handshake the port of the origin is reached too.
 A real https origin speaks TLS at that port, and so does the port of the plain page of this lab
 (``Lab`` ``page_speaks_tls``): the page is then served over TLS by it.
@@ -173,6 +173,8 @@ def test_an_http_page_in_a_connect_to_its_origin_reads_as_retail_does_in_the_abs
                                 "nothing about the tunnel. The CONNECTs and requests to port 80 the proxy recorded (command, target, outcome): %s. The records at the port of the plain page and at the port of the TLS site (command, target, port, outcome): %s. %s"
                                 % (port_80 or "none", readings[labels[4]]["records"] or "none", listing))
         ours_reading, direct_reading = readings[labels[4]], readings[labels[0]]
+        assert lab.site_port in {port for _command, _form, port in ours_reading["forms"]}, (
+            "ours behind an HTTP proxy never asked the proxy for the port of the HTTPS record (%d), which Happy Eyeballs tries first; the records at the two ports of the origin: %s. %s" % (lab.site_port, ours_reading["records"], listing))
         native_reading, trr3_reading = readings[labels[2]], readings[labels[3]]
         # The verdict is on the protocol and on the schemes of the servers that answered; the forms are the control above. The reference is retail directly connected (the user at home, core-19);
         # retail behind the proxy is a reading in the message.
