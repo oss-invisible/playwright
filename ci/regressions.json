@@ -7541,5 +7541,16 @@
   "fix": "oss-invisible/firefox_antidetect_patch@1cee4b22b58ce4a42ebdbaf27dd3a42ea17d2afb",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_our_browser_reads_focus_without_marionettes_test_mode.py::test_every_reference_that_reads_focus_has_the_desktop_of_the_job_alone",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a Windows run compared with a retail reference that read the focus beside the browsers of the other workers: one desktop has one foreground window, and another test's window took it",
+  "fix": "oss-invisible/playwright@9e2c92402c6bed77255349e43d0c9ad7a53a2cba",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
  }
 ]
