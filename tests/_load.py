@@ -366,11 +366,15 @@ def judge(name: str, runs: List[Dict[str, Any]], declared: Dict[str, int] = {}) 
     that of stock's two runs, never taken below zero (a side that gives back holds nothing more, so stock giving back is no allowance and no
     debt), may not reach the limit of the count.
 
-    Handles, threads, processes and temporary files: ``COUNT_LIMIT``, half a thing per action. A leak takes at least one thing away at every
-    action, so it grows by one per action or more; the two sides' own floors move by a handful of things over thirty actions (a tenth or two
-    per action). Half is between the two, and does not depend on how much one job's stock happened to move.
+    Handles, threads, processes and temporary files: ``COUNT_LIMIT``, half a thing per action. A leak that takes one thing at every action
+    grows by one per action. THE BENCH DOES NOT SEE ONE BELOW HALF PER ACTION (one every three actions or fewer passes). Under the limit the
+    two sides' own floors move: in run 51581546833 the second half's threads of the contexts session on Windows grew by 0.18 per action on
+    ours and 0.13 on stock. ``temp_files_left`` is a total of a whole side, not a rate, held to the same number: one file more than stock in
+    one of our two runs is red.
 
-    Memory: ``MEMORY_LIMIT``. It cannot see a leak smaller than that.
+    Memory: ``MEMORY_LIMIT``, one megabyte per action. THE BENCH DOES NOT SEE A MEMORY LEAK SMALLER THAN THAT. The second half's slope of
+    stock alone spread (largest minus smallest of its runs, MB per action) by: contexts 0.28 on Linux and 1.03 on Windows, pages 1.13 and 0.35,
+    launches 0.09 and 0.53, in runs 51570750581, 51571275684, 51578173396 and 51581546833, where ours held 0.1 to 0.7 over stock.
 
     The first half is not judged: what is born once there (content processes, pools, caches) is as large as dozens of actions' worth of a leak
     and says nothing about what an action keeps, and a leak that only the first half had would still be there in the second.
