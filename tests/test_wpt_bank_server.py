@@ -14,10 +14,24 @@ from pathlib import Path
 import pytest
 
 REPO = Path(__file__).resolve().parents[1]
-sys.path += [str(REPO / "wpt_bank"), str(REPO / "tests")]  # at the end: wpt_bank/run.py must not take the name of another "run"
-spec = importlib.util.spec_from_file_location("wpt_bank_run", REPO / "wpt_bank" / "run.py")
-run = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(run)
+
+
+def _load():
+    """wpt_bank/run.py under its own name: other suites have a "run" and a "judge" too, so the path and the modules go back as they were."""
+    path, modules = sys.path[:], set(sys.modules)
+    try:
+        spec = importlib.util.spec_from_file_location("wpt_bank_run", REPO / "wpt_bank" / "run.py")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+    finally:
+        sys.path[:] = path
+        for name in set(sys.modules) - modules:
+            if name in ("judge", "collect", "folders", "webfont_probe"):
+                del sys.modules[name]
+
+
+run = _load()
 
 
 class Server:
