@@ -3052,6 +3052,10 @@ class RequestDispatcher(Dispatcher):
         response = self.response
         if response is not None:
             return {"response": response.channel}
+        # A crash ends the request with the page's disposal, and Playwright's
+        # server names the crash (`Page._didCrash`), not the close.
+        if self.failure is None and self.page.crashed:
+            raise ProtocolException("Page crashed")
         if self.failure is None and (self.disposed or not self.ended):
             raise juggler.TargetClosedError("Target page, context or browser has been closed")
         return {"response": None}
@@ -3577,6 +3581,8 @@ class PageDispatcher(Dispatcher):
     #: No hand until `_build` gives it one: a page without it acts as the
     #: caller wrote.
     pointer: Optional[Pointer] = None
+    #: Its content process crashed (`Page.crashed`).
+    crashed = False
     #: The methods answered on the worker that takes them, each with why (`Dispatcher.AT_ONCE`); every other one of METHODS answers later.
     AT_ONCE = {
         "screencastFrameAck": "answers nothing: bookkeeping",
@@ -4401,6 +4407,8 @@ class PageDispatcher(Dispatcher):
         elif method == "Page.bindingCalled":
             self._on_binding_called(params)
         elif method == "Page.crashed":
+            # Before the engine detaches the target: whoever its disposal wakes reads it.
+            self.crashed = True
             self.emit("crash")
         # ⛔ `Page.frameAttached` / `Page.frameDetached` ARE NOT READ HERE: the
         # client hears a frame from `_on_lifecycle`, which the lifecycle calls

@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from invisible_playwright._juggler.dispatcher import Deferred, Server, TargetClosedError, may_answer_later
+from invisible_playwright._juggler.dispatcher import Deferred, ProtocolException, Server, TargetClosedError, may_answer_later
 from invisible_playwright._juggler.server import PageDispatcher, ResponseDispatcher
 
 
@@ -131,6 +131,17 @@ def test_the_response_waited_for_when_nothing_more_can_be_said_is_the_closed_tar
             listener()
     assert asking.over()
     assert isinstance(asking.failure, TargetClosedError), asking.answer
+
+
+def test_the_response_waited_for_when_the_page_crashes_is_the_crash_error():
+    page = _Page_of_events()
+    asking = _Asking(page)
+    assert asking.waits(), asking.answer
+    # The order of `juggler/TargetRegistry.js`: the crash is told, then the target goes.
+    page._on_juggler_event("Page.crashed", {})
+    page.dispose()
+    assert asking.over()
+    assert type(asking.failure) is ProtocolException and str(asking.failure) == "Page crashed", (asking.failure, asking.answer)
 
 
 def test_the_response_is_waited_for_off_the_worker():

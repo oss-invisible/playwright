@@ -4,17 +4,20 @@ The engine answers such a call with its own words ("cannot find session"), and a
 reads its message, must not see them.
 
 `request.response()` is such a call while the server holds the answer: it waits, as on Playwright's own Firefox, whose outcomes ours are
-compared with (the response, a redirect, a request that fails, a page that closes).
+compared with (the response, a redirect, a request that fails, a page that closes, a page that crashes).
 """
 from __future__ import annotations
 
 import asyncio
 import importlib
+import os
 import threading
 from http.server import BaseHTTPRequestHandler
 
+import psutil
 import pytest
 
+from _content_processes import engine_snapshot
 from _servers import LocalServer
 
 pytestmark = pytest.mark.e2e
@@ -44,7 +47,7 @@ def test_the_call_in_flight_raises_the_closed_target_error(firefox_binary, close
     asyncio.run(go())
 
 
-HELD = ("/answered", "/moved", "/dropped", "/closed")
+HELD = ("/answered", "/moved", "/dropped", "/closed", "/crashed")
 
 
 class _Holds(BaseHTTPRequestHandler):
@@ -108,12 +111,20 @@ async def _what_response_says(browser, site):
         await page.evaluate("1")
         return asking
 
-    for path in ("/answered", "/moved", "/dropped", "/closed"):
+    for path in HELD:
+        if path == "/crashed":
+            page = await context.new_page()
+            await page.goto(site + "/")
         request = await requested(path)
         asking = await ask(request)
         waiting = not asking.done()
         if path == "/closed":
             await page.close()
+        elif path == "/crashed":
+            # the engine's content processes of kind "tab", below this process: one browser runs at a time
+            for pid, (kind, _, _) in engine_snapshot(os.getpid()).items():
+                if kind == "tab":
+                    psutil.Process(pid).kill()
         elif path == "/moved":
             async with page.expect_request("**/after") as info:
                 _Holds.gates[path].set()
@@ -124,6 +135,8 @@ async def _what_response_says(browser, site):
         else:
             _Holds.gates[path].set()
         said[path] = [waiting, await _ended(asking)]
+        if path == "/crashed":  # the words too: a crash and a close are both errors
+            said[path].append(str(asking.exception()).splitlines()[0])
     await context.close()
     return said
 
@@ -149,6 +162,7 @@ def test_the_response_asked_before_it_arrives_ends_as_on_stock(firefox_binary, h
     for gate in _Holds.gates.values():
         gate.clear()
     ours = asyncio.run(on_ours())
-    assert [waiting for waiting, _ in stock.values()] == [True] * 5, stock
+    assert [outcome[0] for outcome in stock.values()] == [True] * 6, stock
     assert [stock[path][1] for path in ("/answered", "/moved", "/after", "/dropped")] == [200, 302, 200, None], stock
+    assert stock["/crashed"][1] == "Error" and stock["/crashed"][2].endswith("Page crashed"), stock
     assert ours == stock, "ours %r, stock %r" % (ours, stock)
