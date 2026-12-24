@@ -91,6 +91,10 @@ class Driver:
     def move(self, x: float, y: float, steps: int = 1) -> None:
         raise NotImplementedError
 
+    def windows(self) -> int:
+        """How many browser windows the browser holds, a popup that is closing included."""
+        raise NotImplementedError
+
     def click(self, x: float, y: float) -> None:
         raise NotImplementedError
 
@@ -135,6 +139,9 @@ class PlaywrightDriver(Driver):
         self.last_click = {"point": [x, y], "unit": "CSS pixels of the page, as page.mouse.click sends them", "device": device}
         self.page.mouse.click(x, y)
 
+    def windows(self) -> int:
+        return len(self.page.context.pages)
+
     def wait_for_timeout(self, ms: int) -> None:
         self.page.wait_for_timeout(ms)
 
@@ -161,6 +168,13 @@ const b = win.gBrowser.selectedBrowser.getBoundingClientRect();
 win.focus();
 win.synthesizeMouseEvent(type, b.left + x, b.top + y, {button, clickCount: clicks, modifiers: 0, inputSource: 1}, {ignoreRootScrollFrame: false, isDOMEventSynthesized: true, isAsyncEnabled: true});
 return JSON.stringify({ok: true, at: [b.left + x, b.top + y], dpr: win.devicePixelRatio});
+"""
+
+
+#: A window stays in the mediator until it is destroyed, which is after ``closed`` turns true in the page; until then
+#: ``getMostRecentWindow`` can still answer it, and :data:`SEND_JS` would click in it.
+WINDOWS_JS = """
+return JSON.stringify({count: Array.from(Services.wm.getEnumerator("navigator:browser")).length});
 """
 
 
@@ -264,9 +278,10 @@ def end_session_processes(root_pid: Optional[int], profile: Optional[str], secon
 class RetailSession:
     """Retail Firefox 159 with Marionette, headed, one profile; closed with its whole tree."""
 
-    def __init__(self, executable: str, dpr: float) -> None:
+    def __init__(self, executable: str, dpr: float, prefs: Optional[Dict[str, Any]] = None) -> None:
+        """``prefs``: what this case needs of the profile besides :data:`PROFILE_PREFS`."""
         self.executable, self.dpr = executable, dpr
-        self.prefs: Dict[str, Any] = {}       # of the profile, on top of PROFILE_PREFS
+        self.prefs: Dict[str, Any] = dict(prefs or {})       # of the profile, on top of PROFILE_PREFS
         self._context: Optional[str] = None
         self._process: Optional[subprocess.Popen] = None
         self._profile: Optional[str] = None
@@ -415,6 +430,9 @@ class RetailDriver(Driver):
         at, scale = down.get("at"), down.get("dpr")
         self.last_click = {"point": at, "unit": "CSS pixels of the chrome window, as Window.synthesizeMouseEvent takes them",
                            "device": [at[0] * scale, at[1] * scale] if at and scale else None}
+
+    def windows(self) -> int:
+        return self.chrome.script(WINDOWS_JS)["count"]
 
     def wait_for_timeout(self, ms: int) -> None:
         time.sleep(ms / 1000.0)
