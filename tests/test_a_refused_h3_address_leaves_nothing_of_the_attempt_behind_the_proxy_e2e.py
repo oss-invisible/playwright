@@ -206,20 +206,21 @@ def test_a_refused_ipv6_address_of_an_h3_site_leaves_no_attempt_channel_or_windo
             assert not datagrams, "the relay saw datagrams for the address the engine refuses: %s" % datagrams[:3]
 
             import time as _time
-            start, asked, steps = _time.monotonic(), 0, []
-            while _time.monotonic() - start < 120:
-                stays.request_gc()
-                asked += 1
-                read = _alive(_parent_log(logs), _all_logs(logs), name, windows_before)
-                step = tuple(len(read[what]) for what in ("establishers", "attempts", "channels", "windows"))
-                if not steps or steps[-1][2] != step or asked == COLLECTIONS:
-                    steps.append((round(_time.monotonic() - start, 2), asked, step))
-                if not any(step):
-                    break
-                if asked >= COLLECTIONS:
+            import psutil as _ps
+            start, out = _time.monotonic(), []
+            def look(phase, rounds):
+                for _ in range(rounds):
+                    stays.request_gc()
                     _time.sleep(1)
-            ends = [r.get("command") for r in lab.proxy_log]
-            pytest.fail("PROBE steps (seconds, collections, (establishers, attempts, channels, windows)): %r\nPROBE windows %r\nPROBE relay %r" % (steps, read["windows"], {c: ends.count(c) for c in ends}))
+                got = _alive(_parent_log(logs), _all_logs(logs), name, windows_before)
+                wins = [(w, _ps.pid_exists(int(w.split()[1].split("/")[0]))) for w in got["windows"]]
+                out.append((phase, round(_time.monotonic() - start, 1), tuple(len(got[k]) for k in ("establishers", "attempts", "channels", "windows")), wins))
+            look("pages closed", 20)
+            pages_context.close()
+            look("context closed", 20)
+            _proxy.close()
+            look("proxy closed", 20)
+            pytest.fail("PROBE2 " + " || ".join(repr(x) for x in out))
         unseen = [what for what, count in read["made"].items() if not count]
         assert not unseen, "the log shows none of these made, so their count of 0 alive would say nothing: %s" % unseen
         left = {what: len(read[what]) for what in ("establishers", "attempts", "channels", "windows")}
