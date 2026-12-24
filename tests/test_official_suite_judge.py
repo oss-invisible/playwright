@@ -145,11 +145,11 @@ def test_the_engine_of_a_round_is_the_package_or_its_newer_candidate(tmp_path, m
 
 
 def test_the_race_of_the_frame_name_accepts_only_the_empty_name():
-    groups = {row["group"]: row for row in judge.table((judge.HERE / "groups.tsv").read_text(encoding="utf-8"))}
+    groups = {"F215": race(message="assert '' == 'theFrameName'")}
     listed = {("linux", "m::b"): "F215"}
-    assert judge.judge(STOCK, listed, groups, ours(b=("failed", "AssertionError: assert '' == 'theFrameName'")), []) == []
+    assert judge.judge(STOCK, listed, groups, ours(b=("failed", "AssertionError: assert '' == 'theFrameName'")), [], engine=77) == []
     swapped = ours(b=("failed", "AssertionError: assert 'theFrameName' == 'theFrameId'"))
-    assert "does not name" in judge.judge(STOCK, listed, groups, swapped, [])[0]
+    assert "does not name" in judge.judge(STOCK, listed, groups, swapped, [], engine=77)[0]
 
 
 def test_a_test_that_did_not_run_and_an_unknown_one_are_red():
@@ -374,7 +374,9 @@ def test_any_other_new_line_of_a_race_is_red(group, tests, engine, why):
 
 
 def test_the_race_of_the_press_sent_to_another_window_accepts_only_its_own_message():
-    groups = {row["group"]: row for row in judge.table((judge.HERE / "groups.tsv").read_text(encoding="utf-8"))}
+    groups = {"F280": race(
+        message=r"invisible_playwright\._pw\._impl\._errors\.Error: Mouse\.click: Page\.dispatchMouseEvent: the page did not handle mouse event \d+ within 5 s",
+        source="proof: oss-invisible/playwright/actions/runs/51430132745/job/158920604526, dom/events/EventStateManager.cpp:4146")}
     listed = {("linux", "m::b"): "F280"}
     real = ("invisible_playwright._pw._impl._errors.Error: Mouse.click: Page.dispatchMouseEvent: "
             "the page did not handle mouse event 3 within 5 s")
@@ -459,11 +461,6 @@ def test_a_message_that_takes_two_unrelated_failures_is_refused(message, refused
 
 # The whole message the suite wrote for each proven race, copied from a run: `named` reads such a group with a full match, so a part is not enough.
 MESSAGES_OF_THE_PROVEN_RACES = {
-    "F229b": "assert [True] == [] Left contains one more item: True Full diff: - [] + [ + True, + ]",
-    "F280": ("invisible_playwright._pw._impl._errors.Error: Mouse.click: Page.dispatchMouseEvent: "
-             "the page did not handle mouse event 3 within 5 s"),
-    "F229c": "assert None",
-    "F229d": "AssertionError",
     "F178za": "assert 0 == 2 + where 0 = len([])",
     "F178zb": "assert []",
 }

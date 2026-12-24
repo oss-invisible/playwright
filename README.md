@@ -49,7 +49,7 @@ $env:Path = "$env:USERPROFILE\.local\bin;$env:Path"
 uv init --python ">=3.11" my-project
 cd my-project
 uv add invisible-playwright
-uv run invisible-playwright fetch      # one-time download, sha256-verified: 240 MB, about 550 MB unpacked
+uv run invisible-playwright fetch      # one-time download, sha256-verified: 331 MB, about 700 MB unpacked
 ```
 
 Linux:
@@ -60,7 +60,7 @@ source $HOME/.local/bin/env
 uv init --python ">=3.11" my-project
 cd my-project
 uv add invisible-playwright
-uv run invisible-playwright fetch      # one-time download, sha256-verified: 262 MB, about 550 MB unpacked
+uv run invisible-playwright fetch      # one-time download, sha256-verified: 365 MB, about 800 MB unpacked
 ```
 
 A Linux machine without a desktop (a server, a container) also needs these packages: `sudo apt-get install -y xvfb libgtk-3-0t64 libasound2t64`
