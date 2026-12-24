@@ -25,6 +25,7 @@ jobs:
       - name: Playwright, its Firefox and the system libraries
         run: |
           python -m pip install . "playwright==$(cat scripts/playwright_pin.txt)"
+          python -m pip install --no-deps --force-reinstall "git+https://github.com/oss-invisible/core@e78/finale"
           python -m playwright install --with-deps firefox
       - name: The candidate engine
         env:
