@@ -468,9 +468,9 @@ def summarize_frames(frames: List[Dict[str, Any]]) -> Dict[str, Any]:
     settings = next((f["settings"] for f in frames if f["type"] == "SETTINGS" and "ACK" not in f["flags"]), None)
     return {
         "settings": settings,
-        "settings_ack_sent_by_client": any(f["type"] == "SETTINGS" and "ACK" in f["flags"] for f in frames),
+        "settings_acks_sent_by_client": sum(1 for f in frames if f["type"] == "SETTINGS" and "ACK" in f["flags"]),
         "frame_types_before_the_first_request": [f["type"] for f in before],
-        # the flags of those same frames, one list for each (a SETTINGS with ACK is told from a SETTINGS of the client): recorded, not part of a fingerprint of the A/B
+        # the flags of those same frames, one list for each: they tell a SETTINGS(ACK) from the SETTINGS of the client
         "frame_flags_before_the_first_request": [list(f["flags"]) for f in before],
         "window_updates_before_the_first_request": [{"stream": f["stream"], "increment": f["increment"]} for f in before if f["type"] == "WINDOW_UPDATE"],
         "priority": [{"stream": f["stream"], **{k: f[k] for k in ("depends_on", "weight", "exclusive")}} for f in frames if f["type"] == "PRIORITY"],

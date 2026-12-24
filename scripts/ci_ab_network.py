@@ -2034,6 +2034,14 @@ def _resumed(tls: Dict[str, Any]) -> bool:
     return "pre_shared_key" in (tls.get("extensions") or {})
 
 
+def _frames_of_its_own(h2: Dict[str, Any]) -> List[str]:
+    """The types of the frames a client sends before its first request on its own, in order: all but the SETTINGS(ACK). The ACK answers the SETTINGS of the server, so it goes before or after
+    the first request by when the request arrives, not by what the engine is: Firefox retail and the engine give the same order for the same moment of arrival (study run 51466714894, a page
+    that preconnects and starts its request on an event of the server: ACK first 60 of 60 when the request starts before the preface or before the ACK is in, 0 of 60 when the server holds its
+    SETTINGS 5 or 50 ms, on both). The ACK is compared apart, by how many the client sends on the whole connection."""
+    return [t for t, flags in zip(h2["frame_types_before_the_first_request"], h2["frame_flags_before_the_first_request"]) if not (t == "SETTINGS" and "ACK" in flags)]
+
+
 def fold_wire(summary: Dict[str, Any], transport_race: bool = False) -> Dict[str, Any]:
     """What a capture server saw over a whole walk, as what the ENGINE decides and not as what the connection pool did.
 
@@ -2105,9 +2113,9 @@ def fold_wire(summary: Dict[str, Any], transport_race: bool = False) -> Dict[str
                 count(shape)
             frames = (h2.get("priority") or []) + (h2.get("priority_update") or [])
             fingerprint = {"transport": "tcp", "alpn": c["alpn"], "tls": c["tls"],
-                           "h2": {"settings": h2.get("settings"), "frame_types_before_the_first_request": h2.get("frame_types_before_the_first_request"),
+                           "h2": {"settings": h2.get("settings"), "frame_types_before_the_first_request": _frames_of_its_own(h2),
                                   "window_updates_before_the_first_request": h2.get("window_updates_before_the_first_request"),
-                                  "settings_ack_sent_by_client": h2.get("settings_ack_sent_by_client"),
+                                  "settings_acks_sent_by_client": h2.get("settings_acks_sent_by_client"),
                                   "priority_frames": sorted(json.dumps(_without(f, "stream"), sort_keys=True) for f in frames)}}
             keep(fingerprint, orders, len(h2.get("requests") or []), _resumed(c["tls"]), "h2", marks)
         else:

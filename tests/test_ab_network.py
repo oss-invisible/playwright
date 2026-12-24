@@ -523,7 +523,8 @@ def _h2(tls, requests, frames_after=3, priority=None, pseudo=(":method", ":path"
     """An HTTP/2 connection as ``wire_summary`` writes it; ``requests`` is [(stream, path)]."""
     return {"alpn": "h2", "tls": tls, "h2": {
         "settings": [[1, 65536], [2, 0], [4, 131072], [5, 16384]], "frame_types_before_the_first_request": ["SETTINGS", "WINDOW_UPDATE"],
-        "window_updates_before_the_first_request": [{"stream": 0, "increment": 12517377}], "priority": [], "priority_update": [], "settings_ack_sent_by_client": True,
+        "frame_flags_before_the_first_request": [[], []],
+        "window_updates_before_the_first_request": [{"stream": 0, "increment": 12517377}], "priority": [], "priority_update": [], "settings_acks_sent_by_client": 1,
         "frames_after_the_first_request": frames_after,
         "headers_priority": [{"depends_on": 0, "exclusive": False, "stream": n, "weight": (priority or {}).get(path, 22)} for n, path in requests],
         "requests": [{"stream": n, "pseudo_order": list(pseudo), "header_names": ["user-agent", "accept", "accept-language"], "headers": _headers(path, pseudo=pseudo), "end_stream": True}
@@ -565,6 +566,34 @@ def test_an_optional_entry_excuses_what_one_run_has_and_the_other_has_not_and_co
     other = copy.deepcopy(with_resumption)
     other["connections"][0]["tls"] = _tls(cipher="0x1302")
     assert compare(side("a", with_resumption), side("b", other), [entry])["verdict"] == "red"
+
+
+def test_the_ack_of_the_settings_may_go_before_or_after_the_first_request_and_a_missing_or_a_double_one_is_red():
+    base = {"connections": [_h2(_tls(), [(3, "/a")])], "quic": []}
+
+    def ack_first(summary):
+        h2 = summary["connections"][0]["h2"]
+        h2["frame_types_before_the_first_request"] = ["SETTINGS", "WINDOW_UPDATE", "SETTINGS"]
+        h2["frame_flags_before_the_first_request"] = [[], [], ["ACK"]]
+
+    def verdict(change):
+        summary = copy.deepcopy(base)
+        change(summary)
+        a, b = transcript(), transcript("b")
+        a["seeds"]["11"]["https"] = {"h2": {"wire": ab.fold_wire(base)}}
+        b["seeds"]["11"]["https"] = {"h2": {"wire": ab.fold_wire(summary)}}
+        return compare(a, b)
+
+    assert verdict(ack_first)["verdict"] == "green"
+    for count in (0, 2):
+        report = verdict(lambda s: s["connections"][0]["h2"].update(settings_acks_sent_by_client=count))
+        assert report["verdict"] == "red", count
+        assert any("/h2/settings_acks_sent_by_client" in d["path"] for d in report["differences"]), report["differences"]
+
+    def other_order(summary):
+        summary["connections"][0]["h2"]["frame_types_before_the_first_request"] = ["WINDOW_UPDATE", "SETTINGS"]
+
+    assert verdict(other_order)["verdict"] == "red", "the order of the frames the client sends on its own is the engine's"
 
 
 def test_a_connection_whose_clienthello_differs_is_red_and_so_is_a_request_that_differs_and_a_pseudo_header_order_that_changed():
@@ -1364,9 +1393,9 @@ def minimal_run():
             "requests": ab.request_summary([request] * 3, norm), "name": "n", "ok": True, "idle": True, "url": "A/", "title": "t", "marker": "m", "cookies": [], "history_length": 2,
             "pages": 1, "extra": {}}
     tls = wc.parse_client_hello(build_hello())
-    h2 = {"settings": [[1, 65536], [2, 0], [4, 131072], [5, 16384]], "frame_types_before_the_first_request": ["SETTINGS", "WINDOW_UPDATE"],
+    h2 = {"settings": [[1, 65536], [2, 0], [4, 131072], [5, 16384]], "frame_types_before_the_first_request": ["SETTINGS", "WINDOW_UPDATE"], "frame_flags_before_the_first_request": [[], []],
           "window_updates_before_the_first_request": [{"stream": 0, "increment": 12517377}], "priority": [], "priority_update": [], "headers_priority": [],
-          "frames_after_the_first_request": 3, "settings_ack_sent_by_client": True,
+          "frames_after_the_first_request": 3, "settings_acks_sent_by_client": 1,
           "requests": [{"stream": 1, "pseudo_order": [":method", ":path", ":authority", ":scheme"], "header_names": ["user-agent", "accept"], "headers": [[":method", "GET"], ["user-agent", "x"]],
                         "end_stream": True}]}
     body = {"journey": {"steps": {"%02d" % i: step for i in range(17)}, "connects": ab.connect_summary(["127.0.0.1:7000"], norm),
