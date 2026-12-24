@@ -834,6 +834,11 @@ def _run_callers_code(injected: InjectedScript, frame_id: str, params: Dict,
     return run_blocking(_callers_code(injected, frame_id, params, receivers, by_value=by_value, objects=objects))
 
 
+def _well_formed(text: str) -> str:
+    """`text` with U+FFFD in the place of every surrogate that has no pair (JavaScript strings can hold one, UTF-8 text cannot)."""
+    return text.encode("utf-16-le", "surrogatepass").decode("utf-16-le", "replace")
+
+
 def _refuse_parameter(operation: str, parameter: str, **fields):
     """Refuse one parameter of a served operation with the sentence `perimeter.REFUSED_PARAMETERS` holds for it.
 
@@ -6813,7 +6818,11 @@ class BrowserContextDispatcher(Dispatcher):
         if left:
             reply = self._browser_send("Browser.getLocalStorage", {"origins": list(left)}) or {}
             origins.extend(reply.get("origins") or [])
-        return {"cookies": cookies, "origins": origins}
+        # The storage state of Playwright is well formed text: a surrogate alone in a name or a value reads U+FFFD there, as the stock one
+        # answers. Only here: what a page or `evaluate` reads is not touched.
+        return {"cookies": cookies, "origins": [
+            {**origin, "localStorage": [{"name": _well_formed(entry["name"]), "value": _well_formed(entry["value"])}
+                                        for entry in origin["localStorage"]]} for origin in origins]}
 
     def op_close(self, params: Dict) -> Any:
         # ⛔ BEFORE ANYTHING TELLS THE ENGINE: the targets it takes away are seen by the adoption threads while the command is still unanswered.

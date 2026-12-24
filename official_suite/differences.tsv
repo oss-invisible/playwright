@@ -152,8 +152,6 @@ tests.async.test_browsertype_connect::test_should_upload_a_folder[firefox]	linux
 tests.async.test_browsertype_connect::test_should_upload_a_folder[firefox]	windows	F178-3x
 tests.async.test_browsertype_connect::test_should_upload_large_file[firefox]	linux	F178-3x
 tests.async.test_browsertype_connect::test_should_upload_large_file[firefox]	windows	F178-3x
-tests.async.test_click::test_click_offscreen_buttons[firefox]	linux	F178e
-tests.async.test_click::test_click_offscreen_buttons[firefox]	windows	F178e
 tests.async.test_click::test_click_should_accept_timedelta_for_timeout[firefox]	linux	F178e
 tests.async.test_click::test_click_should_accept_timedelta_for_timeout[firefox]	windows	F178e
 tests.async.test_click::test_click_with_tweened_mouse_movement[firefox]	linux	F178e
@@ -584,6 +582,8 @@ tests.async.test_input::test_should_upload_a_folder[firefox]	linux	F178d
 tests.async.test_input::test_should_upload_a_folder[firefox]	windows	F178d
 tests.async.test_input::test_should_work_when_file_input_is_not_attached_to_DOM[firefox]	linux	F178d
 tests.async.test_input::test_should_work_when_file_input_is_not_attached_to_DOM[firefox]	windows	F178d
+tests.async.test_input::test_wheel_should_work[firefox]	linux	F236
+tests.async.test_input::test_wheel_should_work[firefox]	windows	F236
 tests.async.test_jshandle::test_jshandle_as_element_return_none_for_non_elements[firefox]	linux	F178a
 tests.async.test_jshandle::test_jshandle_as_element_return_none_for_non_elements[firefox]	windows	F178a
 tests.async.test_jshandle::test_jshandle_evaluate_should_work_for_circular_objects[firefox]	linux	F178a
@@ -716,8 +716,6 @@ tests.async.test_page::test_set_content_should_await_resources_to_load[firefox]	
 tests.async.test_page::test_set_content_should_await_resources_to_load[firefox]	windows	F229b
 tests.async.test_page::test_set_content_should_respect_default_navigation_timeout[firefox]	linux	F178b
 tests.async.test_page::test_set_content_should_respect_default_navigation_timeout[firefox]	windows	F178b
-tests.async.test_page::test_set_content_should_respect_timeout[firefox]	linux	F178b
-tests.async.test_page::test_set_content_should_respect_timeout[firefox]	windows	F178b
 tests.async.test_page::test_should_emulate_contrast[firefox]	linux	F178-3y
 tests.async.test_page::test_should_emulate_contrast[firefox]	windows	F178-3y
 tests.async.test_page::test_should_emulate_forced_colors[firefox]	linux	F178-3y

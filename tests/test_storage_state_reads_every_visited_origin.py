@@ -69,6 +69,17 @@ def test_two_pages_of_one_origin_list_it_once():
     assert [command for command, _ in context.sent] == ["Browser.getCookies"]
 
 
+def test_a_surrogate_alone_reads_as_the_replacement_character():
+    lone, pair = chr(0xDA7E), chr(0xD83D) + chr(0xDE00)
+    entries = [{"name": "n" + lone, "value": lone + pair}]
+    context = _context(["http://open.test/", "http://closed.test/"], [_page("http://open.test/", entries)], {"http://closed.test": entries})
+
+    origins = context.op_storage_state({})["origins"]
+
+    expected = [{"name": "n" + chr(0xFFFD), "value": chr(0xFFFD) + chr(0x1F600)}]
+    assert [o["localStorage"] for o in origins] == [expected, expected]
+
+
 def test_only_web_origins_are_visited_and_each_once():
     context = _context(
         ["about:blank", "data:text/html,x", "http://user:pass@127.0.0.1:8080/a", "http://127.0.0.1:8080/b", "https://two.test/",
