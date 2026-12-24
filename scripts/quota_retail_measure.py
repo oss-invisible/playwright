@@ -3,10 +3,10 @@ a fifth of it for one site; blocks of 4 MiB of random bytes until one is refused
 import json
 import time
 
-import _retail_reference
+from wheel_retail_measure import script  # also puts tests/ on the path
 from wheel_zoom_retail_measure import serve
 import wheel_zoom_retail_measure as page_server
-from wheel_retail_measure import script  # also puts tests/ on the path
+import _retail_reference
 from _retail_reference import RetailDriver, RetailSession, retail_executable
 
 WRITE = """
