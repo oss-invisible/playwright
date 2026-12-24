@@ -670,3 +670,17 @@ def test_navigation_answers_with_a_real_response(firefox_binary):
                 assert page.url == where, page.url
     finally:
         srv.shutdown()
+
+
+def test_the_hop_of_a_redirect_is_named_by_the_next_one_and_then_forgotten():
+    """Known-bad: no `redirectedFrom` in the announcement, so `request.redirected_from` is None; and the hop dropped at its
+    `requestFinished`, which the engine sends before the next hop, so the next hop finds nothing to name."""
+    page = _bare_page()
+    _navigate(page, "NAV1", request_id="R1", status=302)
+    first = page._requests["R1"]
+    page._on_juggler_event("Network.requestWillBeSent", {
+        "requestId": "R1-redirect1", "redirectedFrom": "R1", "url": "http://127.0.0.1/there", "method": "GET",
+        "frameId": "F1", "navigationId": "NAV1", "isIntercepted": False, "headers": []})
+    assert list(page._requests) == ["R1-redirect1"]
+    assert page._requests["R1-redirect1"].initializer["redirectedFrom"] == first.channel
+    assert "redirectedFrom" not in first.initializer

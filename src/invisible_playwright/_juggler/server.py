@@ -2901,7 +2901,8 @@ class RequestDispatcher(Dispatcher):
     ended = False
     _end_event: Optional[threading.Event] = None
 
-    def __init__(self, server, page: "PageDispatcher", params: Dict) -> None:
+    def __init__(self, server, page: "PageDispatcher", params: Dict,
+                 redirected_from: Optional["RequestDispatcher"] = None) -> None:
         self.page = page
         self.request_id = params.get("requestId")
         #: The navigation this request BELONGS to, or None when it is not a
@@ -2949,6 +2950,12 @@ class RequestDispatcher(Dispatcher):
             "isNavigationRequest": bool(self.navigation_id),
             "resourceType": _resource_type(params),
             "frame": page.frame_for(frame_id).channel,
+            # The hop this one was redirected from: the client links the two
+            # (`redirected_from`, `redirected_to`). Omitted for a hop the
+            # registry collected, which the client knows no more.
+            **({"redirectedFrom": redirected_from.channel}
+               if redirected_from is not None and not redirected_from.disposed
+               else {}),
         })
 
     @property
@@ -3790,7 +3797,7 @@ class PageDispatcher(Dispatcher):
         #: ⛔ AN INDEX, NOT A SECOND COPY: the response itself keeps living on
         #: the request, and this only answers "which request loaded navigation
         #: N". It cannot be replaced by a scan of `_request_log`, which is
-        #: capped, nor of `_requests`, which is emptied on `requestFinished` -
+        #: capped, nor of `_requests`, which a request leaves at its end -
         #: and by the time `goto` stops waiting for `load` the document request
         #: has finished. Capped like the logs, and a REDIRECT overwrites its
         #: own entry hop by hop, so the last writer is the final hop, which is
@@ -4408,7 +4415,9 @@ class PageDispatcher(Dispatcher):
             # dropped with it.
             pass
         elif method == "Network.requestWillBeSent":
-            request = RequestDispatcher(self.server, self, params)
+            # The hop redirected here is kept past its `requestFinished`, until now.
+            request = RequestDispatcher(self.server, self, params,
+                                        self._requests.pop(params.get("redirectedFrom"), None))
             self._requests[params.get("requestId")] = request
             self._remember(self._request_log, request)
             if request.navigation_id:
@@ -4426,7 +4435,12 @@ class PageDispatcher(Dispatcher):
                 self.context.emit("response", {"response": response.channel,
                                                "page": self.channel})
         elif method == "Network.requestFinished":
-            request = self._requests.pop(params.get("requestId"), None)
+            request = self._requests.get(params.get("requestId"))
+            # A redirect stays until the next hop names it, as in Playwright's
+            # server (`FFNetworkManager._onRequestFinished`).
+            if (request is None or request.disposed or request.response is None
+                    or not 300 <= request.response.initializer["status"] <= 399):
+                self._requests.pop(params.get("requestId"), None)
             if request is not None and not request.disposed:
                 if request.response is not None:
                     request.response.protocol_version = (
