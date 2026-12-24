@@ -5727,7 +5727,7 @@
    "windows"
   ],
   "defect": "A launch cancelled as the browser started registered its shutdown steps after the shutdown had run: the persona watcher thread and the engine stayed.",
-  "fix": "oss-invisible/playwright@47c0326e8453fcf449d61a30dc41ef319d7ac08d",
+  "fix": "oss-invisible/playwright@f9f0d75f267acda21ab9881523e1f5f70c2cb31e",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-23"
  },
