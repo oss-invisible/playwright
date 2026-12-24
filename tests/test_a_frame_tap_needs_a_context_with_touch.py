@@ -20,7 +20,7 @@ from invisible_core.config import get_default_stealth_prefs
 from invisible_core.juggler.connection import EventListeners
 from invisible_core.juggler.lifecycle import Lifecycle
 from invisible_playwright._juggler.dispatcher import Dispatcher, ProtocolException
-from invisible_playwright._juggler import server as juggler_server  # TOUCH_POINTS_PREF is read in the body: a code before it has to fail a test, not the collection
+from invisible_playwright._juggler import server as juggler_server
 from invisible_playwright._juggler.server import (BrowserDispatcher, ElementHandleDispatcher, FrameDispatcher, JugglerServer,
                                                 PageDispatcher)
 
