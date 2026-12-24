@@ -54,11 +54,11 @@ jobs:
           PYTHONUNBUFFERED: "1"
         run: |
           if [ "$RUNNER_OS" = "Linux" ]; then PRE=(xvfb-run -a -s "-screen 0 1280x1024x24 -noreset"); else PRE=(); fi
-          INVPW_BINARY_PATH="$FF" "${PRE[@]}" python -u -m pytest "tests/test_a_long_page_reads_the_same_with_translations_off_as_on_retail_e2e.py" -m e2e -k new-page -s -q -o addopts='' -p no:cacheprovider -p no:rerunfailures > probe.log 2>&1 || true
+          INVPW_BINARY_PATH="$FF" "${PRE[@]}" python -u -m pytest "tests/test_a_long_page_reads_the_same_with_translations_off_as_on_retail_e2e.py" -m e2e -k same-page -s -q -o addopts='' -p no:cacheprovider -p no:rerunfailures > probe.log 2>&1 || true
           grep -aE "^SUM|passed|failed|has grown|Error" probe.log | cut -c1-300 || true
           [ "$(grep -ac '^LOAD ' probe.log)" = 80 ]
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
-          name: f372-${{ matrix.id }}
+          name: same-${{ matrix.id }}
           path: probe.log
