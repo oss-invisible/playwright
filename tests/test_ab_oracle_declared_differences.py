@@ -13,7 +13,9 @@ already has them.
 """
 from __future__ import annotations
 
+import collections
 import copy
+import hashlib
 import json
 import re
 import sys
@@ -120,6 +122,10 @@ def judge(published, candidate, os_name="linux", declared=None, expected=RUN_VIS
 # -
 # Today's run, as data.
 
+#: The study the digest rows of the fonts are measured by; no test of this repo compares those bytes with retail yet.
+FONT_STUDY = "oss-invisible/Fonts@160c31a data/textleaves-20261224"
+
+
 @pytest.mark.parametrize("os_name", ["linux", "windows"])
 def test_the_old_judge_is_red_on_the_36_differences_of_the_runs_and_the_new_one_is_green_with_the_rows(os_name):
     without = judge(dumps(0), dumps(1))
@@ -181,8 +187,10 @@ def test_the_live_rows_of_the_mouse_offsets_are_the_same_set_in_another_order():
     assert all("accept_language." in r["leaf"] or r["leaf"] == "state.normal.events.mousemove" for r in live), "a new kind of exact row is judged with its own assertions here"
     assert [(r["os"], r["leaf"], r["channel_max"]) for r in ab.load_families(FILE)] == [("linux", "control.webgl[12]", 2), ("windows", "control.webgl[12]", 2)]
     digests = ab.load_digests(FILE)
-    assert {r["os"] for r in digests} == {"linux", "windows"} and {r["cause"] for r in digests} == {"the fonts of the 78 engine"}
-    assert all(r["leaf"].startswith("text.") and r["count"] > 0 and "study/textleaves" in r["reason"] for r in digests), "a digest row is a text leaf of the fonts with its measure"
+    assert dict(collections.Counter(r["os"] for r in digests)) == {'linux': 11, 'windows': 292} and {r["cause"] for r in digests} == {"the fonts of the 78 engine"}
+    listed = "\n".join(sorted(r["os"] + " " + r["leaf"] for r in digests))
+    assert hashlib.sha256(listed.encode()).hexdigest() == "dea24072167b2c892441df19968d583d13817b36131a2826ea10f9aeb3fa4be5", "a leaf added to the digest rows, or taken out, is judged here"
+    assert all(r["leaf"].startswith("text.") and r["count"] > 0 and r["test"] == FONT_STUDY and "study/textleaves-data 160c31a" in r["reason"] for r in digests), "a digest row is a text leaf of the fonts with its measure"
     mine = [r for r in live if r["leaf"] == "state.normal.events.mousemove"]
     assert sorted((r["os"], r["seed"], r["dpr"]) for r in mine) == [(o, s, d) for o in ("linux", "windows") for s, d in ((10, 1.25), (323, 2.5))]
     for row in mine:
