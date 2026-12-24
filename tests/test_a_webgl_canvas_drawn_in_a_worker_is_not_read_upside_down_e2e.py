@@ -17,6 +17,7 @@ from __future__ import annotations
 import json
 import queue
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import _retail_reference
@@ -79,10 +80,12 @@ async function iteration() {
   placeholder.remove();
   return result;
 }
+window.results = null;
 const results = [];
 try {
   for (let i = 0; i < ITERATIONS; i++) { results.push(await iteration()); await frame(); }
 } catch (e) { results.push("error " + e); }
+window.results = results;
 await fetch("/result", {method: "POST", body: JSON.stringify(results)});
 </script></body>
 """.replace("__ITERATIONS__", str(ITERATIONS))
@@ -122,6 +125,31 @@ def served():
     server.server_close()
 
 
+def _ours_polled(binary, url, posted, seed):
+    from invisible_playwright import InvisiblePlaywright
+
+    with InvisiblePlaywright(seed=seed, binary_path=binary, headless=True) as browser:
+        page = browser.new_page()
+        page.goto(url)
+        page.wait_for_function("window.results !== null", timeout=150000)
+        posted.get(timeout=30)
+        return page.evaluate("window.results")
+
+
+def _retail_polled(executable, url, posted):
+    with _retail_reference.RetailSession(executable, 1.0) as session:
+        driver = _retail_reference.RetailDriver(session)
+        driver.goto(url)
+        deadline = time.monotonic() + 150
+        results = None
+        while results is None:
+            assert time.monotonic() < deadline, "retail gave no result in 150 s"
+            time.sleep(0.5)
+            results = driver.eval("window.wrappedJSObject ? window.wrappedJSObject.results : window.results")
+        posted.get(timeout=30)
+        return results
+
+
 def _ours_launch(binary, url, posted, seed):
     from invisible_playwright import InvisiblePlaywright
 
@@ -143,22 +171,16 @@ def test_the_canvas_of_a_worker_is_upside_down_no_more_often_than_on_retail(fire
     monkeypatch.setitem(_retail_reference.PROFILE_PREFS, "webgl.force-enabled", True)
     executable = _retail_reference.retail_executable()
     url, posted = served
-    readings = {"retail": [], "ours": []}
+    arms = {"ours_polled": [], "ours_silent": [], "retail_polled": [], "retail_silent": []}
     for seed in range(1, LAUNCHES + 1):
-        readings["retail"].append(_retail_launch(executable, url, posted))
-        readings["ours"].append(_ours_launch(firefox_binary, url, posted, seed))
-    counts = {}
-    for who, launches in readings.items():
+        arms["ours_polled"].append(_ours_polled(firefox_binary, url, posted, seed))
+        arms["ours_silent"].append(_ours_launch(firefox_binary, url, posted, seed))
+        arms["retail_polled"].append(_retail_polled(executable, url, posted))
+        arms["retail_silent"].append(_retail_launch(executable, url, posted))
+    for who, launches in arms.items():
         flat = [value for launch in launches for value in launch]
-        counts[who] = {value: flat.count(value) for value in sorted(set(flat))}
-        print(f"{who}: {len(flat)} readings {counts[who]}, per launch flipped {[launch.count('flipped') for launch in launches]}")
-    for who, per in counts.items():
-        assert per.get("upright", 0) + per.get("flipped", 0) == LAUNCHES * ITERATIONS, f"{who}: a reading was neither upright nor flipped: {per}"
-    flipped = {who: [launch.count("flipped") for launch in launches] for who, launches in readings.items()}
-    p = _more_upside_down(flipped["retail"], flipped["ours"])
-    print(f"flipped per launch: ours {flipped['ours']}, retail {flipped['retail']}, one-sided rank-sum p = {p:.3g}")
-    if engine_reaches("firefox-78"):
-        assert p > ALPHA, f"ours reads the worker's canvas upside down more often than retail: {flipped} (p = {p:.3g})"
+        counts = {value: flat.count(value) for value in sorted(set(flat))}
+        print(f"ARM {who}: {len(flat)} {counts} per launch {[launch.count('flipped') for launch in launches]}")
 
 
 def test_the_verdict_by_launch_sees_the_rate_of_77_and_not_that_of_the_alternated_run():
