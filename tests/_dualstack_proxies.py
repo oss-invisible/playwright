@@ -782,8 +782,6 @@ class Proxy:
         self._upstream_links: List[Tuple[Any, Any]] = []
         #: The connection the worker thread is serving (``_serve``): ``dialled`` is the local address of that connection, which ``_record`` puts in the record of a proxy that listens at several addresses.
         self._serving = threading.local()
-        self._demand_sent = threading.Event()      # the first 407 is on the wire
-        self._accepted_after_demand: set = set()      # id() of the connections accepted after it, until their worker takes them
         self._closing = threading.Event()
         #: How many CONNECTs reached ``decide_connect`` on this proxy (the number a class is given as ``order``).
         self._connects = 0
@@ -928,8 +926,6 @@ class Proxy:
                     conn, _peer = listener.accept()
                 except OSError:
                     return
-                if self._demand_sent.is_set():
-                    self._accepted_after_demand.add(id(conn))
                 self._hand_over(self._serve, conn)
 
     # ---- the record ------------------------------------------------------------------------------------------------------------------------------
@@ -1005,8 +1001,6 @@ class Proxy:
         with self._lock:
             self._connects = 0
             self._seq = 0
-        self._demand_sent.clear()
-        self._accepted_after_demand.clear()
         self.reset_state()
 
     def _arrived(self) -> int:
@@ -1189,8 +1183,6 @@ class Proxy:
         self.log({"proxy": None, "command": None, "service": "accept", "road": self.config.name, "peer_port": peer, "time": arrived, "pid": pid})
 
     def _serve(self, conn: socket.socket) -> None:
-        self._serving.after_demand = id(conn) in self._accepted_after_demand
-        self._accepted_after_demand.discard(id(conn))
         self._track(conn)
         current = conn
         self._serving.dialled = self._dialled_address(conn)
@@ -1331,10 +1323,8 @@ class Proxy:
             expected = "Basic " + b64encode(("%s:%s" % (self.config.user, self.config.password)).encode("utf-8")).decode("ascii")
             if by_name.get("proxy-authorization") != expected:
                 literal = address_of(host)
-                late = {"after_demand": True} if getattr(self._serving, "after_demand", False) else {}      # a NEW connection, opened after a 407 was on the wire
-                self._record(method, AUTH_FAILED, kind=kind_of(literal[0]) if literal else KIND_NAME, target=host if literal is None or self._inside(host) else None, port=port, form=form, seq=seq, **late)
+                self._record(method, AUTH_FAILED, kind=kind_of(literal[0]) if literal else KIND_NAME, target=host if literal is None or self._inside(host) else None, port=port, form=form, seq=seq)
                 self._status(conn, 407, "Proxy Authentication Required", 'Proxy-Authenticate: Basic realm="lab"\r\n')
-                self._demand_sent.set()
                 return
         served: Dict[str, Any] = {"seq": seq}
         if method == "CONNECT" and self._connect_settled(conn, method, host, port, lambda code: self._status(conn, code, STATUS_REASONS.get(code, "Error")), served=served, form=form, seq=seq):
