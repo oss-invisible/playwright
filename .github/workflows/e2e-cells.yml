@@ -110,7 +110,7 @@ jobs:
       - name: Install wrapper + test deps, and the stock Playwright client
         run: |
           python -m pip install --upgrade pip
-          python -m pip install "invisible-playwright==77.66.0" pytest pytest-timeout psutil
+          python -m pip install "invisible-playwright==77.66.0" pytest pytest-timeout psutil "playwright==$(cat scripts/playwright_pin.txt)"
           python -m pip install "playwright==$(cat scripts/playwright_pin.txt)"
       - name: The Linux packages (the run's linux-deps-e2e job, no mirror)
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
@@ -137,6 +137,7 @@ jobs:
           FF="$(python -m invisible_playwright fetch | tail -1 | tr -d '\r')"
           [ -n "$FF" ] || exit 1
           echo "FF=$FF" >> "$GITHUB_ENV"
+          python scripts/ci_lab_geoip.py build
           python -m pip list 2>/dev/null | grep -i invisible
       - name: The one test against the published 77, 10 times
         timeout-minutes: 40
@@ -144,7 +145,7 @@ jobs:
           PYTHONUNBUFFERED: "1"
         run: |
           mkdir "$RUNNER_TEMP/t77"
-          for f in test_load_of_many_browsers_e2e _load _dldiag _popup_geometry _slow_machine _stock_twin _servers; do cp "tests/$f.py" "$RUNNER_TEMP/t77/"; done
+          cp tests/_*.py tests/test_load_of_many_browsers_e2e.py "$RUNNER_TEMP/t77/"
           printf 'import os\nimport pytest\n\n@pytest.fixture(scope="session")\ndef firefox_binary():\n    return os.environ["FF"]\n' > "$RUNNER_TEMP/t77/conftest.py"
           cd "$RUNNER_TEMP/t77"
           red=0
