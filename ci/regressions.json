@@ -5116,6 +5116,17 @@
   "added": "2026-12-24"
  },
  {
+  "test": "tests/test_evaluate_replies_keep_the_order_of_the_browser.py::test_a_query_answers_when_the_world_goes_while_its_script_is_built",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a query (query_selector, query_selector_all, count) failed with 'Execution context was destroyed' when the document moved while its utility script was being built",
+  "fix": "oss-invisible/playwright@62882a810e32fcd510a05222053f4991b1fc198e",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
+ },
+ {
   "test": "tests/test_dualstack_matrix_verdict.py::test_a_retail_that_closed_the_connection_of_its_preconnect_before_the_site_ended_the_handshake_made_it",
   "os": [
    "linux",
