@@ -548,6 +548,15 @@ class Pointer:
             return 0.0
         return min(hand.max_seconds * _IDLE_BUDGET_FRAC * 1000.0, gap_ms * 0.5)
 
+    def _ended(self, result: Any) -> Any:
+        """The action that gave `result` is over, and the idle gap is counted from here.
+
+        The pause before the press and the hold of the button are the hand at work, not at rest. Counted from the end of the walk they
+        could pass `_IDLE_MIN_GAP_MS` on their own, and a click right after a click began with an aimless detour."""
+        if self.hand is not None:
+            self.hand.last_event_at = _CLOCK.now()
+        return result
+
     def _plan_fidget(self) -> List[Any]:
         """What the hand did while the caller's script was busy elsewhere.
 
@@ -676,19 +685,20 @@ class Pointer:
                 % (type(exc).__name__, exc),
             )
         if not override:
-            return run(position, timeout)
+            done = run(position, timeout)
+            return done if trial else self._ended(done)  # a trial touches nothing: the hand is still at rest
         deadline = Deadline(timeout)
         first = (_LANDING_ATTEMPT_S if timeout is None
                  else min(_LANDING_ATTEMPT_S, timeout))
         try:
-            return run(override, first)
+            return self._ended(run(override, first))
         except TimeoutError as exc:
             # ⛔ SLOWNESS NEVER MOVES THE CLICK. The bounded slice ran out, which on a loaded machine means only that the element was slow to be
             # stable or the page slow to answer: if the chosen point still lands on the element (the same question that chose it, on the box
             # measured again), it keeps the rest of the caller's time. Only a point that no longer lands goes back to the caller's own call
             # (run 47561309148: under load the slice ran out on a point that landed, and the click went to the exact centre humanize avoids).
             if self._still_lands(frame_id, selector, element, override):
-                return run(override, None if timeout is None else deadline.left(floor=0.05))
+                return self._ended(run(override, None if timeout is None else deadline.left(floor=0.05)))
             _cursor._warn_once(
                 "landing-retry",
                 "an off-centre landing point was not actionable (%s); the "
@@ -696,8 +706,8 @@ class Pointer:
                 "disable off-centre landing."
                 % (type(exc).__name__, _cursor.LANDING_ENV),
             )
-        return run(position,
-                   None if timeout is None else deadline.left(floor=0.05))
+        return self._ended(run(position,
+                               None if timeout is None else deadline.left(floor=0.05)))
 
     def travel(self, x: float, y: float, what: str = "mouse.click") -> None:
         """Emit the intermediate waypoints of one plain stroke to (x, y), the
@@ -798,7 +808,7 @@ class Pointer:
             return run()
         self.travel(x, y)
         try:
-            return run()
+            return self._ended(run())
         finally:
             self.hand.synced = getattr(self.actions, "position", None)
 
