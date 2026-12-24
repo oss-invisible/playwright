@@ -608,6 +608,15 @@ def test_a_base_without_the_lists_is_red_where_the_base_has_to_hold_them(tmp_pat
     assert ("holds no official_suite lists" in (tmp_path / "red.txt").read_text(encoding="utf-8")) is red
 
 
+def test_a_red_whose_message_holds_a_lone_surrogate_is_written_and_printed(tmp_path, monkeypatch, capsys):
+    """A test of the suite fails with such a message; the verdict has to name its reds, not die on writing them."""
+    monkeypatch.setattr(judge, "read_reports", lambda root: ({}, []))
+    monkeypatch.setattr(judge, "judge", lambda *a: ["linux t::a: failed, stock passed, not listed: got '\uda7e'"])
+    assert judge.main(["judge", str(tmp_path), str(tmp_path)]) == 1
+    assert "got '\\uda7e'" in (tmp_path / "red.txt").read_text(encoding="utf-8")
+    assert "got '\\uda7e'" in capsys.readouterr().out
+
+
 def test_the_workflow_asks_for_the_lists_on_a_release_line_and_takes_the_parent_on_its_first_push():
     text = (Path(__file__).resolve().parents[1] / ".github" / "workflows" / "official-suite.yml").read_text(encoding="utf-8")
     assert 'case "${GITHUB_BASE_REF:-$GITHUB_REF_NAME}" in release/*) FLAGS+=(--lists-required) ;; esac' in text
