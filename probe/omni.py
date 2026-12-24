@@ -36,7 +36,7 @@ done = {}
 for jar in [ff / "omni.ja", ff / "browser" / "omni.ja"]:
     d = pathlib.Path(tempfile.mkdtemp())
     # unzip reads the optimized jar; 7z drops entries of it. Exit 2 is its warning about the layout.
-    code = subprocess.run(["unzip", "-q", "-o", str(jar), "-d", str(d)], stdout=subprocess.DEVNULL).returncode
+    code = subprocess.run([shutil.which("unzip") or r"C:\Program Files\Git\usr\bin\unzip.exe", "-q", "-o", str(jar), "-d", str(d)], stdout=subprocess.DEVNULL).returncode
     print(jar.parent.name, "unzip", code, sum(f.is_file() for f in d.rglob("*")), "files")
     if code > 2:
         sys.exit("cannot read omni.ja")
