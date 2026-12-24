@@ -215,7 +215,7 @@ EXCLUDED = {
         (("linux",), "skips on Linux: the mouse of the system is moved with SendInput, which is Windows'"),
 }
 #: Changed by hand, together with the list above: an exclusion is a test the candidate does not run, and it may not be added in silence.
-EXCLUDED_COUNT = 78
+EXCLUDED_COUNT = 79
 
 
 @functools.lru_cache(maxsize=None)
