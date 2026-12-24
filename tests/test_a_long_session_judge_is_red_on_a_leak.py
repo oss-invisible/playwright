@@ -8,19 +8,19 @@ import _load
 
 STEP = 5
 FLOORS = 13
-ONE_PROCESS = {"memory": 40_000_000, "handles": 300, "threads": 30}
+ONE_PROCESS = {"memory": 40_000_000, "handles": 300, "threads": 30, "processes": 1}
 
 
-def _run(per_action=0.0, processes=0, once=0, jitter=0):
+def _run(per_action=0.0, processes=0, once=0, jitter=0, once_at=10):
     """A run that grows 12 handles per action, plus ``per_action``, with ``processes`` content processes born at action 10, ``once``
-    handles taken at action 10 and kept, and floors that go ``jitter`` handles up and down."""
+    handles taken at action ``once_at`` and kept, and floors that go ``jitter`` handles up and down."""
     floors = []
     for index in range(FLOORS):
         action = index * STEP
         born = processes if action >= 10 else 0
         floors.append({"all_handles": 5000 + 12 * action + int(per_action * action) + born * ONE_PROCESS["handles"]
-                       + (once if action >= 10 else 0) + jitter * (index % 2),
-                       "all_processes": 9 + born, "names": [], "content": ONE_PROCESS})
+                       + (once if action >= once_at else 0) + jitter * (index % 2),
+                       "all_processes": 9 + born, "names": [], "tabs": {str(pid): ONE_PROCESS for pid in range(8 + born)}})
     return _load.growth_on_the_floor(floors, STEP)
 
 
@@ -30,7 +30,7 @@ def _judged(**ours):
 
 @pytest.mark.parametrize("per_action", [1.0, 0.25], ids=["one-per-action", "one-in-four"])
 def test_a_handle_kept_is_red(per_action):
-    assert [line.split(":")[0] for line in _judged(per_action=per_action) if "first half" not in line] == ["all_handles"]
+    assert [line.split(":")[0] for line in _judged(per_action=per_action) if "half" not in line] == ["all_handles"]
 
 
 def test_as_stock_is_green():
@@ -53,3 +53,13 @@ def test_a_handle_kept_is_red_on_a_stock_that_moves(per_action):
 
 def test_handles_taken_once_with_no_new_process_are_red():
     assert [line.split(":")[0] for line in _judged(once=ONE_PROCESS["handles"])] == ["all_handles, first half"]
+
+
+def test_handles_taken_once_in_the_second_half_are_red():
+    assert [line.split(":")[0] for line in _judged(once=ONE_PROCESS["handles"], once_at=40)] == ["second half all_handles"]
+
+
+def test_a_declared_count_is_given_in_the_first_half_only():
+    runs = [_run(), _run(once=60), _run(), _run(once=60)]
+    assert _load.judge("by hand", runs, {"all_handles": 60}) == []
+    assert _load.judge("by hand", runs, {"all_handles": 59}) != []

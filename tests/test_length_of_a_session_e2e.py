@@ -3,8 +3,9 @@
 Three lengths of a session: many contexts in one browser, many pages in one context, many launches in one client process.
 
 Inside one browser the counts are taken on the floor (``_load.floor``, asked of a page that stays open for the whole session), every
-``STEP`` actions from action 0 to ``ACTIONS``. What an action keeps is judged on the second half, and the first half, which also holds what
-is done once, is judged against stock's on its own (``_load.growth_on_the_floor``, ``_load.judge``).
+``STEP`` actions from action 0 to ``ACTIONS``. What an action keeps is judged on the second half, per action and as a total (so one jump is
+red too); the first half, which also holds what is done once, is judged against stock's on its own, without the one content process born
+once in it (``_load.growth_on_the_floor``, ``_load.judge``).
 
 The core keeps the trees of the last ``CLOSED_KEPT`` closed launches (``invisible_core/process.py:918``, pruned by ``register_tree``), so that a late reap finds
 them without a search: a registry with a limit, not a leak, and this test does not measure the limit. A tree kept holds its locks, on Windows one handle each
@@ -12,6 +13,8 @@ and 7 per launch, so the most it costs a process is 64 x 7 handles. The launches
 (``KEPT + 1`` launches before), so that what a launch leaves behind for good is the only growth left; that the registry stops at the limit is asserted.
 """
 from __future__ import annotations
+
+import os
 
 import pytest
 from invisible_core import process as core_process
@@ -87,4 +90,8 @@ def test_a_long_session_holds_no_more_than_stock(firefox_binary, monkeypatch, na
         # ``register_tree`` prunes the trees closed at the time of a registration (``process.py:1542``): the limit, the tree being
         # registered and the one before it, whose reaper may still be running.
         assert len(core_process._registry) <= KEPT + 2
-    assert _load.judge(name, runs) == []
+    # A download's artifact of ours holds two locks our server makes (``_juggler/server.py``, ``finished`` and ``_reading``), semaphores on
+    # Windows, freed with the context as Playwright frees the artifact: the pages session, one download per action on one context, holds them
+    # through its first half (79-lista.md F365). The second half is judged against stock's own growth.
+    declared = {"all_handles": 2 * ACTIONS // 2} if name == "pages" and os.name == "nt" else {}
+    assert _load.judge(name, runs, declared) == []

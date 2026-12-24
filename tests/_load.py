@@ -44,9 +44,10 @@ GUARD_S = 900.0
 #: The longest a reaper is waited for before a count (its own grace and timeout are a few seconds).
 REAPER_S = 60.0
 SIDES = ("stock", "ours", "stock", "ours")
-#: Content processes ours may have more than stock after the first half of a session: one is born once, a few actions in, and stays (run
-#: 51551035724: 8 to 9 on Linux, 9 to 10 on Windows, then flat up to action 60, the same in 77.65.2; stock stays flat).
-ONCE_BORN = 1
+#: The folder, below the client's per-process directory, where Firefox's crash reporter keeps its own state on Linux (its ``config-home`` is
+#: that directory, ``invisible_core/_engine_env.py``): written once per client process whatever the number of actions, removed with the
+#: directory when the process ends. Stock's Firefox writes the same files under the home folder, which is not counted.
+CRASH_REPORTER_STATE = os.path.join("config-home", "mozilla", "firefox", "Crash Reports", "glean") + os.sep
 
 PAGE = b"""<!doctype html><title>p</title><img src="/img.svg"><a id="open" href="/popup" target="_blank">open</a>
 <a id="dl" href="/file">file</a><script>fetch('/data').then(r => r.text()).then(t => document.body.dataset.data = t)</script>"""
@@ -151,7 +152,8 @@ def _of(process: psutil.Process) -> Dict[str, int]:
 
 
 def _temp_names() -> List[str]:
-    return [os.path.join(root, name) for root, _dirs, files in os.walk(tempfile.gettempdir(), onerror=lambda error: None) for name in files]
+    found = [os.path.join(root, name) for root, _dirs, files in os.walk(tempfile.gettempdir(), onerror=lambda error: None) for name in files]
+    return [path for path in found if CRASH_REPORTER_STATE not in path]
 
 
 def _real(path: str) -> str:
@@ -170,13 +172,13 @@ def _profile_of(process: psutil.Process) -> str:
     return ""
 
 
-def _is_content(process: psutil.Process) -> bool:
-    """A content process of Firefox (the last word of its command line is its type)."""
+def _type_of(process: psutil.Process, name: str) -> str:
+    """The process's kind: for a child of Firefox the last word of its command line (``tab`` is a content process), else its name."""
     try:
         argv = process.cmdline()
     except psutil.Error:
-        return False
-    return "-contentproc" in argv and argv[-1] == "tab"
+        return name
+    return "%s %s" % (name, argv[-1]) if "-contentproc" in argv else name
 
 
 def _temp_names_outside(profiles: List[str]) -> List[str]:
@@ -233,7 +235,8 @@ def sample() -> Dict[str, Any]:
     out: Dict[str, Any] = {}
     names: List[str] = []
     profiles: List[str] = []
-    content: List[Dict[str, int]] = []
+    tabs: Dict[str, Dict[str, int]] = {}
+    by_process: Dict[str, Counter] = {}
     for process in [me] + me.children(recursive=True):
         held = _of(process)
         try:
@@ -243,8 +246,10 @@ def sample() -> Dict[str, Any]:
         names.extend(_open_fds(process))
         if "firefox" in name and _profile_of(process):
             profiles.append(_profile_of(process))
-        if "firefox" in name and _is_content(process):
-            content.append(held)
+        kind = _type_of(process, name)
+        if "firefox" in name and kind.endswith(" tab"):
+            tabs[str(process.pid)] = held
+        by_process.setdefault(kind, Counter()).update(held)
         for key, value in held.items():
             out["all_" + key] = out.get("all_" + key, 0) + value
             if "firefox" in name:
@@ -254,7 +259,8 @@ def sample() -> Dict[str, Any]:
 
         names.extend("handle python %s" % handle for handle in _handles_nt.handles())
     names.extend(_launch_objects_alive())
-    out["content"] = {key: statistics.median(one[key] for one in content) for key in ("memory", "handles", "threads") if content}
+    out["tabs"] = tabs
+    out["by_process"] = by_process
     temp = _temp_names_outside(profiles)
     out["temp_files"] = len(temp)
     out["names"] = names + ["temp " + os.path.relpath(path, tempfile.gettempdir()) for path in temp]
@@ -267,7 +273,7 @@ def _kind(name: str) -> str:
 
 
 def growth(before: Dict[str, Any], after: Dict[str, Any], actions: int) -> Dict[str, Any]:
-    out: Dict[str, Any] = {key: (after.get(key, 0) - before.get(key, 0)) / actions for key in sorted(set(before) | set(after)) if key not in ("names", "content")}
+    out: Dict[str, Any] = {key: (after.get(key, 0) - before.get(key, 0)) / actions for key in sorted(set(before) | set(after)) if key not in ("names", "tabs", "by_process")}
     new = Counter(_kind(name) for name in after["names"]) - Counter(_kind(name) for name in before["names"])
     out["new"] = dict(new.most_common(60))
     return out
@@ -282,28 +288,44 @@ def floor(page: Any) -> Dict[str, Any]:
     return sample()
 
 
+def _born_content_process(before: Dict[str, Any], after: Dict[str, Any]) -> Dict[str, int]:
+    """The one content process the browser has more at ``after`` than at ``before``, with what it holds: empty unless more content processes
+    were born than died. One is born once, a few actions into a session, and stays (run 51551035724: 8 to 9 processes on Linux, 9 to 10 on
+    Windows, then flat up to action 60, the same in 77.65.2; stock stays flat). The smallest of the new ones, and never more than one."""
+    born = [held for pid, held in after.get("tabs", {}).items() if pid not in before.get("tabs", {})]
+    gone = [pid for pid in before.get("tabs", {}) if pid not in after.get("tabs", {})]
+    return min(born, key=lambda held: held.get("memory", 0)) if len(born) > len(gone) else {}
+
+
 def growth_on_the_floor(floors: List[Dict[str, Any]], step: int) -> Dict[str, Any]:
     """The growth of a session whose floors were taken every ``step`` actions from action 0, in two halves.
 
     The second half is what an action keeps: for memory, processes, handles and threads, the growth per action over its intervals with the
     largest one left out (something done once late in a session is in one interval, what each action keeps is in the others too). ``noise``
-    is the standard error of the kept intervals' slopes: how far this run's own floors are from a straight line.
+    is the standard error of the kept intervals' slopes: how far this run's own floors are from a straight line. ``late`` is the same half
+    as a total, last floor minus middle one, nothing left out: one jump cannot hide in it.
 
-    The first half (``early``, a total and not per action) also holds what is done once; ``one_content_process`` is what one more content
-    process of this browser holds, read on the floor in the middle. ``judge`` reads both. What is not one of those four counts
-    (temporary files, names) is taken from the first floor to the last."""
+    The first half (``early``, a total) also holds what is done once; the one content process born in it (``_born_content_process``) is taken
+    out with its own memory, handles and threads. What is not one of those four counts (temporary files, names) is taken from the first floor
+    to the last."""
     half = len(floors) // 2
     out = growth(floors[0], floors[-1], step * (len(floors) - 1))
-    out["noise"], out["early"] = {}, {}
+    out["noise"], out["early"], out["late"], out["late_noise"] = {}, {}, {}, {}
+    born = _born_content_process(floors[0], floors[half])
     for key in list(out):
         if key.endswith(("_memory", "_processes", "_handles", "_threads")):
             values = [one.get(key, 0) for one in floors]
             slopes = [(after - before) / step for before, after in zip(values[half:], values[half + 1:])]
+            span = step * len(slopes)
             slopes.remove(max(slopes))
             out[key] = sum(slopes) / len(slopes)
             out["noise"][key] = statistics.stdev(slopes) / math.sqrt(len(slopes))
-            out["early"][key] = values[half] - values[0]
-    out["one_content_process"] = floors[half].get("content", {})
+            out["late"][key] = values[-1] - values[half]
+            out["late_noise"][key] = out["noise"][key] * span
+            out["early"][key] = values[half] - values[0] - born.get(key.rsplit("_", 1)[1], 0)
+    first, middle = floors[0].get("by_process", {}), floors[half].get("by_process", {})
+    out["early_by_process"] = {kind: {count: middle.get(kind, {}).get(count, 0) - first.get(kind, {}).get(count, 0)
+                                      for count in ("handles", "threads", "processes")} for kind in sorted(set(first) | set(middle))}
     return out
 
 
@@ -348,41 +370,42 @@ def on_side(side: str, firefox_binary: str, use: Callable[[Callable[[], Any]], A
     return result
 
 
-def judge(name: str, runs: List[Dict[str, Any]]) -> List[str]:
+def judge(name: str, runs: List[Dict[str, Any]], declared: Dict[str, int] = {}) -> List[str]:
     """``runs``: the growth of each entry of ``SIDES``, in order. Prints the tables; returns what ours passes stock on.
 
     The same formula for every count. With s1, s2 the growth of the two stock runs and e the larger ``noise`` of them (0 for a run that is
-    not taken on floors): the growth per action of ours (the mean of its two runs) may not pass max(max(s1, s2) + max(|s1 - s2|, e), e).
-    On a run taken on floors the growth of the first half is judged too: the mean of ours may pass the larger of stock by no more than
-    |s1 - s2| of that half plus the content processes ours did get on top of stock in it, ``ONCE_BORN`` at most (1 each for processes; for
-    memory, handles and threads what one of stock's holds)."""
+    not taken on floors): the growth of ours (the mean of its two runs) may not pass max(max(s1, s2) + max(|s1 - s2|, e), e). It judges
+    the growth per action and, on a run taken on floors, the total of the second half. On the total of the first half, where the one content
+    process born once is already taken out, ours may pass the larger of stock by no more than |s1 - s2| plus ``declared``: what a
+    difference with a known cause holds in that half, given by the caller with its cause."""
     print("\n%s: growth per action (stock, ours, stock, ours)" % name)
     over = []
     for side, run in zip(SIDES, runs):
         print("  new names held at the end, %s: %s" % (side, json.dumps(run.get("new", {}), sort_keys=True)))
+        if "early_by_process" in run:
+            print("  first half by process, %s: %s" % (side, json.dumps(run["early_by_process"], sort_keys=True)))
 
     def of(side_wanted: str, values: List[Any]) -> List[Any]:
         return [value for side, value in zip(SIDES, values) if side == side_wanted]
 
-    for key in sorted(set().union(*runs) - {"new", "noise", "early", "one_content_process"}):
-        values = [run.get(key, 0.0) for run in runs]
+    def compare(label: str, values: List[float], noises: List[float]) -> None:
         stock, ours = of("stock", values), of("ours", values)
-        print("  %-20s stock %14.2f %14.2f   ours %14.2f %14.2f" % (key, stock[0], stock[1], ours[0], ours[1]))
-        noise = max(of("stock", [run.get("noise", {}).get(key, 0.0) for run in runs]))
+        print("  %-32s stock %14.2f %14.2f   ours %14.2f %14.2f" % (label, stock[0], stock[1], ours[0], ours[1]))
+        noise = max(of("stock", noises))
         # The noise is never negative: a negative or zero growth of ours holds nothing more, whatever stock does.
         limit = max(max(stock) + max(abs(stock[0] - stock[1]), noise), noise)
         if sum(ours) / len(ours) > limit:
-            over.append("%s: ours %.2f per action, stock at most %.2f" % (key, sum(ours) / len(ours), limit))
+            over.append("%s: ours %.2f, stock at most %.2f" % (label, sum(ours) / len(ours), limit))
+
+    for key in sorted(set().union(*runs) - {"new", "noise", "early", "late", "late_noise", "early_by_process"}):
+        compare(key, [run.get(key, 0.0) for run in runs], [run.get("noise", {}).get(key, 0.0) for run in runs])
+    for key in sorted(set().union(*(run.get("late", {}) for run in runs))):
+        compare("second half " + key, [run.get("late", {}).get(key, 0) for run in runs], [run.get("late_noise", {}).get(key, 0.0) for run in runs])
     for key in sorted(set().union(*(run.get("early", {}) for run in runs))):
         values = [run.get("early", {}).get(key, 0) for run in runs]
         stock, ours = of("stock", values), of("ours", values)
-        whose, kind = key.rsplit("_", 1)
-        processes = [run.get("early", {}).get(whose + "_processes", 0) for run in runs]
-        # Given only for the processes ours did get on top of stock, and at the size stock's content process has, never ours.
-        extra = [min(max(value - max(of("stock", processes)), 0), ONCE_BORN) for value in of("ours", processes)]
-        one = 1 if kind == "processes" else max(of("stock", [run.get("one_content_process", {}).get(kind, 0) for run in runs]))
-        allowed = one * sum(extra) / len(extra)
-        print("  first half %-20s stock %14.0f %14.0f   ours %14.0f %14.0f   once born %.0f" % (key, stock[0], stock[1], ours[0], ours[1], allowed))
+        allowed = declared.get(key, 0)
+        print("  first half %-21s stock %14.0f %14.0f   ours %14.0f %14.0f   declared %.0f" % (key, stock[0], stock[1], ours[0], ours[1], allowed))
         limit = max(stock) + abs(stock[0] - stock[1]) + allowed
         if sum(ours) / len(ours) > limit:
             over.append("%s, first half: ours %.0f, stock at most %.0f" % (key, sum(ours) / len(ours), limit))
