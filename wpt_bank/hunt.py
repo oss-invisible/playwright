@@ -49,8 +49,12 @@ catch (e) { resolve("absent " + e.name); }
 """
 
 
-def unregister(omni: Path) -> None:
-    """Rewrites juggler/components/Juggler.js inside omni.ja in place: the call that registers the actors becomes `void (...)`."""
+OBSERVERS = rb"new NetworkObserver\([^;]*\);"
+
+
+def unregister(omni: Path, observers: bool = False) -> None:
+    """Rewrites juggler/components/Juggler.js inside omni.ja in place: the call that registers the actors becomes `void (...)`; with `observers`,
+    the NetworkObserver is not built instead (same length, so the archive keeps its offsets)."""
     data = bytearray(omni.read_bytes())
     at, found = 0, []
     while True:
@@ -71,9 +75,13 @@ def unregister(omni: Path) -> None:
     start = local + 30 + lnlen + lextra
     raw = bytes(data[start:start + csize])
     text = zlib.decompress(raw, -15) if method == 8 else raw
-    if text.count(CALL) != 1:
-        raise RuntimeError(f"the call is in Juggler.js {text.count(CALL)} times")
-    text = text.replace(CALL, NOTHING)
+    if observers:
+        text, times = re.subn(OBSERVERS, lambda call: b"void 0;".ljust(len(call.group(0))), text)
+    else:
+        times = text.count(CALL)
+        text = text.replace(CALL, NOTHING)
+    if times != 1:
+        raise RuntimeError(f"the call is in Juggler.js {times} times")
     if method == 8:
         pack = zlib.compressobj(9, zlib.DEFLATED, -15)
         out = pack.compress(text) + pack.flush()
@@ -225,6 +233,9 @@ def main() -> int:
     shutil.copytree(binary.parent, work / "noactors", symlinks=True)
     unregister(work / "noactors" / "omni.ja")
     noactors = str(work / "noactors" / binary.name)
+    shutil.copytree(binary.parent, work / "nonet", symlinks=True)
+    unregister(work / "nonet" / "omni.ja", observers=True)
+    nonet = work / "nonet" / binary.name
     retail = run.retail.retail_executable()
     under = core_prefs(work)
     print(f"core preferences: {len(under)}", flush=True)
@@ -261,8 +272,9 @@ def main() -> int:
                             print(f"block {block} {name}: JugglerFrame {actor}", flush=True)
                     mine = up("both", run.ours(trust_model, dpr))
                     plain = up("juggler", apart(juggler_only(binary, trust_model, dpr, work)))
+                    unwatched = up("jnonet", apart(juggler_only(nonet, trust_model, dpr, work)))
                     arms = [(name, go) for name, go in (("retail", theirs and theirs.go), ("both", mine), ("prefs", prefs_only and prefs_only.go),
-                                                        ("juggler", plain), ("neither", bare and bare.go)) if go]
+                                                        ("juggler", plain), ("jnonet", unwatched), ("neither", bare and bare.go)) if go]
                     end = min(deadline, time.monotonic() + 300)
                     turn = 0
                     while arms and time.monotonic() < end:
