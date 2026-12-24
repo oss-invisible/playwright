@@ -214,4 +214,4 @@ jobs:
         run: python -m playwright install firefox
       - name: goto probe
         timeout-minutes: 25
-        run: PYTHONPATH=tests PYTHONUNBUFFERED=1 INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u tests/_goto_probe.py
+        run: PYTHONPATH=tests PYTHONUNBUFFERED=1 INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest -s -q -p no:cacheprovider tests/test_length_of_a_session_e2e.py
