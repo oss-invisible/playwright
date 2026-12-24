@@ -1944,7 +1944,8 @@
    "tests/test_trial_does_not_act.py",
    "tests/test_typing_a_character_without_a_key_e2e.py",
    "tests/test_wait_for_timeout.py",
-   "tests/test_webgl_declared_limits_e2e.py"
+   "tests/test_webgl_declared_limits_e2e.py",
+   "tests/test_a_worker_measuring_text_while_the_page_lays_it_out_does_not_hang_e2e.py"
   ],
   "marker": "e2e",
   "needs_root": false,
@@ -2012,7 +2013,8 @@
    "tests/test_webrtc_realness.py::test_not_blocked_behind_tcp_only_socks",
    "tests/test_webrtc_realness.py::test_the_first_candidate_of_a_gather_does_not_wait_for_a_gateway_that_is_far_away",
    "tests/test_webrtc_realness.py::test_the_turn_over_tcp_of_a_context_goes_through_the_proxy_of_that_context",
-   "tests/test_webrtc_realness.py::test_two_contexts_with_two_proxies_each_gets_the_srflx_of_its_own"
+   "tests/test_webrtc_realness.py::test_two_contexts_with_two_proxies_each_gets_the_srflx_of_its_own",
+   "tests/test_a_worker_measuring_text_while_the_page_lays_it_out_does_not_hang_e2e.py"
   ],
   "marker": "e2e",
   "needs_root": false,
