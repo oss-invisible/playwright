@@ -163,11 +163,13 @@ def test_bypass_csp_lets_the_client_through_and_leaves_the_page_policy_in_force(
                     page.add_script_tag(url=other.base + "/ext.js")
                 page.add_script_tag(content="window.added = 7")
                 assert page.evaluate("() => [window.ext === undefined, window.added === undefined]") == [True, True]
+                # the two refused tags are reported too: those reports belong to this context, so they arrive before the next count starts
+                site.reports_settled(before + sent + (2 if path == "/header" else 0))
                 context.close()
 
                 context, page, lifted, before = load(browser, path, bypass_csp=True)
                 assert lifted == without, "%s: bypass_csp=True changed what the page reads of its own policy" % path
-                assert site.reports_settled(before + sent) - before == sent, path
+                assert site.reports_settled(before + sent) - before == sent, (path, sent, site.reports[before:])
 
                 seen = page.evaluate("() => window.violationsNow()")
                 tags = [page.add_script_tag(url=other.base + "/ext.js"),
