@@ -358,17 +358,26 @@ def digest_rows(differences: list, os_name: str, visits, pattern: str, cause: st
              "sha256": digest_of(found), "cause": cause, "test": test, "reason": reason} for leaf, found in sorted(leaves.items())]
 
 
+def digest_family_row(differences: list, os_name: str, visits, pattern: str, cause: str, test: str, reason: str) -> dict:
+    """One "digests" row for ALL the leaves `pattern` names, for a cause that makes them differ together: its count and sha256 are of every difference of them over `visits`, so one
+    value, one visit or one leaf more or less changes it. Written after the rows of single leaves in the file, it holds what they leave."""
+    visits = set(visits)
+    found = [d for d in differences if fnmatch.fnmatchcase(_bare(d["leaf"]), pattern) and (d["dpr"], d["seed"]) in visits]
+    return {"id": "%s-%s" % (os_name, pattern), "os": os_name, "leaf": pattern, "visits": sorted([dpr, seed] for dpr, seed in visits), "count": len(found),
+            "sha256": digest_of(found), "cause": cause, "test": test, "reason": reason}
+
+
 def apply_digests(differences: list, digests: list, os_name: str, seen: set, expected) -> tuple:
     """(the differences no row covers, the covered ones with the id of the row, the stale rows).
 
-    A row is judged only when it names this os and this run made every visit it names (the rows of another seed set are not this run's). It covers all the differences of its leaf in
+    A row is judged only when it names this os and this run made every visit it names (the rows of another seed set are not this run's). It covers all the differences of its leaf (or of the leaves its pattern names) in
     those visits or none of them: the count and the sha256 must both be the row's. It is stale when the leaf does not differ at all."""
     left, covered, stale = list(differences), [], []
     for entry in digests:
         visits = {(dpr, seed) for dpr, seed in entry["visits"]}
         if entry["os"] != os_name or not all(v in expected and v in seen for v in visits):
             continue
-        found = [d for d in left if _bare(d["leaf"]) == entry["leaf"] and (d["dpr"], d["seed"]) in visits]
+        found = [d for d in left if fnmatch.fnmatchcase(_bare(d["leaf"]), entry["leaf"]) and (d["dpr"], d["seed"]) in visits]
         if not found:
             stale.append(entry)
         elif len(found) == entry["count"] and digest_of(found) == entry["sha256"]:
