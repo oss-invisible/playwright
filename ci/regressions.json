@@ -159,10 +159,15 @@
    "linux",
    "windows"
   ],
-  "defect": "a request a route held when its page closed never ended: closing the page did not close the page's network, so no requestfailed came for the request and the browser kept it, with its channel and the page's stored response bodies, for as long as it ran; the page's network now ends with the page and the held request is cancelled and let go; the client was then told requestfailed for it and for every other request the closed page had not finished, where stock Firefox says nothing: it is now told nothing",
+  "defect": "a request a route held when its page closed never ended: closing the page did not close the page's network, so no requestfailed came for the request and the browser kept it, with its channel and the page's stored response bodies, for as long as it ran; the page's network now ends with the page and the held request fails with NS_BINDING_ABORTED before the close is answered",
   "fix": "oss-invisible/firefox_antidetect_patch@4170501e453abe0970cd595af9f7ca73248ea206",
   "pr": "oss-invisible/firefox_antidetect_patch#116",
-  "added": "2026-12-08"
+  "added": "2026-12-08",
+  "replaced": {
+   "old": "tests/test_a_request_held_by_a_route_ends_when_its_page_closes_e2e.py::test_a_held_request_fails_once_when_its_page_closes",
+   "why": "F278: a closed page says no end for its requests, as stock Firefox; the held request is still let go with its page",
+   "pr": "oss-invisible/playwright#0"
+  }
  },
  {
   "test": "tests/test_a_response_body_is_read_however_late_the_response_ends.py::test_the_body_of_a_response_that_ends_late_is_read",
