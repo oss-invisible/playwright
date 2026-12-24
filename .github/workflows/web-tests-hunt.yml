@@ -3,7 +3,7 @@ name: web-tests-hunt
 
 on:
   push:
-    branches: [r78/web-tests-f290]
+    branches: [probe/dc-close]
 
 permissions:
   contents: read
@@ -38,7 +38,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-latest]
+        os: [windows-latest]
         engine: ['78c4']
         job: [0]
     defaults:
@@ -182,7 +182,7 @@ jobs:
           mkdir -p out
           BINARY="${INVPW_BINARY_PATH:-$FF}"
           if command -v cygpath > /dev/null 2>&1; then BINARY="$(cygpath -m "$BINARY")"; fi
-          RUN=(python -u wpt_bank/hunt.py --wpt wpt --venv "$RUNNER_TEMP/venv" --out out --binary "$BINARY" --engine-name ${{ matrix.engine }} --job ${{ matrix.job }} --minutes 14)
+          RUN=(python -u wpt_bank/dc.py --wpt wpt --venv "$RUNNER_TEMP/venv" --out out --minutes 20)
           if [ "$SYSTEM" = linux ]; then xvfb-run -a -s "-screen 0 1920x1080x24 -noreset" "${RUN[@]}"; else "${RUN[@]}"; fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
