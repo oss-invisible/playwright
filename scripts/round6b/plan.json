@@ -1,42 +1,56 @@
 {
  "base": "0cde027474e2",
- "head": "63175a633466184744c6b1d465de62dc72d27edc",
+ "head": "64d9b1914eeea7e755ba98e04eb799646eeff336",
  "files": [
   {
    "source": "juggler/ContentMux.js",
    "kind": "omni",
    "entry": "modules/juggler/ContentMux.js",
-   "base": "files/03.base",
-   "new": "files/03.new"
+   "base": "files/08.base",
+   "new": "files/08.new"
   },
   {
    "source": "juggler/FrameNavigations.js",
    "kind": "omni",
    "entry": "modules/juggler/FrameNavigations.js",
-   "base": "files/04.base",
-   "new": "files/04.new"
+   "base": "files/09.base",
+   "new": "files/09.new"
   },
   {
    "source": "juggler/TargetRegistry.js",
    "kind": "omni",
    "entry": "modules/juggler/TargetRegistry.js",
-   "base": "files/05.base",
-   "new": "files/05.new"
+   "base": "files/10.base",
+   "new": "files/10.new"
   },
   {
    "source": "juggler/protocol/PageHandler.js",
    "kind": "omni",
    "entry": "modules/juggler/protocol/PageHandler.js",
-   "base": "files/06.base",
-   "new": "files/06.new"
+   "base": "files/11.base",
+   "new": "files/11.new"
+  },
+  {
+   "source": "bundle-fonts.list",
+   "kind": "disk",
+   "entry": "fonts/bundle-fonts.list",
+   "base": "files/90.base",
+   "new": "files/disk00.new"
   }
  ],
  "not_proved_here": [
+  "browser/fonts/bundle-fonts.list",
+  "devtools/shared/heapsnapshot/tests/gtest/TestStealthDebugger.cpp",
+  "dom/media/webrtc/transport/mdns_service/src/stealth_tests.rs",
+  "gfx/2d/ScaledFontFontconfig.cpp",
+  "gfx/2d/StealthMultistrikeBold.h",
   "gfx/wgpu_bindings/src/stealth_webgpu_adapter.rs",
   "netwerk/protocol/http/HttpBaseChannel.cpp",
   "netwerk/protocol/http/StealthLoadLanguage.h",
   "netwerk/test/gtest/TestStealthConnectTarget.cpp",
+  "netwerk/test/gtest/TestStealthTRRWarm.cpp",
   "netwerk/test/unit/test_stealth_system_proxy_is_off.js",
+  "security/manager/ssl/stealth/test/stealth_security_state_case.js",
   "widget/tests/gtest/TestStealthWholeMillisecondDelay.cpp"
  ]
 }

@@ -67,6 +67,9 @@ def swap(folder):
             target = os.path.join(folder, item["entry"])
             if not os.path.isfile(target):
                 raise SystemExit("FAIL %s: not a file of the engine" % target)
+            with open(target, "rb") as fh, open(os.path.join(HERE, item["base"]), "rb") as want:
+                if fh.read().replace(b"\r\n", b"\n") != want.read().replace(b"\r\n", b"\n"):
+                    raise SystemExit("FAIL %s: the file of the engine is not the base of the plan" % target)
             shutil.copyfile(os.path.join(HERE, item["new"]), target)
             done.add(item["entry"])
     print("round 6b (%s): replaced %s in %s" % (plan["head"][:12], ", ".join(sorted(done)), folder))

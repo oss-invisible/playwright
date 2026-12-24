@@ -54,7 +54,7 @@ def main():
     for n, pair in enumerate(sys.argv[4:]):
         entry, local = pair.split("=", 1)
         shutil.copyfile(local, os.path.join(HERE, "files", "disk%02d.new" % n))
-        plan.append({"source": local.replace("\\", "/").split("/")[-1], "kind": "disk", "entry": entry, "base": None, "new": "files/disk%02d.new" % n})
+        plan.append({"source": local.replace("\\", "/").split("/")[-1], "kind": "disk", "entry": entry, "base": save(src, base, "browser/" + entry, "base", 90 + n), "new": "files/disk%02d.new" % n})
     head_sha = git(src, "rev-parse", head).decode().strip()
     with open(os.path.join(HERE, "plan.json"), "w", newline="\n") as fh:
         json.dump({"base": base, "head": head_sha, "files": plan, "not_proved_here": unproved}, fh, indent=1)
