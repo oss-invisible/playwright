@@ -591,9 +591,13 @@ def _validate_retired_node(e, where, suite_ids, seen):
     return problems
 
 
-def retired_of_main(main_required):
+def retired_of_main(main_required, judged_ids=()):
     """The retired files and tests of main: ``ci/retired-tests.json`` next to main's list, read from main and never from the judged branch. It may
-    not exist (main older than the format): nothing is retired. A malformed one is a problem, never an empty list. -> (entries, problems)."""
+    not exist (main older than the format): nothing is retired. A malformed one is a problem, never an empty list. -> (entries, problems).
+
+    The list compared can be older than the retired list (a publish compares with the list of the previous release). A retired test whose suite is not a row of
+    it but is a row of the judged list (`judged_ids`) is of a suite born after that release: there is nothing to compare it with, so it is left out and said.
+    A suite that is a row of neither list is a defect of the retired list."""
     path = Path(main_required).with_name(RETIRED_NAME)
     if not path.is_file():
         return [], []
@@ -606,6 +610,16 @@ def retired_of_main(main_required):
         suite_ids = {r.get("id") for r in rows if isinstance(r, dict)} if isinstance(rows, list) else None
     except (OSError, ValueError):
         suite_ids = None  # the list of main itself is read (and refused) by the caller
+    if suite_ids is not None and isinstance(data, list):
+        kept = []
+        for e in data:
+            suite = e.get("suite") if isinstance(e, dict) else None
+            if isinstance(suite, str) and suite not in suite_ids and suite in judged_ids:
+                print("retired test %s: the suite %s is not a row of the list compared and is one of the judged list: born after it, left out"
+                      % (e.get("nodeid"), suite))
+                continue
+            kept.append(e)
+        data = kept
     bad = validate_retired(data, suite_ids)
     if bad:
         return [], ["the retired list of main %s is malformed: %s" % (path, "; ".join(bad))]
@@ -979,7 +993,7 @@ def cmd_judge(ns):
             problems.append("the list of main %s exists, but --main-has-no-list says main has none" % ns.main_required)
         elif exists:
             try:
-                retired, retired_problems = retired_of_main(ns.main_required)
+                retired, retired_problems = retired_of_main(ns.main_required, {s["id"] for s in suites})
                 problems += retired_problems
                 main_required, main_problems = read_main_required(ns.main_required, ns.main_has_no_fragments)
                 problems += main_problems

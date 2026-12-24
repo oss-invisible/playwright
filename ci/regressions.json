@@ -6043,17 +6043,6 @@
   "added": "2026-12-23"
  },
  {
-  "test": "tests/test_pointer_server.py::test_a_point_that_is_covered_is_walked_to_only_once_the_action_is_ready",
-  "os": [
-   "linux",
-   "windows"
-  ],
-  "defect": "a click that first had to scroll to its element or wait for it, with the cursor on, pressed without moving the pointer to it; and a core that scrolls to another alignment after a covered point asked the fake injected scripts of the wrapper for scroll_element, which they lacked: two unit tests failed with AttributeError",
-  "fix": "oss-invisible/playwright@e68584e239b5d86812203fff526e74181802dd84",
-  "pr": "oss-invisible/playwright#770",
-  "added": "2026-12-23"
- },
- {
   "test": "tests/test_pointer_server.py::test_a_walk_the_engine_stops_half_way_still_presses_the_chosen_point",
   "os": [
    "linux",
@@ -7145,5 +7134,27 @@
   "fix": "oss-invisible/playwright@842f79402df0ce1f05486b88d915ed8864b93246",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_ci_verdict.py::test_a_retirement_of_a_suite_born_after_the_list_compared_is_left_out_and_the_others_still_count",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a publish compares with the list of the previous release; a retired test of main naming a suite born after it made the whole retired list malformed, so the fragments that consume a retirement went red with every test green (publish of core 77.92.0, run 51538000885, job 159279972174)",
+  "fix": "oss-invisible/playwright@68c467471b33d66d089b6549233fced4a1af5f34",
+  "pr": "oss-invisible/playwright#818",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_pointer_server.py::test_a_point_that_is_covered_is_walked_to_only_once_the_action_is_ready",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a click that first had to scroll to its element or wait for it, with the cursor on, pressed without moving the pointer to it; and a core that scrolls to another alignment after a covered point asked the fake injected scripts of the wrapper for scroll_element, which they lacked: two unit tests failed with AttributeError",
+  "fix": "oss-invisible/playwright@e68584e239b5d86812203fff526e74181802dd84",
+  "pr": "oss-invisible/playwright#770",
+  "added": "2026-12-23"
  }
 ]
