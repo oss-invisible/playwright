@@ -17,6 +17,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   value was ignored without a word and a page read the seed's screen. Leave `screen` out, or pin the screen at launch.
 
 ### Fixed
+- A popup whose inline script opened an `alert`, `confirm` or `prompt` was sometimes never announced, so `expect_popup` timed out: the
+  page is now handed over without asking it anything, and the dialog can be answered.
 - On Windows every launch left one job object handle open in the client for as long as the process lived. A closed launch now leaves
   none.
 - With `humanize`, a click, double click, hover, check or uncheck on an element below the fold, or one that appears after the call,
