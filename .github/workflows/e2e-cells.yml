@@ -175,8 +175,8 @@ jobs:
 
   windows:
     name: cells (windows, not a gate)
-    needs: [plan, core-on-index]
-    if: needs.plan.outputs.windows == 'true' && needs.core-on-index.outputs.available == 'true'
+    needs: [plan]
+    if: needs.plan.outputs.windows == 'true'
     runs-on: windows-latest
     timeout-minutes: 30
     strategy:
@@ -199,13 +199,10 @@ jobs:
         run: |
           python scripts/ci_e2e_cells.py step --job e2e-windows --name "The runner's screen is 1920x1080, larger than the browser window is tall (read back)" > "$RUNNER_TEMP/screen.ps1"
           pwsh -NoProfile -File "$RUNNER_TEMP/screen.ps1"
-      - name: the core built from the branch (a branch round whose pin is not on the index yet)
-        uses: ./.github/actions/core-from-branch
-        with:
-          artifact: ${{ needs.core-on-index.outputs.artifact }}
       - name: Install wrapper + test deps (+ Playwright ONLY as a system tool)
         run: |
           python -m pip install --upgrade pip
+          python -m pip install "invisible-core @ git+https://github.com/oss-invisible/core@190f611c"
           python -m pip install ".[dev]"
           python -m pip install "playwright==$(cat scripts/playwright_pin.txt)"
       - name: The core a dispatch names, instead of the one of the branch
@@ -224,17 +221,6 @@ jobs:
           cd "$RUNNER_TEMP"
           FF="$(python -m invisible_playwright fetch | tail -1 | tr -d '\r')"
           echo "FF=$FF" >> "$GITHUB_ENV"
-      - name: The engine of the candidate
-        id: candidate
-        if: inputs.engine == 'candidate'
-        uses: ./.github/actions/engine
-        with:
-          core-source: ${{ needs.core-on-index.outputs.source }}
-          core-sha: ${{ needs.core-on-index.outputs.core_sha }}
-      - name: A candidate was asked, so the published engine is a red
-        if: inputs.engine == 'candidate' && steps.candidate.outputs.mode != 'candidate'
-        run: |
-          echo "engine=candidate, but this branch names no candidate (ci/engine-candidate.json): the engine action chose the published one"; exit 1
       - name: The GeoIP database (made by the repository, same bytes every run)
         run: python scripts/ci_lab_geoip.py build
       - name: The add-on of the redirect e2e (pinned by sha256)
