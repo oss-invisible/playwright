@@ -5831,8 +5831,6 @@ class BrowserContextDispatcher(Dispatcher):
         "clearPermissions": "one engine command of the parent process",
         "setOffline": "one engine command of the parent process",
         "setExtraHTTPHeaders": "refuses at once: not wired",
-        "storageState": "one engine command of the parent process (the cookies)",
-        "setStorageState": "one engine command of the parent process (the cookies), or a refusal",
         "setNetworkInterceptionPatterns": "two engine commands of the parent process (the interception switch)",
         "setWebSocketInterceptionPatterns": "refuses at once: not implemented",
         "createTempFiles": "makes a folder and the streams that fill it: disk and bookkeeping",
@@ -6079,23 +6077,25 @@ class BrowserContextDispatcher(Dispatcher):
                                         for s in self._init_scripts]})
 
     def op_set_storage_state(self, params: Dict) -> Any:
-        """⛔ COOKIES ONLY, and it refuses the rest rather than dropping it.
-        A storage state carries cookies AND per-origin localStorage; writing
-        the cookies and silently ignoring the origins would restore half a
-        session and look like it worked, which is worse than saying no - the
-        caller would debug the site instead of the tool.
-        """
-        state = params.get("storageState") or {}
-        if state.get("origins"):
-            raise ProtocolException(
-                "set_storage_state() with per-origin localStorage is not "
-                "implemented: restoring only the cookies would look like it "
-                "worked and leave half the session missing. Use "
-                "page.evaluate on each origin, or open an issue")
-        cookies = state.get("cookies") or []
-        if cookies:
-            self._browser_send("Browser.setCookies", {"cookies": cookies})
+        self.restore_storage_state(params.get("storageState") or {}, initial=False)
         return None
+
+    def restore_storage_state(self, state: Dict, initial: bool) -> None:
+        """`BrowserContext.setStorageState` of Playwright (server/browserContext.ts:667-704, 1.61), what it clears and in its order. A context
+        that has just been made (`initial`) is only written. An existing one first loses its cache and all its cookies; then the
+        cookies of the state are added; then every origin the context has visited or the state names is restored by the engine
+        (`Browser.setLocalStorage`: service workers, IndexedDB, localStorage), and the visited ones are those of the state."""
+        if not initial:
+            self.conn.send("Browser.clearCache", {}, timeout=None)
+            self._browser_send("Browser.clearCookies", {})
+        if state.get("cookies"):
+            self._browser_send("Browser.setCookies", {"cookies": state["cookies"]})
+        new = {o["origin"].rstrip("/"): o.get("localStorage") or [] for o in state.get("origins") or []}
+        every = dict.fromkeys([*self.visited_origins, *new])
+        if every:
+            self._browser_send("Browser.setLocalStorage",
+                               {"origins": [{"origin": o, "localStorage": new.get(o, [])} for o in every]})
+        self.visited_origins = dict.fromkeys(new)
 
     def op_set_interception(self, params: Dict) -> Any:
         """Turn request interception on or off for this context.
@@ -7354,6 +7354,15 @@ class BrowserDispatcher(Dispatcher):
             context = BrowserContextDispatcher(self.server, self, params,
                                                context_id)
             context.follows = follow
+            if params.get("storageState"):
+                try:
+                    context.restore_storage_state(params["storageState"], initial=True)
+                except BaseException:
+                    context.dispose()
+                    self.exit_follow.forget(context_id)
+                    self.conn.send("Browser.removeBrowserContext",
+                                   {"browserContextId": context_id}, timeout=None)
+                    raise
             self.contexts.append(context)
         self.emit("context", {"context": context.channel})
         return {"context": context.channel}
