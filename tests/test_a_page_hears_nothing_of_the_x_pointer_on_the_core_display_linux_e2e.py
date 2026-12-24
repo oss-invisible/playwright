@@ -55,8 +55,9 @@ def _more_frames(page):
 def test_a_page_hears_nothing_of_an_x_pointer_that_crosses_moves_and_leaves(firefox_binary, monkeypatch):
     with Sites() as sites:
         sites.route("A", "/listening", PAGE)
-        with _launch(firefox_binary, 7203) as browser:
-            env = browser._virtual_display.launch_env()
+        session = _launch(firefox_binary, 7203)
+        with session as browser:
+            env = session._virtual_display.launch_env()
             monkeypatch.setenv("XAUTHORITY", env["XAUTHORITY"])
             page = browser.new_page()
             page.goto(sites.url("A", "/listening"), wait_until="load", timeout=30_000)
