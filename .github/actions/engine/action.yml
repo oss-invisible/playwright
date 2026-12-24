@@ -33,6 +33,8 @@ runs:
         CORE_SOURCE: ${{ inputs.core-source }}
         CORE_SHA: ${{ inputs.core-sha }}
       run: |
+        # TEMPORARY probe: the engine of the reading under test
+        python scripts/ci_engine_candidate.py set --run-id 51575762823 --line release/77.x --core-sha "$CORE_SHA"
         case "$RUNNER_OS" in
           Linux) SYSTEM=linux ;;
           Windows) SYSTEM=windows ;;
