@@ -31,7 +31,9 @@ from __future__ import annotations
 import base64
 import contextlib
 import dataclasses
+import functools
 import json
+import math
 import os
 import pathlib
 import queue
@@ -57,7 +59,7 @@ from .pointer import Pointer
 from .dispatcher import (Announcements, Dispatcher, ExpectNotMet, ProtocolException,
                          _target_is_gone,
                          Server, current_call)
-from invisible_core.juggler.injected import (ContextDestroyed, EvaluationError,
+from invisible_core.juggler.injected import (CALLER_WORLD, UTILITY_WORLD, ContextDestroyed, EvaluationError,
                                              InjectedScript, js_truthy)
 from invisible_core.juggler.keyboard import MODIFIER_MASK
 from invisible_core.juggler.keyboard import layouts_for as keyboard_layouts_for
@@ -70,7 +72,8 @@ from invisible_core.juggler.lifecycle import Lifecycle
 # from HERE, and a move that breaks its callers to tidy a file is not a
 # tidy-up. One definition, two names to reach it. (The profile helpers and the
 # `user.js` writer are the core's since 0.30.0, and their tests are there.)
-from ._arguments import Argument, refuse_handles
+from ._arguments import Argument, refuse_handles, split, _is_plain
+from .steps import Blocking, Call, Evaluate, World, run_blocking
 from ._marshal import (_js_number, _as_script, _button, _caller_timeout,
                        _console_text,
                        _deserialize, _guid_of,
@@ -644,6 +647,14 @@ _QUERY_IN = ("(injected, root, selector, strict) => injected.querySelector("
              "injected.parseSelector(selector), root, strict) || null")
 _QUERY_ALL_IN = ("(injected, root, selector) => injected.querySelectorAll("
                  "injected.parseSelector(selector), root)")
+#: The queries of a DOCUMENT as `InjectedScript.query_selector`, `count` and `query_selector_all` of the core say them, for the chains of the
+#: line (`FrameDispatcher._in_utility`). ⛔ Two copies of one declaration: tests/test_evaluate_replies_keep_the_order_of_the_browser.py
+#: compares the commands of the two.
+_QUERY_DOCUMENT = ("(injected, sel, strict) => {"
+                   "  const p = injected.parseSelector(sel);"
+                   "  return injected.querySelector(p, document, strict) || null; }")
+_COUNT_DOCUMENT = "(injected, sel) => injected.querySelectorAll(injected.parseSelector(sel), document).length"
+_AT_DOCUMENT = "(injected, sel, i) => injected.querySelectorAll(injected.parseSelector(sel), document)[i]"
 #: Playwright's own sentence for a node that is no longer in the document (`throwElementIsNotAttached`).
 _NOT_ATTACHED = "Element is not attached to the DOM"
 #: The waits between the turns of an action that retries, in seconds (`ElementHandle._retryAction`: 0, 20, 100, 100, then 500 ms for every turn after).
@@ -655,17 +666,27 @@ def _object_lookup(dispatcher):
     return getattr(getattr(dispatcher, "server", None), "object", None)
 
 
+def _callers_arguments(function: str, receivers, argument: Argument) -> list:
+    """`function(...receivers, arg)` as the protocol says it: the argument goes
+    as a protocol value (or as the object the decoder made of it, see
+    `_arguments`), never into a text."""
+    return ([{"objectId": function}] + [{"objectId": r} for r in receivers]
+            + [argument.call_argument()])
+
+
 def _call_callers_function(injected: InjectedScript, context: str, function: str,
                            receivers, argument: Argument, *, by_value: bool) -> Dict:
-    """`function(...receivers, arg)` in the caller's world: the argument goes
-    as a protocol value (or as the object the decoder made of it, see
-    `_arguments`), never into a text. `_CALL` is the same text whatever the
-    argument is: it is what the caller's code sees in `new Error().stack`."""
-    return injected.call_raw(
-        context, _CALL,
-        [{"objectId": function}] + [{"objectId": r} for r in receivers]
-        + [argument.call_argument()],
-        by_value=by_value)
+    """`function(...receivers, arg)` in the caller's world. `_CALL` is the same
+    text whatever the argument is: it is what the caller's code sees in
+    `new Error().stack`."""
+    return injected.call_raw(context, _CALL,
+                             _callers_arguments(function, receivers, argument),
+                             by_value=by_value)
+
+
+def _caller_world(injected: InjectedScript, frame_id: str):
+    """A chain to the id of the caller's world of a frame: with no step when the world is already there, which is the usual call."""
+    return (yield World(injected, frame_id, CALLER_WORLD))
 
 
 class _Predicate:
@@ -691,26 +712,36 @@ class _Predicate:
         self.argument: Optional[Argument] = None
 
     def turn(self) -> Optional[Dict]:
+        """`turn_chain`, waited for on this thread."""
+        return run_blocking(self.turn_chain())
+
+    def turn_chain(self):
         """The value as a RemoteObject when JavaScript judges it truthy, None
         when not; a falsy object is released here. `ContextDestroyed` passes
         through, and any other failure releases the function first."""
         injected = self.injected
-        context = injected.caller_context(self.frame_id)
+        context = yield from _caller_world(injected, self.frame_id)
         try:
             if self.function is None or self.function[0] != context:
                 self.function = None
                 self._drop_argument()
-                remote = injected.evaluate_raw(
-                    context, _as_script(self.params["expression"]))
+                remote = yield Evaluate(injected, context, _as_script(self.params["expression"]))
                 if remote.get("type") != "function":
                     return self._judged(context, remote)
                 self.function = (context, remote["objectId"])
             if self.argument is None:
-                self.argument = Argument(injected, context, self.frame_id,
-                                         self.params.get("arg"), self.objects)
-            return self._judged(context, _call_callers_function(
-                injected, context, self.function[1], (), self.argument,
-                by_value=False))
+                def build() -> Argument:
+                    argument = Argument(injected, context, self.frame_id, self.params.get("arg"), self.objects)
+                    try:
+                        argument.call_argument()     # the decoder waits for the page: here, never on the line
+                    except BaseException:
+                        argument.release()
+                        raise
+                    return argument
+
+                self.argument = build() if _is_plain(split(self.params.get("arg"))[0]) else (yield Blocking(build))
+            return self._judged(context, (yield Call(
+                injected, context, _CALL, _callers_arguments(self.function[1], (), self.argument), False)))
         except ContextDestroyed:
             self.function = None
             raise
@@ -738,9 +769,9 @@ class _Predicate:
             self.injected.release(context, object_id)
 
 
-def _run_callers_code(injected: InjectedScript, frame_id: str, params: Dict,
-                      receivers=(), *, by_value: bool, objects=None) -> Dict:
-    """THE ONE PLACE the caller's code runs ([B340]), the way Playwright's
+def _callers_code(injected: InjectedScript, frame_id: str, params: Dict,
+                  receivers=(), *, by_value: bool, objects=None):
+    """THE ONE PLACE the caller's code runs ([B340]), as a chain of commands (`steps`), the way Playwright's
     utility script runs it: the caller's text is evaluated as a script in the
     caller's world (`_as_script`), and when what it produced is a function,
     that function is called with the receivers and the argument. The engine's
@@ -762,26 +793,41 @@ def _run_callers_code(injected: InjectedScript, frame_id: str, params: Dict,
     Playwright's own text and the caller's code never starts. `objects` is the
     registry the handles are looked up in.
     """
-    context = injected.caller_context(frame_id)
-    argument = Argument(injected, context, frame_id, params.get("arg"), objects)
+    context = yield from _caller_world(injected, frame_id)
+
+    def build() -> Argument:
+        argument = Argument(injected, context, frame_id, params.get("arg"), objects)
+        try:
+            argument.call_argument()     # the decoder runs before the caller's text, as stock parses its arguments first
+        except BaseException:
+            argument.release()
+            raise
+        return argument
+
+    # A plain argument needs no command; anything else is decoded in the page, which waits.
+    argument = build() if _is_plain(split(params.get("arg"))[0]) else (yield Blocking(build))
     try:
-        remote = injected.evaluate_raw(context, _as_script(params["expression"]))
+        remote = yield Evaluate(injected, context, _as_script(params["expression"]))
         if remote.get("type") == "function":
             try:
-                return _call_callers_function(injected, context, remote["objectId"],
-                                              receivers, argument, by_value=by_value)
+                return (yield Call(injected, context, _CALL,
+                                   _callers_arguments(remote["objectId"], receivers, argument), by_value))
             finally:
                 injected.release(context, remote["objectId"])
         if by_value and "objectId" in remote:
             try:
-                return injected.call_raw(context, _READ,
-                                         [{"objectId": remote["objectId"]}],
-                                         by_value=True)
+                return (yield Call(injected, context, _READ, [{"objectId": remote["objectId"]}], True))
             finally:
                 injected.release(context, remote["objectId"])
         return remote
     finally:
         argument.release()
+
+
+def _run_callers_code(injected: InjectedScript, frame_id: str, params: Dict,
+                      receivers=(), *, by_value: bool, objects=None) -> Dict:
+    """`_callers_code`, waited for on this thread."""
+    return run_blocking(_callers_code(injected, frame_id, params, receivers, by_value=by_value, objects=objects))
 
 
 def _refuse_parameter(operation: str, parameter: str, **fields):
@@ -1010,25 +1056,36 @@ class ElementHandleDispatcher(Dispatcher):
         It was found by diffing the protocol against the Node driver: the
         driver's `click` carried a `position` and ours did not.
         """
+        return run_blocking(self._evaluate(params))
+
+    def _evaluate(self, params: Dict):
         if self.world == "caller":
-            return {"value": _serialize(_remote_value(_run_callers_code(
+            return {"value": _serialize(_remote_value((yield from _callers_code(
                 self.injected, self.frame.frame_id, params, [self.object_id],
-                by_value=True, objects=_object_lookup(self))))}
-        return {"value": _serialize(self.frame._call_on_elements(
-            self.frame.frame_id, [self.object_id], params))}
+                by_value=True, objects=_object_lookup(self)))))}
+        return {"value": _serialize((yield from self.frame._on_elements(
+            self.frame.frame_id, [self.object_id], params)))}
 
     def op_evaluate_handle(self, params: Dict) -> Any:
         """`handle.evaluate_handle(fn, arg)`: `fn(element, arg)` in the
         caller's world, as `op_evaluate`, and a HANDLE of what it returned
         (`_handle_from_caller`, as the frame's `evaluate_handle`)."""
+        return run_blocking(self._evaluate_handle(params))
+
+    def _evaluate_handle(self, params: Dict):
         if self.world == "caller":
-            remote = _run_callers_code(
+            remote = yield from _callers_code(
                 self.injected, self.frame.frame_id, params, [self.object_id],
                 by_value=False, objects=_object_lookup(self))
         else:
-            remote = self.frame._call_on_elements(
+            remote = yield from self.frame._on_elements(
                 self.frame.frame_id, [self.object_id], params, by_value=False)
-        return {"handle": self.frame._handle_from_caller(remote).channel}
+        return {"handle": (yield from self.frame._handle_of(remote)).channel}
+
+    def chain_for(self, method: str, params: Dict) -> Optional[tuple]:
+        chain = {"evaluateExpression": self._evaluate, "evaluateExpressionHandle": self._evaluate_handle,
+                 "querySelector": functools.partial(self.frame._query_selector_chain, root=self.object_id)}.get(method)
+        return None if chain is None else (self.frame, functools.partial(chain, params))
 
     # ── the queries and the state of THIS element ───────────────────────────
     #
@@ -1664,7 +1721,7 @@ class FrameDispatcher(Dispatcher):
         in the document when there is not. THE ONE PLACE a selector is
         resolved with an element as root."""
         if root is None:
-            return self.injected.query_selector(frame_id, selector)
+            return self.injected.query_selector(frame_id, selector, strict=strict)
         return self.injected.call(frame_id, _QUERY_IN, {"objectId": root},
                                   selector, strict, by_value=False)
 
@@ -1808,14 +1865,19 @@ class FrameDispatcher(Dispatcher):
         # its caller declares free of effects: made again on the page that
         # replaced the one it went to. Everything else is the caller's code,
         # sent once ([B285]).
-        def attempt(deadline=None):
-            return _remote_value(_run_callers_code(
-                self.injected, self.frame_id, params, by_value=True,
-                objects=_object_lookup(self)))
         if params.get("repeatable") is True:
+            def attempt(deadline=None):
+                return _remote_value(_run_callers_code(
+                    self.injected, self.frame_id, params, by_value=True,
+                    objects=_object_lookup(self)))
             return {"value": _serialize(self.injected.in_current_world(
                 attempt, timeout=30.0))}
-        return {"value": _serialize(attempt())}
+        return run_blocking(self._evaluate(params))
+
+    def _evaluate(self, params: Dict):
+        return {"value": _serialize(_remote_value((yield from _callers_code(
+            self.injected, self.frame_id, params, by_value=True,
+            objects=_object_lookup(self)))))}
 
     # ── acting ──────────────────────────────────────────────────────────────
     # ⛔ frame-crossing selectors
@@ -2263,6 +2325,12 @@ class FrameDispatcher(Dispatcher):
     def _call_on_elements(self, frame_id: str, elements: List[str],
                           params: Dict, *, as_array: bool = False,
                           by_value: bool = True) -> Any:
+        """`_on_elements`, waited for on this thread."""
+        return run_blocking(self._on_elements(frame_id, elements, params, as_array=as_array, by_value=by_value))
+
+    def _on_elements(self, frame_id: str, elements: List[str],
+                     params: Dict, *, as_array: bool = False,
+                     by_value: bool = True):
         """The caller's code on elements this server holds in the utility
         world, run in the caller's world by `_run_callers_code` with the
         elements as its receivers, or as ONE array of them (`as_array`, for
@@ -2283,22 +2351,22 @@ class FrameDispatcher(Dispatcher):
         `by_value=False` answers the engine's RemoteObject of what the code
         returned instead of its value, for `_handle_from_caller`
         (`evaluate_handle` of an element handle)."""
-        context = self.injected.caller_context(frame_id)
+        context = yield from _caller_world(self.injected, frame_id)
         adopted: List[str] = []
         array: Optional[str] = None
         try:
             for element in elements:
-                copy = self.injected.node_to_caller(frame_id, element)
+                copy = yield Blocking(functools.partial(self.injected.node_to_caller, frame_id, element))
                 if not copy:
                     raise ProtocolException(_NOT_ATTACHED)
                 adopted.append(copy)
             receivers = adopted
             if as_array:
-                array = self.injected.call_raw(
-                    context, _ARRAY, [{"objectId": a} for a in adopted],
-                    by_value=False)["objectId"]
+                array = (yield Blocking(functools.partial(
+                    self.injected.call_raw, context, _ARRAY, [{"objectId": a} for a in adopted],
+                    by_value=False)))["objectId"]
                 receivers = [array]
-            remote = _run_callers_code(
+            remote = yield from _callers_code(
                 self.injected, frame_id, params, receivers, by_value=by_value,
                 objects=_object_lookup(self))
             return _remote_value(remote) if by_value else remote
@@ -2309,6 +2377,10 @@ class FrameDispatcher(Dispatcher):
                 self.injected.release(context, copy)
 
     def _handle_from_caller(self, remote: Dict) -> "ElementHandleDispatcher":
+        """`_handle_of`, waited for on this thread."""
+        return run_blocking(self._handle_of(remote))
+
+    def _handle_of(self, remote: Dict):
         """A handle for a value the CALLER'S code produced in its world.
         THE ONE PLACE such a handle is made [B324].
 
@@ -2322,17 +2394,20 @@ class FrameDispatcher(Dispatcher):
         honoured."""
         object_id = remote.get("objectId")
         if object_id and remote.get("subtype") == "node":
-            adopted = self.injected.adopt(self.frame_id, object_id)
+            adopted = yield Blocking(functools.partial(self.injected.adopt, self.frame_id, object_id))
             if not adopted:
                 raise ProtocolException(
                     "the node the expression returned could not be handed back")
-            self.injected.release(self.injected.caller_context(self.frame_id), object_id)
+            self.injected.release((yield from _caller_world(self.injected, self.frame_id)), object_id)
             return ElementHandleDispatcher(self.server, self, adopted)
         return ElementHandleDispatcher(
             self.server, self, object_id or "", world="caller", remote=remote,
-            context=self.injected.caller_context(self.frame_id) if object_id else None)
+            context=(yield from _caller_world(self.injected, self.frame_id)) if object_id else None)
 
     def op_wait_for_function(self, params: Dict) -> Any:
+        return run_blocking(self._wait_for_function(params))
+
+    def _wait_for_function(self, params: Dict):
         """Poll the CALLER'S expression until it is truthy.
 
         ⛔ IN THE CALLER'S WORLD, and it used to poll in the utility one.
@@ -2355,6 +2430,19 @@ class FrameDispatcher(Dispatcher):
         """
         deadline = Deadline(self._timeout(params))
         expression = params["expression"]
+        # THE CALLER'S `polling`, in milliseconds (F228): between one evaluation
+        # and the next goes that time, never less. Absent is "raf", which this
+        # server answers with a 50 ms turn of its own, asking nothing of the
+        # page.
+        asked = params.get("pollingInterval")
+        if asked is not None and not 0 < asked < math.inf:
+            # Playwright's own refusal and words, before anything is evaluated. `nan` and
+            # `inf` are refused too: neither is a time to wait between two evaluations.
+            said = ("NaN" if math.isnan(asked) else
+                    ("-Infinity" if asked < 0 else "Infinity") if math.isinf(asked) else
+                    int(asked) if asked == int(asked) else asked)
+            raise ProtocolException("Cannot poll with non-positive interval: %s" % said)
+        pause = 0.05 if asked is None else asked / 1000.0
         predicate = _Predicate(self.injected, self.frame_id, params,
                                objects=_object_lookup(self))
         while True:
@@ -2370,7 +2458,7 @@ class FrameDispatcher(Dispatcher):
             # truthy. A truthy value now IS the handle, and the caller's code
             # no longer runs a second time to get one.
             try:
-                remote = predicate.turn()
+                remote = yield from predicate.turn_chain()
             except ContextDestroyed:
                 remote = None
             if remote is not None:
@@ -2380,7 +2468,7 @@ class FrameDispatcher(Dispatcher):
                 # it is `AttributeError: 'NoneType' object has no attribute
                 # '_object'` raised inside the client on a call that had just
                 # succeeded. It stayed hidden while the poll timed out first.
-                return {"handle": self._handle_from_caller(remote).channel}
+                return {"handle": (yield from self._handle_of(remote)).channel}
             if deadline.passed():
                 predicate.release()
                 # A TimeoutError, which the client receives as Playwright's,
@@ -2388,7 +2476,22 @@ class FrameDispatcher(Dispatcher):
                 raise TimeoutError(
                     "the expression never became truthy in %.0fs: %s"
                     % (self._timeout(params), expression[:120]))
-            time.sleep(0.05)
+            # A deadline nearer than the next turn is slept out. Against an
+            # interval the caller asked for, nothing is evaluated after it, so
+            # that no turn comes sooner than asked; the server's own turn is
+            # evaluated once more, as a predicate that became true in those
+            # last milliseconds is an answer. A page that closes meanwhile ends
+            # the sleep, however long it is.
+            left = deadline.left()
+            if left is not None and left < pause:
+                yield Blocking(functools.partial(self.page.wait_while_open, left))
+                if asked is None:
+                    continue
+                predicate.release()
+                raise TimeoutError(
+                    "the expression never became truthy in %.0fs: %s"
+                    % (self._timeout(params), expression[:120]))
+            yield Blocking(functools.partial(self.page.wait_while_open, pause))
 
     def op_expect(self, params: Dict) -> Any:
         """`expect(...)`: the condition polled until it holds, within the
@@ -2789,6 +2892,74 @@ class FrameDispatcher(Dispatcher):
         return {"element": handle.channel}
 
     # ── selectors that answer many ──────────────────────────────────────────
+    # ── the queries as chains of commands, for the line (`steps`) ────────────
+    #
+    # The same commands the `op_` methods send, one `yield` each, so their replies leave in the order the browser answered. What has
+    # to wait (the utility world's script, entering a frame) is a `Blocking` step.
+    def _utility_world(self, frame_id: str):
+        """A chain to `(context, InjectedScript objectId)` of the utility world of a frame: with no step when it was asked before and the
+        world is still the same one."""
+        injected = self.injected
+        target = self if frame_id == self.frame_id else self.page.frame_for(frame_id)
+        built = getattr(target, "_utility", None)
+        if built is None or injected.contexts.get((frame_id, UTILITY_WORLD)) != built[0]:
+            def build() -> tuple:
+                while True:
+                    # The pair is of one world only when the world did not change while the script was asked for.
+                    before = injected.contexts.get((frame_id, UTILITY_WORLD))
+                    script = injected.handle(frame_id)
+                    if before is not None and before == injected.contexts.get((frame_id, UTILITY_WORLD)):
+                        return before, script
+
+            built = target._utility = yield Blocking(build)
+        return built
+
+    def _in_utility(self, frame_id: str, declaration: str, values: list, by_value: bool):
+        """`InjectedScript.call` of the core as a chain: the value, or the objectId."""
+        injected = self.injected
+        values = [v if isinstance(v, dict) and ("objectId" in v or "value" in v) else {"value": v} for v in values]
+        try:
+            context, script = yield from self._utility_world(frame_id)
+            remote = yield Call(injected, context, declaration, [{"objectId": script}] + values, by_value)
+        except ContextDestroyed:
+            if any("objectId" in v for v in values):
+                raise
+            # The world went under a read, or under the script being built: the core makes it again, waiting.
+            return (yield Blocking(functools.partial(injected.call, frame_id, declaration, *values, by_value=by_value)))
+        return remote.get("value") if by_value else remote.get("objectId")
+
+    def _entered(self, selector: str, root: Optional[str]):
+        """`_enter` as a chain: a step only when the selector enters a frame."""
+        if self.ENTER_FRAME not in selector:
+            return self._enter(selector, root)
+        return (yield Blocking(functools.partial(self._enter, selector, root)))
+
+    def _query_selector_chain(self, params: Dict, root: Optional[str] = None):
+        frame_id, selector = yield from self._entered(params["selector"], root)
+        scope = self._scope(frame_id, root)
+        strict = self._act_opts(params)["strict"]
+        if scope is None:
+            object_id = yield from self._in_utility(frame_id, _QUERY_DOCUMENT, [selector, strict], False)
+        else:
+            object_id = yield from self._in_utility(frame_id, _QUERY_IN, [{"objectId": scope}, selector, strict], False)
+        if not object_id:
+            return {"element": None}
+        return {"element": ElementHandleDispatcher(self.server, self.page.frame_for(frame_id), object_id).channel}
+
+    def _query_selector_all_chain(self, params: Dict):
+        frame_id, selector = yield from self._entered(params["selector"], None)
+        target = self.page.frame_for(frame_id)
+        ids = []
+        for index in range((yield from self._in_utility(frame_id, _COUNT_DOCUMENT, [selector], True))):
+            object_id = yield from self._in_utility(frame_id, _AT_DOCUMENT, [selector, index], False)
+            if object_id:
+                ids.append(object_id)
+        return {"elements": [ElementHandleDispatcher(self.server, target, oid).channel for oid in ids]}
+
+    def _query_count_chain(self, params: Dict):
+        frame_id, selector = yield from self._entered(params["selector"], None)
+        return {"value": (yield from self._in_utility(frame_id, _COUNT_DOCUMENT, [selector], True))}
+
     def op_query_count(self, params: Dict) -> Any:
         frame_id, selector = self.enter_frames(params["selector"])
         return {"value": self.injected.count(frame_id, selector)}
@@ -2858,9 +3029,21 @@ class FrameDispatcher(Dispatcher):
                 self.injected.dispose(frame_id, object_id)
 
     def op_evaluate_handle(self, params: Dict) -> Any:
-        remote = _run_callers_code(self.injected, self.frame_id, params,
-                                   by_value=False, objects=_object_lookup(self))
-        return {"handle": self._handle_from_caller(remote).channel}
+        return run_blocking(self._evaluate_handle(params))
+
+    def _evaluate_handle(self, params: Dict):
+        remote = yield from _callers_code(self.injected, self.frame_id, params,
+                                          by_value=False, objects=_object_lookup(self))
+        return {"handle": (yield from self._handle_of(remote)).channel}
+
+    def chain_for(self, method: str, params: Dict) -> Optional[tuple]:
+        # A detached frame refuses in `call`, and a `repeatable` read is made again in the next world, waiting: neither is a chain.
+        if self.detached or params.get("repeatable") is True:
+            return None
+        chain = {"evaluateExpression": self._evaluate, "evaluateExpressionHandle": self._evaluate_handle,
+                 "querySelector": self._query_selector_chain, "querySelectorAll": self._query_selector_all_chain,
+                 "queryCount": self._query_count_chain, "waitForFunction": self._wait_for_function}.get(method)
+        return None if chain is None else (self, functools.partial(chain, params))
 
 
 class DialogDispatcher(Dispatcher):
@@ -2997,7 +3180,8 @@ class RequestDispatcher(Dispatcher):
     ended = False
     _end_event: Optional[threading.Event] = None
 
-    def __init__(self, server, page: "PageDispatcher", params: Dict) -> None:
+    def __init__(self, server, page: "PageDispatcher", params: Dict,
+                 redirected_from: Optional["RequestDispatcher"] = None) -> None:
         self.page = page
         self.request_id = params.get("requestId")
         #: The navigation this request BELONGS to, or None when it is not a
@@ -3021,6 +3205,7 @@ class RequestDispatcher(Dispatcher):
         #: answer from "did not fail".
         self.failure: Optional[str] = None
         frame_id = params.get("frameId") or page.frame.frame_id
+        self.frame_id = frame_id
         super().__init__(server, page, {
             "url": self.url,
             "method": self.method,
@@ -3045,6 +3230,12 @@ class RequestDispatcher(Dispatcher):
             "isNavigationRequest": bool(self.navigation_id),
             "resourceType": _resource_type(params),
             "frame": page.frame_for(frame_id).channel,
+            # The hop this one was redirected from: the client links the two
+            # (`redirected_from`, `redirected_to`). Omitted for a hop the
+            # registry collected, which the client knows no more.
+            **({"redirectedFrom": redirected_from.channel}
+               if redirected_from is not None and not redirected_from.disposed
+               else {}),
         })
 
     @property
@@ -3152,12 +3343,16 @@ class ResponseDispatcher(Dispatcher):
         "httpVersion": "op_http_version",
     }
 
+    #: The status the engine said; on the class for a response built without one.
+    status = 0
+
     def __init__(self, server, request: RequestDispatcher,
                  params: Dict) -> None:
         self.request = request
         self._headers = _pack_headers(
             _one_per_cookie(_headers_array(params.get("headers"))))
         self.protocol_version = params.get("protocolVersion") or ""
+        self.status = params.get("status") or 0
         self.status_text = params.get("statusText") or ""
         #: The body as the engine measured it, from `Network.requestFinished`;
         #: None until then, and for a request that failed.
@@ -3175,7 +3370,7 @@ class ResponseDispatcher(Dispatcher):
         # thought about. Matching the driver costs one word.
         super().__init__(server, request, {
             "url": request.url,
-            "status": params.get("status") or 0,
+            "status": self.status,
             "statusText": params.get("statusText") or "",
             "headers": _unpack_headers(self._headers),
             "request": request.channel,
@@ -3236,6 +3431,9 @@ class ResponseDispatcher(Dispatcher):
         # any number of seconds is still read at its end. The wait also ends when
         # the request can no longer end (its page is gone, or the connection).
         self.request.wait_end()
+        # The serie's refusal, with its words: a redirect has no body to hand out.
+        if 300 <= self.status <= 399:
+            raise ProtocolException("Response body is unavailable for redirect responses")
         rid = self.request.request_id
 
         # ⛔ `page.send`, NOT `page.conn.send`: the command lives on
@@ -3892,7 +4090,7 @@ class PageDispatcher(Dispatcher):
         #: ⛔ AN INDEX, NOT A SECOND COPY: the response itself keeps living on
         #: the request, and this only answers "which request loaded navigation
         #: N". It cannot be replaced by a scan of `_request_log`, which is
-        #: capped, nor of `_requests`, which is emptied on `requestFinished` -
+        #: capped, nor of `_requests`, which a request leaves at its end -
         #: and by the time `goto` stops waiting for `load` the document request
         #: has finished. Capped like the logs, and a REDIRECT overwrites its
         #: own entry hop by hop, so the last writer is the final hop, which is
@@ -4551,7 +4749,11 @@ class PageDispatcher(Dispatcher):
             # dropped with it.
             pass
         elif method == "Network.requestWillBeSent":
-            request = RequestDispatcher(self.server, self, params)
+            # The hop redirected here is kept past its `requestFinished`, until now.
+            request = RequestDispatcher(self.server, self, params,
+                                        self._requests.pop(params.get("redirectedFrom"), None))
+            if request.navigation_id and params.get("redirectedFrom") is None:
+                self._forget_hops(request.frame_id)
             self._requests[params.get("requestId")] = request
             self._remember(self._request_log, request)
             if request.navigation_id:
@@ -4569,7 +4771,12 @@ class PageDispatcher(Dispatcher):
                 self.context.emit("response", {"response": response.channel,
                                                "page": self.channel})
         elif method == "Network.requestFinished":
-            request = self._requests.pop(params.get("requestId"), None)
+            request = self._requests.get(params.get("requestId"))
+            # A redirect stays until the next hop names it, as in Playwright's
+            # server (`FFNetworkManager._onRequestFinished`).
+            if (request is None or request.disposed or request.response is None
+                    or request.response.status not in self.REDIRECTS):
+                self._requests.pop(params.get("requestId"), None)
             if request is not None and not request.disposed:
                 if request.response is not None:
                     request.response.protocol_version = (
@@ -4609,6 +4816,18 @@ class PageDispatcher(Dispatcher):
         # `Page.navigationCommitted` and `Page.sameDocumentNavigation` are not
         # handled here: the lifecycle announces them (`_on_lifecycle`), so the
         # `navigated` they cause goes up BEFORE a wait they end answers.
+
+    #: The statuses a next hop can follow. Not all of 3xx: a 304 ends there.
+    REDIRECTS = (301, 302, 303, 307, 308)
+
+    def _forget_hops(self, frame_id: Optional[str] = None) -> None:
+        """Drop the finished redirects whose next hop never came (no `Location`, a navigation
+        cancelled): those of the frame that navigates anew, or all for the main frame and for a page
+        that is over. In `_requests` only those are ended: every other request leaves at its end."""
+        everything = frame_id is None or frame_id == getattr(self, "main_frame_id", None)
+        for request_id, request in list(self._requests.items()):
+            if request.ended and (everything or request.frame_id == frame_id):
+                self._requests.pop(request_id, None)
 
     #: How many entries are kept. ⛔ A CAP, not a history: a page printing in
     #: a loop would exhaust the memory of the process DRIVING it, and a driver
@@ -5611,6 +5830,8 @@ class PageDispatcher(Dispatcher):
     def released(self) -> None:
         """The page left the registry (its own `dispose`, or an ancestor's): whoever waits on it wakes (`wait_while_open`)."""
         self._over.set()
+        if "_requests" in self.__dict__:
+            self._forget_hops()
 
     @property
     def _announcements(self) -> Announcements:

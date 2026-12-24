@@ -39,7 +39,7 @@ import threading
 import time
 from typing import Any, Callable, Dict, List, Optional
 
-from . import perimeter, variants
+from . import perimeter, steps, variants
 from ._reaped import after_the_reapers
 from ._threads import AnswerPool, ThreadStarter
 # One class for a target that is gone, raised here for a disposed object and
@@ -167,6 +167,42 @@ class Deferred:
             return
         if not server.answer_pool.submit(run, could_not_begin):
             could_not_begin("the session is ending")
+
+
+class Stepped(Deferred):
+    """A `Deferred` whose work is a chain of commands (`steps`), walked on the server's one line instead of a thread of its own, so the replies
+    of such calls reach the client in the order the browser answered them (`steps.StepLine`). Everything else is the `Deferred`: it is counted by
+    the server, the error is said as the client says it, and the reply waits for the events the page owes."""
+
+    def __init__(self, server: "Server", obj: "Dispatcher", lane: Any, chain: Callable[[], Any]) -> None:
+        # With no line to walk on, the same chain on a thread of the pool.
+        super().__init__(server, lambda: server._after_the_events(obj, lambda: steps.run_blocking(chain()))())
+        self._obj = obj
+        self._lane = lane
+        self._chain = chain
+
+    def begin(self, done: Callable[[Any, Optional[BaseException]], None]) -> None:
+        server = self._server
+        if not server._deferred_begun(self):
+            self.finished.set()
+            # The session is ending. A call of the line says so: one held behind a turn starts only when the line stops.
+            done(None, _as_the_client_says_it(TargetClosedError("Target page, context or browser has been closed")))
+            return
+
+        def answer(value: Any, failure: Optional[BaseException]) -> None:
+            try:
+                done(value, failure)
+            finally:
+                server._deferred_ended(self)
+
+        def finished(value: Any, failure: Optional[BaseException]) -> None:
+            if failure is not None:
+                failure = _as_the_client_says_it(failure)
+            server.steps.say_in_order(getattr(self._lane, "page", self._lane), self._obj.events_owed(), lambda: answer(value, failure))
+
+        if not server.steps.run(self._lane, self._context, self._context.run(self._chain), finished):
+            server._deferred_ended(self)
+            super().begin(done)
 
 
 class CallLog:
@@ -423,6 +459,11 @@ class Dispatcher:
     #: transport has workers (issue #592). tests/test_no_command_that_waits_holds_a_worker.py walks the closure of every entry and fails at a wait.
     AT_ONCE: Dict[str, str] = {}
 
+    def chain_for(self, method: str, params: Dict) -> Optional[tuple]:
+        """`(lane, chain)` for a call whose work is a chain of commands (`steps.STEPPED_METHODS`): `lane` is the frame it runs in, `chain` makes
+        the generator. None for every other call."""
+        return None
+
     def answers_later(self, method: str, params: Dict) -> bool:
         """Whether this call is answered from a thread of the server's pool (`Deferred`), not by the worker that took it: every method
         of `METHODS` that is not in `AT_ONCE`. A method the type does not have is refused at once, by the call itself.
@@ -482,6 +523,8 @@ class Server:
         self.start_errors: list = []
         #: The threads that work out the answers that come later (`later`).
         self.answer_pool = AnswerPool(lambda: self.thread_starter)
+        #: The one thread that walks the chains of commands (`Stepped`), started at the first of them.
+        self.steps = steps.StepLine(lambda: self.thread_starter, self.answer_pool)
 
     # ── plumbing ────────────────────────────────────────────────────────────
     @property
@@ -783,6 +826,7 @@ class Server:
         # Stopped only now: the work taken before the mark has been waited for, so its threads have been started.
         with self._starter_lock:
             starter = self._starter
+        self.steps.stop()
         self.answer_pool.stop()
         if starter is not None:
             starter.stop()
@@ -835,6 +879,9 @@ class Server:
         token = _CURRENT_CALL.set(CallLog(metadata.get("title") or method or ""))
         try:
             if defers and obj.answers_later(method, params):
+                chain = obj.chain_for(method, params) if prepare is None else None
+                if chain is not None:
+                    return Stepped(self, obj, *chain)
                 return self.later(lambda: self._after_the_events(obj, work)())
             if method in NO_REPLY_METHODS:
                 return work()
