@@ -5,9 +5,10 @@ answers at once for the retail browser at the exit is still unanswered when the 
 browser makes. The site's log counts the connections accepted, by family, in the dual-stack lab of Linux (``_dualstack_lab.py``), with ``netem`` for
 the distance. Red on the engines up to the candidate 51481304390: the first cell read two connections, IPv6 and IPv4.
 
-The other two cells are the two sides of 50 ms of distance from the exit to the site, where both browsers read the same (measured: GitHub run 51581204915, engine of the run 51549227523, three readings
-each at 30, 40, 45, 55, 60, 80 and 100 ms): the retail browser at the exit opens one connection up to 45 ms and two from 55 ms, and so do we behind the proxy. Up to here no difference is declared. In this
-lab the whole leg that leaves the proxies is delayed, so a DoH server far from the exit while the site is near is not measured here.
+The second cell holds a site 60 ms from the exit: both browsers open two connections (measured: GitHub runs 51581204915 and 51582476658, engine of the run 51549227523, the site 30 to 100 ms from the
+exit: retail opened two in every reading from 55 ms, and ours the same connections at 55, 60, 80 and 100 ms). Under 50 ms no cell is held, because neither browser reads one value there: retail opened
+one in every reading up to 45 ms of the first run and two at 40 ms in the second; ours opened more than one in one reading of three at 30 ms, [6, 6, 4], and at 45 ms, [6, 4]. That is open (F370 of
+the list of the next release), not declared. In this lab the whole leg that leaves the proxies is delayed, so a DoH server far from the exit while the site is near is not measured here.
 
 Needs root, netem, the engine under test (INVPW_BINARY_PATH) and the retail build (INVPW_RETAIL_FIREFOX); a missing one is red, never a skip.
 """
@@ -125,12 +126,6 @@ def test_a_site_60_ms_from_the_exit_gets_the_connections_of_the_retail_browser_a
     ours, retail = _far_site(f94, 60)
     assert sorted(retail) == [4, 6], "the retail browser at that distance opens both: %s" % retail
     assert sorted(ours) == sorted(retail), "ours behind the proxy %s, retail at that distance %s" % (ours, retail)
-
-
-def test_a_site_40_ms_from_the_exit_gets_the_one_connection_of_the_retail_browser_at_the_exit(f94):
-    ours, retail = _far_site(f94, 40)
-    assert retail == [6], "the retail browser at that distance opens one: %s" % retail
-    assert ours == retail, "ours behind the proxy %s, retail at that distance %s" % (ours, retail)
 
 
 def test_a_site_whose_ipv6_is_silent_at_the_exit_opens_over_ipv4(f94):
