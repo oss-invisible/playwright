@@ -82,9 +82,12 @@ def test_the_posix_pipe_carries_messages_both_ways(firefox_binary, served, first
     with open(os.path.join(profile, "user.js"), "w", encoding="utf-8") as f:
         f.writelines("user_pref(%s, %s);\n" % (json.dumps(k), json.dumps(v)) for k, v in first_run_prefs.items())
     c = conn.launch(str(firefox_binary), profile, headless=True, proxy_command=launch_proxy_command(None, exit=None))
+    # The page's listeners are born on the attach, on the reader thread, before the next event of the session is delivered
+    # (as in `test_juggler_injected.py`): a Lifecycle built later from this thread misses the page's first frameAttached.
     sessions: dict = {}
     c.add_listener(lambda m, p, s: (
-        sessions.__setitem__(p["targetInfo"]["targetId"], p["sessionId"])
+        sessions.__setitem__(p["targetInfo"]["targetId"],
+                             (Lifecycle(c, p["sessionId"]), InjectedScript(c, p["sessionId"])))
         if m == "Browser.attachedToTarget" else None))
     try:
         # ⛔ The first WRITE is the assertion, not the launch. The broken
@@ -102,9 +105,10 @@ def test_the_posix_pipe_carries_messages_both_ways(firefox_binary, served, first
         assert page["targetId"] in sessions, (
             "the browser never attached to the page it just created: messages "
             "go out and nothing comes back")
-        session = sessions[page["targetId"]]
-        life = Lifecycle(c, session)
-        injected = InjectedScript(c, session)
+        life, injected = sessions[page["targetId"]]
+        # The main frame arrives as an event: wait for it, do not read the attribute at once.
+        life.wait_for_page_ready(30)
+        life.wait_for_main_frame(30)
         life.goto(served, until="load", timeout=40)
         assert injected.title(life.main_frame) == "posix", (
             "the page loaded but its title did not come back through the pipe")
