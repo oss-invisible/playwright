@@ -40,6 +40,8 @@ for first, last in STEPS:
     if seen:
         at = lambda q: seen[min(len(seen) - 1, int(len(seen) * q))]
         print("F261 STEP %s>%s n=%d p50=%.3f p90=%.3f p99=%.3f max=%.3f" % (first, last, len(seen), at(.5), at(.9), at(.99), seen[-1]))
+order = [v for v in (ms(r, "write_resume", "write_close") for r in rows) if v is not None]
+print("F261 ORDER both_written=%d close_before_answer=%d" % (len(order), sum(1 for v in order if v < 0)))
 for r in rows:
     gap = ms(r, "write_resume", "write_close")
     if r["ok"] == "FAIL" or (gap is not None and gap > 10):

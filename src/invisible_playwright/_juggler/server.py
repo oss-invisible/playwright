@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import base64
 import contextlib
+import contextvars
 import dataclasses
 import functools
 import json
@@ -58,7 +59,7 @@ from ._threads import ThreadStarterLease
 from .pointer import Pointer
 from .dispatcher import (Announcements, Dispatcher, ExpectNotMet, ProtocolException,
                          _target_is_gone,
-                         Server, current_call)
+                         Server, current_call, note_written)
 from invisible_core.juggler.injected import (CALLER_WORLD, UTILITY_WORLD, ContextDestroyed, EvaluationError,
                                              InjectedScript, js_truthy)
 from invisible_core.juggler.keyboard import MODIFIER_MASK
@@ -1085,6 +1086,9 @@ class ElementHandleDispatcher(Dispatcher):
                 self.frame.frame_id, [self.object_id], params, by_value=False)
         return {"handle": (yield from self.frame._handle_of(remote)).channel}
 
+    def of_page(self) -> Any:
+        return self.frame.page
+
     def chain_for(self, method: str, params: Dict) -> Optional[tuple]:
         chain = {"evaluateExpression": self._evaluate, "evaluateExpressionHandle": self._evaluate_handle,
                  "querySelector": functools.partial(self.frame._query_selector_chain, root=self.object_id)}.get(method)
@@ -1594,6 +1598,9 @@ class FrameDispatcher(Dispatcher):
     def gc_bucket(self) -> str:
         """Playwright counts the main frame and the others apart (`frameDispatcher.ts`)."""
         return "MainFrame" if getattr(self, "parent_frame", None) is None else "Frame"
+
+    def of_page(self) -> Any:
+        return self.page
 
     def __init__(self, server, page: "PageDispatcher", frame_id: str,
                  url: str = "about:blank", name: str = "",
@@ -3040,6 +3047,8 @@ class DialogDispatcher(Dispatcher):
                  kind: str, message: str, default_value: str) -> None:
         self.page = page
         self.dialog_id = dialog_id
+        #: Set when the answer of the client has been written: what a later close of the page waits for.
+        self._answered = threading.Event()
         super().__init__(server, page, {
             "type": kind,
             "message": message,
@@ -3051,12 +3060,22 @@ class DialogDispatcher(Dispatcher):
         answer = {"dialogId": self.dialog_id, "accept": True}
         if params.get("promptText") is not None:
             answer["promptText"] = params["promptText"]
-        self.page.answer_dialog("Page.handleDialog", answer)
-        return None
+        return self._answer(answer)
 
     def op_dismiss(self, params: Dict) -> Any:
-        self.page.answer_dialog(
-            "Page.handleDialog", {"dialogId": self.dialog_id, "accept": False})
+        return self._answer({"dialogId": self.dialog_id, "accept": False})
+
+    def take_place(self, method: str) -> None:
+        # The pause before the answer (`answer_dialog`) cannot be made before the command takes its place in the client's order: the
+        # answer stays on a thread of the pool, and the page remembers it is owed, so a close sent after it waits (`PageDispatcher.send_now`).
+        self.page.owed_answers.add(self._answered)
+
+    def _answer(self, answer: Dict) -> Any:
+        try:
+            self.page.answer_dialog("Page.handleDialog", answer)
+        finally:
+            self._answered.set()
+            self.page.owed_answers.discard(self._answered)
         return None
 
 
@@ -3496,6 +3515,10 @@ class ResponseDispatcher(Dispatcher):
                           "responseHeadersSize": response_headers_size}}
 
 
+#: Where `RouteDispatcher.send_now` collects what waits for the reply of the command it writes; None for a call answered where it runs.
+_REPLY_LATER: contextvars.ContextVar = contextvars.ContextVar("juggler_reply_later", default=None)
+
+
 class RouteDispatcher(Dispatcher):
     """One intercepted request, waiting for the caller to decide.
 
@@ -3509,12 +3532,13 @@ class RouteDispatcher(Dispatcher):
     """
 
     TYPE = "Route"
-    #: The methods answered on the worker that takes them, each with why (`Dispatcher.AT_ONCE`); every other one of METHODS answers later.
-    AT_ONCE = {
-        "abort": "ONE engine command that releases the held request: it is what the waiting navigations wait for, so it can never queue behind them",
-        "continue": "ONE engine command that releases the held request: it is what the waiting navigations wait for, so it can never queue behind them",
-        "fulfill": "ONE engine command that releases the held request: it is what the waiting navigations wait for, so it can never queue behind them",
-        "redirectNavigationRequest": "ONE engine command that releases the held request: it is what the waiting navigations wait for, so it can never queue behind them",
+    #: Every answer is WRITTEN by the worker that takes it, in the client's order, and its reply is said later (`Dispatcher.SENT_AT_ONCE`).
+    SENT_AT_ONCE = {
+        "abort": "releases the held request: what the waiting navigations wait for, never queued behind them, never overtaken by a close",
+        "continue": "releases the held request: what the waiting navigations wait for, never queued behind them, never overtaken by a close",
+        "fulfill": "releases the held request: what the waiting navigations wait for, never queued behind them, never overtaken by a close",
+        "redirectNavigationRequest": "releases the held request: what the waiting navigations wait for, never queued behind them, never "
+                                     "overtaken by a close",
     }
 
     METHODS = {
@@ -3528,6 +3552,25 @@ class RouteDispatcher(Dispatcher):
         self.request = request
         self.answered = False
         super().__init__(server, request.page, {"request": request.channel})
+
+    def send_now(self, method: str, params: Dict) -> Callable[[], Any]:
+        """Run by the worker: the command is written by `_send`, and what waits for the engine's answer is handed back."""
+        rest: List[Callable[[], Any]] = []
+        token = _REPLY_LATER.set(rest)
+        try:
+            self.call(method, params)
+        finally:
+            _REPLY_LATER.reset(token)
+        return rest[0]
+
+    def _replied(self, reply: Any) -> None:
+        """The end of an answer written by the worker; `reply` is None when it could not be written."""
+        try:
+            if reply is not None:
+                reply.wait(None)
+        except (juggler.ProtocolError, juggler.TargetClosedError):
+            pass                     # may-fail, as in `_send`
+        self.dispose()
 
     def _send(self, command: str, params: Dict) -> Any:
         if self.answered:
@@ -3553,12 +3596,22 @@ class RouteDispatcher(Dispatcher):
         # the request left its held set first, and "NS_BINDING_ABORTED [nsIInterceptedChannel.resetInterceptionWithURI]"
         # when the channel was cancelled while the answer was on its way: the same event, two messages. Stock's
         # `sendMayFail` swallows both, and a list of the wordings we have met would fail on the next one.
+        rest = _REPLY_LATER.get()
+        page = self.request.page
         try:
-            result = self.request.page.send(command, params)
+            if rest is None:
+                result = page.send(command, params)
+            else:
+                reply = page.conn.send_async(command, params, session=page.session)
+                rest.append(functools.partial(self._replied, reply))
+                return None
         except juggler.ProtocolError:
             result = None
         except juggler.TargetClosedError:
             result = None            # the page went away: nothing is held any more
+        if rest is not None:
+            rest.append(functools.partial(self._replied, None))
+            return None
         self.dispose()
         return result
 
@@ -5739,10 +5792,38 @@ class PageDispatcher(Dispatcher):
         earlier version did the second thing always, and it looked correct
         because the tests open one page per context.
         """
-        return self._send_close()()
+        return self.send_now("close", params)()
+
+    def of_page(self) -> "PageDispatcher":
+        return self
+
+    @property
+    def unwritten(self) -> set:
+        """The calls of this page (its frames', its elements') taken and not ended, each a `CallLog` that says whether it has written."""
+        return self.__dict__.setdefault("_unwritten", set())
+
+    def may_send_now(self, method: str) -> bool:
+        """⛔ A close is written by its worker only when no call of the page taken before it still has its first command to write: written
+        ahead of a `goto` not awaited, the navigation the client asked for would never leave. Otherwise it goes to the pool, with no wait
+        for the others: a call that writes nothing (`waitForTimeout`) does not hold it."""
+        return method != "close" or all(call.written for call in tuple(self.unwritten))
+
+    @property
+    def owed_answers(self) -> set:
+        """The dialog answers the client has sent and that are not written yet, one event each."""
+        return self.__dict__.setdefault("_owed_answers", set())
 
     def send_now(self, method: str, params: Dict) -> Callable[[], Any]:
+        owed = list(self.owed_answers)
+        if owed:
+            return functools.partial(self._close_after, owed)
         return self._send_close()
+
+    def _close_after(self, owed: List[threading.Event]) -> None:
+        """A close the client sent after its answer to a dialog: written once that answer is."""
+        for answered in owed:
+            answered.wait()
+        return self._send_close()()
 
     def _send_close(self) -> Callable[[], Any]:
         """Write `Page.close` and return what waits for the close to end. Run by the worker that took the client's `close`
@@ -6705,6 +6786,25 @@ NO_OVERRIDE = "no-override"
 NO_OVERRIDE_OPTIONS = ("colorScheme", "reducedMotion", "forcedColors")
 
 
+def _note_the_writes_of(conn: Any) -> None:
+    """Every command to the engine leaves through `send_async` (`send` is it and a wait) or `post`: the call writing one is marked
+    (`note_written`), whichever thread it runs on, its log travelling in the context."""
+    if getattr(conn, "_writes_are_noted", False):
+        return
+    for name in ("send_async", "post"):
+        write = getattr(conn, name, None)
+        if write is None:
+            continue
+
+        def noted(*args: Any, _write: Callable = write, **kwargs: Any) -> Any:
+            written = _write(*args, **kwargs)
+            note_written()
+            return written
+
+        setattr(conn, name, noted)
+    conn._writes_are_noted = True
+
+
 class BrowserDispatcher(Dispatcher):
     TYPE = "Browser"
     METHODS = {"newContext": "op_new_context", "close": "op_close",
@@ -6807,6 +6907,7 @@ class BrowserDispatcher(Dispatcher):
                  declared_screen: Optional[Dict[str, Any]] = None,
                  touch_points: Optional[int] = None) -> None:
         self.conn = conn
+        _note_the_writes_of(conn)
         # ⛔ THE EVENTS OF A SESSION GO THROUGH A GATE. A new page is handed the events it missed (`replay`) by the thread that builds it,
         # while the engine's reader goes on delivering the live ones to the same subscribers: a popup's destination committed (live) in the
         # middle of the replay of its first events, and the replay then went on with older ones (the initial about:blank, the
