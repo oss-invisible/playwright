@@ -90,7 +90,10 @@ def serve(log, version):
 
         def do_GET(self):
             path = self.note()
-            if path == "/leaving":
+            if path == "/link":  # the user clicks a link
+                to = parse_qs(urlsplit(self.path).query)["to"][0]
+                body = LEAVING % "" + '<a id=l href="%s" style="position:fixed;left:0;top:0;width:200px;height:200px">go</a>' % to
+            elif path == "/leaving":
                 body = LEAVING % ""
             elif path == "/moved":
                 body = LEAVING % "navigator.sendBeacon('/ran?n=' + n);\n"
@@ -146,17 +149,26 @@ class Ours:
     def start(self, script, url):
         self.page.evaluate("([s, u]) => { setTimeout(() => s === 'replace' ? location.replace(u) : location.assign(u), 0); }", [script, url])
 
+    def direct(self, url):
+        self.page.evaluate("u => { location.assign(u) }", url)
+
+    def click_link(self):
+        self.page.click("#l")
+
     def loaded(self, url):
         until(lambda: self.page.evaluate("[location.href, document.readyState]") == [url, "complete"], "load " + url)
 
 
 PREFS_JS = """const out = {};
-for (const root of ["dom.ipc.", "fission.", "browser.sessionhistory.", "network.http.keep", "dom.min_background", "network.proxy.type"])
+for (const root of ["threads.lower", "remote.prefs.", "dom.ipc.", "fission.", "browser.sessionhistory.", "network.http.keep", "dom.min_background", "network.proxy.type"])
   for (const name of Services.prefs.getChildList(root)) {
     const type = Services.prefs.getPrefType(name);
     out[name] = type === 128 ? Services.prefs.getBoolPref(name) : type === 64 ? Services.prefs.getIntPref(name) : Services.prefs.getStringPref(name, null);
   }
 return out;"""
+
+
+PRIORITY_OFF = {"dom.ipc.processPriorityManager.enabled": False, "threads.lower_mainthread_priority_in_background.enabled": False}
 
 
 def core_prefs():
@@ -191,6 +203,12 @@ class Retail:
     def start(self, script, url):
         self.driver.eval("(setTimeout(() => location.%s(%s), 0), 0)" % (script, json.dumps(url)))
 
+    def direct(self, url):
+        self.driver.eval("(location.assign(%s), 0)" % json.dumps(url))
+
+    def click_link(self):
+        self.driver.click(100, 100)
+
     def loaded(self, url):
         until(lambda: self.driver.eval("[location.href, document.readyState]") == [url, "complete"], "load " + url)
 
@@ -201,11 +219,24 @@ def scene(name, browser):
     port = server.server_address[1]
     here, there = "http://127.0.0.1:%d" % port, "http://localhost:%d" % port
     failures = []
+    command_errors = collections.Counter()
     for i in range(N):
         try:
             if name == "t":
                 target = "%s/next?n=%d" % (there, i)
                 browser.goto("%s/auto?n=%d&to=%s" % (here, i, quote(target, safe="")))
+                until(lambda: log.hits.get(("/next", str(i))), "request of next")
+                browser.loaded(target)
+            elif name in ("s", "g", "c"):
+                target = "%s/next?n=%d" % (there, i)
+                if name == "c":
+                    browser.goto("%s/link?n=%d&to=%s" % (here, i, quote(target, safe="")))
+                else:
+                    browser.goto("%s/leaving?n=%d" % (here, i))
+                try:
+                    {"s": lambda: browser.direct(target), "g": lambda: browser.goto(target), "c": browser.click_link}[name]()
+                except Exception as e:  # the command whose document goes away; the request of next tells what happened
+                    command_errors[type(e).__name__] += 1
                 until(lambda: log.hits.get(("/next", str(i))), "request of next")
                 browser.loaded(target)
             elif name in ("a", "b"):
@@ -232,7 +263,7 @@ def scene(name, browser):
     with log.lock:
         connections = [dict(c, requests=list(c["requests"])) for c in log.connections]
         hits = dict(log.hits)
-    ran = [str(i) for i in range(N) if name in ("a", "b", "t") or ("/ran", str(i)) in hits]
+    ran = [str(i) for i in range(N) if name in ("a", "b", "t", "s", "g", "c") or ("/ran", str(i)) in hits]
     got = {n: [e for e in EVENTS if ("/" + e, n) in hits] for n in ran}
     missing = {e: sum(e not in g for g in got.values()) for e in EVENTS}
     empty = [c for c in connections if not c["requests"]]
@@ -245,7 +276,8 @@ def scene(name, browser):
     print("RESULT", sys.argv[1], name, "arrived", json.dumps(on), flush=True)
     print("RESULT", sys.argv[1], name, "connections", len(connections), "without request", len(empty),
           "ends", json.dumps(ends.most_common(8)), flush=True)
-    if name in ("a", "t"):
+    print("RESULT", sys.argv[1], name, "command errors", json.dumps(command_errors), flush=True)
+    if name in ("a", "t", "s", "g", "c"):
         life = {}
         for n in ran:
             if got[n] and ("/next", n) in hits:
@@ -253,7 +285,7 @@ def scene(name, browser):
         v = sorted(life.values()) or [0]
         print("RESULT", sys.argv[1], name, "ms from the next request to the last beacon: pages", len(life),
               "p10 %s p50 %s p90 %s p99 %s max %s" % tuple(v[int(q * (len(v) - 1))] for q in (0.1, 0.5, 0.9, 0.99, 1)), flush=True)
-        (pathlib.Path(os.environ.get("RUNNER_TEMP", ".")) / ("life-%s.json" % sys.argv[1])).write_text(json.dumps(life))
+        (pathlib.Path(os.environ.get("RUNNER_TEMP", ".")) / ("life-%s-%s.json" % (sys.argv[1], name))).write_text(json.dumps(life))
     for line in failures[:3]:
         print("FAILURE", name, line, flush=True)
     out = pathlib.Path(os.environ.get("RUNNER_TEMP", ".")) / "invpw-evidence"
@@ -270,6 +302,12 @@ def arm(name):
         return Ours(headless=False)
     if name == "cand-eco":
         return Ours(extra={"dom.ipc.processPriorityManager.backgroundUsesEcoQoS": False})
+    if name == "cand-noppm":  # ours with the two prefs Marionette turns off on the retail of the other arms
+        return Ours(extra=PRIORITY_OFF)
+    if name == "cand-mn-stock":
+        return Retail(cand, {"remote.prefs.recommended": False}, label=name)
+    if name == "retail-stock":  # the retail a user has: Marionette sets none of its own prefs
+        return Retail(prefs={"remote.prefs.recommended": False}, label=name)
     if name == "cand-mn":
         return Retail(cand, label=name)
     if name == "cand-mn-prefs":
@@ -289,5 +327,5 @@ def arm(name):
 
 if __name__ == "__main__":
     with arm(sys.argv[1]) as browser:
-        for name in os.environ.get("PROBE_SCENES", "a t").split():
+        for name in os.environ.get("PROBE_SCENES", "a s g c").split():
             scene(name, browser)

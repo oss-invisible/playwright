@@ -11,10 +11,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        arm: [cand, cand-headed, cand-mn, cand-mn-prefs, cand-proc, cand-eco, ff77, retail, retail-prefs, cand-log, retail-log]
+        arm: [cand, cand-noppm, cand-mn, cand-mn-stock, retail, retail-stock]
         rep: [1, 2]
     runs-on: windows-2025
-    timeout-minutes: 60
+    timeout-minutes: 120
     defaults:
       run: { shell: bash }
     steps:
@@ -35,7 +35,7 @@ jobs:
           python -m invisible_playwright fetch
           pip list 2>/dev/null | grep -i invisible
       - name: The retail Firefox 159.0 (fetched, signature and sha256 verified, never installed)
-        if: startsWith(matrix.arm, 'retail') || matrix.arm == 'cand-proc'
+        if: startsWith(matrix.arm, 'retail')
         timeout-minutes: 10
         uses: ./.github/actions/retail-firefox
       - name: Engine of the final candidate
