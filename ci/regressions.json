@@ -7212,5 +7212,16 @@
   "fix": "oss-invisible/playwright@da4a747423de761d5e3cf777b7e9eda1ced1c106",
   "pr": "oss-invisible/playwright#819",
   "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_e2e_hermetic.py::test_a_variable_the_caller_wrote_reaches_the_subprocess_and_the_inherited_ones_do_not",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "The install e2e took the private cache of their fixture out of the environment with the inherited variables, so a run used the real cache of the machine",
+  "fix": "oss-invisible/playwright@c790c78001fe0aa1e449cb948b8d94743e326f01",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
  }
 ]
