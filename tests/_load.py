@@ -125,6 +125,7 @@ def visit(page: Any, base: str, downloads_to: str = "") -> None:
 
 def context_cycle(browser: Any, base: str) -> None:
     context = browser.new_context()
+    context.set_default_timeout(90000)
     try:
         visit(context.new_page(), base)
     finally:

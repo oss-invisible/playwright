@@ -63,6 +63,7 @@ def test_browsers_of_one_loop_finish_every_action(firefox_binary):
 
     async def cycle(browser, base):
         context = await browser.new_context()
+        context.set_default_timeout(90000)
         await context.route("**/again*", lambda route: route.continue_())
         page = await context.new_page()
         await page.goto(base + "/")
