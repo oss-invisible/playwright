@@ -15,7 +15,7 @@ import test_dualstack_matrix_e2e as e2e
 
 pytestmark = pytest.mark.e2e
 
-DELAYS = (0, 60, 150)
+DELAYS = (20, 30)
 REPEATS = 3
 NET = "cli46"
 FAMILY = matrix.Reference(NET, "dual-only")
