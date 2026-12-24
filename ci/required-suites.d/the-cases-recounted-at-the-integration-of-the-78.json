@@ -1,10 +1,9 @@
 {
  "wrapper.e2e.suite.linux.1": 6,
- "wrapper.e2e.suite.linux.3": 5,
  "wrapper.e2e.suite.linux.5": 1,
  "wrapper.e2e.suite.linux.6": 1,
  "wrapper.e2e.suite.windows.1": 3,
- "wrapper.e2e.suite.windows.2": 6,
+ "wrapper.e2e.suite.windows.2": 5,
  "wrapper.e2e.suite.windows.4": 2,
  "wrapper.e2e.suite.windows.5": 1,
  "wrapper.e2e.suite.windows.6": 1,
