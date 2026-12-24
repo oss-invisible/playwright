@@ -28,6 +28,7 @@ WAIT_S = 15.0
 PAGE = b"""<!doctype html><meta charset=utf-8><title>opener</title><button id=b>open</button>
 <script>
 window.__keys = [];
+window.__popup = 'popup';
 function listen(w, name) {
   const note = e => window.__keys.push([name, e.type]);
   // Enter alone: the other application sends a key of its own to take the front.
@@ -40,7 +41,7 @@ listen(window, 'opener');
 document.getElementById('b').addEventListener('keydown', e => {
   if (e.key !== 'Enter' || e.repeat) return;
   e.preventDefault();
-  listen(window.open('', '_blank', 'width=300,height=200'), 'popup');
+  listen(window.open('', '_blank', 'width=300,height=200'), window.__popup);
 });
 </script>
 """
@@ -106,4 +107,30 @@ def test_a_popup_takes_the_focus_and_gives_it_back_behind_no_strangers_window(fi
                     other.close()
             if focused:
                 heard("opener", "focus", case)
+
+        # Two popups, the opener brought to the front between them: the close of the second one gives the focus back to the opener, not to the first popup.
+        def open_popup(name):
+            page.evaluate("name => { window.__popup = name; document.getElementById('b').focus(); window.__keys = []; }", name)
+            other_application.front()
+            page.keyboard.press("Enter")
+            return heard(name, "focus", "two popups")
+
+        page.bring_to_front()
+        if open_popup("first"):
+            page.evaluate("window.__keys = []")
+            page.bring_to_front()
+            heard("opener", "focus", "two popups, the opener brought to the front")
+            before = list(context.pages)
+            if open_popup("second"):
+                page.evaluate("window.__keys = []")
+                other_application.front()
+                for other in context.pages:
+                    if other not in before:
+                        other.close()
+                heard("opener", "focus", "two popups, the second one closed")
+                if ["first", "focus"] in page.evaluate("window.__keys"):
+                    wrong.append("two popups, the second one closed: the first popup took the focus: %r" % page.evaluate("window.__keys"))
+        for other in context.pages:
+            if other != page:
+                other.close()
     assert not wrong, "\n".join(wrong)
