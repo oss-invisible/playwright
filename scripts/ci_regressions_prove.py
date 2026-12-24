@@ -89,7 +89,7 @@ def not_set_up(test: str, suites: list[dict], os_name: str) -> str:
 
 def passes_on_the_change(row: dict, root: Path, junit: Path, timeout: float) -> str | None:
     """None when the row's test ran and passed on the code of the change, else what happened."""
-    env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
+    env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", PYTHONIOENCODING="utf-8")
     env.pop("PYTHONPATH", None)
     if (root / "src").is_dir():
         env["PYTHONPATH"] = str(root.resolve() / "src")

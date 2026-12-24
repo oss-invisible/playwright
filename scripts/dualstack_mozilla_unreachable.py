@@ -110,7 +110,7 @@ def _run(command: Sequence[str], check: bool = True) -> "subprocess.CompletedPro
 
 
 def _powershell(script: str, check: bool = True) -> "subprocess.CompletedProcess[str]":
-    return _run(["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script], check)
+    return _run(["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", "[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false); " + script], check)
 
 
 def apply(v4: Sequence[str], v6: Sequence[str], work: Path) -> None:
