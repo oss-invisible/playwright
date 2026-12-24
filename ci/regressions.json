@@ -6947,5 +6947,16 @@
   "fix": "oss-invisible/firefox_antidetect_patch@235b9c772689fd5ab627c0bfd186f62dac852d5e",
   "pr": "oss-invisible/firefox_antidetect_patch#0",
   "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_a_frame_tap_needs_a_context_with_touch.py::test_the_server_reads_the_touch_points_under_the_name_the_core_declares",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "The core renamed the pref of the touch points to Firefox's dom.maxtouchpoints.testing.value and the server still read the old name, so a declared touch PC was refused has_touch as a PC without a touch screen",
+  "fix": "oss-invisible/playwright@2fef8b68e7c4b483fbee1bee05ebbdbbf6572bc8",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
  }
 ]
