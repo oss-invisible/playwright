@@ -4,34 +4,42 @@ import pathlib, shutil, subprocess, sys, tempfile
 ff, strict = pathlib.Path(sys.argv[1]).parent, sys.argv[2] == "strict"
 EDITS = {
     "FrameTree.js": [
-        ("        frame._pendingNavigationId = helper.toProtocolNavigationId(loadIdentifier);\n        this.emit(FrameTree.Events.NavigationStarted, frame);",
-         "        frame._pendingNavigationId = helper.toProtocolNavigationId(loadIdentifier);\n        frame._plog = (frame._plog || '') + 'S:' + frame._pendingNavigationId + ';';\n        this.emit(FrameTree.Events.NavigationStarted, frame);"),
-        ("    const navigationId = frame._pendingNavigationId;\n    if (navigationId) {\n      docShell.QueryInterface",
-         "    frame._plog = (frame._plog || '') + 'I:' + frame._pendingNavigationId + ' ' + docShell.QueryInterface(Ci.nsIWebNavigation).currentURI.spec + ';';\n    const navigationId = frame._pendingNavigationId;\n    if (navigationId) {\n      docShell.QueryInterface"),
+        ("        frame._pendingNavigationId = helper.toProtocolNavigationId(loadIdentifier);\n        traceFrameTree(",
+         "        frame._pendingNavigationId = helper.toProtocolNavigationId(loadIdentifier);\n        frame._plog = (frame._plog || '') + 'S:' + frame._pendingNavigationId + ';';\n        traceFrameTree("),
+        ("    const navigationId = frame._pendingNavigationId;\n    // An abort held back",
+         "    frame._plog = (frame._plog || '') + 'I:' + frame._pendingNavigationId + ' ' + docShell.QueryInterface(Ci.nsIWebNavigation).currentURI.spec + ';';\n    const navigationId = frame._pendingNavigationId;\n    // An abort held back"),
         ("    frame._lastCommittedNavigationId = navigationId;",
          "    frame._plog = (frame._plog || '') + 'C:' + navigationId + ' ' + url + ';';\n    frame._lastCommittedNavigationId = navigationId;"),
         ("      frame._pendingNavigationId = null;\n      // Always report download",
          "      frame._pendingNavigationId = null;\n      frame._plog = (frame._plog || '') + 'X:' + navigationId + ' ' + status + ' ' + channel.URI.spec + ';';\n      // Always report download"),
+        ("    if (frame._pendingNavigationId !== navigationId)\n      return;\n    frame._pendingNavigationId = null;",
+         "    frame._plog = (frame._plog || '') + 'F:' + navigationId + ' ' + status + ' pending ' + frame._pendingNavigationId + ';';\n    if (frame._pendingNavigationId !== navigationId)\n      return;\n    frame._pendingNavigationId = null;"),
     ],
     "PageAgent.js": [
-        ("      navigationId,\n      url: frame.url(),\n      name: frame.name(),\n    });",
-         "      navigationId,\n      url: frame.url(),\n      name: frame.name(),\n      plog: String(frame._plog || '').slice(-900),\n    });"),
+        ("      navigationId,\n      url: frame.url(),\n      name: frame.name(),\n    };",
+         "      navigationId,\n      url: frame.url(),\n      name: frame.name(),\n      plog: String(frame._plog || '').slice(-900),\n    };"),
     ],
     "PageHandler.js": [
-        ("        frameDocumentInserted: p => this._unlessDropped(p.frameId, () => this._frameNavigations.onDocumentInserted(p.frameId, p.url, p.name, p.navigationId)),",
-         "        frameDocumentInserted: p => this._unlessDropped(p.frameId, () => {\n"
-         "          const b = this._frameNavigations._pending.get(p.frameId);\n"
-         "          const say = {p, pending: b ? [b.navigationId, [...b.urls]] : null, replaced: [...(this._frameNavigations._replaced.get(p.frameId) || [])]};\n"
-         "          this._frameNavigations.onDocumentInserted(p.frameId, p.url, p.name, p.navigationId);\n"
-         "          say.after = this._frameNavigations._pending.get(p.frameId)?.navigationId || null;\n"
-         "          this._session.emitEvent('Page.uncaughtError', {frameId: p.frameId, message: 'JPROBE ' + JSON.stringify(say), stack: ''});\n"
-         "        }),"),
+        ("  _onDocumentInserted({frameId, url, name, navigationId}) {\n    this._aroundCommit(frameId, navigationId,\n        () => this._frameNavigations.onDocumentInserted(frameId, url, name, navigationId));\n",
+         "  _onDocumentInserted(p) {\n"
+         "    const {frameId, url, name, navigationId} = p;\n"
+         "    this._aroundCommit(frameId, navigationId, () => {\n"
+         "      const b = this._frameNavigations._pending.get(frameId);\n"
+         "      const say = {p, pending: b ? [b.navigationId, [...b.urls]] : null, replaced: [...(this._frameNavigations._replaced.get(frameId)?.keys() || [])]};\n"
+         "      this._frameNavigations.onDocumentInserted(frameId, url, name, navigationId);\n"
+         "      say.after = this._frameNavigations._pending.get(frameId)?.navigationId || null;\n"
+         "      this._session.emitEvent('Page.uncaughtError', {frameId, message: 'JPROBE ' + JSON.stringify(say), stack: ''});\n"
+         "    });\n"),
     ],
 }
 done = {}
 for jar in [ff / "omni.ja", ff / "browser" / "omni.ja"]:
     d = pathlib.Path(tempfile.mkdtemp())
-    subprocess.run(["7z", "x", "-y", "-o%s" % d, str(jar)], stdout=subprocess.DEVNULL)
+    # unzip reads the optimized jar; 7z drops entries of it. Exit 2 is its warning about the layout.
+    code = subprocess.run(["unzip", "-q", "-o", str(jar), "-d", str(d)], stdout=subprocess.DEVNULL).returncode
+    print(jar.parent.name, "unzip", code, sum(f.is_file() for f in d.rglob("*")), "files")
+    if code > 2:
+        sys.exit("cannot read omni.ja")
     hit = False
     for name, edits in EDITS.items():
         for f in d.rglob(name):

@@ -40,7 +40,7 @@ jobs:
           python -m pip install ".[dev]" pytest-repeat
           python -m pip install "playwright==$(cat scripts/playwright_pin.txt)"
           if [ "${{ matrix.engine }}" = "77" ]; then
-            python -m pip install --force-reinstall --no-deps "invisible-core==77.92.0"
+            python -m pip install --force-reinstall --no-deps "invisible-playwright==77.66.0" "invisible-core==77.92.0"
             sed -i '/engine_at_least("firefox-78")/d' tests/test_the_name_of_a_frame_is_what_its_element_says_e2e.py
           fi
           python -m playwright install firefox
