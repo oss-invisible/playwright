@@ -255,6 +255,7 @@ def test_a_press_on_the_anchor_of_an_open_select_is_not_heard_but_its_release_is
                 _open_select(page, chrome)
                 want = {"events": ev(("pointerup", "s"), ("mouseup", "s"), ("click", "s")), "select": "closed", "active": "s", "selectedIndex": 0}
                 label = "%s, %s (point sent %r, %s)" % (case, name, point, json.dumps(page.evaluate(PLACE_JS)))
+                __import__("warnings").warn(label)
                 problems.append(_press_case(page, chrome, label, lambda *, point=point: page.mouse.click(*point), want))
     assert not [p for p in problems if p], "a press on the anchor of the open dropdown did not roll it up as the platform does:\n  " + "\n  ".join(p for p in problems if p)
 
