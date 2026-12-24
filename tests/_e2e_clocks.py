@@ -611,6 +611,61 @@ class _Reader(ast.NodeVisitor):
         self.generic_visit(node)
 
 
+#: A receiver of ``on``/``once`` that is an object of the client (the raw protocol connections of the tests have their own reader thread).
+_CLIENT_OBJECT = re.compile(r"(^|[._])(page\d?|context|ctx|browser|popup|screencast)$")
+#: The calls that fill what a handler was given.
+_FILLS = ("append", "add", "put", "set", "extend", "update", "setdefault")
+
+
+def _filled_by(node: ast.AST) -> Set[str]:
+    """The names a handler (an expression, or the body of a ``def``) fills."""
+    found: Set[str] = set()
+    for sub in ast.walk(node):
+        target = sub.value if isinstance(sub, ast.Attribute) and sub.attr in _FILLS else None
+        if isinstance(sub, ast.Subscript) and isinstance(sub.ctx, ast.Store):
+            target = sub.value
+        if isinstance(target, ast.Name):
+            found.add(target.id)
+    return found
+
+
+def sleeping_waits_for_client_events(source: str) -> List[int]:
+    """The lines of the waits that sleep (``time.sleep``) until something the CLIENT delivers is there: a list a ``page.on`` handler fills, the frames of a
+    screencast. The sync client runs a handler only inside one of its own calls, so while the program sleeps nothing arrives."""
+    def sleeps(node: ast.AST) -> bool:
+        return any(isinstance(c, ast.Call) and _dotted(c.func) in ("time.sleep", "sleep") for c in ast.walk(node))
+
+    found: Set[int] = set()
+    for function in ast.walk(ast.parse(source)):
+        if not isinstance(function, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        defs = {sub.name: sub for sub in ast.walk(function) if isinstance(sub, ast.FunctionDef) and sub is not function}
+        sinks: Set[str] = set()
+        for call in (sub for sub in ast.walk(function) if isinstance(sub, ast.Call)):
+            handlers: List[ast.AST] = [k.value for k in call.keywords if k.arg == "on_frame"]
+            if isinstance(call.func, ast.Attribute):
+                if call.func.attr in ("on", "once") and _CLIENT_OBJECT.search(_dotted(call.func.value)):
+                    handlers.extend(call.args[1:])
+                # ``stream.start(page)``: the object holds what the page hands it (``_screencast_evidence.Stream``).
+                if call.func.attr == "start" and call.args and isinstance(call.args[0], ast.Name) and call.args[0].id == "page" \
+                        and isinstance(call.func.value, ast.Name):
+                    sinks.add(call.func.value.id)
+            for handler in handlers:
+                sinks |= _filled_by(defs.get(handler.id, handler) if isinstance(handler, ast.Name) else handler)
+        for sub in ast.walk(function):
+            if isinstance(sub, ast.Assign) and isinstance(sub.value, ast.Attribute) and _dotted(sub.value.value) in sinks:
+                sinks.update(t.id for t in sub.targets if isinstance(t, ast.Name))
+        for node in ast.walk(function):
+            condition = None
+            if isinstance(node, ast.While) and any(sleeps(stmt) for stmt in node.body):
+                condition = node.test
+            elif isinstance(node, ast.Call) and _dotted(node.func).rsplit(".", 1)[-1] in ("wait_until", "watch") and len(node.args) > 2 and sleeps(node.args[2]):
+                condition = node.args[0]
+            if condition is not None and any(isinstance(n, ast.Name) and n.id in sinks for n in ast.walk(condition)):
+                found.add(node.lineno)
+    return sorted(found)
+
+
 def _is_e2e_file(tree: ast.Module) -> bool:
     return any(isinstance(sub, ast.Attribute) and sub.attr == "e2e" and isinstance(sub.value, ast.Attribute) and sub.value.attr == "mark"
                for sub in ast.walk(tree))
