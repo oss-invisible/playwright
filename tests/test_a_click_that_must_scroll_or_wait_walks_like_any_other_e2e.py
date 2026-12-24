@@ -78,7 +78,8 @@ def _walked(seen, what):
     assert len(moves) > 3, "%s: the page read %d pointermove before the press (a jump, not a walk): %r" % (what, len(moves), seen)
     steps = [math.hypot(b[0] - a[0], b[1] - a[1]) for a, b in zip(moves, moves[1:])]
     # One step of the PLAN is the generator's peak speed times the interval between two samples: up to about 180 px on the journeys here. The pacer may merge one
-    # overslept sample into the next (`_pacing.Pacer`, reach: twice the plan's largest step), so a red here with these points is the sending, not the page.
+    # overslept sample into the next (`_pacing.Pacer`, reach: twice the plan's largest step), so a merged step can cross this bound on a loaded machine: a red here
+    # comes from the sending, either that merge (about twice the interval between the two timeStamps) or a defect.
     assert max(steps) < 250, "%s: the path has one step of %.0f px: %r" % (what, max(steps), moves)
     assert {m[2] for m in moves} == {down[2]}, "%s: a pointermove was read before the page had scrolled to the element: %r" % (what, seen)
 
