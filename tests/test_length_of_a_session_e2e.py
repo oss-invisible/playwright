@@ -84,6 +84,7 @@ def test_a_long_session_holds_no_more_than_stock(firefox_binary, monkeypatch, na
     with _load.Site() as base:
         runs = [_load.on_side(side, firefox_binary, session(base)) for side in _load.SIDES]
     if name == "launches":
-        # ``register_tree`` prunes the closed trees before the newest one closes: the limit plus that one.
-        assert len(core_process._registry) <= KEPT + 1
+        # ``register_tree`` prunes the trees closed at the time of a registration (``process.py:1542``): the limit, the tree being
+        # registered and the one before it, whose reaper may still be running.
+        assert len(core_process._registry) <= KEPT + 2
     assert _load.judge(name, runs) == []
