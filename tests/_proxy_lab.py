@@ -974,14 +974,14 @@ def retail_page(lab: Lab, native: bool = False, prefs: Optional[Dict[str, Any]] 
 
 
 @contextlib.contextmanager
-def stock_page(lab: Lab, kind: str) -> Iterator[Tuple[Callable[[str], Any], Callable[[], Any], LabProxy]]:
+def stock_page(lab: Lab, kind: str, prefs: Optional[Dict[str, Any]] = None) -> Iterator[Tuple[Callable[[str], Any], Callable[[], Any], LabProxy]]:
     """Retail Firefox 159 with its default prefs behind a lab proxy of ``kind``, the reference for the outcome of a cell of ours behind the same proxy: ``(evaluate, pause, proxy)``, on the page of the lab. The proxy is
     started for it (UDP both, as :func:`_start_proxy` makes it) and stopped after the browser ended; the browser is given :data:`RETAIL_PREFS`, no TRR pref (its lookups are the resolver's, as for a user who has not turned DoH on) and
-    the prefs of the road a user's proxy settings write (``cells.retail_road_prefs``)."""
+    the prefs of the road a user's proxy settings write (``cells.retail_road_prefs``). ``prefs`` are put under those of the road: none by default."""
     proxy = _start_proxy(lab, kind, "stock-" + kind)
     try:
         road = cells.retail_road_prefs({"kind": kind, "host": "127.0.0.1", "port": proxy.port})
-        with _retail_driver(lab, native=True, prefs=road) as (driver, pause):
+        with _retail_driver(lab, native=True, prefs=dict(prefs or {}, **road)) as (driver, pause):
             driver.goto(lab.page_url())
             yield driver.eval, pause, proxy
     finally:
@@ -1025,7 +1025,7 @@ def ours_profile(directory: Path, kind: str) -> Path:
 
 @contextlib.contextmanager
 def _ours(lab: Lab, kind: str, model: Path, directory: Path, own_context: bool, start: bool = True, extra_prefs: Optional[Dict[str, Any]] = None, credentials: Optional[Tuple[str, str]] = None, echoes: Optional[Echoes] = None,
-          routes: Optional[Callable[[LabProxy], None]] = None, before_context: Optional[Callable[[LabProxy], Any]] = None, exit_ip: Optional[str] = EXIT, udp_stun_servers: Optional[List[str]] = None) -> Iterator[Tuple[Callable[[str], Any], Callable[[], Any], LabProxy, LabProxy, Callable[[str], Any]]]:
+          routes: Optional[Callable[[LabProxy], None]] = None, before_context: Optional[Callable[[LabProxy], Any]] = None, exit_ip: Optional[str] = EXIT, udp_stun_servers: Optional[List[str]] = None, pages: Optional[List[Any]] = None) -> Iterator[Tuple[Callable[[str], Any], Callable[[], Any], LabProxy, LabProxy, Callable[[str], Any]]]:
     """Ours launched as the product launches it behind the lab proxy of ``kind`` (the proxy is the core's, the provider is the FakeDoh's), with the page of the lab open in the default context
     (``own_context`` false) or in a new context made through the product with a proxy of its own, of the same kind (true): ``(evaluate, pause, launch proxy, proxy of the page, goto)``; both proxies are
     the launch proxy when the page is in the default context. With ``start`` false the page is not taken to the page of the lab (``goto(url)`` loads a page of the test). Every proxy is stopped after the browser ended. ``extra_prefs`` are given to the core with the provider of the lab (``Lab.provider_prefs``), after it: none by default. ``credentials`` (``(user, password)``): the launch proxy asks for them and the core is given them with the proxy (the context proxy of ``own_context`` asks for none); none by default. ``echoes`` (:class:`_lab_echoes.Echoes`): the launch proxy ends the CONNECTs to port 443 of the echo names and literals at the echoes BEFORE the launch, and the core is given
@@ -1037,7 +1037,7 @@ def _ours(lab: Lab, kind: str, model: Path, directory: Path, own_context: bool, 
 
     ``exit_ip`` is the exit both proxies declare (:func:`_start_proxy`): the core measures it through them. None: they declare none and refuse the question of the exit, so the road is not measured.
     ``udp_stun_servers`` are the STUN servers the core measures the UDP exit of a SOCKS5 proxy with (``"ip:port"``): None, the defaults of the core, which no relay of the lab carries (the measurement of the relay ends ``unmeasured`` at the end of its schedule and the road is
-    declared ``none``); a STUN server of the lab that the relay reaches (``_socks_servers.FakeStun`` on loopback, answering the exit the proxy declared) makes the road of the relay ``coherent``, and the core declares ``whole``."""
+    declared ``none``); a STUN server of the lab that the relay reaches (``_socks_servers.FakeStun`` on loopback, answering the exit the proxy declared) makes the road of the relay ``coherent``, and the core declares ``whole``. With ``pages`` (a list) the page is appended to it, for a test that opens more pages in its context."""
     direct = kind == DIRECT
     if direct and own_context:
         raise ValueError("ours with no proxy has no context of its own to give a proxy to")
@@ -1063,7 +1063,7 @@ def _ours(lab: Lab, kind: str, model: Path, directory: Path, own_context: bool, 
         measured = {} if echoes is not None else {"timezone": "America/New_York", "locale": "en-US"}
         session = EndingPlaywright(42, headless=True, proxy=None if direct else dict({"server": "%s://127.0.0.1:%d" % (kind, launch_proxy.port)}, **({"username": credentials[0], "password": credentials[1]} if credentials else {})), humanize=False, show_cursor=False,
                                    udp_stun_servers=udp_stun_servers, **measured,
-                                   extra_prefs=None if direct else lab.provider_prefs(extra_prefs), binary_path=os.environ.get("INVPW_BINARY_PATH") or None, profile_dir=profile)
+                                   extra_prefs=extra_prefs if direct else lab.provider_prefs(extra_prefs), binary_path=os.environ.get("INVPW_BINARY_PATH") or None, profile_dir=profile)
         with contextlib.ExitStack() as stack:
             stack.enter_context(mock.patch.dict(os.environ, {cells.CA_BUNDLE_VARIABLE: str(bundle)}))
             launched = stack.enter_context(session)
@@ -1081,6 +1081,9 @@ def _ours(lab: Lab, kind: str, model: Path, directory: Path, own_context: bool, 
             else:
                 page_proxy = launch_proxy
                 page = root.new_page(ignore_https_errors=True)
+            if pages is not None:
+                pages.append(page)
+
             def goto(url: str) -> None:
                 page.goto(url, wait_until="load", timeout=45000)
 
@@ -1107,9 +1110,9 @@ def ours_page(lab: Lab, kind: str, model: Path, directory: Path, extra_prefs: Op
 
 @contextlib.contextmanager
 def ours_tab(lab: Lab, kind: str, model: Path, directory: Path, extra_prefs: Optional[Dict[str, Any]] = None, credentials: Optional[Tuple[str, str]] = None, echoes: Optional[Echoes] = None,
-             routes: Optional[Callable[[LabProxy], None]] = None, udp_stun_servers: Optional[List[str]] = None) -> Iterator[Tuple[Callable[[str], Any], Callable[[], Any], Callable[[str], Any], LabProxy]]:
+             routes: Optional[Callable[[LabProxy], None]] = None, udp_stun_servers: Optional[List[str]] = None, pages: Optional[List[Any]] = None) -> Iterator[Tuple[Callable[[str], Any], Callable[[], Any], Callable[[str], Any], LabProxy]]:
     """Ours as in :func:`ours_page`, on no page of the lab yet: ``(evaluate, pause, goto, proxy)``, ``goto(url)`` loads a top-level page in the one tab. ``extra_prefs`` as in :func:`ours_page`: none by default. ``credentials``, ``echoes``, ``routes`` and ``udp_stun_servers`` as in :func:`_ours`: none by default."""
-    with _ours(lab, kind, model, directory, own_context=False, start=False, extra_prefs=extra_prefs, credentials=credentials, echoes=echoes, routes=routes, udp_stun_servers=udp_stun_servers) as (evaluate, pause, proxy, _page_proxy, goto):
+    with _ours(lab, kind, model, directory, own_context=False, start=False, extra_prefs=extra_prefs, credentials=credentials, echoes=echoes, routes=routes, udp_stun_servers=udp_stun_servers, pages=pages) as (evaluate, pause, proxy, _page_proxy, goto):
         yield evaluate, pause, goto, proxy
 
 

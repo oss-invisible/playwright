@@ -3817,6 +3817,75 @@ jobs:
           print(counts)
           sys.exit(0 if counts == {"tests": 4, "failures": 0, "errors": 0, "skipped": 0} else 1)
           PY
+      # tests/test_a_refused_h3_address_leaves_nothing_of_the_attempt_behind_the_proxy_e2e.py, a file of the row wrapper.e2e.doh, which no other job of this file runs. Retail Firefox 159 and ours on the lab's loopback, on the engine the core of the lab seals; its verdict is its own.
+      # The limit of the step, 2 minutes, is the double of its longest measured duration (48 s) rounded up to a whole minute.
+      - name: A refused HTTP/3 address behind a proxy leaves nothing alive, retail and ours (extras-c)
+        if: (success() || failure()) && matrix.pair == 'extras-c'
+        timeout-minutes: 2
+        env:
+          PYTHONUNBUFFERED: "1"
+        run: |
+          sudo rm -rf /opt/ff
+          sudo cp -a "$(dirname "$FF")" /opt/ff
+          sudo chown -R root:root /opt/ff
+          sudo chmod -R go+rX /opt/ff
+          ROOT_FF="/opt/ff/$(basename "$FF")"
+          sudo -H -E env -u PYTEST_ADDOPTS -u XDG_RUNTIME_DIR "PATH=$PATH" INVPW_BINARY_PATH="$ROOT_FF" STEALTHFOX_E2E_BINARY="$ROOT_FF" GEOIP_USED_OUT="$(dirname "$GEOIP_USED_OUT")/geoip-used-refused-h3.json" \
+            python -u -m pytest tests/test_a_refused_h3_address_leaves_nothing_of_the_attempt_behind_the_proxy_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rs -v --junitxml="$RUNNER_TEMP/refused-h3-e2e.xml"
+          python - "$RUNNER_TEMP/refused-h3-e2e.xml" <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          root = ET.parse(sys.argv[1]).getroot()
+          suite = root if root.tag == "testsuite" else root.find("testsuite")
+          counts = {k: int(suite.get(k, 0)) for k in ("tests", "failures", "errors", "skipped")}
+          print(counts)
+          sys.exit(0 if counts == {"tests": 3, "failures": 0, "errors": 0, "skipped": 0} else 1)
+          PY
+      # tests/test_a_refused_preconnect_leaves_no_attempt_alive_behind_the_proxy_e2e.py, a file of the row wrapper.e2e.doh, which no other job of this file runs. Retail Firefox 159 and ours on the lab's loopback, on the engine the core of the lab seals; its verdict is its own.
+      # The limit of the step, 1 minute, is the double of its longest measured duration (20 s) rounded up to a whole minute.
+      - name: A refused preconnect to an HTTP/3 address, retail and ours (extras-c)
+        if: (success() || failure()) && matrix.pair == 'extras-c'
+        timeout-minutes: 1
+        env:
+          PYTHONUNBUFFERED: "1"
+        run: |
+          sudo rm -rf /opt/ff
+          sudo cp -a "$(dirname "$FF")" /opt/ff
+          sudo chown -R root:root /opt/ff
+          sudo chmod -R go+rX /opt/ff
+          ROOT_FF="/opt/ff/$(basename "$FF")"
+          sudo -H -E env -u PYTEST_ADDOPTS -u XDG_RUNTIME_DIR "PATH=$PATH" INVPW_BINARY_PATH="$ROOT_FF" STEALTHFOX_E2E_BINARY="$ROOT_FF" GEOIP_USED_OUT="$(dirname "$GEOIP_USED_OUT")/geoip-used-refused-preconnect.json" \
+            python -u -m pytest tests/test_a_refused_preconnect_leaves_no_attempt_alive_behind_the_proxy_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rs -v --junitxml="$RUNNER_TEMP/refused-preconnect-e2e.xml"
+          python - "$RUNNER_TEMP/refused-preconnect-e2e.xml" <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          root = ET.parse(sys.argv[1]).getroot()
+          suite = root if root.tag == "testsuite" else root.find("testsuite")
+          counts = {k: int(suite.get(k, 0)) for k in ("tests", "failures", "errors", "skipped")}
+          print(counts)
+          sys.exit(0 if counts == {"tests": 1, "failures": 0, "errors": 0, "skipped": 0} else 1)
+          PY
+      # tests/test_a_refused_preconnect_to_a_local_address_keeps_its_attempt_e2e.py, a file of the row wrapper.e2e.doh, which no other job of this file runs. Retail Firefox 159 and ours on the lab's loopback, on the engine the core of the lab seals; its verdict is its own.
+      # The limit of the step, 3 minutes: four browsers in one test, not measured yet.
+      - name: A preconnect to a local address, retail and ours (extras-c)
+        if: (success() || failure()) && matrix.pair == 'extras-c'
+        timeout-minutes: 3
+        env:
+          PYTHONUNBUFFERED: "1"
+        run: |
+          sudo rm -rf /opt/ff
+          sudo cp -a "$(dirname "$FF")" /opt/ff
+          sudo chown -R root:root /opt/ff
+          sudo chmod -R go+rX /opt/ff
+          ROOT_FF="/opt/ff/$(basename "$FF")"
+          sudo -H -E env -u PYTEST_ADDOPTS -u XDG_RUNTIME_DIR "PATH=$PATH" INVPW_BINARY_PATH="$ROOT_FF" STEALTHFOX_E2E_BINARY="$ROOT_FF" GEOIP_USED_OUT="$(dirname "$GEOIP_USED_OUT")/geoip-used-local-preconnect.json" \
+            python -u -m pytest tests/test_a_refused_preconnect_to_a_local_address_keeps_its_attempt_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rs -v --junitxml="$RUNNER_TEMP/local-preconnect-e2e.xml"
+          python - "$RUNNER_TEMP/local-preconnect-e2e.xml" <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          root = ET.parse(sys.argv[1]).getroot()
+          suite = root if root.tag == "testsuite" else root.find("testsuite")
+          counts = {k: int(suite.get(k, 0)) for k in ("tests", "failures", "errors", "skipped")}
+          print(counts)
+          sys.exit(0 if counts == {"tests": 1, "failures": 0, "errors": 0, "skipped": 0} else 1)
+          PY
       - name: Mozilla reachable again (the rules of the block removed, whatever happened)
         if: always() && inputs.mozilla_unreachable
         shell: bash
@@ -4145,6 +4214,57 @@ jobs:
           counts = {k: int(suite.get(k, 0)) for k in ("tests", "failures", "errors", "skipped")}
           print(counts)
           sys.exit(0 if counts == {"tests": 4, "failures": 0, "errors": 0, "skipped": 0} else 1)
+          PY
+      # tests/test_a_refused_h3_address_leaves_nothing_of_the_attempt_behind_the_proxy_e2e.py, a file of the row wrapper.e2e.doh, which no other job of this file runs. Retail Firefox 159 and ours on the lab's loopback, on the engine the core of the lab seals; its verdict is its own.
+      # The limit of the step, 2 minutes, is the double of its longest measured duration (48 s) rounded up to a whole minute.
+      - name: A refused HTTP/3 address behind a proxy leaves nothing alive, retail and ours (part 4)
+        if: (success() || failure()) && matrix.part == 4
+        timeout-minutes: 2
+        env:
+          PYTHONUNBUFFERED: "1"
+        run: |
+          GEOIP_USED_OUT="$(dirname "$GEOIP_USED_OUT")/geoip-used-refused-h3.json" INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_a_refused_h3_address_leaves_nothing_of_the_attempt_behind_the_proxy_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rs -v --junitxml="$RUNNER_TEMP/refused-h3-e2e.xml"
+          python - "$RUNNER_TEMP/refused-h3-e2e.xml" <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          root = ET.parse(sys.argv[1]).getroot()
+          suite = root if root.tag == "testsuite" else root.find("testsuite")
+          counts = {k: int(suite.get(k, 0)) for k in ("tests", "failures", "errors", "skipped")}
+          print(counts)
+          sys.exit(0 if counts == {"tests": 3, "failures": 0, "errors": 0, "skipped": 0} else 1)
+          PY
+      # tests/test_a_refused_preconnect_leaves_no_attempt_alive_behind_the_proxy_e2e.py, a file of the row wrapper.e2e.doh, which no other job of this file runs. Retail Firefox 159 and ours on the lab's loopback, on the engine the core of the lab seals; its verdict is its own.
+      # The limit of the step, 1 minute, is the double of its longest measured duration (20 s) rounded up to a whole minute.
+      - name: A refused preconnect to an HTTP/3 address, retail and ours (part 5)
+        if: (success() || failure()) && matrix.part == 5
+        timeout-minutes: 1
+        env:
+          PYTHONUNBUFFERED: "1"
+        run: |
+          GEOIP_USED_OUT="$(dirname "$GEOIP_USED_OUT")/geoip-used-refused-preconnect.json" INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_a_refused_preconnect_leaves_no_attempt_alive_behind_the_proxy_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rs -v --junitxml="$RUNNER_TEMP/refused-preconnect-e2e.xml"
+          python - "$RUNNER_TEMP/refused-preconnect-e2e.xml" <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          root = ET.parse(sys.argv[1]).getroot()
+          suite = root if root.tag == "testsuite" else root.find("testsuite")
+          counts = {k: int(suite.get(k, 0)) for k in ("tests", "failures", "errors", "skipped")}
+          print(counts)
+          sys.exit(0 if counts == {"tests": 1, "failures": 0, "errors": 0, "skipped": 0} else 1)
+          PY
+      # tests/test_a_refused_preconnect_to_a_local_address_keeps_its_attempt_e2e.py, a file of the row wrapper.e2e.doh, which no other job of this file runs. Retail Firefox 159 and ours on the lab's loopback, on the engine the core of the lab seals; its verdict is its own.
+      # The limit of the step, 3 minutes: four browsers in one test, not measured yet.
+      - name: A preconnect to a local address, retail and ours (part 5)
+        if: (success() || failure()) && matrix.part == 5
+        timeout-minutes: 3
+        env:
+          PYTHONUNBUFFERED: "1"
+        run: |
+          GEOIP_USED_OUT="$(dirname "$GEOIP_USED_OUT")/geoip-used-local-preconnect.json" INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_a_refused_preconnect_to_a_local_address_keeps_its_attempt_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rs -v --junitxml="$RUNNER_TEMP/local-preconnect-e2e.xml"
+          python - "$RUNNER_TEMP/local-preconnect-e2e.xml" <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          root = ET.parse(sys.argv[1]).getroot()
+          suite = root if root.tag == "testsuite" else root.find("testsuite")
+          counts = {k: int(suite.get(k, 0)) for k in ("tests", "failures", "errors", "skipped")}
+          print(counts)
+          sys.exit(0 if counts == {"tests": 1, "failures": 0, "errors": 0, "skipped": 0} else 1)
           PY
       - name: Mozilla reachable again (the rules of the block removed, whatever happened)
         if: always() && inputs.mozilla_unreachable
