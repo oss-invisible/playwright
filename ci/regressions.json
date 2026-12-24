@@ -166,7 +166,7 @@
   "replaced": {
    "old": "tests/test_a_request_held_by_a_route_ends_when_its_page_closes_e2e.py::test_a_held_request_fails_once_when_its_page_closes",
    "why": "F278: a closed page says no end for its requests, as stock Firefox; the held request is still let go with its page",
-   "pr": "oss-invisible/playwright#0"
+   "pr": "oss-invisible/playwright#824"
   }
  },
  {
@@ -836,7 +836,7 @@
   ],
   "defect": "the release of a click that opened a popup reached the opener by raising it, which a retail Firefox does not do",
   "fix": "oss-invisible/firefox_antidetect_patch@cacdcfbe0d9b819ca41956afffcdddb320adb2a7",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/playwright#824",
   "added": "2026-12-23",
   "why_os": "the retail reference of a popup is Firefox on Windows: on Linux without a window manager the retail popup takes no focus; ours is read there by the gesture test"
  },
@@ -848,7 +848,7 @@
   ],
   "defect": "the release of a gesture that opened a popup brought the opener back to the front, so the popup was born covered and the opener got a focus it should not get",
   "fix": "oss-invisible/firefox_antidetect_patch@cacdcfbe0d9b819ca41956afffcdddb320adb2a7",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/playwright#824",
   "added": "2026-12-23"
  },
  {
@@ -859,7 +859,7 @@
   ],
   "defect": "a keyup let go behind the popup its keydown opened reached no page, while retail Firefox gives it to the popup in front",
   "fix": "oss-invisible/firefox_antidetect_patch@9c7f7cb3edccebc84efb579e3cf80d29c54f038a",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/playwright#824",
   "added": "2026-12-23"
  },
  {
@@ -1849,7 +1849,7 @@
   ],
   "defect": "The cores of a job are one folder for every xdist worker, and the teardown of a passing test reads the cores it finds there: in run 51347071607 (gate, wrapper.unit.all.linux) the core of the fake engine that tests/test_a_failed_generation_of_the_security_state_keeps_its_evidence.py crashes on purpose (core.python.34038) was read after a passing test of another worker, and the test that made it failed with 'no core file'",
   "fix": "oss-invisible/playwright@23cac8cba72e176fd5de54ed19e8af42449a9fae",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/playwright#824",
   "added": "2026-12-23"
  },
  {
@@ -2074,7 +2074,7 @@
   ],
   "defect": "a popup the engine built slowly lost its page event: its construction had bounds of its own where Playwright has none",
   "fix": "oss-invisible/playwright@5e11d055391fa1fdb2ab7505e0e8a239c9bc7fb0",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/playwright#824",
   "added": "2026-12-23"
  },
  {
@@ -2436,7 +2436,7 @@
   ],
   "defect": "On Windows every launch left a job object handle open in the client for as long as the process lived",
   "fix": "oss-invisible/playwright@3efe5d76c6bd7fba508e3b1ea06116b46868f2e3",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/playwright#824",
   "why_os": "the job object is a Windows kernel object, Linux has no job handle to leave open",
   "added": "2026-12-23"
  },
@@ -3272,7 +3272,7 @@
   ],
   "defect": "a key sent right after a change of window reached a page that did not have the focus yet and was lost on Linux, where the window is activated asynchronously",
   "fix": "oss-invisible/firefox_antidetect_patch@cacdcfbe0d9b819ca41956afffcdddb320adb2a7",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/playwright#824",
   "added": "2026-12-23",
   "why_os": "only GTK activates a window asynchronously: on Windows SetFocus gives the focus before it returns, so the old code has no such race there"
  },
@@ -3283,7 +3283,7 @@
   ],
   "defect": "the late focus-out of the old window could close a dropdown just opened in the new window on Linux",
   "fix": "oss-invisible/firefox_antidetect_patch@cacdcfbe0d9b819ca41956afffcdddb320adb2a7",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/playwright#824",
   "added": "2026-12-23",
   "why_os": "only GTK activates a window asynchronously: on Windows SetFocus gives the focus before it returns, so the old code has no such race there"
  },
@@ -4966,7 +4966,7 @@
   ],
   "defect": "two pages driven together lost the release of the first: a key pressed and never let go, a click that never happened",
   "fix": "oss-invisible/firefox_antidetect_patch@8ac1f45e7fceebc3be77e072568b747e04f9e971",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/playwright#824",
   "added": "2026-12-23"
  },
  {
@@ -5835,7 +5835,7 @@
   ],
   "defect": "the e2e of the shutdown ping looked for the sender by sampling the whole process table while the endpoint slept a fixed time: a round on Windows ended with the ping received and no pass that had seen its task (tasks seen: [])",
   "fix": "oss-invisible/playwright@406cf1c3c7e1195f0596216f63d91cdba00808d7",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/playwright#824",
   "added": "2026-12-23"
  },
  {
@@ -5890,7 +5890,7 @@
   ],
   "defect": "the lab's exit gateway recorded the local port only of the connections opened for an address: a connection the browser asked for by name, as on a road whose DoH did not answer, was counted as one that had left without the proxy (suite.windows.4, job 158090832191)",
   "fix": "oss-invisible/playwright@ca198ac061d11dc6293c36280b866d4a7d47542d",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/playwright#824",
   "added": "2026-12-23"
  },
  {
@@ -5901,7 +5901,7 @@
   ],
   "defect": "a proxy that answers the first CONNECT to the DoH server later than the engine waits at the birth of a road (1.5 s, common among residential proxies) left the road without the DoH for the life of the context: every name went to the proxy, and the lookup never came back when the proxy answered",
   "fix": "oss-invisible/firefox_antidetect_patch@91240fcaae92ce1326de3536e2fc0e501cf49f3a",
-  "pr": "oss-invisible/firefox_antidetect_patch#0",
+  "pr": "oss-invisible/firefox_antidetect_patch#157",
   "added": "2026-12-23"
  },
  {
@@ -6077,7 +6077,7 @@
   "why_os": "retail Firefox leaves the position of a popup to the window manager on Linux, so only Windows has a reference",
   "defect": "the fourth and later popups a page keeps open sat elsewhere than on retail Firefox (the walk used the size a popup was created with, not the size its window has), and a page reads screenX and screenY of each",
   "fix": "oss-invisible/firefox_antidetect_patch@0000000000000000000000000000000000000000",
-  "pr": "oss-invisible/firefox_antidetect_patch#0",
+  "pr": "oss-invisible/firefox_antidetect_patch#157",
   "added": "2026-12-24"
  },
  {
@@ -6198,7 +6198,7 @@
   ],
   "defect": "the host oracle created its ETW session and then added the process provider with `logman update`, which resolves the running session through WMI: it failed with 0x80071068 (ERROR_WMI_GUID_NOT_FOUND) and the Windows host A/B was a lab error with zero differences (job 158304171434, the second candidate)",
   "fix": "oss-invisible/playwright@ba71b0d2518f7e803abd720baab98e848ddc4708",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/playwright#824",
   "added": "2026-12-23"
  },
  {
@@ -6286,7 +6286,7 @@
   ],
   "defect": "a persistent context made with ignore_https_errors asked its DoH again only at a navigation that did not wait for the answer, so whether the first connections carried the name or the address depended on timing",
   "fix": "oss-invisible/firefox_antidetect_patch@94a22b95a74f2cd3b96f087789cd0d4803993ca0",
-  "pr": "oss-invisible/firefox_antidetect_patch#0",
+  "pr": "oss-invisible/firefox_antidetect_patch#157",
   "added": "2026-12-23"
  },
  {
@@ -6297,7 +6297,7 @@
   ],
   "defect": "the A/B oracle of a candidate ended as broken control (exit 2) on both systems: zoom.stealth.screen.min_track_width and .height are emitted by the candidate's core and not by the published one (F141), and no pin or extra_pref can give them to the published side; the bridge now declares them under 'derived' (NEW_PREFS), a row is stale once the published core emits its pref, any other absent pref is still exit 2",
   "fix": "oss-invisible/playwright@725c67b111dc73cc67fa740999afecc615a1e66f",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/playwright#824",
   "added": "2026-12-23"
  },
  {
@@ -6308,7 +6308,7 @@
   ],
   "defect": "the A/B oracle of a candidate ended as broken control (exit 2) on both systems (run 51486927515): zoom.stealth.storage.disk_capacity_kib, a new pref of the candidate's core, was not in the hand written table of the prefs the published core does not emit; the table is gone and the set is derived from what the published core emits",
   "fix": "oss-invisible/playwright@0bfb782c46d53ca6cd7f34a74ffefea401f282e6",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/playwright#824",
   "added": "2026-12-24"
  },
  {
@@ -6356,7 +6356,7 @@
   ],
   "defect": "a WebGL canvas drawn in a worker was read upside down far more often than on retail Firefox: the answer Juggler sent back for the worker's message delayed the worker's first commit",
   "fix": "oss-invisible/firefox_antidetect_patch@ab60f72baa7c01eb30c66e30e22ce16aa7656bdc",
-  "pr": "oss-invisible/firefox_antidetect_patch#0",
+  "pr": "oss-invisible/firefox_antidetect_patch#157",
   "added": "2026-12-23"
  },
  {
@@ -6367,7 +6367,7 @@
   "why_os": "Only the Linux build took the other branch of the shortcut lookup: the Windows build already ignored the logo key, so the case is green there on the old code",
   "defect": "On Linux the arrow keys pressed with the Windows-logo key did nothing in an editable field, while on Windows the logo key is ignored by the editing keys",
   "fix": "oss-invisible/firefox_antidetect_patch@937bf4f33fa5c390e740f2cf7770e68e9d42e908",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/playwright#824",
   "added": "2026-12-23"
  },
  {
@@ -6378,7 +6378,7 @@
   ],
   "defect": "After the client set a popup viewport, window.resizeTo of the popup changed the window and not its content",
   "fix": "oss-invisible/firefox_antidetect_patch@937bf4f33fa5c390e740f2cf7770e68e9d42e908",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/playwright#824",
   "added": "2026-12-23"
  },
  {
@@ -6400,7 +6400,7 @@
   ],
   "defect": "A new profile declared Happy Eyeballs off for its first seconds, while a retail user browses with the rollout on: behind SOCKS5 a new connection waited for the lookup of its name far more often than on a retail user's browser",
   "fix": "oss-invisible/core@e5f9b8f8987ec88c6832251f8df074c261b1858c",
-  "pr": "oss-invisible/core#0",
+  "pr": "oss-invisible/core#527",
   "added": "2026-12-23"
  },
  {
@@ -6411,7 +6411,7 @@
   ],
   "defect": "after requests finished on a reused HTTP/2 connection, the window of every closed page stayed alive in the browser",
   "fix": "oss-invisible/firefox_antidetect_patch@d1d301c79fccc483f13301cb7dc9b8a1f78715ba",
-  "pr": "oss-invisible/firefox_antidetect_patch#0",
+  "pr": "oss-invisible/firefox_antidetect_patch#157",
   "added": "2026-12-23"
  },
  {
@@ -6421,7 +6421,7 @@
   ],
   "defect": "on a display without a window manager that the core did not create, a page read a window with no title bar and no border and maximize did nothing, which no Firefox on Windows shows",
   "fix": "oss-invisible/firefox_antidetect_patch@233bbf5020a25e948ee5b1c743d1fb195f14cb28",
-  "pr": "oss-invisible/firefox_antidetect_patch#0",
+  "pr": "oss-invisible/firefox_antidetect_patch#157",
   "added": "2026-12-23",
   "why_os": "the declared frame of a window is added by our GTK code; on Windows the frame is the system's own"
  },
@@ -6455,7 +6455,7 @@
   ],
   "defect": "behind a proxy slow only to open a connection to the DoH, the confirmation at the birth of a road counted the opening within the time of a lookup, so the first page sent the proxy its name. Red on the fourth candidate of 78 with the same delay on every CONNECT (run 51443343311); green is given by the candidate that carries the fix",
   "fix": "oss-invisible/firefox_antidetect_patch@76fb42ea23a91c01d80b97eb2e6090b1af2d779b",
-  "pr": "oss-invisible/firefox_antidetect_patch#0",
+  "pr": "oss-invisible/firefox_antidetect_patch#157",
   "added": "2026-12-23"
  },
  {
@@ -6466,7 +6466,7 @@
   ],
   "defect": "behind a proxy, a persistent context with a DoH whose every answer is slower than the confirmation is given still made connections by address. Red on 77 (run 51423109003)",
   "fix": "oss-invisible/firefox_antidetect_patch@c0e3cf16eca243288e66ef78d09c5cf30bf6a8ae",
-  "pr": "oss-invisible/firefox_antidetect_patch#0",
+  "pr": "oss-invisible/firefox_antidetect_patch#157",
   "added": "2026-12-23"
  },
  {
@@ -6477,7 +6477,7 @@
   ],
   "defect": "behind a proxy, a persistent context with a DoH that never answers still made connections by address. Red on 77 (run 51423109003)",
   "fix": "oss-invisible/firefox_antidetect_patch@c0e3cf16eca243288e66ef78d09c5cf30bf6a8ae",
-  "pr": "oss-invisible/firefox_antidetect_patch#0",
+  "pr": "oss-invisible/firefox_antidetect_patch#157",
   "added": "2026-12-23"
  },
  {
@@ -6488,7 +6488,7 @@
   "why_os": "the defect exists only on Linux: Windows decodes H.264 and AAC with its own system decoders, so the test is green there on the old engine too",
   "defect": "a page was told it can play H.264 and AAC on every host, and a Linux host without libavcodec could not decode them",
   "fix": "oss-invisible/firefox_antidetect_patch@8eb9e3caeecb305b67d0c5bcd618796494b1573e",
-  "pr": "oss-invisible/firefox_antidetect_patch#0",
+  "pr": "oss-invisible/firefox_antidetect_patch#157",
   "added": "2026-12-24"
  },
  {
@@ -6499,7 +6499,7 @@
   ],
   "defect": "The network A/B read a red when the ACK of the server's SETTINGS went before the first request on one engine and after it on the other, which is when the request arrived, and it did not count a second ACK",
   "fix": "oss-invisible/playwright@bc493093b747276e39e393bf75eae69d5e5cf3de",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/playwright#824",
   "added": "2026-12-24"
  },
  {
@@ -6510,7 +6510,7 @@
   ],
   "defect": "The census image of the Linux distributions copied the engine and the retail Firefox once more for a chmod in a later layer, and the build failed with no space left on the runner",
   "fix": "oss-invisible/playwright@402069cf7913fbb8b8698e736ede71862ca1bbcd",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/playwright#824",
   "added": "2026-12-24"
  },
  {
@@ -6554,7 +6554,7 @@
   ],
   "defect": "behind a SOCKS5 proxy that declares no exit (the name road) on engine 77, with Happy Eyeballs on and a DoH that holds every answer 5 s, the first byte of a fetch of a new name came after 10085 ms where retail Firefox 159 connected directly reads 5060 ms (a ratio of 2.00; gate-only 50643700903, engine final 6 4f2f8ed8, FAILED by assertion on Linux and Windows; green on engine 76); the fix is in the engine and its sha and PR are placeholders (all zeros) until it is merged",
   "fix": "oss-invisible/firefox_antidetect_patch@0000000000000000000000000000000000000000",
-  "pr": "oss-invisible/firefox_antidetect_patch#0",
+  "pr": "oss-invisible/firefox_antidetect_patch#157",
   "added": "2026-12-20"
  },
  {
@@ -6575,7 +6575,7 @@
   ],
   "defect": "the first key sent to a page after another page was opened in its context reached it before it had the focus on Linux: the button did not click and no popup opened (red on the published 77 engine, run 51487892271, green on the engine of candidate 51481304390)",
   "fix": "oss-invisible/firefox_antidetect_patch@cacdcfbe0d9b819ca41956afffcdddb320adb2a7",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/playwright#824",
   "added": "2026-12-24",
   "why_os": "only GTK activates a window asynchronously: on Windows SetFocus gives the focus before it returns, so the old code has no such race there"
  },
@@ -6609,7 +6609,7 @@
   ],
   "defect": "the guard of the launch deadline said blocked when the launch of retail took half of the deadline or more even when ours was below the deadline (run 50877991670: ours 11.1 s, retail 9.1 s, deadline 15 s), where no load of the machine can hide a late launch",
   "fix": "oss-invisible/playwright@e894f325ebfcf9874bc021528f402ec919fd93d7",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/playwright#824",
   "added": "2026-12-24"
  },
  {
@@ -6620,7 +6620,7 @@
   ],
   "defect": "a first click was lost under load: on the engine 77, with eight clients of one served browser, the page saw no event and document.hasFocus() was false, for 19, 25 and 24 clicks of 400 in the three arms (run 51477746274); on the engine 77 the first-click test is red on Linux (run 51492784201: 21, 26 and 20 of 400) and green on Windows; on the candidate engine 78 the test is green on Linux and Windows, 400 clicks in each of the three arms and none lost (run 51497892828, build 20261224012458), and which of its pieces closed it is not isolated, so the fix named is the series commit of the engine that run measured",
   "fix": "oss-invisible/firefox_antidetect_patch@8d55bfc43ebb0901b99a05c08eac626a5a40883e",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/playwright#824",
   "added": "2026-12-24"
  },
  {
@@ -6631,7 +6631,7 @@
   ],
   "defect": "launches of ours that read focus, keys or clicks started Marionette with focusmanager.testmode on, so a change of window activated in a later task and the key left before the focus, on a browser no user runs",
   "fix": "oss-invisible/playwright@289435944e0618033072aca3f3c53cbff2aa1565",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/playwright#824",
   "added": "2026-12-24"
  },
  {
@@ -6642,7 +6642,7 @@
   ],
   "defect": "the dualstack lab read the time of the update timer of Nimbus as the end of its first update and closed the browser with the update in flight: the model of retail had no enrollment (run 51464907043)",
   "fix": "oss-invisible/playwright@69fcea250c9ec175fec4e5aaefcf65faf17fb035",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/playwright#824",
   "added": "2026-12-24"
  },
  {
@@ -6653,7 +6653,7 @@
   ],
   "defect": "a response whose gzip stream is damaged was not cancelled at its first piece: Juggler let pass the refusal of the channel's real listener, so the page heard the error only when the whole body had arrived",
   "fix": "oss-invisible/firefox_antidetect_patch@66a97c73b7904c04404bf13851c380be5971101a",
-  "pr": "oss-invisible/firefox_antidetect_patch#0",
+  "pr": "oss-invisible/firefox_antidetect_patch#157",
   "added": "2026-12-24"
  },
  {
@@ -6664,7 +6664,7 @@
   ],
   "defect": "behind a SOCKS5 proxy whose exit has no IPv6, the engine refused the UDP socket of an HTTP/3 connection to an IPv6 address inside Start(), and the connection attempt and its UDP establisher stayed alive until the browser ended",
   "fix": "oss-invisible/firefox_antidetect_patch@23ce8a9dd83c268b60f3e1e92c12e8cb6feda95c",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/playwright#824",
   "added": "2026-12-23"
  },
  {
@@ -6675,7 +6675,7 @@
   ],
   "defect": "each page drew a hand persona and motion style of its own, so one session moved with several hands",
   "fix": "oss-invisible/core@33651ad6487c58e94b5daffb09ba69f54ce5e5e2",
-  "pr": "oss-invisible/core#0",
+  "pr": "oss-invisible/core#527",
   "added": "2026-12-24"
  },
  {
@@ -6686,7 +6686,7 @@
   ],
   "defect": "a scroll series with a time budget ended up to 8 ms past it: the pacer held back the move next to a notch",
   "fix": "oss-invisible/core@ef07fd091d26c49de284b03a1a50c458aedb10ba",
-  "pr": "oss-invisible/core#0",
+  "pr": "oss-invisible/core#527",
   "added": "2026-12-24"
  },
  {
@@ -6697,7 +6697,7 @@
   ],
   "defect": "a second action on the control the pointer was already on moved it to a new point first, which a hand does not do",
   "fix": "oss-invisible/playwright@479cb9a24f9fb2fd1d293673a0e9d55cea86ee48",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/playwright#824",
   "added": "2026-12-24"
  },
  {
@@ -6708,7 +6708,7 @@
   ],
   "defect": "A retail Firefox that a signal ended on Linux (-11 after Marionette:Quit in the dual-stack matrix, run 51497988589) left no record of the crash, so its signature could not be matched or filed",
   "fix": "oss-invisible/playwright@0219e3620b0c8997f4324602d99e985235586601",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/playwright#824",
   "added": "2026-12-24"
  },
  {
@@ -6730,7 +6730,7 @@
   ],
   "defect": "A push of a release line compared the official suite with main, which holds no lists until the release is merged, so it checked nothing",
   "fix": "oss-invisible/playwright@68cca1da51ff84f1b28caa82cff34e45d6f56330",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/playwright#824",
   "added": "2026-12-24"
  },
  {
@@ -6741,7 +6741,7 @@
   ],
   "defect": "A compare base of a release line without the lists of the official suite gave a green verdict",
   "fix": "oss-invisible/playwright@375d933ab275b142ded7051a12ee5f26ba85aae5",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/playwright#824",
   "added": "2026-12-24"
  },
  {
@@ -6752,7 +6752,7 @@
   ],
   "defect": "The clock guard did not see an absolute time bound whose branch returns a Difference, the form every judge of the matrix uses",
   "fix": "oss-invisible/playwright@4372df8bcd141a15a53f619f4827b5b34d40e773",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/playwright#824",
   "added": "2026-12-24"
  },
  {
@@ -6763,7 +6763,7 @@
   ],
   "defect": "The close of a retail launch waited for and ended processes by number, so a number the system gave to another process was read as the browser still alive",
   "fix": "oss-invisible/playwright@40a4923e24fcc64c218103cdebd2ff5753237b19",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/playwright#824",
   "added": "2026-12-24"
  },
  {
@@ -6774,7 +6774,7 @@
   "why_os": "red on the old engine on Linux only: with the engine of 77 the test failed 3 of 3 on Linux (run 51510155030) and passed 3 of 3 on Windows (run 51510159236), so no red on the old code exists to measure on Windows",
   "defect": "at a declared 60 Hz the median interval of requestAnimationFrame was 17.08 ms on Linux instead of 16.667: the software vsync source rounded each delay down. Red on 77 (run 51510155030)",
   "fix": "oss-invisible/firefox_antidetect_patch@235b9c772689fd5ab627c0bfd186f62dac852d5e",
-  "pr": "oss-invisible/firefox_antidetect_patch#0",
+  "pr": "oss-invisible/firefox_antidetect_patch#157",
   "added": "2026-12-24"
  },
  {
@@ -6928,7 +6928,7 @@
   "why_os": "the defect is a route the Windows network stack keeps (netsh destinationcache); it was measured red on Windows only (runs 51525707141, 51525008385). The Linux leg holds that a stock Firefox started after ours still connects there",
   "defect": "on Windows, WebRTC of this browser left a destination cache entry for 224.0.0.251 on the loopback interface, and the ICE of a stock Firefox started afterwards on the same machine failed",
   "fix": "oss-invisible/firefox_antidetect_patch@235b9c772689fd5ab627c0bfd186f62dac852d5e",
-  "pr": "oss-invisible/firefox_antidetect_patch#0",
+  "pr": "oss-invisible/firefox_antidetect_patch#157",
   "added": "2026-12-24"
  },
  {
@@ -6939,7 +6939,7 @@
   ],
   "defect": "The core renamed the pref of the touch points to Firefox's dom.maxtouchpoints.testing.value and the server still read the old name, so a declared touch PC was refused has_touch as a PC without a touch screen",
   "fix": "oss-invisible/playwright@a12384c30b8e99302d13156e5ab76c6fc0848828",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/playwright#824",
   "added": "2026-12-24"
  },
  {
@@ -6950,7 +6950,7 @@
   ],
   "defect": "The realness gate went red on an exit whose geoip zone is an older name (Asia/Calcutta): the page and the worker report the primary name (Asia/Kolkata), as Firefox does, and the comparison knew the pair only from the other side",
   "fix": "oss-invisible/playwright@c168f1cf58d5de8bbef51c1d575f46c7c406c195",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/playwright#824",
   "added": "2026-12-24"
  },
  {
@@ -6961,7 +6961,7 @@
   ],
   "defect": "An e2e handed `list.append` to a route of the client, which raises AttributeError for a method of a builtin, so the comparison with stock Firefox failed before it compared anything",
   "fix": "oss-invisible/playwright@c7e9191d28dfd79f3699de3c2e40cf89926c17c6",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/playwright#824",
   "added": "2026-12-24"
  },
  {
@@ -6972,7 +6972,7 @@
   ],
   "defect": "The e2e of the password mask under -headless read `plan.prefs`, which a LaunchPlan of the core does not have, so it failed with AttributeError before it launched and measured nothing",
   "fix": "oss-invisible/playwright@802252356b4ce5e24c8c566b887b4cd21d3897c4",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/playwright#824",
   "added": "2026-12-24"
  },
  {
@@ -6983,7 +6983,7 @@
   ],
   "defect": "The lab database test expected the table's zone, and the core declares the name Windows shows (Asia/Calcutta, Australia/Sydney)",
   "fix": "oss-invisible/core@069f7823fb67666df2309e4582f533420ce2d96b",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/playwright#824",
   "added": "2026-12-24"
  },
  {
@@ -6993,7 +6993,7 @@
   ],
   "defect": "The e2e read the display from the Browser the session returned, which has none, and failed with AttributeError before it measured",
   "fix": "oss-invisible/playwright@7ef0739167708ae5a4c6f4605c652ef226f38527",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/playwright#824",
   "added": "2026-12-24",
   "why_os": "the X pointer and the display the core starts exist only on Linux, and the test is collected there only"
  },
@@ -7004,7 +7004,7 @@
   ],
   "defect": "The retail half of a copy and paste read the page only through wrappedJSObject, which the retail window under Marionette did not have, and both tests failed before they compared anything",
   "fix": "oss-invisible/playwright@726e34865f716212a796eac0e45ebc1522e071fe",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/playwright#824",
   "added": "2026-12-24",
   "why_os": "the failing half read a retail window under Marionette, which the test runs on Windows only: on Linux it compares with a record and was not red"
  },
@@ -7027,7 +7027,7 @@
   ],
   "defect": "workflow steps piped into grep -q or head under pipefail: the writer gets SIGPIPE when the reader leaves and the step fails at random",
   "fix": "oss-invisible/playwright@28d0b2c0edd39f71f2700f081f5a611d87f7a3d7",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/playwright#824",
   "added": "2026-12-24"
  },
  {
@@ -7038,7 +7038,7 @@
   ],
   "defect": "A Linux sub-test the Linux retail of the same job fails as often was reported as a difference from Windows retail",
   "fix": "oss-invisible/playwright@c7aa4afb046126259ec4e8f589a2266382d99a43",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/playwright#824",
   "added": "2026-12-24"
  },
  {
@@ -7049,7 +7049,7 @@
   ],
   "defect": "A Linux retail pass that did not hold the sub-test counted as a failure of the runner and explained a failure of ours",
   "fix": "oss-invisible/playwright@230ff8d8d51c2271a5915228716548791f16cb3d",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/playwright#824",
   "added": "2026-12-24"
  },
  {
@@ -7060,7 +7060,7 @@
   ],
   "defect": "a popup whose inline script opened a prompt was not announced: the server waited for the page's reply to a command before announcing it",
   "fix": "oss-invisible/playwright@3d1e0a7f9d5ae2a387f9def987e48043d87d3850",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/playwright#824",
   "added": "2026-12-24"
  },
  {
@@ -7071,7 +7071,7 @@
   ],
   "defect": "a popup whose inline script opened a prompt was not announced: the server waited for the page's reply to a command before announcing it",
   "fix": "oss-invisible/playwright@3d1e0a7f9d5ae2a387f9def987e48043d87d3850",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/playwright#824",
   "added": "2026-12-24"
  },
  {
@@ -7082,7 +7082,7 @@
   ],
   "defect": "a popup whose inline script opened a prompt was not announced: the server waited for the page's reply to a command before announcing it",
   "fix": "oss-invisible/playwright@3d1e0a7f9d5ae2a387f9def987e48043d87d3850",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/playwright#824",
   "added": "2026-12-24"
  },
  {
@@ -7093,7 +7093,7 @@
   ],
   "defect": "a key held by keyboard.press(delay=) on a button that opens a popup was let go to the popup even when let go before the popup had the front: the engine chose the receiver when the command's turn came, not at the instant of the release",
   "fix": "oss-invisible/firefox_antidetect_patch@235b9c772689fd5ab627c0bfd186f62dac852d5e",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/playwright#824",
   "added": "2026-12-24"
  },
  {
@@ -7104,7 +7104,7 @@
   ],
   "defect": "ci/py-lock/published.txt, the control side of every A/B, was written by hand after each publication: until somebody did, the check of the set was red and the oracles compared with a release that was no longer the last",
   "fix": "oss-invisible/playwright@67f77a80a068a1cf90dab654be7486897fb4617f",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/playwright#824",
   "added": "2026-12-24"
  },
  {
@@ -7115,7 +7115,7 @@
   ],
   "defect": "the judge of the official suite died writing its reds when a failure message held a lone surrogate: the verdict job was red and named nothing (run 51528135343)",
   "fix": "oss-invisible/playwright@e4151224f41b0e538892aa6c604c6bc5b27bf6d1",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/playwright#824",
   "added": "2026-12-24"
  },
  {
@@ -7126,7 +7126,7 @@
   ],
   "defect": "the control of the A/B oracle was refused once the candidate computed the codec answers of the declared card with another formula than the published core (gates 51527390354 and 51528135343)",
   "fix": "oss-invisible/playwright@842f79402df0ce1f05486b88d915ed8864b93246",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/playwright#824",
   "added": "2026-12-24"
  },
  {
@@ -7137,7 +7137,7 @@
   ],
   "defect": "the host A/B on Windows was red on every seed because the wrapper names the font manifest by the digest of its content, which differs between two cores (gates 51527390354 and 51528135343)",
   "fix": "oss-invisible/playwright@842f79402df0ce1f05486b88d915ed8864b93246",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/playwright#824",
   "added": "2026-12-24"
  },
  {
@@ -7199,7 +7199,7 @@
   ],
   "defect": "the security state of the CI laboratory had no security_state/, so a launch copied nothing, the core wrote generated_at = 0 and every browser of the tests that lived long enough synced intermediates, OneCRL and the CRLite filters from Mozilla's servers",
   "fix": "oss-invisible/playwright@f182a4e579e58646fb28a2dafdbb8f6b08989bba",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/playwright#824",
   "added": "2026-12-24"
  },
  {
@@ -7221,28 +7221,28 @@
   ],
   "defect": "The install e2e took the private cache of their fixture out of the environment with the inherited variables, so a run used the real cache of the machine",
   "fix": "oss-invisible/playwright@c790c78001fe0aa1e449cb948b8d94743e326f01",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/playwright#824",
   "added": "2026-12-24"
  },
  {
   "test": "tests/test_storage_state_reads_every_visited_origin.py::test_a_surrogate_alone_reads_as_the_replacement_character",
   "defect": "storage_state() answered a surrogate that has no pair in a localStorage value as it is, where Playwright answers U+FFFD (official suite, test_should_serialiser_storage_state_with_lone_surrogates)",
   "fix": "oss-invisible/playwright@a265632f0c4d0a3440cd1645a90f5f60623828ab",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/playwright#824",
   "added": "2026-12-24"
  },
  {
   "test": "tests/test_the_port_of_ours_is_not_the_retail_reference_s.py::test_the_browser_read_by_name_is_not_taken_for_the_one_under_test",
   "defect": "A test that started the retail reference and then read the Marionette of the engine under test without a profile was given the retail's port: the search took the first parent process with a profile, and the retail starts first. Its Marionette already held a session and closed the second connection, so stock_twin.translations was red for a reason outside the engine.",
   "fix": "oss-invisible/playwright@34b8173b0289c97ba2333d1af554124f61c9741f",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/playwright#824",
   "added": "2026-12-24"
  },
  {
   "test": "tests/test_the_host_gate_is_red_for_a_leg_that_left_no_dump.py::test_the_legs_with_a_dump_are_the_expected_ones",
   "defect": "the host gate compared the legs it found: a leg that left no dump was compared with no one and passed in silence",
   "fix": "oss-invisible/playwright@4c441a9b0b9c47fe96eab6ff887cca392f51758c",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/playwright#824",
   "added": "2026-12-24"
  },
  {
@@ -7253,7 +7253,7 @@
   ],
   "defect": "the launch of the server did not tell the core it was behind a proxy: with no security state in the profile the browser fetched Mozilla's security lists through the user's proxy at every start, about 32 MB (run 51563333686)",
   "fix": "oss-invisible/playwright@34df16cb09b8f81489efdc110707e805860d5cfa",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/playwright#824",
   "added": "2026-12-24"
  },
  {
@@ -7264,7 +7264,7 @@
   ],
   "defect": "the scripts of the CI opened commands with text=True and no encoding: on a Windows runner the answer of gh with the commits of the core, which name fonts in non ASCII letters, was decoded as cp1252 and the step 'The engine of the round' died with a UnicodeDecodeError",
   "fix": "oss-invisible/playwright@28963b739c75698ba28637724e3c342dd7941635",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/playwright#824",
   "added": "2026-12-24"
  },
  {
@@ -7297,7 +7297,7 @@
   ],
   "defect": "the A/B oracle gave the published set the candidate's render-noise seed: the candidate takes any positive int32, the published core only the values of its own table, so the control never started (BROKEN CONTROL, no A/A and no A/B); the pin both sides share is now the published core's own value",
   "fix": "oss-invisible/playwright@697c69c26569d1d0668c1d8f247f836b42813ce8",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/playwright#824",
   "added": "2026-12-24"
  },
  {
@@ -7308,7 +7308,7 @@
   ],
   "defect": "a Python child whose output the CI scripts read as UTF-8 wrote it in the code page of the machine: on a Windows runner a non ASCII letter ends the read with a UnicodeDecodeError",
   "fix": "oss-invisible/playwright@94d1e6da9fb2996544f0c23bc71c0e5301d0be7f",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/playwright#824",
   "added": "2026-12-24"
  },
  {
@@ -7319,7 +7319,7 @@
   ],
   "defect": "the part jobs of e2e.yml ran rows that launch Playwright's own Firefox without installing it, and the rows jobs ran the test of the telemetry host without the name in the hosts file: red for how the job was built",
   "fix": "oss-invisible/playwright@09f33b229d266387f93d0449616dee67f17c35ba",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/playwright#824",
   "added": "2026-12-24"
  },
  {
@@ -7341,7 +7341,7 @@
   ],
   "defect": "page.close() was handed whole to a thread of the server's pool, which wrote Page.close when it got the processor: on a loaded machine 35-107 ms after the route.continue before it, so a request the test expected to fail at the close had already been answered",
   "fix": "oss-invisible/playwright@52e26938bfc12c65debd38123e01c5eb5a33b669",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/playwright#824",
   "added": "2026-12-24"
  },
  {
@@ -7352,7 +7352,7 @@
   ],
   "defect": "every CA of the lab had the same name: with the CA of one worker in the Root store of the machine the engine took it for the issuer of the others, a bad signature that ignore_https_errors does not override, and their DoH lookups failed",
   "fix": "oss-invisible/playwright@f710ce02224a7e7a184d75fd3b01930098379a31",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/playwright#824",
   "added": "2026-12-24"
  },
  {
@@ -7363,7 +7363,7 @@
   ],
   "defect": "a hover whose walk ended under a pixel from its point sent one more mousemove beside it, at the same instant as the move onto it",
   "fix": "oss-invisible/playwright@35cdf9e01906e78e2c270572f9f67eb85afc4475",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/playwright#824",
   "added": "2026-12-24"
  },
  {
@@ -7374,7 +7374,7 @@
   ],
   "defect": "the second attempt of an action still counted the walk of the first, so a hover did not step beside a point its mouse was already on and the element got no mousemove",
   "fix": "oss-invisible/playwright@aa2c3be5ad7a9424159874f42ea2503de48df0a6",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/playwright#824",
   "added": "2026-12-24"
  },
  {
@@ -7385,7 +7385,7 @@
   ],
   "defect": "the servers of the upstream suite listened on a port picked earlier in the range of outgoing connections: a connection of the browser had it and the listen failed with 'Address already in use'",
   "fix": "oss-invisible/playwright@c07822346a0c55fde3aa3dbfbd5cca787520eb56",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/playwright#824",
   "added": "2026-12-24"
  },
  {
@@ -7396,7 +7396,7 @@
   ],
   "defect": "scripts/ci_ab_network.py judged the cores by the list of known Mozilla defects only in the A/A (exit_lines, control), so every time the published engine left the core of D31 (thread FSBroker at the exit of a -backgroundtask process) the A/B was red by construction: run 51581698206, ab_network-linux, core.FSBroker5467; the A/A of the same run excused it; now both sides of the A/A and of the A/B are judged by the same function and every other core stays red",
   "fix": "oss-invisible/playwright@123bdc56cbea3c993c7d84542cb732830938e35b",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/playwright#824",
   "added": "2026-12-24"
  },
  {
@@ -7407,7 +7407,7 @@
   ],
   "defect": "scripts/ci_ab_oracle.py had the same shape as the network oracle (dump_with_exits judged the cores only with control=True, the A/A): the core of D31 left by either engine of the A/B was red by construction (run 51581698206 showed it on the network oracle); now every dump judges its cores by the list and the A/B report says the known defects",
   "fix": "oss-invisible/playwright@123bdc56cbea3c993c7d84542cb732830938e35b",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/playwright#824",
   "added": "2026-12-24"
  },
  {
@@ -7418,7 +7418,7 @@
   ],
   "defect": "the e2e of the H.264 times was red on Windows now and then: it took one succession of times as the expected one, and stock Firefox 159 gives another one in 1 decode of 200",
   "fix": "oss-invisible/playwright@be59736a38646560cc087ce11c2decf23e284f03",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/playwright#824",
   "added": "2026-12-24"
  },
  {
@@ -7429,7 +7429,7 @@
   ],
   "defect": "page.close is written by the transport worker that takes it, and the answers of an intercepted request were written by another worker with no order between them: the close could leave first and the continue was then never written; an answer to a dialog waits its reading pause on the pool and the close overtook it",
   "fix": "oss-invisible/playwright@22740dbd4d9a4bf1b10453ee6d6fa74402d9fcff",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/playwright#824",
   "added": "2026-12-24"
  },
  {
@@ -7440,7 +7440,7 @@
   ],
   "defect": "page.close written by the transport worker that takes it left ahead of a call of the page not awaited and still to write its first command (goto, evaluate, click): the navigation the client had asked for was never sent",
   "fix": "oss-invisible/playwright@a59110683f176d2fe6f755ba0d0c7462483fb8cc",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/playwright#824",
   "added": "2026-12-24"
  },
  {
@@ -7451,7 +7451,7 @@
   ],
   "defect": "the background process of the browser that sends the telemetry did not have the CA of the lab DoH, refused it and put the name in a CONNECT on a road that accepts addresses",
   "fix": "oss-invisible/playwright@018472c8feeeb5813895da38a70ace74061516fe",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/playwright#824",
   "added": "2026-12-24"
  },
  {
@@ -7462,7 +7462,7 @@
   ],
   "defect": "the telemetry of the browser's parent, named in a CONNECT on the road of the launch, made a browser test red each time a ping left at a moment of its own",
   "fix": "oss-invisible/playwright@07ccfa86463d400591f30e7ec4122e0a7bb43e0a",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/playwright#824",
   "added": "2026-12-24"
  },
  {
@@ -7473,7 +7473,7 @@
   ],
   "defect": "the network A/B was red for two telemetry CONNECTs of the parent in one launch, a number that depends on the moment",
   "fix": "oss-invisible/playwright@07ccfa86463d400591f30e7ec4122e0a7bb43e0a",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/playwright#824",
   "added": "2026-12-24"
  },
  {
@@ -7484,7 +7484,7 @@
   "why_os": "the refusal is of the Windows widget: a window is shown without the focus while the window in front belongs to another program. The Linux widget has no such rule, and the display of the Linux jobs has no window of another program",
   "defect": "with a window of another application in front of the desktop, a popup window was shown without being activated: it heard no focus, the opener no blur, and a key let go then reached the opener",
   "fix": "oss-invisible/firefox_antidetect_patch@33bf397e4cd7c3bead1763d973d1009453afcacc",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/playwright#824",
   "added": "2026-12-24"
  },
  {
@@ -7495,7 +7495,7 @@
   ],
   "defect": "a key and an inserted text were sent from inside a script of the engine's own, so no microtask ran between two listeners of the page: a page that queued one in the first listener of keydown, keypress or keyup read in the second that it had not run, which no key of a user does",
   "fix": "oss-invisible/firefox_antidetect_patch@33bf397e4cd7c3bead1763d973d1009453afcacc",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/playwright#824",
   "added": "2026-12-24"
  },
  {
@@ -7506,7 +7506,7 @@
   ],
   "defect": "a preventDefault() asked in a microtask of a keydown listener came after the key had been handled, so the character was typed; for a key of a user it stops the character",
   "fix": "oss-invisible/firefox_antidetect_patch@33bf397e4cd7c3bead1763d973d1009453afcacc",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/playwright#824",
   "added": "2026-12-24"
  },
  {
@@ -7517,7 +7517,7 @@
   ],
   "defect": "the ceilings of F372 for a new page under Windows were milliseconds taken from the spread inside one machine, so a slower runner went over them with the product unchanged: stock_twin.translations was red for the machine of the job",
   "fix": "oss-invisible/playwright@2be0b5a303fa20f79bab4b3341a6be559a1fa2f8",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/playwright#824",
   "added": "2026-12-24"
  },
  {
@@ -7528,7 +7528,7 @@
   ],
   "defect": "the difference F372 declares was not declared for the longest gap of the same page under Windows, where the published 77 has it too: the rank-sum criterion on 10 loads was red in 2 jobs of 16 with the product unchanged",
   "fix": "oss-invisible/playwright@4ece9c194fcf383a0fa0f9cab1451b9b7bf00215",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/playwright#824",
   "added": "2026-12-24"
  },
  {
@@ -7539,7 +7539,7 @@
   ],
   "defect": "the client of the lab that refuses the certificate of the fake DoH closed with the server's flight still unread, which sends a reset: on Windows the reset discarded the alert at the server, which recorded WinError 10054 and no refusal of its CA, a red of the unit suite that no product change caused",
   "fix": "oss-invisible/playwright@0d20ff304591f90edd4d237d3cc2dc47de49eba6",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/playwright#824",
   "added": "2026-12-24"
  },
  {
@@ -7550,7 +7550,7 @@
   ],
   "defect": "a click, a hover or a check on an element that a scrolling box hides timed out: the engine and the core looked only at the window, saw the element in view and did not scroll the box",
   "fix": "oss-invisible/firefox_antidetect_patch@1cee4b22b58ce4a42ebdbaf27dd3a42ea17d2afb",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/playwright#824",
   "added": "2026-12-24"
  },
  {
@@ -7572,7 +7572,7 @@
   ],
   "defect": "the limit of a step that runs tests was about twice its duration, so a slow runner passed it: run 51605671831, job 159509188925, a step of 3 minutes with three of its four cases passed",
   "fix": "oss-invisible/playwright@481b63b3e56c62bc5933d3fa50f4e5e751ee38bb",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/playwright#824",
   "added": "2026-12-24"
  },
  {
@@ -7583,7 +7583,7 @@
   ],
   "defect": "a Windows run compared with a retail reference that read the focus beside the browsers of the other workers: one desktop has one foreground window, and another test's window took it",
   "fix": "oss-invisible/playwright@9e2c92402c6bed77255349e43d0c9ad7a53a2cba",
-  "pr": "oss-invisible/playwright#0",
+  "pr": "oss-invisible/playwright#824",
   "added": "2026-12-24"
  }
 ]
