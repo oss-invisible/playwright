@@ -70,7 +70,8 @@
       "decodingInfo with a key system answers the declared values",
       "a WebGL context enforces the limits it declares",
       "the name of a frame is what its element says when it changes, on the same site and on another",
-      "behind a proxy, a page of a context that alone believes the certificate of the DoH server is asked of the proxy by its name"
+      "behind a proxy, a page of a context that alone believes the certificate of the DoH server is asked of the proxy by its name",
+      "a response() asked while the server still holds the answer, on a page that then closes or crashes, ends as on Playwright's own Firefox"
     ],
     "files": {
       "tests/test_doh_through_the_proxy_e2e.py": "behind a proxy, a DoH slow only to open a connection is confirmed and the page is reached by address; one whose every answer comes later than the time of the confirmation, or never, leaves the name to the proxy, and one whose every answer comes inside it is confirmed; an older engine does not run it; behind a proxy whose DoH only a context made with ignore_https_errors believes, the CONNECT of its page carries the name; on an older engine the hosts of the CONNECT are printed",
@@ -94,7 +95,8 @@
       "tests/test_webgl_declared_limits_e2e.py": "a call past a declared limit is refused with the retail error; on an older engine the context takes it",
       "tests/test_the_engine_decodes_h264_and_aac_without_the_host_libavcodec_e2e.py": "H.264 and AAC decode with the host's libavcodec hidden",
       "tests/test_the_name_of_a_frame_is_what_its_element_says_e2e.py": "frame.name follows a rename, a name set after the frame is appended and a name set before a cross-site navigation while the embedder is busy; on an older engine the name of a frame of another site does not follow its element",
-      "tests/test_every_road_reads_one_value_e2e.py": "every road of a page reads an OPFS name with a backslash as the retail of Windows does on Linux too; on an older engine Linux creates the file (declared as BEFORE_78_ON_LINUX)"
+      "tests/test_every_road_reads_one_value_e2e.py": "every road of a page reads an OPFS name with a backslash as the retail of Windows does on Linux too; on an older engine Linux creates the file (declared as BEFORE_78_ON_LINUX)",
+      "tests/test_a_response_asked_before_it_arrives_ends_as_on_stock_e2e.py": "a response() asked while the server still holds the answer, on a page that then closes or crashes, ends as on Playwright's own Firefox; on an older engine the request ends before the page goes and the two cases are not compared"
     }
   }
 }

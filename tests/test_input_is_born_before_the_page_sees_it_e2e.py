@@ -100,7 +100,7 @@ def test_a_press_a_release_and_a_wheel_are_born_the_latency_the_client_declares_
         page = browser.new_page()
         page.set_content(FAR_PAGE)
         # older than the latency, so a birth in the past is still after the document's start and the time stamp stays above zero
-        page.wait_for_timeout(2500)
+        page.wait_for_function("age => performance.now() > age", arg=FAR_LATENCY_MS + 500)
         page.mouse.down()
         page.mouse.up()
         page.mouse.wheel(0, 100)

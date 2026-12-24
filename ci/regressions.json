@@ -6043,17 +6043,6 @@
   "added": "2026-12-23"
  },
  {
-  "test": "tests/test_pointer_server.py::test_a_point_that_is_covered_is_walked_to_only_once_the_action_is_ready",
-  "os": [
-   "linux",
-   "windows"
-  ],
-  "defect": "a click that first had to scroll to its element or wait for it, with the cursor on, pressed without moving the pointer to it",
-  "fix": "oss-invisible/playwright@e68584e239b5d86812203fff526e74181802dd84",
-  "pr": "oss-invisible/playwright#770",
-  "added": "2026-12-23"
- },
- {
   "test": "tests/test_pointer_server.py::test_a_walk_the_engine_stops_half_way_still_presses_the_chosen_point",
   "os": [
    "linux",
@@ -6773,17 +6762,6 @@
   "added": "2026-12-24"
  },
  {
-  "test": "tests/test_a_request_held_by_a_route_ends_when_its_page_closes_e2e.py::test_a_held_request_fails_once_when_its_page_closes",
-  "os": [
-   "linux",
-   "windows"
-  ],
-  "defect": "a request a route held when its page closed never ended: closing the page did not close the page's network, so no requestfailed came for the request and the browser kept it, with its channel and the page's stored response bodies, for as long as it ran; the page's network now ends with the page and the held request fails with NS_BINDING_ABORTED before the close is answered",
-  "fix": "oss-invisible/firefox_antidetect_patch@4170501e453abe0970cd595af9f7ca73248ea206",
-  "pr": "oss-invisible/firefox_antidetect_patch#116",
-  "added": "2026-12-08"
- },
- {
   "test": "tests/test_the_frames_of_request_animation_frame_keep_the_declared_rhythm_e2e.py::test_the_median_frame_interval_is_one_declared_period",
   "os": [
    "linux"
@@ -6955,7 +6933,7 @@
    "windows"
   ],
   "defect": "The core renamed the pref of the touch points to Firefox's dom.maxtouchpoints.testing.value and the server still read the old name, so a declared touch PC was refused has_touch as a PC without a touch screen",
-  "fix": "oss-invisible/playwright@2fef8b68e7c4b483fbee1bee05ebbdbbf6572bc8",
+  "fix": "oss-invisible/playwright@a12384c30b8e99302d13156e5ab76c6fc0848828",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-24"
  },
@@ -6966,7 +6944,7 @@
    "windows"
   ],
   "defect": "The realness gate went red on an exit whose geoip zone is an older name (Asia/Calcutta): the page and the worker report the primary name (Asia/Kolkata), as Firefox does, and the comparison knew the pair only from the other side",
-  "fix": "oss-invisible/playwright@67e11765a66f696b4d64daf4f280351fc0b39223",
+  "fix": "oss-invisible/playwright@c168f1cf58d5de8bbef51c1d575f46c7c406c195",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-24"
  },
@@ -6977,7 +6955,7 @@
    "windows"
   ],
   "defect": "An e2e handed `list.append` to a route of the client, which raises AttributeError for a method of a builtin, so the comparison with stock Firefox failed before it compared anything",
-  "fix": "oss-invisible/playwright@5fb8800e9db3741fe1fbd9ee10e5754f7bb3e194",
+  "fix": "oss-invisible/playwright@c7e9191d28dfd79f3699de3c2e40cf89926c17c6",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-24"
  },
@@ -6988,18 +6966,7 @@
    "windows"
   ],
   "defect": "The e2e of the password mask under -headless read `plan.prefs`, which a LaunchPlan of the core does not have, so it failed with AttributeError before it launched and measured nothing",
-  "fix": "oss-invisible/playwright@ddf291c6f12cb9991126fab99f47982aa3bcaf3d",
-  "pr": "oss-invisible/playwright#0",
-  "added": "2026-12-24"
- },
- {
-  "test": "tests/test_pointer_server.py::test_a_point_that_is_covered_is_walked_to_only_once_the_action_is_ready",
-  "os": [
-   "linux",
-   "windows"
-  ],
-  "defect": "A core that scrolls to another alignment after a covered point asked the fake injected scripts of the wrapper for scroll_element, which they lacked: two unit tests failed with AttributeError",
-  "fix": "oss-invisible/playwright@d9e37e26e9dca19127106771453d91e91d2986d8",
+  "fix": "oss-invisible/playwright@802252356b4ce5e24c8c566b887b4cd21d3897c4",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-24"
  },
@@ -7010,7 +6977,7 @@
    "windows"
   ],
   "defect": "The lab database test expected the table's zone, and the core declares the name Windows shows (Asia/Calcutta, Australia/Sydney)",
-  "fix": "oss-invisible/playwright@9fe1690b9bedef474b1826b239f40e76389c5d06",
+  "fix": "oss-invisible/playwright@62fa2bef0584ff8b27de5896177a3d0a60bafcc2",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-24"
  },
@@ -7020,9 +6987,10 @@
    "linux"
   ],
   "defect": "The e2e read the display from the Browser the session returned, which has none, and failed with AttributeError before it measured",
-  "fix": "oss-invisible/playwright@c4812a2bb15d9625de04ad5425cf68d46449d403",
+  "fix": "oss-invisible/playwright@7ef0739167708ae5a4c6f4605c652ef226f38527",
   "pr": "oss-invisible/playwright#0",
-  "added": "2026-12-24"
+  "added": "2026-12-24",
+  "why_os": "the X pointer and the display the core starts exist only on Linux, and the test is collected there only"
  },
  {
   "test": "tests/test_copied_html_is_shaped_as_on_windows_e2e.py::test_a_contenteditable_reads_the_fragment_of_a_copy",
@@ -7030,9 +6998,10 @@
    "windows"
   ],
   "defect": "The retail half of a copy and paste read the page only through wrappedJSObject, which the retail window under Marionette did not have, and both tests failed before they compared anything",
-  "fix": "oss-invisible/playwright@a78f449a0b36f6721c7e7133311635a33ee419f5",
+  "fix": "oss-invisible/playwright@726e34865f716212a796eac0e45ebc1522e071fe",
   "pr": "oss-invisible/playwright#0",
-  "added": "2026-12-24"
+  "added": "2026-12-24",
+  "why_os": "the failing half read a retail window under Marionette, which the test runs on Windows only: on Linux it compares with a record and was not red"
  },
  {
   "test": "tests/test_ci_linux_legs_read_no_mirror.py::test_a_root_that_is_a_package_stays_one_when_apt_cache_still_writes_after_the_first_line",
@@ -7053,7 +7022,8 @@
   ],
   "defect": "workflow steps piped into grep -q or head under pipefail: the writer gets SIGPIPE when the reader leaves and the step fails at random",
   "fix": "oss-invisible/playwright@28d0b2c0edd39f71f2700f081f5a611d87f7a3d7",
-  "pr": "oss-invisible/playwright#0"
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
  },
  {
   "test": "tests/test_wpt_bank_judge.py::test_a_linux_count_the_linux_retail_shares_is_not_a_difference",
@@ -7140,7 +7110,8 @@
   ],
   "defect": "the judge of the official suite died writing its reds when a failure message held a lone surrogate: the verdict job was red and named nothing (run 51528135343)",
   "fix": "oss-invisible/playwright@e4151224f41b0e538892aa6c604c6bc5b27bf6d1",
-  "pr": "oss-invisible/playwright#0"
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
  },
  {
   "test": "tests/test_ab_oracle.py::test_a_pref_the_two_cores_compute_with_another_formula_is_given_to_the_published_side_as_the_candidates",
@@ -7150,7 +7121,8 @@
   ],
   "defect": "the control of the A/B oracle was refused once the candidate computed the codec answers of the declared card with another formula than the published core (gates 51527390354 and 51528135343)",
   "fix": "oss-invisible/playwright@842f79402df0ce1f05486b88d915ed8864b93246",
-  "pr": "oss-invisible/playwright#0"
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
  },
  {
   "test": "tests/test_ab_host.py::test_the_digest_of_the_font_manifest_is_not_a_difference_and_the_rest_of_its_path_is",
@@ -7160,7 +7132,8 @@
   ],
   "defect": "the host A/B on Windows was red on every seed because the wrapper names the font manifest by the digest of its content, which differs between two cores (gates 51527390354 and 51528135343)",
   "fix": "oss-invisible/playwright@842f79402df0ce1f05486b88d915ed8864b93246",
-  "pr": "oss-invisible/playwright#0"
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
  },
  {
   "test": "tests/test_ci_verdict.py::test_a_retirement_of_a_suite_born_after_the_list_compared_is_left_out_and_the_others_still_count",
@@ -7172,5 +7145,16 @@
   "fix": "oss-invisible/playwright@68c467471b33d66d089b6549233fced4a1af5f34",
   "pr": "oss-invisible/playwright#818",
   "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_pointer_server.py::test_a_point_that_is_covered_is_walked_to_only_once_the_action_is_ready",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a click that first had to scroll to its element or wait for it, with the cursor on, pressed without moving the pointer to it; and a core that scrolls to another alignment after a covered point asked the fake injected scripts of the wrapper for scroll_element, which they lacked: two unit tests failed with AttributeError",
+  "fix": "oss-invisible/playwright@e68584e239b5d86812203fff526e74181802dd84",
+  "pr": "oss-invisible/playwright#770",
+  "added": "2026-12-23"
  }
 ]

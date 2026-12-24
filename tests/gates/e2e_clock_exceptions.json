@@ -183,6 +183,6 @@
   {"file": "test_window_occlusion_e2e.py", "scope": "<module>.COUNTING_PAGE", "rule": "js-timer", "nth": 1, "kind": "instrument", "reason": "The 10 ms interval of the page is what is measured: whether its timers run or are throttled to 1000 ms. The wait ends as soon as 30 ticks and frames passed; 10 s is over three times what a running page needs at 3 per second, and a throttled one cannot reach them."}
  ],
  "debt": [
-
+  {"file": "test_a_doh_that_goes_mute_e2e.py", "scope": "test_a_doh_that_stops_answering_does_not_hold_the_next_names", "rule": "bound", "nth": 4, "class": "B", "reason": "An absolute upper bound on a duration is a verdict on the machine: compare with a control measured in the same run, or assert the order of the events."}
  ]
 }
