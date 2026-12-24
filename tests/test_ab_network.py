@@ -1565,6 +1565,17 @@ def test_the_telemetry_connects_of_the_browsers_parent_are_counted_in_the_eviden
     two = compare(side("a", []), side("b", ["browser:parent"] * 2))
     assert two["verdict"] == "green" and two["differences"] == [], (two["problems"], two["differences"])      # pings at the close: how many depends on the moment
     assert two["telemetry_connects"][two["b"]] == {"11": {"exit-pings": 2}}
+    # an opener the lab looked for and did not find is an error of the lab, red by name on each side, even when the two sides are the same
+    monkeypatch.setattr(ab, "TELEMETRY_CONNECTS", {})
+    with ab.Lab(host="127.0.0.1") as lab:
+        lab.rec.event("connect", target=TELEMETRY, opener="unknown")
+        ab.note_telemetry(lab, 11, "idle-c2")
+    lost = [side("a", []), side("b", [])]
+    for t in lost:
+        t["evidence"] = {"telemetry_connects": copy.deepcopy(ab.TELEMETRY_CONNECTS)}
+    named = compare(*lost)
+    assert named["verdict"] == "red" and named["differences"] == []
+    assert len([p for p in named["problems"] if "did not find who opened" in p]) == 2, named["problems"]
     for other in ("other:pingsender.exe", None):
         red = compare(side("a", []), side("b", [other]))
         assert red["verdict"] == "red" and any("/idle/exit_pings/counts/" + TELEMETRY in d["path"] for d in red["differences"])
