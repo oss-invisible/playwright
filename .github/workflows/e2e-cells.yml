@@ -1,7 +1,14 @@
-# Probe only, never to be merged: the 71 seeds of the coherence bench on the candidate of reading 3.
+# Probe only, never to be merged: the 71 seeds of the coherence bench on the candidate of reading 4.
 name: e2e cells
 on:
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      side:
+        description: linux or windows
+        required: true
+      linux_run:
+        description: run that holds the linux readings
+        required: false
 permissions:
   contents: read
   actions: read
@@ -15,14 +22,16 @@ jobs:
       caller: cells
   linux-deps:
     name: linux-deps-seeds
+    if: inputs.side == 'linux'
     uses: ./.github/workflows/linux-deps.yml
     with:
       name: e2e-seeds
       packages: xvfb strace gdb elfutils iproute2 nftables libnss3-tools
-      playwright_wrapper_ref: 836a6594ed69f5f56e2881da58e222a380e395fc
+      playwright_wrapper_ref: 3a48c7f69c9ab5acbf6ef200e15c0e7a0e14ee40
   linux:
     name: seeds (linux, block ${{ matrix.block }})
     needs: [core-on-index, linux-deps]
+    if: inputs.side == 'linux'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
@@ -40,14 +49,14 @@ jobs:
     - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
       with:
         fetch-depth: 1
-        ref: 836a6594ed69f5f56e2881da58e222a380e395fc
-    - name: the bench of this probe over the wrapper of reading 3
+        ref: 3a48c7f69c9ab5acbf6ef200e15c0e7a0e14ee40
+    - name: the bench of this probe over the wrapper of reading 4
       shell: bash
       run: 'set -euo pipefail
 
         git fetch -q --depth 1 origin "$GITHUB_SHA"
 
-        git checkout -q FETCH_HEAD -- tests/_coherence.py tests/test_every_road_reads_one_value_e2e.py scripts/coherence_judge.py .github/probe_seeds.py
+        git checkout -q FETCH_HEAD -- .github/probe_seeds.py
 
         python .github/probe_seeds.py'
     - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
@@ -65,9 +74,9 @@ jobs:
       uses: ./.github/actions/core-from-branch
       with:
         artifact: ${{ needs.core-on-index.outputs.artifact }}
-    - name: the core of reading 3
+    - name: the core of reading 4
       shell: bash
-      run: python -m pip install --no-deps --force-reinstall "invisible-core @ git+https://github.com/oss-invisible/core@64a5e94a97bcbda94cd7cc8b774c3df9eecb6a7b"
+      run: python -m pip install --no-deps --force-reinstall "invisible-core @ git+https://github.com/oss-invisible/core@b78feea18429749cb4c40a867f98196777884994"
     - name: The Linux packages (the run's linux-deps-e2e job, no mirror)
       uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
       with:
@@ -107,12 +116,12 @@ jobs:
       shell: bash
       env:
         GH_TOKEN: ${{ github.token }}
-      run: python scripts/ci_engine_candidate.py set --run-id 51510661421 --line 78 --core-sha 64a5e94a97bcbda94cd7cc8b774c3df9eecb6a7b
+      run: python scripts/ci_engine_candidate.py set --run-id 51519461973 --line 78 --core-sha b78feea18429749cb4c40a867f98196777884994
     - name: The engine of the round
       uses: ./.github/actions/engine
       with:
         core-source: branch
-        core-sha: 64a5e94a97bcbda94cd7cc8b774c3df9eecb6a7b
+        core-sha: b78feea18429749cb4c40a867f98196777884994
     - name: The GeoIP database (made by the repository, same bytes every run)
       shell: bash
       run: python scripts/ci_lab_geoip.py build
@@ -133,6 +142,7 @@ jobs:
   windows:
     name: seeds (windows, block ${{ matrix.block }})
     needs: [core-on-index]
+    if: inputs.side == 'windows'
     runs-on: windows-latest
     timeout-minutes: 60
     env:
@@ -155,14 +165,14 @@ jobs:
     - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
       with:
         fetch-depth: 1
-        ref: 836a6594ed69f5f56e2881da58e222a380e395fc
-    - name: the bench of this probe over the wrapper of reading 3
+        ref: 3a48c7f69c9ab5acbf6ef200e15c0e7a0e14ee40
+    - name: the bench of this probe over the wrapper of reading 4
       shell: bash
       run: 'set -euo pipefail
 
         git fetch -q --depth 1 origin "$GITHUB_SHA"
 
-        git checkout -q FETCH_HEAD -- tests/_coherence.py tests/test_every_road_reads_one_value_e2e.py scripts/coherence_judge.py .github/probe_seeds.py
+        git checkout -q FETCH_HEAD -- .github/probe_seeds.py
 
         python .github/probe_seeds.py'
     - name: The runner's screen is 1920x1080, larger than the browser window is tall (read back)
@@ -193,9 +203,9 @@ jobs:
       uses: ./.github/actions/core-from-branch
       with:
         artifact: ${{ needs.core-on-index.outputs.artifact }}
-    - name: the core of reading 3
+    - name: the core of reading 4
       shell: bash
-      run: python -m pip install --no-deps --force-reinstall "invisible-core @ git+https://github.com/oss-invisible/core@64a5e94a97bcbda94cd7cc8b774c3df9eecb6a7b"
+      run: python -m pip install --no-deps --force-reinstall "invisible-core @ git+https://github.com/oss-invisible/core@b78feea18429749cb4c40a867f98196777884994"
     - name: The security state (a fixed directory of the repository)
       shell: bash
       run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
@@ -203,12 +213,12 @@ jobs:
       shell: bash
       env:
         GH_TOKEN: ${{ github.token }}
-      run: python scripts/ci_engine_candidate.py set --run-id 51510661421 --line 78 --core-sha 64a5e94a97bcbda94cd7cc8b774c3df9eecb6a7b
+      run: python scripts/ci_engine_candidate.py set --run-id 51519461973 --line 78 --core-sha b78feea18429749cb4c40a867f98196777884994
     - name: The engine of the round
       uses: ./.github/actions/engine
       with:
         core-source: branch
-        core-sha: 64a5e94a97bcbda94cd7cc8b774c3df9eecb6a7b
+        core-sha: b78feea18429749cb4c40a867f98196777884994
     - name: The GeoIP database (made by the repository, same bytes every run)
       run: python scripts/ci_lab_geoip.py build
     - name: The retail Firefox 159.0 (fetched, signature and sha256 verified, never installed)
@@ -231,25 +241,31 @@ jobs:
   judge:
     name: linux against the retail of windows
     needs: [linux, windows]
-    if: always()
+    if: always() && inputs.side == 'windows'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
     - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
       with:
         fetch-depth: 1
-        ref: 836a6594ed69f5f56e2881da58e222a380e395fc
-    - name: the bench of this probe over the wrapper of reading 3
+        ref: 3a48c7f69c9ab5acbf6ef200e15c0e7a0e14ee40
+    - name: the bench of this probe over the wrapper of reading 4
       shell: bash
       run: 'set -euo pipefail
 
         git fetch -q --depth 1 origin "$GITHUB_SHA"
 
-        git checkout -q FETCH_HEAD -- tests/_coherence.py tests/test_every_road_reads_one_value_e2e.py scripts/coherence_judge.py .github/probe_seeds.py
+        git checkout -q FETCH_HEAD -- .github/probe_seeds.py
 
         python .github/probe_seeds.py'
     - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
       with:
         pattern: readings-*
         path: ${{ runner.temp }}/readings
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+      with:
+        pattern: readings-linux-*
+        path: ${{ runner.temp }}/readings
+        run-id: ${{ inputs.linux_run }}
+        github-token: ${{ github.token }}
     - run: python scripts/coherence_judge.py "$RUNNER_TEMP/readings"
