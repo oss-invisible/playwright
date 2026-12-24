@@ -2007,7 +2007,8 @@
    "tests/test_wait_for_timeout.py",
    "tests/test_webgl_declared_limits_e2e.py",
    "tests/test_a_worker_measuring_text_while_the_page_lays_it_out_does_not_hang_e2e.py",
-   "tests/test_no_motion_sensor_event_reaches_a_page_e2e.py"
+   "tests/test_no_motion_sensor_event_reaches_a_page_e2e.py",
+   "tests/test_playready_names_answer_like_windows_e2e.py"
   ],
   "marker": "e2e",
   "needs_root": false,
@@ -2231,6 +2232,7 @@
    "tests/test_no_popup_is_left_when_a_page_closes_e2e.py",
    "tests/test_nothing_of_a_context_leaves_but_through_its_proxy_e2e.py",
    "tests/test_persistent_profile_keeps_state.py",
+   "tests/test_playready_names_answer_like_windows_e2e.py",
    "tests/test_preload_newtab_turns_the_privileged_about_process_off_e2e.py",
    "tests/test_proxy_http_auth_e2e.py",
    "tests/test_proxy_reaches_the_browser.py",
