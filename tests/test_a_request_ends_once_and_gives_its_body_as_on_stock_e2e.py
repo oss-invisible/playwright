@@ -16,6 +16,7 @@ import pytest
 from _popup_geometry import in_a_thread_of_its_own
 from _servers import LocalServer
 from _stock_twin import stock_client
+from _waits import wait_until
 
 pytestmark = pytest.mark.e2e
 
@@ -111,6 +112,15 @@ def _told(browser, port):
     with second.expect_request("**/held-closed"):
         second.evaluate("() => { fetch('/held-closed'); }")
     second.close()
+    # The same with the request held by a route that never answers it.
+    third = context.new_page()
+    held_routes = []
+    third.route("**/held-routed", held_routes.append)
+    third.goto("http://127.0.0.1:%d/empty-page-routed" % port)
+    third.evaluate("() => { fetch('/held-routed'); }")
+    wait_until(lambda: held_routes, 30, lambda: third.wait_for_timeout(50))
+    assert held_routes, "broken control: the route handler never had the request"
+    third.close()
     page.evaluate("1")
     told = {}
     for request, how in ends:
@@ -142,6 +152,8 @@ def test_a_request_ends_once_and_gives_its_body_as_on_stock(firefox_binary):
             ours = _told(browser, port)
     control = "broken control: stock told %r" % stock
     assert ASKED <= set(stock), control
+    # Stock says no end for what a closed page was loading, held by the server or by a route.
+    assert not [url for url in stock if url.endswith(("/held-closed", "/held-routed"))], control
     assert all(len(ends) == 1 for ends in stock.values()), control
     for path in ("/aborted", "/held"):
         assert stock["http://127.0.0.1:PORT" + path] == [("failed", None)], control
