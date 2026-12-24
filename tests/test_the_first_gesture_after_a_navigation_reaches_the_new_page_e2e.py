@@ -14,10 +14,12 @@ goes to the old target with or without the fix. Each round of the wheel therefor
 from __future__ import annotations
 
 import asyncio
+import contextlib
 from functools import partial
 
 import pytest
 from _fission_frames import Sites, launch, new_page, wait_for
+from _goback_evidence import goback_evidence
 
 pytestmark = pytest.mark.e2e
 
@@ -54,7 +56,9 @@ def _heard(page, event):
 @pytest.mark.parametrize("way", ["goto", "go_back"])
 @pytest.mark.parametrize("kind", sorted(EVENTS))
 def test_the_first_gesture_after_a_navigation_reaches_the_new_page(firefox_binary, kind, way):
-    with Sites() as sites:
+    # A red walk over go_back says where the request stopped (tests/_goback_evidence.py).
+    evidence = goback_evidence("goback-%s" % kind) if way == "go_back" else contextlib.nullcontext()
+    with evidence, Sites() as sites:
         framed = PAGE + "<iframe src='%s'></iframe>"
         sites.route("B", "/child", "<!doctype html>child", headers=CACHEABLE)
         sites.route("A", "/framed", lambda handler: framed % sites.url("B", "/child"), headers=CACHEABLE)
