@@ -408,7 +408,7 @@
   "exact": true,
   "tests": [
    "tests/test_a_tooltip_opens_at_the_pointer_e2e.py",
-    "tests/test_a_popup_of_a_download_reads_no_url_as_on_stock_e2e.py"
+   "tests/test_a_popup_of_a_download_reads_no_url_as_on_stock_e2e.py"
   ],
   "marker": "e2e",
   "needs_root": false,
