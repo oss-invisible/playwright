@@ -130,4 +130,4 @@ when the problem is the page rather than the capture.
 *Written while maintaining [invisible_playwright](https://github.com/oss-invisible/playwright),
 a Firefox patched at the C++ level driven by stock Playwright.*
 
-If your screenshots carry noise, upgrade: `pip install -U invisible-playwright`.
+If your screenshots carry noise, upgrade: `uv pip install -U invisible-playwright`.

@@ -212,7 +212,7 @@ jobs:
       - name: Run reporter's exact InvisiblePlaywright snippet
         shell: python
         run: |
-          import asyncio, json, os
+          import asyncio, importlib.resources, json, os
 
           from invisible_playwright.async_api import InvisiblePlaywright
 
