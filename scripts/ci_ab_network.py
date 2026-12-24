@@ -2035,11 +2035,15 @@ def _resumed(tls: Dict[str, Any]) -> bool:
 
 
 def _frames_of_its_own(h2: Dict[str, Any]) -> List[str]:
-    """The types of the frames a client sends before its first request on its own, in order: all but the SETTINGS(ACK). The ACK answers the SETTINGS of the server, so it goes before or after
-    the first request by when the request arrives, not by what the engine is: Firefox retail and the engine give the same order for the same moment of arrival (study run 51466714894, a page
-    that preconnects and starts its request on an event of the server: ACK first 60 of 60 when the request starts before the preface or before the ACK is in, 0 of 60 when the server holds its
-    SETTINGS 5 or 50 ms, on both). The ACK is compared apart, by how many the client sends on the whole connection."""
-    return [t for t, flags in zip(h2["frame_types_before_the_first_request"], h2["frame_flags_before_the_first_request"]) if not (t == "SETTINGS" and "ACK" in flags)]
+    """The types of the frames a client sends before its first request, in order, without a SETTINGS(ACK) that is the LAST of them. The ACK answers the SETTINGS of the server, so it goes
+    just before or just after the first HEADERS by when the request arrives, not by what the engine is: in study run 51466714894 (a page that preconnects and starts its request on an event
+    of the server; Firefox retail direct, the engine behind SOCKS5) a request that starts on the preface with the server's SETTINGS not held, or on the ACK of the client, sends the ACK first in
+    60 connections of 60 on every arm; with the SETTINGS held 5 ms in 0 of 60 (3 of 60 on the arm that gives the proxy the name) and held 50 ms in 0 of 60. No connection sent the ACK anywhere
+    else before the request: an ACK in another place stays in the list. The ACK is also compared apart, by how many the client sends on the whole connection."""
+    types = h2["frame_types_before_the_first_request"]
+    if types and types[-1] == "SETTINGS" and "ACK" in h2["frame_flags_before_the_first_request"][-1]:
+        return types[:-1]
+    return types
 
 
 def fold_wire(summary: Dict[str, Any], transport_race: bool = False) -> Dict[str, Any]:

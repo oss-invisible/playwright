@@ -586,9 +586,16 @@ def test_the_ack_of_the_settings_may_go_before_or_after_the_first_request_and_a_
 
     assert verdict(ack_first)["verdict"] == "green"
     for count in (0, 2):
-        report = verdict(lambda s: s["connections"][0]["h2"].update(settings_acks_sent_by_client=count))
+        report = verdict(lambda s, count=count: s["connections"][0]["h2"].update(settings_acks_sent_by_client=count))
         assert report["verdict"] == "red", count
         assert any("/h2/settings_acks_sent_by_client" in d["path"] for d in report["differences"]), report["differences"]
+
+    def ack_in_the_middle(summary):
+        h2 = summary["connections"][0]["h2"]
+        h2["frame_types_before_the_first_request"] = ["SETTINGS", "SETTINGS", "WINDOW_UPDATE"]
+        h2["frame_flags_before_the_first_request"] = [[], ["ACK"], []]
+
+    assert verdict(ack_in_the_middle)["verdict"] == "red", "an ACK that is not just before the first request is where the engine put it"
 
     def other_order(summary):
         summary["connections"][0]["h2"]["frame_types_before_the_first_request"] = ["WINDOW_UPDATE", "SETTINGS"]
