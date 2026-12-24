@@ -156,6 +156,7 @@ jobs:
     with:
       name: real-sites
       packages: xvfb libgtk-3-0 libdbus-glib-1-2 libasound2t64
+      playwright_wrapper_ref: ${{ github.sha }}
 
   round:
     name: round (${{ matrix.os }})
@@ -223,7 +224,7 @@ jobs:
           OURS="venvs/ours/$BIN/$EXE"; STOCK="venvs/stock/$BIN/$EXE"
           PIN=$(tr -d '[:space:]' < scripts/playwright_pin.txt)
           "$STOCK" -m pip install --quiet --disable-pip-version-check "playwright==$PIN"
-          if [ "$RUNNER_OS" = Linux ]; then "$STOCK" -m playwright install --with-deps firefox; else "$STOCK" -m playwright install firefox; fi
+          "$STOCK" -m playwright install firefox
           for attempt in 1 2 3 4 5 6; do
             if "$OURS" -m pip install --quiet --disable-pip-version-check "${BUILT_WHEEL:-invisible-playwright==$VERSION}"; then break; fi
             if [ "$attempt" = 6 ]; then echo "::error::the index does not give invisible-playwright==$VERSION"; exit 1; fi
@@ -335,7 +336,7 @@ jobs:
           STOCK="venvs/stock/$BIN/$EXE"
           PIN=$(tr -d '[:space:]' < scripts/playwright_pin.txt)
           "$STOCK" -m pip install --quiet --disable-pip-version-check "playwright==$PIN"
-          if [ "$RUNNER_OS" = Linux ]; then "$STOCK" -m playwright install --with-deps firefox; else "$STOCK" -m playwright install firefox; fi
+          "$STOCK" -m playwright install firefox
           mkdir -p cells
           if [ "$RUNNER_OS" = Linux ]; then
             xvfb-run -a -s "-screen 0 1920x1080x24 -noreset" "$STOCK" scripts/run_real_sites.py --browser stock --diagnose --out "cells/stock-$REPEAT.json"
