@@ -50,7 +50,7 @@ def _about_memory():
                 kind = re.sub(r"\s*\(.*", "", one["process"]).strip()
                 parts = one["path"].split("/")
                 if parts[0] == "explicit":
-                    category = "/".join(re.sub(r"\(.*|0x[0-9a-f]+|\d+", "", p) for p in parts[:3])
+                    category = "/".join(re.sub(r"0x[0-9a-f]+|\d+", "", p)[:160] for p in parts)
                 elif one["path"] in ("resident-unique", "heap-allocated"):
                     category = one["path"]
                 else:
@@ -99,5 +99,5 @@ def test_probe_memory(firefox_binary, monkeypatch, what, side):
     if len(reports) == 2:
         a, b = reports[ACTIONS // 2], reports[ACTIONS]
         rows = sorted(set(a) | set(b), key=lambda k: -(b[k] - a[k]))
-        for key in rows[:30]:
+        for key in rows[:60]:
             print("%s grows %+.0f B/action %s %s (at %d: %d)" % (tag, (b[key] - a[key]) / (ACTIONS / 2), key[0], key[1], ACTIONS, b[key]), flush=True)

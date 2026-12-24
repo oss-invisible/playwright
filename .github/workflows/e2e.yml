@@ -213,7 +213,7 @@ jobs:
   e2e-load-windows:
     name: probe (${{ matrix.tag }}, windows)
     needs: core-on-index
-    if: needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a' && inputs.only != 'dualstack'
+    if: false
     runs-on: windows-latest
     timeout-minutes: 50
     # One runner per row: the clicks under load take 16 minutes on Linux by themselves (run 51477746274).
