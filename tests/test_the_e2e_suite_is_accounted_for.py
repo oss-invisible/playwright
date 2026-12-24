@@ -68,12 +68,16 @@ EXCLUDED = {
         (_BOTH, "wrapper.e2e.stock_twin.dnd: the same steps on a reference (Playwright's own Firefox, or retail Firefox 159 for the chrome popups) and on ours, which only the legs of that row install; the whole-suite rows have neither"),
     "tests/test_a_select_dropdown_opens_at_its_element_e2e.py":
         (_BOTH, "wrapper.e2e.stock_twin.select: the same steps on a reference (Playwright's own Firefox, or retail Firefox 159 for the chrome popups) and on ours, which only the legs of that row install; the whole-suite rows have neither"),
+    "tests/test_a_window_opens_only_after_a_gesture_as_on_retail_e2e.py":
+        (_BOTH, "wrapper.e2e.stock_twin.popup_blocker: the same page on retail Firefox 159 and on ours, which only the legs of that row install; the whole-suite rows have neither"),
     "tests/test_a_tooltip_opens_at_the_pointer_e2e.py":
         (_BOTH, "wrapper.e2e.stock_twin.tooltip: the same steps on a reference (Playwright's own Firefox, or retail Firefox 159 for the chrome popups) and on ours, which only the legs of that row install; the whole-suite rows have neither"),
     "tests/test_a_position_lands_inside_the_border_as_on_stock_e2e.py":
         (_BOTH, "wrapper.e2e.stock_twin.dnd (third file): the same steps on Playwright's own Firefox and on ours, which only the legs of that row install; the whole-suite rows have no reference"),
     "tests/test_a_press_outside_an_open_datalist_list_ends_as_on_stock_e2e.py":
         (_BOTH, "wrapper.e2e.stock_twin.dnd (second file): the same steps on a reference (Playwright's own Firefox, or retail Firefox 159 for the chrome popups) and on ours, which only the legs of that row install; the whole-suite rows have neither"),
+    "tests/test_content_reads_as_on_stock_e2e.py":
+        (_BOTH, "wrapper.e2e.stock_twin.dnd (fourth file): the same steps on Playwright's own Firefox and on ours, which only the legs of that row install; the whole-suite rows have no reference"),
     "tests/test_intersection_and_lazy_loading_in_a_frame_of_another_site_e2e.py":
         (_BOTH, "wrapper.e2e.stock_twin.intersection: the same steps on a reference (Playwright's own Firefox, or retail Firefox 159 for the chrome popups) and on ours, which only the legs of that row install; the whole-suite rows have neither"),
     "tests/test_the_response_bodies_the_client_holds_are_not_read_by_a_page_e2e.py":
@@ -121,6 +125,10 @@ EXCLUDED = {
     "tests/test_speak_of_a_declared_voice_ends_as_retail_on_windows_and_as_error_on_linux_e2e.py":
         # stock-test: tests/test_speak_of_a_declared_voice_ends_as_retail_on_windows_and_as_error_on_linux_e2e.py::test_speak_of_a_declared_voice_ends_as_retail_on_windows_and_as_error_on_linux
         (_BOTH, "wrapper.e2e.doh: the same utterance of speak() on retail Firefox 159 (the reference: the sequence of events retail Windows gives, and on Linux the declared difference) and on ours, and only the legs of that row and the network cells jobs (e2e-network-cells-* in e2e.yml, part 4) install retail; the whole-suite rows have no reference"),
+    "tests/test_a_proxy_that_opens_only_an_allow_list_serves_a_written_zone_e2e.py":
+        (_BOTH, "wrapper.e2e.doh: the same page on retail Firefox 159 behind the same allow-list lab proxy (the control: it loads it) and on ours, and only the legs of that row install retail; the whole-suite rows have no reference"),
+    "tests/test_a_proxy_that_asks_for_a_password_serves_the_page_as_with_a_saved_login_on_retail_e2e.py":
+        (_BOTH, "wrapper.e2e.doh: the same visit behind an HTTP proxy that asks for a password, on retail Firefox 159 with the password saved (the reference) and on ours headed with a profile, and only the legs of that row and the network cells jobs (e2e-network-cells-* in e2e.yml, part 1) install retail; the whole-suite rows have no reference"),
     "tests/test_the_fake_web_behind_a_proxy_double_ends_as_stock_behind_the_same_double_e2e.py":
         (_BOTH, "wrapper.e2e.fakeweb: the same fake web behind each double of a proxy on Playwright's own Firefox (the control) and on ours, and only the legs of that row install Playwright's Firefox; the whole-suite rows have no reference"),
     "tests/test_a_new_name_costs_dns_time_with_no_proxy_linux_e2e.py":
@@ -179,7 +187,7 @@ EXCLUDED = {
         (_BOTH, "wrapper.e2e.distributions.linux.1 to .6: the cells of ci/linux-images with the package of the checkout and the engine under test, split in six parts, one test function each, in jobs of their own; the whole-suite rows have no images"),
 }
 #: Changed by hand, together with the list above: an exclusion is a test the candidate does not run, and it may not be added in silence.
-EXCLUDED_COUNT = 61
+EXCLUDED_COUNT = 65
 
 
 @functools.lru_cache(maxsize=None)

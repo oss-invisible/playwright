@@ -130,7 +130,9 @@
    "tests/test_the_road_follows_the_exit_against_retail_e2e.py",
    "tests/test_an_exit_change_and_a_persona_file_change_in_one_session_are_read_by_every_surface_e2e.py",
    "tests/test_speak_of_a_declared_voice_ends_as_retail_on_windows_and_as_error_on_linux_e2e.py",
-   "tests/test_a_change_of_the_persona_file_reaches_a_service_worker_and_a_dedicated_worker_e2e.py"
+   "tests/test_a_change_of_the_persona_file_reaches_a_service_worker_and_a_dedicated_worker_e2e.py",
+   "tests/test_a_proxy_that_opens_only_an_allow_list_serves_a_written_zone_e2e.py",
+   "tests/test_a_proxy_that_asks_for_a_password_serves_the_page_as_with_a_saved_login_on_retail_e2e.py"
   ],
   "marker": "e2e",
   "needs_root": [
@@ -362,12 +364,13 @@
   "exact": true,
   "tests": [
    "tests/test_a_drag_from_the_top_into_a_frame_of_another_site_e2e.py",
+   "tests/test_content_reads_as_on_stock_e2e.py",
    "tests/test_a_position_lands_inside_the_border_as_on_stock_e2e.py",
    "tests/test_a_press_outside_an_open_datalist_list_ends_as_on_stock_e2e.py"
   ],
   "marker": "e2e",
   "needs_root": false,
-  "note": "Split from the row wrapper.e2e.stock_twin, which ran past the 25-minute limit of a leg: one leg. The twin of the real drag from the top into a frame of another site (4 scales): the same steps first on Playwright's own Firefox (stock_firefox), headed, driven by the stock Playwright client, and second on ours; the verdict is 'the same as the reference' (tests/_stock_twin.py). Each record keeps the page's and the chrome's devicePixelRatio and the real scale of the screen. The file is in no whole-suite row: the references are installed only for this row's legs. Second file: the twin of a press outside the open list of a datalist (4 scales): the list must be open in chrome on both before the press (else BROKEN CONTROL), and the events the page hears and the state of the list after must be the reference's (the leg took 2 minutes with one file).",
+  "note": "Split from the row wrapper.e2e.stock_twin, which ran past the 25-minute limit of a leg: one leg. The twin of the real drag from the top into a frame of another site (4 scales): the same steps first on Playwright's own Firefox (stock_firefox), headed, driven by the stock Playwright client, and second on ours; the verdict is 'the same as the reference' (tests/_stock_twin.py). Each record keeps the page's and the chrome's devicePixelRatio and the real scale of the screen. The file is in no whole-suite row: the references are installed only for this row's legs. Second file: the twin of a press outside the open list of a datalist (4 scales): the list must be open in chrome on both before the press (else BROKEN CONTROL), and the events the page hears and the state of the list after must be the reference's (the leg took 2 minutes with one file). Third file: what content() returns for three documents (one case), the same text as the reference.",
   "stock_firefox": true
  },
  {
@@ -411,6 +414,26 @@
   "needs_root": false,
   "note": "Split from the row wrapper.e2e.stock_twin, which ran past the 25-minute limit of a leg: one file, one leg. The twin of the tooltip (4 scales), measured from chrome scope against RETAIL Firefox 159 driven by Marionette alone, headed (the leg sets INVPW_RETAIL_FIREFOX to its firefox.exe), the reference first and ours second; the verdict is 'the same as the reference' (tests/_stock_twin.py, tests/_retail_reference.py). Each record keeps the page's and the chrome's devicePixelRatio and the real scale of the screen. The file is in no whole-suite row: the references are installed only for this row's legs.",
   "stock_firefox": true
+ },
+ {
+  "id": "wrapper.e2e.stock_twin.popup_blocker",
+  "giro": "G2",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "min_tests": 1,
+  "needs_retail": [
+   "linux",
+   "windows"
+  ],
+  "exact": true,
+  "tests": [
+   "tests/test_a_window_opens_only_after_a_gesture_as_on_retail_e2e.py"
+  ],
+  "marker": "e2e",
+  "needs_root": false,
+  "note": "One file, one leg. The twin of the popup blocker: which window.open answers a window with no gesture of the user (onload, setTimeout, a script of the client with and without noopener, a script's click on a target=_blank link) and after real key presses on its buttons (at once, a second one, in a later task, after the activation expired), measured against RETAIL Firefox 159 driven by Marionette alone (the leg sets INVPW_RETAIL_FIREFOX), ours first; the verdict is 'the same as the reference' (tests/_stock_twin.py, tests/_retail_reference.py). The file is in no whole-suite row: the reference is installed only for this row's legs."
  },
  {
   "id": "wrapper.e2e.stock_twin.intersection",
@@ -589,6 +612,7 @@
   "exact": true,
   "tests": [
    "tests/test_a_162_message_is_read_like_a_161_one.py",
+   "tests/test_a_bare_launch_is_the_machine_of_its_prefs.py",
    "tests/test_a_branch_round_runs_the_unit_suite_on_the_core_of_its_branch.py",
    "tests/test_a_cell_of_a_class_is_a_lab_error_when_its_rule_did_not_fire.py",
    "tests/test_a_click_makes_one_mousemove_at_its_point.py",
@@ -601,6 +625,7 @@
    "tests/test_a_context_proxy_carries_its_measured_udp_exit.py",
    "tests/test_a_context_route_leaves_the_cache_on.py",
    "tests/test_a_context_that_closes_owes_only_its_keepalive.py",
+   "tests/test_a_context_that_closes_walks_a_copy_of_its_downloads.py",
    "tests/test_a_context_with_a_proxy_of_its_own_follows_the_exit_of_that_proxy.py",
    "tests/test_a_context_with_its_own_proxy_follows_its_exit_mid_session.py",
    "tests/test_a_crash_that_starts_no_reporter_is_not_a_reporter_missed.py",
@@ -813,6 +838,7 @@
    "tests/test_no_test_replaces_a_function_of_the_time_module.py",
    "tests/test_no_thread_is_started_on_the_reader.py",
    "tests/test_no_unit_test_reads_the_core_pattern_of_its_machine.py",
+   "tests/test_no_workflow_puts_a_growing_file_list_on_a_command_line.py",
    "tests/test_node_is_timed_from_the_first_line_of_its_script.py",
    "tests/test_nothing_is_announced_under_a_parent_that_is_gone.py",
    "tests/test_official_suite_judge.py",
@@ -1111,6 +1137,7 @@
   "exact": true,
   "tests": [
    "tests/test_a_162_message_is_read_like_a_161_one.py",
+   "tests/test_a_bare_launch_is_the_machine_of_its_prefs.py",
    "tests/test_a_branch_round_runs_the_unit_suite_on_the_core_of_its_branch.py",
    "tests/test_a_cell_of_a_class_is_a_lab_error_when_its_rule_did_not_fire.py",
    "tests/test_a_click_makes_one_mousemove_at_its_point.py",
@@ -1123,6 +1150,7 @@
    "tests/test_a_context_proxy_carries_its_measured_udp_exit.py",
    "tests/test_a_context_route_leaves_the_cache_on.py",
    "tests/test_a_context_that_closes_owes_only_its_keepalive.py",
+   "tests/test_a_context_that_closes_walks_a_copy_of_its_downloads.py",
    "tests/test_a_context_with_a_proxy_of_its_own_follows_the_exit_of_that_proxy.py",
    "tests/test_a_context_with_its_own_proxy_follows_its_exit_mid_session.py",
    "tests/test_a_crash_that_starts_no_reporter_is_not_a_reporter_missed.py",
@@ -1335,6 +1363,7 @@
    "tests/test_no_test_replaces_a_function_of_the_time_module.py",
    "tests/test_no_thread_is_started_on_the_reader.py",
    "tests/test_no_unit_test_reads_the_core_pattern_of_its_machine.py",
+   "tests/test_no_workflow_puts_a_growing_file_list_on_a_command_line.py",
    "tests/test_node_is_timed_from_the_first_line_of_its_script.py",
    "tests/test_nothing_is_announced_under_a_parent_that_is_gone.py",
    "tests/test_official_suite_judge.py",
@@ -1708,6 +1737,7 @@
    "tests/test_a_popup_moves_and_resizes_as_declared_e2e.py",
    "tests/test_a_request_held_by_a_route_ends_when_its_page_closes_e2e.py",
    "tests/test_a_screenshot_draws_the_text_of_the_bundled_fonts_as_the_content_does_e2e.py",
+   "tests/test_a_site_with_no_https_is_opened_by_goto_e2e.py",
    "tests/test_a_worker_comes_back_with_its_page_from_the_cache_e2e.py",
    "tests/test_browser_output_is_drained.py",
    "tests/test_canvas_reads_as_drawn.py",
@@ -1962,6 +1992,7 @@
    "tests/test_a_context_route_leaves_the_cache_on_e2e.py",
    "tests/test_a_declared_webgl_extension_survives_its_use_e2e.py",
    "tests/test_a_page_covered_by_other_tabs_is_brought_forward_before_it_is_waited_on_e2e.py",
+   "tests/test_a_viewport_asked_of_the_core_alone_chooses_the_screen_e2e.py",
    "tests/test_accept_language_on_the_wire_e2e.py",
    "tests/test_an_isolated_page_and_the_next_e2e.py",
    "tests/test_context_locale_e2e.py",
@@ -2205,6 +2236,7 @@
    "tests/test_a_page_over_ipv6_gathers_on_a_machine_declared_without_it_e2e.py",
    "tests/test_a_popup_of_a_link_reaches_the_client_e2e.py",
    "tests/test_a_popup_reads_the_retail_sizes_of_a_maximized_main_window_e2e.py",
+   "tests/test_a_viewport_asked_of_the_core_alone_chooses_the_screen_e2e.py",
    "tests/test_canvas_render_stealth.py",
    "tests/test_closing_the_browser_closes_its_pages_and_contexts_e2e.py",
    "tests/test_context_locale_e2e.py",
@@ -2243,6 +2275,7 @@
    "tests/test_a_context_with_a_proxy_of_its_own_reads_the_zone_of_its_new_exit_e2e.py",
    "tests/test_a_held_ice_port_blinds_the_loopback_checks_e2e.py",
    "tests/test_a_latin_letter_on_a_cyrillic_persona_e2e.py",
+   "tests/test_a_site_with_no_https_is_opened_by_goto_e2e.py",
    "tests/test_an_exit_with_no_country_speaks_the_language_of_the_declared_zone_e2e.py",
    "tests/test_doh_through_the_proxy_e2e.py",
    "tests/test_dom_iterables_from_evaluate_e2e.py",
