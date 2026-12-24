@@ -715,20 +715,21 @@ def test_the_connect_of_the_question_of_the_exit_is_not_a_connect_besides_the_do
     assert len(problems) == 1 and "page-a.test" in problems[0] and host not in problems[0], problems
 
 
-def test_the_telemetry_name_is_excused_only_after_the_ca_of_the_lab_was_refused(doh, road_that_accepts_addresses):
-    """The excuse of ``excused_telemetry_connect``: it asks the name, the port, a refusal for an unknown CA by way of this proxy, and before the CONNECT."""
+def test_the_telemetry_of_the_parent_may_be_named_only_on_the_road_of_the_launch(doh, road_that_accepts_addresses, monkeypatch):
+    """``parent_telemetry``: the name, the port, and a proxy that a launch was given; the proxy of a context, another name or port are red."""
+    import _doh_servers
+    import _lab_pki
+
     telemetry = ("incoming.telemetry.mozilla.org", 443)
-    double = _Double((_echo_host(), 443), telemetry)      # the CONNECT of the telemetry is the event 1
+    double = _Double((_echo_host(), 443), telemetry, telemetry)      # two connections: the number depends on the moment
 
     def red():
         return any("was sent a NAME in a CONNECT on a road that accepts addresses" in p for p in road_form_problems(double, doh))
 
-    assert red()                                   # no handshake refused
-    doh.unknown_ca[:] = [(0, "another-proxy")]
-    assert red()                                   # refused by way of another proxy
-    doh.unknown_ca[:] = [(2, double.name)]
-    assert red()                                   # refused after the CONNECT
-    doh.unknown_ca[:] = [(0, double.name)]
+    monkeypatch.setattr(_lab_pki, "LAUNCH_ROADS", set())
+    monkeypatch.setattr(_doh_servers, "LAUNCH_ROADS", _lab_pki.LAUNCH_ROADS)
+    assert red()                                   # the proxy of a context: no launch was given it
+    _lab_pki.LAUNCH_ROADS.add(double.server)
     assert not red()
     double = _Double((_echo_host(), 443), ("page-a.test", 443))
     assert red()                                   # another name stays red

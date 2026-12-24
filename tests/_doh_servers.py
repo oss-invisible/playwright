@@ -56,7 +56,7 @@ from typing import Callable, Dict, Iterable, List, NamedTuple, Optional, Sequenc
 from urllib.parse import parse_qs, urlsplit
 
 from _lab_echo import NoRoute, connect, is_destination, route
-from _lab_pki import LabCa, in_the_machine_store
+from _lab_pki import LAUNCH_ROADS, LabCa
 from _servers import LISTEN_QUEUE, taken_or_reset
 from _socks_servers import EXIT, UNKNOWN_NAME_REASON, Gateway, WEB_NAME, WHOAMI4, WHOAMI6, _REQUEST, echo_source_of
 from _tcp_nodelay import no_delay
@@ -1306,7 +1306,8 @@ def declared_forms_problems(double: object) -> List[str]:
     form = expected_form(double)
     road = declared_road_or_absent(double.proxy)
     if road is None:
-        carried = [t for t in list(double.connects) if t not in DOH_TARGETS and not is_destination(*t)]   # the question of the exit is not a road of a page
+        carried = [t for t in list(double.connects) if t not in DOH_TARGETS and not is_destination(*t)    # the question of the exit is not a road of a page
+                   and not parent_telemetry(*t, road=double.server)]
         if carried:
             return ["the core declared no road for %s, which carried CONNECTs besides the DoH: %s" % (double.server, carried[:6])]
         return []
@@ -1343,21 +1344,26 @@ def zone_name_problems(double: object, doh: FakeDoh, zone: object) -> List[str]:
     return problems
 
 
-#: The one name :func:`excused_telemetry_connect` may excuse.
+#: The host of :func:`parent_telemetry`.
 TELEMETRY_HOST = "incoming.telemetry.mozilla.org"
 
 
-def excused_telemetry_connect(double: object, doh: FakeDoh, event: int, host: str, port: int) -> bool:
-    """True for the one CONNECT by NAME of a process that does not have the CA of the lab: ``host`` is :data:`TELEMETRY_HOST`, port 443, and the FakeDoh had, BEFORE that CONNECT, a TLS handshake
-    by way of this double refused for an unknown CA.
+def parent_telemetry(host: str, port: int, *, road: Optional[str] = None, opener: Optional[str] = None) -> bool:
+    """True for a CONNECT that is the telemetry of Firefox sent by its main process: the ONE rule of the lab for it, asked by every reader of CONNECTs.
 
-    The browser sends its telemetry with ``firefox.exe --backgroundtask pingsender``, a process with a profile of its own, which the lab cannot give its CA. Its DoH lookup fails on the certificate of
-    the FakeDoh (805a1ff3, unknown issuer) and it falls back to the name in the CONNECT (run 51566562148 of e2e-cells, job of the probe of the processes; intermittent, one run of five). The CA of a
-    real DoH provider is a public one, so the product does not do this: it is the lab's. The same CONNECT without that refusal, and any other name, stay a problem.
-    Where the CA of the lab is in the store of the machine (Windows in CI) that process trusts it too, and nothing is excused."""
-    if in_the_machine_store():
+    **Who sends it.** The parent process, outside every context: ``toolkit/components/telemetry/app/TelemetrySend.sys.mjs:1333`` (a ``ServiceRequest``) and Glean's ``ViaductUploader``
+    (``toolkit/components/glean/src/init/mod.rs:47``), to ``toolkit.telemetry.server`` (``modules/libpref/init/all.js:521``). Its pingsender processes reach the same host.
+
+    **Why by name, and why in a number that depends on the moment.** A ping leaves when it is due (at the close of the browser among others), one connection or more. The zone of the lab does
+    not hold the name, so the FakeDoh answers NXDOMAIN; in run 51566562148 of e2e-cells the parent then opened its sockets to ``incoming.telemetry.mozilla.org:443`` through the proxy, so the
+    CONNECT carried the name on a road that accepts addresses. Why the engine does not close the transaction there is NOT explained (F377); a DoH of a real provider answers that name.
+
+    **What stays judged.** It leaves only by the road of the launch: a double (``road``, its ``server``) that a launch of this process was given as its proxy (``_lab_pki.LAUNCH_ROADS``),
+    never the proxy of a context, and never around the proxy (the watchers and the direct reports of the tests). Where the lab attributes the connections to processes (``opener``, no ``road``)
+    the opener is the parent of the browser. Another name, port, opener or road is judged as any CONNECT."""
+    if host != TELEMETRY_HOST or port != 443:
         return False
-    return host == TELEMETRY_HOST and port == 443 and any(via == double.name and refused < event for refused, via in list(doh.unknown_ca))
+    return road in LAUNCH_ROADS if road is not None else opener == "browser:parent"
 
 
 def road_form_problems(double: object, doh: FakeDoh, zone: Optional[object] = None) -> List[str]:
@@ -1368,9 +1374,9 @@ def road_form_problems(double: object, doh: FakeDoh, zone: Optional[object] = No
     problems = zone_name_problems(double, doh, doh.names if zone is None else zone) + declared_forms_problems(double)
     if expected_form(double) == "address":
         doh_may_be_named = doh_server_target(double)[0] == DOH_HOST
-        named = [host for event, host, port in list(double.connect_events)
+        named = [host for _event, host, port in list(double.connect_events)
                  if not _is_address(host) and not (doh_may_be_named and host == DOH_HOST) and not is_destination(host, port)   # the question of the exit is not a form of the road of the site
-                 and not excused_telemetry_connect(double, doh, event, host, port)]
+                 and not parent_telemetry(host, port, road=double.server)]
         if named:
             problems.append("%s was sent a NAME in a CONNECT on a road that accepts addresses: %s" % (double.name, named))
     return problems
@@ -1381,5 +1387,5 @@ __all__ = [
     "QTYPE_AAAA", "QTYPE_HTTPS", "RCODE_NXDOMAIN", "RCODE_OK", "RCODE_REFUSED", "RCODE_SERVFAIL", "DohAnswer", "DohGateway", "DohQuery",
     "FAILURE_KINDS", "FakeDoh", "Query",
     "answer_for", "build_response", "encode_query", "is_loopback", "make_certificate", "parse_query", "pump",
-    "relay", "wait_until", "declared_forms_problems", "declared_port_80", "doh_server_problems", "doh_server_target", "expected_form", "lab_event", "page_target", "plain_http_road", "road_form_problems", "excused_telemetry_connect", "zone_name_problems",
+    "relay", "wait_until", "declared_forms_problems", "declared_port_80", "doh_server_problems", "doh_server_target", "expected_form", "lab_event", "page_target", "plain_http_road", "road_form_problems", "parent_telemetry", "zone_name_problems",
 ]

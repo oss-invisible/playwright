@@ -7345,7 +7345,7 @@
   "added": "2026-12-24"
  },
  {
-  "test": "tests/unit/test_the_ca_of_the_lab_reaches_the_background_processes_of_the_browser.py::test_with_the_ca_in_the_store_of_the_machine_the_telemetry_name_is_not_excused",
+  "test": "tests/unit/test_the_ca_of_the_lab_reaches_the_background_processes_of_the_browser.py::test_every_launch_behind_a_proxy_gives_the_ca_to_the_machine_and_a_launch_with_no_proxy_does_not",
   "os": [
    "linux",
    "windows"
