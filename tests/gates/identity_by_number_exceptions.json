@@ -10,7 +10,7 @@
   ],
   "pid-exists": [
    1,
-   "the default of 'alive' of the wait on the trace's tree; a number given again reads as alive and the wait goes on to its bound"
+   "the default of 'alive' of the wait on the trace's tree; the wait also asks process_has_ended (the exit events and the birth time), so a number given again is not taken for the process of the tree"
   ]
  },
  "scripts/ci_ab_network.py": {
