@@ -2371,6 +2371,260 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+  # MANY BROWSERS AND LONG SESSIONS, the row `wrapper.e2e.load` of ci/required-suites.json (stock_firefox: true): the actions of a person, counted, with many browsers at
+  # once and in long sessions, and what each side still holds per action against stock Playwright with its own Firefox in the same job (tests/_load.py).
+  e2e-load:
+    name: e2e (${{ matrix.tag }}, linux)
+    needs: [core-on-index, linux-deps-e2e]
+    if: needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a' && inputs.only != 'dualstack'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    # One runner per row: the clicks under load take 16 minutes on Linux by themselves (run 51477746274).
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { suite: wrapper.e2e.load, tag: load }
+          - { suite: wrapper.e2e.first_click, tag: first-click }
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { fetch-depth: 1 }
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with: { python-version: '3.11' }
+      - name: the core built from the branch (a branch round whose pin is not on the index yet)
+        uses: ./.github/actions/core-from-branch
+        with:
+          artifact: ${{ needs.core-on-index.outputs.artifact }}
+      - name: Install wrapper + test deps, and the stock Playwright client
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install ".[dev]"
+          python -m pip install "playwright==$(cat scripts/playwright_pin.txt)"
+      - name: The Linux packages (the run's linux-deps-e2e job, no mirror)
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: ${{ needs.linux-deps-e2e.outputs.artifact }}
+          path: /tmp/linux-deps
+      - name: System deps (xvfb + Firefox runtime libs; the repository of the linux-deps-e2e job)
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The run's linux-deps repository and nothing else: apt reads only its sources list and lists folder, the files are already in apt's archives,
+          # and the roots are installed by name with --no-download: a package the repository does not hold is named here and red, never fetched.
+          read -r OS VER < /tmp/linux-deps/image.txt
+          echo "the repository was read on $OS $VER; this runner is $ImageOS $ImageVersion"
+          sudo mkdir -p /tmp/linux-deps-apt/lists/partial /tmp/linux-deps-apt/parts
+          echo "deb [trusted=yes] file:/tmp/linux-deps ./" | sudo tee /tmp/linux-deps-apt/sources.list >/dev/null
+          APT="-o Dir::Etc::SourceList=/tmp/linux-deps-apt/sources.list -o Dir::Etc::SourceParts=/tmp/linux-deps-apt/parts -o Dir::State::Lists=/tmp/linux-deps-apt/lists -o Acquire::Languages=none"
+          sudo apt-get $APT update
+          sudo cp /tmp/linux-deps/*.deb /var/cache/apt/archives/
+          sudo apt-get $APT install -y --no-download --no-install-recommends $(cat /tmp/linux-deps/roots.txt)
+      # The control of the row (stock_firefox): Playwright's own Firefox, at the pin of scripts/playwright_pin.txt, as fakeweb.yml installs it.
+      - name: Playwright's own Firefox (the control)
+        run: python -m playwright install firefox
+      - name: The security state (a fixed directory of the repository)
+        shell: bash
+        run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
+      - name: The engine of the round
+        uses: ./.github/actions/engine
+        with:
+          core-source: ${{ needs.core-on-index.outputs.source }}
+          core-sha: ${{ needs.core-on-index.outputs.core_sha }}
+      - name: The GeoIP database (made by the repository, same bytes every run)
+        shell: bash
+        run: python scripts/ci_lab_geoip.py build
+      - name: The files of the row (in ci/required-suites.json)
+        run: python scripts/ci_row_part.py args --required ci/required-suites.json --suite "${{ matrix.suite }}" --os linux --part 1 --of 1 > "$RUNNER_TEMP/load_args.txt"
+      # No rerun plugin (a test that passes on its second try is not green), no options from outside, a junit that keeps the class of every test. The step reads its
+      # own junit and refuses anything but exactly the number of tests of the row, all passed: a skipped test, a missing file or a shorter list is red.
+      - name: Run the e2e of the row (${{ matrix.suite }}), exactly the tests of its row
+        timeout-minutes: 40
+        env:
+          PYTHONUNBUFFERED: "1"
+        run: |
+          mapfile -t ARGS < <(tr -d '\r' < "$RUNNER_TEMP/load_args.txt")
+          JUNIT="$RUNNER_TEMP/load-e2e.xml"
+          rc=0
+          xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" env -u PYTEST_ADDOPTS PYTHONPATH=tests INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest "${ARGS[@]}" -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -p _print_failures_at_once -rfEs -v -s --timeout 900 --timeout-method thread --junitxml="$JUNIT" || rc=$?
+          python - "$JUNIT" "${{ matrix.suite }}" <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          sys.path.insert(0, "scripts")
+          import ci_verdict
+          rows = [r for r in ci_verdict.effective_rows("ci/required-suites.json") if r["id"] == sys.argv[2]]
+          assert len(rows) == 1, "the row %s is not (once) in ci/required-suites.json" % sys.argv[2]
+          root = ET.parse(sys.argv[1]).getroot()
+          suite = root if root.tag == "testsuite" else root.find("testsuite")
+          counts = {k: int(suite.get(k, 0)) for k in ("tests", "failures", "errors", "skipped")}
+          want = {"tests": rows[0]["min_tests"], "failures": 0, "errors": 0, "skipped": 0}
+          print("load e2e:", counts, "wanted:", want)
+          if counts != want:
+              sys.exit("the load e2e must be exactly %d tests (the row, with its fragments), all passed: %s" % (want["tests"], counts))
+          PY
+          exit "$rc"
+      - name: The leg ran with the pinned GeoIP database
+        if: always()
+        shell: bash
+        run: |
+          python scripts/ci_lab_geoip.py evidence --out "$(dirname "$GEOIP_USED_OUT")/geoip-evidence.json" > /dev/null
+          python scripts/ci_lab_geoip.py verify --evidence "$(dirname "$GEOIP_USED_OUT")/geoip-evidence.json" --used "$GEOIP_USED_OUT"
+      - name: Upload the junit of the run
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: e2e-junit-${{ matrix.tag }}-linux-${{ github.run_id }}-${{ github.run_attempt }}${{ inputs.copy }}
+          path: ${{ runner.temp }}/load-e2e.xml
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Upload what the tests saved
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: invpw-evidence-${{ matrix.tag }}-linux-${{ github.run_id }}-${{ github.run_attempt }}${{ inputs.copy }}
+          path: ${{ runner.temp }}/invpw-evidence
+          if-no-files-found: ignore
+          retention-days: 14
+
+  e2e-load-windows:
+    name: e2e (${{ matrix.tag }}, windows)
+    needs: core-on-index
+    if: needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a' && inputs.only != 'dualstack'
+    runs-on: windows-latest
+    timeout-minutes: 50
+    # One runner per row: the clicks under load take 16 minutes on Linux by themselves (run 51477746274).
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { suite: wrapper.e2e.load, tag: load }
+          - { suite: wrapper.e2e.first_click, tag: first-click }
+    # TEMP and TMP on D:\a\_temp, as every Windows job that launches a browser (see e2e-windows): on C: the profiles saturate the disk.
+    env:
+      TEMP: 'D:\a\_temp'
+      TMP: 'D:\a\_temp'
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { fetch-depth: 1 }
+      # The runner's screen (1024x768 by default) is smaller than the browser window the e2e open (1936x1048 for a 1920x1080 identity), so the
+      # OS cursor cannot be parked outside it (tests/_os_cursor.py) and a native move for it reaches the page. 1920x1080 is the largest mode the
+      # runner's video device accepts (run 45730213378 of oss-invisible/playwright): it leaves the strip below the window free. Declared here, read back.
+      - name: The runner's screen is 1920x1080, larger than the browser window is tall (read back)
+        shell: pwsh
+        run: |
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force
+          Add-Type -AssemblyName System.Windows.Forms
+          $b = [System.Windows.Forms.SystemInformation]::VirtualScreen
+          "the runner's screen: $($b.Width)x$($b.Height) at $($b.X),$($b.Y)"
+          if ($b.Width -lt 1920 -or $b.Height -lt 1080) { Write-Error "the runner's screen is $($b.Width)x$($b.Height), not 1920x1080: the OS cursor could not be parked outside the browser window"; exit 1 }
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with: { python-version: '3.11' }
+      # The native crash of the pytest worker ("node down: Not properly terminated", "Windows fatal exception: access violation" in a thread Python has no state for, jobs
+      # 138402013609 and 138966622085): Windows Error Reporting writes a FULL dump of a python.exe that dies from an unhandled exception, into the evidence folder the job
+      # uploads (dumps/python), so the faulting module and stack can be read. HKLM\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\<image>, DumpType 2 = full,
+      # DumpCount = how many are kept: https://learn.microsoft.com/windows/win32/wer/collecting-user-mode-dumps . faulthandler (pytest enables it) is a vectored handler that
+      # returns EXCEPTION_CONTINUE_SEARCH, so WER still sees the exception. BEFORE the first pytest step; the summary step before the upload reads what it left.
+      - name: Windows Error Reporting keeps a full dump of a python.exe that crashes (into the evidence)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dumps = Join-Path $env:RUNNER_TEMP 'invpw-evidence\dumps\python'
+          New-Item -ItemType Directory -Force -Path $dumps | Out-Null
+          $wer = 'HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting'
+          New-Item -Force -Path $wer | Out-Null
+          New-ItemProperty -Force -Path $wer -Name Disabled -PropertyType DWord -Value 0 | Out-Null
+          New-ItemProperty -Force -Path $wer -Name DontShowUI -PropertyType DWord -Value 1 | Out-Null
+          $key = "$wer\LocalDumps\python.exe"
+          New-Item -Force -Path $key | Out-Null
+          New-ItemProperty -Force -Path $key -Name DumpFolder -PropertyType ExpandString -Value $dumps | Out-Null
+          New-ItemProperty -Force -Path $key -Name DumpType -PropertyType DWord -Value 2 | Out-Null
+          New-ItemProperty -Force -Path $key -Name DumpCount -PropertyType DWord -Value 3 | Out-Null
+          Get-ItemProperty -Path $key | Format-List DumpFolder, DumpType, DumpCount
+          Get-ItemProperty -Path $wer | Format-List Disabled, DontShowUI
+          # The one variable tests/conftest.py reads (tests/_wer_error_mode.py): every pytest process of the later steps clears SEM_NOGPFAULTERRORBOX of its error mode, which the
+          # runner gives it and which would keep a crashing worker from ever reaching the LocalDumps above, and says so in dumps/error-mode.log.
+          "INVPW_WER_DUMPS=$dumps" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - name: the core built from the branch (a branch round whose pin is not on the index yet)
+        uses: ./.github/actions/core-from-branch
+        with:
+          artifact: ${{ needs.core-on-index.outputs.artifact }}
+      - name: Install wrapper + test deps, and the stock Playwright client
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install ".[dev]"
+          python -m pip install "playwright==$(cat scripts/playwright_pin.txt)"
+      # The control of the row (stock_firefox): Playwright's own Firefox, at the pin of scripts/playwright_pin.txt, as fakeweb.yml installs it.
+      - name: Playwright's own Firefox (the control)
+        run: python -m playwright install firefox
+      - name: The security state (a fixed directory of the repository)
+        shell: bash
+        run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
+      - name: The engine of the round
+        uses: ./.github/actions/engine
+        with:
+          core-source: ${{ needs.core-on-index.outputs.source }}
+          core-sha: ${{ needs.core-on-index.outputs.core_sha }}
+      - name: The GeoIP database (made by the repository, same bytes every run)
+        run: python scripts/ci_lab_geoip.py build
+      - name: The files of the row (in ci/required-suites.json)
+        run: python scripts/ci_row_part.py args --required ci/required-suites.json --suite "${{ matrix.suite }}" --os windows --part 1 --of 1 > "$RUNNER_TEMP/load_args.txt"
+      - name: Run the e2e of the row (${{ matrix.suite }}), exactly the tests of its row
+        timeout-minutes: 40
+        env:
+          PYTHONUNBUFFERED: "1"
+        run: |
+          mapfile -t ARGS < <(tr -d '\r' < "$RUNNER_TEMP/load_args.txt")
+          JUNIT="$RUNNER_TEMP/load-e2e.xml"
+          rc=0
+          PYTHONPATH=tests INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest "${ARGS[@]}" -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -p _print_failures_at_once -rfEs -v -s --timeout 900 --timeout-method thread --junitxml="$JUNIT" || rc=$?
+          python - "$JUNIT" "${{ matrix.suite }}" <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          sys.path.insert(0, "scripts")
+          import ci_verdict
+          rows = [r for r in ci_verdict.effective_rows("ci/required-suites.json") if r["id"] == sys.argv[2]]
+          assert len(rows) == 1, "the row %s is not (once) in ci/required-suites.json" % sys.argv[2]
+          root = ET.parse(sys.argv[1]).getroot()
+          suite = root if root.tag == "testsuite" else root.find("testsuite")
+          counts = {k: int(suite.get(k, 0)) for k in ("tests", "failures", "errors", "skipped")}
+          want = {"tests": rows[0]["min_tests"], "failures": 0, "errors": 0, "skipped": 0}
+          print("load e2e:", counts, "wanted:", want)
+          if counts != want:
+              sys.exit("the load e2e must be exactly %d tests (the row, with its fragments), all passed: %s" % (want["tests"], counts))
+          PY
+          exit "$rc"
+      - name: The leg ran with the pinned GeoIP database
+        if: always()
+        run: |
+          python scripts/ci_lab_geoip.py evidence --out "$(dirname "$GEOIP_USED_OUT")/geoip-evidence.json" > /dev/null
+          python scripts/ci_lab_geoip.py verify --evidence "$(dirname "$GEOIP_USED_OUT")/geoip-evidence.json" --used "$GEOIP_USED_OUT"
+      - name: Close every Firefox left
+        if: always()
+        shell: pwsh
+        run: |
+          Get-Process firefox -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+          "left: " + @(Get-Process firefox -ErrorAction SilentlyContinue).Count
+      - name: Upload the junit of the run
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: e2e-junit-${{ matrix.tag }}-windows-${{ github.run_id }}-${{ github.run_attempt }}${{ inputs.copy }}
+          path: ${{ runner.temp }}/load-e2e.xml
+          if-no-files-found: warn
+          retention-days: 14
+      - name: What Windows Error Reporting kept of a crashing python.exe (size, faulting module, in the evidence)
+        if: always()
+        shell: bash
+        run: python scripts/ci_wer_dumps.py "$RUNNER_TEMP/invpw-evidence/dumps/python"
+      - name: Upload what the tests saved
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: invpw-evidence-${{ matrix.tag }}-windows-${{ github.run_id }}-${{ github.run_attempt }}${{ inputs.copy }}
+          path: ${{ runner.temp }}/invpw-evidence
+          if-no-files-found: ignore
+          retention-days: 14
+
   # ``The host oracle``: the A/A of tests/test_ab_host_e2e.py (the trace of a closed run, a warm-up launch and the measured ones of each engine) on its own job, Linux
   # and Windows. It measures what the engine does on the machine, so nothing else may run on it: in the shared job the other tests' browsers ran at the same time (the
   # report of run 44982522362 counts 150 to 1000 paths per seed opened by firefox.exe processes outside the tree on Windows), and the engine's own timers (the
