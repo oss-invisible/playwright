@@ -1,4 +1,20 @@
 {
- "format": "ab-host-expected/1",
- "differences": []
+  "format": "ab-host-expected/1",
+  "differences": [
+    {
+      "id": "windows-file-profile-appdata-local-mozilla-firefox",
+      "os": "windows",
+      "category": "file",
+      "name": "<profile>\\appdata\\local\\mozilla\\firefox",
+      "published": "present",
+      "candidate": "absent",
+      "reason": "host only",
+      "note": "only the host reads it (the folder under the local application data of the user that the parent process of the published engine creates, seen by the file trace of the host in 9 launches of 9; the candidate creates it in none), no page can read it and nothing of the product stops working without it; first seen in run 51228374371",
+      "source": {
+        "run_id": "51228374371",
+        "diff": "diff.json",
+        "diff_sha256": "bb5cd1d4a95f06695760eee245c55e9f36e7ec9e50ebb8439e63230cc0171b9a"
+      }
+    }
+  ]
 }
