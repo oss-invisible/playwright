@@ -7649,7 +7649,7 @@
    ],
    "defect": "the job that proves the new rows of the registry never installed the retail Firefox, so a row whose test compares with it was red on the code of the change (MissingReference)",
    "fix": "oss-invisible/playwright@ed96d8749905e9d1f5bc5d530368f9529d30f1bf",
-   "pr": "oss-invisible/playwright#0",
+   "pr": "oss-invisible/playwright#824",
    "added": "2026-12-24"
  }
 ]
