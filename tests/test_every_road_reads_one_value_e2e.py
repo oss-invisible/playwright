@@ -154,7 +154,11 @@ def retail_at():
 
 @pytest.fixture(scope="module", params=SEEDS, ids=["seed%d_%s" % pair for pair in SEEDS])
 def walked(request, firefox_binary, engine_reaches):
-    seed, locale = request.param
+    return walk_of_the_seed(*request.param, firefox_binary, engine_reaches)
+
+
+def walk_of_the_seed(seed: int, locale: str, firefox_binary, engine_reaches) -> tuple:
+    """``(seed, locale, the readings)``, with the readings kept as evidence. The files of the blocks of ``SEEDS_OF_ALL_VALUES`` walk with it."""
     reads = _read(firefox_binary, seed, locale)
     _keep("ours-%s-%d" % (sys.platform, seed), reads)
     _keep("expected-%s-%d" % (sys.platform, seed), {} if engine_reaches("firefox-78") else BEFORE_78_ON_LINUX)
