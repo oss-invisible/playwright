@@ -20,21 +20,22 @@ import asyncio
 import threading
 import time
 from types import SimpleNamespace
-from typing import Any, List
+from typing import Any
 
 import pytest
-
-from invisible_core.juggler.connection import TargetClosedError
+from invisible_core.juggler.connection import EventListeners, TargetClosedError
+from invisible_core.juggler.lifecycle import Lifecycle
+from test_page_close_is_written_by_the_thread_that_took_it import _page, _Written
 
 from invisible_playwright._juggler import transport
-from invisible_playwright._juggler.server import BrowserDispatcher, DialogDispatcher, FrameDispatcher, RouteDispatcher
 from invisible_playwright._juggler.dispatcher import Dispatcher
+from invisible_playwright._juggler.server import (
+    BrowserDispatcher,
+    DialogDispatcher,
+    FrameDispatcher,
+    RouteDispatcher,
+)
 from invisible_playwright._juggler.transport import InProcessTransport
-
-from invisible_core.juggler.connection import EventListeners
-from invisible_core.juggler.lifecycle import Lifecycle
-
-from test_page_close_is_written_by_the_thread_that_took_it import _page, _Written
 
 pytestmark = pytest.mark.unit
 
@@ -48,7 +49,7 @@ class _Pool:
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
-        self.held: List[threading.Thread] = []
+        self.held: list[threading.Thread] = []
 
     def start_built(self, thread: threading.Thread, on_failure: Any = None) -> None:
         if thread.name.startswith("juggler-") and thread.name[len("juggler-"):].isdigit():
@@ -72,9 +73,9 @@ class _Wire:
     already written is refused, as the closed session refuses it."""
 
     def __init__(self) -> None:
-        self.written: List[str] = []
+        self.written: list[str] = []
         self.release_the_write = threading.Event()
-        self.handler_errors: List[Any] = []
+        self.handler_errors: list[Any] = []
         self._closed = False
 
     def send_async(self, method: str, params: Any = None, session: Any = None, **kwargs: Any) -> _Written:
@@ -83,7 +84,7 @@ class _Wire:
             self.release_the_write.set()
         else:
             if method != "Page.handleDialog":
-                assert self.release_the_write.wait(GUARD_S), "%s: the close was neither held nor written" % method
+                assert self.release_the_write.wait(GUARD_S), f"{method}: the close was neither held nor written"
             if "Page.close" in self.written:
                 raise TargetClosedError("the page is closed")
             self.written.append(method)
@@ -146,7 +147,7 @@ def test_the_answer_is_written_before_the_close_the_client_sent_after_it(method,
 
     async def scenario():
         transport_ = InProcessTransport(asyncio.get_running_loop(), server)
-        replies: "asyncio.Queue" = asyncio.Queue()
+        replies: asyncio.Queue = asyncio.Queue()
         transport_.on_message = lambda message: replies.put_nowait(message) if "id" in message else None
         await transport_.connect()
         orders = []
@@ -180,7 +181,7 @@ def test_the_answer_is_written_before_the_close_the_client_sent_after_it(method,
 
     orders = asyncio.run(scenario())
     wrong = [order for order in orders if order != (command, "Page.close")]
-    assert not wrong, "%d of %d rounds: the wire carried %s" % (len(wrong), ROUNDS, sorted(set(wrong)))
+    assert not wrong, f"{len(wrong)} of {ROUNDS} rounds: the wire carried {sorted(set(wrong))}"
 
 
 def _page_with_a_frame(wire):
@@ -245,7 +246,7 @@ async def _until_answered(pool, replies, count) -> None:
 def _through_the_transport(server, pool, scenario):
     async def run():
         transport_ = InProcessTransport(asyncio.get_running_loop(), server)
-        replies: List[Any] = []
+        replies: list[Any] = []
         transport_.on_message = lambda message: replies.append(message) if "id" in message else None
         await transport_.connect()
         try:
@@ -261,6 +262,40 @@ def _through_the_transport(server, pool, scenario):
     return asyncio.run(run())
 
 
+def _wire_of_a_call_and_the_close(call) -> list[str] | None:
+    """One round: what the wire carried if the close did not stay behind the first command of the call, else None."""
+    wire = _Wire()
+    wire.release_the_write.set()
+    server, pool, page, frame = _page_with_a_frame(wire)
+    method, params, command = call(page, frame)
+    wrong: list[list[str]] = []
+
+    def of_the_call_or_the_close():
+        # The line of the steps is a thread of its own: it is the call's for an evaluation, and nobody's otherwise.
+        return [t for t in pool.held if (t.name == "juggler-steps") == (call is _evaluate) or t.name != "juggler-steps"]
+
+    async def scenario(transport_, replies):
+        page._ended.set()
+        transport_.send({"id": 1, "guid": frame.guid, "method": method, "params": dict(params)})
+        await _until(lambda: len(of_the_call_or_the_close()) == 1)
+        transport_.send({"id": 2, "guid": page.guid, "method": "close", "params": {}})
+        await _until(lambda: len(of_the_call_or_the_close()) == 2 or "Page.close" in wire.written)
+        early = list(wire.written)
+        if not early:
+            first, second = of_the_call_or_the_close()
+            pool.held = [t for t in pool.held if t not in (first, second)]
+            pool.release()
+            first.start()
+            await _until(lambda: command in wire.written)
+            second.start()
+        await _until_answered(pool, replies, 2)
+        if early or wire.written != [command, "Page.close"]:
+            wrong.append(list(wire.written))
+
+    _through_the_transport(server, pool, scenario)
+    return wrong[0] if wrong else None
+
+
 @pytest.mark.parametrize("call", [_goto, _evaluate, _click], ids=["goto", "evaluate", "click"])
 def test_a_close_does_not_leave_the_worker_ahead_of_a_call_that_has_written_nothing(call):
     """The pool is held: nothing may be on the wire when the call and the close are both handed over, the call having written nothing.
@@ -268,37 +303,12 @@ def test_a_close_does_not_leave_the_worker_ahead_of_a_call_that_has_written_noth
     A server per round: a pool thread that has run is used again without the starter."""
     wrong = []
     for round_ in range(ROUNDS):
-        wire = _Wire()
-        wire.release_the_write.set()
-        server, pool, page, frame = _page_with_a_frame(wire)
-        method, params, command = call(page, frame)
-
-        def of_the_call_or_the_close():
-            # The line of the steps is a thread of its own: it is the call's for an evaluation, and nobody's otherwise.
-            return [t for t in pool.held if (t.name == "juggler-steps") == (call is _evaluate) or t.name != "juggler-steps"]
-
-        async def scenario(transport_, replies):
-            page._ended.set()
-            transport_.send({"id": 1, "guid": frame.guid, "method": method, "params": dict(params)})
-            await _until(lambda: len(of_the_call_or_the_close()) == 1)
-            transport_.send({"id": 2, "guid": page.guid, "method": "close", "params": {}})
-            await _until(lambda: len(of_the_call_or_the_close()) == 2 or "Page.close" in wire.written)
-            early = list(wire.written)
-            if not early:
-                first, second = of_the_call_or_the_close()
-                pool.held = [t for t in pool.held if t not in (first, second)]
-                pool.release()
-                first.start()
-                await _until(lambda: command in wire.written)
-                second.start()
-            await _until_answered(pool, replies, 2)
-            if early or wire.written != [command, "Page.close"]:
-                wrong.append(list(wire.written))
-
-        _through_the_transport(server, pool, scenario)
+        written = _wire_of_a_call_and_the_close(call)
+        if written is not None:
+            wrong.append(written)
         if len(wrong) == 3:
             break
-    assert not wrong, "round %d: %r" % (round_, wrong)
+    assert not wrong, f"round {round_}: {wrong!r}"
 
 
 def test_a_close_does_not_wait_for_a_call_that_writes_nothing():
@@ -329,7 +339,7 @@ def test_the_close_of_a_page_whose_navigation_waits_for_its_route_leaves_from_th
     wire.release_the_write.set()
     server, pool, page, frame = _page_with_a_frame(wire)
     continued = threading.Event()
-    by: List[str] = []
+    by: list[str] = []
     #: Set once the `goto` is back from its write, which is when its call is marked: the wire shows the command a little earlier.
     sent = threading.Event()
     send_async = wire.send_async
