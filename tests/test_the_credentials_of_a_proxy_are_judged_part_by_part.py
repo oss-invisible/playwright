@@ -1,8 +1,8 @@
 """The judgement of the e2e of ``test_connects_to_a_proxy_that_asks_for_credentials_are_as_retail_sends_them_e2e.py`` is the one written there (no browser, no lab).
 
 The e2e reads the records of a proxy that asks for credentials: for the birth (before the first ``MARK``) and each part of a visit (between two ``MARK`` records), the requests the proxy answered ``auth_failed`` (sent with no
-``Proxy-Authorization``) at EVERY destination (any port, host or command), and, at the port of the site, the CONNECTs it served. Retail has a few at the start and none after. Ours may have as many as retail in the START (the birth and part 1
-together: the first challenge can fall on any port) and none where retail has none in every later part. A judge that looked at the first part only would pass a driver of tunnels that sends its CONNECTs with no credentials in every later part
+``Proxy-Authorization``) at EVERY destination (any port, host or command), and, at the port of the site, the CONNECTs it served. Retail has a few at the start and none after. How many ours has in the START (the birth) is not compared: what is judged there is that no destination asked again after a request without credentials is left without them; in every part of the visit ours has
+none where retail has none in every later part. A judge that looked at the first part only would pass a driver of tunnels that sends its CONNECTs with no credentials in every later part
 (``test_a_judge_of_the_first_part_alone_passes_the_defect``), and a judge that counted the port of the site only, or left the birth out (the judge the e2e was before: ``site_port_parts_only``, ``site_port_with_birth_only``), would pass a
 request without credentials to the DoH, to the echoes of the exit, to port 80 or to a service of the background in a later part (``test_a_request_without_credentials_to_another_destination_in_a_later_part_is_red_and_the_judges_of_the_site_port_pass_it``).
 
@@ -36,7 +36,7 @@ def an_arm(unsigned: List[int], served: List[int] = None, problems: List[str] = 
     site_vector = [birth] + unsigned
     more = elsewhere or [0] * len(site_vector)
     return {"unsigned": site_vector, "served": [birth_served] + ([1] * len(unsigned) if served is None else served), "all": [a + b for a, b in zip(site_vector, more)], "where": [{} for _ in site_vector],
-            "problems": problems or [], "unnumbered": unnumbered}
+            "problems": problems or [], "never": [], "unnumbered": unnumbered}
 
 
 RETAIL = an_arm([3, 0, 0, 0])
@@ -96,6 +96,22 @@ def test_ours_with_a_missing_mark_is_red_not_green():
     assert len(red) == 1 and "MARK" in red[0], red
 
 
+def test_the_count_of_the_start_is_not_compared():
+    assert e2e.ours_problems(an_arm([0, 0, 0, 0], birth=8), an_arm([0, 0, 0, 0], birth=3)) == []
+
+
+def test_a_destination_asked_without_credentials_and_never_with_them_is_red_and_the_counter_is_not():
+    ours = dict(an_arm([0, 0, 0, 0]), never=["a.test:443", e2e.COUNTER_DESTINATION])
+    red = e2e.ours_problems(ours, RETAIL)
+    assert red == ["asked without credentials and never after with them: a.test:443"], red
+    assert e2e.ours_problems(dict(an_arm([0, 0, 0, 0]), never=[e2e.COUNTER_DESTINATION]), RETAIL) == []
+
+
+def test_read_arm_names_the_destination_asked_again_and_never_with_the_credentials():
+    records = [record("CONNECT", "auth_failed", 1, target="a.test"), record("CONNECT", "auth_failed", 2, target="a.test"), record("CONNECT", "auth_failed", 3, target="b.test"), record("CONNECT", "ok", 4, target="b.test")]
+    assert e2e.read_arm(records, PORT, [])["never"] == ["a.test:%d" % PORT]
+
+
 # ------------------------------------------------------------------------------------------------------- the control
 def test_a_retail_run_that_was_asked_in_the_start_and_served_in_every_part_is_a_control():
     assert e2e.control_problems(RETAIL) == []
@@ -109,6 +125,11 @@ def test_a_retail_run_that_was_asked_only_at_the_birth_at_another_destination_an
 def test_a_retail_run_that_was_asked_only_in_a_part_after_the_first_is_a_broken_control():
     broken = e2e.control_problems(an_arm([0, 0, 0, 0], served=[2, 2, 2, 2], elsewhere=[0, 0, 2, 0, 0]))
     assert len(broken) == 1 and "start" in broken[0], broken
+
+
+def test_retail_that_never_sent_the_credentials_to_a_destination_is_a_broken_control():
+    broken = e2e.control_problems(dict(an_arm([3, 0, 0, 0]), never=["a.test:443"]))
+    assert len(broken) == 1 and "a.test:443" in broken[0], broken
 
 
 def test_retail_never_asked_for_the_credentials_is_a_broken_control():
@@ -320,32 +341,17 @@ def test_a_request_without_credentials_to_another_destination_in_a_later_part_is
 
 @pytest.mark.parametrize("extra,named", OTHERS)
 def test_a_request_without_credentials_to_another_destination_at_the_birth_within_the_start_of_retail_is_green(extra, named):
-    """Retail is challenged three times in part 1 at the site; ours is challenged once at the birth at another destination: the start is the birth and part 1 together, and ours has no more than retail in them."""
+    """Ours is challenged once at the birth at another destination: the count of the start is not compared, and a destination asked once is not one asked again and never with the credentials."""
     records = numbered([extra], CLEAN_PARTS)
     assert e2e.ours_problems(arm_of(records), RETAIL_ARM) == []
 
 
 @pytest.mark.parametrize("extra,named", OTHERS[:3])
-def test_a_request_without_credentials_to_another_destination_at_the_birth_beyond_the_start_of_retail_is_red_and_names_it(extra, named):
-    records = numbered([extra] * 4, CLEAN_PARTS)
+def test_a_destination_of_the_birth_asked_again_and_never_with_the_credentials_is_red_and_names_it(extra, named):
+    records = numbered([extra] * 2, CLEAN_PARTS)
     red = e2e.ours_problems(arm_of(records), RETAIL_ARM)
-    assert len(red) == 1 and red[0].startswith("part 1:") and "%s x4" % named in red[0] and "retail sent 3" in red[0], red
+    assert len(red) == 1 and "never after with them" in red[0] and named in red[0], red
     assert site_port_with_birth_only(records, RETAIL_RECORDS) == [], "the judge of the site port does not see them"
-
-
-def test_the_start_is_the_birth_and_part_1_together_at_every_destination():
-    doh = to(DOH_HOST, DOH_PORT)
-    assert e2e.ours_problems(arm_of(numbered([doh] * 3, CLEAN_PARTS)), RETAIL_ARM) == [], "the first challenge fell on the DoH, retail met its own at the site: three and three"
-    assert e2e.ours_problems(arm_of(numbered([doh] * 2, [[site(AF), site(OK)]] + CLEAN_PARTS[1:])), RETAIL_ARM) == [], "two at the DoH and one at the site: three"
-    red = e2e.ours_problems(arm_of(numbered([doh] * 3, [[site(AF), site(OK)]] + CLEAN_PARTS[1:])), RETAIL_ARM)
-    assert len(red) == 1 and red[0].startswith("part 1:") and "4 request(s)" in red[0] and "retail sent 3" in red[0], red
-
-
-def test_the_expected_number_is_the_one_of_the_retail_run_not_a_constant():
-    retail = arm_of(numbered([to("bg.test", 443)], [[site(AF)] + [site(OK)]] + CLEAN_PARTS[1:]))
-    assert e2e.ours_problems(arm_of(numbered([to("bg.test", 443), site(AF)], CLEAN_PARTS)), retail) == []
-    assert len(e2e.ours_problems(arm_of(numbered([to("bg.test", 443), site(AF), site(AF)], CLEAN_PARTS)), retail)) == 1
-    assert e2e.ours_problems(arm_of(numbered([], CLEAN_PARTS)), retail) == [], "fewer than retail is green"
 
 
 def test_a_later_part_where_retail_has_a_request_without_credentials_allows_as_many():
@@ -427,8 +433,9 @@ def test_the_launch_proxy_of_ours_is_numbered_before_the_browser_starts(monkeypa
 
     @contextlib.contextmanager
     def ours_tab(lab, kind, model, directory, **kwargs):
-        kwargs["routes"](proxy)          # ``_ours`` calls it with the launch proxy before the browser exists
-        seen["numbered when the browser would start"] = proxy.numbered
+        if "routes" in kwargs:      # the judged launch; the first launch of the profile has no routes
+            kwargs["routes"](proxy)          # ``_ours`` calls it with the launch proxy before the browser exists
+            seen["numbered when the browser would start"] = proxy.numbered
         yield (lambda expression: None), (lambda: None), (lambda url: None), proxy
 
     @contextlib.contextmanager
@@ -438,7 +445,7 @@ def test_the_launch_proxy_of_ours_is_numbered_before_the_browser_starts(monkeypa
     monkeypatch.setattr(e2e, "ours_tab", ours_tab)
     monkeypatch.setattr(e2e, "_echoes", echoes)
     monkeypatch.setattr(e2e, "_visit", lambda *args, **kwargs: [])
-    lab = types.SimpleNamespace(h2_site=types.SimpleNamespace(port=PORT), doh=types.SimpleNamespace(port=DOH_PORT, arrivals=[], sent=[], cancelled_at=[]))
+    lab = types.SimpleNamespace(h2_site=types.SimpleNamespace(port=PORT), page_url=lambda: "https://page.test/", doh=types.SimpleNamespace(port=DOH_PORT, arrivals=[], sent=[], cancelled_at=[]))
     e2e._ours_arm(lab, "http", None, tmp_path, [], [], [])
     assert seen == {"numbered when the browser would start": True}
 

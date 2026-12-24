@@ -196,24 +196,34 @@ def _as_direct(readings: List[Dict[str, Any]]) -> bool:
 
 
 def _as_a_proxy(readings: List[Dict[str, Any]]) -> bool:
-    """Whether every request reads the tunnel between ``requestStart`` and ``responseStart``, and at most half of the new names read a connection phase (retail read one on 2 of 8)."""
-    return all(r.get("held") for r in readings) and sum(bool(r.get("opened")) for r in readings) <= len(readings) // 2
+    """Whether every request reads the tunnel between ``requestStart`` and ``responseStart`` and no connection phase that holds it. Each request is of a new name, so each opens a connection: the proxy's record says so
+    (``_tunnels``); whether the page reads a connection phase at all is the rounding of a clock against a connection to the proxy of this host (retail read one on 0, 2 and 5 of 8)."""
+    return all(r.get("held") and r.get("connect", 0) < CONNECT_S * 1000 / 2 for r in readings)
+
+
+def _tunnels(records: List[Dict[str, Any]], port: int) -> int:
+    """The tunnels to ``port`` the proxy opened among ``records``: the event that says a request opened a new connection."""
+    return sum(1 for r in records if r.get("command") == "CONNECT" and r.get("port") == port and r.get("outcome") == "ok")
 
 
 @pytest.mark.parametrize("road", ["http", "socks5"])
 def test_behind_an_http_proxy_the_request_is_stamped_after_the_tunnel_as_on_a_direct_connection(road, lab, retail_direct_stamps, trust_model, tmp_path):
     """The declared difference with retail behind the same proxy. Retail Firefox 159 behind an HTTP proxy stamps ``requestStart`` when it sends the CONNECT: the page reads the tunnel between ``requestStart`` and
-    ``responseStart``, and on most new names no connection phase. Ours behind it reads as retail connected directly: a connection phase on every new name, and the answer right after ``requestStart``. Red if retail
+    ``responseStart``, and a connection phase that does not hold the tunnel. Ours behind it reads as retail connected directly: a connection phase on every new name, and the answer right after ``requestStart``. Red if retail
     stops doing it behind the HTTP proxy, if it does it connected directly or behind SOCKS5, or if ours does it on either road. stock-test: tests/test_a_request_waits_for_the_lookup_of_its_name_only_when_it_opens_a_connection_e2e.py::test_behind_an_http_proxy_the_request_is_stamped_after_the_tunnel_as_on_a_direct_connection"""
     with stock_page(lab, road) as (evaluate, pause, proxy):
         proxy.answer_after(lab.site_port, CONNECT_S, 0.0)
+        before = len(proxy.records)
         theirs = _one_by_one(lab, evaluate, pause)
+        opened = _tunnels(proxy.records[before:], lab.site_port)
     with ours_page(lab, road, trust_model, tmp_path) as (evaluate, pause, proxy):
         proxy.answer_after(lab.site_port, CONNECT_S, 0.0)
         ours = _one_by_one(lab, evaluate, pause)
     print("ours, %s:%s\n retail, %s:%s\n retail, direct:%s" % (road, _lines(ours), road, _lines(theirs), _lines(retail_direct_stamps)))
     for side, readings in (("retail directly connected", retail_direct_stamps), ("retail", theirs), ("ours", ours)):
         assert not _failed(readings), "LAB FAILURE, no finding: a request of %s failed:%s" % (side, _lines(readings))
+    if road == "http" and opened < NAMES:
+        raise BrokenControl("BROKEN CONTROL, no finding about ours: the proxy opened %d tunnel(s) to the site for the %d new names of retail Firefox 159, so not every request opened a new connection:%s" % (opened, NAMES, _lines(theirs)))
     expected = _as_a_proxy if road == "http" else _as_direct
     assert _as_direct(retail_direct_stamps) and expected(theirs), (
         "the declared difference is that retail, behind an HTTP proxy only, has the tunnel between requestStart and responseStart; on the road %s retail read:%s\n retail directly connected:%s\nstock-test: tests/test_a_request_waits_for_the_lookup_of_its_name_only_when_it_opens_a_connection_e2e.py::test_behind_an_http_proxy_the_request_is_stamped_after_the_tunnel_as_on_a_direct_connection"

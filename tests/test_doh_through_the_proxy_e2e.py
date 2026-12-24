@@ -493,8 +493,14 @@ def _road_of_the_launch(profile, wanted: str) -> list:
             return []
         return [line for line in text.splitlines() if "network.trr.stealth.roads" in line]
 
-    ds.wait_until(lambda: any(wanted in line for line in saved()), 30)
-    return saved()
+    read: list = []
+
+    def said() -> bool:
+        read[:] = saved()
+        return any(wanted in line for line in read)
+
+    ds.wait_until(said, 30)
+    return read  # the read that was judged: a second one can fall on the rename of the next save (Windows) and give nothing
 
 
 def test_a_doh_only_the_context_believes_leaves_the_name_to_the_proxy(firefox_binary, doh, pages, gateway, trap, watcher, tmp_path, engine_reaches):
@@ -617,7 +623,7 @@ LATE_S = 9.0
 NEVER_S = 600.0
 
 
-def _load_page_a(firefox_binary, doh, gw, pages, tmp_path):
+def _load_page_a(firefox_binary, doh, gw, pages, tmp_path, alive=None):
     """The page of the default context of a persistent launch, whose profile trusts the lab CA that signs the DoH: the confirmation is put at the birth of the road of the launch, before any context can be told to
     ignore certificate errors, so a certificate it does not trust would refuse it for that and not for its time."""
     ca = LabCa(tmp_path)
@@ -628,7 +634,10 @@ def _load_page_a(firefox_binary, doh, gw, pages, tmp_path):
     with _launch(firefox_binary, gw.proxy, prefs=PREFS_AS_THE_PRODUCT, profile_dir=profile) as session:
         page = session.pages[0] if session.pages else session.new_page()
         page.goto(pages.url("page-a.test"), wait_until="load", timeout=30000)
-        return _text(page)
+        text = _text(page)
+        if alive is not None:
+            alive(profile)  # what is read of the running browser: the shutdown cancels what is in flight and writes to the roads
+        return text
 
 
 def _named_for_the_pages(gw, pages):
@@ -662,7 +671,9 @@ def test_a_doh_that_would_fail_the_lookups_leaves_the_name_to_the_proxy(firefox_
     engine_at_least("firefox-78")
     doh.delay_s = delay_s
     gw1 = gateway("gw1")
-    text = _load_page_a(firefox_binary, doh, gw1, pages, tmp_path)
+    born: list = []
+    road_alive = (lambda profile: born.extend(_road_of_the_launch(profile, "address"))) if confirmed else None
+    text = _load_page_a(firefox_binary, doh, gw1, pages, tmp_path, alive=road_alive)
     watcher.stop()
 
     why = _why(doh, gw1)
@@ -670,7 +681,6 @@ def test_a_doh_that_would_fail_the_lookups_leaves_the_name_to_the_proxy(firefox_
     assert ds.confirmation_ns() in [q.name for q in doh.queries], "the DoH was never asked to confirm itself" + why
     named = _named_for_the_pages(gw1, pages)
     if confirmed:
-        born = _road_of_the_launch(tmp_path / "profile", "socks5")
         assert born and not any("doh-none" in line for line in born), "the road was not born with its DoH answering: %s" % born + why
         assert any("address" in line for line in born), "the road of the launch does not take addresses: %s" % born + why
         assert "page-a.test" in [q.name for q in doh.queries], "the name of the page was never looked up at the DoH" + why

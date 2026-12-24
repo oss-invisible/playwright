@@ -6,6 +6,7 @@ a connection have half the time of the TRR-only mode each, the navigation ends w
 the next connection. A DoH that is healthy and slow is not an error."""
 from __future__ import annotations
 
+import sys
 import time
 
 import pytest
@@ -102,12 +103,20 @@ class _Session:
         # The confirmation keeps the time of the product: the cases below judge a slow or mute DoH against it.
         self.launch = _launch(self.binary, self.proxy.proxy, prefs=PREFS_AS_THE_PRODUCT, profile_dir=self.profile)
         session = self.launch.__enter__()
+        try:
+            self._born(session)
+        except BaseException:
+            self.__exit__(*sys.exc_info())  # a ``with`` whose ``__enter__`` raises calls no ``__exit__``: the browser would stay open for every test after it
+            raise
+        return self
+
+    def _born(self, session):
+        doh = self.doh
         self.page = session.pages[0] if session.pages else session.new_page()
         assert ds.wait_until(lambda: doh.answers_for(confirmation_ns()), 30), "the road was never confirmed" + _why(doh, self.proxy)
         born = _road_of_the_launch(self.profile, "socks5" if self.road.startswith("socks5") else "http")
         assert born and not any("doh-none" in line for line in born), "the road was not born with its DoH answering: %s" % born
         assert any("address" in line for line in born) == (self.road != "socks5-names"), "the road does not have the form of this case: %s" % born
-        return self
 
     def __exit__(self, *problem):
         try:
