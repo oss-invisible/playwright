@@ -71,7 +71,7 @@ def test_no_step_of_the_e2e_workflow_fetches_the_published_engine_outside_the_ac
 
 def test_every_job_that_launches_the_engine_takes_it_from_the_action_after_the_core_and_the_package_of_the_round():
     jobs = _launching_jobs()
-    assert len(jobs) == 17, "the jobs of e2e.yml that read $FF are 17 (%d now: %s): a job that launches the engine is added here and uses the action" % (len(jobs), sorted(jobs))
+    assert len(jobs) == 19, "the jobs of e2e.yml that read $FF are 19 (%d now: %s): a job that launches the engine is added here and uses the action" % (len(jobs), sorted(jobs))
     for name, job in sorted(jobs.items()):
         assert job.count(USE) == 1, "%s uses the action %d times, once is expected" % (name, job.count(USE))
         assert job.count(USE_CORE) == 1, "%s installs the core of the round %d times, once is expected" % (name, job.count(USE_CORE))
@@ -157,6 +157,18 @@ def test_the_launch_matrix_takes_its_engine_from_the_action_and_says_in_its_log_
     snippet = next(s for s in _steps(job) if "Run reporter's exact InvisiblePlaywright snippet" in s)
     assert 'binary_path = os.environ.get("INVPW_BINARY_PATH") or None' in snippet and "InvisiblePlaywright(seed=9128, binary_path=binary_path)" in snippet, (
         "a candidate is sealed locally and the library does not read INVPW_BINARY_PATH (run 50827061857: SealError on every cell): the snippet hands the path on as binary_path=")
+
+
+def test_the_launch_matrix_reads_the_pointer_only_when_the_action_ran_the_candidate():
+    """A line of the published engine builds its core from a branch and has no ci/engine-candidate.json: asking how the core was made, not which engine the action
+    ran, made every cell red at the step that only says which engine it runs (run 51200720610)."""
+    assert "  mode:\n" in _action() and "value: ${{ steps.resolve.outputs.mode }}" in _action(), "the action does not say which engine it made"
+    job = _jobs(_text("firefox-launch-matrix.yml"))["smoke"]
+    said = next(s for s in _steps(job) if "ENGINE:" in s)
+    assert "ENGINE_MODE: ${{ steps.engine.outputs.mode }}" in said, "the step does not take the answer of the action"
+    before_the_pointer = said[:said.index("Get-Content ci/engine-candidate.json")]
+    assert "if ($env:ENGINE_MODE -eq 'candidate') {" in before_the_pointer, "the pointer is read on another question than the one the action answered"
+    assert "CORE_SOURCE" not in said, "how the core of the round was made does not say which engine it runs on"
 
 
 def test_the_core_workflow_hands_on_the_commit_of_the_core_it_built():

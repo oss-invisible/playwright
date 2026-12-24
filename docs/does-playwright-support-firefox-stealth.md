@@ -74,11 +74,11 @@ rest. The deeper you push the disguise, the closer to the engine it has to be.
 [The full ladder of where a spoof can live, and what each rung can and cannot
 reach, is its own page](playwright-stealth-levels.md).
 
-## The split invisible_playwright uses: stock Playwright, patched Firefox
+## The split invisible_playwright uses: Playwright's API, patched Firefox
 
-This is exactly the split invisible_playwright is built on. The driver stays
-stock: an unmodified, current Playwright, with the standard API and nothing
-wrapped or subsetted. The stealth moves entirely into the browser, which is a
+This is exactly the split invisible_playwright is built on. The API stays
+Playwright's, served by this package's fork of the Playwright client. The stealth
+moves entirely into the browser, which is a
 Firefox patched at the C++ level so the spoofs are compiled in - `webdriver`
 reads the way a normal browser's does, the fingerprint surfaces (GPU, canvas,
 audio, screen, fonts) are answered from a seed-derived identity, and real fonts
@@ -153,8 +153,8 @@ selling the half of the problem that is not theirs to sell.
 ## Conclusion
 
 Does Playwright support Firefox stealth? It supports driving Firefox, and stealth
-is not a driver feature - it belongs in the browser, so the right answer is stock
-Playwright plus a patched Firefox rather than a patched Playwright. That keeps the
+is not a driver feature - it belongs in the browser, so the right answer is
+Playwright's standard API plus a patched Firefox, with nothing injected into the page. That keeps the
 standard API and moves the disguise to the only layer that a detector can read.
 It gets you a browser that looks real, which is most of the battle and not all of
 it. The clean IP and the human pacing are still yours to bring.
@@ -170,9 +170,9 @@ few properties and it leaves its own signature doing so, and it cannot touch the
 machine tells - GPU, fonts, audio, screen. Injected JavaScript is the wrong layer
 for the hard part.
 
-**Do I have to patch Playwright itself?** No, and you should not. Patch the
-browser and keep Playwright stock, so the standard API stays intact and the
-disguise sits where detectors actually look.
+**Do I have to patch Playwright itself?** The stealth does not live there. Patch the
+browser and keep Playwright's standard API, so the disguise sits where detectors
+actually look. The client this package ships is a fork of Playwright's.
 
 **Will this pass every bot check?** It passes most fingerprint, driver, and TLS
 checks because those read as a real Firefox. It does nothing about your IP,

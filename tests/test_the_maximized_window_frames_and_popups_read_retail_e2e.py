@@ -54,7 +54,7 @@ copied by a script into ``RETAIL_FRAMES`` and ``RETAIL_POPUPS`` below, with the 
     are the parent's; ``mozInnerScreen`` is the parent's plus the frame's rect, EXCEPT the cross-site frame at scale 1.25, which retail reads 0.4 CSS pixel further
     right (10.4, 284.8). The cross-site frame lives in another process: if it reads the parent's own ``mozInnerScreen`` (the top's origin), the place the parent
     gave it did not reach it, and the assertion says so by name.
-  * A popup opened from the maximized page after a real click on a button: ``window.open(url, '_blank', 'width=500,height=400')`` at every case, and, at scale 2.0,
+  * A popup opened from the maximized page from Enter on a button: ``window.open(url, '_blank', 'width=500,height=400')`` at every case, and, at scale 2.0,
     ``'left=100,top=80,width=500,height=400'``, which retail moves up into the work area (inner 500x400, outer 513x476, screenX/Y 100, 76, mozInnerScreen 106.5, 146).
     An unpositioned popup sits at 4 device pixels (``screenX/Y`` 4 over the scale, rounded). Everything is compared exactly.
   * The offset of the events: retail's mouse points are its own (device pixels of its window), ours are CSS pixels of the page, and the integer ``screenX - clientX``
@@ -78,7 +78,7 @@ from typing import Any, Dict, Iterator, List, Optional, Tuple
 import pytest
 from _fission_frames import Sites, wait_frame
 import _retail_maximized_cells as retail_cells
-from _waits import wait_until
+from _waits import open_by_key, wait_until
 
 pytestmark = pytest.mark.e2e
 
@@ -189,7 +189,6 @@ FRAMES_OFF = "() => { document.querySelectorAll('iframe').forEach(f => f.remove(
 #: The real mouse move over each frame, in the page's CSS pixels: its centre.
 FRAME_POINTS = {"same": (160, 120), "cross": (160, 260)}
 #: The click that opens the popup: the centre of the ``#open`` button (``position:fixed`` at (200, 20), 160x40 CSS pixels), and the point of the mouse move in the popup.
-OPEN = (280, 40)
 POPUP_POINT = (150, 170)
 
 READ = """() => ({ow: outerWidth, oh: outerHeight, iw: innerWidth, ih: innerHeight, sx: screenX, sy: screenY,
@@ -246,7 +245,7 @@ RETAIL_FRAMES: Dict[str, Dict[str, Dict[str, Dict[str, Any]]]] = {
     },
 }
 
-# RETAIL_POPUPS[case][step]: the popup opened from the maximized page after a real click (``popup``: no position asked; ``popup_pos``: left and top asked, only at
+# RETAIL_POPUPS[case][step]: the popup opened from the maximized page from Enter on a button (``popup``: no position asked; ``popup_pos``: left and top asked, only at
 # scale 2.0, where retail moves the window up into the work area: screenY 76 for the 80 asked), read from inside the popup. The events' offset (dx, dy) is the
 # one of the capture's own mouse points.
 RETAIL_POPUPS: Dict[str, Dict[str, Dict[str, Any]]] = {
@@ -269,6 +268,8 @@ RETAIL_POPUPS: Dict[str, Dict[str, Dict[str, Any]]] = {
 def _stable(page, ask: Optional[Tuple[int, int]], fullscreen: Optional[bool] = None, reader=None) -> Dict[str, Any]:
     """The window as the page reads it once it has settled: the inner size is the asked one (when one was asked), the document is in fullscreen or not
     (when that was asked) and two looks in a row are equal. ``reader`` is the window that is read when it is not ``page`` (a popup, a frame); ``page`` paces the wait.
+    A ``reader`` has also heard its place: a frame of another process reads ``mozInnerScreen`` (0, 0) until its parent's matrix reaches it
+    (``SendChildToParentMatrix``, sent after the parent paints), equal look after equal look, and no frame or popup of retail's captures is at (0, 0).
 
     A condition, not a pause. The last reading is returned either way, so a window that never settles is red where the assertions name what was read."""
     seen: Dict[str, Any] = {"now": None, "before": None}
@@ -280,6 +281,8 @@ def _stable(page, ask: Optional[Tuple[int, int]], fullscreen: Optional[bool] = N
         if ask is not None and (now["iw"], now["ih"]) != ask:
             return False
         if fullscreen is not None and now["fs"] is not fullscreen:
+            return False
+        if reader is not page and (now["mx"], now["my"]) == (0, 0):
             return False
         return now == seen["before"]
 
@@ -441,12 +444,12 @@ def _check_frames(page, sites, step: str, case: str, state: str, parent: Dict[st
 
 
 def _check_popup(page, sites, step: str, retail: Dict[str, Any], dpr: float) -> None:
-    """Opens ``window.open(url, '_blank', features)`` with a real click on the page's button and reads the popup from inside, against retail, exactly.
+    """Opens ``window.open(url, '_blank', features)`` with Enter on the page's button and reads the popup from inside, against retail, exactly.
 
     The popup is closed after the reading."""
     page.evaluate("([url, features]) => { window.__popupUrl = url; window.__popupFeatures = features; }", [sites.url("A", "/popup"), retail["features"]])
     with page.expect_popup(timeout=30000) as opened:
-        page.mouse.click(*OPEN)       # the client's own click: a trusted event, so window.open is allowed
+        open_by_key(page, "#open")    # the client's own key: a trusted event, so window.open is allowed
     popup = opened.value
     try:
         popup.wait_for_load_state("load", timeout=30000)

@@ -148,6 +148,31 @@ def _type_of(types, proc):
         return ""
 
 
+def engine_of(session):
+    """The process of the engine of a session, found by the token of its launch: the oldest one that is nobody's child there.
+
+    The processes are listed first and read one by one after, and a content process can end in between: a process that
+    has ended is left out. One that refuses to be read and is still alive is an error."""
+    import psutil
+    from invisible_core.process import find_processes
+
+    members = find_processes(session._session_token)
+    pids = {p.pid for p in members}
+    engines = []
+    for proc in members:
+        try:
+            if "-contentproc" in proc.cmdline() or proc.ppid() in pids:
+                continue
+            engines.append((proc.create_time(), proc))
+        except psutil.NoSuchProcess:
+            continue
+        except psutil.AccessDenied:
+            if proc.is_running():
+                raise
+    assert engines, "no engine among the processes of the launch: %r" % sorted(pids)
+    return min(engines, key=lambda found: found[0])[1]
+
+
 def site_pids(processes, site, engine_dir=None):
     """The pids, among `processes` (psutil-like), of the content processes (`-contentproc ... tab`) that host `site`;
     with `engine_dir`, only those of the engine in that directory."""

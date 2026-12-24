@@ -10,20 +10,26 @@ workflows promise, checked on the files themselves:
   1. In a leg the only apt lines are `sudo apt-get $APT update` and `sudo apt-get $APT install -y --no-download --no-install-recommends $(cat
      /tmp/linux-deps/roots.txt)`, where APT names a sources list, a sources folder and a lists folder under /tmp/linux-deps-apt (and Acquire::Languages=none):
      apt reads the repository and nothing else. The sources list holds the one line `deb [trusted=yes] file:/tmp/linux-deps ./`, and the files are copied into
-     apt's archives first. No leg runs `playwright install-deps` (not even `--dry-run`: linux-deps.yml reads the table of the pin itself).
+     apt's archives first. No leg runs `playwright install-deps` or `install --with-deps` (not even
+     `--dry-run`: linux-deps.yml reads the table of the pin itself).
   2. A job that installs names a job that calls linux-deps.yml in its `needs`, downloads that job's artifact (`needs.<job>.outputs.artifact`) into /tmp/linux-deps,
      and does so BEFORE its install.
   3. A job that starts a virtual display (`xvfb-run`) installs from the artifact: a leg with no package step would run on whatever the image has.
   4. A workflow calls linux-deps.yml once per name, and each call names what the artifact is for.
   5. linux-deps.yml builds the repository (closure, `apt-get download`, Packages index, roots.txt, every root checked), never with --download-only, and reads
      the archive only in the steps that run when the cache entry is missing.
+  6. A virtual display is started INSIDE `sudo`, never around it: root would inherit the XAUTHORITY of the runner's display, and Firefox refuses to start headed as
+     root in the session of another user.
 
 The checker is tested on known-bad inputs first, because a check that has only ever said "fine" is not known to be able to say anything else. PyYAML is not a
 dependency of this package, so the files are read as text: jobs by their header at two spaces, comments dropped, a line continued by a backslash joined.
 """
 from __future__ import annotations
 
+import os
 import re
+import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -32,7 +38,7 @@ pytestmark = pytest.mark.unit
 
 WORKFLOWS = Path(__file__).resolve().parents[1] / ".github" / "workflows"
 LINUX_DEPS = "linux-deps.yml"
-INSTALL_DEPS = r"(?<![-\w])install-deps(?![-\w])"
+INSTALL_DEPS = r"(?<![-\w])(install-deps|--with-deps)(?![-\w])"
 CALL = "uses: ./.github/workflows/linux-deps.yml"
 APT_LOCAL = ("-o Dir::Etc::SourceList=/tmp/linux-deps-apt/sources.list -o Dir::Etc::SourceParts=/tmp/linux-deps-apt/parts "
              "-o Dir::State::Lists=/tmp/linux-deps-apt/lists -o Acquire::Languages=none")
@@ -110,7 +116,10 @@ def violations(name, text):
         apt_lines = [l.strip() for l in lines if APT_WORDS.search(l)]
         for line in lines:
             if re.search(INSTALL_DEPS, line):
-                bad.append("%s %s: `playwright install-deps` installs from the archive: %s" % (name, job, line.strip()))
+                bad.append("%s %s: `playwright install-deps` or `--with-deps` installs from the archive: %s" % (name, job, line.strip()))
+        for line in lines:
+            if re.search(r"\bxvfb-run\b.*\bsudo\b", line):
+                bad.append("%s %s: `sudo` runs inside the display of the runner, so root gets its XAUTHORITY: %s" % (name, job, line.strip()))
         for line in apt_lines:
             if line not in ALLOWED:
                 bad.append("%s %s: an apt line that is not one of the two the repository allows: %s" % (name, job, line))
@@ -207,6 +216,7 @@ def test_the_good_input_is_clean():
     (APT_UPDATE, APT_UPDATE + "          sudo apt-get $APT update -qq\n", "not one of the two"),
     (APT_UPDATE, APT_UPDATE + "          sudo \"$(which python)\" -m playwright install-deps firefox\n", "install-deps"),
     (APT_UPDATE, APT_UPDATE + "          python -m playwright install-deps --dry-run firefox\n", "install-deps"),
+    (APT_UPDATE, APT_UPDATE + "          python -m playwright install --with-deps firefox\n", "install-deps"),
     (APT_UPDATE, APT_UPDATE + "          sudo apt-get install -y gdb\n", "not one of the two"),
     (APT_UPDATE, APT_UPDATE + "          sudo apt-get install -y \\\n            gdb\n", "not one of the two"),
     (APT_UPDATE, APT_UPDATE + "          sudo apt install -y gdb\n", "not one of the two"),
@@ -260,6 +270,12 @@ def test_a_leg_with_a_virtual_display_and_no_package_step_is_found():
     assert any("xvfb-run" in v for v in violations("x.yml", bare)), violations("x.yml", bare)
 
 
+def test_a_root_command_inside_the_display_of_the_runner_is_found():
+    around = GOOD.replace("xvfb-run -a true", "xvfb-run -a sudo -E true")
+    assert any("XAUTHORITY" in v for v in violations("x.yml", around)), violations("x.yml", around)
+    assert violations("x.yml", GOOD.replace("xvfb-run -a true", "sudo -E xvfb-run -a true")) == []
+
+
 def test_two_calls_of_one_name_are_found():
     twice = GOOD + GOOD[GOOD.index("  linux-deps-x:"):GOOD.index("  leg:")].replace("linux-deps-x", "linux-deps-y")
     assert any("same name" in v for v in violations("x.yml", twice)), violations("x.yml", twice)
@@ -272,6 +288,31 @@ def test_a_comment_that_names_the_old_command_is_not_a_violation():
 # ---- linux-deps.yml ---------------------------------------------------------------------------------------------------------------------------
 def deps_text():
     return (WORKFLOWS / LINUX_DEPS).read_text(encoding="utf-8")
+
+
+def _bash():
+    if os.name == "nt":  # never the bash.exe of the Windows subsystem for Linux that sits in System32: the one of Git for Windows is on every runner
+        for base in (os.environ.get("ProgramFiles"), os.environ.get("ProgramW6432"), "C:/Program Files"):
+            candidate = Path(base or "C:/Program Files") / "Git" / "bin" / "bash.exe"
+            if candidate.is_file():
+                return str(candidate)
+    found = shutil.which("bash")
+    assert found, "no bash on this machine, and every runner of the rounds has one"
+    return found
+
+
+def test_a_root_that_is_a_package_stays_one_when_apt_cache_still_writes_after_the_first_line(tmp_path):
+    """`apt-cache show` writes its record in more than one write; `| grep -q` left at the first line, apt-cache got SIGPIPE, `pipefail` failed the pipe and a real
+    package was read as a name only provided, by nobody (core job 159277259513: fonts-unifont). The loop of linux-deps.yml runs here on a stand-in apt-cache."""
+    loop = re.search(r"(?ms)^          for r in \$NAMED; do\n.*?^          done\n", deps_text())
+    assert loop, "the loop over the roots is not found in linux-deps.yml"
+    script = ('set -euo pipefail\n'
+              'apt-cache() { echo "Package: ${@: -1}"; sleep 0.3; echo "Description: the rest of the record"; }\n'
+              'NAMED="fonts-unifont"; ROOTS=""\n' + loop.group(0) + 'echo "roots:$ROOTS"\n')
+    (tmp_path / "roots.sh").write_bytes(script.encode("utf-8"))
+    ran = subprocess.run([_bash(), "roots.sh"], cwd=tmp_path, capture_output=True, text=True, timeout=60)
+    assert ran.stdout.strip() == "roots: fonts-unifont", ran.stdout + ran.stderr
+    assert ran.returncode == 0
 
 
 def test_linux_deps_yml_builds_the_repository_and_reads_the_archive_only_when_the_entry_is_missing():
@@ -331,14 +372,14 @@ def test_the_workflows_that_had_apt_in_their_legs_call_linux_deps(workflow, call
 def test_the_legs_of_e2e_yml_that_start_a_display_install_the_repository_of_the_one_list():
     jobs = jobs_of((WORKFLOWS / "e2e.yml").read_text(encoding="utf-8"))
     legs = {j for j, c in jobs.items() if "xvfb-run" in c}
-    assert legs == {"e2e-linux", "e2e-network", "e2e-network-cells", "e2e-fakeweb", "e2e-host", "e2e-page", "e2e-page-final"}, legs
+    assert legs == {"e2e-linux", "e2e-network", "e2e-network-cells", "e2e-fakeweb", "e2e-host", "e2e-page", "e2e-page-final", "e2e-rows"}, legs
     for leg in legs:
         assert "linux-deps-e2e" in needs_of(jobs[leg]), leg
     pkgs = re.search(r"(?m)^      packages: (.+)$", jobs["linux-deps-e2e"]).group(1).split()
     assert {"xvfb", "strace", "gdb", "elfutils"} <= set(pkgs), "what the legs installed one by one, as one list"
 
 
-@pytest.mark.parametrize("workflow, call", [("e2e.yml", "linux-deps-e2e"), ("fakeweb.yml", "linux-deps-fakeweb"), ("e2e-hunt.yml", "linux-deps-hunt")])
+@pytest.mark.parametrize("workflow, call", [("e2e.yml", "linux-deps-e2e"), ("fakeweb.yml", "linux-deps-fakeweb"), ("e2e-hunt.yml", "linux-deps-hunt"), ("real-sites.yml", "linux-deps-real-sites")])
 def test_the_calls_that_need_install_deps_roots_name_the_pin_of_this_commit(workflow, call):
     """The roots `playwright install-deps firefox` installs come from the Playwright of the wrapper's pin, read at the commit that runs."""
     jobs = jobs_of((WORKFLOWS / workflow).read_text(encoding="utf-8"))

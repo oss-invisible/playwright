@@ -384,6 +384,26 @@ def _read_command(pid: int) -> Optional[List[str]]:
         return None
 
 
+#: What ``ProcessTree`` records of a process whose command line it could not read.
+STATE_ALIVE = "alive"
+STATE_ZOMBIE = "zombie"
+STATE_ENDED = "ended"
+
+
+def _read_state(pid: int) -> str:
+    """``STATE_ZOMBIE``, ``STATE_ENDED`` (the system has no process of that number any more) or ``STATE_ALIVE``."""
+    import psutil
+
+    try:
+        return STATE_ZOMBIE if psutil.Process(pid).status() == psutil.STATUS_ZOMBIE else STATE_ALIVE
+    except psutil.ZombieProcess:
+        return STATE_ZOMBIE
+    except psutil.NoSuchProcess:
+        return STATE_ENDED
+    except psutil.Error:
+        return STATE_ALIVE
+
+
 def role_of_command(name: str, command: Optional[Sequence[str]]) -> Optional[str]:
     """What a process of the tree of ours is for the groups of questions, from its image name and its command line alone: ``ROLE_PING`` for ``firefox --backgroundtask pingsender ...`` (the program of the pings, ``StealthPingsender.sys.mjs`` ``invocation``),
     ``ROLE_GENERATOR`` for the line of the generator of the security state (``-headless -no-remote -profile <profile>``, and none of what the line of a browser of the session has: ``-juggler-pipe``, a marionette flag, a ``-contentproc`` child, a background task), None for
@@ -471,6 +491,9 @@ class _Member:
     ppid: int
     command: Optional[List[str]]
     of_the_run: bool
+    #: When the command line was not read: what the system said of the process at the last try (``zombie``, ``alive``, ``ended``), and the time of that try.
+    state: Optional[str] = None
+    seen: float = 0.0
 
 
 class ProcessTree:
@@ -479,8 +502,9 @@ class ProcessTree:
     the last. A process is a number and the time of its birth: a number that the system gave again is a new life, and the parent of a process is the life that had its ``ppid`` when it was born, so a process that has nothing to do with the run is not taken for the parent of one. A number that was of the run and is now
     held by a process that is not of it has that life too, so that its events are not given to the run.
 
-    The command line of each process is read once, when it joins (``read_command``; only the real reader of the processes of the machine reads them), so that ``roles`` can tell the processes of the pings and of the generator from the browser and the core. A process of the browser whose
-    command line could not be read (it ended first) is counted (``unread``), never put in the group of the browser in silence.
+    The command line of each process is read when it joins (``read_command``; only the real reader of the processes of the machine reads them), so that ``roles`` can tell the processes of the pings and of the generator from the browser and the core. A process of the browser that is seen
+    between its birth and the end of its ``exec`` has no line, or still its parent's: it is read again at each reading while it lives (``read_state`` says it is no zombie) and its line is empty or its parent's. A process of the browser whose
+    command line could not be read (it ended first) is counted (``unread``), never put in the group of the browser in silence, with its state and how long it lived (``unread_processes``).
 
     ``adopter_pid`` (Linux, the process of the test made a subreaper by ``become_subreaper``): a process of the browser whose parent is the adopter and that started after the root of the tree is an orphan of the run (the ping process that the browser started at its close, whose parent ended before
     the reader saw the child) and joins the set; without it the orphan has the init of the machine as parent and is in no reading. ``reap`` (the adopted orphans that ended stay zombies of the test until it waits for them) is called once with each adopted pid when the reader ends,
@@ -488,10 +512,12 @@ class ProcessTree:
 
     def __init__(self, root_pid: int, read: Callable[[], List[Tuple[int, int, str, float]]] = _read_processes, step_s: float = TREE_STEP_S,
                  read_command: Optional[Callable[[int], Optional[List[str]]]] = None, adopter_pid: Optional[int] = None, reap: Optional[Callable[[int], None]] = None,
-                 release: Optional[Callable[[], Any]] = None) -> None:
+                 release: Optional[Callable[[], Any]] = None, read_state: Optional[Callable[[int], str]] = None, clock: Callable[[], float] = time.time) -> None:
         self.root_pid = root_pid
         self._read = read
         self._read_command = read_command if read_command is not None else (_read_command if read is _read_processes else (lambda pid: None))
+        self._read_state = read_state if read_state is not None else (_read_state if read is _read_processes else (lambda pid: STATE_ALIVE))
+        self._clock = clock
         self._adopter_pid = adopter_pid
         self._reap = reap if reap is not None else (_reap_child if read is _read_processes else (lambda pid: None))
         self._release = release if release is not None else (lambda: None)
@@ -502,7 +528,22 @@ class ProcessTree:
         self._thread = threading.Thread(target=self._loop, name="process-tree-%d" % root_pid, daemon=True)
 
     def _join(self, pid: int, ppid: int, name: str, created: float) -> None:
-        self._members.setdefault(pid, []).append(_Member(created, name, ppid, self._read_command(pid), True))
+        command = self._read_command(pid)
+        state = None if command else self._read_state(pid)
+        self._members.setdefault(pid, []).append(_Member(created, name, ppid, command, True, state, self._clock()))
+
+    def _read_again(self, now: Mapping[int, float]) -> None:
+        """The command line of each living process of the browser of the run that has none, or still its parent's (it was seen before the end of its ``exec``), read once more. A zombie has no line to give and is not asked again; a reading that gives nothing
+        takes nothing away from what was read before."""
+        for pid, lives in self._members.items():
+            member = lives[-1]
+            if not member.of_the_run or now.get(pid) != member.created or member.state == STATE_ZOMBIE or not member.name.lower().startswith(BROWSER_IMAGE_PREFIX):
+                continue
+            parent = holder(self._members.get(member.ppid, ()), member.created)
+            if member.command and (parent is None or member.command != parent.command):
+                continue
+            command = self._read_command(pid) or member.command
+            lives[-1] = dataclasses.replace(member, command=command, state=None if command else self._read_state(pid), seen=self._clock())
 
     def _is_new(self, pid: int, created: float) -> bool:
         """A process not yet known: a number never seen, or one seen with an earlier birth (the system gave the number again)."""
@@ -523,6 +564,7 @@ class ProcessTree:
         """One reading of the processes of the machine added to the set."""
         processes = self._read()      # a number that was given again is seen as such because ``ppid`` is read with it: ``psutil`` checks the identity of the process for ``Process.ppid`` and ``process_iter`` makes it anew at the next step, so ``ppid`` stays in ``_read_processes``
         now = {pid: created for pid, _ppid, _name, created in processes}
+        self._read_again(now)      # before the new ones join: a process that joins in this reading has just been read
         for pid, ppid, name, created in processes:
             if pid == self.root_pid and pid not in self._members:
                 self._join(pid, ppid, name, created)
@@ -585,6 +627,11 @@ class ProcessTree:
         process of the browser, and ``role_of_command`` gives them none. The count is kept in the record (``UNREAD``) and a run that has any does not judge an excess of questions beyond the declared groups."""
         return sum(1 for _pid, member in self._of_the_run() if member.name.lower().startswith(BROWSER_IMAGE_PREFIX) and not member.command)
 
+    def unread_processes(self) -> List[Dict[str, Any]]:
+        """Each process that ``unread`` counts: its number, what the system said of it at the last try and the seconds from its birth to the last try at its line."""
+        return [{"pid": pid, "state": member.state, "seconds": round(member.seen - member.created, 3)} for pid, member in self._of_the_run()
+                if member.name.lower().startswith(BROWSER_IMAGE_PREFIX) and not member.command]
+
     def process_counts(self) -> Dict[str, int]:
         """``processes`` plus ``UNREAD``: what the record of the run keeps (``record["machine_resolver"]["processes"]``)."""
         return dict(self.processes(), **{UNREAD: self.unread()})
@@ -626,6 +673,102 @@ def send_probe(prefix: List[str], name: str) -> Optional[str]:
     except (OSError, subprocess.TimeoutExpired) as failure:
         return "%s: %s" % (type(failure).__name__, failure)
     return None if done.returncode == 0 else "exited %d: %s" % (done.returncode, (done.stderr or done.stdout).strip())
+
+
+# ---------------------------------------------------------------------------------------------------------------------------------------------- the questions of the end of a run (Windows)
+#
+# The channel is filled from buffers that are per processor: one question asked after the run can be written before a question of the run that waits in the buffer of another processor. So the reading that follows the exit of the last process of a
+# run asks one name on EVERY logical processor the test has, with its thread bound to that processor, and reads the channel until it holds all of them.
+
+#: The guard of the wait for those names: never a clock of the judgement, only the end of a reading that cannot succeed (a lab error).
+END_PROBES_DEADLINE_S = 60.0
+
+
+def processors() -> List[int]:
+    """The logical processors the test may run on (Windows: the bits of the affinity mask of the process)."""
+    import ctypes
+
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.GetCurrentProcess.restype = ctypes.c_void_p
+    kernel.GetProcessAffinityMask.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_size_t), ctypes.POINTER(ctypes.c_size_t)]
+    own, system = ctypes.c_size_t(), ctypes.c_size_t()
+    if not kernel.GetProcessAffinityMask(kernel.GetCurrentProcess(), ctypes.byref(own), ctypes.byref(system)):
+        raise lab.LabError("GetProcessAffinityMask failed: %d" % ctypes.get_last_error())
+    return [bit for bit in range(ctypes.sizeof(ctypes.c_size_t) * 8) if own.value >> bit & 1]
+
+
+def bind_thread(processor: int) -> Callable[[], None]:
+    """The thread of the caller bound to ``processor``; the function returned binds it again as it was."""
+    import ctypes
+
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.GetCurrentThread.restype = ctypes.c_void_p
+    kernel.SetThreadAffinityMask.argtypes = [ctypes.c_void_p, ctypes.c_size_t]
+    kernel.SetThreadAffinityMask.restype = ctypes.c_size_t
+    before = kernel.SetThreadAffinityMask(kernel.GetCurrentThread(), 1 << processor)
+    if not before:
+        raise lab.LabError("SetThreadAffinityMask(%d) failed: %d" % (processor, ctypes.get_last_error()))
+    return lambda: kernel.SetThreadAffinityMask(kernel.GetCurrentThread(), before) and None
+
+
+def send_end_probes(cpus: Optional[Sequence[int]] = None, bind: Callable[[int], Callable[[], None]] = bind_thread, send: Callable[[List[str], str], Optional[str]] = send_probe) -> List[str]:
+    """One question for a name of its own on each processor; the names asked. ``lab.LabError`` when one was not put."""
+    names = []
+    for processor in processors() if cpus is None else cpus:
+        name = probe_name()
+        restore = bind(processor)
+        try:
+            why = send([], name)
+        finally:
+            restore()
+        if why is not None:
+            raise lab.LabError("the question of the end of the run for %s (processor %d) was not put: %s" % (name, processor, why))
+        names.append(_name(name))
+    return names
+
+
+def read_until(after: int, names: Sequence[str], read: Optional[Callable[[int], "Queries"]] = None, deadline_s: float = END_PROBES_DEADLINE_S) -> "Queries":
+    """The questions of the channel after ``after``, read until every name of ``names`` is among them, and without the questions for those names. ``lab.LabError`` when they are not all there at the guard."""
+    end = time.monotonic() + deadline_s
+    wanted = set(names)
+    while True:
+        events = (read or read_queries)(after)
+        missing = wanted - {event["name"] for event in events}
+        if not missing:
+            break
+        if time.monotonic() >= end:
+            raise lab.LabError("%d of the %d questions of the end of the run are not in the channel %s after %.0f s" % (len(missing), len(wanted), CHANNEL, deadline_s))
+        time.sleep(0.2)
+    found = Queries(event for event in events if event["name"] not in wanted)
+    found.raw_events = events.raw_events - (len(events) - len(found))
+    return found
+
+
+# ---------------------------------------------------------------------------------------------------------------------------------------------- the connections of the pings
+
+def connections_of(records: Sequence[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """The connections a double wrote as arrived (the records ``service`` ``accept`` and ``first-bytes``, joined by the port of the peer), in the order of their arrival: ``road``, ``time``, ``peer_port``, ``pid``, ``first``."""
+    found: Dict[Tuple[str, int], Dict[str, Any]] = {}
+    for record in records:
+        if record.get("service") not in ("accept", "first-bytes"):
+            continue
+        entry = found.setdefault((record["road"], record["peer_port"]), {"road": record["road"], "peer_port": record["peer_port"], "time": None, "pid": None, "first": None})
+        entry.update({key: record[key] for key in ("time", "pid", "first") if key in record})
+    return sorted(found.values(), key=lambda entry: entry["time"] or 0.0)
+
+
+def ping_road_problem(record: Optional[Mapping[str, Any]]) -> Optional[str]:
+    """The text of the red of a run of ours whose ping processes opened no connection to the doubles of the proxies; None when one did, when the run had no ping process, or when the connections of the run were not read (a record with no
+    ``ping_connections``: Linux, a lab error)."""
+    if not record or "ping_connections" not in record:
+        return None
+    pings = (record.get("processes") or {}).get(ROLE_PING, 0)
+    ours = set(record.get("ping_pids") or [])
+    arrived = record["ping_connections"]
+    if not pings or any(entry["pid"] in ours for entry in arrived):
+        return None
+    return ("the %d ping processes of the run opened no connection to the proxy of the launch (%d connections arrived, %d of them from a process that was not read) and put %d questions to the resolver of the machine"
+            % (pings, len(arrived), sum(1 for entry in arrived if entry["pid"] is None), len(record.get("ping_questions") or [])))
 
 
 # ---------------------------------------------------------------------------------------------------------------------------------------------- the record of a run

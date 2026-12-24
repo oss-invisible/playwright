@@ -19,6 +19,7 @@ Needs the IPv6 loopback: without it the tests FAIL and say so (a machine without
 from __future__ import annotations
 
 import collections
+import contextlib
 import errno
 import json
 import os
@@ -43,6 +44,7 @@ import _dualstack_dns as dns
 import _dualstack_lab as lab
 import _dualstack_proxies as px
 from _doh_servers import make_certificate
+from _servers import LISTEN_QUEUE
 
 pytestmark = pytest.mark.unit
 
@@ -127,7 +129,7 @@ class FamilyTargets:
         only4 = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         only4.bind((LOOP4, 0))
         for listener in (tcp4, tcp6, only4):
-            listener.listen(32)
+            listener.listen(LISTEN_QUEUE)
         self.tcp_port, self.udp_port, self.v4_only_port = tcp4.getsockname()[1], udp4.getsockname()[1], only4.getsockname()[1]
         for sock, what in ((tcp4, ("tcp", 4)), (tcp6, ("tcp", 6)), (only4, ("tcp", 4)), (udp4, ("udp", 4)), (udp6, ("udp", 6))):
             self._sockets[sock] = what
@@ -1093,15 +1095,43 @@ def test_the_name_in_a_refused_connect_is_recorded_as_a_name_and_an_address_outs
     assert OUTSIDE4 not in json.dumps(env.records.of(proxy)), "an address outside the lab must never be written in the record"
 
 
+@contextlib.contextmanager
+def _a_second_port_of_the_test():
+    """A port of the system's pick that this test listens on, beside the one of the sites: what is accepted there is closed. A test never dials a port it does not own (who listens on it is the machine's choice)."""
+    listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    listener.bind((LOOP4, 0))
+    listener.listen(LISTEN_QUEUE)
+    port = listener.getsockname()[1]
+    stop = threading.Event()
+
+    def accept() -> None:
+        while not stop.is_set():
+            conn, _ = listener.accept()
+            conn.close()
+
+    thread = threading.Thread(target=accept, daemon=True)
+    thread.start()
+    try:
+        yield port
+    finally:
+        stop.set()
+        socket.create_connection((LOOP4, port), timeout=DEAD_MAN).close()     # wakes the accept, on both systems
+        thread.join()
+        listener.close()
+
+
 def test_without_connect_ports_a_connect_to_any_port_is_dialled_as_before(env, sites):
     proxy = env.proxy(px.HTTP)
     explicit_null = env.proxy(px.HTTP, connect_ports=None)
-    for each in (proxy, explicit_null):
-        status, body = http_connect(each, "%s:%d" % (LOOP4, sites.tcp_port))
-        assert (status, body) == (200, "4"), "no limit of ports: status %s, body %r" % (status, body)
-        http_connect(each, "%s:80" % LOOP4)
-        assert not _port_refusals(env, each), "a proxy with no list must not refuse a port: %s" % env.records.of(each)
-        assert [r["port"] for r in env.records.of(each)] == [sites.tcp_port, 80], "the CONNECT to :80 was dialled (and is recorded as the dial says): %s" % env.records.of(each)
+    with _a_second_port_of_the_test() as other:
+        for each in (proxy, explicit_null):
+            status, body = http_connect(each, "%s:%d" % (LOOP4, sites.tcp_port))
+            assert (status, body) == (200, "4"), "no limit of ports: status %s, body %r" % (status, body)
+            with connect_to_proxy(each.port) as sock:
+                sock.sendall(("CONNECT %s:%d HTTP/1.1\r\nHost: %s:%d\r\n\r\n" % (LOOP4, other, LOOP4, other)).encode())
+                assert status_of(read_head(sock)) == 200, "a second port, with no list, is served: %s" % env.records.of(each)
+            assert not _port_refusals(env, each), "a proxy with no list must not refuse a port: %s" % env.records.of(each)
+            assert [r["port"] for r in env.records.of(each)] == [sites.tcp_port, other], "the CONNECT to the second port was dialled (and is recorded as the dial says): %s" % env.records.of(each)
 
 
 def test_an_absolute_form_request_is_not_limited_by_connect_ports(env, sites):
@@ -1591,7 +1621,7 @@ def _a_port_free_at_the_first_address_and_held_at_the_second() -> Tuple[socket.s
         port = probe.getsockname()[1]
         try:
             holder.bind((LOOP4_B, port))
-            holder.listen(1)
+            holder.listen(LISTEN_QUEUE)
         except OSError as error:
             probe.close()
             holder.close()

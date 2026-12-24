@@ -55,7 +55,7 @@ from typing import Callable, Dict, Iterable, List, NamedTuple, Optional, Sequenc
 from urllib.parse import parse_qs, urlsplit
 
 from _lab_echo import NoRoute, connect, is_destination, route
-from _servers import LISTEN_QUEUE
+from _servers import LISTEN_QUEUE, taken_or_reset
 from _socks_servers import EXIT, UNKNOWN_NAME_REASON, Gateway, WEB_NAME, WHOAMI4, WHOAMI6, _REQUEST, echo_source_of
 from _tcp_nodelay import no_delay
 
@@ -80,6 +80,19 @@ DOH_PATH = "/dns-query"
 #: The two prefs that make a session use the FakeDoh as its provider (applied with ``extra_prefs``).
 DOH_PROVIDER_PREFS = {"network.trr.uri": "https://%s%s" % (DOH_HOST, DOH_PATH),
                       "network.trr.bootstrapAddr": DOH_BOOTSTRAP}
+#: The time the engine gives the confirmation of the DoH of a road (read by ``StealthTRRWarm.cpp``; the product keeps Firefox's 1500 ms).
+CONFIRMATION_TIMEOUT_PREF = "network.trr.request_timeout_ms"
+#: A confirmation that runs out leaves the road without DoH, and the first load goes to the proxy by NAME while the next attempt is in flight: the designed behaviour
+#: (from engine 78 a navigation asks the DoH again, and its test comes with that engine). On a loaded runner 1500 ms can run out with a DoH that answers.
+CONFIRMATION_TIMEOUT_UNDER_ANY_LOAD_MS = 20000
+
+
+def provider_prefs_confirmed_under_any_load() -> Dict[str, object]:
+    """``DOH_PROVIDER_PREFS`` with a confirmation the load of the runner cannot run out: for every session whose test asks for the form of the road by ADDRESS, so that
+    its outcome answers for the product and not for the runner. A test that judges a slow or absent DoH keeps the value of the product."""
+    return dict(DOH_PROVIDER_PREFS, **{CONFIRMATION_TIMEOUT_PREF: CONFIRMATION_TIMEOUT_UNDER_ANY_LOAD_MS})
+
+
 #: Every CONNECT target the gateways hand to the FakeDoh.
 DOH_TARGETS = frozenset({(DOH_BOOTSTRAP, DOH_PORT), (DOH_HOST, DOH_PORT)})
 
@@ -350,6 +363,9 @@ class FakeDoh:
         #: socket to :meth:`serve` called it (the index of the control connection of the gateway that carried the CONNECT to this
         #: DoH; None for a socket nobody named). It says WHICH connection carried each question, exactly, with no guess from ports.
         self.question_connections: List[Tuple[str, int, Optional[int]]] = []
+        #: ``(name, type, peer port)`` of every query that arrived at this server's own listener (via ``"direct"``), where nobody names the connection: the port is the one the other end of the connection left from, so a proxy that
+        #: dialled it can say which of its tunnels carried the question (``_proxy_lab.LabProxy`` records it as ``upstream_port``). Questions that came through a gateway are not in it.
+        self.direct_questions: List[Tuple[str, int, int]] = []
         #: ``(event, name, type, via, opened)`` of every query, in the order it arrived: ``event`` is :func:`lab_event` taken when the query was read, before it is held or answered, so it orders a query against an answer
         #: (``answer_events``), a CONNECT at a gateway (``DohGateway.connect_events``) and a moment of the test (a ``lab_event()`` it takes itself) by integers, never by a clock; ``opened`` is the :func:`lab_event` taken as
         #: the TLS connection that carried the query entered ``open_connections``. It is a field of the query and not a list of its own, so a query is judged against the connection it arrived on with no join.
@@ -556,7 +572,10 @@ class FakeDoh:
         """Serve one connection (TLS first) that arrived by ``via``, named ``connection`` by whoever hands it over (see
         :attr:`question_connections`). Blocks until it ends, and closes ``sock``."""
         self._local.connection = connection
+        self._local.peer = None
         try:
+            if via == "direct":
+                self._local.peer = sock.getpeername()[1]
             no_delay(sock)      # a DoH server answers small records back to back: no Nagle stall (see _tcp_nodelay)
             sock.settimeout(60)
             tls = self._context.wrap_socket(sock, server_side=True)
@@ -678,6 +697,8 @@ class FakeDoh:
             self.query_events.append((lab_event(), query.name, query.qtype, via, getattr(self._local, "opened", 0)))
             self._changed.notify_all()
             self.question_connections.append((query.name, query.qtype, getattr(self._local, "connection", None)))
+            if getattr(self._local, "peer", None) is not None:
+                self.direct_questions.append((query.name, query.qtype, self._local.peer))
             names = dict(self.names)
             record_rdata = self.records.get((query.name, query.qtype))
             https_rdata = self.https_records.get(query.name) if query.qtype == QTYPE_HTTPS else None
@@ -1038,9 +1059,12 @@ class DohGateway(Gateway):
             return
         self.connects.append((host, port))
         try:
-            upstream = socket.create_connection((target, port), timeout=30)
+            upstream = taken_or_reset(socket.create_connection, (target, port), timeout=30)
         except OSError:
             self._send(c, self._reply(5))
+            return
+        if upstream is None:
+            self._send(c, self._reply(0))
             return
         with self._live_lock:
             self._live.append(upstream)
@@ -1274,7 +1298,7 @@ def road_form_problems(double: object, doh: FakeDoh, zone: Optional[object] = No
 
 
 __all__ = [
-    "DOH_BOOTSTRAP", "DOH_HOST", "DOH_PATH", "DOH_PORT", "DOH_PROVIDER_PREFS", "DOH_TARGETS", "DOH_TTL", "H2_AVAILABLE", "QTYPE_A", "QTYPE_NS", "CONFIRMATION_NS_PREF", "FIREFOX_CONFIRMATION_NS", "CONFIRMATION_ATTEMPTS", "confirmation_ns", "asked_outside",
+    "DOH_BOOTSTRAP", "DOH_HOST", "DOH_PATH", "DOH_PORT", "DOH_PROVIDER_PREFS", "CONFIRMATION_TIMEOUT_PREF", "CONFIRMATION_TIMEOUT_UNDER_ANY_LOAD_MS", "provider_prefs_confirmed_under_any_load", "DOH_TARGETS", "DOH_TTL", "H2_AVAILABLE", "QTYPE_A", "QTYPE_NS", "CONFIRMATION_NS_PREF", "FIREFOX_CONFIRMATION_NS", "CONFIRMATION_ATTEMPTS", "confirmation_ns", "asked_outside",
     "QTYPE_AAAA", "QTYPE_HTTPS", "RCODE_NXDOMAIN", "RCODE_OK", "RCODE_REFUSED", "RCODE_SERVFAIL", "DohAnswer", "DohGateway", "DohQuery",
     "FAILURE_KINDS", "FakeDoh", "Query",
     "answer_for", "build_response", "encode_query", "is_loopback", "make_certificate", "parse_query", "pump",

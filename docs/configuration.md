@@ -32,9 +32,9 @@ details, including the parts most guides get wrong, are in
 [Playwright SOCKS5 proxy with authentication](playwright-socks5-proxy-authentication.md).
 The endpoint needs an explicit port. `socks5://gate.example.com` with no `:1080` is
 refused with a `ValueError` rather than launched unproxied, which is what it used to
-do silently. If you are driving `firefox.launch()` yourself instead of using this
-class, pass the same dict to `get_default_stealth_prefs(proxy=...)` so the SOCKS
-preferences are written.
+do silently. The proxy reaches the engine only through this class: the engine refuses
+the preferences option of a stock `firefox.launch()` and `build_launch_plan` refuses a
+proxy, so behind a proxy use `InvisiblePlaywright(proxy=proxy)`.
 
 Around 90% of proxies are public, so their IPs are already known and blocked before
 you ever use them. A perfect browser on a known IP still loses. For the clean 10%,

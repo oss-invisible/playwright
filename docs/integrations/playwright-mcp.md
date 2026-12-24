@@ -64,8 +64,8 @@ It gets you the engine: a Firefox whose fingerprint surfaces are patched in C++
 rather than shimmed from JavaScript, driven by the standard MCP tool set.
 
 **Microsoft's server does not get you the seeded profile.** The identity this package
-generates lives in `firefox_user_prefs`, and `--executable-path` has no way to carry
-them. (Ours does: it launches through the engine, so the profile is built the same
+generates lives in a profile folder the core writes, and `--executable-path` has no way
+to carry it. (Ours does: it launches through the engine, so the profile is built the same
 way a script would build it.) So the
 browser reports the build's own defaults, the same on every launch and on every
 machine that runs the same build, with no per-session identity and nothing to
@@ -74,41 +74,17 @@ reproduce a session from.
 That distinction matters more than it sounds. Sharing one identity across every user
 of a build is its own signal. If you need a per-session machine, the MCP route is not
 the one; drive the browser from Python with `InvisiblePlaywright(seed=...)` instead,
-where the prefs are generated and applied for you, or use
+where the profile is generated and applied for you, or use
 [an MCP server that launches through the engine](mcp-browser-server-stealth-firefox.md)
 and therefore has the profile to give.
 
-## Making the prefs work anyway
+## Carrying the profile on this server is not supported
 
-If your client can launch a wrapper script instead of the binary directly, you can
-have both. Write the prefs into a profile once, then point the MCP server at a
-Firefox that uses it:
-
-```python
-from pathlib import Path
-from invisible_playwright import ensure_binary, get_default_stealth_prefs
-
-profile = Path.home() / '.invisible-mcp-profile'
-profile.mkdir(exist_ok=True)
-prefs = get_default_stealth_prefs(seed=1, humanize=True)
-(profile / 'user.js').write_text(
-    '\n'.join(f'user_pref({k!r}, {str(v).lower() if isinstance(v, bool) else repr(v)});'
-              for k, v in prefs.items()),
-    encoding='utf-8',
-)
-print('binary :', ensure_binary())
-print('profile:', profile)
-```
-
-Then add `--user-data-dir /path/to/.invisible-mcp-profile` to the MCP server's
-arguments alongside `--executable-path`. Firefox reads `user.js` on startup and
-applies it over the profile's own prefs.
-
-This is a workaround, not the supported path. It pins one identity for that profile
-rather than one per session, and the profile keeps cookies and storage between runs,
-which is either what you wanted or a correlation problem depending on the job. If it
-is what you wanted, [persistent profiles have their own page](persistent-profiles.md)
-covering what survives a restart and what does not.
+The engine refuses preferences sent by a client, and this project has not run Microsoft's
+server with a profile written by the core: it bundles its own version of Playwright and
+starts the browser with its own environment, while the identity needs both the folder and
+the environment the core returns. If you need the identity, use
+[`invisible-playwright-mcp`](https://github.com/oss-invisible/playwright_mcp/wiki/mcp-server).
 
 ## Checking it worked
 
@@ -133,8 +109,8 @@ costs.
 **Can an MCP client drive a stealth browser at all?** Yes, as long as the client lets
 you set the launch arguments. If it does, you can point it at any binary.
 
-**How do I get the preferences in?** Through a wrapper script that the client launches
-instead of the binary directly, so the profile is applied before the browser starts.
+**How do I get the identity in?** Not through Microsoft's server: that is not supported.
+`invisible-playwright-mcp` does it for you.
 
 **Does this give me humanised pointer motion?** No. That is drawn by the Python driver,
 so an MCP session moves the pointer the way any automation does.

@@ -131,7 +131,7 @@ def _install_comes_after_the_wheel(name, job):
 def test_every_other_job_that_installs_the_package_gets_the_same_wheel_first():
     text = _text("tests.yml")
     for name in JOBS_THAT_INSTALL:
-        assert "    needs: core-on-index\n" in _job(text, name), name
+        assert re.search(r"^    needs: (core-on-index|\[core-on-index, version-raised\])$", _job(text, name), re.M), name
         _install_comes_after_the_wheel(name, _job(text, name))
     jobs = re.findall(r"^  ([A-Za-z0-9_-]+):[ ]*\n", text, re.M)
     others = [n for n in jobs if n not in JOBS_THAT_INSTALL and "core-on-index" in _job(text, n).split("    steps:")[0] and "pip install" in _job(text, n)]
@@ -378,6 +378,92 @@ def test_a_core_branch_that_does_not_exist_is_red_and_the_message_names_it():
         s.resolve("push", "e76/road", "", "", None, lambda asked: "%s\trefs/heads/e76/road-on-the-wire\n" % SHA)
     with pytest.raises(s.CoreBranchError, match="not 40 lower-case hex"):
         s.resolve("push", "b", "", "", None, lambda asked: "XYZ\trefs/heads/b\n")
+
+
+def _core_line(tmp_path, text="# why\n\nrelease/77.x\n"):
+    path = tmp_path / "core-line"
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+def test_the_core_line_of_the_release_is_the_step_after_the_twin(tmp_path):
+    s = _script()
+    line = _core_line(tmp_path)
+    both = lambda asked: "%s\trefs/heads/%s\n" % (SHA, asked) if asked in ("e77/road", "release/77.x", "other") else ""
+    assert s.resolve("push", "e77/road", "", "", None, both, line_file=line)[0] == "e77/road", "the twin goes before the line"
+    assert s.resolve("push", "r77/fix", "", "", None, both, line_file=line)[:2] == ("release/77.x", SHA)
+    assert s.resolve("pull_request", "1/merge", "r77/fix", "", None, both, line_file=line)[0] == "release/77.x"
+    assert s.resolve("pull_request", "1/merge", "r77/fix", "core-ref: other", None, both, line_file=line)[0] == "other", "a declared branch goes first"
+    with pytest.raises(s.CoreBranchError, match="no branch `gone`"):
+        s.resolve("pull_request", "1/merge", "r77/fix", "core-ref: gone", None, both, line_file=line)
+
+
+def test_with_no_twin_and_no_core_line_or_a_line_the_core_lacks_the_round_is_red(tmp_path):
+    s = _script()
+    nothing = lambda asked: ""
+    with pytest.raises(s.CoreBranchError, match="no branch `r77/fix`"):
+        s.resolve("push", "r77/fix", "", "", "77.92.0", nothing, line_file=tmp_path / "nowhere")
+    with pytest.raises(s.CoreBranchError, match="no branch `release/77.x`"):
+        s.resolve("push", "r77/fix", "", "", "77.92.0", nothing, line_file=_core_line(tmp_path))
+    for text in ("# only comments\n", "a\nb\n", "main\n", "a..b\n"):
+        with pytest.raises(s.CoreBranchError, match="core line file"):
+            s.resolve("push", "r77/fix", "", "", None, nothing, line_file=_core_line(tmp_path, text))
+
+
+def test_the_workflow_gives_the_command_the_core_line_and_the_file_of_this_repository_is_read():
+    s = _script()
+    assert "--line-file ci/core-line" in (ROOT / ".github" / "workflows" / "core-on-index.yml").read_text(encoding="utf-8")
+    name = s.read_core_line(ROOT / "ci" / "core-line")
+    assert name is None or name != "main"
+
+
+def _pulls(*pulls, base="release/77.x"):
+    return lambda asked: json.dumps([{"number": n, "merged_at": at, "head": {"sha": sha}, "base": {"ref": base}} for n, at, sha in pulls])
+
+
+def test_a_core_branch_that_a_merge_removed_is_the_head_of_its_merged_pull_request(capsys, monkeypatch):
+    s = _script()
+    old, new, refused = "a" * 40, "b" * 40, "c" * 40
+    pulls = _pulls((3, "2026-12-01T10:00:00Z", old), (9, "2026-12-20T10:00:00Z", new), (11, None, refused))
+    branch, sha, why = s.resolve("push", "fix/x", "", "", "75.90.0", lambda asked: "", pulls)
+    assert (branch, sha) == ("fix/x", new) and "#9" in why and "gone" in why
+    assert s.resolve("push", "fix/x", "", "", None, _heads("fix/x"), pulls)[1] == SHA, "a branch that is there wins"
+    for none in (_pulls(), _pulls((11, None, refused))):
+        with pytest.raises(s.CoreBranchError, match="no branch `fix/x`"):
+            s.resolve("push", "fix/x", "", "", None, lambda asked: "", none)
+    for bad in ("not json", '[{"merged_at": "x"}]', '{"message": "rate limit"}'):
+        with pytest.raises(s.CoreBranchError, match="cannot be read"):
+            s.resolve("push", "fix/x", "", "", None, lambda asked: "", lambda asked, bad=bad: bad)
+    asked = []
+    monkeypatch.setattr(s, "_ls_remote_heads", lambda branch: "")
+    monkeypatch.setattr(s, "_closed_pulls", lambda branch: asked.append(branch) or pulls(branch))
+    monkeypatch.delenv("GITHUB_OUTPUT", raising=False)
+    monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
+    assert s._main(["resolve", "--event", "push", "--ref-name", "fix/x"]) == 0
+    assert asked == ["fix/x"] and new in capsys.readouterr().out
+
+
+def test_a_merged_pull_request_goes_before_the_core_line_only_if_the_line_holds_its_head(tmp_path, monkeypatch):
+    s = _script()
+    merged = "d" * 40
+    pulls = lambda base: _pulls((4, "2026-12-01T10:00:00Z", merged), base=base)
+    line = _core_line(tmp_path)
+
+    def chosen(base, held):
+        return s.resolve("push", "fix/x", "", "", None, _heads("release/77.x"), pulls(base), line_file=line,
+                         in_line=lambda sha, name: held and (sha, name) == (merged, "release/77.x"))[:2]
+
+    assert chosen("release/77.x", True) == ("fix/x", merged)
+    assert chosen("main", True) == ("release/77.x", SHA), "merged into another branch: a name used again, an old core"
+    assert chosen("release/77.x", False) == ("release/77.x", SHA), "the line does not hold the commit"
+    asked = []
+    for status, held in (("ahead", True), ("identical", True), ("behind", False), ("diverged", False)):
+        monkeypatch.setattr(s, "_ask_api", lambda url, unanswered, status=status: asked.append(url) or json.dumps({"status": status}))
+        assert s._in_line(merged, "release/77.x") is held, status
+    assert asked[0].endswith(f"/compare/{merged}...release/77.x?per_page=1")
+    monkeypatch.setattr(s, "_ask_api", lambda url, unanswered: '{"message": "rate limit"}')
+    with pytest.raises(s.CoreBranchError, match="cannot be read"):
+        s._in_line(merged, "release/77.x")
 
 
 def _wheel(directory, name):

@@ -29,9 +29,9 @@ a minimum that is not the count, a Control+A row that is not that file. The gree
 """
 from __future__ import annotations
 
+import ast
 import functools
 import json
-import subprocess
 import sys
 from pathlib import Path
 
@@ -43,6 +43,7 @@ ROOT = Path(__file__).resolve().parent.parent
 REQUIRED = ROOT / "ci" / "required-suites.json"
 sys.path.insert(0, str(ROOT / "scripts"))
 import ci_verdict  # noqa: E402  (the loader of the rows: min_tests is the list plus its fragments)
+import _one_collection  # noqa: E402
 import plan_e2e_parts  # noqa: E402
 MARKER = "e2e"
 
@@ -54,7 +55,13 @@ _BOTH = ("linux", "windows")
 #: What no row of the suite runs, by file or by ``file::test`` (every parameter of the test), the systems it holds for, and why. The skip reasons are the ones the
 #: junit of run 44942540063 carries.
 EXCLUDED = {
+    "tests/test_the_hops_of_a_redirect_are_linked_e2e.py":
+        (_BOTH, "wrapper.e2e.fakeweb: the same steps on Playwright's own Firefox and on ours, which only the legs of that row install; the whole-suite rows have no reference"),
+    "tests/test_what_the_program_asks_arrives_as_with_stock_e2e.py":
+        (_BOTH, "wrapper.e2e.fakeweb: what the program asks, on Playwright's own Firefox and on ours, which only the legs of that row install; the whole-suite rows have no reference"),
     "tests/test_sizes_are_counted_as_on_stock_e2e.py":
+        (_BOTH, "wrapper.e2e.fakeweb: the same steps on Playwright's own Firefox and on ours, which only the legs of that row install; the whole-suite rows have no reference"),
+    "tests/test_downloads_after_the_close_answer_as_stock_e2e.py":
         (_BOTH, "wrapper.e2e.fakeweb: the same steps on Playwright's own Firefox and on ours, which only the legs of that row install; the whole-suite rows have no reference"),
     "tests/test_ab_oracle_e2e.py":
         (_BOTH, "wrapper.e2e.ab_oracle: the page oracle (A/B of the published engine against the one under test) has its own row and job"),
@@ -68,12 +75,24 @@ EXCLUDED = {
         (_BOTH, "wrapper.e2e.stock_twin.dnd: the same steps on a reference (Playwright's own Firefox, or retail Firefox 159 for the chrome popups) and on ours, which only the legs of that row install; the whole-suite rows have neither"),
     "tests/test_a_select_dropdown_opens_at_its_element_e2e.py":
         (_BOTH, "wrapper.e2e.stock_twin.select: the same steps on a reference (Playwright's own Firefox, or retail Firefox 159 for the chrome popups) and on ours, which only the legs of that row install; the whole-suite rows have neither"),
+    "tests/test_a_window_opens_only_after_a_gesture_as_on_retail_e2e.py":
+        (_BOTH, "wrapper.e2e.stock_twin.popup_blocker: the same page on retail Firefox 159 and on ours, which only the legs of that row install; the whole-suite rows have neither"),
     "tests/test_a_tooltip_opens_at_the_pointer_e2e.py":
         (_BOTH, "wrapper.e2e.stock_twin.tooltip: the same steps on a reference (Playwright's own Firefox, or retail Firefox 159 for the chrome popups) and on ours, which only the legs of that row install; the whole-suite rows have neither"),
+    "tests/test_a_position_lands_inside_the_border_as_on_stock_e2e.py":
+        (_BOTH, "wrapper.e2e.stock_twin.dnd (third file): the same steps on Playwright's own Firefox and on ours, which only the legs of that row install; the whole-suite rows have no reference"),
+    "tests/test_a_strict_query_selector_is_refused_as_on_stock_e2e.py":
+        (_BOTH, "wrapper.e2e.stock_twin.dnd (fourth file): the same calls on Playwright's own Firefox and on ours, which only the legs of that row install; the whole-suite rows have no reference"),
     "tests/test_a_press_outside_an_open_datalist_list_ends_as_on_stock_e2e.py":
         (_BOTH, "wrapper.e2e.stock_twin.dnd (second file): the same steps on a reference (Playwright's own Firefox, or retail Firefox 159 for the chrome popups) and on ours, which only the legs of that row install; the whole-suite rows have neither"),
+    "tests/test_goto_answers_on_the_committed_document_as_on_stock_e2e.py":
+        (_BOTH, "wrapper.e2e.stock_twin.dnd (fifth file): the same steps on Playwright's own Firefox and on ours, which only the legs of that row install; the whole-suite rows have no reference"),
+    "tests/test_content_reads_as_on_stock_e2e.py":
+        (_BOTH, "wrapper.e2e.stock_twin.dnd (fourth file): the same steps on Playwright's own Firefox and on ours, which only the legs of that row install; the whole-suite rows have no reference"),
     "tests/test_intersection_and_lazy_loading_in_a_frame_of_another_site_e2e.py":
         (_BOTH, "wrapper.e2e.stock_twin.intersection: the same steps on a reference (Playwright's own Firefox, or retail Firefox 159 for the chrome popups) and on ours, which only the legs of that row install; the whole-suite rows have neither"),
+    "tests/test_a_popup_of_a_download_reads_no_url_as_on_stock_e2e.py":
+        (_BOTH, "wrapper.e2e.stock_twin.tooltip (another file): the url of popups on Playwright's own Firefox and on ours, which only the legs of that row install; the whole-suite rows have no reference"),
     "tests/test_the_response_bodies_the_client_holds_are_not_read_by_a_page_e2e.py":
         (_BOTH, "wrapper.e2e.stock_twin.bodies: the same steps on retail Firefox 159 and on ours, which only the legs of that row install; the whole-suite rows have no reference"),
     "tests/test_a_new_name_costs_dns_time_behind_a_proxy_e2e.py":
@@ -119,6 +138,10 @@ EXCLUDED = {
     "tests/test_speak_of_a_declared_voice_ends_as_retail_on_windows_and_as_error_on_linux_e2e.py":
         # stock-test: tests/test_speak_of_a_declared_voice_ends_as_retail_on_windows_and_as_error_on_linux_e2e.py::test_speak_of_a_declared_voice_ends_as_retail_on_windows_and_as_error_on_linux
         (_BOTH, "wrapper.e2e.doh: the same utterance of speak() on retail Firefox 159 (the reference: the sequence of events retail Windows gives, and on Linux the declared difference) and on ours, and only the legs of that row and the network cells jobs (e2e-network-cells-* in e2e.yml, part 4) install retail; the whole-suite rows have no reference"),
+    "tests/test_a_proxy_that_opens_only_an_allow_list_serves_a_written_zone_e2e.py":
+        (_BOTH, "wrapper.e2e.doh: the same page on retail Firefox 159 behind the same allow-list lab proxy (the control: it loads it) and on ours, and only the legs of that row install retail; the whole-suite rows have no reference"),
+    "tests/test_a_proxy_that_asks_for_a_password_serves_the_page_as_with_a_saved_login_on_retail_e2e.py":
+        (_BOTH, "wrapper.e2e.doh: the same visit behind an HTTP proxy that asks for a password, on retail Firefox 159 with the password saved (the reference) and on ours headed with a profile, and only the legs of that row and the network cells jobs (e2e-network-cells-* in e2e.yml, part 1) install retail; the whole-suite rows have no reference"),
     "tests/test_the_fake_web_behind_a_proxy_double_ends_as_stock_behind_the_same_double_e2e.py":
         (_BOTH, "wrapper.e2e.fakeweb: the same fake web behind each double of a proxy on Playwright's own Firefox (the control) and on ours, and only the legs of that row install Playwright's Firefox; the whole-suite rows have no reference"),
     "tests/test_a_new_name_costs_dns_time_with_no_proxy_linux_e2e.py":
@@ -169,22 +192,21 @@ EXCLUDED = {
         (("windows",), "skips on Windows: the POSIX leg does not execute there, the pipe travels as inheritable HANDLEs"),
     "tests/test_screenshot_of_text_returns_linux_e2e.py::test_a_screenshot_of_a_page_with_text_returns":
         (("windows",), "skips on Windows: the Linux text path"),
+    "tests/test_the_os_acting_on_the_window_does_not_break_the_session_windows_e2e.py":
+        (("linux",), "Windows only: it minimizes the window and moves the real pointer with user32 (ShowWindow, SetCursorPos); Linux has no such calls and its windows are on an owned display no user acts on"),
     "tests/test_the_windows_version_is_the_declared_one_e2e.py":
         (("linux",), "skips on Linux: the engine declares the version of Windows only on Windows (the process environment block is a Windows structure), and its refusal of a missing declaration is a Windows start"),
     "tests/test_a_windows_host_below_the_declared_builds_is_refused_e2e.py":
         (_BOTH, "wrapper.e2e.host_floor: needs a Windows host below build 26100 (windows-2022), so it has its own row; Linux has no Windows build"),
 }
 #: Changed by hand, together with the list above: an exclusion is a test the candidate does not run, and it may not be added in silence.
-EXCLUDED_COUNT = 59
+EXCLUDED_COUNT = 71
 
 
 @functools.lru_cache(maxsize=None)
 def _collected():
     """Every node id the marker collects, parameters included (the files of the round after the publication are left out by the conftest)."""
-    done = subprocess.run([sys.executable, "-m", "pytest", "--collect-only", "-q", "-p", "no:cacheprovider", "-o", "addopts=", "-m", MARKER, "tests"],
-                          cwd=ROOT, capture_output=True, text=True, timeout=300)
-    assert done.returncode == 0, "the collection failed: " + done.stdout[-1500:] + done.stderr[-500:]
-    return frozenset(line.strip() for line in done.stdout.splitlines() if "::" in line)
+    return frozenset(_one_collection.collected(MARKER))
 
 
 def _rows():
@@ -672,3 +694,41 @@ def test_a_linux_row_counts_the_tests_of_all_the_parts_of_its_job():
             assert row["min_tests"] == next(iter(per_part)) * len(prefixes) and row["exact"] is True, (i, row["min_tests"], len(prefixes))
             n = int(i.rsplit(".", 1)[1])
             assert re.search(r"Parts %d and %d of %d" % (2 * n - 1, 2 * n, len(prefixes) * sum(".linux." in k for k in rows)), row["note"]), i
+
+
+def launches_a_firefox_it_does_not_name(source):
+    """-> the lines of ``source`` that launch a Firefox with no ``executable_path``: Playwright's own Firefox, or nothing."""
+    return [n.lineno for n in ast.walk(ast.parse(source))
+            if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr in ("launch", "launch_persistent_context")
+            and isinstance(n.func.value, ast.Attribute) and n.func.value.attr == "firefox"
+            and not any(k.arg in (None, "executable_path") for k in n.keywords)]
+
+
+def stock_launches_with_no_stock(rows, read):
+    """-> ``(row, file, lines)`` of the e2e files that launch Playwright's Firefox in a row that does not install it."""
+    out = []
+    for rid, row in sorted(rows.items()):
+        if row.get("marker") != MARKER or row.get("stock_firefox"):
+            continue
+        for name in sorted({_file(entry) for entry in row["tests"]}):
+            lines = launches_a_firefox_it_does_not_name(read(name))
+            if lines:
+                out.append((rid, name, lines))
+    return out
+
+
+def _read(name):
+    return (ROOT / name).read_text(encoding="utf-8")
+
+
+def test_a_test_that_launches_the_stock_firefox_is_in_a_row_that_installs_it():
+    rows = {r["id"]: r for r in ci_verdict.effective_rows(REQUIRED)}
+    assert stock_launches_with_no_stock(rows, _read) == []
+
+
+def test_a_stock_launch_in_a_row_with_no_stock_firefox_is_seen():
+    rows = {"leg": {"marker": MARKER, "tests": ["tests/x.py"]}, "twin": {"marker": MARKER, "stock_firefox": True, "tests": ["tests/x.py"]}}
+    bad = "def on_stock(p):\n    return p.firefox.launch()\n"
+    assert stock_launches_with_no_stock(rows, lambda name: bad) == [("leg", "tests/x.py", [2])]
+    ours = "def ours(p, binary):\n    return p.firefox.launch(executable_path=binary)\n"
+    assert stock_launches_with_no_stock(rows, lambda name: ours) == []

@@ -39,7 +39,7 @@ import threading
 import time
 from typing import Any, Callable, Dict, List, Optional
 
-from . import perimeter, variants
+from . import perimeter, steps, variants
 from ._reaped import after_the_reapers
 from ._threads import AnswerPool, ThreadStarter
 # One class for a target that is gone, raised here for a disposed object and
@@ -169,6 +169,42 @@ class Deferred:
             could_not_begin("the session is ending")
 
 
+class Stepped(Deferred):
+    """A `Deferred` whose work is a chain of commands (`steps`), walked on the server's one line instead of a thread of its own, so the replies
+    of such calls reach the client in the order the browser answered them (`steps.StepLine`). Everything else is the `Deferred`: it is counted by
+    the server, the error is said as the client says it, and the reply waits for the events the page owes."""
+
+    def __init__(self, server: "Server", obj: "Dispatcher", lane: Any, chain: Callable[[], Any]) -> None:
+        # With no line to walk on, the same chain on a thread of the pool.
+        super().__init__(server, lambda: server._after_the_events(obj, lambda: steps.run_blocking(chain()))())
+        self._obj = obj
+        self._lane = lane
+        self._chain = chain
+
+    def begin(self, done: Callable[[Any, Optional[BaseException]], None]) -> None:
+        server = self._server
+        if not server._deferred_begun(self):
+            self.finished.set()
+            # The session is ending. A call of the line says so: one held behind a turn starts only when the line stops.
+            done(None, _as_the_client_says_it(TargetClosedError("Target page, context or browser has been closed")))
+            return
+
+        def answer(value: Any, failure: Optional[BaseException]) -> None:
+            try:
+                done(value, failure)
+            finally:
+                server._deferred_ended(self)
+
+        def finished(value: Any, failure: Optional[BaseException]) -> None:
+            if failure is not None:
+                failure = _as_the_client_says_it(failure)
+            server.steps.say_in_order(getattr(self._lane, "page", self._lane), self._obj.events_owed(), lambda: answer(value, failure))
+
+        if not server.steps.run(self._lane, self._context, self._context.run(self._chain), finished):
+            server._deferred_ended(self)
+            super().begin(done)
+
+
 class CallLog:
     """What one call did, line by line: the log Playwright's server keeps per
     call (its progress, `metadata.log`) and sends with a failure, where the
@@ -204,9 +240,73 @@ def may_answer_later():
         _CAN_ANSWER_LATER.reset(token)
 
 
+def _target_is_gone(error: BaseException) -> bool:
+    """Whether a failed command failed because the target or its session no longer exists (the engine closed the tab under it).
+
+    Not a context that a navigation destroyed or a frame that went away (`juggler/content/Runtime.js`: "Failed to find execution
+    context", "Execution context was destroyed"): those keep their own error."""
+    if isinstance(error, TargetClosedError):
+        return True
+    text = str(error).lower()
+    return "cannot find session" in text or "target closed" in text or "session closed" in text
+
+
+def _as_the_client_says_it(failure: BaseException) -> BaseException:
+    """The error of a reply: a command whose target is gone answers Playwright's `TargetClosedError`, with its message. What the
+    connection knows of why (exit code, last output of a browser that died) stays after it."""
+    closed = "Target page, context or browser has been closed"
+    if not _target_is_gone(failure) or str(failure).startswith(closed):
+        return failure
+    why = "\n" + str(failure) if isinstance(failure, TargetClosedError) else ""
+    return TargetClosedError(closed + why)
+
+
+#: A key of a message no client can write (it is not a string): what the server's own endpoint puts under it is a `prepare(message) -> message`
+#: that can wait (a served browser measures the exit through the proxy before a page or a context). `Server.handle` runs it as part of the work
+#: of the answer, so it is on the thread of a `Deferred` when there is one and never holds the worker.
+PREPARE = object()
+
+
 def current_call() -> CallLog:
     """The log of the call being answered, or a fresh one outside a call."""
     return _CURRENT_CALL.get(None) or CallLog("")
+
+
+class Announcements:
+    """The events of a page that a thread of their own says, and not the engine's reader (`bindingCall`, `fileChooser`).
+
+    The engine writes what a command caused BEFORE the reply of that command, and a client of Playwright's server receives it in that
+    order. An event the reader says keeps the order by itself; one that waits for the engine before it can be said is left behind by the
+    reply. So each one takes a number when the reader hears it, and the reply of a command of the page waits until every number taken
+    by then has been said (`Server.handle`). Saying an event never waits for the client, so this wait cannot hold what it waits for."""
+
+    def __init__(self) -> None:
+        self._arrived = 0
+        self._pending: set = set()
+        self._said = threading.Condition()
+
+    def arrived(self) -> int:
+        with self._said:
+            self._arrived += 1
+            self._pending.add(self._arrived)
+            return self._arrived
+
+    def said(self, number: int) -> None:
+        """The event has been said, or will never be."""
+        with self._said:
+            self._pending.discard(number)
+            self._said.notify_all()
+
+    def owed(self) -> Optional[int]:
+        """The last number taken, when some event up to it is still to be said; else None."""
+        with self._said:
+            return self._arrived if self._pending else None
+
+    def wait_for(self, last: int, over: Callable[[], bool]) -> None:
+        """Until every event up to `last` is said, or `over()`: nothing more will be said."""
+        with self._said:
+            while any(number <= last for number in self._pending) and not over():
+                self._said.wait(0.05)
 
 
 class Dispatcher:
@@ -328,6 +428,12 @@ class Dispatcher:
         where it lets go of what OTHER objects hold of it - an index, a list,
         a file. Runs once."""
 
+    def events_owed(self) -> Optional[Callable[[], None]]:
+        """The wait the reply of a command on this object owes to the events of its page, or None when there is nothing to wait for
+        (`Announcements`). A page overrides it; a frame, an element, a route or a dialog asks its page."""
+        page = getattr(self, "page", None)
+        return page.events_owed() if isinstance(page, Dispatcher) and page is not self else None
+
     # ── routing ─────────────────────────────────────────────────────────────
     def call(self, method: str, params: Dict) -> Any:
         name = self.METHODS.get(method)
@@ -352,6 +458,11 @@ class Dispatcher:
     #: other way round on purpose: a method that can wait and is not named holds a worker, which is a deadlock at as many pages as the
     #: transport has workers (issue #592). tests/test_no_command_that_waits_holds_a_worker.py walks the closure of every entry and fails at a wait.
     AT_ONCE: Dict[str, str] = {}
+
+    def chain_for(self, method: str, params: Dict) -> Optional[tuple]:
+        """`(lane, chain)` for a call whose work is a chain of commands (`steps.STEPPED_METHODS`): `lane` is the frame it runs in, `chain` makes
+        the generator. None for every other call."""
+        return None
 
     def answers_later(self, method: str, params: Dict) -> bool:
         """Whether this call is answered from a thread of the server's pool (`Deferred`), not by the worker that took it: every method
@@ -401,6 +512,11 @@ class Server:
         self._on_shutdown: list = []
         #: What `shutdown` runs after every hook. See `after_shutdown`.
         self._after_shutdown: list = []
+        #: Guards the two lists and the marks saying `shutdown` has taken each: a step registered after that is run at once by whoever
+        #: registers it, so there is no moment where it is neither in the list `shutdown` runs nor run.
+        self._steps_lock = threading.Lock()
+        self._hooks_taken = False
+        self._steps_taken = False
         #: The session tokens of the launches this server made, in order: what `after_reapers` waits for.
         self._session_tokens: list = []
         self._starter: Optional[ThreadStarter] = None
@@ -412,6 +528,8 @@ class Server:
         self.start_errors: list = []
         #: The threads that work out the answers that come later (`later`).
         self.answer_pool = AnswerPool(lambda: self.thread_starter)
+        #: The one thread that walks the chains of commands (`Stepped`), started at the first of them.
+        self.steps = steps.StepLine(lambda: self.thread_starter, self.answer_pool)
 
     # ── plumbing ────────────────────────────────────────────────────────────
     @property
@@ -659,7 +777,30 @@ class Server:
         return False
 
     def on_shutdown(self, hook: Callable[[], None]) -> None:
-        self._on_shutdown.append(hook)
+        """Run ``hook`` when the session ends, the last registered first.
+
+        ⛔ A LAUNCH CAN OUTLIVE THE SHUTDOWN: its caller was cancelled, and what it starts is registered after the hooks have run. It is
+        run then and there, or nothing ever stops it (a persona watcher thread stayed for the life of the process)."""
+        with self._steps_lock:
+            if not self._hooks_taken:
+                self._on_shutdown.append(hook)
+                return
+        self._run_step(hook)
+
+    @property
+    def ending(self) -> bool:
+        """Whether `shutdown` has begun: a launch that finds it so starts nothing."""
+        return self._hooks_taken
+
+    @staticmethod
+    def _run_step(step: Callable[[], None]) -> None:
+        try:
+            step()
+        except Exception:
+            # ⛔ One failing step must not stop the others: this runs while
+            # the session is already going away, and a browser left alive
+            # here is a process nobody will ever kill.
+            pass
 
     def after_shutdown(self, step: Callable[[], None]) -> None:
         """Run ``step`` when the session ends, after every hook, in the order
@@ -674,7 +815,11 @@ class Server:
         runs once nothing registered as a hook is running any more, whenever
         it was registered.
         """
-        self._after_shutdown.append(step)
+        with self._steps_lock:
+            if not self._steps_taken:
+                self._after_shutdown.append(step)
+                return
+        self._run_step(step)
 
     def note_session_token(self, token: Any) -> None:
         """A launch was made under ``token`` (a `SessionToken` or its value): its reaper is one of those `after_reapers` waits for."""
@@ -692,27 +837,23 @@ class Server:
         self.after_shutdown(lambda: after_the_reapers(step, *self._session_tokens))
 
     def shutdown(self) -> None:
-        for hook in reversed(self._on_shutdown):
-            try:
-                hook()
-            except Exception:
-                # ⛔ One failing hook must not stop the others: this runs while
-                # the session is already going away, and a browser left alive
-                # here is a process nobody will ever kill.
-                pass
-        self._on_shutdown.clear()
-        for step in self._after_shutdown:
-            try:
-                step()
-            except Exception:
-                pass
-        self._after_shutdown.clear()
+        with self._steps_lock:
+            hooks, self._on_shutdown = self._on_shutdown, []
+            self._hooks_taken = True
+        for hook in reversed(hooks):
+            self._run_step(hook)
+        with self._steps_lock:
+            steps, self._after_shutdown = self._after_shutdown, []
+            self._steps_taken = True
+        for step in steps:
+            self._run_step(step)
         # The engine's connection is closed (the hooks above): an answer still being worked out fails at its next command, and the wait
         # of its own (a measurement) is the only thing left to wait for.
         self._wait_for_deferred()
         # Stopped only now: the work taken before the mark has been waited for, so its threads have been started.
         with self._starter_lock:
             starter = self._starter
+        self.steps.stop()
         self.answer_pool.stop()
         if starter is not None:
             starter.stop()
@@ -727,7 +868,14 @@ class Server:
         with self._lock:
             obj = self._objects.get(guid)
         if obj is None:
-            # ⛔ THE PERIMETER IS CHECKED FIRST, and this is the case the
+            # A guid this server made and disposed is a closed target whatever is asked of it: an artifact's `pathAfterFinished` after its
+            # context closed is one, and its name is also on the perimeter (tracing hands back an artifact too).
+            with self._lock:
+                gone = guid in self._disposed
+            if gone:
+                raise TargetClosedError(
+                    "Target page, context or browser has been closed")
+            # ⛔ THEN THE PERIMETER, and this is the case the
             # refusal layer exists for. An out-of-perimeter call lands on a
             # guid that was never created, so without this the answer is `no
             # object 'artifact@3' to answer 'read'` - true, unreadable, and
@@ -735,19 +883,24 @@ class Server:
             outside = perimeter.refusal(method)
             if outside:
                 raise ProtocolException(outside)
-            with self._lock:
-                gone = guid in self._disposed
-            if gone:
-                raise TargetClosedError(
-                    "Target page, context or browser has been closed")
             raise ProtocolException(
                 "no object %r to answer %r: it was never created"
                 % (guid, method))
         metadata = message.get("metadata") or {}
         # ⛔ THE VERSIONS OF THE PROTOCOL ARE FOLDED HERE, once, before any
         # operation reads a parameter: see `variants.py`. A refusal of a
-        # command this server does not serve is raised from there.
-        params = variants.to_internal(method, params, metadata)
+        # command this server does not serve is raised from there. With a
+        # `PREPARE` the parameters are folded after it, on what it returns.
+        prepare = message.get(PREPARE)
+        if prepare is None:
+            params = variants.to_internal(method, params, metadata)
+
+            def work() -> Any:
+                return obj.call(method, params)
+        else:
+            def work() -> Any:
+                prepared = prepare(message).get("params") or {}
+                return obj.call(method, variants.to_internal(method, prepared, metadata))
         # Only a caller that can post a reply from another thread (a transport's worker) is given a `Deferred`; a direct caller
         # gets the answer itself. And the work of a `Deferred` is never itself one: the flag is down while it runs.
         defers = _CAN_ANSWER_LATER.get()
@@ -755,11 +908,39 @@ class Server:
         token = _CURRENT_CALL.set(CallLog(metadata.get("title") or method or ""))
         try:
             if defers and obj.answers_later(method, params):
-                return self.later(lambda: obj.call(method, params))
-            return obj.call(method, params)
+                chain = obj.chain_for(method, params) if prepare is None else None
+                if chain is not None:
+                    return Stepped(self, obj, *chain)
+                return self.later(lambda: self._after_the_events(obj, work)())
+            if method in NO_REPLY_METHODS:
+                return work()
+            say = self._after_the_events(obj, work)
+            # A worker does not hold the wait (`Deferred`): a command answered at once whose page still owes an event is answered later.
+            return self.later(say) if defers and say.waits else say()
         finally:
             _CURRENT_CALL.reset(token)
             _CAN_ANSWER_LATER.reset(flag)
+
+    def _after_the_events(self, obj: Dispatcher, work: Callable[[], Any]) -> Callable[[], Any]:
+        """Do the call, and hand back its answer (result or error) as something to be said after the events the page owes by NOW, the
+        moment the engine has answered. `waits` says whether there is anything to wait for."""
+        result: Any = None
+        failure: Optional[BaseException] = None
+        try:
+            result = work()
+        except Exception as caught:  # noqa: BLE001 - raised again below: an error reply comes after the events too
+            failure = _as_the_client_says_it(caught)
+        wait = obj.events_owed()
+
+        def say() -> Any:
+            if wait is not None:
+                wait()
+            if failure is not None:
+                raise failure
+            return result
+
+        say.waits = wait is not None  # type: ignore[attr-defined]
+        return say
 
     def handle_root(self, method: str, params: Dict) -> Any:
         raise ProtocolException("the root has no method %r" % method)

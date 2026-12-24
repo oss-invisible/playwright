@@ -20,6 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _dualstack_cells as cells  # noqa: E402
 import _dualstack_nimbus as nimbus  # noqa: E402
 import _retail_reference as retail  # noqa: E402
+from _module_time import own_time
 
 pytestmark = pytest.mark.unit
 
@@ -201,7 +202,8 @@ class _FakeSession:
     def call(self, context: str, command: str, params: Dict[str, Any]) -> Dict[str, Any]:
         assert (context, command) == ("chrome", "WebDriver:ExecuteScript") and params["args"] == [nimbus.UPDATE_DONE_PREF]
         self.looks += 1
-        return {"value": 1797400000 if self.looks > _FakeSession.updated_after else 0}
+        assert params["script"] == "return Services.prefs.getBoolPref(arguments[0], false);", "the end of the update is the bool of the loader, not the time of its timer"
+        return {"value": self.looks > _FakeSession.updated_after}
 
     def quit(self) -> int:
         self.events.append("quit")
@@ -214,7 +216,7 @@ def fake_session(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> type:
     _FakeSession.updated_after, _FakeSession.enrolled = 2, {"a-rollout": True}
     _FakeSession.root = tmp_path
     monkeypatch.setattr(cells, "CellRetailSession", _FakeSession)
-    monkeypatch.setattr(cells.time, "sleep", lambda seconds: None)
+    own_time(monkeypatch, cells, sleep=lambda seconds: None)
     return _FakeSession
 
 

@@ -1825,7 +1825,7 @@ def test_the_direct_report_counts_what_reached_the_witness_or_the_watcher_and_fo
             self.direct, self.watched_pids, self.process_names = direct, set(pids), ["firefox.exe"]
 
     with ab.Lab(wire=True, host="127.0.0.1") as lab:
-        clean = ab.direct_report(lab, Watcher([Direct(1, "firefox.exe", "udp", "x:1", "127.0.0.1:40999", "")]), None)
+        clean = ab.direct_report(lab, Watcher([Direct(1, "firefox.exe", "udp", "x:1", "127.0.0.1:9", "")]), None)  # port 9: below every range the system draws from, so no server of the lab can have it
         assert clean == {"witness_tcp": [], "witness_udp": [], "watcher": [], "doh_direct": [], "resolver_trap": [],
                          "blind": []}, "a datagram to the address of the relay (a port that is not the HTTP/3 server's) is the road"
         leaks = ab.direct_report(lab, Watcher([Direct(1, "firefox.exe", "udp", "x:1", "127.0.0.1:%d" % lab.h3.port, ""),

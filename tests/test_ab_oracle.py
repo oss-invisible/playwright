@@ -720,10 +720,8 @@ NETWORK_CELL_FILES = {1: "tests/test_connects_to_a_proxy_that_asks_for_credentia
                       4: "tests/test_speak_of_a_declared_voice_ends_as_retail_on_windows_and_as_error_on_linux_e2e.py",
                       5: "tests/test_an_http_page_in_a_connect_to_the_origin_reads_as_retail_in_the_absolute_form_when_the_origin_has_an_https_record_e2e.py"}
 NETWORK_CELL_TESTS = {1: 2, 2: 4, 3: 2, 4: 1, 5: 1}
-#: Part 2, run 50549935938: the DoH step took 51 s on Linux and 64 s on Windows; its limit is the double of the longest (128 s) rounded up to a whole minute. Part 1, runs 50554311024 (20 s on Linux, 25 s on Windows) and 50555952004 (18 s, 21 s): its limit is the double of the longest (50 s) rounded up to a whole minute. Part 3, run 50555919487 (26 s on Linux, 28 s on Windows): its limit was the double of the longest (56 s) rounded up to a whole minute; run 50596823482 took 61 s, so the limit is the double (122 s) rounded up to a whole minute, 3, the minutes of the step in e2e.yml (provisional: it is derived again from the next measured run).
-#: Part 4, speak() against retail: no run has measured it, so its 1 minute is the floor of the rule (about the double of its normal duration, about 20 s, rounded up to a whole minute), to be derived again from the first measured run.
-#: Part 5 (an http page in a CONNECT to its origin that has an HTTPS record) has not run yet in a job of its own: its limit, 3, is the most the job leaves it (10 + 3 + 2 = 15), and it is derived again from the first measured run.
-NETWORK_CELL_LIMITS = {1: 1, 2: 3, 3: 3, 4: 1, 5: 3}
+#: The limit of a step of the cells tells a hang from a slow machine, so it is the same for every part and far above the measured durations (the DoH step: about 80 s usually, over 3 minutes with 3 of its 4 cases passed on a runner four times slower, run 51605671831, job 159509188925).
+NETWORK_CELL_LIMITS = {1: 10, 2: 10, 3: 10, 4: 10, 5: 10}
 
 
 def _step_of(body, needle):
@@ -746,7 +744,7 @@ def test_the_cells_of_the_network_run_in_a_job_of_their_own_on_each_system_with_
         condition = lambda job: re.search(r"^    if: (.+)$", job, re.M).group(1)
         assert condition(body) == condition(_job(text, oracle)), "the cells run when the jobs of the network oracle run"
         assert "    strategy:\n      fail-fast: false\n      matrix:\n        part: [1, 2, 3, 4, 5]\n" in body, "a part for each cell, the others go on when one is red"
-        assert "    timeout-minutes: 15\n" in body, "the most a part needs: the retail fetch (10) + the longest step of the parts (3, part 2) + 2 minutes for the steps that have no limit"
+        assert "    timeout-minutes: 35\n" in body, "the most a part needs: the retail fetch (10) + the two steps a part runs at most (10 each) + 2 minutes for the steps that have no limit fit in it"
         assert "tests/test_ab_network_e2e.py" not in body and "scripts/run_e2e.py" not in body and "uses: ./.github/actions/retail-firefox" in body
         for part, file in NETWORK_CELL_FILES.items():
             assert body.count(file) == 1, (name, file)
@@ -1990,7 +1988,7 @@ def test_the_gpu_of_the_candidate_is_compared_with_the_gpu_of_a_published_core_b
 
 
 def _published_that_reads(machine, add=None, refuse=None):
-    """A stand-in of the published core: the candidate's own emitter, with the CSS size of the screen as the published core divides it (the panel by the scale Windows names), then `add` on top."""
+    """A stand-in of the published core: the candidate's own emitter, then `add` on top."""
     p = machine.personas.P
     real = machine._prefs_module()
     calls = []
@@ -2000,8 +1998,6 @@ def _published_that_reads(machine, add=None, refuse=None):
         if refuse is not None and len(calls) % 2 == 0:  # per seed the bridge asks the seed's own machine first and then the machine of the pin: the second is the one the published core refuses
             raise ValueError(refuse)
         emitted = dict(real.translate_profile_to_prefs(profile, **dict(kw, extra_prefs=None)))
-        emitted[p + "screen.width"] = int(profile.screen.width / profile.screen.dpr + 0.5)  # the published core: the panel by the scale Windows names (_fpforge/profile.py `_css`)
-        emitted[p + "screen.height"] = int(profile.screen.height / profile.screen.dpr + 0.5)
         emitted.update(add or {})
         emitted.update(extra_prefs or {})  # extra_prefs is applied last
         return emitted
@@ -2009,36 +2005,8 @@ def _published_that_reads(machine, add=None, refuse=None):
     return types.SimpleNamespace(translate_profile_to_prefs=published)
 
 
-def test_the_css_size_of_a_screen_at_a_scale_the_two_cores_divide_differently_is_declared_in_the_machine_file_and_not_given_to_the_published_core(monkeypatch):
-    """At 225% the candidate reads a 2880x1800 panel as 1296x810 (60 / 27 app units per device pixel, as retail Firefox does: invisible_core/_fpforge/profile.py:845) and the published core
-    as 1280x800 (the panel by the scale Windows names), from the same pins (screen.width, screen.height and screen.dpr in device pixels, which both cores agree on): final 15, seed 2494.
-    The published engine refuses to be given 1296 at 2.25 over a 2880 panel, and the published core refuses the scale 60 / 27 (run 50808685132, core 74.88.0 and engine firefox-74), so the
-    published side is NOT given the candidate's size by extra_prefs: the bridge writes the difference per seed under `derived`, with both values and the reason, and only for these two prefs
-    at a scale that is not a whole number of app units; any other pref that differs after the pins is still exit 2."""
-    machine = _machine()
-    p = machine.personas.P
-    exported = machine.export([2494], varies_seeds=40)
-    pin = exported["seeds"]["2494"]["pin"]
-    want = exported["seeds"]["2494"]["prefs"]
-    assert want[p + "screen.width"] != int(pin["screen.width"] / pin["screen.dpr"] + 0.5), "seed 2494 is a scale that is not a whole number of app units: the two cores differ"
-    fake = _published_that_reads(machine)
-    monkeypatch.setattr(machine, "_prefs_module", lambda: fake)
-    doc = machine.bridge(exported, overlay={})
-    body = doc["seeds"]["2494"]
-    assert p + "screen.width" not in body["extra_prefs"] and p + "screen.height" not in body["extra_prefs"], "the published side is not given the candidate's css size"
-    assert not set(body["extra_prefs"]) & set(body["moved"]) & {p + "screen.width", p + "screen.height"}
-    assert sorted(body["derived"]) == [p + "screen.height", p + "screen.width"]
-    width = body["derived"][p + "screen.width"]
-    assert (width["published"], width["candidate"], width["panel"], width["dpr"]) == (int(pin["screen.width"] / pin["screen.dpr"] + 0.5), want[p + "screen.width"], pin["screen.width"], pin["screen.dpr"])
-    assert width["why"]
-    exported["seeds"]["2494"]["prefs"][p + "audio.sample_rate"] += 1
-    with pytest.raises(machine.NotTheSameMachine, match=r"1 pref\(s\) of the machine differ after the pins\n.*audio\.sample_rate"):
-        machine.bridge(exported, overlay={})
-
-
 def test_a_css_size_that_differs_where_both_cores_read_the_same_scale_or_by_another_value_is_not_the_same_machine(monkeypatch):
-    """The only size the bridge accepts is the candidate's formula at a scale that is not a whole number of app units. At a whole scale (both cores divide by the same number) a different size is a finding,
-    and so is a size that is neither the published formula nor the candidate's at 2.25."""
+    """The bridge accepts no CSS size of the screen but the candidate's own: a different one is a finding, at a whole scale (1.0 and so on) and at a scale that is not (2.25)."""
     machine = _machine()
     p = machine.personas.P
     def is_whole(dpr):  # 60 / round(60 / dpr) is the scale itself
@@ -2055,6 +2023,12 @@ def test_a_css_size_that_differs_where_both_cores_read_the_same_scale_or_by_anot
     fake = _published_that_reads(machine, add={p + "screen.width": 1})
     monkeypatch.setattr(machine, "_prefs_module", lambda: fake)
     with pytest.raises(machine.NotTheSameMachine, match=r"screen\.width is 1 here"):
+        machine.bridge(exported, overlay={})
+    pin = exported["seeds"]["2494"]["pin"]
+    by_the_windows_scale = int(pin["screen.width"] / pin["screen.dpr"] + 0.5)  # the panel by the scale Windows names: what a core that did not live 60 / 27 would say
+    fake = _published_that_reads(machine, add={p + "screen.width": by_the_windows_scale})
+    monkeypatch.setattr(machine, "_prefs_module", lambda: fake)
+    with pytest.raises(machine.NotTheSameMachine, match=rf"screen\.width is {by_the_windows_scale} here"):
         machine.bridge(exported, overlay={})
 
 

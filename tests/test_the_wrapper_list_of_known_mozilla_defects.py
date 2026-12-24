@@ -45,7 +45,7 @@ def test_the_list_is_a_list_the_matchers_check_accepts_for_the_engine_it_was_see
 
 def test_the_list_holds_d31_and_names_no_frame_because_the_top_frames_depend_on_the_runner(matcher):
     rows = matcher.load(ROOT / "ci" / "mozilla-defects.json")
-    assert [row["id"] for row in rows] == ["D31", "D45"]
+    assert [row["id"] for row in rows] == ["D31", "D45", "D77"]
     signature = rows[0]["signature"]
     assert signature == {"process": "backgroundtask", "phase": ["run", "exit"], "thread": "FSBroker",
                          "reason": "MOZ_CRASH(mozilla::detail::MutexImpl::mutexLock: pthread_mutex_lock failed)"}
@@ -97,3 +97,18 @@ def test_the_crash_the_oracle_dated_in_run_is_d31_too(matcher):
     rows = matcher.load(ROOT / "ci" / "mozilla-defects.json")
     assert matcher.match(rows, "159.0", dict(the_crash(), phase="run"))["id"] == "D31"
     assert matcher.match(rows, "159.0", dict(the_crash(), phase="startup")) is None
+
+
+def test_d77_is_the_getenv_of_the_d_bus_thread_at_startup_and_no_other_crash(matcher):
+    """D77: the frames below are those of the core of run 51590786889 (playwright PR 821), top first, as `crash_record` reads them; the frames under
+    `g_dbus_address_get_stream_sync` are GLib's thread and are not part of the signature."""
+    rows = matcher.load(ROOT / "ci" / "mozilla-defects.json")
+    top = ["pthread_kill", "raise", "??", "<signal handler called>", "getenv", "??", "??", "??", "??", "__gconv_open", "iconv_open", "g_iconv_open", "g_convert", "??",
+           "g_locale_to_utf8", "g_strerror", "g_socket_set_option", "??", "g_object_new_valist", "g_initable_new_valist", "g_initable_new", "g_socket_new", "??",
+           "g_socket_client_connect", "??", "g_dbus_address_get_stream_sync"]
+    seen = {"process": "parent", "phase": "run", "thread": "pool", "frames": top + ["??", "??"]}
+    assert matcher.match(rows, "159.0", seen)["id"] == "D77"
+    another_path = top[:4] + ["getenv", "g_dbus_address_get_stream_sync"]
+    for change in ({"frames": another_path}, {"frames": top[:-1]}, {"thread": "Socket Thread"}, {"process": "tab"}, {"phase": "exit"}):
+        assert matcher.match(rows, "159.0", dict(seen, **change)) is None, change
+    assert matcher.match(rows, "160.0", seen) is None

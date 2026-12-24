@@ -10,6 +10,8 @@ from invisible_playwright._juggler.dispatcher import Dispatcher, ProtocolExcepti
 from invisible_core.juggler.connection import EventListeners
 from invisible_core.juggler.lifecycle import Lifecycle
 from invisible_playwright._juggler.server import (
+    BrowserContextDispatcher,
+    ElementHandleDispatcher,
     FrameDispatcher,
     JugglerServer,
     PageDispatcher,
@@ -178,11 +180,92 @@ def test_adopt_is_one_wire_call_for_both_crossings(element, into, expected):
     assert sent == [("Page.adoptNode", expected)]
 
 
-def test_resolve_selector_returns_child_channel_and_tail(page):
-    page.frame.enter_frames = Mock(return_value=("widget", "#target"))
-    assert page.frame.op_resolve_selector({"selector": "compound"}) == {
-        "frame": page.frame_for("widget").channel, "selector": "#target",
-    }
+def test_resolve_selector_generates_a_selector_for_each_frame_on_the_way(page):
+    """Stock's `Frame.resolveSelector`: the match, then each `<iframe>` above
+    it, each written by the injected script of its own document. The client
+    takes the one value as the selector of `Locator(frame, value)`."""
+    hop = " >> internal:control=enter-frame >> "
+    page.injected.query_selector.return_value = "owner"
+    page.injected.adopt.return_value = "iframe"
+    page.send = Mock(return_value={"contentFrameId": "payment"})
+    page.injected.call.side_effect = lambda frame_id, *_: "generated in " + frame_id
+    assert page.frame.op_resolve_selector(
+        {"selector": "#pay" + hop + "#target"}) == {
+        "resolvedSelector": "generated in main" + hop + "generated in payment"}
+    page.injected.adopt.assert_called_once_with("payment", into="main")
+    assert page.injected.query_selector.call_args.args == ("payment", "#target")
+    assert page.injected.query_selector.call_args.kwargs == {"strict": False}
+
+
+def test_resolve_selector_of_nothing_is_an_error_without_waiting(page):
+    page.injected.query_selector.return_value = None
+    with pytest.raises(ProtocolException, match="^No element matching #gone$"):
+        page.frame.op_resolve_selector({"selector": "#gone"})
+    hop = " >> internal:control=enter-frame >> "
+    with pytest.raises(ProtocolException, match="^No element matching "):
+        page.frame.op_resolve_selector({"selector": "#no-frame" + hop + "#x"})
+    page.injected.query_selector.assert_called_with("main", "#no-frame", strict=False)
+
+
+def test_owner_frame_is_the_frame_of_the_nodes_document(page):
+    """A handle made in the main frame can point into a child's document."""
+    handle = ElementHandleDispatcher(page.server, page.frame, "node")
+    page.send = Mock(return_value={"ownerFrameId": "widget"})
+    assert handle.op_owner_frame({}) == {"frame": page.frame_for("widget").channel}
+    page.send.assert_called_once_with(
+        "Page.describeNode", {"frameId": "main", "objectId": "node"})
+    page.send = Mock(return_value={})
+    assert handle.op_owner_frame({}) == {"frame": None}
+
+
+def test_the_test_id_name_reaches_the_scripts_of_the_contexts_pages():
+    context = object.__new__(BrowserContextDispatcher)
+    context.test_id_attribute = None
+    page = object.__new__(PageDispatcher)
+    page.context, page.injected = context, Mock()
+    page.injected.set_test_id_attribute.assert_not_called()
+    context.call("setTestIdAttributeName", {"testIdAttributeName": "data-qa"})
+    page.injected.set_test_id_attribute.assert_called_with("data-qa")
+
+
+def _expect_in_a_frame(page, owners):
+    """`injected` for an expect through `frame_locator`: the owner of the frame
+    is found as `owners` says, one answer per reading; a reading matches when
+    it is made in the child frame."""
+    def call(frame_id, declaration, *arguments, **options):
+        if declaration != FrameDispatcher._EXPECT:
+            return "locator"
+        found = frame_id == "payment" and arguments[0] == "input"
+        is_not = arguments[1]["isNot"]
+        return {"matches": found, "missingReceived": not found and not is_not}
+
+    page.injected.call = Mock(side_effect=call)
+    page.injected.query_selector.side_effect = owners
+    page.send = Mock(return_value={"contentFrameId": "payment"})
+    return {"expression": "to.be.attached", "timeout": 5000, "isNot": False,
+            "selector": "iframe >> internal:control=enter-frame >> input"}
+
+
+def test_expect_waits_for_the_owner_of_a_frame_that_is_not_there_yet(page):
+    params = _expect_in_a_frame(page, [None, None, "owner"])
+    try:
+        answer = page.frame.op_expect(params)
+    except ProtocolException as error:
+        answer = str(error)
+    assert answer is None
+    assert page.injected.query_selector.call_count == 3
+
+
+def test_expect_not_holds_at_once_when_the_frame_owner_is_missing(page):
+    params = _expect_in_a_frame(page, [None])
+    assert page.frame.op_expect(dict(params, isNot=True)) is None
+
+
+def test_outside_expect_a_missing_frame_owner_is_still_an_error(page):
+    page.injected.query_selector.return_value = None
+    with pytest.raises(ProtocolException, match="matched nothing"):
+        page.frame.op_text_content(
+            {"selector": "iframe >> internal:control=enter-frame >> input"})
 
 
 def _commit(page, params):
@@ -397,8 +480,6 @@ def test_a_missing_element_says_so_as_playwright_does(page):
 def test_a_javascript_error_in_the_reading_ends_the_wait_with_its_message(page):
     """A strict-mode violation cannot start to hold later: upstream raises it at
     once as the message, and so does this, without spending the timeout."""
-    import time as _time
-
     from invisible_core.juggler.injected import EvaluationError
     from invisible_playwright._juggler.dispatcher import ExpectNotMet
 
@@ -407,11 +488,11 @@ def test_a_javascript_error_in_the_reading_ends_the_wait_with_its_message(page):
     page.frame._expect_probe = Mock(side_effect=EvaluationError(
         "Error: strict mode violation: locator('button') resolved to 2 elements\n"
         "    at strictModeViolationError"))
-    started = _time.monotonic()
     with pytest.raises(ExpectNotMet) as caught:
         page.frame.op_expect({"expression": "to.have.text", "selector": "button",
                               "timeout": 5000})
-    assert _time.monotonic() - started < 2
+    # raised at the first reading: a wait that went on to its 5000 ms would have read again
+    assert page.frame._expect_probe.call_count == 1
     assert caught.value.details == {
         "customErrorMessage": "strict mode violation: locator('button') resolved to 2 elements"}
     assert page.frame._expect_probe.call_count == 1

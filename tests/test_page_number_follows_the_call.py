@@ -44,7 +44,7 @@ from invisible_playwright._pw._impl._browser_context import (
     BrowserContext, page_number_for_call,
 )
 from _browser_census import closes_with_the_test
-from _waits import awatch
+from _waits import GESTURE_NEVER_EXPIRES, awatch
 
 
 # -- the client: the number is reserved at the call --------------------------
@@ -235,7 +235,7 @@ class _Page:
     """The `PageDispatcher` seen from the numbering: what it was given."""
 
     def __init__(self, server, context, session, target_id, number,
-                 opener=None, is_gone=None):
+                 opener=None, is_gone=None, hold_initial_commit=False):
         self.target_id = target_id
         self.number = number
         self.opener = opener
@@ -445,7 +445,7 @@ def _popups_beside_new_pages(firefox_binary, opener_url):
     async def drive():
         fresh_pages, popups = [], []
         async with InvisiblePlaywright(seed=106, binary_path=firefox_binary,
-                                       headless=True) as browser:
+                                       headless=True, extra_prefs=GESTURE_NEVER_EXPIRES) as browser:
             ctx = await browser.new_context()
             opener = await ctx.new_page()
             await opener.goto(opener_url)

@@ -71,10 +71,10 @@ MATRIX_SCRIPT = HERE / "_dualstack_matrix.py"
 PROXIES_SCRIPT = HERE / "_dualstack_proxies.py"
 SERVICES_SCRIPT = HERE / "_dualstack_services.py"
 BINARY_VARIABLE = "INVPW_BINARY_PATH"
-#: The end of a hang of one cell (a deadline, never an expectation: a healthy cell ends far before it; below the 15 minutes of the job of a leg, so a run that hangs is cut here and named, not cancelled with its job) and the step of the look at the browser's environment.
+#: The end of a hang of one cell (a deadline, never an expectation: a healthy cell ends far before it; below the 15 minutes of the work of a leg, so a run that hangs is cut here and named, not cancelled with its job) and the step of the look at the browser's environment.
 CASE_DEADLINE_S = 600.0
 #: The end of the launch that reads the prefs of ours (``read_build_prefs``), shorter than a run: it starts a browser, reads one value and closes it. It comes before the run, so both can be cut in one job: ``PREFS_DEADLINE_S + CASE_DEADLINE_S``
-#: is 780 s, below the 15 minutes (900 s) of every dual-stack row (``timeout_minutes`` of ``ci/required-suites.json``), and a hang of either is named here and not cancelled with the job.
+#: is 780 s, below the 15 minutes (900 s) of the work of a leg (the rows of ``ci/required-suites.json`` are longer by the slow downloads), and a hang of either is named here and not cancelled with the job.
 PREFS_DEADLINE_S = 180.0
 WATCH_STEP_S = 0.05
 #: The end of the wait for the listener of a site to count the datagram the test sent it (``send_udp_probe``): a guard against a block, never an expectation. When it ends the record of the run says so (``udp_probe``, ``counted`` false) and the check reads ``blocked: ...`` (red, never green: ``matrix.blocked_probe_reading``), which is not the unmeasured of a listener that was shown to hear nothing.
@@ -132,12 +132,13 @@ class World:
         for server in self.proxy_servers:
             server.mark()
 
-    def set_network(self, held: Optional[str], aaaa_first: bool, doh_aaaa_first: bool = False, hold_https: bool = True) -> None:
+    def set_network(self, held: Optional[str], aaaa_first: bool, doh_aaaa_first: bool = False, hold_https: bool = True, tls_after_ipv6: bool = False) -> None:
         """The network the next run is made in: the answer of type ``held`` of a name that has both families waits until the site has accepted a connection of the same client over the other family (``_dualstack_latency``; ``latency.RELEASE_GUARD_SECONDS``
         is the one time, a guard: when it runs out the control reads a lab blocked), at the lab's DNS and DoH, whoever asks (both browsers, the proxies); ``held`` None holds nothing (``Cell.held`` of every cell but the twin). ``aaaa_first`` is the condition ``matrix.AAAA_FIRST`` of the run (``Cell.aaaa_first``, ``Reference.aaaa_first``): the lab sends the A answer of a name only after it has sent the AAAA of the
-        same name to the same client. ``doh_aaaa_first`` (``Cell.doh_aaaa_first``, a run of ours behind a road) is the order of the DoH alone: its n-th A after its n-th AAAA."""
+        same name to the same client. ``tls_after_ipv6`` (``Cell.tls_after_ipv6``) holds the TLS of the IPv4 connection until the IPv6 one completed. ``doh_aaaa_first`` (``Cell.doh_aaaa_first``, a run of ours behind a road) is the order of the DoH alone: its n-th A after its n-th AAAA."""
         if self.latency is not None:
-            latency.write_network(self.latency, held, [matrix.destination_host(d) for d in matrix.HE_DESTINATIONS], aaaa_first=aaaa_first, doh_aaaa_first=doh_aaaa_first, **({} if hold_https else {"hold_https": False}))
+            latency.write_network(self.latency, held, [matrix.destination_host(d) for d in matrix.HE_DESTINATIONS], aaaa_first=aaaa_first, doh_aaaa_first=doh_aaaa_first, **({} if hold_https else {"hold_https": False}), **({"tls_after_ipv6": True} if tls_after_ipv6 else {}),
+                                  **({"tls_names": [matrix.destination_host("dual")]} if tls_after_ipv6 and held is None else {}))
 
     def read(self, path: Path) -> List[Dict[str, Any]]:
         """The records of ``path``, every one that its server had answered before this call included."""
@@ -464,7 +465,7 @@ def read_build_prefs(world: World, run_id: str, side: str, case: Dict[str, Any],
 
 
 def execute(world: World, run_id: str, executor: str, side: str, case: Dict[str, Any], net: str, roads: Sequence[matrix.Road], watch: bool, observed: bool = False, held: Optional[str] = None, aaaa_first: bool = False,
-            probe_udp: bool = False, probe_relay_of: Optional[Tuple[Any, matrix.Road]] = None, doh_aaaa_first: bool = False) -> matrix.RunData:
+            probe_udp: bool = False, probe_relay_of: Optional[Tuple[Any, matrix.Road]] = None, doh_aaaa_first: bool = False, tls_after_ipv6: bool = False) -> matrix.RunData:
     """One run, in the network ``net``: the executor as a child process (closed with its tree at the deadline), its record, the declaration its browser carried, and the slices of the servers' records
     written during it. Before the marks of the logs are taken the proxies are put back to what new ones have (``World.reset_proxies``): a reset that is not answered is the record of a run that was not launched (``_not_launched``). ``observed`` (``matrix.observed_by_the_control``): the run's Firefox log is the one of the control column, and the files it left are in ``RunData.mozlog``. ``held`` is the type of answer the network of the run holds back and ``aaaa_first`` and ``doh_aaaa_first`` its order (``matrix.AAAA_FIRST``, ``Cell.doh_aaaa_first``) (``World.set_network``, written before the run starts). ``probe_relay_of`` is ``(module of the class, road)`` for a cell whose double the laboratory probes (``_dualstack_matrix.relay_probe_module``): the probe (``probe_relay``) is made before the reset and the marks, and its answer is ``RunData.relay_probe``. A run of ours on a road that is a proxy (``cells.marks_its_road``) is given a channel on the standard input and the standard output of its executor (``mark_channel`` in its case): the executor asks for a mark of the proxies when its launch has returned, ``_relay_marks`` asks every process of proxies and answers it, and a mark that was not answered is the record of a run that was not launched. Never raises: a run that produced nothing is
     a record that says so."""
@@ -483,7 +484,7 @@ def execute(world: World, run_id: str, executor: str, side: str, case: Dict[str,
     out_file.unlink(missing_ok=True)
     phase_file.unlink(missing_ok=True)
     servers_file.unlink(missing_ok=True)
-    world.set_network(held, aaaa_first, doh_aaaa_first, hold_https=matrix.RESOLUTION_DELAY_PREF not in case.get("clock_prefs", {}))      # with a long wait for the preferred address an early HTTPS answer starts nothing
+    world.set_network(held, aaaa_first, doh_aaaa_first, hold_https=matrix.RESOLUTION_DELAY_PREF not in case.get("clock_prefs", {}), tls_after_ipv6=tls_after_ipv6)      # with a long wait for the preferred address an early HTTPS answer starts nothing
     build = read_build_prefs(world, run_id, side, case, case_file, kept, net) if side != "retail" and case.get("read_prefs") else None      # ours only: retail reads its own in its run (``cells.read_retail_prefs``)
     relay_probe = probe_relay(world, net, probe_relay_of[0], probe_relay_of[1]) if probe_relay_of is not None else None      # before the reset and the marks: what the double wrote for the probe is in no slice of the run
     try:      # every run is born with the doubles of the proxies as new (retail, ours and diagnosis alike): a double that keeps a state is not left as the run before left it
@@ -518,6 +519,7 @@ def execute(world: World, run_id: str, executor: str, side: str, case: Dict[str,
     processes: Dict[int, str] = {}
     roles: Dict[int, str] = {}
     process_counts: Optional[Dict[str, int]] = None
+    unread_processes: List[Dict[str, Any]] = []
     with open(stderr_file, "w", encoding="utf-8") as stderr:
         if channel:      # the executor asks on its standard output and is answered on its standard input (``_relay_marks``); it prints nothing else, and what its browser prints there is read and dropped
             process = subprocess.Popen(argv, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=stderr, text=True)
@@ -548,7 +550,7 @@ def execute(world: World, run_id: str, executor: str, side: str, case: Dict[str,
                 value = watcher.stop()
             if tree is not None:
                 processes = tree.stop()
-                roles, process_counts = tree.roles(), tree.process_counts()
+                roles, process_counts, unread_processes = tree.roles(), tree.process_counts(), tree.unread_processes()
     if relay is not None:
         relay.join(MARK_RELAY_JOIN_S)      # it ends at the end of the standard output of the executor
         with contextlib.suppress(OSError, ValueError):
@@ -576,6 +578,7 @@ def execute(world: World, run_id: str, executor: str, side: str, case: Dict[str,
         record["udp_probe"] = probe
     if asks:      # the questions the processes of the run put to the resolver of the machine (kept in the report with the rest of the record)
         record["machine_resolver"] = machine_questions(world, net, marks, mark_id, question, question_sent, processes, roles, process_counts)
+        record["machine_resolver"]["unread_processes"] = unread_processes      # which processes ``processes["unread"]`` counts, with their state and seconds: recorded, never judged
     names = {r.name for r in roads}
     slices = matrix.slices_of(world.since(marks, world.services_log), [world.since(marks, path) for path in world.proxy_logs], names)
     data = matrix.RunData(record=record, declared=value, extra=dict(record.get("extra") or {}), mozlog=carried, dns_path=lab.dns_path_of(world.description), relay_probe=relay_probe, **resolver_logs(world, marks), **slices)
@@ -607,8 +610,13 @@ def machine_questions(world: World, net: str, marks: Dict[Path, int], mark_id: i
                     return psutil.Process(pid).name()
                 except psutil.Error:
                     return None
-            found = machine_questions_read.windows_record(machine_questions_read.read_queries(mark_id), tree, os.getpid(), probe, world.since(marks, world.dns_log) if world.dns_log is not None else [], name_of,
+            events = machine_questions_read.read_until(mark_id, machine_questions_read.send_end_probes())      # after the exit of the last process of the run, one question on every processor: the channel is read when it holds them all
+            found = machine_questions_read.windows_record(events, tree, os.getpid(), probe, world.since(marks, world.dns_log) if world.dns_log is not None else [], name_of,
                                                           machine_questions_read.read_channel(), roles, process_counts)
+            pings = sorted(pid for pid, role in (roles or {}).items() if role == machine_questions_read.ROLE_PING)
+            found["ping_pids"] = pings
+            found["ping_questions"] = [{key: event.get(key) for key in ("name", "type", "pid", "time")} for event in events if event["pid"] in pings]
+            found["ping_connections"] = machine_questions_read.connections_of([record for path in world.proxy_logs for record in world.since(marks, path)])
         else:
             log = world.trap_log if net == lab.PROXY_CLIENT else world.dns_log
             if log is None:
@@ -924,7 +932,7 @@ def _run_group(world: World, group: matrix.HomeGroup, measured: Measured) -> Non
                 continue
             case["profile_model"] = str(models["retail"].directory)
         measured.references[ref.id] = execute(world, _run_name("retail-" + ref.id), executor, "retail", case, _net(world, ref.net), roads, watch=False,
-                                              observed=matrix.observed_by_the_control(executor, ref.road, ref.workload), held=ref.held, aaaa_first=ref.aaaa_first)
+                                              observed=matrix.observed_by_the_control(executor, ref.road, ref.workload), held=ref.held, aaaa_first=ref.aaaa_first, tls_after_ipv6=ref.tls_after_ipv6)
     for cell in group.cells:
         roads = ([cell.road] if cell.road is not None else []) + [c.road for c in cell.contexts]
         case = matrix.build_case(cell, world.ports, str(world.ca_bundle), str(world.geoip), str(world.services_log), platform=world.platform, proxy_logs=[str(path) for path in world.proxy_logs], resolver=machine_resolver(world))
@@ -934,7 +942,7 @@ def _run_group(world: World, group: matrix.HomeGroup, measured: Measured) -> Non
                 continue
             case["profile_model"] = str(models["ours"].directory)
         measured.ours[cell.id] = execute(world, _run_name("ours-" + cell.id), cell.executor, cell.side, case, _net(world, cell.net), roads, watch=True,
-                                         observed=matrix.observed_by_the_control(cell.executor, cell.road, cell.workload), held=cell.held, aaaa_first=cell.aaaa_first, doh_aaaa_first=cell.doh_aaaa_first, probe_udp=matrix.DIRECT_UDP_CHECK in cell.checks,
+                                         observed=matrix.observed_by_the_control(cell.executor, cell.road, cell.workload), held=cell.held, aaaa_first=cell.aaaa_first, doh_aaaa_first=cell.doh_aaaa_first, tls_after_ipv6=cell.tls_after_ipv6, probe_udp=matrix.DIRECT_UDP_CHECK in cell.checks,
                                          probe_relay_of=(probed, cell.road) if (probed := matrix.relay_probe_module(cell)) is not None else None)
     for diagnosis in matrix.PROXY_DIAGNOSES if group.diagnostics else ():      # made once, by the part of the division that has them
         theirs = execute(world, _run_name("retail-" + diagnosis.id), matrix.EXECUTOR_CELLS, "retail", matrix.build_reference_case(diagnosis.reference, world.ports, str(world.ca_bundle)),

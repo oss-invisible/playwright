@@ -193,3 +193,54 @@ def test_a_process_born_just_before_its_first_line_is_stamped_still_has_it():
 def test_a_process_with_no_log_line_has_no_type(tmp_path):
     base = _logs(tmp_path, {".child-1": [_line(1, 5, "web")]})
     assert _processes.type_of_process(_processes.remote_types(base), 99, T0) == ""
+
+
+class _Member:
+    """A member of a launch as psutil lists it: reading it may raise what the system says by then."""
+
+    def __init__(self, pid, *, parent=1, born=0.0, args=(), gone=None, running=True):
+        self.pid, self._parent, self._born, self._args = pid, parent, born, args
+        self._gone, self._running = gone, running
+
+    def cmdline(self):
+        if self._gone is not None:
+            raise self._gone
+        return [ENGINE, *self._args]
+
+    def ppid(self):
+        return self._parent
+
+    def create_time(self):
+        return self._born
+
+    def is_running(self):
+        return self._running
+
+
+def _engine_among(monkeypatch, members):
+    import invisible_core.process
+
+    monkeypatch.setattr(invisible_core.process, "find_processes", lambda _token: members)
+    return _processes.engine_of(type("Session", (), {"_session_token": "token"})())
+
+
+def test_the_engine_of_a_launch_is_found_when_a_process_ends_between_the_list_and_the_read(monkeypatch):
+    import psutil
+
+    engine = _Member(10, born=5.0)
+    ended = _Member(11, parent=10, born=1.0, gone=psutil.NoSuchProcess(11))
+    refused_and_ended = _Member(12, parent=10, born=1.0, gone=psutil.AccessDenied(12), running=False)
+    content = _Member(13, parent=10, born=6.0, args=("-contentproc", "tab"))
+
+    assert _engine_among(monkeypatch, [ended, refused_and_ended, content, engine]) is engine
+    with pytest.raises(AssertionError, match="no engine among the processes of the launch"):
+        _engine_among(monkeypatch, [ended, content])
+
+
+def test_a_live_process_that_refuses_to_be_read_is_not_left_out_of_the_launch(monkeypatch):
+    import psutil
+
+    refused = _Member(11, gone=psutil.AccessDenied(11), running=True)
+
+    with pytest.raises(psutil.AccessDenied):
+        _engine_among(monkeypatch, [refused, _Member(10, born=5.0)])

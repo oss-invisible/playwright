@@ -25,7 +25,7 @@ def test_every_run_gives_each_clock_a_long_value_or_keeps_it_with_a_reason():
     for run, (prefs, kept) in every_run():
         assert set(prefs) | set(kept) == CLOCKS and not set(prefs) & set(kept), run
         assert all(value == m.CLOCK_MS for value in prefs.values()), run
-        assert all(why in (m.KEPT_SYNC, m.KEPT_HELD, m.KEPT_NO_QUIC, m.KEPT_UNANSWERED) for why in kept.values()), run
+        assert all(why in (m.KEPT_SYNC, m.KEPT_HELD, m.KEPT_NO_QUIC, m.KEPT_UNANSWERED, m.KEPT_TLS_HELD) for why in kept.values()), run
 
 
 def test_the_cell_that_holds_the_aaaa_keeps_the_wait_for_the_preferred_address_and_has_the_delay_between_attempts_long():

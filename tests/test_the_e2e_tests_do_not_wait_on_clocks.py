@@ -21,6 +21,7 @@ condition with a deadline is green, a list that names an occurrence the sources 
 """
 from __future__ import annotations
 
+import functools
 import json
 import os
 import subprocess
@@ -36,6 +37,12 @@ ROOT = Path(__file__).resolve().parent.parent
 GATE = "tests/gates/e2e_clock_exceptions.json"
 
 
+@functools.lru_cache(maxsize=None)
+def _real_tree():
+    """One scan of the real tree for the three checks that read it."""
+    return tuple(clocks.scan())
+
+
 def rules_of(source: str, file: str = "test_fake_e2e.py"):
     return sorted({v.rule for v in clocks.analyze(source, file)})
 
@@ -48,7 +55,7 @@ def fake(body: str) -> str:
 #  The check on the real tree
 # ---------------------------------------------------------------------------------------------------------------------------------------------------------
 def test_no_occurrence_is_outside_the_reviewed_lists():
-    found = clocks.scan()
+    found = _real_tree()
     difference = clocks.compare(found, clocks.load())
     lines = {v.key: v for v in found}
     new = ["%s:%d  %s  [%s #%d]  %s" % (v.file, v.line, v.scope, v.rule, v.nth, v.text) for v in (lines[k] for k in difference["new"])]
@@ -59,7 +66,7 @@ def test_no_occurrence_is_outside_the_reviewed_lists():
 
 
 def test_a_stale_item_of_either_list_is_refused():
-    difference = clocks.compare(clocks.scan(), clocks.load())
+    difference = clocks.compare(_real_tree(), clocks.load())
     assert difference["stale_entries"] == [], (
         "these `entries` match no occurrence any more (the code changed): drop them with scripts/e2e_clock_exceptions.py --write --prune: %s" % difference["stale_entries"])
     assert difference["stale_debt"] == [], (
@@ -69,7 +76,7 @@ def test_a_stale_item_of_either_list_is_refused():
 
 def test_the_debt_on_disk_is_what_the_script_writes():
     document = clocks.load()
-    assert (ROOT / GATE).read_text(encoding="utf-8") == clocks.dump(clocks.regenerate(document, clocks.scan())), (
+    assert (ROOT / GATE).read_text(encoding="utf-8") == clocks.dump(clocks.regenerate(document, _real_tree())), (
         "the debt is not what scripts/e2e_clock_exceptions.py --write makes of the sources")
 
 
@@ -155,6 +162,31 @@ def test_an_environ_write_is_refused_and_monkeypatch_is_not():
                  "import os\n\ndef test_x():\n    os.putenv('A', '1')\n"):
         assert rules_of(fake(body)) == ["env"], body
     assert rules_of(fake("import os\n\ndef test_x(monkeypatch):\n    monkeypatch.setenv('A', '1')\n    assert os.environ.get('A') == '1'\n")) == []
+
+
+def test_no_wait_sleeps_for_what_the_client_delivers():
+    found = ["%s:%d" % (path.name, line) for path in sorted(clocks.TESTS.rglob("*.py"))
+             for line in clocks.sleeping_waits_for_client_events(path.read_text(encoding="utf-8"))]
+    assert not found, "the client delivers nothing while the program sleeps (wait with page.wait_for_timeout): %s" % found
+
+
+@pytest.mark.parametrize("body", [
+    "def test_x(page):\n    seen = []\n    page.on('console', seen.append)\n    while not seen:\n        time.sleep(0.1)\n",
+    "def test_x(page):\n    seen = []\n    page.context.on('request', lambda r: seen.append(r))\n    wait_until(lambda: seen, 30, lambda: time.sleep(0.1))\n",
+    "def test_x(page):\n    got = []\n    def on_download(d):\n        got.append(d)\n    page.on('download', on_download)\n    while not got:\n        time.sleep(0.1)\n",
+    "def test_x(page):\n    stream = Stream()\n    stream.start(page)\n    while not stream.frames:\n        time.sleep(0.1)\n",
+    "def test_x(page):\n    frames = []\n    page.screencast.start(on_frame=frames.append)\n    wait_until(lambda: len(frames) > 2, 30, lambda: time.sleep(0.1))\n",
+])
+def test_a_sleeping_wait_for_a_client_event_is_found(body):
+    assert clocks.sleeping_waits_for_client_events(body), body
+    pumped = body.replace("time.sleep(0.1)", "page.wait_for_timeout(100)")
+    assert clocks.sleeping_waits_for_client_events(pumped) == [], pumped
+
+
+def test_a_sleeping_wait_for_what_a_thread_of_the_test_delivers_is_not_one():
+    server = "def test_x(server):\n    while not server.seen:\n        time.sleep(0.1)\n"
+    raw = "def test_x(conn):\n    seen = []\n    conn.on('event', seen.append)\n    while not seen:\n        time.sleep(0.1)\n"
+    assert clocks.sleeping_waits_for_client_events(server) == clocks.sleeping_waits_for_client_events(raw) == []
 
 
 def test_an_absolute_upper_bound_is_refused_and_a_lower_bound_is_not():

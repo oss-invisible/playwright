@@ -34,13 +34,14 @@ import _dualstack_heorder as heorder  # noqa: E402
 import _dualstack_matrix as matrix  # noqa: E402
 import _dualstack_nimbus as nimbus  # noqa: E402
 import test_dualstack_matrix_e2e as e2e  # noqa: E402
+from _module_time import own_time
 
 pytestmark = pytest.mark.unit
 
 PREF = heorder.ENABLED_PREF
-PREFS_JS_DONE = 'user_pref("%s", 1797400000);\nuser_pref("%s", true);\n' % (nimbus.UPDATE_DONE_PREF, PREF)
-#: What Firefox writes first: the timer of the loader is registered with the pref at 0 (UpdateTimerManager.sys.mjs:400-404), long before the update ends.
-PREFS_JS_REGISTERED = 'user_pref("%s", 0);\n' % nimbus.UPDATE_DONE_PREF
+PREFS_JS_DONE = 'user_pref("%s", true);\nuser_pref("%s", true);\n' % (nimbus.UPDATE_DONE_PREF, PREF)
+#: The file at the tick that starts the update: the timer has its time (UpdateTimerManager.sys.mjs:289-294) and the update is not over.
+PREFS_JS_TICKED = 'user_pref("app.update.lastUpdateTime.rs-experiment-loader-timer", 1797400000);\n'
 #: A real entry of the store, as Nimbus writes it for the rollout of Happy Eyeballs.
 HE_ENROLLMENT = {"slug": "happy-eyeballs-release-rollout", "active": True, "isRollout": True,
                  "prefs": [{"name": PREF, "branch": "default", "featureId": "networkingConnections", "variable": "happyEyeballsEnabled", "originalValue": False}],
@@ -149,11 +150,11 @@ def _parts() -> List[Tuple[int, int]]:
     return [(index, 8) for index in range(1, 9)]
 
 
-def test_the_cells_that_come_back_are_the_nine_the_control_observes_less_the_remote_one() -> None:
+def test_the_cells_that_come_back_are_those_the_control_observes_less_the_remote_one() -> None:
     observed = [c for c in matrix.cells_catalogue() if matrix.observed_by_the_control(c.executor, c.road, c.workload)]
-    assert len(observed) == 9, "the control observes nine cells of ours"
+    assert len(observed) == 10, "the control observes ten cells of ours"
     coming = [c.id for c in observed if e2e.returns_cell(c)]
-    assert len(coming) == 8 and "remote-cli46" not in coming and {c.side for c in observed if c.id not in coming} == {"ours-remote"}, \
+    assert len(coming) == 9 and "remote-cli46" not in coming and {c.side for c in observed if c.id not in coming} == {"ours-remote"}, \
         "ours-remote (launch_server) serves no persistent profile, so it cannot come back from a model: it is not given one"
 
 
@@ -169,7 +170,7 @@ def stood_in(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Dict[str, Any]:
         folder = tmp_path / ("model-" + side)
         return e2e.Model(side, folder, {"name": PREF, "branch": "default", "value": True})
 
-    def execute(world: e2e.World, run_id: str, executor: str, side: str, case: Dict[str, Any], net: str, roads: Any, watch: bool, observed: bool = False, held: str = "A", aaaa_first: bool = False, probe_udp: bool = False, probe_relay_of: Any = None, doh_aaaa_first: bool = False) -> matrix.RunData:
+    def execute(world: e2e.World, run_id: str, executor: str, side: str, case: Dict[str, Any], net: str, roads: Any, watch: bool, observed: bool = False, held: str = "A", aaaa_first: bool = False, probe_udp: bool = False, probe_relay_of: Any = None, doh_aaaa_first: bool = False, tls_after_ipv6: bool = False) -> matrix.RunData:
         seen["events"].append(("run", run_id))
         seen["runs"][run_id] = {"case": case, "side": side, "observed": observed, "net": net}
         return matrix.RunData(record={"launch": {"ok": True}, "errors": []})
@@ -211,7 +212,7 @@ def test_only_the_runs_the_control_observes_get_a_model_and_the_others_are_as_th
         assert not models_at or max(models_at) < min(runs_at), "the models are made before any run, the references included"
         assert measured.model_problems == [] and set(measured.models) == set(sides)
         assert plan.cells == tuple(measured.selected)
-    assert total == 8, "the eight cells of ours that come back are all in the parts, once"
+    assert total == 9, "the nine cells of ours that come back are all in the parts, once"
 
 
 def test_a_model_that_was_not_made_is_a_line_of_the_controls_and_its_observed_runs_are_not_launched(stood_in: Dict[str, Any], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -341,12 +342,12 @@ def test_a_child_that_hangs_is_cut_at_the_deadline_and_named(monkeypatch: pytest
 
 class FakeOursSession:
     """The wrapper in process as ``prepare_ours_model`` drives it: the context of a persistent launch, a first page that makes the browser write ``prefs.js`` (after ``writes_after`` looks) and a close that writes the
-    stores of Nimbus, as the browser does when it quits. ``events`` is what happened, in order. With ``registered_after`` the file is first written with the pref at 0, as ``registerTimer`` does (from that look until
+    stores of Nimbus, as the browser does when it quits. ``events`` is what happened, in order. With ``ticked_after`` the file is first written with the time of the update timer and no end of the update (from that look until
     ``writes_after``); ``done`` is the text of the file from ``writes_after`` on (``PREFS_JS_DONE``, the end of the update, unless a case wants another)."""
 
-    def __init__(self, profile: Path, events: List[str], writes_after: int = 2, enrol: Optional[Dict[str, Any]] = None, registered_after: Optional[int] = None, done: str = PREFS_JS_DONE) -> None:
+    def __init__(self, profile: Path, events: List[str], writes_after: int = 2, enrol: Optional[Dict[str, Any]] = None, ticked_after: Optional[int] = None, done: str = PREFS_JS_DONE) -> None:
         self.profile, self.events, self.writes_after, self.enrol = profile, events, writes_after, enrol if enrol is not None else {HE_ENROLLMENT["slug"]: HE_ENROLLMENT}
-        self.registered_after, self.done = registered_after, done
+        self.ticked_after, self.done = ticked_after, done
         self.looks = 0
         events.append("created")
 
@@ -364,8 +365,8 @@ class FakeOursSession:
         other = 'user_pref("network.http.http3.disable_when_third_party_roots_found", false);\n'
         if self.looks >= self.writes_after:
             (self.profile / "prefs.js").write_text(other + self.done, encoding="utf-8")
-        elif self.registered_after is not None and self.looks >= self.registered_after:
-            (self.profile / "prefs.js").write_text(other + PREFS_JS_REGISTERED, encoding="utf-8")
+        elif self.ticked_after is not None and self.looks >= self.ticked_after:
+            (self.profile / "prefs.js").write_text(other + PREFS_JS_TICKED, encoding="utf-8")
 
     def __exit__(self, *exc: Any) -> None:
         self.events.append("closed")
@@ -388,9 +389,9 @@ def fake_ours(monkeypatch: pytest.MonkeyPatch) -> Dict[str, Any]:
 
     def session(case: Dict[str, Any], profile: Optional[Path]) -> FakeOursSession:
         seen["case"], seen["profile"] = case, profile
-        made = FakeOursSession(Path(profile), seen["events"], seen.get("writes_after", 2), seen.get("enrol"), seen.get("registered_after"), seen.get("done", PREFS_JS_DONE))
+        made = FakeOursSession(Path(profile), seen["events"], seen.get("writes_after", 2), seen.get("enrol"), seen.get("ticked_after"), seen.get("done", PREFS_JS_DONE))
         seen["sessions"].append(made)
-        monkeypatch.setattr(cells.time, "sleep", made.sleep)
+        own_time(monkeypatch, cells, sleep=made.sleep)
         return made
 
     monkeypatch.setattr(cells, "ours_session", session)
@@ -428,25 +429,25 @@ def test_the_model_of_ours_reports_how_long_it_waited_and_the_value_it_waited_fo
     found: Dict[str, Any] = {}
     cells.prepare_ours_model(_ours_case(), tmp_path / "model", _trust(tmp_path), diagnostics=found)
     assert isinstance(found["wait_ended_after_s"], float) and found["wait_ended_after_s"] >= 0
-    assert found["update_done_value_at_end_of_wait"] == 1797400000 and found["update_done_value_in_model"] == 1797400000, "the value of the pref at the end of the wait and in the prefs.js of the model"
+    assert found["update_done_value_at_end_of_wait"] is True and found["update_done_value_in_model"] is True, "the value of the pref at the end of the wait and in the prefs.js of the model"
 
 
-def test_the_model_of_ours_does_not_stop_at_the_pref_written_at_0_it_waits_for_the_pref_above_0_as_retail_does(fake_ours: Dict[str, Any], tmp_path: Path) -> None:
-    fake_ours["registered_after"], fake_ours["writes_after"] = 1, 4
+def test_the_model_of_ours_does_not_stop_at_the_time_of_the_update_timer_it_waits_for_the_end_of_the_update_as_retail_does(fake_ours: Dict[str, Any], tmp_path: Path) -> None:
+    fake_ours["ticked_after"], fake_ours["writes_after"] = 1, 4
     found: Dict[str, Any] = {}
     cells.prepare_ours_model(_ours_case(), tmp_path / "model", _trust(tmp_path), diagnostics=found)
-    assert fake_ours["sessions"][0].looks == 4, "the pref was in prefs.js at 0 from the first look: the wait went on until it was above 0"
-    assert found["update_done_value_at_end_of_wait"] == 1797400000, "the value at the end of the wait is the one above 0, not the 0 of the timer"
-    assert found["update_done_value_in_model"] == 1797400000 and nimbus.pref_value_in_prefs_js(tmp_path / "model" / "prefs.js", nimbus.UPDATE_DONE_PREF) > 0, "the model holds the pref above 0"
+    assert fake_ours["sessions"][0].looks == 4, "the timer had its time from the first look: the wait went on until the update was over"
+    assert found["update_done_value_at_end_of_wait"] is True and found["update_done_value_in_model"] is True
+    assert nimbus.pref_value_in_prefs_js(tmp_path / "model" / "prefs.js", nimbus.UPDATE_DONE_PREF) is True, "the model holds the end of the update"
 
 
-@pytest.mark.parametrize("line, seen", [("0", "0"), ("true", "True")], ids=["zero", "bool"])
-def test_a_pref_that_stays_at_0_or_is_a_bool_until_the_end_of_the_wait_is_an_error_that_says_the_value_it_saw(line: str, seen: str, fake_ours: Dict[str, Any], tmp_path: Path) -> None:
+@pytest.mark.parametrize("line, seen", [("false", "False"), ("1797400000", "1797400000")], ids=["false", "number"])
+def test_a_pref_that_is_not_true_until_the_end_of_the_wait_is_an_error_that_says_the_value_it_saw(line: str, seen: str, fake_ours: Dict[str, Any], tmp_path: Path) -> None:
     fake_ours["writes_after"] = 1
     fake_ours["done"] = 'user_pref("%s", %s);\n' % (nimbus.UPDATE_DONE_PREF, line)
     with pytest.raises(RuntimeError, match="did not end its first update") as failure:
         cells.prepare_ours_model(_ours_case(), tmp_path / "model", _trust(tmp_path), seconds=0.05)
-    assert "not an integer above 0" in str(failure.value) and "it is %s" % seen in str(failure.value), str(failure.value)
+    assert "not true in the prefs.js" in str(failure.value) and "it is %s" % seen in str(failure.value), str(failure.value)
     assert not (tmp_path / "model").exists() and fake_ours["events"][-1] == "closed"
 
 

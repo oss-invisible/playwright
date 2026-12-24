@@ -21,6 +21,7 @@ import pytest
 import _dualstack_matrix as m
 import _dualstack_proxies as px
 import _proxy_class_udp_associate as udp
+from _servers import LISTEN_QUEUE
 
 pytestmark = pytest.mark.unit
 
@@ -97,7 +98,7 @@ def tcp_site() -> Iterator[socket.socket]:
     """A TCP site: a listening socket (the kernel completes the connections; ``accept`` hands them over)."""
     site = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     site.bind((LOOP4, 0))
-    site.listen(8)
+    site.listen(LISTEN_QUEUE)
     site.settimeout(DEAD_MAN)
     try:
         yield site

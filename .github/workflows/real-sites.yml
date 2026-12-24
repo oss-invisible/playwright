@@ -4,19 +4,19 @@
 # is blocked as well, the cell carries no information and is written as such. It is red only where stock gets through and the wrapper does not.
 #
 # WHAT RUNS (per system, Linux under Xvfb with a window, and Windows; in a job everything in a row, one browser at a time):
-#   1. two clean venvs: `invisible-playwright==<the version the index serves now>`, and Playwright at scripts/playwright_pin.txt with its Firefox;
+#   1. two clean venvs: ours (the built package of a release, or `invisible-playwright==<the version the index serves now>`), and Playwright at scripts/playwright_pin.txt with its Firefox;
 #   2. the pass of stock over the whole list (scripts/run_real_sites.py), then the pass of ours;
 #   3. only for the cells that differ in the first pass: two more passes of those sites, stock, ours, stock, ours;
 #   4. the judge (scripts/judge_real_sites.py): the table, three numbers, the exit code. Its rule is in its own docstring and tests/test_real_sites_judge.py.
 # The cells (JSON) and the summary are the artifacts of the run. The same conditions for both browsers: a window, one viewport, no proxy, the language of the runner.
 #
 # WHEN (never by hand, except to run a whole round again):
-#   * `workflow_run` of publish.yml, completed with success: the round after a publication, on the packages that just went out;
+#   * called by publish.yml before the upload, beside the gate, and by release-pr.yml on the pull request that raises the number: the round on the built
+#     package, whose sha256 is computed again here (.github/actions/built-wheel). The upload waits for it;
 #   * `push` to main and `pull_request` that touch the five files below: the round proves itself, on the packages published at that moment;
 #   * `workflow_dispatch`: to run a whole round again.
 #
-# VERSION. After a publication the version is the tag of the publish run (`head_branch` without its `v`); a run that is not of a `v*` tag makes the plan red. The other
-# events read the version the index serves now.
+# VERSION. Called with a built package the version is the caller's, and the admission does not run. The other events read the version the index serves now.
 #
 # WHY PER PUSH. The admission judges a list when the list changes; the round measures at every push. A push that does not touch tests/realsites/sites.json does not run the
 # admission again, or every push of the pull request would resample the real sites and could go red for a reason that is nobody's change. The plan decides it per push:
@@ -39,9 +39,16 @@
 name: real-sites
 
 on:
-  workflow_run:
-    workflows: [publish]
-    types: [completed]
+  workflow_call:
+    inputs:
+      digests:
+        description: "sha256 of the built package (publish.yml, release-pr.yml); empty: the version the index serves"
+        type: string
+        default: ""
+      version:
+        description: "the version of the built package"
+        type: string
+        default: ""
   push:
     branches: [main]
     paths:
@@ -67,15 +74,14 @@ env:
   PYTHONUTF8: "1"
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
+  # called, `github.workflow` is the caller's name and the three checks of one run would share it: a name of its own.
+  group: real-sites-${{ inputs.digests != '' && 'built-' || '' }}${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   # Whether this run also admits a list, and the version of the package it tests, read ONCE so that both systems test the same one.
   plan:
     name: plan
-    # A fork can give a workflow of its own the name `publish`: the publication must be of this repository.
-    if: github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
@@ -91,7 +97,8 @@ jobs:
           ACTION: ${{ github.event.action }}
           BEFORE: ${{ github.event.before }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          INPUT_DIGESTS: ${{ inputs.digests }}
+          INPUT_VERSION: ${{ inputs.version }}
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
@@ -130,16 +137,10 @@ jobs:
               print("true" if decide(e["EVENT"], e.get("ACTION", ""), e.get("BEFORE", ""), e.get("HEAD_SHA", ""), e["REPO"], e.get("PR", ""), gh_files) else "false")
           PY
           )
-          if [ "$EVENT" = workflow_run ]; then
-            case "$HEAD_BRANCH" in
-              v*)
-                version="${HEAD_BRANCH#v}"
-                ;;
-              *)
-                echo "::error::the publish run is of '$HEAD_BRANCH', not of a v* tag: the version of the package is not known"
-                exit 1
-                ;;
-            esac
+          if [ -n "$INPUT_DIGESTS" ]; then
+            # a built package: the list is admitted by its own round, not by the check of a release
+            admission=false
+            version="$INPUT_VERSION"
           else
             version=$(python3 -c 'import json, urllib.request; print(json.load(urllib.request.urlopen("https://pypi.org/pypi/invisible-playwright/json", timeout=60))["info"]["version"])')
           fi
@@ -155,6 +156,7 @@ jobs:
     with:
       name: real-sites
       packages: xvfb libgtk-3-0 libdbus-glib-1-2 libasound2t64
+      playwright_wrapper_ref: ${{ github.sha }}
 
   round:
     name: round (${{ matrix.os }})
@@ -200,10 +202,18 @@ jobs:
 
       # Two venvs that share nothing: what a user gets from the index, and what a user of stock Playwright gets. The wrapper is installed by its published version
       # (the index may lag a few minutes behind a publication: only the install is asked again), then its engine is fetched the way a user fetches it.
+      - name: The built package (publish.yml, release-pr.yml)
+        id: built
+        if: inputs.digests != ''
+        uses: ./.github/actions/built-wheel
+        with:
+          digests: ${{ inputs.digests }}
+
       - name: The two clean venvs
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}   # the fetch of the engine is a download from GitHub; nothing here opens a page
+          BUILT_WHEEL: ${{ steps.built.outputs.wheel }}
         run: |
           set -euo pipefail
           if [ "$RUNNER_OS" = Windows ]; then BIN=Scripts; EXE=python.exe; else BIN=bin; EXE=python; fi
@@ -214,9 +224,9 @@ jobs:
           OURS="venvs/ours/$BIN/$EXE"; STOCK="venvs/stock/$BIN/$EXE"
           PIN=$(tr -d '[:space:]' < scripts/playwright_pin.txt)
           "$STOCK" -m pip install --quiet --disable-pip-version-check "playwright==$PIN"
-          if [ "$RUNNER_OS" = Linux ]; then "$STOCK" -m playwright install --with-deps firefox; else "$STOCK" -m playwright install firefox; fi
+          "$STOCK" -m playwright install firefox
           for attempt in 1 2 3 4 5 6; do
-            if "$OURS" -m pip install --quiet --disable-pip-version-check "invisible-playwright==$VERSION"; then break; fi
+            if "$OURS" -m pip install --quiet --disable-pip-version-check "${BUILT_WHEEL:-invisible-playwright==$VERSION}"; then break; fi
             if [ "$attempt" = 6 ]; then echo "::error::the index does not give invisible-playwright==$VERSION"; exit 1; fi
             sleep 20
           done
@@ -326,7 +336,7 @@ jobs:
           STOCK="venvs/stock/$BIN/$EXE"
           PIN=$(tr -d '[:space:]' < scripts/playwright_pin.txt)
           "$STOCK" -m pip install --quiet --disable-pip-version-check "playwright==$PIN"
-          if [ "$RUNNER_OS" = Linux ]; then "$STOCK" -m playwright install --with-deps firefox; else "$STOCK" -m playwright install firefox; fi
+          "$STOCK" -m playwright install firefox
           mkdir -p cells
           if [ "$RUNNER_OS" = Linux ]; then
             xvfb-run -a -s "-screen 0 1920x1080x24 -noreset" "$STOCK" scripts/run_real_sites.py --browser stock --diagnose --out "cells/stock-$REPEAT.json"

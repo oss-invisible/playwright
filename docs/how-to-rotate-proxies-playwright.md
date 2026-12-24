@@ -152,10 +152,10 @@ with InvisiblePlaywright(proxy=proxy) as browser:
     page.goto("https://example.com")   # hostname resolved through the proxy, not locally
 ```
 
-If you are driving `firefox.launch()` yourself instead of this class, the same proxy
-dict has to go through `get_default_stealth_prefs(proxy=...)` so the resolver
-preference is written; the mechanics of what actually gets set, and why the leak
-produces no visible symptom, are covered in
+The proxy reaches the engine only through this class: the engine refuses the preferences
+option of a stock `firefox.launch()` and `build_launch_plan` refuses a proxy, so behind a
+proxy use `InvisiblePlaywright(proxy=proxy)`. What gets routed, and why a leak produces no
+visible symptom, are covered in
 [Playwright SOCKS5 proxy with authentication](playwright-socks5-proxy-authentication.md).
 
 ## The gotcha generic tutorials miss: the exit has to match the story

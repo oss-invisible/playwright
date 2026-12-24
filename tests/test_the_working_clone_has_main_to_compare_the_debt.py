@@ -79,15 +79,20 @@ AT_ONCE_GATE = "tests/gates/at_once_entries.json"
 
 
 def _at_once_grown(main_entries):
-    """The `Class.method` pairs that the committed baseline or the code has and `main_entries` (main's baseline) lacks."""
+    """The `Class.method` pairs that the committed baseline or the code has and `main_entries` (main's baseline) lacks, less the messages the client
+    sends with no reply (`NO_REPLY_METHODS`): those are never answered later, named in `AT_ONCE` or not (`Dispatcher.may_answer_later`), so their
+    entry holds no worker that a reply could."""
     import test_no_command_that_waits_holds_a_worker as audit
-    return sorted((set(audit.baseline_entries()) | set(audit.current_pairs())) - set(main_entries))
+    from invisible_playwright._juggler.dispatcher import NO_REPLY_METHODS
+    new = (set(audit.baseline_entries()) | set(audit.current_pairs())) - set(main_entries)
+    return sorted(pair for pair in new if pair.partition(".")[2] not in NO_REPLY_METHODS)
 
 
 def test_the_at_once_list_does_not_grow_against_main():
     """`Dispatcher.AT_ONCE` (the commands answered on a transport worker) only shrinks. Its baseline (``tests/gates/at_once_entries.json``, compared with the code by
     ``test_no_command_that_waits_holds_a_worker.py``) can be changed together with the code, so main's copy is the reference: a pair main lacks is refused. While main
-    has no copy (the merge that brings it) the committed baseline is the reference; a developer without origin/main skips, a CI run without it is red."""
+    has no copy (the merge that brings it) the committed baseline is the reference; a developer without origin/main skips, a CI run without it is red.
+    A new pair is let in only for a message the client sends with no reply."""
     document, ref = _main_document(AT_ONCE_GATE)
     if document == "no ref":
         if os.environ.get("GITHUB_ACTIONS"):
@@ -103,9 +108,18 @@ def test_the_at_once_list_does_not_grow_against_main():
 
 def test_an_at_once_pair_that_main_lacks_is_refused(monkeypatch):
     import test_no_command_that_waits_holds_a_worker as audit
-    pair = sorted(audit.current_pairs())[0]
+    from invisible_playwright._juggler.dispatcher import NO_REPLY_METHODS
+    pair = sorted(p for p in audit.current_pairs() if p.partition(".")[2] not in NO_REPLY_METHODS)[0]
     main_entries = {key: "x" for key in audit.baseline_entries() if key != pair}
     assert _at_once_grown(main_entries) == [pair], "a pair main lacks was not refused: %s" % _at_once_grown(main_entries)
     monkeypatch.setattr(sys.modules[__name__], "_main_document", lambda gate=AT_ONCE_GATE: ({"entries": main_entries}, "origin/main"))
     with pytest.raises(AssertionError, match="origin/main does not have"):
         test_the_at_once_list_does_not_grow_against_main()
+
+
+def test_an_at_once_pair_of_a_message_sent_with_no_reply_may_be_new():
+    import test_no_command_that_waits_holds_a_worker as audit
+    from invisible_playwright._juggler.dispatcher import NO_REPLY_METHODS
+    pair = sorted(p for p in audit.current_pairs() if p.partition(".")[2] in NO_REPLY_METHODS)[0]
+    main_entries = {key: "x" for key in audit.baseline_entries() if key != pair}
+    assert _at_once_grown(main_entries) == []

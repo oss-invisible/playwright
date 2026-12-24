@@ -31,7 +31,7 @@ import pytest
 
 from invisible_core.juggler.connection import TargetClosedError
 from invisible_playwright._juggler import remote
-from invisible_playwright._juggler.dispatcher import Dispatcher, Server
+from invisible_playwright._juggler.dispatcher import Deferred, Dispatcher, Server
 from invisible_playwright._juggler.transport import InProcessTransport, JsonWireTransport
 
 from _wire_oracle import wire_problems
@@ -272,14 +272,29 @@ class Maker(Dispatcher):
 
 class _Window:
     """A server whose command has its answer and has not yet handed it over: `hook` runs in between (the dispose of the object
-    the answer names), on the thread that answers, so the object is gone before the transport sends the reply."""
+    the answer names), on the thread that answers, so the object is gone before the transport sends the reply.
+
+    The answer of a command that can wait comes later (`Deferred`): `handle` returns before the command has run, and the window
+    is between the end of its work and the callback that sends it."""
 
     hook = None
 
     def handle(self, message):
         result = super().handle(message)
-        if self.hook is not None:
+        if self.hook is None:
+            return result
+        if not isinstance(result, Deferred):
             self.hook()
+            return result
+        begin = result.begin
+
+        def begin_with_the_window(done):
+            def ended(value, failure):
+                self.hook()
+                done(value, failure)
+            begin(ended)
+
+        result.begin = begin_with_the_window
         return result
 
 
@@ -323,8 +338,25 @@ def _run_a_make(path, dispose_the_leaf, result_of):
     """Send `make` to a Maker through `path` and return the wire (every message, in order).
 
     `result_of(leaf)` is what the command returns; `dispose_the_leaf` opens the window between the command's end and the reply."""
+    disposed_at_the_command = []
+
+    def command_of(leaf):
+        def make():
+            disposed_at_the_command.append(leaf.disposed)
+            return result_of(leaf)
+        return make
+
     if path == "served":
-        return _make_served(dispose_the_leaf, result_of)
+        wire = _make_served(dispose_the_leaf, command_of)
+    else:
+        wire = _make_through_a_transport(path, dispose_the_leaf, command_of)
+    assert disposed_at_the_command == [False], (
+        "the leaf was disposed before the command ran (%s): the window is between the end of the command and its reply"
+        % disposed_at_the_command)
+    return wire
+
+
+def _make_through_a_transport(path, dispose_the_leaf, command_of):
     transport_class = InProcessTransport if path == "in-process" else JsonWireTransport
 
     async def go():
@@ -343,7 +375,7 @@ def _run_a_make(path, dispose_the_leaf, result_of):
         try:
             maker = Maker(server, None, {})
             leaf = Leaf(server, maker, {})
-            maker.result = lambda: result_of(leaf)
+            maker.result = command_of(leaf)
             if dispose_the_leaf:
                 server.hook = leaf.dispose
             await transport.connect()
@@ -362,14 +394,14 @@ def _run_a_make(path, dispose_the_leaf, result_of):
     return asyncio.run(go())
 
 
-def _make_served(dispose_the_leaf, result_of):
+def _make_served(dispose_the_leaf, command_of):
     server = _WindowSharedServer()
     wire = _Wire()
     server.send_up = wire.record
     try:
         maker = Maker(server, None, {})
         leaf = Leaf(server, maker, {})
-        maker.result = lambda: result_of(leaf)
+        maker.result = command_of(leaf)
         if dispose_the_leaf:
             server.hook = leaf.dispose
         endpoint = remote.RemoteEndpoint.__new__(remote.RemoteEndpoint)

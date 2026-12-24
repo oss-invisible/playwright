@@ -25,6 +25,8 @@ also where the repository's English gate reads it.
 | `_impl/_browser_context.py` | each page the script asks for carries its number in the session, reserved on the client at the moment of the call, where the order of the calls exists |
 | `_impl/_playwright.py` | asking for `chromium` or `webkit` raises a `ValueError` that says they were removed, not disabled |
 | `sync_api/_generated.py`, `async_api/_generated.py` | the `chromium` and `webkit` properties raise `NotImplementedError` with the same explanation, instead of an `AttributeError` |
+| `_impl/_sync_base.py`, `_impl/_disposable.py` | the callback that resumes a sync wait is added by the wait and removed with it, as playwright-python 1.64 and 1.65 do (#3230, #3311): an exception inside `with page.expect_popup()` no longer leaves the event loop running |
+| `_impl/_frame.py` | a wait for a load state armed on a frame that is already detached, for a state it never reached, rejects at once with "Navigating frame was detached!" instead of waiting for its timeout |
 | `sync_api/_context_manager.py`, `async_api/_context_manager.py` | the transport comes from `make_transport` (the in-process server) |
 
 Everything else is upstream, byte for byte.

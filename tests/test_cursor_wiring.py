@@ -822,10 +822,10 @@ def test_a_point_that_does_not_hit_the_element_is_not_used(stub_motion):
     those to the action would turn a working click into a hit-target failure,
     so a point we chose is checked before it is used."""
     page, pointer = make_pointer(seed=13, max_seconds=1.0, hits=False)
-    captured = {}
+    calls = []
     pointer.act("main", "#buy", None, 30.0,
-                lambda position, timeout: captured.update(position=position))
-    assert captured["position"] is None, "an unverified point reached the action"
+                lambda position, timeout, trial=False: calls.append((position, trial)))
+    assert calls == [(None, True), (None, False)], "an unverified point reached the action, or the action's loop did not run first"
 
 
 @pytest.mark.unit

@@ -93,9 +93,17 @@ def test_a_run_of_the_network_that_holds_nothing_with_the_a_alone_has_no_two_ans
 
 
 def test_the_default_network_of_a_cell_and_of_a_reference_holds_nothing_and_only_the_twin_holds_the_aaaa(tmp_path):
+    """Two cells hold the AAAA: the twin, and the late one, whose network also holds the TLS of the IPv4 connection."""
     cells = matrix.cells_catalogue()
     twin = next(c for c in cells if c.id == "held-aaaa-cli46")
-    others = [c for c in cells if c.id != twin.id]
+    late = next(c for c in cells if c.id == "late-aaaa-cli46")
+    others = [c for c in cells if c.id not in (twin.id, late.id)]
+    assert late.held == he.HELD_AAAA and late.ref_family.id.endswith("/held=AAAA/tls-after-ipv6") and late.tls_after_ipv6 and not twin.tls_after_ipv6
+    #: the cells behind a road whose two literals race through the gateway: nothing held, the TLS of the IPv4 connection held (``_proxy_class_udp_associate``)
+    through_a_road = ["connect-port-80-http", "e1e-permission-no-udp", "e2-https-connect-allowed", "http-522-late-v4first", "http-522-late-v6first", "proxy-http-v4first", "proxy-http-v6first", "proxy-https-v4first", "proxy-https-v6first", "proxy-socks5-both-v4first", "proxy-socks5-both-v6first",
+                      "proxy-socks5-none-v4first", "proxy-socks5-none-v6first", "proxy-socks5-v4-v4first", "proxy-socks5-v4-v6first", "udp-443-socks5-webrtc", "udp-associate-refused", "udp-associate-silent"]
+    assert sorted(c.id for c in others + [twin] if c.tls_after_ipv6 or any(r.tls_after_ipv6 for r in c.references)) == through_a_road
+    assert all(c.tls_after_ipv6 and c.held is None and c.road is not None and (c.ref_outcome is None or not c.ref_outcome.tls_after_ipv6) for c in others if c.id in through_a_road), "retail through the proxy sends the name: nothing to hold"
     assert twin.held == he.HELD_AAAA and twin.ref_family.held == he.HELD_AAAA and twin.ref_family.id.endswith("/held=AAAA")
     assert all(c.held is None and all(r.held is None for r in c.references) for c in others)
     assert not any("held=" in c.id or any("held=" in r.id for r in c.references) for c in others), "the ids of the other cells and of their references are what they were"
@@ -169,8 +177,19 @@ def test_an_aaaa_held_until_the_ipv4_connection_reaches_happy_eyeballs_beyond_th
     late = 0.080
     path = served(tmp_path, started, {"A": BEFORE, "AAAA": late}, TIMER_MS)
     assert he.control("ours", "AAAA", [HOST], lab_log(started, "AAAA", late), path, happy_eyeballs=True) == []
-    short = served_in(tmp_path, "s", {"A": BEFORE, "AAAA": BEFORE + TIMER_S})
+    short = served_in(tmp_path, "s", {"A": BEFORE, "AAAA": TIMER_S})
     assert he.control("ours", "AAAA", [HOST], lab_log(started, "AAAA", late), short, happy_eyeballs=True), "an AAAA no later than the timer is red on the twin"
+
+
+def test_a_held_answer_is_beyond_the_wait_when_it_comes_after_the_timer_that_counts_from_the_first_answer_of_the_attempt(tmp_path):
+    """The times of e2e run 51181972353 (cell late-aaaa-cli46), from the HTTPS record, which completed first and set the timer of 24 ms: the A at +4.594 ms, the held AAAA at +28.115 ms. The AAAA came 23.5 ms after the A, less than
+    the length of the timer, and 4.1 ms after the timer ran out (``happy-eyeballs`` ``delay``: the time left of ``resolution_delay`` since the first query completed), so Happy Eyeballs went on without it."""
+    measured = served_in(tmp_path, "m", {"A": 0.004594, "AAAA": 0.028115}, https=0.0)
+    assert he.control("retail", "AAAA", [HOST], lab_log(STARTED, "AAAA", 0.028), measured, happy_eyeballs=True) == []
+    for name, late in (("exact", TIMER_S), ("before", 0.020)):
+        inside = he.control("retail", "AAAA", [HOST], lab_log(STARTED, "AAAA", late), served_in(tmp_path, name, {"A": 0.004594, "AAAA": late}, https=0.0), happy_eyeballs=True)
+        assert len(inside) == 1 and "reached Happy Eyeballs at %+.0f ms" % (late * 1000.0) in inside[0], (name, inside)
+        assert "from the first answer of the attempt (+0 ms): the timer ran out at +24 ms" in inside[0], (name, inside)
 
 
 def test_the_lab_that_released_the_held_answer_by_the_accept_is_not_red_and_one_that_did_not_say_so_or_ran_out_of_its_guard_is(tmp_path):
@@ -244,3 +263,35 @@ def test_the_sockets_of_a_log_are_read_with_their_name_and_time_and_the_cut_keep
     kept = gzip.open(made, "rt", encoding="utf-8").read()
     assert kept == lines[0] + lines[2] + attempt, "the cut keeps the lines of the sockets and of Happy Eyeballs, and no other"
     assert he.read_socket_files([made]) == he.read_sockets(lines)
+
+
+def test_a_network_that_holds_nothing_holds_the_tls_of_ipv4_for_the_names_it_is_told_and_no_other(tmp_path):
+    """The network of the cells behind a road whose two literals race: the DoH orders the answers of every destination, the site holds the TLS of the dual-stack name alone."""
+    path = tmp_path / "network.json"
+    latency.write_network(path, None, ["dual.test", "hint.test"], doh_aaaa_first=True, tls_after_ipv6=True, tls_names=["dual.test"])
+    profile = latency.Profile(path)
+    assert profile.tls_after_ipv6("dual.test") and not profile.tls_after_ipv6("hint.test") and profile.doh_aaaa_first("hint.test") and profile.guard() > 0
+    with pytest.raises(ValueError, match="names the names"):
+        latency.write_network(path, None, ["dual.test"], tls_after_ipv6=True)
+
+
+def test_behind_a_road_a_handshake_of_ipv4_that_no_ipv6_one_released_is_named_by_the_control():
+    """The held ClientHello never hangs in silence: the guard releases it, its record says so and the control of the cell reports it; a run with no IPv4 connection at all is no problem."""
+    cell = next(c for c in matrix.cells_catalogue() if c.id == "udp-associate-refused")
+    host = matrix.destination_host("dual")
+    released = {"event": he.TLS_HELD, "host": host, "conn": 3, "client": "clipx", "released_on": he.RELEASED_BY_IPV6_HANDSHAKE}
+    for site_log in ([], [released]):
+        assert matrix.he_control(cell, matrix.RunData(record={}, site_log=site_log), None)[0] == []
+    problems = matrix.he_control(cell, matrix.RunData(record={}, site_log=[dict(released, released_on=he.RELEASED_BY_GUARD)]), None)[0]
+    assert len(problems) == 1 and problems[0].startswith("he.control ours %s: blocked:" % host) and "connection 3" in problems[0], problems
+
+
+def test_a_held_handshake_of_ours_with_a_red_outcome_is_named():
+    """A cell that ends at its outcome never reaches its control: the handshake of ours held and never released is read here."""
+    cell = next(c for c in matrix.cells_catalogue() if c.id == "udp-associate-refused")
+    host = matrix.destination_host("dual")
+    blocked = matrix.RunData(record={}, site_log=[{"event": he.TLS_HELD, "host": host, "conn": 3, "client": "clipx", "released_on": he.RELEASED_BY_GUARD}])
+    fine = matrix.RunData(record={}, site_log=[])
+    assert matrix.outcome_hold_problems(cell, fine, True) == [] and matrix.outcome_hold_problems(cell, blocked, False) == []
+    problems = matrix.outcome_hold_problems(cell, blocked, True)
+    assert len(problems) == 1 and problems[0].startswith("he.control ours %s: blocked:" % host), problems

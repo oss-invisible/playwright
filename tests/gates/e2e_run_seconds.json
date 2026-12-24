@@ -567,6 +567,11 @@
     75.7,
     11
    ],
+   "tests/test_goto_answers_on_the_committed_document_as_on_stock_e2e.py": [
+    10.9,
+    0.0,
+    1
+   ],
    "tests/test_goto_networkidle_after_spa_e2e.py": [
     12.4,
     0.0,
@@ -1753,6 +1758,11 @@
     0.0,
     87.2,
     11
+   ],
+   "tests/test_goto_answers_on_the_committed_document_as_on_stock_e2e.py": [
+    10.6,
+    0.0,
+    1
    ],
    "tests/test_goto_networkidle_after_spa_e2e.py": [
     13.4,

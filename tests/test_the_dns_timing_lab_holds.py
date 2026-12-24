@@ -45,6 +45,7 @@ import _leaks
 import _proxy_lab as lab
 import test_a_new_name_costs_dns_time_behind_a_proxy_e2e as dns_timing
 from _waits import wait_until
+from _servers import LISTEN_QUEUE
 
 pytestmark = pytest.mark.unit
 
@@ -64,7 +65,7 @@ class Target:
     def __init__(self) -> None:
         self.listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         self.listener.bind((LOOP, 0))
-        self.listener.listen(16)
+        self.listener.listen(LISTEN_QUEUE)
         self.port = self.listener.getsockname()[1]
         self.accepted: List[socket.socket] = []
         threading.Thread(target=self._accept, daemon=True).start()

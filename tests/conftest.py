@@ -1,6 +1,7 @@
 import http.server
 import os
 import random
+import socketserver
 import sys
 import tempfile
 import threading
@@ -9,10 +10,14 @@ from pathlib import Path
 import pytest
 
 import _stack_watchdog
+import _unit_watchdog
 import _watchdog_log
-from _servers import LocalServer
+from _servers import LISTEN_QUEUE, LocalServer
 from _waits import GESTURE_NEVER_EXPIRES
 from _browser_census import _a_module_leaves_no_browser_open, _the_connections_a_test_made_are_closed_with_it  # noqa: F401  (autouse)
+
+# Every server of the standard library a test makes listens with the queue of a real server, not the 5 of `socketserver`.
+socketserver.TCPServer.request_queue_size = LISTEN_QUEUE
 
 # ── The watchdog that says WHERE it is stuck, while it is still stuck ─────────
 #
@@ -71,6 +76,8 @@ def _watchdog_open():
 
 
 def pytest_configure(config):
+    # A test that is not e2e and hangs writes the stacks of its threads to the log of the run (tests/_unit_watchdog.py).
+    _unit_watchdog.register(config)
     # Windows jobs that keep WER dumps (INVPW_WER_DUMPS, exported by the job): the controller and every xdist worker clear SEM_NOGPFAULTERRORBOX of their error mode,
     # which the runner gives them (0x0003) and which keeps a crashing worker from ever reaching Windows Error Reporting (tests/_wer_error_mode.py).
     import _wer_error_mode

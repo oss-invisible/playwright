@@ -43,18 +43,18 @@ from invisible_core.juggler.lifecycle import Lifecycle
 from invisible_playwright._juggler.dispatcher import Dispatcher, ProtocolException
 from invisible_playwright._juggler.server import (
     ElementHandleDispatcher, FrameDispatcher, JugglerServer, PageDispatcher)
+from _module_time import own_time
 
 pytestmark = pytest.mark.unit
 
 HANDLE = "<element handle>"
 NOT_ATTACHED = "Element is not attached to the DOM"
 
-#: The wire methods this file serves (the client's `ElementHandle` sends 17 that the table lacked; `waitForSelector` is the one still named in
-#: `tests/gates/wire_method_debt.json`: the core's `Actions.wait_for_selector` has no root to scope it to).
+#: The wire methods this file serves (the client's `ElementHandle` sends 17 that the table lacked).
 SERVED = [
     "querySelector", "querySelectorAll", "evalOnSelector", "evalOnSelectorAll", "evaluateExpressionHandle",
     "isVisible", "isHidden", "isEnabled", "isDisabled", "isChecked", "isEditable", "waitForElementState",
-    "dblclick", "tap", "selectText", "dispatchEvent",
+    "dblclick", "tap", "selectText", "dispatchEvent", "waitForSelector",
 ]
 
 
@@ -205,7 +205,7 @@ def test_the_element_is_the_root_of_the_first_frame_hop_only(page, element):
     answer = element.call("querySelector", {"selector": "iframe >> internal:control=enter-frame >> li"})
     owner_query = page.injected.call.call_args_list[0]
     assert owner_query.args[2] == {"objectId": "el-1"} and owner_query.args[3] == "iframe"
-    page.injected.query_selector.assert_called_once_with("payment", "li")
+    page.injected.query_selector.assert_called_once_with("payment", "li", strict=False)
     inner = handle_of(page, answer["element"])
     assert inner.object_id == "inner-1" and inner.frame is page.frame_for("payment")
 
@@ -320,7 +320,7 @@ def test_wait_for_element_state_of_a_node_that_left_the_document_answers_as_stoc
     one question asked, no pause between two, and the timeout is never the answer."""
     page.injected.element_states.return_value = GONE[STATE_OF_A_NODE_OUT_OF_THE_DOCUMENT[state]]
     paused = []
-    monkeypatch.setattr("invisible_playwright._juggler.server.time.sleep", paused.append)
+    own_time(monkeypatch, "invisible_playwright._juggler.server", sleep=paused.append)
     params = {"state": state, "timeout": 5000}
     if STATE_OF_A_NODE_OUT_OF_THE_DOCUMENT[state] == "met":
         assert element.call("waitForElementState", params) is None
@@ -365,12 +365,10 @@ def test_dblclick_carries_trial_and_force(page, element):
     assert kwargs["timeout"] == 30.0 and kwargs["position"] is None
 
 
-def test_tap_is_the_actions_tap_on_this_node(page, element):
-    assert element.call("tap", {"position": {"x": 1, "y": 2}, "timeout": 7000, "trial": True}) is None
-    call = the_call(page.actions.tap)
-    assert call.args == (HANDLE,)
-    assert call.kwargs == {"position": {"x": 1, "y": 2}, "timeout": 7.0, "frame_id": "main", "element_id": "el-1",
-                           "trial": True, "strict": False, "force": False}, call.kwargs
+def test_tap_is_refused_and_nothing_is_tapped(page, element):
+    with pytest.raises(ProtocolException, match="tap is not implemented"):
+        element.call("tap", {"position": {"x": 1, "y": 2}, "timeout": 7000, "trial": True})
+    page.actions.tap.assert_not_called()
 
 
 def test_select_text_is_the_actions_select_text_on_this_node(page, element):
@@ -457,3 +455,28 @@ def test_evaluate_expression_handle_on_a_handle_of_the_callers_world_takes_the_o
 def test_the_callers_code_of_evaluate_expression_handle_is_sent_once(page, element, world):
     element.call("evaluateExpressionHandle", {"expression": "e => e", "isFunction": True, "arg": arg({"v": "null"})})
     assert world.evaluate_raw.call_count == 1 and len(calls_of_the_function(world)) == 1
+
+
+# ---------------------------------------------------------------------------------------------------------------------------------------------------------
+#  Waiting inside the element
+# ---------------------------------------------------------------------------------------------------------------------------------------------------------
+def test_wait_for_selector_waits_inside_the_element_and_hands_back_a_handle_of_its_frame(page, element):
+    page.actions.wait_for_selector.return_value = "child-1"
+    answer = element.call("waitForSelector", {"selector": "span.x", "state": "attached", "strict": True, "timeout": 5000})
+    call = page.actions.wait_for_selector.call_args
+    assert call.args == ("span.x",), call
+    assert call.kwargs == {"state": "attached", "timeout": 5.0, "frame_id": "main", "strict": True, "root": "el-1"}, call
+    child = handle_of(page, answer["element"])
+    assert child.object_id == "child-1" and child.frame is page.frame
+
+
+def test_wait_for_selector_that_ends_with_no_element_answers_none(page, element):
+    page.actions.wait_for_selector.return_value = None
+    assert element.call("waitForSelector", {"selector": "span.x", "state": "hidden", "timeout": 5000}) == {"element": None}
+
+
+def test_the_frame_s_own_wait_names_no_root(page):
+    """A frame looks in its document: the call to the core is the one it has always made."""
+    page.actions.wait_for_selector.return_value = None
+    page.frame.call("waitForSelector", {"selector": "span.x", "state": "detached", "timeout": 5000})
+    assert "root" not in page.actions.wait_for_selector.call_args.kwargs
