@@ -1949,6 +1949,15 @@ jobs:
           - { suite: wrapper.e2e.stock_twin.intersection, part: 1, of: 1 }
           - { suite: wrapper.e2e.stock_twin.bodies, part: 1, of: 1 }
           - { suite: wrapper.e2e.stock_twin.popup_blocker, part: 1, of: 1 }
+          - { suite: wrapper.e2e.stock_twin.orb, part: 1, of: 1, display: true }
+          - { suite: wrapper.e2e.stock_twin.translations, part: 1, of: 1, display: true }
+          - { suite: wrapper.e2e.stock_twin.worker_canvas, part: 1, of: 1, display: true }
+          - { suite: wrapper.e2e.distributions.linux.1, part: 1, of: 1 }
+          - { suite: wrapper.e2e.distributions.linux.2, part: 1, of: 1 }
+          - { suite: wrapper.e2e.distributions.linux.3, part: 1, of: 1 }
+          - { suite: wrapper.e2e.distributions.linux.4, part: 1, of: 1 }
+          - { suite: wrapper.e2e.distributions.linux.5, part: 1, of: 1 }
+          - { suite: wrapper.e2e.distributions.linux.6, part: 1, of: 1 }
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with: { fetch-depth: 1 }
@@ -2031,7 +2040,13 @@ jobs:
             sudo chmod -R a+rwX "$RUNNER_TEMP/row.xml" "$RUNNER_TEMP/invpw-evidence" 2>/dev/null || true
             exit "$rc"
           fi
-          env -u PYTEST_ADDOPTS PYTHONPATH=tests INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" "${PYTEST[@]}"
+          # the cells of a distribution install the core of this round in their image: the wheel core-from-branch downloaded, when the pin is not on the index
+          shopt -s nullglob
+          WHEELS=("$RUNNER_TEMP"/core-wheel/invisible_core-*.whl)
+          if [ "${#WHEELS[@]}" -eq 1 ]; then export INVPW_CORE_WHEEL="${WHEELS[0]}"; fi
+          SCREEN=()
+          if [ "${{ matrix.display }}" = "true" ]; then SCREEN=(xvfb-run -a -s "-screen 0 1280x1024x24 -noreset"); fi
+          "${SCREEN[@]}" env -u PYTEST_ADDOPTS PYTHONPATH=tests INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" "${PYTEST[@]}"
       - name: The leg ran with the pinned GeoIP database
         if: always()
         shell: bash
@@ -2078,6 +2093,9 @@ jobs:
           - { suite: wrapper.e2e.stock_twin.intersection, part: 1, of: 1, runner: windows-latest }
           - { suite: wrapper.e2e.stock_twin.bodies, part: 1, of: 1, runner: windows-latest }
           - { suite: wrapper.e2e.stock_twin.popup_blocker, part: 1, of: 1, runner: windows-latest }
+          - { suite: wrapper.e2e.stock_twin.orb, part: 1, of: 1, runner: windows-latest }
+          - { suite: wrapper.e2e.stock_twin.translations, part: 1, of: 1, runner: windows-latest }
+          - { suite: wrapper.e2e.stock_twin.worker_canvas, part: 1, of: 1, runner: windows-latest }
           - { suite: wrapper.e2e.host_floor, part: 1, of: 1, runner: windows-2022 }
     env:
       TEMP: 'D:\a\_temp'

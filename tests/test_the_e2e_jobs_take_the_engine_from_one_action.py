@@ -76,7 +76,7 @@ def test_no_step_of_the_e2e_workflow_fetches_the_published_engine_outside_the_ac
 
 def test_every_job_that_launches_the_engine_takes_it_from_the_action_after_the_core_and_the_package_of_the_round():
     jobs = _launching_jobs()
-    assert len(jobs) == 21, "the jobs of e2e.yml that read $FF are 21 (%d now: %s): a job that launches the engine is added here and uses the action" % (len(jobs), sorted(jobs))
+    assert len(jobs) == 24, "the jobs of e2e.yml that read $FF are 24 (%d now: %s): a job that launches the engine is added here and uses the action" % (len(jobs), sorted(jobs))
     for name, job in sorted(jobs.items()):
         assert job.count(USE) == 1, "%s uses the action %d times, once is expected" % (name, job.count(USE))
         assert job.count(USE_CORE) == 1, "%s installs the core of the round %d times, once is expected" % (name, job.count(USE_CORE))
