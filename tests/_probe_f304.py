@@ -8,7 +8,7 @@ if MODE == "patch":
     root, defer = sys.argv[2], sys.argv[3] == "defer"
     jar = os.path.join(root, "omni.ja")
     work = tempfile.mkdtemp()
-    subprocess.run(["unzip", "-q", jar, "-d", work])   # a jar with its directory first: unzip warns and reads it
+    subprocess.run(["unzip", "-q", jar, "-d", work] if shutil.which("unzip") else ["7z", "x", "-bd", "-y", "-o" + work, jar], stdout=subprocess.DEVNULL)   # a jar with its directory first: unzip warns and reads it
     def edit(suffix, old, new):
         path = [p for p in glob.glob(work + "/**/" + os.path.basename(suffix), recursive=True) if p.replace("\\", "/").endswith(suffix)]
         assert len(path) == 1, (suffix, path)

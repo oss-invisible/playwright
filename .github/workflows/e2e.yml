@@ -37,7 +37,7 @@ jobs:
           T="$(cygpath -m "$RUNNER_TEMP" 2>/dev/null || echo "$RUNNER_TEMP")"; D="$T/e78"; mkdir -p "$D/asset" "$D/engine"
           gh run download 51481304390 -R oss-invisible/firefox_antidetect_patch -n "$ASSET" -D "$D/asset"
           for f in "$D"/asset/*.tar.*; do [ -f "$f" ] && tar -xf "$f" -C "$D/engine"; done
-          for f in "$D"/asset/*.zip; do [ -f "$f" ] && unzip -q "$f" -d "$D/engine"; done
+          for f in "$D"/asset/*.zip; do [ -f "$f" ] && python -m zipfile -e "$f" "$D/engine"; done
           FF="$(find "$D/engine" -type f -name "$EXE" | head -n 1)"; [ -n "$FF" ]
           echo "FF=$FF" >> "$GITHUB_ENV"
           echo "INVISIBLE_SEAL_FILE=$D/engine.seal.json" >> "$GITHUB_ENV"
@@ -46,6 +46,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update -qq
+          python -m pip install -q playwright
           python -m playwright install-deps firefox >/dev/null
           sudo apt-get install -y -qq xvfb >/dev/null
       - name: probe, as the engine is, then with one task between the activation and the key
