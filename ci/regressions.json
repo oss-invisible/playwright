@@ -7190,5 +7190,16 @@
   "fix": "oss-invisible/playwright@16818c0bb9d572249450ad26a80d70ddc6fe0a12",
   "pr": "oss-invisible/playwright#790",
   "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_ci_lab_security_state.py::test_a_launch_with_the_laboratory_directory_dates_its_security_state",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the security state of the CI laboratory had no security_state/, so a launch copied nothing, the core wrote generated_at = 0 and every browser of the tests that lived long enough synced intermediates, OneCRL and the CRLite filters from Mozilla's servers",
+  "fix": "oss-invisible/playwright@f182a4e579e58646fb28a2dafdbb8f6b08989bba",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
  }
 ]

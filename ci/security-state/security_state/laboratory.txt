@@ -1,0 +1,2 @@
+Not data: cert_storage reads only data.mdb, lock.mdb, data.safe.bin and *.coverage, *.delta, *.enrollment, *.filter, *.stash. The file is here so that a launch copies
+a security_state/ and dates it (zoom.stealth.securitystate.generated_at), which keeps the browser of a CI leg from syncing the three collections from Mozilla.
