@@ -32,6 +32,7 @@ import base64
 import contextlib
 import dataclasses
 import json
+import math
 import os
 import pathlib
 import queue
@@ -2317,10 +2318,13 @@ class FrameDispatcher(Dispatcher):
         # server answers with a 50 ms turn of its own, asking nothing of the
         # page.
         asked = params.get("pollingInterval")
-        if asked is not None and not asked > 0:
-            # Playwright's own refusal and words, before anything is evaluated.
-            raise ProtocolException("Cannot poll with non-positive interval: %s"
-                                    % (int(asked) if asked == int(asked) else asked))
+        if asked is not None and not 0 < asked < math.inf:
+            # Playwright's own refusal and words, before anything is evaluated. `nan` and
+            # `inf` are refused too: neither is a time to wait between two evaluations.
+            said = ("NaN" if math.isnan(asked) else
+                    ("-Infinity" if asked < 0 else "Infinity") if math.isinf(asked) else
+                    int(asked) if asked == int(asked) else asked)
+            raise ProtocolException("Cannot poll with non-positive interval: %s" % said)
         pause = 0.05 if asked is None else asked / 1000.0
         predicate = _Predicate(self.injected, self.frame_id, params,
                                objects=_object_lookup(self))

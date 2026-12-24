@@ -66,7 +66,8 @@ def test_without_an_interval_a_predicate_true_in_the_last_turn_is_the_answer(mon
     assert 0 <= pauses[0] <= 0.02
 
 
-@pytest.mark.parametrize("interval, said", [(0, "0"), (-10, "-10"), (-0.5, "-0.5")])
+@pytest.mark.parametrize("interval, said", [(0, "0"), (-10, "-10"), (-0.5, "-0.5"),
+                                            (float("nan"), "NaN"), (float("inf"), "Infinity")])
 def test_a_non_positive_interval_is_refused_before_any_evaluation(monkeypatch, interval, said):
     with pytest.raises(ProtocolException, match="Cannot poll with non-positive interval: %s$" % said):
         _run(monkeypatch, {"pollingInterval": interval}, truthy_on=1)
