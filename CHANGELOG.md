@@ -6,15 +6,41 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### If you keep fixed identities, read this
+- The same seed gives the same screen, GPU and machine as in 77, but some readings change: the WebGL drawing, audio latency and audio
+  hash, AV1 answers, and the path the mouse takes.
+
 ### Changed
 - Pages see the fonts of a Windows installation: the names they ask for, the text they measure and the CSS generic families answer as in
   Firefox on Windows.
 - `has_touch=True` is refused when the browser declares a PC without a touch screen (`hardware.max_touch_points` is `0`, as for every
   persona), and `tap()` is refused with a message: a tap is not yet made as a finger on a screen makes it, and use `click()` instead.
+- Pins invisible-core 78.N.0 on the engine firefox-78 (Firefox 159.0).
+- The WebGL noise is now in what is drawn, not in the reading: shader values move by less than a pixel, and every way of reading the
+  canvas gives the same bytes. WebGPU has no noise any more.
+- Each seed has its own WebGL noise value, instead of one of eight shared by everyone.
+- The audio latency a page reads now comes from the seed.
+- On a graphics card without an AV1 decoder, a page is now told that AV1 is not power efficient.
+- The mouse of a session now moves like one person in every tab and gesture.
+- `bypass_csp=True` can no longer be seen by the page: its own Content Security Policy stays in force, and only what your code adds gets
+  through.
+- The browser no longer asks a STUN server of its own each time the proxy exit changes.
+- No motion or orientation sensor event of the machine reaches a page.
+- `page.mouse.wheel` scrolls whole notches, at least one.
+- A time zone that no Windows PC shows, a profile folder that Windows Firefox cannot start from, and pinned values the browser cannot
+  honour (processors, contrast, text rendering, disk) are refused with an error.
+- A `hardware.storage_quota_mb` below 10 is refused, and so are a quota and a disk size that disagree.
+
+### Added
+- On Linux (x86_64), H.264 and AAC play with no codec library installed on the system.
+- Audio plays on a machine with no sound device: the audio clock advances and `<audio>` reaches its end.
+- The PlayReady key system names are answered as Firefox on Windows answers them.
 
 ### Fixed
 - `page.close()` sends the close as soon as the client asks for it. On a loaded machine it could leave tens of milliseconds late, so a
   request let go with `route.continue_()` just before it could get its response before the page closed.
+- On Windows, the text a page draws on a canvas is no longer moved to a fixed table of levels, so in all but a few cases it has the
+  pixels Firefox draws on Windows 11.
 - `storage_state()` answers U+FFFD for a surrogate that has no pair in a `localStorage` name or value, as Playwright does.
 - A popup whose inline script opened an `alert`, `confirm` or `prompt` was sometimes never announced, so `expect_popup` timed out: the
   page is now handed over without asking it anything, and the dialog can be answered.
@@ -22,12 +48,33 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   none.
 - On Windows the browser starts on any Windows 10 or later (build 10240 and up) again: the limit of 77.65.0, which refused a host below build 26100
   (Windows 11 24H2), is gone. What the browser calls in Windows follows the build of the host; what a page reads still follows the seed.
+- A `goto` made right after another one, while the page moves to another site, no longer ends the first with an error.
+- On Linux at a fractional scale, a click on the last column of pixels of an open drop-down list closes it, as on Windows.
+- Localized font family names and optical-size names work from the first page.
+- On Linux, a bold made for a font with no bold face is applied and drawn under the same rules as on Windows.
+- On Linux, the editing keys move the caret and the selection as they do on Windows.
+- On Linux, copied HTML has the shape it has on Windows.
+- On Linux, a private file name with a backslash is refused, as on Windows.
+- On Linux, `PublicKeyCredential.getClientCapabilities()` answers as on Windows.
+- On Linux, WebCodecs gives H.264 pictures the same times as on Windows.
+- `screen.orientation.lock()` and tablet mode answer for the declared PC, not for the machine.
+- Colours are converted with the Windows sRGB profile on every machine.
+- A virtual machine or a host with no graphics card no longer loses WebGL2.
+- A service worker has `navigator.gpu` on every machine.
+
+### Removed
+- The audio noise. An offline audio render now reads the same under every seed, as on two installs of Firefox on the same PC.
 
 ### Known limits
 - On Linux, the bold of a font family that has no bold face is made by FreeType, so its text metrics differ slightly from those of
   Firefox on Windows.
 - Asking for a variable font family (Sitka, Segoe UI Variable) before one of its optical-size names does not make that name fall back,
   as it does on Firefox on Windows.
+- With a proxy, the browser does not update its security lists by itself (intermediate certificates, revoked certificates) and uses
+  what is in its profile.
+- A `goto` right after a `goto` that timed out while the page was moving to another site can fail with `NS_BINDING_ABORTED`, as in 77.
+- On Linux, HEVC still needs the codec library of the system.
+- On Linux, text drawn on a canvas has other bytes than on Windows.
 
 ## [77.66.0] - 2026-12-24
 

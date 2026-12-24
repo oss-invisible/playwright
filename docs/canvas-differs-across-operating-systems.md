@@ -77,17 +77,15 @@ notion of "normal" in the abstract.
 
 ## What this project does about it, and what it does not
 
-For the values a page can read back from a canvas, this project ties the output to
-the session's own seed rather than to whatever the host has, which is what lets [the
-same identity return the same canvas and WebGL hash on Windows and on
-Linux](canvas-webgl-cross-platform-consistency.md); [`measureText()`'s numeric fields
-get the same treatment through a different mechanism](measuretext-textmetrics-fingerprinting.md).
-That is a statement about what a page can observe, not a claim that the rendering
-pipeline was rewritten to erase itself: rasterisation here is real drawing, done by
-[a real, bundled font stack](bundled-fonts-cross-platform.md) rather than a
-substituted picture, which is why a screenshot still shows real text instead of
-noise. The honest limit: the fix covers only the readback calls a page can make
-today, and any new export path a future engine adds needs the same treatment first.
+This project draws 2D canvas on the CPU and adds no noise to it, and no byte is changed
+when a canvas is read back. The text comes from [a real, bundled font
+stack](bundled-fonts-cross-platform.md), and
+[`measureText()`'s numeric fields are handled separately](measuretext-textmetrics-fingerprinting.md).
+The only noise is inside the WebGL shaders and comes from the seed:
+[canvas and WebGL across operating systems](canvas-webgl-cross-platform-consistency.md).
+The honest limit: this does not claim that two different machines produce the same canvas
+or WebGL bytes, and WebGL is drawn by the GPU on Windows and by the engine's own software
+GL on Linux.
 
 ## Conclusion
 

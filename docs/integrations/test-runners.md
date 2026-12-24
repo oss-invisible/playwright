@@ -141,7 +141,7 @@ npx testcafe "path:/absolute/path/from/invisible-playwright fetch" tests/
 for a Firefox preference mechanism returns nothing: there is no supported way to hand
 it a seeded profile, so the browser reports the build's own defaults.
 
-That means every run of the same build looks identical, on every machine that runs
+That means every run of the same build looks the same on the same machine that runs
 it. For a test suite pointed at your own staging environment, that is fine and you
 should not care. For anything where the identity matters, this is the wrong layer,
 and one of the other three runners will do the job properly.
