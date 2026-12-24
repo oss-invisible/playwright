@@ -174,6 +174,10 @@ def test_ice_gathering_behind_a_proxy_takes_what_it_takes_on_retail(stun, sdp_pa
 
     with RetailSession(retail_executable(), 1.0) as session:
         driver = RetailDriver(session)
+        driver.goto(url)
+        direct = _result(lambda: driver.eval("document.getElementById('o').textContent"))
+        direct_report = "F345 retail without a proxy: times %r, candidates of the offer %r" % (direct["times"], _candidates(direct["offer"]))
+        driver.goto("about:blank")
         driver.chrome.script(
             "for (const [k, v] of Object.entries(arguments[0])) {"
             " if (typeof v === 'boolean') Services.prefs.setBoolPref(k, v);"
@@ -182,6 +186,15 @@ def test_ice_gathering_behind_a_proxy_takes_what_it_takes_on_retail(stun, sdp_pa
             ({**_proxy_prefs(socks5_tcp_only.port), **media},))
         driver.goto(url)
         retail = _result(lambda: driver.eval("document.getElementById('o').textContent"))
+        prefs_read = driver.chrome.script(
+            "const d = Services.prefs.getDefaultBranch(''); const out = {};"
+            " for (const n of ['media.peerconnection.ice.proxy_only', 'media.peerconnection.ice.proxy_only_if_behind_proxy',"
+            " 'media.peerconnection.ice.proxy_only_if_pbmode', 'media.peerconnection.ice.default_address_only',"
+            " 'media.peerconnection.ice.no_host', 'media.peerconnection.mtransport_process', 'network.process.enabled']) {"
+            " let dv = null; try { dv = d.getBoolPref(n); } catch (e) {}"
+            " out[n] = [Services.prefs.getBoolPref(n, null), dv, Services.prefs.prefHasUserValue(n)]; }"
+            " return JSON.stringify(out);", ())
+        warnings.warn("%s | F345 retail behind the proxy, prefs [value, default, user value]: %s" % (direct_report, prefs_read))
 
     retail_wire = (len(silent.got) - ours_wire[0], socks5_tcp_only.udp_associate_attempts - ours_wire[1])
     silent.sock.close()
