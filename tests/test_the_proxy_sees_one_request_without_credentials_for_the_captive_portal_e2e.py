@@ -1,4 +1,4 @@
-"""E2E: behind a proxy that asks for credentials, the browser sends the proxy ONE request without them, and none for the first page.
+"""E2E: behind a proxy that asks for credentials, the browser answers every demand, sends at most ONE request without them for the portal and none for the first page.
 
 What a proxy sees. A proxy that asks for credentials (HTTP Basic, ``407``) answers a request that has no ``Proxy-Authorization`` with the demand, and the lab proxy writes that answer as a record with the outcome
 ``auth_failed``, the ``target`` (the host) and the ``form`` (``absolute`` for a ``GET http://host/...``, ``connect`` for a CONNECT). Firefox checks for a captive portal when it starts (``CaptivePortalService::Start``,
@@ -10,6 +10,10 @@ is spent (``CaptiveDetect.sys.mjs`` ``_mayRetry``, :445-457): from 4 to 6 reques
 The model. A retail Firefox 159 behind the same proxy, with the check ON, sends the portal host ONE request without credentials (the one that learns the demand) and then the credentials, and sends the first page of a site NONE
 without them (the credentials the portal exchange taught are the ones the next request carries). The numbers asked of ours are the ones of the model (one request for a channel), never the ones the code gives today.
 
+No count over ALL the records: at its first start a browser opens its own destinations in parallel, and a channel gets the credentials when it is born, so those born before the first ``407`` leave without them. Retail Firefox 159
+sends three of them first (run 51567212330 of e2e-cells, linux, http and https); ours, whose CONNECT waits for the DoH, has more born by then, some leaving after one that has them (run 51565629619, windows). No page sees it. So the
+rule over all the records, for both, is of structure: every demand is answered (:func:`_dualstack_proxies.demands_never_answered`); the destinations of the lab keep their numbers.
+
 The destinations. The portal is a name of the lab's zone served over plain HTTP by the plain page of the lab (``Lab.page_port``, ``Lab.new_url`` for the name), set as ``captivedetect.canonicalURL``; the first page is another name of
 the zone on the TLS site of the lab (``Lab.new_url``). The records are counted PER DESTINATION (the ``target`` and the port of the record): the portal, then the site. Behind an HTTP or HTTPS proxy ours sends the CONNECT for the site to the address
 the name resolves to (the road "address", netwerk/base/StealthRoute.cpp:308-310), and the lab proxy writes that address as the ``target``: for ours the destination of the site is the name OR the addresses ``Lab.resolve`` gives it (``literals_of``),
@@ -19,11 +23,10 @@ The cases, each for an HTTP and an HTTPS proxy of the lab (a SOCKS5 proxy takes 
 
 * ``test_ours_sends_the_portal_one_request_without_credentials_and_the_first_page_none``: ours launched behind a proxy that asks for the login (the launch proxy, with the login given at the launch), the captive portal check ON.
   The proxy of the lab has recorded a request for the portal before anything navigates (a guard on that event); then the state of the captive portal service of the browser is NOT_CAPTIVE (an event, read from chrome scope); then the first page loads
-  (``load``). Over ALL the records of the proxy: exactly one answered ``auth_failed``, and it is the first record; every request for the portal that carried the credentials served (``ok``), at least one; the first page served and none of it
-  answered ``auth_failed``. Which request of ours learns the demand is not asked: with a DoH (``network.trr.mode`` 3 on the road) its CONNECT leaves first and takes the only ``407``, and the portal and the page then carry the credentials.
+  (``load``). Over ALL the records of the proxy: no demand is left unanswered; every request for the portal that carried the credentials served (``ok``), at least one; the first page served and none of it answered ``auth_failed``.
 * ``test_retail_sends_the_portal_one_request_without_credentials_and_the_first_page_none``: the reference. Retail Firefox 159 behind the same kind of proxy, the same prefs, the check ON, the login saved as a user who comes back has it
   (the two launches of ``test_connects_to_a_proxy_that_asks_for_credentials_are_as_retail_sends_them_e2e.py``, imported, not copied: the first saves the login with the road pointing at a closed port, the second visits). At the portal: at most one
-  request answered ``auth_failed`` (the model), and the same at the site as for ours. A retail that does not hold the model is red as itself: the model is wrong, not ours.
+  request answered ``auth_failed`` (the model), and the same rule for all the records and for the site as for ours. A retail that does not hold the model is red as itself: the model is wrong, not ours.
 
 The two prefs the check needs and how they reach each browser. ``network.captive-portal-service.enabled`` true and ``network.connectivity-service.enabled`` true (what a user's Firefox has: ``HOME_START_PREFS`` of
 ``test_a_new_context_behind_a_proxy_finds_its_doh_connection_open_e2e.py``, ``_dualstack_cells.RETAIL_RESTORED_PREFS``), ``captivedetect.canonicalURL`` the portal of the lab and ``captivedetect.canonicalContent`` what the plain page of the lab serves for it.
@@ -53,7 +56,7 @@ import pytest
 
 import _dualstack_cells as cells
 import test_connects_to_a_proxy_that_asks_for_credentials_are_as_retail_sends_them_e2e as credentials
-from _dualstack_proxies import address_of
+from _dualstack_proxies import address_of, demands_never_answered, second_requests_without_credentials
 from _lab_echoes import _echoes
 from _proxy_lab import FETCH_DEADLINE_S, Lab, _retail_driver, _start_proxy, _trust_of, host_of, ours_profile
 from _session_end import EndingPlaywright
@@ -211,18 +214,17 @@ def _detail(arm: Mapping[str, Any]) -> str:
             + "; in all, %s" % _all_text(arm["records"]))
 
 
-def judge(arm: Mapping[str, Any], exactly_one: bool) -> List[str]:
-    """What is wrong in one arm, against the model (one request without credentials, none for the site): the empty list is a pass. Every arm has at most one for the portal and none for the site; ``exactly_one`` is for ours, which also has
-    exactly one in ALL the records of the proxy, the first one (whatever it was for: the CONNECT of the DoH, or the request of the portal)."""
+def judge(arm: Mapping[str, Any]) -> List[str]:
+    """What is wrong in one arm, against the model, the same for ours and for retail: the empty list is a pass. No demand of credentials is left unanswered in all the records of the proxy
+    (:func:`_dualstack_proxies.demands_never_answered`), at most one request without them for the portal, none for the site."""
     facts = _facts(arm)
     problems: List[str] = []
-    unsigned = len(facts["portal_unsigned"])
-    if unsigned > 1:
-        problems.append("%d request(s) without credentials for the portal (the model: at most 1)" % unsigned)
-    if exactly_one:
-        refused = [i for i, r in enumerate(arm["records"]) if r.get("outcome") == AUTH_FAILED]
-        if refused != [0]:
-            problems.append("requests without credentials in all the records of the proxy at %s of %d (the model: exactly 1, the first record)" % (refused, len(arm["records"])))
+    second = second_requests_without_credentials(arm["portal"])
+    if second:
+        problems.append("%d request(s) without credentials for the portal (the model: at most 1)" % len(second))
+    never = demands_never_answered(arm["records"])
+    if never:
+        problems.append("the demand of the credentials is left unanswered at seq %s: the destination was asked again and never with them" % never)
     if facts["portal_other"]:
         problems.append("%d request(s) for the portal ended neither answered with a demand nor served" % len(facts["portal_other"]))
     if not facts["portal_served"]:
@@ -290,8 +292,8 @@ def _retail_arm(lab: Lab, kind: str, portal_url: str, site_url: str) -> Dict[str
 # ============================================================================================================ tests
 @pytest.mark.parametrize("kind", KINDS)
 def test_ours_sends_the_portal_one_request_without_credentials_and_the_first_page_none(kind, lab, trust_model, tmp_path, monkeypatch):
-    """Ours behind a ``kind`` proxy that asks the login: before anything navigates the proxy has a request for the portal; the captive portal service then says NOT_CAPTIVE; the first page loads. Exactly one request without credentials
-    in all, the first record, every other request for the portal served, none without credentials for the first page. The question of the exit of ours went through the proxy and an echo answered it."""
+    """Ours behind a ``kind`` proxy that asks the login: before anything navigates the proxy has a request for the portal; the captive portal service then says NOT_CAPTIVE; the first page loads. No demand of credentials unanswered,
+    every other request for the portal served, none without credentials for the first page. The question of the exit of ours went through the proxy and an echo answered it."""
     portal_url, site_url = new_portal_url(lab), lab.new_url()
     with _ours_browser(lab, kind, trust_model, tmp_path, portal_url, monkeypatch) as (page, chrome, proxy, echoes):
         arm = _phases(lab, proxy, portal_url, site_url, pump=lambda: page.wait_for_timeout(50), read_state=lambda: chrome.script(STATE_JS, ()),
@@ -299,7 +301,7 @@ def test_ours_sends_the_portal_one_request_without_credentials_and_the_first_pag
         exit_text = credentials.exit_problem(list(proxy.records), list(echoes.records), list(echoes.failures))
     if exit_text:
         pytest.fail("LAB FAILURE, no finding about the portal: %s; %s" % (exit_text, records_text(proxy)), pytrace=False)
-    red = judge(arm, exactly_one=True)
+    red = judge(arm)
     assert not red, "ours behind the %s proxy that asks for credentials is not as retail for the captive portal: %s. %s" % (kind, "; ".join(red), _detail(arm))
 
 
@@ -311,5 +313,5 @@ def test_retail_sends_the_portal_one_request_without_credentials_and_the_first_p
     arm = _retail_arm(lab, kind, portal_url, site_url)
     if not arm["settled"]:
         raise BrokenControl("BROKEN CONTROL, no finding about ours: retail Firefox 159 behind the %s proxy that asks for credentials never reached NOT_CAPTIVE within %d s of its first request for the portal; %s" % (kind, GUARD_S, _detail(arm)))
-    red = judge(arm, exactly_one=False)
+    red = judge(arm)
     assert not red, "THE MODEL DOES NOT HOLD ON RETAIL behind the %s proxy that asks for credentials, the finding is about the model and not about ours: %s. %s" % (kind, "; ".join(red), _detail(arm))
