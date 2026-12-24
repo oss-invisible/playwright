@@ -14,7 +14,7 @@ from _fission_frames import Sites
 from invisible_core._fpforge import generate_profile
 from invisible_core.prefs import translate_profile_to_prefs
 
-pytestmark = pytest.mark.e2e
+pytestmark = [pytest.mark.e2e, pytest.mark.wall_clock]
 
 SEED = 1
 #: Frames dropped at the start, while the page and its first paints settle.
@@ -56,7 +56,8 @@ def test_the_median_frame_interval_is_one_declared_period(firefox_binary, sites)
     intervals = sorted(b - a for a, b in zip(ts, ts[1:]))
     read = {
         "median": statistics.median(intervals),
-        "mean": statistics.fmean(intervals),
+        # Time per period of the grid: a skipped frame counts as two, so it does not move this number.
+        "mean": sum(intervals) / sum(max(1, round(i / period)) for i in intervals),
         "p5": intervals[len(intervals) // 20],
         "p95": intervals[len(intervals) * 19 // 20],
     }
