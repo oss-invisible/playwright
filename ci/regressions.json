@@ -6123,7 +6123,7 @@
    "windows"
   ],
   "defect": "The public pages told readers to hand `firefox_user_prefs` to the official Playwright client with this package's binary, which the engine refuses, so the documented recipe failed at launch",
-  "fix": "oss-invisible/playwright@f5ce7409f16e2dee2e72191df80f03f17dbec030",
+  "fix": "oss-invisible/playwright@d28dc73d4b7de88831b09b6939326296ce351757",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-23"
  },
