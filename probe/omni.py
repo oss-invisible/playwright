@@ -68,6 +68,28 @@ if len(sys.argv) > 3 and sys.argv[3] == "fix":
          "      }\n"
          "    }\n"),
     ]
+# Content side: every state change of a document channel, every window created and every document element inserted,
+# and what the handler of the latter throws, said to the client as a page error.
+EDITS["FrameTree.js"] += [
+    ("  onStateChange(progress, request, flag, status) {\n",
+     "  onStateChange(progress, request, flag, status) {\n"
+     "    try { if (request.isDocument) { const f = this.frameForDocShell(progress.DOMWindow.docShell); if (f) this.emit('jprobe', f, 'SC ' + flag.toString(16) + ' ' + status.toString(16) + ' ' + request.URI.spec + ' pend ' + f._pendingNavigationId); } } catch (e) {}\n"),
+    ("  onWindowEvent(event) {\n",
+     "  onWindowEvent(event) {\n"
+     "    const say = m => { try { const d = event.target.documentGlobal?.docShell; const f = d && this.frameForDocShell(d); this.emit('jprobe', f || this._mainFrame, 'WE ' + event.type + ' known=' + !!f + ' bc=' + d?.browsingContext.id + ' ' + d?.QueryInterface(Ci.nsIWebNavigation).currentURI.spec + ' pend ' + f?._pendingNavigationId + m); } catch (e) { dump('jprobe ' + e); } };\n"
+     "    say('');\n"
+     "    try { this._jpWindowEvent(event); } catch (e) { say(' THREW ' + e + ' ' + e.stack); throw e; }\n"
+     "  }\n\n"
+     "  _jpWindowEvent(event) {\n"),
+    ("  _onDOMWindowCreated(window) {\n    const frame = this.frameForDocShell(window.docShell);\n",
+     "  _onDOMWindowCreated(window) {\n    const frame = this.frameForDocShell(window.docShell);\n"
+     "    try { if (frame) this.emit('jprobe', frame, 'DW ' + window.location.href + ' pend ' + frame._pendingNavigationId); } catch (e) {}\n"),
+]
+EDITS["PageAgent.js"] += [
+    ("      helper.on(this._frameTree, 'documentinserted', this._onDocumentInserted.bind(this)),\n",
+     "      helper.on(this._frameTree, 'documentinserted', this._onDocumentInserted.bind(this)),\n"
+     "      helper.on(this._frameTree, 'jprobe', (frame, message) => this._browserPage.emit('pageUncaughtError', {frameId: frame.id(), message: 'JPROBE ' + message, stack: '', location: {url: '', lineNumber: 0, columnNumber: 0}})),\n"),
+]
 done = {}
 for jar in [ff / "omni.ja", ff / "browser" / "omni.ja"]:
     entries = read_jar(jar)

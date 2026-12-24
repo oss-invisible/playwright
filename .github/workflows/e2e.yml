@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        arm: [probe, fix]
+        arm: [trace, net]
         lane: [1, 2, 3, 4, 5, 6, 7, 8]
     env:
       TEMP: 'D:\a\_temp'
@@ -44,8 +44,8 @@ jobs:
         run: |
           export INVPW_BINARY_PATH="$(cygpath -w "$FF")" PYTHONPATH="$(cygpath -w "$PWD/tests")"
           export STEALTHFOX_E2E_BINARY="$INVPW_BINARY_PATH"
-          python -u -m pytest "tests/test_the_name_of_a_frame_is_what_its_element_says_e2e.py::test_a_frame_is_named_by_its_element_and_renamed_with_it" \
-            --count=100 -n 4 --dist load -m e2e -o addopts= -p no:cacheprovider -p no:rerunfailures -p _probe_juggler_log -rfEs -q --tb=short --timeout=90 2>&1 | tee hunt.log
+          python -u -m pytest "${{ matrix.arm == 'net' && 'tests/test_a_page_that_moves_on_e2e.py::test_networkidle_is_reached_only_on_the_page_that_replaced_a_document_still_arriving' || 'tests/test_the_name_of_a_frame_is_what_its_element_says_e2e.py::test_a_frame_is_named_by_its_element_and_renamed_with_it' }}" \
+            --count=${{ matrix.arm == 'net' && 40 || 100 }} -n 4 --dist load -m e2e -o addopts= -p no:cacheprovider -p no:rerunfailures -p _probe_juggler_log -rfEs -q --tb=short --timeout=90 2>&1 | tee hunt.log
           grep -c "=== juggler " hunt.log || true
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

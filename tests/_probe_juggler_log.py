@@ -29,7 +29,7 @@ def pytest_runtest_makereport(item, call):
     report = outcome.get_result()
     if report.when == "call":
         if report.failed:
-            report.sections.append(("juggler", "\n".join(LOG[-60:])))
+            report.sections.append(("juggler", "\n".join(LOG[-160:])))
         else:
             report.sections.append(("juggler-count", str(sum("JPROBE" in e for e in LOG))))
 
