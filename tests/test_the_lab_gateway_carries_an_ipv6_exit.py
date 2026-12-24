@@ -1,7 +1,7 @@
 """The lab's gateway can have an IPv6 exit: the fake STUN answers an IPv6 mapped address, the relay carries an IPv6 destination (ATYP 4), and the echoes answer both families.
 
-The declared network of the engine 74 is two fields (``v4=..;v6=<0|1>``): the IPv6 address of the machine is not declared, the engine OBSERVES it from the exit with a STUN
-binding sent toward an IPv6 literal of the list of the pref ``stealthfox.network.exit_stun_servers``, through the relay when the proxy is SOCKS5. An e2e test that wants the
+The declared network of the engine 74 is two fields (``v4=..;v6=<0|1>``): the IPv6 address of the machine is not declared, the Python process MEASURES it on the exit with a STUN
+binding sent toward an IPv6 literal of the session's list, through the relay when the proxy is SOCKS5, and the road of the UDP carries it to the engine. An e2e test that wants the
 engine to show the IPv6 host candidate (``test_declared_host_network_e2e.py``) therefore needs a SOCKS5 gateway whose exit has IPv6 and whose relay reaches a STUN server by an
 IPv6 literal. This file holds the lab to that: it is the part of the lab those tests stand on, and it needs no browser.
 

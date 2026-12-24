@@ -2,8 +2,8 @@
 
 Behind a
 proxy the engine must not read the host's interfaces: the core declares one adapter in ``STEALTHFOX_WEBRTC_NETWORK``,
-``v4=<private address>;v6=<0|1>`` (two fields: the IPv6 address of the machine is observed by the engine from the exit, with STUN
-from the servers of the session's list, and is not carried by the declaration), and the engine answers the reads of the host (the interface list,
+``v4=<private address>;v6=<0|1>`` (two fields: the IPv6 address a page sees is the one of the exit, carried by the road of the UDP,
+and is not carried by the declaration), and the engine answers the reads of the host (the interface list,
 the default route, the address and port a bound socket reports) from it (nr_stealth_network.h). A page
 then sees what retail Firefox on Windows shows on a machine with that adapter, whatever the machine under the browser has:
 
@@ -211,9 +211,9 @@ MDNS_MOZ_LOG = "timestamp,sync,mdns_service::*:3,mtransport:5,signaling:1"
 
 @pytest.fixture
 def dual_stack_gateway():
-    """A SOCKS5 gateway of the lab whose exit has both families: its relay carries UDP, and the fake STUN server of its IPv6 literal answers the IPv6 exit. Under the
-    engine 74 the IPv6 host of a declared ``v6=1`` exists only when the engine observed the IPv6 address of the exit with a STUN binding through such a road
-    (``nr_stealth_network.h``: the placeholder of the declaration is replaced by the address observed on the exit of the PeerConnection, or dropped)."""
+    """A SOCKS5 gateway of the lab whose exit has both families: its relay carries UDP, and the fake STUN server of its IPv6 literal answers the IPv6 exit. The
+    IPv6 host of a declared ``v6=1`` exists only when the road of the UDP carries the IPv6 address the Python process measured on the exit
+    (``nr_stealth_network.h``: the placeholder of the declaration is replaced by the address of the exit of the PeerConnection, or dropped)."""
     from _ipv6_documentation import V6_EXIT
     from _socks_servers import coherent
 
@@ -236,9 +236,9 @@ def _session(declaration, socks, page_url, monkeypatch, seed, script, engine_log
         tee_browser_output(monkeypatch, os.path.join(engine_log, "engine-stdout.log"))
     prefs = {"network.proxy.allow_hijacking_localhost": True, "network.proxy.no_proxies_on": ""}
     proxy = {"server": "socks5://127.0.0.1:%d" % socks.port}
-    # A gateway of the lab that has a UDP road (``measure_servers``) is launched behind with its own list of STUN servers: the same list is the pref the engine observes
-    # the IPv6 address of the exit from (``stealthfox.network.exit_stun_servers``), so with an IPv6 exit it points at the fake STUN server of the gateway. A TCP-only
-    # server has no road for UDP: the engine observes nothing, and an IPv6 declared on it gives no IPv6 host (the first test below says it).
+    # A gateway of the lab that has a UDP road (``measure_servers``) is launched behind with its own list of STUN servers: with an IPv6 exit
+    # it names the fake STUN server of the gateway, from which the Python process measures the IPv6 address of the exit. A TCP-only
+    # server has no road for UDP: the road carries no address, and an IPv6 declared on it gives no IPv6 host (the first test below says it).
     if hasattr(socks, "measure_servers"):
         launch = _launch_behind(socks, binary_path=binary, extra_prefs=prefs, seed=seed)
     else:
