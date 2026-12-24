@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+- Sites that use ECH open behind a proxy that refuses its outer name: behind a proxy no ECH is sent, a direct connection keeps it.
+
 ## [78.67.0] - 2026-12-25
 
 ### If you keep fixed identities, read this
@@ -42,7 +45,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
-- Sites that use ECH open behind a proxy that refuses its outer name: behind a proxy no ECH is sent, a direct connection keeps it.
 - A click, a hover or a check on an element that a scrolling list or panel hides now scrolls it into view first. It timed out,
   because the element counted as visible when its place was inside the window.
 - `request.response()` now waits for the response while the server holds it back, instead of answering `None`. It answers `None` when
