@@ -6713,7 +6713,7 @@
    "windows"
   ],
   "defect": "A retail Firefox that a signal ended on Linux (-11 after Marionette:Quit in the dual-stack matrix, run 51497988589) left no record of the crash, so its signature could not be matched or filed",
-  "fix": "oss-invisible/playwright@9e26b371769645bb276afb9d466f72cfae979e7d",
+  "fix": "oss-invisible/playwright@0219e3620b0c8997f4324602d99e985235586601",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-24"
  },
@@ -6735,7 +6735,7 @@
    "windows"
   ],
   "defect": "A push of a release line compared the official suite with main, which holds no lists until the release is merged, so it checked nothing",
-  "fix": "oss-invisible/playwright@ed573f17a1c1e2d06f9f5097df0a45ad445578d3",
+  "fix": "oss-invisible/playwright@68cca1da51ff84f1b28caa82cff34e45d6f56330",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-24"
  },
@@ -6746,7 +6746,7 @@
    "windows"
   ],
   "defect": "A compare base of a release line without the lists of the official suite gave a green verdict",
-  "fix": "oss-invisible/playwright@008f13fd79ed91015a7360ae97b4a13978526295",
+  "fix": "oss-invisible/playwright@375d933ab275b142ded7051a12ee5f26ba85aae5",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-24"
  },
@@ -6757,7 +6757,7 @@
    "windows"
   ],
   "defect": "The clock guard did not see an absolute time bound whose branch returns a Difference, the form every judge of the matrix uses",
-  "fix": "oss-invisible/playwright@9f5a6ecb2e8d23ce5b609d0a3923660369d143ac",
+  "fix": "oss-invisible/playwright@4372df8bcd141a15a53f619f4827b5b34d40e773",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-24"
  },
@@ -6768,8 +6768,19 @@
    "windows"
   ],
   "defect": "The close of a retail launch waited for and ended processes by number, so a number the system gave to another process was read as the browser still alive",
-  "fix": "oss-invisible/playwright@e575ed93b74b58273aefa91e7e76f75bb004de08",
+  "fix": "oss-invisible/playwright@40a4923e24fcc64c218103cdebd2ff5753237b19",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_a_request_held_by_a_route_ends_when_its_page_closes_e2e.py::test_a_held_request_fails_once_when_its_page_closes",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a request a route held when its page closed never ended: closing the page did not close the page's network, so no requestfailed came for the request and the browser kept it, with its channel and the page's stored response bodies, for as long as it ran; the page's network now ends with the page and the held request fails with NS_BINDING_ABORTED before the close is answered",
+  "fix": "oss-invisible/firefox_antidetect_patch@4170501e453abe0970cd595af9f7ca73248ea206",
+  "pr": "oss-invisible/firefox_antidetect_patch#116",
+  "added": "2026-12-08"
  }
 ]
