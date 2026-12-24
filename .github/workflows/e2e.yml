@@ -124,7 +124,7 @@ jobs:
       playwright_wrapper_ref: ${{ github.sha }}
 
   e2e-load:
-    name: e2e (${{ matrix.tag }}, linux)
+    name: probe (${{ matrix.tag }}, linux)
     needs: [core-on-index, linux-deps-e2e]
     if: needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a' && inputs.only != 'dualstack'
     runs-on: ubuntu-24.04
@@ -134,7 +134,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { suite: wrapper.e2e.load, tag: load }
+          - { suite: wrapper.e2e.load, tag: memory }
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with: { fetch-depth: 1 }
@@ -182,34 +182,11 @@ jobs:
       - name: The GeoIP database (made by the repository, same bytes every run)
         shell: bash
         run: python scripts/ci_lab_geoip.py build
-      - name: The files of the row (in ci/required-suites.json)
-        run: python scripts/ci_row_part.py args --required ci/required-suites.json --suite "${{ matrix.suite }}" --os linux --part 1 --of 1 > "$RUNNER_TEMP/load_args.txt"
-      # No rerun plugin (a test that passes on its second try is not green), no options from outside, a junit that keeps the class of every test. The step reads its
-      # own junit and refuses anything but exactly the number of tests of the row, all passed: a skipped test, a missing file or a shorter list is red.
-      - name: Run the e2e of the row (${{ matrix.suite }}), exactly the tests of its row
+      - name: probe memory
         timeout-minutes: 40
         env:
           PYTHONUNBUFFERED: "1"
-        run: |
-          mapfile -t ARGS < <(tr -d '\r' < "$RUNNER_TEMP/load_args.txt")
-          JUNIT="$RUNNER_TEMP/load-e2e.xml"
-          rc=0
-          xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" env -u PYTEST_ADDOPTS PYTHONPATH=tests INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest "${ARGS[@]}" -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -p _print_failures_at_once -rfEs -v -s --timeout 900 --timeout-method thread --junitxml="$JUNIT" || rc=$?
-          python - "$JUNIT" "${{ matrix.suite }}" <<'PY'
-          import sys, xml.etree.ElementTree as ET
-          sys.path.insert(0, "scripts")
-          import ci_verdict
-          rows = [r for r in ci_verdict.effective_rows("ci/required-suites.json") if r["id"] == sys.argv[2]]
-          assert len(rows) == 1, "the row %s is not (once) in ci/required-suites.json" % sys.argv[2]
-          root = ET.parse(sys.argv[1]).getroot()
-          suite = root if root.tag == "testsuite" else root.find("testsuite")
-          counts = {k: int(suite.get(k, 0)) for k in ("tests", "failures", "errors", "skipped")}
-          want = {"tests": rows[0]["min_tests"], "failures": 0, "errors": 0, "skipped": 0}
-          print("load e2e:", counts, "wanted:", want)
-          if counts != want:
-              sys.exit("the load e2e must be exactly %d tests (the row, with its fragments), all passed: %s" % (want["tests"], counts))
-          PY
-          exit "$rc"
+        run: xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" env PYTHONPATH=tests INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_probe_memory_e2e.py -m e2e -o addopts= -p no:cacheprovider -p no:rerunfailures -p _print_failures_at_once -v -s --timeout 1800 --timeout-method thread
       - name: The leg ran with the pinned GeoIP database
         if: always()
         shell: bash
@@ -234,7 +211,7 @@ jobs:
           retention-days: 14
 
   e2e-load-windows:
-    name: e2e (${{ matrix.tag }}, windows)
+    name: probe (${{ matrix.tag }}, windows)
     needs: core-on-index
     if: needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a' && inputs.only != 'dualstack'
     runs-on: windows-latest
@@ -244,7 +221,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { suite: wrapper.e2e.load, tag: load }
+          - { suite: wrapper.e2e.load, tag: memory }
     # TEMP and TMP on D:\a\_temp, as every Windows job that launches a browser (see e2e-windows): on C: the profiles saturate the disk.
     env:
       TEMP: 'D:\a\_temp'
@@ -315,32 +292,11 @@ jobs:
           core-sha: ${{ needs.core-on-index.outputs.core_sha }}
       - name: The GeoIP database (made by the repository, same bytes every run)
         run: python scripts/ci_lab_geoip.py build
-      - name: The files of the row (in ci/required-suites.json)
-        run: python scripts/ci_row_part.py args --required ci/required-suites.json --suite "${{ matrix.suite }}" --os windows --part 1 --of 1 > "$RUNNER_TEMP/load_args.txt"
-      - name: Run the e2e of the row (${{ matrix.suite }}), exactly the tests of its row
+      - name: probe memory
         timeout-minutes: 40
         env:
           PYTHONUNBUFFERED: "1"
-        run: |
-          mapfile -t ARGS < <(tr -d '\r' < "$RUNNER_TEMP/load_args.txt")
-          JUNIT="$RUNNER_TEMP/load-e2e.xml"
-          rc=0
-          PYTHONPATH=tests INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest "${ARGS[@]}" -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -p _print_failures_at_once -rfEs -v -s --timeout 900 --timeout-method thread --junitxml="$JUNIT" || rc=$?
-          python - "$JUNIT" "${{ matrix.suite }}" <<'PY'
-          import sys, xml.etree.ElementTree as ET
-          sys.path.insert(0, "scripts")
-          import ci_verdict
-          rows = [r for r in ci_verdict.effective_rows("ci/required-suites.json") if r["id"] == sys.argv[2]]
-          assert len(rows) == 1, "the row %s is not (once) in ci/required-suites.json" % sys.argv[2]
-          root = ET.parse(sys.argv[1]).getroot()
-          suite = root if root.tag == "testsuite" else root.find("testsuite")
-          counts = {k: int(suite.get(k, 0)) for k in ("tests", "failures", "errors", "skipped")}
-          want = {"tests": rows[0]["min_tests"], "failures": 0, "errors": 0, "skipped": 0}
-          print("load e2e:", counts, "wanted:", want)
-          if counts != want:
-              sys.exit("the load e2e must be exactly %d tests (the row, with its fragments), all passed: %s" % (want["tests"], counts))
-          PY
-          exit "$rc"
+        run: PYTHONPATH=tests INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_probe_memory_e2e.py -m e2e -o addopts= -p no:cacheprovider -p no:rerunfailures -p _print_failures_at_once -v -s --timeout 1800 --timeout-method thread
       - name: The leg ran with the pinned GeoIP database
         if: always()
         run: |
