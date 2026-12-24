@@ -5,28 +5,11 @@
 # The environment is the one of the e2e parts of e2e.yml: the same actions and scripts, the same root and sandbox lists (read from
 # e2e.yml), and its screen step on Windows read from e2e.yml (scripts/ci_e2e_cells.py step). The branch of the dispatch must hold this file and that script.
 name: e2e cells
+# red-on-old probe branch, never merged: one job per row of ci/red-on-old-e2e.json, STEALTH_ROO=<row> and then the control without it.
 
 on:
   workflow_dispatch:
     inputs:
-      tests:
-        description: "Test files or node ids under tests/, separated by spaces"
-        required: true
-        type: string
-      os:
-        description: "Where to run them"
-        required: false
-        default: both
-        type: choice
-        options:
-          - both
-          - linux
-          - windows
-      repeat:
-        description: "How many times each test runs, each as its own pytest process (1 to 30)"
-        required: false
-        default: "1"
-        type: string
       engine:
         description: "published, or candidate (the one ci/engine-candidate.json of the branch names)"
         required: false
@@ -48,15 +31,13 @@ permissions:
 
 env:
   GITHUB_TOKEN: ${{ github.token }}
-  CELLS_TESTS: ${{ inputs.tests }}
-  CELLS_OS: ${{ inputs.os }}
-  CELLS_REPEAT: ${{ inputs.repeat }}
+  CELLS_REPEAT: "1"
 
 jobs:
   plan:
     name: plan (not a gate)
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 5
     outputs:
       linux: ${{ steps.plan.outputs.linux }}
       windows: ${{ steps.plan.outputs.windows }}
@@ -64,18 +45,17 @@ jobs:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with: { fetch-depth: 1 }
       - id: plan
-        run: python3 scripts/ci_e2e_cells.py plan
+        run: python3 scripts/ci_red_on_old.py plan
 
   core-on-index:
     needs: plan
     uses: ./.github/workflows/core-on-index.yml
     with:
-      from-branch: ${{ github.event_name == 'pull_request' || github.ref != 'refs/heads/main' }}
+      from-branch: ${{ github.ref != 'refs/heads/main' }}
       caller: cells
 
   linux-deps-cells:
     needs: plan
-    if: needs.plan.outputs.linux == 'true'
     uses: ./.github/workflows/linux-deps.yml
     with:
       name: cells
@@ -83,11 +63,15 @@ jobs:
       playwright_wrapper_ref: ${{ github.sha }}
 
   linux:
-    name: cells (linux, not a gate)
+    name: red-on-old (linux, row ${{ matrix.row.key }})
+    strategy:
+      fail-fast: false
+      matrix:
+        row: ${{ fromJSON(needs.plan.outputs.linux) }}
     needs: [plan, core-on-index, linux-deps-cells]
-    if: needs.plan.outputs.linux == 'true' && needs.core-on-index.outputs.available == 'true'
+    if: needs.core-on-index.outputs.available == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 35
     defaults:
       run:
         shell: bash
@@ -105,6 +89,7 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install ".[dev]"
           python -m pip install "playwright==$(cat scripts/playwright_pin.txt)"
+          python -m playwright install firefox
       - name: The core a dispatch names, instead of the one of the branch
         if: inputs.core_ref != ''
         env:
@@ -142,8 +127,8 @@ jobs:
         if: inputs.engine == 'candidate'
         uses: ./.github/actions/engine
         with:
-          core-source: ${{ needs.core-on-index.outputs.source }}
-          core-sha: ${{ needs.core-on-index.outputs.core_sha }}
+          core-source: branch
+          core-sha: ${{ inputs.core_ref }}
       - name: A candidate was asked, so the published engine is a red
         if: inputs.engine == 'candidate' && steps.candidate.outputs.mode != 'candidate'
         run: |
@@ -155,17 +140,35 @@ jobs:
       - name: The retail Firefox 159.0 (fetched, signature and sha256 verified, never installed)
         timeout-minutes: 8
         uses: ./.github/actions/retail-firefox
-      - name: The named tests, and the table
+      - name: The tests with the hook off
         timeout-minutes: 10
+        continue-on-error: true
         env:
           PYTHONUNBUFFERED: "1"
+          STEALTH_ROO: "${{ matrix.row.key }}"
+          CELLS_TESTS: ${{ matrix.row.tests_text }}
+          CELLS_WORK: ${{ runner.temp }}/cells/off
           INVPW_TEST_WATCHDOG_FILE: ${{ runner.temp }}/e2e-watchdog.log
         run: python scripts/e2e_memory_guard.py --log "$RUNNER_TEMP/invpw-evidence/memory-guard.log" -- xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" python -u scripts/ci_e2e_cells.py run --ff "$FF"
+      - name: The control, the same tests with the hook on
+        timeout-minutes: 10
+        continue-on-error: true
+        env:
+          PYTHONUNBUFFERED: "1"
+          STEALTH_ROO: ""
+          CELLS_TESTS: ${{ matrix.row.tests_text }}
+          CELLS_WORK: ${{ runner.temp }}/cells/control
+          INVPW_TEST_WATCHDOG_FILE: ${{ runner.temp }}/e2e-watchdog.log
+        run: python scripts/e2e_memory_guard.py --log "$RUNNER_TEMP/invpw-evidence/memory-guard.log" -- xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" python -u scripts/ci_e2e_cells.py run --ff "$FF"
+      - name: The verdict (the expected assertion with the hook off, green with it on)
+        env:
+          ROW: ${{ matrix.row.key }}
+        run: python scripts/ci_red_on_old.py verdict "$RUNNER_TEMP/cells"
       - name: Upload what the tests saved
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: e2e-cells-linux-${{ github.run_id }}-${{ github.run_attempt }}
+          name: red-on-old-linux-${{ matrix.row.key }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             ${{ runner.temp }}/cells
             ${{ runner.temp }}/invpw-evidence
@@ -174,11 +177,15 @@ jobs:
           retention-days: 7
 
   windows:
-    name: cells (windows, not a gate)
+    name: red-on-old (windows, row ${{ matrix.row.key }})
+    strategy:
+      fail-fast: false
+      matrix:
+        row: ${{ fromJSON(needs.plan.outputs.windows) }}
     needs: [plan, core-on-index]
-    if: needs.plan.outputs.windows == 'true' && needs.core-on-index.outputs.available == 'true'
+    if: needs.core-on-index.outputs.available == 'true'
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 35
     # TEMP and TMP on D:, as in the e2e-windows job of e2e.yml.
     env:
       TEMP: 'D:\a\_temp'
@@ -204,6 +211,7 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install ".[dev]"
           python -m pip install "playwright==$(cat scripts/playwright_pin.txt)"
+          python -m playwright install firefox
       - name: The core a dispatch names, instead of the one of the branch
         if: inputs.core_ref != ''
         env:
@@ -225,8 +233,8 @@ jobs:
         if: inputs.engine == 'candidate'
         uses: ./.github/actions/engine
         with:
-          core-source: ${{ needs.core-on-index.outputs.source }}
-          core-sha: ${{ needs.core-on-index.outputs.core_sha }}
+          core-source: branch
+          core-sha: ${{ inputs.core_ref }}
       - name: A candidate was asked, so the published engine is a red
         if: inputs.engine == 'candidate' && steps.candidate.outputs.mode != 'candidate'
         run: |
@@ -238,17 +246,35 @@ jobs:
       - name: The retail Firefox 159.0 (fetched, signature and sha256 verified, never installed)
         timeout-minutes: 8
         uses: ./.github/actions/retail-firefox
-      - name: The named tests, and the table
+      - name: The tests with the hook off
         timeout-minutes: 10
+        continue-on-error: true
         env:
           PYTHONUNBUFFERED: "1"
+          STEALTH_ROO: "${{ matrix.row.key }}"
+          CELLS_TESTS: ${{ matrix.row.tests_text }}
+          CELLS_WORK: ${{ runner.temp }}/cells/off
           INVPW_TEST_WATCHDOG_FILE: ${{ runner.temp }}/e2e-watchdog.log
         run: python scripts/e2e_memory_guard.py --log "$RUNNER_TEMP/invpw-evidence/memory-guard.log" -- python -u scripts/ci_e2e_cells.py run --ff "$FF"
+      - name: The control, the same tests with the hook on
+        timeout-minutes: 10
+        continue-on-error: true
+        env:
+          PYTHONUNBUFFERED: "1"
+          STEALTH_ROO: ""
+          CELLS_TESTS: ${{ matrix.row.tests_text }}
+          CELLS_WORK: ${{ runner.temp }}/cells/control
+          INVPW_TEST_WATCHDOG_FILE: ${{ runner.temp }}/e2e-watchdog.log
+        run: python scripts/e2e_memory_guard.py --log "$RUNNER_TEMP/invpw-evidence/memory-guard.log" -- python -u scripts/ci_e2e_cells.py run --ff "$FF"
+      - name: The verdict (the expected assertion with the hook off, green with it on)
+        env:
+          ROW: ${{ matrix.row.key }}
+        run: python scripts/ci_red_on_old.py verdict "$RUNNER_TEMP/cells"
       - name: Upload what the tests saved
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: e2e-cells-windows-${{ github.run_id }}-${{ github.run_attempt }}
+          name: red-on-old-windows-${{ matrix.row.key }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             ${{ runner.temp }}/cells
             ${{ runner.temp }}/invpw-evidence

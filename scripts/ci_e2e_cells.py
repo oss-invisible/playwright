@@ -248,7 +248,7 @@ def main(argv: list[str] | None = None) -> int:
             fh.writelines("%s=%s\n" % item for item in out.items())
         print(NOTICE, out)
         return 0
-    return run(wanted, int(repeat), args.ff, Path(os.environ["RUNNER_TEMP"]) / "cells")
+    return run(wanted, int(repeat), args.ff, Path(os.environ.get("CELLS_WORK") or Path(os.environ["RUNNER_TEMP"]) / "cells"))
 
 
 if __name__ == "__main__":
