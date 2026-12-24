@@ -1,0 +1,1694 @@
+{
+ "declared": [
+  {
+   "a": 1,
+   "b": "<missing>",
+   "by": {
+    "A": [
+     "parent"
+    ],
+    "B": []
+   },
+   "calls": {
+    "A": [],
+    "B": []
+   },
+   "category": "file",
+   "id": "windows-file-c-windows-system32-mscms-dll",
+   "leaf": "file.c:\\windows\\system32\\mscms.dll",
+   "seed": 0
+  },
+  {
+   "a": 1,
+   "b": "<missing>",
+   "by": {
+    "A": [
+     "parent"
+    ],
+    "B": []
+   },
+   "calls": {
+    "A": [],
+    "B": []
+   },
+   "category": "file",
+   "id": "windows-file-c-windows-system32-mscms-dll",
+   "leaf": "file.c:\\windows\\system32\\mscms.dll",
+   "seed": 2
+  },
+  {
+   "a": 1,
+   "b": "<missing>",
+   "by": {
+    "A": [
+     "parent"
+    ],
+    "B": []
+   },
+   "calls": {
+    "A": [],
+    "B": []
+   },
+   "category": "file",
+   "id": "windows-file-c-windows-system32-mscms-dll",
+   "leaf": "file.c:\\windows\\system32\\mscms.dll",
+   "seed": 10
+  },
+  {
+   "a": 1,
+   "b": "<missing>",
+   "by": {
+    "A": [
+     "parent"
+    ],
+    "B": []
+   },
+   "calls": {
+    "A": [],
+    "B": []
+   },
+   "category": "file",
+   "id": "windows-file-c-windows-system32-mscms-dll",
+   "leaf": "file.c:\\windows\\system32\\mscms.dll",
+   "seed": 56
+  },
+  {
+   "a": 1,
+   "b": "<missing>",
+   "by": {
+    "A": [
+     "parent"
+    ],
+    "B": []
+   },
+   "calls": {
+    "A": [],
+    "B": []
+   },
+   "category": "file",
+   "id": "windows-file-c-windows-system32-mscms-dll",
+   "leaf": "file.c:\\windows\\system32\\mscms.dll",
+   "seed": 323
+  },
+  {
+   "a": 1,
+   "b": "<missing>",
+   "by": {
+    "A": [
+     "parent"
+    ],
+    "B": []
+   },
+   "calls": {
+    "A": [],
+    "B": []
+   },
+   "category": "file",
+   "id": "windows-file-c-windows-system32-mscms-dll",
+   "leaf": "file.c:\\windows\\system32\\mscms.dll",
+   "seed": 666
+  },
+  {
+   "a": 1,
+   "b": "<missing>",
+   "by": {
+    "A": [
+     "parent"
+    ],
+    "B": []
+   },
+   "calls": {
+    "A": [],
+    "B": []
+   },
+   "category": "file",
+   "id": "windows-file-c-windows-system32-mscms-dll",
+   "leaf": "file.c:\\windows\\system32\\mscms.dll",
+   "seed": 2494
+  },
+  {
+   "a": 1,
+   "b": "<missing>",
+   "by": {
+    "A": [
+     "parent"
+    ],
+    "B": []
+   },
+   "calls": {
+    "A": [],
+    "B": []
+   },
+   "category": "file",
+   "id": "windows-file-c-windows-system32-spool-drivers-color-d65-camp",
+   "leaf": "file.c:\\windows\\system32\\spool\\drivers\\color\\d65.camp",
+   "seed": 0
+  },
+  {
+   "a": 1,
+   "b": "<missing>",
+   "by": {
+    "A": [
+     "parent"
+    ],
+    "B": []
+   },
+   "calls": {
+    "A": [],
+    "B": []
+   },
+   "category": "file",
+   "id": "windows-file-c-windows-system32-spool-drivers-color-d65-camp",
+   "leaf": "file.c:\\windows\\system32\\spool\\drivers\\color\\d65.camp",
+   "seed": 2
+  },
+  {
+   "a": 1,
+   "b": "<missing>",
+   "by": {
+    "A": [
+     "parent"
+    ],
+    "B": []
+   },
+   "calls": {
+    "A": [],
+    "B": []
+   },
+   "category": "file",
+   "id": "windows-file-c-windows-system32-spool-drivers-color-d65-camp",
+   "leaf": "file.c:\\windows\\system32\\spool\\drivers\\color\\d65.camp",
+   "seed": 10
+  },
+  {
+   "a": 1,
+   "b": "<missing>",
+   "by": {
+    "A": [
+     "parent"
+    ],
+    "B": []
+   },
+   "calls": {
+    "A": [],
+    "B": []
+   },
+   "category": "file",
+   "id": "windows-file-c-windows-system32-spool-drivers-color-d65-camp",
+   "leaf": "file.c:\\windows\\system32\\spool\\drivers\\color\\d65.camp",
+   "seed": 56
+  },
+  {
+   "a": 1,
+   "b": "<missing>",
+   "by": {
+    "A": [
+     "parent"
+    ],
+    "B": []
+   },
+   "calls": {
+    "A": [],
+    "B": []
+   },
+   "category": "file",
+   "id": "windows-file-c-windows-system32-spool-drivers-color-d65-camp",
+   "leaf": "file.c:\\windows\\system32\\spool\\drivers\\color\\d65.camp",
+   "seed": 323
+  },
+  {
+   "a": 1,
+   "b": "<missing>",
+   "by": {
+    "A": [
+     "parent"
+    ],
+    "B": []
+   },
+   "calls": {
+    "A": [],
+    "B": []
+   },
+   "category": "file",
+   "id": "windows-file-c-windows-system32-spool-drivers-color-d65-camp",
+   "leaf": "file.c:\\windows\\system32\\spool\\drivers\\color\\d65.camp",
+   "seed": 666
+  },
+  {
+   "a": 1,
+   "b": "<missing>",
+   "by": {
+    "A": [
+     "parent"
+    ],
+    "B": []
+   },
+   "calls": {
+    "A": [],
+    "B": []
+   },
+   "category": "file",
+   "id": "windows-file-c-windows-system32-spool-drivers-color-d65-camp",
+   "leaf": "file.c:\\windows\\system32\\spool\\drivers\\color\\d65.camp",
+   "seed": 2494
+  },
+  {
+   "a": 1,
+   "b": "<missing>",
+   "by": {
+    "A": [
+     "parent"
+    ],
+    "B": []
+   },
+   "calls": {
+    "A": [],
+    "B": []
+   },
+   "category": "file",
+   "id": "windows-file-c-windows-system32-spool-drivers-color-photo-gmmp",
+   "leaf": "file.c:\\windows\\system32\\spool\\drivers\\color\\photo.gmmp",
+   "seed": 0
+  },
+  {
+   "a": 1,
+   "b": "<missing>",
+   "by": {
+    "A": [
+     "parent"
+    ],
+    "B": []
+   },
+   "calls": {
+    "A": [],
+    "B": []
+   },
+   "category": "file",
+   "id": "windows-file-c-windows-system32-spool-drivers-color-photo-gmmp",
+   "leaf": "file.c:\\windows\\system32\\spool\\drivers\\color\\photo.gmmp",
+   "seed": 2
+  },
+  {
+   "a": 1,
+   "b": "<missing>",
+   "by": {
+    "A": [
+     "parent"
+    ],
+    "B": []
+   },
+   "calls": {
+    "A": [],
+    "B": []
+   },
+   "category": "file",
+   "id": "windows-file-c-windows-system32-spool-drivers-color-photo-gmmp",
+   "leaf": "file.c:\\windows\\system32\\spool\\drivers\\color\\photo.gmmp",
+   "seed": 10
+  },
+  {
+   "a": 1,
+   "b": "<missing>",
+   "by": {
+    "A": [
+     "parent"
+    ],
+    "B": []
+   },
+   "calls": {
+    "A": [],
+    "B": []
+   },
+   "category": "file",
+   "id": "windows-file-c-windows-system32-spool-drivers-color-photo-gmmp",
+   "leaf": "file.c:\\windows\\system32\\spool\\drivers\\color\\photo.gmmp",
+   "seed": 56
+  },
+  {
+   "a": 1,
+   "b": "<missing>",
+   "by": {
+    "A": [
+     "parent"
+    ],
+    "B": []
+   },
+   "calls": {
+    "A": [],
+    "B": []
+   },
+   "category": "file",
+   "id": "windows-file-c-windows-system32-spool-drivers-color-photo-gmmp",
+   "leaf": "file.c:\\windows\\system32\\spool\\drivers\\color\\photo.gmmp",
+   "seed": 323
+  },
+  {
+   "a": 1,
+   "b": "<missing>",
+   "by": {
+    "A": [
+     "parent"
+    ],
+    "B": []
+   },
+   "calls": {
+    "A": [],
+    "B": []
+   },
+   "category": "file",
+   "id": "windows-file-c-windows-system32-spool-drivers-color-photo-gmmp",
+   "leaf": "file.c:\\windows\\system32\\spool\\drivers\\color\\photo.gmmp",
+   "seed": 666
+  },
+  {
+   "a": 1,
+   "b": "<missing>",
+   "by": {
+    "A": [
+     "parent"
+    ],
+    "B": []
+   },
+   "calls": {
+    "A": [],
+    "B": []
+   },
+   "category": "file",
+   "id": "windows-file-c-windows-system32-spool-drivers-color-photo-gmmp",
+   "leaf": "file.c:\\windows\\system32\\spool\\drivers\\color\\photo.gmmp",
+   "seed": 2494
+  },
+  {
+   "a": 1,
+   "b": "<missing>",
+   "by": {
+    "A": [
+     "parent"
+    ],
+    "B": []
+   },
+   "calls": {
+    "A": [],
+    "B": []
+   },
+   "category": "file",
+   "id": "windows-file-c-windows-system32-spool-drivers-color-srgb-color-space-profile-icm",
+   "leaf": "file.c:\\windows\\system32\\spool\\drivers\\color\\srgb color space profile.icm",
+   "seed": 0
+  },
+  {
+   "a": 1,
+   "b": "<missing>",
+   "by": {
+    "A": [
+     "parent"
+    ],
+    "B": []
+   },
+   "calls": {
+    "A": [],
+    "B": []
+   },
+   "category": "file",
+   "id": "windows-file-c-windows-system32-spool-drivers-color-srgb-color-space-profile-icm",
+   "leaf": "file.c:\\windows\\system32\\spool\\drivers\\color\\srgb color space profile.icm",
+   "seed": 2
+  },
+  {
+   "a": 1,
+   "b": "<missing>",
+   "by": {
+    "A": [
+     "parent"
+    ],
+    "B": []
+   },
+   "calls": {
+    "A": [],
+    "B": []
+   },
+   "category": "file",
+   "id": "windows-file-c-windows-system32-spool-drivers-color-srgb-color-space-profile-icm",
+   "leaf": "file.c:\\windows\\system32\\spool\\drivers\\color\\srgb color space profile.icm",
+   "seed": 10
+  },
+  {
+   "a": 1,
+   "b": "<missing>",
+   "by": {
+    "A": [
+     "parent"
+    ],
+    "B": []
+   },
+   "calls": {
+    "A": [],
+    "B": []
+   },
+   "category": "file",
+   "id": "windows-file-c-windows-system32-spool-drivers-color-srgb-color-space-profile-icm",
+   "leaf": "file.c:\\windows\\system32\\spool\\drivers\\color\\srgb color space profile.icm",
+   "seed": 56
+  },
+  {
+   "a": 1,
+   "b": "<missing>",
+   "by": {
+    "A": [
+     "parent"
+    ],
+    "B": []
+   },
+   "calls": {
+    "A": [],
+    "B": []
+   },
+   "category": "file",
+   "id": "windows-file-c-windows-system32-spool-drivers-color-srgb-color-space-profile-icm",
+   "leaf": "file.c:\\windows\\system32\\spool\\drivers\\color\\srgb color space profile.icm",
+   "seed": 323
+  },
+  {
+   "a": 1,
+   "b": "<missing>",
+   "by": {
+    "A": [
+     "parent"
+    ],
+    "B": []
+   },
+   "calls": {
+    "A": [],
+    "B": []
+   },
+   "category": "file",
+   "id": "windows-file-c-windows-system32-spool-drivers-color-srgb-color-space-profile-icm",
+   "leaf": "file.c:\\windows\\system32\\spool\\drivers\\color\\srgb color space profile.icm",
+   "seed": 666
+  },
+  {
+   "a": 1,
+   "b": "<missing>",
+   "by": {
+    "A": [
+     "parent"
+    ],
+    "B": []
+   },
+   "calls": {
+    "A": [],
+    "B": []
+   },
+   "category": "file",
+   "id": "windows-file-c-windows-system32-spool-drivers-color-srgb-color-space-profile-icm",
+   "leaf": "file.c:\\windows\\system32\\spool\\drivers\\color\\srgb color space profile.icm",
+   "seed": 2494
+  }
+ ],
+ "differences": [
+  {
+   "a": 1,
+   "b": "<missing>",
+   "by": {
+    "A": [
+     "parent"
+    ],
+    "B": []
+   },
+   "calls": {
+    "A": [],
+    "B": []
+   },
+   "category": "file",
+   "leaf": "file.c:\\profiles\\runneradmin\\appdata\\local\\mozilla\\firefox",
+   "seed": 0
+  },
+  {
+   "a": 1,
+   "b": "<missing>",
+   "by": {
+    "A": [
+     "parent"
+    ],
+    "B": []
+   },
+   "calls": {
+    "A": [],
+    "B": []
+   },
+   "category": "file",
+   "leaf": "file.c:\\profiles\\runneradmin\\appdata\\local\\mozilla\\firefox",
+   "seed": 2
+  },
+  {
+   "a": 1,
+   "b": "<missing>",
+   "by": {
+    "A": [
+     "parent"
+    ],
+    "B": []
+   },
+   "calls": {
+    "A": [],
+    "B": []
+   },
+   "category": "file",
+   "leaf": "file.c:\\profiles\\runneradmin\\appdata\\local\\mozilla\\firefox",
+   "seed": 10
+  },
+  {
+   "a": 1,
+   "b": "<missing>",
+   "by": {
+    "A": [
+     "parent"
+    ],
+    "B": []
+   },
+   "calls": {
+    "A": [],
+    "B": []
+   },
+   "category": "file",
+   "leaf": "file.c:\\profiles\\runneradmin\\appdata\\local\\mozilla\\firefox",
+   "seed": 56
+  },
+  {
+   "a": 1,
+   "b": "<missing>",
+   "by": {
+    "A": [
+     "parent"
+    ],
+    "B": []
+   },
+   "calls": {
+    "A": [],
+    "B": []
+   },
+   "category": "file",
+   "leaf": "file.c:\\profiles\\runneradmin\\appdata\\local\\mozilla\\firefox",
+   "seed": 323
+  },
+  {
+   "a": 1,
+   "b": "<missing>",
+   "by": {
+    "A": [
+     "parent"
+    ],
+    "B": []
+   },
+   "calls": {
+    "A": [],
+    "B": []
+   },
+   "category": "file",
+   "leaf": "file.c:\\profiles\\runneradmin\\appdata\\local\\mozilla\\firefox",
+   "seed": 666
+  },
+  {
+   "a": 1,
+   "b": "<missing>",
+   "by": {
+    "A": [
+     "parent"
+    ],
+    "B": []
+   },
+   "calls": {
+    "A": [],
+    "B": []
+   },
+   "category": "file",
+   "leaf": "file.c:\\profiles\\runneradmin\\appdata\\local\\mozilla\\firefox",
+   "seed": 2494
+  }
+ ],
+ "format": "ab-host/2",
+ "idle": {
+  "A": {
+   "notified": {
+    "observed": false,
+    "polls": 241
+   },
+   "parents": [],
+   "pingsenders": 0,
+   "types": []
+  },
+  "B": {
+   "notified": {
+    "observed": false,
+    "polls": 241
+   },
+   "parents": [],
+   "pingsenders": 0,
+   "types": []
+  }
+ },
+ "leaves": {
+  "0": {
+   "file": 335,
+   "net": 0,
+   "proc": 6
+  },
+  "10": {
+   "file": 335,
+   "net": 0,
+   "proc": 6
+  },
+  "2": {
+   "file": 335,
+   "net": 0,
+   "proc": 6
+  },
+  "2494": {
+   "file": 336,
+   "net": 0,
+   "proc": 6
+  },
+  "323": {
+   "file": 359,
+   "net": 0,
+   "proc": 6
+  },
+  "56": {
+   "file": 359,
+   "net": 0,
+   "proc": 6
+  },
+  "666": {
+   "file": 360,
+   "net": 0,
+   "proc": 6
+  }
+ },
+ "mode": "a-b",
+ "module_check": {
+  "judged": "the modules (every .dll, .exe, .drv, .ocx or .cpl, whoever opened it), every path that another thread of the tree opened too, and every file of another kind",
+  "listed": "what only the thread that reads the signatures of the loaded modules opened, of three kinds: a .mui, a catalog, a folder above a module, a .mui or a catalog it opened",
+  "why": "how many of its loaded modules Firefox checks in a launch is the order of two idle runnables, 50 loads a pass and a pass more only when a module is loaded after the last one"
+ },
+ "mrt": {
+  "judged": "the package family `<windowsapps>\\<Name>_<PublisherId>\\<mrt>` of every .pri read in a WindowsApps package folder, and mrmcorer.dll as any path",
+  "listed": "the exact .pri files of the packages and mrmdeploy.dll, never red, always in the not-judged list with watch",
+  "why": "which index files MRT opens, and whether it loads its merge module, is the state of the image's per-user cache, which is written outside the tree"
+ },
+ "net": {
+  "covered": false,
+  "reason": "not covered on Windows. The equivalent of a connect or a send is the Microsoft-Windows-Kernel-Network provider (TCP connect, events 12 and 28; UDP send, 42 and 58; the process in the event's PID field, not in its header): it is not in the session, because logman takes a second provider only through a providers file, the provider logs every packet the whole machine sends and receives (the runner's own traffic and the fake web's loopback included), and no trace of a hosted runner has shown yet how tracerpt names its fields, so a reader written now would need a canary of its own (a loopback datagram of the oracle's) not to be blind. The equivalent of netlink is not a socket: GetAdaptersAddresses and NotifyIpInterfaceChange go through nsi.dll to the NSI driver by IOCTL, which no Kernel-File Create event carries (the open of the device is a Create, in the file set)."
+ },
+ "ours": {
+  "cache": "the cache folder the oracle gives every run is the run's own",
+  "ipc": "the shared memory and pipes it opens between its own processes are named after its own pids",
+  "package": "reading its own package is not touching the host",
+  "profile": "its own profile and the temp folders of the launch are made by the launch: the run's temp root belongs to the run, not to the host"
+ },
+ "outside_tree": {
+  "A": {
+   "0": {
+    "cmd.exe": 5,
+    "csrss.exe": 14,
+    "dwm.exe": 2,
+    "explorer.exe": 3,
+    "logman.exe": 30,
+    "msmpeng.exe": 5,
+    "node.exe": 30,
+    "pid 1836": 40,
+    "pid 1928": 126,
+    "pid 3288": 40,
+    "pid 3632": 6,
+    "pid 3640": 127,
+    "pid 5484": 102,
+    "pid 8476": 6,
+    "provjobd.exe1990485419": 334,
+    "runner.worker.exe": 1,
+    "svchost.exe": 124,
+    "system": 1,
+    "tracerpt.exe": 33,
+    "windowsazureguestagent.exe": 2,
+    "wsl.exe": 36
+   },
+   "10": {
+    "cmd.exe": 5,
+    "csrss.exe": 14,
+    "dwm.exe": 2,
+    "explorer.exe": 2,
+    "logman.exe": 30,
+    "node.exe": 30,
+    "pid 1640": 126,
+    "pid 3472": 1,
+    "pid 3972": 40,
+    "pid 4164": 6,
+    "pid 5200": 6,
+    "pid 664": 127,
+    "pid 9016": 112,
+    "pid 9260": 40,
+    "provjobd.exe1990485419": 334,
+    "runner.worker.exe": 1,
+    "svchost.exe": 122,
+    "system": 1,
+    "tracerpt.exe": 33,
+    "waappagent.exe": 3,
+    "windowsazureguestagent.exe": 2,
+    "wsl.exe": 36
+   },
+   "2": {
+    "cmd.exe": 5,
+    "csrss.exe": 12,
+    "dwm.exe": 2,
+    "explorer.exe": 2,
+    "logman.exe": 30,
+    "node.exe": 30,
+    "pid 1408": 127,
+    "pid 3692": 40,
+    "pid 5656": 126,
+    "pid 6076": 6,
+    "pid 8124": 40,
+    "pid 8456": 6,
+    "pid 9408": 102,
+    "runner.worker.exe": 1,
+    "startmenuexperiencehost.exe": 1,
+    "svchost.exe": 121,
+    "system": 1,
+    "tracerpt.exe": 33,
+    "windowsazureguestagent.exe": 2
+   },
+   "2494": {
+    "cmd.exe": 5,
+    "csrss.exe": 14,
+    "dwm.exe": 2,
+    "explorer.exe": 2,
+    "logman.exe": 30,
+    "node.exe": 30,
+    "pid 2288": 6,
+    "pid 3000": 102,
+    "pid 3016": 40,
+    "pid 5780": 126,
+    "pid 6256": 127,
+    "pid 6988": 6,
+    "pid 8684": 40,
+    "provjobd.exe1990485419": 335,
+    "runner.worker.exe": 1,
+    "svchost.exe": 122,
+    "system": 1,
+    "tracerpt.exe": 33,
+    "waappagent.exe": 3,
+    "windowsazureguestagent.exe": 2,
+    "wsl.exe": 36
+   },
+   "323": {
+    "cmd.exe": 5,
+    "csrss.exe": 14,
+    "dwm.exe": 2,
+    "explorer.exe": 2,
+    "logman.exe": 30,
+    "node.exe": 30,
+    "pid 1140": 28,
+    "pid 5708": 6,
+    "pid 5776": 6,
+    "pid 8200": 40,
+    "pid 8436": 126,
+    "pid 8736": 127,
+    "pid 8824": 40,
+    "pid 9804": 126,
+    "provjobd.exe1990485419": 334,
+    "runner.worker.exe": 1,
+    "svchost.exe": 124,
+    "system": 1,
+    "tracerpt.exe": 33,
+    "windowsazureguestagent.exe": 2,
+    "wsl.exe": 36
+   },
+   "56": {
+    "cmd.exe": 5,
+    "csrss.exe": 12,
+    "dwm.exe": 2,
+    "explorer.exe": 2,
+    "logman.exe": 30,
+    "node.exe": 30,
+    "pid 1492": 126,
+    "pid 2548": 102,
+    "pid 2960": 40,
+    "pid 4164": 6,
+    "pid 7728": 127,
+    "pid 8116": 6,
+    "pid 8396": 40,
+    "runner.listener.exe": 1,
+    "runner.worker.exe": 1,
+    "svchost.exe": 130,
+    "system": 1,
+    "tracerpt.exe": 33,
+    "waappagent.exe": 1,
+    "windowsazureguestagent.exe": 2
+   },
+   "666": {
+    "cmd.exe": 5,
+    "csrss.exe": 12,
+    "dwm.exe": 2,
+    "explorer.exe": 2,
+    "logman.exe": 30,
+    "node.exe": 30,
+    "pid 1952": 113,
+    "pid 2040": 2,
+    "pid 3100": 6,
+    "pid 3408": 125,
+    "pid 4536": 40,
+    "pid 8708": 40,
+    "pid 9016": 6,
+    "pid 9896": 126,
+    "runner.worker.exe": 1,
+    "svchost.exe": 121,
+    "system": 1,
+    "tracerpt.exe": 33,
+    "windowsazureguestagent.exe": 2
+   }
+  },
+  "B": {
+   "0": {
+    "backgroundtaskhost.exe": 64,
+    "cmd.exe": 5,
+    "csrss.exe": 73,
+    "dwm.exe": 2,
+    "explorer.exe": 2,
+    "logman.exe": 30,
+    "lsass.exe": 1,
+    "mousocoreworker.exe": 83,
+    "msmpeng.exe": 5,
+    "node.exe": 30,
+    "pid 10108": 6,
+    "pid 408": 6,
+    "pid 4292": 126,
+    "pid 8340": 124,
+    "pid 9884": 125,
+    "runner.worker.exe": 1,
+    "runtimebroker.exe": 16,
+    "services.exe": 5,
+    "sihost.exe": 1,
+    "svchost.exe": 350,
+    "system": 1,
+    "taskhostw.exe": 74,
+    "tiworker.exe": 501,
+    "tracerpt.exe": 33,
+    "trustedinstaller.exe": 10,
+    "windowsazureguestagent.exe": 2,
+    "wmiprvse.exe": 68
+   },
+   "10": {
+    "cmd.exe": 5,
+    "csrss.exe": 12,
+    "dwm.exe": 2,
+    "explorer.exe": 2,
+    "logman.exe": 30,
+    "msmpeng.exe": 5,
+    "node.exe": 30,
+    "pid 1344": 6,
+    "pid 1412": 125,
+    "pid 2000": 124,
+    "pid 5828": 126,
+    "pid 9156": 6,
+    "provjobd.exe1990485419": 1,
+    "runner.worker.exe": 1,
+    "svchost.exe": 126,
+    "system": 1,
+    "tracerpt.exe": 33,
+    "waappagent.exe": 4,
+    "windowsazureguestagent.exe": 7
+   },
+   "2": {
+    "cmd.exe": 5,
+    "csrss.exe": 12,
+    "dwm.exe": 2,
+    "explorer.exe": 2,
+    "logman.exe": 30,
+    "node.exe": 30,
+    "pid 10156": 125,
+    "pid 4460": 6,
+    "pid 6344": 126,
+    "pid 6460": 6,
+    "pid 9004": 124,
+    "runner.worker.exe": 1,
+    "svchost.exe": 121,
+    "system": 1,
+    "tracerpt.exe": 33,
+    "windowsazureguestagent.exe": 2
+   },
+   "2494": {
+    "cmd.exe": 5,
+    "csrss.exe": 16,
+    "dwm.exe": 2,
+    "explorer.exe": 110,
+    "logman.exe": 30,
+    "node.exe": 30,
+    "pid 3736": 124,
+    "pid 5492": 3,
+    "pid 6188": 6,
+    "pid 8592": 124,
+    "pid 9232": 6,
+    "pid 9304": 125,
+    "runner.worker.exe": 1,
+    "svchost.exe": 129,
+    "system": 1,
+    "tracerpt.exe": 33,
+    "waappagent.exe": 4,
+    "windowsazureguestagent.exe": 2
+   },
+   "323": {
+    "cmd.exe": 5,
+    "csrss.exe": 12,
+    "dwm.exe": 2,
+    "explorer.exe": 2,
+    "logman.exe": 30,
+    "node.exe": 30,
+    "pid 4464": 125,
+    "pid 5536": 124,
+    "pid 7764": 6,
+    "pid 8832": 125,
+    "pid 8892": 7,
+    "pid 9184": 6,
+    "pid 9828": 1,
+    "runner.worker.exe": 1,
+    "svchost.exe": 128,
+    "system": 1,
+    "tracerpt.exe": 33,
+    "windowsazureguestagent.exe": 2
+   },
+   "56": {
+    "cmd.exe": 5,
+    "csrss.exe": 12,
+    "dwm.exe": 2,
+    "explorer.exe": 2,
+    "logman.exe": 30,
+    "node.exe": 30,
+    "pid 1344": 6,
+    "pid 4060": 124,
+    "pid 4944": 124,
+    "pid 5108": 125,
+    "pid 7104": 6,
+    "runner.worker.exe": 1,
+    "svchost.exe": 124,
+    "system": 1,
+    "tracerpt.exe": 33,
+    "waappagent.exe": 1,
+    "windowsazureguestagent.exe": 2
+   },
+   "666": {
+    "cmd.exe": 5,
+    "csrss.exe": 12,
+    "dwm.exe": 2,
+    "explorer.exe": 2,
+    "logman.exe": 30,
+    "node.exe": 30,
+    "pid 4996": 123,
+    "pid 7740": 124,
+    "pid 8536": 6,
+    "pid 9156": 6,
+    "pid 9888": 126,
+    "runner.worker.exe": 1,
+    "svchost.exe": 124,
+    "system": 1,
+    "tracerpt.exe": 33,
+    "windowsazureguestagent.exe": 2
+   }
+  }
+ },
+ "problems": [
+  "seed 0 file.c:\\profiles\\runneradmin\\appdata\\local\\mozilla\\firefox: A 1 | B \"<missing>\" (by A: parent | B: -)",
+  "seed 2 file.c:\\profiles\\runneradmin\\appdata\\local\\mozilla\\firefox: A 1 | B \"<missing>\" (by A: parent | B: -)",
+  "seed 10 file.c:\\profiles\\runneradmin\\appdata\\local\\mozilla\\firefox: A 1 | B \"<missing>\" (by A: parent | B: -)",
+  "seed 56 file.c:\\profiles\\runneradmin\\appdata\\local\\mozilla\\firefox: A 1 | B \"<missing>\" (by A: parent | B: -)",
+  "seed 323 file.c:\\profiles\\runneradmin\\appdata\\local\\mozilla\\firefox: A 1 | B \"<missing>\" (by A: parent | B: -)",
+  "seed 666 file.c:\\profiles\\runneradmin\\appdata\\local\\mozilla\\firefox: A 1 | B \"<missing>\" (by A: parent | B: -)",
+  "seed 2494 file.c:\\profiles\\runneradmin\\appdata\\local\\mozilla\\firefox: A 1 | B \"<missing>\" (by A: parent | B: -)"
+ ],
+ "shortcuts": {
+  "A": {
+   "changed": 2,
+   "files": [
+    [
+     "new",
+     "profile_count_BB481E43CAFAC064.json",
+     78
+    ],
+    [
+     "new",
+     "uninstall_ping_BB481E43CAFAC064_e2c10af9-647c-444a-841f-513be9fe3026.json",
+     6611
+    ],
+    [
+     "changed",
+     "parent.lock",
+     0
+    ],
+    [
+     "changed",
+     "update-config.json",
+     102
+    ],
+    [
+     "gone",
+     "uninstall_ping_BB481E43CAFAC064_03426689-49a2-4793-914b-a16ee76d0daa.json",
+     5656
+    ]
+   ],
+   "gone": 1,
+   "new": 2
+  },
+  "B": {
+   "changed": 3,
+   "files": [
+    [
+     "new",
+     "uninstall_ping_BB481E43CAFAC064_3e00b6db-0628-44c0-af76-21b478ac1b1f.json",
+     6611
+    ],
+    [
+     "changed",
+     "profile_count_BB481E43CAFAC064.json",
+     156
+    ],
+    [
+     "changed",
+     "parent.lock",
+     0
+    ],
+    [
+     "changed",
+     "update-config.json",
+     102
+    ],
+    [
+     "gone",
+     "uninstall_ping_BB481E43CAFAC064_6db34067-899b-481a-81d1-11fe2ff50ac6.json",
+     5656
+    ]
+   ],
+   "gone": 1,
+   "new": 1
+  }
+ },
+ "stale": [],
+ "tab": {
+  "counts": {
+   "0": {
+    "A": {
+     "tab/isForBrowser": 9
+    },
+    "B": {
+     "tab/isForBrowser": 9
+    }
+   },
+   "10": {
+    "A": {
+     "tab/isForBrowser": 9
+    },
+    "B": {
+     "tab/isForBrowser": 9
+    }
+   },
+   "2": {
+    "A": {
+     "tab/isForBrowser": 9
+    },
+    "B": {
+     "tab/isForBrowser": 9
+    }
+   },
+   "2494": {
+    "A": {
+     "tab/isForBrowser": 9
+    },
+    "B": {
+     "tab/isForBrowser": 9
+    }
+   },
+   "323": {
+    "A": {
+     "tab/isForBrowser": 9
+    },
+    "B": {
+     "tab/isForBrowser": 9
+    }
+   },
+   "56": {
+    "A": {
+     "tab/isForBrowser": 9
+    },
+    "B": {
+     "tab/isForBrowser": 9
+    }
+   },
+   "666": {
+    "A": {
+     "tab/isForBrowser": 9
+    },
+    "B": {
+     "tab/isForBrowser": 9
+    }
+   }
+  },
+  "reason": "the number of content processes of type tab follows the idle time (a spare is prelaunched after a delay, a process with no frame left is closed after a grace period): only the presence of the kind is compared"
+ },
+ "user_root": "c:\\profiles",
+ "verdict": "red",
+ "warmup": {
+  "A": {
+   "files": [
+    {
+     "path": "c:\\programdata\\mozilla-1de4eec8-1241-4177-a864-e594e8d1fb38\\firefox_s-1-5-21-1326781838-1725453237-3268527573-500_shortcuts.ini",
+     "touched_by": [
+      "parent"
+     ]
+    },
+    {
+     "path": "c:\\programdata\\mozilla-1de4eec8-1241-4177-a864-e594e8d1fb38\\updates\\bb481e43cafac064\\updates",
+     "touched_by": [
+      "parent"
+     ]
+    },
+    {
+     "path": "c:\\profiles",
+     "touched_by": [
+      "parent"
+     ]
+    },
+    {
+     "path": "c:\\profiles\\runneradmin\\appdata",
+     "touched_by": [
+      "parent"
+     ]
+    },
+    {
+     "path": "c:\\profiles\\runneradmin\\appdata\\local\\microsoft\\windows\\caches\\{3da71d5a-20cc-432f-a115-dfe92379e91f}.3.ver0x0000000000000003.db",
+     "touched_by": [
+      "parent"
+     ]
+    },
+    {
+     "path": "c:\\profiles\\runneradmin\\appdata\\local\\mozilla",
+     "touched_by": [
+      "parent"
+     ]
+    },
+    {
+     "path": "c:\\profiles\\runneradmin\\appdata\\roaming\\mozilla",
+     "touched_by": [
+      "parent"
+     ]
+    },
+    {
+     "path": "c:\\profiles\\runneradmin\\desktop\\desktop.ini",
+     "touched_by": [
+      "parent"
+     ]
+    },
+    {
+     "path": "c:\\profiles\\runneradmin\\desktop\\desktop.ini:zone.identifier",
+     "touched_by": [
+      "parent"
+     ]
+    },
+    {
+     "path": "c:\\profiles\\runneradmin\\documents\\desktop.ini",
+     "touched_by": [
+      "parent"
+     ]
+    },
+    {
+     "path": "c:\\profiles\\runneradmin\\documents\\desktop.ini:zone.identifier",
+     "touched_by": [
+      "parent"
+     ]
+    },
+    {
+     "path": "c:\\profiles\\runneradmin\\downloads",
+     "touched_by": [
+      "parent"
+     ]
+    },
+    {
+     "path": "c:\\profiles\\runneradmin\\downloads\\desktop.ini",
+     "touched_by": [
+      "parent"
+     ]
+    },
+    {
+     "path": "c:\\profiles\\runneradmin\\downloads\\desktop.ini:zone.identifier",
+     "touched_by": [
+      "parent"
+     ]
+    },
+    {
+     "path": "c:\\profiles\\runneradmin\\music",
+     "touched_by": [
+      "parent"
+     ]
+    },
+    {
+     "path": "c:\\profiles\\runneradmin\\music\\desktop.ini",
+     "touched_by": [
+      "parent"
+     ]
+    },
+    {
+     "path": "c:\\profiles\\runneradmin\\music\\desktop.ini:zone.identifier",
+     "touched_by": [
+      "parent"
+     ]
+    },
+    {
+     "path": "c:\\profiles\\runneradmin\\pictures",
+     "touched_by": [
+      "parent"
+     ]
+    },
+    {
+     "path": "c:\\profiles\\runneradmin\\pictures\\desktop.ini",
+     "touched_by": [
+      "parent"
+     ]
+    },
+    {
+     "path": "c:\\profiles\\runneradmin\\pictures\\desktop.ini:zone.identifier",
+     "touched_by": [
+      "parent"
+     ]
+    },
+    {
+     "path": "c:\\profiles\\runneradmin\\videos",
+     "touched_by": [
+      "parent"
+     ]
+    },
+    {
+     "path": "c:\\profiles\\runneradmin\\videos\\desktop.ini",
+     "touched_by": [
+      "parent"
+     ]
+    },
+    {
+     "path": "c:\\profiles\\runneradmin\\videos\\desktop.ini:zone.identifier",
+     "touched_by": [
+      "parent"
+     ]
+    },
+    {
+     "path": "c:\\windows\\system32\\catroot\\{f750e6c3-38ee-11d1-85e5-00c04fc295ee}\\microsoft-windows-server-features-package011120~31bf3856ad364e35~amd64~~10.0.26100.34029.cat",
+     "touched_by": [
+      "parent"
+     ]
+    },
+    {
+     "path": "c:\\windows\\system32\\catroot\\{f750e6c3-38ee-11d1-85e5-00c04fc295ee}\\microsoft-windows-server-features-package0111~31bf3856ad364e35~amd64~~10.0.26100.34029.cat",
+     "touched_by": [
+      "parent"
+     ]
+    },
+    {
+     "path": "c:\\windows\\system32\\catroot\\{f750e6c3-38ee-11d1-85e5-00c04fc295ee}\\microsoft-windows-server-features-package011~31bf3856ad364e35~amd64~~10.0.26100.1742.cat",
+     "touched_by": [
+      "parent"
+     ]
+    },
+    {
+     "path": "c:\\windows\\system32\\catroot\\{f750e6c3-38ee-11d1-85e5-00c04fc295ee}\\microsoft-windows-server-features-package014~31bf3856ad364e35~amd64~~10.0.26100.34029.cat",
+     "touched_by": [
+      "parent"
+     ]
+    },
+    {
+     "path": "c:\\windows\\system32\\catroot\\{f750e6c3-38ee-11d1-85e5-00c04fc295ee}\\microsoft-windows-server-features-package~31bf3856ad364e35~amd64~~10.0.26100.34034.cat",
+     "touched_by": [
+      "parent"
+     ]
+    },
+    {
+     "path": "c:\\windows\\system32\\cscapi.dll",
+     "touched_by": [
+      "parent"
+     ]
+    },
+    {
+     "path": "c:\\windows\\system32\\en-us\\appresolver.dll.mui",
+     "touched_by": [
+      "parent"
+     ]
+    },
+    {
+     "path": "c:\\windows\\system32\\en-us\\appxdeploymentclient.dll.mui",
+     "touched_by": [
+      "parent"
+     ]
+    },
+    {
+     "path": "c:\\windows\\system32\\en-us\\avrt.dll.mui",
+     "touched_by": [
+      "parent"
+     ]
+    },
+    {
+     "path": "c:\\windows\\system32\\en-us\\dwmapi.dll.mui",
+     "touched_by": [
+      "parent"
+     ]
+    },
+    {
+     "path": "c:\\windows\\system32\\en-us\\explorerframe.dll.mui",
+     "touched_by": [
+      "parent"
+     ]
+    },
+    {
+     "path": "c:\\windows\\system32\\en-us\\fwpuclnt.dll.mui",
+     "touched_by": [
+      "parent"
+     ]
+    },
+    {
+     "path": "c:\\windows\\system32\\en-us\\iertutil.dll.mui",
+     "touched_by": [
+      "parent"
+     ]
+    },
+    {
+     "path": "c:\\windows\\system32\\en-us\\mmdevapi.dll.mui",
+     "touched_by": [
+      "parent"
+     ]
+    },
+    {
+     "path": "c:\\windows\\system32\\en-us\\mscms.dll.mui",
+     "touched_by": [
+      "parent"
+     ]
+    },
+    {
+     "path": "c:\\windows\\system32\\en-us\\msctfmonitor.dll.mui",
+     "touched_by": [
+      "parent"
+     ]
+    },
+    {
+     "path": "c:\\windows\\system32\\en-us\\msutb.dll.mui",
+     "touched_by": [
+      "parent"
+     ]
+    },
+    {
+     "path": "c:\\windows\\system32\\en-us\\networkexplorer.dll.mui",
+     "touched_by": [
+      "parent"
+     ]
+    },
+    {
+     "path": "c:\\windows\\system32\\en-us\\powrprof.dll.mui",
+     "touched_by": [
+      "parent"
+     ]
+    },
+    {
+     "path": "c:\\windows\\system32\\en-us\\rsaenh.dll.mui",
+     "touched_by": [
+      "parent"
+     ]
+    },
+    {
+     "path": "c:\\windows\\system32\\en-us\\setupapi.dll.mui",
+     "touched_by": [
+      "parent"
+     ]
+    },
+    {
+     "path": "c:\\windows\\system32\\en-us\\taskschd.dll.mui",
+     "touched_by": [
+      "parent"
+     ]
+    },
+    {
+     "path": "c:\\windows\\system32\\en-us\\twinapi.appcore.dll.mui",
+     "touched_by": [
+      "parent"
+     ]
+    },
+    {
+     "path": "c:\\windows\\system32\\en-us\\twinapi.dll.mui",
+     "touched_by": [
+      "parent"
+     ]
+    },
+    {
+     "path": "c:\\windows\\system32\\en-us\\urlmon.dll.mui",
+     "touched_by": [
+      "parent"
+     ]
+    },
+    {
+     "path": "c:\\windows\\system32\\en-us\\windows.applicationmodel.dll.mui",
+     "touched_by": [
+      "parent"
+     ]
+    },
+    {
+     "path": "c:\\windows\\system32\\en-us\\windows.globalization.dll.mui",
+     "touched_by": [
+      "parent"
+     ]
+    },
+    {
+     "path": "c:\\windows\\system32\\en-us\\windows.internal.shell.broker.dll.mui",
+     "touched_by": [
+      "parent"
+     ]
+    },
+    {
+     "path": "c:\\windows\\system32\\en-us\\windows.staterepository.dll.mui",
+     "touched_by": [
+      "parent"
+     ]
+    },
+    {
+     "path": "c:\\windows\\system32\\en-us\\windows.system.launcher.dll.mui",
+     "touched_by": [
+      "parent"
+     ]
+    },
+    {
+     "path": "c:\\windows\\system32\\en-us\\wpnapps.dll.mui",
+     "touched_by": [
+      "parent"
+     ]
+    },
+    {
+     "path": "c:\\windows\\system32\\networkexplorer.dll",
+     "touched_by": [
+      "parent"
+     ]
+    },
+    {
+     "path": "c:\\windows\\system32\\ntshrui.dll",
+     "touched_by": [
+      "parent"
+     ]
+    },
+    {
+     "path": "c:\\windows\\system32\\speech",
+     "touched_by": [
+      "parent"
+     ]
+    },
+    {
+     "path": "c:\\windows\\system32\\speech\\common",
+     "touched_by": [
+      "parent"
+     ]
+    },
+    {
+     "path": "c:\\windows\\system32\\speech\\common\\en-us\\sapi.dll.mui",
+     "touched_by": [
+      "parent"
+     ]
+    }
+   ],
+   "kinds": [],
+   "measured": true,
+   "net": [],
+   "seed": 0
+  },
+  "B": {
+   "files": [
+    {
+     "path": "c:\\windows\\system32\\catroot\\{f750e6c3-38ee-11d1-85e5-00c04fc295ee}\\microsoft-windows-server-features-package0111~31bf3856ad364e35~amd64~~10.0.26100.34029.cat",
+     "touched_by": [
+      "parent"
+     ]
+    },
+    {
+     "path": "c:\\windows\\system32\\catroot\\{f750e6c3-38ee-11d1-85e5-00c04fc295ee}\\microsoft-windows-server-features-package014~31bf3856ad364e35~amd64~~10.0.26100.34029.cat",
+     "touched_by": [
+      "parent"
+     ]
+    },
+    {
+     "path": "c:\\windows\\system32\\catroot\\{f750e6c3-38ee-11d1-85e5-00c04fc295ee}\\microsoft-windows-server-features-package~31bf3856ad364e35~amd64~~10.0.26100.34034.cat",
+     "touched_by": [
+      "parent"
+     ]
+    },
+    {
+     "path": "c:\\windows\\system32\\en-us\\avrt.dll.mui",
+     "touched_by": [
+      "parent"
+     ]
+    },
+    {
+     "path": "c:\\windows\\system32\\en-us\\dwmapi.dll.mui",
+     "touched_by": [
+      "parent"
+     ]
+    },
+    {
+     "path": "c:\\windows\\system32\\en-us\\explorerframe.dll.mui",
+     "touched_by": [
+      "parent"
+     ]
+    },
+    {
+     "path": "c:\\windows\\system32\\en-us\\fwpuclnt.dll.mui",
+     "touched_by": [
+      "parent"
+     ]
+    },
+    {
+     "path": "c:\\windows\\system32\\en-us\\iertutil.dll.mui",
+     "touched_by": [
+      "parent"
+     ]
+    },
+    {
+     "path": "c:\\windows\\system32\\en-us\\mmdevapi.dll.mui",
+     "touched_by": [
+      "parent"
+     ]
+    },
+    {
+     "path": "c:\\windows\\system32\\en-us\\msctfmonitor.dll.mui",
+     "touched_by": [
+      "parent"
+     ]
+    },
+    {
+     "path": "c:\\windows\\system32\\en-us\\msutb.dll.mui",
+     "touched_by": [
+      "parent"
+     ]
+    },
+    {
+     "path": "c:\\windows\\system32\\en-us\\powrprof.dll.mui",
+     "touched_by": [
+      "parent"
+     ]
+    },
+    {
+     "path": "c:\\windows\\system32\\en-us\\setupapi.dll.mui",
+     "touched_by": [
+      "parent"
+     ]
+    },
+    {
+     "path": "c:\\windows\\system32\\en-us\\taskschd.dll.mui",
+     "touched_by": [
+      "parent"
+     ]
+    },
+    {
+     "path": "c:\\windows\\system32\\en-us\\twinapi.appcore.dll.mui",
+     "touched_by": [
+      "parent"
+     ]
+    },
+    {
+     "path": "c:\\windows\\system32\\en-us\\twinapi.dll.mui",
+     "touched_by": [
+      "parent"
+     ]
+    },
+    {
+     "path": "c:\\windows\\system32\\en-us\\urlmon.dll.mui",
+     "touched_by": [
+      "parent"
+     ]
+    },
+    {
+     "path": "c:\\windows\\system32\\en-us\\windows.applicationmodel.dll.mui",
+     "touched_by": [
+      "parent"
+     ]
+    },
+    {
+     "path": "c:\\windows\\system32\\en-us\\windows.system.launcher.dll.mui",
+     "touched_by": [
+      "parent"
+     ]
+    },
+    {
+     "path": "c:\\windows\\system32\\en-us\\wpnapps.dll.mui",
+     "touched_by": [
+      "parent"
+     ]
+    },
+    {
+     "path": "c:\\windows\\system32\\speech",
+     "touched_by": [
+      "parent"
+     ]
+    },
+    {
+     "path": "c:\\windows\\system32\\speech\\common",
+     "touched_by": [
+      "parent"
+     ]
+    },
+    {
+     "path": "c:\\windows\\system32\\speech\\common\\en-us\\sapi.dll.mui",
+     "touched_by": [
+      "parent"
+     ]
+    }
+   ],
+   "kinds": [],
+   "measured": true,
+   "net": [],
+   "seed": 0
+  },
+  "both": {
+   "files": [
+    "c:\\windows\\system32\\catroot\\{f750e6c3-38ee-11d1-85e5-00c04fc295ee}\\microsoft-windows-server-features-package0111~31bf3856ad364e35~amd64~~10.0.26100.34029.cat",
+    "c:\\windows\\system32\\catroot\\{f750e6c3-38ee-11d1-85e5-00c04fc295ee}\\microsoft-windows-server-features-package014~31bf3856ad364e35~amd64~~10.0.26100.34029.cat",
+    "c:\\windows\\system32\\catroot\\{f750e6c3-38ee-11d1-85e5-00c04fc295ee}\\microsoft-windows-server-features-package~31bf3856ad364e35~amd64~~10.0.26100.34034.cat",
+    "c:\\windows\\system32\\en-us\\avrt.dll.mui",
+    "c:\\windows\\system32\\en-us\\dwmapi.dll.mui",
+    "c:\\windows\\system32\\en-us\\explorerframe.dll.mui",
+    "c:\\windows\\system32\\en-us\\fwpuclnt.dll.mui",
+    "c:\\windows\\system32\\en-us\\iertutil.dll.mui",
+    "c:\\windows\\system32\\en-us\\mmdevapi.dll.mui",
+    "c:\\windows\\system32\\en-us\\msctfmonitor.dll.mui",
+    "c:\\windows\\system32\\en-us\\msutb.dll.mui",
+    "c:\\windows\\system32\\en-us\\powrprof.dll.mui",
+    "c:\\windows\\system32\\en-us\\setupapi.dll.mui",
+    "c:\\windows\\system32\\en-us\\taskschd.dll.mui",
+    "c:\\windows\\system32\\en-us\\twinapi.appcore.dll.mui",
+    "c:\\windows\\system32\\en-us\\twinapi.dll.mui",
+    "c:\\windows\\system32\\en-us\\urlmon.dll.mui",
+    "c:\\windows\\system32\\en-us\\windows.applicationmodel.dll.mui",
+    "c:\\windows\\system32\\en-us\\windows.system.launcher.dll.mui",
+    "c:\\windows\\system32\\en-us\\wpnapps.dll.mui",
+    "c:\\windows\\system32\\speech",
+    "c:\\windows\\system32\\speech\\common",
+    "c:\\windows\\system32\\speech\\common\\en-us\\sapi.dll.mui"
+   ],
+   "kinds": [],
+   "net": []
+  }
+ }
+}
