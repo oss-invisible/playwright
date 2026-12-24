@@ -7629,5 +7629,16 @@
   "fix": "oss-invisible/playwright@5ba574472e0357f8253e4b54cc48d2ddc5a9c228",
   "pr": "oss-invisible/playwright#824",
   "added": "2026-12-24"
+ },
+ {
+  "test": "tests/unit/test_a_data_block_past_the_policy_is_not_waited_for.py::test_a_data_block_goes_in_with_its_text_and_nothing_waits_for_it",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "under bypass_csp, add_script_tag(content=) gave every type a blob: address and waited for load or error: a data block (application/json) fires neither, so the call never came back, and an import map failed as content that could not be loaded",
+  "fix": "oss-invisible/playwright@ca551cec6ea994b23f4dc1b497df24d830a3e3d0",
+  "pr": "oss-invisible/playwright#824",
+  "added": "2026-12-24"
  }
 ]
