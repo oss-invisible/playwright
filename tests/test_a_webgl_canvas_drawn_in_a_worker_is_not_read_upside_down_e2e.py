@@ -7,14 +7,15 @@ down changes from one launch to the next and with the machine.
 
 The race is Mozilla's (bug 2104637, patch accepted), so the test asks only that ours does not lose it more often than retail. The page sends its results itself, and nothing
 reads it while the race runs. Retail is started from the command line with the page's address and no driver, as a user's browser: what drives a browser can change the
-timing of its main thread, which is what the race measures (retail read upside down 98 of 360 started this way in run 51675779718, and 103 of 720 guided by Marionette in run
-51684502164, two different runs). Ours is driven by the wrapper: the automation is what this test checks (the answer of Juggler to the worker's message delayed the
+timing of its main thread, which is what the race measures. Retail read upside down 98 of 360 started this way in run 51675779718 and 103 of 720 guided by Marionette in run
+51684502164; they are two different runs, so the two numbers do not prove that the driver makes the difference.
+Ours is driven by the wrapper: the automation is what this test checks (the answer of Juggler to the worker's message delayed the
 worker's commit before firefox-78: in run 51282270126 firefox-77 read 61 of 72 upside down against 0 on Windows and 40 against 11 on Linux).
 
 The launches alternate on the same machine (retail, ours, retail, ours, ...; 10 each, 12 readings each), and the unit of the comparison is the launch: its number of
 readings upside down. Red when ours read upside down more often than retail, with the exact one-sided Wilcoxon rank-sum p (``_rank_sum_p``) at most ``ALPHA`` (1/1000). The
-readings of one launch are not independent, so a test over all the readings, with all retail launches before all of ours, saw a difference that was not there
-(published-gate run 51672339674: retail 2 of 72, ours 22).
+readings of one launch are not independent. Both the unit and the reference decide the verdict: with retail guided by Marionette and read while the race ran, ours stayed above it
+also when the launches alternated and were counted one by one (run 51684502164: 145 of 720 against 89, rank-sum p 1.4e-4).
 """
 from __future__ import annotations
 
@@ -183,7 +184,7 @@ def test_the_canvas_of_a_worker_is_upside_down_no_more_often_than_on_retail(fire
 
 
 def test_the_verdict_by_launch_sees_the_rate_of_77_and_not_that_of_the_alternated_run():
-    """Readings upside down of 12, ten launches a side, taken on the runners: firefox-77 must come out red and firefox-78 green."""
+    """Readings upside down of 12, ten launches a side, taken on the runners: firefox-77 (run 51681355190) must come out red and firefox-78 (run 51675779718) green."""
     retail_78, ours_78 = [4, 3, 1, 2, 4, 3, 5, 6, 4, 3], [1, 2, 1, 4, 2, 3, 1, 0, 2, 3]
     retail_77, ours_77 = [2, 1, 0, 1, 2, 1, 2, 2, 0, 2], [6, 11, 9, 9, 7, 7, 6, 5, 10, 6]
     assert _more_upside_down(retail_78, ours_78) > ALPHA
