@@ -166,7 +166,7 @@ def test_the_live_rows_are_the_context_language_of_the_requests_with_no_page_and
     rows = ab.load_expected(FILE)
     visit = (1.0, 0)
     for os_name in ("linux", "windows"):
-        mine = [r for r in rows if r["os"] == os_name]
+        mine = [r for r in rows if r["os"] == os_name and "accept_language." in r["leaf"]]
         assert {r["leaf"].split("accept_language.")[1].split(":")[0] for r in mine} == {"empty", "script", "serviceworker", "sharedworker"} and len(mine) == 4
         assert all((r["dpr"], r["seed"]) == visit and r["candidate"] == ["de-DE,de;q=0.9,en-US;q=0.8,en;q=0.7"] and any(v.startswith("ja-JP,") for v in r["published"]) for r in mine)
         differences = [{"seed": r["seed"], "dpr": r["dpr"], "leaf": r["leaf"], "a": r["published"], "b": r["candidate"]} for r in mine]
@@ -174,6 +174,17 @@ def test_the_live_rows_are_the_context_language_of_the_requests_with_no_page_and
         assert left == [] and len(covered) == 4 and stale == []
         left, covered, stale = ab.apply_declared([], rows, os_name, {visit}, (visit,))
         assert [r["id"] for r in stale] == [r["id"] for r in mine], "a candidate that sends the browser's language again makes every row stale"
+
+
+def test_the_live_rows_of_the_mouse_offsets_are_the_same_set_in_another_order():
+    live = ab.load_expected(FILE)
+    assert all("accept_language." in r["leaf"] or r["leaf"] == "state.normal.events.mousemove" for r in live), "a new kind of exact row is judged with its own assertions here"
+    assert [(r["os"], r["leaf"], r["channel_max"]) for r in ab.load_families(FILE)] == [("linux", "control.webgl[12]", 2), ("windows", "control.webgl[12]", 2)]
+    assert ab.load_digests(FILE) == []
+    mine = [r for r in live if r["leaf"] == "state.normal.events.mousemove"]
+    assert sorted((r["os"], r["seed"], r["dpr"]) for r in mine) == [(o, s, d) for o in ("linux", "windows") for s, d in ((10, 1.25), (323, 2.5))]
+    for row in mine:
+        assert sorted(row["published"]) == sorted(row["candidate"]) and row["published"] != row["candidate"], "%s: the same set of pairs, only the order differs" % row["id"]
 
 
 def test_the_visits_of_the_recorded_runs_are_the_five_seeds_each_at_its_own_dpr():
