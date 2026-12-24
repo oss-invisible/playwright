@@ -6151,6 +6151,39 @@
   "added": "2026-12-23"
  },
  {
+  "test": "tests/test_frame_dispatch.py::test_expect_waits_for_the_owner_of_a_frame_that_is_not_there_yet",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "`expect()` through a `frame_locator` whose `<iframe>` was not in the page yet failed at once instead of waiting for it",
+  "fix": "oss-invisible/playwright@743709339f418ea8a9cb444f22b0a11b351572e3",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_frame_dispatch.py::test_owner_frame_is_the_frame_of_the_nodes_document",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "`element_handle.owner_frame()` answered the frame the handle was taken in, not the frame of the element's own document",
+  "fix": "oss-invisible/playwright@743709339f418ea8a9cb444f22b0a11b351572e3",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_frame_dispatch.py::test_resolve_selector_generates_a_selector_for_each_frame_on_the_way",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "`locator.normalize()` answered the selector it was given instead of the one Playwright generates for the element and each `<iframe>` above it",
+  "fix": "oss-invisible/playwright@9046d9cc3f3924380bd99bccf232c9d3506800de",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-23"
+ },
+ {
   "test": "tests/test_the_e2e_jobs_take_the_engine_from_one_action.py::test_the_launch_matrix_reads_the_pointer_only_when_the_action_ran_the_candidate",
   "os": [
    "linux",

@@ -8,8 +8,6 @@ tests.async.test_assertions::test_assertions_response_is_ok_pass[firefox]	linux	
 tests.async.test_assertions::test_assertions_response_is_ok_pass[firefox]	windows	F178-3x
 tests.async.test_assertions::test_assertions_response_is_ok_pass_with_not[firefox]	linux	F178-3x
 tests.async.test_assertions::test_assertions_response_is_ok_pass_with_not[firefox]	windows	F178-3x
-tests.async.test_assertions::test_should_be_attached_with_frame_locator[firefox]	linux	F178z
-tests.async.test_assertions::test_should_be_attached_with_frame_locator[firefox]	windows	F178z
 tests.async.test_assertions::test_should_print_response_with_text_content_type_if_to_be_ok_fails[firefox]	linux	F178-3x
 tests.async.test_assertions::test_should_print_response_with_text_content_type_if_to_be_ok_fails[firefox]	windows	F178-3x
 tests.async.test_asyncio::test_cancel_pending_protocol_call_on_playwright_stop[firefox]	linux	F178-3x
@@ -300,8 +298,6 @@ tests.async.test_element_handle::test_inner_text_should_throw[firefox]	linux	F17
 tests.async.test_element_handle::test_inner_text_should_throw[firefox]	windows	F178f
 tests.async.test_element_handle::test_owner_frame_for_adopted_elements[firefox]	linux	F178-2
 tests.async.test_element_handle::test_owner_frame_for_adopted_elements[firefox]	windows	F178-2
-tests.async.test_element_handle::test_owner_frame_for_cross_frame_evaluations[firefox]	linux	F178z
-tests.async.test_element_handle::test_owner_frame_for_cross_frame_evaluations[firefox]	windows	F178z
 tests.async.test_element_handle::test_scroll_should_throw_for_detached_element[firefox]	linux	F178e
 tests.async.test_element_handle::test_scroll_should_throw_for_detached_element[firefox]	windows	F178e
 tests.async.test_element_handle::test_select_text_timeout_waiting_for_invisible_element[firefox]	linux	F178e
@@ -668,8 +664,6 @@ tests.async.test_locators::test_locators_evaluate_handle_should_work[firefox]	li
 tests.async.test_locators::test_locators_evaluate_handle_should_work[firefox]	windows	F178o
 tests.async.test_locators::test_locators_has_does_not_encode_unicode[firefox]	linux	F178e
 tests.async.test_locators::test_locators_has_does_not_encode_unicode[firefox]	windows	F178e
-tests.async.test_locators::test_normalize_should_resolve_to_a_locator[firefox]	linux	F178z
-tests.async.test_locators::test_normalize_should_resolve_to_a_locator[firefox]	windows	F178z
 tests.async.test_navigation::test_goto_should_fail_when_navigating_and_show_the_url_at_the_error_message[firefox]	linux	F178h
 tests.async.test_navigation::test_goto_should_fail_when_navigating_and_show_the_url_at_the_error_message[firefox]	windows	F178h
 tests.async.test_navigation::test_goto_should_navigate_to_url_with_hash_and_fire_requests_without_hash[firefox]	linux	F178h
@@ -1284,8 +1278,6 @@ tests.sync.test_element_handle::test_click_throw_for_recursively_hidden_nodes_wi
 tests.sync.test_element_handle::test_click_throw_for_recursively_hidden_nodes_with_force[firefox]	windows	F178e
 tests.sync.test_element_handle::test_inner_text_should_throw[firefox]	linux	F178f
 tests.sync.test_element_handle::test_inner_text_should_throw[firefox]	windows	F178f
-tests.sync.test_element_handle::test_owner_frame_for_cross_frame_evaluations[firefox]	linux	F178o
-tests.sync.test_element_handle::test_owner_frame_for_cross_frame_evaluations[firefox]	windows	F178o
 tests.sync.test_element_handle::test_scroll_should_throw_for_detached_element[firefox]	linux	F178e
 tests.sync.test_element_handle::test_scroll_should_throw_for_detached_element[firefox]	windows	F178e
 tests.sync.test_element_handle::test_select_text_timeout_waiting_for_invisible_element[firefox]	linux	F178e
