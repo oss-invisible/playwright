@@ -7,7 +7,7 @@ permissions:
   contents: read
   actions: read
 jobs:
-  microtask:
+  gotostop:
     strategy:
       fail-fast: false
       matrix:
@@ -37,15 +37,24 @@ jobs:
           python -c "import glob,shutil,sys; a=sorted(f for f in glob.glob(sys.argv[1]+'/*') if f.endswith(('.zip','.tar.xz','.tar.bz2','.tar.gz'))); shutil.unpack_archive(a[0], sys.argv[2])" "$TEMP_DIR/asset" "$TEMP_DIR/engine"
           FF="$(find "$TEMP_DIR/engine" -maxdepth 3 -type f -name "$EXE" | head -1)"
           test -f "$FF"
-          if [ "${{ matrix.arm }}" = fix ]; then python probe/patch_pa.py "$TEMP_DIR/engine"; fi
+          if [ "${{ matrix.arm }}" = fix ]; then python probe/patch_stop.py "$TEMP_DIR/engine"; fi
           SEAL="$TEMP_DIR/seal.json"
           INVISIBLE_CORE_AUTOFIX=off INVISIBLE_CORE_PIN=allow python -m invisible_core seal --binary "$FF" --tag firefox-78-candidate -o "$SEAL"
           { echo "INVPW_BINARY_PATH=$FF"; echo "STEALTHFOX_E2E_BINARY=$FF"; echo "INVISIBLE_SEAL_FILE=$SEAL"
             echo "INVISIBLE_CORE_PIN=allow"; echo "INVISIBLE_CORE_AUTOFIX=off"; } >> "$GITHUB_ENV"
+      - name: The retail Firefox 159.0
+        timeout-minutes: 8
+        uses: ./.github/actions/retail-firefox
       - name: Security state and GeoIP of the lab
         run: |
           python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
           python scripts/ci_lab_geoip.py build
-      - name: The e2e test of the microtasks (red on cand, green on fix)
+      - name: The goto over a navigation in flight, against retail (cand is the engine of today, fix adds goto-stop)
         timeout-minutes: 10
-        run: python -m pytest -v -p no:cacheprovider -o addopts='' tests/test_a_microtask_runs_between_two_listeners_of_an_input_event_e2e.py
+        run: |
+          T=tests/test_a_goto_over_a_navigation_in_flight_ends_the_page_as_on_retail_e2e.py
+          if [ "$RUNNER_OS" = Linux ]; then
+            xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" python -m pytest -v -s -p no:cacheprovider -o addopts='' $T
+          else
+            python -m pytest -v -s -p no:cacheprovider -o addopts='' $T
+          fi
