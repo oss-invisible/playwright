@@ -27,7 +27,8 @@ def _page():
         lifecycle=SimpleNamespace(
             document_opened=seen["opened"].append,
             wait_for_state=lambda frame_id, state, **kwargs: seen["states"].append(state)),
-        context=SimpleNamespace(emit=lambda name, entry: seen["emitted"].append(entry["text"])),
+        context=SimpleNamespace(options={},
+                                emit=lambda name, entry: seen["emitted"].append(entry["text"])),
         _remember=lambda log, entry: seen["logged"].append(entry["text"]),
         wait_while_open=lambda seconds: threading.Event().wait(seconds))
     return page, seen
