@@ -247,7 +247,7 @@ jobs:
         shell: bash
         run: python scripts/ci_lab_addon.py fetch
 
-      # A test of parts 3 and 5 compares with retail Firefox (their rows declare needs_retail). One step per part: the guard of the step limits counts a step held to one part
+      # A test of parts 3, 5 and 6 compares with retail Firefox (their rows declare needs_retail). One step per part: the guard of the step limits counts a step held to one part
       # in that part only.
       - name: The retail Firefox 159.0 for part 3 (fetched, signature and sha256 verified, never installed)
         if: matrix.part == 3
@@ -255,6 +255,10 @@ jobs:
         uses: ./.github/actions/retail-firefox
       - name: The retail Firefox 159.0 for part 5 (fetched, signature and sha256 verified, never installed)
         if: matrix.part == 5
+        timeout-minutes: 8
+        uses: ./.github/actions/retail-firefox
+      - name: The retail Firefox 159.0 for part 6 (fetched, signature and sha256 verified, never installed)
+        if: matrix.part == 6
         timeout-minutes: 8
         uses: ./.github/actions/retail-firefox
       # test_release_e2e.py and test_upgrade_e2e.py (pip, uv, PyPI, the GitHub release) are NOT in this run or in the Windows legs below: tests/conftest.py leaves
