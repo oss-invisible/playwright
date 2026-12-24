@@ -24,6 +24,7 @@ import os
 import secrets
 import socket
 import ssl
+import sys
 import threading
 import time
 from pathlib import Path
@@ -708,8 +709,11 @@ class Lab:
 
         class Server(LocalServer):
             def handle_error(self, request: Any, client_address: Any) -> None:
-                pass
+                error = sys.exc_info()[1]
+                if isinstance(error, ssl.SSLError):    # a handshake the client refused says why only here (its alert)
+                    outer.tls_errors.append("port %d: %s" % (self.server_address[1], error))
 
+        self.tls_errors: List[str] = []
         self.site_context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         self.site_context.load_cert_chain(str(self.site_certificate[0]), str(self.site_certificate[1]))
         if site_alpn:
