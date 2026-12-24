@@ -112,6 +112,7 @@
    "tests/test_a_new_name_costs_dns_time_behind_a_proxy_e2e.py",
    "tests/test_a_page_loads_behind_a_proxy_that_takes_the_name_when_the_lookup_of_the_name_gets_no_answer_e2e.py",
    "tests/test_a_page_opens_behind_a_proxy_when_the_doh_does_not_answer_e2e.py",
+   "tests/test_a_proxied_connection_uses_no_ech_and_a_direct_one_keeps_it_e2e.py",
    "tests/test_a_proxied_request_is_upgraded_by_the_https_record_as_retail_in_trr_mode_3_e2e.py",
    "tests/test_a_proxy_that_asks_for_a_password_serves_the_page_as_with_a_saved_login_on_retail_e2e.py",
    "tests/test_a_proxy_that_opens_only_an_allow_list_serves_a_written_zone_e2e.py",
