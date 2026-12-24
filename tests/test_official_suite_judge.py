@@ -393,3 +393,10 @@ def test_a_killed_process_loses_no_test(tmp_path):
 
 def test_the_downloaded_tests_get_no_token_of_the_job():
     assert run.without_tokens({"GITHUB_TOKEN": "a", "GH_TOKEN": "b", "Github_Token": "c", "PATH": "p"}) == {"PATH": "p"}
+
+
+def test_a_push_of_a_release_line_is_compared_with_the_commit_it_had():
+    """main has no lists of the suite until a release is merged, so a push of release/* compared with main checks nothing."""
+    text = (Path(__file__).resolve().parents[1] / ".github" / "workflows" / "official-suite.yml").read_text(encoding="utf-8")
+    assert ("REF: ${{ github.event.pull_request.base.sha || ((github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/'))"
+            " && github.event.before) || 'main' }}") in text

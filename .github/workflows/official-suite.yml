@@ -45,7 +45,7 @@ jobs:
       - name: The commit this change is compared with
         id: base
         env:
-          REF: ${{ github.event.pull_request.base.sha || (github.ref == 'refs/heads/main' && github.event.before) || 'main' }}
+          REF: ${{ github.event.pull_request.base.sha || ((github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/')) && github.event.before) || 'main' }}
         run: |
           python scripts/ci_git_network.py git fetch --quiet --depth=1 origin "$REF"
           echo "base=$(git rev-parse FETCH_HEAD)" >> "$GITHUB_OUTPUT"
