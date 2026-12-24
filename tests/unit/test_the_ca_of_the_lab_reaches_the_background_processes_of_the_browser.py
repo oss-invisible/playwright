@@ -66,3 +66,19 @@ def test_with_the_ca_in_the_store_of_the_machine_the_telemetry_name_is_not_excus
     assert _doh_servers.excused_telemetry_connect(*asked)
     monkeypatch.setattr(_lab_pki, "_IN_THE_MACHINE_STORE", {"the CA"})
     assert not _doh_servers.excused_telemetry_connect(*asked)
+
+
+def test_two_workers_with_the_same_label_never_give_their_ca_the_same_name(tmp_path):
+    """The Root store belongs to the machine and each worker has a CA of its own: a trusted root with the issuer's name and another key is a bad
+    signature for the engine, an error that ``ignore_https_errors`` does not override, and every DoH lookup of the other workers failed."""
+    from cryptography import x509
+
+    names = []
+    for worker in ("gw0", "gw1"):
+        (tmp_path / worker).mkdir()
+        ca = _lab_pki.LabCa(tmp_path / worker, "lab DoH CA")
+        leaf, _ = ca.leaf("doh", ["doh.test"], [], None)
+        root, issued = (x509.load_pem_x509_certificate(path.read_bytes()) for path in (ca.ca_pem, leaf))
+        assert issued.issuer == root.subject
+        names.append(root.subject)
+    assert names[0] != names[1]
