@@ -179,6 +179,13 @@ def _values(state):
     return {entry["origin"]: {item["name"]: item["value"] for item in entry["localStorage"]} for entry in state["origins"]}
 
 
+#: The order of the keys inside one origin is not compared. A page reads it from a hash table of the engine (`LSSnapshot::GetKeys`,
+#: dom/localstorage), not from the order of the writes; that code is Firefox 159's own in ours, and stock Playwright's Firefox is 151.
+def _keys_in_any_order(state):
+    return {**state, "origins": [{**entry, "localStorage": sorted(entry["localStorage"], key=lambda item: item["name"])}
+                                 for entry in state["origins"]]}
+
+
 #: Stock Playwright's Firefox turns the partitioning of third-party storage off (playwright.cfg, cookieBehavior 4); retail has it on (5).
 RETAIL_COOKIES = {"network.cookie.cookieBehavior": 5}
 
@@ -205,7 +212,7 @@ def test_the_open_tabs_are_listed_with_what_they_wrote_a_moment_ago(firefox_bina
 
     assert _values(stock) == {origin["first"]: {"a": "first", "b": "2"}, origin["second"]: {"a": "second", "b": "2"}}, (
         "broken control: stock told %r" % stock)
-    assert ours == stock, "ours %r, stock %r" % (ours, stock)
+    assert _keys_in_any_order(ours) == _keys_in_any_order(stock), "ours %r, stock %r" % (ours, stock)
 
 
 def test_every_visited_origin_is_listed_as_on_stock_and_no_page_learns_of_the_read(firefox_binary):
@@ -216,7 +223,7 @@ def test_every_visited_origin_is_listed_as_on_stock_and_no_page_learns_of_the_re
     expected = {origin[name]: {"k": value} for name, value in
                 (("left", "left"), ("framed", "first party"), ("worker", "worker"), ("open", "open"))}
     assert _values(stock["state"]) == expected, "broken control: stock told %r" % stock
-    assert ours["state"] == stock["state"], "ours %r, stock %r" % (ours, stock)
+    assert _keys_in_any_order(ours["state"]) == _keys_in_any_order(stock["state"]), "ours %r, stock %r" % (ours, stock)
     assert (ours["asked"], ours["heard"], ours["pages"]) == ([], 0, 2), "ours %r" % ours
 
 
