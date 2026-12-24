@@ -104,6 +104,13 @@ EDITS["FrameTree.js"] += [
      "        if (!frame)\n          return;\n        frame._pendingNavigationId = helper.toProtocolNavigationId(loadIdentifier);\n"),
     ("' pend ' + f?._pendingNavigationId + m", "' pend ' + f?._pendingNavigationId + ' W=' + f?._wlog + m"),
 ]
+# The fix under trial (source branch e79/frame-commit): ask the docshell for its interface before the frame lookup.
+EDITS["FrameTree.js"] += [
+    ("      helper.addObserver((docShell, topic, loadIdentifier) => {\n",
+     "      helper.addObserver((docShell, topic, loadIdentifier) => {\n        docShell.QueryInterface(Ci.nsIDocShell);\n"),
+    ("      helper.addObserver((docShell, topic, payload) => {\n",
+     "      helper.addObserver((docShell, topic, payload) => {\n        docShell.QueryInterface(Ci.nsIDocShell);\n"),
+]
 done = {}
 for jar in [ff / "omni.ja", ff / "browser" / "omni.ja"]:
     entries = read_jar(jar)
