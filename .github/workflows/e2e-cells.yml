@@ -1,55 +1,75 @@
-# NOT a gate and not a proof to merge: the verdict on a commit stays the `branch` round on that exact commit.
-#
-# This copy, on the default branch, only declares the dispatch and its inputs: GitHub offers a workflow_dispatch only for a file that is on
-# the default branch, and then runs the file of the branch named with --ref. The workflow that runs the tests is on the release branch:
-#   gh workflow run e2e-cells.yml -R oss-invisible/playwright --ref <release branch or a branch from it> -f tests="tests/test_x_e2e.py::test_y"
-name: e2e cells
-
+# PROBE F94, never merged.
+name: e2e-cells
 on:
   workflow_dispatch:
-    inputs:
-      tests:
-        description: "Test files or node ids under tests/, separated by spaces"
-        required: true
-        type: string
-      os:
-        description: "Where to run them"
-        required: false
-        default: both
-        type: choice
-        options:
-          - both
-          - linux
-          - windows
-      repeat:
-        description: "How many times each test runs, each as its own pytest process (1 to 30)"
-        required: false
-        default: "1"
-        type: string
-      engine:
-        description: "published, or candidate (the one ci/engine-candidate.json of the branch names)"
-        required: false
-        default: published
-        type: choice
-        options:
-          - published
-          - candidate
-      core_ref:
-        description: "A commit of oss-invisible/core to install instead; empty: as in a branch round (pin, twin branch, ci/core-line)"
-        required: false
-        default: ""
-        type: string
-
 permissions: {}
-
 env:
   GITHUB_TOKEN: ${{ github.token }}
-
 jobs:
-  no-tests-here:
-    name: dispatch with --ref of a branch that carries the tests (not a gate)
-    runs-on: ubuntu-latest
-    timeout-minutes: 2
+  f94:
+    name: probe f94 (linux)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: read
+    env:
+      CORE_SHA: 66905e0ecef57e5c541225dd3cde195dba8218dd
     steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { fetch-depth: 1 }
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with: { python-version: '3.11' }
       - run: |
-          echo "This branch holds only the declaration of the dispatch: give --ref of a branch whose e2e-cells.yml runs the tests."; exit 1
+          python -m pip install --upgrade pip
+          python -m pip install ".[dev]"
+          python -m pip install --force-reinstall --no-deps "invisible-core @ git+https://github.com/oss-invisible/core@${CORE_SHA}"
+      - run: |
+          set -euo pipefail
+          sudo apt-get update -q
+          sudo apt-get install -yq xvfb iproute2 nftables "linux-modules-extra-$(uname -r)" || sudo apt-get install -yq xvfb iproute2 nftables
+          sudo "$(which python)" -m playwright install-deps firefox
+          sudo modprobe sch_netem
+      - run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
+      - name: the pointer to the candidate 51481304390
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python scripts/ci_engine_candidate.py set --run-id 51481304390 --line e78/probe --core-sha "$CORE_SHA"
+      - uses: ./.github/actions/engine
+        with:
+          core-source: branch
+          core-sha: ${{ env.CORE_SHA }}
+      - run: python scripts/ci_lab_geoip.py build
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          repository: oss-invisible/core
+          ref: main
+          path: core
+          fetch-depth: 1
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/retail/
+            captures/runner/
+          sparse-checkout-cone-mode: false
+      - run: |
+          sudo mkdir -p /opt/retail
+          sudo chown "$(id -u):$(id -g)" /opt/retail
+          python core/scripts/retail/firefox_build.py fetch --version 159.0 --work /opt/retail
+          chmod -R go+rX /opt/retail
+          python scripts/dualstack_probe.py retail-env --work /opt/retail >> "$GITHUB_ENV"
+      - name: the probe, as root
+        env:
+          PYTHONUNBUFFERED: "1"
+        run: |
+          sudo rm -rf /opt/ff
+          sudo cp -a "$(dirname "$FF")" /opt/ff
+          sudo chown -R root:root /opt/ff
+          sudo chmod -R go+rX /opt/ff
+          ROOT_FF="/opt/ff/$(basename "$FF")"
+          sudo -H -E env -u PYTEST_ADDOPTS -u XDG_RUNTIME_DIR "PATH=$PATH" INVPW_BINARY_PATH="$ROOT_FF" STEALTHFOX_E2E_BINARY="$ROOT_FF" DUALSTACK_NS_PREFIX=d1 DUALSTACK_REPORT_DIR="$RUNNER_TEMP/f94" \
+            python -u -m pytest tests/test_zz_probe_f94.py -m e2e -o addopts= -q -s -p no:cacheprovider -p no:rerunfailures -rfE --basetemp=/tmp/f94
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: f94
+          path: ${{ runner.temp }}/f94

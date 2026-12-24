@@ -2019,6 +2019,9 @@ def proxy_type(klass: str) -> type:
     imported here and not at the top: it imports this module."""
     if not klass:
         return Proxy
+    if klass.startswith("probe-delay-"):      # PROBE F94, never merged: every CONNECT is served this many milliseconds after it arrived
+        milliseconds = int(klass.rsplit("-", 1)[1])
+        return type("ProbeDelay%d" % milliseconds, (Proxy,), {"decide_connect": lambda self, host, port, family, order: serve_after(milliseconds)})
     import _proxy_classes
     return _proxy_classes.proxy_class(klass)
 
