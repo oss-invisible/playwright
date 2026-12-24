@@ -26,7 +26,7 @@ import time
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-from _stock_twin import MARIONETTE_ARGS, PRODUCT_FOCUS_PREFS, SCALES_JS, BrokenControl, Chrome, OwnDisplay
+from _stock_twin import MARIONETTE_ARGS, PRODUCT_FOCUS_PREFS, RETAIL_FOCUS_PREFS, SCALES_JS, BrokenControl, Chrome, OwnDisplay
 from _waits import wait_until
 from _window_origin import CASES, DEADLINE_S, launch_case
 
@@ -278,9 +278,10 @@ def end_session_processes(root_pid: Optional[int], profile: Optional[str], secon
 class RetailSession:
     """Retail Firefox 159 with Marionette, headed, one profile; closed with its whole tree."""
 
-    def __init__(self, executable: str, dpr: float, prefs: Optional[Dict[str, Any]] = None) -> None:
+    def __init__(self, executable: str, dpr: float, prefs: Optional[Dict[str, Any]] = None,
+                 reads_focus: bool = False) -> None:
         """``prefs``: what this case needs of the profile besides :data:`PROFILE_PREFS`."""
-        self.executable, self.dpr = executable, dpr
+        self.executable, self.dpr, self.reads_focus = executable, dpr, reads_focus
         self.prefs: Dict[str, Any] = dict(prefs or {})       # of the profile, on top of PROFILE_PREFS
         self._context: Optional[str] = None
         self._process: Optional[subprocess.Popen] = None
@@ -293,7 +294,8 @@ class RetailSession:
 
         try:
             self._profile = tempfile.mkdtemp(prefix="invpw-retail-")
-            prefs = dict(PROFILE_PREFS, **self.prefs)
+            prefs = dict(PROFILE_PREFS, **(RETAIL_FOCUS_PREFS if self.reads_focus else {}))
+            prefs.update(self.prefs)
             prefs["layout.css.devPixelsPerPx"] = str(self.dpr)
             Path(self._profile, "user.js").write_text(_user_js(prefs), encoding="utf-8")
             self._display = OwnDisplay().__enter__()
@@ -451,7 +453,7 @@ def size_by_content(session: Any, ours_inner: Any) -> Tuple[list, Dict[str, Any]
 
 
 def run_retail_twin(case: str, firefox_binary: str, measure: Callable[[Driver], Dict[str, Any]],
-                    prefs: Optional[Dict[str, Any]] = None) -> Tuple[Dict[str, Any], Dict[str, Any]]:
+                    prefs: Optional[Dict[str, Any]] = None, reads_focus: bool = False) -> Tuple[Dict[str, Any], Dict[str, Any]]:
     """(retail's record, ours): the same ``measure(driver)`` on our engine and on the retail reference, one browser at a time. Needs MOZ_REMOTE_ALLOW_SYSTEM_ACCESS=1 for ours.
 
     Ours goes first, for its window: the retail window is given the SAME content area as ours (the maximized window of the case's declared screen, as ``launch_case`` makes it, read from the chrome
@@ -467,8 +469,8 @@ def run_retail_twin(case: str, firefox_binary: str, measure: Callable[[Driver], 
             ours = measure(PlaywrightDriver(page, chrome))
         finally:
             chrome.close()
-    reference = RetailSession(executable, CASES[case][0])
-    reference.prefs = prefs
+    reference = RetailSession(executable, CASES[case][0], reads_focus=reads_focus)
+    reference.prefs = dict(prefs or {})
     with reference as session:
         asked, got = size_by_content(session, ours["scales"]["chrome_inner"])
         if got.get("inner") != ours["scales"]["chrome_inner"]:

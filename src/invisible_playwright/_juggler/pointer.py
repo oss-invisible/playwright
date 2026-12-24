@@ -63,7 +63,7 @@ from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tupl
 from invisible_core.juggler import (
     Ev as _Ev, Step, act_nonce,
     clamp_to_viewport as _clamp,
-    fit_timeline as _fit_timeline, initial_pointer, landing_point,
+    fit_timeline as _fit_timeline, initial_pointer, landing_point, presses_where_it_is,
     path_index, plan_aimless_move, plan_approach, plan_idle, plan_scroll,
     session_hand,
     steps_from_waypoints, tail_within,
@@ -333,6 +333,8 @@ class _Aim:
     override: Optional[Dict[str, float]]
     #: Does the point fall on the element now? A point that does not is not one to walk to before the action is ready.
     lands: bool = True
+    #: The pointer already rests on the control and the action is taken from where it is: nothing to walk (`presses_where_it_is`).
+    stay: bool = False
 
     @property
     def rect(self) -> tuple:
@@ -519,12 +521,19 @@ class Pointer:
             return None
         try:
             left, top = self._border(frame_id, handle)
+            rest_ms = self.actions.pointer_rest_ms()
+            here = self._here() if rest_ms is not None else None
+            stays = here is not None and presses_where_it_is(
+                hand.persona, here, (box["x"], box["y"], box["width"], box["height"]), rest_ms)
             if isinstance(position, dict) and "x" in position and "y" in position:
                 # The caller aimed explicitly. Honour it exactly and override
                 # nothing: choosing our own point here would silently move a
                 # click the caller had every reason to think was pinned.
                 pinned = (box["x"] + left + float(position["x"]), box["y"] + top + float(position["y"]))
-                return _Aim(box, pinned, None, self._hits(frame_id, handle, *pinned))
+                return _Aim(box, pinned, None, self._hits(frame_id, handle, *pinned),
+                            stay=stays and abs(pinned[0] - here[0]) < 0.5 and abs(pinned[1] - here[1]) < 0.5)
+            if stays and self._hits(frame_id, handle, *here):
+                return _Aim(box, here, {"x": here[0] - box["x"] - left, "y": here[1] - box["y"] - top}, stay=True)
 
             landing = landing_point(
                 (box["x"], box["y"], box["width"], box["height"]),
@@ -617,6 +626,10 @@ class Pointer:
     def _walk_onto(self, aim: _Aim) -> None:
         """Spend the time budget getting the pointer to ``aim``."""
         hand = self.hand
+        if aim.stay:
+            hand.x, hand.y = aim.landing
+            hand.last_event_at = _CLOCK.now()
+            return
         bounds = self._bounds()
         budget = hand.max_seconds
 
@@ -691,6 +704,7 @@ class Pointer:
             # stops half way does not give it back: the action goes to it from
             # where the pointer got, never to the centre of the box instead.
             self._quietly(lambda: self._walk_onto(aim))
+            self._stays = aim.stay
             return aim.override
         finally:
             hand.busy = False
@@ -760,7 +774,14 @@ class Pointer:
             run(position, timeout, trial=True)
             left[0] = None if timeout is None else waiting.left(floor=0.05)
 
+        self._stays = False
         override = self.approach(frame_id, selector, position, trial, element, ready)
+        if self._stays:
+            plain = run
+
+            def run(*args, **kwargs):
+                with self.actions.resting():
+                    return plain(*args, **kwargs)
         timeout = left[0]
         if not override:
             return run(position, timeout)

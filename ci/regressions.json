@@ -6670,5 +6670,38 @@
   "fix": "oss-invisible/firefox_antidetect_patch@23ce8a9dd83c268b60f3e1e92c12e8cb6feda95c",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_cursor_wiring.py::test_every_page_is_moved_by_the_hand_of_the_session",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "each page drew a hand persona and motion style of its own, so one session moved with several hands",
+  "fix": "oss-invisible/core@33651ad6487c58e94b5daffb09ba69f54ce5e5e2",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_cursor_dispatch.py::test_the_scroll_burst_respects_the_budget",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a scroll series with a time budget ended up to 8 ms past it: the pacer held back the move next to a notch",
+  "fix": "oss-invisible/core@ef07fd091d26c49de284b03a1a50c458aedb10ba",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_a_second_press_on_the_control_does_not_move_the_mouse_e2e.py::test_a_second_click_presses_where_the_pointer_is",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a second action on the control the pointer was already on moved it to a new point first, which a hand does not do",
+  "fix": "oss-invisible/playwright@479cb9a24f9fb2fd1d293673a0e9d55cea86ee48",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
  }
 ]

@@ -381,10 +381,12 @@ def test_a_short_scroll_is_left_alone(monkeypatch):
     assert page.wheels == [(0, 1)]
 
 
-def test_the_scroll_burst_respects_the_budget(monkeypatch):
+# seeds 0 and 22: the plan ends on a move closer to the last notch than the pacer's floor
+@pytest.mark.parametrize("seed", [8, 0, 22])
+def test_the_scroll_burst_respects_the_budget(seed, monkeypatch):
     clock = VirtualClock()
     use_clock(monkeypatch, clock)
-    page, pointer = make_pointer(seed=8, max_seconds=0.5)
+    page, pointer = make_pointer(seed=seed, max_seconds=0.5)
     t0 = clock.now()
     _wheel(page, pointer, 0.0, 4000.0)
     assert clock.now() - t0 <= 0.5 + 1e-6
