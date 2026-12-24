@@ -608,13 +608,13 @@ class RetailPage:
 
 def retail_uncovered_and_covered(executable, record):
     """Windows: what a retail page reads in a window that nothing covers, then what it reads once a second retail window covers it."""
-    with RetailSession(executable, 1.0, prefs=RETAIL_AS_A_USER) as first:
+    with RetailSession(executable, 1.0, prefs={**RETAIL_AS_A_USER, "remote.prefs.recommended": False}) as first:
         covered = RetailPage(first, COVERED_TITLE)
         covering = CoveringOnWindows(covered)
         try:
             covering.leave_uncovered(covered)
             uncovered = what_runs(covered)
-            with RetailSession(executable, 1.0, prefs=RETAIL_AS_A_USER) as second:
+            with RetailSession(executable, 1.0, prefs={**RETAIL_AS_A_USER, "remote.prefs.recommended": False}) as second:
                 RetailPage(second, COVER_TITLE)
                 covering.find_the_cover(covered)
                 covering.arrange(covered)
