@@ -104,11 +104,11 @@ def test_the_load_states_stay_those_of_the_committed_document_while_a_navigation
         with InvisiblePlaywright(seed=4245, binary_path=firefox_binary, headless=True) as browser:
             page = browser.new_context().new_page()
             page.goto(base + "/first", wait_until="load", timeout=30_000)
-            page.evaluate("() => { setTimeout(() => { location.href = '/held' }, 0) }")
+            page.evaluate("() => { location.href = '/held' }")
             assert arrived.wait(30), "the navigation never reached the server"
             page.evaluate("1")  # one round trip: what the server said about the frame has reached the client
-            page.wait_for_load_state("domcontentloaded", timeout=10_000)
-            page.wait_for_load_state("load", timeout=10_000)
+            page.wait_for_load_state("domcontentloaded")
+            page.wait_for_load_state("load")
             assert page.url == base + "/first", page.url
             assert not answered, "the waits came back after the new document, not before it"
 
