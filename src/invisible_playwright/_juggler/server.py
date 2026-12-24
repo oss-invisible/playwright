@@ -7591,7 +7591,8 @@ class BrowserDispatcher(Dispatcher):
 
     def _forget_downloads_of(self, context_id: Optional[str]) -> None:
         """The end of a context: the downloads it announced and that never finished are forgotten with it."""
-        for uuid in [u for u, c in self._download_contexts.items() if c == context_id]:
+        # The reader thread writes this map at every `downloadCreated`: walk a copy.
+        for uuid in [u for u, c in list(self._download_contexts.items()) if c == context_id]:
             self._download_contexts.pop(uuid, None)
 
     # ── the persona file ────────────────────────────────────────────────────
