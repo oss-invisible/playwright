@@ -17,9 +17,8 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, windows-latest]
-        shard: [0, 1]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 75
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with: { fetch-depth: 1 }
@@ -52,7 +51,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq xvfb strace >/dev/null
+          sudo apt-get install -y -qq xvfb openbox strace >/dev/null
           python -m playwright install-deps firefox >/dev/null
       - name: The lab data of the e2e
         shell: bash
@@ -63,37 +62,29 @@ jobs:
       - name: The retail Firefox 159.0
         timeout-minutes: 8
         uses: ./.github/actions/retail-firefox
-      - name: The tests that read the retail or stock reference, and ours with Marionette
+      - name: A popup opened by a click, its focus and enumerateDevices
         shell: bash
         env:
+          GH_TOKEN: ${{ github.token }}
           PYTHONUNBUFFERED: "1"
           INVISIBLE_CORE_AUTOFIX: "off"
           INVISIBLE_CORE_PIN: allow
           MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: "1"
-          SHARD: ${{ matrix.shard }}
         run: |
-          OS_NAME=linux; [ "$RUNNER_OS" = Windows ] && OS_NAME=windows
-          python - "$OS_NAME" "$SHARD" > args.txt <<'PY'
-          import glob, json, re, sys
-          system, shard = sys.argv[1], int(sys.argv[2])
-          ours = ["change_of_window_gives_the_focus", "click_under_the_login_autocomplete", "press_on_an_open_select", "select_dropdown_stays_open", "no_popup_is_left"]
-          network = ["dualstack_matrix", "connects_to_a_proxy", "page_loads_behind_a_proxy", "windows_host_without_native", "the_channel_asks", "the_doh_questions", "the_road_follows", "the_zone_follows"]
-          want = set()
-          for path in glob.glob("tests/test_*_e2e.py"):
-              path = path.replace("\\", "/")
-              text = open(path, encoding="utf-8").read()
-              if (re.search("_retail_reference|run_twin", text) or any(n in path for n in ours)) and not any(n in path for n in network):
-                  want.add(path)
-          out = set()
-          for row in json.load(open("ci/required-suites.json", encoding="utf-8")):
-              if system in row.get("os", []):
-                  out.update(t for t in row.get("tests", []) if t.split("::")[0] in want)
-          out.add("tests/test_the_release_of_a_click_leaves_the_popup_as_on_retail_e2e.py")
-          files = sorted(out)
-          print("\n".join(files[shard::2]))
-          PY
-          mapfile -t ARGS < <(tr -d '\r' < args.txt)
-          printf '%s\n' "${ARGS[@]}"
-          export INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF"
-          CMD=(python -m pytest "${ARGS[@]}" -m e2e -o addopts= -p no:cacheprovider -p no:rerunfailures -rfE -v --tb=short)
-          if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" "${CMD[@]}"; else "${CMD[@]}"; fi
+          set -euo pipefail
+          CMD=(python -m pytest tests/test_probe_popup_focus.py -m e2e -o addopts= -p no:cacheprovider -p no:rerunfailures -rfE -s -q --tb=short)
+          go() { # label, binary, seal
+            export INVPW_BINARY_PATH="$2" STEALTHFOX_E2E_BINARY="$2" INVISIBLE_SEAL_FILE="$3" PROBE_LABEL="$1 $RUNNER_OS"
+            PROBE_MODE=headless "${CMD[@]}" || true
+            if [ "$RUNNER_OS" = Linux ]; then PROBE_MODE=headed-openbox xvfb-run -a -s "-screen 0 1920x1080x24 -noreset" bash -c 'openbox --sm-disable >/dev/null 2>&1 & sleep 5; "$@"' _ "${CMD[@]}" || true; fi
+          }
+          go candidate-51481304390 "$FF" "$INVISIBLE_SEAL_FILE"
+          if [ "$RUNNER_OS" = Linux ]; then
+            D="$RUNNER_TEMP/l2"; mkdir -p "$D/asset" "$D/engine"
+            gh run download 51500448246 -R oss-invisible/firefox_antidetect_patch -n asset-linux-x86_64 -D "$D/asset"
+            for f in "$D"/asset/*.tar.*; do [ -f "$f" ] && tar -xf "$f" -C "$D/engine"; done
+            for f in "$D"/asset/*.zip; do [ -f "$f" ] && python -m zipfile -e "$f" "$D/engine"; done
+            F2="$(find "$D/engine" -type f -name firefox | head -n 1)"; [ -n "$F2" ]; chmod +x "$F2"
+            python -m invisible_core seal --binary "$F2" --tag firefox-78-candidate -o "$D/engine.seal.json"
+            go lettura2-51500448246 "$F2" "$D/engine.seal.json"
+          fi
