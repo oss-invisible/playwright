@@ -92,7 +92,7 @@ def retail(index):
 
 
 if __name__ == "__main__":
-    sys.path.insert(0, str(Path(__file__).parent))
+    sys.path.insert(0, str(Path(__file__).parent.parent / "tests"))
     for name, run, count in (("ours", ours, 6), ("retail", retail, 3)):
         for number in range(count):
             try:

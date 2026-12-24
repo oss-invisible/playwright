@@ -16,7 +16,7 @@ jobs:
   core:
     uses: ./.github/workflows/core-on-index.yml
     with:
-      from-branch: true
+      from-branch: ${{ github.event_name == 'pull_request' || github.ref != 'refs/heads/main' }}
       caller: probe
 
   linux-deps:
@@ -92,5 +92,5 @@ jobs:
       - name: The probe
         timeout-minutes: 20
         run: |
-          printf '%s\n' 'INVPW_BINARY_PATH="${INVPW_BINARY_PATH:-$FF}" PYTHONPATH=tests python -u tests/_probe_firstpage.py' > "$RUNNER_TEMP/probe.sh"
+          printf '%s\n' 'INVPW_BINARY_PATH="${INVPW_BINARY_PATH:-$FF}" PYTHONPATH=tests python -u .github/probe_firstpage.py' > "$RUNNER_TEMP/probe.sh"
           if [ "$SYSTEM" = linux ]; then xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash "$RUNNER_TEMP/probe.sh"; else bash "$RUNNER_TEMP/probe.sh"; fi
