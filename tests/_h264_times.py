@@ -22,3 +22,12 @@ def some_delivery_order_gives(times, entered):
             return False
         taken.add(time)
     return True
+
+
+def as_windows_gives(times, entered, retail_times):
+    """The verdict on Windows: a succession of the rule whose first frame came out no earlier than retail's.
+
+    The rule alone also takes a decoder that holds no frame back, which is what a stream reordered by nobody gives. How many frames are held before the first one comes out is
+    set by the stream, not by the load: a slow decoder answers with more chunks in, never with fewer, so the first time is at most retail's.
+    """
+    return some_delivery_order_gives(times, entered) and times[0] <= retail_times[0]

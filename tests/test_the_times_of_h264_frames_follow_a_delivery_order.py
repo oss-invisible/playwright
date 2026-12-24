@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from _h264_times import some_delivery_order_gives
+from _h264_times import as_windows_gives, some_delivery_order_gives
 
 STREAMS = json.loads((Path(__file__).parent / "data" / "webcodecs_h264_times.json").read_text(encoding="utf-8"))
 #: chunk `i` of the e2e has the time 1000 - i
@@ -32,3 +32,20 @@ def test_a_succession_the_rule_cannot_give_is_refused():
     }
     for why, times in outside.items():
         assert not some_delivery_order_gives(times, ENTERED), why
+
+
+def test_a_decoder_that_holds_back_fewer_frames_than_retail_is_refused():
+    reordered = [stream for stream in STREAMS if stream["retail_times"][0] < 1000]
+    assert [stream["name"] for stream in reordered] == ["b1", "pyr", "p66", "tinyb"]
+    for stream in reordered:
+        entered = [1000 - i for i in range(len(stream["chunks"]))]
+        # No frame held: the rule alone takes it.
+        assert some_delivery_order_gives(entered, entered)
+        assert not as_windows_gives(entered, entered, stream["retail_times"]), stream["name"]
+    # The time of its own chunk on each frame of an I B P stream, in the order the frames are shown.
+    own = [1000, 998, 999] + ENTERED[3:]
+    assert not as_windows_gives(own, ENTERED, reordered[0]["retail_times"])
+    for stream in STREAMS:
+        entered = [1000 - i for i in range(len(stream["chunks"]))]
+        assert as_windows_gives(stream["retail_times"], entered, stream["retail_times"]), stream["name"]
+    assert as_windows_gives([999, 1000] + ENTERED[2:], ENTERED, STREAMS[0]["retail_times"])

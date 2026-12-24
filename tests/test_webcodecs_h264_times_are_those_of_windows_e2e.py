@@ -14,7 +14,8 @@ the profile, level and size: baseline 320x240 level 1.3 (7), and 64x64 level 3.0
 
 On Windows that dependence reaches the times too: each frame takes the smallest time entered so far, and when the Media Foundation decoder gives the first frame with two
 chunks in, the succession starts 999, 1000. Stock Firefox 159 does it too (1 decode in 200 of the `base` stream on a windows-latest runner). There the times are judged
-by the rule (`_h264_times.py`). On Linux our code takes from the packets only what a picture needs (`dom/media/StealthPresentationTimes`), whatever the decoder's
+by the rule (`_h264_times.py`), and the first frame must come out no earlier than retail's: how many are held back is set by the
+stream, not by the load. On Linux our code takes from the packets only what a picture needs (`dom/media/StealthPresentationTimes`), whatever the decoder's
 timing, and the succession is the one of retail.
 
 An engine before `firefox-78` answers what the host's decoder answers, so there the test asserts only that every chunk gives a frame.
@@ -29,7 +30,7 @@ from pathlib import Path
 
 import pytest
 
-from _h264_times import some_delivery_order_gives
+from _h264_times import as_windows_gives
 from _servers import LocalServer
 
 pytestmark = pytest.mark.e2e
@@ -84,7 +85,7 @@ def test_the_times_of_decoded_h264_frames_are_those_of_retail_on_windows(firefox
         if not engine_reaches("firefox-78"):
             times_hold = len(answer["times"]) == len(stream["chunks"])
         elif sys.platform == "win32":
-            times_hold = some_delivery_order_gives(answer["times"], [1000 - i for i in range(len(stream["chunks"]))])
+            times_hold = as_windows_gives(answer["times"], [1000 - i for i in range(len(stream["chunks"]))], stream["retail_times"])
         else:
             times_hold = answer["times"] == stream["retail_times"]
         if answer["errors"] or not times_hold:
