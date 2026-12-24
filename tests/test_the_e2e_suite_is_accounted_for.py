@@ -82,6 +82,8 @@ EXCLUDED = {
         (_BOTH, "wrapper.e2e.stock_twin.orb: the same fetches on Playwright's own Firefox and on ours, which only the legs of that row install; the whole-suite rows have no reference"),
     "tests/test_a_request_ends_once_and_gives_its_body_as_on_stock_e2e.py":
         (_BOTH, "wrapper.e2e.stock_twin.orb (second file): the same requests on Playwright's own Firefox and on ours, which only the legs of that row install; the whole-suite rows have no reference"),
+    "tests/test_storage_state_lists_the_localstorage_as_on_stock_e2e.py":
+        (_BOTH, "wrapper.e2e.stock_twin.orb (third file): the same steps on Playwright's own Firefox and on ours, which only the legs of that row install; the whole-suite rows have no reference"),
     "tests/test_intersection_and_lazy_loading_in_a_frame_of_another_site_e2e.py":
         (_BOTH, "wrapper.e2e.stock_twin.intersection: the same steps on a reference (Playwright's own Firefox, or retail Firefox 159 for the chrome popups) and on ours, which only the legs of that row install; the whole-suite rows have neither"),
     "tests/test_a_webgl_canvas_drawn_in_a_worker_is_not_read_upside_down_e2e.py":
@@ -207,7 +209,7 @@ EXCLUDED = {
         (_BOTH, "wrapper.e2e.host_floor: needs a Windows host below build 22000 (windows-2022), so it has its own row; Linux has no Windows resolver"),
 }
 #: Changed by hand, together with the list above: an exclusion is a test the candidate does not run, and it may not be added in silence.
-EXCLUDED_COUNT = 75
+EXCLUDED_COUNT = 76
 
 
 @functools.lru_cache(maxsize=None)
