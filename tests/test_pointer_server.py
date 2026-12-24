@@ -104,6 +104,7 @@ class FakeInjected:
         self.state_reads = 0
         self.queries = []
         self.disposed = []
+        self.scrolled = []
 
     def query_selector(self, f, selector, strict=False):
         self.queries.append(selector)
@@ -111,6 +112,12 @@ class FakeInjected:
             self.conn.current = selector
             return "el"
         return None
+
+    def scroll_element(self, f, el, align):
+        # the whole element is taken to `align`, in view or not: the retries' scroll. The boxes of this double are
+        # already in the viewport, so the geometry stays; what was asked is kept.
+        assert align in ("end", "center", "start"), align
+        self.scrolled.append((el, align))
 
     def element_states(self, f, el, states, unless_hidden=False):
         return {"ok": True}

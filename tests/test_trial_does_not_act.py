@@ -36,6 +36,7 @@ class _Injected:
         self.disposed: list = []
         self.checks = 0
         self.states_asked = 0
+        self.scrolled: list = []
 
     def query_selector(self, frame, selector, **kw):
         return "element"
@@ -54,7 +55,10 @@ class _Injected:
         return False
 
     def scroll_element(self, frame, element, align):
-        """The next attempt after a point that was not the element's: these boxes are on screen, so nothing moves."""
+        # the whole element is taken to `align`, in view or not: the retries' scroll. The box of this double is
+        # already in the viewport, so the geometry stays; what was asked is kept.
+        assert align in ("end", "center", "start"), align
+        self.scrolled.append((element, align))
 
     def check_hit_target(self, frame, element, point):
         self.checks += 1
