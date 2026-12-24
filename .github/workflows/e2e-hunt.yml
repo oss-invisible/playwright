@@ -78,7 +78,7 @@ jobs:
   core:
     uses: ./.github/workflows/core-on-index.yml
     with:
-      from-branch: true
+      from-branch: ${{ github.event_name == 'pull_request' || github.ref != 'refs/heads/main' }}
       caller: hunt
   linux-deps-hunt:
     name: linux-deps-hunt
