@@ -203,8 +203,8 @@ your QR decoder from a fingerprinting probe. This package applies none at readba
   for what `privacy.resistFingerprinting` changes on a canvas read, both retrieved 2026-08-29.
 
 **See also:** [AudioContext fingerprinting](audiocontext-fingerprinting.md), where the
-same per-call mistake has the same consequence and where noise turns out to be the
-thing being detected, [what sannysoft checks](sannysoft-explained.md), whose
+same per-call mistake has the same consequence and where added noise turns out to be
+the thing being detected, [what sannysoft checks](sannysoft-explained.md), whose
 canvas-in-iframe rows are a consistency test rather than a fingerprint test, and
 [how a raw-value inspector reports the canvas and WebGL hash](canvas-webgl-readback-hash-explained.md).
 
