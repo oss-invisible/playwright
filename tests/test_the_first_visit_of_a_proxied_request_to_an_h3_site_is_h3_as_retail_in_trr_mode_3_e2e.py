@@ -53,7 +53,7 @@ The controls (``_stock_twin.BrokenControl`` otherwise, with every reading in the
 ``retail, HE off`` reads ``h3``, ``https:``, a QUIC request and no TCP one; ``retail, HE on`` reads ``h2``, ``https:``, a TCP request and no QUIC one (it connected before the record: ``NS_HTTP_USE_HAPPY_EYEBALLS`` clears the wait,
 nsHttpChannel.cpp:8381-8384); ``retail, no record`` reads ``h2``, ``https:``, a TCP request and no QUIC one. In the case ``http``: both retail arms read ``h3``, ``https:``, a QUIC request and no TCP one.
 
-The verdict. In both cases ours reads what ``retail, HE on`` reads: stock-test: tests/test_the_first_visit_of_a_proxied_request_to_an_h3_site_is_as_retail_with_happy_eyeballs_in_trr_mode_3_e2e.py::test_the_first_visit_of_a_proxied_request_to_an_h3_site_is_as_retail_with_happy_eyeballs_in_trr_mode_3_does
+The verdict. In both cases ours reads what ``retail, HE on`` reads: stock-test: tests/test_the_first_visit_of_a_proxied_request_to_an_h3_site_is_h3_as_retail_in_trr_mode_3_e2e.py::test_the_first_visit_of_a_proxied_request_to_an_h3_site_is_as_retail_with_happy_eyeballs_in_trr_mode_3_does
 
 Where it runs. The row ``wrapper.e2e.doh`` of ci/required-suites.json (Linux and Windows, the legs that install retail), on the engine under test of the series' gate.
 """

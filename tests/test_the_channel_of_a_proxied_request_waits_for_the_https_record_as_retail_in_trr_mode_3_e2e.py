@@ -25,7 +25,7 @@ The controls (``_stock_twin.BrokenControl`` otherwise, with every reading in the
 ``before``, and both fetches loaded: with Happy Eyeballs off the channel waits for the record (``NS_HTTP_FORCE_WAIT_HTTP_RR``, netwerk/protocol/http/nsHttpChannel.cpp:8347) and with it on it connects as soon as the
 address is known (``NS_HTTP_USE_HAPPY_EYEBALLS``, which clears the wait, :8381-8384) and takes the record when it comes. The two retail arms differ, so the verdict tells the two behaviours apart.
 
-The verdict. Ours reads what ``retail, HE on`` reads, ``before``: stock-test: tests/test_the_channel_of_a_proxied_request_connects_as_retail_with_happy_eyeballs_in_trr_mode_3_e2e.py::test_the_channel_of_a_proxied_request_connects_as_retail_with_happy_eyeballs_in_trr_mode_3_does
+The verdict. Ours reads what ``retail, HE on`` reads, ``before``: stock-test: tests/test_the_channel_of_a_proxied_request_waits_for_the_https_record_as_retail_in_trr_mode_3_e2e.py::test_the_channel_of_a_proxied_request_connects_as_retail_with_happy_eyeballs_in_trr_mode_3_does
 
 Where it runs. The row ``wrapper.e2e.doh`` of ci/required-suites.json (Linux and Windows, the legs that install retail), on the engine under test of the series' gate.
 """

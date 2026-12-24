@@ -1,7 +1,7 @@
 """What the three e2e files that compare ours behind a SOCKS5 proxy with retail Firefox 159 in TRR mode 3 have in common (no pytest test in here, no fixture).
 
 The files are ``test_a_proxied_request_is_upgraded_by_the_https_record_as_retail_in_trr_mode_3_e2e.py``, ``test_a_slow_doh_ends_a_lookup_at_the_trr_only_timeout_as_retail_in_trr_mode_3_e2e.py`` and
-``test_the_channel_of_a_proxied_request_connects_as_retail_with_happy_eyeballs_in_trr_mode_3_e2e.py``. Each opens the lab of ``_proxy_lab`` (one FakeDoh, one CA, the plain page, the TLS site and the h2 site, the lab proxies),
+``test_the_channel_of_a_proxied_request_waits_for_the_https_record_as_retail_in_trr_mode_3_e2e.py``. Each opens the lab of ``_proxy_lab`` (one FakeDoh, one CA, the plain page, the TLS site and the h2 site, the lab proxies),
 starts retail Firefox 159 directly connected with DoH to the FakeDoh (``network.trr.mode`` 3) and ours behind the SOCKS5 lab proxy as the product launches it, and reads the same thing in each.
 
 What is here is only what the three would copy: the prefs of a retail user's Firefox that the lab's retail browser needs besides
