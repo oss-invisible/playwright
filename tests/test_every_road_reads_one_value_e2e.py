@@ -88,7 +88,7 @@ def _declared(seed: int, locale: str) -> dict:
 
     def css(*pixels):
         """The core declares the screen in device pixels; a page reads CSS pixels."""
-        return [round(p * unit / 60) for p in pixels]
+        return [int(p * unit / 60 + 0.5) for p in pixels]
 
     # The GPU is not here: the renderer string a page reads is Firefox's own rendering of the declared card, not the declared string.
     return {"screen.size": css(screen.width, screen.height), "win.dpr": 60 / unit,
@@ -136,7 +136,9 @@ def retail_at():
 
     def read(seed: int):
         if sys.platform == "win32":
-            scale = _declared(seed, "en-US")["win.dpr"]
+            from invisible_core import generate_profile
+
+            scale = generate_profile(seed=seed).screen.dpr  # the scale Windows names, as ours is told
             if scale not in by_scale:
                 with served() as (sites, top):
                     with RetailSession(retail_executable(), scale, RETAIL_PREFS, reads_focus=True) as session:
