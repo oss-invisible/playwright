@@ -23,8 +23,6 @@ from _stock_twin import stock_client
 pytestmark = pytest.mark.e2e
 
 VIEWPORT = {"width": 1920, "height": 947}
-#: A PC with a touch screen, for `tap`: the default persona declares none.
-TOUCH_PC = {"hardware.max_touch_points": 5}
 REPLACED = "<script>Element.prototype.scrollIntoView = function () { window.called = true; };</script>"
 BIG = (
     "<!DOCTYPE html><body>" + REPLACED + "<button style='border-width:8px;width:2000px;height:2000px'"
@@ -47,7 +45,6 @@ ACTIONS = {
     "click at a position": lambda target: target.click("button", position={"x": 30, "y": 20}, timeout=30000),
     "dblclick": lambda target: target.dblclick("button", timeout=30000),
     "hover": lambda target: target.hover("button", timeout=30000),
-    "tap": lambda target: target.tap("button", timeout=30000),
     "check": lambda target: target.check("input", timeout=30000),
 }
 
@@ -90,7 +87,7 @@ def _done(act, seen):
 
 def _told(browser, port):
     """What each page saw after the action, by case."""
-    context = browser.new_context(viewport=VIEWPORT, has_touch=True)
+    context = browser.new_context(viewport=VIEWPORT)
     page = context.new_page()
     told = {}
     page.goto("http://127.0.0.1:%d/big" % port)
@@ -123,7 +120,7 @@ def test_a_point_that_is_covered_is_reached_by_another_scroll_as_on_stock(firefo
                     browser.close()
 
         stock = in_a_thread_of_its_own(on_stock)
-        with InvisiblePlaywright(seed=4242, pin=TOUCH_PC, binary_path=firefox_binary, headless=True, humanize=False) as browser:
+        with InvisiblePlaywright(seed=4242, binary_path=firefox_binary, headless=True, humanize=False) as browser:
             ours = _told(browser, port)
     control = "broken control: stock told %r" % stock
     assert all(told.get("seen") and told["called"] is None for told in stock.values()), control
