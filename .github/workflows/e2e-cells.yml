@@ -84,8 +84,8 @@ jobs:
           sudo chown -R root:root /opt/ff
           sudo chmod -R go+rX /opt/ff
           ROOT_FF="/opt/ff/$(basename "$FF")"
-          sudo -H -E env -u PYTEST_ADDOPTS -u XDG_RUNTIME_DIR "PATH=$PATH" INVPW_BINARY_PATH="$ROOT_FF" STEALTHFOX_E2E_BINARY="$ROOT_FF" DUALSTACK_NS_PREFIX=d1 DUALSTACK_REPORT_DIR="$RUNNER_TEMP/f94" \
-            python -u -m pytest tests/_probe_f94.py -m e2e -o addopts= -q -s -p no:cacheprovider -p no:rerunfailures -rfE --basetemp=/tmp/f94
+          sudo -H -E env -u PYTEST_ADDOPTS -u XDG_RUNTIME_DIR "PATH=$PATH" INVPW_BINARY_PATH="$ROOT_FF" STEALTHFOX_E2E_BINARY="$ROOT_FF" DUALSTACK_NS_PREFIX=d1 GEOIP_USED_OUT="$RUNNER_TEMP/geoip-used-f94.json" DUALSTACK_REPORT_DIR="$RUNNER_TEMP/f94" \
+            python -u -m pytest tests/test_f94_tunnel_cost_e2e.py -k 30_ms -m e2e -o addopts= -q -s -p no:cacheprovider -p no:rerunfailures -rfE --basetemp=/tmp/f94
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
