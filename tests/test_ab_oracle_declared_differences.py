@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import collections
 import copy
+import fnmatch
 import hashlib
 import json
 import re
@@ -187,13 +188,17 @@ def test_the_live_rows_of_the_mouse_offsets_are_the_same_set_in_another_order():
     assert all("accept_language." in r["leaf"] or r["leaf"] == "state.normal.events.mousemove" for r in live), "a new kind of exact row is judged with its own assertions here"
     assert [(r["os"], r["leaf"], r["channel_max"]) for r in ab.load_families(FILE)] == [("linux", "control.webgl[12]", 2), ("windows", "control.webgl[12]", 2)]
     digests = ab.load_digests(FILE)
-    assert dict(collections.Counter(r["os"] for r in digests)) == {'linux': 17, 'windows': 229}
-    assert collections.Counter((r["os"], r["cause"]) for r in digests) == {("linux", "the new fonts of the package drawn by FreeType (F100)"): 6, ("linux", "the fonts of the 78 engine"): 11, ("windows", "the fonts of the 78 engine"): 229}
+    assert dict(collections.Counter(r["os"] for r in digests)) == {'linux': 65, 'windows': 233}
+    assert collections.Counter((r["os"], r["cause"]) for r in digests) == {("linux", "the new fonts of the package drawn by FreeType (F100)"): 50, ("linux", "the fonts of the 78 engine"): 11, ("windows", "the fonts of the 78 engine"): 229, ("linux", "the generics of the 78 engine from the font preferences of Windows"): 4, ("windows", "the generics of the 78 engine from the font preferences of Windows"): 4}
     listed = "\n".join(sorted(r["os"] + " " + r["leaf"] for r in digests))
-    assert hashlib.sha256(listed.encode()).hexdigest() == "bfaeb92488feebd55ec1727ccc072fe0be8de645bb08d1fa0f4d7ae931caf6c4", "a leaf added to the digest rows, or taken out, is judged here"
-    assert all(r["leaf"].startswith("text.") and r["count"] > 0 and r["test"] == FONT_STUDY and "study/textleaves-data 160c31a" in r["reason"] for r in digests), "a digest row is a text leaf of the fonts with its measure"
+    assert hashlib.sha256(listed.encode()).hexdigest() == "125ddc63944a43fab79fc0d8f973efdd10a178767f4ced0f708d43d2cbd02793", "a leaf added to the digest rows, or taken out, is judged here"
+    text = [r for r in digests if r["leaf"].startswith("text.")]
+    assert all(r["count"] > 0 and r["test"] == FONT_STUDY and "study/textleaves-data 160c31a" in r["reason"] for r in text), "a digest row is a text leaf of the fonts with its measure"
+    ab_rows = sorted(r["os"] + " " + r["leaf"] for r in digests if r not in text)
+    assert ab_rows == sorted("%s ab.launch.%s.canvas.measure" % (o, p) for o in ("linux", "windows") for p in ("top", "iframe_cross", "iframe_srcdoc", "bfcache")), "of the ab. leaves only the widths retail was measured on"
+    assert not any(r["os"] == "linux" and fnmatch.fnmatchcase("text.pangram-a.Sitka Small", r["leaf"]) for r in digests), "Sitka Small on Linux is not FreeType alone: it is not declared until it is read on the next engine"
     families = sorted(r["os"] + " " + r["leaf"] for r in digests if "*" in r["leaf"])
-    assert families == ["linux text.%s.*" % name for name in ("canvas", "char", "emoji", "fallback", "metrics", "pangram-a")], "only the leaves FreeType draws are held by family"
+    assert families == ["linux text.%s.*" % name for name in ("canvas", "char", "emoji", "fallback", "metrics")], "only the leaves FreeType draws are held by family"
     mine = [r for r in live if r["leaf"] == "state.normal.events.mousemove"]
     assert sorted((r["os"], r["seed"], r["dpr"]) for r in mine) == [(o, s, d) for o in ("linux", "windows") for s, d in ((10, 1.25), (323, 2.5))]
     for row in mine:
