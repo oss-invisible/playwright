@@ -24,8 +24,10 @@ import time
 from types import SimpleNamespace
 
 import pytest
+from invisible_core.seedmix import sub_seed
 
-from invisible_core.juggler import PageActs
+from invisible_core.juggler import PageActs, PointerPersona
+from invisible_core.juggler import _behaviour as core_behaviour
 from invisible_core.juggler import _stroke
 from invisible_core.juggler import actions as core_actions
 from invisible_core.juggler.actions import Actions
@@ -283,8 +285,34 @@ def _libm_free(events):
 # 1. Through the server, a plain action draws what the client used to draw
 # ═══════════════════════════════════════════════════════════════════════════
 
+def _as_the_golden_was_recorded(monkeypatch):
+    """The golden holds the walks of 5d9ad70, whose hand was one per PAGE: seed
+    mixed with the page number, curves numbered by the generator's own count.
+    The session holds one hand now (`session_hand`, its own tests), so the
+    golden proves what is left of it, that the server delivers what the client
+    delivered for the same hand, and the old hand is rebuilt here for it."""
+    real_hand = pointer_mod._Hand
+
+    def hand_of_the_page(session_seed, number, budget_s, factory, synced):
+        ordinal = int(number)
+        h = (int(session_seed) & 0xFFFFFFFF) * 0x9E3779B1
+        h = (h ^ ((ordinal & 0xFFFF) * 0x85EBCA6B)) & 0xFFFFFFFF
+        high = ordinal >> 16
+        while high > 0:
+            h = ((h ^ (high & 0xFFFF)) * 0xC2B2AE35) & 0xFFFFFFFF
+            high >>= 16
+        h ^= h >> 16
+        return real_hand(h & 0x7FFFFFFF, 0, budget_s, factory, synced)
+
+    monkeypatch.setattr(real_hand, "_next_path", lambda self: None)
+    monkeypatch.setattr(pointer_mod, "session_hand",
+                        lambda seed, factory: (PointerPersona.from_seed(seed), factory(seed)))
+    monkeypatch.setattr(pointer_mod, "_Hand", hand_of_the_page)
+    monkeypatch.setattr(core_behaviour, "path_index", lambda act, nonce: nonce)
+
+
 @pytest.mark.parametrize("name", sorted(GOLDEN))
-def test_a_plain_action_draws_the_walk_the_client_used_to_draw(clock, name):
+def test_a_plain_action_draws_the_walk_the_client_used_to_draw(clock, monkeypatch, name):
     """Same seed, same page number, same targets, same idle gaps: the engine
     receives the same events at the same instants as from the client-side
     walk of 5d9ad70. One test per session of the golden: clicks, hovers, a
@@ -292,6 +320,7 @@ def test_a_plain_action_draws_the_walk_the_client_used_to_draw(clock, name):
     a tight cap, a landing the server refuses, an explicit move, a
     `Mouse.click` and three wheels."""
     spec = GOLDEN[name]["spec"]
+    _as_the_golden_was_recorded(monkeypatch)
     page = build_page(clock, _boxes_of(name), seed=spec["seed"],
                       number=spec["number"], budget=spec["budget"],
                       hits=spec.get("hits", "all"))
@@ -563,11 +592,11 @@ def test_another_seed_or_another_page_walks_differently(clock):
     assert _first_move(clock, 4242, 1) != base
 
 
-def test_the_motion_seed_is_the_pages_own(clock, monkeypatch):
-    """One derivation for the session seed and the page number, the client's
-    (`_cursor.page_motion_seed`)."""
+def test_the_hand_is_the_sessions_and_the_page_keeps_its_number(clock, monkeypatch):
+    """The generator takes the session seed; the page number goes to the streams."""
     page = build_page(clock, _boxes_of("x"), seed=4242, number=3, budget=0.75)
-    assert page.pointer.hand._profile.seed == _cursor.page_motion_seed(4242, 3)
+    assert page.pointer.hand._profile.seed == sub_seed(4242, "server:drag")
+    assert page.pointer.hand.page == 3
     assert page.pointer.hand.max_seconds == 0.75
 
 

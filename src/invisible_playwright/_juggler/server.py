@@ -3864,8 +3864,8 @@ class PageDispatcher(Dispatcher):
         self.viewport_unpinned = self._is_unpinned(context, opener)
         self._last_window_size: Optional[Dict[str, int]] = None
         #: ⛔ THE HAND, built where the page's number and the session's seed
-        #: meet: one stream per page, the seed the client's cursor drew from
-        #: (`_cursor.page_motion_seed`). See `pointer.py`.
+        #: meet: the hand is the session's and the page numbers the streams drawn
+        #: from it. See `pointer.py`.
         self.pointer = Pointer(
             self.actions, self.injected, self.number,
             context.browser.session_seed, context.browser.motion_budget_s,
