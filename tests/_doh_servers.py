@@ -930,6 +930,27 @@ class FakeDoh:
         self.close()
 
 
+def refused_handshake(address: Tuple[str, int], context: ssl.SSLContext, server_hostname: str, timeout: float = 10) -> ssl.SSLError:
+    """A client of ``context`` that refuses the certificate of the server at ``address``, and ends the connection in
+    order; returns the refusal. The certificate is refused with the rest of the server's flight still unread, and a socket
+    closed with unread bytes sends a reset, not a FIN: on Windows the reset discards the alert waiting at the server, which
+    then records a reset connection and no refusal of its CA. So after the alert the client closes its writing side,
+    reads to the end and only then closes."""
+    raw = socket.create_connection(address, timeout=timeout)
+    tls = context.wrap_socket(raw, server_hostname=server_hostname, do_handshake_on_connect=False)
+    try:
+        try:
+            tls.do_handshake()
+        except ssl.SSLError as refusal:
+            tls.shutdown(socket.SHUT_WR)      # drops the TLS object: what follows is read off the socket as it is
+            while tls.recv(65536):
+                pass
+            return refusal
+        raise AssertionError("the client accepted the certificate of %s:%d" % address)
+    finally:
+        tls.close()
+
+
 # --------------------------------------------------------------------------------------------------------- relaying
 def pump(source: socket.socket, sink: socket.socket, delay: float = 0.0) -> None:
     """Copy bytes from ``source`` to ``sink`` until either ends, then shut both. ``delay`` seconds wait before each
