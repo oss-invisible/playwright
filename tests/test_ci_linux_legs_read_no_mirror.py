@@ -10,7 +10,8 @@ workflows promise, checked on the files themselves:
   1. In a leg the only apt lines are `sudo apt-get $APT update` and `sudo apt-get $APT install -y --no-download --no-install-recommends $(cat
      /tmp/linux-deps/roots.txt)`, where APT names a sources list, a sources folder and a lists folder under /tmp/linux-deps-apt (and Acquire::Languages=none):
      apt reads the repository and nothing else. The sources list holds the one line `deb [trusted=yes] file:/tmp/linux-deps ./`, and the files are copied into
-     apt's archives first. No leg runs `playwright install-deps` (not even `--dry-run`: linux-deps.yml reads the table of the pin itself).
+     apt's archives first. No leg runs `playwright install-deps` or `install --with-deps` (not even
+     `--dry-run`: linux-deps.yml reads the table of the pin itself).
   2. A job that installs names a job that calls linux-deps.yml in its `needs`, downloads that job's artifact (`needs.<job>.outputs.artifact`) into /tmp/linux-deps,
      and does so BEFORE its install.
   3. A job that starts a virtual display (`xvfb-run`) installs from the artifact: a leg with no package step would run on whatever the image has.
@@ -32,7 +33,7 @@ pytestmark = pytest.mark.unit
 
 WORKFLOWS = Path(__file__).resolve().parents[1] / ".github" / "workflows"
 LINUX_DEPS = "linux-deps.yml"
-INSTALL_DEPS = r"(?<![-\w])install-deps(?![-\w])"
+INSTALL_DEPS = r"(?<![-\w])(install-deps|--with-deps)(?![-\w])"
 CALL = "uses: ./.github/workflows/linux-deps.yml"
 APT_LOCAL = ("-o Dir::Etc::SourceList=/tmp/linux-deps-apt/sources.list -o Dir::Etc::SourceParts=/tmp/linux-deps-apt/parts "
              "-o Dir::State::Lists=/tmp/linux-deps-apt/lists -o Acquire::Languages=none")
@@ -110,7 +111,7 @@ def violations(name, text):
         apt_lines = [l.strip() for l in lines if APT_WORDS.search(l)]
         for line in lines:
             if re.search(INSTALL_DEPS, line):
-                bad.append("%s %s: `playwright install-deps` installs from the archive: %s" % (name, job, line.strip()))
+                bad.append("%s %s: `playwright install-deps` or `--with-deps` installs from the archive: %s" % (name, job, line.strip()))
         for line in apt_lines:
             if line not in ALLOWED:
                 bad.append("%s %s: an apt line that is not one of the two the repository allows: %s" % (name, job, line))
@@ -207,6 +208,7 @@ def test_the_good_input_is_clean():
     (APT_UPDATE, APT_UPDATE + "          sudo apt-get $APT update -qq\n", "not one of the two"),
     (APT_UPDATE, APT_UPDATE + "          sudo \"$(which python)\" -m playwright install-deps firefox\n", "install-deps"),
     (APT_UPDATE, APT_UPDATE + "          python -m playwright install-deps --dry-run firefox\n", "install-deps"),
+    (APT_UPDATE, APT_UPDATE + "          python -m playwright install --with-deps firefox\n", "install-deps"),
     (APT_UPDATE, APT_UPDATE + "          sudo apt-get install -y gdb\n", "not one of the two"),
     (APT_UPDATE, APT_UPDATE + "          sudo apt-get install -y \\\n            gdb\n", "not one of the two"),
     (APT_UPDATE, APT_UPDATE + "          sudo apt install -y gdb\n", "not one of the two"),
@@ -331,14 +333,14 @@ def test_the_workflows_that_had_apt_in_their_legs_call_linux_deps(workflow, call
 def test_the_legs_of_e2e_yml_that_start_a_display_install_the_repository_of_the_one_list():
     jobs = jobs_of((WORKFLOWS / "e2e.yml").read_text(encoding="utf-8"))
     legs = {j for j, c in jobs.items() if "xvfb-run" in c}
-    assert legs == {"e2e-linux", "e2e-network", "e2e-network-cells", "e2e-fakeweb", "e2e-host", "e2e-page", "e2e-page-final"}, legs
+    assert legs == {"e2e-linux", "e2e-network", "e2e-network-cells", "e2e-fakeweb", "e2e-host", "e2e-load", "e2e-page", "e2e-page-final", "e2e-rows"}, legs
     for leg in legs:
         assert "linux-deps-e2e" in needs_of(jobs[leg]), leg
     pkgs = re.search(r"(?m)^      packages: (.+)$", jobs["linux-deps-e2e"]).group(1).split()
     assert {"xvfb", "strace", "gdb", "elfutils"} <= set(pkgs), "what the legs installed one by one, as one list"
 
 
-@pytest.mark.parametrize("workflow, call", [("e2e.yml", "linux-deps-e2e"), ("fakeweb.yml", "linux-deps-fakeweb"), ("e2e-hunt.yml", "linux-deps-hunt")])
+@pytest.mark.parametrize("workflow, call", [("e2e.yml", "linux-deps-e2e"), ("fakeweb.yml", "linux-deps-fakeweb"), ("e2e-hunt.yml", "linux-deps-hunt"), ("real-sites.yml", "linux-deps-real-sites")])
 def test_the_calls_that_need_install_deps_roots_name_the_pin_of_this_commit(workflow, call):
     """The roots `playwright install-deps firefox` installs come from the Playwright of the wrapper's pin, read at the commit that runs."""
     jobs = jobs_of((WORKFLOWS / workflow).read_text(encoding="utf-8"))

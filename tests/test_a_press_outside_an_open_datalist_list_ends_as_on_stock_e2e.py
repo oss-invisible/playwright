@@ -142,7 +142,7 @@ def test_a_press_outside_an_open_datalist_list_ends_as_on_stock(firefox_binary, 
     monkeypatch.setenv("MOZ_REMOTE_ALLOW_SYSTEM_ACCESS", "1")      # the chrome-scope reads
     with Sites() as sites:
         sites.route("A", "/page", PAGE)
-        stock, ours = run_twin(case, firefox_binary, lambda page, chrome: _steps(sites, page, chrome))
+        stock, ours = run_twin(case, firefox_binary, lambda page, chrome: _steps(sites, page, chrome), reads_focus=True)
     differing = differences(stock["press"], ours["press"], None, "press")
     assert not differing, (
         "%s: a press outside the open list of a datalist ends otherwise on ours than on stock (the page's events as [type, target, trusted], the state of #PopupAutoComplete after, the focused element):\n  %s%s"

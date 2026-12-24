@@ -257,10 +257,10 @@ jobs:
       - name: Install the core of the candidate, then the wrapper
         run: |
           python -m pip install --upgrade pip
-          python -m pip install "invisible-core @ git+https://github.com/oss-invisible/core@0ff6b6e09c8289bb121850946c6e7cd92cbdc4d1"
+          python -m pip install "invisible-core @ git+https://github.com/oss-invisible/core@b78feea18429749cb4c40a867f98196777884994"
           python -m pip install ".[dev]"
           python -m pip install "playwright==$(cat scripts/playwright_pin.txt)"
-          python -m pip install --no-deps --force-reinstall "invisible-core @ git+https://github.com/oss-invisible/core@0ff6b6e09c8289bb121850946c6e7cd92cbdc4d1"
+          python -m pip install --no-deps --force-reinstall "invisible-core @ git+https://github.com/oss-invisible/core@b78feea18429749cb4c40a867f98196777884994"
       - name: The Linux packages
         if: runner.os == 'Linux'
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
@@ -285,7 +285,7 @@ jobs:
         uses: ./.github/actions/engine
         with:
           core-source: branch
-          core-sha: 0ff6b6e09c8289bb121850946c6e7cd92cbdc4d1
+          core-sha: b78feea18429749cb4c40a867f98196777884994
       - name: The GeoIP database
         run: python scripts/ci_lab_geoip.py build
       - name: Closed tabs, 12 minutes, 3 processes

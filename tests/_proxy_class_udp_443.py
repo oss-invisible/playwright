@@ -197,7 +197,7 @@ def probe_through(proxy_host: str, proxy_port: int, stun_host: str, guard_s: flo
         found["associated"] = True
         relay = (socket.inet_ntoa(reply[4:8]), struct.unpack(">H", reply[8:10])[0])
         datagrams = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        datagrams.bind(("", 0))
+        datagrams.bind((control.getsockname()[0], 0))  # the address the control connection left from, not every interface
         transaction = b"labrelay0001"
         datagrams.sendto(_udp_header(stun_host, dropped) + binding_request(b"labrelay0000"), relay)
         datagrams.sendto(_udp_header(stun_host, carried) + binding_request(transaction), relay)

@@ -235,7 +235,7 @@ class _Page:
     """The `PageDispatcher` seen from the numbering: what it was given."""
 
     def __init__(self, server, context, session, target_id, number,
-                 opener=None, is_gone=None):
+                 opener=None, is_gone=None, hold_initial_commit=False, popup=False):
         self.target_id = target_id
         self.number = number
         self.opener = opener
@@ -247,7 +247,7 @@ class _Page:
     def wait_until_ready(self, timeout=None):
         pass          # the engine of this test says Page.ready at once
 
-    def settle_events(self):
+    def settle_events(self, timeout=5.0):
         pass
 
     def announce(self, context, replay):

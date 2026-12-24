@@ -34,7 +34,10 @@ reads them) is red until `write` has been run again.
 from __future__ import annotations
 
 import argparse
+import contextlib
+import functools
 import hashlib
+import importlib
 import itertools
 import json
 import os
@@ -64,7 +67,7 @@ DIMENSIONS = {
                      P + "screen.avail_device_height", "layout.css.devPixelsPerPx"),
     "dpr": ("layout.css.devPixelsPerPx", P + "screen.frame_border", P + "screen.popup_ui", P + "screen.popup_client_top"),
     "cores": (P + "hw_concurrency",),
-    "audio": (P + "audio.sample_rate", P + "audio.output_latency_ms", P + "audio.max_channel_count"),
+    "audio": ("media.cubeb.force_sample_rate", P + "audio.output_latency_ms", P + "audio.max_channel_count"),
     "codecs": ("media.av1.enabled", "media.encoder.webm.enabled", "media.mp4.enabled", "media.webm.enabled",
                P + "media.decode_support"),
     "dark_theme": ("ui.systemUsesDarkTheme", "layout.css.prefers-color-scheme.content-override"),
@@ -78,6 +81,8 @@ ALL_DIMENSIONS = tuple(DIMENSIONS) + PROFILE_DIMENSIONS
 EXCLUDED = {
     P + "media.enumeration_ms": "the time of the first enumerateDevices(): a draw from its own stream, hundreds of values, "
                                 "no class of seeds to cover",
+    P + "storage.disk_capacity_kib": "the size of the volume: a disk size and the partitions beside it, each a draw of its "
+                                     "own stream, thousands of values, and the quota a page reads is the cap on every one",
 }
 #: Prefs that are a function of a dimension: {pref: the dimension}. They are not part of the dimension's value (so the
 #: stored features do not depend on which core emits them) and compute() CHECKS that, across the seeds, each takes exactly
@@ -136,19 +141,51 @@ def seed_features(seed: int) -> tuple:
     return features, {k: json.dumps(v, sort_keys=True) for k, v in prefs.items()}
 
 
+#: (module of the core, function) read again for every seed although nothing of it can change while a range is computed: the GPU pool from its
+#: data files, the list of the system's zones, and the path of a branding archive. They were a third of the time of compute() (4.2 ms a seed, 2.9 with them read once).
+READ_ONCE = (("invisible_core._webgl_personas", "_gpu_pool"), ("invisible_core.prefs", "_iana_zones"), ("invisible_core.prefs", "branding_archive"))
+
+
+def _reader(module_name: str):
+    """The module of the core that looks a name of READ_ONCE up: where invisible_core.prefs is a package, that is its session module."""
+    if module_name == "invisible_core.prefs":
+        try:
+            return importlib.import_module("invisible_core.prefs.session")
+        except ModuleNotFoundError:
+            pass
+    return importlib.import_module(module_name)
+
+
+@contextlib.contextmanager
+def _core_read_once():
+    """READ_ONCE answered from a cache while the block runs, and the core's own functions back after it. The values are the ones the core gives:
+    the stored file is compared byte for byte with what this computes."""
+    saved = []
+    try:
+        for module_name, name in READ_ONCE:
+            module = _reader(module_name)
+            saved.append((module, name, getattr(module, name)))
+            setattr(module, name, functools.lru_cache(maxsize=None)(getattr(module, name)))
+        yield
+    finally:
+        for module, name, function in saved:
+            setattr(module, name, function)
+
+
 def _range(bounds: tuple) -> tuple:
     """(features per seed, {pref: up to 3 distinct values}) for seeds lo..hi-1."""
     lo, hi = bounds
     features, seen = {}, {}
-    for seed in range(lo, hi):
-        f, prefs = seed_features(seed)
-        features[seed] = f
-        for k, v in prefs.items():
-            s = seen.setdefault(k, set())
-            if len(s) < 3:
-                s.add(v)
-        for k in set(seen) - set(prefs):  # a pref this seed does not have varies too
-            seen[k].add("<absent>")
+    with _core_read_once():
+        for seed in range(lo, hi):
+            f, prefs = seed_features(seed)
+            features[seed] = f
+            for k, v in prefs.items():
+                s = seen.setdefault(k, set())
+                if len(s) < 3:
+                    s.add(v)
+            for k in set(seen) - set(prefs):  # a pref this seed does not have varies too
+                seen[k].add("<absent>")
     return features, seen
 
 

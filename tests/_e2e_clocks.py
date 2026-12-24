@@ -586,8 +586,9 @@ class _Reader(ast.NodeVisitor):
 
     def visit_If(self, node: ast.If) -> None:
         """``bound`` in a judge that hands its problems back as sentences instead of asserting: ``if wall > first + MARGIN_MS: problems.append(...)`` is the same verdict
-        on the machine as the assert. Only an ``if`` that REPORTS (appends, raises, fails) counts: the other ifs of a test are its logic."""
+        on the machine as the assert. Only an ``if`` that REPORTS (appends, raises, fails, returns a ``Difference``) counts: the other ifs of a test are its logic."""
         reports = any(isinstance(sub, ast.Raise) or (isinstance(sub, ast.Call) and _dotted(sub.func).rsplit(".", 1)[-1] in ("append", "fail"))
+                      or (isinstance(sub, ast.Return) and isinstance(sub.value, ast.Call) and _dotted(sub.value.func).rsplit(".", 1)[-1] == "Difference")
                       for stmt in node.body for sub in ast.walk(stmt))
         if reports:
             for found in self._upper_bounds(node.test, violated=True):

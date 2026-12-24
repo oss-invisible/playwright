@@ -196,6 +196,6 @@ def test_a_select_dropdown_opens_at_its_element_as_on_retail(firefox_binary, mon
     with Sites() as sites:
         sites.route("A", "/page", lambda handler: TOP % sites.url("B", "/select"))
         sites.route("B", "/select", FRAME)
-        retail, ours = run_retail_twin(case, firefox_binary, lambda driver: _steps(sites, driver, case))
+        retail, ours = run_retail_twin(case, firefox_binary, lambda driver: _steps(sites, driver, case), reads_focus=True)
     message = _verdict(case, retail, ours)
     assert not message, message

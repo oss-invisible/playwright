@@ -8,6 +8,7 @@ receive.
 from __future__ import annotations
 
 from invisible_core.juggler import _pacing
+from invisible_core.juggler.actions import Actions
 from invisible_playwright._juggler import pointer as pointer_mod
 from invisible_playwright._juggler.pointer import Pointer
 
@@ -50,6 +51,10 @@ class FakeActions:
         self._page = page
         self.position = (0.0, 0.0)
 
+    def pointer_rest_ms(self):
+        """No event of the core's goes through this stand-in, so the pointer has never rested."""
+        return None
+
     def move(self, x, y, steps=1):
         self._page.moves.append((round(x, 4), round(y, 4)))
         self.position = (x, y)
@@ -69,8 +74,12 @@ class FakeActions:
             self._page.wheels.append((dx, dy))
         return _pacing.drive(evs, move, emit_wheel=wheel, emit_last=emit_last, now=now, sleep=sleep, origin=origin, timed=True)
 
-    def wheel(self, dx, dy):
-        self._page.wheels.append((dx, dy))
+    #: The core's own series of notches, over this stand-in: a notch is worth what a retail page's is, and lands in `wheels`.
+    wheel = Actions.wheel
+
+    def _notch(self, notch_x, notch_y):
+        self._page.wheels.append((notch_x, notch_y))
+        return 102
 
     def hit_target(self, frame_id, element, point):
         self._page.hit_asked.append((frame_id, element, point))

@@ -128,7 +128,7 @@ def test_the_release_being_made_carries_only_its_own_properties():
     """firefox-68 holds the tests of the property it carries (networkidle: the held cut of a committed navigation); firefox-69 has a row only for the
     tests that wait for it (the engine's word that a navigation moved to another process; generate mode does not start Glean); firefox-73 holds the two tests that wait for it (a request a route holds ends with its
     page; page.request_gc() releases the pages the back-forward cache holds); firefox-74 holds the three tests that wait for it (a name whose lookup fails is loaded by name; behind an HTTP or HTTPS proxy the time
-    of resolving a new name is DNS time; a lookup whose first DoH connection the proxy refused is asked again); firefox-78 holds the tests that wait for it (behind a proxy the lookup holds the new connection and is its DNS phase; a proxy that stops taking the credentials ends the lookup; a click reaches what a scrolling box hides; the declared audio context values; the HTML of a copy as on Windows; a backslash in a private file system name; a DoH that did not answer at the birth of a road is asked again; a repeated response header keeps its lines; an inserted text is born before its handler; audio runs with no device; close presses count as on Windows; the declared pointer of a touch PC; decodingInfo with a key system; the declared WebGL limits are enforced; a canvas a worker draws is not read upside down); no other release has a row until a test waits for it."""
+    of resolving a new name is DNS time; a lookup whose first DoH connection the proxy refused is asked again); firefox-78 holds the tests that wait for it (behind a proxy the lookup holds the new connection and is its DNS phase; a proxy that stops taking the credentials ends the lookup; a click reaches what a scrolling box hides; the declared audio context values; the HTML of a copy as on Windows; a backslash in a private file system name; a DoH that did not answer at the birth of a road is asked again; a repeated response header keeps its lines; an inserted text is born before its handler; audio runs with no device; close presses count as on Windows; the declared pointer of a touch PC; decodingInfo with a key system; the declared WebGL limits are enforced; a canvas a worker draws is not read upside down; a DoH slow to open a connection is confirmed and one too slow for a lookup is not); no other release has a row until a test waits for it."""
     registry = _registry()
     assert sorted(registry) == ["firefox-68", "firefox-69", "firefox-73", "firefox-74", "firefox-78"]
     assert sorted(registry["firefox-68"]["files"]) == ["tests/test_a_page_that_moves_on_e2e.py", "tests/test_fakeweb_p2_e2e.py"]
@@ -152,8 +152,11 @@ def test_the_release_being_made_carries_only_its_own_properties():
                                                        "tests/test_close_clicks_count_as_on_windows_e2e.py",
                                                        "tests/test_copied_html_is_shaped_as_on_windows_e2e.py",
                                                        "tests/test_css_media_reads_the_declared_screen_and_pointer_e2e.py",
+                                                       "tests/test_doh_through_the_proxy_e2e.py",
                                                        "tests/test_drm_decoding_info_is_the_declared_one_e2e.py",
+                                                       "tests/test_every_road_reads_one_value_e2e.py",
                                                        "tests/test_opfs_names_refuse_a_backslash_e2e.py",
+                                                       "tests/test_the_engine_decodes_h264_and_aac_without_the_host_libavcodec_e2e.py",
                                                        "tests/test_the_name_of_a_frame_is_what_its_element_says_e2e.py",
                                                        "tests/test_webcodecs_h264_times_are_those_of_windows_e2e.py",
                                                        "tests/test_webgl_declared_limits_e2e.py"]

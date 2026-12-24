@@ -35,7 +35,7 @@ on:
   workflow_dispatch:
     inputs:
       only:
-        description: "Which job. `windows-control-a` runs only the Windows job of the keyboard shortcut (after the core of a release is on the index and its engine is published); `dualstack` runs only the jobs of the dual-stack network matrix (wrapper.e2e.dualstack.*); `all` runs the whole workflow."
+        description: "Which job. `windows-control-a` runs only the Windows job of the keyboard shortcut (after the core of a release is on the index and its engine is published); `dualstack` runs only the jobs of the dual-stack network matrix (wrapper.e2e.dualstack.*); `font-package` runs only the two jobs of the font package (the font tests against retail on windows-11-arm, and what the new engine costs against the published one); `all` runs the whole workflow."
         required: false
         default: "all"
         type: choice
@@ -43,6 +43,7 @@ on:
           - all
           - windows-control-a
           - dualstack
+          - font-package
       core_ref:
         description: "a commit of oss-invisible/core to install in the dual-stack jobs instead of the core of the round (the wheel built from the branch of the core, or the pinned core of the index), for a proof of the matrix on another core; empty: the core of the round"
         required: false
@@ -120,7 +121,7 @@ jobs:
   # THE UBUNTU PACKAGES OF THE LINUX JOBS, from Ubuntu's archive once per runner image and list (linux-deps.yml), never by a job: a run lost a green leg to its time
   # limit because a mirror served `playwright install-deps firefox` at 102 kB/s. One list for every Linux job of this file: xvfb (with xauth, its recommend, for
   # xvfb-run), strace (the fontconfig suite, the host oracle and its recorder), gdb and elfutils (the cores of a browser that did not end with 0), iproute2 and nftables
-  # (the namespaces, the NAT and the filters of the dual-stack lab), libnss3-tools (certutil: on Linux the lab's trust model is made by NSS with no browser session, never by a retail
+  # (the namespaces, the NAT and the filters of the dual-stack lab), openbox (the window manager the declared-frame e2e starts on a display of its own), libnss3-tools (certutil: on Linux the lab's trust model is made by NSS with no browser session, never by a retail
   # browser that imports the roots and ends), libavcodec60 (the H.264 decoder Firefox uses on Linux, for the WebCodecs frame-time e2e), and what
   # Playwright's install-deps names for Firefox. The jobs install its roots by name from that repository, with --no-download.
   linux-deps-e2e:
@@ -130,7 +131,7 @@ jobs:
     uses: ./.github/workflows/linux-deps.yml
     with:
       name: e2e${{ inputs.copy }}
-      packages: xvfb strace gdb elfutils iproute2 nftables libnss3-tools libavcodec60
+      packages: xvfb strace gdb elfutils iproute2 nftables libnss3-tools libavcodec60 openbox
       playwright_wrapper_ref: ${{ github.sha }}
 
   # THE e2e ON LINUX, IN PARTS. One job ran the whole Linux e2e in 24.6 minutes on a normal runner and 35.7 on a slow one (the same tests, every
@@ -143,7 +144,7 @@ jobs:
   e2e-linux:
     name: e2e (linux, part ${{ matrix.part }})
     needs: [core-on-index, linux-deps-e2e]
-    if: needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a' && inputs.only != 'dualstack'
+    if: needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a' && inputs.only != 'dualstack' && inputs.only != 'font-package'
     runs-on: ubuntu-24.04
     # 40 minutes: the job carries, besides the run of its part (limit 25: the run took 16.5 minutes in run 50515832747, part 1, and 16.2 in part 3, and 25 is that measure with its margin),
     # the steps that run the trap tests again as root (part 1: root step 8 and sandbox step 3; part 3: 12). A limit goes up only with the measure that asks for it. The limits of the
@@ -310,19 +311,20 @@ jobs:
       # /etc/resolv.conf is pointed at, which needs root, so as the runner user of a part it was missing and nothing said so.
       - name: The root e2e (wrapper.e2e.udp.exit), as root, as the gate runs them
         if: matrix.part == 1 && (success() || failure())
-        # The limit of this step is 8 minutes: about 2.5 times what it took in run 50515832747 (linux, part 1, job 155870524466): 3 min 10 s, of which the root suite 64 s (7 passed)
-        # and the trap run 125 s (59 passed). It ends a stuck run before the job does, so that the steps with `if: always()` still upload the evidence. The limits of the steps of a
-        # part, with 2 minutes for the steps that have none, add up to at most the 40 minutes of the job (tests/test_every_e2e_run_has_a_step_timeout_and_a_memory_guard.py).
-        timeout-minutes: 8
+        # The limit of this step is 10 minutes, what the other limits of the part leave of the 40 of the job. It took 3 min 10 s in run 50515832747 (linux, part 1, job 155870524466): the root suite 64 s
+        # (7 passed) and the trap run 125 s (59 passed). The 18 cases of a mute DoH came after that run; at 15 s a case they add under 5 minutes (an estimate, to be read from the first run that has them).
+        # The limit ends a stuck run before the job does, so that the steps with `if: always()` still upload the evidence. The limits of the steps of a part, with 2 minutes for the steps that have
+        # none, add up to at most the 40 minutes of the job (tests/test_every_e2e_run_has_a_step_timeout_and_a_memory_guard.py).
+        timeout-minutes: 10
         env:
           PYTHONUNBUFFERED: "1"
           # The watchdog of tests/conftest.py (see the step of part 3 below): the stack of a blocked test, in the file the watchdog step uploads.
           INVPW_TEST_WATCHDOG_FILE: ${{ runner.temp }}/e2e-watchdog.log
           # The second file of ROOT_FILES is not about the lab's exit: it runs the probe through scripts/ci_run_in_private_resolver.sh, as the two pytest runs of this step are, and holds that the file of the machine
           # stays as it was, with the trap live and after a SIGKILL. It is two tests of a few seconds each, so the limit of the step stays.
-          ROOT_FILES: tests/test_a_proxy_that_cannot_carry_udp_leaks_nothing_direct_e2e.py tests/test_the_private_resolver_hides_the_trap_from_the_machine_linux_e2e.py
+          ROOT_FILES: tests/test_a_proxy_that_cannot_carry_udp_leaks_nothing_direct_e2e.py tests/test_the_private_resolver_hides_the_trap_from_the_machine_linux_e2e.py tests/test_a_proxy_reached_over_ipv6_behind_an_exit_without_ipv6_e2e.py
           ROOT_NODES: tests/test_the_whole_udp_chain_by_name_e2e.py::test_a_turn_srflx_by_name_arrives_through_the_relay_before_the_tick
-          ROOT_TESTS: "9"
+          ROOT_TESTS: "10"
           # The tests of this suite's rows that ask for the resolver trap (the `trap` fixture, ResolverTrap, _trap_policy), by node id, run AGAIN here as root. The trap is a counting
           # resolver that /etc/resolv.conf is pointed at, which only root can do: in the rows of the parts, run as the runner user, it is missing and the assertions on the machine's
           # resolver are skipped in silence. The rows keep these tests (a test cannot leave a row of main); here INVPW_REQUIRE_TRAP=1 makes a trap that cannot run a failure.
@@ -330,6 +332,10 @@ jobs:
           # below, which cannot make a trap. Windows has no trap (tests/_leaks.py) and runs these tests once, in its rows.
           # tests/test_the_e2e_that_ask_for_the_resolver_trap_are_run_again_as_root.py derives the list from the files and holds every step that has a TRAP_NODES to it.
           TRAP_NODES: >-
+            tests/test_a_doh_that_goes_mute_e2e.py::test_a_doh_that_comes_back_takes_the_road_back
+            tests/test_a_doh_that_goes_mute_e2e.py::test_a_doh_that_stops_answering_does_not_hold_the_next_names
+            tests/test_a_doh_that_goes_mute_e2e.py::test_a_healthy_doh_is_asked_the_records_of_a_name_and_each_name_has_one_connection
+            tests/test_a_doh_that_goes_mute_e2e.py::test_a_healthy_doh_that_answers_in_three_seconds_is_no_error
             tests/test_context_proxy_only_resolves_by_doh_e2e.py::test_a_context_that_is_the_only_proxy_resolves_its_names_by_doh_through_it
             tests/test_doh_through_the_proxy_e2e.py::test_a_dead_proxy_does_not_fall_back
             tests/test_doh_through_the_proxy_e2e.py::test_a_doh_only_the_context_believes_leaves_the_name_to_the_proxy
@@ -352,7 +358,7 @@ jobs:
             tests/test_realness_behind_a_declared_exit_e2e.py::test_the_timezone_of_the_page_its_offsets_and_its_worker_are_the_exits
             tests/test_realness_behind_a_declared_exit_e2e.py::test_the_whole_browser_trusts_the_certificate_of_the_lab_doh
             tests/test_resolver_race_e2e.py::test_the_first_navigation_of_a_fresh_context_never_asks_the_system_resolver
-          TRAP_TESTS: "61"
+          TRAP_TESTS: "79"
         run: |
           sudo rm -rf /opt/ff
           sudo cp -a "$(dirname "$FF")" /opt/ff
@@ -364,6 +370,8 @@ jobs:
           # The tests that ask for the resolver trap, as root too, in a run and a junit of their own: both runs end before the count is read, so a red of one does not hide the other.
           TRAP_JUNIT="${RUNNER_TEMP}/root-trap-e2e.xml"
           sudo -H -E env -u PYTEST_ADDOPTS -u XDG_RUNTIME_DIR INVPW_REQUIRE_TRAP=1 "PATH=$PATH" INVPW_BINARY_PATH="$ROOT_FF" STEALTHFOX_E2E_BINARY="$ROOT_FF" bash scripts/ci_run_in_private_resolver.sh python -m pytest $TRAP_NODES -m e2e -o addopts='' -o junit_family=xunit2 -q -p no:cacheprovider -p no:rerunfailures -rfEs --junitxml="$TRAP_JUNIT" || true
+          # What root wrote in the evidence folder is handed back, or the later steps of this job (which run as the runner user) cannot write into it.
+          if [ -d "${RUNNER_TEMP}/invpw-evidence" ]; then sudo chown -R "$(id -u):$(id -g)" "${RUNNER_TEMP}/invpw-evidence"; fi
           python - <<'PY'
           import os, sys, xml.etree.ElementTree as ET
           bad = []
@@ -541,7 +549,7 @@ jobs:
   e2e:
     name: e2e (linux, xvfb)
     needs: [core-on-index, e2e-linux]
-    if: always() && needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a' && inputs.only != 'dualstack'
+    if: always() && needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a' && inputs.only != 'dualstack' && inputs.only != 'font-package'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -555,6 +563,24 @@ jobs:
             exit 1
           fi
 
+  # The bench of one value (tests/test_every_road_reads_one_value_e2e.py): the Windows leg judges itself against the retail Firefox it reads;
+  # the Linux leg has no retail of Windows, so its readings are judged here against the ones the Windows leg of this same round kept.
+  coherence:
+    name: e2e (coherence, linux against the retail of windows)
+    needs: [core-on-index, e2e-linux, e2e-windows]
+    if: always() && needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a' && inputs.only != 'dualstack'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { fetch-depth: 1, persist-credentials: false }
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: invpw-evidence-{linux,windows}-[0-9]-${{ github.run_id }}-[0-9]${{ inputs.copy }}
+          path: ${{ runner.temp }}/readings
+      - name: Every value Linux reads, road by road, is what the retail Firefox of Windows reads
+        run: python scripts/coherence_judge.py "$RUNNER_TEMP/readings"
+
   # ``Control+A`` selects all in a field, on the PUBLISHED engine and the core this package pins, on Windows, where the keyboard of a real
   # user is: the shortcut letter used to reach the browser as Control+Shift+A (invisible-core 63.66.0 fixes it). The e2e is red on the
   # keyboard that held Shift for the capital A (tests/test_control_a_selects_all_in_a_field_e2e.py: 5 ways to press it x an <input> and a
@@ -563,7 +589,7 @@ jobs:
   e2e-windows-control-a:
     name: e2e (windows, Control+A)
     needs: core-on-index
-    if: needs.core-on-index.outputs.available == 'true' && inputs.only != 'dualstack'
+    if: needs.core-on-index.outputs.available == 'true' && inputs.only != 'dualstack' && inputs.only != 'font-package'
     runs-on: windows-latest
     timeout-minutes: 20
     # TEMP and TMP on D:\a\_temp (the runner's temp folder): the Firefox profiles land in TEMP and on C: they saturate the disk (queue up to 144,
@@ -651,6 +677,203 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+  # WHAT THE FONT PACKAGE COSTS, BY HAND ONLY (`only: font-package`): time to a ready page and private memory of the browser, the published engine against the engine of
+  # the round, launched alternately in the same job (scripts/measure_start_and_memory.py, with its limits). On a round with no candidate the two engines are the same
+  # file and the script is red: there is nothing to compare.
+  engine-cost:
+    name: engine cost (${{ matrix.os }})
+    needs: [core-on-index, linux-deps-e2e]
+    if: needs.core-on-index.outputs.available == 'true' && inputs.only == 'font-package'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest]
+    env:
+      TEMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
+      TMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { fetch-depth: 1 }
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with: { python-version: '3.11' }
+      - name: the core built from the branch (a branch round whose pin is not on the index yet)
+        uses: ./.github/actions/core-from-branch
+        with:
+          artifact: ${{ needs.core-on-index.outputs.artifact }}
+      - name: Install the wrapper
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install ".[dev]"
+      - name: The Linux packages (the run's linux-deps-e2e job, no mirror)
+        if: runner.os == 'Linux'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: ${{ needs.linux-deps-e2e.outputs.artifact }}
+          path: /tmp/linux-deps
+      - name: System deps (xvfb + Firefox runtime libs; the repository of the linux-deps-e2e job)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The run's linux-deps repository and nothing else: apt reads only its sources list and lists folder, the files are already in apt's archives,
+          # and the roots are installed by name with --no-download: a package the repository does not hold is named here and red, never fetched.
+          read -r OS VER < /tmp/linux-deps/image.txt
+          echo "the repository was read on $OS $VER; this runner is $ImageOS $ImageVersion"
+          sudo mkdir -p /tmp/linux-deps-apt/lists/partial /tmp/linux-deps-apt/parts
+          echo "deb [trusted=yes] file:/tmp/linux-deps ./" | sudo tee /tmp/linux-deps-apt/sources.list >/dev/null
+          APT="-o Dir::Etc::SourceList=/tmp/linux-deps-apt/sources.list -o Dir::Etc::SourceParts=/tmp/linux-deps-apt/parts -o Dir::State::Lists=/tmp/linux-deps-apt/lists -o Acquire::Languages=none"
+          sudo apt-get $APT update
+          sudo cp /tmp/linux-deps/*.deb /var/cache/apt/archives/
+          sudo apt-get $APT install -y --no-download --no-install-recommends $(cat /tmp/linux-deps/roots.txt)
+      - name: The security state (a fixed directory of the repository)
+        run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
+      - name: The published engine (the old package)
+        timeout-minutes: 8
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then cd "$RUNNER_TEMP"; fi
+          OLD="$(python -m invisible_playwright fetch | tail -1 | tr -d '\r')"
+          [ -n "$OLD" ] || { echo "FAIL: the fetch command printed no path of a browser"; exit 1; }
+          echo "OLD_FF=$OLD" >> "$GITHUB_ENV"
+      - name: The engine of the round
+        uses: ./.github/actions/engine
+        with:
+          core-source: ${{ needs.core-on-index.outputs.source }}
+          core-sha: ${{ needs.core-on-index.outputs.core_sha }}
+      - name: Time to a ready page and private memory, the two engines alternately
+        timeout-minutes: 20
+        run: python scripts/measure_start_and_memory.py --old-exe "$OLD_FF" --new-exe "$FF" --new-seal "${INVISIBLE_SEAL_FILE:-}" --out "$RUNNER_TEMP/invpw-evidence/engine-cost.json"
+      - name: Upload the measures
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: invpw-engine-cost-${{ matrix.os }}-${{ github.run_id }}-${{ github.run_attempt }}${{ inputs.copy }}
+          path: ${{ runner.temp }}/invpw-evidence
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # THE FONT TESTS AGAINST RETAIL ON windows-11-arm, BY HAND ONLY (`only: font-package`), on the published engine: the runner image carries the font files
+  # of the set the engine declares. The candidate's gate runs the same row on the engine under test; this job reads what the published engine answers. The
+  # engine, the retail build and Python are the x64 ones in emulation.
+  e2e-windows-arm-fonts:
+    name: e2e (windows-11-arm, fonts against retail)
+    needs: core-on-index
+    if: needs.core-on-index.outputs.available == 'true' && inputs.only == 'font-package'
+    runs-on: windows-11-arm
+    timeout-minutes: 40
+    env:
+      TEMP: 'D:\a\_temp'
+      TMP: 'D:\a\_temp'
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { fetch-depth: 1 }
+      # The runner's screen (1024x768 by default) is smaller than the browser window the e2e open (1936x1048 for a 1920x1080 identity), so the
+      # OS cursor cannot be parked outside it (tests/_os_cursor.py) and a native move for it reaches the page. 1920x1080 is the largest mode the
+      # runner's video device accepts (run 45730213378 of oss-invisible/playwright): it leaves the strip below the window free. Declared here, read back.
+      - name: The runner's screen is 1920x1080, larger than the browser window is tall (read back)
+        shell: pwsh
+        run: |
+          if (Get-Command Set-DisplayResolution -ErrorAction SilentlyContinue) { Set-DisplayResolution -Width 1920 -Height 1080 -Force }
+          else {
+            # windows-11-arm is a client Windows, without the Server module of Set-DisplayResolution (run 51363261009): the same mode through user32.
+            Add-Type -TypeDefinition @'
+          using System.Runtime.InteropServices;
+          public static class Mode {
+            [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] public struct DEVMODE {
+              [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string dmDeviceName;
+              public ushort dmSpecVersion, dmDriverVersion, dmSize, dmDriverExtra; public uint dmFields;
+              public int x, y; public uint orientation, fixedOutput; public short color, duplex, yResolution, ttOption, collate;
+              [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string dmFormName;
+              public ushort logPixels; public uint bitsPerPel, pelsWidth, pelsHeight, displayFlags, frequency, icmMethod, icmIntent, mediaType, ditherType, reserved1, reserved2, panningWidth, panningHeight;
+            }
+            [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern bool EnumDisplaySettingsW(string device, int mode, ref DEVMODE devmode);
+            [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int ChangeDisplaySettingsW(ref DEVMODE devmode, int flags);
+          }
+          '@
+            $m = New-Object Mode+DEVMODE
+            $m.dmSize = [System.Runtime.InteropServices.Marshal]::SizeOf([type][Mode+DEVMODE])
+            [void][Mode]::EnumDisplaySettingsW([NullString]::Value, -1, [ref]$m)
+            $m.pelsWidth = 1920; $m.pelsHeight = 1080; $m.dmFields = 0x180000
+            "ChangeDisplaySettings returned $([Mode]::ChangeDisplaySettingsW([ref]$m, 0))"
+          }
+          Add-Type -AssemblyName System.Windows.Forms
+          $b = [System.Windows.Forms.SystemInformation]::VirtualScreen
+          "the runner's screen: $($b.Width)x$($b.Height) at $($b.X),$($b.Y)"
+          if ($b.Width -lt 1920 -or $b.Height -lt 1080) { Write-Error "the runner's screen is $($b.Width)x$($b.Height), not 1920x1080: the OS cursor could not be parked outside the browser window"; exit 1 }
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with: { python-version: '3.11', architecture: x64 }
+      # The native crash of the pytest worker ("node down: Not properly terminated", "Windows fatal exception: access violation" in a thread Python has no state for, jobs
+      # 138402013609 and 138966622085): Windows Error Reporting writes a FULL dump of a python.exe that dies from an unhandled exception, into the evidence folder the job
+      # uploads (dumps/python), so the faulting module and stack can be read. HKLM\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\<image>, DumpType 2 = full,
+      # DumpCount = how many are kept: https://learn.microsoft.com/windows/win32/wer/collecting-user-mode-dumps . faulthandler (pytest enables it) is a vectored handler that
+      # returns EXCEPTION_CONTINUE_SEARCH, so WER still sees the exception. BEFORE the first pytest step; the summary step before the upload reads what it left.
+      - name: Windows Error Reporting keeps a full dump of a python.exe that crashes (into the evidence)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dumps = Join-Path $env:RUNNER_TEMP 'invpw-evidence\dumps\python'
+          New-Item -ItemType Directory -Force -Path $dumps | Out-Null
+          $wer = 'HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting'
+          New-Item -Force -Path $wer | Out-Null
+          New-ItemProperty -Force -Path $wer -Name Disabled -PropertyType DWord -Value 0 | Out-Null
+          New-ItemProperty -Force -Path $wer -Name DontShowUI -PropertyType DWord -Value 1 | Out-Null
+          $key = "$wer\LocalDumps\python.exe"
+          New-Item -Force -Path $key | Out-Null
+          New-ItemProperty -Force -Path $key -Name DumpFolder -PropertyType ExpandString -Value $dumps | Out-Null
+          New-ItemProperty -Force -Path $key -Name DumpType -PropertyType DWord -Value 2 | Out-Null
+          New-ItemProperty -Force -Path $key -Name DumpCount -PropertyType DWord -Value 3 | Out-Null
+          Get-ItemProperty -Path $key | Format-List DumpFolder, DumpType, DumpCount
+          Get-ItemProperty -Path $wer | Format-List Disabled, DontShowUI
+          # The one variable tests/conftest.py reads (tests/_wer_error_mode.py): every pytest process of the later steps clears SEM_NOGPFAULTERRORBOX of its error mode, which the
+          # runner gives it and which would keep a crashing worker from ever reaching the LocalDumps above, and says so in dumps/error-mode.log.
+          "INVPW_WER_DUMPS=$dumps" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - name: the core built from the branch (a branch round whose pin is not on the index yet)
+        uses: ./.github/actions/core-from-branch
+        with:
+          artifact: ${{ needs.core-on-index.outputs.artifact }}
+      - name: Install wrapper + test deps (the stock client is in the dev extra)
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install ".[dev]"
+      - name: The security state (a fixed directory of the repository)
+        run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
+      - name: The engine of the round
+        uses: ./.github/actions/engine
+        with:
+          core-source: ${{ needs.core-on-index.outputs.source }}
+          core-sha: ${{ needs.core-on-index.outputs.core_sha }}
+      - name: The retail Firefox 159.0 (fetched, signature and sha256 verified, never installed)
+        timeout-minutes: 8
+        uses: ./.github/actions/retail-firefox
+      - name: The files of the row wrapper.e2e.stock_twin.fonts
+        run: python scripts/ci_verdict.py args --required ci/required-suites.json --suite wrapper.e2e.stock_twin.fonts --os windows > "$RUNNER_TEMP/e2e_args.txt"
+      - name: Run the font tests
+        timeout-minutes: 25
+        env:
+          PYTHONUNBUFFERED: "1"
+        run: |
+          mapfile -t ARGS < <(tr -d '\r' < "$RUNNER_TEMP/e2e_args.txt")
+          python scripts/e2e_memory_guard.py --log "$RUNNER_TEMP/invpw-evidence/memory-guard.log" -- python -u scripts/run_e2e.py "$FF" "${ARGS[@]}"
+      - name: What Windows Error Reporting kept of a crashing python.exe (size, faulting module, in the evidence)
+        if: always()
+        shell: bash
+        run: python scripts/ci_wer_dumps.py "$RUNNER_TEMP/invpw-evidence/dumps/python"
+      - name: Upload what the tests saved
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: invpw-evidence-windows-arm-fonts-${{ github.run_id }}-${{ github.run_attempt }}${{ inputs.copy }}
+          path: ${{ runner.temp }}/invpw-evidence
+          if-no-files-found: ignore
+          retention-days: 14
+
   # THE SAME e2e ON WINDOWS (Federico, 12/11: every test of the product runs on Linux AND Windows; where Windows behaves
   # differently the test adapts to the system). Before this, 562 of the 808 e2e had never run on Windows in any round. The census
   # of 12/11 (run 43307193708) took ~50 minutes in one job, so the files are split in parts: the rows `wrapper.e2e.suite.windows.1`
@@ -661,7 +884,7 @@ jobs:
   e2e-windows:
     name: e2e (windows, part ${{ matrix.part }})
     needs: core-on-index
-    if: needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a' && inputs.only != 'dualstack'
+    if: needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a' && inputs.only != 'dualstack' && inputs.only != 'font-package'
     runs-on: windows-latest
     timeout-minutes: 40
     # TEMP and TMP on D:\a\_temp (the runner's temp folder): the Firefox profiles land in TEMP and on C: they saturate the disk (queue up to 144,
@@ -825,7 +1048,7 @@ jobs:
   e2e-network:
     name: e2e (network, linux)
     needs: [core-on-index, linux-deps-e2e]
-    if: needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a' && inputs.only != 'dualstack'
+    if: needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a' && inputs.only != 'dualstack' && inputs.only != 'font-package'
     runs-on: ubuntu-24.04
     # 50 minutes, the least the job can have: tests/test_ab_oracle.py holds the oracle's own guard (2197 s, two engine runs: the measured runs 45121964904 and 45153612447 plus 25%), the worker's 120 s after it,
     # 60 s for the steps around it and 10 minutes for the setup under 50 minutes (2977 s of 3000). The measured oracle takes 20-22 minutes, so the job takes about 8 + 22 + 3 + 5 = 38 minutes: the setup, the oracle,
@@ -956,18 +1179,18 @@ jobs:
   e2e-network-cells:
     name: e2e (network cells, linux, part ${{ matrix.part }})
     needs: [core-on-index, linux-deps-e2e]
-    if: needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a' && inputs.only != 'dualstack'
+    if: needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a' && inputs.only != 'dualstack' && inputs.only != 'font-package'
     runs-on: ubuntu-24.04
     # 15 minutes: the most a part needs, the retail fetch (limit 10) + the longest step of the parts (3, part 2) + 2 minutes for the steps that have no limit. Part 1 (the CONNECTs to a proxy that asks for credentials) is 10 + 1 + 2 = 13, part 2 (the DoH
-    # questions of a visit) is 10 + 3 + 2 = 15, part 3 (the slow DoH against the user at home) is 10 + 1 + 2 = 13, part 4 (speak() against retail) is 10 + 1 + 2 = 13, part 5 (an http page in a CONNECT to its origin) is 10 + 3 + 2 = 15 (tests/test_every_e2e_run_has_a_step_timeout_and_a_memory_guard.py reads the limits of each part: a step held to `matrix.part == N` counts in that part only). The 1 minute of part 1 is the double of its
+    # questions of a visit) is 10 + 3 + 2 = 15, part 3 (the slow DoH against the user at home) is 10 + 5 + 2 = 17, part 4 (speak() against retail) is 10 + 1 + 2 = 13, part 5 (an http page in a CONNECT to its origin) is 10 + 3 + 2 = 15 (tests/test_every_e2e_run_has_a_step_timeout_and_a_memory_guard.py reads the limits of each part: a step held to `matrix.part == N` counts in that part only). The 1 minute of part 1 is the double of its
     # longest measured duration (25 s on Windows, 20 s on Linux in run 50554311024; 21 s and 18 s in run 50555952004, so 50 s) rounded up to a whole minute; the 3 minutes of part 2 are the double of its longest measured duration (51 s on Linux,
-    # 64 s on Windows in run 50549935938, so 128 s) rounded up to a whole minute. The 1 minute of part 3 is the double of its longest measured duration (26 s on Linux, 28 s on Windows in run 50555919487, so 56 s) rounded up to a whole minute; The 1 minute of part 4 is to be measured on the first run (the double of its normal duration, about 20 s, rounded up to a whole minute); part 2 decides the limit of the job. A job that hangs is ended by this limit with its evidence uploaded (if: always()).
+    # 64 s on Windows in run 50549935938, so 128 s) rounded up to a whole minute. The 5 minutes of part 3 are the double of the duration of its four cases rounded up to a whole minute, ESTIMATED before a run of them (two cases took 61 s on Linux and 60 s on Windows in run 50596823482, about 30 s each; four cases and two more fetches of home are about 135 s, double 270 s): the first run of the four cases replaces the estimate with its measure; part 3 decides the limit of the job. A job that hangs is ended by this limit with its evidence uploaded (if: always()). The 1 minute of part 4 is to be measured on the first run (the double of its normal duration, about 20 s, rounded up to a whole minute); part 2 decides the limit of the job. A job that hangs is ended by this limit with its evidence uploaded (if: always()).
     # Part 6 (the lookup that only a new connection waits for) is 10 + 3 + 2 = 15 and part 7 (a page behind a proxy whose DoH does not answer) is 10 + 8 + 2 = 20, the most a part needs now.
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3, 4, 5, 6, 7]
+        part: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with: { fetch-depth: 1 }
@@ -1064,13 +1287,13 @@ jobs:
           print(counts)
           sys.exit(0 if counts == {"tests": 4, "failures": 0, "errors": 0, "skipped": 0} else 1)
           PY
-      # The source of the entry of the slow DoH against the user at home (the row wrapper.e2e.doh, one test, two cases: the address road and the name road of a SOCKS5 proxy): a fetch of a new name whose DoH answer the FakeDoh holds 5 seconds, from a page of ours behind the SOCKS5 lab proxy,
+      # The source of the entry of the slow DoH against the user at home (the row wrapper.e2e.doh, one test, four cases: the address road and the name road of a SOCKS5 proxy, the HTTP proxy and the HTTPS proxy): a fetch of a new name whose DoH answer the FakeDoh holds 5 seconds, from a page of ours behind the lab proxy,
       # against retail Firefox 159 connected directly in TRR mode 3 to the same FakeDoh, both with Happy Eyeballs on (read back in each) and the default timeouts. It compares the outcome of the load, the DNS phase (one of the three forms of retail, and on the name road a fourth) and the first
-      # byte (at the floor of the held time and at most 1.5 times the first byte of retail in the same run). The retail build is the one fetched above. Part 3 of this job, on the published engine. The limit of the step, 3 minutes, is the double of its longest measured
-      # duration rounded up to a whole minute (the rule of docs/decisions/ci-release-19): run 50596823482 (the first with the two cases and the exit that the proxy declares), the step took 61.0 s on Linux (job 156122942790, pytest 60.47 s, 30.6 s the address road and 29.3 s the name road) and 60.1 s on Windows (job 156122843509, pytest 59.38 s, 28.5 s and 30.2 s), so 122 s, 3 minutes. The name road declares no exit (its proxy refuses the echoes), as in the test.
+      # byte (at the floor of the held time and at most 1.5 times the first byte of retail in the same run) and the start of the connection (connectStart - domainLookupEnd, in the window that three fetches of retail in the same run give). The retail build is the one fetched above. Part 3 of this job, on the published engine. The limit of the step is 5 minutes: the one of the two cases was 3 minutes, the double of its longest measured
+      # duration rounded up to a whole minute (the rule of docs/decisions/ci-release-19): run 50596823482 (the first with the two cases and the exit that the proxy declares), the step took 61.0 s on Linux (job 156122942790, pytest 60.47 s, 30.6 s the address road and 29.3 s the name road) and 60.1 s on Windows (job 156122843509, pytest 59.38 s, 28.5 s and 30.2 s), so 122 s, 3 minutes; the 5 minutes of the four cases are an ESTIMATE (about 30 s a case and two more fetches of home, 135 s, double 270 s) that the first run of the four cases replaces with its measure. The name road declares no exit (its proxy refuses the echoes), as in the test.
       - name: Run the slow DoH in TRR mode 3, retail connected directly and ours behind a proxy
         if: matrix.part == 3
-        timeout-minutes: 3
+        timeout-minutes: 5
         env:
           PYTHONUNBUFFERED: "1"
         run: |
@@ -1081,7 +1304,7 @@ jobs:
           suite = root if root.tag == "testsuite" else root.find("testsuite")
           counts = {k: int(suite.get(k, 0)) for k in ("tests", "failures", "errors", "skipped")}
           print(counts)
-          sys.exit(0 if counts == {"tests": 2, "failures": 0, "errors": 0, "skipped": 0} else 1)
+          sys.exit(0 if counts == {"tests": 4, "failures": 0, "errors": 0, "skipped": 0} else 1)
           PY
       # The source of the entry of speak() against retail (the row wrapper.e2e.doh, one test): one utterance of two words at volume 0, on ours and on retail Firefox 159 on the same runner, the events in the order they come (start, boundary with its name, end or error). The decision of 20/12 is that speak()
       # stays as it is, forwarded to the speech service of the host, so on Windows ours gives retail's sequence and on Linux, where the runner has no speech engine of retail's kind, ours ends with the one error: what each system gives is read in the test (OS_NAME), red if either of them changes. The retail build is the one fetched above. Part 4 of this job, on the published engine. The limit of the step, 1 minute, is to be measured on the first run (a normal duration of about 20 seconds is an estimate, the double rounded up to a whole minute): there is no measured duration of this step
@@ -1094,6 +1317,40 @@ jobs:
         run: |
           xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" env -u PYTEST_ADDOPTS INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_speak_of_a_declared_voice_ends_as_retail_on_windows_and_as_error_on_linux_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rfEs -v --junitxml="$RUNNER_TEMP/speak-e2e.xml"
           python - "$RUNNER_TEMP/speak-e2e.xml" <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          root = ET.parse(sys.argv[1]).getroot()
+          suite = root if root.tag == "testsuite" else root.find("testsuite")
+          counts = {k: int(suite.get(k, 0)) for k in ("tests", "failures", "errors", "skipped")}
+          print(counts)
+          sys.exit(0 if counts == {"tests": 1, "failures": 0, "errors": 0, "skipped": 0} else 1)
+          PY
+      # A proxy that opens tunnels only to an allow list, with a zone written (the row wrapper.e2e.doh, two tests, HTTP and SOCKS5): retail Firefox 159 and ours load the same page behind the same lab proxy. The retail build is the one fetched above. Part 4 of this job. The limit of the step, 2 minutes, is
+      # to be measured on the first run: there is no measured duration of this step yet (docs/decisions/ci-release-19: about the double of its normal duration).
+      - name: Run a proxy that opens only an allow list, retail and ours
+        if: matrix.part == 4
+        timeout-minutes: 2
+        env:
+          PYTHONUNBUFFERED: "1"
+        run: |
+          xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" env -u PYTEST_ADDOPTS INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_a_proxy_that_opens_only_an_allow_list_serves_a_written_zone_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rfEs -v --junitxml="$RUNNER_TEMP/allow-list-e2e.xml"
+          python - "$RUNNER_TEMP/allow-list-e2e.xml" <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          root = ET.parse(sys.argv[1]).getroot()
+          suite = root if root.tag == "testsuite" else root.find("testsuite")
+          counts = {k: int(suite.get(k, 0)) for k in ("tests", "failures", "errors", "skipped")}
+          print(counts)
+          sys.exit(0 if counts == {"tests": 2, "failures": 0, "errors": 0, "skipped": 0} else 1)
+          PY
+      # A proxy that asks for a user and a password (the row wrapper.e2e.doh, one test): retail Firefox 159 with the password saved and ours, headed with a profile, load the same page behind the same lab proxy. Part 1 of this job. The limit of the step, 2 minutes, is
+      # to be measured on the first run: there is no measured duration of this step yet (docs/decisions/ci-release-19: about the double of its normal duration).
+      - name: Run a proxy that asks for a password, retail with a saved login and ours
+        if: matrix.part == 1
+        timeout-minutes: 2
+        env:
+          PYTHONUNBUFFERED: "1"
+        run: |
+          xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" env -u PYTEST_ADDOPTS INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_a_proxy_that_asks_for_a_password_serves_the_page_as_with_a_saved_login_on_retail_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rfEs -v --junitxml="$RUNNER_TEMP/proxy-password-e2e.xml"
+          python - "$RUNNER_TEMP/proxy-password-e2e.xml" <<'PY'
           import sys, xml.etree.ElementTree as ET
           root = ET.parse(sys.argv[1]).getroot()
           suite = root if root.tag == "testsuite" else root.find("testsuite")
@@ -1119,7 +1376,7 @@ jobs:
           print(counts)
           sys.exit(0 if counts == {"tests": 1, "failures": 0, "errors": 0, "skipped": 0} else 1)
           PY
-      # The source of the entry of the lookup that only a new connection waits for (the row wrapper.e2e.doh, one file, four tests): retail Firefox 159 connected directly to the FakeDoh is the control. Part 6 of this job.
+      # The source of the entry of the lookup that only a new connection waits for (the row wrapper.e2e.doh, one file, six tests): retail Firefox 159 connected directly to the FakeDoh is the control. Part 6 of this job.
       # The limit of the step, 3 minutes, is provisional: the step has not run yet, and it is derived again from the first measured run (the double of its longest duration, rounded up to a whole minute).
       - name: Run the wait for the lookup of a name, retail connected directly and ours behind a proxy
         if: matrix.part == 6
@@ -1134,7 +1391,7 @@ jobs:
           suite = root if root.tag == "testsuite" else root.find("testsuite")
           counts = {k: int(suite.get(k, 0)) for k in ("tests", "failures", "errors", "skipped")}
           print(counts)
-          sys.exit(0 if counts == {"tests": 4, "failures": 0, "errors": 0, "skipped": 0} else 1)
+          sys.exit(0 if counts == {"tests": 6, "failures": 0, "errors": 0, "skipped": 0} else 1)
           PY
       # The source of the entry of a name whose lookup fails on the name road of a SOCKS5 proxy (the row wrapper.e2e.doh, one file, one test): the CONNECT goes on by name, so the page loads as behind that proxy on a retail Firefox.
       # The limit of the step, 2 minutes, is provisional: the step has not run yet, and it is derived again from the first measured run. Part 6 of this job.
@@ -1170,6 +1427,26 @@ jobs:
           print(counts)
           sys.exit(0 if counts == {"tests": 8, "failures": 0, "errors": 0, "skipped": 0} else 1)
           PY
+      # The source of the entry of the connections to the telemetry host (the row wrapper.e2e.doh, one file, one test): behind a lab proxy that asks for a password, HTTP and SOCKS5, no process of ours connects straight to the telemetry host after the close,
+      # and retail Firefox 159 does (the calibration of the probe). The host is pointed at the loopback in the hosts file and a sink of the test listens on port 443. Part 8 of this job.
+      # The limit of the step, 3 minutes, is the most the job leaves it (the retail fetch 10 + 3 + 2 = 15) and it is provisional: the step has not run yet, and the limit is derived again from the first measured run.
+      - name: Run the connections to the telemetry host after a close behind a proxy with a password, retail and ours
+        if: matrix.part == 8
+        timeout-minutes: 3
+        env:
+          PYTHONUNBUFFERED: "1"
+        run: |
+          echo "127.0.0.1 incoming.telemetry.mozilla.org" | sudo tee -a /etc/hosts >/dev/null
+          sudo sysctl -qw net.ipv4.ip_unprivileged_port_start=443
+          xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" env -u PYTEST_ADDOPTS INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_no_process_of_ours_connects_straight_to_the_telemetry_host_behind_a_proxy_with_a_password_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rfEs -v --junitxml="$RUNNER_TEMP/telemetry-direct-e2e.xml"
+          python - "$RUNNER_TEMP/telemetry-direct-e2e.xml" <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          root = ET.parse(sys.argv[1]).getroot()
+          suite = root if root.tag == "testsuite" else root.find("testsuite")
+          counts = {k: int(suite.get(k, 0)) for k in ("tests", "failures", "errors", "skipped")}
+          print(counts)
+          sys.exit(0 if counts == {"tests": 1, "failures": 0, "errors": 0, "skipped": 0} else 1)
+          PY
       - name: The leg ran with the pinned GeoIP database
         if: always()
         shell: bash
@@ -1188,6 +1465,7 @@ jobs:
             ${{ runner.temp }}/slow-doh-e2e.xml
             ${{ runner.temp }}/speak-e2e.xml
             ${{ runner.temp }}/connect-https-rr-e2e.xml
+            ${{ runner.temp }}/telemetry-direct-e2e.xml
             ${{ runner.temp }}/lookup-on-a-new-connection-e2e.xml
             ${{ runner.temp }}/name-road-fallback-e2e.xml
             ${{ runner.temp }}/doh-no-answer-e2e.xml
@@ -1197,7 +1475,7 @@ jobs:
   e2e-network-windows:
     name: e2e (network, windows)
     needs: core-on-index
-    if: needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a' && inputs.only != 'dualstack'
+    if: needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a' && inputs.only != 'dualstack' && inputs.only != 'font-package'
     runs-on: windows-latest
     # 50 minutes, the least the job can have: tests/test_ab_oracle.py holds the oracle's own guard (2197 s, two engine runs: the measured runs 45121964904 and 45153612447 plus 25%), the worker's 120 s after it,
     # 60 s for the steps around it and 10 minutes for the setup under 50 minutes (2977 s of 3000). The measured oracle takes 20-22 minutes, so the job takes about 8 + 22 + 3 + 5 = 38 minutes: the setup, the oracle,
@@ -1349,18 +1627,18 @@ jobs:
   e2e-network-cells-windows:
     name: e2e (network cells, windows, part ${{ matrix.part }})
     needs: core-on-index
-    if: needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a' && inputs.only != 'dualstack'
+    if: needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a' && inputs.only != 'dualstack' && inputs.only != 'font-package'
     runs-on: windows-latest
     # 15 minutes: the most a part needs, the retail fetch (limit 10) + the longest step of the parts (3, part 2) + 2 minutes for the steps that have no limit. Part 1 (the CONNECTs to a proxy that asks for credentials) is 10 + 1 + 2 = 13, part 2 (the DoH
-    # questions of a visit) is 10 + 3 + 2 = 15, part 3 (the slow DoH against the user at home) is 10 + 1 + 2 = 13, part 4 (speak() against retail) is 10 + 1 + 2 = 13, part 5 (an http page in a CONNECT to its origin) is 10 + 3 + 2 = 15 (tests/test_every_e2e_run_has_a_step_timeout_and_a_memory_guard.py reads the limits of each part: a step held to `matrix.part == N` counts in that part only). The 1 minute of part 1 is the double of its
+    # questions of a visit) is 10 + 3 + 2 = 15, part 3 (the slow DoH against the user at home) is 10 + 5 + 2 = 17, part 4 (speak() against retail) is 10 + 1 + 2 = 13, part 5 (an http page in a CONNECT to its origin) is 10 + 3 + 2 = 15 (tests/test_every_e2e_run_has_a_step_timeout_and_a_memory_guard.py reads the limits of each part: a step held to `matrix.part == N` counts in that part only). The 1 minute of part 1 is the double of its
     # longest measured duration (25 s on Windows, 20 s on Linux in run 50554311024; 21 s and 18 s in run 50555952004, so 50 s) rounded up to a whole minute; the 3 minutes of part 2 are the double of its longest measured duration (51 s on Linux,
-    # 64 s on Windows in run 50549935938, so 128 s) rounded up to a whole minute. The 1 minute of part 3 is the double of its longest measured duration (26 s on Linux, 28 s on Windows in run 50555919487, so 56 s) rounded up to a whole minute; The 1 minute of part 4 is to be measured on the first run (the double of its normal duration, about 20 s, rounded up to a whole minute); part 2 decides the limit of the job. A job that hangs is ended by this limit with its evidence uploaded (if: always()).
+    # 64 s on Windows in run 50549935938, so 128 s) rounded up to a whole minute. The 5 minutes of part 3 are the double of the duration of its four cases rounded up to a whole minute, ESTIMATED before a run of them (two cases took 61 s on Linux and 60 s on Windows in run 50596823482, about 30 s each; four cases and two more fetches of home are about 135 s, double 270 s): the first run of the four cases replaces the estimate with its measure; part 3 decides the limit of the job. A job that hangs is ended by this limit with its evidence uploaded (if: always()). The 1 minute of part 4 is to be measured on the first run (the double of its normal duration, about 20 s, rounded up to a whole minute); part 2 decides the limit of the job. A job that hangs is ended by this limit with its evidence uploaded (if: always()).
     # Part 6 (the lookup that only a new connection waits for) is 10 + 3 + 2 = 15 and part 7 (a page behind a proxy whose DoH does not answer) is 10 + 8 + 2 = 20, the most a part needs now.
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3, 4, 5, 6, 7]
+        part: [1, 2, 3, 4, 5, 6, 7, 8]
     # TEMP and TMP on D:\a\_temp, as every Windows job that launches a browser (see e2e-windows): on C: the profiles saturate the disk.
     env:
       TEMP: 'D:\a\_temp'
@@ -1469,13 +1747,13 @@ jobs:
           print(counts)
           sys.exit(0 if counts == {"tests": 4, "failures": 0, "errors": 0, "skipped": 0} else 1)
           PY
-      # The source of the entry of the slow DoH against the user at home (the row wrapper.e2e.doh, one test, two cases: the address road and the name road of a SOCKS5 proxy): a fetch of a new name whose DoH answer the FakeDoh holds 5 seconds, from a page of ours behind the SOCKS5 lab proxy,
+      # The source of the entry of the slow DoH against the user at home (the row wrapper.e2e.doh, one test, four cases: the address road and the name road of a SOCKS5 proxy, the HTTP proxy and the HTTPS proxy): a fetch of a new name whose DoH answer the FakeDoh holds 5 seconds, from a page of ours behind the lab proxy,
       # against retail Firefox 159 connected directly in TRR mode 3 to the same FakeDoh, both with Happy Eyeballs on (read back in each) and the default timeouts. It compares the outcome of the load, the DNS phase (one of the three forms of retail, and on the name road a fourth) and the first
-      # byte (at the floor of the held time and at most 1.5 times the first byte of retail in the same run). The retail build is the one fetched above. Part 3 of this job, on the published engine. The limit of the step, 3 minutes, is the double of its longest measured
-      # duration rounded up to a whole minute (the rule of docs/decisions/ci-release-19): run 50596823482 (the first with the two cases and the exit that the proxy declares), the step took 61.0 s on Linux (job 156122942790, pytest 60.47 s, 30.6 s the address road and 29.3 s the name road) and 60.1 s on Windows (job 156122843509, pytest 59.38 s, 28.5 s and 30.2 s), so 122 s, 3 minutes. The name road declares no exit (its proxy refuses the echoes), as in the test.
+      # byte (at the floor of the held time and at most 1.5 times the first byte of retail in the same run) and the start of the connection (connectStart - domainLookupEnd, in the window that three fetches of retail in the same run give). The retail build is the one fetched above. Part 3 of this job, on the published engine. The limit of the step is 5 minutes: the one of the two cases was 3 minutes, the double of its longest measured
+      # duration rounded up to a whole minute (the rule of docs/decisions/ci-release-19): run 50596823482 (the first with the two cases and the exit that the proxy declares), the step took 61.0 s on Linux (job 156122942790, pytest 60.47 s, 30.6 s the address road and 29.3 s the name road) and 60.1 s on Windows (job 156122843509, pytest 59.38 s, 28.5 s and 30.2 s), so 122 s, 3 minutes; the 5 minutes of the four cases are an ESTIMATE (about 30 s a case and two more fetches of home, 135 s, double 270 s) that the first run of the four cases replaces with its measure. The name road declares no exit (its proxy refuses the echoes), as in the test.
       - name: Run the slow DoH in TRR mode 3, retail connected directly and ours behind a proxy
         if: matrix.part == 3
-        timeout-minutes: 3
+        timeout-minutes: 5
         env:
           PYTHONUNBUFFERED: "1"
         run: |
@@ -1486,7 +1764,7 @@ jobs:
           suite = root if root.tag == "testsuite" else root.find("testsuite")
           counts = {k: int(suite.get(k, 0)) for k in ("tests", "failures", "errors", "skipped")}
           print(counts)
-          sys.exit(0 if counts == {"tests": 2, "failures": 0, "errors": 0, "skipped": 0} else 1)
+          sys.exit(0 if counts == {"tests": 4, "failures": 0, "errors": 0, "skipped": 0} else 1)
           PY
       # The source of the entry of speak() against retail (the row wrapper.e2e.doh, one test): one utterance of two words at volume 0, on ours and on retail Firefox 159 on the same runner, the events in the order they come (start, boundary with its name, end or error). The decision of 20/12 is that speak()
       # stays as it is, forwarded to the speech service of the host, so on Windows ours gives retail's sequence and on Linux, where the runner has no speech engine of retail's kind, ours ends with the one error: what each system gives is read in the test (OS_NAME), red if either of them changes. The retail build is the one fetched above. Part 4 of this job, on the published engine. The limit of the step, 1 minute, is to be measured on the first run (a normal duration of about 20 seconds is an estimate, the double rounded up to a whole minute): there is no measured duration of this step
@@ -1499,6 +1777,40 @@ jobs:
         run: |
           INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_speak_of_a_declared_voice_ends_as_retail_on_windows_and_as_error_on_linux_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rfEs -v --junitxml="$RUNNER_TEMP/speak-e2e.xml"
           python - "$RUNNER_TEMP/speak-e2e.xml" <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          root = ET.parse(sys.argv[1]).getroot()
+          suite = root if root.tag == "testsuite" else root.find("testsuite")
+          counts = {k: int(suite.get(k, 0)) for k in ("tests", "failures", "errors", "skipped")}
+          print(counts)
+          sys.exit(0 if counts == {"tests": 1, "failures": 0, "errors": 0, "skipped": 0} else 1)
+          PY
+      # A proxy that opens tunnels only to an allow list, with a zone written (the row wrapper.e2e.doh, two tests, HTTP and SOCKS5): retail Firefox 159 and ours load the same page behind the same lab proxy. The retail build is the one fetched above. Part 4 of this job. The limit of the step, 2 minutes, is
+      # to be measured on the first run: there is no measured duration of this step yet (docs/decisions/ci-release-19: about the double of its normal duration).
+      - name: Run a proxy that opens only an allow list, retail and ours
+        if: matrix.part == 4
+        timeout-minutes: 2
+        env:
+          PYTHONUNBUFFERED: "1"
+        run: |
+          INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_a_proxy_that_opens_only_an_allow_list_serves_a_written_zone_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rfEs -v --junitxml="$RUNNER_TEMP/allow-list-e2e.xml"
+          python - "$RUNNER_TEMP/allow-list-e2e.xml" <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          root = ET.parse(sys.argv[1]).getroot()
+          suite = root if root.tag == "testsuite" else root.find("testsuite")
+          counts = {k: int(suite.get(k, 0)) for k in ("tests", "failures", "errors", "skipped")}
+          print(counts)
+          sys.exit(0 if counts == {"tests": 2, "failures": 0, "errors": 0, "skipped": 0} else 1)
+          PY
+      # A proxy that asks for a user and a password (the row wrapper.e2e.doh, one test): retail Firefox 159 with the password saved and ours, headed with a profile, load the same page behind the same lab proxy. Part 1 of this job. The limit of the step, 2 minutes, is
+      # to be measured on the first run: there is no measured duration of this step yet (docs/decisions/ci-release-19: about the double of its normal duration).
+      - name: Run a proxy that asks for a password, retail with a saved login and ours
+        if: matrix.part == 1
+        timeout-minutes: 2
+        env:
+          PYTHONUNBUFFERED: "1"
+        run: |
+          INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_a_proxy_that_asks_for_a_password_serves_the_page_as_with_a_saved_login_on_retail_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rfEs -v --junitxml="$RUNNER_TEMP/proxy-password-e2e.xml"
+          python - "$RUNNER_TEMP/proxy-password-e2e.xml" <<'PY'
           import sys, xml.etree.ElementTree as ET
           root = ET.parse(sys.argv[1]).getroot()
           suite = root if root.tag == "testsuite" else root.find("testsuite")
@@ -1524,7 +1836,7 @@ jobs:
           print(counts)
           sys.exit(0 if counts == {"tests": 1, "failures": 0, "errors": 0, "skipped": 0} else 1)
           PY
-      # The source of the entry of the lookup that only a new connection waits for (the row wrapper.e2e.doh, one file, four tests): retail Firefox 159 connected directly to the FakeDoh is the control. Part 6 of this job.
+      # The source of the entry of the lookup that only a new connection waits for (the row wrapper.e2e.doh, one file, six tests): retail Firefox 159 connected directly to the FakeDoh is the control. Part 6 of this job.
       # The limit of the step, 3 minutes, is provisional: the step has not run yet, and it is derived again from the first measured run (the double of its longest duration, rounded up to a whole minute).
       - name: Run the wait for the lookup of a name, retail connected directly and ours behind a proxy
         if: matrix.part == 6
@@ -1539,7 +1851,7 @@ jobs:
           suite = root if root.tag == "testsuite" else root.find("testsuite")
           counts = {k: int(suite.get(k, 0)) for k in ("tests", "failures", "errors", "skipped")}
           print(counts)
-          sys.exit(0 if counts == {"tests": 4, "failures": 0, "errors": 0, "skipped": 0} else 1)
+          sys.exit(0 if counts == {"tests": 6, "failures": 0, "errors": 0, "skipped": 0} else 1)
           PY
       # The source of the entry of a page behind a proxy whose DoH does not answer (the row wrapper.e2e.doh, one file, eight cases): retail Firefox 159 behind the same proxy and provider is the control of every case. Part 7 of this job.
       # The limit of the step, 8 minutes, is provisional: the step has not run yet, and it is derived again from the first measured run (the double of its longest duration, rounded up to a whole minute).
@@ -1557,6 +1869,27 @@ jobs:
           counts = {k: int(suite.get(k, 0)) for k in ("tests", "failures", "errors", "skipped")}
           print(counts)
           sys.exit(0 if counts == {"tests": 8, "failures": 0, "errors": 0, "skipped": 0} else 1)
+          PY
+      # The source of the entry of the connections to the telemetry host (the row wrapper.e2e.doh, one file, one test): behind a lab proxy that asks for a password, HTTP and SOCKS5, no process of ours connects straight to the telemetry host after the close,
+      # and retail Firefox 159 does (the calibration of the probe). The host is pointed at the loopback in the hosts file and a sink of the test listens on port 443. Part 8 of this job.
+      # The limit of the step, 3 minutes, is the most the job leaves it (the retail fetch 10 + 3 + 2 = 15) and it is provisional: the step has not run yet, and the limit is derived again from the first measured run.
+      - name: Run the connections to the telemetry host after a close behind a proxy with a password, retail and ours
+        if: matrix.part == 8
+        timeout-minutes: 3
+        env:
+          PYTHONUNBUFFERED: "1"
+        run: |
+          printf '\n127.0.0.1 incoming.telemetry.mozilla.org\n' >> /c/Windows/System32/drivers/etc/hosts
+          # the default-browser agent of the runner's own Firefox dials the telemetry host on a schedule of its own
+          powershell -NoProfile -Command "Get-ScheduledTask -TaskPath '\Mozilla\' -ErrorAction SilentlyContinue | Disable-ScheduledTask | Out-Null; exit 0"
+          INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_no_process_of_ours_connects_straight_to_the_telemetry_host_behind_a_proxy_with_a_password_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rfEs -v --junitxml="$RUNNER_TEMP/telemetry-direct-e2e.xml"
+          python - "$RUNNER_TEMP/telemetry-direct-e2e.xml" <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          root = ET.parse(sys.argv[1]).getroot()
+          suite = root if root.tag == "testsuite" else root.find("testsuite")
+          counts = {k: int(suite.get(k, 0)) for k in ("tests", "failures", "errors", "skipped")}
+          print(counts)
+          sys.exit(0 if counts == {"tests": 1, "failures": 0, "errors": 0, "skipped": 0} else 1)
           PY
       - name: The leg ran with the pinned GeoIP database
         if: always()
@@ -1585,10 +1918,271 @@ jobs:
             ${{ runner.temp }}/slow-doh-e2e.xml
             ${{ runner.temp }}/speak-e2e.xml
             ${{ runner.temp }}/connect-https-rr-e2e.xml
+            ${{ runner.temp }}/telemetry-direct-e2e.xml
             ${{ runner.temp }}/lookup-on-a-new-connection-e2e.xml
             ${{ runner.temp }}/doh-no-answer-e2e.xml
           if-no-files-found: ignore
           retention-days: 14
+
+  # The rows of ci/required-suites.json that no other step of this workflow runs whole, run here in parts (scripts/ci_row_part.py): the files come from the row and
+  # from nowhere else, so a new file of a row runs without a change to this file. The candidate's gate runs the same rows whole; before this job a file that no step
+  # named by hand was counted in its row and never run by the branch round. tests/test_every_file_of_a_row_that_e2e_yml_runs_by_name_is_named_in_a_step_there.py is
+  # red for a row, on an OS, that neither a step nor a matrix here runs (every part of it).
+  e2e-rows:
+    name: e2e (rows, linux, ${{ matrix.suite }} ${{ matrix.part }}/${{ matrix.of }})
+    needs: [core-on-index, linux-deps-e2e]
+    if: needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a' && inputs.only != 'dualstack'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { suite: wrapper.e2e.doh, part: 1, of: 4, root: true }
+          - { suite: wrapper.e2e.doh, part: 2, of: 4, root: true }
+          - { suite: wrapper.e2e.doh, part: 3, of: 4, root: true }
+          - { suite: wrapper.e2e.doh, part: 4, of: 4, root: true }
+          - { suite: wrapper.e2e.doh_native, part: 1, of: 1, root: true }
+          - { suite: wrapper.e2e.stock_twin.dnd, part: 1, of: 1 }
+          - { suite: wrapper.e2e.stock_twin.select, part: 1, of: 1 }
+          - { suite: wrapper.e2e.stock_twin.tooltip, part: 1, of: 1 }
+          - { suite: wrapper.e2e.stock_twin.intersection, part: 1, of: 1 }
+          - { suite: wrapper.e2e.stock_twin.bodies, part: 1, of: 1 }
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { fetch-depth: 1 }
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with: { python-version: '3.11' }
+      - name: the core built from the branch (a branch round whose pin is not on the index yet)
+        uses: ./.github/actions/core-from-branch
+        with:
+          artifact: ${{ needs.core-on-index.outputs.artifact }}
+      - name: Install wrapper + test deps, and the stock Playwright client
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install ".[dev]"
+          python -m pip install "playwright==$(cat scripts/playwright_pin.txt)"
+      - name: The Linux packages (the run's linux-deps-e2e job, no mirror)
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: ${{ needs.linux-deps-e2e.outputs.artifact }}
+          path: /tmp/linux-deps
+      - name: System deps (xvfb + Firefox runtime libs; the repository of the linux-deps-e2e job)
+        shell: bash
+        run: |
+          set -euo pipefail
+          read -r OS VER < /tmp/linux-deps/image.txt
+          echo "the repository was read on $OS $VER; this runner is $ImageOS $ImageVersion"
+          sudo mkdir -p /tmp/linux-deps-apt/lists/partial /tmp/linux-deps-apt/parts
+          echo "deb [trusted=yes] file:/tmp/linux-deps ./" | sudo tee /tmp/linux-deps-apt/sources.list >/dev/null
+          APT="-o Dir::Etc::SourceList=/tmp/linux-deps-apt/sources.list -o Dir::Etc::SourceParts=/tmp/linux-deps-apt/parts -o Dir::State::Lists=/tmp/linux-deps-apt/lists -o Acquire::Languages=none"
+          sudo apt-get $APT update
+          sudo cp /tmp/linux-deps/*.deb /var/cache/apt/archives/
+          sudo apt-get $APT install -y --no-download --no-install-recommends $(cat /tmp/linux-deps/roots.txt)
+      - name: Playwright's own Firefox (the control)
+        run: python -m playwright install firefox
+      - name: The security state (a fixed directory of the repository)
+        shell: bash
+        run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
+      - name: The engine of the round
+        uses: ./.github/actions/engine
+        with:
+          core-source: ${{ needs.core-on-index.outputs.source }}
+          core-sha: ${{ needs.core-on-index.outputs.core_sha }}
+      - name: The GeoIP database (made by the repository, same bytes every run)
+        run: python scripts/ci_lab_geoip.py build
+      - name: The retail Firefox 159.0 (fetched, signature and sha256 verified, never installed)
+        timeout-minutes: 10
+        uses: ./.github/actions/retail-firefox
+      - name: The add-on of the redirect e2e (pinned by sha256, as the gate)
+        shell: bash
+        run: python scripts/ci_lab_addon.py fetch
+      - name: Cores of a browser that did not end with 0 (where the kernel writes them, as the gate)
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/cores"
+          chmod 1777 "$RUNNER_TEMP/cores"
+          sudo sysctl -w kernel.core_pattern="$RUNNER_TEMP/cores/core.%e.%p.%t"
+          echo "INVPW_CORE_DIR=$RUNNER_TEMP/cores" >> "$GITHUB_ENV"
+      - name: The files of this part of the row
+        shell: bash
+        run: python scripts/ci_row_part.py args --required ci/required-suites.json --suite "${{ matrix.suite }}" --os linux --part ${{ matrix.part }} --of ${{ matrix.of }} > "$RUNNER_TEMP/row_args.txt"
+      - name: Run this part of the row
+        timeout-minutes: 25
+        shell: bash
+        env:
+          PYTHONUNBUFFERED: "1"
+        run: |
+          mapfile -t ARGS < <(tr -d '\r' < "$RUNNER_TEMP/row_args.txt")
+          JUNIT="$RUNNER_TEMP/row.xml"
+          PYTEST=(python -u -m pytest "${ARGS[@]}" -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -p _print_failures_at_once -rfEs -v --junitxml="$JUNIT")
+          if [ "${{ matrix.root }}" = "true" ]; then
+            # as the gate: the engine where root can run it, the resolver trap required (a private copy of /etc/resolv.conf: scripts/ci_run_in_private_resolver.sh)
+            sudo rm -rf /opt/ff
+            sudo cp -a "$(dirname "$FF")" /opt/ff
+            sudo chown -R root:root /opt/ff
+            sudo chmod -R go+rX /opt/ff
+            ROOT_FF="/opt/ff/$(basename "$FF")"
+            rc=0
+            # a display for the tests that launch headed; `sudo -E` passes DISPLAY on
+            xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" sudo -H -E env -u PYTEST_ADDOPTS -u XDG_RUNTIME_DIR INVPW_REQUIRE_TRAP=1 "PATH=$PATH" PYTHONPATH=tests INVPW_BINARY_PATH="$ROOT_FF" STEALTHFOX_E2E_BINARY="$ROOT_FF" bash scripts/ci_run_in_private_resolver.sh "${PYTEST[@]}" || rc=$?
+            sudo chmod -R a+rwX "$RUNNER_TEMP/row.xml" "$RUNNER_TEMP/invpw-evidence" 2>/dev/null || true
+            exit "$rc"
+          fi
+          env -u PYTEST_ADDOPTS PYTHONPATH=tests INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" "${PYTEST[@]}"
+      - name: The leg ran with the pinned GeoIP database
+        if: always()
+        shell: bash
+        run: |
+          python scripts/ci_lab_geoip.py evidence --out "$(dirname "$GEOIP_USED_OUT")/geoip-evidence.json" > /dev/null
+          python scripts/ci_lab_geoip.py verify --evidence "$(dirname "$GEOIP_USED_OUT")/geoip-evidence.json" --used "$GEOIP_USED_OUT"
+      - name: Upload the junit of this part
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: e2e-row-junit__${{ matrix.suite }}__linux__${{ matrix.part }}__${{ github.run_id }}-${{ github.run_attempt }}${{ inputs.copy }}
+          path: ${{ runner.temp }}/row.xml
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Upload what the tests saved
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: invpw-evidence-rows-linux-${{ matrix.suite }}-${{ matrix.part }}-${{ github.run_id }}-${{ github.run_attempt }}${{ inputs.copy }}
+          path: ${{ runner.temp }}/invpw-evidence
+          if-no-files-found: ignore
+          retention-days: 14
+
+  e2e-rows-windows:
+    name: e2e (rows, windows, ${{ matrix.suite }} ${{ matrix.part }}/${{ matrix.of }})
+    needs: core-on-index
+    if: needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a' && inputs.only != 'dualstack'
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { suite: wrapper.e2e.doh, part: 1, of: 7, runner: windows-latest }
+          - { suite: wrapper.e2e.doh, part: 2, of: 7, runner: windows-latest }
+          - { suite: wrapper.e2e.doh, part: 3, of: 7, runner: windows-latest }
+          - { suite: wrapper.e2e.doh, part: 4, of: 7, runner: windows-latest }
+          - { suite: wrapper.e2e.doh, part: 5, of: 7, runner: windows-latest }
+          - { suite: wrapper.e2e.doh, part: 6, of: 7, runner: windows-latest }
+          - { suite: wrapper.e2e.doh, part: 7, of: 7, runner: windows-latest }
+          - { suite: wrapper.e2e.stock_twin.dnd, part: 1, of: 1, runner: windows-latest }
+          - { suite: wrapper.e2e.stock_twin.select, part: 1, of: 1, runner: windows-latest }
+          - { suite: wrapper.e2e.stock_twin.tooltip, part: 1, of: 1, runner: windows-latest }
+          - { suite: wrapper.e2e.stock_twin.intersection, part: 1, of: 1, runner: windows-latest }
+          - { suite: wrapper.e2e.stock_twin.bodies, part: 1, of: 1, runner: windows-latest }
+          - { suite: wrapper.e2e.host_floor, part: 1, of: 1, runner: windows-2022 }
+    env:
+      TEMP: 'D:\a\_temp'
+      TMP: 'D:\a\_temp'
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { fetch-depth: 1 }
+      - name: The runner's screen is 1920x1080, larger than the browser window is tall (read back)
+        shell: pwsh
+        run: |
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force
+          Add-Type -AssemblyName System.Windows.Forms
+          $b = [System.Windows.Forms.SystemInformation]::VirtualScreen
+          "the runner's screen: $($b.Width)x$($b.Height) at $($b.X),$($b.Y)"
+          if ($b.Width -lt 1920 -or $b.Height -lt 1080) { Write-Error "the runner's screen is $($b.Width)x$($b.Height), not 1920x1080: the OS cursor could not be parked outside the browser window"; exit 1 }
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with: { python-version: '3.11' }
+      - name: the core built from the branch (a branch round whose pin is not on the index yet)
+        uses: ./.github/actions/core-from-branch
+        with:
+          artifact: ${{ needs.core-on-index.outputs.artifact }}
+      - name: Install wrapper + test deps, and the stock Playwright client
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install ".[dev]"
+          python -m pip install "playwright==$(cat scripts/playwright_pin.txt)"
+      - name: Playwright's own Firefox (the control)
+        run: python -m playwright install firefox
+      - name: The security state (a fixed directory of the repository)
+        run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
+      - name: The engine of the round
+        uses: ./.github/actions/engine
+        with:
+          core-source: ${{ needs.core-on-index.outputs.source }}
+          core-sha: ${{ needs.core-on-index.outputs.core_sha }}
+      - name: The GeoIP database (made by the repository, same bytes every run)
+        run: python scripts/ci_lab_geoip.py build
+      - name: The retail Firefox 159.0 (fetched, signature and sha256 verified, never installed)
+        timeout-minutes: 10
+        uses: ./.github/actions/retail-firefox
+      - name: The runner's screen is 1920x1080, as the gate
+        shell: pwsh
+        run: |
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force
+      - name: The add-on of the redirect e2e (pinned by sha256, as the gate)
+        shell: bash
+        run: python scripts/ci_lab_addon.py fetch
+      - name: The files of this part of the row
+        run: python scripts/ci_row_part.py args --required ci/required-suites.json --suite "${{ matrix.suite }}" --os windows --part ${{ matrix.part }} --of ${{ matrix.of }} > "$RUNNER_TEMP/row_args.txt"
+      - name: Run this part of the row
+        timeout-minutes: 25
+        env:
+          PYTHONUNBUFFERED: "1"
+        run: |
+          mapfile -t ARGS < <(tr -d '\r' < "$RUNNER_TEMP/row_args.txt")
+          JUNIT="$RUNNER_TEMP/row.xml"
+          PYTHONPATH=tests INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest "${ARGS[@]}" -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -p _print_failures_at_once -rfEs -v --junitxml="$JUNIT"
+      - name: The leg ran with the pinned GeoIP database
+        if: always()
+        run: |
+          python scripts/ci_lab_geoip.py evidence --out "$(dirname "$GEOIP_USED_OUT")/geoip-evidence.json" > /dev/null
+          python scripts/ci_lab_geoip.py verify --evidence "$(dirname "$GEOIP_USED_OUT")/geoip-evidence.json" --used "$GEOIP_USED_OUT"
+      - name: Close every Firefox left
+        if: always()
+        shell: pwsh
+        run: |
+          Get-Process firefox -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+          "left: " + @(Get-Process firefox -ErrorAction SilentlyContinue).Count
+      - name: Upload the junit of this part
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: e2e-row-junit__${{ matrix.suite }}__windows__${{ matrix.part }}__${{ github.run_id }}-${{ github.run_attempt }}${{ inputs.copy }}
+          path: ${{ runner.temp }}/row.xml
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Upload what the tests saved
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: invpw-evidence-rows-windows-${{ matrix.suite }}-${{ matrix.part }}-${{ github.run_id }}-${{ github.run_attempt }}${{ inputs.copy }}
+          path: ${{ runner.temp }}/invpw-evidence
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # The count of a row over its parts: each part is red on its own failed test, this is red for a row whose parts together hold fewer (or, exact, other) tests than the row.
+  e2e-rows-verdict:
+    name: e2e (rows, the count of each row over its parts)
+    needs: [core-on-index, e2e-rows, e2e-rows-windows]
+    if: (success() || failure()) && needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a' && inputs.only != 'dualstack'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { fetch-depth: 1 }
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with: { python-version: '3.11' }
+      - name: The junits of the parts
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: e2e-row-junit__*__${{ github.run_id }}-${{ github.run_attempt }}${{ inputs.copy }}
+          path: ${{ runner.temp }}/row-junits
+      - name: Every row, over all its parts, holds its tests, all passed
+        shell: bash
+        run: python scripts/ci_row_part.py judge-folder --required ci/required-suites.json "$RUNNER_TEMP/row-junits"
 
   # THE FAKE WEB, the row `wrapper.e2e.fakeweb` of ci/required-suites.json (stock_firefox: true): the files of the row, with Playwright's own Firefox next to ours as
   # the control, on the published engine, on Linux and on Windows. The gate of the candidate runs this row on the engine under test; no job of this file ran it
@@ -1599,7 +2193,7 @@ jobs:
   e2e-fakeweb:
     name: e2e (fakeweb, linux)
     needs: [core-on-index, linux-deps-e2e]
-    if: needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a' && inputs.only != 'dualstack'
+    if: needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a' && inputs.only != 'dualstack' && inputs.only != 'font-package'
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:
@@ -1706,7 +2300,7 @@ jobs:
   e2e-fakeweb-windows:
     name: e2e (fakeweb, windows)
     needs: core-on-index
-    if: needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a' && inputs.only != 'dualstack'
+    if: needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a' && inputs.only != 'dualstack' && inputs.only != 'font-package'
     runs-on: windows-latest
     timeout-minutes: 35
     # TEMP and TMP on D:\a\_temp, as every Windows job that launches a browser (see e2e-windows): on C: the profiles saturate the disk.
@@ -1840,6 +2434,260 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+  # MANY BROWSERS AND LONG SESSIONS, the row `wrapper.e2e.load` of ci/required-suites.json (stock_firefox: true): the actions of a person, counted, with many browsers at
+  # once and in long sessions, and what each side still holds per action against stock Playwright with its own Firefox in the same job (tests/_load.py).
+  e2e-load:
+    name: e2e (${{ matrix.tag }}, linux)
+    needs: [core-on-index, linux-deps-e2e]
+    if: needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a' && inputs.only != 'dualstack'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    # One runner per row: the clicks under load take 16 minutes on Linux by themselves (run 51477746274).
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { suite: wrapper.e2e.load, tag: load }
+          - { suite: wrapper.e2e.first_click, tag: first-click }
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { fetch-depth: 1 }
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with: { python-version: '3.11' }
+      - name: the core built from the branch (a branch round whose pin is not on the index yet)
+        uses: ./.github/actions/core-from-branch
+        with:
+          artifact: ${{ needs.core-on-index.outputs.artifact }}
+      - name: Install wrapper + test deps, and the stock Playwright client
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install ".[dev]"
+          python -m pip install "playwright==$(cat scripts/playwright_pin.txt)"
+      - name: The Linux packages (the run's linux-deps-e2e job, no mirror)
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: ${{ needs.linux-deps-e2e.outputs.artifact }}
+          path: /tmp/linux-deps
+      - name: System deps (xvfb + Firefox runtime libs; the repository of the linux-deps-e2e job)
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The run's linux-deps repository and nothing else: apt reads only its sources list and lists folder, the files are already in apt's archives,
+          # and the roots are installed by name with --no-download: a package the repository does not hold is named here and red, never fetched.
+          read -r OS VER < /tmp/linux-deps/image.txt
+          echo "the repository was read on $OS $VER; this runner is $ImageOS $ImageVersion"
+          sudo mkdir -p /tmp/linux-deps-apt/lists/partial /tmp/linux-deps-apt/parts
+          echo "deb [trusted=yes] file:/tmp/linux-deps ./" | sudo tee /tmp/linux-deps-apt/sources.list >/dev/null
+          APT="-o Dir::Etc::SourceList=/tmp/linux-deps-apt/sources.list -o Dir::Etc::SourceParts=/tmp/linux-deps-apt/parts -o Dir::State::Lists=/tmp/linux-deps-apt/lists -o Acquire::Languages=none"
+          sudo apt-get $APT update
+          sudo cp /tmp/linux-deps/*.deb /var/cache/apt/archives/
+          sudo apt-get $APT install -y --no-download --no-install-recommends $(cat /tmp/linux-deps/roots.txt)
+      # The control of the row (stock_firefox): Playwright's own Firefox, at the pin of scripts/playwright_pin.txt, as fakeweb.yml installs it.
+      - name: Playwright's own Firefox (the control)
+        run: python -m playwright install firefox
+      - name: The security state (a fixed directory of the repository)
+        shell: bash
+        run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
+      - name: The engine of the round
+        uses: ./.github/actions/engine
+        with:
+          core-source: ${{ needs.core-on-index.outputs.source }}
+          core-sha: ${{ needs.core-on-index.outputs.core_sha }}
+      - name: The GeoIP database (made by the repository, same bytes every run)
+        shell: bash
+        run: python scripts/ci_lab_geoip.py build
+      - name: The files of the row (in ci/required-suites.json)
+        run: python scripts/ci_row_part.py args --required ci/required-suites.json --suite "${{ matrix.suite }}" --os linux --part 1 --of 1 > "$RUNNER_TEMP/load_args.txt"
+      # No rerun plugin (a test that passes on its second try is not green), no options from outside, a junit that keeps the class of every test. The step reads its
+      # own junit and refuses anything but exactly the number of tests of the row, all passed: a skipped test, a missing file or a shorter list is red.
+      - name: Run the e2e of the row (${{ matrix.suite }}), exactly the tests of its row
+        timeout-minutes: 40
+        env:
+          PYTHONUNBUFFERED: "1"
+        run: |
+          mapfile -t ARGS < <(tr -d '\r' < "$RUNNER_TEMP/load_args.txt")
+          JUNIT="$RUNNER_TEMP/load-e2e.xml"
+          rc=0
+          xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" env -u PYTEST_ADDOPTS PYTHONPATH=tests INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest "${ARGS[@]}" -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -p _print_failures_at_once -rfEs -v -s --timeout 900 --timeout-method thread --junitxml="$JUNIT" || rc=$?
+          python - "$JUNIT" "${{ matrix.suite }}" <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          sys.path.insert(0, "scripts")
+          import ci_verdict
+          rows = [r for r in ci_verdict.effective_rows("ci/required-suites.json") if r["id"] == sys.argv[2]]
+          assert len(rows) == 1, "the row %s is not (once) in ci/required-suites.json" % sys.argv[2]
+          root = ET.parse(sys.argv[1]).getroot()
+          suite = root if root.tag == "testsuite" else root.find("testsuite")
+          counts = {k: int(suite.get(k, 0)) for k in ("tests", "failures", "errors", "skipped")}
+          want = {"tests": rows[0]["min_tests"], "failures": 0, "errors": 0, "skipped": 0}
+          print("load e2e:", counts, "wanted:", want)
+          if counts != want:
+              sys.exit("the load e2e must be exactly %d tests (the row, with its fragments), all passed: %s" % (want["tests"], counts))
+          PY
+          exit "$rc"
+      - name: The leg ran with the pinned GeoIP database
+        if: always()
+        shell: bash
+        run: |
+          python scripts/ci_lab_geoip.py evidence --out "$(dirname "$GEOIP_USED_OUT")/geoip-evidence.json" > /dev/null
+          python scripts/ci_lab_geoip.py verify --evidence "$(dirname "$GEOIP_USED_OUT")/geoip-evidence.json" --used "$GEOIP_USED_OUT"
+      - name: Upload the junit of the run
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: e2e-junit-${{ matrix.tag }}-linux-${{ github.run_id }}-${{ github.run_attempt }}${{ inputs.copy }}
+          path: ${{ runner.temp }}/load-e2e.xml
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Upload what the tests saved
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: invpw-evidence-${{ matrix.tag }}-linux-${{ github.run_id }}-${{ github.run_attempt }}${{ inputs.copy }}
+          path: ${{ runner.temp }}/invpw-evidence
+          if-no-files-found: ignore
+          retention-days: 14
+
+  e2e-load-windows:
+    name: e2e (${{ matrix.tag }}, windows)
+    needs: core-on-index
+    if: needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a' && inputs.only != 'dualstack'
+    runs-on: windows-latest
+    timeout-minutes: 50
+    # One runner per row: the clicks under load take 16 minutes on Linux by themselves (run 51477746274).
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { suite: wrapper.e2e.load, tag: load }
+          - { suite: wrapper.e2e.first_click, tag: first-click }
+    # TEMP and TMP on D:\a\_temp, as every Windows job that launches a browser (see e2e-windows): on C: the profiles saturate the disk.
+    env:
+      TEMP: 'D:\a\_temp'
+      TMP: 'D:\a\_temp'
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { fetch-depth: 1 }
+      # The runner's screen (1024x768 by default) is smaller than the browser window the e2e open (1936x1048 for a 1920x1080 identity), so the
+      # OS cursor cannot be parked outside it (tests/_os_cursor.py) and a native move for it reaches the page. 1920x1080 is the largest mode the
+      # runner's video device accepts (run 45730213378 of oss-invisible/playwright): it leaves the strip below the window free. Declared here, read back.
+      - name: The runner's screen is 1920x1080, larger than the browser window is tall (read back)
+        shell: pwsh
+        run: |
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force
+          Add-Type -AssemblyName System.Windows.Forms
+          $b = [System.Windows.Forms.SystemInformation]::VirtualScreen
+          "the runner's screen: $($b.Width)x$($b.Height) at $($b.X),$($b.Y)"
+          if ($b.Width -lt 1920 -or $b.Height -lt 1080) { Write-Error "the runner's screen is $($b.Width)x$($b.Height), not 1920x1080: the OS cursor could not be parked outside the browser window"; exit 1 }
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with: { python-version: '3.11' }
+      # The native crash of the pytest worker ("node down: Not properly terminated", "Windows fatal exception: access violation" in a thread Python has no state for, jobs
+      # 138402013609 and 138966622085): Windows Error Reporting writes a FULL dump of a python.exe that dies from an unhandled exception, into the evidence folder the job
+      # uploads (dumps/python), so the faulting module and stack can be read. HKLM\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\<image>, DumpType 2 = full,
+      # DumpCount = how many are kept: https://learn.microsoft.com/windows/win32/wer/collecting-user-mode-dumps . faulthandler (pytest enables it) is a vectored handler that
+      # returns EXCEPTION_CONTINUE_SEARCH, so WER still sees the exception. BEFORE the first pytest step; the summary step before the upload reads what it left.
+      - name: Windows Error Reporting keeps a full dump of a python.exe that crashes (into the evidence)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dumps = Join-Path $env:RUNNER_TEMP 'invpw-evidence\dumps\python'
+          New-Item -ItemType Directory -Force -Path $dumps | Out-Null
+          $wer = 'HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting'
+          New-Item -Force -Path $wer | Out-Null
+          New-ItemProperty -Force -Path $wer -Name Disabled -PropertyType DWord -Value 0 | Out-Null
+          New-ItemProperty -Force -Path $wer -Name DontShowUI -PropertyType DWord -Value 1 | Out-Null
+          $key = "$wer\LocalDumps\python.exe"
+          New-Item -Force -Path $key | Out-Null
+          New-ItemProperty -Force -Path $key -Name DumpFolder -PropertyType ExpandString -Value $dumps | Out-Null
+          New-ItemProperty -Force -Path $key -Name DumpType -PropertyType DWord -Value 2 | Out-Null
+          New-ItemProperty -Force -Path $key -Name DumpCount -PropertyType DWord -Value 3 | Out-Null
+          Get-ItemProperty -Path $key | Format-List DumpFolder, DumpType, DumpCount
+          Get-ItemProperty -Path $wer | Format-List Disabled, DontShowUI
+          # The one variable tests/conftest.py reads (tests/_wer_error_mode.py): every pytest process of the later steps clears SEM_NOGPFAULTERRORBOX of its error mode, which the
+          # runner gives it and which would keep a crashing worker from ever reaching the LocalDumps above, and says so in dumps/error-mode.log.
+          "INVPW_WER_DUMPS=$dumps" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - name: the core built from the branch (a branch round whose pin is not on the index yet)
+        uses: ./.github/actions/core-from-branch
+        with:
+          artifact: ${{ needs.core-on-index.outputs.artifact }}
+      - name: Install wrapper + test deps, and the stock Playwright client
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install ".[dev]"
+          python -m pip install "playwright==$(cat scripts/playwright_pin.txt)"
+      # The control of the row (stock_firefox): Playwright's own Firefox, at the pin of scripts/playwright_pin.txt, as fakeweb.yml installs it.
+      - name: Playwright's own Firefox (the control)
+        run: python -m playwright install firefox
+      - name: The security state (a fixed directory of the repository)
+        shell: bash
+        run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
+      - name: The engine of the round
+        uses: ./.github/actions/engine
+        with:
+          core-source: ${{ needs.core-on-index.outputs.source }}
+          core-sha: ${{ needs.core-on-index.outputs.core_sha }}
+      - name: The GeoIP database (made by the repository, same bytes every run)
+        run: python scripts/ci_lab_geoip.py build
+      - name: The files of the row (in ci/required-suites.json)
+        run: python scripts/ci_row_part.py args --required ci/required-suites.json --suite "${{ matrix.suite }}" --os windows --part 1 --of 1 > "$RUNNER_TEMP/load_args.txt"
+      - name: Run the e2e of the row (${{ matrix.suite }}), exactly the tests of its row
+        timeout-minutes: 40
+        env:
+          PYTHONUNBUFFERED: "1"
+        run: |
+          mapfile -t ARGS < <(tr -d '\r' < "$RUNNER_TEMP/load_args.txt")
+          JUNIT="$RUNNER_TEMP/load-e2e.xml"
+          rc=0
+          PYTHONPATH=tests INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest "${ARGS[@]}" -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -p _print_failures_at_once -rfEs -v -s --timeout 900 --timeout-method thread --junitxml="$JUNIT" || rc=$?
+          python - "$JUNIT" "${{ matrix.suite }}" <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          sys.path.insert(0, "scripts")
+          import ci_verdict
+          rows = [r for r in ci_verdict.effective_rows("ci/required-suites.json") if r["id"] == sys.argv[2]]
+          assert len(rows) == 1, "the row %s is not (once) in ci/required-suites.json" % sys.argv[2]
+          root = ET.parse(sys.argv[1]).getroot()
+          suite = root if root.tag == "testsuite" else root.find("testsuite")
+          counts = {k: int(suite.get(k, 0)) for k in ("tests", "failures", "errors", "skipped")}
+          want = {"tests": rows[0]["min_tests"], "failures": 0, "errors": 0, "skipped": 0}
+          print("load e2e:", counts, "wanted:", want)
+          if counts != want:
+              sys.exit("the load e2e must be exactly %d tests (the row, with its fragments), all passed: %s" % (want["tests"], counts))
+          PY
+          exit "$rc"
+      - name: The leg ran with the pinned GeoIP database
+        if: always()
+        run: |
+          python scripts/ci_lab_geoip.py evidence --out "$(dirname "$GEOIP_USED_OUT")/geoip-evidence.json" > /dev/null
+          python scripts/ci_lab_geoip.py verify --evidence "$(dirname "$GEOIP_USED_OUT")/geoip-evidence.json" --used "$GEOIP_USED_OUT"
+      - name: Close every Firefox left
+        if: always()
+        shell: pwsh
+        run: |
+          Get-Process firefox -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+          "left: " + @(Get-Process firefox -ErrorAction SilentlyContinue).Count
+      - name: Upload the junit of the run
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: e2e-junit-${{ matrix.tag }}-windows-${{ github.run_id }}-${{ github.run_attempt }}${{ inputs.copy }}
+          path: ${{ runner.temp }}/load-e2e.xml
+          if-no-files-found: warn
+          retention-days: 14
+      - name: What Windows Error Reporting kept of a crashing python.exe (size, faulting module, in the evidence)
+        if: always()
+        shell: bash
+        run: python scripts/ci_wer_dumps.py "$RUNNER_TEMP/invpw-evidence/dumps/python"
+      - name: Upload what the tests saved
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: invpw-evidence-${{ matrix.tag }}-windows-${{ github.run_id }}-${{ github.run_attempt }}${{ inputs.copy }}
+          path: ${{ runner.temp }}/invpw-evidence
+          if-no-files-found: ignore
+          retention-days: 14
+
   # ``The host oracle``: the A/A of tests/test_ab_host_e2e.py (the trace of a closed run, a warm-up launch and the measured ones of each engine) on its own job, Linux
   # and Windows. It measures what the engine does on the machine, so nothing else may run on it: in the shared job the other tests' browsers ran at the same time (the
   # report of run 44982522362 counts 150 to 1000 paths per seed opened by firefox.exe processes outside the tree on Windows), and the engine's own timers (the
@@ -1848,7 +2696,7 @@ jobs:
   e2e-host:
     name: e2e (host, linux)
     needs: [core-on-index, linux-deps-e2e]
-    if: needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a' && inputs.only != 'dualstack'
+    if: needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a' && inputs.only != 'dualstack' && inputs.only != 'font-package'
     runs-on: ubuntu-24.04
     timeout-minutes: 65
     steps:
@@ -1968,7 +2816,7 @@ jobs:
   e2e-host-windows:
     name: e2e (host, windows)
     needs: core-on-index
-    if: needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a' && inputs.only != 'dualstack'
+    if: needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a' && inputs.only != 'dualstack' && inputs.only != 'font-package'
     runs-on: windows-latest
     timeout-minutes: 45
     # TEMP and TMP on D:\a\_temp, as every Windows job that launches a browser (see e2e-windows): on C: the profiles saturate the disk.
@@ -2161,7 +3009,7 @@ jobs:
   e2e-page:
     name: e2e (page oracle, linux)
     needs: [core-on-index, linux-deps-e2e]
-    if: needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a' && inputs.only != 'dualstack'
+    if: needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a' && inputs.only != 'dualstack' && inputs.only != 'font-package'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -2261,7 +3109,7 @@ jobs:
   e2e-page-windows:
     name: e2e (page oracle, windows)
     needs: core-on-index
-    if: needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a' && inputs.only != 'dualstack'
+    if: needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a' && inputs.only != 'dualstack' && inputs.only != 'font-package'
     runs-on: windows-latest
     timeout-minutes: 45
     # TEMP and TMP on D:\a\_temp, as every Windows job that launches a browser (see e2e-windows): on C: the profiles saturate the disk.
@@ -2394,7 +3242,7 @@ jobs:
   e2e-page-final-touched:
     name: e2e (page oracle, is it touched)
     needs: core-on-index
-    if: github.event_name == 'pull_request' && needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a' && inputs.only != 'dualstack'
+    if: github.event_name == 'pull_request' && needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a' && inputs.only != 'dualstack' && inputs.only != 'font-package'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
@@ -2414,7 +3262,7 @@ jobs:
   e2e-page-final:
     name: e2e (page oracle, final seeds ${{ matrix.shard }}/5, linux)
     needs: [core-on-index, e2e-page-final-touched, linux-deps-e2e]
-    if: needs.core-on-index.outputs.available == 'true' && needs.e2e-page-final-touched.outputs.touched == 'true' && inputs.only != 'dualstack'
+    if: needs.core-on-index.outputs.available == 'true' && needs.e2e-page-final-touched.outputs.touched == 'true' && inputs.only != 'dualstack' && inputs.only != 'font-package'
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     strategy:
@@ -2514,7 +3362,7 @@ jobs:
   e2e-page-final-windows:
     name: e2e (page oracle, final seeds ${{ matrix.shard }}/5, windows)
     needs: [core-on-index, e2e-page-final-touched]
-    if: needs.core-on-index.outputs.available == 'true' && needs.e2e-page-final-touched.outputs.touched == 'true' && inputs.only != 'dualstack'
+    if: needs.core-on-index.outputs.available == 'true' && needs.e2e-page-final-touched.outputs.touched == 'true' && inputs.only != 'dualstack' && inputs.only != 'font-package'
     runs-on: windows-latest
     timeout-minutes: 40
     # TEMP and TMP on D:\a\_temp, as every Windows job that launches a browser (see e2e-windows): on C: the profiles saturate the disk.
@@ -2673,7 +3521,7 @@ jobs:
   e2e-dualstack-linux:
     name: e2e (dualstack, linux, pair ${{ matrix.pair }})
     needs: [core-on-index, linux-deps-e2e]
-    if: needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a'
+    if: needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a' && inputs.only != 'font-package'
     runs-on: ubuntu-24.04
     # 30 minutes: the work of an entry fits in 12 (PAIR_LIMIT_SECONDS), and the rest is for a runner whose network is slow. In run 51101379306, job 157797670865, the two downloads made before the tests took 718 s instead of 13 (the packages
     # of linux-deps-e2e 461 s instead of 7, the engine 257 s instead of 6) and the limit, 15 minutes then, cancelled the job in the middle of its second test. tests/test_the_parts_of_the_dualstack_matrix_weigh_what_a_run_takes.py holds the
@@ -3012,6 +3860,75 @@ jobs:
           print(counts)
           sys.exit(0 if counts == {"tests": 4, "failures": 0, "errors": 0, "skipped": 0} else 1)
           PY
+      # tests/test_a_refused_h3_address_leaves_nothing_of_the_attempt_behind_the_proxy_e2e.py, a file of the row wrapper.e2e.doh, which no other job of this file runs. Retail Firefox 159 and ours on the lab's loopback, on the engine the core of the lab seals; its verdict is its own.
+      # The limit of the step, 2 minutes, is the double of its longest measured duration (48 s) rounded up to a whole minute.
+      - name: A refused HTTP/3 address behind a proxy leaves nothing alive, retail and ours (extras-c)
+        if: (success() || failure()) && matrix.pair == 'extras-c'
+        timeout-minutes: 2
+        env:
+          PYTHONUNBUFFERED: "1"
+        run: |
+          sudo rm -rf /opt/ff
+          sudo cp -a "$(dirname "$FF")" /opt/ff
+          sudo chown -R root:root /opt/ff
+          sudo chmod -R go+rX /opt/ff
+          ROOT_FF="/opt/ff/$(basename "$FF")"
+          sudo -H -E env -u PYTEST_ADDOPTS -u XDG_RUNTIME_DIR "PATH=$PATH" INVPW_BINARY_PATH="$ROOT_FF" STEALTHFOX_E2E_BINARY="$ROOT_FF" GEOIP_USED_OUT="$(dirname "$GEOIP_USED_OUT")/geoip-used-refused-h3.json" \
+            python -u -m pytest tests/test_a_refused_h3_address_leaves_nothing_of_the_attempt_behind_the_proxy_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rs -v --junitxml="$RUNNER_TEMP/refused-h3-e2e.xml"
+          python - "$RUNNER_TEMP/refused-h3-e2e.xml" <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          root = ET.parse(sys.argv[1]).getroot()
+          suite = root if root.tag == "testsuite" else root.find("testsuite")
+          counts = {k: int(suite.get(k, 0)) for k in ("tests", "failures", "errors", "skipped")}
+          print(counts)
+          sys.exit(0 if counts == {"tests": 3, "failures": 0, "errors": 0, "skipped": 0} else 1)
+          PY
+      # tests/test_a_refused_preconnect_leaves_no_attempt_alive_behind_the_proxy_e2e.py, a file of the row wrapper.e2e.doh, which no other job of this file runs. Retail Firefox 159 and ours on the lab's loopback, on the engine the core of the lab seals; its verdict is its own.
+      # The limit of the step, 1 minute, is the double of its longest measured duration (20 s) rounded up to a whole minute.
+      - name: A refused preconnect to an HTTP/3 address, retail and ours (extras-c)
+        if: (success() || failure()) && matrix.pair == 'extras-c'
+        timeout-minutes: 1
+        env:
+          PYTHONUNBUFFERED: "1"
+        run: |
+          sudo rm -rf /opt/ff
+          sudo cp -a "$(dirname "$FF")" /opt/ff
+          sudo chown -R root:root /opt/ff
+          sudo chmod -R go+rX /opt/ff
+          ROOT_FF="/opt/ff/$(basename "$FF")"
+          sudo -H -E env -u PYTEST_ADDOPTS -u XDG_RUNTIME_DIR "PATH=$PATH" INVPW_BINARY_PATH="$ROOT_FF" STEALTHFOX_E2E_BINARY="$ROOT_FF" GEOIP_USED_OUT="$(dirname "$GEOIP_USED_OUT")/geoip-used-refused-preconnect.json" \
+            python -u -m pytest tests/test_a_refused_preconnect_leaves_no_attempt_alive_behind_the_proxy_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rs -v --junitxml="$RUNNER_TEMP/refused-preconnect-e2e.xml"
+          python - "$RUNNER_TEMP/refused-preconnect-e2e.xml" <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          root = ET.parse(sys.argv[1]).getroot()
+          suite = root if root.tag == "testsuite" else root.find("testsuite")
+          counts = {k: int(suite.get(k, 0)) for k in ("tests", "failures", "errors", "skipped")}
+          print(counts)
+          sys.exit(0 if counts == {"tests": 1, "failures": 0, "errors": 0, "skipped": 0} else 1)
+          PY
+      # tests/test_a_refused_preconnect_to_a_local_address_keeps_its_attempt_e2e.py, a file of the row wrapper.e2e.doh, which no other job of this file runs. Retail Firefox 159 and ours on the lab's loopback, on the engine the core of the lab seals; its verdict is its own.
+      # The limit of the step, 3 minutes: four browsers in one test, not measured yet.
+      - name: A preconnect to a local address, retail and ours (extras-c)
+        if: (success() || failure()) && matrix.pair == 'extras-c'
+        timeout-minutes: 3
+        env:
+          PYTHONUNBUFFERED: "1"
+        run: |
+          sudo rm -rf /opt/ff
+          sudo cp -a "$(dirname "$FF")" /opt/ff
+          sudo chown -R root:root /opt/ff
+          sudo chmod -R go+rX /opt/ff
+          ROOT_FF="/opt/ff/$(basename "$FF")"
+          sudo -H -E env -u PYTEST_ADDOPTS -u XDG_RUNTIME_DIR "PATH=$PATH" INVPW_BINARY_PATH="$ROOT_FF" STEALTHFOX_E2E_BINARY="$ROOT_FF" GEOIP_USED_OUT="$(dirname "$GEOIP_USED_OUT")/geoip-used-local-preconnect.json" \
+            python -u -m pytest tests/test_a_refused_preconnect_to_a_local_address_keeps_its_attempt_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rs -v --junitxml="$RUNNER_TEMP/local-preconnect-e2e.xml"
+          python - "$RUNNER_TEMP/local-preconnect-e2e.xml" <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          root = ET.parse(sys.argv[1]).getroot()
+          suite = root if root.tag == "testsuite" else root.find("testsuite")
+          counts = {k: int(suite.get(k, 0)) for k in ("tests", "failures", "errors", "skipped")}
+          print(counts)
+          sys.exit(0 if counts == {"tests": 1, "failures": 0, "errors": 0, "skipped": 0} else 1)
+          PY
       - name: Mozilla reachable again (the rules of the block removed, whatever happened)
         if: always() && inputs.mozilla_unreachable
         shell: bash
@@ -3059,6 +3976,141 @@ jobs:
             ${{ runner.temp }}/doh-warm-report
           if-no-files-found: warn
           retention-days: 14
+
+  # F94: the connections a site counts behind a SOCKS5 proxy at a distance, against retail Firefox 159 at the same distance (tests/test_f94_tunnel_cost_e2e.py), in the dual-stack lab with netem.
+  # Its verdict is its own step: three tests, none failed, none skipped.
+  e2e-f94-linux:
+    name: e2e (tunnel cost, linux)
+    needs: [core-on-index, linux-deps-e2e]
+    if: needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a' && inputs.only != 'font-package'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { fetch-depth: 1 }
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with: { python-version: '3.11' }
+      - name: the core built from the branch (a branch round whose pin is not on the index yet)
+        uses: ./.github/actions/core-from-branch
+        with:
+          artifact: ${{ needs.core-on-index.outputs.artifact }}
+      - name: Install wrapper + test deps
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install ".[dev]"
+      - name: The core of the lab is the core of the round (the wheel of the branch, or the pinned core of the index); a dispatch may name a commit instead
+        shell: bash
+        env:
+          CORE_REF: ${{ inputs.core_ref }}
+          PIN: ${{ needs.core-on-index.outputs.pin }}
+        run: |
+          set -euo pipefail
+          if [ -n "$CORE_REF" ]; then
+            if ! printf '%s' "$CORE_REF" | grep -Eq '^[0-9a-f]{7,40}$'; then
+              echo "core_ref must be a hexadecimal commit sha of 7 to 40 characters"
+              exit 1
+            fi
+            # --force-reinstall: the commit may carry the version of the core of the round, and pip would keep that one
+            python -m pip install --no-deps --force-reinstall "invisible-core @ git+https://github.com/oss-invisible/core@${CORE_REF}"
+          fi
+          # The matrix runs as root, with `sudo -H -E env "PATH=$PATH" python`: the python of setup-python found through PATH is the one pip installed into, so root imports
+          # this core. The same print as root, with the same sudo and PATH, shows which core that is, and is red if it is not the one of the round.
+          sudo -H -E env -u XDG_RUNTIME_DIR "PATH=$PATH" python - "$CORE_REF" "$PIN" <<'PY'
+          import importlib.metadata as md, json, sys
+          import invisible_core
+          dist = md.distribution("invisible-core")
+          print("invisible-core", dist.version, "from", invisible_core.__file__)
+          ref, pin = sys.argv[1], sys.argv[2]
+          if ref:
+              ok = json.loads(dist.read_text("direct_url.json"))["vcs_info"]["commit_id"].startswith(ref)
+          else:
+              ok = dist.version == pin
+          sys.exit(0 if ok else 1)
+          PY
+      - name: The Linux packages (the run's linux-deps-e2e job, no mirror)
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: ${{ needs.linux-deps-e2e.outputs.artifact }}
+          path: /tmp/linux-deps
+      - name: System deps (xvfb, iproute2, nftables + Firefox runtime libs; the repository of the linux-deps-e2e job)
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The run's linux-deps repository and nothing else: apt reads only its sources list and lists folder, the files are already in apt's archives,
+          # and the roots are installed by name with --no-download: a package the repository does not hold is named here and red, never fetched.
+          read -r OS VER < /tmp/linux-deps/image.txt
+          echo "the repository was read on $OS $VER; this runner is $ImageOS $ImageVersion"
+          sudo mkdir -p /tmp/linux-deps-apt/lists/partial /tmp/linux-deps-apt/parts
+          echo "deb [trusted=yes] file:/tmp/linux-deps ./" | sudo tee /tmp/linux-deps-apt/sources.list >/dev/null
+          APT="-o Dir::Etc::SourceList=/tmp/linux-deps-apt/sources.list -o Dir::Etc::SourceParts=/tmp/linux-deps-apt/parts -o Dir::State::Lists=/tmp/linux-deps-apt/lists -o Acquire::Languages=none"
+          sudo apt-get $APT update
+          sudo cp /tmp/linux-deps/*.deb /var/cache/apt/archives/
+          sudo apt-get $APT install -y --no-download --no-install-recommends $(cat /tmp/linux-deps/roots.txt)
+      # What a browser that did not end with 0 leaves is kept by the oracle (scripts/ci_crash_evidence.py), as in the network job: the kernel writes the core where its pattern says, so
+      # the pattern points at a folder of the job (INVPW_CORE_DIR, which `sudo -E` carries to the matrix run as root); the matrix raises the core limit itself (tests/_crash_cores.py).
+      # Nothing here reaches a launch that does not crash: no environment variable of the browser, no pref, no crash reporter option.
+      - name: Cores of a browser that did not end with 0 (gdb, elfutils, where the kernel writes them)
+        run: |
+          mkdir -p "$RUNNER_TEMP/cores"
+          chmod 1777 "$RUNNER_TEMP/cores"
+          sudo sysctl -w kernel.core_pattern="$RUNNER_TEMP/cores/core.%e.%p.%t"
+          echo "INVPW_CORE_DIR=$RUNNER_TEMP/cores" >> "$GITHUB_ENV"
+          cat /proc/sys/kernel/core_pattern
+      - name: The security state (a fixed directory of the repository)
+        shell: bash
+        run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
+      - name: The engine of the round
+        uses: ./.github/actions/engine
+        with:
+          core-source: ${{ needs.core-on-index.outputs.source }}
+          core-sha: ${{ needs.core-on-index.outputs.core_sha }}
+      - name: The GeoIP database (made by the repository, same bytes every run)
+        shell: bash
+        run: python scripts/ci_lab_geoip.py build
+      - name: The core's retail scripts (firefox_build.py and the release key)
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          repository: oss-invisible/core
+          ref: main
+          path: core
+          fetch-depth: 1
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/retail/
+            captures/runner/
+          sparse-checkout-cone-mode: false
+      - name: The retail Firefox 159.0 (fetched, signature and sha256 verified, never installed; in /opt/retail, where root reads it)
+        run: |
+          sudo mkdir -p /opt/retail
+          sudo chown "$(id -u):$(id -g)" /opt/retail
+          python core/scripts/retail/firefox_build.py fetch --version 159.0 --work /opt/retail
+          chmod -R go+rX /opt/retail
+          python scripts/dualstack_probe.py retail-env --work /opt/retail >> "$GITHUB_ENV"
+      - name: netem, the module of the delayed legs
+        run: sudo modprobe sch_netem
+      - name: The connections a site counts behind a proxy at a distance, ours and retail, as root
+        timeout-minutes: 12
+        env:
+          PYTHONUNBUFFERED: "1"
+        run: |
+          sudo rm -rf /opt/ff
+          sudo cp -a "$(dirname "$FF")" /opt/ff
+          sudo chown -R root:root /opt/ff
+          sudo chmod -R go+rX /opt/ff
+          ROOT_FF="/opt/ff/$(basename "$FF")"
+          sudo -H -E env -u PYTEST_ADDOPTS -u XDG_RUNTIME_DIR "PATH=$PATH" INVPW_BINARY_PATH="$ROOT_FF" STEALTHFOX_E2E_BINARY="$ROOT_FF" GEOIP_USED_OUT="$(dirname "$GEOIP_USED_OUT")/geoip-used-f94.json" \
+            python -u -m pytest tests/test_f94_tunnel_cost_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rfEs -v --junitxml="$RUNNER_TEMP/f94-e2e.xml"
+          python - "$RUNNER_TEMP/f94-e2e.xml" <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          root = ET.parse(sys.argv[1]).getroot()
+          suite = root if root.tag == "testsuite" else root.find("testsuite")
+          counts = {k: int(suite.get(k, 0)) for k in ("tests", "failures", "errors", "skipped")}
+          print(counts)
+          sys.exit(0 if counts == {"tests": 3, "failures": 0, "errors": 0, "skipped": 0} else 1)
+          PY
+      - name: The lab torn down
+        if: always()
+        run: sudo -H -E env -u XDG_RUNTIME_DIR "PATH=$PATH" python scripts/dualstack_probe.py cleanup --prefix ds
 
   # THE SECONDS OF EACH BROWSER RUN OF THE LINUX DUAL-STACK MATRIX, measured in the same run as the matrix (scripts/dualstack_run_seconds.py): it downloads the zips of the artifacts
   # `dualstack-linux-*` of this run, reads in them the time of `<name>.stderr.txt` (made when a browser run starts) and of `<name>.out.json` (made when it ends), and writes the file that
@@ -3110,7 +4162,7 @@ jobs:
   e2e-dualstack-windows:
     name: e2e (dualstack, windows, part ${{ matrix.part }})
     needs: core-on-index
-    if: needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a'
+    if: needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a' && inputs.only != 'font-package'
     runs-on: windows-latest
     # 30 minutes: the work of a part fits in 15 (WINDOWS_PART_LIMIT_SECONDS of tests/test_the_parts_of_the_dualstack_matrix_weigh_what_a_run_takes.py), and the rest is for a runner whose network is slow (see e2e-dualstack-linux).
     timeout-minutes: 30
@@ -3340,6 +4392,57 @@ jobs:
           counts = {k: int(suite.get(k, 0)) for k in ("tests", "failures", "errors", "skipped")}
           print(counts)
           sys.exit(0 if counts == {"tests": 4, "failures": 0, "errors": 0, "skipped": 0} else 1)
+          PY
+      # tests/test_a_refused_h3_address_leaves_nothing_of_the_attempt_behind_the_proxy_e2e.py, a file of the row wrapper.e2e.doh, which no other job of this file runs. Retail Firefox 159 and ours on the lab's loopback, on the engine the core of the lab seals; its verdict is its own.
+      # The limit of the step, 2 minutes, is the double of its longest measured duration (48 s) rounded up to a whole minute.
+      - name: A refused HTTP/3 address behind a proxy leaves nothing alive, retail and ours (part 4)
+        if: (success() || failure()) && matrix.part == 4
+        timeout-minutes: 2
+        env:
+          PYTHONUNBUFFERED: "1"
+        run: |
+          GEOIP_USED_OUT="$(dirname "$GEOIP_USED_OUT")/geoip-used-refused-h3.json" INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_a_refused_h3_address_leaves_nothing_of_the_attempt_behind_the_proxy_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rs -v --junitxml="$RUNNER_TEMP/refused-h3-e2e.xml"
+          python - "$RUNNER_TEMP/refused-h3-e2e.xml" <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          root = ET.parse(sys.argv[1]).getroot()
+          suite = root if root.tag == "testsuite" else root.find("testsuite")
+          counts = {k: int(suite.get(k, 0)) for k in ("tests", "failures", "errors", "skipped")}
+          print(counts)
+          sys.exit(0 if counts == {"tests": 3, "failures": 0, "errors": 0, "skipped": 0} else 1)
+          PY
+      # tests/test_a_refused_preconnect_leaves_no_attempt_alive_behind_the_proxy_e2e.py, a file of the row wrapper.e2e.doh, which no other job of this file runs. Retail Firefox 159 and ours on the lab's loopback, on the engine the core of the lab seals; its verdict is its own.
+      # The limit of the step, 1 minute, is the double of its longest measured duration (20 s) rounded up to a whole minute.
+      - name: A refused preconnect to an HTTP/3 address, retail and ours (part 5)
+        if: (success() || failure()) && matrix.part == 5
+        timeout-minutes: 1
+        env:
+          PYTHONUNBUFFERED: "1"
+        run: |
+          GEOIP_USED_OUT="$(dirname "$GEOIP_USED_OUT")/geoip-used-refused-preconnect.json" INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_a_refused_preconnect_leaves_no_attempt_alive_behind_the_proxy_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rs -v --junitxml="$RUNNER_TEMP/refused-preconnect-e2e.xml"
+          python - "$RUNNER_TEMP/refused-preconnect-e2e.xml" <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          root = ET.parse(sys.argv[1]).getroot()
+          suite = root if root.tag == "testsuite" else root.find("testsuite")
+          counts = {k: int(suite.get(k, 0)) for k in ("tests", "failures", "errors", "skipped")}
+          print(counts)
+          sys.exit(0 if counts == {"tests": 1, "failures": 0, "errors": 0, "skipped": 0} else 1)
+          PY
+      # tests/test_a_refused_preconnect_to_a_local_address_keeps_its_attempt_e2e.py, a file of the row wrapper.e2e.doh, which no other job of this file runs. Retail Firefox 159 and ours on the lab's loopback, on the engine the core of the lab seals; its verdict is its own.
+      # The limit of the step, 3 minutes: four browsers in one test, not measured yet.
+      - name: A preconnect to a local address, retail and ours (part 5)
+        if: (success() || failure()) && matrix.part == 5
+        timeout-minutes: 3
+        env:
+          PYTHONUNBUFFERED: "1"
+        run: |
+          GEOIP_USED_OUT="$(dirname "$GEOIP_USED_OUT")/geoip-used-local-preconnect.json" INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_a_refused_preconnect_to_a_local_address_keeps_its_attempt_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rs -v --junitxml="$RUNNER_TEMP/local-preconnect-e2e.xml"
+          python - "$RUNNER_TEMP/local-preconnect-e2e.xml" <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          root = ET.parse(sys.argv[1]).getroot()
+          suite = root if root.tag == "testsuite" else root.find("testsuite")
+          counts = {k: int(suite.get(k, 0)) for k in ("tests", "failures", "errors", "skipped")}
+          print(counts)
+          sys.exit(0 if counts == {"tests": 1, "failures": 0, "errors": 0, "skipped": 0} else 1)
           PY
       - name: Mozilla reachable again (the rules of the block removed, whatever happened)
         if: always() && inputs.mozilla_unreachable

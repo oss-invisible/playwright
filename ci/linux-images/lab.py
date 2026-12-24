@@ -172,6 +172,27 @@ def state_left(result, state):
     return ["%s (mode %o, owner %d, user %d: %s)" % (state["dir"], state["mode"], state["owner"], state["uid"], ", ".join(state["entries"]))]
 
 
+def h264_encoder(facts):
+    """A declared difference from Firefox on Windows, which encodes H.264 everywhere: on Linux the encoder is the one of the system's libavcodec,
+    so VideoEncoder says false for avc1 where the system has none. Red both ways: false with a libavcodec, and true without one.
+    stock-test: tests/test_the_engine_decodes_h264_and_aac_without_the_host_libavcodec_e2e.py::test_h264_and_aac_decode_with_the_host_library_hidden"""
+    seen = [f for f in facts if f.get("browser") == "ours" and "avc1_encoder" in f]
+    if not seen:
+        return ["no H.264 encoder reading"]
+    # stock-test: tests/test_the_engine_decodes_h264_and_aac_without_the_host_libavcodec_e2e.py::test_h264_and_aac_decode_with_the_host_library_hidden
+    return sorted({"VideoEncoder avc1 is %s with libavcodec=%s: the declared difference is false only without one" % (f["avc1_encoder"], f["libavcodec"])
+                   for f in seen if f["avc1_encoder"] is not f["libavcodec"]})
+
+
+def h264_aac_playback(facts):
+    """From firefox-78 the engine brings its own H.264 and AAC decoders: the video plays on every image, with or without a system libavcodec."""
+    seen = [f for f in facts if f.get("browser") == "ours" and "h264_aac_plays" in f]
+    if not seen:
+        return ["no H.264 playback reading"]
+    return sorted({"H.264 with AAC does not play on firefox-%d" % f["engine_major"] for f in seen
+                   if f["engine_major"] >= 78 and not f["h264_aac_plays"]})
+
+
 def judge(result):
     """The reasons one cell is red; none when it is green."""
     facts = result["facts"]
@@ -193,6 +214,8 @@ def judge(result):
             bad.append("the official Firefox works here and ours does not")
         elif len(errors) != 2 or not (all(says_what_is_missing(e) for e in errors) or fails_like_the_official(result, errors)):
             bad.append("neither browser works and ours does not say what is missing")
+    else:
+        bad += h264_encoder(facts) + h264_aac_playback(facts)
     left = next((f for f in facts if f.get("browser") == "ours" and f.get("leftovers")), None)
     found = left and left["processes"] + left["files"] + state_left(result, left.get("state"))
     if left is None or found:
@@ -226,6 +249,7 @@ def cell(cell_id, out, engine=None, seal=None, core=None):
         subprocess.run(["tar", "-xf", archive, "-C", ref], check=True)
     for name in ("probe.py", "Dockerfile"):
         shutil.copy(os.path.join(HERE, name), context)
+    shutil.copy(os.path.join(HERE, "..", "..", "tests", "data", "bundled_codecs", "gizmo-short.mp4"), os.path.join(context, "v.mp4"))
     package = os.path.join(context, "package")
     shutil.copytree(os.path.dirname(os.path.dirname(HERE)), package, ignore=shutil.ignore_patterns(".git", "__pycache__", "tests", "docs", "ci"))
     if engine:

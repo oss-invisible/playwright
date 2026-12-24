@@ -10,6 +10,9 @@ Three roads to the site, all on the loopback:
 * ``socks5``: a SOCKS5 gateway of the lab (UDP refused) that carries port 80 to the plain pages and port 443 to the lab's https port.
 * ``proxy``: an HTTP proxy of the lab that serves the plain pages itself, takes no tunnel to port 80 (a plain request goes in the absolute form) and answers the tunnel to port 443.
 
+Behind the proxy and the gateway the browser resolves the name itself, by DoH: the FakeDoh of this file holds both names of the site, at an address of its own, and the proxy and the gateway take the site by name or by that address.
+The DoH's certificate is signed by a CA of the lab that the profile of these two roads trusts: a lookup of a context does not ignore certificate errors (that would also accept the site's wrong certificate).
+
 And six kinds of 443: refused, reset after the connect, taken and never answered, a server that speaks no TLS, a certificate of another name, an ``https`` that answers 404.
 A name under an unknown suffix (``.test``) is not upgraded at all and answers with the ``http`` page at once. Each case writes the navigation events Juggler sent, with their ids, in a warning, which the log
 of a run shows for the cases that pass too.
@@ -19,7 +22,9 @@ The proof that the browser did upgrade is read on the server's side: a CONNECT t
 """
 from __future__ import annotations
 
+import contextlib
 import http.server
+import shutil
 import socket
 import ssl
 import struct
@@ -30,12 +35,12 @@ import warnings
 
 import pytest
 
-from _doh_servers import DOH_PROVIDER_PREFS, relay
+from _doh_servers import DOH_HOST, DOH_PROVIDER_PREFS, DohGateway, FakeDoh, relay
 from _http_proxy import HttpProxy
-from _lab_pki import LabCa
-from _servers import LocalServer
+from _lab_pki import LabCa, add_ca_to_profile, launch_on_profile
+from _servers import LocalServer, taken_or_reset
 from _session_end import EndingPlaywright
-from _socks_servers import EXIT, Gateway, declare_exit, forget_exit
+from _socks_servers import EXIT, declare_exit, forget_exit
 from invisible_core.juggler.lifecycle import Lifecycle
 from invisible_playwright.sync_api import Error
 
@@ -45,7 +50,10 @@ pytestmark = pytest.mark.e2e
 #: (``dom.security.https_first_for_unknown_suffixes`` is false). It never leaves the machine: ``localDomains`` on the direct road, the lab proxy on the other.
 SITE = "page-a.example.com"
 UNKNOWN_SUFFIX = "page-a.test"
-PROXY_PREFS = {"network.proxy.allow_hijacking_localhost": True, "network.proxy.no_proxies_on": "", **DOH_PROVIDER_PREFS}
+#: The address both names have in this file's zone: the site's own, so a connection to it can only be for the site. Nothing listens there: the proxy and the gateway carry it to the lab's ports.
+SITE_ADDRESS = "127.0.0.90"
+# ``allow-rfc1918``: the zone answers a loopback address, which the DoH client drops without it.
+PROXY_PREFS = {"network.proxy.allow_hijacking_localhost": True, "network.proxy.no_proxies_on": "", "network.trr.allow-rfc1918": True, **DOH_PROVIDER_PREFS}
 ROADS = ("direct", "proxy", "socks5")
 HTTPS = ("refused", "reset", "mute", "no-tls", "wrong-name", "answers-404")
 
@@ -103,18 +111,29 @@ class _Mute(_Counting):
         super().server_close()
 
 
-class SiteGateway(Gateway):
+class SiteGateway(DohGateway):
     """The lab's SOCKS5 gateway with the site behind it: ``tls_port`` is where its port 443 goes, open or not."""
 
-    def __init__(self, names, plain_port, tls_port):
-        self.ports = {(name, 80): plain_port for name in names}
-        self.ports.update({(name, 443): tls_port for name in names})
-        super().__init__(udp="refuse", tcp_exit=EXIT, udp_exit=EXIT)
+    def __init__(self, doh, site, plain_port, tls_port):
+        self.ports = {(host, 80): plain_port for host in (site, SITE_ADDRESS)}
+        self.ports.update({(host, 443): tls_port for host in (site, SITE_ADDRESS)})
+        super().__init__("sites", doh)
 
-    def _target(self, host, port):
-        if (host, port) in self.ports:
-            return ("127.0.0.1", self.ports[(host, port)])
-        return super()._target(host, port)
+    def _connect(self, c, host, port):
+        if (host, port) not in self.ports:
+            return super()._connect(c, host, port)
+        self.connects.append((host, port))
+        try:
+            upstream = taken_or_reset(socket.create_connection, ("127.0.0.1", self.ports[(host, port)]), timeout=30)
+        except OSError:
+            self._send(c, self._reply(5))
+            return
+        if upstream is None:
+            self._send(c, self._reply(0))
+            return
+        with upstream:
+            self._send(c, self._reply(0))
+            relay(c, upstream)
 
 
 class SiteProxy(HttpProxy):
@@ -125,15 +144,18 @@ class SiteProxy(HttpProxy):
         super().__init__("sites", doh, tunnels_port_80=False)
 
     def _connect(self, conn, host, port, authorization):
-        if port != 443 or host != self.site:
+        if port != 443 or host not in (self.site, SITE_ADDRESS):
             return super()._connect(conn, host, port, authorization)
         if self.tls_port is None:
             self._record("CONNECT", host, port, authorization, 502)
             self._answer(conn, 502)
             return
-        with socket.create_connection(("127.0.0.1", self.tls_port), timeout=30) as upstream:
-            self._record("CONNECT", host, port, authorization, 200)
-            self._answer(conn, 200)
+        upstream = taken_or_reset(socket.create_connection, ("127.0.0.1", self.tls_port), timeout=30)
+        self._record("CONNECT", host, port, authorization, 200)
+        self._answer(conn, 200)
+        if upstream is None:
+            return
+        with upstream:
             relay(conn, upstream)
 
     def _forward(self, conn, host, port, authorization, split, headers, rest):
@@ -152,6 +174,13 @@ def _serve(handler, context=None, server_class=LocalServer):
 
 
 @pytest.fixture
+def site_doh():
+    server = FakeDoh({SITE: SITE_ADDRESS, UNKNOWN_SUFFIX: SITE_ADDRESS})
+    yield server
+    server.close()
+
+
+@pytest.fixture
 def events(monkeypatch, request):
     """The navigation events Juggler sends while the test runs, in order, with the time from the first one."""
     seen = []
@@ -167,10 +196,25 @@ def events(monkeypatch, request):
     warnings.warn("F166 %s: %s" % (request.node.name, " | ".join("+%.3f %s id=%s %s" % (t - seen[0][0], kind, nav, what) for t, kind, nav, what in seen)))
 
 
+@pytest.fixture(scope="module")
+def trust(firefox_binary, tmp_path_factory):
+    """The lab's CA, and a profile that trusts it, made once: each case launches on a copy."""
+    directory = tmp_path_factory.mktemp("trust")
+    ca = LabCa(directory)
+    add_ca_to_profile(firefox_binary, directory / "profile", ca.ca_b64, directory / "xpcshell")
+    return ca, directory / "profile"
+
+
 class _Lab:
-    def __init__(self, road, https, doh, tmp_path, site=SITE):
+    def __init__(self, road, https, doh, trust, tmp_path, site=SITE):
         self.road, self.https, self.site = road, https, site
         self.closers = []
+        ca, model = trust
+        self.profile = None
+        if road != "direct":
+            doh.use_certificate(*ca.leaf("doh", [DOH_HOST], ["127.0.0.1"], None))
+            self.profile = tmp_path / "profile"
+            shutil.copytree(model, self.profile)
         tls = None
         if https == "reset":
             tls = _serve(_Plain, server_class=_Resetting)
@@ -179,7 +223,7 @@ class _Lab:
         elif https == "no-tls":
             tls = _serve(_Plain, server_class=_Counting)
         elif https != "refused":
-            cert, key = LabCa(tmp_path).leaf("site", [site if https == "answers-404" else "other.test"], [], None)
+            cert, key = ca.leaf("site", [site if https == "answers-404" else "other.test"], [], None)
             context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
             context.load_cert_chain(str(cert), str(key))
             tls = _serve(_NotFound, context, _Counting)
@@ -203,15 +247,21 @@ class _Lab:
             tls_port = refused.getsockname()[1]
             self.closers.append(refused.close)
         if road == "socks5":
-            self.gateway = SiteGateway((site,), plain.server_address[1], tls_port)
-            self.closers.append(self.gateway.close)
+            self.gateway = SiteGateway(doh, site, plain.server_address[1], tls_port)
+            declare_exit(self.gateway.server, EXIT)
+            self.closers.append(lambda: (forget_exit(self.gateway.server), self.gateway.close()))
             self.launch = {"proxy": self.gateway.proxy, "extra_prefs": dict(PROXY_PREFS)}
             return
-        self.launch = {"extra_prefs": {"network.dns.localDomains": site,
+        # Every other name resolves to a name that does not exist (RFC 6761), so the browser's own services fail at once: with forcePort alone they sent a SYN nobody answered, and new_page waited 30 s for it.
+        # A name in localDomains is taken first, so the site is not touched.
+        self.launch = {"extra_prefs": {"network.dns.localDomains": site, "network.dns.forceResolve": "nx.invalid",
                                        "network.socket.forcePort": "80=%d;443=%d" % (plain.server_address[1], tls_port)}}
 
+    @contextlib.contextmanager
     def browser(self, binary):
-        return EndingPlaywright(seed=42, binary_path=binary, headless=True, timezone="America/New_York", locale="en-US", **self.launch)
+        on_profile = launch_on_profile(self.profile) if self.profile else contextlib.nullcontext()
+        with on_profile, EndingPlaywright(seed=42, binary_path=binary, headless=True, timezone="America/New_York", locale="en-US", **self.launch) as browser:
+            yield browser
 
     def page(self, browser):
         # A certificate error is what the "wrong-name" case is about; only the 404 case takes the lab's certificate.
@@ -222,9 +272,9 @@ class _Lab:
 
     def check_the_upgrade_was_tried(self):
         if self.proxy is not None:
-            assert [t for t in self.proxy.seen if t.method == "CONNECT" and t.port == 443 and t.host == self.site], "no tunnel to 443: the browser did not upgrade, the case says nothing: %r" % self.proxy.seen
+            assert [t for t in self.proxy.seen if t.method == "CONNECT" and t.port == 443 and t.host in (self.site, SITE_ADDRESS)], "no tunnel to 443: the browser did not upgrade, the case says nothing: %r" % self.proxy.seen
         elif self.gateway is not None:
-            assert (self.site, 443) in self.gateway.connects, "no tunnel to 443: the browser did not upgrade, the case says nothing: %r" % self.gateway.connects
+            assert {(self.site, 443), (SITE_ADDRESS, 443)} & set(self.gateway.connects), "no tunnel to 443: the browser did not upgrade, the case says nothing: %r" % self.gateway.connects
         elif self.tls is not None:
             assert self.tls.accepted, "no connection to the https port: the browser did not upgrade, the case says nothing: %r" % self.responses
 
@@ -234,8 +284,8 @@ class _Lab:
 
 
 @pytest.fixture
-def lab(request, doh, tmp_path):
-    made = _Lab(*request.param, doh, tmp_path)
+def lab(request, site_doh, trust, tmp_path):
+    made = _Lab(*request.param, site_doh, trust, tmp_path)
     try:
         yield made
     finally:
@@ -266,8 +316,8 @@ def test_goto_of_a_site_with_no_https_follows_it_at_every_wait(firefox_binary, l
 
 
 @pytest.mark.parametrize("road", ROADS)
-def test_goto_of_a_name_the_browser_does_not_upgrade_answers_with_the_http_page(firefox_binary, road, doh, tmp_path, events):
-    made = _Lab(road, "refused", doh, tmp_path, site=UNKNOWN_SUFFIX)
+def test_goto_of_a_name_the_browser_does_not_upgrade_answers_with_the_http_page(firefox_binary, road, site_doh, trust, tmp_path, events):
+    made = _Lab(road, "refused", site_doh, trust, tmp_path, site=UNKNOWN_SUFFIX)
     try:
         _goto_and_read(firefox_binary, made, "load")
     finally:
@@ -281,9 +331,7 @@ def test_a_click_on_a_link_to_a_site_with_no_https_ends_on_the_http_page(firefox
         page.set_content('<a href="http://%s/">go</a>' % SITE)
         page.click("a", timeout=30000)
         assert (page.url, page.title()) == ("http://%s/" % SITE, "plain")
-        # ⛔ Behind the HTTP proxy the browser opens no tunnel to 443 for this click (measured, runs 51178415094): it says nothing about the upgrade there.
-        if lab.proxy is None:
-            lab.check_the_upgrade_was_tried()
+        lab.check_the_upgrade_was_tried()
 
 
 @pytest.mark.parametrize("lab", [(road, https) for road in ROADS for https in ("refused", "mute", "answers-404")], indirect=True, ids="-".join)
@@ -292,7 +340,7 @@ def test_wait_for_url_reload_and_back_follow_the_fall_back(firefox_binary, lab, 
     with lab.browser(firefox_binary) as browser:
         page = lab.page(browser)
         page.set_content("<title>before</title>")
-        page.evaluate("u => setTimeout(() => { location.href = u }, 0)", url)
+        page.evaluate("u => { location.href = u }", url)
         page.wait_for_url(url, timeout=30000)
         assert page.title() == "plain"
         response = page.reload(timeout=30000)
@@ -302,14 +350,48 @@ def test_wait_for_url_reload_and_back_follow_the_fall_back(firefox_binary, lab, 
         assert (page.url, page.title()) == (url, "plain")
 
 
+def _goto_while_the_page_navigates(page, goto_url, away_url, by):
+    """``goto(goto_url)`` while the page navigates to ``away_url``, by ``location.href`` or by a click on a link, once goto's own request has left."""
+    page.set_content('<a href="%s">go</a>' % away_url)
+    away = "location.href = u" if by == "location" else "document.querySelector('a').click()"
+    left = []
+    # The page leaves only once goto has started its own navigation: the request event is the sign, never a delay.
+    page.once("request", lambda request: (left.append(request.url), page.evaluate("u => { %s }" % away, away_url)))
+    try:
+        return page.goto(goto_url, timeout=30000)
+    finally:
+        assert left, "goto asked for nothing: the page never navigated, the case says nothing"
+
+
 @pytest.mark.parametrize("by", ("location", "link"))
 @pytest.mark.parametrize("lab", [(road, "mute") for road in ROADS], indirect=True, ids="-".join)
-def test_a_navigation_elsewhere_while_goto_waits_still_interrupts_it(firefox_binary, lab, events, by):
+def test_a_navigation_of_the_page_does_not_beat_the_fall_back_of_an_upgraded_goto(firefox_binary, lab, events, by):
+    """A load that HTTPS-First upgraded and a navigation of the page cancels falls back to ``http``, and the fall back cancels that navigation: ``goto`` succeeds, as in retail.
+
+    Source, Firefox: ``nsDocShell::InternalLoad`` stops the network of the docshell (``StopInternal(STOP_NETWORK)``, docshell/base/nsDocShell.cpp:8961), which cancels the DocumentChannel of the ``goto`` with
+    ``NS_BINDING_ABORTED`` (``SendCancel``, netwerk/ipc/DocumentChannelChild.cpp:498); in the parent ``DoOnStartRequest`` calls ``MaybeHandleLoadErrorWithURIFixup`` (netwerk/ipc/DocumentLoadListener.cpp:3086, 2891-2944);
+    ``PotentiallyDowngradeHttpsFirstRequest`` goes back to ``http`` for every error that ``HttpsUpgradeUnrelatedErrorCode`` does not list (dom/security/nsHTTPSOnlyUtils.cpp:805-815), and ``NS_BINDING_ABORTED`` is not listed.
+    """
     url = "http://%s/" % SITE
     with lab.browser(firefox_binary) as browser:
         page = lab.page(browser)
-        page.set_content('<a href="%selsewhere">go</a>' % url)
-        away = "location.href = u" if by == "location" else "document.querySelector('a').click()"
-        page.evaluate("u => setTimeout(() => { %s }, 500)" % away, url + "elsewhere")
+        response = _goto_while_the_page_navigates(page, url, url + "elsewhere", by)
+        assert response is not None and (response.status, response.url) == (200, url)
+        assert (page.url, page.title()) == (url, "plain")
+
+
+@pytest.mark.parametrize("away", ("elsewhere", "the-http-address"))
+@pytest.mark.parametrize("by", ("location", "link"))
+@pytest.mark.parametrize("lab", [(road, "mute") for road in ROADS], indirect=True, ids="-".join)
+def test_a_navigation_of_the_page_interrupts_a_goto_of_an_https_address(firefox_binary, lab, events, by, away):
+    """An ``https`` address the client writes is not upgraded, so it has no fall back: a navigation of the page interrupts the ``goto``, even one to the same address in ``http``.
+
+    The client must not take the page's navigation for the fall back. The page's own ``http`` navigation is upgraded and falls back by itself, and the page ends on it.
+    """
+    target = "http://%s/" % SITE + ("elsewhere" if away == "elsewhere" else "")
+    with lab.browser(firefox_binary) as browser:
+        page = lab.page(browser)
         with pytest.raises(Error, match="NS_BINDING_ABORTED|interrupted"):
-            page.goto(url, timeout=30000)
+            _goto_while_the_page_navigates(page, "https://%s/" % SITE, target, by)
+        page.wait_for_url(target, timeout=30000)
+        assert page.title() == "plain"

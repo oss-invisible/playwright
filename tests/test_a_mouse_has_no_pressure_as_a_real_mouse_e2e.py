@@ -133,7 +133,14 @@ def _perform(evaluate, move, button, pump, dragged=None, told=None) -> Dict[str,
                 # made only after the drag is over the point it is made at, or the drop is refused; the drop is waited for after the last step
                 if step[0] == "move":
                     move(step[1], step[2])
-                    if not wait_until(lambda step=step: dragged("dragover", step[1], step[2]), _DEADLINE_S, pump):
+
+                    def keep_moving(step=step) -> None:
+                        # the drag session of the system starts after the move that crossed its threshold, so a mouse that then stays still gives it none; a hand does not stay still
+                        move(step[1] + 1, step[2])
+                        pump()
+                        move(step[1], step[2])
+
+                    if not wait_until(lambda step=step: dragged("dragover", step[1], step[2]), _DEADLINE_S, keep_moving):
                         # the button is let go so that the page answers again, and the report says what reached the server only then
                         button(("up", "left"), 1)
                         wait_until(lambda: "dragend" in types(), _DEADLINE_S, pump)
@@ -190,7 +197,7 @@ def _values(records: Dict[str, List[List[Any]]]) -> Dict[Tuple[str, str, int], L
 def _retail(url: str, sites: Any) -> Dict[str, List[List[Any]]]:
     from _retail_reference import RetailDriver, RetailSession, retail_executable
 
-    with RetailSession(retail_executable(), 1.0) as session:
+    with RetailSession(retail_executable(), 1.0, reads_focus=True) as session:
         session.set_inner_size((800, 500))
         driver = RetailDriver(session)
         driver.goto(url)
@@ -259,3 +266,46 @@ def test_the_events_of_a_click_and_of_a_drag_carry_the_pressure_of_a_real_mouse(
         assert {(name, "mousedown") for name, *_ in GESTURES} <= {(name, kind) for name, kind, _ in common}, "BROKEN CONTROL: a gesture has no mousedown on both sides"
         differ = ["%r: retail %r, ours %r" % (key, ref[key], mine[key]) for key in common if ref[key] != mine[key]]
         assert not differ, "events whose pressure differs from retail's: %s" % "; ".join(differ)
+
+
+LINK_PAGE = ("<!doctype html><title>l</title><body style='margin:0'>"
+             "<a id=l href='#x' style='position:absolute;left:40px;top:40px;width:120px;height:40px;background:#888;display:block'>link</a>"
+             "<pre id=log hidden></pre><script>"
+             "for (const type of ['mousedown','mousemove','dragstart','mouseup','click'])"
+             "  document.addEventListener(type, e => document.getElementById('log').textContent += JSON.stringify([e.type, e.clientX, e.clientY]) + '\\n', true);"
+             "</script>")
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="the mouse of the system is moved with SendInput, which is Windows'")
+def test_a_move_of_the_system_mouse_does_not_turn_a_press_of_the_driver_into_a_drag(firefox_binary):
+    """The window is on the screen, so the real pointer crosses it while the driver holds the button on a link: the gesture of the driver's press is continued only by the
+    driver's moves, so no drag starts and the click lands. Without that rule a native move far from the press starts a drag of the system and the click is lost."""
+    with Sites() as sites:
+        sites.route("A", "/link", LINK_PAGE)
+        from invisible_playwright import InvisiblePlaywright
+
+        with InvisiblePlaywright(binary_path=firefox_binary, headless=False, humanize=False) as browser:
+            page = browser.new_context().new_page()
+            page.goto(sites.url("A", "/link"), wait_until="load")
+            read = lambda: _records(page.evaluate("() => " + READ))
+            page.bring_to_front()
+            page.mouse.move(100, 60)
+            page.mouse.down()
+            assert wait_until(lambda: "mousedown" in [r[0] for r in read()], _DEADLINE_S, lambda: page.wait_for_timeout(50)), "the page never heard the press: %r" % read()
+            mouse = _SystemMouse()
+            width, height = mouse._user32.GetSystemMetrics(0), mouse._user32.GetSystemMetrics(1)
+
+            def native_moves() -> List[List[Any]]:
+                return [r for r in read() if r[0] == "mousemove" and abs(r[1] - 100) + abs(r[2] - 60) > 40]
+
+            def sweep() -> None:
+                # where the window is on the real screen is not something the page is told, so the pointer crosses the whole screen
+                for row in range(1, 8):
+                    for column in range(1, 12):
+                        mouse.move(column * width / 12, row * height / 8)
+                    page.wait_for_timeout(50)
+
+            assert wait_until(lambda: len(native_moves()) > 3, _DEADLINE_S, sweep), "BROKEN CONTROL: the system mouse never reached the page: %r" % read()
+            page.mouse.up()
+            assert wait_until(lambda: "click" in [r[0] for r in read()], _DEADLINE_S, lambda: page.wait_for_timeout(50)), "the click was lost: %r" % read()
+            assert "dragstart" not in [r[0] for r in read()], "a move of the system mouse started a drag out of the driver's press: %r" % read()

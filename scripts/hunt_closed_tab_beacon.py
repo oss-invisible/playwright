@@ -25,8 +25,7 @@ from urllib.parse import parse_qs, urlsplit
 WORKERS = 3
 BLOCK = 40
 SECONDS = 720
-SCHEDULE = [("stock", True), ("stock-prefs", True), ("ours", True), ("stock-lna", True),
-            ("stock", False), ("stock-prefs", False), ("ours", False), ("stock-lna", False)]
+SCHEDULE = [("ours", True), ("ours", False)]  # lettura 4: only ours
 
 ARRIVED = {}  # (id, n) -> perf_counter of the arrival
 PORTS = {}

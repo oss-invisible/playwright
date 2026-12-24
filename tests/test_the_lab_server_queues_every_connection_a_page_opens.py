@@ -28,6 +28,8 @@ class _Handler(socketserver.BaseRequestHandler):
 
 def test_the_lab_server_listens_with_a_queue_of_at_least_128(monkeypatch):
     backlogs = []
+    # conftest.py gives every server of the standard library the queue; here the 5 is back, so the class under test must set its own.
+    monkeypatch.setattr(socketserver.TCPServer, "request_queue_size", 5)
     original = socket.socket.listen
 
     def recording_listen(self, *args):

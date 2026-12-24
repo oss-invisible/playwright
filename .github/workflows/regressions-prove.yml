@@ -73,7 +73,7 @@ jobs:
     uses: ./.github/workflows/linux-deps.yml
     with:
       name: prove
-      packages: xvfb strace gdb elfutils iproute2 nftables libnss3-tools
+      packages: xvfb strace gdb elfutils iproute2 nftables libnss3-tools openbox
       playwright_wrapper_ref: ${{ github.sha }}
 
   regressions-prove:

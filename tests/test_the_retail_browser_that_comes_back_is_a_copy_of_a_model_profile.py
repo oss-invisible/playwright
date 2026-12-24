@@ -20,6 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _dualstack_cells as cells  # noqa: E402
 import _dualstack_nimbus as nimbus  # noqa: E402
 import _retail_reference as retail  # noqa: E402
+from invisible_core.prefs.network import ROLLOUTS  # noqa: E402
 from _module_time import own_time
 
 pytestmark = pytest.mark.unit
@@ -202,7 +203,8 @@ class _FakeSession:
     def call(self, context: str, command: str, params: Dict[str, Any]) -> Dict[str, Any]:
         assert (context, command) == ("chrome", "WebDriver:ExecuteScript") and params["args"] == [nimbus.UPDATE_DONE_PREF]
         self.looks += 1
-        return {"value": 1797400000 if self.looks > _FakeSession.updated_after else 0}
+        assert params["script"] == "return Services.prefs.getBoolPref(arguments[0], false);", "the end of the update is the bool of the loader, not the time of its timer"
+        return {"value": self.looks > _FakeSession.updated_after}
 
     def quit(self) -> int:
         self.events.append("quit")
@@ -233,6 +235,17 @@ def test_the_model_is_made_after_the_update_ended_and_the_browser_was_ended(tmp_
     text = (model / "prefs.js").read_text(encoding="utf-8")
     assert "services.settings.server" not in text and "layout.css.devPixelsPerPx" not in text and "marionette.port" not in text
     assert "happy_eyeballs_enabled" in text and "rs-experiment-loader-timer" in text
+
+
+def test_the_session_that_makes_the_model_leaves_the_prefs_of_the_rollouts_to_its_enrolment(tmp_path: Path, fake_session: type) -> None:
+    rollouts = {rollout.pref for rollout in ROLLOUTS}
+    cells.prepare_nimbus_model("firefox", tmp_path / "model", _trust(tmp_path))
+    left = fake_session.instances[0].left_to_the_enrolment
+    assert rollouts and set(left) == rollouts
+    session = REAL_SESSION("firefox", {}, {})
+    assert rollouts <= set(session.profile_prefs()), "a retail session of the lab declares them"
+    session.left_to_the_enrolment = left
+    assert not rollouts & set(session.profile_prefs()), "the one that makes the model does not: its user.js has none, the enrolment gives the value"
 
 
 def test_the_model_needs_the_profile_files_that_trust_the_ca_of_the_lab(tmp_path: Path, fake_session: type) -> None:

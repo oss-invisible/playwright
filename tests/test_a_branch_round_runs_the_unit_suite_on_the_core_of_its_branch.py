@@ -380,6 +380,32 @@ def test_a_core_branch_that_does_not_exist_is_red_and_the_message_names_it():
         s.resolve("push", "b", "", "", None, lambda asked: "XYZ\trefs/heads/b\n")
 
 
+def _pulls(*pulls):
+    return lambda asked: json.dumps([{"number": n, "merged_at": at, "head": {"sha": sha}} for n, at, sha in pulls])
+
+
+def test_a_core_branch_that_a_merge_removed_is_the_head_of_its_merged_pull_request(capsys, monkeypatch):
+    s = _script()
+    old, new, refused = "a" * 40, "b" * 40, "c" * 40
+    pulls = _pulls((3, "2026-12-01T10:00:00Z", old), (9, "2026-12-20T10:00:00Z", new), (11, None, refused))
+    branch, sha, why = s.resolve("push", "fix/x", "", "", "75.90.0", lambda asked: "", pulls)
+    assert (branch, sha) == ("fix/x", new) and "#9" in why and "gone" in why
+    assert s.resolve("push", "fix/x", "", "", None, _heads("fix/x"), pulls)[1] == SHA, "a branch that is there wins"
+    for none in (_pulls(), _pulls((11, None, refused))):
+        with pytest.raises(s.CoreBranchError, match="no branch `fix/x`"):
+            s.resolve("push", "fix/x", "", "", None, lambda asked: "", none)
+    for bad in ("not json", '[{"merged_at": "x"}]', '{"message": "rate limit"}'):
+        with pytest.raises(s.CoreBranchError, match="cannot be read"):
+            s.resolve("push", "fix/x", "", "", None, lambda asked: "", lambda asked, answer=bad: answer)
+    asked = []
+    monkeypatch.setattr(s, "_ls_remote_heads", lambda branch: "")
+    monkeypatch.setattr(s, "_closed_pulls", lambda branch: asked.append(branch) or pulls(branch))
+    monkeypatch.delenv("GITHUB_OUTPUT", raising=False)
+    monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
+    assert s._main(["resolve", "--event", "push", "--ref-name", "fix/x"]) == 0
+    assert asked == ["fix/x"] and new in capsys.readouterr().out
+
+
 def _core_line(tmp_path, text="# why\n\nrelease/77.x\n"):
     path = tmp_path / "core-line"
     path.write_text(text, encoding="utf-8")
@@ -394,6 +420,8 @@ def test_the_core_line_of_the_release_is_the_step_after_the_twin(tmp_path):
     assert s.resolve("push", "r77/fix", "", "", None, both, line_file=line)[:2] == ("release/77.x", SHA)
     assert s.resolve("pull_request", "1/merge", "r77/fix", "", None, both, line_file=line)[0] == "release/77.x"
     assert s.resolve("pull_request", "1/merge", "r77/fix", "core-ref: other", None, both, line_file=line)[0] == "other", "a declared branch goes first"
+    merged = s.resolve("push", "r77/fix", "", "", None, both, _pulls((9, "2026-12-20T10:00:00Z", "b" * 40)), line_file=line)
+    assert merged[:2] == ("r77/fix", "b" * 40), "a twin whose branch is gone goes before the line"
     with pytest.raises(s.CoreBranchError, match="no branch `gone`"):
         s.resolve("pull_request", "1/merge", "r77/fix", "core-ref: gone", None, both, line_file=line)
 

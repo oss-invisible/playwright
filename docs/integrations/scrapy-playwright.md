@@ -109,9 +109,14 @@ PLAYWRIGHT_BROWSER_TYPE = 'firefox'
 PLAYWRIGHT_LAUNCH_OPTIONS = {
     'executable_path': str(ensure_binary()),
     'firefox_user_prefs': get_default_stealth_prefs(seed=1, humanize=True),
-    'headless': True,
+    'headless': False,
 }
 ```
+
+**The browser's own headless mode is not supported for normal use.** In it Firefox draws without a window and builds a
+screen of its own, so a page reads a screen of 1366x768 instead of the one the preferences declare. Launch it with a
+window. To keep the window out of sight, give it a display of its own (on Linux, `xvfb-run` in front of the command),
+or use the Python wrapper, whose `headless=True` means exactly that: a normal window on a hidden surface.
 
 **What this route does not give you**, and the difference is not cosmetic:
 

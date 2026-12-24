@@ -4,8 +4,10 @@
 the same page and at the same window size and scale, and ours must read what stock reads. The page reads each event against the BORDER box of its element, so an
 offset counted from the border instead of the padding box shows as 20 px across and 12 px down.
 
-The box of a link on a line comes from the metrics of its font, and the two browsers have different default fonts on Linux (stock the system's, ours the Windows bundle): the link's line uses one web font, the same bytes on
-both sides, so that the two boxes are one and what differs is where the click landed.
+The box of a link on a line comes from the metrics of its font. On Linux the two browsers do not round them alike (ours as DirectWrite, stock's as FreeType: a descent of 8.03 px is 8 for one and 9 for
+the other), so the same font bytes still give two boxes 0.25 px apart. The link's line therefore uses one web font on both sides with ``ascent-override`` and ``descent-override``: whole device pixels at
+every scale of the run, one box on both sides, and what differs is where the click landed. This test is about where the click lands, not about the metrics:
+``test_web_font_vertical_metrics_are_directwrite_e2e.py`` holds those, on both systems.
 """
 from __future__ import annotations
 
@@ -52,8 +54,9 @@ def _steps(page, chrome, face):
 def test_a_position_lands_inside_the_border_as_on_stock(firefox_binary, monkeypatch):
     monkeypatch.setenv("MOZ_REMOTE_ALLOW_SYSTEM_ACCESS", "1")      # the chrome-scope reads of the record
     case = sorted(CASES)[0]
-    face = "@font-face{font-family:OneFont;src:url(data:font/ttf;base64,%s)}" % base64.b64encode(a_font_file(firefox_binary).read_bytes()).decode("ascii")
-    stock, ours = run_twin(case, firefox_binary, lambda page, chrome: _steps(page, chrome, face))
+    face = ("@font-face{font-family:OneFont;ascent-override:100%%;descent-override:25%%;line-gap-override:0%%;"
+            "src:url(data:font/ttf;base64,%s)}" % base64.b64encode(a_font_file(firefox_binary).read_bytes()).decode("ascii"))
+    stock, ours = run_twin(case, firefox_binary, lambda page, chrome: _steps(page, chrome, face), reads_focus=True)
     assert stock["measured"][0] == ["mousedown", "a", 25, 19], "BROKEN CONTROL: %r" % stock["measured"]
     assert stock["lines"] == 2 and stock["measured"][-1][1] == "l", "BROKEN CONTROL: %r" % (stock,)
     assert ours["measured"] == stock["measured"], both(case, stock, ours)

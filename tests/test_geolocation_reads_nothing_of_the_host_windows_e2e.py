@@ -23,17 +23,26 @@ What it asserts:
   and the answer came from the declaration, not from the host), `permissions.query` says `granted`, and the reading of the mapped files is not blind
   (the parent was readable and has `xul.dll` / `libxul.so` mapped). A test that listed nothing would pass without this.
 
-The retail Firefox of the same window, which loads these modules, is not in this file (a test never runs another browser in the gate): the
-control is the declared answer plus the reading that sees a module that is certainly there.
+For the modules, no retail Firefox is run: the control is the declared answer plus the reading that sees a module that is certainly there.
+
+The second test turns the location switch of Windows off for the user of the runner (the consent store of the capability `location`, put back as it
+was in a `finally`) and reads the same page: the declared position and `permissions.query` `granted`. The switch is read by `GetGeolocationPermissionBehavior`,
+which the hook of `no-host-provider` answers before Windows is asked; without the hook a request is cancelled with PERMISSION_DENIED. The control that the
+switch really acted is retail Firefox 159 in the same window, with the site permission granted by pref: its `permissions.query` must say `prompt` (the state
+of a system permission that is off). If retail says `granted` the switch did nothing and the test is red. On Linux there is no such switch (the pref
+`dom.geolocation.require_system_permission.enabled` is false there), so only the declared answer is read.
 """
 from __future__ import annotations
 
+import contextlib
 import http.server
 import os
 import sys
 import threading
 
 import pytest
+
+from _waits import wait_until
 
 pytestmark = pytest.mark.e2e
 
@@ -53,6 +62,14 @@ LINUX_UTILITY_KINDS = ("0", "1")
 POSITION = {"latitude": 12.345, "longitude": -45.678, "accuracy": 25}
 
 PAGE = b"<!doctype html><html><head><meta charset=utf-8><title>geolocation</title></head><body><p>where</p></body></html>"
+
+#: The consent store of the capability `location` of the user: the switch itself and the one of the desktop programs, which are not packaged.
+CONSENT_KEY = r"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\location"
+CONSENT_KEYS = (CONSENT_KEY, CONSENT_KEY + r"\NonPackaged")
+
+#: Retail only asks for the state: the page leaves it on the root element, where a Marionette script of any sandbox reads it.
+STATE_PAGE = (b"<!doctype html><meta charset=utf-8><title>state</title><script>"
+              b"navigator.permissions.query({name: 'geolocation'}).then(s => { document.documentElement.dataset.state = s.state; });</script>")
 
 READ = """async () => {
   const position = (p) => ({lat: p.coords.latitude, lon: p.coords.longitude});
@@ -77,12 +94,13 @@ def _a_page_server():
         timeout = 5
 
         def do_GET(self):
+            body = STATE_PAGE if self.path == "/state" else PAGE
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
-            self.send_header("Content-Length", str(len(PAGE)))
+            self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
             self.end_headers()
-            self.wfile.write(PAGE)
+            self.wfile.write(body)
 
         def log_message(self, *args):
             pass
@@ -177,3 +195,76 @@ def test_no_host_location_module_loads_and_no_windows_utils_process_starts(firef
         assert not [k for k in kinds if k[1] == WINDOWS_UTILS_KIND], "a utility process of the kind WINDOWS_UTILS was started: %s" % (kinds,)
     else:
         assert not [k for k in kinds if k[1] not in LINUX_UTILITY_KINDS], "a utility process of an unexpected kind was started: %s" % (kinds,)
+
+
+@contextlib.contextmanager
+def _location_switched_off():
+    """The location switch of the user says Deny inside the block; what was there before is put back, the keys made here are removed."""
+    import winreg
+
+    before = []
+    try:
+        for path in CONSENT_KEYS:
+            try:
+                winreg.CloseKey(winreg.OpenKey(winreg.HKEY_CURRENT_USER, path))
+                existed = True
+            except FileNotFoundError:
+                existed = False
+            with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, path, 0, winreg.KEY_READ | winreg.KEY_WRITE) as key:
+                try:
+                    value = winreg.QueryValueEx(key, "Value")
+                except FileNotFoundError:
+                    value = None
+                before.append((path, existed, value))
+                winreg.SetValueEx(key, "Value", 0, winreg.REG_SZ, "Deny")
+        yield
+    finally:
+        for path, existed, value in reversed(before):
+            if not existed:
+                winreg.DeleteKey(winreg.HKEY_CURRENT_USER, path)
+                continue
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, path, 0, winreg.KEY_WRITE) as key:
+                if value is None:
+                    winreg.DeleteValue(key, "Value")
+                else:
+                    winreg.SetValueEx(key, "Value", 0, value[1], value[0])
+
+
+def _retail_state(url: str) -> str:
+    from _retail_reference import RetailDriver, RetailSession, retail_executable
+
+    # Marionette writes its recommended prefs into the browser it drives, among them dom.permissions.testing.enabled and
+    # geo.prompt.open_system_prefs=false, and with either retail answers "granted" whatever the switch says.
+    prefs = {"permissions.default.geo": 1, "remote.prefs.recommended": False}
+    with RetailSession(retail_executable(), 1.0, prefs=prefs) as session:
+        driver = RetailDriver(session)
+        driver.goto(url + "state")
+        read = "document.documentElement.dataset.state || null"
+        assert wait_until(lambda: driver.eval(read), 30, lambda: driver.wait_for_timeout(100)), "BROKEN CONTROL: retail never answered permissions.query"
+        return driver.eval(read)
+
+
+def test_the_declared_position_holds_with_the_location_switch_off(firefox_binary):
+    from invisible_playwright import InvisiblePlaywright
+
+    server, url = _a_page_server()
+    try:
+        with _location_switched_off() if WINDOWS else contextlib.nullcontext():
+            retail = _retail_state(url) if WINDOWS else None
+            with InvisiblePlaywright(seed=42, binary_path=firefox_binary, headless=True, humanize=False,
+                                     locale="en-US", timezone="America/New_York") as browser:
+                context = browser.new_context(geolocation=POSITION, permissions=["geolocation"])
+                page = context.new_page()
+                page.goto(url, wait_until="load", timeout=60_000)
+                answer = page.evaluate(READ)
+                context.close()
+    finally:
+        server.shutdown()
+        server.server_close()
+
+    if WINDOWS:
+        assert retail == "prompt", "BROKEN CONTROL: the switch did not act, retail Firefox says %r with it off" % (retail,)
+    declared = {"lat": POSITION["latitude"], "lon": POSITION["longitude"]}
+    assert answer["permission"] == "granted", answer
+    assert answer["current"] == declared, "getCurrentPosition did not answer the declared position: %r" % (answer,)
+    assert answer["watched"] == declared, "watchPosition did not answer the declared position: %r" % (answer,)

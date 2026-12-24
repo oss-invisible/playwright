@@ -20,9 +20,15 @@ RUN if ls "$ROOT"/core/*.whl >/dev/null 2>&1; then \
         && "$ROOT/venv/bin/python" -m pip install --no-cache-dir --no-deps "$ROOT/package" \
         && "$ROOT/venv/bin/python" -c 'import importlib.metadata as m, re; print("\n".join(r for r in m.requires("invisible_playwright") if "extra ==" not in r and not re.match("invisible[-_]core", r)))' > "$ROOT/deps.txt" \
         && "$ROOT/venv/bin/python" -m pip install --no-cache-dir -r "$ROOT/deps.txt"; } > "$ROOT/pip.log" 2>&1; echo $? > "$ROOT/pip.rc"; \
-    else "$ROOT/venv/bin/python" -m pip install --no-cache-dir "$ROOT/package" > "$ROOT/pip.log" 2>&1; echo $? > "$ROOT/pip.rc"; fi
-COPY ["engine/", "${ROOT}/engine/"]
-RUN --mount=type=secret,id=gh if [ -e "$ROOT/engine/firefox" ]; then : > "$ROOT/fetch.log"; echo 0 > "$ROOT/fetch.rc"; else GITHUB_TOKEN="$(cat /run/secrets/gh)" "$ROOT/venv/bin/python" -m invisible_playwright fetch > "$ROOT/fetch.log" 2>&1; echo $? > "$ROOT/fetch.rc"; fi
-COPY ["ref/", "${ROOT}/ref/"]
+    else "$ROOT/venv/bin/python" -m pip install --no-cache-dir "$ROOT/package" > "$ROOT/pip.log" 2>&1; echo $? > "$ROOT/pip.rc"; fi; \
+    chmod -R a+rwX "$ROOT"
+# A file is written and opened to every user in the same step: a later chmod would copy it whole into one more layer, and the engine and the
+# retail Firefox twice over fill the runner's disk. So the two big folders come in through a mount of the context, not through COPY.
+RUN --mount=type=secret,id=gh --mount=type=bind,source=engine,target=/context/engine \
+    mkdir -p "$ROOT/engine" && cp -a /context/engine/. "$ROOT/engine/" \
+    && { if [ -e "$ROOT/engine/firefox" ]; then : > "$ROOT/fetch.log"; echo 0 > "$ROOT/fetch.rc"; else GITHUB_TOKEN="$(cat /run/secrets/gh)" "$ROOT/venv/bin/python" -m invisible_playwright fetch > "$ROOT/fetch.log" 2>&1; echo $? > "$ROOT/fetch.rc"; fi; } \
+    && chmod -R a+rwX "$ROOT/engine" "$ROOT/cache" "$ROOT/fetch.log" "$ROOT/fetch.rc"
+RUN --mount=type=bind,source=ref,target=/context/ref mkdir -p "$ROOT/ref" && cp -a /context/ref/. "$ROOT/ref/" && chmod -R a+rwX "$ROOT/ref"
 COPY ["probe.py", "${ROOT}/probe.py"]
-RUN chmod -R a+rwX "$ROOT"
+COPY ["v.mp4", "${ROOT}/v.mp4"]
+RUN chmod a+rwX "$ROOT" "$ROOT/probe.py" "$ROOT/v.mp4"

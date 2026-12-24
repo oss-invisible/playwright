@@ -75,6 +75,9 @@ def _compose(given: dict):
     session = _session(True if headless is None else bool(headless), given.get("args"), given.get("firefoxUserPrefs"))
     params = _launch_params(session, virtual_display=False, headless=True if headless is None else bool(headless),
                             timeout_ms=None, notes=[])
+    import engine_proof
+
+    engine_proof.record(params["executablePath"])
     env = {pair["name"]: pair["value"] for pair in params["env"]}
     env.update(given.get("env") or {})
     given.update(executablePath=params["executablePath"], headless=params["headless"],

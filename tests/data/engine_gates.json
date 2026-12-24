@@ -51,6 +51,7 @@
   },
   "firefox-78": {
     "carries": [
+      "behind a proxy, a DoH that is slow only to open a connection is confirmed and the road takes addresses, and one whose answers are too slow for a lookup leaves the name to the proxy",
       "a WebGL canvas drawn in a worker is read upside down no more often than on retail",
       "behind a proxy the lookup of a name holds the new connection that needs it, not the request, and is that connection's DNS phase, on the name road too",
       "a proxy that starts to refuse the credentials of the CONNECT to the DoH server ends the lookup, after one more try, with no loop",
@@ -68,9 +69,11 @@
       "the pointer of a PC with a touch screen is its declaration in every context",
       "decodingInfo with a key system answers the declared values",
       "a WebGL context enforces the limits it declares",
-      "the name of a frame is what its element says when it changes, on the same site and on another"
+      "the name of a frame is what its element says when it changes, on the same site and on another",
+      "behind a proxy, a page of a context that alone believes the certificate of the DoH server is asked of the proxy by its name"
     ],
     "files": {
+      "tests/test_doh_through_the_proxy_e2e.py": "behind a proxy, a DoH slow only to open a connection is confirmed and the page is reached by address; one that would fail the lookups leaves the name to the proxy; an older engine does not run it; behind a proxy whose DoH only a context made with ignore_https_errors believes, the CONNECT of its page carries the name; on an older engine the hosts of the CONNECT are printed",
       "tests/test_a_refused_first_doh_connect_is_retried_e2e.py": "behind a SOCKS5 proxy that holds the DoH longer than the engine waits at the birth of a context, a later navigation of the context asks the DoH again and goes by the address; on an older engine the road keeps the name for the life of the context",
       "tests/test_a_request_waits_for_the_lookup_of_its_name_only_when_it_opens_a_connection_e2e.py": "behind a proxy a page reads as many requests with a DNS phase of the lookup, and as many with a wait after it, as retail connected directly, and a request on an open connection waits for no lookup; on an older engine the arms run and print what they read",
       "tests/test_a_proxy_that_stops_taking_the_credentials_ends_the_lookup_e2e.py": "a proxy that answers 407 to the CONNECT of the DoH server in the middle of a session ends the lookup and the navigation; a new page loads when it takes the credentials again",
@@ -89,7 +92,9 @@
       "tests/test_css_media_reads_the_declared_screen_and_pointer_e2e.py": "a context with has_touch reads the pointer of the declared machine (no call turns the touch on); on an older engine the override wins and it reads a coarse pointer",
       "tests/test_drm_decoding_info_is_the_declared_one_e2e.py": "decodingInfo with a key system answers as the plain call does; on an older engine only the access is asserted",
       "tests/test_webgl_declared_limits_e2e.py": "a call past a declared limit is refused with the retail error; on an older engine the context takes it",
-      "tests/test_the_name_of_a_frame_is_what_its_element_says_e2e.py": "frame.name follows a rename, a name set after the frame is appended and a name set before a cross-site navigation while the embedder is busy; on an older engine the name of a frame of another site does not follow its element"
+      "tests/test_the_engine_decodes_h264_and_aac_without_the_host_libavcodec_e2e.py": "H.264 and AAC decode with the host's libavcodec hidden",
+      "tests/test_the_name_of_a_frame_is_what_its_element_says_e2e.py": "frame.name follows a rename, a name set after the frame is appended and a name set before a cross-site navigation while the embedder is busy; on an older engine the name of a frame of another site does not follow its element",
+      "tests/test_every_road_reads_one_value_e2e.py": "every road of a page reads an OPFS name with a backslash as the retail of Windows does on Linux too; on an older engine Linux creates the file (declared as BEFORE_78_ON_LINUX)"
     }
   }
 }

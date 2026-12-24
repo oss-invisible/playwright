@@ -6,6 +6,10 @@ minimum from the machine it ran on, so on Linux there was none, and on Windows a
 
 THE SOURCE OF THE EXPECTATION is, at scale 1.0 on Windows, retail Firefox 159 measured in the same run; at every scale, the core's formula of the minimum (win32kfull's).
 A scale other than the machine's has no retail reference: ``layout.css.devPixelsPerPx`` does not move the system's minimum track size.
+
+A popup as ``window.open`` opens it is not at the minimum height: Firefox raises a requested inner size below 100 CSS pixels to 100 (``nsWindowWatcher.cpp:2395``), so it reads
+``innerHeight`` 100 and that plus the popup's chrome and border outside; a requested width above the minimum's inner width is kept (120 at scale 1.25, where the minimum is 118); ``resizeTo`` and ``resizeBy`` do not have this floor. Retail 159 at scale 1.0 reads 120x100 inside and
+136x180 outside for ``width=1,height=1``, and 120x54 and 136x134 after ``resizeTo`` (GitHub run 51202954017).
 """
 from __future__ import annotations
 
@@ -76,7 +80,7 @@ def _ours(binary: str, case: str, url: str) -> Dict[str, Dict[str, Any]]:
 def _retail(url: str) -> Dict[str, Dict[str, Any]]:
     from _retail_reference import RetailDriver, RetailSession, retail_executable
 
-    with RetailSession(retail_executable(), 1.0) as session:
+    with RetailSession(retail_executable(), 1.0, reads_focus=True) as session:
         driver = RetailDriver(session)
         return {features: _read(driver, url, features) for features in FEATURES}
 
@@ -88,20 +92,29 @@ def _hold(readings: Dict[str, Dict[str, Any]], scale: float) -> None:
     border = wf.border(dpi)
     narrow = round(wf.min_track_width(dpi) / scale)
     narrow_inner = round((wf.min_track_width(dpi) - 2 * border) / scale)
+    # The height has a second floor: no window is shorter than its chrome document, 95px (browser-shared.css, :root min-height), plus the frame around the client area.
+    lowest = max(wf.min_track_height(dpi), round(95 * scale) + wf.popup_client_top(dpi) + border)
+    low = round(lowest / scale)
+    low_inner = round((lowest - wf.popup_ui(scale) - border) / scale)
+    # What window.open itself gives: an inner height of 100 (nsWindowWatcher's floor), more than the minimum above.
+    opened_h = (100, round((round(100 * scale) + wf.popup_ui(scale) + border) / scale))
     for features, seen in readings.items():
+        # The width window.open asks for, where it is above the minimum's inner width; else the minimum.
+        asked = int(dict(pair.split("=") for pair in features.split(","))["width"])
+        opened_w = (asked, round((round(asked * scale) + 2 * border) / scale)) if asked > narrow_inner else (narrow_inner, narrow)
         frame_w, frame_h = seen["normal"][2] - seen["normal"][0], seen["normal"][3] - seen["normal"][1]
         assert abs(frame_w - 2 * border / scale) < 1, "%s at %s: the frame of the normal window is not two declared borders: %r" % (features, scale, seen["normal"])
         # innerWidth and outerWidth are two device sizes, each rounded to CSS pixels on its own, so at a fractional scale the frame a page subtracts differs by one pixel
         # between the minimum (round(166/1.25) - round(148/1.25) = 133 - 118) and a normal size (500 - 486): the device frame is the same, its CSS reading is not.
-        narrow_frame = narrow - narrow_inner
+        narrow_frame, low_frame = narrow - narrow_inner, low - low_inner
         for step in ("opened", "to", "by"):
             inner_w, inner_h, outer_w, outer_h = seen[step]
-            assert (inner_w, outer_w) == (narrow_inner, narrow), "%s %s at %s: the width is not the minimum track width: %r" % (features, step, scale, seen[step])
-            assert (outer_w - inner_w, outer_h - inner_h) == (narrow_frame, frame_h), "%s %s at %s: the frame changed with the size: %r, normal %r" % (features, step, scale, seen[step], seen["normal"])
+            assert (inner_w, outer_w) == (opened_w if step == "opened" else (narrow_inner, narrow)), "%s %s at %s: the width is not the expected one: %r" % (features, step, scale, seen[step])
+            assert (inner_h, outer_h) == (opened_h if step == "opened" else (low_inner, low)), "%s %s at %s: the height is not the expected one: %r" % (features, step, scale, seen[step])
         assert seen["to"] == seen["by"], "%s at %s: resizeTo(1,1) and resizeBy(-1000,-1000) stop at different sizes: %r %r" % (features, scale, seen["to"], seen["by"])
         assert seen["events"], "%s at %s: no resize event" % (features, scale)
         for inner_w, inner_h, outer_w, outer_h in seen["events"]:
-            assert (outer_w - inner_w, outer_h - inner_h) == (narrow_frame if outer_w == narrow else frame_w, frame_h) and outer_w >= narrow, "%s at %s: a resize event read %r" % (features, scale, (inner_w, inner_h, outer_w, outer_h))
+            assert (outer_w - inner_w, outer_h - inner_h) == (narrow_frame if outer_w == narrow else frame_w, low_frame if outer_h == low else frame_h) and outer_w >= narrow and outer_h >= low, "%s at %s: a resize event read %r" % (features, scale, (inner_w, inner_h, outer_w, outer_h))
 
 
 def test_a_popup_is_opened_and_resized_no_smaller_than_the_minimum(firefox_binary, monkeypatch):

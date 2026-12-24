@@ -172,6 +172,30 @@ def test_the_candidate_is_the_smallest_set_and_the_smallest_seeds_of_that_size()
     assert pc.candidate_cover(features) == [10, 12]  # r1+d1, r2+d2; 11+13 would do too, 10 and 12 are smaller
 
 
+def test_a_range_reads_the_core_once_and_leaves_it_as_it_was(monkeypatch):
+    """What cannot change while a range is computed is read once a range, not once a seed (the recompute of 100000 seeds took the unit leg past five minutes),
+    and the core's own functions are back after it: the other tests of this process use them."""
+    from invisible_core import _webgl_personas
+    prefs = pc._reader("invisible_core.prefs")
+    calls = {}
+
+    def counted(module, name):
+        function = getattr(module, name)
+
+        def wrapper(*args):
+            calls[name] = calls.get(name, 0) + 1
+            return function(*args)
+
+        monkeypatch.setattr(module, name, wrapper)
+        return wrapper
+
+    mine = [(module, name, counted(module, name)) for module, name in ((_webgl_personas, "_gpu_pool"), (prefs, "_iana_zones"), (prefs, "branding_archive"))]
+    pc.compute(50, workers=1)
+    ranges = 4  # compute() with one worker cuts the 50 seeds in four
+    assert set(calls) == {"_gpu_pool", "_iana_zones", "branding_archive"} and max(calls.values()) <= ranges, calls
+    assert all(getattr(module, name) is wrapper for module, name, wrapper in mine)
+
+
 def test_a_pref_that_varies_and_belongs_to_no_dimension_is_an_error(monkeypatch):
     monkeypatch.setitem(pc.DIMENSIONS, "cores", ("zoom.stealth.nothing_of_the_kind",))
     with pytest.raises(SystemExit) as e:

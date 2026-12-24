@@ -16,6 +16,7 @@ import pytest
 from _doh_servers import DOH_BOOTSTRAP, DOH_HOST, DOH_PATH, FakeDoh, QTYPE_A, declared_forms_problems, encode_query, road_form_problems, wait_until
 from _http_proxy import HttpProxy, basic, page_road_problems, road_evidence
 from _socks_servers import EXIT, declare_exit, forget_exit
+from _servers import LISTEN_QUEUE
 
 pytestmark = pytest.mark.unit
 
@@ -54,7 +55,7 @@ def test_what_follows_the_head_of_a_connect_answer_is_left_for_the_caller():
     closes at once): the caller reads them after the head, none was swallowed with it."""
     listener = socket.socket()
     listener.bind(("127.0.0.1", 0))
-    listener.listen(1)
+    listener.listen(LISTEN_QUEUE)
 
     def serve():
         c, _ = listener.accept()
@@ -144,7 +145,7 @@ def test_the_endpoint_dict_carries_the_credentials(doh):
 def test_a_connect_to_loopback_is_relayed_and_one_that_would_leave_it_is_refused(doh):
     listener = socket.socket()
     listener.bind(("127.0.0.1", 0))
-    listener.listen(1)
+    listener.listen(LISTEN_QUEUE)
 
     def serve():
         c, _ = listener.accept()
@@ -172,7 +173,7 @@ def test_a_connect_to_a_name_of_the_zone_is_resolved_by_the_zone_and_the_tunnel_
     the lab) and tunnels to the address. The request is recorded with the name as it was received; a name the zone does not know is 502."""
     listener = socket.socket()
     listener.bind(("127.0.0.1", 0))
-    listener.listen(1)
+    listener.listen(LISTEN_QUEUE)
 
     def serve():
         c, _ = listener.accept()

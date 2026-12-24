@@ -90,7 +90,8 @@ class Sites:
                     self.send_response(spec["status"])
                     self.send_header("Content-Type", spec["ctype"])
                     self.send_header("Content-Length", str(len(body)))
-                    self.send_header("Cache-Control", "no-store")
+                    if not any(name.lower() == "cache-control" for name, _ in spec["headers"]):
+                        self.send_header("Cache-Control", "no-store")
                     for name, value in spec["headers"]:
                         self.send_header(name, value)
                     self.end_headers()

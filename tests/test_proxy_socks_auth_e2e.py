@@ -1,10 +1,8 @@
 """E2E: the patched Firefox SENDS SOCKS5 username/password and routes through it.
 
-Playwright's own ``proxy=`` ignores SOCKS auth; this is the patched
-``nsProtocolProxyService`` feature (reads ``network.proxy.socks_username`` /
-``socks_password``). ``test_proxy.py`` already unit-tests on CI that the wrapper
-sets those prefs; this proves the binary actually performs the RFC1929 auth
-handshake and relays traffic.
+Playwright's own ``proxy=`` ignores SOCKS auth; the wrapper hands the credentials to the engine with the protocol command
+``Browser.setBrowserProxy`` (juggler ``SessionRoute.js``), and no ``network.proxy.*`` pref names them (``test_integration.py``
+asserts it). This proves that the binary performs the RFC1929 auth handshake with them and relays the traffic.
 
 Fully hermetic - a local SOCKS5 server + a local HTTP target, with the localhost
 target forced through the proxy via ``allow_hijacking_localhost`` - so it runs
@@ -26,7 +24,7 @@ import pytest
 from invisible_playwright import InvisiblePlaywright
 
 from _lab_echo import NoRoute, connect, route
-from _servers import LocalServer
+from _servers import LISTEN_QUEUE, LocalServer
 from _socks_servers import LabGuard, asks_the_world, declare_exit, echo_source_of, forget_exit
 
 _USER = "ferd_socks_user"
@@ -43,7 +41,7 @@ class _Socks5AuthRecorder:
         self._srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         self._srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         self._srv.bind(("127.0.0.1", 0))
-        self._srv.listen(16)
+        self._srv.listen(LISTEN_QUEUE)
         self.port = self._srv.getsockname()[1]
         # It relays a CONNECT for real, so it declares its exit: the question of the exit goes through it to the echo of the lab, which answers this exit,
         # never the address of the machine that runs the test (see tests/_lab_egress.py and tests/_lab_echo.py).
@@ -224,6 +222,6 @@ def test_socks5_auth_creds_sent_and_routed(firefox_binary, socks_auth, local_htt
 
     assert text == "socks-routed", "page did not load through the SOCKS proxy"
     assert (_USER, _PASS) in socks_auth.seen_creds, (
-        f"patched Firefox did not send the SOCKS5 auth creds from prefs; "
+        f"patched Firefox did not send the SOCKS5 auth creds; "
         f"proxy saw: {socks_auth.seen_creds!r}"
     )

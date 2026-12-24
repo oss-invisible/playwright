@@ -39,8 +39,7 @@ def rotating_proxy(doh):
 
 @pytest.mark.e2e
 @pytest.mark.usefixtures("the_udp_line")
-def test_a_proxy_that_stops_taking_the_credentials_ends_the_lookup(doh, pages, rotating_proxy, firefox_binary, engine_at_least):
-    engine_at_least("firefox-78")
+def test_a_proxy_that_stops_taking_the_credentials_ends_the_lookup(doh, pages, rotating_proxy, firefox_binary, engine_reaches):
     from invisible_playwright import InvisiblePlaywright
 
     from _doh_servers import DOH_PROVIDER_PREFS
@@ -51,6 +50,10 @@ def test_a_proxy_that_stops_taking_the_credentials_ends_the_lookup(doh, pages, r
         first = context.new_page()
         first.goto(pages.url("page-a.test"), wait_until="domcontentloaded", timeout=30_000)
         assert "HOST=page-a.test" in first.evaluate("() => document.body.innerText"), "the control: the page did not load before the change"
+
+        if not engine_reaches("firefox-78"):
+            context.close()     # the older engine tries the lookup again with no end: the bound is asserted from firefox-78 on
+            return
 
         rotating_proxy.password = _ROTATED
         before = len(rotating_proxy.refused_for_credentials)

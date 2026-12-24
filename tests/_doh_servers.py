@@ -57,7 +57,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from _lab_echo import NoRoute, connect, is_destination, route
 from _lab_pki import LabCa
-from _servers import LISTEN_QUEUE
+from _servers import LISTEN_QUEUE, taken_or_reset
 from _socks_servers import EXIT, UNKNOWN_NAME_REASON, Gateway, WEB_NAME, WHOAMI4, WHOAMI6, _REQUEST, echo_source_of
 from _tcp_nodelay import no_delay
 
@@ -347,6 +347,8 @@ class FakeDoh:
         #: ``{name: kind}`` (kind in :data:`FAILURE_KINDS`): the FIRST query of each type (A, AAAA...) for ``name`` is
         #: refused in that way; every later one is served as usual. Can be changed while the server runs.
         self.fail_first: Dict[str, str] = {k.lower().rstrip("."): v for k, v in (fail_first or {}).items()}
+        #: A kind of FAILURE_KINDS that refuses EVERY query from now on, or None: a DoH that was well and is not any more.
+        self.fail_all: Optional[str] = None
         for kind in self.fail_first.values():
             if kind not in FAILURE_KINDS:
                 raise ValueError("unknown failure kind %r, expected one of %s" % (kind, FAILURE_KINDS))
@@ -370,6 +372,8 @@ class FakeDoh:
         self.answer_events: List[Tuple[int, str, int, str, str]] = []
         #: Every query, in order.
         self.queries: List[DohQuery] = []
+        #: ``(name, type, time)`` of every query, in the order it arrived: ``time`` is ``time.perf_counter()`` when the query was read, before it is held or answered, on the clock of ``sent`` and of the lab proxies (:meth:`arrived_at`).
+        self.arrivals: List[Tuple[str, int, float]] = []
         #: The same questions, in the same order, as (name, type, connection): ``connection`` is what the one that handed the
         #: socket to :meth:`serve` called it (the index of the control connection of the gateway that carried the CONNECT to this
         #: DoH; None for a socket nobody named). It says WHICH connection carried each question, exactly, with no guess from ports.
@@ -441,6 +445,13 @@ class FakeDoh:
         name = name.lower().rstrip(".")
         with self._lock:
             return [q for q in self.queries if q.name == name and (qtype is None or q.qtype == qtype)]
+
+    def arrived_at(self, name: str, qtype: Optional[int] = None) -> List[float]:
+        """The ``time.perf_counter()`` at which each query for ``name`` (of ``qtype`` when given) arrived, in the order it arrived, whether it was answered, cancelled or is still held: the instants of the questions of a lookup, which
+        ``sent_at`` (the instant of an answer, only once it was sent) cannot say."""
+        name = name.lower().rstrip(".")
+        with self._lock:
+            return [at for asked, kind, at in self.arrivals if asked == name and (qtype is None or kind == qtype)]
 
     def vias_of(self, name: str, qtype: Optional[int] = None) -> Set[str]:
         """The set of roads (gateway names) a name was asked by."""
@@ -711,6 +722,7 @@ class FakeDoh:
             return bad(400)
         with self._lock:
             self.queries.append(DohQuery(query.name, query.qtype, via))
+            self.arrivals.append((query.name, query.qtype, time.perf_counter()))
             self.query_events.append((lab_event(), query.name, query.qtype, via, getattr(self._local, "opened", 0)))
             self._changed.notify_all()
             self.question_connections.append((query.name, query.qtype, getattr(self._local, "connection", None)))
@@ -724,6 +736,7 @@ class FakeDoh:
                 kind = None
             elif kind is not None:
                 self._failed.add((query.name, query.qtype))
+            kind = self.fail_all or kind
         delay = self._delay_of(query.name, query.qtype)
         record = (query.name, query.qtype, via, kind or "answered")
         if kind == "close":
@@ -955,7 +968,7 @@ class DohGateway(Gateway):
     as soon as the request is read. ``("page-a.test", 80)`` in :attr:`connects` is not a fault by itself: the engine names the destination to a
     proxy whose road is not measured, as a retail Firefox does, and only after the DoH answered it (:func:`zone_name_problems`). :attr:`credentials_seen` lists every
     username/password offered, ``first_connection_delay`` holds the first accepted connection that many seconds
-    before it is answered (a gateway that is slow to say hello), and :meth:`kill` makes the gateway dead: the port
+    before it is answered (a gateway that is slow to say hello), ``doh_connect_delay`` holds the reply to every CONNECT to the DoH that many seconds (a road that is slow only to open a connection to the DoH), and :meth:`kill` makes the gateway dead: the port
     refuses, and every open tunnel is closed.
 
     It carries nothing past loopback, so the question of the exit cannot leave through it (``forwards_for_real`` is False: it declares
@@ -968,13 +981,14 @@ class DohGateway(Gateway):
     forwards_for_real = False
 
     def __init__(self, name: str, doh: FakeDoh, *, user: Optional[str] = None, password: Optional[str] = None,
-                 first_connection_delay: float = 0.0, **gateway: object):
+                 first_connection_delay: float = 0.0, doh_connect_delay: float = 0.0, **gateway: object):
         # ``gateway`` goes to the base Gateway as it is (``udp="relay"``, ``relay_host``, ``rtt_ms``, ``exit_host``,
         # ``tcp_exit``, ``udp_exit``, ``tcp_data_delay``): a road with UDP is this same class, not another gateway.
         # State first: the base constructor starts the accept thread.
         self.name = name
         self.doh = doh
         self.first_connection_delay = first_connection_delay
+        self.doh_connect_delay = doh_connect_delay
         #: Every (username, password) a client offered.
         self.credentials_seen: List[Tuple[str, str]] = []
         #: Every CONNECT that was refused: (host, port).
@@ -1032,6 +1046,8 @@ class DohGateway(Gateway):
         self.connect_events.append((lab_event(), host, port))
         if (host, port) in DOH_TARGETS:
             self.connects.append((host, port))
+            if self.doh_connect_delay:
+                time.sleep(self.doh_connect_delay)
             self._send(c, self._reply(0))
             connection = getattr(self._local, "index", None)     # the control connection that carries this tunnel: said to the DoH
             if self.tcp_data_delay and self.rtt:   # a far gateway: every chunk of the tunnel waits half the round trip
@@ -1077,9 +1093,12 @@ class DohGateway(Gateway):
             return
         self.connects.append((host, port))
         try:
-            upstream = socket.create_connection((target, port), timeout=30)
+            upstream = taken_or_reset(socket.create_connection, (target, port), timeout=30)
         except OSError:
             self._send(c, self._reply(5))
+            return
+        if upstream is None:
+            self._send(c, self._reply(0))
             return
         with self._live_lock:
             self._live.append(upstream)

@@ -27,6 +27,7 @@ import _dualstack_proxies as px
 import _dualstack_services as services
 from _doh_servers import QTYPE_A, encode_query
 from _dualstack_latency import Profile, write_profile
+from _servers import LISTEN_QUEUE
 
 pytestmark = pytest.mark.unit
 
@@ -39,7 +40,7 @@ ROOT = Path(__file__).resolve().parents[1]
 def _listener() -> socket.socket:
     listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     listener.bind((LOOP4, 0))
-    listener.listen(16)
+    listener.listen(LISTEN_QUEUE)
     return listener
 
 

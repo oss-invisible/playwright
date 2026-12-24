@@ -27,7 +27,7 @@ TIMER_PRECISION_MS = 1.0
 PAGE = """<!doctype html><body style="margin:40px"><input id=q style="width:300px">
 <script>
 window.L = [];
-for (const t of ['keydown', 'keyup', 'mousemove', 'wheel']) document.addEventListener(t, e => {
+for (const t of ['keydown', 'keyup', 'mousemove', 'wheel', 'compositionstart', 'compositionend']) document.addEventListener(t, e => {
   const now = performance.now();
   L.push([t, e.timeStamp - now,
           e.isTrusted && !e.repeat && 0 < e.timeStamp && e.timeStamp < now]);
@@ -45,13 +45,17 @@ def test_every_key_and_move_is_born_before_its_handler_runs(firefox_binary):
         page.set_content(PAGE)
         page.click("#q")
         page.keyboard.type("scarpe da corsa", delay=120)
+        # inserted text is committed as a composition: its events are born as keys are
+        for _ in range(10):
+            page.keyboard.insert_text("ab")
+            page.wait_for_timeout(100)
         for i in range(20):
             page.mouse.move(100 + i * 7, 150 + i * 3)
         for _ in range(10):
             page.mouse.wheel(0, 100)
             page.wait_for_timeout(100)
         log = page.evaluate("window.L")
-    for kind in ("keydown", "keyup", "mousemove", "wheel"):
+    for kind in ("keydown", "keyup", "mousemove", "wheel", "compositionstart", "compositionend"):
         rows = [r for r in log if r[0] == kind]
         assert rows, kind
         kept = [r for r in rows if r[2]]

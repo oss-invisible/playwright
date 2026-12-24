@@ -54,7 +54,7 @@ const crawler = new PlaywrightCrawler({
         launchOptions: {
             executablePath,
             firefoxUserPrefs,
-            headless: true,
+            headless: false,
         },
     },
     browserPoolOptions: {
@@ -70,6 +70,11 @@ const crawler = new PlaywrightCrawler({
 
 await crawler.run(['https://crawlee.dev']);
 ```
+
+**The browser's own headless mode is not supported for normal use.** In it Firefox draws without a window and builds a
+screen of its own, so a page reads a screen of 1366x768 instead of the one the preferences declare. Launch it with a
+window. To keep the window out of sight, give it a display of its own (on Linux, `xvfb-run` in front of the command),
+or use the Python wrapper, whose `headless=True` means exactly that: a normal window on a hidden surface.
 
 ## `useFingerprints: false` is not optional
 

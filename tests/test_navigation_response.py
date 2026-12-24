@@ -670,3 +670,38 @@ def test_navigation_answers_with_a_real_response(firefox_binary):
                 assert page.url == where, page.url
     finally:
         srv.shutdown()
+
+
+def test_the_hop_of_a_redirect_is_named_by_the_next_one_and_then_forgotten():
+    """Known-bad: no `redirectedFrom` in the announcement, so `request.redirected_from` is None; and the hop dropped at its
+    `requestFinished`, which the engine sends before the next hop, so the next hop finds nothing to name."""
+    page = _bare_page()
+    _navigate(page, "NAV1", request_id="R1", status=302)
+    first = page._requests["R1"]
+    page._on_juggler_event("Network.requestWillBeSent", {
+        "requestId": "R1-redirect1", "redirectedFrom": "R1", "url": "http://127.0.0.1/there", "method": "GET",
+        "frameId": "F1", "navigationId": "NAV1", "isIntercepted": False, "headers": []})
+    assert list(page._requests) == ["R1-redirect1"]
+    assert page._requests["R1-redirect1"].initializer["redirectedFrom"] == first.channel
+    assert "redirectedFrom" not in first.initializer
+
+
+def test_a_304_is_not_kept_for_a_next_hop():
+    """Known-bad: every 3xx kept, so a long session that revalidates its cache never lets a request go."""
+    page = _bare_page()
+    for n in range(200):
+        _navigate(page, None, request_id="R%d" % n, status=304)
+    assert page._requests == {}
+
+
+def test_a_hop_whose_next_one_never_comes_goes_with_the_next_navigation_or_the_page():
+    """A 302 without `Location`, or a navigation cancelled: nothing names it, so something else must let it go."""
+    page = _bare_page()
+    _navigate(page, "NAV1", request_id="R1", status=302)
+    _navigate(page, None, request_id="R2", status=302)
+    assert list(page._requests) == ["R1", "R2"]
+    _navigate(page, "NAV2", request_id="R3")
+    assert page._requests == {}
+    _navigate(page, None, request_id="R4", status=302)
+    page.released()
+    assert page._requests == {}

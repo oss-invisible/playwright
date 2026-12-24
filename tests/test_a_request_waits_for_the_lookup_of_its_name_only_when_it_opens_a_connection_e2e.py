@@ -23,7 +23,7 @@ from _stock_twin import BrokenControl
 
 import _doh_servers
 import _proxy_lab as lab_of
-from _proxy_lab import Lab, ours_page, retail_page, visit
+from _proxy_lab import Lab, ours_page, retail_page, stock_page, visit
 from _waits import wait_until
 
 pytestmark = [pytest.mark.e2e, pytest.mark.wall_clock]
@@ -151,3 +151,71 @@ def test_a_request_on_an_open_connection_does_not_wait_for_the_lookup_of_an_expi
     print("second request on the open connection, ours: %s retail: %s" % (ours, retail))
     assert not fixed or ours["held"] < DELAY_S * 500, ("the second request of a name starts after %.0f ms on a connection that was open, so it waited for the lookup (%d ms each answer); retail: %.0f ms"
                                           % (ours["held"], DELAY_S * 1000, retail["held"]))
+
+
+#: The time every proxy of the lab below holds its answer to a CONNECT to the site, so that a page tells the tunnel apart from the rest of a request.
+CONNECT_S = 0.3
+#: New names per browser, one request each.
+NAMES = 8
+_STAMPS = """(() => {
+  const u = %%s;
+  if (window.__failed[u]) return {error: window.__failed[u]};
+  const e = performance.getEntriesByName(u)[0];
+  if (!window.__done[u] || !e) return null;
+  return {opened: e.connectEnd > e.connectStart, before: e.requestStart < e.connectEnd, connect: e.connectEnd - e.connectStart, answer: e.responseStart - e.requestStart, held: e.responseStart - e.requestStart >= %d};
+})()""" % (CONNECT_S * 1000 / 2)
+
+
+def _one_by_one(lab: Lab, evaluate: Any, pause: Any) -> List[Dict[str, Any]]:
+    """What the page read of ``NAMES`` requests, each of a new name, one after the other."""
+    readings = []
+    for _ in range(NAMES):
+        url = lab.new_url()
+        evaluate("window.__visit(%s)" % json.dumps(url))
+        seen: List[Any] = []
+
+        def done(seen: List[Any] = seen, url: str = url) -> bool:
+            seen[:] = [evaluate(_STAMPS % json.dumps(url))]
+            return seen[0] is not None
+
+        if not wait_until(done, lab_of.FETCH_DEADLINE_S, pause):
+            pytest.fail("LAB FAILURE, no finding: the request of %s did not end within %s s" % (url, lab_of.FETCH_DEADLINE_S), pytrace=False)
+        readings.append(seen[0])
+    return readings
+
+
+@pytest.fixture(scope="module")
+def retail_direct_stamps(lab):
+    with retail_page(lab) as (evaluate, pause):
+        return _one_by_one(lab, evaluate, pause)
+
+
+def _as_direct(readings: List[Dict[str, Any]]) -> bool:
+    """Whether every request reads a connection phase that ends before ``requestStart`` and none reads the tunnel between ``requestStart`` and ``responseStart``."""
+    return all(r.get("opened") and not r.get("before") and not r.get("held") for r in readings)
+
+
+def _as_a_proxy(readings: List[Dict[str, Any]]) -> bool:
+    """Whether every request reads the tunnel between ``requestStart`` and ``responseStart``, and at most half of the new names read a connection phase (retail read one on 2 of 8)."""
+    return all(r.get("held") for r in readings) and sum(bool(r.get("opened")) for r in readings) <= len(readings) // 2
+
+
+@pytest.mark.parametrize("road", ["http", "socks5"])
+def test_behind_an_http_proxy_the_request_is_stamped_after_the_tunnel_as_on_a_direct_connection(road, lab, retail_direct_stamps, trust_model, tmp_path):
+    """The declared difference with retail behind the same proxy. Retail Firefox 159 behind an HTTP proxy stamps ``requestStart`` when it sends the CONNECT: the page reads the tunnel between ``requestStart`` and
+    ``responseStart``, and on most new names no connection phase. Ours behind it reads as retail connected directly: a connection phase on every new name, and the answer right after ``requestStart``. Red if retail
+    stops doing it behind the HTTP proxy, if it does it connected directly or behind SOCKS5, or if ours does it on either road. stock-test: tests/test_a_request_waits_for_the_lookup_of_its_name_only_when_it_opens_a_connection_e2e.py::test_behind_an_http_proxy_the_request_is_stamped_after_the_tunnel_as_on_a_direct_connection"""
+    with stock_page(lab, road) as (evaluate, pause, proxy):
+        proxy.answer_after(lab.site_port, CONNECT_S, 0.0)
+        theirs = _one_by_one(lab, evaluate, pause)
+    with ours_page(lab, road, trust_model, tmp_path) as (evaluate, pause, proxy):
+        proxy.answer_after(lab.site_port, CONNECT_S, 0.0)
+        ours = _one_by_one(lab, evaluate, pause)
+    print("ours, %s:%s\n retail, %s:%s\n retail, direct:%s" % (road, _lines(ours), road, _lines(theirs), _lines(retail_direct_stamps)))
+    for side, readings in (("retail directly connected", retail_direct_stamps), ("retail", theirs), ("ours", ours)):
+        assert not _failed(readings), "LAB FAILURE, no finding: a request of %s failed:%s" % (side, _lines(readings))
+    expected = _as_a_proxy if road == "http" else _as_direct
+    assert _as_direct(retail_direct_stamps) and expected(theirs), (
+        "the declared difference is that retail, behind an HTTP proxy only, has the tunnel between requestStart and responseStart; on the road %s retail read:%s\n retail directly connected:%s\nstock-test: tests/test_a_request_waits_for_the_lookup_of_its_name_only_when_it_opens_a_connection_e2e.py::test_behind_an_http_proxy_the_request_is_stamped_after_the_tunnel_as_on_a_direct_connection"
+        % (road, _lines(theirs), _lines(retail_direct_stamps)))
+    assert _as_direct(ours), "on the road %s ours does not read as retail connected directly:%s" % (road, _lines(ours))

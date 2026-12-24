@@ -64,6 +64,10 @@ CLOSE_DEADLINE_S = 30
 #: arrived, one it refuses (SOCKS5 reply 1) 2.66 s after. They are the stimulus of the test of the burst below, never a threshold of the verdict.
 ACCEPT_S = 2.42
 REFUSE_S = 2.66
+#: How long the proxy holds the DoH CONNECT at the birth of a context that is to start without the DoH, in seconds. The engine gives the confirmation of the DoH on a connection that is still opening the
+#: time Mozilla gives its own confirmation (``network.trr.confirmation_timeout_ms``, 6000; ``netwerk/dns/StealthTRRWarm.h``, THE TIME, commit 60025d8e646 of the engine) and asks once more, on the open
+#: connection, after a late answer: a hold shorter than that ends in a confirmed DoH. The hold has to pass it.
+BIRTH_HOLD_S = 7.0
 
 
 
@@ -320,7 +324,7 @@ def test_a_doh_that_answers_late_at_the_birth_of_a_context_is_asked_again_at_a_n
     """A SOCKS5 proxy that holds the DoH of a context longer than the engine waits at the birth of its road, and answers at once later: the first page opens by the name, and a later navigation of the
     context finds the lookup back, as a browser whose DoH is back does.
 
-    The stimulus: at the birth of the context P2 answers every CONNECT to the DoH server ``ACCEPT_S`` after it arrived, longer than the wait of the confirmation (1500 ms), so the road of the context
+    The stimulus: at the birth of the context P2 answers every CONNECT to the DoH server ``BIRTH_HOLD_S`` after it arrived, longer than the time of the confirmation on a connection that is opening (6000 ms), so the road of the context
     starts without the DoH and the page is opened by the name. After the first page P2 answers at once. Nothing asks the DoH again on a clock: the start of a navigation of the context does, one attempt
     at a time and not more often than the step of the backoff of TRR, so the test navigates to a new name until one navigation goes by the address. Red on an engine that keeps the mark for the life of
     the context: no navigation ever asks the DoH the A of its name, and the proxy is sent the name for ever.
@@ -333,7 +337,7 @@ def test_a_doh_that_answers_late_at_the_birth_of_a_context_is_asked_again_at_a_n
                             % (retail_loaded_top_level["error"], retail_loaded_top_level["ms"]))
 
     def hold_the_doh_at_the_birth(page_proxy: LabProxy) -> None:
-        page_proxy.answer_after(lab.doh.port, ACCEPT_S, ACCEPT_S)
+        page_proxy.answer_after(lab.doh.port, BIRTH_HOLD_S, BIRTH_HOLD_S)
 
     def to_the_site(records: List[Dict[str, Any]]) -> List[str]:
         """The kind of the target (name or address) of each CONNECT to the site among ``records``."""
@@ -356,7 +360,7 @@ def test_a_doh_that_answers_late_at_the_birth_of_a_context_is_asked_again_at_a_n
         first = visits[0]
         assert "error" not in first, "the first page did not open behind the proxy that holds the DoH: %s" % first
         assert first["connects"] and set(first["connects"]) == {"name"}, (
-            "the first page did not go to the proxy by name (a lab failure unless the engine now waits longer than %.2f s at the birth): %s" % (ACCEPT_S, first))
+            "the first page did not go to the proxy by name (a lab failure unless the engine now waits longer than %.2f s at the birth): %s" % (BIRTH_HOLD_S, first))
         page_proxy.answer_after(lab.doh.port, 0.0, 0.0)
         try:
             lab.doh.delay_types = {**delays, 1: 0.05}   # the A answer is held, so the DNS phase of the navigation that asks it is measurable

@@ -46,7 +46,7 @@ from _launch_counter_address import counter_address
 from _lab_echo import NoRoute, connect, route
 from _lab_egress import LAB_EGRESS_IP
 from _lab_pki import LabCa, add_ca_to_profile
-from _servers import LocalServer
+from _servers import LISTEN_QUEUE, LocalServer
 from _socks_servers import declare_exit, echo_source_of, forget_exit
 from _waits import wait_until
 
@@ -91,7 +91,7 @@ class CounterProxy:
         self._listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         self._listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         self._listener.bind(("127.0.0.1", 0))
-        self._listener.listen(32)
+        self._listener.listen(LISTEN_QUEUE)
         self.server = "http://127.0.0.1:%d" % self._listener.getsockname()[1]
         self._closed = False
         threading.Thread(target=self._accept, daemon=True).start()

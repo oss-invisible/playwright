@@ -11,6 +11,7 @@ import threading
 import pytest
 
 import _no_network
+from _servers import LISTEN_QUEUE
 
 pytestmark = pytest.mark.unit
 
@@ -84,7 +85,7 @@ def test_this_host_passes_and_leaves_no_record(monkeypatch):
     guard = _no_network.install(monkeypatch, "t")
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as server:
         server.bind(("127.0.0.1", 0))
-        server.listen(1)
+        server.listen(LISTEN_QUEUE)
         port = server.getsockname()[1]
         with socket.create_connection(("localhost", port), timeout=5) as client:
             accepted, _ = server.accept()

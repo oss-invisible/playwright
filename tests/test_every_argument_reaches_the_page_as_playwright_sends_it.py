@@ -31,6 +31,7 @@ import json
 import math
 import re
 import threading
+import time
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -100,7 +101,7 @@ class _Engine:
         self.log.append(("adopt", frame_id, element, into))
         return None if element in self.refuse_adoption else "moved-" + element
 
-    def query_selector(self, frame_id, selector):
+    def query_selector(self, frame_id, selector, *, strict=False):
         return "u-1"
 
     def query_selector_all(self, frame_id, selector):
@@ -135,6 +136,7 @@ def page(engine):
     page.context = context
     page.lifecycle = Lifecycle(EventListeners(), "session")
     page.injected = engine
+    page.wait_while_open = time.sleep      # the wait between two turns of a poll
     page.actions = Mock()
     page._frames = {}
     page._told_attached = set()

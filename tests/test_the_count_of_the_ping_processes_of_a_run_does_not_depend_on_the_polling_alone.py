@@ -157,6 +157,35 @@ def test_a_ping_process_whose_parent_ended_before_the_reader_saw_it_stays_in_the
     assert PING not in lost.stop() and lost.processes()[mr.ROLE_PING] == 0, "without the adopter the orphan is in no reading: the old tree"
 
 
+def test_a_process_seen_before_the_end_of_its_exec_is_read_again_until_it_has_its_own_line_and_a_zombie_stays_unread_with_its_state_and_seconds():
+    started = [(EXECUTOR, 1, "python", 10.0), (BROWSER, EXECUTOR, "firefox", 11.0), (PING, BROWSER, "firefox", 12.0), (900, BROWSER, "firefox", 12.0)]
+    own = {EXECUTOR: ["python"], BROWSER: ["firefox", "-juggler-pipe"]}
+    answers = {PING: iter([[], None, LINES[PING]]), 900: iter([list(own[BROWSER]), ["firefox", "--backgroundtask", "pingsender"]])}
+    asked_of: List[int] = []
+
+    def command(pid: int) -> Optional[List[str]]:
+        asked_of.append(pid)
+        return next(answers[pid]) if pid in answers else own.get(pid)
+
+    tree = mr.ProcessTree(EXECUTOR, read=lambda: started, read_command=command)
+    for _ in range(3):
+        tree.observe()
+    tree.stop()
+    assert tree.process_counts() == {mr.ROLE_PING: 2, mr.ROLE_GENERATOR: 0, mr.UNREAD: 0}, "an empty line and the parent's line are both read again"
+    assert tree.unread_processes() == []
+    assert asked_of.count(PING) == 3 and asked_of.count(900) == 2 and asked_of.count(BROWSER) == 1, "a line that is its own is not asked again"
+
+    asked_of.clear()
+    readings = iter([started[:3], started[:3], started[:2]])
+    times = iter([12.25, 12.25, 12.25, 12.5, 12.75])
+    zombie = mr.ProcessTree(EXECUTOR, read=lambda: next(readings), read_command=lambda pid: asked_of.append(pid) or own.get(pid), read_state=lambda pid: mr.STATE_ZOMBIE, clock=lambda: next(times, 13.0))
+    zombie.observe()
+    zombie.observe()
+    zombie.stop()
+    assert zombie.process_counts()[mr.UNREAD] == 1 and zombie.unread_processes() == [{"pid": PING, "state": "zombie", "seconds": 0.25}]
+    assert asked_of.count(PING) == 1, "a zombie has no line to give and is not asked again"
+
+
 def test_the_test_is_made_the_subreaper_of_the_run_on_linux_only_and_the_tree_takes_it_as_its_adopter():
     calls: List[Any] = []
 

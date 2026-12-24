@@ -98,16 +98,18 @@ def apply_session_geo(session: Any, geo: Any) -> None:
 
 
 def default_session(executable: Optional[str] = None,
-                    proxy: Optional[Dict[str, str]] = None) -> "tuple[Dict[str, Any], Dict[str, str]]":
-    """The session `InvisiblePlaywright()` composes with the server's defaults (a new
-    seed, the launch's proxy, locale "auto", humanize off: the default of `launch_server`, the
+                    proxy: Optional[Dict[str, str]] = None,
+                    seed: Optional[int] = None, pin: Optional[Dict[str, Any]] = None,
+                    viewport: Optional[Dict[str, int]] = None) -> "tuple[Dict[str, Any], Dict[str, str]]":
+    """The session `InvisiblePlaywright()` composes with the server's defaults (the
+    machine `seed`, `pin` and `viewport` name, or a new seed, the launch's proxy, locale "auto", humanize off: the default of `launch_server`, the
     other entry that is a server), as (prefs, the variables of its environment).
 
     The variables are what `build_env` adds to an environment, composed onto an
     empty one: the font manifest, the WebRTC declaration, the display backend.
     What `server.session_for_launch` gives a launch that names no session."""
     from .launcher import InvisiblePlaywright
-    session = InvisiblePlaywright(binary_path=executable, humanize=False, proxy=proxy or None)
+    session = InvisiblePlaywright(seed, pin=pin, viewport=viewport, binary_path=executable, humanize=False, proxy=proxy or None)
     geo = session_geo(session._timezone, session._proxy, session._locale_requested,
                       seed=session.seed)
     apply_session_geo(session, geo)
@@ -338,10 +340,6 @@ def build_prefs(
         show_cursor=show_cursor,
         # None (the caller did not say) writes nothing in the core; False / True are declarations.
         preload_newtab=preload_newtab,
-        # ⛔ THE LIST THE SESSION MEASURES WITH IS THE LIST THE ENGINE OBSERVES THE IPv6 OF THE EXIT FROM: the core writes it as
-        # `stealthfox.network.exit_stun_servers` from the very list it is given, so the Python measurement and the engine's
-        # observation never ask different servers. None is "the defaults of the core", the same ones the measurement takes.
-        udp_stun_servers=udp_stun_servers or None,
     ).prefs
     # ⛔ THE TYPING SEED RIDES IN THE PREFS AND NEVER REACHES THE PROFILE.
     #
@@ -665,7 +663,7 @@ class CommonLaunch:
     ⛔ WHAT THIS CLASS EXPECTS, said out loud because a mixin's contract is
     otherwise invisible: both subclasses set `seed`, `_binary_path`,
     `_cursor_engine`, `_extra_prefs`, `_headless`, `_humanize`,
-    `_lifetime_guard`, `_locale` (the core's SessionLocale, None until
+    `_locale` (the core's SessionLocale, None until
     `__enter__` decides it), `_profile`, `_session_token`, `_show_cursor`,
     `_timezone`, `_timezone_requested` (the ``timezone=`` of the caller), `_session_geo_contexts` (the live contexts that took the zone or the position of the session, `_take_session_geo`) and `_virtual_display` in their own
     `__init__`; `_exit` (the core's `Exit`, None until `__enter__` measures it) and `_geolocation` (the position the session declares, the

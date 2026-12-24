@@ -41,6 +41,7 @@ import pytest
 import _socks_servers as servers
 from _ipv6_documentation import V6_NOT_THE_LAB
 from _socks_servers import Socks5TcpOnly, coherent, is_lab_destination
+from _servers import LISTEN_QUEUE
 
 pytestmark = pytest.mark.unit
 
@@ -95,7 +96,7 @@ class _Echo:
     def __init__(self):
         self._listener = socket.socket()
         self._listener.bind(("127.0.0.1", 0))
-        self._listener.listen(8)
+        self._listener.listen(LISTEN_QUEUE)
         self.port = self._listener.getsockname()[1]
         threading.Thread(target=self._serve, daemon=True).start()
 

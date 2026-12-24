@@ -1,5 +1,38 @@
 [
  {
+  "test": "tests/test_a_bare_launch_is_the_machine_of_its_prefs.py::test_a_bare_launch_is_invisible_playwright_of_the_same_machine",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a plain Playwright launch with the preferences of get_default_stealth_prefs got a second machine drawn at random: another declared screen, Windows version and network, and a viewport refused against a screen nobody asked for (F254)",
+  "fix": "oss-invisible/playwright@4f1546fe8b24013a408e13390d3c82e921652e9c",
+  "pr": "oss-invisible/playwright#803",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_a_response_body_is_read_however_late_the_response_ends.py::test_the_response_asked_before_it_arrives_is_the_one_that_arrives",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "request.response() asked before the answer of the server had arrived returned None at once, where Playwright waits for the response",
+  "fix": "oss-invisible/playwright@5a06e9d17a291fa76e22c3b565e692f3d039106e",
+  "pr": "oss-invisible/playwright#809",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_navigation_response.py::test_the_hop_of_a_redirect_is_named_by_the_next_one_and_then_forgotten",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "request.redirected_from and redirected_to were None on every request: the server never told the client which request a redirect came from, so a redirect chain could not be walked",
+  "fix": "oss-invisible/playwright@ec4d69295ca7296d0a05c59ee0470110d30bf57f",
+  "pr": "oss-invisible/playwright#808",
+  "added": "2026-12-24"
+ },
+ {
   "test": "tests/test_the_core_of_a_crash_is_read_by_gdb_after_a_failed_test.py::test_a_core_is_read_by_one_test_and_a_test_beside_it_never_deletes_it_unread",
   "os": [
    "linux",
@@ -121,12 +154,12 @@
   "added": "2026-12-08"
  },
  {
-  "test": "tests/test_a_request_held_by_a_route_ends_when_its_page_closes_e2e.py::test_a_held_request_fails_once_when_its_page_closes",
+  "test": "tests/test_a_request_held_by_a_route_ends_when_its_page_closes_e2e.py::test_a_held_request_is_let_go_in_silence_when_its_page_closes",
   "os": [
    "linux",
    "windows"
   ],
-  "defect": "a request a route held when its page closed never ended: closing the page did not close the page's network, so no requestfailed came for the request and the browser kept it, with its channel and the page's stored response bodies, for as long as it ran; the page's network now ends with the page and the held request fails with NS_BINDING_ABORTED before the close is answered",
+  "defect": "a request a route held when its page closed never ended: closing the page did not close the page's network, so no requestfailed came for the request and the browser kept it, with its channel and the page's stored response bodies, for as long as it ran; the page's network now ends with the page and the held request is cancelled and let go; the client was then told requestfailed for it and for every other request the closed page had not finished, where stock Firefox says nothing: it is now told nothing",
   "fix": "oss-invisible/firefox_antidetect_patch@4170501e453abe0970cd595af9f7ca73248ea206",
   "pr": "oss-invisible/firefox_antidetect_patch#116",
   "added": "2026-12-08"
@@ -284,6 +317,17 @@
   "fix": "oss-invisible/playwright@9ba6bec369857e43e263d6c7b6639e8b9f6040de",
   "pr": "oss-invisible/playwright#669",
   "added": "2026-12-12"
+ },
+ {
+  "test": "tests/test_a_strict_query_selector_is_refused_as_on_stock_e2e.py::test_a_strict_query_selector_is_refused_as_on_stock",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "page.query_selector with strict=True answered the first of several matches where stock Playwright raises a strict mode violation",
+  "fix": "oss-invisible/playwright@dda3d881b15d4497d9af2fa8fa5a5e09335fc0b1",
+  "pr": "oss-invisible/playwright#807",
+  "added": "2026-12-24"
  },
  {
   "test": "tests/test_the_lab_egress_answers_the_echoes_of_the_published_core.py::test_the_exit_of_the_gateway_answers_every_echo_asked_through_its_proxy",
@@ -616,6 +660,17 @@
   "added": "2026-12-16"
  },
  {
+  "test": "tests/test_a_refused_road_reaches_the_caller_e2e.py::test_a_road_the_engine_refuses_reaches_the_caller_and_is_sent_again",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a road the engine refused on a change of exit reached nobody and the session believed it was sent",
+  "fix": "oss-invisible/playwright@43a3a8c513d766525ee3abb362db357b2e5bd9bd",
+  "pr": "oss-invisible/playwright#734",
+  "added": "2026-12-23"
+ },
+ {
   "test": "tests/test_the_fake_doh_holds_an_answer_for_the_whole_delay.py::test_an_answer_held_over_h2_is_never_released_before_its_delay",
   "os": [
    "windows"
@@ -772,13 +827,13 @@
  {
   "test": "tests/test_the_release_of_a_click_leaves_the_popup_as_on_retail_e2e.py::test_the_release_of_a_click_leaves_the_popup_in_front_as_on_retail",
   "os": [
-   "linux",
    "windows"
   ],
   "defect": "the release of a click that opened a popup reached the opener by raising it, which a retail Firefox does not do",
   "fix": "oss-invisible/firefox_antidetect_patch@cacdcfbe0d9b819ca41956afffcdddb320adb2a7",
   "pr": "oss-invisible/playwright#0",
-  "added": "2026-12-23"
+  "added": "2026-12-23",
+  "why_os": "the retail reference of a popup is Firefox on Windows: on Linux without a window manager the retail popup takes no focus; ours is read there by the gesture test"
  },
  {
   "test": "tests/test_the_release_of_a_gesture_leaves_the_popup_in_front_e2e.py::test_the_release_leaves_the_popup_in_front",
@@ -1510,6 +1565,13 @@
   "added": "2026-12-18"
  },
  {
+  "test": "tests/test_no_workflow_puts_a_growing_file_list_on_a_command_line.py::test_no_workflow_expands_a_list_that_can_be_too_long_for_a_command_line",
+  "defect": "The unit step passed every test file name to pytest on the command line; on Windows the list passed 32767 characters and the step failed with Argument list too long after all tests had passed.",
+  "fix": "oss-invisible/playwright@ed7c46f9f39642a67ed67a4d471ef056283be68e",
+  "pr": "oss-invisible/playwright#799",
+  "added": "2026-12-23"
+ },
+ {
   "test": "tests/test_node_is_timed_from_the_first_line_of_its_script.py::test_no_test_runs_node_without_the_helper",
   "os": [
    "linux",
@@ -1537,6 +1599,13 @@
   "fix": "oss-invisible/playwright@b9545fcf23cfe4554e2d44212f364a80dcf83c66",
   "pr": "oss-invisible/playwright#694",
   "added": "2026-12-18"
+ },
+ {
+  "test": "tests/test_every_fake_server_listens_with_the_queue_of_a_real_server.py::test_no_test_file_listens_with_a_number_of_its_own",
+  "defect": "the servers of the tests listened with a queue of their own, smaller than a real server's, and a page that opens many connections at once could be refused",
+  "fix": "oss-invisible/playwright@7f73e26a67a88100af64ccd4b36d84fa777aee91",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-23"
  },
  {
   "test": "tests/test_realness_behind_a_declared_exit_e2e.py::test_the_whole_browser_trusts_the_certificate_of_the_lab_doh",
@@ -1993,6 +2062,17 @@
   "added": "2026-12-19"
  },
  {
+  "test": "tests/test_the_construction_of_a_popup_has_no_bound_of_its_own.py::test_a_popup_whose_commands_are_answered_after_45_s_is_reported",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a popup the engine built slowly lost its page event: its construction had bounds of its own where Playwright has none",
+  "fix": "oss-invisible/playwright@5e11d055391fa1fdb2ab7505e0e8a239c9bc7fb0",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-23"
+ },
+ {
   "test": "tests/test_the_names_a_browser_resolves_are_the_labs_own.py::test_a_name_the_lab_doh_answered_after_the_nxdomain_of_its_dns_is_a_name_the_lab_answered",
   "os": [
    "linux",
@@ -2345,6 +2425,17 @@
   "added": "2026-12-19"
  },
  {
+  "test": "tests/test_the_engine_is_born_in_the_job_e2e.py::test_a_closed_launch_leaves_no_job_handle",
+  "os": [
+   "windows"
+  ],
+  "defect": "On Windows every launch left a job object handle open in the client for as long as the process lived",
+  "fix": "oss-invisible/playwright@3efe5d76c6bd7fba508e3b1ea06116b46868f2e3",
+  "pr": "oss-invisible/playwright#0",
+  "why_os": "the job object is a Windows kernel object, Linux has no job handle to leave open",
+  "added": "2026-12-23"
+ },
+ {
   "test": "tests/test_the_dns_timing_lab_holds.py::test_the_connection_accepted_first_is_held_until_the_second_connect_arrives",
   "os": [
    "linux",
@@ -2596,6 +2687,17 @@
   "fix": "oss-invisible/firefox_antidetect_patch@a67edd7434f222a0b6104c55ef43416df22d484d",
   "pr": "oss-invisible/firefox_antidetect_patch#140",
   "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_content_reads_as_on_stock_e2e.py::test_content_reads_as_on_stock",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "page.content() copied the root element with cloneNode, so on a page with a customized built-in root element it ran the page's constructor at every call",
+  "fix": "oss-invisible/core@9575c347f47a8f0cba087dd11130767e5f89f2ec",
+  "pr": "oss-invisible/core#516",
+  "added": "2026-12-23"
  },
  {
   "test": "tests/test_the_doh_questions_of_a_visit_behind_a_proxy_are_the_ones_retail_asks_direct_per_host_and_type_e2e.py::test_the_doh_questions_of_a_visit_behind_a_proxy_are_the_ones_retail_asks_direct_per_host_and_type",
@@ -4434,6 +4536,28 @@
   "added": "2026-12-21"
  },
  {
+  "test": "tests/test_the_transport_delivers_one_message_a_turn.py::test_the_waiter_of_an_event_is_listening_before_the_next_event_is_dispatched",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the transport dispatched two ready messages in one turn of the loop, so a wait armed on the first missed the second: the framenavigated of a subframe after its frameattached was lost and the wait ran into its timeout",
+  "fix": "oss-invisible/playwright@a353f36aa13bdbaaf360a9c353baf8284d18f44c",
+  "pr": "oss-invisible/playwright#806",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_the_transport_delivers_one_message_a_turn.py::test_the_waiter_of_an_event_runs_before_the_reply_behind_it_is_dispatched",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the transport dispatched a reply in the same turn as the event before it, so whoever waited for the event ran after the reply had already been handled, unlike with the stock pipe",
+  "fix": "oss-invisible/playwright@a353f36aa13bdbaaf360a9c353baf8284d18f44c",
+  "pr": "oss-invisible/playwright#806",
+  "added": "2026-12-24"
+ },
+ {
   "test": "tests/test_the_browser_that_prepares_the_trust_model_ends_by_quit_and_not_by_kill.py::test_the_browser_that_makes_the_model_is_ended_by_quit_before_the_session_is_left",
   "defect": "prepare_trust_model left its retail session without quit, so RetailSession.__exit__ killed the tree and end_session_processes waited SESSION_END_DEADLINE_S (30 s) for it, inside the launch that run_side times: every cell on a new profile (retail and ours) read 34-35 s on Linux against 7.6-7.8 s on Windows (launch.deadline blocked in by-name-socks5-context, gateway-several-addresses(-context), http-525-late, run 50780337162; a silence of 30.6 s in the DNS log of the double between the browser of the model and the real one); the browser of the model now ends by quit with its exit code checked",
   "fix": "oss-invisible/playwright@47e2f646a3e7f8858ac79ae3eddcb96768949507",
@@ -4973,6 +5097,72 @@
   "added": "2026-12-22"
  },
  {
+  "test": "tests/test_evaluate_replies_keep_the_order_of_the_browser.py::test_the_replies_reach_the_client_in_the_order_the_browser_answered",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "two evaluate calls sent together could end at the client in another order than the browser answered them, each reply waited for on a thread of its own",
+  "fix": "oss-invisible/playwright@eff8cd39d5b9fefc6468c9338a856979be5175fe",
+  "pr": "oss-invisible/playwright#807",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_evaluate_replies_keep_the_order_of_the_browser.py::test_the_replies_of_the_queries_reach_the_client_in_the_order_the_browser_answered",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a query or a wait_for_function sent with another call could end at the client in another order than the browser answered them, each reply waited for on a thread of its own",
+  "fix": "oss-invisible/playwright@27dfab8cfc048bebf038cb9489f48a240b018d52",
+  "pr": "oss-invisible/playwright#807",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_evaluate_replies_keep_the_order_of_the_browser.py::test_the_decoding_of_an_argument_of_a_wait_does_not_hold_the_other_frames",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "wait_for_function with an argument the page has to decode waited for it on the one thread of the replies, so a frozen page held the calls of every other frame",
+  "fix": "oss-invisible/playwright@165f4525b17cc05e3eba857cd2a8930bc0ac1ed3",
+  "pr": "oss-invisible/playwright#807",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_evaluate_replies_keep_the_order_of_the_browser.py::test_a_message_held_behind_a_turn_ends_with_an_error_when_the_line_stops",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a call held behind a message without reply got no answer at all when the session ended before the turn closed",
+  "fix": "oss-invisible/playwright@165f4525b17cc05e3eba857cd2a8930bc0ac1ed3",
+  "pr": "oss-invisible/playwright#807",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_evaluate_replies_keep_the_order_of_the_browser.py::test_a_strict_query_of_the_document_says_so_to_the_page",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "strict=True of a query of the document never reached the injected script: query_selector and eval_on_selector took the first of several matches",
+  "fix": "oss-invisible/playwright@dda3d881b15d4497d9af2fa8fa5a5e09335fc0b1",
+  "pr": "oss-invisible/playwright#807",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_evaluate_replies_keep_the_order_of_the_browser.py::test_a_query_answers_when_the_world_goes_while_its_script_is_built",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a query (query_selector, query_selector_all, count) failed with 'Execution context was destroyed' when the document moved while its utility script was being built",
+  "fix": "oss-invisible/playwright@62882a810e32fcd510a05222053f4991b1fc198e",
+  "pr": "oss-invisible/playwright#807",
+  "added": "2026-12-24"
+ },
+ {
   "test": "tests/test_dualstack_matrix_verdict.py::test_a_retail_that_closed_the_connection_of_its_preconnect_before_the_site_ended_the_handshake_made_it",
   "os": [
    "linux",
@@ -5268,6 +5458,17 @@
   "fix": "oss-invisible/playwright@27b81682b2ef2e2de4cc9f83c3cc84fab5f6cd67",
   "pr": "oss-invisible/playwright#736",
   "added": "2026-12-22"
+ },
+ {
+  "test": "tests/test_a_context_that_closes_walks_a_copy_of_its_downloads.py::test_a_download_announced_during_the_walk_does_not_break_the_close",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "closing a context could fail with 'dictionary changed size during iteration': the closing thread walked the map of the announced downloads while the reader thread added one",
+  "fix": "oss-invisible/playwright@dc728c27faca1a58a4b9267185d24f5509dfcc2f",
+  "pr": "oss-invisible/playwright#800",
+  "added": "2026-12-23"
  },
  {
   "test": "tests/test_a_page_whose_tab_closes_sends_only_what_firefox_carries_out.py::test_the_wait_of_the_closed_tab_is_not_ended_by_a_request_another_page_sends_late",
@@ -5721,6 +5922,17 @@
   "added": "2026-12-23"
  },
  {
+  "test": "tests/test_a_refused_file_chooser_subscription_is_kept_e2e.py::test_a_refused_subscription_is_kept_and_the_page_answers",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the engine's error on the file chooser subscription, sent with no reply, reached nobody",
+  "fix": "oss-invisible/playwright@4cedb9f44de5f241f419da9c65c12f7aa8f96d6b",
+  "pr": "oss-invisible/playwright#710",
+  "added": "2026-12-23"
+ },
+ {
   "test": "tests/test_no_test_replaces_a_function_of_the_time_module.py::test_no_file_of_the_tests_replaces_a_function_of_the_time_module",
   "os": [
    "linux",
@@ -5864,6 +6076,28 @@
   "added": "2026-12-23"
  },
  {
+  "test": "tests/test_popups_opened_together_sit_where_retail_puts_them_e2e.py::test_six_popups_kept_open_sit_where_retail_puts_them",
+  "os": [
+   "windows"
+  ],
+  "why_os": "retail Firefox leaves the position of a popup to the window manager on Linux, so only Windows has a reference",
+  "defect": "the fourth and later popups a page keeps open sat elsewhere than on retail Firefox (the walk used the size a popup was created with, not the size its window has), and a page reads screenX and screenY of each",
+  "fix": "oss-invisible/firefox_antidetect_patch@0000000000000000000000000000000000000000",
+  "pr": "oss-invisible/firefox_antidetect_patch#0",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_the_hops_of_a_redirect_are_linked_e2e.py::test_the_hops_of_a_redirect_are_linked_as_on_stock",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "request.redirected_from and redirected_to were None on every request: the server never told the client which request a redirect came from, so a redirect chain could not be walked",
+  "fix": "oss-invisible/playwright@ec4d69295ca7296d0a05c59ee0470110d30bf57f",
+  "pr": "oss-invisible/playwright#808",
+  "added": "2026-12-24"
+ },
+ {
   "test": "tests/test_a_reply_comes_after_the_events_of_its_page.py::test_the_binding_call_reaches_the_client_before_the_reply",
   "os": [
    "linux",
@@ -5916,6 +6150,39 @@
   "defect": "a control load of stock Firefox hung on a fetch the page had aborted before the site received it was judged a broken control, and the round was red for a load that says nothing about our browser",
   "fix": "oss-invisible/playwright@6ea00e5c378bd9a05662589e14047f7f638de5a1",
   "pr": "oss-invisible/playwright#777",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_frame_dispatch.py::test_expect_waits_for_the_owner_of_a_frame_that_is_not_there_yet",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "`expect()` through a `frame_locator` whose `<iframe>` was not in the page yet failed at once instead of waiting for it",
+  "fix": "oss-invisible/playwright@743709339f418ea8a9cb444f22b0a11b351572e3",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_frame_dispatch.py::test_owner_frame_is_the_frame_of_the_nodes_document",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "`element_handle.owner_frame()` answered the frame the handle was taken in, not the frame of the element's own document",
+  "fix": "oss-invisible/playwright@743709339f418ea8a9cb444f22b0a11b351572e3",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_frame_dispatch.py::test_resolve_selector_generates_a_selector_for_each_frame_on_the_way",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "`locator.normalize()` answered the selector it was given instead of the one Playwright generates for the element and each `<iframe>` above it",
+  "fix": "oss-invisible/playwright@9046d9cc3f3924380bd99bccf232c9d3506800de",
+  "pr": "oss-invisible/playwright#0",
   "added": "2026-12-23"
  },
  {
@@ -6040,6 +6307,17 @@
   "added": "2026-12-23"
  },
  {
+  "test": "tests/test_ab_oracle.py::test_a_new_pref_of_the_candidate_needs_no_row_written_by_hand",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the A/B oracle of a candidate ended as broken control (exit 2) on both systems (run 51486927515): zoom.stealth.storage.disk_capacity_kib, a new pref of the candidate's core, was not in the hand written table of the prefs the published core does not emit; the table is gone and the set is derived from what the published core emits",
+  "fix": "oss-invisible/playwright@0bfb782c46d53ca6cd7f34a74ffefea401f282e6",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
+ },
+ {
   "test": "tests/test_a_doh_tunnel_is_of_the_navigation_by_its_question.py::test_a_second_tunnel_of_the_start_recorded_after_the_navigation_began_is_not_the_navigations",
   "defect": "The cell that says a new context behind a proxy finds its DoH connection open counted as opened by the navigation every DoH tunnel recorded after the navigation began. A Firefox that starts can open two tunnels a few milliseconds apart; the wait ends on the first, so the second could land after the navigation began and turn a WARM navigation into OTHER.",
   "fix": "oss-invisible/playwright@33250844c1ed8899270ed49004fee9ab6c050d9e",
@@ -6119,5 +6397,390 @@
   "fix": "oss-invisible/playwright@151d15a7edfaae2c6636f1fb81664b1035d2759e",
   "pr": "oss-invisible/playwright#790",
   "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_a_request_waits_for_the_lookup_of_its_name_only_when_it_opens_a_connection_e2e.py::test_a_connection_starts_when_the_lookup_of_its_name_ends[socks5]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "A new profile declared Happy Eyeballs off for its first seconds, while a retail user browses with the rollout on: behind SOCKS5 a new connection waited for the lookup of its name far more often than on a retail user's browser",
+  "fix": "oss-invisible/core@e5f9b8f8987ec88c6832251f8df074c261b1858c",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_a_closed_page_leaves_no_window_alive_e2e.py::test_a_closed_page_leaves_no_window_alive",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "after requests finished on a reused HTTP/2 connection, the window of every closed page stayed alive in the browser",
+  "fix": "oss-invisible/firefox_antidetect_patch@d1d301c79fccc483f13301cb7dc9b8a1f78715ba",
+  "pr": "oss-invisible/firefox_antidetect_patch#0",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_the_declared_frame_of_a_window_follows_the_core_owned_display_linux_e2e.py::test_a_display_the_core_does_not_own_without_a_window_manager_gives_the_declared_frame",
+  "os": [
+   "linux"
+  ],
+  "defect": "on a display without a window manager that the core did not create, a page read a window with no title bar and no border and maximize did nothing, which no Firefox on Windows shows",
+  "fix": "oss-invisible/firefox_antidetect_patch@233bbf5020a25e948ee5b1c743d1fb195f14cb28",
+  "pr": "oss-invisible/firefox_antidetect_patch#0",
+  "added": "2026-12-23",
+  "why_os": "the declared frame of a window is added by our GTK code; on Windows the frame is the system's own"
+ },
+ {
+  "test": "tests/test_the_count_of_the_ping_processes_of_a_run_does_not_depend_on_the_polling_alone.py::test_a_process_seen_before_the_end_of_its_exec_is_read_again_until_it_has_its_own_line_and_a_zombie_stays_unread_with_its_state_and_seconds",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the dual-stack lab read the command line of a process once: a ping process seen before the end of its exec stayed unread, and its questions turned the cell red as not measured (run 51417491378)",
+  "fix": "oss-invisible/playwright@acaf70118321763ef0354bbf7e37d52b4f1e7466",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_dualstack_services.py::test_the_name_of_the_stun_answers_a_client_after_the_literal_did_whatever_order_its_requests_arrive_in",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the name and the literal of the lab's STUN answered in whatever order the network gave, and nICEr keeps one or two of the two equal candidates by that order, so a WebRTC cell read one candidate more or less by chance, retail and ours alike (run 51407084253)",
+  "fix": "oss-invisible/playwright@b99001d6b4386238ba1be7f5a3a46fcac3de85ad",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_doh_through_the_proxy_e2e.py::test_a_doh_slow_only_to_open_a_connection_leaves_the_road_by_address",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "behind a proxy slow only to open a connection to the DoH, the confirmation at the birth of a road counted the opening within the time of a lookup, so the first page sent the proxy its name. Red on the fourth candidate of 78 with the same delay on every CONNECT (run 51443343311); green is given by the candidate that carries the fix",
+  "fix": "oss-invisible/firefox_antidetect_patch@76fb42ea23a91c01d80b97eb2e6090b1af2d779b",
+  "pr": "oss-invisible/firefox_antidetect_patch#0",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_doh_through_the_proxy_e2e.py::test_a_doh_that_would_fail_the_lookups_leaves_the_name_to_the_proxy[every-answer-slow]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "behind a proxy, a persistent context with a DoH whose every answer is slower than a lookup is given still made connections by address. Red on 77 (run 51423109003)",
+  "fix": "oss-invisible/firefox_antidetect_patch@c0e3cf16eca243288e66ef78d09c5cf30bf6a8ae",
+  "pr": "oss-invisible/firefox_antidetect_patch#0",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_doh_through_the_proxy_e2e.py::test_a_doh_that_would_fail_the_lookups_leaves_the_name_to_the_proxy[never-answers]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "behind a proxy, a persistent context with a DoH that never answers still made connections by address. Red on 77 (run 51423109003)",
+  "fix": "oss-invisible/firefox_antidetect_patch@c0e3cf16eca243288e66ef78d09c5cf30bf6a8ae",
+  "pr": "oss-invisible/firefox_antidetect_patch#0",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_the_engine_decodes_h264_and_aac_without_the_host_libavcodec_e2e.py::test_h264_and_aac_decode_with_the_host_library_hidden",
+  "os": [
+   "linux"
+  ],
+  "why_os": "the defect exists only on Linux: Windows decodes H.264 and AAC with its own system decoders, so the test is green there on the old engine too",
+  "defect": "a page was told it can play H.264 and AAC on every host, and a Linux host without libavcodec could not decode them",
+  "fix": "oss-invisible/firefox_antidetect_patch@8eb9e3caeecb305b67d0c5bcd618796494b1573e",
+  "pr": "oss-invisible/firefox_antidetect_patch#0",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_ab_network.py::test_the_ack_of_the_settings_may_go_before_or_after_the_first_request_and_a_missing_or_a_double_one_is_red",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "The network A/B read a red when the ACK of the server's SETTINGS went before the first request on one engine and after it on the other, which is when the request arrived, and it did not count a second ACK",
+  "fix": "oss-invisible/playwright@bc493093b747276e39e393bf75eae69d5e5cf3de",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_linux_images_layers.py::test_no_later_layer_opens_the_engine_or_the_retail_again",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "The census image of the Linux distributions copied the engine and the retail Firefox once more for a chmod in a later layer, and the build failed with no space left on the runner",
+  "fix": "oss-invisible/playwright@402069cf7913fbb8b8698e736ede71862ca1bbcd",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_wait_for_function_waits_the_polling_interval.py::test_a_non_positive_interval_is_refused_before_any_evaluation",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "wait_for_function accepted a polling interval of zero or less, which Playwright refuses before any evaluation",
+  "fix": "oss-invisible/playwright@15c7d1401e64a39b6d8c4c2b305a3c9644ad95bd",
+  "pr": "oss-invisible/playwright#807",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_wait_for_function_waits_the_polling_interval.py::test_the_asked_interval_is_the_time_between_two_evaluations",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "wait_for_function slept 50 ms between two evaluations whatever polling interval the caller asked for, so a predicate ran several times within one interval (test_should_poll_on_interval of the official suite)",
+  "fix": "oss-invisible/playwright@b871aa79528b7e5589cc4fc4b87d28acb7ae50c2",
+  "pr": "oss-invisible/playwright#807",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_the_lab_proxies_answer_a_connect_to_a_site_that_resets.py::test_an_http_proxy_answers_200_and_records_it",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a lab proxy whose site reset the connection before its own connect returned gave the browser no answer and no record (SOCKS5: cannot connect), so the proxy-reset case was red at random on Linux (F316)",
+  "fix": "oss-invisible/playwright@481b1f81510d6d1b1fb3137b9291754f2f16b81e",
+  "pr": "oss-invisible/playwright#806",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_a_slow_doh_ends_a_lookup_at_the_trr_only_timeout_as_retail_in_trr_mode_3_e2e.py::test_a_slow_doh_reads_behind_a_proxy_as_at_home_in_trr_mode_3[name]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "behind a SOCKS5 proxy that declares no exit (the name road) on engine 77, with Happy Eyeballs on and a DoH that holds every answer 5 s, the first byte of a fetch of a new name came after 10085 ms where retail Firefox 159 connected directly reads 5060 ms (a ratio of 2.00; gate-only 50643700903, engine final 6 4f2f8ed8, FAILED by assertion on Linux and Windows; green on engine 76); the fix is in the engine and its sha and PR are placeholders (all zeros) until it is merged",
+  "fix": "oss-invisible/firefox_antidetect_patch@0000000000000000000000000000000000000000",
+  "pr": "oss-invisible/firefox_antidetect_patch#0",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_every_file_of_a_row_that_e2e_yml_runs_by_name_is_named_in_a_step_there.py::test_the_rows_the_branch_round_took_only_in_part_or_not_at_all_are_run_whole",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "20 files counted in the rows wrapper.e2e.doh, doh_native, stock_twin.* and host_floor were run by no job of the branch round (two new e2e did not start in run 51421661007, with no red): the guard covered only the rows the workflow ran by name and listed 19 files as a debt. Red on the e2e.yml of release/77.x at a49fbd3e: 20 files counted and not run (38 problems, file by OS)",
+  "fix": "oss-invisible/playwright@4b3594301b959458eb3018bf1f1ca76d96ed7ee0",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_enter_on_the_page_before_a_new_page_clicks_and_opens_as_on_stock_e2e.py::test_enter_on_the_page_before_a_new_page_clicks_and_opens_as_on_stock",
+  "os": [
+   "linux"
+  ],
+  "defect": "the first key sent to a page after another page was opened in its context reached it before it had the focus on Linux: the button did not click and no popup opened (red on the published 77 engine, run 51487892271, green on the engine of candidate 51481304390)",
+  "fix": "oss-invisible/firefox_antidetect_patch@cacdcfbe0d9b819ca41956afffcdddb320adb2a7",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24",
+  "why_os": "only GTK activates a window asynchronously: on Windows SetFocus gives the focus before it returns, so the old code has no such race there"
+ },
+ {
+  "test": "tests/test_the_close_returns_when_the_browser_has_exited_e2e.py::test_a_close_behind_an_unanswered_ping_destination_waits_for_no_process_of_a_sender",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "close() waited about 30 s when the destination of the shutdown pings did not answer: the socket process of the ping background task was taken for a process of the browser (red on the 77.x core on Linux in runs 51420756516 and 51428974187: close() returned with no sender alive)",
+  "fix": "oss-invisible/core@7ba5608c28ef455af1bbf4c12a1efbba1942b620",
+  "pr": "oss-invisible/playwright#812",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_a_popup_of_a_download_reads_no_url_as_on_stock_e2e.py::test_the_url_of_a_popup_at_the_page_event_is_stocks",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the popup of a download read about:blank in page.url where stock Playwright reads an empty string: the initial commit of a tab that never gets Page.ready was told to the client (F111)",
+  "fix": "oss-invisible/playwright@8a3ba9a928fa2ce66c822a6947b0821fc8a6c647",
+  "pr": "oss-invisible/playwright#812",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_dualstack_deadlines.py::test_a_launch_of_ours_below_the_deadline_is_not_blocked_whatever_retail_took",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the guard of the launch deadline said blocked when the launch of retail took half of the deadline or more even when ours was below the deadline (run 50877991670: ours 11.1 s, retail 9.1 s, deadline 15 s), where no load of the machine can hide a late launch",
+  "fix": "oss-invisible/playwright@e894f325ebfcf9874bc021528f402ec919fd93d7",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_no_first_click_is_lost_while_a_served_browser_serves_many_clients_e2e.py::test_no_first_click_is_lost_under_the_load_of_many_clients",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a first click was lost under load: on the engine 77, with eight clients of one served browser, the page saw no event and document.hasFocus() was false, for 19, 25 and 24 clicks of 400 in the three arms (run 51477746274); on the engine 77 the first-click test is red on Linux (run 51492784201: 21, 26 and 20 of 400) and green on Windows; on the candidate engine 78 the test is green on Linux and Windows, 400 clicks in each of the three arms and none lost (run 51497892828, build 20261224012458), and which of its pieces closed it is not isolated, so the fix named is the series commit of the engine that run measured",
+  "fix": "oss-invisible/firefox_antidetect_patch@8d55bfc43ebb0901b99a05c08eac626a5a40883e",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_our_browser_reads_focus_without_marionettes_test_mode.py::test_no_launch_of_ours_reads_focus_under_marionettes_test_mode",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "launches of ours that read focus, keys or clicks started Marionette with focusmanager.testmode on, so a change of window activated in a later task and the key left before the focus, on a browser no user runs",
+  "fix": "oss-invisible/playwright@289435944e0618033072aca3f3c53cbff2aa1565",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_the_observed_runs_of_the_dualstack_lab_come_back_from_a_model_profile.py::test_the_model_of_ours_does_not_stop_at_the_time_of_the_update_timer_it_waits_for_the_end_of_the_update_as_retail_does",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the dualstack lab read the time of the update timer of Nimbus as the end of its first update and closed the browser with the update in flight: the model of retail had no enrollment (run 51464907043)",
+  "fix": "oss-invisible/playwright@69fcea250c9ec175fec4e5aaefcf65faf17fb035",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_a_broken_gzip_body_ends_as_on_stock_e2e.py::test_a_broken_gzip_body_ends_as_on_stock",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a response whose gzip stream is damaged was not cancelled at its first piece: Juggler let pass the refusal of the channel's real listener, so the page heard the error only when the whole body had arrived",
+  "fix": "oss-invisible/firefox_antidetect_patch@66a97c73b7904c04404bf13851c380be5971101a",
+  "pr": "oss-invisible/firefox_antidetect_patch#0",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_a_refused_h3_address_leaves_nothing_of_the_attempt_behind_the_proxy_e2e.py::test_a_refused_ipv6_address_of_an_h3_site_leaves_no_attempt_channel_or_window_alive",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "behind a SOCKS5 proxy whose exit has no IPv6, the engine refused the UDP socket of an HTTP/3 connection to an IPv6 address inside Start(), and the connection attempt and its UDP establisher stayed alive until the browser ended",
+  "fix": "oss-invisible/firefox_antidetect_patch@23ce8a9dd83c268b60f3e1e92c12e8cb6feda95c",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_cursor_wiring.py::test_every_page_is_moved_by_the_hand_of_the_session",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "each page drew a hand persona and motion style of its own, so one session moved with several hands",
+  "fix": "oss-invisible/core@33651ad6487c58e94b5daffb09ba69f54ce5e5e2",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_cursor_dispatch.py::test_the_scroll_burst_respects_the_budget",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a scroll series with a time budget ended up to 8 ms past it: the pacer held back the move next to a notch",
+  "fix": "oss-invisible/core@ef07fd091d26c49de284b03a1a50c458aedb10ba",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_a_second_press_on_the_control_does_not_move_the_mouse_e2e.py::test_a_second_click_presses_where_the_pointer_is",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a second action on the control the pointer was already on moved it to a new point first, which a hand does not do",
+  "fix": "oss-invisible/playwright@479cb9a24f9fb2fd1d293673a0e9d55cea86ee48",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_a_retail_crash_leaves_its_record.py::test_a_retail_that_a_signal_ends_at_quit_leaves_its_record_and_the_code_is_the_same",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "A retail Firefox that a signal ended on Linux (-11 after Marionette:Quit in the dual-stack matrix, run 51497988589) left no record of the crash, so its signature could not be matched or filed",
+  "fix": "oss-invisible/playwright@0219e3620b0c8997f4324602d99e985235586601",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_ci_linux_legs_read_no_mirror.py::test_no_linux_leg_reads_the_mirror_and_each_installs_the_repository_of_its_linux_deps_job[real-sites.yml]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "two legs of real-sites ran playwright install --with-deps, which reads the distribution mirror, and a slow mirror holds a job until its limit cancels it (F336)",
+  "fix": "oss-invisible/playwright@c1a20f2d73bb3aa6298ab5ee9176a2ef77c09649",
+  "pr": "oss-invisible/playwright#811",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_official_suite_judge.py::test_a_push_of_a_release_line_is_compared_with_the_commit_it_had",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "A push of a release line compared the official suite with main, which holds no lists until the release is merged, so it checked nothing",
+  "fix": "oss-invisible/playwright@68cca1da51ff84f1b28caa82cff34e45d6f56330",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_official_suite_judge.py::test_a_base_without_the_lists_is_red_where_the_base_has_to_hold_them",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "A compare base of a release line without the lists of the official suite gave a green verdict",
+  "fix": "oss-invisible/playwright@375d933ab275b142ded7051a12ee5f26ba85aae5",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_the_e2e_tests_do_not_wait_on_clocks.py::test_a_judge_that_returns_a_difference_on_an_absolute_bound_is_refused",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "The clock guard did not see an absolute time bound whose branch returns a Difference, the form every judge of the matrix uses",
+  "fix": "oss-invisible/playwright@4372df8bcd141a15a53f619f4827b5b34d40e773",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_ab_host.py::test_a_retail_browser_that_ended_is_ended_when_its_number_was_given_again",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "The close of a retail launch waited for and ended processes by number, so a number the system gave to another process was read as the browser still alive",
+  "fix": "oss-invisible/playwright@40a4923e24fcc64c218103cdebd2ff5753237b19",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_a_request_held_by_a_route_ends_when_its_page_closes_e2e.py::test_a_held_request_fails_once_when_its_page_closes",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a request a route held when its page closed never ended: closing the page did not close the page's network, so no requestfailed came for the request and the browser kept it, with its channel and the page's stored response bodies, for as long as it ran; the page's network now ends with the page and the held request fails with NS_BINDING_ABORTED before the close is answered",
+  "fix": "oss-invisible/firefox_antidetect_patch@4170501e453abe0970cd595af9f7ca73248ea206",
+  "pr": "oss-invisible/firefox_antidetect_patch#116",
+  "added": "2026-12-08"
  }
 ]

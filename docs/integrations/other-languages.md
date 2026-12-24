@@ -65,7 +65,7 @@ json.Unmarshal(raw, &prefs)
 browser, _ := pw.Firefox.Launch(playwright.BrowserTypeLaunchOptions{
     ExecutablePath:   playwright.String("/path/from/invisible-playwright fetch"),
     FirefoxUserPrefs: prefs,
-    Headless:         playwright.Bool(true),
+    Headless:         playwright.Bool(false),
 })
 ```
 
@@ -78,7 +78,7 @@ Map<String, Object> prefs = new ObjectMapper()
 Browser browser = playwright.firefox().launch(new BrowserType.LaunchOptions()
         .setExecutablePath(Paths.get("/path/from/invisible-playwright fetch"))
         .setFirefoxUserPrefs(prefs)
-        .setHeadless(true));
+        .setHeadless(false));
 ```
 
 **C#**
@@ -91,7 +91,7 @@ var browser = await playwright.Firefox.LaunchAsync(new BrowserTypeLaunchOptions
 {
     ExecutablePath   = "/path/from/invisible-playwright fetch",
     FirefoxUserPrefs = prefs,
-    Headless         = true,
+    Headless         = false,
 });
 ```
 
@@ -103,9 +103,14 @@ prefs = JSON.parse(File.read('prefs.json'))
 playwright.firefox.launch(
   executablePath: '/path/from/invisible-playwright fetch',
   firefoxUserPrefs: prefs,
-  headless: true,
+  headless: false,
 )
 ```
+
+**The browser's own headless mode is not supported for normal use.** In it Firefox draws without a window and builds a
+screen of its own, so a page reads a screen of 1366x768 instead of the one the preferences declare. Launch it with a
+window. To keep the window out of sight, give it a display of its own (on Linux, `xvfb-run` in front of the command),
+or use the Python wrapper, whose `headless=True` means exactly that: a normal window on a hidden surface.
 
 ## What you give up outside Python
 

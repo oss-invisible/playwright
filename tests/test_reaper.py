@@ -350,7 +350,7 @@ def test_the_final_reap_with_a_reaper_runs_after_it_and_spares_the_sender_until_
     _reaped._reapers[token.value] = [reaper]
     try:
         _wait_environ(sender.pid)
-        assert _reaped.final_reap(guard_for(), token) == 0
+        assert _reaped.final_reap(token) == 0
         assert sender.poll() is None, "the final reap killed the sender before the reaper had finished"
         assert sender.pid in {p.pid for p in find_processes(token)}
         reaper.finish()
@@ -368,27 +368,28 @@ def test_the_final_reap_without_a_reaper_is_immediate():
     proc = _spawn(token)
     try:
         _wait_environ(proc.pid)
-        assert _reaped.final_reap(guard_for(), token) >= 1
+        assert _reaped.final_reap(token) >= 1
         assert core_process.wait_until_gone(token, timeout=8.0)
     finally:
         _reap_all(proc)
 
 
-def test_the_final_reap_with_two_reapers_runs_once_after_both():
+def test_the_final_reap_with_two_reapers_runs_once_after_both(monkeypatch):
     from invisible_playwright._juggler import _reaped
 
     calls = []
 
-    class Guard(NullGuard):
-        def reap(self, token, *, timeout: float = 5.0) -> int:
-            calls.append(token.value)
-            return 0
+    def recording(token, **kwargs):
+        calls.append(token.value)
+        return 0
+
+    monkeypatch.setattr(_reaped, "reap_session", recording)
 
     token = SessionToken.mint()
     first, second = _FakeReaper(), _FakeReaper()
     _reaped._reapers[token.value] = [first, second]
     try:
-        _reaped.final_reap(Guard(), token)
+        _reaped.final_reap(token)
         first.finish()
         assert calls == []
         second.finish()
@@ -397,20 +398,20 @@ def test_the_final_reap_with_two_reapers_runs_once_after_both():
         _reaped._reapers.pop(token.value, None)
 
 
-def test_the_sync_teardown_leaves_the_final_reap_to_the_reaper_of_the_launch():
+def test_the_sync_teardown_leaves_the_final_reap_to_the_reaper_of_the_launch(monkeypatch):
     from invisible_playwright import InvisiblePlaywright
     from invisible_playwright._juggler import _reaped
 
     reaped = []
 
-    class Recording(NullGuard):
-        def reap(self, token, *, timeout: float = 5.0) -> int:
-            reaped.append(token.value)
-            return 0
+    def recording(token, **kwargs):
+        reaped.append(token.value)
+        return 0
+
+    monkeypatch.setattr(_reaped, "reap_session", recording)
 
     session = InvisiblePlaywright(seed=7)
     session._session_token = SessionToken.mint()
-    session._lifetime_guard = Recording()
     expected = session._session_token.value
     reaper = _FakeReaper()
     _reaped._reapers[expected] = [reaper]
@@ -427,21 +428,22 @@ def test_the_sync_teardown_leaves_the_final_reap_to_the_reaper_of_the_launch():
     assert len(reaped) == 2
 
 
-def test_the_final_reap_takes_its_reapers_out_of_the_registry_even_when_the_reap_raises():
+def test_the_final_reap_takes_its_reapers_out_of_the_registry_even_when_the_reap_raises(monkeypatch):
     """⛔ A server that opens sessions without end kept an entry per session, with the reapers and their trees, until somebody
     asked `wait_reaped`. The entry goes with the last reap, in a `finally`; a launch registered under the same token in the
     meantime keeps its reaper."""
     from invisible_playwright._juggler import _reaped
 
-    class Raising(NullGuard):
-        def reap(self, token, *, timeout: float = 5.0) -> int:
-            raise RuntimeError("the reap failed")
+    def raising(token, **kwargs):
+        raise RuntimeError("the reap failed")
+
+    monkeypatch.setattr(_reaped, "reap_session", raising)
 
     token = SessionToken.mint()
     old, newer = _FakeReaper(), _FakeReaper()
     _reaped._reapers[token.value] = [old]
     try:
-        _reaped.final_reap(Raising(), token)
+        _reaped.final_reap(token)
         _reaped._reapers[token.value].append(newer)       # a launch of the same token, registered meanwhile
         with pytest.raises(RuntimeError):
             old.finish()
@@ -456,7 +458,7 @@ def test_the_final_reap_leaves_no_entry_when_it_was_the_only_launch():
     token = SessionToken.mint()
     reaper = _FakeReaper()
     _reaped._reapers[token.value] = [reaper]
-    _reaped.final_reap(NullGuard(), token)
+    _reaped.final_reap(token)
     assert token.value in _reaped._reapers
     reaper.finish()
     assert token.value not in _reaped._reapers, "the entry of a finished session stays for ever"
