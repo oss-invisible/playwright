@@ -7482,7 +7482,29 @@
    "windows"
   ],
   "defect": "with a window of another application in front of the desktop, a popup window was shown without being activated: it heard no focus, the opener no blur, and a key let go then reached the opener",
-  "fix": "oss-invisible/firefox_antidetect_patch@0000000000000000000000000000000000000000",
+  "fix": "oss-invisible/firefox_antidetect_patch@33bf397e4cd7c3bead1763d973d1009453afcacc",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_a_microtask_runs_between_two_listeners_of_an_input_event_e2e.py::test_a_microtask_of_a_listener_runs_before_the_next_one_where_it_does_in_retail",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a key and an inserted text were sent from inside a script of the engine's own, so no microtask ran between two listeners of the page: a page that queued one in the first listener of keydown, keypress or keyup read in the second that it had not run, which no key of a user does",
+  "fix": "oss-invisible/firefox_antidetect_patch@33bf397e4cd7c3bead1763d973d1009453afcacc",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_a_microtask_runs_between_two_listeners_of_an_input_event_e2e.py::test_preventdefault_asked_in_a_microtask_stops_the_key",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a preventDefault() asked in a microtask of a keydown listener came after the key had been handled, so the character was typed; for a key of a user it stops the character",
+  "fix": "oss-invisible/firefox_antidetect_patch@33bf397e4cd7c3bead1763d973d1009453afcacc",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-24"
  }
