@@ -368,13 +368,14 @@
   "tests": [
    "tests/test_a_drag_from_the_top_into_a_frame_of_another_site_e2e.py",
    "tests/test_content_reads_as_on_stock_e2e.py",
+   "tests/test_goto_answers_on_the_committed_document_as_on_stock_e2e.py",
    "tests/test_a_position_lands_inside_the_border_as_on_stock_e2e.py",
    "tests/test_a_press_outside_an_open_datalist_list_ends_as_on_stock_e2e.py",
    "tests/test_a_strict_query_selector_is_refused_as_on_stock_e2e.py"
   ],
   "marker": "e2e",
   "needs_root": false,
-  "note": "Split from the row wrapper.e2e.stock_twin, which ran past the 25-minute limit of a leg: one leg. The twin of the real drag from the top into a frame of another site (4 scales): the same steps first on Playwright's own Firefox (stock_firefox), headed, driven by the stock Playwright client, and second on ours; the verdict is 'the same as the reference' (tests/_stock_twin.py). Each record keeps the page's and the chrome's devicePixelRatio and the real scale of the screen. The file is in no whole-suite row: the references are installed only for this row's legs. Second file: the twin of a press outside the open list of a datalist (4 scales): the list must be open in chrome on both before the press (else BROKEN CONTROL), and the events the page hears and the state of the list after must be the reference's (the leg took 2 minutes with one file). Third file: what content() returns for three documents (one case), the same text as the reference. Fourth file: the refusal of query_selector and eval_on_selector with strict=True, against the stock client.",
+  "note": "Split from the row wrapper.e2e.stock_twin, which ran past the 25-minute limit of a leg: one leg. The twin of the real drag from the top into a frame of another site (4 scales): the same steps first on Playwright's own Firefox (stock_firefox), headed, driven by the stock Playwright client, and second on ours; the verdict is 'the same as the reference' (tests/_stock_twin.py). Each record keeps the page's and the chrome's devicePixelRatio and the real scale of the screen. The file is in no whole-suite row: the references are installed only for this row's legs. Second file: the twin of a press outside the open list of a datalist (4 scales): the list must be open in chrome on both before the press (else BROKEN CONTROL), and the events the page hears and the state of the list after must be the reference's (the leg took 2 minutes with one file). Third file: what content() returns for three documents (one case), the same text as the reference. Fourth file: the refusal of query_selector and eval_on_selector with strict=True, against the stock client. Fifth file: the address goto answers with when the page leaves from its load handler, the same as on Playwright's own Firefox.",
   "stock_firefox": true
  },
  {
