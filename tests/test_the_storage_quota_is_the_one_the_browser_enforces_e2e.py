@@ -3,6 +3,8 @@
 The declared value is the size of the volume (``zoom.stealth.storage.disk_capacity_kib``), and Firefox derives every limit from it: the temporary storage may use half
 of the volume, one site a fifth of that. THE SOURCE OF THE EXPECTATION is those two formulas of Firefox (``GetTemporaryStorageLimit`` and
 ``GetGroupLimitForLimit``, dom/quota/ActorsParent.cpp): a volume of 256 MiB gives a site 256 / 2 / 5 = 25.6 MiB, so six blocks of 4 MiB fit and the seventh is refused.
+The blocks are random bytes: the Cache compresses a body before the quota counts it (``dom/cache/FileUtils.cpp``, Snappy), and retail 159 counts
+209819 bytes of usage for 4 MiB of zeros and 4207579 for 4 MiB of random ones.
 """
 from __future__ import annotations
 
@@ -28,7 +30,9 @@ WRITE = """async ([block, start]) => {
   const cache = await caches.open('quota');
   let written = start, refused = null;
   for (; written < 14 && !refused; written++) {
-    try { await cache.put('/block-' + written, new Response(new Uint8Array(block))); } catch (e) { refused = e.name; break; }
+    const bytes = new Uint8Array(block);
+    for (let at = 0; at < block; at += 65536) crypto.getRandomValues(bytes.subarray(at, at + 65536));
+    try { await cache.put('/block-' + written, new Response(bytes)); } catch (e) { refused = e.name; break; }
   }
   return {quota, written, refused};
 }"""
