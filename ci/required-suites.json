@@ -402,14 +402,15 @@
    "linux",
    "windows"
   ],
-  "min_tests": 4,
+  "min_tests": 5,
   "needs_retail": [
    "linux",
    "windows"
   ],
   "exact": true,
   "tests": [
-   "tests/test_a_tooltip_opens_at_the_pointer_e2e.py"
+   "tests/test_a_tooltip_opens_at_the_pointer_e2e.py",
+   "tests/test_zz_probe_f285_retail_zone_e2e.py"
   ],
   "marker": "e2e",
   "needs_root": false,
