@@ -18,20 +18,27 @@ import time
 from ctypes import wintypes as W
 
 BROWSERS, CYCLES, TURNS = 6, 5, 4
-ARMS = ("v77", "cand", "delay60", "cache77", "nodwcore", "v77two", "candtwo")
-FEW = ("v77two", "candtwo")  # two browsers instead of six
-PREFS = {
-    "delay60": {"gfx.font_loader.delay": 60000},
-    # What the engine does when the core writes none of the three (F132): StaticPrefList.yaml of the source.
-    "cache77": {"browser.cache.disk.smart_size.enabled": True, "browser.cache.disk.capacity": 256000,
-                "browser.cache.memory.capacity": -1},
-}
+ARMS = ("v77", "l6empty", "l6data", "l6real")  # the security state: 77 as published; the lab's; the lab's plus a data file; the core's own
+FEW = ()
+PREFS = {}
 STEPS = ("t0", "started", "sent", "response", "committed", "dcl", "load")
 COUNTERS = {"pages/s": r"\Memory\Pages/sec", "faults/s": r"\Memory\Page Faults/sec", "pagefile %": r"\Paging File(_Total)\% Usage",
             "disk MB/s": r"\PhysicalDisk(_Total)\Disk Bytes/sec"}
 
 
 # ---------------------------------------------------------------- the arm
+
+def keep(path):
+    """A copy of a minidump or of its annotations into the evidence, the first time it is seen whole."""
+    folder = os.path.join(os.environ["RUNNER_TEMP"], "dumps-kept")
+    os.makedirs(folder, exist_ok=True)
+    target = os.path.join(folder, os.path.basename(path))
+    try:
+        if not os.path.exists(target) or os.path.getsize(target) < os.path.getsize(path):
+            shutil.copyfile(path, target)
+    except OSError:
+        pass
+
 
 def record_juggler():
     """Time of arrival of the navigation messages of the browser, on the reader thread."""
@@ -106,7 +113,7 @@ async def arm(name, base, tag):
 
     extra = {}
     if not name.startswith("v77"):
-        extra["binary_path"] = os.environ["FF_NODW" if name == "nodwcore" else "INVPW_BINARY_PATH"]
+        extra["binary_path"] = os.environ["INVPW_BINARY_PATH"]
     if name in PREFS:
         extra["extra_prefs"] = dict(PREFS[name])
 
@@ -189,6 +196,20 @@ class Tree:
         self.processes = {}  # pid -> [kind, handle]
         self.threads = {}    # tid -> [pid, name, handle]
         self.most = 0
+        self.profiles = set()
+
+    def crash(self, process, line):
+        import psutil
+
+        try:
+            parent = process.parent()
+            print("CRASHREPORTER", line, "| parent", parent.name(), parent.cmdline()[-6:], flush=True)
+        except psutil.Error as error:
+            print("CRASHREPORTER", line, "| parent gone", error, flush=True)
+        for argument in line[1:]:
+            if argument.endswith(".dmp"):
+                keep(argument)
+                keep(argument[:-4] + ".extra")
 
     def alive(self):
         listed = PIDS()
@@ -207,8 +228,12 @@ class Tree:
                 kind, line = process.name().lower(), process.cmdline()
                 if kind == "firefox.exe":
                     kind = line[-1] if "-contentproc" in line else "parent"
+                    if kind == "parent" and "-profile" in line:
+                        self.profiles.add(line[line.index("-profile") + 1])
                     kind = {"tab": "web"}.get(kind, kind)
                 else:
+                    if kind == "crashreporter.exe":
+                        self.crash(process, line)
                     kind = kind.replace(".exe", "")
             except psutil.Error:
                 kind = "?"
@@ -243,7 +268,7 @@ class Tree:
     def read(self):
         k = self.k
         out = {"cpu": collections.Counter(), "count": collections.Counter(), "read_mb": collections.Counter(),
-               "written_mb": collections.Counter(), "threads": collections.defaultdict(collections.Counter), "most": self.most}
+               "written_mb": collections.Counter(), "other_mb": collections.Counter(), "threads": collections.defaultdict(collections.Counter), "most": self.most}
         for pid, (kind, handle) in self.processes.items():
             out["cpu"][kind] += self.seconds(k.GetProcessTimes, handle)
             out["count"][kind] += 1
@@ -251,6 +276,7 @@ class Tree:
             if handle and k.GetProcessIoCounters(handle, ctypes.byref(io)):
                 out["read_mb"][kind] += io.read_bytes / 1e6
                 out["written_mb"][kind] += io.write_bytes / 1e6
+                out["other_mb"][kind] += io.other_bytes / 1e6
         for pid, name, handle in self.threads.values():
             kind = self.processes.get(pid, ["?"])[0]
             out["threads"][kind][re.sub(r"[\s#-]*\d+$", "", name) or "(unnamed)"] += self.seconds(k.GetThreadTimes, handle)
@@ -273,6 +299,9 @@ class Memory(threading.Thread):
 
     def __init__(self, tree):
         super().__init__(daemon=True)
+        self.files = {}  # (profile, path) -> [mtime, size, times seen changed, bytes grown]
+        self.cpu = []  # (seconds, processor seconds of the parents so far)
+        self.dated = set()  # the generated_at the profiles were given
         self.tree, self.stop, self.samples = tree, threading.Event(), []
         self.pdh, self.psapi = ctypes.WinDLL("pdh"), ctypes.WinDLL("psapi")
         self.query = W.HANDLE()
@@ -289,7 +318,11 @@ class Memory(threading.Thread):
     def run(self):
         import psutil
 
+        began = time.monotonic()
         while not self.stop.wait(2):
+            self.walk()
+            parents = sum(self.tree.seconds(self.tree.k.GetProcessTimes, handle) for kind, handle in list(self.tree.processes.values()) if kind == "parent")
+            self.cpu.append((time.monotonic() - began, parents))
             sample = {"private": collections.Counter(), "uss": collections.Counter(), "n": collections.Counter()}
             performance = PERFORMANCE()
             performance.size = ctypes.sizeof(performance)
@@ -313,6 +346,32 @@ class Memory(threading.Thread):
                 sample["private"][kind] += info.private / 1e6
                 sample["uss"][kind] += info.uss / 1e6
             self.samples.append(sample)
+
+    def walk(self):
+        for profile in list(self.tree.profiles):
+            for folder, _, names in os.walk(profile):
+                for name in names:
+                    path = os.path.join(folder, name)
+                    try:
+                        found = os.stat(path)
+                    except OSError:
+                        continue
+                    key = (profile, os.path.relpath(path, profile))
+                    if name.endswith((".dmp", ".extra")):
+                        keep(path)
+                    if name == "user.js":
+                        try:
+                            with open(path, encoding="utf-8") as text:
+                                self.dated.update(re.findall(r'securitystate\.generated_at", (\d+)', text.read()))
+                        except OSError:
+                            pass
+                    before = self.files.get(key)
+                    if before is None:
+                        self.files[key] = [found.st_mtime_ns, found.st_size, 1, found.st_size]
+                    elif before[0] != found.st_mtime_ns or before[1] != found.st_size:
+                        before[2] += 1
+                        before[3] += max(0, found.st_size - before[1])
+                        before[0], before[1] = found.st_mtime_ns, found.st_size
 
     def done(self):
         self.stop.set()
@@ -362,6 +421,22 @@ def memory_report(tag, arm_name, runs):
           "; total %.0f / %.0f" % (sum(peak["private"].values()), sum(peak["uss"].values())), flush=True)
 
 
+def files_report(tag, arm_name, runs):
+    """By path inside a profile, numbers folded: per run, files seen, times a change was seen, MB they grew."""
+    total = collections.defaultdict(lambda: [0, 0, 0.0])
+    for one in runs:
+        for (_, path), (_, _, changes, grown) in one["files"].items():
+            parts = re.sub(r"[0-9A-F]{16,}|\d+", "N", path.replace("\\", "/")).split("/")
+            entry = total["/".join(parts[:5])]
+            entry[0] += 1
+            entry[1] += changes
+            entry[2] += grown / 1e6
+    n = len(runs)
+    print(tag, arm_name, "profile files (files, changes seen, MB grown):", "; ".join(
+        "%s %.0f %.0f %.1f" % (path, v[0] / n, v[1] / n, v[2] / n) for path, v in sorted(total.items(), key=lambda i: -(i[1][2] + i[1][1] / 20))[:25]))
+    print(tag, arm_name, "parent cpu s at second:", " ".join("%.0f:%.0f" % point for point in runs[0]["timeline"][::4]))
+
+
 def report(tag, arm_name, runs):
     cpu, count, read_mb, written_mb = collections.Counter(), collections.Counter(), collections.Counter(), collections.Counter()
     threads = collections.defaultdict(collections.Counter)
@@ -381,13 +456,28 @@ def report(tag, arm_name, runs):
         max(r["tree"]["most"] for r in runs), sum(r["tree"]["job_processes"] for r in runs) / n,
         sum(r["tree"]["job_faults"] for r in runs) / n / 1000, sum(len(r["result"]["failed"]) for r in runs)), flush=True)
     print(tag, arm_name, "cpu s by type (processes):", ", ".join("%s %.1f (%.1f)" % (k, v / n, count[k] / n) for k, v in cpu.most_common()))
+    print(tag, arm_name, "network MB received/sent by the machine per run: %.1f / %.1f; other MB of the parents: %.1f; generated_at: %s" % (
+        sum(r["net"][0] for r in runs) / n, sum(r["net"][1] for r in runs) / n, sum(r["tree"]["other_mb"]["parent"] for r in runs) / n,
+        sorted(set().union(*(r["dated"] for r in runs)))), flush=True)
     print(tag, arm_name, "read/written MB by type:", ", ".join("%s %.0f/%.0f" % (k, v / n, written_mb[k] / n) for k, v in read_mb.most_common()))
     for kind, _ in cpu.most_common():
         if threads[kind]:
             print(tag, arm_name, "threads", kind + ":", ", ".join("%s %.1f" % (name, v / n) for name, v in threads[kind].most_common(10)))
     memory_report(tag, arm_name, runs)
+    files_report(tag, arm_name, runs)
+    print(tag, arm_name, "seconds median/p90/max:", ", ".join(
+        "%s %s" % (k, "/".join("%.1f" % (float(x) / 1000) for x in line([v * 1000 for r in runs for v in r["result"]["took"][k]]).split("/")))
+        for k in ("launch", "new_context")))
     print(tag, arm_name, "goto ms median/p90/max:", ", ".join("%s %s" % (k, line(pieces[k])) for k in
           ["goto", "load_wait"] + [a + ">" + b for a, b in zip(STEPS, STEPS[1:])] + ["sent>server", "server>response"] if pieces[k]), flush=True)
+
+
+def network():
+    """Bytes received and sent by the machine, loopback left out (the site is served on it)."""
+    import psutil
+
+    nics = [v for name, v in psutil.net_io_counters(pernic=True).items() if "loopback" not in name.lower()]
+    return sum(v.bytes_recv for v in nics), sum(v.bytes_sent for v in nics)
 
 
 def main():
@@ -406,14 +496,20 @@ def main():
                 server[self.path.split("?g=")[1]] = (arrived, time.perf_counter())
 
     _load._Site = Timed
-    engine = os.path.dirname(os.environ["INVPW_BINARY_PATH"])
-    copy = os.path.join(os.environ["RUNNER_TEMP"], "engine-nodw")
-    shutil.copytree(engine, copy)
-    library = os.path.join(copy, "DWriteCore.dll")
-    print("candidate engine has DWriteCore.dll", os.path.exists(library), flush=True)
-    if os.path.exists(library):
-        os.remove(library)
-    os.environ["FF_NODW"] = os.path.join(copy, "firefox.exe")
+    empty = os.environ["STEALTHFOX_SECURITY_STATE"]
+    dated = os.path.join(os.environ["RUNNER_TEMP"], "state-with-data")
+    shutil.copytree(empty, dated)
+    os.makedirs(os.path.join(dated, "security_state"))
+    with open(os.path.join(dated, "security_state", "unread.txt"), "w") as out:
+        out.write("cert_storage reads no file of this name\n")
+    print("lab state", sorted(os.listdir(empty)), "-> with data", sorted(os.listdir(dated)), flush=True)
+    own = dict(os.environ)
+    del own["STEALTHFOX_SECURITY_STATE"]
+    began = time.monotonic()
+    made = subprocess.run([sys.executable, "-c", "import os; from invisible_core._security_state import ensure_security_state as e; "
+                           "r = e(engine=os.environ['INVPW_BINARY_PATH']); print(r); print(r and sorted(os.listdir(r.path)), "
+                           "r and sorted(os.listdir(os.path.join(r.path, 'security_state'))))"], env=own, capture_output=True, text=True, timeout=600)
+    print("the core's own state in %.0f s:" % (time.monotonic() - began), made.stdout[-1500:], made.stderr[-1500:], flush=True)
     print("cores", psutil.cpu_count(), "RAM MB %.0f" % (psutil.virtual_memory().total / 1e6), flush=True)
 
     k = kernel()
@@ -426,9 +522,14 @@ def main():
                 if name.startswith("v77"):
                     for key in ("INVISIBLE_SEAL_FILE", "INVISIBLE_CORE_PIN", "INVPW_BINARY_PATH", "STEALTHFOX_E2E_BINARY", "PYTHONPATH"):
                         env.pop(key, None)
+                elif name == "l6data":
+                    env["STEALTHFOX_SECURITY_STATE"] = dated
+                elif name == "l6real":
+                    del env["STEALTHFOX_SECURITY_STATE"]
                 server.clear()
                 with tempfile.TemporaryFile("w+") as out, tempfile.TemporaryFile("w+") as err:
                     psutil.cpu_percent()
+                    net = network()
                     # The arm waits for a line before it starts anything, so the whole tree is born inside the job.
                     run = subprocess.Popen([pythons[name], __file__, name, base, "t%d" % turn], env=env, stdin=subprocess.PIPE,
                                            stdout=out, stderr=err, text=True)
@@ -444,6 +545,7 @@ def main():
                     if run.poll() is None:
                         run.kill()
                     busy = psutil.cpu_percent()
+                    net = [(after - before) / 1e6 for before, after in zip(net, network())]
                     samples = memory.done()
                     reading = tree.read()
                     out.seek(0)
@@ -452,7 +554,8 @@ def main():
                     if not lines:
                         print("TURN", turn, name, "NO RESULT, exit", run.returncode, err.read()[-3000:], flush=True)
                         continue
-                one = {"result": json.loads(lines[0][5:]), "tree": reading, "busy": busy, "server": dict(server), "memory": samples}
+                one = {"result": json.loads(lines[0][5:]), "tree": reading, "busy": busy, "server": dict(server), "memory": samples,
+                       "files": memory.files, "timeline": memory.cpu, "net": net, "dated": memory.dated}
                 every[name].append(one)
                 if one["result"]["failed"]:
                     print("TURN", turn, name, "failures", one["result"]["failed"][:3])
