@@ -35,7 +35,7 @@ READ_ADAPTER = """async () => {
     if (!adapter) return null;
     const limits = {};
     for (const name in adapter.limits) limits[name] = adapter.limits[name];
-    return {features: [...adapter.features].sort(), limits, fallback: adapter.info.isFallbackAdapter};
+    return {features: [...adapter.features], limits, fallback: adapter.info.isFallbackAdapter};
   };
   const adapter = await navigator.gpu.requestAdapter();
   const out = {gpu: true, adapter: await describe(adapter)};
@@ -118,11 +118,30 @@ def read(binary, url, expression, extra_prefs=None):
         return answer
 
 
+#: The order a page lists `adapter.features` in is the order of insertion into the setlike, and Firefox's constructor inserts one feature per bit
+#: of the adapter's word, from the lowest (`dom/webgpu/Adapter.cpp`, FEATURE_BY_BIT), then `core-features-and-limits`. The number here is the shift
+#: of `WEBGPU_FEATURE_*` in `third_party/rust/wgpu-types/src/features.rs`, for the features the core declares; a new one is a KeyError until added.
+WGPU_BIT = {
+    "depth-clip-control": 0,
+    "depth32float-stencil8": 1,
+    "texture-compression-bc": 2,
+    "texture-compression-bc-sliced-3d": 3,
+    "timestamp-query": 7,
+    "indirect-first-instance": 8,
+    "shader-f16": 9,
+    "rg11b10ufloat-renderable": 10,
+    "bgra8unorm-storage": 11,
+    "float32-filterable": 12,
+    "float32-blendable": 13,
+    "dual-source-blending": 14,
+}
+
+
 def declared():
-    """What the core declares, read from the core (the one place that holds it)."""
+    """What the core declares, read from the core (the one place that holds it), its features in the order a page lists them."""
     from invisible_core.prefs.media import _WIN_WEBGPU_FEATURES, _WIN_WEBGPU_LIMITS
 
-    features = sorted(_WIN_WEBGPU_FEATURES.split(chr(10)) + ["core-features-and-limits"])
+    features = sorted(_WIN_WEBGPU_FEATURES.split(chr(10)), key=WGPU_BIT.__getitem__) + ["core-features-and-limits"]
     limits = {name: int(value) for name, value in (line.split("=") for line in _WIN_WEBGPU_LIMITS.split(chr(10)))}
     return features, limits
 
@@ -152,12 +171,15 @@ def test_the_page_sees_the_declared_adapter_e2e(firefox_binary, fixture_server):
     # Control: with the engine off the page does not read the declaration (the host's adapter, or none).
     off = read(firefox_binary, url, READ_ADAPTER, extra_prefs={HW_SEED: 0})
     assert off["gpu"] is True, off
-    assert off["adapter"] != adapter, "the engine off answered the declared adapter: %r" % (off["adapter"],)
+    # Compared without the order of the features, so that the order alone does not make the two differ.
+    unordered = lambda a: a and dict(a, features=sorted(a["features"]))  # noqa: E731
+    assert unordered(off["adapter"]) != unordered(adapter), "the engine off answered the declared adapter: %r" % (off["adapter"],)
 
 
 def test_a_declared_limit_above_the_real_one_still_gives_a_device_e2e(firefox_binary, fixture_server):
     """The page may ask for a declared maximum the machine does not have: the engine asks the real adapter for no more than it has, so the
-    device is given. 65536 is above the 2D texture of every adapter a runner has, so without that clamp `requestDevice` rejects."""
+    device is given. 65536 is above the 2D texture of every adapter a runner has, so without that clamp `requestDevice` rejects. The device
+    then answers in `device.limits` the value the page asked for, as on a machine that has it, never the smaller one of the real adapter."""
     from invisible_core.prefs.media import _WIN_WEBGPU_LIMITS
 
     name, over = "maxTextureDimension2D", 65536
@@ -166,14 +188,15 @@ def test_a_declared_limit_above_the_real_one_still_gives_a_device_e2e(firefox_bi
       const adapter = await navigator.gpu.requestAdapter();
       const out = {declared: adapter.limits.%s};
       try {
-        await adapter.requestDevice({requiredLimits: {%s: adapter.limits.%s}});
+        const device = await adapter.requestDevice({requiredLimits: {%s: adapter.limits.%s}});
         out.device = true;
+        out.limit = device.limits.%s;
       } catch (e) {
         out.device = String(e);
       }
       return out;
-    }""" % (name, name, name), extra_prefs={"zoom.stealth.webgpu.limits": chr(10).join(lines)})
-    assert got == {"declared": over, "device": True}, got
+    }""" % (name, name, name, name), extra_prefs={"zoom.stealth.webgpu.limits": chr(10).join(lines)})
+    assert got == {"declared": over, "device": True, "limit": over}, got
 
 
 def test_a_gpu_without_d3d12_has_no_adapter_e2e(firefox_binary, fixture_server):
