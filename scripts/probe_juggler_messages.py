@@ -98,9 +98,19 @@ def count(folder):
             walk(child)
 
     # every process writes its shutdown profile to the same path: the parent's, with the others inside, is the largest
-    path = max(glob.glob(os.path.join(folder, "v*.json")) + glob.glob(os.path.join(folder, "prof.json")), key=os.path.getsize)
-    with open(path, encoding="utf-8") as fh:
-        walk(json.load(fh))
+    # concurrent writers can leave a version cut or mixed: the largest one that parses
+    files = glob.glob(os.path.join(folder, "v*.json")) + glob.glob(os.path.join(folder, "prof.json"))
+    for path in sorted(files, key=os.path.getsize, reverse=True):
+        try:
+            with open(path, encoding="utf-8") as fh:
+                prof = json.load(fh)
+        except (OSError, ValueError) as exc:
+            print("== unreadable %s %d bytes: %s" % (os.path.basename(path), os.path.getsize(path), str(exc)[:80]), flush=True)
+            continue
+        print("== read %s %d bytes of %d files, threads %s" % (os.path.basename(path), os.path.getsize(path), len(files),
+                                                              len(prof.get("processes", []))), flush=True)
+        walk(prof)
+        break
     return sends, net
 
 
