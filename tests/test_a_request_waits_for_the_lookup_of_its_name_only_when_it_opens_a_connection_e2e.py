@@ -204,7 +204,7 @@ def _as_a_proxy(readings: List[Dict[str, Any]]) -> bool:
 def test_behind_an_http_proxy_the_request_is_stamped_after_the_tunnel_as_on_a_direct_connection(road, lab, retail_direct_stamps, trust_model, tmp_path):
     """The declared difference with retail behind the same proxy. Retail Firefox 159 behind an HTTP proxy stamps ``requestStart`` when it sends the CONNECT: the page reads the tunnel between ``requestStart`` and
     ``responseStart``, and on most new names no connection phase. Ours behind it reads as retail connected directly: a connection phase on every new name, and the answer right after ``requestStart``. Red if retail
-    stops doing it behind the HTTP proxy, if it does it connected directly or behind SOCKS5, or if ours does it on either road."""
+    stops doing it behind the HTTP proxy, if it does it connected directly or behind SOCKS5, or if ours does it on either road. stock-test: tests/test_a_request_waits_for_the_lookup_of_its_name_only_when_it_opens_a_connection_e2e.py::test_behind_an_http_proxy_the_request_is_stamped_after_the_tunnel_as_on_a_direct_connection"""
     with stock_page(lab, road) as (evaluate, pause, proxy):
         proxy.answer_after(lab.site_port, CONNECT_S, 0.0)
         theirs = _one_by_one(lab, evaluate, pause)
@@ -216,6 +216,6 @@ def test_behind_an_http_proxy_the_request_is_stamped_after_the_tunnel_as_on_a_di
         assert not _failed(readings), "LAB FAILURE, no finding: a request of %s failed:%s" % (side, _lines(readings))
     expected = _as_a_proxy if road == "http" else _as_direct
     assert _as_direct(retail_direct_stamps) and expected(theirs), (
-        "the declared difference is that retail, behind an HTTP proxy only, has the tunnel between requestStart and responseStart; on the road %s retail read:%s\n retail directly connected:%s"
+        "the declared difference is that retail, behind an HTTP proxy only, has the tunnel between requestStart and responseStart; on the road %s retail read:%s\n retail directly connected:%s\nstock-test: tests/test_a_request_waits_for_the_lookup_of_its_name_only_when_it_opens_a_connection_e2e.py::test_behind_an_http_proxy_the_request_is_stamped_after_the_tunnel_as_on_a_direct_connection"
         % (road, _lines(theirs), _lines(retail_direct_stamps)))
     assert _as_direct(ours), "on the road %s ours does not read as retail connected directly:%s" % (road, _lines(ours))
