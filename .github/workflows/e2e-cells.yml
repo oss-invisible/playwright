@@ -6,8 +6,19 @@ permissions: {}
 env:
   GITHUB_TOKEN: ${{ github.token }}
 jobs:
+  linux-deps-f94:
+    name: linux-deps-f94
+    permissions:
+      contents: read
+    uses: ./.github/workflows/linux-deps.yml
+    with:
+      name: f94
+      packages: xvfb iproute2 nftables
+      playwright_wrapper_ref: ${{ github.sha }}
+
   f94:
     name: probe f94 (linux)
+    needs: linux-deps-f94
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions:
@@ -24,12 +35,19 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install ".[dev]"
           python -m pip install --force-reinstall --no-deps "invisible-core @ git+https://github.com/oss-invisible/core@${CORE_SHA}"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: ${{ needs.linux-deps-f94.outputs.artifact }}
+          path: /tmp/linux-deps
       - run: |
           set -euo pipefail
-          sudo apt-get update -q
-          sudo apt-get install -yq xvfb iproute2 nftables "linux-modules-extra-$(uname -r)" || sudo apt-get install -yq xvfb iproute2 nftables
-          sudo "$(which python)" -m playwright install-deps firefox
-          sudo modprobe sch_netem
+          sudo mkdir -p /tmp/linux-deps-apt/lists/partial /tmp/linux-deps-apt/parts
+          echo "deb [trusted=yes] file:/tmp/linux-deps ./" | sudo tee /tmp/linux-deps-apt/sources.list >/dev/null
+          APT="-o Dir::Etc::SourceList=/tmp/linux-deps-apt/sources.list -o Dir::Etc::SourceParts=/tmp/linux-deps-apt/parts -o Dir::State::Lists=/tmp/linux-deps-apt/lists -o Acquire::Languages=none"
+          sudo apt-get $APT update
+          sudo cp /tmp/linux-deps/*.deb /var/cache/apt/archives/
+          sudo apt-get $APT install -y --no-download --no-install-recommends $(cat /tmp/linux-deps/roots.txt)
+          sudo modprobe sch_netem || echo "no sch_netem on this runner: the direct runs will be red"
       - run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
       - name: the pointer to the candidate 51481304390
         env:
@@ -67,7 +85,7 @@ jobs:
           sudo chmod -R go+rX /opt/ff
           ROOT_FF="/opt/ff/$(basename "$FF")"
           sudo -H -E env -u PYTEST_ADDOPTS -u XDG_RUNTIME_DIR "PATH=$PATH" INVPW_BINARY_PATH="$ROOT_FF" STEALTHFOX_E2E_BINARY="$ROOT_FF" DUALSTACK_NS_PREFIX=d1 DUALSTACK_REPORT_DIR="$RUNNER_TEMP/f94" \
-            python -u -m pytest tests/test_zz_probe_f94.py -m e2e -o addopts= -q -s -p no:cacheprovider -p no:rerunfailures -rfE --basetemp=/tmp/f94
+            python -u -m pytest tests/_probe_f94.py -m e2e -o addopts= -q -s -p no:cacheprovider -p no:rerunfailures -rfE --basetemp=/tmp/f94
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:

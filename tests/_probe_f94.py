@@ -94,6 +94,8 @@ def test_probe_f94(tmp_path_factory, request, monkeypatch):
                 cell = _proxy_cell(delay)
                 ours(cell, "ours-proxy-%d-r%d" % (delay, repeat))
                 retail(cell.ref_outcome, "retail-proxy-%d-r%d" % (delay, repeat))
+        for repeat in range(REPEATS):
+            for delay in DELAYS:
                 with _netem(delay):
                     retail(FAMILY, "retail-direct-%d-r%d" % (delay, repeat))
                     ours(_direct_cell(), "ours-direct-%d-r%d" % (delay, repeat))
