@@ -42,6 +42,8 @@ FRAMED = (
     " frame.src = address; document.body.append(frame); })"
 )
 LISTEN = "() => { window.heard = 0; window.addEventListener('storage', () => window.heard++); }"
+WORKER_SEEN = ("async () => [navigator.serviceWorker.controller !== null,"
+               " (await navigator.serviceWorker.getRegistrations()).length]")
 WITH_A_WORKER = "async () => { await navigator.serviceWorker.register('/sw.js'); await navigator.serviceWorker.ready; }"
 
 
@@ -153,6 +155,10 @@ def _set_into_an_open_context(browser, origin, asked):
     left.close()
     page = context.new_page()
     page.goto(origin["open"])
+    # The open page is controlled by a service worker: restoring unregisters it, and the page stays alive and controlled
+    # until it is loaded again.
+    page.evaluate(WITH_A_WORKER)
+    page.reload()
     page.evaluate(SIGN_IN, ["before"])
     page.evaluate(HEAR)
     before = len(asked)
@@ -162,7 +168,9 @@ def _set_into_an_open_context(browser, origin, asked):
         "origins": [{"origin": origin["open"], "localStorage": [{"name": "token", "value": "after"}]}]})
     page.wait_for_function("window.events.length >= 2")
     told = {"asked": asked[before:], "pages": len(context.pages), "events": page.evaluate("window.events"),
-            "now": page.evaluate(NOW), "listed": _values(context.storage_state())}
+            "now": page.evaluate(NOW), "listed": _values(context.storage_state()), "worker": page.evaluate(WORKER_SEEN)}
+    page.reload()
+    told["worker_after_reload"] = page.evaluate(WORKER_SEEN)
     context.close()
     return told
 
@@ -227,6 +235,7 @@ def test_a_state_set_into_an_open_context_is_heard_and_read_as_on_stock(firefox_
     address = origin["open"] + "/"
     assert stock["events"] == [[None, None, None, address], ["token", None, "after", address]], "broken control: stock told %r" % stock
     assert stock["now"] == [[["token", "after"]], [["tab", "kept"]], "session=after"], "broken control: stock told %r" % stock
+    assert stock["worker"][0] is True, "broken control: stock told %r" % stock
     assert ours == stock, "ours %r, stock %r" % (ours, stock)
     assert (ours["asked"], ours["pages"]) == ([], 1), "ours %r" % ours
 

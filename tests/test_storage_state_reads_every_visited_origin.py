@@ -107,7 +107,9 @@ def test_a_context_just_made_is_written_and_nothing_of_it_is_cleared():
 
 
 def test_an_existing_context_loses_cache_and_cookies_and_every_visited_origin_is_restored():
-    context = _restoring(["http://old.test/"])
+    # A file, a data: document and about:blank are never visited origins: only http(s) is, as stock's Frame.origin()
+    # (server/frames.ts:997-1001, 1.61). The engine is never asked for a principal of "file:", "data:" or "null".
+    context = _restoring(["http://old.test/", "file:///c/x.html", "data:text/html,x", "about:blank"])
 
     context.op_set_storage_state({"storageState": _STATE})
 
