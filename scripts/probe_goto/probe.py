@@ -16,7 +16,7 @@ import sys
 import threading
 import time
 
-DELAYS_MS = [0, 1, 2, 3, 4, 5, 7, 10, 15, 20, 30, 50]
+DELAYS_MS = [0, 1, 2, 3, 5, 10]
 REPEATS = 8
 
 GATES = collections.defaultdict(threading.Event)
@@ -146,6 +146,8 @@ async def run(kind, label, binary, context):
                 except Exception as e:  # noqa: BLE001
                     r = {"next": "TRIAL " + str(e).split("\n")[0], "older": "-", "final": "-", "next_requested": False}
                 keep(label, key, r)
+                if r["next"] != "ok":
+                    print("FAIL %s %s at=%.6f %s" % (label, key, time.time(), r["next"]), flush=True)
                 if "interrupted" in r["next"]:
                     other = r["next"].split('navigation to')[-1].split("?")[0].strip(' "')
                     what = "interrupted by " + other
