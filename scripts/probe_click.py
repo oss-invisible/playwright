@@ -66,6 +66,37 @@ def ours(url):
 
     for name in ("_settle_before_press", "_approach", "_mouse_event", "_aim", "hit_target"):
         timed(Actions, name)
+    from invisible_playwright._juggler import pointer
+
+    def add(key, value):
+        STEPS[key] = STEPS.get(key, 0.0) + value
+
+    def planned(name, label):
+        real = getattr(pointer, name)
+
+        def wrapper(*args, **kwargs):
+            steps = real(*args, **kwargs)
+            add("plan %s ms" % label, sum(s.delay_ms for s in steps))
+            add("plan %s steps" % label, len(steps))
+            return steps
+
+        setattr(pointer, name, wrapper)
+
+    planned("plan_approach", "approach")
+    planned("tail_within", "fidget")
+    walk = Actions.walk
+
+    def traced_walk(self, events, *args, **kwargs):
+        evs = list(events)
+        start = time.perf_counter()
+        sent = walk(self, evs, *args, **kwargs)
+        add("walk calls", 1)
+        add("walk timeline ms", evs[-1].t_ms if evs else 0.0)
+        add("walk real ms", (time.perf_counter() - start) * 1000)
+        add("walk events", sent)
+        return sent
+
+    Actions.walk = traced_walk
     rows = []
     for seed in SEEDS:
         with InvisiblePlaywright(seed=seed, headless=False, binary_path=os.environ["INVPW_BINARY_PATH"]) as browser:
