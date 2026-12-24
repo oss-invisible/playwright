@@ -30,6 +30,7 @@ import threading
 import time
 from dataclasses import dataclass, field
 from datetime import datetime
+from importlib import resources
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 from zoneinfo import ZoneInfo
 
@@ -420,8 +421,26 @@ def webrtc_problems(probe: Dict[str, Any], exit_ip: str, host: Iterable[str]) ->
     return problems
 
 
+def primary_zone(zone: str) -> str:
+    """The name a Firefox reports for ``zone`` (ECMA-402, available named time zone identifiers), from the tz database of the
+    ``tzdata`` package: a name ``zone.tab`` lists stands for itself, any other one for the target of its link in ``tzdata.zi``.
+    The geoip database may name a zone either way (Asia/Calcutta) and the browser answers with the primary one (Asia/Kolkata),
+    while two countries that share their clocks by a link (Europe/Oslo, Europe/Berlin) stay two zones."""
+    database = resources.files("tzdata.zoneinfo")
+    listed = {line.split("\t")[2].strip() for line in database.joinpath("zone.tab").read_text(encoding="utf-8").splitlines()
+              if line and not line.startswith("#")}
+    if zone in listed:
+        return zone
+    links = {words[2]: words[1] for words in (line.split() for line in
+             database.joinpath("tzdata.zi").read_text(encoding="utf-8").splitlines()) if words[:1] == ["L"]}
+    return links.get(zone, zone)
+
+
 def acceptable_zones(zone: str) -> Tuple[str, ...]:
-    return ZONE_NAMES_OF_A_RETAIL_FIREFOX.get(zone, (zone,))
+    """The names a page may report for an exit in ``zone``. Only the exit's name is reduced to the primary one: what the
+    page reports is compared as it is, so a browser that says a name no retail Firefox says is named."""
+    primary = primary_zone(zone)
+    return ZONE_NAMES_OF_A_RETAIL_FIREFOX.get(primary, (primary,))
 
 
 def expected_offsets(zone: str) -> List[int]:
