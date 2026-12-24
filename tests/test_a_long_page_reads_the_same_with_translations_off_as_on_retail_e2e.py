@@ -25,6 +25,7 @@ the longest gap of the timer chain. Juggler's modules are imported at the birth 
 medians, ms) retail read 26.5 from ``responseEnd`` to ``domContentLoadedEventEnd`` on Linux and 32 on Windows, ours 34.5 and 37 (47 and 47 without it); the gap 12 and 10.5, ours 14 and 14. A
 declared reading is judged on all ``LOADS`` rounds, by the difference ours minus retail of each round, and of those differences the mean of the middle half. It is green from just above the floor to
 the ceiling of ``DECLARED`` and red outside: at or below the floor the difference is gone (the declaration then goes), above the ceiling it has grown.
+stock-test: tests/test_a_long_page_reads_the_same_with_translations_off_as_on_retail_e2e.py::test_a_long_page_in_another_language_reads_as_on_retail
 
 THE NUMBERS. Bootstrap of the verdict, the rounds resampled whole, on the samples of run 51581376226 (24 loads of a new page per browser, modules at birth) and of run 51577868939 (same
 page, which the import does not touch). With ``LOADS`` = 10, 24, 40 the rank-sum criterion at ``ALPHA`` called the new-page difference of ``domContentLoadedEventEnd`` gone in 91, 44, 11 of 100 runs
