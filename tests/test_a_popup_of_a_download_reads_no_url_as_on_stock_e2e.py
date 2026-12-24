@@ -11,7 +11,7 @@ import pytest
 from _fission_frames import Sites
 from _popup_geometry import in_a_thread_of_its_own
 from _stock_twin import stock_client
-from _waits import wait_until
+from _waits import GESTURE_NEVER_EXPIRES, wait_until
 
 pytestmark = pytest.mark.e2e
 
@@ -52,14 +52,15 @@ def test_the_url_of_a_popup_at_the_page_event_is_stocks(firefox_binary):
 
         def stock() -> Dict[str, Any]:
             with stock_client()() as playwright:
-                browser = playwright.firefox.launch(headless=True)
+                browser = playwright.firefox.launch(headless=True, firefox_user_prefs=GESTURE_NEVER_EXPIRES)
                 try:
                     return measure(browser.new_context())
                 finally:
                     browser.close()
 
         theirs = in_a_thread_of_its_own(stock)
-        with InvisiblePlaywright(seed=42, binary_path=firefox_binary, headless=True, humanize=False) as browser:
+        with InvisiblePlaywright(seed=42, binary_path=firefox_binary, headless=True, humanize=False,
+                                  extra_prefs=GESTURE_NEVER_EXPIRES) as browser:
             ours = measure(browser.new_context())
 
     record = "\n  stock %r\n  ours  %r" % (theirs, ours)

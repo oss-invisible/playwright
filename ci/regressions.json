@@ -6145,7 +6145,7 @@
    "windows"
   ],
   "defect": "the popup of a download read about:blank in page.url where stock Playwright reads an empty string: the initial commit of a tab that never gets Page.ready was told to the client (F111)",
-  "fix": "oss-invisible/playwright@0000000000000000000000000000000000000000",
+  "fix": "oss-invisible/playwright@8a3ba9a928fa2ce66c822a6947b0821fc8a6c647",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-24"
  },
