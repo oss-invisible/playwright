@@ -146,11 +146,10 @@ jobs:
     needs: [core-on-index, linux-deps-e2e]
     if: needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a' && inputs.only != 'dualstack' && inputs.only != 'font-package'
     runs-on: ubuntu-24.04
-    # 40 minutes: the job carries, besides the run of its part (limit 25: the run took 16.5 minutes in run 50515832747, part 1, and 16.2 in part 3, and 25 is that measure with its margin),
-    # the steps that run the trap tests again as root (part 1: root step 8 and sandbox step 3; part 3: 12). A limit goes up only with the measure that asks for it. The limits of the
-    # steps of a part, with 2 minutes for the steps that have none, may not add up to more than this (tests/test_every_e2e_run_has_a_step_timeout_and_a_memory_guard.py): part 1 2+25+8+3 = 38,
-    # part 3 2+25+12 = 39.
-    timeout-minutes: 40
+    # 60 minutes: the job carries, besides the run of its part (limit 25: the run took 16.5 minutes in run 50515832747, part 1, and 16.2 in part 3), the steps that run the trap tests again as root (part 1: root step 16 and sandbox step 10; part 4: 27).
+    # A step that runs tests has a limit of at least 10 minutes and at least five times its measured duration: a step limit only tells a hang from a slow machine, and twice the duration does not. The run of a whole part stays at 25, under five times. The limits of the steps of a part, with 2 minutes for the steps
+    # that have none, may not add up to more than the limit of the job (tests/test_every_e2e_run_has_a_step_timeout_and_a_memory_guard.py): part 1 2+25+16+10 = 53, part 4 2+25+27 = 54.
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -275,7 +274,7 @@ jobs:
       - name: The files of this part (the row of the suite, in ci/required-suites.json)
         run: python scripts/ci_verdict.py args --required ci/required-suites.json --suite "wrapper.e2e.suite.linux.${{ matrix.part }}" --os linux > "$RUNNER_TEMP/e2e_args.txt"
       - name: Run this part of the e2e under a virtual display, without the root ones
-        # The step has its own timeout, under the 40 minutes of the job, and the run goes through the memory guard (scripts/e2e_memory_guard.py): in run 48707505879
+        # The step has its own timeout, under the 60 minutes of the job, and the run goes through the memory guard (scripts/e2e_memory_guard.py): in run 48707505879
         # (job 149722355039, `e2e (windows, part 2)`) the job went past its 40 minutes, this step was still in_progress when the job ended, its log never existed and the
         # steps with `if: always()` (watchdog, junit, invpw-evidence) never started. Now a stuck part ends at 25 minutes and those steps still run, and a machine
         # with no memory left is a red with its log (invpw-evidence/memory-guard.log) and not a hang.
@@ -320,11 +319,11 @@ jobs:
       # /etc/resolv.conf is pointed at, which needs root, so as the runner user of a part it was missing and nothing said so.
       - name: The root e2e (wrapper.e2e.udp.exit), as root, as the gate runs them
         if: matrix.part == 1 && (success() || failure())
-        # The limit of this step is 10 minutes, what the other limits of the part leave of the 40 of the job. It took 3 min 10 s in run 50515832747 (linux, part 1, job 155870524466): the root suite 64 s
+        # The limit of this step is 16 minutes, five times what it took. It took 3 min 10 s in run 50515832747 (linux, part 1, job 155870524466): the root suite 64 s
         # (7 passed) and the trap run 125 s (59 passed). The 18 cases of a mute DoH came after that run; at 15 s a case they add under 5 minutes (an estimate, to be read from the first run that has them).
         # The limit ends a stuck run before the job does, so that the steps with `if: always()` still upload the evidence. The limits of the steps of a part, with 2 minutes for the steps that have
-        # none, add up to at most the 40 minutes of the job (tests/test_every_e2e_run_has_a_step_timeout_and_a_memory_guard.py).
-        timeout-minutes: 10
+        # none, add up to at most the 60 minutes of the job (tests/test_every_e2e_run_has_a_step_timeout_and_a_memory_guard.py).
+        timeout-minutes: 16
         env:
           PYTHONUNBUFFERED: "1"
           # The watchdog of tests/conftest.py (see the step of part 3 below): the stack of a blocked test, in the file the watchdog step uploads.
@@ -404,8 +403,8 @@ jobs:
       # tests/test_the_sandbox_e2e_runs_where_user_namespaces_are_on.py holds this step to the suite's list, the rows of the parts without it, the part and the order.
       - name: The sandbox e2e (wrapper.e2e.udp.sandbox), with unprivileged user namespaces on
         if: matrix.part == 1 && (success() || failure())
-        # The limit of this step is 3 minutes: about 3 times what it took in run 50515832747 (linux, part 1, job 155870524466): 55 s for 13 tests.
-        timeout-minutes: 3
+        # Limit 10 minutes, over five times what it took in run 50515832747 (linux, part 1, job 155870524466): 55 s for 13 tests.
+        timeout-minutes: 10
         env:
           PYTHONUNBUFFERED: "1"
           SANDBOX_FILES: tests/test_the_socket_process_is_sandboxed_e2e.py
@@ -429,10 +428,10 @@ jobs:
       # where the trap can run and is required (INVPW_REQUIRE_TRAP=1). After the run of the runner user, like the root step.
       - name: The e2e of the context rows that ask for the resolver trap, as root, with the trap required
         if: matrix.part == 4 && (success() || failure())
-        # The limit of this step is 12 minutes: about 2.5 times what it took in run 50515832747 (linux, part 3, job 155870524515): 5 min 19 s for 49 tests. It ends a stuck run before
+        # The limit of this step is 27 minutes: five times what it took in run 50515832747 (linux, part 3, job 155870524515): 5 min 19 s for 49 tests. It ends a stuck run before
         # the job does, so that the steps with `if: always()` still upload the evidence. The limits of the steps of a part, with 2 minutes for the steps that have none, add up to at
-        # most the 40 minutes of the job (tests/test_every_e2e_run_has_a_step_timeout_and_a_memory_guard.py).
-        timeout-minutes: 12
+        # most the 60 minutes of the job (tests/test_every_e2e_run_has_a_step_timeout_and_a_memory_guard.py).
+        timeout-minutes: 27
         env:
           PYTHONUNBUFFERED: "1"
           # The watchdog of tests/conftest.py, as in the step of the part: after 150 s inside ONE test it writes the stack of every thread to this file (opened in append mode, root
@@ -3575,10 +3574,10 @@ jobs:
     needs: [core-on-index, linux-deps-e2e]
     if: needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a' && inputs.only != 'font-package'
     runs-on: ubuntu-24.04
-    # 30 minutes: the work of an entry fits in 12 (PAIR_LIMIT_SECONDS), and the rest is for a runner whose network is slow. In run 51101379306, job 157797670865, the two downloads made before the tests took 718 s instead of 13 (the packages
+    # 45 minutes: the entry with the most step limits (extras-c, 40) plus 2 for the steps with none. The work of an entry fits in 12 (PAIR_LIMIT_SECONDS), and the rest is for a runner whose network is slow. In run 51101379306, job 157797670865, the two downloads made before the tests took 718 s instead of 13 (the packages
     # of linux-deps-e2e 461 s instead of 7, the engine 257 s instead of 6) and the limit, 15 minutes then, cancelled the job in the middle of its second test. tests/test_the_parts_of_the_dualstack_matrix_weigh_what_a_run_takes.py holds the
     # work to its 12 minutes and this limit to the work and those downloads.
-    timeout-minutes: 30
+    timeout-minutes: 45
     env:
       # The prefixes of the labs a job runs at the same time, one per part (the number of them is the number of parts of a job): [a-z0-9]{1,4}, tests/_dualstack_lab.py PREFIX_PATTERN.
       DUALSTACK_PREFIXES: "d1 d2"
@@ -3806,10 +3805,10 @@ jobs:
       # wrapper.e2e.doh, which no other job of this file runs. Retail Firefox 159 and ours behind the same class of proxy, on loopback, as root with the engine copied to /opt/ff and the retail build in /opt/retail, the way the
       # matrix above launches both (`sudo -H -E env -u XDG_RUNTIME_DIR`; no namespace is made here; the retail session makes its own display, ours is headless), on the engine the core of the lab seals (the input
       # `core_ref` of a dispatch names another core, and with it another engine). Its verdict is its own: it runs whatever the matrix said, and its own GeoIP record keeps the record of the parts apart.
-      # Limit 3 minutes: the step took 10 s on Linux pair 1 (run 50546103076, job 155964817525) and pytest alone 13 s (run 50545659466, job 155963489551, 2 failed in 12.57 s), and 72 s in job extras-a of run 50655410959 (failed, not cut by the limit), so 3 minutes is 180 s; the limits of the steps of the job add up under its 30 minutes (the rule of tests/test_every_e2e_run_has_a_step_timeout_and_a_memory_guard.py).
+      # Limit 10 minutes: the step took 10 s on Linux pair 1 (run 50546103076, job 155964817525) and pytest alone 13 s (run 50545659466, job 155963489551, 2 failed in 12.57 s), and 72 s in job extras-a of run 50655410959 (failed, not cut by the limit), so five times that is 6 minutes: the limit is the 10 every step that runs tests has at least.
       - name: The page behind a proxy that takes the name, retail and ours (extras-a)
         if: (success() || failure()) && matrix.pair == 'extras-a'
-        timeout-minutes: 3
+        timeout-minutes: 10
         env:
           PYTHONUNBUFFERED: "1"
         run: |
@@ -3833,10 +3832,10 @@ jobs:
       # retail Firefox 159 behind the same kind of proxy, and the same retail with the start of a home Firefox; each is judged on the outcome (the DoH tunnel open before the first navigation and none opened by it), never on a time. Two negative edges: a context made without a page opens no DoH tunnel (each proxy), and a direct context opens no DoH connection.
       # On loopback, as root with the engine copied to /opt/ff and the retail build in /opt/retail, the way the matrix above launches both (`sudo -H -E env -u XDG_RUNTIME_DIR`; no namespace is made here; the retail session makes its own display, ours is headless), on the engine the core of the lab seals. Its verdict is its own: it runs whatever the matrix said, and its own GeoIP record keeps the record of the parts apart.
       # The Firefox log of the case is written only when the dispatch asks for it (DUALSTACK_MOZLOG), into the folder DOH_WARM_REPORT_DIR of the report, and is deleted when it carries a proxy login.
-      # Limit 7 minutes: the step took 74 s on Linux pair 1 (run 50546103076) and pytest alone 131 s (run 50545659466, job 155963489551, 6 failed, 10 passed in 130.88 s), and 327 s (5.5 minutes) in job extras-b of run 50655410959 (failed, not cut by the limit); 7 minutes is 420 s, the next whole minute above the longest measured plus a margin; the four limits of the job add up to 13, with the 2 minutes for the steps that have none the job's 15 are not passed.
+      # Limit 28 minutes: the step took 74 s on Linux pair 1 (run 50546103076) and pytest alone 131 s (run 50545659466, job 155963489551, 6 failed, 10 passed in 130.88 s), and 327 s (5.5 minutes) in job extras-b of run 50655410959 (failed, not cut by the limit); five times that is 27.25 minutes.
       - name: A new context behind a proxy finds its DoH connection open, ours and retail (extras-b)
         if: (success() || failure()) && matrix.pair == 'extras-b'
-        timeout-minutes: 7
+        timeout-minutes: 28
         env:
           PYTHONUNBUFFERED: "1"
         run: |
@@ -3862,10 +3861,10 @@ jobs:
       # time-outs of a TRR lookup (network.trr.request_timeout_mode_trronly_ms and network.trr.request_timeout_ms) and the idle time of the FakeDoh are put out of reach (600000), so an engine that does not cancel never ends the connection: the waits
       # have a guard of 60 s that decides nothing on an engine that keeps the contract, and on one that does not it expires and the cell is red as "blocked".
       # On loopback, as root with the engine copied to /opt/ff, the way the matrix above launches it (`sudo -H -E env -u XDG_RUNTIME_DIR`; no namespace is made here; the session is headless), on the engine the core of the lab seals. Its verdict is its own: it runs whatever the matrix said, and its own GeoIP record keeps the record of the part apart.
-      # Limit 2 minutes: measured on the published engine, where the cell is red as "blocked" after its guard of 60 s (run 50549807773): the step took 65 s on Linux pair 1 (job 155976433963, 22:54:03-22:55:08) and pytest alone "1 failed in 64.52s"; on the engine that keeps the contract the case ends with the last DoH connection, before the guard. With the limits of the other steps of the job and the 2 minutes for the steps that have none, the job does not pass its 30 minutes (the rule of tests/test_every_e2e_run_has_a_step_timeout_and_a_memory_guard.py).
+      # Limit 10 minutes: measured on the published engine, where the cell is red as "blocked" after its guard of 60 s (run 50549807773): the step took 65 s on Linux pair 1 (job 155976433963, 22:54:03-22:55:08) and pytest alone "1 failed in 64.52s"; on the engine that keeps the contract the case ends with the last DoH connection, before the guard.
       - name: Closing a context ends the DoH lookups it holds (extras-a)
         if: (success() || failure()) && matrix.pair == 'extras-a'
-        timeout-minutes: 2
+        timeout-minutes: 10
         env:
           PYTHONUNBUFFERED: "1"
         run: |
@@ -3890,10 +3889,10 @@ jobs:
       # `e2e-network-cells*`, where the engine is the published one: it does not hold the contract the cell asks for, and the cell would be red by construction.
       # On loopback, as root with the engine copied to /opt/ff and the retail build in /opt/retail, the way the steps above launch both (`sudo -H -E env -u XDG_RUNTIME_DIR`; no namespace is made here).
       # Its verdict is its own: it runs whatever the matrix said, and its own GeoIP record keeps the record of the part apart.
-      # Limit 1 minute: measured, the step took 18 s in job extras-c of run 50655410959 (failed, not cut by the limit); twice that, rounded up to the minute, is 1 minute, and the four limits of the job add up to 13 (3 + 7 + 2 + 1) under the 30 minutes of the job, because the test of the rule counts them together (the rule of tests/test_every_e2e_run_has_a_step_timeout_and_a_memory_guard.py).
+      # Limit 10 minutes: measured, the step took 18 s in job extras-c of run 50655410959 (failed, not cut by the limit).
       - name: The proxy sees one request without credentials for the captive portal, retail and ours (extras-c)
         if: (success() || failure()) && matrix.pair == 'extras-c'
-        timeout-minutes: 1
+        timeout-minutes: 10
         env:
           PYTHONUNBUFFERED: "1"
         run: |
@@ -3913,10 +3912,10 @@ jobs:
           sys.exit(0 if counts == {"tests": 4, "failures": 0, "errors": 0, "skipped": 0} else 1)
           PY
       # tests/test_a_refused_h3_address_leaves_nothing_of_the_attempt_behind_the_proxy_e2e.py, a file of the row wrapper.e2e.doh, which no other job of this file runs. Retail Firefox 159 and ours on the lab's loopback, on the engine the core of the lab seals; its verdict is its own.
-      # The limit of the step, 2 minutes, is the double of its longest measured duration (48 s) rounded up to a whole minute.
+      # Limit 10 minutes, over five times its longest measured duration (48 s).
       - name: A refused HTTP/3 address behind a proxy leaves nothing alive, retail and ours (extras-c)
         if: (success() || failure()) && matrix.pair == 'extras-c'
-        timeout-minutes: 2
+        timeout-minutes: 10
         env:
           PYTHONUNBUFFERED: "1"
         run: |
@@ -3936,10 +3935,10 @@ jobs:
           sys.exit(0 if counts == {"tests": 3, "failures": 0, "errors": 0, "skipped": 0} else 1)
           PY
       # tests/test_a_refused_preconnect_leaves_no_attempt_alive_behind_the_proxy_e2e.py, a file of the row wrapper.e2e.doh, which no other job of this file runs. Retail Firefox 159 and ours on the lab's loopback, on the engine the core of the lab seals; its verdict is its own.
-      # The limit of the step, 1 minute, is the double of its longest measured duration (20 s) rounded up to a whole minute.
+      # Limit 10 minutes, over five times its longest measured duration (20 s).
       - name: A refused preconnect to an HTTP/3 address, retail and ours (extras-c)
         if: (success() || failure()) && matrix.pair == 'extras-c'
-        timeout-minutes: 1
+        timeout-minutes: 10
         env:
           PYTHONUNBUFFERED: "1"
         run: |
@@ -3959,10 +3958,10 @@ jobs:
           sys.exit(0 if counts == {"tests": 1, "failures": 0, "errors": 0, "skipped": 0} else 1)
           PY
       # tests/test_a_refused_preconnect_to_a_local_address_keeps_its_attempt_e2e.py, a file of the row wrapper.e2e.doh, which no other job of this file runs. Retail Firefox 159 and ours on the lab's loopback, on the engine the core of the lab seals; its verdict is its own.
-      # The limit of the step, 3 minutes: four browsers in one test, not measured yet.
+      # Limit 10 minutes: four browsers in one test, not measured yet.
       - name: A preconnect to a local address, retail and ours (extras-c)
         if: (success() || failure()) && matrix.pair == 'extras-c'
-        timeout-minutes: 3
+        timeout-minutes: 10
         env:
           PYTHONUNBUFFERED: "1"
         run: |
@@ -4216,8 +4215,8 @@ jobs:
     needs: core-on-index
     if: needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a' && inputs.only != 'font-package'
     runs-on: windows-latest
-    # 30 minutes: the work of a part fits in 15 (WINDOWS_PART_LIMIT_SECONDS of tests/test_the_parts_of_the_dualstack_matrix_weigh_what_a_run_takes.py), and the rest is for a runner whose network is slow (see e2e-dualstack-linux).
-    timeout-minutes: 30
+    # 40 minutes: a part with steps of its own (part 2: limits of 13 and 10) takes about 37 with its matrix and what the job does around it. The work of a part fits in 15 (WINDOWS_PART_LIMIT_SECONDS of tests/test_the_parts_of_the_dualstack_matrix_weigh_what_a_run_takes.py), and the rest is for a runner whose network is slow (see e2e-dualstack-linux).
+    timeout-minutes: 40
     # TEMP and TMP on D:\a\_temp, as every Windows job that launches a browser (see e2e-windows): on C: the profiles saturate the disk.
     env:
       TEMP: 'D:\a\_temp'
@@ -4366,7 +4365,7 @@ jobs:
       # another core, and with it another engine). Its verdict is its own: it runs whatever the matrix said, and its own GeoIP record keeps the record of the part apart.
       - name: The page behind a proxy that takes the name, retail and ours (first part)
         if: (success() || failure()) && matrix.part == 1
-        timeout-minutes: 6
+        timeout-minutes: 10
         env:
           PYTHONUNBUFFERED: "1"
         run: |
@@ -4384,10 +4383,10 @@ jobs:
       # retail Firefox 159 behind the same kind of proxy, and the same retail with the start of a home Firefox; each is judged on the outcome (the DoH tunnel open before the first navigation and none opened by it), never on a time. Two negative edges: a context made without a page opens no DoH tunnel (each proxy), and a direct context opens no DoH connection.
       # On loopback, as the runner's user (no namespace), on the engine the core of the lab seals. Its verdict is its own: it runs whatever the matrix said, and its own GeoIP record keeps the record of the part apart.
       # The Firefox log of the case is written only when the dispatch asks for it (DUALSTACK_MOZLOG), into the folder DOH_WARM_REPORT_DIR of the report, and is deleted when it carries a proxy login.
-      # Limit 8 minutes: the step took 80 s on Windows part 2 (run 50546103076, job 155964736081, 22:23:05-22:24:25) and 146 s on the published engine (run 50549807773, job 155976348148, 22:54:13-22:56:39, pytest 6 failed, 10 passed in 145.42s), so 8 minutes is about 3 times the longest; with the 2 of the closing-a-context step below and 2 for the steps that have none, part 2 adds up to 12 of the job's 15 (the rule of tests/test_every_e2e_run_has_a_step_timeout_and_a_memory_guard.py).
+      # Limit 13 minutes: the step took 80 s on Windows part 2 (run 50546103076, job 155964736081, 22:23:05-22:24:25) and 146 s on the published engine (run 50549807773, job 155976348148, 22:54:13-22:56:39, pytest 6 failed, 10 passed in 145.42s), and five times the longest is 12.2 minutes.
       - name: A new context behind a proxy finds its DoH connection open, ours and retail (second part)
         if: (success() || failure()) && matrix.part == 2
-        timeout-minutes: 8
+        timeout-minutes: 13
         env:
           PYTHONUNBUFFERED: "1"
         run: |
@@ -4407,10 +4406,10 @@ jobs:
       # time-outs of a TRR lookup (network.trr.request_timeout_mode_trronly_ms and network.trr.request_timeout_ms) and the idle time of the FakeDoh are put out of reach (600000), so an engine that does not cancel never ends the connection: the waits
       # have a guard of 60 s that decides nothing on an engine that keeps the contract, and on one that does not it expires and the cell is red as "blocked".
       # On loopback, as the runner's user (no namespace), on the engine the core of the lab seals. Its verdict is its own: it runs whatever the matrix said, and its own GeoIP record keeps the record of the part apart.
-      # Limit 2 minutes: measured on the published engine, where the cell is red as "blocked" after its guard of 60 s (run 50549807773): the step took 67 s on Windows part 2 (job 155976348148) and pytest alone "1 failed in 66.36s"; on the engine that keeps the contract the case ends with the last DoH connection, before the guard. With the 8 of the step above and 2 for the steps that have none, part 2 adds up to 12 of the job's 15 (the rule of tests/test_every_e2e_run_has_a_step_timeout_and_a_memory_guard.py).
+      # Limit 10 minutes: measured on the published engine, where the cell is red as "blocked" after its guard of 60 s (run 50549807773): the step took 67 s on Windows part 2 (job 155976348148) and pytest alone "1 failed in 66.36s"; on the engine that keeps the contract the case ends with the last DoH connection, before the guard.
       - name: Closing a context ends the DoH lookups it holds (second part)
         if: (success() || failure()) && matrix.part == 2
-        timeout-minutes: 2
+        timeout-minutes: 10
         env:
           PYTHONUNBUFFERED: "1"
         run: |
@@ -4429,10 +4428,10 @@ jobs:
       # `e2e-network-cells*`, where the engine is the published one: it does not hold the contract the cell asks for, and the cell would be red by construction.
       # On loopback, as the runner's user (no namespace).
       # Its verdict is its own: it runs whatever the matrix said, and its own GeoIP record keeps the record of the part apart.
-      # Limit 3 minutes, PROVISIONAL (an estimate, no run measured it yet): to be corrected after the first run to twice the longest duration measured for the step, rounded up to the minute; this part runs this step and the matrix of its own cells: 3 of the 30 minutes of the job and the 2 for the steps that have none (the rule of tests/test_every_e2e_run_has_a_step_timeout_and_a_memory_guard.py).
+      # Limit 10 minutes, PROVISIONAL (an estimate, no run measured it yet): to be checked after the first run against five times the longest duration measured for the step.
       - name: The proxy sees one request without credentials for the captive portal, retail and ours (third part)
         if: (success() || failure()) && matrix.part == 3
-        timeout-minutes: 3
+        timeout-minutes: 10
         env:
           PYTHONUNBUFFERED: "1"
         run: |
@@ -4446,10 +4445,10 @@ jobs:
           sys.exit(0 if counts == {"tests": 4, "failures": 0, "errors": 0, "skipped": 0} else 1)
           PY
       # tests/test_a_refused_h3_address_leaves_nothing_of_the_attempt_behind_the_proxy_e2e.py, a file of the row wrapper.e2e.doh, which no other job of this file runs. Retail Firefox 159 and ours on the lab's loopback, on the engine the core of the lab seals; its verdict is its own.
-      # The limit of the step, 2 minutes, is the double of its longest measured duration (48 s) rounded up to a whole minute.
+      # Limit 10 minutes, over five times its longest measured duration (48 s).
       - name: A refused HTTP/3 address behind a proxy leaves nothing alive, retail and ours (part 4)
         if: (success() || failure()) && matrix.part == 4
-        timeout-minutes: 2
+        timeout-minutes: 10
         env:
           PYTHONUNBUFFERED: "1"
         run: |
@@ -4463,10 +4462,10 @@ jobs:
           sys.exit(0 if counts == {"tests": 3, "failures": 0, "errors": 0, "skipped": 0} else 1)
           PY
       # tests/test_a_refused_preconnect_leaves_no_attempt_alive_behind_the_proxy_e2e.py, a file of the row wrapper.e2e.doh, which no other job of this file runs. Retail Firefox 159 and ours on the lab's loopback, on the engine the core of the lab seals; its verdict is its own.
-      # The limit of the step, 1 minute, is the double of its longest measured duration (20 s) rounded up to a whole minute.
+      # Limit 10 minutes, over five times its longest measured duration (20 s).
       - name: A refused preconnect to an HTTP/3 address, retail and ours (part 5)
         if: (success() || failure()) && matrix.part == 5
-        timeout-minutes: 1
+        timeout-minutes: 10
         env:
           PYTHONUNBUFFERED: "1"
         run: |
@@ -4480,10 +4479,10 @@ jobs:
           sys.exit(0 if counts == {"tests": 1, "failures": 0, "errors": 0, "skipped": 0} else 1)
           PY
       # tests/test_a_refused_preconnect_to_a_local_address_keeps_its_attempt_e2e.py, a file of the row wrapper.e2e.doh, which no other job of this file runs. Retail Firefox 159 and ours on the lab's loopback, on the engine the core of the lab seals; its verdict is its own.
-      # The limit of the step, 3 minutes: four browsers in one test, not measured yet.
+      # Limit 10 minutes: four browsers in one test, not measured yet.
       - name: A preconnect to a local address, retail and ours (part 5)
         if: (success() || failure()) && matrix.part == 5
-        timeout-minutes: 3
+        timeout-minutes: 10
         env:
           PYTHONUNBUFFERED: "1"
         run: |

@@ -7552,5 +7552,16 @@
   "fix": "oss-invisible/playwright@91385a8d282a9ed354f418022f1e4a922d203b4b",
   "pr": "oss-invisible/playwright#821",
   "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_every_e2e_run_has_a_step_timeout_and_a_memory_guard.py::test_no_step_of_a_workflow_that_runs_tests_has_a_limit_under_ten_minutes",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the limit of a step that runs tests was about twice its duration, so a slow runner passed it: run 51605671831, job 159509188925, a step of 3 minutes with three of its four cases passed",
+  "fix": "oss-invisible/playwright@481b63b3e56c62bc5933d3fa50f4e5e751ee38bb",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
  }
 ]
