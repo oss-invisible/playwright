@@ -919,7 +919,7 @@ def print_report(report: Dict[str, Any], control: bool) -> None:
     for note in report.get("known_defects") or []:
         print("NOTE " + note)
     for side, seeds in sorted((report.get("telemetry_connects") or {}).items()):
-        total = sum(sum(launches.values()) for launches in seeds.values())
+        total = sum(n for launches in seeds.values() for key, n in launches.items() if not key.endswith(UNKNOWN_OPENER))
         if total:
             print("NOTE %s: %d CONNECTs to %s by the browser's parent, counted and not compared" % (side, total, TELEMETRY_TARGET))
     print("AB NETWORK %s %s: %d differences, %d problems" % ("A/A" if control else "A/B", "OK" if report["verdict"] == "green" else "FAILED", n, len(report["problems"])))
