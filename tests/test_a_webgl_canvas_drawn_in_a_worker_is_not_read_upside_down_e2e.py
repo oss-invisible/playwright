@@ -2,22 +2,27 @@
 
 A page hands a canvas to a worker (``transferControlToOffscreen``), the worker draws red above blue with WebGL2, and the page reads the placeholder with ``drawImage`` and
 ``getImageData`` as soon as the worker says it drew. A read that happens before the worker's first commit reaches the helper returns the picture upside down
-(``OffscreenCanvasDisplayHelper::GetSurfaceSnapshot`` reads the origin before the commit declares it). 6 launches of 12 iterations, 72 readings, for our product and for
-retail Firefox 159 on the same machine. It is a race of Mozilla's code, so the two rates are compared as distributions: red when ours reads upside down more often than
-retail with Fisher p < 0.001 in one run. Before firefox-78 the answer of Juggler to the worker's message delayed the worker's commit and ours was far above retail
-(59 of 72 against 0); from firefox-78 the rate is retail's.
+(``OffscreenCanvasDisplayHelper::GetSurfaceSnapshot`` reads the origin before the commit declares it). It is a race of Mozilla's code, and how often retail itself reads upside
+down changes from one launch to the next and with the machine.
+
+So the launches of retail Firefox 159 and ours alternate, on the same machine (retail, ours, retail, ours, ...; 10 each, 12 readings each), and the unit of the comparison is
+the launch: its number of readings upside down. Red when ours read upside down more often than retail, with the exact one-sided Wilcoxon rank-sum p (``_rank_sum_p``) at most
+``ALPHA`` (1/1000). The readings of one launch are not independent, so a test over all the readings, with all retail launches before all of ours, saw a difference that was not
+there: in published-gate run 51672339674 retail read 2 of 72 upside down and ours 22 (6 launches each), and in run 51675779718, 30 launches each and alternated, retail read 98 of
+360 upside down and ours 51. Before firefox-78 the answer of Juggler to the worker's message delayed the worker's commit and ours was far above retail (in run 51282270126, firefox-77 read 61 of 72 against 0 on
+Windows and 40 against 11 on Linux).
 """
 from __future__ import annotations
 
-import math
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import _retail_reference
 import pytest
+from test_the_response_bodies_the_client_holds_are_not_read_by_a_page_e2e import ALPHA, _rank_sum_p
 
-LAUNCHES = 6
+LAUNCHES = 10
 ITERATIONS = 12
 
 PAGE = """<!doctype html>
@@ -83,12 +88,9 @@ window.results = results;
 """.replace("__ITERATIONS__", str(ITERATIONS))
 
 
-def _fisher(a, n, b, m):
-    """Two-sided p of a of n against b of m."""
-    k = a + b
-    total = math.comb(n + m, k)
-    p = {x: math.comb(n, x) * math.comb(m, k - x) / total for x in range(max(0, k - m), min(n, k) + 1)}
-    return min(1.0, sum(v for v in p.values() if v <= p[a] * (1 + 1e-9)))
+def _more_upside_down(retail, ours):
+    """The exact one-sided p that ours reads upside down more often than retail, from the readings upside down of each launch."""
+    return _rank_sum_p(retail, ours)
 
 
 @pytest.fixture
@@ -112,41 +114,38 @@ def page_url():
     server.server_close()
 
 
-def _ours(binary, url):
+def _ours_launch(binary, url, seed):
     from invisible_playwright import InvisiblePlaywright
 
-    launches = []
-    for seed in range(1, LAUNCHES + 1):
-        with InvisiblePlaywright(seed=seed, binary_path=binary, headless=True) as browser:
-            page = browser.new_page()
-            page.goto(url)
-            page.wait_for_function("window.results !== null", timeout=150000)
-            launches.append(page.evaluate("window.results"))
-    return launches
+    with InvisiblePlaywright(seed=seed, binary_path=binary, headless=True) as browser:
+        page = browser.new_page()
+        page.goto(url)
+        page.wait_for_function("window.results !== null", timeout=150000)
+        return page.evaluate("window.results")
 
 
-def _retail(url):
-    executable = _retail_reference.retail_executable()
-    launches = []
-    for _ in range(LAUNCHES):
-        with _retail_reference.RetailSession(executable, 1.0) as session:
-            driver = _retail_reference.RetailDriver(session)
-            driver.goto(url)
-            deadline = time.monotonic() + 150
-            results = None
-            while results is None:
-                assert time.monotonic() < deadline, "retail gave no result in 150 s"
-                time.sleep(0.5)
-                results = driver.eval("window.wrappedJSObject ? window.wrappedJSObject.results : window.results")
-            launches.append(results)
-    return launches
+def _retail_launch(executable, url):
+    with _retail_reference.RetailSession(executable, 1.0) as session:
+        driver = _retail_reference.RetailDriver(session)
+        driver.goto(url)
+        deadline = time.monotonic() + 150
+        results = None
+        while results is None:
+            assert time.monotonic() < deadline, "retail gave no result in 150 s"
+            time.sleep(0.5)
+            results = driver.eval("window.wrappedJSObject ? window.wrappedJSObject.results : window.results")
+        return results
 
 
 @pytest.mark.e2e
 def test_the_canvas_of_a_worker_is_upside_down_no_more_often_than_on_retail(firefox_binary, engine_reaches, page_url, monkeypatch):
     # The runner's virtual machine has no GPU and retail blocks WebGL2 on it; the preference lets it draw.
     monkeypatch.setitem(_retail_reference.PROFILE_PREFS, "webgl.force-enabled", True)
-    readings = {"retail": _retail(page_url), "ours": _ours(firefox_binary, page_url)}
+    executable = _retail_reference.retail_executable()
+    readings = {"retail": [], "ours": []}
+    for seed in range(1, LAUNCHES + 1):
+        readings["retail"].append(_retail_launch(executable, page_url))
+        readings["ours"].append(_ours_launch(firefox_binary, page_url, seed))
     counts = {}
     for who, launches in readings.items():
         flat = [value for launch in launches for value in launch]
@@ -154,9 +153,8 @@ def test_the_canvas_of_a_worker_is_upside_down_no_more_often_than_on_retail(fire
         print(f"{who}: {len(flat)} readings {counts[who]}, per launch flipped {[launch.count('flipped') for launch in launches]}")
     for who, per in counts.items():
         assert per.get("upright", 0) + per.get("flipped", 0) == LAUNCHES * ITERATIONS, f"{who}: a reading was neither upright nor flipped: {per}"
-    total = LAUNCHES * ITERATIONS
-    ours, retail = counts["ours"].get("flipped", 0), counts["retail"].get("flipped", 0)
-    p = _fisher(ours, total, retail, total)
-    print(f"flipped: ours {ours}, retail {retail} of {total} each, Fisher p = {p:.3g}")
+    flipped = {who: [launch.count("flipped") for launch in launches] for who, launches in readings.items()}
+    p = _more_upside_down(flipped["retail"], flipped["ours"])
+    print(f"flipped per launch: ours {flipped['ours']}, retail {flipped['retail']}, one-sided rank-sum p = {p:.3g}")
     if engine_reaches("firefox-78"):
-        assert not (ours > retail and p < 0.001), f"ours reads the worker's canvas upside down more often than retail: {counts} (p = {p:.3g})"
+        assert p > ALPHA, f"ours reads the worker's canvas upside down more often than retail: {flipped} (p = {p:.3g})"
