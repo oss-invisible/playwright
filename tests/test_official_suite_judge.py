@@ -595,7 +595,7 @@ def test_every_ours_part_has_to_prove_it_ran_the_candidate(tmp_path, monkeypatch
 def test_a_push_of_a_release_line_is_compared_with_the_commit_it_had():
     """main has no lists of the suite until a release is merged, so a push of release/* compared with main checks nothing."""
     text = (Path(__file__).resolve().parents[1] / ".github" / "workflows" / "official-suite.yml").read_text(encoding="utf-8")
-    assert ("REF: ${{ github.event.pull_request.base.sha || ((github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/'))"
+    assert ("REF: ${{ inputs.wrapper_base || github.event.pull_request.base.sha || ((github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/'))"
             " && github.event.before) || 'main' }}") in text
 
 
