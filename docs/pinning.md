@@ -182,7 +182,7 @@ Not sampled: the four are on in every Firefox on Windows. A pin of `true` is the
 
 | Key | Type | Example | Notes |
 |-----|------|---------|-------|
-| `webgl.render_noise_seed` | int | `9` | The seed of the canvas and WebGL readback noise. Unpinned, it is one of the values the core measured as clean. A pin must be one of those values; any other, and `0` (the engine reads it as noise and spoofing off), is refused. |
+| `webgl.render_noise_seed` | int | `9` | The seed of the WebGL noise, computed in the shaders; no byte changes when a canvas is read. From 1 to 2^31 - 1; `0` (the engine reads it as spoofing off) is refused. |
 
 `webgl.msaa_samples` is not a pin. It was one until 2026-09-15,
 and pinning it did nothing on Windows: the emitted sample count is held at 4 so
@@ -210,7 +210,7 @@ would be the signal. They are pinnable for A/B work, not for realism.
 | `font.dialog_family` | str | `"MS Shell Dlg 2"` | The family of the form-control fonts, `-moz-button`, `-moz-field` and `-moz-list`, which is not the shell font: Windows Firefox builds them from the message font under the name "MS Shell Dlg 2", and a page reads it with one `getComputedStyle(input).fontFamily`. |
 | `font.ui_size` | str | `"12"` | **A string, not an int.** Gecko reads this pref through `Preferences::GetFloat`, which parses the value from its text form; an int is not rejected, it is ignored, and the UI silently falls back to 16px. |
 | `font.monospace_size` | int | `13` | Default monospace size. Firefox ships 13 on Windows and 12 in its Unix block, and the gap is directly readable as the width of the `monospace` generic at the default size. |
-| `font.alpha_ladder` | tuple of int | `(0, 18, 35, ..., 255)` | The distinct alpha levels a Windows rasteriser leaves on an antialiased glyph edge, ascending, first `0` and last `255` so a fully transparent or fully opaque pixel never moves. Canvas readback snaps onto these. An empty tuple disables the snap, which is what you want when measuring what the unsnapped edge looks like. |
+| `font.alpha_ladder` | tuple of int | `(0, 18, 35, ..., 255)` | The distinct alpha levels a Windows rasteriser leaves on an antialiased glyph edge, ascending, first `0` and last `255` so a fully transparent or fully opaque pixel never moves. The engine snaps the coverage of glyph edges onto these. An empty tuple disables the snap, which is what you want when measuring what the unsnapped edge looks like. |
 | `font.manifest` | str | *(the bundled manifest)* | The whole font manifest the engine parses: families, per-face vertical metrics, the alias table, the coverage ladder and the per-script fallback lists. Pin it to hand the engine a different font surface without rebuilding it. An empty string tells the engine to use the copy in its own directory. |
 | `font.cleartype_gamma` | int | `2200` | DirectWrite's text gamma, x1000. One of six values the engine used to read from `IDWriteRenderingParams`, i.e. from the machine's own ClearType settings, which differ per monitor and per user. |
 | `font.cleartype_contrast` | int | `100` | Enhanced contrast level, x100. |

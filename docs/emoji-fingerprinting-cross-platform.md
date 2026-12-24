@@ -72,8 +72,8 @@ family and it is not exposed as one of the spoofed Windows families that a page
 can enumerate. It is kept as the emoji fallback instead. The result is the one you
 want: emoji do not appear in the Windows family list, so they cannot contradict
 it, and they still render, from the same engine-provided font a real Firefox uses.
-An emoji drawn on the Linux server is byte-for-byte the emoji drawn on a Windows
-desktop, because both come from the browser, not the box.
+An emoji drawn on the Linux server comes from the same font file as one drawn on a
+Windows desktop, because it comes from the browser, not the box.
 
 ## Reading the emoji surface yourself
 
@@ -83,6 +83,7 @@ the same [`toDataURL()`](https://developer.mozilla.org/en-US/docs/Web/API/HTMLCa
 canvas readback every emoji fingerprinting probe relies on.
 
 ```python
+import hashlib
 from invisible_playwright import InvisiblePlaywright
 
 # Written as unicode escapes so the source stays ASCII; each is a real emoji.
@@ -102,7 +103,7 @@ def emoji_hash(page, ch):
             ctx.textBaseline = 'top';
             ctx.font = '48px sans-serif';
             ctx.fillText(ch, 4, 4);
-            return c.toDataURL();
+            return Array.from(ctx.getImageData(0, 0, c.width, c.height).data).join();
         }""",
         ch,
     )
@@ -111,13 +112,13 @@ with InvisiblePlaywright(seed=42) as browser:
     page = browser.new_page()
     page.goto("https://example.com")
     for ch in EMOJI:
-        print(repr(ch), emoji_hash(page, ch)[:48])
+        print(repr(ch), hashlib.sha256(emoji_hash(page, ch).encode()).hexdigest()[:16])
 ```
 
-Run that on your laptop and on the server you deploy to. The emoji data URLs
-should match across the two machines, because the emoji font is the same on both.
-If they differ, something is drawing emoji from a host font, and that is the bug
-to chase.
+Run that on your laptop and on the server you deploy to. The two should show the same
+emoji, because the emoji font is the same on both; this page does not claim that the pixel
+bytes match across two machines. If the shapes differ, something is drawing emoji from a
+host font, and that is the bug to chase.
 
 You can also confirm it visually, which is the check a pixel hash cannot lie
 about. Reading the screenshot rather than the log catches the case where the text
@@ -132,7 +133,7 @@ with InvisiblePlaywright(seed=42) as browser:
         "</div>"
     )
     page.screenshot(path="emoji.png")
-    # Open emoji.png. The colour emoji must be present and identical on every host.
+    # Open emoji.png. The colour emoji must be present, with the same shapes on every host.
 ```
 
 Two runs with the same seed must produce identical emoji hashes, the same way any

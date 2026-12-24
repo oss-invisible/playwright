@@ -190,9 +190,8 @@ help. Against a system asking whether you are tampering, they are the thing it f
 harder to fake convincingly, because it is seven values that have to agree plus a
 render that has to look like it came from the device the other six describe.
 
-**Why does my audio fingerprint differ between headless and headed?** Usually the audio
-device. A headless container often has none, so the values fall back to defaults that
-say so.
+**Why does my audio fingerprint differ between headless and headed?** It does not: with no
+sound device the browser answers as a PC that has one.
 
 ## Sources
 

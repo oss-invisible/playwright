@@ -102,7 +102,7 @@ with InvisiblePlaywright(seed=42) as browser:
 with InvisiblePlaywright(seed=1337) as browser:
     page = browser.new_page()
     page.goto("https://example.com")
-    # different canvas hash, different renderer, different fonts
+    # different WebGL drawing, different renderer, different fonts
 ```
 
 Two different seeds produce two different fingerprints. The same seed produces the

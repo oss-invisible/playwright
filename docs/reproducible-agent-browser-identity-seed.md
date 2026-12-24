@@ -10,8 +10,8 @@ nav_order: 8
 # Give each AI agent a reproducible browser identity
 
 An agent that relaunches the browser between steps, or retries a task the next day,
-usually gets a brand new device each time: a different GPU string, a different canvas
-hash, a different screen, a different timezone. To anything watching, that is one
+usually gets a brand new device each time: a different GPU string, a different WebGL
+drawing, a different screen, a different timezone. To anything watching, that is one
 person who owns a new computer every few minutes. It also makes failures impossible to
 debug, because you can never tell the site changing from the machine changing.
 
@@ -83,7 +83,8 @@ renderer string, read via the
 [`WEBGL_debug_renderer_info`](https://developer.mozilla.org/en-US/docs/Web/API/WEBGL_debug_renderer_info)
 extension, and a canvas readback via
 [`toDataURL()`](https://developer.mozilla.org/en-US/docs/Web/API/HTMLCanvasElement/toDataURL),
-which should be byte-identical across the two runs:
+of which only the length is compared (the string carries a PNG chunk with a random key
+per session, as in a stock Firefox):
 
 ```python
 from invisible_playwright import InvisiblePlaywright
@@ -111,9 +112,9 @@ print("stable identity:", a)
 ```
 
 Run it more than once, and against different seeds, to see the other half: seed `42`
-and seed `1337` return different strings, because they are different machines. That
-[the canvas would otherwise change every run](canvas-fingerprint-changes-every-run.md)
-is exactly the noise the seed removes, and it is why
+and seed `1337` are different devices, so the strings will usually differ. That
+[the device would otherwise change every run](canvas-fingerprint-changes-every-run.md)
+is what the seed removes, and it is why
 [two seeds cannot accidentally collide into the same device](can-two-devices-share-a-browser-fingerprint.md).
 
 ## Why an agent wants a stable device

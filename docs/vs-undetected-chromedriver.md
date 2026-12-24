@@ -61,7 +61,7 @@ This is the concrete difference the two tools disagree on:
 |---|---|---|
 | `navigator.webdriver` | Removed | Never present |
 | `cdc_` driver properties | Stripped | Never injected |
-| Canvas / WebGL fingerprint | Whatever the host Chromium reports | Reads as Windows Firefox, host-independent |
+| Canvas / WebGL fingerprint | Whatever the host Chromium reports | Reads as Windows Firefox |
 | Font enumeration | Host's installed fonts | Windows font set, on any host |
 | Screen / device pixel ratio | Host or headless surface | Coherent Windows desktop values |
 

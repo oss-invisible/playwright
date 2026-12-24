@@ -19,7 +19,7 @@ platform the browser claims to be, not just look plausible in isolation.
 ## Canvas and WebGL rendering
 
 - [Canvas fingerprint noise: why per-call randomising fails](canvas-fingerprint-noise.md) - Per-call noise is flagged as masking when a detector reads twice.
-- [Canvas and WebGL fingerprints, identical across OSes](canvas-webgl-cross-platform-consistency.md) - Intercept readback, not the render, so one seed hashes identically on every OS.
+- [Canvas and WebGL fingerprints across OSes](canvas-webgl-cross-platform-consistency.md) - 2D canvas has no noise; the only noise is in the WebGL shaders, from the seed.
 - [Your renderer string says NVIDIA. Your pixels say software.](renderer-string-vs-render.md) - You can spoof the GPU renderer string, but not the pixels a rasterizer draws.
 - [WebGL parameters: the numbers are the same on every GPU](webgl-parameters-are-identical.md) - ANGLE clamps every card to the same limits, so raising them gets you caught.
 - [Firefox WebGL renderer strings: what ANGLE reports](webgl-renderer-strings.md) - What renderer strings report per platform, and why a software renderer is hardest to explain.

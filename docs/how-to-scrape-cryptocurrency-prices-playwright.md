@@ -163,7 +163,7 @@ the whole time. That changes what the site sees.
 
 A long-lived WebSocket from one client is a resource the server can meter. If the
 connection drops and your scraper reconnects, and each reconnect looks like a brand new
-and slightly different device - a different GPU string, a different canvas hash, a
+and slightly different device - a different GPU string, a different WebGL drawing, a
 different screen - then a feed that should look like one steady subscriber instead
 looks like a churn of throwaway clients hammering the socket endpoint. That pattern is
 cheap to throttle.
