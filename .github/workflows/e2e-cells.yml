@@ -1,257 +1,579 @@
-# NOT a gate and not a proof to merge: the verdict on a commit stays the `branch` round on that exact commit.
-#
-# Runs ONLY the named e2e tests, to write or correct one without a whole round:
-#   gh workflow run e2e-cells.yml -R oss-invisible/playwright --ref <branch> -f tests="tests/test_x_e2e.py::test_y" -f os=both -f repeat=1
-# The environment is the one of the e2e parts of e2e.yml: the same actions and scripts, the same root and sandbox lists (read from
-# e2e.yml), and its screen step on Windows read from e2e.yml (scripts/ci_e2e_cells.py step). The branch of the dispatch must hold this file and that script.
 name: e2e cells
-
-on:
+'on':
   workflow_dispatch:
     inputs:
       tests:
-        description: "Test files or node ids under tests/, separated by spaces"
-        required: true
+        required: false
         type: string
-      os:
-        description: "Where to run them"
-        required: false
-        default: both
-        type: choice
-        options:
-          - both
-          - linux
-          - windows
-      repeat:
-        description: "How many times each test runs, each as its own pytest process (1 to 30)"
-        required: false
-        default: "1"
-        type: string
-      engine:
-        description: "published, or candidate (the one ci/engine-candidate.json of the branch names)"
-        required: false
-        default: published
-        type: choice
-        options:
-          - published
-          - candidate
-      core_ref:
-        description: "A commit of oss-invisible/core to install instead; empty: as in a branch round (pin, twin branch, ci/core-line)"
-        required: false
-        default: ""
-        type: string
-
-# actions: read, because .github/actions/core-from-branch and .github/actions/engine read the artifacts of a run.
 permissions:
   contents: read
   actions: read
-
 env:
   GITHUB_TOKEN: ${{ github.token }}
-  CELLS_TESTS: ${{ inputs.tests }}
-  CELLS_OS: ${{ inputs.os }}
-  CELLS_REPEAT: ${{ inputs.repeat }}
-
 jobs:
-  plan:
-    name: plan (not a gate)
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    outputs:
-      linux: ${{ steps.plan.outputs.linux }}
-      windows: ${{ steps.plan.outputs.windows }}
-    steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
-        with: { fetch-depth: 1 }
-      - id: plan
-        run: python3 scripts/ci_e2e_cells.py plan
-
-  core-on-index:
-    needs: plan
-    uses: ./.github/workflows/core-on-index.yml
-    with:
-      from-branch: ${{ github.event_name == 'pull_request' || github.ref != 'refs/heads/main' }}
-      caller: cells
-
-  linux-deps-cells:
-    needs: plan
-    if: needs.plan.outputs.linux == 'true'
+  linux-deps-e2e:
+    name: linux-deps-e2e
     uses: ./.github/workflows/linux-deps.yml
     with:
-      name: cells
-      packages: xvfb strace gdb elfutils iproute2 nftables libnss3-tools
+      name: e2e${{ inputs.copy }}
+      packages: xvfb strace gdb elfutils iproute2 nftables libnss3-tools libavcodec60 openbox
       playwright_wrapper_ref: ${{ github.sha }}
-
-  linux:
-    name: cells (linux, not a gate)
-    needs: [plan, core-on-index, linux-deps-cells]
-    if: needs.plan.outputs.linux == 'true' && needs.core-on-index.outputs.available == 'true'
+  ab-linux:
+    name: probe ab-network (ubuntu-24.04)
+    needs:
+    - linux-deps-e2e
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    defaults:
-      run:
-        shell: bash
+    timeout-minutes: 45
     steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
-        with: { fetch-depth: 1 }
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
-        with: { python-version: '3.11' }
-      - name: the core built from the branch (a branch round whose pin is not on the index yet)
-        uses: ./.github/actions/core-from-branch
-        with:
-          artifact: ${{ needs.core-on-index.outputs.artifact }}
-      - name: Install wrapper + test deps (+ Playwright ONLY as a system tool)
-        run: |
-          python -m pip install --upgrade pip
-          python -m pip install ".[dev]"
-          python -m pip install "playwright==$(cat scripts/playwright_pin.txt)"
-      - name: The core a dispatch names, instead of the one of the branch
-        if: inputs.core_ref != ''
-        env:
-          CORE_REF: ${{ inputs.core_ref }}
-        run: |
-          printf '%s' "$CORE_REF" | grep -Eq '^[0-9a-f]{7,40}$' || { echo "core_ref must be a hexadecimal commit sha of 7 to 40 characters"; exit 1; }
-          python -m pip install --no-deps --force-reinstall "invisible-core @ git+https://github.com/oss-invisible/core@${CORE_REF}"
-          python scripts/ci_e2e_cells.py pinned-core
-      - name: The Linux packages (the run's linux-deps-cells job, no mirror)
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
-        with:
-          name: ${{ needs.linux-deps-cells.outputs.artifact }}
-          path: /tmp/linux-deps
-      # The apt lines every job writes for itself, as tests/test_ci_linux_legs_read_no_mirror.py asks: the run's linux-deps repository and nothing else.
-      - name: System deps (xvfb + Firefox runtime libs; the repository of the linux-deps-cells job)
-        run: |
-          set -euo pipefail
-          read -r OS VER < /tmp/linux-deps/image.txt
-          echo "the repository was read on $OS $VER; this runner is $ImageOS $ImageVersion"
-          sudo mkdir -p /tmp/linux-deps-apt/lists/partial /tmp/linux-deps-apt/parts
-          echo "deb [trusted=yes] file:/tmp/linux-deps ./" | sudo tee /tmp/linux-deps-apt/sources.list >/dev/null
-          APT="-o Dir::Etc::SourceList=/tmp/linux-deps-apt/sources.list -o Dir::Etc::SourceParts=/tmp/linux-deps-apt/parts -o Dir::State::Lists=/tmp/linux-deps-apt/lists -o Acquire::Languages=none"
-          sudo apt-get $APT update
-          sudo cp /tmp/linux-deps/*.deb /var/cache/apt/archives/
-          sudo apt-get $APT install -y --no-download --no-install-recommends $(cat /tmp/linux-deps/roots.txt)
-      - name: The security state (a fixed directory of the repository)
-        run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
-      - name: The published engine
-        if: inputs.engine != 'candidate'
-        run: |
-          FF="$(python -m invisible_playwright fetch | tail -1)"
-          echo "FF=$FF" >> "$GITHUB_ENV"
-      - name: The engine of the candidate
-        id: candidate
-        if: inputs.engine == 'candidate'
-        uses: ./.github/actions/engine
-        with:
-          core-source: ${{ needs.core-on-index.outputs.source }}
-          core-sha: ${{ needs.core-on-index.outputs.core_sha }}
-      - name: A candidate was asked, so the published engine is a red
-        if: inputs.engine == 'candidate' && steps.candidate.outputs.mode != 'candidate'
-        run: |
-          echo "engine=candidate, but this branch names no candidate (ci/engine-candidate.json): the engine action chose the published one"; exit 1
-      - name: The GeoIP database (made by the repository, same bytes every run)
-        run: python scripts/ci_lab_geoip.py build
-      - name: The add-on of the redirect e2e (pinned by sha256)
-        run: python scripts/ci_lab_addon.py fetch
-      - name: The retail Firefox 159.0 (fetched, signature and sha256 verified, never installed)
-        timeout-minutes: 8
-        uses: ./.github/actions/retail-firefox
-      - name: The named tests, and the table
-        timeout-minutes: 10
-        env:
-          PYTHONUNBUFFERED: "1"
-          INVPW_TEST_WATCHDOG_FILE: ${{ runner.temp }}/e2e-watchdog.log
-        run: python scripts/e2e_memory_guard.py --log "$RUNNER_TEMP/invpw-evidence/memory-guard.log" -- xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" python -u scripts/ci_e2e_cells.py run --ff "$FF"
-      - name: Upload what the tests saved
-        if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: e2e-cells-linux-${{ github.run_id }}-${{ github.run_attempt }}
-          path: |
-            ${{ runner.temp }}/cells
-            ${{ runner.temp }}/invpw-evidence
-            ${{ runner.temp }}/e2e-watchdog.log
-          if-no-files-found: ignore
-          retention-days: 7
-
-  windows:
-    name: cells (windows, not a gate)
-    needs: [plan, core-on-index]
-    if: needs.plan.outputs.windows == 'true' && needs.core-on-index.outputs.available == 'true'
+    - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+      with:
+        fetch-depth: 1
+    - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+      with:
+        python-version: '3.11'
+    - name: How many seeds the A/A of each oracle visits (all of them when the pull request touches the oracle)
+      if: github.event_name == 'pull_request'
+      shell: bash
+      env:
+        BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      run: python scripts/ci_ab_pr_seeds.py "$BASE_SHA" >> "$GITHUB_ENV"
+    - name: Install wrapper + test deps (+ Playwright ONLY as a system tool)
+      run: |
+        python -m pip install --upgrade pip
+        python -m pip install ".[dev]"
+        python -m pip install "playwright==$(cat scripts/playwright_pin.txt)"
+    - name: the core of the round, from git
+      shell: bash
+      run: python -m pip install --no-deps --force-reinstall "invisible-core @ git+https://github.com/oss-invisible/core@190f611c5f7dab75151e5b0038b6c8c81cb4f4ec"
+    - name: The published set (the control of the A/B oracle, built for the branch round)
+      timeout-minutes: 5
+      uses: ./.github/actions/published-set
+    - name: The Linux packages (the run's linux-deps-e2e job, no mirror)
+      uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      with:
+        name: ${{ needs.linux-deps-e2e.outputs.artifact }}
+        path: /tmp/linux-deps
+    - name: System deps (xvfb, strace, gdb, elfutils + Firefox runtime libs; the repository of the linux-deps-e2e job)
+      shell: bash
+      run: |
+        set -euo pipefail
+        # The run's linux-deps repository and nothing else: apt reads only its sources list and lists folder, the files are already in apt's archives,
+        # and the roots are installed by name with --no-download: a package the repository does not hold is named here and red, never fetched.
+        read -r OS VER < /tmp/linux-deps/image.txt
+        echo "the repository was read on $OS $VER; this runner is $ImageOS $ImageVersion"
+        sudo mkdir -p /tmp/linux-deps-apt/lists/partial /tmp/linux-deps-apt/parts
+        echo "deb [trusted=yes] file:/tmp/linux-deps ./" | sudo tee /tmp/linux-deps-apt/sources.list >/dev/null
+        APT="-o Dir::Etc::SourceList=/tmp/linux-deps-apt/sources.list -o Dir::Etc::SourceParts=/tmp/linux-deps-apt/parts -o Dir::State::Lists=/tmp/linux-deps-apt/lists -o Acquire::Languages=none"
+        sudo apt-get $APT update
+        sudo cp /tmp/linux-deps/*.deb /var/cache/apt/archives/
+        sudo apt-get $APT install -y --no-download --no-install-recommends $(cat /tmp/linux-deps/roots.txt)
+    - name: Cores of a browser that did not end with 0 (gdb, elfutils, where the kernel writes them)
+      run: |
+        mkdir -p "$RUNNER_TEMP/cores"
+        chmod 1777 "$RUNNER_TEMP/cores"
+        sudo sysctl -w kernel.core_pattern="$RUNNER_TEMP/cores/core.%e.%p.%t"
+        echo "INVPW_CORE_DIR=$RUNNER_TEMP/cores" >> "$GITHUB_ENV"
+        cat /proc/sys/kernel/core_pattern
+    - name: The security state (a fixed directory of the repository)
+      shell: bash
+      run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
+    - name: The engine of the round
+      uses: ./.github/actions/engine
+      with:
+        core-source: index
+    - name: The GeoIP database (made by the repository, same bytes every run)
+      shell: bash
+      run: python scripts/ci_lab_geoip.py build
+    - name: ab-network, 3 times
+      env:
+        PYTHONUNBUFFERED: '1'
+      run: |
+        bad=0
+        for i in $(seq 1 3); do
+          echo "=== repetition $i of 3"
+          xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" env -u PYTEST_ADDOPTS INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_ab_network_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rfEs -v --junitxml="$RUNNER_TEMP/ab-network-$i.xml" || { bad=$((bad+1)); echo "RED repetition $i"; }
+        done
+        echo "ab-network: red $bad of 3"
+        [ $bad -eq 0 ]
+    - name: The leg ran with the pinned GeoIP database
+      if: always()
+      shell: bash
+      run: |
+        python scripts/ci_lab_geoip.py evidence --out "$(dirname "$GEOIP_USED_OUT")/geoip-evidence.json" > /dev/null
+        python scripts/ci_lab_geoip.py verify --evidence "$(dirname "$GEOIP_USED_OUT")/geoip-evidence.json" --used "$GEOIP_USED_OUT"
+    - name: Upload what the test saved
+      if: always()
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      with:
+        name: invpw-evidence-network-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}-${{ strategy.job-index }}
+        path: |
+          ${{ runner.temp }}/invpw-evidence
+          ${{ runner.temp }}/network-e2e.xml
+          ${{ runner.temp }}/channel-https-e2e.xml
+        if-no-files-found: ignore
+        retention-days: 14
+    strategy:
+      fail-fast: false
+      matrix:
+        shard:
+        - 1
+        - 2
+        - 3
+        - 4
+        - 5
+  ab-windows:
+    name: probe ab-network-windows (windows-latest)
+    needs: []
     runs-on: windows-latest
-    timeout-minutes: 20
-    # TEMP and TMP on D:, as in the e2e-windows job of e2e.yml.
+    timeout-minutes: 45
     env:
-      TEMP: 'D:\a\_temp'
-      TMP: 'D:\a\_temp'
+      TEMP: D:\a\_temp
+      TMP: D:\a\_temp
     defaults:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
-        with: { fetch-depth: 1 }
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
-        with: { python-version: '3.11' }
-      - name: The screen (the step of the e2e-windows job of e2e.yml)
-        run: |
-          python scripts/ci_e2e_cells.py step --job e2e-windows --name "The runner's screen is 1920x1080, larger than the browser window is tall (read back)" > "$RUNNER_TEMP/screen.ps1"
-          pwsh -NoProfile -File "$RUNNER_TEMP/screen.ps1"
-      - name: the core built from the branch (a branch round whose pin is not on the index yet)
-        uses: ./.github/actions/core-from-branch
-        with:
-          artifact: ${{ needs.core-on-index.outputs.artifact }}
-      - name: Install wrapper + test deps (+ Playwright ONLY as a system tool)
-        run: |
-          python -m pip install --upgrade pip
-          python -m pip install ".[dev]"
-          python -m pip install "playwright==$(cat scripts/playwright_pin.txt)"
-      - name: The core a dispatch names, instead of the one of the branch
-        if: inputs.core_ref != ''
-        env:
-          CORE_REF: ${{ inputs.core_ref }}
-        run: |
-          printf '%s' "$CORE_REF" | grep -Eq '^[0-9a-f]{7,40}$' || { echo "core_ref must be a hexadecimal commit sha of 7 to 40 characters"; exit 1; }
-          python -m pip install --no-deps --force-reinstall "invisible-core @ git+https://github.com/oss-invisible/core@${CORE_REF}"
-          python scripts/ci_e2e_cells.py pinned-core
-      - name: The security state (a fixed directory of the repository)
-        run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
-      - name: The published engine
-        if: inputs.engine != 'candidate'
-        run: |
-          cd "$RUNNER_TEMP"
-          FF="$(python -m invisible_playwright fetch | tail -1 | tr -d '\r')"
-          echo "FF=$FF" >> "$GITHUB_ENV"
-      - name: The engine of the candidate
-        id: candidate
-        if: inputs.engine == 'candidate'
-        uses: ./.github/actions/engine
-        with:
-          core-source: ${{ needs.core-on-index.outputs.source }}
-          core-sha: ${{ needs.core-on-index.outputs.core_sha }}
-      - name: A candidate was asked, so the published engine is a red
-        if: inputs.engine == 'candidate' && steps.candidate.outputs.mode != 'candidate'
-        run: |
-          echo "engine=candidate, but this branch names no candidate (ci/engine-candidate.json): the engine action chose the published one"; exit 1
-      - name: The GeoIP database (made by the repository, same bytes every run)
-        run: python scripts/ci_lab_geoip.py build
-      - name: The add-on of the redirect e2e (pinned by sha256)
-        run: python scripts/ci_lab_addon.py fetch
-      - name: The retail Firefox 159.0 (fetched, signature and sha256 verified, never installed)
-        timeout-minutes: 8
-        uses: ./.github/actions/retail-firefox
-      - name: The named tests, and the table
-        timeout-minutes: 10
-        env:
-          PYTHONUNBUFFERED: "1"
-          INVPW_TEST_WATCHDOG_FILE: ${{ runner.temp }}/e2e-watchdog.log
-        run: python scripts/e2e_memory_guard.py --log "$RUNNER_TEMP/invpw-evidence/memory-guard.log" -- python -u scripts/ci_e2e_cells.py run --ff "$FF"
-      - name: Upload what the tests saved
-        if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: e2e-cells-windows-${{ github.run_id }}-${{ github.run_attempt }}
-          path: |
-            ${{ runner.temp }}/cells
-            ${{ runner.temp }}/invpw-evidence
-            ${{ runner.temp }}/e2e-watchdog.log
-          if-no-files-found: ignore
-          retention-days: 7
+    - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+      with:
+        fetch-depth: 1
+    - name: The runner's screen is 1920x1080, larger than the browser window is tall (read back)
+      shell: pwsh
+      run: |
+        Set-DisplayResolution -Width 1920 -Height 1080 -Force
+        Add-Type -AssemblyName System.Windows.Forms
+        $b = [System.Windows.Forms.SystemInformation]::VirtualScreen
+        "the runner's screen: $($b.Width)x$($b.Height) at $($b.X),$($b.Y)"
+        if ($b.Width -lt 1920 -or $b.Height -lt 1080) { Write-Error "the runner's screen is $($b.Width)x$($b.Height), not 1920x1080: the OS cursor could not be parked outside the browser window"; exit 1 }
+    - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+      with:
+        python-version: '3.11'
+    - name: Windows Error Reporting keeps a full dump of a python.exe that crashes (into the evidence)
+      shell: pwsh
+      run: |
+        $ErrorActionPreference = 'Stop'
+        $dumps = Join-Path $env:RUNNER_TEMP 'invpw-evidence\dumps\python'
+        New-Item -ItemType Directory -Force -Path $dumps | Out-Null
+        $wer = 'HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting'
+        New-Item -Force -Path $wer | Out-Null
+        New-ItemProperty -Force -Path $wer -Name Disabled -PropertyType DWord -Value 0 | Out-Null
+        New-ItemProperty -Force -Path $wer -Name DontShowUI -PropertyType DWord -Value 1 | Out-Null
+        $key = "$wer\LocalDumps\python.exe"
+        New-Item -Force -Path $key | Out-Null
+        New-ItemProperty -Force -Path $key -Name DumpFolder -PropertyType ExpandString -Value $dumps | Out-Null
+        New-ItemProperty -Force -Path $key -Name DumpType -PropertyType DWord -Value 2 | Out-Null
+        New-ItemProperty -Force -Path $key -Name DumpCount -PropertyType DWord -Value 3 | Out-Null
+        Get-ItemProperty -Path $key | Format-List DumpFolder, DumpType, DumpCount
+        Get-ItemProperty -Path $wer | Format-List Disabled, DontShowUI
+        # The one variable tests/conftest.py reads (tests/_wer_error_mode.py): every pytest process of the later steps clears SEM_NOGPFAULTERRORBOX of its error mode, which the
+        # runner gives it and which would keep a crashing worker from ever reaching the LocalDumps above, and says so in dumps/error-mode.log.
+        "INVPW_WER_DUMPS=$dumps" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+    - name: How many seeds the A/A of each oracle visits (all of them when the pull request touches the oracle)
+      if: github.event_name == 'pull_request'
+      shell: bash
+      env:
+        BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      run: python scripts/ci_ab_pr_seeds.py "$BASE_SHA" >> "$GITHUB_ENV"
+    - name: Install wrapper + test deps (+ Playwright ONLY as a system tool)
+      run: |
+        python -m pip install --upgrade pip
+        python -m pip install ".[dev]"
+        python -m pip install "playwright==$(cat scripts/playwright_pin.txt)"
+    - name: the core of the round, from git
+      shell: bash
+      run: python -m pip install --no-deps --force-reinstall "invisible-core @ git+https://github.com/oss-invisible/core@190f611c5f7dab75151e5b0038b6c8c81cb4f4ec"
+    - name: The published set (the control of the A/B oracle, built for the branch round)
+      timeout-minutes: 5
+      uses: ./.github/actions/published-set
+    - name: The security state (a fixed directory of the repository)
+      shell: bash
+      run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
+    - name: The engine of the round
+      uses: ./.github/actions/engine
+      with:
+        core-source: index
+    - name: The GeoIP database (made by the repository, same bytes every run)
+      run: python scripts/ci_lab_geoip.py build
+    - name: ab-network-windows, 3 times
+      env:
+        PYTHONUNBUFFERED: '1'
+      run: |
+        bad=0
+        for i in $(seq 1 3); do
+          echo "=== repetition $i of 3"
+          INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_ab_network_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rfEs -v --junitxml="$RUNNER_TEMP/ab-network-windows-$i.xml" || { bad=$((bad+1)); echo "RED repetition $i"; }
+        done
+        echo "ab-network-windows: red $bad of 3"
+        [ $bad -eq 0 ]
+    - name: The leg ran with the pinned GeoIP database
+      if: always()
+      run: |
+        python scripts/ci_lab_geoip.py evidence --out "$(dirname "$GEOIP_USED_OUT")/geoip-evidence.json" > /dev/null
+        python scripts/ci_lab_geoip.py verify --evidence "$(dirname "$GEOIP_USED_OUT")/geoip-evidence.json" --used "$GEOIP_USED_OUT"
+    - name: Close every Firefox left
+      if: always()
+      shell: pwsh
+      run: |
+        Get-Process firefox -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+        "left: " + @(Get-Process firefox -ErrorAction SilentlyContinue).Count
+    - name: What Windows Error Reporting kept of a crashing python.exe (size, faulting module, in the evidence)
+      if: always()
+      shell: bash
+      run: python scripts/ci_wer_dumps.py "$RUNNER_TEMP/invpw-evidence/dumps/python"
+    - name: Upload what the test saved
+      if: always()
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      with:
+        name: invpw-evidence-network-windows-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}-${{ strategy.job-index }}
+        path: |
+          ${{ runner.temp }}/invpw-evidence
+          ${{ runner.temp }}/network-e2e.xml
+          ${{ runner.temp }}/channel-https-e2e.xml
+        if-no-files-found: ignore
+        retention-days: 14
+    strategy:
+      fail-fast: false
+      matrix:
+        shard:
+        - 1
+        - 2
+        - 3
+        - 4
+        - 5
+  lookup-linux:
+    name: probe lookup (ubuntu-24.04)
+    needs:
+    - linux-deps-e2e
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+    - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+      with:
+        fetch-depth: 1
+    - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+      with:
+        python-version: '3.11'
+    - name: Install wrapper + test deps (+ Playwright ONLY as a system tool)
+      run: |
+        python -m pip install --upgrade pip
+        python -m pip install ".[dev]"
+        python -m pip install "playwright==$(cat scripts/playwright_pin.txt)"
+    - name: the core of the round, from git
+      shell: bash
+      run: python -m pip install --no-deps --force-reinstall "invisible-core @ git+https://github.com/oss-invisible/core@190f611c5f7dab75151e5b0038b6c8c81cb4f4ec"
+    - name: The Linux packages (the run's linux-deps-e2e job, no mirror)
+      uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      with:
+        name: ${{ needs.linux-deps-e2e.outputs.artifact }}
+        path: /tmp/linux-deps
+    - name: System deps (xvfb, strace, gdb, elfutils + Firefox runtime libs; the repository of the linux-deps-e2e job)
+      shell: bash
+      run: |
+        set -euo pipefail
+        # The run's linux-deps repository and nothing else: apt reads only its sources list and lists folder, the files are already in apt's archives,
+        # and the roots are installed by name with --no-download: a package the repository does not hold is named here and red, never fetched.
+        read -r OS VER < /tmp/linux-deps/image.txt
+        echo "the repository was read on $OS $VER; this runner is $ImageOS $ImageVersion"
+        sudo mkdir -p /tmp/linux-deps-apt/lists/partial /tmp/linux-deps-apt/parts
+        echo "deb [trusted=yes] file:/tmp/linux-deps ./" | sudo tee /tmp/linux-deps-apt/sources.list >/dev/null
+        APT="-o Dir::Etc::SourceList=/tmp/linux-deps-apt/sources.list -o Dir::Etc::SourceParts=/tmp/linux-deps-apt/parts -o Dir::State::Lists=/tmp/linux-deps-apt/lists -o Acquire::Languages=none"
+        sudo apt-get $APT update
+        sudo cp /tmp/linux-deps/*.deb /var/cache/apt/archives/
+        sudo apt-get $APT install -y --no-download --no-install-recommends $(cat /tmp/linux-deps/roots.txt)
+    - name: Cores of a browser that did not end with 0 (gdb, elfutils, where the kernel writes them)
+      run: |
+        mkdir -p "$RUNNER_TEMP/cores"
+        chmod 1777 "$RUNNER_TEMP/cores"
+        sudo sysctl -w kernel.core_pattern="$RUNNER_TEMP/cores/core.%e.%p.%t"
+        echo "INVPW_CORE_DIR=$RUNNER_TEMP/cores" >> "$GITHUB_ENV"
+        cat /proc/sys/kernel/core_pattern
+    - name: The security state (a fixed directory of the repository)
+      shell: bash
+      run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
+    - name: The engine of the round
+      uses: ./.github/actions/engine
+      with:
+        core-source: index
+    - name: The GeoIP database (made by the repository, same bytes every run)
+      shell: bash
+      run: python scripts/ci_lab_geoip.py build
+    - name: The retail Firefox 159.0 (fetched, signature and sha256 verified, never installed)
+      timeout-minutes: 10
+      uses: ./.github/actions/retail-firefox
+    - name: lookup, 15 times
+      env: &id001
+        PYTHONUNBUFFERED: '1'
+      run: |
+        bad=0
+        for i in $(seq 1 15); do
+          echo "=== repetition $i of 15"
+          xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" env -u PYTEST_ADDOPTS INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_a_request_waits_for_the_lookup_of_its_name_only_when_it_opens_a_connection_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rfEs -v --junitxml="$RUNNER_TEMP/lookup-$i.xml" || { bad=$((bad+1)); echo "RED repetition $i"; }
+        done
+        echo "lookup: red $bad of 15"
+        [ $bad -eq 0 ]
+    - env: *id001
+      name: 'red case: lookup'
+      run: |
+        cat > "$RUNNER_TEMP/mutate.py" <<'PY'
+        import io; s=io.open('tests/test_a_request_waits_for_the_lookup_of_its_name_only_when_it_opens_a_connection_e2e.py',encoding='utf-8').read(); o='    with ours_page(lab, road, trust_model, tmp_path) as (evaluate, pause, proxy):\n'; assert s.count(o)==1, o; io.open('tests/test_zz_red_a_request_waits_for_the_lookup_of_its_name_only_when_it_opens_a_connection_e2e.py','w',encoding='utf-8').write(s.replace(o,'    with stock_page(lab, road) as (evaluate, pause, proxy):\n'))
+        PY
+        python "$RUNNER_TEMP/mutate.py"
+        set +e
+        xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" env -u PYTEST_ADDOPTS INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_zz_red_a_request_waits_for_the_lookup_of_its_name_only_when_it_opens_a_connection_e2e.py -k 'stamped_after_the_tunnel and http' -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rfEs -v  > "$RUNNER_TEMP/red.log" 2>&1; code=$?
+        set -e
+        tail -60 "$RUNNER_TEMP/red.log"
+        [ $code -ne 0 ] && grep -q "ours does not read as retail connected directly" "$RUNNER_TEMP/red.log" && echo "RED CASE: red as expected"
+      if: always() && (strategy.job-index == 0)
+    - name: The leg ran with the pinned GeoIP database
+      if: always()
+      shell: bash
+      run: |
+        python scripts/ci_lab_geoip.py evidence --out "$(dirname "$GEOIP_USED_OUT")/geoip-evidence.json" > /dev/null
+        python scripts/ci_lab_geoip.py verify --evidence "$(dirname "$GEOIP_USED_OUT")/geoip-evidence.json" --used "$GEOIP_USED_OUT"
+    - name: Upload what the test saved
+      if: always()
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      with:
+        name: invpw-evidence-network-cells-${{ matrix.part }}-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}-${{ strategy.job-index }}
+        path: |
+          ${{ runner.temp }}/invpw-evidence
+          ${{ runner.temp }}/proxy-credentials-e2e.xml
+          ${{ runner.temp }}/doh-questions-e2e.xml
+          ${{ runner.temp }}/slow-doh-e2e.xml
+          ${{ runner.temp }}/speak-e2e.xml
+          ${{ runner.temp }}/connect-https-rr-e2e.xml
+          ${{ runner.temp }}/telemetry-direct-e2e.xml
+          ${{ runner.temp }}/lookup-on-a-new-connection-e2e.xml
+          ${{ runner.temp }}/name-road-fallback-e2e.xml
+          ${{ runner.temp }}/doh-no-answer-e2e.xml
+        if-no-files-found: ignore
+        retention-days: 14
+  lookup-windows:
+    name: probe lookup-windows (windows-latest)
+    needs: []
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      TEMP: D:\a\_temp
+      TMP: D:\a\_temp
+    defaults:
+      run:
+        shell: bash
+    steps:
+    - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+      with:
+        fetch-depth: 1
+    - name: The runner's screen is 1920x1080, larger than the browser window is tall (read back)
+      shell: pwsh
+      run: |
+        Set-DisplayResolution -Width 1920 -Height 1080 -Force
+        Add-Type -AssemblyName System.Windows.Forms
+        $b = [System.Windows.Forms.SystemInformation]::VirtualScreen
+        "the runner's screen: $($b.Width)x$($b.Height) at $($b.X),$($b.Y)"
+        if ($b.Width -lt 1920 -or $b.Height -lt 1080) { Write-Error "the runner's screen is $($b.Width)x$($b.Height), not 1920x1080: the OS cursor could not be parked outside the browser window"; exit 1 }
+    - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+      with:
+        python-version: '3.11'
+    - name: Windows Error Reporting keeps a full dump of a python.exe that crashes (into the evidence)
+      shell: pwsh
+      run: |
+        $ErrorActionPreference = 'Stop'
+        $dumps = Join-Path $env:RUNNER_TEMP 'invpw-evidence\dumps\python'
+        New-Item -ItemType Directory -Force -Path $dumps | Out-Null
+        $wer = 'HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting'
+        New-Item -Force -Path $wer | Out-Null
+        New-ItemProperty -Force -Path $wer -Name Disabled -PropertyType DWord -Value 0 | Out-Null
+        New-ItemProperty -Force -Path $wer -Name DontShowUI -PropertyType DWord -Value 1 | Out-Null
+        $key = "$wer\LocalDumps\python.exe"
+        New-Item -Force -Path $key | Out-Null
+        New-ItemProperty -Force -Path $key -Name DumpFolder -PropertyType ExpandString -Value $dumps | Out-Null
+        New-ItemProperty -Force -Path $key -Name DumpType -PropertyType DWord -Value 2 | Out-Null
+        New-ItemProperty -Force -Path $key -Name DumpCount -PropertyType DWord -Value 3 | Out-Null
+        Get-ItemProperty -Path $key | Format-List DumpFolder, DumpType, DumpCount
+        Get-ItemProperty -Path $wer | Format-List Disabled, DontShowUI
+        # The one variable tests/conftest.py reads (tests/_wer_error_mode.py): every pytest process of the later steps clears SEM_NOGPFAULTERRORBOX of its error mode, which the
+        # runner gives it and which would keep a crashing worker from ever reaching the LocalDumps above, and says so in dumps/error-mode.log.
+        "INVPW_WER_DUMPS=$dumps" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+    - name: Install wrapper + test deps (+ Playwright ONLY as a system tool)
+      run: |
+        python -m pip install --upgrade pip
+        python -m pip install ".[dev]"
+        python -m pip install "playwright==$(cat scripts/playwright_pin.txt)"
+    - name: the core of the round, from git
+      shell: bash
+      run: python -m pip install --no-deps --force-reinstall "invisible-core @ git+https://github.com/oss-invisible/core@190f611c5f7dab75151e5b0038b6c8c81cb4f4ec"
+    - name: The security state (a fixed directory of the repository)
+      shell: bash
+      run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
+    - name: The engine of the round
+      uses: ./.github/actions/engine
+      with:
+        core-source: index
+    - name: The GeoIP database (made by the repository, same bytes every run)
+      run: python scripts/ci_lab_geoip.py build
+    - name: The retail Firefox 159.0 (fetched, signature and sha256 verified, never installed)
+      timeout-minutes: 10
+      uses: ./.github/actions/retail-firefox
+    - name: lookup-windows, 15 times
+      env:
+        PYTHONUNBUFFERED: '1'
+      run: |
+        bad=0
+        for i in $(seq 1 15); do
+          echo "=== repetition $i of 15"
+          INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_a_request_waits_for_the_lookup_of_its_name_only_when_it_opens_a_connection_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rfEs -v --junitxml="$RUNNER_TEMP/lookup-windows-$i.xml" || { bad=$((bad+1)); echo "RED repetition $i"; }
+        done
+        echo "lookup-windows: red $bad of 15"
+        [ $bad -eq 0 ]
+    - name: The leg ran with the pinned GeoIP database
+      if: always()
+      run: |
+        python scripts/ci_lab_geoip.py evidence --out "$(dirname "$GEOIP_USED_OUT")/geoip-evidence.json" > /dev/null
+        python scripts/ci_lab_geoip.py verify --evidence "$(dirname "$GEOIP_USED_OUT")/geoip-evidence.json" --used "$GEOIP_USED_OUT"
+    - name: Close every Firefox left
+      if: always()
+      shell: pwsh
+      run: |
+        Get-Process firefox -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+        "left: " + @(Get-Process firefox -ErrorAction SilentlyContinue).Count
+    - name: What Windows Error Reporting kept of a crashing python.exe (size, faulting module, in the evidence)
+      if: always()
+      shell: bash
+      run: python scripts/ci_wer_dumps.py "$RUNNER_TEMP/invpw-evidence/dumps/python"
+    - name: Upload what the test saved
+      if: always()
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      with:
+        name: invpw-evidence-network-cells-windows-${{ matrix.part }}-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}-${{ strategy.job-index }}
+        path: |
+          ${{ runner.temp }}/invpw-evidence
+          ${{ runner.temp }}/proxy-credentials-e2e.xml
+          ${{ runner.temp }}/doh-questions-e2e.xml
+          ${{ runner.temp }}/slow-doh-e2e.xml
+          ${{ runner.temp }}/speak-e2e.xml
+          ${{ runner.temp }}/connect-https-rr-e2e.xml
+          ${{ runner.temp }}/telemetry-direct-e2e.xml
+          ${{ runner.temp }}/lookup-on-a-new-connection-e2e.xml
+          ${{ runner.temp }}/doh-no-answer-e2e.xml
+        if-no-files-found: ignore
+        retention-days: 14
+  f94:
+    name: probe f94 (ubuntu-24.04)
+    needs:
+    - linux-deps-e2e
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+    - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+      with:
+        fetch-depth: 1
+    - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+      with:
+        python-version: '3.11'
+    - name: Install wrapper + test deps
+      run: |
+        python -m pip install --upgrade pip
+        python -m pip install ".[dev]"
+    - name: the core of the round, from git
+      shell: bash
+      run: python -m pip install --no-deps --force-reinstall "invisible-core @ git+https://github.com/oss-invisible/core@190f611c5f7dab75151e5b0038b6c8c81cb4f4ec"
+    - name: The Linux packages (the run's linux-deps-e2e job, no mirror)
+      uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      with:
+        name: ${{ needs.linux-deps-e2e.outputs.artifact }}
+        path: /tmp/linux-deps
+    - name: System deps (xvfb, iproute2, nftables + Firefox runtime libs; the repository of the linux-deps-e2e job)
+      shell: bash
+      run: |
+        set -euo pipefail
+        # The run's linux-deps repository and nothing else: apt reads only its sources list and lists folder, the files are already in apt's archives,
+        # and the roots are installed by name with --no-download: a package the repository does not hold is named here and red, never fetched.
+        read -r OS VER < /tmp/linux-deps/image.txt
+        echo "the repository was read on $OS $VER; this runner is $ImageOS $ImageVersion"
+        sudo mkdir -p /tmp/linux-deps-apt/lists/partial /tmp/linux-deps-apt/parts
+        echo "deb [trusted=yes] file:/tmp/linux-deps ./" | sudo tee /tmp/linux-deps-apt/sources.list >/dev/null
+        APT="-o Dir::Etc::SourceList=/tmp/linux-deps-apt/sources.list -o Dir::Etc::SourceParts=/tmp/linux-deps-apt/parts -o Dir::State::Lists=/tmp/linux-deps-apt/lists -o Acquire::Languages=none"
+        sudo apt-get $APT update
+        sudo cp /tmp/linux-deps/*.deb /var/cache/apt/archives/
+        sudo apt-get $APT install -y --no-download --no-install-recommends $(cat /tmp/linux-deps/roots.txt)
+    - name: Cores of a browser that did not end with 0 (gdb, elfutils, where the kernel writes them)
+      run: |
+        mkdir -p "$RUNNER_TEMP/cores"
+        chmod 1777 "$RUNNER_TEMP/cores"
+        sudo sysctl -w kernel.core_pattern="$RUNNER_TEMP/cores/core.%e.%p.%t"
+        echo "INVPW_CORE_DIR=$RUNNER_TEMP/cores" >> "$GITHUB_ENV"
+        cat /proc/sys/kernel/core_pattern
+    - name: The security state (a fixed directory of the repository)
+      shell: bash
+      run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
+    - name: The engine of the round
+      uses: ./.github/actions/engine
+      with:
+        core-source: index
+    - name: The GeoIP database (made by the repository, same bytes every run)
+      shell: bash
+      run: python scripts/ci_lab_geoip.py build
+    - name: The core's retail scripts (firefox_build.py and the release key)
+      uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+      with:
+        repository: oss-invisible/core
+        ref: main
+        path: core
+        fetch-depth: 1
+        persist-credentials: false
+        sparse-checkout: |
+          scripts/retail/
+          captures/runner/
+        sparse-checkout-cone-mode: false
+    - name: The retail Firefox 159.0 (fetched, signature and sha256 verified, never installed; in /opt/retail, where root reads it)
+      run: |
+        sudo mkdir -p /opt/retail
+        sudo chown "$(id -u):$(id -g)" /opt/retail
+        python core/scripts/retail/firefox_build.py fetch --version 159.0 --work /opt/retail
+        chmod -R go+rX /opt/retail
+        python scripts/dualstack_probe.py retail-env --work /opt/retail >> "$GITHUB_ENV"
+    - name: netem, the module of the delayed legs
+      run: sudo modprobe sch_netem
+    - name: f94, 5 times
+      env: &id002
+        PYTHONUNBUFFERED: '1'
+      run: |
+        sudo rm -rf /opt/ff
+        sudo cp -a "$(dirname "$FF")" /opt/ff
+        sudo chown -R root:root /opt/ff
+        sudo chmod -R go+rX /opt/ff
+        ROOT_FF="/opt/ff/$(basename "$FF")"
+        bad=0
+        for i in $(seq 1 5); do
+          echo "=== repetition $i of 5"
+          sudo -H -E env -u PYTEST_ADDOPTS -u XDG_RUNTIME_DIR "PATH=$PATH" INVPW_BINARY_PATH="$ROOT_FF" STEALTHFOX_E2E_BINARY="$ROOT_FF" GEOIP_USED_OUT="$(dirname "$GEOIP_USED_OUT")/geoip-used-f94.json" python -u -m pytest tests/test_f94_tunnel_cost_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rfEs -v --junitxml="$RUNNER_TEMP/f94-$i.xml" || { bad=$((bad+1)); echo "RED repetition $i"; }
+        done
+        echo "f94: red $bad of 5"
+        [ $bad -eq 0 ]
+    - env: *id002
+      name: 'red case: f94'
+      run: |
+        sudo rm -rf /opt/ff
+        sudo cp -a "$(dirname "$FF")" /opt/ff
+        sudo chown -R root:root /opt/ff
+        sudo chmod -R go+rX /opt/ff
+        ROOT_FF="/opt/ff/$(basename "$FF")"
+        cat > "$RUNNER_TEMP/mutate.py" <<'PY'
+        import io; s=io.open('tests/test_f94_tunnel_cost_e2e.py',encoding='utf-8').read(); o='    with _netem("clipx", 30):\n        ours = f94.ours_behind_the_proxy("ours-proxy-30")\n'; assert s.count(o)==1, o; io.open('tests/test_zz_red_f94_tunnel_cost_e2e.py','w',encoding='utf-8').write(s.replace(o,'    with _netem("px", 60, keep=("lan0",)):\n        ours = f94.ours_behind_the_proxy("ours-proxy-30")\n'))
+        PY
+        python "$RUNNER_TEMP/mutate.py"
+        set +e
+        sudo -H -E env -u PYTEST_ADDOPTS -u XDG_RUNTIME_DIR "PATH=$PATH" INVPW_BINARY_PATH="$ROOT_FF" STEALTHFOX_E2E_BINARY="$ROOT_FF" GEOIP_USED_OUT="$(dirname "$GEOIP_USED_OUT")/geoip-used-f94.json" python -u -m pytest tests/test_zz_red_f94_tunnel_cost_e2e.py -k '30_ms_away' -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rfEs -v  > "$RUNNER_TEMP/red.log" 2>&1; code=$?
+        set -e
+        tail -60 "$RUNNER_TEMP/red.log"
+        [ $code -ne 0 ] && grep -q "connections the site accepted: ours" "$RUNNER_TEMP/red.log" && echo "RED CASE: red as expected"
+      if: always() && (strategy.job-index == 0)
+    - name: The lab torn down
+      if: always()
+      run: sudo -H -E env -u XDG_RUNTIME_DIR "PATH=$PATH" python scripts/dualstack_probe.py cleanup --prefix ds
+    strategy:
+      fail-fast: false
+      matrix:
+        shard:
+        - 1
+        - 2
+        - 3
