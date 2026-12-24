@@ -111,6 +111,8 @@ EXCLUDED = {
         (_BOTH, "wrapper.e2e.stock_twin.orb: the same fetches on Playwright's own Firefox and on ours, which only the legs of that row install; the whole-suite rows have no reference"),
     "tests/test_a_request_ends_once_and_gives_its_body_as_on_stock_e2e.py":
         (_BOTH, "wrapper.e2e.stock_twin.orb (second file): the same requests on Playwright's own Firefox and on ours, which only the legs of that row install; the whole-suite rows have no reference"),
+    "tests/test_enter_on_the_page_before_a_new_page_clicks_and_opens_as_on_stock_e2e.py":
+        (_BOTH, "wrapper.e2e.stock_twin.dnd (eighth file): the same key on Playwright's own Firefox and on ours, which only the legs of that row install; the whole-suite rows have no reference"),
     "tests/test_goto_answers_on_the_committed_document_as_on_stock_e2e.py":
         (_BOTH, "wrapper.e2e.stock_twin.dnd (seventh file): the same steps on Playwright's own Firefox and on ours, which only the legs of that row install; the whole-suite rows have no reference"),
     "tests/test_content_reads_as_on_stock_e2e.py":
@@ -274,7 +276,7 @@ EXCLUDED = {
         (("linux",), "skips on Linux: the parental controls the engine declares off are read from the registry of Windows"),
 }
 #: Changed by hand, together with the list above: an exclusion is a test the candidate does not run, and it may not be added in silence.
-EXCLUDED_COUNT = 108
+EXCLUDED_COUNT = 109
 
 
 @functools.lru_cache(maxsize=None)
