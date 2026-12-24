@@ -4477,6 +4477,12 @@ class PageDispatcher(Dispatcher):
             for i, (method, params) in enumerate(held):
                 if last[id(params)] == i and id(params) not in delivered:
                     delivered[id(params)] = params
+                    # ⛔ NOT A LOAD STATE. `Page.eventFired` names a frame and not a document, and the document that said it may be gone. The
+                    # lifecycle heard it in its place, and the states the frame has now are said below (`_reconcile_frame`). Given back here,
+                    # the `load` of the about:blank a popup left was told as the destination's and said again after the `page` event:
+                    # `wait_for_url(url, wait_until="load")` returned on a page that had not loaded (3.6% of such popups in 77.66.0).
+                    if method == "Page.eventFired":
+                        continue
                     try:
                         self._deliver(method, params)
                     except Exception:
@@ -4592,9 +4598,11 @@ class PageDispatcher(Dispatcher):
             frame.emit("navigated", {"url": url, "name": name, "newDocument": self.navigation_document(navigation)})
             frame.committed_url = url
         for state in self.CANON_STATES:
-            if state in known.states and state not in frame.told_states:
+            if state in known.states:
+                # One the client knows already (the initializer's snapshot) is not said twice: `emit` only keeps it for the replay after the
+                # announcement, which is what a `page.on("load")` of a popup that loaded before it was announced hears.
                 frame.emit("loadstate", {"add": state})
-            elif state not in known.states and state in frame.told_states and state != "commit":
+            elif state in frame.told_states and state != "commit":
                 frame.emit("loadstate", {"remove": state})
 
     def _on_lifecycle(self, what: str, frame_id: str,
