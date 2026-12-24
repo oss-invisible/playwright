@@ -48,6 +48,7 @@ import _proxy_lab as lab_of
 import _trr_columns as shared
 from _doh_servers import QTYPE_HTTPS
 from _dualstack_dns import encode_https
+from _lab_timeline import timeline
 from _proxy_lab import Lab, LabProxy, ours_tab, retail_tab
 from _stock_twin import BrokenControl
 
