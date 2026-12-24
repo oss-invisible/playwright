@@ -163,7 +163,7 @@ def test_a_doh_that_stops_answering_does_not_hold_the_next_names(road, fault, fi
 @pytest.mark.parametrize("road", ROADS)
 def test_a_healthy_doh_that_answers_in_three_seconds_is_no_error(road, firefox_binary, doh, pages, trap, tmp_path):
     """A DoH slower than the step a lookup is looked at with, ROUND_S, and faster than the confirmation of a road, network.trr.confirmation_timeout_ms (6000,
-    modules/libpref/init/StaticPrefList.yaml:16259), the one time of that confirmation since engine commit bafdb6b016a. The lookup goes on to its answer, the confirmation
+    modules/libpref/init/StaticPrefList.yaml:16259), the one time of that confirmation since engine commit bafdb6b016a. The lookup goes on to its answer (engine commit 7b05b3f7bc0), the confirmation
     succeeds, and the road keeps its form: on a road that has addresses the page goes by address after that answer, on a road of names only it goes by name."""
     _demand_the_trap(trap)
     with _Session(road, firefox_binary, doh, tmp_path) as s:
