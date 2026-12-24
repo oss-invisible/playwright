@@ -7044,5 +7044,15 @@
   "fix": "oss-invisible/playwright@fd66ad106586f3fdd86ca7fc5ebe2d0b52ac75b6",
   "pr": "oss-invisible/playwright#817",
   "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_no_pipe_into_a_reader_that_leaves_early.py::test_no_script_under_pipefail_pipes_into_a_reader_that_leaves_early",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "workflow steps piped into grep -q or head under pipefail: the writer gets SIGPIPE when the reader leaves and the step fails at random",
+  "fix": "oss-invisible/playwright@28d0b2c0edd39f71f2700f081f5a611d87f7a3d7",
+  "pr": "oss-invisible/playwright#0"
  }
 ]
