@@ -143,7 +143,7 @@
           85
         ]
       ],
-      "reason": "The same set of (screen - client) pairs in another order of first appearance: at a fractional scale the offset reads 84 or 85 by the y of the point, as on retail, and which comes first is decided by the path of the hand, which changed (core commit 33651ad6, one hand per session, tests/test_one_hand_per_session.py)."
+      "reason": "The same set of (screen - client) pairs in another order of first appearance: at a fractional scale the offset reads 84 or 85 by the y of the point, as on retail, and which comes first is decided by the path of the hand, which changed (core commit 33651ad6, one hand per session, with its test tests/test_one_hand_per_session.py in the core; wrapper commit 6648a2403, _juggler/pointer.py)."
     },
     {
       "id": "linux-seed323-dpr2.5-state.normal.events.mousemove",
@@ -171,7 +171,7 @@
           85
         ]
       ],
-      "reason": "The same set of (screen - client) pairs in another order of first appearance: at a fractional scale the offset reads 84 or 85 by the y of the point, as on retail, and which comes first is decided by the path of the hand, which changed (core commit 33651ad6, one hand per session, tests/test_one_hand_per_session.py)."
+      "reason": "The same set of (screen - client) pairs in another order of first appearance: at a fractional scale the offset reads 84 or 85 by the y of the point, as on retail, and which comes first is decided by the path of the hand, which changed (core commit 33651ad6, one hand per session, with its test tests/test_one_hand_per_session.py in the core; wrapper commit 6648a2403, _juggler/pointer.py)."
     },
     {
       "id": "windows-seed10-dpr1.25-state.normal.events.mousemove",
@@ -199,7 +199,7 @@
           85
         ]
       ],
-      "reason": "The same set of (screen - client) pairs in another order of first appearance: at a fractional scale the offset reads 84 or 85 by the y of the point, as on retail, and which comes first is decided by the path of the hand, which changed (core commit 33651ad6, one hand per session, tests/test_one_hand_per_session.py)."
+      "reason": "The same set of (screen - client) pairs in another order of first appearance: at a fractional scale the offset reads 84 or 85 by the y of the point, as on retail, and which comes first is decided by the path of the hand, which changed (core commit 33651ad6, one hand per session, with its test tests/test_one_hand_per_session.py in the core; wrapper commit 6648a2403, _juggler/pointer.py)."
     },
     {
       "id": "windows-seed323-dpr2.5-state.normal.events.mousemove",
@@ -227,7 +227,7 @@
           85
         ]
       ],
-      "reason": "The same set of (screen - client) pairs in another order of first appearance: at a fractional scale the offset reads 84 or 85 by the y of the point, as on retail, and which comes first is decided by the path of the hand, which changed (core commit 33651ad6, one hand per session, tests/test_one_hand_per_session.py)."
+      "reason": "The same set of (screen - client) pairs in another order of first appearance: at a fractional scale the offset reads 84 or 85 by the y of the point, as on retail, and which comes first is decided by the path of the hand, which changed (core commit 33651ad6, one hand per session, with its test tests/test_one_hand_per_session.py in the core; wrapper commit 6648a2403, _juggler/pointer.py)."
     }
   ],
   "families": [
@@ -238,7 +238,7 @@
       "channel_max": 2,
       "cause": "b22e410f",
       "test": "tests/test_every_reader_of_a_webgl_canvas_agrees_e2e.py::test_every_reader_of_a_webgl_canvas_element_reads_the_same_bytes",
-      "reason": "The noise of a WebGL drawing moved from a projection of the read (the low bit of R, G and B, at most 1 level) to the interpolation of the varyings (at most 1/4096 of a pixel per axis, at most 1 level where the output is smooth in the varying, as in this scene), so the candidate differs from the published engine by at most 2 levels per colour channel, never in alpha. The named test holds the noised drawing to within 1 level of the drawing with no noise."
+      "reason": "The noise of a WebGL drawing moved from a projection of the read (the low bit of R, G and B, at most 1 level) to the interpolation of the varyings (at most 1/4096 of a pixel per axis, at most 1 level where the output does not jump at that offset; a jump of this scene's fract() would be over the limit and red), so the candidate differs from the published engine by at most 2 levels per colour channel, never in alpha. The named test holds the noised drawing to within 1 level of the drawing with no noise."
     },
     {
       "id": "windows-control.webgl",
@@ -247,7 +247,7 @@
       "channel_max": 2,
       "cause": "b22e410f",
       "test": "tests/test_every_reader_of_a_webgl_canvas_agrees_e2e.py::test_every_reader_of_a_webgl_canvas_element_reads_the_same_bytes",
-      "reason": "The noise of a WebGL drawing moved from a projection of the read (the low bit of R, G and B, at most 1 level) to the interpolation of the varyings (at most 1/4096 of a pixel per axis, at most 1 level where the output is smooth in the varying, as in this scene), so the candidate differs from the published engine by at most 2 levels per colour channel, never in alpha. The named test holds the noised drawing to within 1 level of the drawing with no noise."
+      "reason": "The noise of a WebGL drawing moved from a projection of the read (the low bit of R, G and B, at most 1 level) to the interpolation of the varyings (at most 1/4096 of a pixel per axis, at most 1 level where the output does not jump at that offset; a jump of this scene's fract() would be over the limit and red), so the candidate differs from the published engine by at most 2 levels per colour channel, never in alpha. The named test holds the noised drawing to within 1 level of the drawing with no noise."
     }
   ]
 }

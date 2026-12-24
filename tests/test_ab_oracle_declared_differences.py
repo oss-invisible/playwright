@@ -177,7 +177,11 @@ def test_the_live_rows_are_the_context_language_of_the_requests_with_no_page_and
 
 
 def test_the_live_rows_of_the_mouse_offsets_are_the_same_set_in_another_order():
-    mine = [r for r in ab.load_expected(FILE) if r["leaf"] == "state.normal.events.mousemove"]
+    live = ab.load_expected(FILE)
+    assert all("accept_language." in r["leaf"] or r["leaf"] == "state.normal.events.mousemove" for r in live), "a new kind of exact row is judged with its own assertions here"
+    assert [(r["os"], r["leaf"], r["channel_max"]) for r in ab.load_families(FILE)] == [("linux", "control.webgl[12]", 2), ("windows", "control.webgl[12]", 2)]
+    assert ab.load_digests(FILE) == []
+    mine = [r for r in live if r["leaf"] == "state.normal.events.mousemove"]
     assert sorted((r["os"], r["seed"], r["dpr"]) for r in mine) == [(o, s, d) for o in ("linux", "windows") for s, d in ((10, 1.25), (323, 2.5))]
     for row in mine:
         assert sorted(row["published"]) == sorted(row["candidate"]) and row["published"] != row["candidate"], "%s: the same set of pairs, only the order differs" % row["id"]
