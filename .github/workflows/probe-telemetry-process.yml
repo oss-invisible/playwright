@@ -1,0 +1,123 @@
+# Probe: which process of a launch behind the lab proxy sends a NAME in a CONNECT (red of wrapper.e2e.context.egress on Windows).
+# Engine of build run 51549227523, wheelhouse of gate run 51558327726, the wrapper commit of that run. Never merged.
+name: probe-telemetry-process
+on:
+  push:
+    branches: [probe/78-telemetry-process]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  probe:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          repository: oss-invisible/playwright
+          ref: 818fa527
+          fetch-depth: 1
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: asset-win-x86_64
+          path: art
+          repository: oss-invisible/firefox_antidetect_patch
+          run-id: 51549227523
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: py-deps-gate-windows
+          path: ${{ runner.temp }}/py-deps
+          repository: oss-invisible/firefox_antidetect_patch
+          run-id: 51558327726
+          github-token: ${{ github.token }}
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.12"
+      - name: Install, unpack, seal
+        shell: bash
+        run: |
+          set -euo pipefail
+          export INVISIBLE_CORE_AUTOFIX=off INVISIBLE_CORE_PIN=allow
+          python -m pip install --quiet --no-index --find-links "$RUNNER_TEMP/py-deps" --require-hashes -r "$RUNNER_TEMP/py-deps/lock.txt"
+          python -m pip install --quiet --no-index --no-deps --find-links "$RUNNER_TEMP/py-deps" invisible_core invisible_playwright
+          python -m pip install --quiet psutil
+          python scripts/ci_lab_geoip.py build --pin ci/geoip.json
+          python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
+          A=$(ls art/firefox-*-stealth-win-x86_64.zip)
+          python -c "import zipfile; zipfile.ZipFile('$A').extractall('ff')"
+          TAG=$(basename "$A" | sed 's/-stealth.*//')
+          python -m invisible_core seal --binary ff/firefox.exe --tag "$TAG" -o gate.seal.json
+      - name: Five runs with the processes and the resolver log of each
+        shell: bash
+        run: |
+          cat > "$RUNNER_TEMP/sampler.py" <<'PY'
+          import json, os, sys, time, psutil
+          out, stop = sys.argv[1], sys.argv[2]
+          seen = set()
+          t0 = time.time()
+          names = ("firefox", "pingsender", "crashreporter", "default-browser", "updater", "maintenance")
+          with open(out, "a", encoding="utf-8") as f:
+              while not os.path.exists(stop):
+                  for p in psutil.process_iter(["pid", "name"]):
+                      if p.info["pid"] in seen or not (p.info["name"] or "").lower().startswith(names):
+                          continue
+                      try:
+                          cmd = p.cmdline()
+                          if "-contentproc" in cmd:
+                              seen.add(p.pid)
+                              continue
+                          parent = p.parent()
+                          row = {"t": time.time(), "pid": p.pid, "name": p.name(), "cmd": cmd, "ppid": p.ppid(),
+                                 "parent": parent and [parent.name()] + parent.cmdline()[1:4]}
+                          if "-profile" in cmd:
+                              prof = cmd[cmd.index("-profile") + 1]
+                              row["cert9"] = os.path.exists(os.path.join(prof, "cert9.db"))
+                          seen.add(p.pid)
+                          f.write(json.dumps(row) + "\n")
+                          f.flush()
+                      except (psutil.Error, IndexError):
+                          pass
+                  time.sleep(0.02)
+          PY
+          export INVISIBLE_CORE_AUTOFIX=off INVISIBLE_CORE_PIN=allow
+          export INVISIBLE_SEAL_FILE="$(cygpath -w "$PWD/gate.seal.json")" INVPW_BINARY_PATH="$(cygpath -w "$PWD/ff/firefox.exe")"
+          for i in 1 2 3 4 5; do
+            mkdir -p out/$i
+            rm -f "$RUNNER_TEMP/stop"
+            python "$RUNNER_TEMP/sampler.py" "$(cygpath -w "$PWD/out/$i/processes.jsonl")" "$(cygpath -w "$RUNNER_TEMP/stop")" &
+            S=$!
+            sleep 3
+            MOZ_LOG="timestamp,nsHostResolver:4,nsSocketTransport:5" MOZ_LOG_FILE="$(cygpath -w "$PWD/out/$i")\\moz-%PID" \
+              python -m pytest "tests/test_a_turn_name_over_tcp_goes_through_the_proxy_of_the_context_e2e.py::test_a_turn_server_named_over_tcp_is_resolved_by_the_doh_through_the_proxy_of_the_context[launch_and_context]" -q -p no:randomly > out/$i/pytest.txt 2>&1
+            echo "run $i: exit $?" | tee -a out/summary.txt
+            sleep 10
+            touch "$RUNNER_TEMP/stop"
+            wait $S
+          done
+      - name: Which processes, and which of them saw the telemetry name or an unknown issuer
+        if: always()
+        shell: bash
+        run: |
+          cat > "$RUNNER_TEMP/digest.py" <<'PY'
+          import glob, json, os, re
+          for i in "12345":
+              print("== run", i)
+              for line in open("out/%s/processes.jsonl" % i, encoding="utf-8"):
+                  r = json.loads(line)
+                  print(r["pid"], r["ppid"], r["name"], "cert9=%s" % r.get("cert9"), " ".join(r["cmd"][1:])[:300], "| parent", str(r["parent"])[:120])
+              for f in sorted(glob.glob("out/%s/moz-*" % i)):
+                  text = open(f, encoding="utf-8", errors="replace").read()
+                  tel = len(re.findall(r"incoming\.telemetry\.mozilla\.org", text))
+                  errs = {}
+                  for code in re.findall(r"(805a[0-9a-f]{4}|804b[0-9a-f]{4}|SEC_ERROR_\w+)", text):
+                      errs[code] = errs.get(code, 0) + 1
+                  print(os.path.basename(f), "bytes=%d telemetry=%d errors=%s" % (len(text), tel, errs))
+          PY
+          python "$RUNNER_TEMP/digest.py" | tee out/digest.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: probe-telemetry
+          path: out
+          retention-days: 3
