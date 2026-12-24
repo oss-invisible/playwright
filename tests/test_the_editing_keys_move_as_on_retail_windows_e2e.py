@@ -17,7 +17,9 @@ import pytest
 from _fission_frames import Sites
 from _window_origin import launch_case
 
-pytestmark = pytest.mark.e2e
+# wall_clock for the machine it gets, not for a time it reads: the keys act only in the window in front and the paste cases go through the system clipboard,
+# one of each per desktop, so no other test's browser may run beside it.
+pytestmark = [pytest.mark.e2e, pytest.mark.wall_clock]
 
 RECORD = Path(__file__).parent / "data" / "editing_keys_retail_windows.json"
 
@@ -76,6 +78,7 @@ def _ours(binary, url):
 
 
 def _retail(url):
+    from _doh_servers import wait_until
     from _retail_reference import RetailDriver, RetailSession, retail_executable
 
     with RetailSession(retail_executable(), 1.0, reads_focus=True) as session:
@@ -83,6 +86,8 @@ def _retail(url):
         driver.goto(url)
 
         def press(chord):
+            # The reference runs without the focus test mode: keys sent to a window that is not in front do not act as a user's.
+            assert wait_until(lambda: driver.eval("document.hasFocus()"), 10.0), "the retail window is not the one in front, so %s would not act" % chord
             keys = [_WEBDRIVER_KEYS.get(key, key) for key in chord.split("+")]
             actions = [{"type": "keyDown", "value": key} for key in keys] + [{"type": "keyUp", "value": key} for key in reversed(keys)]
             session.call("content", "WebDriver:PerformActions", {"actions": [{"type": "key", "id": "kb", "actions": actions}]})
