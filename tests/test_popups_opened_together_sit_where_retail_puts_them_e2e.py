@@ -6,10 +6,15 @@ window size Firefox uses in that walk, not only on the first two positions.
 
 Retail Firefox 159 on the runner's own screen is the reference, at two display scales; ours is launched declaring that
 same screen and scale. Windows only: retail on Linux leaves the position to the window manager.
+
+At 100 % the two are compared position by position. At 175 % they are not: the walk depends on the frame of the window,
+which is the one of the Windows the browser runs on (retail: the runner's) or declares (ours), and a page reads the two
+as ``outerWidth - innerWidth``. There the same formula is applied to each browser with the frame that browser shows.
 """
 from __future__ import annotations
 
 import json
+from math import floor
 from typing import Any, Dict
 
 import pytest
@@ -45,6 +50,56 @@ return JSON.stringify({ok: true});
 """
 
 AVAIL = "[screen.width, screen.height, screen.availWidth, screen.availHeight, devicePixelRatio]"
+
+
+def stagger(avail_width, avail_height, frame, dpr):
+    """Where Firefox on Windows puts ``POPUPS`` windows kept open, in CSS px; ``frame`` is ``outerWidth - innerWidth``.
+
+    A new window has the size of the stored main window, 90 % of the work area up to 1280x1040 plus the frame (the main
+    window draws its own title bar, so nothing is above its client area). It starts at (4, 4) device px and, on each
+    collision, moves by 22 CSS px, bouncing at the right and left edges and returning to the top at the bottom one
+    (``AppWindow::StaggerPosition``); then Windows keeps it in the work area, widened by the resize border
+    (``nsWindow::ConstrainPosition``). Lengths are turned into device px with the scale of the layout units
+    (``60 / round(60 / dpr)``), the walk's constants and the window's size in it with the scale of the screen.
+    """
+    half_up = lambda value: floor(value + 0.5)
+    scale = 60 / half_up(60 / dpr)
+    device = lambda css: floor(css * scale + 0.5)
+    css = lambda pixels: floor(pixels / scale + 0.5)
+    screen = lambda value: floor(value * dpr + 0.5)
+    border = device(frame / 2)
+    width, height = device(avail_width), device(avail_height)
+    born = []
+    for size, nonclient in ((int(min(avail_width * 0.9, 1280)), device(frame)),
+                            (int(min(avail_height * 0.9, 1040)), device(frame / 2))):
+        spec = size + css(nonclient)
+        born.append(device(css(device(spec) - nonclient) + css(nonclient)))
+    spec_width, spec_height = screen(css(born[0])), screen(css(born[1]))
+    offset, slop = screen(22), screen(4)
+    opened, positions = [], []
+    for _ in range(POPUPS):
+        x = y = 4
+        bounced_x = bounced_y = 0
+        again = True
+        while again:
+            again = False
+            for other_x, other_y in opened:
+                if abs(other_x - x) <= slop and abs(other_y - y) <= slop:
+                    x += -offset if bounced_x & 1 else offset
+                    y += offset
+                    if not bounced_x & 1 and x + spec_width > width:
+                        x, bounced_x = width - spec_width, bounced_x + 1
+                    if bounced_x & 1 and x < 0:
+                        x, bounced_x = 0, bounced_x + 1
+                    if y + spec_height > height:
+                        y, bounced_y = 0, bounced_y + 1
+                    again = bounced_x < 2 or bounced_y == 0
+                    break
+        x = max(min(x, width + border - born[0]), -border)
+        y = max(min(y, height + border - born[1]), 0)
+        opened.append((x, y))
+        positions.append([half_up(x / scale), half_up(y / scale)])
+    return positions
 
 
 def read_popups(driver, url: str, before_click) -> Dict[str, Any]:
@@ -83,5 +138,13 @@ def test_six_popups_kept_open_sit_where_retail_puts_them(firefox_binary, dpr):
         dpr, panel, retail["screen"], retail["popups"], ours["screen"], ours["popups"])
     print(record)
     assert ours["screen"] == retail["screen"], "the control failed, the two browsers are not on the same screen: " + record
-    wrong = [n + 1 for n, (a, b) in enumerate(zip(ours["popups"], retail["popups"])) if a[:2] != b[:2]]
-    assert not wrong, "popups %r sit elsewhere than retail's, %s" % (wrong, record)
+    assert [p[4:] for p in ours["popups"]] == [p[4:] for p in retail["popups"]], "inner sizes differ: " + record
+    if dpr == 1.0:
+        wrong = [n + 1 for n, (a, b) in enumerate(zip(ours["popups"], retail["popups"])) if a[:2] != b[:2]]
+        assert not wrong, "popups %r sit elsewhere than retail's, %s" % (wrong, record)
+        return
+    for who, seen in (("retail", retail), ("ours", ours)):
+        _, _, avail_width, avail_height = seen["screen"][:4]
+        expected = stagger(avail_width, avail_height, seen["popups"][0][2] - seen["popups"][0][4], dpr)
+        got = [p[:2] for p in seen["popups"]]
+        assert got == expected, "%s: expected %r from its frame, got %r, %s" % (who, expected, got, record)
