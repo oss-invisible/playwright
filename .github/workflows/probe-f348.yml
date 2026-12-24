@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-24.04]
+        os: [windows-latest]
         engine: [78]
         arm:
           - { name: 'old', wrapper: '6af5f7778', core: 'b78feea18429749cb4c40a867f98196777884994', other: '598bc60ebae3e8afa6dc4bb74b5461f3fe53e1c8' }
@@ -51,7 +51,7 @@ jobs:
           mkdir "$RUNNER_TEMP/engine"
           ls -l "$RUNNER_TEMP/asset"
           for f in "$RUNNER_TEMP"/asset/*.tar.*; do if [ -f "$f" ]; then tar -xf "$f" -C "$RUNNER_TEMP/engine"; fi; done
-          for f in "$RUNNER_TEMP"/asset/*.zip; do if [ -f "$f" ]; then unzip -q "$f" -d "$RUNNER_TEMP/engine"; fi; done
+          for f in "$RUNNER_TEMP"/asset/*.zip; do if [ -f "$f" ]; then python -m zipfile -e "$f" "$RUNNER_TEMP/engine"; fi; done
           FF="$(find "$RUNNER_TEMP/engine" -name "$EXE" -type f | head -1)"
           [ -f "$FF" ] || { echo "no browser"; find "$RUNNER_TEMP/engine" -maxdepth 3; exit 1; }
           if [ "$RUNNER_OS" = Windows ]; then FF="$(cygpath -m "$FF")"; fi
@@ -75,27 +75,3 @@ jobs:
         run: |
           echo "engine: $F348_BINARY"
           if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a python probe_f348/run.py; else python probe_f348/run.py; fi
-  core-unit:
-    name: core unit ${{ matrix.sha.name }} ${{ startsWith(matrix.os, 'windows') && 'windows' || 'linux' }}
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-latest, ubuntu-24.04]
-        sha:
-          - { name: 'base', ref: 'ab491d2a2aa6' }
-          - { name: 'new', ref: 'ae09c352de65920a0b7f85bb52fb3eabed8e2fea' }
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
-        with: { python-version: '3.12' }
-      - name: The core suite
-        run: |
-          git clone -q https://github.com/oss-invisible/core c
-          cd c
-          git checkout -q '${{ matrix.sha.ref }}'
-          python -m pip install -q -e ".[dev]"
-          python -m pytest -q -p no:cacheprovider -n 4 --dist loadfile 2>&1 | grep -E "^(FAILED|ERROR)|passed|failed" | tail -60 || true
