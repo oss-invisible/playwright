@@ -136,6 +136,7 @@ def test_a_goto_over_a_navigation_in_flight_ends_the_page_as_on_retail(listener,
             name = driver.kind
             query = "?run=%s&listener=%d" % (name, listener)
             driver.goto(holding.url("/start" + query))
+            scales = driver.scales()
             # events of the document: the script of a driver does not see the page's own functions on retail. The fetch and the
             # image are at the server before the page leaves: a navigation started in the same task can end a fetch not yet sent
             for event, paths in (("load-two", ("/hold-fetch", "/hold-img")), ("leave", ("/hold-nav",))):
@@ -152,7 +153,7 @@ def test_a_goto_over_a_navigation_in_flight_ends_the_page_as_on_retail(listener,
                     "BROKEN CONTROL: retail never arrived at the address"
             log = json.loads(driver.eval("localStorage.getItem('log')") or "[]")
             holding.release(name)
-            return {"log": log}
+            return {"scales": scales, "log": log}
 
         retail, ours = run_retail_twin(CASE, firefox_binary, run, prefs={"remote.prefs.recommended": False},
                                        reads_focus=True)
