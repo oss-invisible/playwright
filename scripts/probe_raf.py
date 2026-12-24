@@ -61,7 +61,7 @@ def retail(url):
 
 def ours(url):
     from invisible_playwright import InvisiblePlaywright
-    with InvisiblePlaywright(seed=1, headless=False) as browser:
+    with InvisiblePlaywright(seed=1, headless=False, binary_path=os.environ["INVPW_BINARY_PATH"]) as browser:
         page = browser.new_page()
         page.goto(url)
         return GOT.get(timeout=120)
