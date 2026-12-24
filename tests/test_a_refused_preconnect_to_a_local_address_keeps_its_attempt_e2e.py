@@ -62,7 +62,13 @@ def _read(folder: Path, name: str) -> Dict[str, Any]:
     text = _log(folder)
     refused = {m.group("at"): m.group("address") for m in REFUSED.finditer(text)}
     udp = {m.group("at") for m in UDP.finditer(text)}
-    alive = set(refused) - {m.group("at") for m in GONE.finditer(text)}
+    # In the order of the log: a destructor line written before the refusal belongs to an earlier object at the same address of memory, which the allocator hands out again.
+    alive: set = set()
+    for line in text.splitlines():
+        if refusal := REFUSED.search(line):
+            alive.add(refusal.group("at"))
+        elif gone := GONE.search(line):
+            alive.discard(gone.group("at"))
     return {
         "speculative": sum(1 for line in text.splitlines() if "::SpeculativeConnect [ci=" in line and name in line),
         "refused": len(refused),
