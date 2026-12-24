@@ -21,11 +21,13 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
+import _crash_cores
 from _stock_twin import MARIONETTE_ARGS, SCALES_JS, BrokenControl, Chrome, OwnDisplay
 from _waits import wait_until
 from _window_origin import CASES, DEADLINE_S, launch_case
@@ -261,6 +263,30 @@ def end_session_processes(root_pid: Optional[int], profile: Optional[str], secon
     return sorted(pid for pid, process in known.items() if _alive(process))
 
 
+def keep_the_retail_crash(executable: str, code: Optional[int], since: float) -> Optional[Path]:
+    """Linux: a retail browser that a signal ended leaves its record (``ci_crash_evidence.keep_retail_crash``) in ``invpw-evidence/retail-crash/<n>/``, the folder the
+    jobs upload, and one line on stderr with the frames; the folder, or None when no signal ended it. It changes no verdict: what was red stays red. Never raises."""
+    if code is None or code >= 0 or sys.platform == "win32":
+        return None
+    try:
+        sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
+        try:
+            import ci_crash_evidence
+        finally:
+            sys.path.pop(0)
+        root = _crash_cores.evidence_root().parent / "retail-crash"
+        root.mkdir(parents=True, exist_ok=True)
+        folder = Path(tempfile.mkdtemp(prefix="retail-%d-" % -code, dir=str(root)))
+        os.chmod(folder, 0o755)
+        kept = ci_crash_evidence.keep_retail_crash(executable, code, since, folder)
+        print("the retail browser ended with code %d: record in %s; %s" % (code, folder, json.dumps({"record": kept["record"], "modules": (kept["modules"] or [])[:8], "said": kept["said"]})),
+              file=sys.stderr, flush=True)
+        return folder
+    except Exception as failure:  # noqa: BLE001 - evidence never decides a run
+        print("the retail browser ended with code %d and its record could not be kept: %r" % (code, failure), file=sys.stderr, flush=True)
+        return None
+
+
 class RetailSession:
     """Retail Firefox 159 with Marionette, headed, one profile; closed with its whole tree."""
 
@@ -271,6 +297,14 @@ class RetailSession:
         self._profile: Optional[str] = None
         self._marionette = None
         self._display: Optional[OwnDisplay] = None
+        self._since = time.time()
+        self._crash_kept = False
+        _crash_cores.lift_the_core_limit_of_the_session()      # a script that runs outside pytest leaves no core without it
+
+    def _keep_crash(self, code: Optional[int]) -> None:
+        if not self._crash_kept and code is not None and code < 0:
+            self._crash_kept = True
+            keep_the_retail_crash(self.executable, code, self._since)
 
     def __enter__(self) -> "RetailSession":
         import webfont_probe
@@ -345,7 +379,9 @@ class RetailSession:
         except OSError:      # the browser closed the connection before it answered: it is going
             pass
         try:
-            return self._process.wait(seconds)
+            code = self._process.wait(seconds)
+            self._keep_crash(code)
+            return code
         except subprocess.TimeoutExpired as failure:
             raise RuntimeError("the retail browser did not end in %.0f s after Marionette:Quit" % seconds) from failure
 
@@ -354,6 +390,7 @@ class RetailSession:
             self._marionette.close()
         stuck: List[int] = []
         if self._process is not None:
+            self._keep_crash(self._process.poll())      # ended by itself, before we kill what is left of the session
             stuck = end_session_processes(self._process.pid if self._process.poll() is None else None, self._profile, SESSION_END_DEADLINE_S)
             try:
                 self._process.wait(SESSION_END_DEADLINE_S)
