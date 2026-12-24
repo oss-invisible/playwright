@@ -7893,9 +7893,10 @@ class BrowserDispatcher(Dispatcher):
             follow = self._follows(params)
             params = self._given_the_session_s_values(params)
             try:
-                self._apply_context_options(context_id, params)
+                # The two worlds are declared first, so the proxy stays the last command about the context.
                 self.conn.send("Browser.setInitScripts",
                                _address(context_id, {"scripts": init_script_list(())}), timeout=None)
+                self._apply_context_options(context_id, params)
             except BaseException:
                 # A context whose birth failed is not followed (`exit_follow.py`): it would stay "in birth" for the life of the browser.
                 self.exit_follow.forget(context_id)
@@ -8380,8 +8381,8 @@ class BrowserDispatcher(Dispatcher):
             written = params
             params = self._given_the_session_s_values(params, session=session_context)
             self.exit_follow.default_written = written if session else None
-            self._apply_context_options(None, params)
             self.conn.send("Browser.setInitScripts", {"scripts": init_script_list(())}, timeout=None)
+            self._apply_context_options(None, params)
             context = BrowserContextDispatcher(self.server, self, params, None)
             context.follows = follow
             self.contexts.append(context)
