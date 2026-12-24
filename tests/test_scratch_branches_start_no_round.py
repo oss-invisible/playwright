@@ -1,4 +1,4 @@
-"""A branch that is never merged (probe/**, proof/**, study/**, caccia/**) starts no round on its pushes, and no pull request from
+"""A branch of probe/**, proof/**, study/**, caccia/**, tmp/**, retail/** or e78/** starts no round on its pushes, and no pull request from
 one goes without a round."""
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ import pytest
 pytestmark = pytest.mark.unit
 
 WORKFLOWS = Path(__file__).resolve().parents[1] / ".github" / "workflows"
-SCRATCH = ("probe", "proof", "study", "caccia")
+SCRATCH = ("probe", "proof", "study", "caccia", "tmp", "retail", "e78")
 
 
 def _text(name: str) -> str:
@@ -42,6 +42,6 @@ def test_a_pull_request_into_a_release_line_from_a_scratch_branch_is_refused():
     text = _text("scratch-branches.yml")
     assert refuses_the_scratch_branches(text)
     assert "HEAD: ${{ github.head_ref }}" in text
-    for broken in (text.replace("|caccia/*", ""), text.replace("exit 1", "exit 0"),
+    for broken in (text.replace("|e78/*", ""), text.replace("exit 1", "exit 0"),
                    text.replace("['release/**']", "[main]")):
         assert not refuses_the_scratch_branches(broken)
