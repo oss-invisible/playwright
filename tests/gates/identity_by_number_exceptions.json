@@ -57,6 +57,12 @@
    "the descendants of a root the caller started and holds (not yet waited for), read in one look"
   ]
  },
+ "tests/_desktop_front.py": {
+  "by-number": [
+   2,
+   "the pid a window gives while it is on the screen, read in the same look: its process is alive as long as the window; the name and the environment are printed as evidence, and a process that is gone reads as gone"
+  ]
+ },
  "tests/_dualstack_machine_resolver.py": {
   "by-number": [
    2,
