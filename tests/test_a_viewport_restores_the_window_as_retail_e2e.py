@@ -50,10 +50,27 @@ def _rows(scale):
     return {step: row for step, row in RETAIL["scales"][scale].items() if step != "first"}
 
 
-def _launch(firefox_binary, scale):
+#: At 150% and above the largest window of the capture (``resize_to_small``, 700 CSS px high) is taller than the work area of the panel of the capture,
+#: and a viewport that does not fit the usable area of the declared screen is refused. That row is read on a larger declared screen: what the page reads in
+#: a restored window (inner and outer size, its place, the origin of its content) is that of the window, not of the screen, so the expectations are the same.
+#: Every other row stays on the panel of the capture.
+TALLEST = "resize_to_small"
+LARGER_PANEL = (2560, 1440)
+
+
+def _walks(scale):
+    """The browsers one scale is read with, each as ``(panel, rows)``: the panel of the capture, and above 125% the larger one for the row it cannot
+    hold. The larger one walks every row in the order of the capture, so the row is reached from the same window as there."""
+    rows, panel = _rows(scale), RETAIL["capture"]["panel"]
+    if float(scale) < 1.5:
+        return [(panel, rows)]
+    return [(panel, {step: row for step, row in rows.items() if step != TALLEST}), (LARGER_PANEL, rows)]
+
+
+def _launch(firefox_binary, scale, panel=None):
     from invisible_playwright import InvisiblePlaywright
 
-    width, height = RETAIL["capture"]["panel"]
+    width, height = panel or RETAIL["capture"]["panel"]
     pin = {"screen.width": width, "screen.height": height, "screen.dpr": float(scale)}
     return InvisiblePlaywright(seed=42, pin=pin, binary_path=firefox_binary, headless=True, humanize=False)
 
@@ -76,35 +93,37 @@ def _check(reading, rows, row, label):
 def test_a_context_with_a_viewport_opens_a_restored_window(firefox_binary, scale):
     with Sites() as sites:
         sites.route("A", "/page", PAGE)
-        with _launch(firefox_binary, scale) as browser:
-            for step, row in _rows(scale).items():
-                context = browser.new_context(viewport={"width": row["iw"], "height": row["ih"]})
-                try:
-                    page = context.new_page()
-                    page.goto(sites.url("A", "/page"), wait_until="load", timeout=30000)
-                    reading = settled(page, lambda page=page: page.evaluate(READ))
-                    _check(reading, RETAIL["scales"][scale], row, "scale %s, new_context(viewport=%sx%s)" % (scale, row["iw"], row["ih"]))
-                finally:
-                    context.close()
+        for panel, rows in _walks(scale):
+            with _launch(firefox_binary, scale, panel) as browser:
+                for step, row in rows.items():
+                    context = browser.new_context(viewport={"width": row["iw"], "height": row["ih"]})
+                    try:
+                        page = context.new_page()
+                        page.goto(sites.url("A", "/page"), wait_until="load", timeout=30000)
+                        reading = settled(page, lambda page=page: page.evaluate(READ))
+                        _check(reading, RETAIL["scales"][scale], row, "scale %s on %r, new_context(viewport=%sx%s)" % (scale, panel, row["iw"], row["ih"]))
+                    finally:
+                        context.close()
 
 
 @pytest.mark.parametrize("scale", SCALES)
 def test_set_viewport_size_restores_the_window_with_one_resize(firefox_binary, scale):
     with Sites() as sites:
         sites.route("A", "/page", PAGE)
-        with _launch(firefox_binary, scale) as browser:
-            page = browser.new_page()
-            page.goto(sites.url("A", "/page"), wait_until="load", timeout=30000)
-            settled(page, lambda: page.evaluate(READ))
-            for step, row in _rows(scale).items():
-                page.evaluate("() => { window.__events.length = 0; }")
-                page.set_viewport_size({"width": row["iw"], "height": row["ih"]})
-                wait_for(page, lambda: page.evaluate("() => window.__events.includes('visualViewport.resize')"), DEADLINE_S)
-                reading = settled(page, lambda: page.evaluate(READ))
-                label = "scale %s, set_viewport_size %sx%s (%s)" % (scale, row["iw"], row["ih"], step)
-                _check(reading, RETAIL["scales"][scale], row, label)
-                retail = [kind for kind in row["events"] if not kind.startswith("media.")]
-                assert reading["events"] == retail, "%s: the page saw %r, retail sees %r" % (label, reading["events"], retail)
+        for panel, rows in _walks(scale):
+            with _launch(firefox_binary, scale, panel) as browser:
+                page = browser.new_page()
+                page.goto(sites.url("A", "/page"), wait_until="load", timeout=30000)
+                settled(page, lambda page=page: page.evaluate(READ))
+                for step, row in rows.items():
+                    page.evaluate("() => { window.__events.length = 0; }")
+                    page.set_viewport_size({"width": row["iw"], "height": row["ih"]})
+                    wait_for(page, lambda page=page: page.evaluate("() => window.__events.includes('visualViewport.resize')"), DEADLINE_S)
+                    reading = settled(page, lambda page=page: page.evaluate(READ))
+                    label = "scale %s on %r, set_viewport_size %sx%s (%s)" % (scale, panel, row["iw"], row["ih"], step)
+                    _check(reading, RETAIL["scales"][scale], row, label)
+                    retail = [kind for kind in row["events"] if not kind.startswith("media.")]
+                    assert reading["events"] == retail, "%s: the page saw %r, retail sees %r" % (label, reading["events"], retail)
 
 
 @pytest.mark.parametrize("scale", SCALES)
