@@ -17,6 +17,7 @@ import os
 import platform
 import shutil
 import signal
+import socket
 import subprocess
 import sys
 import tempfile
@@ -182,26 +183,56 @@ def address(url: str) -> str:
     return f"http://{host}:8000{url}"
 
 
+# Every port of `wpt serve`, fixed. Its own configuration leaves most of them "auto": it picks each one by binding and
+# releasing it, so two servers can get the same number, and the one that loses the bind stops all of them seconds after
+# the first answered. All are below the ports a system hands out on its own.
+SERVE_PORTS = {
+    "http": [8000, 8001],
+    "http-local": [8002],
+    "http-public": [8003],
+    "https": [8443, 8444],
+    "https-local": [8445],
+    "https-public": [8446],
+    "h2": [9000],
+    "ws": [8004],
+    "wss": [8447],
+    "webtransport-h3": [11000],  # UDP
+    "dns": [8053],  # not started here
+}
+NOT_LISTENING_ON_TCP = {"webtransport-h3", "dns"}
+
+
+def listening(port: int) -> bool:
+    try:
+        with socket.create_connection(("127.0.0.1", port), timeout=10):
+            return True
+    except OSError:
+        return False
+
+
 @contextlib.contextmanager
 def server(root: Path, venv: Path, reports: Path, log_path: Path):
     shutil.copyfile(HERE / "report.js", root / "resources" / "testharnessreport.js")
     (root / "_invpw").mkdir(exist_ok=True)
     shutil.copyfile(HERE / "collect.py", root / "_invpw" / "collect.py")
     shutil.copyfile(HERE / "opening.https.html", root / "_invpw" / "opening.https.html")  # our own page of readings, for --pages
+    (root / "_invpw" / "config.json").write_text(json.dumps({"ports": SERVE_PORTS}), encoding="utf-8")
     env = dict(os.environ, INVPW_WPT_REPORTS=str(reports))
     with open(log_path, "wb") as log:
-        process = subprocess.Popen([sys.executable, "wpt", "--skip-venv-setup", "--venv", str(venv), "serve", "--webtransport-h3"], cwd=root, env=env, stdout=log, stderr=log, start_new_session=True)
+        process = subprocess.Popen([sys.executable, "wpt", "--skip-venv-setup", "--venv", str(venv), "serve", "--webtransport-h3", "--config", str(Path("_invpw", "config.json"))], cwd=root, env=env, stdout=log, stderr=log, start_new_session=True)
         try:
             end = time.monotonic() + 120
             while True:
                 try:
                     urllib.request.urlopen("http://web-platform.test:8000/resources/testharness.js", timeout=10).read()
-                    break
+                    if all(listening(port) for name, ports in SERVE_PORTS.items() if name not in NOT_LISTENING_ON_TCP for port in ports):
+                        break
                 except OSError:
-                    if process.poll() is not None or time.monotonic() > end:
-                        log.flush()
-                        raise RuntimeError("the test server did not start:\n" + log_path.read_text(errors="replace")[-4000:])
-                    time.sleep(0.5)
+                    pass
+                if process.poll() is not None or time.monotonic() > end:
+                    log.flush()
+                    raise RuntimeError("the test server did not start:\n" + log_path.read_text(errors="replace")[-4000:])
+                time.sleep(0.5)
             yield
         finally:
             if os.name == "nt":
