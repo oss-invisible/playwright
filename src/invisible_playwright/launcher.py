@@ -14,7 +14,7 @@ from invisible_core import SessionLocale, persona_cookies, prepare_session_geo, 
 from ._engine import assert_wire_version, resolve_executable
 from invisible_core import configure_proxy as _configure_proxy_shared
 from invisible_core.persona_file import pin_of_profile
-from invisible_core.process import SessionToken
+from invisible_core.process import SessionToken, guard_for
 from ._juggler._reaped import final_reap
 
 
@@ -269,6 +269,7 @@ class InvisiblePlaywright(_session.CommonLaunch):
         # __enter__ so that _teardown - which runs on the failure path too,
         # before __enter__ has got anywhere - always finds them.
         self._session_token = SessionToken()
+        self._lifetime_guard = guard_for()
         # The exit (`self._exit`, the core's `Exit`) is measured at launch (see
         # __enter__) and the guard against drift compares it with the exit now.
         # The host network the engine reads is declared from it when the
@@ -607,7 +608,7 @@ class InvisiblePlaywright(_session.CommonLaunch):
         # silence. Only processes positively identified as ours are touched.
         if self._session_token:
             try:
-                final_reap(self._session_token)
+                final_reap(self._lifetime_guard, self._session_token)
             except Exception:
                 pass
             self._session_token = SessionToken()

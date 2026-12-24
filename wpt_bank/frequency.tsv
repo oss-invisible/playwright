@@ -1,9 +1,0 @@
-# pages whose outcomes retail does not settle, judged by how often each comes (the rule: the head of judge.py)
-url
-/content-security-policy/img-src/img-src-none-blocks-css-background-image.html
-/fetch/api/redirect/redirect-keepalive.https.any.html
-/fetch/fetch-later/quota/cross-origin-iframe/multiple-iframes.https.window.html
-/fetch/fetch-later/quota/cross-origin-iframe/small-payload.https.window.html
-/resource-timing/object-not-found-after-TAO-cross-origin-redirect.html
-/webrtc/RTCDataChannel-close.html
-/webrtc/RTCIceTransport.html?rest

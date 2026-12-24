@@ -139,13 +139,13 @@ browser's own interface, in CSS pixels: a pinned 1366x768 screen at 100% has 136
 | Key | Type | Example | Notes |
 |-----|------|---------|-------|
 | `hardware.concurrency` | int | `16` | [`navigator.hardwareConcurrency`](https://developer.mozilla.org/en-US/docs/Web/API/Navigator/hardwareConcurrency). Unpinned, it is a thread count of the family of processors the device comes with. A pin must be an even count of at least 2 and, beside an integrated GPU, a thread count of a processor of its family; another count is refused. |
-| `hardware.storage_quota_mb` | int | `10240` | `navigator.storage.estimate().quota / 1024**2`. Unpinned, it is the 10 GiB group cap Firefox gives on a disk of 100 GiB or more. A pin may be less, as on a small disk, but must be at least 10 and at most 10240; another value is refused. |
-| `hardware.disk_capacity_kib` | int | from the disk drawn | The size of the volume that holds the profile, in KiB: every storage limit of Firefox starts from it. Unpinned, it is the volume of a disk of a size that is sold, drawn from the seed; with `hardware.storage_quota_mb` pinned under `10240`, it is ten times that quota. Pinned alone, the quota is derived from it: a tenth, at most `10240` MB. Pinned together with `hardware.storage_quota_mb`, both must give the same quota, or the pin is refused. |
+| `hardware.storage_quota_mb` | int | `10240` | `navigator.storage.estimate().quota / 1024**2`. Unpinned, it is the 10 GiB group cap Firefox gives on a disk of 100 GiB or more. A pin may be less, as on a small disk, but must be over 0 and at most 10240; another value is refused. |
 | `hardware.max_touch_points` | int | `0` | `navigator.maxTouchPoints`. `0` is what a desktop without a touchscreen reports, which is what the personas claim; it was a constant compiled into the binary until 2026-08-08, correct but not inspectable and not overridable. `new_context(has_touch=True)` is refused while it is `0`. |
 | `hardware.voices` | str | *(the session language's voices)* | The speechSynthesis voice list, as the engine parses it: `name\|lang\|default\|localService`, comma separated. Unpinned, it follows the session's first language: English gives the English (United States) set, Italian the set of a Windows with English UI and Italian added, as measured on one; a language without a measured set keeps the English one, because a table has to be measured on a real install, not invented. A pin wins over the table. |
 | `hardware.fake_media_devices` | bool | `True` | One fake audio input and one fake video input on every host, so `enumerateDevices` does not report the machine's real hardware. Measured in a secure context (about:blank is not one, and measuring there made the two hosts look like they agreed because both returned nothing): Linux enumerated 0 real devices and Windows 2. |
 | `hardware.media_enumeration_ms` | int | `412` | How long the first `navigator.mediaDevices.enumerateDevices()` of a session takes, in ms. With `fake_media_devices` the engine no longer asks the host's audio stack for its speakers, whose time it was (15-40 ms on Linux, about 300 on Windows), and answers after this long on every host; later calls are fast, as in Firefox. Drawn from the seed between 240 and 640, the range retail Windows Firefox took on one machine in two states. Ignored with real devices. Needs firefox-45. |
 | `hardware.storage_enabled` | bool | `True` | Whether cookies, localStorage, sessionStorage and indexedDB all work. One field for four booleans because Gecko exposes them through two levers, not four. They used to be true because nobody touched `network.cookie.cookieBehavior` or `dom.storage.enabled`, i.e. because the upstream defaults happened to be right. |
+| `hardware.generics` | str | *(20 rows)* | The CSS generic families, as `generic\|lang\|family` records separated by newlines. It was ten rows compiled into gfxPlatformFontList.cpp; the `x-math` row is load-bearing and easy to lose, because without it every MathML glyph renders in Times New Roman on every host, which no cross-OS gate can see. |
 | `hardware.reduced_motion` | bool | `False` | `prefers-reduced-motion`: Windows' "Show animations" off. A content-exposed media feature that read the HOST through different code on each platform; Firefox reads the generic pref before the native path. |
 | `hardware.reduced_transparency` | bool | `False` | `prefers-reduced-transparency`: Windows' "Transparency effects" off. Same reading. |
 | `hardware.inverted_colors` | bool | `False` | `inverted-colors`. Same reading. |
@@ -162,10 +162,8 @@ share of Windows outputs is measured. Another output is a pin.
 | Key | Type | Example | Notes |
 |-----|------|---------|-------|
 | `audio.sample_rate` | int | `48000`, `44100` | `AudioContext.sampleRate`. |
-| `audio.output_latency_ms` | int | `22`, `32`, `42` | `AudioContext.outputLatency * 1000`. |
+| `audio.output_latency_ms` | int | `20` | `AudioContext.outputLatency * 1000`. |
 | `audio.max_channel_count` | int | `2`, `6`, `8` | `AudioDestinationNode.maxChannelCount`. |
-| `audio.start_delay_min_ms` | int | `137` | Lower bound of the time the first audio stream takes to start, in milliseconds. |
-| `audio.start_delay_max_ms` | int | `552` | Upper bound of the same time. |
 
 ### `codec.*` (booleans)
 
@@ -182,7 +180,7 @@ Not sampled: the four are on in every Firefox on Windows. A pin of `true` is the
 
 | Key | Type | Example | Notes |
 |-----|------|---------|-------|
-| `webgl.render_noise_seed` | int | `9` | The seed of the WebGL noise, computed in the shaders; no byte changes when a canvas is read. From 1 to 2^31 - 1; `0` (the engine reads it as spoofing off) is refused. |
+| `webgl.render_noise_seed` | int | `9` | The seed of the canvas and WebGL readback noise. Unpinned, it is one of the values the core measured as clean. A pin must be one of those values; any other, and `0` (the engine reads it as noise and spoofing off), is refused. |
 
 `webgl.msaa_samples` is not a pin. It was one until 2026-09-15,
 and pinning it did nothing on Windows: the emitted sample count is held at 4 so
@@ -210,7 +208,7 @@ would be the signal. They are pinnable for A/B work, not for realism.
 | `font.dialog_family` | str | `"MS Shell Dlg 2"` | The family of the form-control fonts, `-moz-button`, `-moz-field` and `-moz-list`, which is not the shell font: Windows Firefox builds them from the message font under the name "MS Shell Dlg 2", and a page reads it with one `getComputedStyle(input).fontFamily`. |
 | `font.ui_size` | str | `"12"` | **A string, not an int.** Gecko reads this pref through `Preferences::GetFloat`, which parses the value from its text form; an int is not rejected, it is ignored, and the UI silently falls back to 16px. |
 | `font.monospace_size` | int | `13` | Default monospace size. Firefox ships 13 on Windows and 12 in its Unix block, and the gap is directly readable as the width of the `monospace` generic at the default size. |
-| `font.alpha_ladder` | tuple of int | `(0, 18, 35, ..., 255)` | The distinct alpha levels a Windows rasteriser leaves on an antialiased glyph edge, ascending, first `0` and last `255` so a fully transparent or fully opaque pixel never moves. The engine snaps the coverage of glyph edges onto these. An empty tuple disables the snap, which is what you want when measuring what the unsnapped edge looks like. |
+| `font.alpha_ladder` | tuple of int | `(0, 18, 35, ..., 255)` | The distinct alpha levels a Windows rasteriser leaves on an antialiased glyph edge, ascending, first `0` and last `255` so a fully transparent or fully opaque pixel never moves. Canvas readback snaps onto these. An empty tuple disables the snap, which is what you want when measuring what the unsnapped edge looks like. |
 | `font.manifest` | str | *(the bundled manifest)* | The whole font manifest the engine parses: families, per-face vertical metrics, the alias table, the coverage ladder and the per-script fallback lists. Pin it to hand the engine a different font surface without rebuilding it. An empty string tells the engine to use the copy in its own directory. |
 | `font.cleartype_gamma` | int | `2200` | DirectWrite's text gamma, x1000. One of six values the engine used to read from `IDWriteRenderingParams`, i.e. from the machine's own ClearType settings, which differ per monitor and per user. |
 | `font.cleartype_contrast` | int | `100` | Enhanced contrast level, x100. |
@@ -240,6 +238,7 @@ defaults, and they are not sampled.
 | `desktop.document_colors` | int | `0` | When the page's colours give way to the system's: `0`, the Windows default, only under a high-contrast theme. |
 | `desktop.select_styling` | bool | `True` | A page may style a `<select>`'s popup, as on Windows. |
 | `desktop.word_select_eats_space` | bool | `True` | A double click selects the word and the space after it, as on Windows; a page reads it with `getSelection()` after a real double click. |
+| `desktop.srgb_output` | bool | `True` | Tagged images are converted to sRGB instead of the host monitor's colour profile, which a small canvas reads back. |
 | `desktop.os_client_certs` | bool | `False` | Whether the operating system's personal certificates answer a server that asks for one. Off: the persona has none. |
 | `desktop.theme_accent` | bool | `False` | Whether the page-visible `AccentColor` follows the desktop theme's accent; on Windows it does not. |
 | `desktop.hour_cycle` | int | `0` | The clock format, `0` meaning the locale decides, as on Windows; otherwise the host's 12/24-hour setting changes every `toLocaleTimeString()`. |

@@ -48,7 +48,6 @@ import _proxy_lab as lab_of
 import _trr_columns as shared
 from _doh_servers import QTYPE_HTTPS
 from _dualstack_dns import encode_https
-from _lab_timeline import timeline
 from _proxy_lab import Lab, LabProxy, ours_tab, retail_tab
 from _stock_twin import BrokenControl
 
@@ -156,7 +155,6 @@ def test_an_http_page_in_a_connect_to_its_origin_reads_as_retail_does_in_the_abs
             raise BrokenControl("retail Firefox 159 behind the HTTP lab proxy did not send the page of the origin in the absolute form (%s), so the lab does not make retail send what a user at home sends and this says nothing about ours. %s" % (", ".join(wrong), everything))
         with ours_tab(lab, "http", lab.trust_model(), tmp_path) as (evaluate, _pause, goto, proxy):
             readings[labels[4]] = _read_behind(lab, goto, evaluate, proxy, names[labels[4]])
-            seen = timeline(lab.doh, [proxy])
             port_80 = [(str(r.get("command")), str(r.get("target")), r.get("outcome")) for r in proxy.records if r.get("port") == 80]
         listing = "; ".join(_line(label, readings[label]) for label in labels[2:])
         if not _only(readings[labels[4]], TUNNEL, (lab.page_port, lab.site_port)):
@@ -170,7 +168,7 @@ def test_an_http_page_in_a_connect_to_its_origin_reads_as_retail_does_in_the_abs
         ours_verdict, direct_verdict = (ours_reading["protocol"], ours_reading["served"]), (direct_reading["protocol"], direct_reading["served"])
         assert ours_verdict == direct_verdict, (
             "ours behind an HTTP proxy, in a CONNECT to the origin, did not read what retail Firefox 159 of a user at home reads for a page whose origin has an HTTPS record (retail, directly connected, TRR 3: %s; ours: %s). "
-            "For reference, retail behind the proxy in the absolute form read: native resolver %s, TRR 3 %s. %s\n  %s"
-            % (direct_verdict, ours_verdict, (native_reading["protocol"], native_reading["served"]), (trr3_reading["protocol"], trr3_reading["served"]), listing, seen))
+            "For reference, retail behind the proxy in the absolute form read: native resolver %s, TRR 3 %s. %s"
+            % (direct_verdict, ours_verdict, (native_reading["protocol"], native_reading["served"]), (trr3_reading["protocol"], trr3_reading["served"]), listing))
     finally:
         lab.close()

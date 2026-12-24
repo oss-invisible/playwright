@@ -87,9 +87,7 @@ def _clean_env(base=None):
     just with the sign flipped.
     """
     env = dict(os.environ if base is None else base)
-    # Only what was INHERITED: a value the caller wrote over the inherited one (the private cache of the fixture) is the
-    # subject of the run, and taking it out sends the run back to the developer's real cache.
-    removed = [k for k in _LEAKS if k in env and (base is None or env[k] == os.environ.get(k))]
+    removed = [k for k in _LEAKS if k in env]
     for k in removed:
         env.pop(k, None)
     return env, removed

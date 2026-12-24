@@ -144,7 +144,7 @@ with InvisiblePlaywright(seed=99, proxy=proxy_jp) as browser: ...
 ```
 
 Each launch resolves its own timezone and locale from its own exit, and each carries a
-different WebGL drawing, GPU, font set and audio latency because those come from the seed.
+different canvas, GPU, font set and audio profile because those come from the seed.
 
 It costs more. Several browser processes use more memory than several contexts in one,
 and that is the real trade. The question to ask is which resource you are short of: if it

@@ -157,7 +157,7 @@ def read_canvas(page):
         ctx.textBaseline = 'top';
         ctx.font = '14px Arial';
         ctx.fillText('trust-score-probe', 2, 2);
-        return Array.from(ctx.getImageData(0, 0, c.width, c.height).data).join();
+        return c.toDataURL();
     }""")
 
 sf = InvisiblePlaywright(seed=42)
@@ -179,7 +179,7 @@ where you put it, and what a consistency check rewards:
 
 ```python
 def canvas_for_seed(seed):
-    with InvisiblePlaywright(seed=seed, pin={"screen.dpr": 1.0}) as browser:
+    with InvisiblePlaywright(seed=seed) as browser:
         page = browser.new_page()
         page.goto("https://example.com")
         return read_canvas(page)
@@ -188,15 +188,12 @@ a = canvas_for_seed(42)
 b = canvas_for_seed(42)   # same seed, relaunched
 c = canvas_for_seed(7)    # a different identity
 
-assert a == b   # same seed reproduces the same pixels
-assert a == c   # the 2D canvas carries no noise, so another seed draws the same
+assert a == b   # same seed reproduces the same machine
+assert a != c   # a different seed is a different, still-consistent machine
 ```
 
-Measured this way, the same seed reproduces byte-identical canvas pixels run after run on
-one machine. Another seed gives the same 2D pixels at the same display scale, as two real
-PCs with the same hardware would; the seed shows in the WebGL drawing and in the rest of
-the device. The script reads `getImageData`, because the `toDataURL` string carries a PNG
-chunk with a random key per session, as in a stock Firefox.
+Measured this way, the same seed reproduces byte-identical canvas output run after run,
+and a different seed produces a different value that is itself internally consistent.
 That reproducibility is what lets you attribute a score change to the one thing you
 changed. If you have not passed a seed, log `sf.seed` from the instance first so a run
 that scored interestingly can be replayed exactly.
@@ -251,8 +248,9 @@ change.
   on tampering, [FingerprintJS](https://github.com/fingerprintjs/fingerprintjs) on
   the hashed visitor ID and its confidence, and [reCAPTCHA v3](https://developers.google.com/recaptcha/docs/v3)
   on the behavioural score, retrieved 2026-08-28.
-- This package's tests, which check that a canvas reads as drawn and that the WebGL
-  shaders carry the seed.
+- This project's own reproducibility measurements: identical seed reproduces
+  byte-identical canvas output within and across sessions, which is the property a
+  consistency check rewards.
 
 **See also:** [how a consistency checker decides you are lying](consistency-checker-explained.md) for the
 consistency axis, [why a fresh browser scores low on reCAPTCHA v3](recaptcha-v3-score.md)

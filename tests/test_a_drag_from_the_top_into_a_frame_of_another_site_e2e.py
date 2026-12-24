@@ -116,7 +116,7 @@ def test_a_drag_from_the_top_into_a_frame_of_another_site_ends_as_on_stock(firef
     with Sites() as sites:
         sites.route("A", "/page", lambda handler: TOP % sites.url("B", "/drop"))
         sites.route("B", "/drop", FRAME)
-        stock, ours = run_twin(case, firefox_binary, lambda page, chrome: _steps(sites, page, chrome), reads_focus=True)
+        stock, ours = run_twin(case, firefox_binary, lambda page, chrome: _steps(sites, page, chrome))
     for kind in DROPS:
         record_property("recorded_differences_%s" % kind, "\n".join(recorded(stock["measured"][kind], ours["measured"][kind], kind, "%s drop" % kind)))
         message = verdict(case, kind, stock["measured"][kind], ours["measured"][kind])

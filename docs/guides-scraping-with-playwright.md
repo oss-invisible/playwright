@@ -67,7 +67,7 @@ for the model that orders the rest, then pick the task you have.
 - [How to scrape HTML tables with Playwright](how-to-scrape-html-tables-playwright.md) - Pull the whole table in one evaluate_all call, extract before navigating so no rows drop.
 - [How to extract clean article text with Playwright](how-to-extract-clean-article-text-playwright.md) - Wait for the body, run a readability pass over page.content() to drop nav, ads and chrome.
 - [How to scrape news article text with Playwright](how-to-scrape-news-article-text-playwright.md) - Pull headline, author and date from JSON-LD, isolate the article node, strip boilerplate.
-- [Extract data from canvas charts with Playwright](how-to-extract-data-from-canvas-charts-playwright.md) - Read the data XHR or the chart library's JS state, not the pixels.
+- [Extract data from canvas charts with Playwright](how-to-extract-data-from-canvas-charts-playwright.md) - Read the data XHR or the chart library's JS state, not the noised pixels.
 - [How to capture XHR and API responses in Playwright](how-to-capture-xhr-api-responses-playwright.md) - Capture JSON with page.on('response') and page.route() instead of parsing HTML.
 - [How to scrape RSS and Atom feeds with Playwright](how-to-scrape-rss-atom-feeds-playwright.md) - Find the feed URL, fetch the XML through the browser, and parse both schemas.
 
@@ -79,7 +79,7 @@ for the model that orders the rest, then pick the task you have.
 - [How to scrape image galleries with Playwright](how-to-scrape-image-galleries-playwright.md) - Scroll to trigger lazy tiles, take the widest srcset, open the lightbox for full-res.
 - [Scrape lazy-loaded images with Playwright](how-to-scrape-lazy-loaded-images-playwright.md) - Read the data-src attribute off the DOM: no scrolling, no downloads. Scroll fallback included.
 - [How to scrape video listings and metadata with Playwright](how-to-scrape-video-listings-and-metadata-playwright.md) - Pull exact duration, views and upload date from JSON-LD, fall back to overlays, page the grid.
-- [How to take full-page screenshots with Playwright](how-to-take-full-page-screenshots-playwright.md) - Full-page capture, the lazy-content traps, and how to confirm the image is the real page.
+- [How to take full-page screenshots with Playwright](how-to-take-full-page-screenshots-playwright.md) - Captured pixels are the true rendered image while the same page's canvas fingerprint is substituted.
 - [How to generate a PDF with Playwright and Firefox](how-to-generate-pdf-with-playwright-firefox.md) - page.pdf() is Chromium-only; why it is unavailable, plus two capture routes that run on Firefox.
 
 ## Products, prices and shopping

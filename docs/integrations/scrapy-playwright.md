@@ -128,11 +128,6 @@ PLAYWRIGHT_CONTEXTS = {
 }
 ```
 
-**The browser's own headless mode is not supported for normal use.** In it Firefox draws without a window and builds a
-screen of its own, so a page reads a screen of 1366x768 instead of the one the preferences declare. Launch it with a
-window. To keep the window out of sight, give it a display of its own (on Linux, `xvfb-run` in front of the command),
-or use the Python wrapper, whose `headless=True` means exactly that: a normal window on a hidden surface.
-
 `launch_persistent_context` with these arguments is what this project tests; the
 Scrapy wiring around it is not tested here. The launch is headed, so a Linux server
 needs a display, for example `xvfb-run`.

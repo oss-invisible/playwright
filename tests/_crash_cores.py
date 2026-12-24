@@ -17,10 +17,6 @@ code wanted from a bad access. The core can: `gMozCrashReason` says the reason o
   atomic rename: of two tests that see it, one only gets it), and only then reads and deletes it; the other test notes that the core was taken. Before,
   a passing test beside a failing one deleted the cores it saw unread, the failing test's own among them: in run 47733526136 (playwright PR 626, Linux
   part 1) the bare launch's browser crashed in a thread `pool`, and gdb found `core.pool.87315` gone while it opened it.
-* A CORE A TEST MADE FOR ITSELF IS ITS OWN. A test that crashes a process on purpose names the crashing thread `own-<something>` and sets `$INVPW_CORE_OWNER` to
-  that name: only a phase run with that value sees the core, and it sees no other, so the test takes no core of another worker either. Without it the teardown of a passing test of another worker took it before the failing phase looked:
-  in run 51347071607 (gate, wrapper.unit.all.linux) the core of the fake engine (`core.python.34038`) was read after a passing test and the test that made it
-  found none.
 * `gdb_text(core, into)`: the one gdb path of the tests: the executable is the one the core's header names (else `$INVPW_BINARY_PATH`), and the text holds the
   backtrace of every thread, their names, the signal's address, `gMozCrashReason`, the registers, the shared libraries with their addresses and build ids, and the
   mappings. Only the text is kept: a core of the engine is hundreds of MB.
@@ -50,8 +46,6 @@ AFTER_PASSING = "after-passing-tests.txt"
 AFTER_PASSING_FOLDER = "after-passing"
 #: The prefix of a core a test has taken (renamed): `core*` no longer matches it, so no other test sees it.
 CLAIMED = "claimed."
-#: The start of the thread name (`%e` of `core.%e.%p.%t`, at most 15 characters) of a process a test crashes for itself; `$INVPW_CORE_OWNER` holds the whole name.
-OWNED = "own-"
 #: How long gdb may take to read a core of the engine, and to read its header only.
 GDB_TIMEOUT_S = 600
 HEADER_TIMEOUT_S = 120
@@ -128,17 +122,7 @@ def _cores():
     where = os.environ.get("INVPW_CORE_DIR")
     if not where or not Path(where).is_dir():
         return None, []
-    owner = os.environ.get("INVPW_CORE_OWNER")
-    seen = (path for path in Path(where).glob("core*") if path.is_file() and _visible_to(path.name, owner))
-    return Path(where), sorted(seen, key=lambda path: path.stat().st_mtime)
-
-
-def _visible_to(name, owner):
-    """A test with its own name (`owner`) sees only its cores, a test without one every core but those. A core name without a thread name (`core`, `core.<pid>`) is seen by both."""
-    parts = name.split(".")
-    if len(parts) < 2 or parts[1].isdigit():
-        return True
-    return parts[1] == owner if owner else not parts[1].startswith(OWNED)
+    return Path(where), sorted((path for path in Path(where).glob("core*") if path.is_file()), key=lambda path: path.stat().st_mtime)
 
 
 def executable_of(core, command):

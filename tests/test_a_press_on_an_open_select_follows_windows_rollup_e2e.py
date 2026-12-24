@@ -42,7 +42,7 @@ from typing import Any, Callable, Dict, Iterator, List, Tuple
 
 import pytest
 from _fission_frames import Sites, frame_of
-from _stock_twin import MARIONETTE_ARGS, PRODUCT_FOCUS_PREFS, Chrome
+from _stock_twin import MARIONETTE_ARGS, Chrome
 from _window_origin import CASES, DEADLINE_S, launch_case, observe, wait_for
 from test_a_select_dropdown_opens_at_its_element_e2e import CLOSE_JS
 
@@ -162,7 +162,7 @@ def ev(*rows: Tuple[str, str]) -> List[List[Any]]:
 def _session(firefox_binary: str, monkeypatch, case: str) -> Iterator[Tuple[Any, Chrome, Sites]]:
     """Our browser on ``case`` with the pages served, and the chrome of it: ``(browser, chrome, sites)``. The first page is kept open (the window the chrome session waits for)."""
     monkeypatch.setenv("MOZ_REMOTE_ALLOW_SYSTEM_ACCESS", "1")      # the chrome-scope reads
-    with Sites() as sites, launch_case(firefox_binary, case, extra_args=MARIONETTE_ARGS, extra_prefs={**PRODUCT_FOCUS_PREFS, "marionette.port": 0}) as browser:
+    with Sites() as sites, launch_case(firefox_binary, case, extra_args=MARIONETTE_ARGS, extra_prefs={"marionette.port": 0}) as browser:
         sites.route("A", "/page", PAGE)
         sites.route("A", "/cross", lambda handler: CROSS.replace("@FRAME@", sites.url("B", "/frame")))
         sites.route("B", "/frame", FRAME)
@@ -200,25 +200,12 @@ def _heard(page: Any, want_events: List[List[Any]]) -> bool:
     return page.evaluate("() => window.__read()")["events"] == want_events
 
 
-#: Where the select is on the screen: whether the platform takes a press for one on the anchor is decided in whole CSS pixels of the screen, so it depends on the window's origin.
-PLACE_JS = """() => { const r = document.getElementById('s').getBoundingClientRect();
-  return {mozInnerScreenX, mozInnerScreenY, devicePixelRatio, select: [r.x, r.y, r.width, r.height]}; }"""
-
-
-def _past_the_double_click_time(page: Any) -> None:
-    """A second press within 500 ms and 4 pixels of the opening one is a WM_LBUTTONDBLCLK on Windows, which nsWindow::DealWithPopups does not take as a rollup (it lists the DOWN messages only). The retail records these cases
-    come from closed the popup with the second press, so their presses were further apart than that; the client's mouse waits the same."""
-    start = page.evaluate("performance.now()")
-    page.wait_for_function("start => performance.now() - start > 700", arg=start)  # past the declared double-click time
-
-
 def _open_select(page: Any, chrome: Chrome, at: Tuple[float, float] = ANCHOR_CENTRE) -> None:
     """Open the dropdown with a real click, wait for ``open`` in chrome and for the click's release to reach the page, then clear the page's events."""
     page.mouse.click(*at)
     assert wait_for(page, lambda: _states(chrome)["select"] == "open", DEADLINE_S), "the real click at %r did not open the dropdown (states %r)" % (at, _states(chrome))
     assert wait_for(page, lambda: any(row[0] == "click" for row in page.evaluate("() => window.__read()")["events"]), DEADLINE_S), (
         "the release of the click that opened the dropdown never reached the page (events %r)" % page.evaluate("() => window.__read()")["events"])
-    _past_the_double_click_time(page)
     page.evaluate("() => window.__reset()")
 
 
@@ -254,8 +241,7 @@ def test_a_press_on_the_anchor_of_an_open_select_is_not_heard_but_its_release_is
             with _fresh_page(browser, chrome, sites.url("A", "/page")) as page:
                 _open_select(page, chrome)
                 want = {"events": ev(("pointerup", "s"), ("mouseup", "s"), ("click", "s")), "select": "closed", "active": "s", "selectedIndex": 0}
-                label = "%s, %s (point sent %r, %s)" % (case, name, point, json.dumps(page.evaluate(PLACE_JS)))
-                problems.append(_press_case(page, chrome, label, lambda *, point=point: page.mouse.click(*point), want))
+                problems.append(_press_case(page, chrome, "%s, %s" % (case, name), lambda *, point=point: page.mouse.click(*point), want))
     assert not [p for p in problems if p], "a press on the anchor of the open dropdown did not roll it up as the platform does:\n  " + "\n  ".join(p for p in problems if p)
 
 
@@ -391,7 +377,6 @@ def test_a_press_on_the_input_of_an_open_datalist_reaches_the_page(firefox_binar
             page.mouse.click(*INPUT_CENTRE)
             page.keyboard.type("a")
             assert wait_for(page, lambda: _states(chrome)["autocomplete"] == "open", DEADLINE_S), "a click on the input and a typed letter did not open the datalist list (states %r)" % _states(chrome)
-            _past_the_double_click_time(page)
             page.evaluate("() => window.__reset()")
             want = {"events": ev(("pointerdown", "i"), ("mousedown", "i"), ("pointerup", "i"), ("mouseup", "i"), ("click", "i")), "active": "i"}
             problem = _press_case(page, chrome, "%s, a press on the input with the datalist open" % case, lambda: page.mouse.click(*INPUT_CENTRE), want)
@@ -416,7 +401,6 @@ def test_a_press_on_the_anchor_of_a_select_in_a_frame_of_another_site_is_heard_o
             page.mouse.click(*FRAME_ANCHOR_CENTRE)
             assert wait_for(page, lambda: _states(chrome)["select"] == "open", DEADLINE_S), "the real click on the select of the frame did not open the dropdown (states %r)" % _states(chrome)
             assert wait_for(page, lambda: any(row[0] == "click" for row in frame.evaluate("() => window.__read()")["events"]), DEADLINE_S), "the release of the opening click never reached the frame"
-            _past_the_double_click_time(page)
             page.evaluate("() => window.__reset()")
             frame.evaluate("() => window.__reset()")
 

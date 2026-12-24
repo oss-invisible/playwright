@@ -122,7 +122,7 @@ def test_a_poison_that_is_in_force_has_a_cache_for_the_real_folder_that_lacks_th
 
 
 @pytest.mark.parametrize("over, why", [
-    ({"listed_files": [BUNDLE + "/arial.ttf", BUNDLE + "/" + _module().MISSING_FACE_FILE]}, "lists " + _module().MISSING_FACE_FILE),
+    ({"listed_files": [BUNDLE + "/arial.ttf", BUNDLE + "/msgothic5_32.ttc"]}, "lists msgothic5_32.ttc"),
     ({"listed_files": []}, "lists no font"),
     ({"listed_files": ["/tmp/copy/arial.ttf"]}, "outside the real folder"),
     ({"cache_files": ["ffffffffffffffffffffffffffffffff-le64.cache-9"]}, "no cache named for the real folder"),

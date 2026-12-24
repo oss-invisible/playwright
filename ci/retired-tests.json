@@ -75,15 +75,6 @@
   "decided_by": "pm",
   "date": "2026-12-23"
  },
- {
-  "file": "tests/test_moz_element_paints_a_webgl_canvas_as_drawn_e2e.py",
-  "reason": "the engine no longer reads a canvas as drawn for -moz-element: no page can read those pixels, so the readers are Mozilla's again",
-  "decided_by": "pm",
-  "date": "2026-12-24",
-  "tests": {
-   "wrapper.e2e.suite.linux.3": 1,
-   "wrapper.e2e.suite.windows.2": 1
-  }
- },
- {"file": "tests/test_the_launch_writes_the_stun_list_of_its_session_as_the_pref_of_the_engine.py", "reason": "the engine no longer has the preference of the STUN server list: the STUN question at every new exit is removed, and the test of the launch writing that list goes with it", "date": "2026-12-24", "tests": {"wrapper.unit.all.linux": 5, "wrapper.unit.all.windows": 5}}
+  {"file": "tests/test_the_launch_writes_the_stun_list_of_its_session_as_the_pref_of_the_engine.py", "reason": "the engine no longer has the preference of the STUN server list: the STUN question at every new exit is removed, and the test of the launch writing that list goes with it", "date": "2026-12-24", "tests": {"wrapper.unit.all.linux": 5, "wrapper.unit.all.windows": 5}},
+  {"file": "tests/test_moz_element_paints_a_webgl_canvas_as_drawn_e2e.py", "reason": "the engine no longer has the readers of -moz-element painting a canvas: no page can read those pixels", "date": "2026-12-24", "tests": {"wrapper.e2e.suite.linux.3": 1, "wrapper.e2e.suite.windows.2": 1}}
 ]

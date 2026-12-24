@@ -151,7 +151,7 @@ The results endpoint is exactly the surface a board watches for that pattern, be
 human does not run four hundred location filters before breakfast.
 
 Here is where a stock automation browser quietly costs you coverage. If every launch
-produces a new random device (a different GPU string, a different WebGL drawing, a different
+produces a new random device (a different GPU string, a different canvas hash, a different
 screen), then today's request for "data engineer in Berlin" comes from a machine the site
 has never seen, even though you ran that exact query yesterday. A per-launch random
 identity turns a returning visitor into a new stranger on every sweep, and a board that

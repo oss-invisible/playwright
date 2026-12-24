@@ -50,13 +50,11 @@ import struct
 import tempfile
 import threading
 import time
-import weakref
 from pathlib import Path
 from typing import Callable, Dict, Iterable, List, NamedTuple, Optional, Sequence, Set, Tuple, Union
 from urllib.parse import parse_qs, urlsplit
 
 from _lab_echo import NoRoute, connect, is_destination, route
-from _lab_pki import LabCa, in_the_machine_store
 from _servers import LISTEN_QUEUE, taken_or_reset
 from _socks_servers import EXIT, UNKNOWN_NAME_REASON, Gateway, WEB_NAME, WHOAMI4, WHOAMI6, _REQUEST, echo_source_of
 from _tcp_nodelay import no_delay
@@ -82,10 +80,10 @@ DOH_PATH = "/dns-query"
 #: The two prefs that make a session use the FakeDoh as its provider (applied with ``extra_prefs``).
 DOH_PROVIDER_PREFS = {"network.trr.uri": "https://%s%s" % (DOH_HOST, DOH_PATH),
                       "network.trr.bootstrapAddr": DOH_BOOTSTRAP}
-#: The one time the engine gives the confirmation of the DoH of a road (read by ``StealthTRRWarm.cpp``; the product keeps Firefox's 6000 ms, the time Mozilla gives its own).
-CONFIRMATION_TIMEOUT_PREF = "network.trr.confirmation_timeout_ms"
+#: The time the engine gives the confirmation of the DoH of a road (read by ``StealthTRRWarm.cpp``; the product keeps Firefox's 1500 ms).
+CONFIRMATION_TIMEOUT_PREF = "network.trr.request_timeout_ms"
 #: A confirmation that runs out leaves the road without DoH, and the first load goes to the proxy by NAME while the next attempt is in flight: the designed behaviour
-#: (from engine 78 a navigation asks the DoH again, and its test comes with that engine). On a loaded runner 6000 ms can run out with a DoH that answers.
+#: (from engine 78 a navigation asks the DoH again, and its test comes with that engine). On a loaded runner 1500 ms can run out with a DoH that answers.
 CONFIRMATION_TIMEOUT_UNDER_ANY_LOAD_MS = 20000
 
 
@@ -240,28 +238,6 @@ def wait_until(predicate: Callable[[], object], timeout: float, step: float = 0.
 
 
 # ------------------------------------------------------------------------------------------------------ certificate
-#: The CA that signs the certificate of every ``FakeDoh``, one for the process (:func:`session_ca`), and the servers that still serve a leaf of it.
-_SESSION_CA: Optional[LabCa] = None
-_SESSION_CA_DIRECTORY: Optional[tempfile.TemporaryDirectory] = None
-_SERVING_THE_SESSION_CA: "weakref.WeakSet" = weakref.WeakSet()
-_LEAVES = itertools.count()
-
-
-def session_ca() -> LabCa:
-    """A real DoH provider has a certificate the browser trusts: the lab's is signed by this CA, which a launch behind a proxy finds in its
-    profile (``_lab_pki.trust_on_proxied_launches``)."""
-    global _SESSION_CA, _SESSION_CA_DIRECTORY
-    if _SESSION_CA is None:
-        _SESSION_CA_DIRECTORY = tempfile.TemporaryDirectory()
-        _SESSION_CA = LabCa(Path(_SESSION_CA_DIRECTORY.name), "lab DoH CA")
-    return _SESSION_CA
-
-
-def session_ca_in_use() -> Optional[LabCa]:
-    """The CA of the session while a ``FakeDoh`` that is open serves a leaf of it, else None."""
-    return _SESSION_CA if len(_SERVING_THE_SESSION_CA) else None
-
-
 def make_certificate(directory: Path, dns_names: Tuple[str, ...] = (DOH_HOST,),
                      ip_addresses: Tuple[str, ...] = ("127.0.0.1",)) -> Tuple[Path, Path]:
     """A self-signed certificate (EC P-256, 30 days) whose SAN covers ``dns_names`` and ``ip_addresses``.
@@ -360,8 +336,6 @@ class FakeDoh:
         #: ``{name: kind}`` (kind in :data:`FAILURE_KINDS`): the FIRST query of each type (A, AAAA...) for ``name`` is
         #: refused in that way; every later one is served as usual. Can be changed while the server runs.
         self.fail_first: Dict[str, str] = {k.lower().rstrip("."): v for k, v in (fail_first or {}).items()}
-        #: A kind of FAILURE_KINDS that refuses EVERY query from now on, or None: a DoH that was well and is not any more.
-        self.fail_all: Optional[str] = None
         for kind in self.fail_first.values():
             if kind not in FAILURE_KINDS:
                 raise ValueError("unknown failure kind %r, expected one of %s" % (kind, FAILURE_KINDS))
@@ -385,10 +359,6 @@ class FakeDoh:
         self.answer_events: List[Tuple[int, str, int, str, str]] = []
         #: Every query, in order.
         self.queries: List[DohQuery] = []
-        #: ``(name, type, time)`` of every query, in the order it arrived: ``time`` is ``time.perf_counter()`` when the query was read, before it is held or answered, on the clock of ``sent`` and of the lab proxies (:meth:`arrived_at`).
-        self.arrivals: List[Tuple[str, int, float]] = []
-        #: ``(name, type, time)`` of every question the client cancelled, on the same clock (``cancelled`` says how long it was held).
-        self.cancelled_at: List[Tuple[str, int, float]] = []
         #: The same questions, in the same order, as (name, type, connection): ``connection`` is what the one that handed the
         #: socket to :meth:`serve` called it (the index of the control connection of the gateway that carried the CONNECT to this
         #: DoH; None for a socket nobody named). It says WHICH connection carried each question, exactly, with no guess from ports.
@@ -419,8 +389,6 @@ class FakeDoh:
         self.connections: List[Tuple[str, str]] = []
         #: The TLS handshakes that did not complete (a client that refused the certificate): (via, error).
         self.tls_failures: List[Tuple[str, str]] = []
-        #: The handshakes refused because the client does not know the CA of the lab (the alert ``unknown_ca``): (:func:`lab_event`, via). It orders them against the CONNECTs a proxy recorded.
-        self.unknown_ca: List[Tuple[int, str]] = []
         #: Every HTTP request that was not a well-formed DoH query: (via, method, target, status).
         self.bad_requests: List[Tuple[str, str, str, int]] = []
         self._lock = threading.Lock()
@@ -433,11 +401,7 @@ class FakeDoh:
         #: The connections the server itself is ending (:meth:`drop`), marked BEFORE the socket is shut: what ends a connection of this set is the server, never the client.
         self._dropped: Set[ssl.SSLSocket] = set()
         self._dir = tempfile.TemporaryDirectory()
-        authority = session_ca()
-        leaf, key = authority.leaf("doh-%d" % next(_LEAVES), [DOH_HOST], ["127.0.0.1"], None)
-        self.certificate_path, self._key_path = Path(self._dir.name) / "doh-cert.pem", key
-        #: The leaf, then the CA: a client that reads this file as its roots verifies the server.
-        self.certificate_path.write_bytes(leaf.read_bytes() + authority.ca_pem.read_bytes())
+        self.certificate_path, self._key_path = make_certificate(Path(self._dir.name))
         self._context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         self._context.load_cert_chain(str(self.certificate_path), str(self._key_path))
         self._context.set_alpn_protocols(["h2", "http/1.1"] if self.offers_h2 else ["http/1.1"])
@@ -448,27 +412,18 @@ class FakeDoh:
         self.port: int = self._listener.getsockname()[1]
         self._closed = False
         threading.Thread(target=self._accept, daemon=True).start()
-        _SERVING_THE_SESSION_CA.add(self)
 
     def use_certificate(self, certificate: Path, key: Path) -> None:
         """Serve this certificate from now on (new connections): a test whose session must TRUST the DoH by its profile, not through
         ``ignore_https_errors`` (which would also switch off the check the test is about), has a CA of its own sign it."""
         self._context.load_cert_chain(str(certificate), str(key))
         self.certificate_path, self._key_path = Path(certificate), Path(key)
-        _SERVING_THE_SESSION_CA.discard(self)
 
     # --- what a test reads ------------------------------------------------------------------------------------
     def queries_for(self, name: str, qtype: Optional[int] = None) -> List[DohQuery]:
         name = name.lower().rstrip(".")
         with self._lock:
             return [q for q in self.queries if q.name == name and (qtype is None or q.qtype == qtype)]
-
-    def arrived_at(self, name: str, qtype: Optional[int] = None) -> List[float]:
-        """The ``time.perf_counter()`` at which each query for ``name`` (of ``qtype`` when given) arrived, in the order it arrived, whether it was answered, cancelled or is still held: the instants of the questions of a lookup, which
-        ``sent_at`` (the instant of an answer, only once it was sent) cannot say."""
-        name = name.lower().rstrip(".")
-        with self._lock:
-            return [at for asked, kind, at in self.arrivals if asked == name and (qtype is None or kind == qtype)]
 
     def vias_of(self, name: str, qtype: Optional[int] = None) -> Set[str]:
         """The set of roads (gateway names) a name was asked by."""
@@ -627,8 +582,6 @@ class FakeDoh:
         except (ssl.SSLError, OSError) as exc:
             with self._lock:
                 self.tls_failures.append((via, "%s: %s" % (type(exc).__name__, exc)))
-                if "UNKNOWN_CA" in str(exc).upper():
-                    self.unknown_ca.append((lab_event(), via))
             try:
                 sock.close()
             except OSError:
@@ -701,7 +654,6 @@ class FakeDoh:
             name, qtype, via, _outcome = reply.record
             with self._lock:
                 self.cancelled.append(DohAnswer(name, qtype, via, CANCELLED, time.perf_counter() - received))
-                self.cancelled_at.append((name, qtype, time.perf_counter()))
                 self._changed.notify_all()
 
     def _record_server_closed(self, reply: _Reply, received: float) -> None:
@@ -742,7 +694,6 @@ class FakeDoh:
             return bad(400)
         with self._lock:
             self.queries.append(DohQuery(query.name, query.qtype, via))
-            self.arrivals.append((query.name, query.qtype, time.perf_counter()))
             self.query_events.append((lab_event(), query.name, query.qtype, via, getattr(self._local, "opened", 0)))
             self._changed.notify_all()
             self.question_connections.append((query.name, query.qtype, getattr(self._local, "connection", None)))
@@ -756,7 +707,6 @@ class FakeDoh:
                 kind = None
             elif kind is not None:
                 self._failed.add((query.name, query.qtype))
-            kind = self.fail_all or kind
         delay = self._delay_of(query.name, query.qtype)
         record = (query.name, query.qtype, via, kind or "answered")
         if kind == "close":
@@ -912,7 +862,6 @@ class FakeDoh:
 
     def close(self) -> None:
         self._closed = True
-        _SERVING_THE_SESSION_CA.discard(self)
         try:
             self._listener.close()
         except OSError:
@@ -988,7 +937,7 @@ class DohGateway(Gateway):
     as soon as the request is read. ``("page-a.test", 80)`` in :attr:`connects` is not a fault by itself: the engine names the destination to a
     proxy whose road is not measured, as a retail Firefox does, and only after the DoH answered it (:func:`zone_name_problems`). :attr:`credentials_seen` lists every
     username/password offered, ``first_connection_delay`` holds the first accepted connection that many seconds
-    before it is answered (a gateway that is slow to say hello), ``doh_connect_delay`` holds the reply to every CONNECT to the DoH that many seconds (a road that is slow only to open a connection to the DoH), and :meth:`kill` makes the gateway dead: the port
+    before it is answered (a gateway that is slow to say hello), and :meth:`kill` makes the gateway dead: the port
     refuses, and every open tunnel is closed.
 
     It carries nothing past loopback, so the question of the exit cannot leave through it (``forwards_for_real`` is False: it declares
@@ -1001,22 +950,19 @@ class DohGateway(Gateway):
     forwards_for_real = False
 
     def __init__(self, name: str, doh: FakeDoh, *, user: Optional[str] = None, password: Optional[str] = None,
-                 first_connection_delay: float = 0.0, doh_connect_delay: float = 0.0, **gateway: object):
+                 first_connection_delay: float = 0.0, **gateway: object):
         # ``gateway`` goes to the base Gateway as it is (``udp="relay"``, ``relay_host``, ``rtt_ms``, ``exit_host``,
         # ``tcp_exit``, ``udp_exit``, ``tcp_data_delay``): a road with UDP is this same class, not another gateway.
         # State first: the base constructor starts the accept thread.
         self.name = name
         self.doh = doh
         self.first_connection_delay = first_connection_delay
-        self.doh_connect_delay = doh_connect_delay
         #: Every (username, password) a client offered.
         self.credentials_seen: List[Tuple[str, str]] = []
         #: Every CONNECT that was refused: (host, port).
         self.refused: List[Tuple[str, int]] = []
         #: ``(event, host, port)`` of every CONNECT, in the order the requests were read; the event is :func:`lab_event`, taken before any reply.
         self.connect_events: List[Tuple[int, str, int]] = []
-        #: ``(time.perf_counter(), host, port)`` of every CONNECT, on the clock of ``FakeDoh.sent`` (for the message of a red test).
-        self.connect_times: List[Tuple[float, str, int]] = []
         #: How many connections were accepted, and the monotonic time of each.
         self.accepted_at: List[float] = []
         self.killed = False
@@ -1066,11 +1012,8 @@ class DohGateway(Gateway):
     # --- CONNECT ---------------------------------------------------------------------------------------------------
     def _connect(self, c: socket.socket, host: str, port: int) -> None:
         self.connect_events.append((lab_event(), host, port))
-        self.connect_times.append((time.perf_counter(), host, port))
         if (host, port) in DOH_TARGETS:
             self.connects.append((host, port))
-            if self.doh_connect_delay:
-                time.sleep(self.doh_connect_delay)
             self._send(c, self._reply(0))
             connection = getattr(self._local, "index", None)     # the control connection that carries this tunnel: said to the DoH
             if self.tcp_data_delay and self.rtt:   # a far gateway: every chunk of the tunnel waits half the round trip
@@ -1125,15 +1068,11 @@ class DohGateway(Gateway):
             return
         with self._live_lock:
             self._live.append(upstream)
-        self._opened(upstream)
         self._send(c, self._reply(0))
         try:
             relay(c, upstream, self.rtt / 2 if self.tcp_data_delay else 0.0)
         finally:
             upstream.close()
-
-    def _opened(self, upstream: socket.socket) -> None:
-        """A connection to a loopback server opened for a CONNECT by name, before the CONNECT is answered. ``ExitGateway`` notes it; here nobody does."""
 
     def _echo_route(self, host: str, port: int) -> Optional[Tuple[str, int]]:
         """Where the question of the exit goes when ``host``:``port`` is a destination of the echo of the lab and a test declared the exit of this gateway; else None. Raises ``NoRoute`` for an echo of a family the exit lacks."""
@@ -1343,23 +1282,6 @@ def zone_name_problems(double: object, doh: FakeDoh, zone: object) -> List[str]:
     return problems
 
 
-#: The one name :func:`excused_telemetry_connect` may excuse.
-TELEMETRY_HOST = "incoming.telemetry.mozilla.org"
-
-
-def excused_telemetry_connect(double: object, doh: FakeDoh, event: int, host: str, port: int) -> bool:
-    """True for the one CONNECT by NAME of a process that does not have the CA of the lab: ``host`` is :data:`TELEMETRY_HOST`, port 443, and the FakeDoh had, BEFORE that CONNECT, a TLS handshake
-    by way of this double refused for an unknown CA.
-
-    The browser sends its telemetry with ``firefox.exe --backgroundtask pingsender``, a process with a profile of its own, which the lab cannot give its CA. Its DoH lookup fails on the certificate of
-    the FakeDoh (805a1ff3, unknown issuer) and it falls back to the name in the CONNECT (run 51566562148 of e2e-cells, job of the probe of the processes; intermittent, one run of five). The CA of a
-    real DoH provider is a public one, so the product does not do this: it is the lab's. The same CONNECT without that refusal, and any other name, stay a problem.
-    Where the CA of the lab is in the store of the machine (Windows in CI) that process trusts it too, and nothing is excused."""
-    if in_the_machine_store():
-        return False
-    return host == TELEMETRY_HOST and port == 443 and any(via == double.name and refused < event for refused, via in list(doh.unknown_ca))
-
-
 def road_form_problems(double: object, doh: FakeDoh, zone: Optional[object] = None) -> List[str]:
     """What a test of the e2e files asks of the form of the road in one call: :func:`zone_name_problems` (``zone`` defaults to the zone of ``doh``,
     names added by the test included) and :func:`declared_forms_problems`, and, on a road that accepts addresses, that no CONNECT carried a name
@@ -1368,9 +1290,8 @@ def road_form_problems(double: object, doh: FakeDoh, zone: Optional[object] = No
     problems = zone_name_problems(double, doh, doh.names if zone is None else zone) + declared_forms_problems(double)
     if expected_form(double) == "address":
         doh_may_be_named = doh_server_target(double)[0] == DOH_HOST
-        named = [host for event, host, port in list(double.connect_events)
-                 if not _is_address(host) and not (doh_may_be_named and host == DOH_HOST) and not is_destination(host, port)   # the question of the exit is not a form of the road of the site
-                 and not excused_telemetry_connect(double, doh, event, host, port)]
+        named = [host for _event, host, port in list(double.connect_events)
+                 if not _is_address(host) and not (doh_may_be_named and host == DOH_HOST) and not is_destination(host, port)]   # the question of the exit is not a form of the road of the site
         if named:
             problems.append("%s was sent a NAME in a CONNECT on a road that accepts addresses: %s" % (double.name, named))
     return problems
@@ -1381,5 +1302,5 @@ __all__ = [
     "QTYPE_AAAA", "QTYPE_HTTPS", "RCODE_NXDOMAIN", "RCODE_OK", "RCODE_REFUSED", "RCODE_SERVFAIL", "DohAnswer", "DohGateway", "DohQuery",
     "FAILURE_KINDS", "FakeDoh", "Query",
     "answer_for", "build_response", "encode_query", "is_loopback", "make_certificate", "parse_query", "pump",
-    "relay", "wait_until", "declared_forms_problems", "declared_port_80", "doh_server_problems", "doh_server_target", "expected_form", "lab_event", "page_target", "plain_http_road", "road_form_problems", "excused_telemetry_connect", "zone_name_problems",
+    "relay", "wait_until", "declared_forms_problems", "declared_port_80", "doh_server_problems", "doh_server_target", "expected_form", "lab_event", "page_target", "plain_http_road", "road_form_problems", "zone_name_problems",
 ]

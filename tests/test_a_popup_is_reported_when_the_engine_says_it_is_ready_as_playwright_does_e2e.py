@@ -146,7 +146,7 @@ def test_a_destination_that_commits_nothing_gives_no_popup_event(firefox_binary,
         seen = []
         ctx.on("page", lambda p: seen.append(p))
         page.click(opener)
-        page.wait_for_timeout(6000)      # the sync client hears the engine's events only inside its calls
+        time.sleep(6)
         assert not seen, "a popup whose destination commits nothing was reported (Playwright's is not)"
         assert len(ctx.pages) == 1
 

@@ -35,7 +35,6 @@ import os
 import re
 import subprocess
 import sys
-import time
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -210,28 +209,6 @@ def resolve(get=fetch_json) -> str:
     return lock_text(wrapper, get("%s/%s/%s/json" % (INDEX, CORE, pin)))
 
 
-def _version_key(version: str) -> tuple:
-    return tuple(int(part) for part in version.split("."))
-
-
-def resolve_at_least(version: str, get=fetch_json, sleep=time.sleep, tries: int = 30, pause: float = 20) -> str:
-    """resolve(), asked again until the index names `version` or a later one as the last release of the wrapper: the job that publishes a version writes the set
-    just after the upload, when the index's answer can still be the one from before it. ValueError after the last try, so that the old set is never written as the new one."""
-    said = "nothing"
-    for attempt in range(tries):
-        if attempt:
-            sleep(pause)
-        try:
-            text = resolve(get)
-            said = parse_lock(text)["wrapper"][0]
-        except (ValueError, OSError) as e:
-            said = "%s: %s" % (type(e).__name__, e)
-            continue
-        if _version_key(said) >= _version_key(version):
-            return text
-    raise ValueError("the index does not name %s %s or later after %d tries; the last answer: %s" % (WRAPPER, version, tries, said))
-
-
 def check(get=fetch_json, path: Path = LOCK_PATH) -> list:
     """[] when the committed lock is the index's last release; else the lines that say how it differs (and how to fix it)."""
     committed = path.read_text(encoding="utf-8") if path.is_file() else ""
@@ -287,7 +264,7 @@ def install(house: Path, venv: Path, lock: Path = LOCK_PATH, run=subprocess.run)
     run(base + ["--find-links", str(house), "-r", str(house_lock)], check=True, env=clean_env())
     run(base + ["--find-links", str(published), "--no-deps", "-r", str(lock)], check=True, env=clean_env())
     # `--no-deps` installs the two wheels without looking at what they declare: pip check does, over the whole venv (the third-party lock and the two wheels).
-    checked = run([python, "-m", "pip", "check"], capture_output=True, text=True, encoding="utf-8", env=clean_env({"PYTHONUTF8": "1"}))
+    checked = run([python, "-m", "pip", "check"], capture_output=True, text=True, env=clean_env())
     if checked.returncode != 0:
         raise RuntimeError("pip check of the published set's venv %s is red (the requirements of the published wheels are not met by the wheelhouse's dependencies): %s"
                            % (venv, (checked.stdout + checked.stderr).strip()[-1500:]))
@@ -320,7 +297,7 @@ def install_candidate(house: Path, venv: Path, run=subprocess.run) -> Path:
     base = [python, "-m", "pip", "install", "--quiet", "--no-index"]
     run(base + ["--require-hashes", "--find-links", str(house), "-r", str(house_lock)], check=True, env=clean_env())
     run(base + ["--no-deps"] + [str(path) for path, _sha in chosen.values()], check=True, env=clean_env())
-    checked = run([python, "-m", "pip", "check"], capture_output=True, text=True, encoding="utf-8", env=clean_env({"PYTHONUTF8": "1"}))
+    checked = run([python, "-m", "pip", "check"], capture_output=True, text=True, env=clean_env())
     if checked.returncode != 0:
         raise RuntimeError("pip check of the candidate's venv %s is red (the requirements of the candidate's wheels are not met by the wheelhouse's dependencies): %s"
                            % (venv, (checked.stdout + checked.stderr).strip()[-1500:]))
@@ -401,7 +378,7 @@ print(json.dumps({"prefix": sys.prefix, "core": md.version("invisible-core"), "c
 
 def identity(python: str, run=subprocess.run) -> dict:
     """What `python` is when it imports the set: versions, files and the tag of the seal its core carries (read in isolated mode, with no variable of the job)."""
-    done = run([python, "-I", "-X", "utf8", "-c", IDENTITY_CODE], capture_output=True, text=True, encoding="utf-8", env=clean_env(), timeout=120)
+    done = run([python, "-I", "-c", IDENTITY_CODE], capture_output=True, text=True, env=clean_env(), timeout=120)
     if done.returncode != 0:
         raise RuntimeError("%s could not import the published set (exit %s): %s" % (python, done.returncode, (done.stderr or done.stdout)[-800:]))
     return json.loads(done.stdout.strip().splitlines()[-1])
@@ -444,7 +421,6 @@ def main(argv=None) -> int:
     sub = ap.add_subparsers(dest="cmd", required=True)
     r = sub.add_parser("resolve")
     r.add_argument("--write", action="store_true")
-    r.add_argument("--at-least", metavar="VERSION", help="wait for the index to name this version of the wrapper, or a later one, as its last release")
     sub.add_parser("check")
     i = sub.add_parser("install")
     i.add_argument("--house", type=Path, required=True)
@@ -462,7 +438,7 @@ def main(argv=None) -> int:
     args = ap.parse_args(argv)
     try:
         if args.cmd == "resolve":
-            text = resolve_at_least(args.at_least) if args.at_least else resolve()
+            text = resolve()
             if args.write:
                 LOCK_PATH.write_text(text, encoding="utf-8", newline="\n")
                 print("wrote %s" % LOCK_PATH)

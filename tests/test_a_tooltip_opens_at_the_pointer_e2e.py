@@ -157,7 +157,7 @@ def test_a_tooltip_opens_at_the_pointer_as_on_retail(firefox_binary, monkeypatch
     with Sites() as sites:
         sites.route("A", "/page", lambda handler: TOP % sites.url("B", "/tip"))
         sites.route("B", "/tip", FRAME)
-        retail, ours = run_retail_twin(case, firefox_binary, lambda driver: _steps(sites, driver), reads_focus=True)
+        retail, ours = run_retail_twin(case, firefox_binary, lambda driver: _steps(sites, driver))
     # two device pixels: the point is a device pixel and the popup's position is rounded once more
     relation = lambda record: {name: {key: value[key] for key in ("dx", "dy")} for name, value in record["measured"].items()}  # noqa: E731
     differing = differences(relation(retail), relation(ours), {"dx": 2.0, "dy": 2.0}, "measured")

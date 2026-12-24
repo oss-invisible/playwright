@@ -96,7 +96,8 @@ with InvisiblePlaywright(seed=42, proxy=proxy) as browser:
 
 The measurable result of layer 1 being clean: open the same fingerprinting page in
 this browser and in a stock Firefox on the same machine, diff the reports field by
-field, and the difference collapses to per-session noise (the IP). The JavaScript detectors read it as a genuine Firefox
+field, and the difference collapses to per-session noise (the IP and the random canvas
+jitter a real browser also has). The JavaScript detectors read it as a genuine Firefox
 because, at the layer they can see, it is one. That is why it passes most of them. It
 is also the ceiling of what the browser layer can do.
 

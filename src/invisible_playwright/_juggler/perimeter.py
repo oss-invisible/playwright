@@ -250,11 +250,6 @@ _VIEWPORT_OUTSIDE_THE_SCREEN = (
 #: neither do we.
 REFUSED_PARAMETERS = {
     ("new_context", "selectorEngines"): SELECTOR_ENGINES_REFUSED,
-    ("set_content", "bypass_csp"):
-        "page.set_content() is not served in a context with bypass_csp=True when the document has a Content-Security-Policy "
-        "that limits scripts or styles: the content is written with the page's own permissions, so the policy would still "
-        "block what it blocks, and this package does not switch the policy off (a page can tell). Call set_content on a page "
-        "without such a policy (about:blank has none), or add what the policy blocks with add_script_tag or add_style_tag.",
     ("screenshot", "mask"):
         "screenshot(mask=...) is not served: Playwright covers the masked elements by modifying the page (an overlay is "
         "put on it before the picture), and this package does not touch a page to take a picture. maskColor goes with "

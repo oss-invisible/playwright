@@ -2,8 +2,8 @@
 
 With the engine off (``zoom.stealth.fpp.hw_seed`` 0) Firefox loads the HOST's Mesa for WebGL; on a runner it once gave no context in 3083 launches
 ("Exhausted GL driver options"), and a test cannot fail because of the runner's Mesa. The engine's own GL (``llvmpipe/`` next to the executable) is
-used only with the engine on, so the control of a test that compares the render with noise and without keeps the engine ON, with the same declared
-GPU, and declares only the WebGL noise off (``zoom.stealth.webgl.interpolator_noise`` false), the control tests/test_webgl_noise_active.py already
+used only with the engine on, so the control of a test that compares a noised read with a read as drawn keeps the engine ON, with the same declared
+GPU, and declares only the canvas noise off (``zoom.stealth.canvas.substitute_pixels`` false), the control tests/test_webgl_noise_active.py already
 uses. These tests hold the prefs that the two e2e files pass to the launch, read from the call to ``InvisiblePlaywright`` itself (a recorder stands
 in for it and raises at once), and the rule of the verdict on the GL that both files call:
 
@@ -29,7 +29,7 @@ import invisible_playwright
 pytestmark = pytest.mark.unit
 
 HW_SEED = "zoom.stealth.fpp.hw_seed"
-NOISE = "zoom.stealth.webgl.interpolator_noise"
+SUBSTITUTE = "zoom.stealth.canvas.substitute_pixels"
 
 
 class _Launched(Exception):
@@ -59,9 +59,9 @@ def _the_two_launches_keep_the_engine_on_and_only_the_noise_differs(noised, cont
     assert (control.get(HW_SEED) or 0) > 0, (
         "the control launch has the engine off (hw_seed %r): WebGL would run on the host's GL, which a runner may not serve; its prefs are %r"
         % (control.get(HW_SEED), control))
-    assert control.get(NOISE) is False, (
-        "the control launch does not declare the WebGL noise off (%s is %r): its prefs are %r" % (NOISE, control.get(NOISE), control))
-    assert noised.get(NOISE) is not False, "the noised launch declares the WebGL noise off: its prefs are %r" % noised
+    assert control.get(SUBSTITUTE) is False, (
+        "the control launch does not declare the canvas noise off (%s is %r): its prefs are %r" % (SUBSTITUTE, control.get(SUBSTITUTE), control))
+    assert noised.get(SUBSTITUTE) is not False, "the noised launch declares the canvas noise off: its prefs are %r" % noised
 
 
 def test_the_non_premultiplied_canvas_control_keeps_the_engine_on_and_declares_only_the_noise_off(monkeypatch):

@@ -5,9 +5,9 @@ The documented use without ``InvisiblePlaywright`` is ``get_default_stealth_pref
 (``_session._plan_headless``): the native headless mode of Firefox is not a road of the product (core decision core-10). A page reads the size it was given as ``innerWidth`` and ``innerHeight``, on a screen whose available area
 holds it. ``viewport=`` draws the screen among the ones whose content area holds the page.
 
-A viewport the client chooses leaves the browser window restored, as in retail: the page reads where a restored window of
-retail sits and the outer size a restored one has around a page of that size (``ci/retail-restored-window.json``, read from
-the retail capture; ``_restored_window_sizes.py``).
+The window is maximized, and a retail maximized window at 125% reads ``screenX`` -7 and an outer size a frame bigger than
+the available screen (the WindowMaximize capture of retail Firefox, which ``invisible_core.prefs`` and
+``ci/retail-maximized-cells.json`` follow), so the outer size is not compared with the screen from above.
 
 Known-bad: a core whose ``get_default_stealth_prefs`` takes no ``viewport`` (the call is a TypeError), the screen the
 seed draws without it, which is too low for the page (the precondition below says so), and a plain launch that composes a
@@ -16,12 +16,9 @@ reads that other screen.
 """
 from __future__ import annotations
 
-import json
 import os
-from pathlib import Path
 
 import pytest
-from _restored_window_sizes import outer_sizes, round_half_up
 from invisible_core import make_virtual_display
 from invisible_core._fpforge import generate_profile
 
@@ -32,13 +29,8 @@ pytestmark = pytest.mark.e2e
 
 ASKED = {"width": 1280, "height": 720}
 
-RETAIL = json.loads((Path(__file__).resolve().parent.parent / "ci" / "retail-restored-window.json").read_text(encoding="utf-8"))
-#: The bar of a window 720 CSS px high or more is the normal one (browser.js gUIDensity): the tallest of the capture.
-NORMAL_BAR = max(row["bar"] for rows in RETAIL["scales"].values() for row in rows.values())
-
 _READ = ("() => ({inner: [innerWidth, innerHeight], outer: [outerWidth, outerHeight],"
-         " avail: [screen.availWidth, screen.availHeight], at: [screenX, screenY], dpr: devicePixelRatio,"
-         " vv: [visualViewport.width, visualViewport.height]})")
+         " avail: [screen.availWidth, screen.availHeight], at: [screenX, screenY]})")
 
 
 def _too_low(seed):
@@ -71,11 +63,7 @@ def test_a_page_asked_of_the_core_alone_is_not_bigger_than_its_screen(firefox_bi
         "seed %d: the screen a page reads does not hold the page it asked for: %r" % (seed, read))
     assert read["outer"][0] >= read["inner"][0] and read["outer"][1] >= read["inner"][1], (
         "seed %d: the window a page reads is smaller than its page: %r" % (seed, read))
-    rows = next(rows for rows in RETAIL["scales"].values() if rows["restore"]["dpr"] == pytest.approx(read["dpr"]))
-    row = next((row for row in rows.values() if row["bar"] == NORMAL_BAR), None)
-    assert row, "seed %d: the capture has no window with the normal bar at this scale: %r" % (seed, read)
-    assert [round_half_up(side) for side in read["vv"]] == read["inner"], "seed %d: visualViewport is not the page's size: %r" % (seed, read)
-    widths, heights = outer_sizes(rows, row, content=read["vv"])
-    assert read["at"] == [row["sx"], row["sy"]], "seed %d: not where retail puts a restored window: %r" % (seed, read)
-    assert read["outer"][0] in widths and read["outer"][1] in heights, (
-        "seed %d: the outer size is none of %r x %r, those of a restored retail window around this page: %r" % (seed, sorted(widths), sorted(heights), read))
+    for side in (0, 1):
+        # retail maximized: outer = round((work + 2 frames) / scale) and screenX = round(-frame / scale), so they differ by the rounding only
+        assert abs(read["outer"][side] - (read["avail"][side] - 2 * read["at"][side])) <= 1, (
+            "seed %d: the window a page reads is not a maximized window of the screen it reads: %r" % (seed, read))

@@ -103,14 +103,14 @@ def linux_commands(v4: Sequence[str], v6: Sequence[str]) -> List[List[str]]:
 
 
 def _run(command: Sequence[str], check: bool = True) -> "subprocess.CompletedProcess[str]":
-    done = subprocess.run(list(command), capture_output=True, text=True, encoding="utf-8", check=False)
+    done = subprocess.run(list(command), capture_output=True, text=True, check=False)
     if check and done.returncode:
         raise RuntimeError("%s: exit %d: %s" % (" ".join(command), done.returncode, (done.stderr or done.stdout).strip()))
     return done
 
 
 def _powershell(script: str, check: bool = True) -> "subprocess.CompletedProcess[str]":
-    return _run(["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", "[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false); " + script], check)
+    return _run(["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script], check)
 
 
 def apply(v4: Sequence[str], v6: Sequence[str], work: Path) -> None:

@@ -163,7 +163,7 @@ Because the whole crawl runs inside one `with` block and one browser, the identi
 already stable here. The seed matters for the case you do not see coming. If your crawler
 retries a failed page in a new process, or [resumes tomorrow from page 18](how-to-resume-an-interrupted-scrape-playwright.md),
 or shards pages across workers, a browser launched with no seed draws a fresh random identity each time,
-and now the same logical visitor is reporting a different GPU and a different WebGL drawing
+and now the same logical visitor is reporting a different GPU and a different canvas hash
 halfway through the same paginated set. A fingerprint that changes mid-crawl is a signal
 in its own right, and a cheap one for a site to check. Passing a fixed seed makes every
 process that touches this crawl present the same machine. Log it once and

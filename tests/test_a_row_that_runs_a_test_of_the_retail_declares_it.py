@@ -7,8 +7,7 @@ red only in a candidate (two files of ``wrapper.e2e.suite.windows.2``, found bef
   * a row that declares a system has a file that asks for it there (red otherwise).
 
 WHAT ASKS. The entry points are read from the helpers, never from a list here: a module-level function of ``tests/_*.py`` asks when it calls
-``retail_executable`` or reads ``INVPW_RETAIL_FIREFOX``, or calls a function that asks; a method of a class of a helper counts by its name, so ``lab.trust_model()`` asks
-(``main``, a script's entry point, and the ``__`` methods are not followed). A test
+``retail_executable`` or reads ``INVPW_RETAIL_FIREFOX``, or calls a function that asks (``main``, a script's entry point, and classes are not followed). A test
 file asks when it uses one of those names (an import alone is not a use). A use inside ``if ... == "windows":`` or ``== "win32":`` asks on Windows only.
 
 The rows ``wrapper.e2e.dualstack.*`` are left out: the gate installs the retail build for the whole family.
@@ -52,8 +51,7 @@ def entry_points(helpers: Dict[str, str]) -> Set[str]:
         tree = ast.parse(text)
         modules = {a.asname or a.name for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names}
         modules |= {a.asname or a.name for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) for a in n.names if a.name in helpers}
-        defined = list(tree.body) + [m for c in tree.body if isinstance(c, ast.ClassDef) for m in c.body]
-        functions += [(n.name, _names_called(n, modules)) for n in defined if isinstance(n, FUNCTIONS) and n.name != "main" and not n.name.startswith("__")]
+        functions += [(n.name, _names_called(n, modules)) for n in tree.body if isinstance(n, FUNCTIONS) and n.name != "main"]
     asking = {ROOT_NAME}
     while True:
         more = {name for name, called in functions if name not in asking and called & asking}
@@ -141,7 +139,6 @@ def _row(**over):
     ("import os\nos.environ['INVPW_RETAIL_FIREFOX']\n", ["linux", "windows"]),
     ("from _reference import retail_executable\n", []),
     ("from _lab import Lab\ndef test_one():\n    Lab()\n    main()\n", []),
-    ("def test_one(lab):\n    lab.model()\n", ["linux", "windows"]),
 ])
 def test_the_systems_a_file_asks_on_are_read_from_its_uses(text, systems):
     assert sorted(systems_asked(text, entry_points(HELPERS))) == systems

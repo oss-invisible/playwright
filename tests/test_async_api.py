@@ -197,7 +197,7 @@ def test_both_entry_points_refuse_the_retired_variable():
     assert env_names(_session), "_session names no environment variable at all"
 
 
-def test_the_async_teardown_reaps(monkeypatch):
+def test_the_async_teardown_reaps():
     """`__aexit__` must reap, not merely close.
 
     Driven through the real `_teardown` with a recording guard: every close
@@ -207,19 +207,18 @@ def test_the_async_teardown_reaps(monkeypatch):
     import asyncio
 
     from invisible_core import process as core_process
-    from invisible_playwright._juggler import _reaped
     from invisible_playwright.async_api import InvisiblePlaywright as Async
 
     reaped = []
 
-    def recording(token, **kwargs):
-        reaped.append(token.value)
-        return 0
-
-    monkeypatch.setattr(_reaped, "reap_session", recording)
+    class Recording(core_process.NullGuard):
+        def reap(self, token, *, timeout: float = 5.0) -> int:
+            reaped.append(token.value)
+            return 0
 
     session = Async(seed=7)
     session._session_token = core_process.SessionToken.mint()
+    session._lifetime_guard = Recording()
     expected = session._session_token.value
 
     asyncio.run(session._teardown())
@@ -227,7 +226,7 @@ def test_the_async_teardown_reaps(monkeypatch):
         "async teardown did not reap the session's tree")
 
 
-def test_a_cancelled_teardown_still_reaps_and_still_cancels(monkeypatch):
+def test_a_cancelled_teardown_still_reaps_and_still_cancels():
     """A cancellation must not be able to leave a browser behind.
 
     ⛔ THE BUG THIS PINS IS A TYPE-HIERARCHY ONE, invisible by reading the
@@ -249,16 +248,14 @@ def test_a_cancelled_teardown_still_reaps_and_still_cancels(monkeypatch):
     import asyncio
 
     from invisible_core import process as core_process
-    from invisible_playwright._juggler import _reaped
     from invisible_playwright.async_api import InvisiblePlaywright as Async
 
     reaped = []
 
-    def recording(token, **kwargs):
-        reaped.append(token.value)
-        return 0
-
-    monkeypatch.setattr(_reaped, "reap_session", recording)
+    class Recording(core_process.NullGuard):
+        def reap(self, token, *, timeout: float = 5.0) -> int:
+            reaped.append(token.value)
+            return 0
 
     class CancellingContext:
         """Stands in for a browser whose close() is cancelled mid-flight."""
@@ -276,6 +273,7 @@ def test_a_cancelled_teardown_still_reaps_and_still_cancels(monkeypatch):
 
     session = Async(seed=7)
     session._session_token = core_process.SessionToken.mint()
+    session._lifetime_guard = Recording()
     session._persistent_context = CancellingContext()
     session._browser = LaterBrowser()
     expected = session._session_token.value
@@ -300,7 +298,7 @@ def test_a_cancelled_teardown_still_reaps_and_still_cancels(monkeypatch):
         "task finished normally")
 
 
-def test_the_async_teardown_leaves_the_final_reap_to_the_reaper_of_the_launch(monkeypatch):
+def test_the_async_teardown_leaves_the_final_reap_to_the_reaper_of_the_launch():
     """With a reaper (the core's) the last reap of `_teardown` runs after it, not at once: at once it ended the sender of the
     shutdown pings. Without one (every test above) it is immediate."""
     import asyncio
@@ -311,11 +309,10 @@ def test_the_async_teardown_leaves_the_final_reap_to_the_reaper_of_the_launch(mo
 
     reaped = []
 
-    def recording(token, **kwargs):
-        reaped.append(token.value)
-        return 0
-
-    monkeypatch.setattr(_reaped, "reap_session", recording)
+    class Recording(core_process.NullGuard):
+        def reap(self, token, *, timeout: float = 5.0) -> int:
+            reaped.append(token.value)
+            return 0
 
     class Reaper:
         steps = []
@@ -326,6 +323,7 @@ def test_the_async_teardown_leaves_the_final_reap_to_the_reaper_of_the_launch(mo
 
     session = Async(seed=7)
     session._session_token = core_process.SessionToken.mint()
+    session._lifetime_guard = Recording()
     expected = session._session_token.value
     reaper = Reaper()
     _reaped._reapers[expected] = [reaper]

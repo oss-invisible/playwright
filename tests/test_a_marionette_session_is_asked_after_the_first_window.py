@@ -254,7 +254,7 @@ def test_ours_gets_the_answer_of_its_session_in_a_retail_twin(world, monkeypatch
     scales = {"scales": {"chrome_outer": [800, 600], "chrome_inner": [790, 500]}}
 
     class FakeRetail:
-        def __init__(self, executable, dpr, reads_focus=False):
+        def __init__(self, executable, dpr):
             pass
 
         def __enter__(self):

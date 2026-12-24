@@ -80,7 +80,9 @@ fingerprint-management layer is for, and it is what invisible_playwright does pe
 
 ## Doing it with invisible_playwright
 
-The product gives each seed a distinct, internally self-consistent fingerprint: a different GPU, WebGL drawing, audio latency and screen, all derived together so they agree with each other. Switching seeds is what a cookie clear is trying and
+The product gives each seed a distinct, internally self-consistent fingerprint: a
+different GPU, canvas hash, audio context, font set and screen, all derived together
+so they agree with each other. Switching seeds is what a cookie clear is trying and
 failing to be.
 
 The launch is the standard two-line change, and the object you get back is a real
@@ -94,13 +96,13 @@ from invisible_playwright import InvisiblePlaywright
 with InvisiblePlaywright(seed=42) as browser:
     page = browser.new_page()
     page.goto("https://example.com")
-    # GPU, WebGL drawing, screen and the rest of the identity come from seed 42
+    # canvas, WebGL, fonts, audio all derived from seed 42
 
 # Seed B: a genuinely different machine, not the same one with cookies wiped
 with InvisiblePlaywright(seed=1337) as browser:
     page = browser.new_page()
     page.goto("https://example.com")
-    # different WebGL drawing, different renderer, different fonts
+    # different canvas hash, different renderer, different fonts
 ```
 
 Two different seeds produce two different fingerprints. The same seed produces the

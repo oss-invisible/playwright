@@ -19,7 +19,7 @@ from typing import Any, Iterator, List, Tuple
 
 import pytest
 from _fission_frames import Sites
-from _stock_twin import MARIONETTE_ARGS, PRODUCT_FOCUS_PREFS, BrokenControl, Chrome
+from _stock_twin import MARIONETTE_ARGS, BrokenControl, Chrome
 from _window_origin import CASES, DEADLINE_S, launch_case, observe, wait_for
 
 pytestmark = pytest.mark.e2e
@@ -50,7 +50,7 @@ window.__reset = () => { window.__events.length = 0; };
 
 #: The prefs of the launch. ``-marionette`` applies Marionette's recommended preferences, which set ``signon.rememberSignons`` to false on the default branch, and a real user's Firefox has it true (the default):
 #: the user branch, which wins over the default one, gets it back, so the login manager marks the field and the list opens.
-EXTRA_PREFS = {**PRODUCT_FOCUS_PREFS, "marionette.port": 0, "signon.rememberSignons": True}
+EXTRA_PREFS = {"marionette.port": 0, "signon.rememberSignons": True}
 
 #: The state of the autocomplete list, read in the chrome (``absent`` where the element is not there).
 STATE_JS = """

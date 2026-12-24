@@ -507,7 +507,7 @@ def commit_sha(explicit):
     if explicit:
         return explicit.strip() or None
     try:
-        sha = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True, encoding="utf-8", timeout=30,
+        sha = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True, timeout=30,
                              check=True).stdout.strip()
     except (OSError, subprocess.SubprocessError):
         return None
@@ -1054,7 +1054,7 @@ def _names_on_ref(folder, ref):
     a name that main may already have must never be guessed."""
     try:
         done = subprocess.run(["git", "-C", str(folder.parent), "ls-tree", "--name-only", ref, "--", folder.name + "/"],
-                              capture_output=True, text=True, encoding="utf-8", timeout=60)
+                              capture_output=True, text=True, timeout=60)
     except (OSError, subprocess.SubprocessError) as exc:
         raise Usage("cannot ask git for %s: %s" % (ref, exc))
     if done.returncode != 0:

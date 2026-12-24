@@ -167,7 +167,9 @@ separately and can identify you on their own.
 Because rarity is the tracking signal. A configuration many real users also present puts
 you in a large anonymity set instead of marking you out.
 
-**If I pass the same seed on two machines, do they look identical?** They present the same screen, GPU and fonts, which is deliberate: it makes a run reproducible and lets two devices present the same known-good identity. The canvas reads the same bytes only on the same machine: between Linux and Windows, for example, text has other bytes.
+**If I pass the same seed on two machines, do they look identical?** Yes. The same seed
+produces the same GPU, canvas, audio, fonts and screen, which is deliberate: it makes a
+run reproducible and lets two devices present the same known-good identity.
 
 **Will a good fingerprint alone stop me from being blocked?** No. It handles the
 fingerprint, TLS and driver layers. A datacenter IP or a robotic request pattern is still

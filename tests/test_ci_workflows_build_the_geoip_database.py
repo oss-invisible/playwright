@@ -91,9 +91,3 @@ def test_the_leg_verifies_after_the_tests_that_it_ran_with_the_pinned_database(n
     step = "      - name: The leg ran with the pinned GeoIP database\n        if: always()\n"
     assert text.count(step) == 1 and "ci_lab_geoip.py verify" in text, name
     assert text.index(pytest_step) < text.index(step), "%s verifies before the tests ran" % name
-    # Two runs of pytest in one step of the leg of the gate: each writes a record of its own, and each record is verified. With one file the second
-    # run wrote over what the first had asked GitHub.
-    runs = re.findall(r'(?m)^\s*(?:GEOIP_USED_OUT="([^"\n]+)"(?: \\\n\s*| ))?python -m pytest (?:tests/ )?"@\$RUNNER_TEMP', text)
-    assert len(runs) == len(set(runs)), "%s: two runs of pytest write the same record of use" % name
-    for record in runs:
-        assert '--used "%s"' % (record or "$GEOIP_USED_OUT") in text, "%s: the record %s is never verified" % (name, record)

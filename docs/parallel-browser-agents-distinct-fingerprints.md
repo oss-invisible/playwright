@@ -24,8 +24,8 @@ one network identity, and no amount of per-agent variety changes that.
 
 The unit of a distinct identity here is a process with its own seed. Launch N agents
 as N processes, give each a different seed, and you get N browsers that are each
-internally consistent and mutually distinct: different WebGL drawing, different WebGL
-renderer, different screen, different audio latency, roughly 400 correlated fields that agree
+internally consistent and mutually distinct: different canvas hash, different WebGL
+renderer, different screen, different audio, roughly 400 correlated fields that agree
 with each other inside one identity and differ across identities.
 
 ```python

@@ -47,13 +47,6 @@ jobs:
             local-requirements.txt
             requirements.txt
           sparse-checkout-cone-mode: false
-      - name: The core of the line
-        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
-        with:
-          repository: oss-invisible/core
-          ref: 1647ea291c9ec78c85d64c9a7eb0a84a44caf039
-          path: core-under-test
-          persist-credentials: false
       - name: The client of the side
         env:
           GITHUB_TOKEN: ""  # the requirements of the downloaded suite are installed here
@@ -73,8 +66,8 @@ jobs:
       - name: The engine of the round
         uses: ./.github/actions/engine
         with:
-          core-source: branch
-          core-sha: 1647ea291c9ec78c85d64c9a7eb0a84a44caf039
+          core-source: index
+          core-sha: ''
       - name: 600 runs of the test
         timeout-minutes: 15
         run: |

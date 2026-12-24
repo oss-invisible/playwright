@@ -54,11 +54,6 @@ In your program, call `launchPersistentContext` with the two paths it received:
 - headless is off, so a Linux server needs a display, for example `xvfb-run`;
 - the default viewport is off.
 
-**The browser's own headless mode is not supported for normal use.** In it Firefox draws without a window and builds a
-screen of its own, so a page reads a screen of 1366x768 instead of the one the preferences declare. Launch it with a
-window. To keep the window out of sight, give it a display of its own (on Linux, `xvfb-run` in front of the command),
-or use the Python wrapper, whose `headless=True` means exactly that: a normal window on a hidden surface.
-
 Use the Playwright 1.61 line of your binding; see
 [protocol drift](../playwright-protocol-drift.md).
 

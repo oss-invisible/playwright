@@ -1,19 +1,26 @@
-"""``createPattern`` of a canvas reads what the canvas holds: what is drawn is read back the same (e2e, every OS).
+"""``createPattern`` of a WebGL canvas reads the pixels the page would read from it, with the engine's projection; a 2D source is untouched (e2e, every OS, firefox-68).
 
-The engine changes no byte when a page reads a canvas. Its WebGL noise is inside the shaders (it moves interpolated values), so it is part of
-what is drawn: every road that reads one canvas, ``createPattern`` among them, gives the same bytes, and a clear, which no shader draws, reads
-exactly as cleared. ``CanvasRenderingContext2D::CreatePattern`` is Mozilla's code. Source of the expected values: retail Firefox, which reads a
-canvas as drawn, and the decision of the 78 (the readback projection is removed; at most one level from the render without noise).
+What the engine fixes. The engine's per-seed noise (the projection, ``fingerprint/canvas/noise-projection``) is applied where a WebGL or WebGPU
+canvas hands its pixels out: readPixels, toDataURL, and the snapshot a canvas gives when another canvas draws it. ``CanvasRenderingContext2D::
+CreatePattern`` used to read its source canvas through the pattern's own context, a path the noise does not pass, so
+``createPattern(webglCanvas)`` + ``fill`` + ``getImageData`` returned the CLEAN pixels of the render while ``drawImage(webglCanvas)`` returned the
+projected ones: a page compared the two and read the difference. On firefox-68 two lines of ``CreatePattern`` (the HTMLCanvasElement and the
+OffscreenCanvas overloads; folder ``fingerprint/canvas/text-metrics`` of the series, ``dom/canvas/CanvasRenderingContext2D.cpp``) read the snapshot
+from the element, so the pattern carries the projection. A 2D canvas is not projected at all (a 2D canvas reads back exactly as drawn,
+``tests/test_canvas_reads_as_drawn.py``), so a pattern of a 2D canvas is the same pixels with the noise on and off.
 
-One page builds a source (a WebGL canvas, a WebGL OffscreenCanvas, or a 2D canvas), reads its own pixels (``readPixels`` / ``getImageData``),
-fills a 2D canvas with ``createPattern(source, 'no-repeat')`` and reads it, then clears it and draws the source with ``drawImage`` and reads that.
-The WebGL render is a triangle with per-vertex colours and antialiased edges on an opaque clear of a known colour; the 2D source is a gradient,
-an antialiased arc and a rotated rectangle.
+What the test reads. One page builds a source (a WebGL canvas, a WebGL OffscreenCanvas, or a 2D canvas), fills a 2D canvas with
+``createPattern(source, 'no-repeat')`` and reads it back with ``getImageData``, then clears it and draws the source with ``drawImage`` and reads that.
+The WebGL render is a triangle with per-vertex colours and antialiased edges on a white clear (what a fingerprinting page draws, and where the
+projection acts: ``tests/test_webgl_noise_active.py``); the 2D source is a gradient, an antialiased arc and a rotated rectangle.
 
-The second launch is the same with the WebGL noise declared off (``zoom.stealth.webgl.interpolator_noise`` false, the engine still on, the same
-declared GPU, the engine's own GL): a 2D canvas is the same bytes in both, a WebGL one differs by one level at most. No launch of this file has
-the engine off: that would draw on the host's GL, which a runner may not serve. On Linux, in both launches, the maps of the engine's processes
-hold the engine's own GL and no libEGL of the host's. WebGL being unavailable on the runner is a failure, not a skip.
+The negative control, in the same module. The same page runs with the canvas noise declared off and the engine still on (``zoom.stealth.canvas.
+substitute_pixels`` false, the same declared GPU, the engine's own GL: no projection, because the noise is off, not because the engine is):
+the WebGL pattern pixels with the noise on must DIFFER from those (the projection is what changed them), and the 2D pattern pixels must be the
+SAME bytes with the noise on and off. A control with the engine off (``zoom.stealth.fpp.hw_seed`` 0) would draw the WebGL source on the host's
+GL, which a runner may not serve (no context, once in 3083 launches), so no launch of this file has the engine off. On Linux, in both launches,
+the maps of the engine's processes hold the engine's own GL and no libEGL of the host's. A render that is not drawn (a blank source) fails the
+test: the pixels are checked to hold more than one colour. WebGL being unavailable on the runner is a failure, not a skip.
 
 Run: pytest tests/test_canvas_create_pattern_projection_e2e.py -m e2e -v
 """
@@ -27,12 +34,10 @@ from invisible_playwright import InvisiblePlaywright
 pytestmark = pytest.mark.e2e
 
 SIZE = 64
-#: The clear colour of the WebGL source, in bytes: no shader draws it, so every road reads exactly these.
-CLEARED = (37, 91, 200, 255)
 
 READ = """(args) => {
   const [kind, size] = args;
-  let source, own;
+  let source;
   if (kind === 'webgl' || kind === 'offscreen-webgl') {
     source = kind === 'webgl' ? document.createElement('canvas') : new OffscreenCanvas(size, size);
     source.width = size; source.height = size;
@@ -52,12 +57,8 @@ READ = """(args) => {
     const pl = gl.getAttribLocation(pr, 'p'), cl = gl.getAttribLocation(pr, 'c');
     gl.enableVertexAttribArray(pl); gl.vertexAttribPointer(pl, 2, gl.FLOAT, false, 20, 0);
     gl.enableVertexAttribArray(cl); gl.vertexAttribPointer(cl, 3, gl.FLOAT, false, 20, 8);
-    gl.clearColor(37 / 255, 91 / 255, 200 / 255, 1); gl.clear(gl.COLOR_BUFFER_BIT); gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.clearColor(1, 1, 1, 1); gl.clear(gl.COLOR_BUFFER_BIT); gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.finish();
-    const buf = new Uint8Array(size * size * 4);
-    gl.readPixels(0, 0, size, size, gl.RGBA, gl.UNSIGNED_BYTE, buf);
-    own = [];
-    for (let y = size - 1; y >= 0; y--) own.push(...buf.subarray(y * size * 4, (y + 1) * size * 4));
   } else {
     source = document.createElement('canvas'); source.width = size; source.height = size;
     const s = source.getContext('2d');
@@ -68,7 +69,6 @@ READ = """(args) => {
     s.beginPath(); s.arc(size * 0.5, size * 0.45, size * 0.31, 0, 2 * Math.PI * 0.83); s.stroke();
     s.save(); s.translate(size * 0.6, size * 0.6); s.rotate(0.37); s.fillStyle = 'rgba(255, 255, 255, 0.6)';
     s.fillRect(-size * 0.2, -size * 0.1, size * 0.4, size * 0.2); s.restore();
-    own = Array.from(s.getImageData(0, 0, size, size).data);
   }
   const dst = document.createElement('canvas'); dst.width = size; dst.height = size;
   const d = dst.getContext('2d');
@@ -78,23 +78,23 @@ READ = """(args) => {
   d.clearRect(0, 0, size, size);
   d.drawImage(source, 0, 0);
   const viaDraw = Array.from(d.getImageData(0, 0, size, size).data);
-  return {own: own, viaPattern: viaPattern, viaDraw: viaDraw};
+  return {viaPattern: viaPattern, viaDraw: viaDraw};
 }"""
 
 KINDS = ["webgl", "offscreen-webgl", "2d"]
 
 
 #: A hw_seed no runner has by accident (the engine is on when it is positive), the one both launches of this file declare: the same GPU, so
-#: the engine's own GL in both. The control declares only the WebGL noise off.
+#: the engine's own GL in both. The control declares only the canvas noise off.
 _HW_SEED = 12345
 
 
 def _launch_prefs(noise_on: bool) -> dict:
-    """The prefs of one launch of this file: the engine always on (the same declared GPU, the engine's own GL), with the WebGL noise on, or
-    with only that noise declared off (``zoom.stealth.webgl.interpolator_noise`` false: the shaders as the page wrote them)."""
+    """The prefs of one launch of this file: the engine always on (the same declared GPU, the engine's own GL), with the canvas noise on, or
+    with only the canvas noise declared off (``zoom.stealth.canvas.substitute_pixels`` false: no projection, the bytes as that GPU drew them)."""
     prefs = {"zoom.stealth.fpp.hw_seed": _HW_SEED}
     if not noise_on:
-        prefs["zoom.stealth.webgl.interpolator_noise"] = False
+        prefs["zoom.stealth.canvas.substitute_pixels"] = False
     return prefs
 
 
@@ -115,39 +115,42 @@ def _read(firefox_binary, noise_on):
 
 @pytest.fixture(scope="module")
 def readings(firefox_binary):
-    """kind -> {own, viaPattern, viaDraw} bytes, with the WebGL noise on and off (the engine on in both). The browsers are closed before the tests run."""
+    """kind -> {viaPattern, viaDraw} bytes, with the canvas noise on and off (the engine on in both). The browsers are closed before the tests run."""
     noised = _read(firefox_binary, True)
     control = _read(firefox_binary, False)
     for mode, rows in (("noise on", noised), ("noise off", control)):
         for kind, row in rows.items():
-            assert len(row["own"]) == SIZE * SIZE * 4 and len(set(row["own"])) > 1, (
-                "%s: the %s canvas read back is blank or has the wrong size: the source was not drawn" % (mode, kind))
+            assert len(row["viaPattern"]) == SIZE * SIZE * 4 and len(set(row["viaPattern"])) > 1, (
+                "%s: the %s pattern read back is blank or has the wrong size: the source was not drawn" % (mode, kind))
     return {"noised": noised, "control": control}
 
 
-def _differing(a, b):
-    return sum(1 for i in range(0, len(a), 4) if a[i:i + 4] != b[i:i + 4])
+def test_create_pattern_from_a_webgl_canvas_carries_the_projection(readings):
+    noised, control = readings["noised"]["webgl"], readings["control"]["webgl"]
+    assert noised["viaPattern"] != control["viaPattern"], (
+        "createPattern(webglCanvas) reads the same pixels with the noise on and off: the pattern is the clean render, the "
+        "projection does not reach it")
 
 
-@pytest.mark.parametrize("kind", KINDS)
-def test_a_pattern_of_a_canvas_reads_what_the_canvas_holds(readings, kind):
-    for mode in ("noised", "control"):
-        row = readings[mode][kind]
-        assert len(row["viaPattern"]) == len(row["own"]) == len(row["viaDraw"])
-        assert row["viaPattern"] == row["own"], (
-            "%s %s: createPattern + fill reads %d pixels unlike the canvas's own read" % (mode, kind, _differing(row["viaPattern"], row["own"])))
-        assert row["viaDraw"] == row["own"], (
-            "%s %s: drawImage reads %d pixels unlike the canvas's own read" % (mode, kind, _differing(row["viaDraw"], row["own"])))
-    if kind == "2d":
-        assert readings["noised"][kind]["own"] == readings["control"][kind]["own"], (
-            "a 2D canvas differs between the noise on and off: nothing of the WebGL noise reaches it")
+def test_create_pattern_from_an_offscreen_webgl_canvas_carries_the_projection(readings):
+    noised, control = readings["noised"]["offscreen-webgl"], readings["control"]["offscreen-webgl"]
+    assert noised["viaPattern"] != control["viaPattern"], (
+        "createPattern(offscreenWebglCanvas) reads the same pixels with the noise on and off: the pattern is the clean render, "
+        "the projection does not reach it")
 
 
 @pytest.mark.parametrize("kind", ["webgl", "offscreen-webgl"])
-def test_the_clear_reads_as_cleared_and_the_noise_moves_a_level_at_most(readings, kind):
-    noised, control = readings["noised"][kind], readings["control"][kind]
-    for mode, row in (("noise on", noised), ("noise off", control)):
-        for road, pixels in row.items():
-            assert tuple(pixels[:4]) == CLEARED, "%s %s %s: the cleared corner reads %s, not %s" % (mode, kind, road, tuple(pixels[:4]), CLEARED)
-    worst = max(abs(a - b) for a, b in zip(noised["own"], control["own"]))
-    assert worst <= 1, "%s: the noise moves a byte by %d levels" % (kind, worst)
+def test_a_pattern_of_a_webgl_canvas_reads_what_drawimage_of_it_reads(readings, kind):
+    noised = readings["noised"][kind]
+    assert noised["viaPattern"] == noised["viaDraw"], (
+        "%s: the pixels of createPattern + fill and of drawImage differ with the noise on: the two reads of one canvas carry "
+        "different projections" % kind)
+
+
+def test_create_pattern_from_a_2d_canvas_reads_the_same_with_the_engine_on_and_off(readings):
+    """A 2D source is untouched whether the canvas noise is on or off (the engine is on in both launches): it is read as drawn."""
+    noised, control = readings["noised"]["2d"], readings["control"]["2d"]
+    assert noised["viaPattern"] == control["viaPattern"], (
+        "createPattern(2dCanvas) differs between the noise on and off: a 2D source must be read as drawn")
+    assert noised["viaDraw"] == control["viaDraw"], "drawImage(2dCanvas) differs between the noise on and off"
+    assert noised["viaPattern"] == noised["viaDraw"], "a pattern of a 2D canvas is not the pixels drawImage reads"

@@ -114,8 +114,6 @@ async with InvisiblePlaywright(proxy={"server": "socks5://...", "username": "u",
 
 The `browser` object follows the Playwright `Browser` API (sync and async), served by this package's fork of the Playwright client.
 
-For a key held an exact time, use `keyboard.press(key, delay=ms)`. `keyboard.down()` returns when the page has finished its handler, so with `down()`, a wait and `up()` the hold the page sees is the handler plus your wait.
-
 Log the seed to replay a run:
 
 ```python
@@ -348,11 +346,11 @@ spoofed browser is usually caught. Source:
 - Screen geometry, `devicePixelRatio` and the media queries exposing it are declared, not read from the host: [devicePixelRatio and the Firefox pref](docs/devicepixelratio-firefox-pref.md), [CSS media query fingerprinting](docs/css-media-query-fingerprinting.md).
 
 **Rendering**
-- Canvas readback changes no byte: it is what the renderer draws, with no noise. The only noise on drawing is inside the WebGL shaders: [canvas fingerprint noise](docs/canvas-fingerprint-noise.md), [why a canvas fingerprint changes every run](docs/canvas-fingerprint-changes-every-run.md).
+- Canvas readback is deterministic per seed and keeps the real shape, rather than blocked or noised: [canvas fingerprint noise](docs/canvas-fingerprint-noise.md), [why a canvas fingerprint changes every run](docs/canvas-fingerprint-changes-every-run.md).
 - WebGL reports a coherent GPU persona: vendor, renderer and the parameter limits are cross-checked, not set one at a time: [WebGL renderer strings](docs/webgl-renderer-strings.md), [WebGL parameters are identical](docs/webgl-parameters-are-identical.md).
 - Fonts ship with the browser, so the same faces exist on every host and the platform font engine no longer chooses: [bundled fonts across platforms](docs/bundled-fonts-cross-platform.md), [why headless browsers render different fonts](docs/headless-fonts-differ.md), [detecting installed fonts from JavaScript](docs/detect-installed-fonts-javascript.md).
 - Text metrics follow those fonts: `measureText` returns ten-plus numbers from one call, with no permission prompt: [measureText and TextMetrics](docs/measuretext-textmetrics-fingerprinting.md).
-- 2D canvas is drawn on the CPU; WebGL is drawn by the GPU on Windows and by the engine's own software GL on Linux: [cross-platform consistency](docs/canvas-webgl-cross-platform-consistency.md), [canvas differs across operating systems](docs/canvas-differs-across-operating-systems.md).
+- Canvas and WebGL agree across operating systems for the same seed: [cross-platform consistency](docs/canvas-webgl-cross-platform-consistency.md), [canvas differs across operating systems](docs/canvas-differs-across-operating-systems.md).
 
 **Audio and media**
 - The audio stack answers from the profile rather than from the host device: [AudioContext fingerprinting](docs/audiocontext-fingerprinting.md), [sample rate and latency](docs/audiocontext-samplerate-latency-fingerprint.md).

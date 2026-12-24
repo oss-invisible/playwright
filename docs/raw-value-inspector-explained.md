@@ -174,8 +174,9 @@ First, assert presence, not absence. A raw-value inspector page that comes back 
 or still spinning is a failure, not a clean pass - the WebRTC page returning no candidates
 at all reads as clean to a naive check and as suspicious to a real detector.
 
-Second, and this is the one caveat worth being honest about: the raw canvas and WebGL hashes are stable and reproducible with the same seed on the same machine,
-and they are as unique as real hardware. If your threat model needs many sessions that are individually
+Second, and this is the one caveat worth being honest about: the raw canvas and WebGL
+hashes are stable and reproducible per seed, but they are still *unique*, because real
+hardware is unique. If your threat model needs many sessions that are individually
 plausible, change the seed per session rather than reusing one - a reproducible
 fingerprint is a debugging tool, not a crowd to hide in. Run the same read against a stock
 browser on the same machine and diff the two reports field by field; anything that differs
@@ -228,7 +229,7 @@ datacenter. You want a stable, hardware-shaped, unique value, not a popular one.
   fonts, ClientRects, TLS, HTTP headers, geolocation, DNS), retrieved 2026-08-28, each read
   from its own page rather than from a summary score.
 - This project's release gates, including the WebRTC gate whose absence-only assertions
-  passed a feature that returned nothing, and the canvas readback checked for
+  passed a feature that returned nothing, and the seed-derived canvas readback checked for
   stability across reads.
 - A consistency checker's own source, for the cross-surface
   trust score this page contrasts against a raw-value inspector's page-by-page raw values; the rest

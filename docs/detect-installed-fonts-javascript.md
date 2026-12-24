@@ -203,15 +203,27 @@ resolve is a property of the build, not of the OS font directory. There is no
 path where the host's DejaVu or the host's system UI font leaks into the list
 that content can enumerate.
 
-The width half comes from the same place: a family the bundle carries is measured
-from the bundle's own font files, not from a font the host happens to have, and the
-seed adds nothing to a width.
+The width half is where a naive bundle would still leak. If the widths came
+straight from the platform rasterizer, the same bundled font would measure a
+little differently under DirectWrite on Windows than under FreeType on Linux, and
+the fractional widths would sort the machines back into OS buckets even with an
+identical font set.
 
-You can watch that directly: run the block above with `seed=42` and with `seed=7`
-and the present/absent split and the measured widths match, because the font set
-and the font files are the same. That is the difference between a font disguise
-that is [consistent across platforms](bundled-fonts-cross-platform.md) and one that
-merely looks right on the machine you built it on.
+Instead the width for a run gets one bounded sub-pixel offset, applied once to
+the last glyph of the run and derived from the session seed, rather than from
+the host text engine. It is length-independent, so it does not grow with the
+string, and it is deterministic, so the same seed gives the same width every
+time. The result is that the width-comparison probe, and the finer width-hash
+probe layered on it, both answer from the seed rather than from the operating
+system.
+
+You can watch that directly: run the block above with `seed=42` on two different
+machines and the present/absent split and the measured widths match. Change the
+seed and the widths shift together while the present/absent split stays fixed,
+because the font set is the same identity and only the metrics jitter is
+per-seed. That is the difference between a font disguise that is [consistent
+across platforms](bundled-fonts-cross-platform.md) and one that merely looks
+right on the machine you built it on.
 
 ## Conclusion
 
@@ -255,8 +267,9 @@ not a real machine either, and a suppressed signal is its own tell. The aim is t
 answer the way a specific real desktop would, not to answer no to everything.
 
 **Why do the widths come out the same on Windows and Linux here?** Because the
-font set is built from one manifest on every OS and the widths come from those
-font files. The seed adds nothing to them.
+font set is built from one manifest on every OS, and the width for a run carries a
+single bounded, seed-derived offset instead of the host rasterizer's metrics, so
+the numbers track the seed rather than the operating system.
 
 **Why does the probe say a font is missing when I know it is installed?** Because the
 candidate is the fallback. Measured on Windows: `Consolas` reads absent against a

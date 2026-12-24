@@ -1,6 +1,6 @@
 ---
 title: "Extract data from canvas charts with Playwright"
-description: "Extract data from a canvas or WebGL chart in Playwright by reading the data XHR or the chart library's JS state with page.evaluate, not the pixels."
+description: "Extract data from a canvas or WebGL chart in Playwright by reading the data XHR or the chart library's JS state with page.evaluate, not the noised pixels."
 parent: "Scraping with Playwright"
 grand_parent: "Guides"
 nav_order: 72
@@ -13,7 +13,7 @@ nav_order: 72
 numbers exist before they are painted: the network response the page fetched to build the
 chart, or the chart library's in-memory JavaScript state read with `page.evaluate`. Do not
 read the pixels** - a `<canvas>` or WebGL chart is a bitmap with no DOM nodes, so selectors
-return nothing.
+return nothing, and on a stealth browser the pixels are perturbed on purpose.
 
 You point a selector at a chart and get nothing back. The axis labels are there in the
 DOM, maybe a legend, but the bars, the line, the values you actually came for return an
@@ -23,7 +23,8 @@ A chart drawn to a `<canvas>` or through WebGL has no DOM nodes to read. Every b
 and label inside the plot area is painted as pixels, and the numbers themselves live only
 in the chart library's in-memory JavaScript state. There is no element to query because
 there is no element. This page is the three places the data actually is, in the order you
-should try them, and why reading the pixels back is the wrong approach.
+should try them, and one honest caveat specific to a stealth browser: reading the pixels
+back is the one approach that is actively wrong here.
 
 ## Why the selector returns nothing
 
@@ -131,19 +132,31 @@ objects, never the chart instance itself, since only serializable values cross b
 
 This path never touches pixels, which is the point of the next section.
 
-## The pixel trap
+## The pixel trap, and why it is worse on a stealth browser
 
 The tempting third option is to screenshot the canvas and read the numbers out of the
 image, or to call `getImageData` and infer bar heights from colored columns. Avoid it on
 any browser: it is fragile, resolution-dependent, and turns a data-extraction job into a
-computer-vision job.
+computer-vision job. On this browser it is not merely fragile, it is defeated by design.
 
-This browser changes no byte when a canvas is read, so the pixels you get are the pixels
-that were drawn; they are still pixels, not numbers. The only noise on drawing is inside
-WebGL shaders, a sub-pixel variation from the seed, covered in
-[canvas fingerprint noise](canvas-fingerprint-noise.md). The data endpoint and the JS-state
-approaches read the numbers before they were ever drawn: `page.evaluate` reaching the chart
-object works on the library's parsed data, which is upstream of every pixel.
+This project defends against canvas fingerprinting by adding a tiny, seed-deterministic
+per-pixel perturbation to what canvas readback returns. The change is imperceptible to a
+human and stable for a given seed, and it exists so a detector cannot use the exact bytes
+of a rendered canvas as a stable machine identifier. The mechanism and what it protects
+are covered in [canvas fingerprint noise](canvas-fingerprint-noise.md).
+
+The consequence for scraping is direct: any approach that recovers chart values from
+returned pixels is reading through that perturbation, so the numbers you reconstruct are
+wrong in a way that is hard to notice and impossible to trust. The same behavior is why
+[a screenshot of a canvas comes back subtly noised](playwright-screenshot-returns-noise.md)
+rather than byte-identical. This is not a limitation to route around - it is the reason the
+data endpoint and the JS-state approaches are the correct ones. Both read the numbers
+before they were ever drawn, so the canvas spoof does not touch them at all: `page.evaluate`
+reaching the chart object works on the library's parsed data, which is upstream of every
+pixel.
+
+Put plainly: the noise corrupts the one method you should not have been using, and leaves
+the two you should.
 
 ## When you are stuck with tooltips
 
@@ -176,7 +189,7 @@ with InvisiblePlaywright(seed=42) as browser:
 This is the slowest and least reliable of the three, and it samples rather than reads: you
 get whatever points your hover happens to land on, at the precision the tooltip prints.
 Treat it as a last resort. Its one merit is that the tooltip is real DOM text, so no pixel
-reading is involved. Because the mouse motion
+reading is involved and the canvas spoof is irrelevant to it. Because the mouse motion
 follows a Bezier arc rather than teleporting between coordinates, the hover sampling also
 does not itself read as automation, which matters on a page watching pointer behavior.
 
@@ -188,8 +201,9 @@ page fetched, and the chart library's in-memory state. Read the endpoint first, 
 `page.evaluate` against the chart object when there is no endpoint, and reach for tooltip
 sampling only when both fail.
 
-Reading pixels is the wrong tool on any browser, and it points you at the better data all
-along.
+Reading pixels is the wrong tool everywhere and a broken tool here, because the per-pixel
+anti-fingerprint noise is designed to make canvas readback non-identical. That is a feature
+working as intended, and it points you at the better data all along.
 
 ## Short answers to the questions that lead here
 
@@ -202,10 +216,12 @@ fetched, or read the chart library's live instance with `page.evaluate`. Both gi
 typed values without touching pixels.
 
 **Can I just screenshot the chart and read it?** You can, but do not. It is fragile on any
-browser: you reconstruct numbers from pixels at whatever resolution the chart was drawn.
+browser, and on this one the canvas carries seed-deterministic anti-fingerprint noise, so
+pixel readback is corrupted by design and your reconstructed numbers will be wrong.
 
-**Does this browser's fingerprinting defence affect page.evaluate reaching the chart
-object?** No. Reading the library's parsed datasets happens upstream of any drawing.
+**Does the canvas spoof affect page.evaluate reaching the chart object?** No. The spoof
+only perturbs pixel readback. Reading the library's parsed datasets happens upstream of any
+drawing, so it is untouched.
 
 **What if there is no data endpoint and no useful global?** Sample the tooltips by moving
 the pointer across the plot and reading the tooltip text after each move. It is a last
@@ -222,14 +238,17 @@ chart library registers. Pin a seed so the run is reproducible while you explore
   [Playwright network guide](https://playwright.dev/python/docs/network), plus `page.evaluate`,
   documented in [evaluating JavaScript](https://playwright.dev/python/docs/evaluating), and
   `page.mouse.move`.
-- This package's tests, which check that a canvas reads as drawn.
+- This project's canvas anti-fingerprint behavior, whose per-pixel perturbation is exactly
+  why pixel-based chart reading fails here, covered in the two canvas pages linked below.
 
 **See also:** [how to capture XHR and API responses](how-to-capture-xhr-api-responses-playwright.md)
-for the endpoint-first workflow in full, and [canvas fingerprint noise](canvas-fingerprint-noise.md)
-for what this browser does with canvas.
+for the endpoint-first workflow in full, [canvas fingerprint noise](canvas-fingerprint-noise.md)
+for why pixel readback is perturbed, and [why a canvas screenshot comes back noised](playwright-screenshot-returns-noise.md)
+for the same mechanism seen from the screenshot side.
 
 ---
 
 *Written while maintaining [invisible_playwright](https://github.com/oss-invisible/playwright),
 a Firefox patched at the C++ level driven by stock Playwright. The endpoint-first order on
-this page is the one that survives a markup change.*
+this page is the one that survives both a markup change and this browser's own canvas
+defense.*

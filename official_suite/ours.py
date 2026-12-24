@@ -52,19 +52,11 @@ def _alias() -> None:
     setattr(sys.modules["playwright._impl"], "_driver", driver)
 
 
-def engine() -> dict:
-    """The browser a launch of this side starts: the one the job names in INVPW_BINARY_PATH (a round of a line with a new engine,
-    set by the engine action), else the one of the seal. The library does not read the variable."""
-    path = os.environ.get("INVPW_BINARY_PATH")
-    return {"binary_path": path} if path else {}
-
-
 def _session(headless: bool, args, prefs):
     from invisible_playwright import InvisiblePlaywright
 
     return InvisiblePlaywright(SEED, headless=headless, timezone=TIMEZONE, locale=LOCALE,
-                               extra_args=list(args) if args else None, extra_prefs=dict(prefs) if prefs else None, humanize=False,
-                               **engine())
+                               extra_args=list(args) if args else None, extra_prefs=dict(prefs) if prefs else None, humanize=False)
 
 
 def _compose(given: dict):
@@ -75,9 +67,6 @@ def _compose(given: dict):
     session = _session(True if headless is None else bool(headless), given.get("args"), given.get("firefoxUserPrefs"))
     params = _launch_params(session, virtual_display=False, headless=True if headless is None else bool(headless),
                             timeout_ms=None, notes=[])
-    import engine_proof
-
-    engine_proof.record(params["executablePath"])
     env = {pair["name"]: pair["value"] for pair in params["env"]}
     env.update(given.get("env") or {})
     given.update(executablePath=params["executablePath"], headless=params["headless"],

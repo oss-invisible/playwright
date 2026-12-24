@@ -5,11 +5,9 @@
 Why this exists: without ``STEALTHFOX_SECURITY_STATE`` the core downloads Mozilla's security-state collections on a cold cache (in line, at the first launch or at
 `invisible_playwright fetch`), has the engine generate the state from them and copies it into every profile. A CI leg reaches no site for its data, runs no generation and
 every run has to have the same bytes, so the leg launches with ``ci/security-state/``: a ready directory that holds ONLY ``securitystate-result.json`` (a result with no
-data: format 1, ok, no CRLite hashes, zero timestamps, no engine) and a ``security_state/`` that holds only ``laboratory.txt``, a file cert_storage does not read: the
-launch copies it and dates it (``zoom.stealth.securitystate.generated_at``), so the browser of the leg leaves the three collections alone, as one with a ready state does;
-with nothing to copy the date is 0 and the browser downloads them from Mozilla. With the variable set the core neither downloads
+data: format 1, ok, no CRLite hashes, zero timestamps, no engine) and no ``security_state/``, so a launch copies nothing. With the variable set the core neither downloads
 nor generates, ever. ``ci/security-state.pin.json`` holds the sha256 of that file: ``set`` refuses to go on when the file is not that, or when the directory holds
-anything else, or lacks the ``security_state/`` file.
+anything else.
 
 ``set`` writes ``STEALTHFOX_SECURITY_STATE=<absolute directory>`` to ``$GITHUB_ENV`` (every later step of the job sees it) and, when there is no ``$GITHUB_ENV``, to
 stdout. The paths of the pin are relative to the repository, not to the working directory of the caller.
@@ -24,8 +22,6 @@ import sys
 from pathlib import Path
 
 ENV = "STEALTHFOX_SECURITY_STATE"
-# the one file of the security_state/ of the ready directory
-STATE_DIR, STATE_FILE = "security_state", "laboratory.txt"
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -51,7 +47,7 @@ def load_pin(path) -> dict:
 
 
 def resolve(pin: dict, pin_path) -> Path:
-    """The directory of the file the pin names, checked: the file has the pinned sha256, and beside it there is only security_state/ with its one file."""
+    """The directory of the file the pin names, checked: the file has the pinned sha256 and it is the ONLY entry of its directory."""
     target = Path(pin["file"])
     if not target.is_absolute():
         target = ROOT / target
@@ -60,11 +56,7 @@ def resolve(pin: dict, pin_path) -> Path:
     got = sha256_of(target)
     if got != pin["sha256"]:
         raise Refused("%s has sha256 %s, the pin says %s: change both in one commit" % (pin["file"], got, pin["sha256"]))
-    state = target.parent / STATE_DIR
-    if not (state / STATE_FILE).is_file():
-        raise Refused("%s has no %s/%s: a launch would copy nothing and the browser would sync from Mozilla" % (target.parent, STATE_DIR, STATE_FILE))
-    others = sorted(p.name for p in target.parent.iterdir() if p.name not in (target.name, STATE_DIR))
-    others += sorted("%s/%s" % (STATE_DIR, p.name) for p in state.iterdir() if p.name != STATE_FILE)
+    others = sorted(p.name for p in target.parent.iterdir() if p.name != target.name)
     if others:
         raise Refused("the directory %s holds more than %s: %s" % (target.parent, target.name, ", ".join(others)))
     return target.parent.resolve()

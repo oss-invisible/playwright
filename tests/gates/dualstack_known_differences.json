@@ -261,48 +261,91 @@
       "closes": "77: intended difference (engine-doh-tunnel of tests/gates/proxy_requests_beyond_stock.json)"
     },
     {
-      "cell": "connect-5s-contexts",
-      "signature": "dns.dual ours=a-lookup retail=no-lookup",
-      "why": "Intended difference, project decision of 2026-12-21: behind a proxy a page reads the times of a user at home, so a new connection waits for the session's own DNS lookup and that lookup is its DNS phase, where retail through the same double reads a phase with no duration (it leaves the name to the proxy). Measured against retail in the same run by tests/test_dualstack_matrix_e2e.py::test_every_cell_reads_what_retail_reads_or_its_difference_is_declared (column dns.dual); candidate run 51167766658 (engine 78), seen on Linux and on Windows.",
-      "closes": "78: intended difference (project decision of 2026-12-21)"
-    },
-    {
-      "cell": "connect-5s-contexts",
-      "signature": "dns.ctx:second-context/dual ours=a-lookup retail=no-lookup",
-      "why": "Intended difference, project decision of 2026-12-21: behind a proxy a page reads the times of a user at home, so a new connection waits for the session's own DNS lookup and that lookup is its DNS phase, where retail through the same double reads a phase with no duration (it leaves the name to the proxy). Measured against retail in the same run by tests/test_dualstack_matrix_e2e.py::test_every_cell_reads_what_retail_reads_or_its_difference_is_declared (column dns.ctx:second-context/dual); candidate run 51167766658 (engine 78), seen on Linux and on Windows.",
-      "closes": "78: intended difference (project decision of 2026-12-21)"
-    },
-    {
-      "cell": "connect-5s-contexts",
-      "signature": "dns.ctx:third-context/dual ours=a-lookup retail=no-lookup",
-      "why": "Intended difference, project decision of 2026-12-21: behind a proxy a page reads the times of a user at home, so a new connection waits for the session's own DNS lookup and that lookup is its DNS phase, where retail through the same double reads a phase with no duration (it leaves the name to the proxy). Measured against retail in the same run by tests/test_dualstack_matrix_e2e.py::test_every_cell_reads_what_retail_reads_or_its_difference_is_declared (column dns.ctx:third-context/dual); candidate run 51167766658 (engine 78), seen on Linux and on Windows.",
-      "closes": "78: intended difference (project decision of 2026-12-21)"
-    },
-    {
       "cell": "socks5-names-only",
       "signature": "dns.dual ours=a-lookup retail=no-lookup",
-      "why": "Intended difference, project decision of 2026-12-21: behind a proxy a page reads the times of a user at home, so a new connection waits for the session's own DNS lookup and that lookup is its DNS phase, where retail through the same double reads a phase with no duration (it leaves the name to the proxy). On the road that sends the name the wait is in the engine since the speculative connection waits for the lookup there (source commit 298429edd60f): it is in candidate run 51243429625 and not in 51167766658, which read the retail phase on these two cells. Measured against retail in the same run by tests/test_dualstack_matrix_e2e.py::test_every_cell_reads_what_retail_reads_or_its_difference_is_declared (column dns.dual); candidate run 51243429625 (engine 78), seen on Linux and on Windows.",
-      "closes": "78: intended difference (project decision of 2026-12-21)"
+      "why": "A connection behind a proxy that receives the name waits for the session's own DNS lookup, and the page reads a DNS phase of about 13 to 28 ms, where retail through the same double reads a phase with no duration; the cause is the entry on the DNS phase in CHANGELOG.md. Measured against retail in the same run by tests/test_dualstack_matrix_e2e.py::test_every_cell_reads_what_retail_reads_or_its_difference_is_declared (column dns.dual). In a run the wait can fall in the DNS phase or before connectStart, with no phase. On Linux socks5-names-only in run 50590772241 read 1/1/1/42 ms (fetchStart, domainLookupStart, domainLookupEnd, connectStart) where retail reads ds=f,de=f. So the entry may be absent.",
+      "closes": "78: D1, a connection behind a proxy waits for the session's own DNS lookup",
+      "until_engine": 78,
+      "may_be_absent": true
     },
     {
       "cell": "http-names-only",
       "signature": "dns.dual ours=a-lookup retail=no-lookup",
-      "why": "Intended difference, project decision of 2026-12-21: behind a proxy a page reads the times of a user at home, so a new connection waits for the session's own DNS lookup and that lookup is its DNS phase, where retail through the same double reads a phase with no duration (it leaves the name to the proxy). On the road that sends the name the wait is in the engine since the speculative connection waits for the lookup there (source commit 298429edd60f): it is in candidate run 51243429625 and not in 51167766658, which read the retail phase on these two cells. Measured against retail in the same run by tests/test_dualstack_matrix_e2e.py::test_every_cell_reads_what_retail_reads_or_its_difference_is_declared (column dns.dual); candidate run 51243429625 (engine 78), seen on Linux and on Windows.",
-      "closes": "78: intended difference (project decision of 2026-12-21)"
+      "why": "A connection behind a proxy that receives the name waits for the session's own DNS lookup, and the page reads a DNS phase of about 13 to 28 ms, where retail through the same double reads a phase with no duration; the cause is the entry on the DNS phase in CHANGELOG.md. Measured against retail in the same run by tests/test_dualstack_matrix_e2e.py::test_every_cell_reads_what_retail_reads_or_its_difference_is_declared (column dns.dual). In a run the wait can fall in the DNS phase or before connectStart, with no phase. On Linux socks5-names-only in run 50590772241 read 1/1/1/42 ms (fetchStart, domainLookupStart, domainLookupEnd, connectStart) where retail reads ds=f,de=f. So the entry may be absent.",
+      "closes": "78: D1, a connection behind a proxy waits for the session's own DNS lookup",
+      "until_engine": 78,
+      "may_be_absent": true
     },
     {
       "cell": "names-only-literal",
       "signature": "dns.dual ours=a-lookup retail=no-lookup",
-      "why": "Intended difference, project decision of 2026-12-21: behind a proxy a page reads the times of a user at home, so a new connection waits for the session's own DNS lookup and that lookup is its DNS phase, where retail through the same double reads a phase with no duration (it leaves the name to the proxy). Seen or not from one run to the other: in the same run Windows read a phase and Linux did not, so both are fine until the engine 79, where it is judged again. Measured against retail in the same run by tests/test_dualstack_matrix_e2e.py::test_every_cell_reads_what_retail_reads_or_its_difference_is_declared (column dns.dual); candidate run 51167766658 (engine 78), seen on Windows, not on Linux.",
-      "closes": "79: intended difference (project decision of 2026-12-21), judged again",
-      "until_engine": 79,
+      "why": "A connection behind a proxy that receives the name waits for the session's own DNS lookup, and the page reads a DNS phase of about 13 to 28 ms, where retail through the same double reads a phase with no duration; the cause is the entry on the DNS phase in CHANGELOG.md. Measured against retail in the same run by tests/test_dualstack_matrix_e2e.py::test_every_cell_reads_what_retail_reads_or_its_difference_is_declared (column dns.dual). In a run the wait can fall in the DNS phase or before connectStart, with no phase. On Linux socks5-names-only in run 50590772241 read 1/1/1/42 ms (fetchStart, domainLookupStart, domainLookupEnd, connectStart) where retail reads ds=f,de=f. So the entry may be absent.",
+      "closes": "78: D1, a connection behind a proxy waits for the session's own DNS lookup",
+      "until_engine": 78,
+      "may_be_absent": true
+    },
+    {
+      "cell": "connect-5s-contexts",
+      "signature": "dns.dual ours=a-lookup retail=no-lookup",
+      "why": "A connection behind a proxy that receives the name waits for the session's own DNS lookup, and the page reads a DNS phase of about 13 to 28 ms, where retail through the same double reads a phase with no duration; the cause is the entry on the DNS phase in CHANGELOG.md. Measured against retail in the same run by tests/test_dualstack_matrix_e2e.py::test_every_cell_reads_what_retail_reads_or_its_difference_is_declared (column dns.dual). In a run the wait can fall in the DNS phase or before connectStart, with no phase. On Linux socks5-names-only in run 50590772241 read 1/1/1/42 ms (fetchStart, domainLookupStart, domainLookupEnd, connectStart) where retail reads ds=f,de=f. So the entry may be absent.",
+      "closes": "78: D1, a connection behind a proxy waits for the session's own DNS lookup",
+      "until_engine": 78,
+      "may_be_absent": true
+    },
+    {
+      "cell": "connect-5s-contexts",
+      "signature": "dns.ctx:second-context/dual ours=a-lookup retail=no-lookup",
+      "why": "In a context after the first the page may read a phase of lookup or none, and either run is fine (the entry may be absent). Measured: on Linux the second context read 0/24/24/24 ms (fetchStart, domainLookupStart, domainLookupEnd, connectStart) and the third 20 ms, on Windows the second 20 ms and the third 22 ms, where retail through the same double reads a phase with no duration. The cause for which a context after the first reads no phase at times is not proved: only the measure stands. The cause of the phase that is read is the one of the default context: the entry on the DNS phase in CHANGELOG.md. Measured by tests/test_dualstack_matrix_e2e.py::test_every_cell_reads_what_retail_reads_or_its_difference_is_declared.",
+      "closes": "78: D1, a connection behind a proxy waits for the session's own DNS lookup",
+      "until_engine": 78,
+      "may_be_absent": true
+    },
+    {
+      "cell": "connect-5s-contexts",
+      "signature": "dns.ctx:third-context/dual ours=a-lookup retail=no-lookup",
+      "why": "In a context after the first the page may read a phase of lookup or none, and either run is fine (the entry may be absent). Measured: on Linux the second context read 0/24/24/24 ms (fetchStart, domainLookupStart, domainLookupEnd, connectStart) and the third 20 ms, on Windows the second 20 ms and the third 22 ms, where retail through the same double reads a phase with no duration. The cause for which a context after the first reads no phase at times is not proved: only the measure stands. The cause of the phase that is read is the one of the default context: the entry on the DNS phase in CHANGELOG.md. Measured by tests/test_dualstack_matrix_e2e.py::test_every_cell_reads_what_retail_reads_or_its_difference_is_declared.",
+      "closes": "78: D1, a connection behind a proxy waits for the session's own DNS lookup",
+      "until_engine": 78,
+      "may_be_absent": true
+    },
+    {
+      "cell": "http-names-only",
+      "signature": "dns.dual ours=ds=f,de=f retail=ds>f",
+      "why": "The page of ours reads no phase of lookup where retail behind the same HTTP proxy reads one at connectStart (domainLookupStart and domainLookupEnd after fetchStart, equal to each other). The two readings are born in different places of Firefox 159.0: the one of retail in RESOLVING_HOST (the literal of the proxy resolved by nsSocketTransport2.cpp, then nsHttpTransaction::OnTransportStatus), the one of ours as a null (PerformanceTiming.h:95-96: a connection already open, with HandOffConnectPhase and an empty TimingStruct in HttpConnectionBase.cpp, or a time from before the opening, PerformanceTiming.cpp:205-223). It is not seen in every run, so the entry may be absent; same entry D1 of the CHANGELOG.md. Measured against retail in the same run by tests/test_dualstack_matrix_e2e.py::test_every_cell_reads_what_retail_reads_or_its_difference_is_declared.",
+      "closes": "78: D1, a connection behind a proxy waits for the session's own DNS lookup",
+      "until_engine": 78,
+      "may_be_absent": true
+    },
+    {
+      "cell": "connect-5s-contexts",
+      "signature": "dns.dual ours=ds=f,de=f retail=ds>f",
+      "why": "The page of ours reads no phase of lookup where retail behind the same HTTP proxy reads one at connectStart (domainLookupStart and domainLookupEnd after fetchStart, equal to each other). The two readings are born in different places of Firefox 159.0: the one of retail in RESOLVING_HOST (the literal of the proxy resolved by nsSocketTransport2.cpp, then nsHttpTransaction::OnTransportStatus), the one of ours as a null (PerformanceTiming.h:95-96: a connection already open, with HandOffConnectPhase and an empty TimingStruct in HttpConnectionBase.cpp, or a time from before the opening, PerformanceTiming.cpp:205-223). It is not seen in every run, so the entry may be absent; same entry D1 of the CHANGELOG.md. Measured against retail in the same run by tests/test_dualstack_matrix_e2e.py::test_every_cell_reads_what_retail_reads_or_its_difference_is_declared.",
+      "closes": "78: D1, a connection behind a proxy waits for the session's own DNS lookup",
+      "until_engine": 78,
+      "may_be_absent": true
+    },
+    {
+      "cell": "connect-5s-contexts",
+      "signature": "dns.ctx:second-context/dual ours=ds=f,de=f retail=ds>f",
+      "why": "The page of ours reads no phase of lookup where retail behind the same HTTP proxy reads one at connectStart (domainLookupStart and domainLookupEnd after fetchStart, equal to each other). The two readings are born in different places of Firefox 159.0: the one of retail in RESOLVING_HOST (the literal of the proxy resolved by nsSocketTransport2.cpp, then nsHttpTransaction::OnTransportStatus), the one of ours as a null (PerformanceTiming.h:95-96: a connection already open, with HandOffConnectPhase and an empty TimingStruct in HttpConnectionBase.cpp, or a time from before the opening, PerformanceTiming.cpp:205-223). It is not seen in every run, so the entry may be absent; same entry D1 of the CHANGELOG.md. Measured against retail in the same run by tests/test_dualstack_matrix_e2e.py::test_every_cell_reads_what_retail_reads_or_its_difference_is_declared.",
+      "closes": "78: D1, a connection behind a proxy waits for the session's own DNS lookup",
+      "until_engine": 78,
+      "may_be_absent": true
+    },
+    {
+      "cell": "connect-5s-contexts",
+      "signature": "dns.ctx:third-context/dual ours=ds=f,de=f retail=ds>f",
+      "why": "The page of ours reads no phase of lookup where retail behind the same HTTP proxy reads one at connectStart (domainLookupStart and domainLookupEnd after fetchStart, equal to each other). The two readings are born in different places of Firefox 159.0: the one of retail in RESOLVING_HOST (the literal of the proxy resolved by nsSocketTransport2.cpp, then nsHttpTransaction::OnTransportStatus), the one of ours as a null (PerformanceTiming.h:95-96: a connection already open, with HandOffConnectPhase and an empty TimingStruct in HttpConnectionBase.cpp, or a time from before the opening, PerformanceTiming.cpp:205-223). It is not seen in every run, so the entry may be absent; same entry D1 of the CHANGELOG.md. Measured against retail in the same run by tests/test_dualstack_matrix_e2e.py::test_every_cell_reads_what_retail_reads_or_its_difference_is_declared.",
+      "closes": "78: D1, a connection behind a proxy waits for the session's own DNS lookup",
+      "until_engine": 78,
       "may_be_absent": true
     },
     {
       "cell": "preconnect-socks5",
       "signature": "preconnect.dns ours=A+AAAA retail=A",
-      "why": "Intended difference, project decision of 2026-12-21: behind a proxy a page reads the times of a user at home, so a new connection has the session's own DNS-over-HTTPS lookup through the proxy, and that lookup asks both address families (A and AAAA), where retail through the same road leaves the name to the proxy, whose resolver is asked A alone. The lookup of a context with a proxy is DoH only, never the resolver of the machine (netwerk/dns/StealthSessionResolver.cpp, StealthResolverFlags and RouteOfLookup). Only the DNS server of the site sees the second question; a page does not read which types were asked. Measured against retail in the same run by tests/test_dualstack_matrix_e2e.py::test_every_cell_reads_what_retail_reads_or_its_difference_is_declared (cell preconnect-socks5, column preconnect.dns); candidate run 51243429625 (engine 78), read on Windows only, where the cell runs.",
-      "closes": "78: intended difference (project decision of 2026-12-21)",
+      "why": "The preconnect of the page behind the SOCKS5 proxy that takes names only puts to the resolver of the machine the questions A and AAAA of the name of the site, where retail through the same road puts the question A alone. It is the cause of the entry of the CHANGELOG.md on the DNS phase (a connection behind a proxy waits for the session's own DNS lookup, and that lookup asks both families): the hold for the lookup is StealthRoute.cpp:309-310 (mHoldForLookup) and the questions are StealthConnectTarget.cpp:344-360 (StealthConnectAsks kBoth), the same lines as in the tag firefox-76 (175-195 and 246-247), so it is a difference of release 76 that the cell, new in 77, now measures. A page can read it through the DNS phase of performance (domainLookupStart and domainLookupEnd, the reading of D1). Decision PM-21; cause and proof in stato-prodotto-16 (same cause as D1). Measured against retail in the same run by tests/test_dualstack_matrix_e2e.py::test_every_cell_reads_what_retail_reads_or_its_difference_is_declared (cell preconnect-socks5, column preconnect.dns): seen in every Windows run that ran the cell (the run of 2026-12-20 50684629655, the candidates 50707890255 and 50727996117), and in no Linux run, where the cell is not run. The signature is constant in those runs, so the entry is not marked may_be_absent; it is read on Windows only.",
+      "closes": "78: D1, a connection behind a proxy waits for the session's own DNS lookup",
+      "until_engine": 78,
       "os": "windows"
     }
   ]

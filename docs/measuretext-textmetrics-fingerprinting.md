@@ -1,6 +1,6 @@
 ---
 title: "measureText and TextMetrics as a fingerprinting surface"
-description: "measureText and TextMetrics leak font and platform data with no permission prompt. What the fields expose, why per-glyph noise backfires, and why we removed ours."
+description: "measureText and TextMetrics leak font and platform data with no permission prompt. What the fields expose, why per-glyph noise backfires, and how we fixed it."
 parent: "Canvas, WebGL, Fonts and Audio"
 grand_parent: "Guides"
 nav_order: 7
@@ -67,9 +67,11 @@ a way no real rendering pipeline does is its own tell, and it measurably raised 
 commercial fingerprint scanner's tampering signal on exactly the profiles that used
 smaller fonts, where the accumulated drift was largest relative to the string.
 
-The first fix was to stop making it cumulative: one small, bounded offset on the last
-glyph of the run only, and the commercial scanner's tampering signal returned to its
-baseline. We later removed the offset altogether: `measureText` carries no per-seed value.
+The fix was to stop making it cumulative. A single, small, bounded offset, applied once,
+to the advance of the last glyph in the run only. Same per-seed determinism, same
+purpose, but the total possible drift on any string is now one small bounded value
+instead of one that grows with how much text you measure. The commercial scanner's
+tampering signal returned to its baseline once this shipped.
 
 ## The width is not the whole surface: vertical metrics need a different fix
 

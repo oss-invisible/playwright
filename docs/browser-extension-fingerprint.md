@@ -101,8 +101,6 @@ add-ons page, then reuse the directory. Without `profile_dir`, every session bui
 fresh profile from the seed, which is exactly why an extension installed in one run is
 gone in the next.
 
-Preferences of your own go in `extra_prefs`, because `user.js` is rewritten on every launch. An `.xpi` copied into the profile's `extensions` folder, instead of installed through the add-ons page, stays disabled until you enable it in `about:addons` (Firefox's `extensions.autoDisableScopes` rule).
-
 Pair a stable profile with a [stable seed](reproducible-agent-browser-identity-seed.md).
 A profile that accumulates cookies and
 storage while the hardware it claims changes every launch is a session whose history

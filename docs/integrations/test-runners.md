@@ -115,6 +115,7 @@ exports.config = {
     'moz:firefoxOptions': {
       binary: '/absolute/path/from/invisible-playwright fetch',
       prefs,
+      args: ['-headless'],
     },
   }],
 }
@@ -123,11 +124,6 @@ exports.config = {
 WebdriverIO merges its own defaults into `prefs` before launching
 (`packages/wdio-utils/src/node/startWebDriver.ts`), so if you find a value not
 behaving as expected, that merge is the first place to look rather than the profile.
-
-**The browser's own headless mode is not supported for normal use.** In it Firefox draws without a window and builds a
-screen of its own, so a page reads a screen of 1366x768 instead of the one the preferences declare. Launch it with a
-window. To keep the window out of sight, give it a display of its own (on Linux, `xvfb-run` in front of the command),
-or use the Python wrapper, whose `headless=True` means exactly that: a normal window on a hidden surface.
 
 ## TestCafe
 
@@ -141,7 +137,7 @@ npx testcafe "path:/absolute/path/from/invisible-playwright fetch" tests/
 for a Firefox preference mechanism returns nothing: there is no supported way to hand
 it a seeded profile, so the browser reports the build's own defaults.
 
-That means every run of the same build looks the same on the same machine that runs
+That means every run of the same build looks identical, on every machine that runs
 it. For a test suite pointed at your own staging environment, that is fine and you
 should not care. For anything where the identity matters, this is the wrong layer,
 and one of the other three runners will do the job properly.
@@ -162,7 +158,7 @@ module.exports = {
     default: {
       desiredCapabilities: {
         browserName: 'firefox',
-        'moz:firefoxOptions': { prefs },
+        'moz:firefoxOptions': { prefs, args: ['-headless'] },
       },
       webdriver: {
         firefox_binary: '/absolute/path/from/invisible-playwright fetch',

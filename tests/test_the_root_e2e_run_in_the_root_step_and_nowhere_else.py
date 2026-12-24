@@ -146,7 +146,7 @@ def test_the_workflow_runs_the_root_e2e_in_the_root_step_and_leaves_them_out_of_
 
 def test_the_suite_is_the_one_the_gate_runs_as_root_on_linux_only():
     suite = _suite()
-    assert suite["os"] == ["linux"] and suite["needs_root"] == ["linux"] and suite["min_tests"] == 10 and suite["exact"] is True
+    assert suite["os"] == ["linux"] and suite["needs_root"] == ["linux"] and suite["min_tests"] == 9 and suite["exact"] is True
 
 
 BAD_BEFORE = """

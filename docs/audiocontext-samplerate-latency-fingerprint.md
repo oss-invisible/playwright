@@ -1,6 +1,6 @@
 ---
 title: "AudioContext sampleRate and latency as a fingerprint"
-description: "AudioContext.sampleRate, outputLatency and maxChannelCount are read from the audio driver, so a headless server leaks. What a seeded browser answers instead."
+description: "AudioContext.sampleRate, outputLatency and maxChannelCount are read from the audio driver, so a headless server leaks. How a seeded browser keeps them coherent."
 parent: "Canvas, WebGL, Fonts and Audio"
 grand_parent: "Guides"
 nav_order: 13
@@ -101,28 +101,34 @@ This is the same reason [an empty speech-voice list](speech-synthesis-voices.md)
 server away: both audio output and installed voices are reads into the operating system,
 and a datacenter answers them with defaults that say "datacenter".
 
-## What this browser answers
+## How this browser keeps the profile coherent
 
 The fix is not to pick three plausible numbers independently, because independent draws
-are what produce the impossible device. This browser answers as an ordinary stereo device:
+are what produce the impossible device. The engine returns all three together as one
+coherent profile, chosen for the session from a small set of real device archetypes, so
+the values always describe a machine that could actually exist:
 
-| Field | Value |
-|---|---|
-| `sampleRate` | 48000 Hz for every seed |
-| `maxChannelCount` | 2 for every seed |
-| `outputLatency` | from the session seed; two seeds can share a value |
+| Device archetype | `sampleRate` | `outputLatency` | `maxChannelCount` |
+|---|---|---|---|
+| Plain stereo desktop | 44100 Hz | around 40 ms | 2 |
+| USB audio interface | 48000 Hz | lower, near 30 ms | 2 |
+| 5.1-capable sound card | 48000 Hz | near 40 ms | 6 |
 
-The same seed reports the same three values on every run, so they move as a unit: a
-six-channel count never lands next to a laptop's latency. This is the general principle
-these patches follow: the goal is to look like a real machine, not merely to avoid an
-obvious default, and a suppressed or arbitrary value fails that goal as surely as a wrong
-one.
+Each row is a machine that exists; the impossible combinations between rows are the ones a
+detector is looking for.
+
+Because the whole profile is keyed off the session seed, a six-channel destination never
+lands next to a laptop's latency, and the same seed reproduces the same audio device on
+every run. The three fields move as a unit, which is the property the detector is testing
+for. This is the general principle these patches follow: the goal is to look like a real
+machine, not merely to avoid an obvious default, and a suppressed or arbitrary value
+fails that goal as surely as a wrong one.
 
 ## Measuring it yourself with a fixed seed
 
 The point of a seed is that a finding is reproducible. Read the profile under two seeds
-and confirm two things at once: that the rate and channel count stay the same, and that the
-same seed returns the same latency every time.
+and confirm two things at once: that each profile is internally coherent, and that the
+same seed returns the same device every time.
 
 ```python
 from invisible_playwright import InvisiblePlaywright
@@ -135,7 +141,7 @@ READ = """() => {
     return out;
 }"""
 
-for seed in (42, 1337):  # same rate and channels; latency comes from the seed
+for seed in (42, 1337):
     with InvisiblePlaywright(seed=seed) as browser:
         page = browser.new_page()
         page.goto("https://example.com")
@@ -148,12 +154,13 @@ Two checks turn this into evidence rather than a single reading:
 1. **Run each seed twice.** The tuple must be identical across runs of the same seed. If
    it drifts, something is randomising per call, which is
    [the cheapest tampering check a detector has](audiocontext-fingerprinting.md).
-2. **Compare the two seeds.** Both should report 48000 Hz and 2 channels. Their latencies
-   come from the seed and may differ or coincide.
+2. **Sanity-check the pairing by hand.** Six channels should never appear beside a
+   latency that belongs to onboard stereo. If it does, you have found the exact
+   contradiction this section exists to prevent.
 
 Compare the output to a stock Firefox on the same machine and you will see the shape of
 the guarantee: the stock browser reports your real card, the seeded browser reports a
-declared stereo one, and neither reports the round, hardware-free defaults a bare
+coherent invented one, and neither reports the round, hardware-free defaults a bare
 container does. If you need a specific device rather than a seed-derived one,
 [pinning a field](pinning.md) leaves the rest of the identity untouched.
 
@@ -162,10 +169,10 @@ container does. If you need a specific device rather than a seed-derived one,
 `sampleRate`, `outputLatency` and `maxChannelCount` are read straight from the OS audio
 driver, which means a headless server has nothing truthful to say through them and a
 careless spoof says something impossible. The buffer hash gets all the attention, but
-these three static numbers are read first and cost nothing to check. Answering them as one
-ordinary stereo device, with a latency that is reproducible from a seed, keeps a
-six-channel count from ever sitting next to a laptop's latency, and that pairing is the
-thing a consistency check is actually built to find.
+these three static numbers are read first and cost nothing to check. Treating them as one
+coherent device profile, reproducible from a seed, is what keeps a six-channel count from
+ever sitting next to a laptop's latency, and that pairing is the thing a consistency check
+is actually built to find.
 
 ## Short answers to the questions that lead here
 
@@ -185,8 +192,8 @@ to devices that actually exist.
 stereo, 6 for 5.1, 8 for 7.1. A value that contradicts the latency and rate is the tell.
 
 **How do I make these values consistent with each other?** Do not draw them
-independently. Describe one real device and take all three from it; here every seed is a
-48000 Hz stereo device, and only the latency comes from the seed.
+independently. Pick a real device archetype and take all three from it, which is what a
+seed-derived profile does automatically.
 
 **Will an empty or suspended AudioContext pass a detector?** No. A blocked or suppressed
 read is recorded as its own signal, so an absent value fails the same way a wrong one
@@ -202,8 +209,9 @@ does.
   [AudioContext.sampleRate](https://developer.mozilla.org/en-US/docs/Web/API/BaseAudioContext/sampleRate),
   [AudioContext.outputLatency](https://developer.mozilla.org/en-US/docs/Web/API/AudioContext/outputLatency),
   and [AudioDestinationNode.maxChannelCount](https://developer.mozilla.org/en-US/docs/Web/API/AudioDestinationNode/maxChannelCount).
-- This project's own audio patches and tests: every seed reads 48000 Hz and 2 channels,
-  and the output latency comes from the seed.
+- This project's own audio patches and their release notes, which choose the three static
+  audio properties together as one coherent device profile so the values never contradict
+  each other.
 
 **See also:** [AudioContext fingerprinting](audiocontext-fingerprinting.md) for the
 rendered-buffer side of the same surface, [why getVoices() comes back empty](speech-synthesis-voices.md)

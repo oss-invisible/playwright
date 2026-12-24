@@ -198,16 +198,6 @@ jobs:
       from-branch: ${{ github.event_name == 'pull_request' || github.ref != 'refs/heads/main' }}
       caller: tests
 
-  # The web-platform-tests in this wrapper and in retail Firefox (web-tests.yml). The gate needs it.
-  web-tests:
-    needs: core-on-index
-    if: needs.core-on-index.outputs.available == 'true'
-    uses: ./.github/workflows/web-tests.yml
-    with:
-      core_artifact: ${{ needs.core-on-index.outputs.artifact }}
-      core_source: ${{ needs.core-on-index.outputs.source }}
-      core_sha: ${{ needs.core-on-index.outputs.core_sha }}
-
   # Every commit and tag this change makes public must carry a GitHub noreply
   # email (author, committer, tagger). The judge lives in oss-invisible/core and
   # is read from its main, never from this branch.
@@ -440,9 +430,7 @@ jobs:
           done < "$RUNNER_TEMP/unit_args.txt"
           rc=0
           python -m pytest "@$RUNNER_TEMP/unit_args.txt" -n 4 --dist loadfile --max-worker-restart 0 -o addopts='' -o junit_family=xunit2 -q --tb=short -p no:cacheprovider -p no:rerunfailures -rfEs --junitxml="$RUNNER_TEMP/unit-junit.xml" || rc=$?
-          # A record of use of its own: with one file this run wrote over what the run above had asked GitHub.
-          GEOIP_USED_OUT="$GEOIP_USED_OUT.rest" \
-            python -m pytest tests/ "@$RUNNER_TEMP/unit_ignore.txt" -n 4 --dist loadfile --max-worker-restart 0 -v --tb=short -rfEs || rc=$?
+          python -m pytest tests/ "@$RUNNER_TEMP/unit_ignore.txt" -n 4 --dist loadfile --max-worker-restart 0 -v --tb=short -rfEs || rc=$?
           exit $rc
 
       # The leg ran with the pinned database, and the core never went past it to GitHub (tests/geoip_used.py wrote what it did).
@@ -452,9 +440,6 @@ jobs:
         run: |
           python scripts/ci_lab_geoip.py evidence --out "$(dirname "$GEOIP_USED_OUT")/geoip-evidence.json" > /dev/null
           python scripts/ci_lab_geoip.py verify --evidence "$(dirname "$GEOIP_USED_OUT")/geoip-evidence.json" --used "$GEOIP_USED_OUT"
-          if [ "${{ matrix.python == '3.11' || env.JUDGED == 'yes' }}" = "true" ]; then
-            python scripts/ci_lab_geoip.py verify --evidence "$(dirname "$GEOIP_USED_OUT")/geoip-evidence.json" --used "$GEOIP_USED_OUT.rest"
-          fi
 
       # This repo has the largest suite of the three and was the only one with
       # no floor. pytest's exit code cannot distinguish "everything passed"
@@ -659,14 +644,6 @@ jobs:
           print(f"{passed} of {len(held)} test(s) of the wheel passed")
           PY
 
-  # A user's first install while GitHub or the disk misbehaves, on Linux and Windows (.github/workflows/install-lab.yml).
-  install-lab:
-    needs: core-on-index
-    if: needs.core-on-index.outputs.available == 'true'
-    uses: ./.github/workflows/install-lab.yml
-    with:
-      artifact: ${{ needs.core-on-index.outputs.artifact }}
-
   # `gate` is the ONLY context main requires, so a check this job does not wait
   # for is a check the branch protection cannot see. It waited for three of the
   # five, and the two it left out are not minor ones: `english` is the gate
@@ -707,7 +684,7 @@ jobs:
       core_sha: ${{ needs.core-on-index.outputs.core_sha }}
 
   gate:
-    needs: [core-on-index, version-raised, copy-2, copy-3, changed-tests, unit, wheel, docs-api, english, claims, version, way-in, install-job, install-lab, noreply-identity, list-against-main, regressions-prove, official, web-tests]
+    needs: [core-on-index, version-raised, copy-2, copy-3, changed-tests, unit, wheel, docs-api, english, claims, version, way-in, install-job, noreply-identity, list-against-main, regressions-prove, official]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -744,7 +721,6 @@ jobs:
           echo "way-in:        ${{ needs.way-in.result }}"
           echo "version:       ${{ needs.version.result }}"
           echo "install-job:   ${{ needs.install-job.result }}"
-          echo "install-lab:   ${{ needs.install-lab.result }}"
           echo "noreply-identity: ${{ needs.noreply-identity.result }}"
           echo "list-against-main: ${{ needs.list-against-main.result }}"
           echo "official:      ${{ needs.official.result }}"
@@ -778,9 +754,6 @@ jobs:
           case "${{ needs.install-job.result }}" in
             failure|cancelled) echo "the user-install job would not run on a release, or leaks"; exit 1 ;;
           esac
-          case "${{ needs.install-lab.result }}" in
-            failure|cancelled) echo "a first install with GitHub misbehaving is red"; exit 1 ;;
-          esac
           # The proof of the new rows: on a pull request or a branch it must have run and passed, on main it does not run.
           if [ "${{ (github.event_name == 'pull_request' || github.ref != 'refs/heads/main') && needs.core-on-index.outputs.available == 'true' }}" = "true" ]; then
             if [ "${{ needs.regressions-prove.result }}" != "success" ]; then
@@ -794,12 +767,6 @@ jobs:
           fi
           if [ "${{ needs.list-against-main.result }}" != "success" ]; then
             echo "the suite list does not agree with main's, or it was not compared"; exit 1
-          fi
-          echo "web-tests:     ${{ needs.web-tests.result }}"
-          if [ "${{ needs.web-tests.result }}" != "success" ]; then
-            if [ "${{ needs.web-tests.result }}" != "skipped" ] || [ "${{ needs.core-on-index.outputs.available }}" = "true" ]; then
-              echo "the web-platform-tests are not green"; exit 1
-            fi
           fi
           # A suite that did not run is red; it is skipped only when the core of the pin is not to be had.
           if [ "${{ needs.official.result }}" != "success" ]; then

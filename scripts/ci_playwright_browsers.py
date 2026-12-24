@@ -73,12 +73,12 @@ def problems(data: object, pin: str) -> list:
 
 
 def installed_version(py: str) -> str:
-    return subprocess.run([py, "-c", "import importlib.metadata as m; print(m.version('playwright'))"], capture_output=True, text=True, encoding="utf-8", env=dict(os.environ, PYTHONUTF8="1"), check=True).stdout.strip()
+    return subprocess.run([py, "-c", "import importlib.metadata as m; print(m.version('playwright'))"], capture_output=True, text=True, check=True).stdout.strip()
 
 
 def dry_run_paths(py: str, platform: str) -> list:
-    env = dict(os.environ, PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=PLATFORMS[platform], PLAYWRIGHT_DOWNLOAD_HOST=DOWNLOAD_HOST, PYTHONUTF8="1")
-    dry = subprocess.run([py, "-m", "playwright", "install", "--dry-run", "firefox"], capture_output=True, text=True, encoding="utf-8", env=env, check=True).stdout
+    env = dict(os.environ, PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=PLATFORMS[platform], PLAYWRIGHT_DOWNLOAD_HOST=DOWNLOAD_HOST)
+    dry = subprocess.run([py, "-m", "playwright", "install", "--dry-run", "firefox"], capture_output=True, text=True, env=env, check=True).stdout
     urls = re.findall(r"Download url:\s+(\S+)", dry)
     prefix = DOWNLOAD_HOST + "/"
     bad = [u for u in urls if not u.startswith(prefix)]

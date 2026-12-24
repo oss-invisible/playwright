@@ -124,9 +124,9 @@ In this project the worker-side navigator values come from the same profile as t
 document-side ones, set in the browser's own worker navigator code rather than injected.
 So the two answers agree because they are the same answer.
 
-Canvas is the same in both places: no byte is changed when pixels are read back, in the
-document or in a worker, through an element or through `OffscreenCanvas`, and the noise
-inside the WebGL shaders is part of what is drawn in either.
+The canvas path is handled the same way: the substitution happens where pixels are read
+back inside the engine, so it applies wherever the readback happens, in the document or in
+a worker, through an element or through `OffscreenCanvas`.
 
 Being straight about the limit, as everywhere: this makes the values consistent. It does
 not make them plausible. A worker reporting the same low core count as the document is
@@ -204,7 +204,7 @@ whose worker check is this idea applied to one value.
   one engine, and Firefox's own tracked OffscreenCanvas gap, for the claim that this is
   actively used.
 - This project sets the worker-side navigator values in the engine's worker navigator
-  code, and changes no canvas byte at readback, in a document or in a worker.
+  code, and applies canvas substitution at readback rather than at the element.
 
 ---
 

@@ -207,12 +207,14 @@ jobs:
           }
           Write-Host "OK: firefox.exe runs and prints version."
 
-      # Every image starts the browser: a host older than the declared build (windows-2022 is build 20348) too. What the page reads is uploaded,
-      # and the job `same-page` below compares the images with each other.
+      # What this step expects comes from the build the runner reports (HOST_BUILD) and from the core's data, never from the name of the image. windows-2022 is
+      # build 20348, below the lowest build the core declares: there the engine refuses the launch BY DESIGN (platform/declaration-gate, state HostTooOld), and the
+      # cell is the proof of that refusal. It is red if the launch starts, and red if the message is any other. An image that moves to a newer build is expected
+      # to launch. The `--version` step above runs with no seed, never reaches that check, and passes on every image.
       - name: Run reporter's exact InvisiblePlaywright snippet
         shell: python
         run: |
-          import asyncio, json, os
+          import asyncio, importlib.resources, json, os, re, sys
 
           from invisible_playwright.async_api import InvisiblePlaywright
 
@@ -230,40 +232,35 @@ jobs:
           # hands the path on as binary_path=, the one thing it does beyond the reporter's code. A round of main has no such variable and downloads, as the reporter does.
           binary_path = os.environ.get("INVPW_BINARY_PATH") or None
 
-          READINGS = """() => {
-            const box = document.createElement('div');
-            box.style.cssText = 'width:100px;height:100px;overflow:scroll';
-            document.body.appendChild(box);
-            const ask = q => matchMedia(q).matches;
-            return {
-              userAgent: navigator.userAgent, appVersion: navigator.appVersion, platform: navigator.platform, oscpu: navigator.oscpu,
-              hardwareConcurrency: navigator.hardwareConcurrency, maxTouchPoints: navigator.maxTouchPoints, share: typeof navigator.share,
-              screen: [screen.width, screen.height, screen.availWidth, screen.availHeight, screen.colorDepth, devicePixelRatio],
-              scrollbar: box.offsetWidth - box.clientWidth,
-              media: ['(pointer: fine)', '(hover: hover)', '(any-pointer: coarse)', '(prefers-color-scheme: dark)', '(prefers-reduced-motion: reduce)'].map(ask),
-            };
-          }"""
-
 
           async def main():
               async with InvisiblePlaywright(seed=9128, binary_path=binary_path) as browser:
                   page = await browser.new_page()
                   await page.goto('about:blank')
-                  readings = await page.evaluate(READINGS)
                   print('OK: page loaded, url =', page.url)
-              with open('page-readings.json', 'w', encoding='utf-8') as out:
-                  json.dump(readings, out, indent=1, sort_keys=True)
 
 
-          asyncio.run(main())
+          if host >= floor:
+              asyncio.run(main())
+              sys.exit(0)
 
-      - name: Upload what the page read
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4 (v4.6.2)
-        with:
-          name: page-readings-${{ matrix.os }}
-          path: page-readings.json
-          if-no-files-found: error
-          retention-days: 7
+          # The text of the engine (platform/declaration-gate, StealthDeclarationGate.cpp): declared build, host build, floor, floor.
+          expected = re.compile(
+              re.escape("stealth: STEALTHFOX_WINDOWS_VERSION declares 10.0.") + r"\d+"
+              + re.escape(", but this host runs Windows 10.0.%d, below 10.0.%d, the lowest build the core declares. " % (host, floor))
+              + re.escape("Firefox calls into Windows by the version it reads, and on an older host those calls reach code that is not there. ")
+              + re.escape("Run on Windows 10.0.%d or later." % floor))
+          try:
+              asyncio.run(main())
+          except Exception as exc:
+              text = str(exc)
+              if expected.search(text):
+                  print("OK: host build %d is below the core's lowest build %d and the engine refused the launch with its message" % (host, floor))
+                  sys.exit(0)
+              print("RED: host build %d is below the core's lowest build %d: the launch failed, but not with the engine's message. Text of the error:\n%s" % (host, floor, text), file=sys.stderr)
+              sys.exit(1)
+          print("RED: host build %d is below the core's lowest build %d and the launch started: the engine must refuse it" % (host, floor), file=sys.stderr)
+          sys.exit(1)
 
       - name: Upload diagnostics on failure
         if: failure()
@@ -274,31 +271,6 @@ jobs:
             ${{ env.FF_PATH }}
           if-no-files-found: warn
           retention-days: 7
-
-  # One seed, one page: a host older than the declared build reads the same values as a host of that build or later.
-  same-page:
-    name: same page on every image
-    needs: smoke
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4 (v4.3.0)
-        with:
-          pattern: page-readings-*
-          path: readings
-      - name: The page reads the same values on every image
-        shell: python
-        run: |
-          import json, pathlib
-
-          files = sorted(pathlib.Path('readings').glob('page-readings-*/page-readings.json'))
-          assert len(files) == 3, 'one reading for each of the three images, found %s' % [str(f) for f in files]
-          read = {f.parent.name: json.loads(f.read_text(encoding='utf-8')) for f in files}
-          first, expected = next(iter(read.items()))
-          different = ['%s: %s is %r, on %s it is %r' % (image, key, got.get(key), first, expected.get(key))
-                       for image, got in read.items() for key in sorted(set(got) | set(expected)) if got.get(key) != expected.get(key)]
-          assert not different, '\n'.join(different)
-          print('OK: %d readings equal on %s' % (len(expected), ', '.join(read)))
 
   # A round that skipped the launches is green for GitHub: for a built package it would let the upload through unproved.
   launched:

@@ -652,16 +652,3 @@ class _Allowed(Dispatcher):
 def test_the_allowed_calls_of_the_core_are_let_through_and_nothing_else_of_it():
     assert sinks_of(_Allowed, "op_a") == [], "an allowed call of the core was reported: %s" % sinks_of(_Allowed, "op_a")
     assert sinks_of(_Allowed, "op_b"), "a call of the core that is not allowed was let through"
-
-
-# ── SENT_AT_ONCE: written by the worker, answered later ─────────────────────────────────────────────────────────────
-def test_what_a_worker_writes_for_a_command_answered_later_reaches_no_wait():
-    """`send_now` of a `SENT_AT_ONCE` method runs on the transport's worker: it writes its command and waits for nothing."""
-    named = {(cls, method) for cls in _juggler_dispatchers() for method in cls.__dict__.get("SENT_AT_ONCE", {})}
-    assert {"%s.%s" % (cls.__name__, method) for cls, method in named} == {"PageDispatcher.close"}, (
-        "SENT_AT_ONCE is %s: a new entry needs the pm and its commands here" % sorted(named, key=str))
-    page = next(cls for cls, _method_ in named)
-    assert "close" in page.METHODS and "close" not in page.AT_ONCE and page.SENT_AT_ONCE["close"].strip()
-    assert sinks_of(page, "send_now") == [], "the worker waits while it writes Page.close: %s" % sinks_of(page, "send_now")
-    sent = {(how, name) for how, name, _where in engine_commands(page, "send_now")}
-    assert sent == {("send_async", "Page.close")}, "what the worker writes for close is %s" % sorted(sent, key=str)

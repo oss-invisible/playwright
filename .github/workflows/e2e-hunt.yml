@@ -80,7 +80,7 @@ jobs:
     uses: ./.github/workflows/linux-deps.yml
     with:
       name: hunt
-      packages: xvfb openbox
+      packages: xvfb
       playwright_wrapper_ref: ${{ github.sha }}
 
   hunt:
@@ -194,7 +194,7 @@ jobs:
               echo "--- the last test that spoke ---"
               grep -aE "::.*(PASSED|SKIPPED|FAILED)" "$log" | tail -3
               echo "--- the stack ---"
-              awk '/Timeout/{seen=1} seen && ++lines<=60' "$log"
+              sed -n '/Timeout/,$p' "$log" | head -60
               captured=1
               break
             fi

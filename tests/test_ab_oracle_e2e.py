@@ -199,6 +199,6 @@ def test_the_published_engine_repeats_itself_and_the_candidate_gives_the_same_by
         diff = json.loads((out / "diff.json").read_text(encoding="utf-8"))
         assert diff["verdict"] == "green" and diff["differences"] == [] and diff["problems"] == []
         assert len(diff["visits"]) >= 1 and len(diff["compared"]) == len(diff["visits"]), "every visit asked for is compared: %s" % diff["visits"]
-        assert names == sorted(["ab-control.json", "diff-a-a.json", "diff.json", ab.again_name(tag), ab.dump_name(tag), "dump-candidate.json", ab.MACHINE_FILE, ab.MACHINE_COMMON_FILE])
+        assert names == sorted(["ab-control.json", "diff-a-a.json", "diff.json", ab.again_name(tag), ab.dump_name(tag), "dump-candidate.json", ab.MACHINE_FILE])
     else:
         assert names == sorted(["ab-control.json", "diff-a-a.json", ab.again_name(tag), ab.dump_name(tag)])
