@@ -31,6 +31,11 @@ from _servers import LISTEN_QUEUE
 socketserver.TCPServer.request_queue_size = LISTEN_QUEUE
 
 
+#: The profiles whose port a caller asked by name. Their browser has a driver of its own (a RetailSession), so it is never "the engine below
+#: this process" for a caller that names no profile: that Marionette already holds a session and closes a second connection at once.
+_PROFILES_READ_BY_NAME: set = set()
+
+
 def marionette_active_port(profile: Optional[Path] = None, timeout: float = 120.0) -> int:
     """The port ONE browser's Marionette got, read from the browser itself: launch it with ``"marionette.port": 0`` and ask here.
 
@@ -45,6 +50,8 @@ def marionette_active_port(profile: Optional[Path] = None, timeout: float = 120.
     one (a test runs one browser). It waits on the condition "the file holds a port", up to `timeout`."""
     import re
 
+    if profile is not None:
+        _PROFILES_READ_BY_NAME.add(Path(profile))
     end = time.time() + timeout
     while True:
         folder = profile if profile is not None else _profile_of_the_engine()
@@ -127,7 +134,8 @@ def launch_log_report(profile) -> str:
 
 
 def _profile_of_the_engine() -> Optional[Path]:
-    """The `-profile` of the parent process of the engine below this process, or None while it is not there."""
+    """The `-profile` of the parent process of the engine below this process, or None while it is not there. A profile read by name is
+    another browser's (the retail reference of a test that runs beside ours: it starts first and was taken for ours, gate 51558327726)."""
     import psutil
 
     try:
@@ -138,7 +146,9 @@ def _profile_of_the_engine() -> Optional[Path]:
         try:
             cmd = proc.cmdline()
             if _runs_firefox(proc) and "-contentproc" not in cmd and "-profile" in cmd:
-                return Path(cmd[cmd.index("-profile") + 1])
+                found = Path(cmd[cmd.index("-profile") + 1])
+                if found not in _PROFILES_READ_BY_NAME:
+                    return found
         except (psutil.Error, OSError, ValueError, IndexError):
             continue
     return None
