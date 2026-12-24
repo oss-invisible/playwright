@@ -102,7 +102,8 @@ class FakeGitHub(ThreadingHTTPServer):
     """The routes of GitHub the product asks: the release index by tag and latest, the asset's API URL, the direct download and the latest/download redirect.
 
     ``fault(release, asset, route, hit)`` returns how to misbehave (route is "index", "api" or "direct"; hit counts from 1 per route and asset). ``log``
-    holds (route, asset, outcome) of every request, in order.
+    holds (route, asset, outcome) of every request, in order (the latest/download redirect
+    is ("permalink", repository, "302")).
     """
 
     daemon_threads = True
@@ -164,6 +165,8 @@ class _Handler(BaseHTTPRequestHandler):
             if release is not None:
                 if parts[3:5] == ["latest", "download"] and parts[5:] and parts[5] in release.files:
                     location = f"https://github.com/{release.repo}/releases/download/{release.tag}/{parts[5]}"
+                    with server.lock:            # asking which release is the latest is a question to GitHub too: a test of "asks nothing" reads it
+                        server.log.append(("permalink", release.repo, "302"))
                     return self._send(302, b"", head, Location=location)
                 if parts[3] == "download" and parts[4] == release.tag and parts[5:] and parts[5] in release.files:
                     return self._asset(release, parts[5], "direct", head)
