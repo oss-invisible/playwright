@@ -2,13 +2,18 @@
 name: probe-goto
 on:
   push:
-    branches: [probe/78-replace-beacon]
+    branches: [probe/78-beacon-retail]
 permissions:
   contents: read
   actions: read
 jobs:
   probe:
-    runs-on: windows-2025
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+        browser: [ours, retail]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     defaults:
       run: { shell: bash }
@@ -21,16 +26,21 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install "invisible-core @ git+https://github.com/oss-invisible/core@06b0f9af6fcbef93bcedf4c2d18c5181e932dcf0" psutil pytest "playwright==$(cat scripts/playwright_pin.txt)"
           python -m pip install --no-deps -e .
-          python -c "import importlib.metadata as m; print(m.version('invisible-core'), m.version('invisible-playwright'), m.version('playwright'))"
+          if [ "$RUNNER_OS" = Linux ]; then sudo apt-get update; sudo apt-get install -y xvfb; python -m playwright install-deps firefox; fi
+      - name: The retail Firefox 159.0 (fetched, signature and sha256 verified, never installed)
+        if: matrix.browser == 'retail'
+        timeout-minutes: 10
+        uses: ./.github/actions/retail-firefox
       - name: Engine of the final candidate
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          TEMP_DIR="$(cygpath -m "$RUNNER_TEMP")"
-          gh run download 51575762823 -R oss-invisible/firefox_antidetect_patch -n asset-win-x86_64 -D "$TEMP_DIR/asset"
+          TEMP_DIR="$RUNNER_TEMP"; NAME=asset-linux-x86_64; EXE=firefox
+          if [ "$RUNNER_OS" = Windows ]; then TEMP_DIR="$(cygpath -m "$RUNNER_TEMP")"; NAME=asset-win-x86_64; EXE=firefox.exe; fi
+          gh run download 51575762823 -R oss-invisible/firefox_antidetect_patch -n "$NAME" -D "$TEMP_DIR/asset"
           python -c "import glob,shutil,sys; a=sorted(f for f in glob.glob(sys.argv[1]+'/*') if f.endswith(('.zip','.tar.xz','.tar.bz2','.tar.gz'))); shutil.unpack_archive(a[0], sys.argv[2])" "$TEMP_DIR/asset" "$TEMP_DIR/engine"
-          FF="$(find "$TEMP_DIR/engine" -maxdepth 3 -type f -name firefox.exe | head -1)"
+          FF="$(find "$TEMP_DIR/engine" -maxdepth 3 -type f -name "$EXE" | head -1)"
           test -f "$FF"
           SEAL="$TEMP_DIR/seal.json"
           INVISIBLE_CORE_AUTOFIX=off INVISIBLE_CORE_PIN=allow python -m invisible_core seal --binary "$FF" --tag firefox-78-candidate -o "$SEAL"
@@ -40,5 +50,13 @@ jobs:
         run: |
           python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
           python scripts/ci_lab_geoip.py build
-      - name: The case 40 times, both ways of telling the events
-        run: python probe/replace_beacon.py
+      - name: The three beacons of a page that is left, four scenes of 200 pages
+        run: |
+          X=; [ "$RUNNER_OS" = Linux ] && X='xvfb-run -a'
+          $X python probe/beacon_three.py ${{ matrix.browser }}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: invpw-evidence-${{ matrix.os }}-${{ matrix.browser }}
+          path: ${{ runner.temp }}/invpw-evidence
+          retention-days: 3
