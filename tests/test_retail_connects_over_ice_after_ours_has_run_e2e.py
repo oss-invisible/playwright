@@ -1,8 +1,9 @@
-"""After our browser has connected two peers over WebRTC, the retail Firefox of the same Windows PC still does (F333).
+"""After our browser has connected two peers over WebRTC, the retail Firefox of the same PC still does (F333).
 
 The mDNS responder of the engine works on the loopback only. When it spoke in the group of every program (224.0.0.251), Windows kept the route of that
 group on the loopback interface after our browser had exited, and a Firefox started later sent its own mDNS questions there: the host candidates of the
-page, which are ``.local`` names, were never resolved and ICE failed. A page on retail Firefox read it, on a PC where ours had run.
+page, which are ``.local`` names, were never resolved and ICE failed. A page on retail Firefox read it, on a PC where ours had run. Seen on Windows; Linux runs
+the same three runs, because the group of our responder is its own on both.
 
 Three runs of one page, two ``RTCPeerConnection`` of the same document joined by a data channel:
 

@@ -496,10 +496,12 @@
   "id": "wrapper.e2e.stock_twin.ice",
   "giro": "G2",
   "os": [
+   "linux",
    "windows"
   ],
   "min_tests": 1,
   "needs_retail": [
+   "linux",
    "windows"
   ],
   "exact": true,
@@ -508,7 +510,7 @@
   ],
   "marker": "e2e",
   "needs_root": false,
-  "note": "One file, one leg, Windows. F333: retail Firefox 159 connects two peers over mDNS candidates (the control), ours does the same and is closed, and a retail started afterwards must still connect: what ours leaves on the PC is read by a page of another program. The leg sets INVPW_RETAIL_FIREFOX. The file is in no whole-suite row: the reference is installed only for this row's leg."
+  "note": "One file, one leg per system. F333 (seen on Windows; on Linux the same three runs hold that a retail started after ours still connects): retail Firefox 159 connects two peers over mDNS candidates (the control), ours does the same and is closed, and a retail started afterwards must still connect: what ours leaves on the PC is read by a page of another program. The leg sets INVPW_RETAIL_FIREFOX. The file is in no whole-suite row: the reference is installed only for this row's leg."
  },
  {
   "id": "wrapper.e2e.stock_twin.intersection",

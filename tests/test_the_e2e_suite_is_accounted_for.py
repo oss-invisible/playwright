@@ -98,7 +98,7 @@ EXCLUDED = {
     "tests/test_a_select_dropdown_opens_at_its_element_e2e.py":
         (_BOTH, "wrapper.e2e.stock_twin.select: the same steps on a reference (Playwright's own Firefox, or retail Firefox 159 for the chrome popups) and on ours, which only the legs of that row install; the whole-suite rows have neither"),
     "tests/test_retail_connects_over_ice_after_ours_has_run_e2e.py":
-        (_BOTH, "wrapper.e2e.stock_twin.ice: Windows only (what ours could leave behind is a route of the Windows stack); the retail Firefox it asks is installed only for that row's leg, the whole-suite rows have none"),
+        (_BOTH, "wrapper.e2e.stock_twin.ice: the retail Firefox it asks is installed only for that row's legs, the whole-suite rows have none"),
     "tests/test_a_window_opens_only_after_a_gesture_as_on_retail_e2e.py":
         (_BOTH, "wrapper.e2e.stock_twin.popup_blocker: the same page on retail Firefox 159 and on ours, which only the legs of that row install; the whole-suite rows have neither"),
     "tests/test_a_tooltip_opens_at_the_pointer_e2e.py":

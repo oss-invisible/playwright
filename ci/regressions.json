@@ -6936,5 +6936,16 @@
   "fix": "oss-invisible/playwright@d28dc73d4b7de88831b09b6939326296ce351757",
   "pr": "oss-invisible/playwright#814",
   "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_retail_connects_over_ice_after_ours_has_run_e2e.py::test_retail_connects_over_ice_after_ours_has_run",
+  "os": [
+   "windows"
+  ],
+  "why_os": "the defect is a route the Windows network stack keeps (netsh destinationcache); it was measured red on Windows only (runs 51525707141, 51525008385). The Linux leg holds that a stock Firefox started after ours still connects there",
+  "defect": "on Windows, WebRTC of this browser left a destination cache entry for 224.0.0.251 on the loopback interface, and the ICE of a stock Firefox started afterwards on the same machine failed",
+  "fix": "oss-invisible/firefox_antidetect_patch@235b9c772689fd5ab627c0bfd186f62dac852d5e",
+  "pr": "oss-invisible/firefox_antidetect_patch#0",
+  "added": "2026-12-24"
  }
 ]
