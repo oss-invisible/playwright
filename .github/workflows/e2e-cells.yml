@@ -1,127 +1,97 @@
-# NOT a gate and not a proof to merge: the verdict on a commit stays the `branch` round on that exact commit.
-#
-# Runs ONLY the named e2e tests, to write or correct one without a whole round:
-#   gh workflow run e2e-cells.yml -R oss-invisible/playwright --ref <branch> -f tests="tests/test_x_e2e.py::test_y" -f os=both -f repeat=1
-# The environment is the one of the e2e parts of e2e.yml: the same actions and scripts, the same root and sandbox lists (read from
-# e2e.yml), and its screen step on Windows read from e2e.yml (scripts/ci_e2e_cells.py step). The branch of the dispatch must hold this file and that script.
+# Probe only, never to be merged: the thirteen red proofs of the install lab. Each job puts one old defect back (tests/_lab_faults.py) and runs the one
+# test that names it: the job is green only when that test fails BY ASSERTION.
 name: e2e cells
 
 on:
   workflow_dispatch:
     inputs:
-      tests:
-        description: "Test files or node ids under tests/, separated by spaces"
-        required: true
-        type: string
-      os:
-        description: "Where to run them"
-        required: false
-        default: both
-        type: choice
-        options:
-          - both
-          - linux
-          - windows
-      repeat:
-        description: "How many times each test runs, each as its own pytest process (1 to 30)"
+      runs:
+        description: unused
         required: false
         default: "1"
-        type: string
-      engine:
-        description: "published, or candidate (the one ci/engine-candidate.json of the branch names)"
-        required: false
-        default: published
-        type: choice
-        options:
-          - published
-          - candidate
-      core_ref:
-        description: "A commit of oss-invisible/core to install instead; empty: as in a branch round (pin, twin branch, ci/core-line)"
-        required: false
-        default: ""
-        type: string
 
-# actions: read, because .github/actions/core-from-branch and .github/actions/engine read the artifacts of a run.
 permissions:
   contents: read
   actions: read
 
 env:
   GITHUB_TOKEN: ${{ github.token }}
-  CELLS_TESTS: ${{ inputs.tests }}
-  CELLS_OS: ${{ inputs.os }}
-  CELLS_REPEAT: ${{ inputs.repeat }}
 
 jobs:
-  plan:
-    name: plan (not a gate)
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    outputs:
-      linux: ${{ steps.plan.outputs.linux }}
-      windows: ${{ steps.plan.outputs.windows }}
-    steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
-        with: { fetch-depth: 1 }
-      - id: plan
-        run: python3 scripts/ci_e2e_cells.py plan
-
-  core-on-index:
-    needs: plan
+  core:
     uses: ./.github/workflows/core-on-index.yml
     with:
       from-branch: ${{ github.event_name == 'pull_request' || github.ref != 'refs/heads/main' }}
       caller: cells
 
-  linux-deps-cells:
-    needs: plan
-    if: needs.plan.outputs.linux == 'true'
+  linux-deps:
+    name: linux-deps-install-lab
     uses: ./.github/workflows/linux-deps.yml
     with:
-      name: cells
-      packages: xvfb strace gdb elfutils iproute2 nftables libnss3-tools
+      name: install-lab
+      packages: xvfb
       playwright_wrapper_ref: ${{ github.sha }}
 
-  linux:
-    name: cells (linux, not a gate)
-    needs: [plan, core-on-index, linux-deps-cells]
-    if: needs.plan.outputs.linux == 'true' && needs.core-on-index.outputs.available == 'true'
+  red:
+    name: red proof ${{ matrix.row.id }}
+    needs: [linux-deps, core]
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    defaults:
-      run:
-        shell: bash
+    timeout-minutes: 30
+    env:
+      INVPW_LAB_FAULT: ${{ matrix.row.id }}
+      TEMP: ${{ '/tmp' }}
+      TMP: ${{ '/tmp' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        row:
+          - {id: '140', test: 'tests/test_install_lab_geoip_e2e.py::test_the_second_start_asks_github_for_nothing'}
+          - {id: '182', test: 'tests/test_install_lab_download_e2e.py::test_an_install_succeeds_while_every_direct_link_answers_504'}
+          - {id: '221', test: 'tests/test_install_lab_environment_e2e.py::test_the_command_of_a_broken_install_is_the_one_of_the_installer_and_works[uv]'}
+          - {id: '232', test: 'tests/test_install_lab_geoip_e2e.py::test_two_starts_together_on_an_empty_cache_download_the_database_once'}
+          - {id: '323', test: 'tests/test_install_lab_geoip_e2e.py::test_a_start_with_a_cached_database_and_github_failing_neither_waits_nor_retries'}
+          - {id: '324', test: 'tests/test_install_lab_download_e2e.py::test_one_504_on_the_engine_is_asked_again'}
+          - {id: '331', test: 'tests/test_install_lab_environment_e2e.py::test_the_version_of_an_editable_install_is_the_version_of_the_code'}
+          - {id: '349', test: 'tests/test_install_lab_download_e2e.py::test_the_tree_of_a_download_killed_while_extracting_is_swept_by_the_next'}
+          - {id: '373', test: 'tests/test_install_lab_download_e2e.py::test_a_download_of_one_byte_at_a_time_is_given_up_with_the_way_out'}
+          - {id: '375', test: 'tests/test_install_lab_environment_e2e.py::test_the_command_of_the_message_about_a_wrong_engine_exists_and_repairs_it'}
+          - {id: '376', test: 'tests/test_install_lab_environment_e2e.py::test_an_older_core_is_replaced_by_the_one_declared'}
+          - {id: '466', test: 'tests/test_install_lab_environment_e2e.py::test_a_launch_of_a_new_engine_over_old_security_state_makes_it_again'}
+          - {id: '479', test: 'tests/test_install_lab_geoip_e2e.py::test_without_a_database_the_language_of_the_exit_is_refused_and_not_guessed'}
     steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
-        with: { fetch-depth: 1 }
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
-        with: { python-version: '3.11' }
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5 (v5.6.0)
+        with:
+          python-version: "3.12"
+          cache: pip
       - name: the core built from the branch (a branch round whose pin is not on the index yet)
         uses: ./.github/actions/core-from-branch
         with:
-          artifact: ${{ needs.core-on-index.outputs.artifact }}
-      - name: Install wrapper + test deps (+ Playwright ONLY as a system tool)
-        run: |
-          python -m pip install --upgrade pip
-          python -m pip install ".[dev]"
-          python -m pip install "playwright==$(cat scripts/playwright_pin.txt)"
-      - name: The core a dispatch names, instead of the one of the branch
-        if: inputs.core_ref != ''
-        env:
-          CORE_REF: ${{ inputs.core_ref }}
-        run: |
-          printf '%s' "$CORE_REF" | grep -Eq '^[0-9a-f]{7,40}$' || { echo "core_ref must be a hexadecimal commit sha of 7 to 40 characters"; exit 1; }
-          python -m pip install --no-deps --force-reinstall "invisible-core @ git+https://github.com/oss-invisible/core@${CORE_REF}"
-          python scripts/ci_e2e_cells.py pinned-core
-      - name: The Linux packages (the run's linux-deps-cells job, no mirror)
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
-        with:
-          name: ${{ needs.linux-deps-cells.outputs.artifact }}
-          path: /tmp/linux-deps
-      # The apt lines every job writes for itself, as tests/test_ci_linux_legs_read_no_mirror.py asks: the run's linux-deps repository and nothing else.
-      - name: System deps (xvfb + Firefox runtime libs; the repository of the linux-deps-cells job)
+          artifact: ${{ needs.core.outputs.artifact }}
+      - name: the old defect in the wrapper
+        run: python tests/_lab_faults.py checkout "$INVPW_LAB_FAULT"
+      - name: the wheel of this tree
+        shell: bash
         run: |
           set -euo pipefail
+          python -m pip install --require-hashes -r ci/py-lock/gate.txt
+          python -m pip wheel --no-deps --wheel-dir dist .
+          echo "INVPW_E2E_WHEEL=$(ls dist/*.whl)" >> "$GITHUB_ENV"
+      - name: The security state (a fixed directory of the repository)
+        shell: bash
+        run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
+      - name: The Linux packages (the run's linux-deps job, no mirror)
+        if: runner.os == 'Linux'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: ${{ needs.linux-deps.outputs.artifact }}
+          path: /tmp/linux-deps
+      - name: System deps (xvfb + Firefox runtime libs; the repository of the linux-deps job)
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          # The run's linux-deps repository and nothing else: apt reads only its sources list and lists folder, the files are already in apt's archives,
+          # and the roots are installed by name with --no-download: a package the repository does not hold is named here and red, never fetched.
           read -r OS VER < /tmp/linux-deps/image.txt
           echo "the repository was read on $OS $VER; this runner is $ImageOS $ImageVersion"
           sudo mkdir -p /tmp/linux-deps-apt/lists/partial /tmp/linux-deps-apt/parts
@@ -130,128 +100,26 @@ jobs:
           sudo apt-get $APT update
           sudo cp /tmp/linux-deps/*.deb /var/cache/apt/archives/
           sudo apt-get $APT install -y --no-download --no-install-recommends $(cat /tmp/linux-deps/roots.txt)
-      - name: The security state (a fixed directory of the repository)
-        run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
-      - name: The published engine
-        if: inputs.engine != 'candidate'
-        run: |
-          FF="$(python -m invisible_playwright fetch | tail -1)"
-          echo "FF=$FF" >> "$GITHUB_ENV"
-      - name: The engine of the candidate
-        id: candidate
-        if: inputs.engine == 'candidate'
-        uses: ./.github/actions/engine
-        with:
-          core-source: ${{ needs.core-on-index.outputs.source }}
-          core-sha: ${{ needs.core-on-index.outputs.core_sha }}
-      - name: A candidate was asked, so the published engine is a red
-        if: inputs.engine == 'candidate' && steps.candidate.outputs.mode != 'candidate'
-        run: |
-          echo "engine=candidate, but this branch names no candidate (ci/engine-candidate.json): the engine action chose the published one"; exit 1
-      - name: The GeoIP database (made by the repository, same bytes every run)
-        run: python scripts/ci_lab_geoip.py build
-      - name: The add-on of the redirect e2e (pinned by sha256)
-        run: python scripts/ci_lab_addon.py fetch
-      - name: The retail Firefox 159.0 (fetched, signature and sha256 verified, never installed)
-        timeout-minutes: 8
-        uses: ./.github/actions/retail-firefox
-      - name: The named tests, and the table
-        timeout-minutes: 10
-        env:
-          PYTHONUNBUFFERED: "1"
-          INVPW_TEST_WATCHDOG_FILE: ${{ runner.temp }}/e2e-watchdog.log
-        run: python scripts/e2e_memory_guard.py --log "$RUNNER_TEMP/invpw-evidence/memory-guard.log" -- xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" python -u scripts/ci_e2e_cells.py run --ff "$FF"
-      - name: Upload what the tests saved
-        if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: e2e-cells-linux-${{ github.run_id }}-${{ github.run_attempt }}
-          path: |
-            ${{ runner.temp }}/cells
-            ${{ runner.temp }}/invpw-evidence
-            ${{ runner.temp }}/e2e-watchdog.log
-          if-no-files-found: ignore
-          retention-days: 7
-
-  windows:
-    name: cells (windows, not a gate)
-    needs: [plan, core-on-index]
-    if: needs.plan.outputs.windows == 'true' && needs.core-on-index.outputs.available == 'true'
-    runs-on: windows-latest
-    timeout-minutes: 20
-    # TEMP and TMP on D:, as in the e2e-windows job of e2e.yml.
-    env:
-      TEMP: 'D:\a\_temp'
-      TMP: 'D:\a\_temp'
-    defaults:
-      run:
+      # The server of the tests listens on 443, which a user may not bind on Linux by default.
+      - name: port 443 for the server of the tests
+        if: runner.os == 'Linux'
+        run: sudo sysctl -w net.ipv4.ip_unprivileged_port_start=443
+      - name: the test of this defect fails by assertion
         shell: bash
-    steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
-        with: { fetch-depth: 1 }
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
-        with: { python-version: '3.11' }
-      - name: The screen (the step of the e2e-windows job of e2e.yml)
         run: |
-          python scripts/ci_e2e_cells.py step --job e2e-windows --name "The runner's screen is 1920x1080, larger than the browser window is tall (read back)" > "$RUNNER_TEMP/screen.ps1"
-          pwsh -NoProfile -File "$RUNNER_TEMP/screen.ps1"
-      - name: the core built from the branch (a branch round whose pin is not on the index yet)
-        uses: ./.github/actions/core-from-branch
-        with:
-          artifact: ${{ needs.core-on-index.outputs.artifact }}
-      - name: Install wrapper + test deps (+ Playwright ONLY as a system tool)
-        run: |
-          python -m pip install --upgrade pip
-          python -m pip install ".[dev]"
-          python -m pip install "playwright==$(cat scripts/playwright_pin.txt)"
-      - name: The core a dispatch names, instead of the one of the branch
-        if: inputs.core_ref != ''
-        env:
-          CORE_REF: ${{ inputs.core_ref }}
-        run: |
-          printf '%s' "$CORE_REF" | grep -Eq '^[0-9a-f]{7,40}$' || { echo "core_ref must be a hexadecimal commit sha of 7 to 40 characters"; exit 1; }
-          python -m pip install --no-deps --force-reinstall "invisible-core @ git+https://github.com/oss-invisible/core@${CORE_REF}"
-          python scripts/ci_e2e_cells.py pinned-core
-      - name: The security state (a fixed directory of the repository)
-        run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
-      - name: The published engine
-        if: inputs.engine != 'candidate'
-        run: |
-          cd "$RUNNER_TEMP"
-          FF="$(python -m invisible_playwright fetch | tail -1 | tr -d '\r')"
-          echo "FF=$FF" >> "$GITHUB_ENV"
-      - name: The engine of the candidate
-        id: candidate
-        if: inputs.engine == 'candidate'
-        uses: ./.github/actions/engine
-        with:
-          core-source: ${{ needs.core-on-index.outputs.source }}
-          core-sha: ${{ needs.core-on-index.outputs.core_sha }}
-      - name: A candidate was asked, so the published engine is a red
-        if: inputs.engine == 'candidate' && steps.candidate.outputs.mode != 'candidate'
-        run: |
-          echo "engine=candidate, but this branch names no candidate (ci/engine-candidate.json): the engine action chose the published one"; exit 1
-      - name: The GeoIP database (made by the repository, same bytes every run)
-        run: python scripts/ci_lab_geoip.py build
-      - name: The add-on of the redirect e2e (pinned by sha256)
-        run: python scripts/ci_lab_addon.py fetch
-      - name: The retail Firefox 159.0 (fetched, signature and sha256 verified, never installed)
-        timeout-minutes: 8
-        uses: ./.github/actions/retail-firefox
-      - name: The named tests, and the table
-        timeout-minutes: 10
-        env:
-          PYTHONUNBUFFERED: "1"
-          INVPW_TEST_WATCHDOG_FILE: ${{ runner.temp }}/e2e-watchdog.log
-        run: python scripts/e2e_memory_guard.py --log "$RUNNER_TEMP/invpw-evidence/memory-guard.log" -- python -u scripts/ci_e2e_cells.py run --ff "$FF"
-      - name: Upload what the tests saved
+          python -m pytest '${{ matrix.row.test }}' -m e2e -o addopts="" -v -p no:rerunfailures --junitxml=red.xml | tee red.txt || true
+          python - <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          cases = ET.parse("red.xml").getroot().iter("testcase")
+          said = [(c.get("name"), [(e.tag, (e.get("message") or "")[:300]) for e in c if e.tag in ("failure", "error", "skipped")]) for c in cases]
+          print(said)
+          ok = len(said) == 1 and len(said[0][1]) == 1 and said[0][1][0][0] == "failure" and said[0][1][0][1].startswith(("assert", "AssertionError"))
+          sys.exit(0 if ok else 1)
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: e2e-cells-windows-${{ github.run_id }}-${{ github.run_attempt }}
+          name: red-${{ matrix.row.id }}
           path: |
-            ${{ runner.temp }}/cells
-            ${{ runner.temp }}/invpw-evidence
-            ${{ runner.temp }}/e2e-watchdog.log
-          if-no-files-found: ignore
-          retention-days: 7
+            red.xml
+            red.txt
