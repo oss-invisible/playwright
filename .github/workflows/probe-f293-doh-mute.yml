@@ -78,4 +78,10 @@ jobs:
         timeout-minutes: 70
         env:
           PROBE_RETAIL: '0'
-        run: python -u -m pytest tests/test_probe_f293_doh_mute_e2e.py -m e2e -o addopts= -p no:cacheprovider -p no:rerunfailures -rA -v -s
+          MOZ_LOG: 'timestamp,nsHostResolver:4'
+          MOZ_LOG_FILE: ${{ runner.temp }}/dnslog
+        run: python -u -m pytest tests/test_probe_f293_doh_mute_e2e.py -m e2e -o addopts= -p no:cacheprovider -p no:rerunfailures -rA -v -s -k "test_ours and http and silence"
+      - name: The resolver lines of the lab names
+        if: always()
+        run: |
+          grep -haE "_https\.|lab\.|HandleTimeout|MaybeRetry|DoRetry|Retry TRR|skip reason|TRR::|TRRQuery|CompleteLookup" "$RUNNER_TEMP"/dnslog* | grep -avE "mozilla|googleapis|detectportal|example\.org" | head -1500 || true

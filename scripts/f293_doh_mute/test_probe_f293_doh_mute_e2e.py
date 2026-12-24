@@ -59,7 +59,7 @@ def _visit(lab, goto, evaluate, arm, label):
     except Exception as exc:  # the outcome is the measure
         error = " ".join(str(exc).split())[:220]
     took = time.monotonic() - start
-    asked = [(round(at - start, 1), qtype) for at, name, qtype in lab.seen if at >= start and name == host]
+    asked = [(round(at - start, 1), name.replace(host, "H"), qtype) for at, name, qtype in lab.seen if at >= start and host in name]
     print("PROBE2 engine=%s arm=%s page=%s ms=%d asked=%s" % (ENGINE, arm, label, took * 1000, asked), flush=True)
     if error is None:
         timing = json.loads(evaluate(TIMING))
