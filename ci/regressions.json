@@ -4511,6 +4511,28 @@
   "added": "2026-12-21"
  },
  {
+  "test": "tests/test_the_transport_delivers_one_message_a_turn.py::test_the_waiter_of_an_event_is_listening_before_the_next_event_is_dispatched",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the transport dispatched two ready messages in one turn of the loop, so a wait armed on the first missed the second: the framenavigated of a subframe after its frameattached was lost and the wait ran into its timeout",
+  "fix": "oss-invisible/playwright@a353f36aa13bdbaaf360a9c353baf8284d18f44c",
+  "pr": "oss-invisible/playwright#806",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_the_transport_delivers_one_message_a_turn.py::test_the_waiter_of_an_event_runs_before_the_reply_behind_it_is_dispatched",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the transport dispatched a reply in the same turn as the event before it, so whoever waited for the event ran after the reply had already been handled, unlike with the stock pipe",
+  "fix": "oss-invisible/playwright@a353f36aa13bdbaaf360a9c353baf8284d18f44c",
+  "pr": "oss-invisible/playwright#806",
+  "added": "2026-12-24"
+ },
+ {
   "test": "tests/test_the_browser_that_prepares_the_trust_model_ends_by_quit_and_not_by_kill.py::test_the_browser_that_makes_the_model_is_ended_by_quit_before_the_session_is_left",
   "defect": "prepare_trust_model left its retail session without quit, so RetailSession.__exit__ killed the tree and end_session_processes waited SESSION_END_DEADLINE_S (30 s) for it, inside the launch that run_side times: every cell on a new profile (retail and ours) read 34-35 s on Linux against 7.6-7.8 s on Windows (launch.deadline blocked in by-name-socks5-context, gateway-several-addresses(-context), http-525-late, run 50780337162; a silence of 30.6 s in the DNS log of the double between the browser of the model and the real one); the browser of the model now ends by quit with its exit code checked",
   "fix": "oss-invisible/playwright@47e2f646a3e7f8858ac79ae3eddcb96768949507",
