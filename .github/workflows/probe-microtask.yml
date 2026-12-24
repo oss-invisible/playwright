@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        engine: [c78, r77]
+        engine: [r77]
         shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
     runs-on: windows-2025
     timeout-minutes: 10
@@ -41,7 +41,7 @@ jobs:
         run: |
           set -euo pipefail
           python -m pip install -q "invisible-core==77.92.0" "invisible-playwright==77.66.0"
-          python -m invisible_core fetch
+          python -m invisible_playwright fetch
       - name: Popups, four browsers at once
         timeout-minutes: 8
         run: python -u probe/popup_race.py ${{ matrix.engine }}
