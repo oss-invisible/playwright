@@ -106,9 +106,9 @@ jobs:
       - name: The candidate wrapper, its core, and the published wrapper in a venv of its own
         run: |
           python -m pip install --upgrade pip
+          python -m pip install "invisible-core @ git+https://github.com/oss-invisible/core@2e1e26a0bb275b39962543b2799ba89528e12de0"
           python -m pip install ".[dev]" psutil
           python -m pip install "playwright==$(cat scripts/playwright_pin.txt)"
-          python -m pip install --force-reinstall --no-deps "invisible-core @ git+https://github.com/oss-invisible/core@2e1e26a0bb275b39962543b2799ba89528e12de0"
           python -m venv pub
           if [ "$RUNNER_OS" = Windows ]; then PUB="$PWD/pub/Scripts/python.exe"; else PUB="$PWD/pub/bin/python"; fi
           "$PUB" -m pip install "invisible-playwright==77.65.2" "playwright==$(cat scripts/playwright_pin.txt)"
