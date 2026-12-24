@@ -2117,7 +2117,7 @@
   "os": [
    "linux"
   ],
-  "min_tests": 159,
+  "min_tests": 166,
   "exact": true,
   "tests": [
    "tests/test_a_call_in_flight_at_a_close_raises_playwrights_error_e2e.py",
@@ -2161,6 +2161,7 @@
    "tests/test_the_browser_starts_with_a_home_it_cannot_write_linux_e2e.py",
    "tests/test_the_first_gesture_after_a_navigation_reaches_the_new_page_e2e.py",
    "tests/test_the_font_names_are_those_of_retail_e2e.py",
+   "tests/test_the_interpolators_of_a_shader_carry_the_seed_e2e.py",
    "tests/test_the_release_of_a_gesture_leaves_the_popup_in_front_e2e.py",
    "tests/test_the_synthetic_bold_is_that_of_retail_e2e.py",
    "tests/test_the_text_metrics_are_those_of_retail_e2e.py",
@@ -2500,7 +2501,7 @@
   "needs_retail": [
    "windows"
   ],
-  "min_tests": 186,
+  "min_tests": 193,
   "exact": true,
   "tests": [
    "tests/test_a_drag_keeps_its_buttons_pressed_e2e.py",
@@ -2528,6 +2529,7 @@
    "tests/test_screencast.py",
    "tests/test_the_beacon_of_a_closing_tab_arrives_e2e.py",
    "tests/test_the_device_enumeration_takes_the_declared_time_e2e.py",
+   "tests/test_the_interpolators_of_a_shader_carry_the_seed_e2e.py",
    "tests/test_the_maximized_window_frames_and_popups_read_retail_e2e.py",
    "tests/test_the_name_of_a_frame_is_what_its_element_says_e2e.py",
    "tests/test_the_sdp_behind_a_proxy_names_no_address_of_the_machine_e2e.py",
