@@ -77,12 +77,10 @@ def instrument(name: str, text: str, preload: bool) -> str:
         text = timed_method(text, "_onResponse", "fromCache, httpChannel, topic", "'response'",
                             "{ms: ChromeUtils.now() - t, url: httpChannel.URI?.spec}")
     elif name.endswith("juggler/components/Juggler.js") and preload:
-        head = "registerFrameActors();\n"
-        calls = [m for m in re.finditer(r"(?m)^\s+registerFrameActors\(\);\n", text)]
-        if len(calls) != 1:
-            raise RuntimeError(f"registerFrameActors() is called {len(calls)} times")
-        at = calls[0].end()
-        text = text[:at] + "        Services.ppmm.loadProcessScript('resource://gre/modules/juggler/Preload.js', true);\n" + text[at:]
+        head = "        TargetRegistry.markDriven();\n"
+        if text.count(head) != 1:
+            raise RuntimeError(f"markDriven() is called {text.count(head)} times")
+        text = text.replace(head, head + "        Services.ppmm.loadProcessScript('resource://gre/modules/juggler/Preload.js', true);\n")
     return text
 
 
