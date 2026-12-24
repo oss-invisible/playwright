@@ -388,7 +388,7 @@ def test_a_new_name_costs_dns_time_behind_a_proxy(kind, lab, retail_arm, trust_m
     The ``socks5`` case runs the ADDRESS road, the common one in production: the lab proxy declares its exit and the core measures it THROUGH the proxy (the question of the exit crosses it to the echo of the lab), so the exit is the one
     of a proxy that answered the exit echoes and tunnels every form (forms ``accepted``) and the engine resolves the name with its DoH through the proxy and the CONNECT carries the address; the lab proxy's record of every CONNECT to the site must
     say so (ATYP 1 or 4), else it is a failure of the lab and never a finding about ours. The name road, where the CONNECT carries the name, is the test ``test_a_new_name_given_by_name_to_a_socks5_proxy_reads_the_declared_difference_of_the_dns_phase``."""
-    engine_at_least("firefox-74")
+    engine_at_least("firefox-78")
     _require_the_retail_control(lab, retail_arm)
     retail_tunnels = request.getfixturevalue("retail_behind_socks5") if kind == "socks5" else []
     with ours_page(lab, kind, trust_model, tmp_path) as (evaluate, pause, proxy):
@@ -419,7 +419,7 @@ def test_a_new_name_given_by_name_to_a_socks5_proxy_reads_the_declared_differenc
     other arms). It is NOT red when no visit shows the numbers above: the report prints the count (k of ``VISITS``) and nothing more. The correction of the DNS phase on the name road is in the engine from firefox-78: from there a visit with ``NAME_ROAD_TIMES`` is red.
     The control is the one of the other arms: retail connected directly first (``BrokenControl`` otherwise), and the lab must see what it needs in every visit (one tunnel to the site, held, and the
     type 65 question of the name); on top of that every CONNECT the proxy recorded to the site must carry the NAME (ATYP 3), else the case did not run the name road, a failure of the lab and never a finding about ours."""
-    engine_at_least("firefox-74")
+    engine_at_least("firefox-78")
     _require_the_retail_control(lab, retail_arm)
     with ours_page(lab, "socks5", trust_model, tmp_path, exit_ip=None) as (evaluate, pause, proxy):      # a proxy that answers no echo: the core measures nothing, every form is ``unmeasured``
         lab.arms[NAME_ROAD_ARM] = _arm(_visits(lab, evaluate, pause, proxy=proxy, hold=True), NAME_ROAD_ARM)
