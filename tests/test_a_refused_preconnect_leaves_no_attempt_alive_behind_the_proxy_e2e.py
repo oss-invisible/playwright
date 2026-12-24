@@ -2,7 +2,7 @@
 
 What it proves. Behind the SOCKS5 proxy of the lab (an exit with IPv4 only) the engine refuses the IPv6 address of the site before the first datagram (``StealthUdpRefusal``), with Happy Eyeballs on (the
 value Mozilla's release rollout gives it). The preconnect of ``<link rel=preconnect>`` makes an HTTP/3 attempt for the name, the attempt is refused, and the UDP connection establisher of it is destroyed.
-Retail Firefox 159 at the same system, with no proxy and no IPv6 road, is read for the same preconnect and printed.
+Retail Firefox 159 at the same system, with no proxy and no IPv6 road, is read for the same preconnect: it makes an attempt and leaves none alive.
 
 A preconnect to a name at a local address is another road (Mozilla's refusal, D71): ``test_a_refused_preconnect_to_a_local_address_keeps_its_attempt_e2e``.
 
@@ -100,6 +100,8 @@ def test_a_refused_preconnect_behind_the_proxy_leaves_no_attempt_alive(tmp_path,
             ours = _preconnect(evaluate, pause, folders[-1], name)
 
         print("retail", retail, "ours", ours)
+        assert retail["attempts"], "retail made no HTTP/3 connection attempt for %s, so it is no reference: retail %s" % (name, retail)
+        assert retail["alive"] == 0, "retail keeps the attempt of the preconnect alive: retail %s" % retail
         assert ours["attempts"], "no HTTP/3 connection attempt for %s was made, so nothing was refused and there is nothing to count: ours %s, retail %s" % (name, ours, retail)
         datagrams = [r for r in lab.proxy_log if r.get("command") == "UDP" and r.get("atyp") == ATYP_IPV6]
         assert not datagrams, "the relay saw datagrams for the address the engine refuses: %s" % datagrams[:3]

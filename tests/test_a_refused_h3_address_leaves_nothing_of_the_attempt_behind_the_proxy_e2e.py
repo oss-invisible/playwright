@@ -1,7 +1,7 @@
 """E2E: behind a SOCKS5 proxy whose exit has no IPv6, a connection to an HTTP/3 site on an IPv6 address that the engine refuses leaves nothing alive: not the connection attempt, not the request, not the channel, not the window that asked for it.
 
 What it proves. The engine refuses the UDP socket of an HTTP/3 connection to an IPv6 address when the exit of the context has no IPv6 (network/ipv6-literal, ``StealthUdpPeerRefused``). With Happy Eyeballs on (behind the SOCKS5 proxy of the
-session) a connection attempt whose ``Start()`` returns false keeps its callbacks for ever (Mozilla's ``ConnectionEstablisher``), so the attempt, the transaction, the channel and the window that made the request stay in memory until the browser ends.
+session) a connection attempt whose ``Start()`` returns false keeps its callbacks for ever (Mozilla's ``ConnectionEstablisher``), so the attempt and its establisher stay in memory until the browser ends.
 The refusal now reaches the attempt as a failed connection on the next turn of the socket thread. A site cannot read memory; what is at stake is a browser that grows with every page on such a road.
 
 What a page reads, against retail. A ``fetch`` of the same URL, from a page of the lab: retail Firefox 159 on a host with no IPv6 route (the runners have none: the send to the address fails with ``ENETUNREACH``) is the user at home whose road has no IPv6,
@@ -14,7 +14,7 @@ is whole (the STUN server of the lab), so the engine is allowed HTTP/3 behind it
 
 The order of the assertions. First that the refusal happened: an HTTP/3 connection attempt for the name was made (the engine's log) and no datagram of the relay was for the address. Without that the count would pass with nothing refused. Then, after the pages are
 closed, ``page.request_gc()`` is asked until the counts are at zero (a bounded number of collections, never a time): every UDP connection establisher and every Happy Eyeballs attempt that the log says were made are destroyed, every channel of the name is destroyed,
-and every window of the parent process that was made for the three pages is destroyed. The counts are read from the engine's own log (``MOZ_LOG``), which is written to the test's own folder and removed at the end.
+and every window of every process that was made for the three pages is destroyed. The counts are read from the engine's own log (``MOZ_LOG``), which is written to the test's own folder and removed at the end.
 
 Red on the engine of firefox-77: the attempts and the establishers stay (in these three pages the channels and the windows are destroyed).
 

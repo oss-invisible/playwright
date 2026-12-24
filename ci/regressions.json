@@ -5431,7 +5431,7 @@
    "linux",
    "windows"
   ],
-  "defect": "behind a SOCKS5 proxy whose exit has no IPv6, the engine refused the UDP socket of an HTTP/3 connection to an IPv6 address inside Start(), and the connection attempt kept the request, the channel and the window alive until the browser ended",
+  "defect": "behind a SOCKS5 proxy whose exit has no IPv6, the engine refused the UDP socket of an HTTP/3 connection to an IPv6 address inside Start(), and the connection attempt and its UDP establisher stayed alive until the browser ended",
   "fix": "oss-invisible/firefox_antidetect_patch@23ce8a9dd83c268b60f3e1e92c12e8cb6feda95c",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-23"
