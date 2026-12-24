@@ -95,8 +95,9 @@ def use(launch):
     return None
 
 
-core_process.CLOSED_KEPT = 2
-with _load.Site() as base:
-    for side in ("ours", "stock"):
-        print("######## " + side, flush=True)
-        _load.on_side(side, os.environ["INVPW_BINARY_PATH"], use)
+if __name__ == "__main__":
+    core_process.CLOSED_KEPT = 2
+    with _load.Site() as base:
+        for side in ("ours", "stock"):
+            print("######## " + side, flush=True)
+            _load.on_side(side, os.environ["INVPW_BINARY_PATH"], use)

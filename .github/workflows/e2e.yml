@@ -210,7 +210,7 @@ jobs:
       - name: who holds the locks
         env:
           PYTHONUNBUFFERED: '1'
-        run: PYTHONPATH=tests INVPW_BINARY_PATH="$FF" python -u tests/_locks_probe.py
+        run: PYTHONPATH=tests INVPW_BINARY_PATH="$FF" python -u -m pytest tests/test_length_of_a_session_e2e.py -m e2e -s -p no:cacheprovider
       - name: Close every Firefox left
         if: always()
         shell: pwsh
