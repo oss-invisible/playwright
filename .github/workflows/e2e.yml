@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-latest]
+        os: [ubuntu-24.04]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
@@ -73,18 +73,8 @@ jobs:
         run: |
           set -euo pipefail
           CMD=(python -m pytest tests/test_probe_popup_focus.py -m e2e -o addopts= -p no:cacheprovider -p no:rerunfailures -rfE -s -q --tb=short)
-          go() { # label, binary, seal
-            export INVPW_BINARY_PATH="$2" STEALTHFOX_E2E_BINARY="$2" INVISIBLE_SEAL_FILE="$3" PROBE_LABEL="$1 $RUNNER_OS"
-            PROBE_MODE=headless "${CMD[@]}" || true
-            if [ "$RUNNER_OS" = Linux ]; then PROBE_MODE=headed-openbox xvfb-run -a -s "-screen 0 1920x1080x24 -noreset" bash -c 'openbox --sm-disable >/dev/null 2>&1 & sleep 5; "$@"' _ "${CMD[@]}" || true; fi
-          }
-          go candidate-51481304390 "$FF" "$INVISIBLE_SEAL_FILE"
-          if [ "$RUNNER_OS" = Linux ]; then
-            D="$RUNNER_TEMP/l2"; mkdir -p "$D/asset" "$D/engine"
-            gh run download 51500448246 -R oss-invisible/firefox_antidetect_patch -n asset-linux-x86_64 -D "$D/asset"
-            for f in "$D"/asset/*.tar.*; do [ -f "$f" ] && tar -xf "$f" -C "$D/engine"; done
-            for f in "$D"/asset/*.zip; do [ -f "$f" ] && python -m zipfile -e "$f" "$D/engine"; done
-            F2="$(find "$D/engine" -type f -name firefox | head -n 1)"; [ -n "$F2" ]; chmod +x "$F2"
-            python -m invisible_core seal --binary "$F2" --tag firefox-78-candidate -o "$D/engine.seal.json"
-            go lettura2-51500448246 "$F2" "$D/engine.seal.json"
-          fi
+          export INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" PROBE_LABEL="candidate-51481304390 $RUNNER_OS"
+          M="$RUNNER_TEMP/mozlog"; mkdir -p "$M"
+          MOZ_LOG="timestamp,sync,Focus:5,Widget:5,WidgetFocus:5" MOZ_LOG_FILE="$M/m-%PID" PROBE_MODE=nowm "${CMD[@]}" || true
+          echo "log files: $(ls "$M" | wc -l)"
+          cat "$M"/* 2>/dev/null | grep -E "Raised|Lowered|Shown|Show state|SetFocus|FocusIn|FocusOut|Focus(ed)? ?[Ww]indow|WindowShown|/popup|ActiveBrowsingContext|activat|Set Focused|Focus Element|BrowsingContext" | sort | awk '/popup/{seen=1} {l[NR]=$0; if(seen && !s) s=NR} END{for(i=(s>150?s-150:1);i<=NR && i<(s+450);i++) print l[i]}' | cut -c1-260 || true

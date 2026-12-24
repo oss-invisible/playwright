@@ -53,7 +53,7 @@ def test_probe_popup_focus(firefox_binary, monkeypatch):
             print("PROBE", label, "retail", retail["r"])
         else:
             from invisible_playwright import InvisiblePlaywright
-            with InvisiblePlaywright(seed=42, binary_path=firefox_binary, headless=False, humanize=False) as browser:
+            with InvisiblePlaywright(seed=42, binary_path=firefox_binary, headless=(mode == "nowm"), humanize=False) as browser:
                 page = browser.new_page()
                 driver = PlaywrightDriver(page, None)
                 driver.scales = lambda: None
