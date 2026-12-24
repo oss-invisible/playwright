@@ -1,0 +1,11 @@
+{
+  "line": "e78-finale",
+  "run_id": 51549227523,
+  "series_sha": "821d4c4cd6bcec34f3b47a1548bd40d795d505e9",
+  "core_sha": "efdbdbf9ea116055f0618ed1aaf2366a2d93f518",
+  "seal_tag": "firefox-78-candidate",
+  "systems": {
+    "linux-x86_64": {"artifact": "asset-linux-x86_64", "sha256": "b74f01162b0e883d13334732fd0d122ff40e824b3bc4342d37135b81ba44a07e"},
+    "win-x86_64": {"artifact": "asset-win-x86_64", "sha256": "f6498a8303dbd38b68c8eb8e7344a88cb4796d76cda64b0320eb8f45a05cd8f5"}
+  }
+}
