@@ -4504,10 +4504,12 @@ def test_the_browser_parent_is_the_oldest_firefox_without_contentproc_that_names
     assert retail.browser_parent_of(profile, processes[:2]) is None
 
 
-def test_a_retail_browser_that_ended_is_ended_when_its_number_was_given_again(monkeypatch):
+def test_a_retail_browser_that_ended_is_ended_when_its_number_was_given_again(tmp_path, monkeypatch):
     """The close of the retail launch waits for the browsers it asked to close, not for their numbers: a number Windows gave to another process was read as a browser that did not end, and `kill_tree` of that number would end it."""
-    psutil = pytest.importorskip("psutil")
-    killed = []
+    import psutil
+    from fakeweb import journey_site
+
+    killed, lives = [], {}
 
     class Life:
         def __init__(self, pid):
@@ -4522,16 +4524,47 @@ def test_a_retail_browser_that_ended_is_ended_when_its_number_was_given_again(mo
         def kill(self):
             killed.append(self.pid)
 
-    monkeypatch.setattr(psutil, "Process", Life)
+    class Trace:
+        def __init__(self, work):
+            pass
+
+        def start(self):
+            pass
+
+        def cleanup(self):
+            pass
+
+    class Launched:
+        pid = 99
+
+        def __init__(self, *args, **kwargs):
+            pass
+
+    def process(pid):
+        return lives.setdefault(pid, Life(pid))
+
+    def close(pid):
+        process(pid).running = False      # the browser ends at WM_CLOSE; its number is at once another process's (`pid_exists`)
+        return 1
+
+    monkeypatch.setattr(psutil, "Process", process)
     monkeypatch.setattr(psutil, "pid_exists", lambda pid: True)
-    lives = retail.the_lives_of([13, 12])
-    assert not retail.have_ended(lives)
-    for life in lives:
-        life.running = False
-    assert retail.have_ended(lives), "the numbers 13 and 12 are held by other processes now: the two browsers ended"
-    for life in lives:
-        retail.kill_tree(life)
-    assert killed == [], "what has the number now is not ours to end"
+    monkeypatch.setattr(retail.host, "WindowsTrace", Trace)
+    monkeypatch.setattr(retail.host, "_seed_result", lambda binary, index, work, steps, log, trace, pid, exited, closed, save: {"close": closed, "problems": []})
+    monkeypatch.setattr(journey_site, "start", lambda ports: ("http://127.0.0.1:1", "http://127.0.0.1:2", lambda: None))
+    monkeypatch.setattr(retail.subprocess, "Popen", Launched)
+    monkeypatch.setattr(retail, "browser_parent_of", lambda profile: 13)
+    monkeypatch.setattr(retail, "browser_parents_of", lambda profile: [13])
+    monkeypatch.setattr(retail, "last_stage_served", lambda state: True)
+    monkeypatch.setattr(retail, "close_windows_of", close)
+    monkeypatch.setattr(retail, "CLOSE_LIMIT_S", 0)
+    monkeypatch.setattr(retail, "HOLD_AFTER_PAGE_S", 0)
+
+    result = retail.run_retail_seed("firefox.exe", 0, tmp_path, "seed")
+
+    assert result["problems"] == [], "the number 13 is held by another process now: the browser ended"
+    assert result["close"]["ended_by_itself"] is True
+    assert 13 not in killed, "what has the number now is not ours to end"
 
 
 def test_wait_for_gives_the_value_as_soon_as_it_is_there_and_none_when_the_limit_runs_out():
