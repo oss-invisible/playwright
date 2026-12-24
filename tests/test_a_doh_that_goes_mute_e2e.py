@@ -25,6 +25,8 @@ pytestmark = [pytest.mark.e2e, pytest.mark.wall_clock, pytest.mark.usefixtures("
 ROUND_S = 1.5
 CONFIRMATION_S = 6.0
 TRR_ONLY_S = 30.0
+#: The latency of the healthy and slow DoH: above ROUND_S and below CONFIRMATION_S.
+SLOW_S = 3.0
 #: A threshold sits half way between what the engine takes and the nearest wrong time, so that only a different behaviour crosses it. By name: a late lookup is noticed after ROUND_S and the
 #: road waits for the verdict of the confirmation, at most CONFIRMATION_S, against one round of half the TRR-only time, the time of a road that needs the address. Both forms: two rounds of TRR_ONLY_S / 2 against one round (below) and against two
 #: rounds of TRR_ONLY_S (above, what the engine did before the fix).
@@ -160,9 +162,12 @@ def test_a_doh_that_stops_answering_does_not_hold_the_next_names(road, fault, fi
 
 @pytest.mark.parametrize("road", ROADS)
 def test_a_healthy_doh_that_answers_in_three_seconds_is_no_error(road, firefox_binary, doh, pages, trap, tmp_path):
+    """A DoH slower than the step a lookup is looked at with, ROUND_S, and faster than the confirmation of a road, network.trr.confirmation_timeout_ms (6000,
+    modules/libpref/init/StaticPrefList.yaml:16259), the one time of that confirmation since engine commit bafdb6b016a. The lookup goes on to its answer (engine commit 7b05b3f7bc0), the confirmation
+    succeeds, and the road keeps its form: on a road that has addresses the page goes by address after that answer, on a road of names only it goes by name."""
     _demand_the_trap(trap)
     with _Session(road, firefox_binary, doh, tmp_path) as s:
-        doh.delay_s = 3.0
+        doh.delay_s = SLOW_S
         name = "page-d.test"
         took, error = _goto(s.page, pages.url(name))
         why = _why(doh, s.proxy) + "\n  %.1f s, %s" % (took, error)
@@ -172,7 +177,13 @@ def test_a_healthy_doh_that_answers_in_three_seconds_is_no_error(road, firefox_b
             # The page came by address: the lookup answered inside its round (half the TRR-only time), so nothing failed and nothing asks the road again.
             assert carried and name not in carried, "a slow DoH changed the form of the road" + why
         else:
-            assert name in carried, "the CONNECT of the page did not carry its name" + why
+            if road == "http":
+                # The road keeps its form: the answer comes inside the one time of the confirmation, so the page goes by address, after that answer.
+                assert carried and name not in carried, "a slow DoH changed the form of the road" + why
+                answered = [e for e, n, t, _v, _o in doh.answer_events if n == name and t == 1]
+                assert answered and min(answered) < min(e for e, _h, p in s.proxy.connect_events if p == pages.port), "the page did not come by the answer of the slow DoH" + why
+            else:
+                assert name in carried, "the CONNECT of the page did not carry its name" + why
             # This DoH is slower than the step a lookup is looked at with, so the road is confirmed again while the lookup goes on to its answer. That answer is inside the time of the
             # confirmation, the road stays as it is, and the answer of the confirmation is the event the road is read after.
             assert ds.wait_until(lambda: len(doh.answers_for(confirmation_ns())) >= 2, 60), "the road was not confirmed again after a lookup the DoH was too slow for" + why
