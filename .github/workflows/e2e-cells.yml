@@ -9,23 +9,8 @@ permissions:
 env:
   GITHUB_TOKEN: ${{ github.token }}
 jobs:
-  core-on-index:
-    uses: ./.github/workflows/core-on-index.yml
-    with:
-      from-branch: ${{ github.event_name == 'pull_request' || github.ref != 'refs/heads/main' }}
-      caller: e2e
-      copy: ${{ inputs.copy }}
-
-  # THE UBUNTU PACKAGES OF THE LINUX JOBS, from Ubuntu's archive once per runner image and list (linux-deps.yml), never by a job: a run lost a green leg to its time
-  # limit because a mirror served `playwright install-deps firefox` at 102 kB/s. One list for every Linux job of this file: xvfb (with xauth, its recommend, for
-  # xvfb-run), strace (the fontconfig suite, the host oracle and its recorder), gdb and elfutils (the cores of a browser that did not end with 0), iproute2 and nftables
-  # (the namespaces, the NAT and the filters of the dual-stack lab), openbox (the window manager the declared-frame e2e starts on a display of its own), libnss3-tools (certutil: on Linux the lab's trust model is made by NSS with no browser session, never by a retail
-  # browser that imports the roots and ends), libavcodec60 (the H.264 decoder Firefox uses on Linux, for the WebCodecs frame-time e2e), and what
-  # Playwright's install-deps names for Firefox. The jobs install its roots by name from that repository, with --no-download.
   linux-deps-e2e:
     name: linux-deps-e2e
-    needs: core-on-index
-    if: needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a'
     uses: ./.github/workflows/linux-deps.yml
     with:
       name: e2e${{ inputs.copy }}
@@ -41,8 +26,7 @@ jobs:
   # branch protection read.
   e2e-load:
     name: load hunt (${{ matrix.shard }})
-    needs: [core-on-index, linux-deps-e2e]
-    if: needs.core-on-index.outputs.available == 'true'
+    needs: [linux-deps-e2e]
     runs-on: ubuntu-24.04
     timeout-minutes: 50
     # One runner per row: the clicks under load take 16 minutes on Linux by themselves (run 51477746274).
@@ -55,10 +39,11 @@ jobs:
         with: { fetch-depth: 1 }
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with: { python-version: '3.11' }
-      - name: the core built from the branch (a branch round whose pin is not on the index yet)
-        uses: ./.github/actions/core-from-branch
-        with:
-          artifact: ${{ needs.core-on-index.outputs.artifact }}
+      - name: the core of the round, from git
+        shell: bash
+        run: |
+          python -m pip wheel --no-deps --wheel-dir "$RUNNER_TEMP/core-wheel" "invisible-core @ git+https://github.com/oss-invisible/core@190f611c5f7dab75151e5b0038b6c8c81cb4f4ec"
+          python -m pip install "$RUNNER_TEMP"/core-wheel/invisible_core-*.whl
       - name: Install wrapper + test deps, and the stock Playwright client
         run: |
           python -m pip install --upgrade pip
@@ -92,8 +77,7 @@ jobs:
       - name: The engine of the round
         uses: ./.github/actions/engine
         with:
-          core-source: ${{ needs.core-on-index.outputs.source }}
-          core-sha: ${{ needs.core-on-index.outputs.core_sha }}
+          core-source: index
       - name: The GeoIP database (made by the repository, same bytes every run)
         shell: bash
         run: python scripts/ci_lab_geoip.py build
