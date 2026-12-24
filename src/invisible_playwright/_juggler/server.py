@@ -6572,7 +6572,7 @@ class BrowserContextDispatcher(Dispatcher):
             self.conn.send("Browser.clearCache", {}, timeout=None)
             self._browser_send("Browser.clearCookies", {})
         if state.get("cookies"):
-            self._browser_send("Browser.setCookies", {"cookies": state["cookies"]})
+            self._set_cookies(state["cookies"])
         new = {o["origin"].rstrip("/"): o.get("localStorage") or [] for o in state.get("origins") or []}
         every = dict.fromkeys([*self.visited_origins, *new])
         if every:
@@ -6684,13 +6684,28 @@ class BrowserContextDispatcher(Dispatcher):
         return [{field: cookie[field] for field in self._COOKIE_FIELDS if field in cookie}
                 for cookie in result.get("cookies") or []]
 
+    def _set_cookies(self, cookies: List[Dict]) -> None:
+        """The one way a client's cookies reach the engine.
+
+        ``cookies()`` gives a cookie with no SameSite attribute as "None", Playwright's word for it, and Firefox refuses SameSite=None without
+        Secure, so no such cookie exists: "None" without Secure is sent as no attribute. Secure is read as the engine reads it: the field, or
+        the scheme of ``url`` when there is no field."""
+        sent = []
+        for cookie in cookies:
+            secure = cookie.get("secure")
+            if secure is None:
+                secure = str(cookie.get("url") or "").lower().startswith("https:")
+            if cookie.get("sameSite") == "None" and not secure:
+                cookie = {field: value for field, value in cookie.items() if field != "sameSite"}
+            sent.append(cookie)
+        self._browser_send("Browser.setCookies", {"cookies": sent})
+
     def op_add_cookies(self, params: Dict) -> Any:
         """⛔ `expires` IS SECONDS AND -1 MEANS SESSION, not zero and not
         milliseconds. Playwright's client already speaks that convention, so
-        the cookies pass through unchanged - but a translation added here
+        ``expires`` passes through unchanged - a translation of it added here
         "helpfully" would silently expire every session cookie in 1970."""
-        self._browser_send("Browser.setCookies",
-                           {"cookies": params.get("cookies") or []})
+        self._set_cookies(params.get("cookies") or [])
         return None
 
     def op_cookies(self, params: Dict) -> Any:

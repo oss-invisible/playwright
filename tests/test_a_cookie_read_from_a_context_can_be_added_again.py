@@ -39,3 +39,18 @@ def test_a_cookie_read_can_be_added_again():
     accepted = COMMANDS["Browser.setCookies"]["params"]["fields"]["cookies"]["of"]["fields"]
     assert command == "Browser.setCookies"
     assert set(params["cookies"][0]) <= set(accepted)
+
+
+def test_samesite_none_without_secure_is_sent_as_no_attribute():
+    """Four cookies: no attribute, Lax, None with Secure, None without Secure. Only the last loses ``sameSite``."""
+    base = {"value": "1", "domain": "example.com", "path": "/"}
+    given = [dict(base, name="absent"), dict(base, name="lax", sameSite="Lax"),
+             dict(base, name="none_secure", sameSite="None", secure=True), dict(base, name="none_plain", sameSite="None", secure=False),
+             {"name": "by_url", "value": "1", "url": "https://example.com/", "sameSite": "None"},
+             {"name": "by_plain_url", "value": "1", "url": "http://example.com/", "sameSite": "None"}]
+    wanted = {"absent": None, "lax": "Lax", "none_secure": "None", "none_plain": None, "by_url": "None", "by_plain_url": None}
+    for send in ("op_add_cookies", "op_set_storage_state"):
+        sent = []
+        params = {"cookies": [dict(cookie) for cookie in given]}
+        getattr(_context(sent), send)(params if send == "op_add_cookies" else {"storageState": params})
+        assert {cookie["name"]: cookie.get("sameSite") for cookie in sent[-1][1]["cookies"]} == wanted, send
