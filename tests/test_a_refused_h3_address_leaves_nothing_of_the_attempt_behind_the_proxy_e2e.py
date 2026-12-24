@@ -216,7 +216,7 @@ def test_a_refused_ipv6_address_of_an_h3_site_leaves_no_attempt_channel_or_windo
             stays = opened[0]
             goto(lab.page_url())
             windows_before = _all_windows(_all_logs(logs))
-            assert {_process_of(window) for window in windows_before} & _running_below_this_process(), "no process of a window of the log runs below this one, so a count of 0 windows held would say nothing"
+            assert {_process_of(window) for window in windows_before if window.startswith("Child ")} & _running_below_this_process(), "no content process of a window of the log runs below this one, so a count of 0 windows held would say nothing"
             # The context of the one tab is owned by it and takes no other page: the pages of the test are in a context of their own, on the launch proxy, open until the count is read.
             pages_context = stays.context.browser.new_context(ignore_https_errors=True)
             for _ in range(PAGES):
