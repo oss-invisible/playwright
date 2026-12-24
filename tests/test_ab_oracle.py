@@ -1790,14 +1790,14 @@ def test_the_machine_is_exported_by_the_python_of_the_job_and_bridged_by_the_pyt
 
 def test_a_published_set_that_is_not_given_the_same_machine_stops_the_run_before_any_browser_and_says_which_pref(tmp_path, monkeypatch, capsys):
     commands, dumps = [], []
-    says = "MACHINE: non è la stessa macchina: 1 pref(s) of the machine differ after the pins\nseed 6: zoom.stealth.audio.sample_rate is 44100 here and 48000 in the candidate\n"
+    says = "MACHINE: non è la stessa macchina: 1 pref(s) of the machine differ after the pins\nseed 6: media.cubeb.force_sample_rate is 44100 here and 48000 in the candidate\n"
     _record_machine_commands(monkeypatch, commands, bridge_code=2, bridge_says=says)
     monkeypatch.setattr(ab, "run_dump", _recording_dump(dumps))
     monkeypatch.setattr(ab, "MIN_LEAVES", SMALL)
     rc = ab.run_ab("linux-x86_64", tmp_path / "out", "firefox-68", ("pub", None, SET_PYTHON), "cand", tmp_path / "s.json", ab.select_visits(limit=2))
     out = capsys.readouterr().out
     assert rc == 2 and dumps == [], "no browser is launched on a machine that is not the candidate's"
-    assert "non è la stessa macchina" in out and "zoom.stealth.audio.sample_rate" in out and "BROKEN CONTROL" in out
+    assert "non è la stessa macchina" in out and "media.cubeb.force_sample_rate" in out and "BROKEN CONTROL" in out
 
 
 def test_the_dump_of_the_published_set_is_asked_for_the_machine_and_a_dump_without_one_is_not(tmp_path, monkeypatch):
@@ -1837,7 +1837,7 @@ def test_a_pref_of_the_machine_that_is_not_the_candidates_after_the_pins_is_exit
     machine = _machine()
     monkeypatch.setattr(machine, "OVERLAY", {})  # the table is not what this test is about
     exported = machine.export([0, 6], varies_seeds=40)
-    pref = machine.personas.P + "audio.sample_rate"
+    pref = "media.cubeb.force_sample_rate"
     assert pref in exported["seeds"]["6"]["prefs"] and pref not in {k for k in exported["varies"]}
     exported["seeds"]["6"]["prefs"][pref] = exported["seeds"]["6"]["prefs"][pref] + 1  # a constant the release changed: not pinned, so it stays
     (tmp_path / "e").mkdir()
@@ -1880,6 +1880,16 @@ def test_no_row_of_the_table_names_a_key_the_published_core_can_pin():
     published = re.search(r"(?m)^invisible-core==(\S+)", (Path(__file__).resolve().parents[1] / "ci" / "py-lock" / "published.txt").read_text(encoding="utf-8")).group(1)
     can_pin = set(machine.pinnable(machine._fpforge())) if machine.core_version() == published else set()
     assert sorted(set(machine.OVERLAY) & can_pin) == [], "the published core %s can pin these keys: their rows of scripts/ci_ab_machine.py OVERLAY go" % published
+
+
+def test_no_renamed_pref_is_named_the_new_way_by_the_published_core():
+    """A row of RENAMED goes when the published core emits the candidate's name. Seen, like the rows of OVERLAY, in the pull request that moves the published set."""
+    machine = _machine()
+    published = re.search(r"(?m)^invisible-core==(\S+)", (Path(__file__).resolve().parents[1] / "ci" / "py-lock" / "published.txt").read_text(encoding="utf-8")).group(1)
+    if machine.core_version() != published:
+        return
+    emitted = machine._prefs_module().translate_profile_to_prefs(machine._fpforge().generate_profile(0), locale=machine.personas.LOCALE, timezone=machine.personas.ZONE)
+    assert sorted(set(machine.RENAMED) & set(emitted)) == [], "the published core %s emits these names: their rows of scripts/ci_ab_machine.py RENAMED go" % published
 
 
 def test_a_row_of_the_overlay_whose_key_the_published_core_can_pin_is_red_and_says_to_remove_it(tmp_path, monkeypatch, capsys):
@@ -1978,9 +1988,9 @@ def test_the_gpu_of_the_candidate_is_compared_with_the_gpu_of_a_published_core_b
     machine = _machine()
     p = machine.personas.P
     gpu = {"renderer": "ANGLE (Intel, Intel(R) HD Graphics 400 Direct3D11 vs_5_0 ps_5_0, D3D11)", "vendor": "Google Inc. (Intel)", "int_params": "3379|16384,3408|4"}
-    candidate = {p + "webgl.persona": "renderer=%(renderer)s\nvendor=%(vendor)s\nint_params=%(int_params)s" % gpu, p + "webgl.extensions": "ANGLE_instanced_arrays", p + "audio.sample_rate": 48000}
+    candidate = {p + "webgl.persona": "renderer=%(renderer)s\nvendor=%(vendor)s\nint_params=%(int_params)s" % gpu, p + "webgl.extensions": "ANGLE_instanced_arrays", "media.cubeb.force_sample_rate": 48000}
     published = {p + "webgl.renderer": gpu["renderer"], p + "webgl.vendor": gpu["vendor"], p + "webgl.int_params": gpu["int_params"], p + "webgl.extensions": "ANGLE_instanced_arrays",
-                 p + "audio.sample_rate": 48000}
+                 p + "audio.sample_rate": 48000}  # the name of the published core (RENAMED)
     side = {}
     monkeypatch.setattr(machine, "_prefs_module", lambda: types.SimpleNamespace(translate_profile_to_prefs=lambda profile, **kw: side["emits"]))
     side["emits"] = candidate

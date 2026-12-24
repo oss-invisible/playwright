@@ -64,7 +64,7 @@ DIMENSIONS = {
                      P + "screen.avail_device_height", "layout.css.devPixelsPerPx"),
     "dpr": ("layout.css.devPixelsPerPx", P + "screen.frame_border", P + "screen.popup_ui", P + "screen.popup_client_top"),
     "cores": (P + "hw_concurrency",),
-    "audio": (P + "audio.sample_rate", P + "audio.output_latency_ms", P + "audio.max_channel_count"),
+    "audio": ("media.cubeb.force_sample_rate", P + "audio.output_latency_ms", P + "audio.max_channel_count"),
     "codecs": ("media.av1.enabled", "media.encoder.webm.enabled", "media.mp4.enabled", "media.webm.enabled",
                P + "media.decode_support"),
     "dark_theme": ("ui.systemUsesDarkTheme", "layout.css.prefers-color-scheme.content-override"),

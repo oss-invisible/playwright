@@ -11,9 +11,9 @@
  "core_version": "77.92.0",
  "counts": {
   "audio": {
-   "audio.sample_rate=48000|audio.output_latency_ms=22|audio.max_channel_count=2": 15109,
-   "audio.sample_rate=48000|audio.output_latency_ms=32|audio.max_channel_count=2": 74952,
-   "audio.sample_rate=48000|audio.output_latency_ms=42|audio.max_channel_count=2": 9939
+   "media.cubeb.force_sample_rate=48000|audio.output_latency_ms=22|audio.max_channel_count=2": 15109,
+   "media.cubeb.force_sample_rate=48000|audio.output_latency_ms=32|audio.max_channel_count=2": 74952,
+   "media.cubeb.force_sample_rate=48000|audio.output_latency_ms=42|audio.max_channel_count=2": 9939
   },
   "codecs": {
    "media.av1.enabled=true|media.encoder.webm.enabled=true|media.mp4.enabled=true|media.webm.enabled=true|media.decode_support=sha:960968735a": 100000
@@ -121,9 +121,9 @@
  },
  "dimensions": {
   "audio": [
-   "audio.sample_rate=48000|audio.output_latency_ms=22|audio.max_channel_count=2",
-   "audio.sample_rate=48000|audio.output_latency_ms=32|audio.max_channel_count=2",
-   "audio.sample_rate=48000|audio.output_latency_ms=42|audio.max_channel_count=2"
+   "media.cubeb.force_sample_rate=48000|audio.output_latency_ms=22|audio.max_channel_count=2",
+   "media.cubeb.force_sample_rate=48000|audio.output_latency_ms=32|audio.max_channel_count=2",
+   "media.cubeb.force_sample_rate=48000|audio.output_latency_ms=42|audio.max_channel_count=2"
   ],
   "codecs": [
    "media.av1.enabled=true|media.encoder.webm.enabled=true|media.mp4.enabled=true|media.webm.enabled=true|media.decode_support=sha:960968735a"
@@ -266,7 +266,7 @@
  },
  "features": {
   "0": {
-   "audio": "audio.sample_rate=48000|audio.output_latency_ms=32|audio.max_channel_count=2",
+   "audio": "media.cubeb.force_sample_rate=48000|audio.output_latency_ms=32|audio.max_channel_count=2",
    "codecs": "media.av1.enabled=true|media.encoder.webm.enabled=true|media.mp4.enabled=true|media.webm.enabled=true|media.decode_support=sha:960968735a",
    "cores": "hw_concurrency=4",
    "dark_theme": "ui.systemUsesDarkTheme=0|layout.css.prefers-color-scheme.content-override=1",
@@ -278,7 +278,7 @@
    "webgl_renderer": "ANGLE (Intel, Intel(R) HD Graphics 400 Direct3D11 vs_5_0 ps_5_0, D3D11)"
   },
   "1": {
-   "audio": "audio.sample_rate=48000|audio.output_latency_ms=32|audio.max_channel_count=2",
+   "audio": "media.cubeb.force_sample_rate=48000|audio.output_latency_ms=32|audio.max_channel_count=2",
    "codecs": "media.av1.enabled=true|media.encoder.webm.enabled=true|media.mp4.enabled=true|media.webm.enabled=true|media.decode_support=sha:960968735a",
    "cores": "hw_concurrency=8",
    "dark_theme": "ui.systemUsesDarkTheme=0|layout.css.prefers-color-scheme.content-override=1",
@@ -290,7 +290,7 @@
    "webgl_renderer": "ANGLE (Intel, Intel(R) HD Graphics 400 Direct3D11 vs_5_0 ps_5_0, D3D11)"
   },
   "10": {
-   "audio": "audio.sample_rate=48000|audio.output_latency_ms=22|audio.max_channel_count=2",
+   "audio": "media.cubeb.force_sample_rate=48000|audio.output_latency_ms=22|audio.max_channel_count=2",
    "codecs": "media.av1.enabled=true|media.encoder.webm.enabled=true|media.mp4.enabled=true|media.webm.enabled=true|media.decode_support=sha:960968735a",
    "cores": "hw_concurrency=4",
    "dark_theme": "ui.systemUsesDarkTheme=0|layout.css.prefers-color-scheme.content-override=1",
@@ -302,7 +302,7 @@
    "webgl_renderer": "ANGLE (Intel, Intel(R) HD Graphics Direct3D11 vs_5_0 ps_5_0, D3D11)"
   },
   "124": {
-   "audio": "audio.sample_rate=48000|audio.output_latency_ms=32|audio.max_channel_count=2",
+   "audio": "media.cubeb.force_sample_rate=48000|audio.output_latency_ms=32|audio.max_channel_count=2",
    "codecs": "media.av1.enabled=true|media.encoder.webm.enabled=true|media.mp4.enabled=true|media.webm.enabled=true|media.decode_support=sha:960968735a",
    "cores": "hw_concurrency=4",
    "dark_theme": "ui.systemUsesDarkTheme=0|layout.css.prefers-color-scheme.content-override=1",
@@ -314,7 +314,7 @@
    "webgl_renderer": "ANGLE (Intel, Intel(R) HD Graphics 400 Direct3D11 vs_5_0 ps_5_0, D3D11)"
   },
   "1259": {
-   "audio": "audio.sample_rate=48000|audio.output_latency_ms=42|audio.max_channel_count=2",
+   "audio": "media.cubeb.force_sample_rate=48000|audio.output_latency_ms=42|audio.max_channel_count=2",
    "codecs": "media.av1.enabled=true|media.encoder.webm.enabled=true|media.mp4.enabled=true|media.webm.enabled=true|media.decode_support=sha:960968735a",
    "cores": "hw_concurrency=12",
    "dark_theme": "ui.systemUsesDarkTheme=0|layout.css.prefers-color-scheme.content-override=1",
@@ -326,7 +326,7 @@
    "webgl_renderer": "ANGLE (Intel, Intel(R) HD Graphics Direct3D11 vs_5_0 ps_5_0, D3D11)"
   },
   "1325": {
-   "audio": "audio.sample_rate=48000|audio.output_latency_ms=22|audio.max_channel_count=2",
+   "audio": "media.cubeb.force_sample_rate=48000|audio.output_latency_ms=22|audio.max_channel_count=2",
    "codecs": "media.av1.enabled=true|media.encoder.webm.enabled=true|media.mp4.enabled=true|media.webm.enabled=true|media.decode_support=sha:960968735a",
    "cores": "hw_concurrency=24",
    "dark_theme": "ui.systemUsesDarkTheme=0|layout.css.prefers-color-scheme.content-override=1",
@@ -338,7 +338,7 @@
    "webgl_renderer": "ANGLE (NVIDIA, NVIDIA GeForce GTX 980 Direct3D11 vs_5_0 ps_5_0, D3D11)"
   },
   "139": {
-   "audio": "audio.sample_rate=48000|audio.output_latency_ms=32|audio.max_channel_count=2",
+   "audio": "media.cubeb.force_sample_rate=48000|audio.output_latency_ms=32|audio.max_channel_count=2",
    "codecs": "media.av1.enabled=true|media.encoder.webm.enabled=true|media.mp4.enabled=true|media.webm.enabled=true|media.decode_support=sha:960968735a",
    "cores": "hw_concurrency=8",
    "dark_theme": "ui.systemUsesDarkTheme=0|layout.css.prefers-color-scheme.content-override=1",
@@ -350,7 +350,7 @@
    "webgl_renderer": "ANGLE (NVIDIA, NVIDIA GeForce GTX 980 Direct3D11 vs_5_0 ps_5_0, D3D11)"
   },
   "1438": {
-   "audio": "audio.sample_rate=48000|audio.output_latency_ms=32|audio.max_channel_count=2",
+   "audio": "media.cubeb.force_sample_rate=48000|audio.output_latency_ms=32|audio.max_channel_count=2",
    "codecs": "media.av1.enabled=true|media.encoder.webm.enabled=true|media.mp4.enabled=true|media.webm.enabled=true|media.decode_support=sha:960968735a",
    "cores": "hw_concurrency=20",
    "dark_theme": "ui.systemUsesDarkTheme=0|layout.css.prefers-color-scheme.content-override=1",
@@ -362,7 +362,7 @@
    "webgl_renderer": "ANGLE (NVIDIA, NVIDIA GeForce GTX 980 Direct3D11 vs_5_0 ps_5_0, D3D11)"
   },
   "149": {
-   "audio": "audio.sample_rate=48000|audio.output_latency_ms=32|audio.max_channel_count=2",
+   "audio": "media.cubeb.force_sample_rate=48000|audio.output_latency_ms=32|audio.max_channel_count=2",
    "codecs": "media.av1.enabled=true|media.encoder.webm.enabled=true|media.mp4.enabled=true|media.webm.enabled=true|media.decode_support=sha:960968735a",
    "cores": "hw_concurrency=6",
    "dark_theme": "ui.systemUsesDarkTheme=0|layout.css.prefers-color-scheme.content-override=1",
@@ -374,7 +374,7 @@
    "webgl_renderer": "ANGLE (Intel, Intel(R) HD Graphics 400 Direct3D11 vs_5_0 ps_5_0, D3D11)"
   },
   "150": {
-   "audio": "audio.sample_rate=48000|audio.output_latency_ms=32|audio.max_channel_count=2",
+   "audio": "media.cubeb.force_sample_rate=48000|audio.output_latency_ms=32|audio.max_channel_count=2",
    "codecs": "media.av1.enabled=true|media.encoder.webm.enabled=true|media.mp4.enabled=true|media.webm.enabled=true|media.decode_support=sha:960968735a",
    "cores": "hw_concurrency=12",
    "dark_theme": "ui.systemUsesDarkTheme=0|layout.css.prefers-color-scheme.content-override=1",
@@ -386,7 +386,7 @@
    "webgl_renderer": "ANGLE (NVIDIA, NVIDIA GeForce GTX 980 Direct3D11 vs_5_0 ps_5_0, D3D11)"
   },
   "1605": {
-   "audio": "audio.sample_rate=48000|audio.output_latency_ms=32|audio.max_channel_count=2",
+   "audio": "media.cubeb.force_sample_rate=48000|audio.output_latency_ms=32|audio.max_channel_count=2",
    "codecs": "media.av1.enabled=true|media.encoder.webm.enabled=true|media.mp4.enabled=true|media.webm.enabled=true|media.decode_support=sha:960968735a",
    "cores": "hw_concurrency=14",
    "dark_theme": "ui.systemUsesDarkTheme=0|layout.css.prefers-color-scheme.content-override=1",
@@ -398,7 +398,7 @@
    "webgl_renderer": "ANGLE (AMD, Radeon R9 200 Series Direct3D11 vs_5_0 ps_5_0, D3D11)"
   },
   "1750": {
-   "audio": "audio.sample_rate=48000|audio.output_latency_ms=42|audio.max_channel_count=2",
+   "audio": "media.cubeb.force_sample_rate=48000|audio.output_latency_ms=42|audio.max_channel_count=2",
    "codecs": "media.av1.enabled=true|media.encoder.webm.enabled=true|media.mp4.enabled=true|media.webm.enabled=true|media.decode_support=sha:960968735a",
    "cores": "hw_concurrency=8",
    "dark_theme": "ui.systemUsesDarkTheme=0|layout.css.prefers-color-scheme.content-override=1",
@@ -410,7 +410,7 @@
    "webgl_renderer": "ANGLE (NVIDIA, NVIDIA GeForce GTX 980 Direct3D11 vs_5_0 ps_5_0, D3D11)"
   },
   "1772": {
-   "audio": "audio.sample_rate=48000|audio.output_latency_ms=32|audio.max_channel_count=2",
+   "audio": "media.cubeb.force_sample_rate=48000|audio.output_latency_ms=32|audio.max_channel_count=2",
    "codecs": "media.av1.enabled=true|media.encoder.webm.enabled=true|media.mp4.enabled=true|media.webm.enabled=true|media.decode_support=sha:960968735a",
    "cores": "hw_concurrency=8",
    "dark_theme": "ui.systemUsesDarkTheme=0|layout.css.prefers-color-scheme.content-override=1",
@@ -422,7 +422,7 @@
    "webgl_renderer": "ANGLE (NVIDIA, NVIDIA GeForce GTX 980 Direct3D11 vs_5_0 ps_5_0, D3D11)"
   },
   "2": {
-   "audio": "audio.sample_rate=48000|audio.output_latency_ms=32|audio.max_channel_count=2",
+   "audio": "media.cubeb.force_sample_rate=48000|audio.output_latency_ms=32|audio.max_channel_count=2",
    "codecs": "media.av1.enabled=true|media.encoder.webm.enabled=true|media.mp4.enabled=true|media.webm.enabled=true|media.decode_support=sha:960968735a",
    "cores": "hw_concurrency=8",
    "dark_theme": "ui.systemUsesDarkTheme=0|layout.css.prefers-color-scheme.content-override=1",
@@ -434,7 +434,7 @@
    "webgl_renderer": "ANGLE (Intel, Intel(R) HD Graphics Direct3D11 vs_5_0 ps_5_0, D3D11)"
   },
   "21": {
-   "audio": "audio.sample_rate=48000|audio.output_latency_ms=22|audio.max_channel_count=2",
+   "audio": "media.cubeb.force_sample_rate=48000|audio.output_latency_ms=22|audio.max_channel_count=2",
    "codecs": "media.av1.enabled=true|media.encoder.webm.enabled=true|media.mp4.enabled=true|media.webm.enabled=true|media.decode_support=sha:960968735a",
    "cores": "hw_concurrency=10",
    "dark_theme": "ui.systemUsesDarkTheme=0|layout.css.prefers-color-scheme.content-override=1",
@@ -446,7 +446,7 @@
    "webgl_renderer": "ANGLE (Intel, Intel(R) HD Graphics Direct3D11 vs_5_0 ps_5_0, D3D11)"
   },
   "23": {
-   "audio": "audio.sample_rate=48000|audio.output_latency_ms=22|audio.max_channel_count=2",
+   "audio": "media.cubeb.force_sample_rate=48000|audio.output_latency_ms=22|audio.max_channel_count=2",
    "codecs": "media.av1.enabled=true|media.encoder.webm.enabled=true|media.mp4.enabled=true|media.webm.enabled=true|media.decode_support=sha:960968735a",
    "cores": "hw_concurrency=16",
    "dark_theme": "ui.systemUsesDarkTheme=0|layout.css.prefers-color-scheme.content-override=1",
@@ -458,7 +458,7 @@
    "webgl_renderer": "ANGLE (Intel, Intel(R) HD Graphics 400 Direct3D11 vs_5_0 ps_5_0, D3D11)"
   },
   "231": {
-   "audio": "audio.sample_rate=48000|audio.output_latency_ms=32|audio.max_channel_count=2",
+   "audio": "media.cubeb.force_sample_rate=48000|audio.output_latency_ms=32|audio.max_channel_count=2",
    "codecs": "media.av1.enabled=true|media.encoder.webm.enabled=true|media.mp4.enabled=true|media.webm.enabled=true|media.decode_support=sha:960968735a",
    "cores": "hw_concurrency=8",
    "dark_theme": "ui.systemUsesDarkTheme=0|layout.css.prefers-color-scheme.content-override=1",
@@ -470,7 +470,7 @@
    "webgl_renderer": "ANGLE (NVIDIA, NVIDIA GeForce GTX 980 Direct3D11 vs_5_0 ps_5_0, D3D11)"
   },
   "2494": {
-   "audio": "audio.sample_rate=48000|audio.output_latency_ms=32|audio.max_channel_count=2",
+   "audio": "media.cubeb.force_sample_rate=48000|audio.output_latency_ms=32|audio.max_channel_count=2",
    "codecs": "media.av1.enabled=true|media.encoder.webm.enabled=true|media.mp4.enabled=true|media.webm.enabled=true|media.decode_support=sha:960968735a",
    "cores": "hw_concurrency=12",
    "dark_theme": "ui.systemUsesDarkTheme=0|layout.css.prefers-color-scheme.content-override=1",
@@ -482,7 +482,7 @@
    "webgl_renderer": "ANGLE (AMD, Radeon R9 200 Series Direct3D11 vs_5_0 ps_5_0, D3D11)"
   },
   "290": {
-   "audio": "audio.sample_rate=48000|audio.output_latency_ms=42|audio.max_channel_count=2",
+   "audio": "media.cubeb.force_sample_rate=48000|audio.output_latency_ms=42|audio.max_channel_count=2",
    "codecs": "media.av1.enabled=true|media.encoder.webm.enabled=true|media.mp4.enabled=true|media.webm.enabled=true|media.decode_support=sha:960968735a",
    "cores": "hw_concurrency=2",
    "dark_theme": "ui.systemUsesDarkTheme=0|layout.css.prefers-color-scheme.content-override=1",
@@ -494,7 +494,7 @@
    "webgl_renderer": "ANGLE (AMD, Radeon R9 200 Series Direct3D11 vs_5_0 ps_5_0, D3D11)"
   },
   "2915": {
-   "audio": "audio.sample_rate=48000|audio.output_latency_ms=42|audio.max_channel_count=2",
+   "audio": "media.cubeb.force_sample_rate=48000|audio.output_latency_ms=42|audio.max_channel_count=2",
    "codecs": "media.av1.enabled=true|media.encoder.webm.enabled=true|media.mp4.enabled=true|media.webm.enabled=true|media.decode_support=sha:960968735a",
    "cores": "hw_concurrency=8",
    "dark_theme": "ui.systemUsesDarkTheme=0|layout.css.prefers-color-scheme.content-override=1",
@@ -506,7 +506,7 @@
    "webgl_renderer": "ANGLE (Intel, Intel(R) HD Graphics 400 Direct3D11 vs_5_0 ps_5_0, D3D11)"
   },
   "322": {
-   "audio": "audio.sample_rate=48000|audio.output_latency_ms=32|audio.max_channel_count=2",
+   "audio": "media.cubeb.force_sample_rate=48000|audio.output_latency_ms=32|audio.max_channel_count=2",
    "codecs": "media.av1.enabled=true|media.encoder.webm.enabled=true|media.mp4.enabled=true|media.webm.enabled=true|media.decode_support=sha:960968735a",
    "cores": "hw_concurrency=10",
    "dark_theme": "ui.systemUsesDarkTheme=0|layout.css.prefers-color-scheme.content-override=1",
@@ -518,7 +518,7 @@
    "webgl_renderer": "ANGLE (NVIDIA, NVIDIA GeForce GTX 980 Direct3D11 vs_5_0 ps_5_0, D3D11)"
   },
   "323": {
-   "audio": "audio.sample_rate=48000|audio.output_latency_ms=32|audio.max_channel_count=2",
+   "audio": "media.cubeb.force_sample_rate=48000|audio.output_latency_ms=32|audio.max_channel_count=2",
    "codecs": "media.av1.enabled=true|media.encoder.webm.enabled=true|media.mp4.enabled=true|media.webm.enabled=true|media.decode_support=sha:960968735a",
    "cores": "hw_concurrency=8",
    "dark_theme": "ui.systemUsesDarkTheme=0|layout.css.prefers-color-scheme.content-override=1",
@@ -530,7 +530,7 @@
    "webgl_renderer": "ANGLE (Intel, Intel(R) HD Graphics Direct3D11 vs_5_0 ps_5_0, D3D11)"
   },
   "43094": {
-   "audio": "audio.sample_rate=48000|audio.output_latency_ms=42|audio.max_channel_count=2",
+   "audio": "media.cubeb.force_sample_rate=48000|audio.output_latency_ms=42|audio.max_channel_count=2",
    "codecs": "media.av1.enabled=true|media.encoder.webm.enabled=true|media.mp4.enabled=true|media.webm.enabled=true|media.decode_support=sha:960968735a",
    "cores": "hw_concurrency=28",
    "dark_theme": "ui.systemUsesDarkTheme=0|layout.css.prefers-color-scheme.content-override=1",
@@ -542,7 +542,7 @@
    "webgl_renderer": "ANGLE (Intel, Intel(R) HD Graphics 400 Direct3D11 vs_5_0 ps_5_0, D3D11)"
   },
   "53": {
-   "audio": "audio.sample_rate=48000|audio.output_latency_ms=42|audio.max_channel_count=2",
+   "audio": "media.cubeb.force_sample_rate=48000|audio.output_latency_ms=42|audio.max_channel_count=2",
    "codecs": "media.av1.enabled=true|media.encoder.webm.enabled=true|media.mp4.enabled=true|media.webm.enabled=true|media.decode_support=sha:960968735a",
    "cores": "hw_concurrency=16",
    "dark_theme": "ui.systemUsesDarkTheme=0|layout.css.prefers-color-scheme.content-override=1",
@@ -554,7 +554,7 @@
    "webgl_renderer": "ANGLE (AMD, Radeon R9 200 Series Direct3D11 vs_5_0 ps_5_0, D3D11)"
   },
   "56": {
-   "audio": "audio.sample_rate=48000|audio.output_latency_ms=22|audio.max_channel_count=2",
+   "audio": "media.cubeb.force_sample_rate=48000|audio.output_latency_ms=22|audio.max_channel_count=2",
    "codecs": "media.av1.enabled=true|media.encoder.webm.enabled=true|media.mp4.enabled=true|media.webm.enabled=true|media.decode_support=sha:960968735a",
    "cores": "hw_concurrency=8",
    "dark_theme": "ui.systemUsesDarkTheme=0|layout.css.prefers-color-scheme.content-override=1",
@@ -566,7 +566,7 @@
    "webgl_renderer": "ANGLE (NVIDIA, NVIDIA GeForce GTX 980 Direct3D11 vs_5_0 ps_5_0, D3D11)"
   },
   "666": {
-   "audio": "audio.sample_rate=48000|audio.output_latency_ms=32|audio.max_channel_count=2",
+   "audio": "media.cubeb.force_sample_rate=48000|audio.output_latency_ms=32|audio.max_channel_count=2",
    "codecs": "media.av1.enabled=true|media.encoder.webm.enabled=true|media.mp4.enabled=true|media.webm.enabled=true|media.decode_support=sha:960968735a",
    "cores": "hw_concurrency=8",
    "dark_theme": "ui.systemUsesDarkTheme=0|layout.css.prefers-color-scheme.content-override=1",
@@ -578,7 +578,7 @@
    "webgl_renderer": "ANGLE (Intel, Intel(R) HD Graphics Direct3D11 vs_5_0 ps_5_0, D3D11)"
   },
   "6692": {
-   "audio": "audio.sample_rate=48000|audio.output_latency_ms=22|audio.max_channel_count=2",
+   "audio": "media.cubeb.force_sample_rate=48000|audio.output_latency_ms=22|audio.max_channel_count=2",
    "codecs": "media.av1.enabled=true|media.encoder.webm.enabled=true|media.mp4.enabled=true|media.webm.enabled=true|media.decode_support=sha:960968735a",
    "cores": "hw_concurrency=32",
    "dark_theme": "ui.systemUsesDarkTheme=0|layout.css.prefers-color-scheme.content-override=1",
@@ -590,7 +590,7 @@
    "webgl_renderer": "ANGLE (NVIDIA, NVIDIA GeForce GTX 980 Direct3D11 vs_5_0 ps_5_0, D3D11)"
   },
   "71202": {
-   "audio": "audio.sample_rate=48000|audio.output_latency_ms=32|audio.max_channel_count=2",
+   "audio": "media.cubeb.force_sample_rate=48000|audio.output_latency_ms=32|audio.max_channel_count=2",
    "codecs": "media.av1.enabled=true|media.encoder.webm.enabled=true|media.mp4.enabled=true|media.webm.enabled=true|media.decode_support=sha:960968735a",
    "cores": "hw_concurrency=18",
    "dark_theme": "ui.systemUsesDarkTheme=0|layout.css.prefers-color-scheme.content-override=1",
@@ -602,7 +602,7 @@
    "webgl_renderer": "ANGLE (AMD, Radeon R9 200 Series Direct3D11 vs_5_0 ps_5_0, D3D11)"
   },
   "9": {
-   "audio": "audio.sample_rate=48000|audio.output_latency_ms=32|audio.max_channel_count=2",
+   "audio": "media.cubeb.force_sample_rate=48000|audio.output_latency_ms=32|audio.max_channel_count=2",
    "codecs": "media.av1.enabled=true|media.encoder.webm.enabled=true|media.mp4.enabled=true|media.webm.enabled=true|media.decode_support=sha:960968735a",
    "cores": "hw_concurrency=4",
    "dark_theme": "ui.systemUsesDarkTheme=0|layout.css.prefers-color-scheme.content-override=1",
@@ -643,5 +643,5 @@
  ],
  "format": "persona-seeds/1",
  "max_seed": 100000,
- "sha256": "660a4f75c6b1ac0fa81d9caf5582757a99850dc6f46a611ad3c44cccb4c21887"
+ "sha256": "286e8579c998d82d4e1caffa2b40c5e33f48fec38e0204f373fcf1f2e213d2c9"
 }
