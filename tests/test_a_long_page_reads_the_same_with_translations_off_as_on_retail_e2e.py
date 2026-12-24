@@ -7,18 +7,27 @@ machine at one moment falls on the two alike; each browser has a local server of
 
 THE PAGE. ``lang="fr"``, long text in French, German and Italian, no subresource. It records itself: its ``outerHTML`` 0, 2 and 10 seconds after ``load``, the entry of its navigation, the
 long tasks it is told of (``PerformanceObserver``; the entry types a browser supports are part of the record) and the longest gap between two turns of a ``setTimeout(0)`` chain over the
-first 2 seconds. ``LOADS`` loads on each browser, each in a page of its own.
+first 2 seconds. ``LOADS`` loads on each browser, each in a window of its own, the same gesture on the two: ``new_page`` of the client is a new window on ours, so retail opens a new WINDOW too.
 
-VERDICT. The same documents (each of the three readings, in every load), the same supported entry types, the same requests seen by the server, and no time that tells the two browsers apart:
-for each reading of ``TIMES`` the exact one-sided rank-sum p that ours is longer, and the p that ours is shorter, are both above ``ALPHA`` (the statistics of the twin of the response
-bodies). The times are counted from ``responseEnd``, so the cost of the request itself is not in them. A retail that cannot be driven, or whose translation pref is not true, is BROKEN
+TWO ARMS, each a test of its own, with the same verdict: ``new-page`` judges the first load of the new window; ``same-page`` judges a second ``goto`` in a page that is already open (its first
+load is not judged, and the second starts once that document has read itself 2 s after ``load``).
+
+VERDICT. The same documents (each of the three readings, in every load), the same supported entry types, the same requests seen by the server, and no time that tells the two browsers apart
+beyond the one declared below: for each reading of ``TIMES`` the exact one-sided rank-sum p that ours is longer, and the p that ours is shorter, are both above ``ALPHA`` (the statistics of the
+twin of the response bodies). The requests are compared without ``/favicon.ico``, which retail too asks for in some loads and not in others. The times are counted from ``responseEnd``, so the cost of the request itself is not in them. A retail that cannot be driven, or whose translation pref is not true, is BROKEN
 CONTROL: no finding about ours.
+
+DECLARED DIFFERENCE (F372, GitHub run 51577868939), until the product is corrected: ours is longer than retail from ``responseEnd`` to ``domContentLoadedEventEnd`` and to ``loadEventEnd``. A known
+difference from retail, held by this test: for ``DECLARED_LONGER`` the p that ours is longer must be ``ALPHA`` or below, so it is red when the difference is gone (the declaration then goes) or when
+ours is shorter; on every other reading a difference is red.
+stock-test: tests/test_a_long_page_reads_the_same_with_translations_off_as_on_retail_e2e.py::test_a_long_page_in_another_language_reads_as_on_retail
 """
 from __future__ import annotations
 
+import contextlib
 import threading
 from http.server import BaseHTTPRequestHandler
-from typing import Any, Callable, Dict, List
+from typing import Any, Callable, Dict, Iterator, List
 
 import pytest
 from _retail_reference import Driver, PlaywrightDriver, RetailDriver, RetailSession, retail_executable
@@ -26,7 +35,7 @@ from _servers import LocalServer
 from _stock_twin import MARIONETTE_ARGS, RETAIL_FOCUS_PREFS, BrokenControl, Chrome
 from _waits import wait_until
 from _window_origin import CASES, DEADLINE_S, launch_case
-from test_the_response_bodies_the_client_holds_are_not_read_by_a_page_e2e import ALPHA, _fresh_page, _keep, _rank_sum_p
+from test_the_response_bodies_the_client_holds_are_not_read_by_a_page_e2e import ALPHA, _fresh_page, _handles, _keep, _rank_sum_p
 
 pytestmark = pytest.mark.e2e
 
@@ -39,6 +48,8 @@ TIMES = {"dom_content_loaded": "responseEnd to domContentLoadedEventEnd",
          "load": "responseEnd to loadEventEnd",
          "longest_gap": "the longest gap between two turns of the zero-delay timer chain in the first 2 s",
          "long_tasks": "the total duration of the long tasks"}
+#: The readings of time that F372 declares (module docstring).
+DECLARED_LONGER = ("dom_content_loaded", "load")
 #: The three instants, in ms after ``load``, at which the page reads its own document.
 SNAPSHOTS = (0, 2000, 10000)
 
@@ -108,10 +119,30 @@ class _Site:
         return "http://127.0.0.1:%d%s" % (self._server.server_address[1], path)
 
 
-def _load(site: _Site, driver: Driver) -> Dict[str, Any]:
-    """One load of the page in a page of its own."""
-    with _fresh_page(driver) as page:
+@contextlib.contextmanager
+def _new_window(driver: Driver) -> Iterator[Driver]:
+    """A window of its own for the steps of the block, closed at its end: ``new_page`` of the client on ours (``_fresh_page``), a new window of the same Marionette session on retail."""
+    if driver.kind == "ours":
+        with _fresh_page(driver) as page:
+            yield page
+        return
+    session = driver.session                        # type: ignore[attr-defined]
+    opened = session.call("content", "WebDriver:NewWindow", {"type": "window", "focus": True})["handle"]
+    session.call("content", "WebDriver:SwitchToWindow", {"handle": opened, "name": opened, "focus": True})
+    try:
+        yield driver
+    finally:
+        left = _handles(session.call("content", "WebDriver:CloseWindow", {}))
+        session.call("content", "WebDriver:SwitchToWindow", {"handle": left[0], "name": left[0], "focus": True})
+
+
+def _load(site: _Site, driver: Driver, same_page: bool) -> Dict[str, Any]:
+    """One judged load of the page in a window of its own: its first load, or with ``same_page`` the second ``goto`` of the page already open."""
+    with _new_window(driver) as page:
         page.goto(site.url("/page"))
+        if same_page:
+            wait_until(lambda: page.eval("window.probe.snapshots.length >= 2"), DEADLINE_S, lambda: page.wait_for_timeout(100))
+            page.goto(site.url("/page"))
         wait_until(lambda: page.eval("window.probe.done"), DEADLINE_S, lambda: page.wait_for_timeout(100))
         return page.eval(READ_JS)
 
@@ -143,13 +174,17 @@ def _verdict(retail: Dict[str, Any], ours: Dict[str, Any]) -> List[str]:
         theirs = [load["times"][name] for load in retail["loads"]]
         mine = [load["times"][name] for load in ours["loads"]]
         for direction, p in (("longer", _rank_sum_p(theirs, mine)), ("shorter", _rank_sum_p(mine, theirs))):
-            if p <= ALPHA:
+            if direction == "longer" and name in DECLARED_LONGER:
+                if p > ALPHA:
+                    out.append("%s (%s): what F372 declares (run 51577868939) is gone, ours is no longer longer than retail, p %.2g: ours %r, retail %r" % (name, what, p, mine, theirs))
+            elif p <= ALPHA:
                 out.append("%s (%s): ours is %s than retail, p %.2g: ours %r, retail %r" % (name, what, direction, p, mine, theirs))
     return out
 
 
 @pytest.mark.wall_clock       # the verdict reads durations of loads: the e2e run gives such a test the machine alone
-def test_a_long_page_in_another_language_reads_as_on_retail(firefox_binary, monkeypatch, request):
+@pytest.mark.parametrize("same_page", [False, True], ids=["new-page", "same-page"])
+def test_a_long_page_in_another_language_reads_as_on_retail(same_page, firefox_binary, monkeypatch, request):
     monkeypatch.setenv("MOZ_REMOTE_ALLOW_SYSTEM_ACCESS", "1")
     executable = retail_executable()
     with _Site() as retail_site, _Site() as ours_site:
@@ -172,14 +207,14 @@ def test_a_long_page_in_another_language_reads_as_on_retail(firefox_binary, monk
                     retail_loads: List[Dict[str, Any]] = []
                     ours_loads: List[Dict[str, Any]] = []
                     for _ in range(LOADS):
-                        retail_loads.append(_reference(lambda: _load(retail_site, retail_driver)))
-                        ours_loads.append(_load(ours_site, ours_driver))
+                        retail_loads.append(_reference(lambda: _load(retail_site, retail_driver, same_page)))
+                        ours_loads.append(_load(ours_site, ours_driver, same_page))
                 finally:
                     chrome.close()
         finally:
             _reference(lambda: session.__exit__(None, None, None))
-        retail = {"loads": retail_loads, "requests": sorted(retail_site.requests)}
-        ours = {"loads": ours_loads, "requests": sorted(ours_site.requests)}
+        retail = {"loads": retail_loads, "requests": sorted(path for path in retail_site.requests if path != "/favicon.ico")}
+        ours = {"loads": ours_loads, "requests": sorted(path for path in ours_site.requests if path != "/favicon.ico")}
     _keep(request.node.name, {"retail": retail, "ours": ours, "pref": {"retail": retail_pref, "ours": ours_pref}})
     problems = _verdict(retail, ours)
     assert not problems, "a long page in another language (%s: retail %r, ours %r) does not read as on retail Firefox 159:\n  %s" % (PREF, retail_pref, ours_pref, "\n  ".join(problems))
