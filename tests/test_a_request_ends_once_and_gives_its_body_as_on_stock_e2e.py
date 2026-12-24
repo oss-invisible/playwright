@@ -115,7 +115,7 @@ def _told(browser, port):
     # The same with the request held by a route that never answers it.
     third = context.new_page()
     held_routes = []
-    third.route("**/held-routed", held_routes.append)
+    third.route("**/held-routed", lambda route: held_routes.append(route))
     third.goto("http://127.0.0.1:%d/empty-page-routed" % port)
     third.evaluate("() => { fetch('/held-routed'); }")
     wait_until(lambda: held_routes, 30, lambda: third.wait_for_timeout(50))
