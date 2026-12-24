@@ -1423,9 +1423,14 @@ def make_lab_classes() -> Tuple[type, type, type]:
 
         def _look_up_opener(self, c: socket.socket) -> str:
             try:
-                return classify_pid(pid_of_client(c.getpeername()[1], self.port))
-            except OSError:
+                pid = pid_of_client(c.getpeername()[1], self.port)
+            except OSError as exc:
+                print("opener unknown: the client socket is already gone (%s)" % type(exc).__name__, flush=True)
                 return "unknown"
+            opener = classify_pid(pid)
+            if opener == "unknown":
+                print("opener unknown: %s" % ("no process owns the client end in the TCP table" if pid is None else "process %d could not be read" % pid), flush=True)
+            return opener
 
         def opener_of_connection(self, index: Optional[int]) -> Optional[str]:
             """Who opened the control connection ``index`` (None when the lab did not look at it)."""
@@ -2604,6 +2609,10 @@ def note_telemetry(lab: Lab, seed: int, launch_name: str) -> None:
     openers = [str(e.get("opener")) for e in lab.rec.events if e.get("kind") == "connect" and e.get("target") == TELEMETRY_TARGET]
     if openers:
         print("telemetry CONNECT openers, seed %d %s: %s" % (seed, launch_name, ", ".join(openers)), flush=True)
+    if "unknown" in openers:
+        from _stock_twin import BrokenControl
+
+        raise BrokenControl("seed %d %s: the lab did not find who opened a CONNECT to %s: an error of the lab's attribution, not a difference of the network" % (seed, launch_name, TELEMETRY_TARGET))
 
 
 def sentinel_signature(lab: Lab) -> Dict[str, Any]:

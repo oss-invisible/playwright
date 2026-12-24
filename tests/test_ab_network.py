@@ -17,6 +17,8 @@ from pathlib import Path
 
 import pytest
 
+from _stock_twin import BrokenControl
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import ci_ab_network as ab  # noqa: E402
 import _wire_capture as wc  # noqa: E402
@@ -1565,6 +1567,12 @@ def test_the_telemetry_connects_of_the_browsers_parent_are_counted_in_the_eviden
     two = compare(side("a", []), side("b", ["browser:parent"] * 2))
     assert two["verdict"] == "green" and two["differences"] == [], (two["problems"], two["differences"])      # pings at the close: how many depends on the moment
     assert two["telemetry_connects"][two["b"]] == {"11": {"exit-pings": 2}}
+    # an opener the lab looked for and did not find is an error of the lab, by name, neither the parent's ping nor a difference of the network
+    monkeypatch.setattr(ab, "TELEMETRY_CONNECTS", {})
+    with ab.Lab(host="127.0.0.1") as lab:
+        lab.rec.event("connect", target=TELEMETRY, opener="unknown")
+        with pytest.raises(BrokenControl, match="did not find who opened"):
+            ab.note_telemetry(lab, 11, "idle-c2")
     for other in ("other:pingsender.exe", None):
         red = compare(side("a", []), side("b", [other]))
         assert red["verdict"] == "red" and any("/idle/exit_pings/counts/" + TELEMETRY in d["path"] for d in red["differences"])
