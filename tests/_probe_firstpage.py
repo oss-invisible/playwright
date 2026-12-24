@@ -9,7 +9,8 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-LOG_PREFS = {"logging.nsHostResolver": 4, "logging.nsSocketTransport": 5, "logging.config.add_timestamp": True}
+LOG_LEVELS = (("nsHostResolver", 4), ("nsSocketTransport", 5))  # log levels of the two modules
+LOG_PREFS = dict({"logging." + name: level for name, level in LOG_LEVELS}, **{"logging.config.add_timestamp": True})
 READ_JS = ("const {FirstStartup} = ChromeUtils.importESModule('resource://gre/modules/FirstStartup.sys.mjs');"
            "return JSON.stringify([FirstStartup.elapsed, FirstStartup._state]);")
 LINE = re.compile(r"(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d+) UTC .*?[VDIEW]/(nsHostResolver|nsSocketTransport) (.*)")
