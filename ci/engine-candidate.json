@@ -2,7 +2,7 @@
   "line": "e78-finale",
   "run_id": 51519461973,
   "series_sha": "235b9c772689fd5ab627c0bfd186f62dac852d5e",
-  "core_sha": "06eec904e5cfcebe777aac74227dc598b518d849",
+  "core_sha": "37a918bad87ac771c6dde5ed9fc7ecb9255ce184",
   "seal_tag": "firefox-78-candidate",
   "systems": {
     "linux-x86_64": {
