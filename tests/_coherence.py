@@ -144,12 +144,14 @@ async function readHere(offscreen) {
       '(prefers-contrast: more)', '(forced-colors: active)', '(color-gamut: p3)', '(dynamic-range: high)', '(device-width: ' + screen.width + 'px)',
       '(device-height: ' + screen.height + 'px)', '(resolution: ' + devicePixelRatio + 'dppx)'].map(q => matchMedia(q).matches));
     try {
+      self.__step = 'voices';
       // a process that never asked has no list yet: it comes with `voiceschanged`
       // no timer here: a list that never comes leaves the page without its readings, and the walk's deadline names the road
       if (!speechSynthesis.getVoices().length) await new Promise(r => speechSynthesis.addEventListener('voiceschanged', r, {once: true}));
       out['speech.voices'] = speechSynthesis.getVoices().map(v => [v.name, v.lang, +v.default, +v.localService].join('|'));
     } catch (e) { out['speech.voices'] = 'error:' + e.name; }
     try {
+      self.__step = 'devices';
       out['media.devices'] = (await n.mediaDevices.enumerateDevices()).map(d => d.kind + '|' + d.label).sort();
     } catch (e) { out['media.devices'] = 'error:' + e.name; }
     __try(out, 'css.colors', () => {
@@ -343,8 +345,9 @@ def verdicts(ours: dict, retail: dict, before: dict = None) -> list:
 #: is not Chromium's.
 KEYS = ("\u00f2", "@", ";", "-")
 #: Read where the keys are typed: the last keydown of each character, ``[key, code, keyCode]``.
-KEYS_JS = ("() => { window.__keys = []; addEventListener('keydown', e => { if (e.key.length === 1) "
-           "window.__keys.push([e.key, e.code, e.keyCode]); }, true); }")
+#: The page's own script, not an evaluate: the caller's world reads the native getters of an event, a page reads its own realm.
+KEYS_JS = ("window.__keys = []; addEventListener('keydown', e => { if (e.key.length === 1) "
+           "window.__keys.push([e.key, e.code, e.keyCode]); }, true);")
 
 
 def key_mismatches(reads: dict, declared: list) -> list:
@@ -369,8 +372,10 @@ def walk(driver, sites, top: str) -> dict:
                 return False
 
         ok = wait_until(holds, 60, lambda: driver.wait_for_timeout(200))
-        assert ok, "%s never held: state %r, roads %r, last error %r" % (
-            expression, driver.eval("window.__state || null"), driver.eval("Object.keys(window.__reads || {})"), errors[-1:])
+        assert ok, "%s never held: state %r, roads %r, popup at [step, focus] %r, last error %r" % (
+            expression, driver.eval("window.__state || null"), driver.eval("Object.keys(window.__reads || {})"),
+            driver.eval("window.__popup && !window.__popup.closed ? [window.__popup.__step, window.__popup.document.hasFocus()] : null"),
+            errors[-1:])
 
     seen = len(sites.requests)
     driver.goto(top)

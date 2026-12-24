@@ -169,9 +169,9 @@ def _typed(firefox_binary, init_script: str = None) -> dict:
     from invisible_playwright import InvisiblePlaywright
 
     with served() as (sites, top):
-        sites.route("A", "/keys", "<!doctype html><title>keys</title><textarea autofocus></textarea><iframe src='%s'></iframe>"
-                    % sites.url("C", "/field"))
-        sites.route("C", "/field", "<!doctype html><title>field</title><textarea></textarea>")
+        sites.route("A", "/keys", "<!doctype html><title>keys</title><textarea autofocus></textarea><iframe src='%s'></iframe><script>%s</script>"
+                    % (sites.url("C", "/field"), KEYS_JS))
+        sites.route("C", "/field", "<!doctype html><title>field</title><textarea></textarea><script>%s</script>" % KEYS_JS)
         with InvisiblePlaywright(seed=42, binary_path=firefox_binary, humanize=False, headless=True,
                                  locale="it-IT", timezone=ZONE, extra_prefs=PREFS) as browser:
             context = browser.new_context()
@@ -184,7 +184,6 @@ def _typed(firefox_binary, init_script: str = None) -> dict:
             for road, field, scope in (("document", page.locator("textarea"), 0), ("frame_cross", frame.locator("textarea"), 1)):
                 field.click()
                 scope = page.frames[scope]
-                scope.evaluate(KEYS_JS)
                 for key in KEYS:
                     field.press(key)
                 reads[road] = scope.evaluate("() => window.__keys")
