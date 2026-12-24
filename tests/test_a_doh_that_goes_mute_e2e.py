@@ -16,7 +16,7 @@ from _doh_servers import DohGateway, confirmation_ns
 from _http_proxy import HttpProxy
 from _lab_pki import LabCa, add_ca_to_profile
 from _socks_servers import EXIT, declare_exit, forget_exit
-from test_doh_through_the_proxy_e2e import (_demand_the_trap, _launch, _road_of_the_launch, _text, _why)
+from test_doh_through_the_proxy_e2e import (PREFS_AS_THE_PRODUCT, _demand_the_trap, _launch, _road_of_the_launch, _text, _why)
 
 pytestmark = [pytest.mark.e2e, pytest.mark.wall_clock, pytest.mark.usefixtures("the_udp_line")]
 
@@ -95,7 +95,8 @@ class _Session:
         self.profile = self.tmp_path / "profile"
         for line in add_ca_to_profile(self.binary, self.profile, ca.ca_b64, self.tmp_path / "xpcshell"):
             print("LAB-CA %s" % line)
-        self.launch = _launch(self.binary, self.proxy.proxy, profile_dir=self.profile)
+        # The confirmation keeps the time of the product: the cases below judge a slow or mute DoH against it.
+        self.launch = _launch(self.binary, self.proxy.proxy, prefs=PREFS_AS_THE_PRODUCT, profile_dir=self.profile)
         session = self.launch.__enter__()
         self.page = session.pages[0] if session.pages else session.new_page()
         assert ds.wait_until(lambda: doh.answers_for(confirmation_ns()), 30), "the road was never confirmed" + _why(doh, self.proxy)
