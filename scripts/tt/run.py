@@ -20,7 +20,7 @@ from _servers import LocalServer
 from _stock_twin import MARIONETTE_ARGS, RETAIL_FOCUS_PREFS
 from test_a_long_page_reads_the_same_with_translations_off_as_on_retail_e2e import PAGE
 
-ROUNDS = 12
+ROUNDS = 24
 WHERE = """const url = arguments[0];
 for (const w of Services.wm.getEnumerator("navigator:browser")) for (const b of w.gBrowser.browsers)
   if (b.currentURI && b.currentURI.spec === url) return JSON.stringify([b.browsingContext.currentWindowGlobal.osPid, Services.appinfo.processID]);
@@ -150,17 +150,12 @@ def main():
     os.environ["MOZ_REMOTE_ALLOW_SYSTEM_ACCESS"] = "1"
     rows = []
     with RetailSession(retail_executable(), 1.0, prefs=RETAIL_FOCUS_PREFS) as session:
-        tab, window, same = Retail(session, "tab"), Retail(session, "window"), Retail(session, "tab")
+        window = Retail(session, "window")
         cand = Ours(sys.executable, candidate, 2841, True)
-        pub = Ours(pub_python, pub_binary, 2842, True)
-        astest = Ours(sys.executable, candidate, 2843, False)
-        drivers = {"1 retail new tab": tab, "2 retail new window": window, "3 candidate new page": cand,
-                   "4 published 77.65.2 new page": pub, "3t candidate new page, marionette prefs as the test": astest}
+        pre = Ours(sys.executable, os.environ["PREFF"], 2842, True)
+        drivers = {"2 retail new window": window, "3 candidate new page": cand, "3p candidate new page, modules loaded at process birth": pre}
         sites = {arm: Site("127.0.0.1") for arm in drivers}
-        held = {"5 retail same page": same, "6 candidate same page": cand}
-        for arm, driver in held.items():        # another site (localhost), so its process is not one the new pages can take
-            sites[arm] = Site("localhost")
-            driver.open("held", sites[arm].url(0))
+        held = {}
         mains = {arm: d.where("-")[1] for arm, d in list(drivers.items()) + list(held.items())}
         order = list(drivers) + list(held)
         for n in range(1, ROUNDS + 1):
@@ -172,7 +167,7 @@ def main():
                     for k, label in ((0, "second"), (1, "third")):
                         rows.append(measure(arm + " (" + label + " goto)", held[arm], sites[arm], 2 * n + k, "goto", "held", mains[arm]))
                 time.sleep(1.0)
-        for d in (cand, pub, astest):
+        for d in (cand, pre):
             d.p.stdin.write(json.dumps({"do": "quit"}) + "\n")
             d.p.stdin.flush()
             d.p.wait(timeout=60)
