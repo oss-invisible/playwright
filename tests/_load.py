@@ -25,6 +25,7 @@ import sys
 import tempfile
 import threading
 import time
+import uuid
 from collections import Counter
 from typing import Any, Callable, Dict, List
 
@@ -115,7 +116,7 @@ def visit(page: Any, base: str, downloads_to: str = "") -> None:
                 page.wait_for_function("() => window.seen.some(one => one.startsWith('click '))", timeout=30000)
             raise AssertionError("%s; the page had %s; once it had the click or thirty seconds had passed %s" % (error, then, page.evaluate(_RECEIVED))) from error
     if downloads_to:
-        saved = os.path.join(downloads_to, "f-%d.bin" % threading.get_ident())
+        saved = os.path.join(downloads_to, "f-%s.bin" % uuid.uuid4().hex)
         download.value.save_as(saved)
     else:
         saved = download.value.path()
