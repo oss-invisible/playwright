@@ -2068,7 +2068,8 @@
    "windows"
   ],
   "defect": "a popup the engine built slowly lost its page event: its construction had bounds of its own where Playwright has none",
-  "fix": "oss-invisible/playwright@a46f6bcc69ad1c7bab6cc14273af588715287ab8",
+  "fix": "oss-invisible/playwright@5e11d055391fa1fdb2ab7505e0e8a239c9bc7fb0",
+  "pr": "oss-invisible/playwright#0",
   "added": "2026-12-23"
  },
  {
@@ -2429,8 +2430,9 @@
    "windows"
   ],
   "defect": "On Windows every launch left a job object handle open in the client for as long as the process lived",
-  "fix": "oss-invisible/playwright@6f437106b221979b0598155e482856b60f288848",
+  "fix": "oss-invisible/playwright@3efe5d76c6bd7fba508e3b1ea06116b46868f2e3",
   "pr": "oss-invisible/playwright#0",
+  "why_os": "the job object is a Windows kernel object, Linux has no job handle to leave open",
   "added": "2026-12-23"
  },
  {
