@@ -22,7 +22,8 @@ window.__log = [];
 window.__features = '';
 function listen(w, name) {
   for (const type of ['keydown', 'keypress', 'keyup', 'focus', 'blur'])
-    w.addEventListener(type, e => window.__log.push(name + ':' + type + (e.key ? ':' + e.key : '')), true);
+    w.addEventListener(type, e => window.__log.push(name + ':' + type + (e.key ? ':' + e.key : '') + ':' + document.visibilityState), true);
+  w.document.addEventListener('visibilitychange', () => window.__log.push(name + ':visibilitychange:' + w.document.visibilityState));
 }
 listen(window, 'opener');
 document.getElementById('b').addEventListener('keydown', e => {
@@ -62,7 +63,8 @@ def one(session, features, hold):
     time.sleep(hold)
     key("Enter", up=True)
     time.sleep(1.0)
-    out = {"log": json.loads(script(session, "return JSON.stringify(window.__log);")), "foreground": [before.get("handle"), window().get("handle")]}
+    state = script(session, "return JSON.stringify([document.hidden, document.visibilityState, document.hasFocus(), window.__popup && window.__popup.document.visibilityState]);")
+    out = {"log": json.loads(script(session, "return JSON.stringify(window.__log);")), "after": json.loads(state), "foreground": [before.get("handle"), window().get("handle")]}
     script(session, "if (window.__popup) window.__popup.close(); window.__popup = null;")
     time.sleep(0.5)
     return out
@@ -94,7 +96,7 @@ return JSON.stringify({x: win.mozInnerScreenX + b.left, y: win.mozInnerScreenY +
                     out["runs"].append(one(session, features, hold))
         except Exception as error:  # a study: the case says why it could not be made, the others are made
             out["error"] = "%s: %s" % (type(error).__name__, error)
-        counts = collections.Counter(tuple(run["log"]) for run in out["runs"])
+        counts = collections.Counter(tuple(run["log"] + ["after[hidden,state,focus,popup]=" + json.dumps(run["after"])]) for run in out["runs"])
         out["sequences"] = [[n, list(seq)] for seq, n in counts.most_common()]
         print("=== %s: %d runs %s" % (name, len(out["runs"]), out.get("error", "")))
         for n, seq in out["sequences"]:

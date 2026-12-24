@@ -1,9 +1,9 @@
 name: popup keyup measure
 
-# A measurement on the branch e78/measure-popup-keyup only: who hears the keyup after a keydown opened a window, on the retail Firefox.
+# A measurement on the branch e78/measure-popup-visibility only: who hears the keyup after a keydown opened a window, on the retail Firefox.
 on:
   push:
-    branches: [e78/measure-popup-keyup]
+    branches: [e78/measure-popup-visibility]
 
 permissions:
   contents: read
