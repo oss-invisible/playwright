@@ -1939,7 +1939,9 @@
    "tests/test_webauthn_capabilities_are_the_windows_ones_e2e.py",
    "tests/test_webcodecs_h264_times_are_those_of_windows_e2e.py",
    "tests/test_webgpu_canvas_readback_is_noised_e2e.py",
-   "tests/test_webgpu_external_texture_e2e.py"
+   "tests/test_webgpu_external_texture_e2e.py",
+   "tests/test_a_popup_with_a_size_keeps_it_under_a_chosen_viewport_e2e.py",
+   "tests/test_a_page_hears_nothing_of_the_x_pointer_on_the_core_display_linux_e2e.py"
   ],
   "marker": "e2e",
   "needs_root": false,
@@ -2069,7 +2071,8 @@
    "tests/test_webrtc_realness.py::test_the_first_candidate_of_a_gather_does_not_wait_for_a_gateway_that_is_far_away",
    "tests/test_webrtc_realness.py::test_the_turn_over_tcp_of_a_context_goes_through_the_proxy_of_that_context",
    "tests/test_webrtc_realness.py::test_two_contexts_with_two_proxies_each_gets_the_srflx_of_its_own",
-   "tests/test_a_worker_measuring_text_while_the_page_lays_it_out_does_not_hang_e2e.py"
+   "tests/test_a_worker_measuring_text_while_the_page_lays_it_out_does_not_hang_e2e.py",
+   "tests/test_text_with_no_lang_takes_the_language_of_its_context_e2e.py"
   ],
   "marker": "e2e",
   "needs_root": false,
@@ -2264,7 +2267,8 @@
    "tests/test_webgl_shader_language_e2e.py",
    "tests/test_webgpu_canvas_readback_is_noised_e2e.py",
    "tests/test_webgpu_external_texture_e2e.py",
-   "tests/test_window_occlusion_e2e.py"
+   "tests/test_window_occlusion_e2e.py",
+   "tests/test_a_popup_with_a_size_keeps_it_under_a_chosen_viewport_e2e.py"
   ],
   "marker": "e2e",
   "needs_root": false,
@@ -2311,7 +2315,8 @@
    "tests/test_two_pages_driven_together_get_their_own_releases_e2e.py",
    "tests/test_waiting_for_hidden_with_no_element_returns_at_once_e2e.py",
    "tests/test_web_font_vertical_metrics_are_directwrite_e2e.py",
-   "tests/test_webgl_declared_parameters_e2e.py"
+   "tests/test_webgl_declared_parameters_e2e.py",
+   "tests/test_text_with_no_lang_takes_the_language_of_its_context_e2e.py"
   ],
   "marker": "e2e",
   "needs_root": false,
