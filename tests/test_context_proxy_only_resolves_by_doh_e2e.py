@@ -83,6 +83,9 @@ def test_a_context_that_is_the_only_proxy_resolves_its_names_by_doh_through_it(f
     assert pages.hits and all(host.startswith("page-a.test") for host, _p in pages.hits), pages.hits
     assert "direct" not in {q.via for q in doh.queries}, "something reached the DoH without the proxy of the context" + why
     _assert_every_connection_went_through_the_gateway(doh, gw)
+    # The connection the engine opens to the DoH ahead of the first lookup of the context carries no request of its own.
+    # Red without the hook of `TRRServiceChannel::Connect`: the channel of that connection sends a request with no question.
+    assert doh.bad_requests == [], "the DoH received a request that is not a DNS question: %s" % doh.bad_requests + why
 
     # The names the DoH was asked for are the names of THIS context and no other: a background name of the default context
     # (a mozilla.org or github.com name...) in the log is a lookup of a context without a proxy sent to the DoH.
@@ -140,3 +143,24 @@ def test_a_context_keeps_the_doh_of_its_proxy_with_a_pref_of_the_user(firefox_bi
         assert doh.vias_of(name, QTYPE_A) == {"gw"}, "%s: %s (A) was not asked by the proxy of the context only" % (pref, name) + why
     assert "direct" not in {q.via for q in doh.queries}, "%s: the DoH was reached with no proxy" % pref + why
     _assert_every_connection_went_through_the_gateway(doh, gw)
+
+
+def test_the_bypass_list_of_a_context_does_not_send_its_doh_direct(firefox_binary, doh, pages, gateway):
+    """The bypass list of the proxy of a context matches the host of the DoH: the lookup proxy answers "no proxy" for the
+    DoH request, and the request ends there. A DoH request exists only because the context has a proxy, so it has no
+    direct road. The DoH is written by its address, so that a direct connection would reach it. Red without the hook of
+    `TRRServiceChannel::OnProxyAvailable`: the FakeDoh receives a connection."""
+    gw = gateway("gw")
+    prefs = {**PREFS, "network.trr.uri": "https://127.0.0.1:%d%s" % (doh.port, ds.DOH_PATH),
+             "network.trr.bootstrapAddr": "127.0.0.1"}
+    with EndingPlaywright(seed=42, binary_path=firefox_binary, proxy=None, extra_prefs=prefs,
+                          headless=True, timezone=TIMEZONE, locale=LOCALE) as browser:
+        context, page = _page_in(browser, proxy={**gw.proxy, "bypass": "127.0.0.1"})
+        try:
+            page.goto(pages.url("page-a.test"), wait_until="load", timeout=30000)
+        except Exception:  # noqa: BLE001 - whether the page loads by the name is the proxy's matter, not this verdict
+            pass
+        context.close()
+
+    why = _why(doh, gw)
+    assert doh.connections == [] and doh.tls_failures == [], "the DoH of a context with a proxy was reached directly" + why
