@@ -6,6 +6,7 @@ import time
 import pytest
 
 LOG = []
+RESUMES = set()
 
 
 def _wrap():
@@ -16,9 +17,16 @@ def _wrap():
     def _write(self, msg):
         if msg.get("method") in ("Network.resumeInterceptedRequest", "Page.close"):
             LOG.append((msg["method"].split(".")[1], time.perf_counter()))
+            if msg["method"].startswith("Network."):
+                RESUMES.add(msg["id"])
         return write(self, msg)
 
     def _deliver(self, raw):
+        if RESUMES and b'"id"' in raw:
+            answer = json.loads(raw.decode("utf-8")).get("id")
+            if answer in RESUMES:
+                RESUMES.discard(answer)
+                LOG.append(("reply", time.perf_counter()))
         if b"detachedFromTarget" in raw or b"Page.eventFired" in raw:
             msg = json.loads(raw.decode("utf-8"))
             name = msg.get("method", "")
