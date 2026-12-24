@@ -122,6 +122,9 @@ def test_on_linux_a_page_the_windows_runner_cannot_answer_is_judged_against_linu
     assert reds(unfit, got) == []
 
 
+HUNG = {"(harness)": ("NO_RESULT", "NO_RESULT")}
+
+
 def four_passes(ours, linux_retail):
     """A borrowed page run four times on Linux, once on Windows where both sides pass."""
     got = two_systems(PASS, PASS, PASS)
@@ -140,7 +143,8 @@ def four_passes(ours, linux_retail):
 def test_a_linux_count_the_linux_retail_shares_is_not_a_difference(ours, linux_retail):
     shared = []
     assert reds(lists(), four_passes(ours, linux_retail), shared=shared) == []
-    counts = [f"{sum(result is FAIL for result in side)}/4" for side in (ours, linux_retail)]
+    failed = [sum(result is FAIL for result in side) for side in (ours, linux_retail)]
+    counts = [f"{n}/4 (boom)" for n in failed]
     assert shared == ["linux /a.html t: ours failed {}, Linux retail {}, Windows retail PASS".format(*counts)]
 
 
@@ -148,6 +152,9 @@ def test_a_linux_count_the_linux_retail_shares_is_not_a_difference(ours, linux_r
     ([FAIL, FAIL, PASS, PASS], [PASS, PASS, PASS, PASS]),  # F341, the line the Linux retail never fails
     ([page(), PASS, PASS, PASS], [PASS, PASS, PASS, PASS]),  # a pass of ours without the sub-test
     ([FAIL, FAIL, FAIL, FAIL], [FAIL, FAIL, FAIL, FAIL]),  # ours never reads what Windows retail reads
+    ([FAIL, FAIL, FAIL, PASS], [FAIL, PASS, PASS, PASS]),  # ours fails a larger share than the Linux retail
+    ([PASS, page(), PASS, PASS], [PASS, HUNG, PASS, PASS]),  # a pass of retail without a result explains nothing
+    ([page(), PASS, PASS, PASS], [page(), PASS, PASS, PASS]),  # and a missing sub-test is not explained by retail missing it too
 ])
 def test_a_linux_outcome_the_runner_does_not_explain_stays_red(ours, linux_retail):
     found = reds(lists(), four_passes(ours, linux_retail))
