@@ -155,6 +155,27 @@ def test_the_page_sees_the_declared_adapter_e2e(firefox_binary, fixture_server):
     assert off["adapter"] != adapter, "the engine off answered the declared adapter: %r" % (off["adapter"],)
 
 
+def test_a_declared_limit_above_the_real_one_still_gives_a_device_e2e(firefox_binary, fixture_server):
+    """The page may ask for a declared maximum the machine does not have: the engine asks the real adapter for no more than it has, so the
+    device is given. 65536 is above the 2D texture of every adapter a runner has, so without that clamp `requestDevice` rejects."""
+    from invisible_core.prefs.media import _WIN_WEBGPU_LIMITS
+
+    name, over = "maxTextureDimension2D", 65536
+    lines = [("%s=%d" % (name, over)) if line.split("=")[0] == name else line for line in _WIN_WEBGPU_LIMITS.split(chr(10))]
+    got = read(firefox_binary, fixture_server + PAGE, """async () => {
+      const adapter = await navigator.gpu.requestAdapter();
+      const out = {declared: adapter.limits.%s};
+      try {
+        await adapter.requestDevice({requiredLimits: {%s: adapter.limits.%s}});
+        out.device = true;
+      } catch (e) {
+        out.device = String(e);
+      }
+      return out;
+    }""" % (name, name, name), extra_prefs={"zoom.stealth.webgpu.limits": chr(10).join(lines)})
+    assert got == {"declared": over, "device": True}, got
+
+
 def test_a_gpu_without_d3d12_has_no_adapter_e2e(firefox_binary, fixture_server):
     url = fixture_server + PAGE
     none = read(firefox_binary, url, READ_NO_ADAPTER, extra_prefs={ADAPTER: "none"})
