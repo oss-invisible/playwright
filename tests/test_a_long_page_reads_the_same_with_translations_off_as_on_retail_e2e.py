@@ -41,6 +41,7 @@ import contextlib
 import functools
 import sys
 import threading
+import time
 from http.server import BaseHTTPRequestHandler
 from typing import Any, Callable, Dict, Iterator, List, Tuple
 
@@ -104,6 +105,8 @@ class _Site:
 
     def __init__(self) -> None:
         self.requests: List[str] = []
+        self.log: List[Any] = []
+        self.n = 0
         lock = threading.Lock()
         site = self
 
@@ -114,7 +117,8 @@ class _Site:
             def do_GET(self) -> None:
                 with lock:
                     site.requests.append(self.path)
-                found = self.path == "/page"
+                    site.log.append((time.monotonic(), "REQ", self.path, self.client_address[1], self.request_version, list(self.headers.items())))
+                found = self.path.split("?")[0] == "/page"
                 body = PAGE.encode("utf-8") if found else b""
                 self.send_response(200 if found else 404)
                 self.send_header("Content-Type", "text/html; charset=utf-8")
@@ -161,13 +165,37 @@ def _new_window(driver: Driver) -> Iterator[Driver]:
 def _load(site: _Site, driver: Driver, same_page: bool, document: bool) -> Dict[str, Any]:
     """One judged load of the page in a window of its own: its first load, or with ``same_page`` the second ``goto`` of the page already open."""
     with _new_window(driver) as page:
-        page.goto(site.url("/page"))
+        site.n += 1
+        number = site.n
+        site.log.append((time.monotonic(), "GOTO", "r=%d" % number))
+        page.goto(site.url("/page?r=%d" % number))
         if same_page:
             wait_until(lambda: page.eval("window.probe.snapshots.length >= 2"), DEADLINE_S, lambda: page.wait_for_timeout(100))
-            page.goto(site.url("/page"))
+            site.log.append((time.monotonic(), "GOTO", "r=%db" % number))
+            page.goto(site.url("/page?r=%db" % number))
         ready = "window.probe.done" if document else "window.probe.snapshots.length >= 2"
         wait_until(lambda: page.eval(ready), DEADLINE_S, lambda: page.wait_for_timeout(100))
-        return page.eval(READ_JS)
+        out = page.eval(READ_JS)
+        site.log.append((time.monotonic(), "READ", "r=%d" % number))
+        return out
+
+
+def _probe(who: str, log: List[Any]) -> None:
+    base = log[0][0]
+    gotos = [e[2] for e in log if e[1] == "GOTO"]
+    reqs = [e for e in log if e[1] == "REQ"]
+    print("PROBE %s gotos %d requests %d" % (who, len(gotos), len(reqs)))
+    paths = [e[2] for e in reqs]
+    odd = {p for p in paths if paths.count(p) != 1 or not p.startswith("/page?r=")}
+    for i, e in enumerate(log):
+        if e[1] == "REQ" and (e[2] in odd and e[2] != "/favicon.ico"):
+            for x in log[max(0, i - 3):i + 4]:
+                print("PROBE %s around %.3f %r" % (who, x[0] - base, x[1:]))
+    for e in reqs[:3]:
+        print("PROBE %s first %.3f %r" % (who, e[0] - base, e[1:]))
+    for e in log:
+        if e[1] == "SESSION-EXIT":
+            print("PROBE %s exit %.3f" % (who, e[0] - base))
 
 
 def _reference(step: Callable[[], Any]) -> Any:
@@ -254,9 +282,13 @@ def test_a_long_page_in_another_language_reads_as_on_retail(same_page, firefox_b
                 finally:
                     chrome.close()
         finally:
+            retail_site.log.append((time.monotonic(), "SESSION-EXIT"))
             _reference(lambda: session.__exit__(None, None, None))
+            time.sleep(3)
         retail = {"loads": retail_loads, "requests": sorted(path for path in retail_site.requests if path != "/favicon.ico")}
         ours = {"loads": ours_loads, "requests": sorted(path for path in ours_site.requests if path != "/favicon.ico")}
+    _probe("retail", retail_site.log)
+    _probe("ours", ours_site.log)
     _keep(request.node.name, {"retail": retail, "ours": ours, "pref": {"retail": retail_pref, "ours": ours_pref}})
     problems = _verdict(retail, ours, DECLARED["win32" if sys.platform == "win32" else "linux", same_page])
     assert not problems, "a long page in another language (%s: retail %r, ours %r) does not read as on retail Firefox 159:\n  %s" % (PREF, retail_pref, ours_pref, "\n  ".join(problems))
