@@ -346,7 +346,8 @@
    "tests/test_fakeweb_p2_e2e.py",
    "tests/test_fakeweb_p4_e2e.py",
    "tests/test_the_fake_web_behind_a_proxy_double_ends_as_stock_behind_the_same_double_e2e.py",
-   "tests/test_sizes_are_counted_as_on_stock_e2e.py"
+   "tests/test_sizes_are_counted_as_on_stock_e2e.py",
+   "tests/test_a_sheet_from_the_memory_cache_is_told_as_on_stock_e2e.py"
   ],
   "marker": "e2e",
   "needs_root": false,
