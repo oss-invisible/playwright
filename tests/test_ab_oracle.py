@@ -1740,7 +1740,7 @@ def _recording_dump(dumps, visits_made=None):
     return fake_dump
 
 
-def test_the_published_set_is_dumped_with_the_machine_file_and_the_candidate_with_the_common_pins(tmp_path, monkeypatch):
+def test_the_published_set_is_dumped_with_the_machine_file_and_the_candidate_without_it(tmp_path, monkeypatch):
     commands, dumps = [], []
     _record_machine_commands(monkeypatch, commands)
     monkeypatch.setattr(ab, "run_dump", _recording_dump(dumps))
@@ -1893,7 +1893,7 @@ def test_the_common_pins_are_the_published_cores_and_the_candidate_is_read_and_b
     shared["seeds"]["0"]["pin"]["webgl.render_noise_seed"] = other  # the candidate is read with what the file says, not with its own draw
     monkeypatch.setattr(machine, "_fpforge", lambda: real)
     exported = machine.export([0, 6], varies_seeds=40, shared=shared)
-    assert exported["seeds"]["0"]["pin"]["webgl.render_noise_seed"] == other and str(other) in exported["seeds"]["0"]["prefs"]["zoom.stealth.fpp.hw_seed"].__str__()
+    assert exported["seeds"]["0"]["pin"]["webgl.render_noise_seed"] == other == exported["seeds"]["0"]["prefs"]["zoom.stealth.fpp.hw_seed"]
 
 
 def test_a_pin_the_published_core_refuses_never_starts_and_the_message_names_the_field(tmp_path, monkeypatch, capsys):
