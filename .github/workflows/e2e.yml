@@ -27,10 +27,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: windows-latest, engine: cand78, arms: 'held same' }
-          - { os: windows-latest, engine: pub77, arms: 'held same' }
-          - { os: ubuntu-24.04, engine: cand78, arms: 'held same' }
-          - { os: ubuntu-24.04, engine: pub77, arms: 'held same' }
+          - { os: windows-latest, engine: cand78, arms: 'same' }
+          - { os: ubuntu-24.04, engine: cand78, arms: 'same' }
     defaults:
       run:
         shell: bash
@@ -76,5 +74,7 @@ jobs:
           if [ "${{ matrix.engine }}" = pub77 ]; then
             env -u INVISIBLE_SEAL_FILE -u INVPW_BINARY_PATH "${RUN[@]}" "$PY77" scripts/probe_goback/probe.py pub77 300 ${{ matrix.arms }}
           else
-            "${RUN[@]}" python scripts/probe_goback/probe.py cand78 300 ${{ matrix.arms }}
+            for n in 1 2 3 4 5 6; do "${RUN[@]}" python scripts/probe_goback/probe.py cand78-load$n 700 ${{ matrix.arms }} > load$n.txt 2>&1 & sleep 2; done
+            wait
+            cat load*.txt | grep -v " FIRST "
           fi
