@@ -7554,8 +7554,9 @@
   "added": "2026-12-24"
  },
  {
-  "test": "tests/test_window_occlusion_e2e.py::test_a_covered_window_stays_visible_unless_occlusion_tracking_is_enabled",
+  "test": "tests/test_the_occlusion_lab_announces_each_move.py::test_every_signal_is_a_move_followed_by_the_announcement_of_its_end",
   "os": [
+   "linux",
    "windows"
   ],
   "defect": "the control half never turned hidden: the tracker calculated in the middle of the lab's arrangement and dropped its per-process location hooks, so no later one-pixel move of the covered window was heard",
