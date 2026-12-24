@@ -724,7 +724,8 @@ NETWORK_CELL_FILES = {1: "tests/test_connects_to_a_proxy_that_asks_for_credentia
                       7: "tests/test_a_page_opens_behind_a_proxy_when_the_doh_does_not_answer_e2e.py",
                       8: "tests/test_no_process_of_ours_connects_straight_to_the_telemetry_host_behind_a_proxy_with_a_password_e2e.py"}
 NETWORK_CELL_TESTS = {1: 2, 2: 4, 3: 4, 4: 1, 5: 1, 6: 6, 7: 8, 8: 1}
-#: A step that runs tests has a limit of at least 10 minutes and at least five times its measured duration. Longest measured: part 1, 25 s; part 2, 64 s; part 3, 61 s with two of its four cases, so four are estimated at 135 s and its limit is 12.
+#: The limit of a step of the cells tells a hang from a slow machine, so it is the same for every part and far above the measured durations (the DoH step: about 80 s usually, over 3 minutes with 3 of its 4 cases passed on a runner four times slower, run 51605671831, job 159509188925).
+#: Part 3 is the exception and has 12: five times the estimated duration of its four cases (135 s), rounded up.
 #: Parts 4 to 8 have no measured duration here: they have the minimum, to be checked against their first measured run.
 NETWORK_CELL_LIMITS = {1: 10, 2: 10, 3: 12, 4: 10, 5: 10, 6: 10, 7: 10, 8: 10}
 
@@ -749,7 +750,7 @@ def test_the_cells_of_the_network_run_in_a_job_of_their_own_on_each_system_with_
         condition = lambda job: re.search(r"^    if: (.+)$", job, re.M).group(1)
         assert condition(body) == condition(_job(text, oracle)), "the cells run when the jobs of the network oracle run"
         assert "    strategy:\n      fail-fast: false\n      matrix:\n        part: [1, 2, 3, 4, 5, 6, 7, 8]\n" in body, "a part for each cell, the others go on when one is red"
-        assert "    timeout-minutes: 35\n" in body, "the most a part needs: the retail fetch (10) + the step limits of a part (20, parts 1, 4 and 6) + 2 minutes for the steps that have no limit"
+        assert "    timeout-minutes: 35\n" in body, "the most a part needs: the retail fetch (10) + the two steps a part runs at most (10 each) + 2 minutes for the steps that have no limit fit in it"
         assert "tests/test_ab_network_e2e.py" not in body and "scripts/run_e2e.py" not in body and "uses: ./.github/actions/retail-firefox" in body
         for part, file in NETWORK_CELL_FILES.items():
             assert body.count(file) == 1, (name, file)
