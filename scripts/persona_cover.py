@@ -59,7 +59,8 @@ P = "zoom.stealth."
 WEBGL_PERSONA = P + "webgl.persona"
 #: dimension -> the prefs that are read together. A pref may be in more than one dimension (the DPR is in the panel and
 #: in the scale). "webgl_renderer" is the GPU pref (webgl.persona); the other webgl.* prefs must be a function of the renderer (checked). A dimension
-#: the core declares as a constant (the audio output, the codecs and the theme, until they are measured) has one value.
+#: the core declares as a constant (the theme, until it is measured) has one value. "codecs" has two: AV1 decoding
+#: follows the card the persona declares (hardware or software).
 DIMENSIONS = {
     "webgl_renderer": (WEBGL_PERSONA,),
     "gfx_feature_status": (P + "gfx.feature_status",),
@@ -102,6 +103,12 @@ DERIVED = {
     # The smallest window Windows allows is a formula of the scale alone (window_frame.py of the core).
     P + "screen.min_track_width": "dpr",
     P + "screen.min_track_height": "dpr",
+    # The bars of the restored window in the two densities: of the frame at this scale, like the popup's.
+    P + "screen.normal_ui": "dpr",
+    P + "screen.compact_ui": "dpr",
+    # decodingInfo follows the card: the AV1 rows are power efficient only where the card decodes AV1, which decode_support
+    # of the codecs dimension already says ("swhw" or "sw").
+    P + "media.decoding_info": "codecs",
 }
 #: What the candidate run visits: the smallest set that reaches every one of these dimensions' values.
 CANDIDATE_DIMENSIONS = ("webgl_renderer", "dpr")

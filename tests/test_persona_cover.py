@@ -128,7 +128,9 @@ def test_the_dimensions_are_those_of_the_whole_range_not_only_of_the_chosen_seed
     sizes = {d: len(v) for d, v in stored["dimensions"].items()}
     assert sizes["cores"] == 13 and sizes["webgl_renderer"] == len(pool_renderers()) and sizes["gfx_device"] == 20
     # What the core declares as a constant until it is measured (invisible_core #419) is a dimension of one value.
-    assert sizes["codecs"] == sizes["dark_theme"] == 1
+    assert sizes["dark_theme"] == 1
+    # AV1 follows the card: decoded in hardware, or in software on a card with no AV1 decoder, as retail.
+    assert sizes["codecs"] == 2
     # The audio output is drawn: one rate and one channel count, three latencies (22, 32 and 42 ms).
     assert sizes["audio"] == 3
 
@@ -217,7 +219,7 @@ def test_a_derived_pref_with_two_values_within_one_value_of_its_dimension_is_an_
         2: {"dpr": "d1", "_derived": {p: "1" for p in pc.DERIVED}},
         3: {"dpr": "d2", "_derived": {p: "2" for p in pc.DERIVED}},
     }
-    rows = {seed: dict(f, screen_panel="panel-" + f["dpr"]) for seed, f in rows.items()}
+    rows = {seed: dict(f, screen_panel="panel-" + f["dpr"], codecs="codecs-" + f["dpr"]) for seed, f in rows.items()}
     pc.check_derived(rows)  # a function of the dimension: fine
     rows[2]["_derived"][pref] = "9"  # the same dpr, another bar
     with pytest.raises(SystemExit) as e:
@@ -226,7 +228,7 @@ def test_a_derived_pref_with_two_values_within_one_value_of_its_dimension_is_an_
 
 
 def test_a_derived_pref_the_core_does_not_emit_is_accepted():
-    rows = {s: {"dpr": "d%d" % (s % 2), "screen_panel": "p%d" % (s % 2), "_derived": {p: "<absent>" for p in pc.DERIVED}}
+    rows = {s: {"dpr": "d%d" % (s % 2), "screen_panel": "p%d" % (s % 2), "codecs": "c%d" % (s % 2), "_derived": {p: "<absent>" for p in pc.DERIVED}}
             for s in range(6)}
     pc.check_derived(rows)  # a core that predates the pref: no seed has it
     rows[3]["_derived"]["zoom.stealth.screen.maximized_ui"] = "73"  # a core that emits it for some seeds only varies
