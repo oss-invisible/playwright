@@ -140,6 +140,7 @@ async function webgpuExact() {
       const want = randomRGBA(n * n, 11 + n, true), up = want.slice();
       if (format === 'bgra8unorm') for (let i = 0; i < up.length; i += 4) { up[i] = want[i + 2]; up[i + 2] = want[i]; }
       device.queue.writeTexture({texture: context.getCurrentTexture()}, up, {bytesPerRow: n * 4}, [n, n]);
+      device.queue.submit([]);
       out['e webgpu writeTexture ' + n] = {want: b64(want), png: canvas.toDataURL('image/png').split(',')[1], n: n, topDown: true};
     }
     return {cases: out};
