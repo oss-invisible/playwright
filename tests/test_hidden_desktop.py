@@ -21,7 +21,6 @@ from __future__ import annotations
 import http.server
 import sys
 import threading
-import time
 
 import pytest
 
@@ -167,9 +166,9 @@ def test_hidden_desktop_takes_the_window_off_screen_but_keeps_rendering(firefox_
         #    line that makes the engine's release gate prove it per build.
         stream = Stream("hidden desktop")
         stream.start(page)
-        deadline = time.time() + 30
-        while not stream.frames and time.time() < deadline:
-            time.sleep(0.1)
+        # The sync client delivers a frame only inside a call of the client: a
+        # sleep between two looks would leave every frame waiting.
+        wait_until(lambda: stream.frames, 30, lambda: page.wait_for_timeout(100))
         page.screencast.stop()
         frames = stream.frames
         assert frames, ("no screencast frame arrived from the hidden desktop "

@@ -6792,5 +6792,38 @@
   "fix": "oss-invisible/firefox_antidetect_patch@235b9c772689fd5ab627c0bfd186f62dac852d5e",
   "pr": "oss-invisible/firefox_antidetect_patch#0",
   "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_a_step_asks_the_network_more_than_once.py::test_a_red_e2e_past_the_first_hundred_check_runs_refuses",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the gate of a tag read only the first 100 check-runs of the commit, so a red e2e past them passed",
+  "fix": "oss-invisible/playwright@ab179c6f2ee5b05bd765321286f1d67b2856b680",
+  "pr": "oss-invisible/playwright#812",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_a_branch_round_runs_the_unit_suite_on_the_core_of_its_branch.py::test_a_core_branch_that_a_merge_removed_is_the_head_of_its_merged_pull_request",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a round of a branch whose core branch had been merged and deleted was red, though the merged commit is the head of the pull request",
+  "fix": "oss-invisible/playwright@f2f5d5c067c566dbecbb6a4713055fb46785d072",
+  "pr": "oss-invisible/playwright#812",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_scratch_branches_start_no_round.py::test_branch_round_ignores_the_scratch_branches_and_no_real_branch",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a branch round started on probes and on the branches that ask for the engine of the next line, red by construction and ahead of the critical jobs in the queue",
+  "fix": "oss-invisible/playwright@fb707b1741ab997f2f37739ed21ac66e5070c494",
+  "pr": "oss-invisible/playwright#812",
+  "added": "2026-12-24"
  }
 ]

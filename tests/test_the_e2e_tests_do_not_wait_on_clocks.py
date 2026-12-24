@@ -190,6 +190,31 @@ def test_a_judge_that_returns_a_difference_on_an_absolute_bound_is_refused():
     assert rules_of(fake(judge.replace("wall_ms > LIMIT_MS", "wall_ms < LIMIT_MS"))) == [], "the reported condition is a lower bound"
 
 
+def test_no_wait_sleeps_for_what_the_client_delivers():
+    found = ["%s:%d" % (path.name, line) for path in sorted(clocks.TESTS.rglob("*.py"))
+             for line in clocks.sleeping_waits_for_client_events(path.read_text(encoding="utf-8"))]
+    assert not found, "the client delivers nothing while the program sleeps (wait with page.wait_for_timeout): %s" % found
+
+
+@pytest.mark.parametrize("body", [
+    "def test_x(page):\n    seen = []\n    page.on('console', seen.append)\n    while not seen:\n        time.sleep(0.1)\n",
+    "def test_x(page):\n    seen = []\n    page.context.on('request', lambda r: seen.append(r))\n    wait_until(lambda: seen, 30, lambda: time.sleep(0.1))\n",
+    "def test_x(page):\n    got = []\n    def on_download(d):\n        got.append(d)\n    page.on('download', on_download)\n    while not got:\n        time.sleep(0.1)\n",
+    "def test_x(page):\n    stream = Stream()\n    stream.start(page)\n    while not stream.frames:\n        time.sleep(0.1)\n",
+    "def test_x(page):\n    frames = []\n    page.screencast.start(on_frame=frames.append)\n    wait_until(lambda: len(frames) > 2, 30, lambda: time.sleep(0.1))\n",
+])
+def test_a_sleeping_wait_for_a_client_event_is_found(body):
+    assert clocks.sleeping_waits_for_client_events(body), body
+    pumped = body.replace("time.sleep(0.1)", "page.wait_for_timeout(100)")
+    assert clocks.sleeping_waits_for_client_events(pumped) == [], pumped
+
+
+def test_a_sleeping_wait_for_what_a_thread_of_the_test_delivers_is_not_one():
+    server = "def test_x(server):\n    while not server.seen:\n        time.sleep(0.1)\n"
+    raw = "def test_x(conn):\n    seen = []\n    conn.on('event', seen.append)\n    while not seen:\n        time.sleep(0.1)\n"
+    assert clocks.sleeping_waits_for_client_events(server) == clocks.sleeping_waits_for_client_events(raw) == []
+
+
 def test_an_absolute_upper_bound_is_refused_and_a_lower_bound_is_not():
     assert rules_of(fake("def test_x(took):\n    assert took < 4.0\n")) == ["bound"]
     assert rules_of(fake("import time\n\ndef test_x(t0):\n    assert time.monotonic() - t0 <= 10\n")) == ["bound"]
