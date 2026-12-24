@@ -53,6 +53,9 @@ class _Injected:
     def scroll_into_view(self, frame, element, rect=None):
         return False
 
+    def scroll_element(self, frame, element, align):
+        """The next attempt after a point that was not the element's: these boxes are on screen, so nothing moves."""
+
     def check_hit_target(self, frame, element, point):
         self.checks += 1
         return self.hit
