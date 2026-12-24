@@ -236,7 +236,7 @@ try:
     for arm, start, binary in (("juggler", juggler_only, FF78), ("all", client, FF78), ("allnonet", client, work / "nonet" / FF78.name)):
         thread = Own()
         try:
-            browser, end = thread(lambda: start(binary))
+            browser, end = thread(lambda begin=start, at=binary: begin(at))
         except Exception as error:  # noqa: BLE001
             print("NOLAUNCH arm=%s %r" % (arm, str(error)[:300]), flush=True)
             continue
