@@ -88,15 +88,37 @@ def verdict(runs, pattern):
 
 
 def fetch(repo, sha, token):
-    url = ("https://api.github.com/repos/%s/commits/%s/check-runs?per_page=100"
-           % (repo, sha))
-    req = urllib.request.Request(url, headers={
-        "Accept": "application/vnd.github+json",
-        "Authorization": "Bearer %s" % token,
-        "X-GitHub-Api-Version": "2022-11-28",
-    })
-    with urllib.request.urlopen(req, timeout=30) as r:
-        return json.load(r).get("check_runs", [])
+    """Every check-run of the commit, every page of them.
+
+    The API gives at most 100 a page, and a release commit has more (147 on one):
+    a red e2e past the first page passed this gate. Fewer check-runs than the
+    `total_count` the API announces, a count that changes while the pages are
+    read, or a check-run read twice (a re-run between two pages: one twice and
+    another never, the same total) is not a reading (ValueError).
+    """
+    runs, total, page = [], None, 1
+    while True:
+        url = ("https://api.github.com/repos/%s/commits/%s/check-runs?per_page=100&page=%d"
+               % (repo, sha, page))
+        req = urllib.request.Request(url, headers={
+            "Accept": "application/vnd.github+json",
+            "Authorization": "Bearer %s" % token,
+            "X-GitHub-Api-Version": "2022-11-28",
+        })
+        with urllib.request.urlopen(req, timeout=30) as r:
+            body = json.load(r)
+        got, count = body.get("check_runs", []), body.get("total_count")
+        total = count if total is None else total
+        runs += got
+        if count is None or count != total or not got or len(runs) >= total:
+            break
+        page += 1
+    if count is None or count != total or len(runs) != total:
+        raise ValueError("%d check-runs read, the API announces %r" % (len(runs), count))
+    different = len({c.get("id") for c in runs})
+    if different != total:
+        raise ValueError("%d check-runs read, only %d of them different ones" % (total, different))
+    return runs
 
 
 SELFTEST = [

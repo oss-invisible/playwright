@@ -11,17 +11,6 @@
   "added": "2026-12-23"
  },
  {
-  "test": "tests/test_navigation_response.py::test_the_hop_of_a_redirect_is_named_by_the_next_one_and_then_forgotten",
-  "os": [
-   "linux",
-   "windows"
-  ],
-  "defect": "request.redirected_from and redirected_to were None on every request: the server never told the client which request a redirect came from, so a redirect chain could not be walked",
-  "fix": "oss-invisible/playwright@ec4d69295ca7296d0a05c59ee0470110d30bf57f",
-  "pr": "oss-invisible/playwright#808",
-  "added": "2026-12-24"
- },
- {
   "test": "tests/test_the_core_of_a_crash_is_read_by_gdb_after_a_failed_test.py::test_a_core_is_read_by_one_test_and_a_test_beside_it_never_deletes_it_unread",
   "os": [
    "linux",
@@ -253,17 +242,6 @@
   "added": "2026-12-23"
  },
  {
-  "test": "tests/test_the_hops_of_a_redirect_are_linked_e2e.py::test_the_hops_of_a_redirect_are_linked_as_on_stock",
-  "os": [
-   "linux",
-   "windows"
-  ],
-  "defect": "request.redirected_from and redirected_to were None on every request: the server never told the client which request a redirect came from, so a redirect chain could not be walked",
-  "fix": "oss-invisible/playwright@ec4d69295ca7296d0a05c59ee0470110d30bf57f",
-  "pr": "oss-invisible/playwright#808",
-  "added": "2026-12-24"
- },
- {
   "test": "tests/test_the_network_oracle_declares_an_intended_difference.py::test_the_pair_of_the_run_is_green_with_the_declaration_and_is_reported_by_id",
   "os": [
    "linux",
@@ -401,17 +379,6 @@
   "fix": "oss-invisible/playwright@9ba6bec369857e43e263d6c7b6639e8b9f6040de",
   "pr": "oss-invisible/playwright#669",
   "added": "2026-12-12"
- },
- {
-  "test": "tests/test_a_strict_query_selector_is_refused_as_on_stock_e2e.py::test_a_strict_query_selector_is_refused_as_on_stock",
-  "os": [
-   "linux",
-   "windows"
-  ],
-  "defect": "page.query_selector with strict=True answered the first of several matches where stock Playwright raises a strict mode violation",
-  "fix": "oss-invisible/playwright@dda3d881b15d4497d9af2fa8fa5a5e09335fc0b1",
-  "pr": "oss-invisible/playwright#807",
-  "added": "2026-12-24"
  },
  {
   "test": "tests/test_the_lab_egress_answers_the_echoes_of_the_published_core.py::test_the_exit_of_the_gateway_answers_every_echo_asked_through_its_proxy",
@@ -4566,28 +4533,6 @@
   "added": "2026-12-21"
  },
  {
-  "test": "tests/test_the_transport_delivers_one_message_a_turn.py::test_the_waiter_of_an_event_is_listening_before_the_next_event_is_dispatched",
-  "os": [
-   "linux",
-   "windows"
-  ],
-  "defect": "the transport dispatched two ready messages in one turn of the loop, so a wait armed on the first missed the second: the framenavigated of a subframe after its frameattached was lost and the wait ran into its timeout",
-  "fix": "oss-invisible/playwright@a353f36aa13bdbaaf360a9c353baf8284d18f44c",
-  "pr": "oss-invisible/playwright#806",
-  "added": "2026-12-24"
- },
- {
-  "test": "tests/test_the_transport_delivers_one_message_a_turn.py::test_the_waiter_of_an_event_runs_before_the_reply_behind_it_is_dispatched",
-  "os": [
-   "linux",
-   "windows"
-  ],
-  "defect": "the transport dispatched a reply in the same turn as the event before it, so whoever waited for the event ran after the reply had already been handled, unlike with the stock pipe",
-  "fix": "oss-invisible/playwright@a353f36aa13bdbaaf360a9c353baf8284d18f44c",
-  "pr": "oss-invisible/playwright#806",
-  "added": "2026-12-24"
- },
- {
   "test": "tests/test_the_browser_that_prepares_the_trust_model_ends_by_quit_and_not_by_kill.py::test_the_browser_that_makes_the_model_is_ended_by_quit_before_the_session_is_left",
   "defect": "prepare_trust_model left its retail session without quit, so RetailSession.__exit__ killed the tree and end_session_processes waited SESSION_END_DEADLINE_S (30 s) for it, inside the launch that run_side times: every cell on a new profile (retail and ours) read 34-35 s on Linux against 7.6-7.8 s on Windows (launch.deadline blocked in by-name-socks5-context, gateway-several-addresses(-context), http-525-late, run 50780337162; a silence of 30.6 s in the DNS log of the double between the browser of the model and the real one); the browser of the model now ends by quit with its exit code checked",
   "fix": "oss-invisible/playwright@47e2f646a3e7f8858ac79ae3eddcb96768949507",
@@ -5125,72 +5070,6 @@
   "fix": "oss-invisible/playwright@17da359c8437d4d0ea4b4b7ba2c70fba4e17d38d",
   "pr": "oss-invisible/playwright#738",
   "added": "2026-12-22"
- },
- {
-  "test": "tests/test_evaluate_replies_keep_the_order_of_the_browser.py::test_the_replies_reach_the_client_in_the_order_the_browser_answered",
-  "os": [
-   "linux",
-   "windows"
-  ],
-  "defect": "two evaluate calls sent together could end at the client in another order than the browser answered them, each reply waited for on a thread of its own",
-  "fix": "oss-invisible/playwright@eff8cd39d5b9fefc6468c9338a856979be5175fe",
-  "pr": "oss-invisible/playwright#807",
-  "added": "2026-12-23"
- },
- {
-  "test": "tests/test_evaluate_replies_keep_the_order_of_the_browser.py::test_the_replies_of_the_queries_reach_the_client_in_the_order_the_browser_answered",
-  "os": [
-   "linux",
-   "windows"
-  ],
-  "defect": "a query or a wait_for_function sent with another call could end at the client in another order than the browser answered them, each reply waited for on a thread of its own",
-  "fix": "oss-invisible/playwright@27dfab8cfc048bebf038cb9489f48a240b018d52",
-  "pr": "oss-invisible/playwright#807",
-  "added": "2026-12-24"
- },
- {
-  "test": "tests/test_evaluate_replies_keep_the_order_of_the_browser.py::test_the_decoding_of_an_argument_of_a_wait_does_not_hold_the_other_frames",
-  "os": [
-   "linux",
-   "windows"
-  ],
-  "defect": "wait_for_function with an argument the page has to decode waited for it on the one thread of the replies, so a frozen page held the calls of every other frame",
-  "fix": "oss-invisible/playwright@165f4525b17cc05e3eba857cd2a8930bc0ac1ed3",
-  "pr": "oss-invisible/playwright#807",
-  "added": "2026-12-24"
- },
- {
-  "test": "tests/test_evaluate_replies_keep_the_order_of_the_browser.py::test_a_message_held_behind_a_turn_ends_with_an_error_when_the_line_stops",
-  "os": [
-   "linux",
-   "windows"
-  ],
-  "defect": "a call held behind a message without reply got no answer at all when the session ended before the turn closed",
-  "fix": "oss-invisible/playwright@165f4525b17cc05e3eba857cd2a8930bc0ac1ed3",
-  "pr": "oss-invisible/playwright#807",
-  "added": "2026-12-24"
- },
- {
-  "test": "tests/test_evaluate_replies_keep_the_order_of_the_browser.py::test_a_strict_query_of_the_document_says_so_to_the_page",
-  "os": [
-   "linux",
-   "windows"
-  ],
-  "defect": "strict=True of a query of the document never reached the injected script: query_selector and eval_on_selector took the first of several matches",
-  "fix": "oss-invisible/playwright@dda3d881b15d4497d9af2fa8fa5a5e09335fc0b1",
-  "pr": "oss-invisible/playwright#807",
-  "added": "2026-12-24"
- },
- {
-  "test": "tests/test_evaluate_replies_keep_the_order_of_the_browser.py::test_a_query_answers_when_the_world_goes_while_its_script_is_built",
-  "os": [
-   "linux",
-   "windows"
-  ],
-  "defect": "a query (query_selector, query_selector_all, count) failed with 'Execution context was destroyed' when the document moved while its utility script was being built",
-  "fix": "oss-invisible/playwright@62882a810e32fcd510a05222053f4991b1fc198e",
-  "pr": "oss-invisible/playwright#807",
-  "added": "2026-12-24"
  },
  {
   "test": "tests/test_dualstack_matrix_verdict.py::test_a_retail_that_closed_the_connection_of_its_preconnect_before_the_site_ended_the_handshake_made_it",
@@ -6093,6 +5972,182 @@
   "fix": "oss-invisible/playwright@ffe9508b84af11a239d869ff6aff5060552d5e1e",
   "pr": "oss-invisible/playwright#791",
   "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_the_close_returns_when_the_browser_has_exited_e2e.py::test_a_close_behind_an_unanswered_ping_destination_waits_for_no_process_of_a_sender",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "close() waited about 30 s when the destination of the shutdown pings did not answer: the socket process of the ping background task was taken for a process of the browser (red on the 77.x core on Linux in runs 51420756516 and 51428974187: close() returned with no sender alive)",
+  "fix": "oss-invisible/core@7ba5608c28ef455af1bbf4c12a1efbba1942b620",
+  "pr": "oss-invisible/playwright#812",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_a_popup_of_a_download_reads_no_url_as_on_stock_e2e.py::test_the_url_of_a_popup_at_the_page_event_is_stocks",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the popup of a download read about:blank in page.url where stock Playwright reads an empty string: the initial commit of a tab that never gets Page.ready was told to the client (F111)",
+  "fix": "oss-invisible/playwright@8a3ba9a928fa2ce66c822a6947b0821fc8a6c647",
+  "pr": "oss-invisible/playwright#812",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_a_step_asks_the_network_more_than_once.py::test_a_red_e2e_past_the_first_hundred_check_runs_refuses",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the gate of a tag read only the first 100 check-runs of the commit, so a red e2e past them passed",
+  "fix": "oss-invisible/playwright@ab179c6f2ee5b05bd765321286f1d67b2856b680",
+  "pr": "oss-invisible/playwright#812",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_a_branch_round_runs_the_unit_suite_on_the_core_of_its_branch.py::test_a_core_branch_that_a_merge_removed_is_the_head_of_its_merged_pull_request",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a round of a branch whose core branch had been merged and deleted was red, though the merged commit is the head of the pull request",
+  "fix": "oss-invisible/playwright@f2f5d5c067c566dbecbb6a4713055fb46785d072",
+  "pr": "oss-invisible/playwright#812",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_scratch_branches_start_no_round.py::test_branch_round_ignores_the_scratch_branches_and_no_real_branch",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a branch round started on probes and on the branches that ask for the engine of the next line, red by construction and ahead of the critical jobs in the queue",
+  "fix": "oss-invisible/playwright@fb707b1741ab997f2f37739ed21ac66e5070c494",
+  "pr": "oss-invisible/playwright#812",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_navigation_response.py::test_the_hop_of_a_redirect_is_named_by_the_next_one_and_then_forgotten",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "request.redirected_from and redirected_to were None on every request: the server never told the client which request a redirect came from, so a redirect chain could not be walked",
+  "fix": "oss-invisible/playwright@ec4d69295ca7296d0a05c59ee0470110d30bf57f",
+  "pr": "oss-invisible/playwright#808",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_the_hops_of_a_redirect_are_linked_e2e.py::test_the_hops_of_a_redirect_are_linked_as_on_stock",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "request.redirected_from and redirected_to were None on every request: the server never told the client which request a redirect came from, so a redirect chain could not be walked",
+  "fix": "oss-invisible/playwright@ec4d69295ca7296d0a05c59ee0470110d30bf57f",
+  "pr": "oss-invisible/playwright#808",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_a_strict_query_selector_is_refused_as_on_stock_e2e.py::test_a_strict_query_selector_is_refused_as_on_stock",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "page.query_selector with strict=True answered the first of several matches where stock Playwright raises a strict mode violation",
+  "fix": "oss-invisible/playwright@dda3d881b15d4497d9af2fa8fa5a5e09335fc0b1",
+  "pr": "oss-invisible/playwright#807",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_the_transport_delivers_one_message_a_turn.py::test_the_waiter_of_an_event_is_listening_before_the_next_event_is_dispatched",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the transport dispatched two ready messages in one turn of the loop, so a wait armed on the first missed the second: the framenavigated of a subframe after its frameattached was lost and the wait ran into its timeout",
+  "fix": "oss-invisible/playwright@a353f36aa13bdbaaf360a9c353baf8284d18f44c",
+  "pr": "oss-invisible/playwright#806",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_the_transport_delivers_one_message_a_turn.py::test_the_waiter_of_an_event_runs_before_the_reply_behind_it_is_dispatched",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the transport dispatched a reply in the same turn as the event before it, so whoever waited for the event ran after the reply had already been handled, unlike with the stock pipe",
+  "fix": "oss-invisible/playwright@a353f36aa13bdbaaf360a9c353baf8284d18f44c",
+  "pr": "oss-invisible/playwright#806",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_evaluate_replies_keep_the_order_of_the_browser.py::test_the_replies_reach_the_client_in_the_order_the_browser_answered",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "two evaluate calls sent together could end at the client in another order than the browser answered them, each reply waited for on a thread of its own",
+  "fix": "oss-invisible/playwright@eff8cd39d5b9fefc6468c9338a856979be5175fe",
+  "pr": "oss-invisible/playwright#807",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_evaluate_replies_keep_the_order_of_the_browser.py::test_the_replies_of_the_queries_reach_the_client_in_the_order_the_browser_answered",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a query or a wait_for_function sent with another call could end at the client in another order than the browser answered them, each reply waited for on a thread of its own",
+  "fix": "oss-invisible/playwright@27dfab8cfc048bebf038cb9489f48a240b018d52",
+  "pr": "oss-invisible/playwright#807",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_evaluate_replies_keep_the_order_of_the_browser.py::test_the_decoding_of_an_argument_of_a_wait_does_not_hold_the_other_frames",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "wait_for_function with an argument the page has to decode waited for it on the one thread of the replies, so a frozen page held the calls of every other frame",
+  "fix": "oss-invisible/playwright@165f4525b17cc05e3eba857cd2a8930bc0ac1ed3",
+  "pr": "oss-invisible/playwright#807",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_evaluate_replies_keep_the_order_of_the_browser.py::test_a_message_held_behind_a_turn_ends_with_an_error_when_the_line_stops",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a call held behind a message without reply got no answer at all when the session ended before the turn closed",
+  "fix": "oss-invisible/playwright@165f4525b17cc05e3eba857cd2a8930bc0ac1ed3",
+  "pr": "oss-invisible/playwright#807",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_evaluate_replies_keep_the_order_of_the_browser.py::test_a_strict_query_of_the_document_says_so_to_the_page",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "strict=True of a query of the document never reached the injected script: query_selector and eval_on_selector took the first of several matches",
+  "fix": "oss-invisible/playwright@dda3d881b15d4497d9af2fa8fa5a5e09335fc0b1",
+  "pr": "oss-invisible/playwright#807",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_evaluate_replies_keep_the_order_of_the_browser.py::test_a_query_answers_when_the_world_goes_while_its_script_is_built",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a query (query_selector, query_selector_all, count) failed with 'Execution context was destroyed' when the document moved while its utility script was being built",
+  "fix": "oss-invisible/playwright@62882a810e32fcd510a05222053f4991b1fc198e",
+  "pr": "oss-invisible/playwright#807",
+  "added": "2026-12-24"
  },
  {
   "test": "tests/test_wait_for_function_waits_the_polling_interval.py::test_a_non_positive_interval_is_refused_before_any_evaluation",

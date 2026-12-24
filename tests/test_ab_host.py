@@ -4759,6 +4759,12 @@ ROWS_OF_77 = Path(__file__).resolve().parent / "data" / "ab_host_expected_firefo
 WINDOWS_FILES = ["c:\\windows\\system32\\dwmapi.dll", "c:\\windows\\system32\\kernel32.dll", "c:\\windows\\system32\\user32.dll", UPDATE_STATUS]
 
 
+#: The folder of the local application data the parent process of the published engine creates and the candidate does not (candidate run 51228374371).
+LOCAL_DIFF = Path(__file__).resolve().parent / "data" / "ab_host_windows" / "diff-51228374371.json"
+LOCAL_RUN = "51228374371"
+LOCAL_FOLDER = "<profile>\\appdata\\local\\mozilla\\firefox"
+
+
 def windows_diff():
     return json.loads(WINDOWS_DIFF.read_text(encoding="utf-8"))
 
@@ -4789,13 +4795,31 @@ def test_the_host_only_row_of_windows_is_what_the_script_writes_from_the_diff_of
     derived, refused = retail.derive_host_only(windows_diff(), WINDOWS_RUN, retail.sha256_file(WINDOWS_DIFF), os_name="windows")
     derived_sapi, refused_sapi = retail.derive_host_only(sapi_diff(), SAPI_RUN, retail.sha256_file(SAPI_DIFF), os_name="windows")
     assert refused == [] and refused_sapi == [] and derived + derived_sapi == windows_rows() == host.load_expected(ROWS_OF_77), "the file of the rows is the script's output on the diff of each run: rerun `ci_ab_retail.py host-only --os windows --write` on each"
-    assert host.load_expected(LIVE_ROWS) == [], "the published engine is firefox-77: the live file declares nothing"
+    local, local_refused = retail.derive_host_only(json.loads(LOCAL_DIFF.read_text(encoding="utf-8")), LOCAL_RUN, retail.sha256_file(LOCAL_DIFF), os_name="windows")
+    assert local_refused == [] and host.load_expected(LIVE_ROWS) == local, "the published engine is firefox-77: the live file declares only the folder the core of the candidate no longer lets the engine create"
     assert derived == update_rows()
     (row,) = derived
     assert (row["os"], row["category"], row["name"], row["published"], row["candidate"], row["reason"]) == ("windows", "file", UPDATE_VERSION, "present", "absent", "host only")
     assert row["note"] == retail.NOTE_UPDATE_VERSION and "no page can read it" in row["note"] and "49951965644" in row["note"]
     assert row["source"] == {"run_id": WINDOWS_RUN, "diff": "diff.json", "diff_sha256": retail.sha256_file(WINDOWS_DIFF)}
     assert retail.sha256_file(WINDOWS_DIFF) == "ce067e37c0f2fad2468cf95d6335f44db8683dd87f27cf28dcfd752f5e2f51c4", "the fixture is the diff.json of the run with the reduction of tests/data/ab_host_windows/SOURCES.md"
+
+
+def test_the_row_of_the_local_application_data_folder_covers_every_difference_of_its_run_and_is_stale_when_it_does_not_show():
+    diff = json.loads(LOCAL_DIFF.read_text(encoding="utf-8"))
+    (row,) = [r for r in host.load_expected(LIVE_ROWS) if r["name"] == LOCAL_FOLDER]
+    assert (row["os"], row["category"], row["published"], row["candidate"], row["reason"], row["note"]) == ("windows", "file", "present", "absent", "host only", retail.NOTE_LOCAL_MOZILLA)
+    assert row["source"] == {"run_id": LOCAL_RUN, "diff": "diff.json", "diff_sha256": retail.sha256_file(LOCAL_DIFF)}
+    assert diff["mode"] == "a-b" and diff["stale"] == [] and len(diff["differences"]) == 7
+    assert all(host._declared_covers(row, d, (), diff["user_root"]) for d in diff["differences"]), "the seven differences of the run are the row's"
+    folder = "c:\\profiles\\someone\\appdata\\local\\mozilla\\firefox"
+    published = dict(windows_footprint("firefox-77", WINDOWS_FILES + [folder]), user_root="c:\\profiles")
+    candidate = dict(windows_footprint("candidate", WINDOWS_FILES), user_root="c:\\profiles")
+    assert judge(published, candidate, expected=[])["verdict"] == "red"
+    with_row = judge(published, candidate, expected=[row])
+    assert with_row["verdict"] == "green", with_row["problems"]
+    again = judge(published, dict(candidate, seeds=published["seeds"]), expected=[row])
+    assert again["verdict"] == "red" and again["stale"] == [row["id"]], "a candidate that creates the folder again makes the row stale"
 
 
 def test_the_row_covers_the_four_differences_of_the_real_run_and_nothing_else():

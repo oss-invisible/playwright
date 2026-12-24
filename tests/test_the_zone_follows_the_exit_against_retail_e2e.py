@@ -353,6 +353,8 @@ def ours(firefox_binary, _the_lab_declares_the_exit):
                 page.wait_for_timeout(50)
 
             def click_open() -> None:
+                # The page comes to the front as a user brings it: in 77 the first key on a page that is not in front is lost, and the 78 engine corrects it.
+                page.bring_to_front()
                 open_by_key(page, "#open")
 
             arm = Arm(page.evaluate, frame.evaluate, pump, click_open)
@@ -406,6 +408,8 @@ def tokyo(firefox_binary, _the_lab_declares_the_exit):
                 page.wait_for_timeout(50)
 
             def click_open() -> None:
+                # The page comes to the front as a user brings it: in 77 the first key on a page that is not in front is lost, and the 78 engine corrects it.
+                page.bring_to_front()
                 open_by_key(page, "#open")
 
             arm = Arm(page.evaluate, frame.evaluate, pump, click_open)

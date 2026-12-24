@@ -3748,6 +3748,9 @@ class BindingCallDispatcher(Dispatcher):
 
 class PageDispatcher(Dispatcher):
     TYPE = "Page"
+    #: True for a popup until the engine says its `Page.ready`: its initial about:blank is not told to the client before then
+    #: (`say_initial_commit`). A page a caller asked for (`newPage`) never holds it.
+    _holds_initial_commit = False
     #: No hand until `_build` gives it one: a page without it acts as the
     #: caller wrote.
     pointer: Optional[Pointer] = None
@@ -3811,10 +3814,12 @@ class PageDispatcher(Dispatcher):
 
     def __init__(self, server, context: "BrowserContextDispatcher",
                  session: str, target_id: str, number: int,
-                 opener: Optional["PageDispatcher"] = None, is_gone=None) -> None:
+                 opener: Optional["PageDispatcher"] = None, is_gone=None,
+                 hold_initial_commit: bool = False) -> None:
         self.context = context
         #: Whether the engine has taken the target away (the adoption's record says so): every wait of the build looks at it.
         self._is_gone = is_gone or (lambda: False)
+        self._holds_initial_commit = hold_initial_commit
         #: True while `page.route()` holds this page's requests. The context
         #: keeps its own flag: a request is offered to the page's handlers
         #: first, and the client falls through to the context's.
@@ -4028,9 +4033,12 @@ class PageDispatcher(Dispatcher):
         # a popup commits and loads on its own time - what it did between its attach and this line was heard by the lifecycle and by
         # nobody that tells the client.
         known = self.lifecycle.frame(self.main_frame_id)
+        url = getattr(known, "url", "") or ""
+        if self._holds_initial_commit and self._last_commit(known) is None:
+            url = ""
         self.frame = FrameDispatcher(
             server, self, self.main_frame_id,
-            url=getattr(known, "url", "") or "",
+            url=url,
             name=getattr(known, "name", "") or "",
             load_states=sorted(getattr(known, "states", []) or []) or None,
             told_commit=self._last_commit(known))
@@ -4112,6 +4120,7 @@ class PageDispatcher(Dispatcher):
         # ⛔ NOT A PAGE THAT WAS CLOSED BEFORE ITS ANNOUNCEMENT (the context or the browser closed while it was being adopted): the close
         # has sent `close` and `__dispose__` for its guid, and a `page` event that names it makes the client throw. The close's lock first,
         # as in `_deliver`: the close is either over (nothing is announced) or waits for the announcement (and follows it).
+        self.say_initial_commit()
         with self._close_lock, self._announce_lock:
             if self._announced_closed:
                 self._announced = True
@@ -4125,6 +4134,24 @@ class PageDispatcher(Dispatcher):
                     if not frame.detached:
                         frame.told_states.discard(params["add"])      # said again on purpose: the emit would call it a duplicate
                         frame.emit("loadstate", params)
+
+    def say_initial_commit(self) -> None:
+        """Say the initial about:blank a popup was holding, once the engine has said its `Page.ready`; called before the `page` event.
+
+        ⛔ A TAB THAT NEVER BECOMES READY HAS NO ADDRESS. The tab of a download is closed by the engine before its `Page.ready`, and
+        stock Playwright's popup reads `""` for it: its Firefox says no commit for the initial about:blank, ours does."""
+        if not self._holds_initial_commit:
+            return
+        with self.lifecycle._cv:
+            if self._announced_closed or not self.lifecycle.ready:
+                return
+            self._holds_initial_commit = False
+            known = self.lifecycle.frame(self.frame.frame_id)
+            if known is not None:
+                self._reconcile_frame(self.frame, known)
+
+    def _is_held_initial_commit(self, frame: "FrameDispatcher", commit: Any) -> bool:
+        return self._holds_initial_commit and frame is self.frame and commit is None
 
     def settle_events(self) -> None:
         """Return once every event the engine sent before this call has been handled: its reply comes after them, on one stream."""
@@ -4283,7 +4310,8 @@ class PageDispatcher(Dispatcher):
         commit = self._last_commit(known)
         # A document the client was not told: a different address or name, or the same ones with another commit (a reload, a
         # navigation to the same address, between the snapshot and the hook).
-        if url and ((url, name) != (frame.url, frame.name) or commit != frame.told_commit):     # no address yet: nothing committed
+        if url and not self._is_held_initial_commit(frame, commit) and (
+                (url, name) != (frame.url, frame.name) or commit != frame.told_commit):     # no address yet: nothing committed
             # what a commit says (`_on_lifecycle`), once
             self._forget_said_before_announcement(frame)
             for state in self.CANON_STATES:
@@ -4360,7 +4388,7 @@ class PageDispatcher(Dispatcher):
             # the commit of the navigation it planned - returned with
             # `page.url` still on the page it had left (2026-10-27). Not while
             # the page is closed: `_deliver` would not have delivered it.
-            if self._announced_closed:
+            if self._announced_closed or self._is_held_initial_commit(child, navigation):
                 return
             self._forget_said_before_announcement(child)
             for state in ("commit", "domcontentloaded", "load", "networkidle"):
@@ -7144,7 +7172,8 @@ class BrowserDispatcher(Dispatcher):
             try:
                 context = self._context_for_popup(browser_context_id)
                 page = PageDispatcher(self.server, context, session, target_id,
-                                      number, opener=opener, is_gone=lambda: adoption.gone)
+                                      number, opener=opener, is_gone=lambda: adoption.gone,
+                                      hold_initial_commit=not requested)
             except juggler.TargetClosedError as closed:
                 # ⛔ ITS CONTEXT CLOSED BEFORE THE TARGET ATTACHED (`_context_for_popup`) OR WHILE THE PAGE WAS BEING BUILT
                 # (`Server.announce` refused to name it under the disposed context): nothing of it reached the client. Playwright
