@@ -159,8 +159,8 @@ def test_behind_a_proxy_no_ech_is_sent_and_a_direct_connection_of_the_same_brows
             context_page = root.new_context(proxy={"server": "%s://127.0.0.1:%d" % (kind, context_proxy.port)}, ignore_https_errors=True).new_page()
             readings = {
                 "new context, direct name": _visit(door, context_page, direct),
-                "launch context, direct name": _visit(door, launch_page, direct),
                 "launch context, other name": _visit(door, launch_page, other),
+                "launch context, direct name": _visit(door, launch_page, direct),
             }
         listing = "\n  ".join("%s: %s" % (label, _summary(reading)) for label, reading in readings.items())
 
