@@ -10,6 +10,7 @@ import sys
 from pathlib import Path
 
 import _install_lab as lab
+import _lab_faults
 import pytest
 
 ENGINE_REPO = "oss-invisible/firefox_antidetect_patch"
@@ -37,6 +38,7 @@ def venv_python(tmp_path_factory) -> str:
     cores = Path(os.environ.get("RUNNER_TEMP", "")) / "core-wheel"
     command += [str(core) for core in cores.glob("invisible_core-*.whl")]
     subprocess.run(command, check=True, timeout=600, env=_env())
+    _lab_faults.apply(python)
     return python
 
 

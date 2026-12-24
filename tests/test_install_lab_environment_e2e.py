@@ -22,6 +22,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import _install_machine as um
+import _lab_faults
 import pytest
 
 pytest_plugins = ["_install_machine"]          # the machine, the server and the venv fixtures
@@ -69,6 +70,7 @@ def _venv(installer: str, home: Path, links: Path, *packages: str) -> str:
     else:
         _ok([sys.executable, "-m", "venv", str(home)], env)
         _ok([python, "-m", "pip", "install", "--quiet", *packages], env)
+    _lab_faults.apply(python)
     return python
 
 
