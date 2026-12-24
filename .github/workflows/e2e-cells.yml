@@ -105,10 +105,6 @@ jobs:
       - name: Install wrapper + test deps (+ Playwright ONLY as a system tool)
         run: |
           python -m pip install --upgrade pip
-          python -m pip install "invisible-core @ git+https://github.com/oss-invisible/core@${{ matrix.core }}"
-          V="$(python -c 'from invisible_core._version import __version__ as v; print(v)' | tr -d '\r')"
-          sed -i "s/invisible_core==[0-9.]*/invisible_core==$V/" pyproject.toml
-          echo "core $V"
           python -m pip install ".[dev]"
           python -m pip install "playwright==$(cat scripts/playwright_pin.txt)"
       - name: The Linux packages (the run's linux-deps-cells job, no mirror)
