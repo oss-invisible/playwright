@@ -182,3 +182,26 @@ def test_an_element_its_box_shows_is_not_scrolled(page, site):
         " page: window.scrollY}))))")
     assert "click" in state["seen"], state
     assert (state["scrolls"], state["top"], state["page"]) == (0, 0, 0), state
+
+
+# The case as it was reported: a list of 40 rows in a box 160 px high, the default humanize, the default context.
+MENU = ("<ul id=menu style='height:160px; overflow:auto; margin:0'>%s</ul>"
+        % "".join("<li style='height:28px'>Item %d</li>" % i for i in range(1, 41)))
+
+
+@pytest.mark.e2e
+def test_an_item_of_a_scrolling_list_is_scrolled_to_and_clicked(firefox_binary, engine_at_least):
+    engine_at_least("firefox-78")
+    from invisible_playwright import InvisiblePlaywright
+
+    with InvisiblePlaywright(seed=42, binary_path=firefox_binary, headless=True) as browser:
+        page = browser.new_page()
+        page.set_content(MENU)
+        page.evaluate(
+            "() => { window.clicked = [];"
+            " menu.addEventListener('click', e => e.isTrusted && clicked.push(e.target.textContent)); }")
+        item = page.get_by_text("Item 15", exact=True)
+        item.scroll_into_view_if_needed()
+        assert page.locator("#menu").evaluate("m => m.scrollTop") > 0
+        item.click(timeout=5000)
+        assert page.evaluate("() => window.clicked") == ["Item 15"]
