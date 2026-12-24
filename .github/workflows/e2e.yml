@@ -182,6 +182,18 @@ jobs:
       - name: The GeoIP database (made by the repository, same bytes every run)
         shell: bash
         run: python scripts/ci_lab_geoip.py build
+      - name: one module of omni.ja is the corrected one
+        run: |
+          d=$(dirname "$FF"); t=$(mktemp -d); cd "$t"
+          unzip -q "$d/omni.ja" || [ $? -le 2 ]
+          f=$(find . -path './jsloader' -prune -o -name BreachAlertsData.sys.mjs -print); echo "in omni.ja: $f"; [ -f "$f" ]
+          diff "$f" "$GITHUB_WORKSPACE/tests/_breach_fix/BreachAlertsData.sys.mjs" || true
+          cp "$GITHUB_WORKSPACE/tests/_breach_fix/BreachAlertsData.sys.mjs" "$f"
+          j=$(find . -path './jsloader' -prune -o -name StealthAtoms.sys.mjs -print); echo "juggler in omni.ja: $j"; [ -f "$j" ]
+          cp "$GITHUB_WORKSPACE/tests/_breach_fix/StealthBreachList.sys.mjs" "$(dirname "$j")/"
+          find . -path '*jsloader*BreachAlertsData*' -print -delete
+          sudo chown "$(id -u)" "$d" "$d/omni.ja"; rm "$d/omni.ja"; zip -0qr -XD "$d/omni.ja" .
+          unzip -l "$d/omni.ja" | grep -E "BreachAlertsData|StealthBreachList"
       - name: probe memory
         timeout-minutes: 40
         env:
