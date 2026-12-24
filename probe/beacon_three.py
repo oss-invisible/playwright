@@ -9,7 +9,7 @@ Usage: python probe/beacon_three.py ours|retail
 """
 import collections, json, os, pathlib, socketserver, sys, threading, time
 from http.server import BaseHTTPRequestHandler
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, quote, urlsplit
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "tests"))
 
@@ -85,7 +85,7 @@ def serve(log, version):
             n = parse_qs(url.query).get("n", ["-"])[0]
             with log.lock:
                 self.record["requests"].append("%s %s" % (self.command, self.path))
-                log.hits[(url.path, n)].append((self.number, len(self.record["requests"]) - 1, time.monotonic()))
+                log.hits[(url.path, n)].append((self.number, len(self.record["requests"]) - 1, time.time()))
             return url.path
 
         def do_GET(self):
@@ -94,6 +94,9 @@ def serve(log, version):
                 body = LEAVING % ""
             elif path == "/moved":
                 body = LEAVING % "navigator.sendBeacon('/ran?n=' + n);\n"
+            elif path == "/auto":  # the page leaves by itself: no command of the client starts the navigation
+                to = json.dumps(parse_qs(urlsplit(self.path).query)["to"][0])
+                body = LEAVING % ("addEventListener('load', () => setTimeout(() => { location.href = %s; }, 50));" % to)
             else:
                 body = "<!doctype html><title>%s</title><p>plain" % path
             self.answer(200, body.encode())
@@ -123,10 +126,14 @@ def until(condition, what, seconds=30):
 
 
 class Ours:
+    def __init__(self, headless=True, extra=None):
+        self.headless, self.extra = headless, extra
+
     def __enter__(self):
         from invisible_playwright import InvisiblePlaywright
 
-        self.manager = InvisiblePlaywright(seed=42, binary_path=os.environ["INVPW_BINARY_PATH"], humanize=False, headless=True)
+        self.manager = InvisiblePlaywright(seed=42, binary_path=os.environ.get("INVPW_BINARY_PATH") or None, humanize=False,
+                                           headless=self.headless, extra_prefs=self.extra)
         self.page = self.manager.__enter__().new_context().new_page()
         return self
 
@@ -143,12 +150,34 @@ class Ours:
         until(lambda: self.page.evaluate("[location.href, document.readyState]") == [url, "complete"], "load " + url)
 
 
+PREFS_JS = """const out = {};
+for (const root of ["dom.ipc.", "fission.", "browser.sessionhistory.", "network.http.keep", "dom.min_background", "network.proxy.type"])
+  for (const name of Services.prefs.getChildList(root)) {
+    const type = Services.prefs.getPrefType(name);
+    out[name] = type === 128 ? Services.prefs.getBoolPref(name) : type === 64 ? Services.prefs.getIntPref(name) : Services.prefs.getStringPref(name, null);
+  }
+return out;"""
+
+
+def core_prefs():
+    from invisible_playwright import InvisiblePlaywright
+
+    return InvisiblePlaywright(seed=42, binary_path=os.environ["INVPW_BINARY_PATH"], humanize=False, headless=True)._build_prefs()
+
+
 class Retail:
+    def __init__(self, executable=None, prefs=None, label="retail"):
+        self.executable, self.prefs, self.label = executable, prefs, label
+
     def __enter__(self):
         import _retail_reference as rr
 
-        self.session = rr.RetailSession(rr.retail_executable(), 1.0).__enter__()
+        self.session = rr.RetailSession(self.executable or rr.retail_executable(), 1.0, prefs=self.prefs).__enter__()
         self.driver = rr.RetailDriver(self.session)
+        self.read = self.session.call("chrome", "WebDriver:ExecuteScript", {"script": PREFS_JS, "args": []})["value"]
+        out = pathlib.Path(os.environ.get("RUNNER_TEMP", ".")) / "invpw-evidence"
+        out.mkdir(parents=True, exist_ok=True)
+        (out / ("prefs-%s.json" % self.label)).write_text(json.dumps(self.read, sort_keys=True, indent=1))
         print("retail fission", self.session.call("chrome", "WebDriver:ExecuteScript", {
             "script": "return [Services.appinfo.version, Services.appinfo.fissionAutostart];", "args": []})["value"], flush=True)
         return self
@@ -174,7 +203,12 @@ def scene(name, browser):
     failures = []
     for i in range(N):
         try:
-            if name in ("a", "b"):
+            if name == "t":
+                target = "%s/next?n=%d" % (there, i)
+                browser.goto("%s/auto?n=%d&to=%s" % (here, i, quote(target, safe="")))
+                until(lambda: log.hits.get(("/next", str(i))), "request of next")
+                browser.loaded(target)
+            elif name in ("a", "b"):
                 browser.goto("%s/leaving?n=%d" % (here, i))
                 target = "%s/next?n=%d" % (there if name == "a" else here, i)
                 browser.start("assign", target)
@@ -198,7 +232,7 @@ def scene(name, browser):
     with log.lock:
         connections = [dict(c, requests=list(c["requests"])) for c in log.connections]
         hits = dict(log.hits)
-    ran = [str(i) for i in range(N) if name in ("a", "b") or ("/ran", str(i)) in hits]
+    ran = [str(i) for i in range(N) if name in ("a", "b", "t") or ("/ran", str(i)) in hits]
     got = {n: [e for e in EVENTS if ("/" + e, n) in hits] for n in ran}
     missing = {e: sum(e not in g for g in got.values()) for e in EVENTS}
     empty = [c for c in connections if not c["requests"]]
@@ -211,7 +245,7 @@ def scene(name, browser):
     print("RESULT", sys.argv[1], name, "arrived", json.dumps(on), flush=True)
     print("RESULT", sys.argv[1], name, "connections", len(connections), "without request", len(empty),
           "ends", json.dumps(ends.most_common(8)), flush=True)
-    if name == "a":
+    if name in ("a", "t"):
         life = {}
         for n in ran:
             if got[n] and ("/next", n) in hits:
@@ -225,10 +259,35 @@ def scene(name, browser):
     out = pathlib.Path(os.environ.get("RUNNER_TEMP", ".")) / "invpw-evidence"
     out.mkdir(parents=True, exist_ok=True)
     (out / ("%s-%s.json" % (sys.argv[1], name))).write_text(json.dumps(
-        {"connections": connections, "got": got, "failures": failures}), encoding="utf-8")
+        {"connections": connections, "got": got, "failures": failures, "hits": {"%s %s" % k: v for k, v in hits.items()}}), encoding="utf-8")
+
+
+def arm(name):
+    cand = os.environ.get("INVPW_BINARY_PATH")
+    if name in ("cand", "ff77", "cand-log"):
+        return Ours()
+    if name == "cand-headed":
+        return Ours(headless=False)
+    if name == "cand-eco":
+        return Ours(extra={"dom.ipc.processPriorityManager.backgroundUsesEcoQoS": False})
+    if name == "cand-mn":
+        return Retail(cand, label=name)
+    if name == "cand-mn-prefs":
+        return Retail(cand, core_prefs(), label=name)
+    if name in ("retail", "retail-log"):
+        return Retail()
+    if name == "retail-prefs":
+        return Retail(prefs=core_prefs(), label=name)
+    if name == "cand-proc":  # ours, with every process pref as the retail of this same machine has it
+        with Retail(label="retail-of-cand-proc") as r:
+            read = {k: v for k, v in r.read.items() if v is not None and k.startswith(("dom.ipc.", "fission.", "browser.sessionhistory."))
+                    and k != "fission.autostart.session"}
+        print("retail process prefs given to ours", len(read), flush=True)
+        return Ours(extra=read)
+    raise SystemExit("unknown arm " + name)
 
 
 if __name__ == "__main__":
-    with {"ours": Ours, "retail": Retail}[sys.argv[1]]() as browser:
-        for name in os.environ.get("PROBE_SCENES", "a b c c10").split():
+    with arm(sys.argv[1]) as browser:
+        for name in os.environ.get("PROBE_SCENES", "a t").split():
             scene(name, browser)
