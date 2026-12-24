@@ -5,8 +5,11 @@ answers at once for the retail browser at the exit is still unanswered when the 
 browser makes. The site's log counts the connections accepted, by family, in the dual-stack lab of Linux (``_dualstack_lab.py``), with ``netem`` for
 the distance. Red on the engines up to the candidate 51481304390: the first cell read two connections, IPv6 and IPv4.
 
-The second cell holds the declared limit (FEATURE.md of network/doh in the series): a site farther from the exit than the delay of Firefox gets one
-connection here where the retail browser at the exit opens two. It is red if that changes, either way.
+The other two cells are the two sides of the distance from the exit to the site. The cost the delay counts (connectStart to tcpConnectEnd of a SOCKS5 connection, ``StealthTunnelCost``) holds that
+distance too, so here the second attempt goes out when the TLS handshake of the first, one round trip from the exit to the site, is longer than the delay of Firefox, where the retail browser at the
+exit counts the TCP connect too, two round trips. At 60 ms both browsers open two connections (measured: GitHub runs 51551165161, 51565504040, 51572552749 and 51573296975, engine of the run
+51549227523, never one). At 40 ms lies the declared limit (FEATURE.md of network/doh in the series): one connection here where the retail browser at the exit opens two. It is red if that changes,
+either way.
 
 Needs root, netem, the engine under test (INVPW_BINARY_PATH) and the retail build (INVPW_RETAIL_FIREFOX); a missing one is red, never a skip.
 """
@@ -111,13 +114,23 @@ def test_a_proxy_30_ms_away_adds_no_connection_the_retail_browser_does_not_make(
     assert ours == retail, "connections the site accepted: ours behind the proxy %s, retail at that distance %s" % (ours, retail)
 
 
-def test_a_site_60_ms_from_the_exit_gets_one_connection_where_retail_at_the_exit_opens_two(f94):
-    # "px" is the namespace of the proxies; "lan0" is its leg to the browser, which stays near.
-    with _netem("px", 60, keep=("lan0",)):
-        ours = f94.ours_behind_the_proxy("ours-far-site")
-    with _netem("cli46", 60):
-        retail = f94.retail_direct("retail-far-site")
+def _far_site(world, milliseconds):
+    """What a site ``milliseconds`` from the exit counts of each browser: ours behind the proxy, the retail browser at the exit. "px" is the namespace of the proxies; "lan0" is its leg to the browser, which stays near."""
+    with _netem("px", milliseconds, keep=("lan0",)):
+        ours = world.ours_behind_the_proxy("ours-far-site-%d" % milliseconds)
+    with _netem("cli46", milliseconds):
+        retail = world.retail_direct("retail-far-site-%d" % milliseconds)
     assert sorted(retail) == [4, 6], "the retail browser at that distance opens both: %s" % retail
+    return ours
+
+
+def test_a_site_60_ms_from_the_exit_gets_the_connections_of_the_retail_browser_at_the_exit(f94):
+    ours = _far_site(f94, 60)
+    assert sorted(ours) == [4, 6], "the retail browser at the exit opens both, ours %s" % ours
+
+
+def test_a_site_40_ms_from_the_exit_gets_one_connection_where_retail_at_the_exit_opens_two(f94):
+    ours = _far_site(f94, 40)
     assert ours == [6], "the declared limit of network/doh: one connection, over IPv6; read %s" % ours
 
 

@@ -4020,7 +4020,7 @@ jobs:
           retention-days: 14
 
   # F94: the connections a site counts behind a SOCKS5 proxy at a distance, against retail Firefox 159 at the same distance (tests/test_f94_tunnel_cost_e2e.py), in the dual-stack lab with netem.
-  # Its verdict is its own step: three tests, none failed, none skipped.
+  # Its verdict is its own step: four tests, none failed, none skipped.
   e2e-f94-linux:
     name: e2e (tunnel cost, linux)
     needs: [core-on-index, linux-deps-e2e]
@@ -4148,7 +4148,7 @@ jobs:
           suite = root if root.tag == "testsuite" else root.find("testsuite")
           counts = {k: int(suite.get(k, 0)) for k in ("tests", "failures", "errors", "skipped")}
           print(counts)
-          sys.exit(0 if counts == {"tests": 3, "failures": 0, "errors": 0, "skipped": 0} else 1)
+          sys.exit(0 if counts == {"tests": 4, "failures": 0, "errors": 0, "skipped": 0} else 1)
           PY
       - name: The lab torn down
         if: always()
