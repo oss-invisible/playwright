@@ -9,7 +9,9 @@ usage: probe.py ours|stock <label> [binary]
 import asyncio
 import collections
 import http.server
+import json
 import multiprocessing
+import os
 import sys
 import threading
 import time
@@ -20,6 +22,45 @@ REPEATS = 8
 GATES = collections.defaultdict(threading.Event)
 ARRIVED = collections.defaultdict(threading.Event)
 SEEN = []
+WIRE = []          # the Juggler wire of the current trial (ours only)
+KEPT = collections.Counter()
+
+
+def tap():
+    from invisible_core.juggler import connection
+    deliver, write = connection.Connection._deliver, connection.Connection._write
+
+    def log(direction, message):
+        if isinstance(message, (bytes, bytearray)):
+            text = bytes(message).decode("utf-8", "replace")
+        else:
+            text = json.dumps(message, default=str)
+        WIRE.append(json.dumps({"m": round(time.perf_counter(), 6), "dir": direction, "msg": text[:2000]}))
+
+    def d(self, raw):
+        log("in", raw)
+        return deliver(self, raw)
+
+    def w(self, msg):
+        log("out", msg)
+        return write(self, msg)
+
+    connection.Connection._deliver, connection.Connection._write = d, w
+
+
+def keep(label, key, r):
+    """The wire of the first two trials of each failing kind, per arm."""
+    kind = None
+    if r["next"].startswith("TRIAL"):
+        kind = "timeout"
+    elif "NS_BINDING_ABORTED" in r["next"]:
+        kind = "aborted"
+    if kind and KEPT[(label, key.split("-")[0], kind)] < 2:
+        KEPT[(label, key.split("-")[0], kind)] += 1
+        os.makedirs("wire", exist_ok=True)
+        with open("wire/%s-%s-%s.jsonl" % (label, kind, key), "w", encoding="utf-8") as f:
+            f.write("\n".join(WIRE) + "\n")
+        print("FULL %s %s %s" % (label, key, r["next"]), flush=True)
 
 
 class H(http.server.BaseHTTPRequestHandler):
@@ -99,10 +140,12 @@ async def run(kind, label, binary, context):
         for delay in DELAYS_MS:
             for n in range(REPEATS):
                 key = "%s-%d-%d" % (variant, delay, n)
+                WIRE.clear()
                 try:
                     r = await trial(context, base, key, variant, delay)
                 except Exception as e:  # noqa: BLE001
                     r = {"next": "TRIAL " + str(e).split("\n")[0], "older": "-", "final": "-", "next_requested": False}
+                keep(label, key, r)
                 if "interrupted" in r["next"]:
                     other = r["next"].split('navigation to')[-1].split("?")[0].strip(' "')
                     what = "interrupted by " + other
@@ -128,6 +171,7 @@ async def main():
             await run(kind, label, None, await browser.new_context())
             await browser.close()
     else:
+        tap()
         from invisible_playwright.async_api import InvisiblePlaywright
         async with InvisiblePlaywright(seed=4321, binary_path=sys.argv[3], headless=True) as browser:
             print("VERSION", label, browser.version, flush=True)

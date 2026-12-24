@@ -46,4 +46,10 @@ jobs:
         timeout-minutes: 25
         run: |
           FF="$(cat "$RUNNER_TEMP/ff.txt" 2>/dev/null | tr -d '\r' || true)"
-          for load in 0 4; do python -u scripts/probe_goto/probe.py ${{ matrix.client }} "${{ matrix.client }}-load$load" $FF | cut -c1-300; done
+          for load in 0 4; do python -u scripts/probe_goto/probe.py ${{ matrix.client }} "${{ matrix.client }}-load$load" $FF | cut -c1-600; done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: wire-${{ matrix.client }}
+          path: wire
+          if-no-files-found: ignore
