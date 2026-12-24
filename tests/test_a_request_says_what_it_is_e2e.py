@@ -120,6 +120,9 @@ async def _chains(browser, base):
             for r in requests if path(r) in CHAINS or path(r) in ("/c", "/fc")}
     first = document.request.redirected_from.redirected_from
     said["walk"] = [path(first), path(first.redirected_to.redirected_to), (await first.response()).status]
+    with pytest.raises(Exception) as refused:
+        await (await first.response()).text()
+    said["body"] = "Response body is unavailable for redirect responses" in str(refused.value)
     said["finished"] = [p for p in finished if p in CHAINS or p in ("/c", "/fc")]
     await context.close()
     return said
@@ -154,5 +157,5 @@ def test_the_hops_of_a_redirect_are_linked_as_on_stock(firefox_binary):
         srv.shutdown()
         srv.server_close()
     assert stock["/b"] == ("/a", "/c") and stock["/fb"] == ("/fa", "/fc"), stock
-    assert stock["walk"] == ["/a", "/c", 302], stock
+    assert stock["walk"] == ["/a", "/c", 302] and stock["body"], stock
     assert ours == stock, "ours %r, stock %r" % (ours, stock)

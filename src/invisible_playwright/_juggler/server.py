@@ -2926,6 +2926,7 @@ class RequestDispatcher(Dispatcher):
         #: answer from "did not fail".
         self.failure: Optional[str] = None
         frame_id = params.get("frameId") or page.frame.frame_id
+        self.frame_id = frame_id
         super().__init__(server, page, {
             "url": self.url,
             "method": self.method,
@@ -3147,6 +3148,9 @@ class ResponseDispatcher(Dispatcher):
         # any number of seconds is still read at its end. The wait also ends when
         # the request can no longer end (its page is gone, or the connection).
         self.request.wait_end()
+        # The serie's refusal, with its words: a redirect has no body to hand out.
+        if 300 <= self.initializer["status"] <= 399:
+            raise ProtocolException("Response body is unavailable for redirect responses")
         rid = self.request.request_id
 
         # ⛔ `page.send`, NOT `page.conn.send`: the command lives on
@@ -4418,6 +4422,8 @@ class PageDispatcher(Dispatcher):
             # The hop redirected here is kept past its `requestFinished`, until now.
             request = RequestDispatcher(self.server, self, params,
                                         self._requests.pop(params.get("redirectedFrom"), None))
+            if request.navigation_id and params.get("redirectedFrom") is None:
+                self._forget_hops(request.frame_id)
             self._requests[params.get("requestId")] = request
             self._remember(self._request_log, request)
             if request.navigation_id:
@@ -4439,7 +4445,7 @@ class PageDispatcher(Dispatcher):
             # A redirect stays until the next hop names it, as in Playwright's
             # server (`FFNetworkManager._onRequestFinished`).
             if (request is None or request.disposed or request.response is None
-                    or not 300 <= request.response.initializer["status"] <= 399):
+                    or request.response.initializer["status"] not in self.REDIRECTS):
                 self._requests.pop(params.get("requestId"), None)
             if request is not None and not request.disposed:
                 if request.response is not None:
@@ -4480,6 +4486,18 @@ class PageDispatcher(Dispatcher):
         # `Page.navigationCommitted` and `Page.sameDocumentNavigation` are not
         # handled here: the lifecycle announces them (`_on_lifecycle`), so the
         # `navigated` they cause goes up BEFORE a wait they end answers.
+
+    #: The statuses a next hop can follow. Not all of 3xx: a 304 ends there.
+    REDIRECTS = (301, 302, 303, 307, 308)
+
+    def _forget_hops(self, frame_id: Optional[str] = None) -> None:
+        """Drop the finished redirects whose next hop never came (no `Location`, a navigation
+        cancelled): those of the frame that navigates anew, or all for the main frame and for a page
+        that is over. In `_requests` only those are ended: every other request leaves at its end."""
+        everything = frame_id is None or frame_id == getattr(self, "main_frame_id", None)
+        for request_id, request in list(self._requests.items()):
+            if request.ended and (everything or request.frame_id == frame_id):
+                self._requests.pop(request_id, None)
 
     #: How many entries are kept. ⛔ A CAP, not a history: a page printing in
     #: a loop would exhaust the memory of the process DRIVING it, and a driver
@@ -5469,6 +5487,8 @@ class PageDispatcher(Dispatcher):
     def released(self) -> None:
         """The page left the registry (its own `dispose`, or an ancestor's): whoever waits on it wakes (`wait_while_open`)."""
         self._over.set()
+        if "_requests" in self.__dict__:
+            self._forget_hops()
 
     @property
     def _announcements(self) -> Announcements:
