@@ -6386,5 +6386,16 @@
   "fix": "oss-invisible/playwright@481b1f81510d6d1b1fb3137b9291754f2f16b81e",
   "pr": "oss-invisible/playwright#806",
   "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_ci_linux_legs_read_no_mirror.py::test_a_root_that_is_a_package_stays_one_when_apt_cache_still_writes_after_the_first_line",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "linux-deps searched the output of apt-cache show through a pipe under pipefail: grep left at the first line, apt-cache got SIGPIPE and a real package was read as a name provided by nobody, red at random (core job 159277259513)",
+  "fix": "oss-invisible/playwright@947687d315dee918f8130dbb5ae67bbf837e74df",
+  "pr": "oss-invisible/playwright#817",
+  "added": "2026-12-24"
  }
 ]
