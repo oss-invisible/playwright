@@ -29,7 +29,7 @@ import secrets
 import shutil
 import socket
 from pathlib import Path
-from typing import Any, Dict, List, Set
+from typing import Any, Dict, List, Set, Tuple
 
 import pytest
 
@@ -58,18 +58,19 @@ PAGES = 3
 #: The collections asked before the counts are read as they are: a number of round trips, not a time.
 COLLECTIONS = 40
 #: What the engine writes for the objects this test counts, and for the windows of every process.
-MOZ_LOG = "sync,nsHttp:5,DocShellAndDOMWindowLeak:4"
+MOZ_LOG = "sync,nsHttp:5,DOMLeakInner:5"
 #: What a page reads of the fetch: the rejection, or that it resolved; the signal ends a request that never answers, so that the reading is one of the page and the test does not hang.
 FETCH = "fetch('%s', {mode: 'no-cors', cache: 'no-store', signal: AbortSignal.timeout(20000)}).then(() => 'resolved', e => e.name + ': ' + e.message)"
 
-LINE = re.compile(r"^\[(?P<thread>[^\]]*)\]: [VDIWE]/(?:nsHttp|DocShellAndDOMWindowLeak) (?P<text>.*)$")
+LINE = re.compile(r"^\[(?P<thread>[^\]]*)\]: [VDIWE]/nsHttp (?P<text>.*)$")
 ESTABLISHER = re.compile(r"ConnectionEstablisher (?P<what>ctor|dtor):(?P<at>\w+)")
 ATTEMPT = re.compile(r"HappyEyeballsConnectionAttempt (?P<what>ctor|dtor) (?P<at>\w+)")
 UDP_START = re.compile(r"UDPConnectionEstablisher::CreateAndConfigureUDPConn \[this=(?P<at>\w+) info=(?P<info>.*)")
 CHANNEL_INIT = re.compile(r"HttpBaseChannel::Init \[this=(?P<at>\w+)\]")
 CHANNEL_URI = re.compile(r"^uri=(?P<uri>\S+)")
 CHANNEL_END = re.compile(r"Destroying nsHttpChannel \[this=(?P<at>\w+),")
-WINDOW = re.compile(r"(?P<what>\+\+|--)DOMWINDOW == \d+ \(\w+\) \[pid = (?P<pid>\d+)\] \[serial = (?P<serial>\d+)\]")
+#: ``++DOMWINDOW`` is written by debug builds only; these two lines of the module ``DOMLeakInner`` are written by every build, in the process of the window.
+WINDOW = re.compile(r"^\[(?P<process>\w+ \d+): [^\]]*\]: D/DOMLeakInner DOMWINDOW (?P<at>\w+) (?P<what>created|destroyed)", re.M)
 
 
 def _parent_log(folder: Path) -> str:
@@ -89,7 +90,6 @@ def _alive(text: str, window_text: str, name: str, windows_before: Set[str]) -> 
     attempts: Set[str] = set()
     channels: Set[str] = set()
     initing: Dict[str, str] = {}
-    windows: Set[str] = set()
     made: Dict[str, Set[str]] = {"establishers": set(), "attempts": set(), "channels": set(), "windows": set()}
     udp_for_name: List[str] = []
     for line in text.splitlines():
@@ -117,16 +117,28 @@ def _alive(text: str, window_text: str, name: str, windows_before: Set[str]) -> 
         end = CHANNEL_END.search(message)
         if end:
             channels.discard(end.group("at"))
-    for window in WINDOW.finditer(window_text):
-        key = "%s/%s" % (window.group("pid"), window.group("serial"))
-        (windows.add if window.group("what") == "++" else windows.discard)(key)
-        if window.group("what") == "++" and key not in windows_before:
-            made["windows"].add(key)
+    alive_windows = _windows(window_text)
+    windows = alive_windows[1]
+    made["windows"] = alive_windows[0] - windows_before
     return {"establishers": sorted(establishers), "attempts": sorted(attempts), "channels": sorted(channels), "windows": sorted(windows - windows_before), "udp_for_name": udp_for_name, "made": {what: len(found) for what, found in made.items()}}
 
 
+def _windows(text: str) -> Tuple[Set[str], Set[str]]:
+    """The windows the log says were made, and those it does not say were destroyed; an address used again in its process is another window."""
+    made: Set[str] = set()
+    live: Dict[str, str] = {}
+    for count, line in enumerate(WINDOW.finditer(text)):
+        where = "%s/%s" % (line.group("process"), line.group("at"))
+        if line.group("what") == "created":
+            live[where] = "%s/%d" % (where, count)
+            made.add(live[where])
+        else:
+            live.pop(where, None)
+    return made, set(live.values())
+
+
 def _all_windows(text: str) -> Set[str]:
-    return {"%s/%s" % (m.group("pid"), m.group("serial")) for m in WINDOW.finditer(text)}
+    return _windows(text)[0]
 
 
 def _in_the_page(evaluate: Any, pause: Any, expression: str) -> Any:
