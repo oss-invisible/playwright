@@ -6788,6 +6788,7 @@
   "os": [
    "linux"
   ],
+  "why_os": "red on the old engine on Linux only: with the engine of 77 the test failed 3 of 3 on Linux (run 51510155030) and passed 3 of 3 on Windows (run 51510159236), so no red on the old code exists to measure on Windows",
   "defect": "at a declared 60 Hz the median interval of requestAnimationFrame was 17.08 ms on Linux instead of 16.667: the software vsync source rounded each delay down. Red on 77 (run 51510155030)",
   "fix": "oss-invisible/firefox_antidetect_patch@235b9c772689fd5ab627c0bfd186f62dac852d5e",
   "pr": "oss-invisible/firefox_antidetect_patch#0",
