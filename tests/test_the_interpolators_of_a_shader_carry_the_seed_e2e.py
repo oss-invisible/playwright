@@ -7,11 +7,15 @@ and the period of the part come from the noise seed. What a page can read of it,
 * EXACTNESS: a clear, a uniform colour, a constant varying (also in perspective) and texels sampled through a coordinate are the same bytes with the
   noise on and declared off (``zoom.stealth.webgl.interpolator_noise`` false, nothing else changes);
 * TWO VARYINGS WITH THE SAME VALUES stay equal (the offset depends on the position only);
+* DECLARED LIMIT: except when one of the two is a texture coordinate: it is left as written and the other is moved;
+* ESSL 1.00 ON A WEBGL2 CONTEXT compiles, links, draws and carries the noise (the step asks for the derivatives in the text);
 * SEEDS: scenes that sites draw (the triangle and the star of the fingerprint scripts) are different images for different seeds; the same seed gives
   the same bytes in two launches. Linux and Windows rasterise differently with no noise at all (the two ``page_bytes`` references differ on the
   rasterised scenes), so "the same bytes" is held per system; the digests are recorded as evidence;
 * DECLARED LIMIT: a smoothly lit sphere (one level at most) is told apart by far fewer seeds than the other scenes: 10 of 64 on Linux and 26 of 64 on
   Windows at this amplitude (run 51494314754). This test records how many it tells apart here;
+* DECLARED LIMIT: a shader that compares a varying with the same value computed from ``gl_FragCoord`` reads the offset in the last bits: at most
+  4 ulp over a canvas of 1024 pixels and 16 ulp over 256, against none on the software rasteriser of the runners;
 * a shader that already uses the last varying of the machine still links (the step leaves it as written);
 * ``getTranslatedShaderSource`` is the same text with the noise on and off;
 * a seed changed in the persona file applies to the shaders compiled after it, not to a program already linked.
@@ -46,10 +50,10 @@ function randomRGBA(n, seed) {
   for (let i = 0; i < a.length; i++) a[i] = (i % 4 == 3) ? 255 : r() & 255;
   return a;
 }
-function ctx(w, h, attrs) {
+function ctx(w, h, attrs, kind = 'webgl') {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
-  const gl = c.getContext('webgl', attrs);
-  if (!gl) throw new Error('no webgl context');
+  const gl = c.getContext(kind, attrs);
+  if (!gl) throw new Error('no ' + kind + ' context');
   return gl;
 }
 function program(gl, vs, fs) {
@@ -99,13 +103,16 @@ const RASTER = {
     attrib(gl, 0, 2, p); attrib(gl, 1, 3, c);
     return [gl, () => { gl.clearColor(1, 1, 1, 1); gl.clear(gl.COLOR_BUFFER_BIT); gl.drawArrays(gl.TRIANGLES, 0, 30); }];
   },
-  triangle() {
-    const gl = ctx(300, 150, {preserveDrawingBuffer: true, antialias: true});
+  triangle(kind) {
+    const gl = ctx(300, 150, {preserveDrawingBuffer: true, antialias: true}, kind);
     const pr = program(gl, 'attribute vec2 p; varying vec2 v; uniform vec2 off; void main(){v=p+off;gl_Position=vec4(p,0,1);}',
       HEAD + 'varying vec2 v; void main(){gl_FragColor=vec4(v,0,1);}');
     attrib(gl, 0, 2, [-0.2, -0.9, 0.4, -0.26, 0, 0.732134444]); gl.uniform2f(gl.getUniformLocation(pr, 'off'), 1, 1);
     return [gl, () => { gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 3); }];
   },
+  // The same ESSL 1.00 shaders (no #version) on a webgl2 context: there the GL is ES 3, and the derivatives the step asks for need the
+  // extension in the text of an ESSL 1.00 shader. A driver that refused it would break every such shader: it must compile, link and draw.
+  'triangle ESSL 1.00 on webgl2'() { return RASTER.triangle('webgl2'); },
   sphere() {
     const gl = ctx(128, 128, {preserveDrawingBuffer: true, antialias: true});
     program(gl, 'attribute vec3 p; varying vec3 vn, vp; void main(){vn=p;vp=p;gl_Position=vec4(p.xy,p.z*0.5,1.);}',
@@ -188,6 +195,50 @@ function ties() {
   return {two_varyings: n[0], vec2: n[1], across: n[2], glError: gl.getError()};
 }
 
+// The declared limit: one attribute in two varyings, one used as a texture coordinate (left as written) and one not (moved).
+function tiesTexture() {
+  const gl = ctx(256, 256, {preserveDrawingBuffer: true, antialias: false});
+  program(gl, 'attribute vec2 p; attribute vec4 c; varying vec2 a, b; void main(){a=c.xy;b=c.xy;gl_Position=vec4(p,0.,1.);}',
+    HEAD + 'uniform sampler2D t; varying vec2 a, b; void main(){float s=texture2D(t,a).r; gl_FragColor=vec4(a.x==b.x?0.:1., s*0., 0., 1.);}');
+  attrib(gl, 0, 2, BIG); attrib(gl, 1, 4, [0.013, 0.4, 0, 1, 2.71, 0.1, 0, 1, 0.77, 0.9, 0, 1]);
+  texture(gl, gl.NEAREST, randomRGBA(4096, 31));
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+  const o = new Uint8Array(256 * 256 * 4);
+  gl.readPixels(0, 0, 256, 256, gl.RGBA, gl.UNSIGNED_BYTE, o);
+  let differ = 0;
+  for (let i = 0; i < o.length; i += 4) if (o[i]) differ++;
+  return {differ: differ, glError: gl.getError()};
+}
+
+// The declared limit: a shader that reads back the offset. A full-screen triangle carries v = (pixel + 0.5) / size in each component, the value
+// gl_FragCoord.xy / size gives exactly; the floats read back are compared with it bit for bit, in the upper half [0.5, 1), where one ulp is 2^-24.
+function deviation() {
+  const out = {};
+  for (const size of [1024, 256]) {
+    const gl = ctx(size, size, {preserveDrawingBuffer: true, antialias: false});
+    for (const e of ['OES_texture_float', 'WEBGL_color_buffer_float']) if (!gl.getExtension(e)) throw new Error('no ' + e);
+    const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, size, size, 0, gl.RGBA, gl.FLOAT, null);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, gl.createFramebuffer());
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
+    program(gl, 'attribute vec2 p; varying vec2 v; void main(){v=p*0.5+0.5;gl_Position=vec4(p,0.,1.);}',
+      HEAD + 'varying vec2 v; void main(){gl_FragColor=vec4(v,0.,1.);}');
+    attrib(gl, 0, 2, BIG);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    const img = new Float32Array(size * size * 4), bits = new Int32Array(img.buffer), want = new Float32Array(1), wantBits = new Int32Array(want.buffer);
+    gl.readPixels(0, 0, size, size, gl.RGBA, gl.FLOAT, img);
+    let ulp = 0;
+    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) for (let c = 0; c < 2; c++) {
+      want[0] = ((c ? y : x) + 0.5) / size;
+      if (want[0] >= 0.5) ulp = Math.max(ulp, Math.abs(bits[(y * size + x) * 4 + c] - wantBits[0]));
+    }
+    out[size] = {ulp: ulp, glError: gl.getError()};
+    gl.getExtension('WEBGL_lose_context').loseContext();
+  }
+  return out;
+}
+
 // Shaders that use ``spare`` vec4 varyings fewer than the machine has: they must compile and link.
 function fullVaryings(spare) {
   const gl = ctx(16, 16, {antialias: false});
@@ -238,13 +289,16 @@ def _digests(images: dict) -> dict:
 def _all_of(firefox_binary, noised: bool) -> dict:
     with cr.launched(firefox_binary, HTML, noised=noised) as page:
         return {"exact": _images(page, "exact"), "raster": _images(page, "raster"), "ties": cr.run(page, "ties()"),
+                "ties_texture": cr.run(page, "tiesTexture()"), "deviation": cr.run(page, "deviation()"),
                 "translated": cr.run(page, "translated()"), "full": [cr.run(page, "fullVaryings(%d)" % spare) for spare in (0, 1, 2)]}
 
 
 @pytest.fixture(scope="module")
 def reads(firefox_binary):
     """One launch with the noise on, one with it declared off."""
-    return {"on": _all_of(firefox_binary, True), "off": _all_of(firefox_binary, False)}
+    both = {"on": _all_of(firefox_binary, True), "off": _all_of(firefox_binary, False)}
+    _record("deviation", {state: both[state]["deviation"] for state in both})
+    return both
 
 
 def test_what_a_page_reads_exactly_stays_exact(reads):
@@ -265,6 +319,27 @@ def test_the_scenes_computed_from_a_varying_carry_the_noise_and_by_one_level_at_
 def test_two_varyings_with_the_same_values_stay_equal(reads):
     for state in ("on", "off"):
         assert reads[state]["ties"] == {"two_varyings": 0, "vec2": 0, "across": 0, "glError": 0}, "noise %s: %r" % (state, reads[state]["ties"])
+
+
+def test_an_attribute_in_a_texture_coordinate_and_in_a_plain_varying_differs_which_is_declared(reads):
+    """The declared limit of the step (FEATURE.md of ``fingerprint/webgl/interpolator-noise``). A retail Firefox, which draws the shaders as
+    written (the noise declared off here), reads a == b in every pixel; with the noise on the plain one is moved and the coordinate is not.
+    Red if either side changes."""
+    off, on = reads["off"]["ties_texture"], reads["on"]["ties_texture"]
+    assert off == {"differ": 0, "glError": 0}, "as written: %r" % off
+    assert on["glError"] == 0 and on["differ"] > 0, "the declared limit is gone, or the draw failed: %r" % on
+
+
+def test_a_shader_that_compares_a_varying_with_its_value_reads_the_offset_which_is_declared(reads):
+    """The declared limit of the step (FEATURE.md of ``fingerprint/webgl/interpolator-noise``). The bound is the step's formula, not a measure: the
+    varying is read as v + dFdx(v) * ex + dFdy(v) * ey with |ex|, |ey| at most 2^-12 pixel (a triangle wave in [-1, 1] times that amplitude);
+    v goes from 0 to 1 over ``size`` pixels, so dFdx(v.x) = dFdy(v.y) = 1 / size and v moves by at most 2^-12 / size. In [0.5, 1) one ulp of a
+    float is 2^-24: at most 2^12 / size ulp, that is 4 at 1024 pixels and 16 at 256. With the noise declared off the value read is the value."""
+    for size in (1024, 256):
+        bound = 2 ** 24 // 2 ** 12 // size
+        off, on = reads["off"]["deviation"][str(size)], reads["on"]["deviation"][str(size)]
+        assert off == {"ulp": 0, "glError": 0}, "as written, %d pixels: %r" % (size, off)
+        assert on["glError"] == 0 and 0 < on["ulp"] <= bound, "%d pixels: %r, at most %d ulp is declared" % (size, on, bound)
 
 
 def test_a_shader_with_every_varying_of_the_machine_still_links(reads):

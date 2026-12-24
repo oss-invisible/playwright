@@ -2220,7 +2220,7 @@
   "os": [
    "linux"
   ],
-  "min_tests": 128,
+  "min_tests": 130,
   "needs_retail": [
    "linux"
   ],
@@ -2631,7 +2631,7 @@
   "needs_retail": [
    "windows"
   ],
-  "min_tests": 193,
+  "min_tests": 195,
   "exact": true,
   "tests": [
    "tests/test_a_drag_keeps_its_buttons_pressed_e2e.py",
