@@ -1749,7 +1749,8 @@ def test_the_published_set_is_dumped_with_the_machine_file_and_the_candidate_wit
     assert rc == 0
     machine = tmp_path / "out" / "machine.json"
     assert machine.is_file(), "the bridge wrote the machine file in the out folder"
-    assert dumps == [("pub", SET_PYTHON, machine), ("pub", SET_PYTHON, machine), ("cand", None, None)], "the published dump and its repeat have the machine, the candidate's has none"
+    common = tmp_path / "out" / "machine-common.json"
+    assert dumps == [("pub", SET_PYTHON, machine), ("pub", SET_PYTHON, machine), ("cand", None, common)], "the published dump and its repeat have the machine, the candidate's only the common pins"
 
 
 def test_the_old_run_and_the_clean_dump_give_the_published_set_the_machine_too(tmp_path, monkeypatch):
@@ -1759,7 +1760,7 @@ def test_the_old_run_and_the_clean_dump_give_the_published_set_the_machine_too(t
     monkeypatch.setattr(ab, "MIN_LEAVES", SMALL)
     ab.run("cand", tmp_path / "cand.seal.json", "linux-x86_64", tmp_path / "out", "firefox-68", published=("pub", None, SET_PYTHON), visits=list(VISITS))
     machine = tmp_path / "out" / "machine.json"
-    assert dumps == [("pub", SET_PYTHON, machine), ("cand", None, None)]
+    assert dumps == [("pub", SET_PYTHON, machine), ("cand", None, tmp_path / "out" / "machine-common.json")]
     clean = []
     monkeypatch.setattr(ab, "run_dump", _recording_dump(clean))
     assert ab.run_clean("linux-x86_64", tmp_path / "clean", "firefox-68", list(VISITS), published=("pub", None, SET_PYTHON)) == 0
@@ -1784,10 +1785,11 @@ def test_the_machine_is_exported_by_the_python_of_the_job_and_bridged_by_the_pyt
     _record_machine_commands(monkeypatch, commands)
     got = ab.make_machine([(1.5, 12), (1.0, 6), (1.25, 6)], tmp_path / "out", tmp_path / "work", SET_PYTHON)
     assert got == tmp_path / "out" / "machine.json"
-    (export, export_env), (bridge, bridge_env) = commands
-    assert export == [sys.executable, str(ab.MACHINE_SCRIPT), "export", "--out", str(tmp_path / "work" / "machine"), "--seed", "6", "--seed", "12"], "each seed once, whatever its DPRs"
+    (common, common_env), (export, export_env), (bridge, bridge_env) = commands
+    assert common == [SET_PYTHON, str(ab.MACHINE_SCRIPT), "common", "--out", str(tmp_path / "out"), "--seed", "6", "--seed", "12"], "the common pins are the published core's"
+    assert export == [sys.executable, str(ab.MACHINE_SCRIPT), "export", "--out", str(tmp_path / "work" / "machine"), "--common", str(tmp_path / "out" / "machine-common.json"), "--seed", "6", "--seed", "12"], "each seed once, whatever its DPRs"
     assert bridge == [SET_PYTHON, str(ab.MACHINE_SCRIPT), "bridge", "--export", str(tmp_path / "work" / "machine" / "machine-export.json"), "--out", str(tmp_path / "out")]
-    assert bridge_env["INVISIBLE_CORE_AUTOFIX"] == "off" and export_env["INVISIBLE_CORE_AUTOFIX"] == "off"
+    assert common_env["INVISIBLE_CORE_AUTOFIX"] == "off" and bridge_env["INVISIBLE_CORE_AUTOFIX"] == "off" and export_env["INVISIBLE_CORE_AUTOFIX"] == "off"
     assert "INVISIBLE_CORE_PIN" not in bridge_env, "the published set keeps the pin check of its own wrapper on: it is not the candidate"
 
 
@@ -1863,6 +1865,49 @@ def test_a_pref_the_two_cores_compute_with_another_formula_is_given_to_the_publi
     exported["seeds"]["0"]["prefs"].update(given)
     doc = machine.bridge(exported, overlay={})
     assert {pref: doc["seeds"]["0"]["extra_prefs"][pref] for pref in given} == given
+
+
+def _core_that_takes_only_its_own_noise_seed(monkeypatch, machine):
+    """The published core as it is for the render-noise seed: a pin with another value than its own draw is refused."""
+    real = machine._fpforge()
+
+    def generate(seed, pin=None):
+        if pin and "webgl.render_noise_seed" in pin and pin["webgl.render_noise_seed"] != real.generate_profile(seed).webgl.render_noise_seed:
+            raise ValueError("webgl.render_noise_seed: not a row of the table")
+        return real.generate_profile(seed, pin=pin)
+
+    monkeypatch.setattr(machine, "_fpforge", lambda: types.SimpleNamespace(pin_keys=real.pin_keys, generate_profile=generate))
+    return real
+
+
+def test_the_common_pins_are_the_published_cores_and_the_candidate_is_read_and_bridged_with_them(tmp_path, monkeypatch, capsys):
+    machine = _machine()
+    monkeypatch.setattr(machine, "OVERLAY", {})
+    real = _core_that_takes_only_its_own_noise_seed(monkeypatch, machine)
+    assert machine.main(["common", "--out", str(tmp_path), "--seed", "0", "--seed", "6"]) == 0
+    shared = json.loads((tmp_path / machine.COMMON_FILE).read_text(encoding="utf-8"))
+    assert gate.load_machine(tmp_path / machine.COMMON_FILE) == {int(s): body for s, body in shared["seeds"].items()}, "the candidate's dump reads it as a machine file"
+    for seed in (0, 6):
+        assert shared["seeds"][str(seed)] == {"pin": {"webgl.render_noise_seed": real.generate_profile(seed).webgl.render_noise_seed}, "extra_prefs": {}}
+    other = shared["seeds"]["0"]["pin"]["webgl.render_noise_seed"] % (2**31 - 1) + 1
+    shared["seeds"]["0"]["pin"]["webgl.render_noise_seed"] = other  # the candidate is read with what the file says, not with its own draw
+    monkeypatch.setattr(machine, "_fpforge", lambda: real)
+    exported = machine.export([0, 6], varies_seeds=40, shared=shared)
+    assert exported["seeds"]["0"]["pin"]["webgl.render_noise_seed"] == other == exported["seeds"]["0"]["prefs"]["zoom.stealth.fpp.hw_seed"]
+
+
+def test_a_pin_the_published_core_refuses_never_starts_and_the_message_names_the_field(tmp_path, monkeypatch, capsys):
+    machine = _machine()
+    monkeypatch.setattr(machine, "OVERLAY", {})
+    exported = machine.export([0], varies_seeds=40)
+    _core_that_takes_only_its_own_noise_seed(monkeypatch, machine)
+    exported["seeds"]["0"]["pin"]["webgl.render_noise_seed"] = exported["seeds"]["0"]["pin"]["webgl.render_noise_seed"] % (2**31 - 1) + 1
+    (tmp_path / "e").mkdir()
+    (tmp_path / "e" / machine.EXPORT_FILE).write_text(json.dumps(exported), encoding="utf-8")
+    rc = machine.main(["bridge", "--export", str(tmp_path / "e" / machine.EXPORT_FILE), "--out", str(tmp_path / "o"), "--varies-seeds", "40"])
+    out = capsys.readouterr().out
+    assert rc == 2 and "(refused: webgl.render_noise_seed)" in out
+    assert not (tmp_path / "o" / machine.MACHINE_FILE).exists()
 
 
 def test_the_machine_file_names_the_keys_moved_for_each_seed(tmp_path):

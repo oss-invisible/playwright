@@ -137,6 +137,7 @@ SET_SCRIPT = Path(__file__).resolve().parent / "ci_published_set.py"
 #: The machine the published set is given (scripts/ci_ab_machine.py), and the file it is written to in the out folder.
 MACHINE_SCRIPT = Path(__file__).resolve().parent / "ci_ab_machine.py"
 MACHINE_FILE = "machine.json"
+MACHINE_COMMON_FILE = "machine-common.json"
 #: No core takes longer than this to draw 2000 profiles twice.
 MACHINE_TIMEOUT_S = 15 * 60
 CANDIDATE = "candidate"
@@ -846,18 +847,29 @@ def dump_with_exits(name: str, exe: str, seal_file, leg: str, visits, target: Pa
     return rc, crash.exits_of_run(crash_dir, name, windows=leg.startswith("win"), needed=(rc == 0), notes=notes, measurements_complete=complete, missing=missing, binary=exe)
 
 
+def common_of(machine: Path | None) -> Path | None:
+    """The machine file of the candidate's dump, beside the published set's: only the pins both sides take from the published core."""
+    return None if machine is None else machine.with_name(MACHINE_COMMON_FILE)
+
+
 def make_machine(visits, out: Path, work: Path, python: str | None, candidate_seal=None) -> Path | None:
     """The machine file (`out/machine.json`) that gives the PUBLISHED SET the declared machine of the candidate for the seeds of `visits`, or None when there is no set (`python` is
     None: a pull request's published engine is the engine under test, and has no other machine to be given).
 
-    Two processes (scripts/ci_ab_machine.py): `export` in the python of this job, which holds the candidate's core, and `bridge` in the python of the published set, which pins and
+    Three processes (scripts/ci_ab_machine.py): `common` in the python of the published set (the pins the candidate has to take from it, `common_of`), `export` in the python of this job, which holds the candidate's core, and `bridge` in the python of the published set, which pins and
     carries what that core can and checks, before any browser, that every pref of the machine is the same on both sides. RuntimeError, with what the check printed, when either fails:
     a published side that is not given the candidate's machine is not the control this oracle means."""
     if not python:
         return None
     seeds = sorted({seed for _, seed in visits})
     exported = work / "machine"
-    done = subprocess.run([sys.executable, str(MACHINE_SCRIPT), "export", "--out", str(exported)] + [a for seed in seeds for a in ("--seed", str(seed))],
+    asked = [a for seed in seeds for a in ("--seed", str(seed))]
+    done = subprocess.run([python, str(MACHINE_SCRIPT), "common", "--out", str(out)] + asked,
+                          env=process_env(None, python), capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=MACHINE_TIMEOUT_S)
+    print((done.stdout or "").rstrip())
+    if done.returncode != 0:
+        raise RuntimeError("the common pins could not be read from the published set (exit %s): %s" % (done.returncode, (done.stderr or done.stdout)[-800:]))
+    done = subprocess.run([sys.executable, str(MACHINE_SCRIPT), "export", "--out", str(exported), "--common", str(out / MACHINE_COMMON_FILE)] + asked,
                           env=process_env(candidate_seal), capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=MACHINE_TIMEOUT_S)
     print((done.stdout or "").rstrip())
     if done.returncode != 0:
@@ -872,8 +884,8 @@ def make_machine(visits, out: Path, work: Path, python: str | None, candidate_se
 
 def run_dump(binary: str, seal: Path | None, leg: str, out: Path, visits: list | None = None, python: str | None = None, machine: Path | None = None) -> int:
     """The host gate's dump of `visits` ([(dpr, seed)], each seed at its own DPR) as a subprocess; None is the host gate's own grid. `python` is the published set's: the
-    dump of the control side runs in the venv that holds the published core and wrapper, never in the candidate's. `machine` is the machine file (`make_machine`) that the dump of
-    the published set launches its seeds with (`--machine`); the candidate's dump is given none."""
+    dump of the control side runs in the venv that holds the published core and wrapper, never in the candidate's. `machine` is the machine file that the dump launches its seeds with
+    (`--machine`): `make_machine`'s for the published set, `common_of` it for the candidate."""
     # The dumps of the page oracle log the same module for every engine and every side, to the browser's stderr (`media_log`; the host oracle's runs are not logged):
     #  * the line that makes a known reading (ci/mozilla-defects.json, D45) is Debug level (dom/media/ipc/RemoteDecoderModule.cpp:81 of Firefox 159);
     #  * with no MOZ_LOG_FILE the log goes to stderr, which the launch probe saves for every launch (crash/<run>/stderr/<NN>-<seed>-<dpr>-<launch>.txt);
@@ -908,7 +920,7 @@ def run(candidate: str, candidate_seal: Path, leg: str, out: Path, engine_tag: s
             print("=== dump with %s: %s (seal %s), seeds %s"
                   % (name, exe, seal_file, " ".join("%d@%s" % (seed, dpr) for dpr, seed in visits)))
             sys.stdout.flush()
-            rc, exits = dump_with_exits(name, exe, seal_file, leg, visits, target, out, side_python, machine=machine if side_python else None)
+            rc, exits = dump_with_exits(name, exe, seal_file, leg, visits, target, out, side_python, machine=machine if side_python else common_of(machine))
             if rc != 0:
                 problems.append("the dump with %s ended with %s" % (name, rc))
             problems += exits
@@ -945,7 +957,7 @@ def _dump_visits(name: str, exe: str, seal_file, leg: str, visits: list, work: P
     print("=== dump with %s: %s (seal %s), seeds %s"
           % (name, exe, seal_file or "of the core", " ".join("%d@%s" % (seed, dpr) for dpr, seed in visits)))
     sys.stdout.flush()
-    rc, exits = dump_with_exits(name, exe, seal_file, leg, visits, target, out, python, notes, control, machine if python else None)
+    rc, exits = dump_with_exits(name, exe, seal_file, leg, visits, target, out, python, notes, control, machine)
     problems = ([] if rc == 0 else ["the dump with %s ended with %s" % (name, rc)]) + exits
     dumped = read_visits(target) if target.is_dir() else {}
     write_json(out / file_name, pack(name, dumped))
@@ -993,7 +1005,7 @@ def run_ab(leg: str, out: Path, engine_tag: str, published: tuple | None = None,
             return 2
         if candidate is None:
             return 0
-        cand, pc = _dump_visits(CANDIDATE, candidate, candidate_seal, leg, visits, work, out, "dump-%s.json" % CANDIDATE)
+        cand, pc = _dump_visits(CANDIDATE, candidate, candidate_seal, leg, visits, work, out, "dump-%s.json" % CANDIDATE, machine=common_of(machine))
         report = judge(first, cand, noise, pc, expected=expected, declared=load_expected(), os_name=os_of_leg(leg), families=load_families(), digests=load_digests())
         excuse_known_readings(report, first, cand, out / "crash", (engine_tag, CANDIDATE), (binary, candidate))
         report.update(format=FORMAT, engine=engine_tag, leg=leg, seconds=round(time.time() - started), visits=asked)
