@@ -6409,7 +6409,7 @@ class BrowserContextDispatcher(Dispatcher):
                 "page.evaluate on each origin, or open an issue")
         cookies = state.get("cookies") or []
         if cookies:
-            self._browser_send("Browser.setCookies", {"cookies": cookies})
+            self._set_cookies(cookies)
         return None
 
     def op_set_interception(self, params: Dict) -> Any:
@@ -6506,18 +6506,42 @@ class BrowserContextDispatcher(Dispatcher):
         return self.conn.send(command, _address(self.context_id, params),
                               timeout=None)
 
+    #: The fields of a cookie Playwright gives its client (server/firefox/ffBrowser.ts, doGetCookies). Juggler adds `size` and `session`,
+    #: which its own `Browser.setCookies` refuses, so a cookie handed back could not be added again.
+    _COOKIE_FIELDS = ("name", "value", "domain", "path", "expires", "httpOnly", "secure", "sameSite")
+
+    def _context_cookies(self) -> List[Dict]:
+        """The cookies of this context as the client gets them: every reply that carries cookies takes them from here."""
+        result = self._browser_send("Browser.getCookies", {}) or {}
+        return [{field: cookie[field] for field in self._COOKIE_FIELDS if field in cookie}
+                for cookie in result.get("cookies") or []]
+
+    def _set_cookies(self, cookies: List[Dict]) -> None:
+        """The one way a client's cookies reach the engine.
+
+        ``cookies()`` gives a cookie with no SameSite attribute as "None", Playwright's word for it, and Firefox refuses SameSite=None without
+        Secure, so no such cookie exists: "None" without Secure is sent as no attribute. Secure is read as the engine reads it: the field, or
+        the scheme of ``url`` when there is no field."""
+        sent = []
+        for cookie in cookies:
+            secure = cookie.get("secure")
+            if secure is None:
+                secure = str(cookie.get("url") or "").lower().startswith("https:")
+            if cookie.get("sameSite") == "None" and not secure:
+                cookie = {field: value for field, value in cookie.items() if field != "sameSite"}
+            sent.append(cookie)
+        self._browser_send("Browser.setCookies", {"cookies": sent})
+
     def op_add_cookies(self, params: Dict) -> Any:
         """⛔ `expires` IS SECONDS AND -1 MEANS SESSION, not zero and not
         milliseconds. Playwright's client already speaks that convention, so
-        the cookies pass through unchanged - but a translation added here
+        ``expires`` passes through unchanged - a translation of it added here
         "helpfully" would silently expire every session cookie in 1970."""
-        self._browser_send("Browser.setCookies",
-                           {"cookies": params.get("cookies") or []})
+        self._set_cookies(params.get("cookies") or [])
         return None
 
     def op_cookies(self, params: Dict) -> Any:
-        result = self._browser_send("Browser.getCookies", {}) or {}
-        cookies = result.get("cookies") or []
+        cookies = self._context_cookies()
         urls = params.get("urls") or []
         if urls:
             wanted = [host_of(u) for u in urls]
@@ -6603,8 +6627,7 @@ class BrowserContextDispatcher(Dispatcher):
         per origin by evaluating in every page; returning just the cookies with
         an empty origins list would look complete and silently lose half the
         state a caller is trying to save."""
-        result = self._browser_send("Browser.getCookies", {}) or {}
-        return {"cookies": result.get("cookies") or [], "origins": []}
+        return {"cookies": self._context_cookies(), "origins": []}
 
     def op_close(self, params: Dict) -> Any:
         # ⛔ BEFORE ANYTHING TELLS THE ENGINE: the targets it takes away are seen by the adoption threads while the command is still unanswered.
