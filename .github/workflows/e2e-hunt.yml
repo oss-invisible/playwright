@@ -262,7 +262,7 @@ jobs:
           python -m pip install "invisible-core @ git+https://github.com/oss-invisible/core@${{ matrix.core.sha }}"
           python -m pip install ".[dev]"
           python -m pip install --no-deps --force-reinstall "invisible-core @ git+https://github.com/oss-invisible/core@${{ matrix.core.sha }}"
-          python -m pip show invisible-core | head -2
+          python -m pip show invisible-core | sed -n 1,2p
           python -m playwright install firefox
       - name: The Linux packages
         if: runner.os == 'Linux'
