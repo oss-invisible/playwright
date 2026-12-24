@@ -237,6 +237,11 @@ def _answering(pool):
     return len([thread for thread in pool.held if thread.name != "juggler-steps"])
 
 
+async def _until_answered(pool, replies, count) -> None:
+    """Let the held threads run until there are `count` replies; a call that never answers ends the test at the guard."""
+    await _until(lambda: pool.release() or len(replies) >= count)
+
+
 def _through_the_transport(server, pool, scenario):
     async def run():
         transport_ = InProcessTransport(asyncio.get_running_loop(), server)
@@ -286,9 +291,7 @@ def test_a_close_does_not_leave_the_worker_ahead_of_a_call_that_has_written_noth
                 first.start()
                 await _until(lambda: command in wire.written)
                 second.start()
-            while len(replies) < 2:
-                pool.release()
-                await asyncio.sleep(0)
+            await _until_answered(pool, replies, 2)
             if early or wire.written != [command, "Page.close"]:
                 wrong.append(list(wire.written))
 
@@ -312,9 +315,7 @@ def test_a_close_does_not_wait_for_a_call_that_writes_nothing():
         await _until(lambda: _answering(pool))
         transport_.send({"id": 2, "guid": page.guid, "method": "close", "params": {}})
         await _until(lambda: _answering(pool) == 2 or wire.written)
-        while not replies:
-            pool.release()
-            await asyncio.sleep(0)
+        await _until_answered(pool, replies, 1)
         assert wire.written == ["Page.close"] and replies[0]["id"] == 2, (wire.written, replies)
         release.set()
         await _until(lambda: len(replies) == 2)
@@ -329,6 +330,8 @@ def test_the_close_of_a_page_whose_navigation_waits_for_its_route_leaves_from_th
     server, pool, page, frame = _page_with_a_frame(wire)
     continued = threading.Event()
     by: List[str] = []
+    #: Set once the `goto` is back from its write, which is when its call is marked: the wire shows the command a little earlier.
+    sent = threading.Event()
     send_async = wire.send_async
 
     def noted(method, params=None, session=None, **kwargs):
@@ -344,6 +347,7 @@ def test_the_close_of_a_page_whose_navigation_waits_for_its_route_leaves_from_th
 
     def goto(url, **kwargs):
         page.conn.send_async("Page.navigate")
+        sent.set()
         assert continued.wait(GUARD_S)
         return {"navigationId": "N1"}
     page.lifecycle.goto = goto
@@ -354,12 +358,10 @@ def test_the_close_of_a_page_whose_navigation_waits_for_its_route_leaves_from_th
         transport_.send({"id": 1, "guid": frame.guid, "method": "goto", "params": {"url": "https://site.test/", "timeout": 30000}})
         await _until(lambda: _answering(pool) == 1)
         pool.release()
-        await _until(lambda: wire.written)
+        await _until(sent.is_set)
         transport_.send({"id": 2, "guid": route, "method": "continue", "params": {}})
         transport_.send({"id": 3, "guid": page.guid, "method": "close", "params": {}})
-        while len(replies) < 3:
-            pool.release()
-            await asyncio.sleep(0)
+        await _until_answered(pool, replies, 3)
         assert wire.written == ["Page.navigate", "Network.resumeInterceptedRequest", "Page.close"], wire.written
         assert all(name[len("juggler-"):].isdigit() for name in by[1:]), by
 
