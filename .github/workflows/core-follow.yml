@@ -52,7 +52,6 @@ jobs:
   tests:
     if: startsWith(github.ref_name, 'follow/')
     uses: ./.github/workflows/tests.yml
-    secrets: inherit
     permissions:
       contents: read
       actions: read
@@ -60,7 +59,6 @@ jobs:
   e2e:
     if: startsWith(github.ref_name, 'follow/')
     uses: ./.github/workflows/e2e.yml
-    secrets: inherit
     permissions:
       contents: read
       actions: read
