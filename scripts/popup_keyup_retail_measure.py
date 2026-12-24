@@ -20,16 +20,20 @@ PAGE = """<!doctype html><meta charset=utf-8><title>opener</title><body style="m
 <script>
 window.__log = [];
 window.__features = '';
+window.__times = [];
+function at(w, e) { return Math.round((e.timeStamp + w.performance.timeOrigin - performance.timeOrigin) * 10) / 10; }
 function listen(w, name) {
   for (const type of ['keydown', 'keypress', 'keyup', 'focus', 'blur'])
-    w.addEventListener(type, e => window.__log.push(name + ':' + type + (e.key ? ':' + e.key : '') + ':' + document.visibilityState), true);
+    w.addEventListener(type, e => { window.__log.push(name + ':' + type + (e.key ? ':' + e.key : '') + ':' + document.visibilityState); if (e.key) window.__times.push([name + ':' + type, at(w, e)]); }, true);
   w.document.addEventListener('visibilitychange', () => window.__log.push(name + ':visibilitychange:' + w.document.visibilityState));
 }
 listen(window, 'opener');
 document.getElementById('b').addEventListener('keydown', e => {
   if (e.key !== 'Enter' || e.repeat) return;
   e.preventDefault();
+  window.__times.push(['open:start', Math.round(performance.now() * 10) / 10]);
   window.__popup = window.open('', '_blank', window.__features);
+  window.__times.push(['open:end', Math.round(performance.now() * 10) / 10]);
   listen(window.__popup, 'popup');
   window.__log.push('opened');
 });
@@ -56,7 +60,7 @@ def script(session, text):
 
 
 def one(session, features, hold):
-    script(session, "window.__features = %s; document.getElementById('b').focus(); window.__log = [];" % json.dumps(features))
+    script(session, "window.__features = %s; document.getElementById('b').focus(); window.__log = []; window.__times = [];" % json.dumps(features))
     time.sleep(0.3)
     before = window()
     key("Enter")
@@ -65,6 +69,7 @@ def one(session, features, hold):
     time.sleep(1.0)
     state = script(session, "return JSON.stringify([document.hidden, document.visibilityState, document.hasFocus(), window.__popup && window.__popup.document.visibilityState]);")
     out = {"log": json.loads(script(session, "return JSON.stringify(window.__log);")), "after": json.loads(state), "foreground": [before.get("handle"), window().get("handle")]}
+    out["times"] = json.loads(script(session, "return JSON.stringify(window.__times);"))
     script(session, "if (window.__popup) window.__popup.close(); window.__popup = null;")
     time.sleep(0.5)
     return out
@@ -101,6 +106,11 @@ return JSON.stringify({x: win.mozInnerScreenX + b.left, y: win.mozInnerScreenY +
         print("=== %s: %d runs %s" % (name, len(out["runs"]), out.get("error", "")))
         for n, seq in out["sequences"]:
             print("  %d x %s" % (n, " ".join(seq)))
+        gaps = sorted(t["popup:keyup" if "popup:keyup" in t else "opener:keyup"] - t["opener:keydown"] for t in (dict(run["times"]) for run in out["runs"]) if "popup:keyup" in t or "opener:keyup" in t)
+        opens = sorted(t["open:end"] - t["open:start"] for t in (dict(run["times"]) for run in out["runs"]) if "open:end" in t)
+        for what, values in (("keyup-keydown", gaps), ("window.open", opens)):
+            if values:
+                print("  %s ms: n=%d min=%.1f median=%.1f max=%.1f" % (what, len(values), values[0], values[len(values) // 2], values[-1]))
         sys.stdout.flush()
         with open("popup-keyup.json", "w", encoding="utf-8") as fh:
             json.dump(report, fh, indent=1)
