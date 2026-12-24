@@ -71,7 +71,7 @@ INTERMEDIATES_TS = 1763000000001
 ONECRL_TS = 1763000000002
 CRLITE_TS = 1763000000003
 SEC_ERROR_REVOKED_CERTIFICATE = "SEC_ERROR_REVOKED_CERTIFICATE"
-#: The result of a ready directory that holds no data (the one of the core's ci/security-state): a launch with it copies nothing.
+#: The result of a ready directory that holds no data (the result of the core's ci/security-state); with no security_state/ beside it a launch copies nothing.
 RESULT_WITHOUT_DATA = {"format": 1, "ok": True, "error": None, "engine": {"version": "", "build_id": ""},
                        "collections": {"intermediates": {"collection_timestamp": 0}, "onecrl": {"collection_timestamp": 0},
                                        "cert-revocations": {"collection_timestamp": 0, "channel": "default"}},
