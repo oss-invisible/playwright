@@ -38,6 +38,7 @@ import pytest
 from _doh_servers import DOH_HOST, DOH_PROVIDER_PREFS, DohGateway, FakeDoh, relay
 from _http_proxy import HttpProxy
 from _lab_pki import LabCa, add_ca_to_profile, launch_on_profile
+from _navigation_ends import the_page_fell_back_last
 from _servers import LocalServer, taken_or_reset
 from _session_end import EndingPlaywright
 from _socks_servers import EXIT, declare_exit, forget_exit
@@ -371,11 +372,23 @@ def test_a_navigation_of_the_page_does_not_beat_the_fall_back_of_an_upgraded_got
     Source, Firefox: ``nsDocShell::InternalLoad`` stops the network of the docshell (``StopInternal(STOP_NETWORK)``, docshell/base/nsDocShell.cpp:8961), which cancels the DocumentChannel of the ``goto`` with
     ``NS_BINDING_ABORTED`` (``SendCancel``, netwerk/ipc/DocumentChannelChild.cpp:498); in the parent ``DoOnStartRequest`` calls ``MaybeHandleLoadErrorWithURIFixup`` (netwerk/ipc/DocumentLoadListener.cpp:3086, 2891-2944);
     ``PotentiallyDowngradeHttpsFirstRequest`` goes back to ``http`` for every error that ``HttpsUpgradeUnrelatedErrorCode`` does not list (dom/security/nsHTTPSOnlyUtils.cpp:805-815), and ``NS_BINDING_ABORTED`` is not listed.
+
+    The navigation of the page is upgraded as well. When its request is already out as the fall back of ``goto`` cancels it, the same rule gives it a fall back of its own, which cancels the one of ``goto``: the page
+    ends where it went, and ``goto`` says it was interrupted. Firefox does not promise which of the two comes last (run 51575405219), so that end is accepted too, and only when the events show it.
     """
     url = "http://%s/" % SITE
+    elsewhere = url + "elsewhere"
     with lab.browser(firefox_binary) as browser:
         page = lab.page(browser)
-        response = _goto_while_the_page_navigates(page, url, url + "elsewhere", by)
+        first = len(events)
+        try:
+            response = _goto_while_the_page_navigates(page, url, elsewhere, by)
+        except Error as error:
+            assert "NS_BINDING_ABORTED" in str(error) or "interrupted" in str(error), error
+            page.wait_for_url(elsewhere, timeout=30000)
+            assert page.title() == "plain"
+            assert the_page_fell_back_last(events[first:], elsewhere), "goto was interrupted, and not by the fall back of the page's own navigation: %r" % (events[first:],)
+            return
         assert response is not None and (response.status, response.url) == (200, url)
         assert (page.url, page.title()) == (url, "plain")
 
