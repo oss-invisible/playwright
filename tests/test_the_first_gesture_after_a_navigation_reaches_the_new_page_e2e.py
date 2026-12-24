@@ -15,6 +15,11 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import json
+import os
+import pathlib
+import shutil
+import time
 from functools import partial
 
 import pytest
@@ -91,17 +96,42 @@ def test_the_first_gesture_after_a_navigation_reaches_the_new_page(firefox_binar
         assert not lost, "the new page did not hear the %s after %s in rounds %r of %d" % (kind, way, lost, ROUNDS)
 
 
-def test_pages_driven_together_each_hear_their_first_click(firefox_binary):
+@pytest.mark.parametrize("rep", range(int(os.environ.get("INVPW_PROBE_REPS", "1"))))
+def test_pages_driven_together_each_hear_their_first_click(firefox_binary, rep, monkeypatch):
     """The wait of the gesture is taken inside the chain that serializes the gestures of every page: three pages driven together, two of them tabs of one context,
     must each hear their first click, round after round."""
+    # PROBE: one folder per repetition, kept only when something was late or lost
+    base = pathlib.Path(os.environ["INVPW_PROBE_BASE"])
+    folder = base / ("rep-%03d" % rep)
+    folder.mkdir(parents=True, exist_ok=True)
+    monkeypatch.setenv("INVPW_PROBE_DIR", str(folder))
+    if os.environ.get("INVPW_PROBE_MOZLOG"):
+        monkeypatch.setenv("MOZ_LOG", "timestamp,rotate:4,nsRefreshDriver:4")
+        monkeypatch.setenv("MOZ_LOG_FILE", str(folder / "moz"))
+    try:
+        _run_together(firefox_binary, folder)
+    finally:
+        sends, late = 0, 0
+        for log in folder.glob("*.jsonl"):
+            text = log.read_text(encoding="utf-8", errors="replace")
+            sends += text.count('"k":"send"')
+            late += text.count('"k":"late5"')
+        lost = (folder / "lost.json").exists()
+        with open(base / ("counts-%d.txt" % os.getpid()), "a") as counts:
+            counts.write("%d %d %d %d\n" % (rep, sends, late, lost))
+        if not late and not lost:
+            shutil.rmtree(folder, ignore_errors=True)
+
+
+def _run_together(firefox_binary, folder):
     with Sites() as sites:
         sites.route("B", "/child", "<!doctype html>child", headers=CACHEABLE)
         sites.route("A", "/framed", lambda handler: (PAGE + "<iframe src='%s'></iframe>") % sites.url("B", "/child"), headers=CACHEABLE)
         sites.route("C", "/plain", PAGE, headers=CACHEABLE)
-        asyncio.run(_three_pages(firefox_binary, sites.url("A", "/framed"), sites.url("C", "/plain")))
+        asyncio.run(_three_pages(firefox_binary, sites.url("A", "/framed"), sites.url("C", "/plain"), folder))
 
 
-async def _three_pages(binary, left, reached):
+async def _three_pages(binary, left, reached, folder):
     from invisible_playwright.async_api import Error, InvisiblePlaywright
 
     async with InvisiblePlaywright(seed=42, binary_path=binary, headless=True, humanize=False) as browser:
@@ -117,6 +147,14 @@ async def _three_pages(binary, left, reached):
                 await page.wait_for_function("window.__seen.some(e => e[0] === 'click')", timeout=30000)
             except Error as error:
                 lost.append((round_number, number, str(error).splitlines()[0]))
+                record = {"round": round_number, "page": number, "error": str(error).splitlines()[0], "w": int(time.time() * 1000), "pages": []}
+                for other in pages:
+                    try:
+                        record["pages"].append(await asyncio.wait_for(other.evaluate("({url: location.href, seen: window.__seen})"), 10))
+                    except Exception as failure:
+                        record["pages"].append(repr(failure))
+                with open(folder / "lost.json", "a") as out:
+                    out.write(json.dumps(record) + "\n")
 
         for round_number in range(ROUNDS_TOGETHER):
             await asyncio.gather(*(drive(number, page, round_number) for number, page in enumerate(pages)))
