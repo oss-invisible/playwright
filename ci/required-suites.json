@@ -492,7 +492,7 @@
   ],
   "marker": "e2e",
   "needs_root": false,
-  "note": "One file, one leg. The twin of the popup blocker: which window.open answers a window with no gesture of the user (onload, setTimeout, a script of the client with and without noopener, a script's click on a target=_blank link) and after real key presses on its buttons (at once, a second one, in a later task, after the activation expired), measured against RETAIL Firefox 159 driven by Marionette alone (the leg sets INVPW_RETAIL_FIREFOX), ours first; the verdict is 'the same as the reference' (tests/_stock_twin.py, tests/_retail_reference.py). The file is in no whole-suite row: the reference is installed only for this row's legs."
+  "note": "Two files, one leg. The second: what a page hears when a goto arrives while it navigates by itself, on retail and on ours. The first is the twin of the popup blocker: which window.open answers a window with no gesture of the user (onload, setTimeout, a script of the client with and without noopener, a script's click on a target=_blank link) and after real key presses on its buttons (at once, a second one, in a later task, after the activation expired), measured against RETAIL Firefox 159 driven by Marionette alone (the leg sets INVPW_RETAIL_FIREFOX), ours first; the verdict is 'the same as the reference' (tests/_stock_twin.py, tests/_retail_reference.py). The file is in no whole-suite row: the reference is installed only for this row's legs."
  },
  {
   "id": "wrapper.e2e.stock_twin.ice",
