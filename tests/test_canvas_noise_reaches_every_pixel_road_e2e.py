@@ -10,9 +10,8 @@ import sys
 import tempfile
 from pathlib import Path
 
-import pytest
-
 import _canvas_readers as cr
+import pytest
 from _retail_reference import RetailDriver, RetailSession, retail_executable
 
 pytestmark = pytest.mark.e2e
