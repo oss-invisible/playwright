@@ -5,8 +5,10 @@ each): the page reads a keyup-keydown equal to the hold asked; the keyup goes to
 go before the popup has the front (a popup window: held 0, 30 and 100 ms; a tab: held 0 ms), and to the popup when let go after it
 (a window: 400 ms; a tab: 30, 100 and 400 ms). Measures: repository oss-invisible/TextInput, note ``notes/popup-keyup.md``.
 
-``keyboard.press(delay=)`` sends the press and the release as one stroke, each with its instant. The holds whose side depends on how
-fast the machine opens the popup (a window at 100 ms, a tab at 30 ms) are held to the duration of the press only.
+``keyboard.press(delay=)`` sends the press and the release as one stroke, each with its instant. How soon the popup has the front
+depends on the machine, so the side of a held key is not written here: the test reads it from the focus and blur events of the two
+pages. A key held 0 ms goes to the opener on every machine (the popup is opened by the handler of that keydown), and a key let go
+after the popup has said it has the focus goes to the popup.
 
 Red on the engine that chooses who receives a release when the command's turn comes: that turn is after the keydown's handler, so the
 popup is already in front and receives the keyup of a press of 0 ms.
@@ -25,20 +27,24 @@ pytestmark = pytest.mark.e2e
 
 ROUNDS = 3
 WAIT_S = 15.0
-#: (popup, hold in ms, who receives the keyup on retail; None where it depends on the speed of the machine)
-CASES = [("window", 0, "opener"), ("window", 30, "opener"), ("window", 100, None), ("window", 400, "popup"),
-         ("tab", 0, "opener"), ("tab", 30, None), ("tab", 100, "popup"), ("tab", 400, "popup")]
+#: (popup, hold in ms)
+CASES = [(popup, hold) for popup in ("window", "tab") for hold in (0, 30, 100, 400)]
 FEATURES = {"window": "width=300,height=200", "tab": ""}
-#: How far from the hold asked the page may read keyup-keydown.
+#: How much shorter than the hold asked the page may read keyup-keydown.
 SLACK_MS = 20
+NOW = "performance.timeOrigin + performance.now()"
 
 PAGE = b"""<!doctype html><meta charset=utf-8><title>opener</title><button id=b>open</button>
 <script>
 window.__features = '';
 window.__keys = [];
 function listen(w, name) {
+  const note = e => window.__keys.push([name, e.type, e.timeStamp + w.performance.timeOrigin]);
   for (const type of ['keydown', 'keyup'])
-    w.addEventListener(type, e => window.__keys.push([name, type, e.timeStamp + w.performance.timeOrigin]), true);
+    w.addEventListener(type, note, true);
+  // The focus and blur of the window itself, not of an element in it.
+  for (const type of ['focus', 'blur'])
+    w.addEventListener(type, e => { if (e.target === w) note(e); }, true);
 }
 listen(window, 'opener');
 document.getElementById('b').addEventListener('keydown', e => {
@@ -73,6 +79,28 @@ def site():
         srv.server_close()
 
 
+def _front_at_release(keys, hold):
+    """What is wrong with where the keyup went, read from what the two pages heard, in the order they heard it.
+
+    The opener keeps a release let go before it lost the front, so its keyup is not born after its blur. The popup receives a
+    release only once it has said it has the focus. A key held 0 ms is let go before there is a popup in front.
+    """
+    up = next(k for k in keys if k[1] == "keyup")
+    heard = keys[:keys.index(up)]
+    if up[0] == "popup":
+        if hold == 0:
+            return "the keyup of a key held 0 ms reached the popup, retail gives it to the opener"
+        if not any(k[0] == "popup" and k[1] == "focus" for k in heard):
+            return "the popup received the keyup before it had the focus: %r" % keys
+    elif any(k[0] == "opener" and k[1] == "blur" and k[2] < up[2] for k in keys):
+        return "the opener received a keyup born after it had lost the front: %r" % keys
+    return None
+
+
+def _heard(page, who, type_):
+    return any(k[0] == who and k[1] == type_ for k in page.evaluate("window.__keys"))
+
+
 def test_a_key_let_go_reaches_what_was_in_front_at_that_instant(firefox_binary, site):
     from invisible_playwright import InvisiblePlaywright
 
@@ -81,27 +109,61 @@ def test_a_key_let_go_reaches_what_was_in_front_at_that_instant(firefox_binary, 
         context = browser.new_context()
         page = context.new_page()
         page.goto(site)
-        for popup, hold, expected in CASES:
+
+        def ready(popup):
+            page.bring_to_front()
+            page.evaluate("f => { window.__features = f; document.getElementById('b').focus(); window.__keys = []; }",
+                          FEATURES[popup])
+
+        def read(who, type_, case):
+            if wait_until(lambda: _heard(page, who, type_), WAIT_S, lambda: page.wait_for_timeout(50)):
+                return True
+            wrong.append("%s: the %s heard no %s: %r" % (case, who, type_, page.evaluate("window.__keys")))
+            return False
+
+        def close_popup(case):
+            if not wait_until(lambda: len(context.pages) == 2, WAIT_S, lambda: page.wait_for_timeout(50)):
+                wrong.append("%s: %d pages, not the page and its popup" % (case, len(context.pages)))
+            for other in context.pages:
+                if other != page:
+                    other.close()
+
+        for popup, hold in CASES:
             for round_ in range(ROUNDS):
-                page.bring_to_front()
-                page.evaluate("f => { window.__features = f; window.__keys = []; document.getElementById('b').focus(); }",
-                              FEATURES[popup])
+                case = "%s held %d ms, round %d" % (popup, hold, round_)
+                ready(popup)
+                before = page.evaluate(NOW)
                 page.keyboard.press("Enter", delay=hold)
-                wait_until(lambda: any(k[1] == "keyup" for k in page.evaluate("window.__keys")), WAIT_S, lambda: page.wait_for_timeout(50))
+                returned = page.evaluate(NOW)
+                wait_until(lambda: any(k[1] == "keyup" for k in page.evaluate("window.__keys")), WAIT_S,
+                           lambda: page.wait_for_timeout(50))
                 keys = page.evaluate("window.__keys")
                 down = [k for k in keys if k[1] == "keydown"]
                 up = [k for k in keys if k[1] == "keyup"]
-                case = "%s held %d ms, round %d" % (popup, hold, round_)
                 if len(down) != 1 or len(up) != 1:
                     wrong.append("%s: %r" % (case, keys))
                 else:
-                    if expected is not None and up[0][0] != expected:
-                        wrong.append("%s: the keyup reached the %s, retail gives it to the %s" % (case, up[0][0], expected))
-                    if abs(up[0][2] - down[0][2] - hold) > SLACK_MS:
-                        wrong.append("%s: keyup-keydown %.1f ms" % (case, up[0][2] - down[0][2]))
-                if not wait_until(lambda: len(context.pages) == 2, WAIT_S, lambda: page.wait_for_timeout(50)):
-                    wrong.append("%s: %d pages, not the page and its popup" % (case, len(context.pages)))
-                for other in context.pages:
-                    if other != page:
-                        other.close()
+                    problem = _front_at_release(keys, hold)
+                    if problem:
+                        wrong.append("%s: %s" % (case, problem))
+                    # Never shorter than asked, and the release is born within the command that made it.
+                    read_hold = up[0][2] - down[0][2]
+                    if read_hold < hold - SLACK_MS or read_hold > returned - before:
+                        wrong.append("%s: keyup-keydown %.1f ms, the command took %.1f ms" % (case, read_hold, returned - before))
+                close_popup(case)
+
+        # The other side, on every machine: the release is sent once the popup has said it has the focus.
+        for popup in FEATURES:
+            case = "%s, let go after its focus" % popup
+            ready(popup)
+            page.keyboard.down("Enter")
+            read("popup", "focus", case)
+            # Without the opener's blur the rounds above would not tell a late keyup from a right one.
+            read("opener", "blur", case)
+            page.keyboard.up("Enter")
+            if read("popup", "keyup", case):
+                ups = [k[0] for k in page.evaluate("window.__keys") if k[1] == "keyup"]
+                if ups != ["popup"]:
+                    wrong.append("%s: the keyup reached %r" % (case, ups))
+            close_popup(case)
     assert not wrong, "\n".join(wrong)
