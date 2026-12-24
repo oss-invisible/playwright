@@ -44,8 +44,8 @@ core's, unchanged; the page's motion seed is `_cursor.page_motion_seed(session
 seed, page number)`, the budget is the session's `humanize=` cap. What changed
 is only who calls them, and `tests/data/pointer_golden.json` holds what the
 engine received from the client-side code of 5d9ad70 for the same seed, page
-and targets: this module must reproduce it to the last coordinate and
-millisecond.
+and targets, with the paths of the core's generator of now (revision 3 of its
+origin): this module must reproduce it to the last coordinate and millisecond.
 
 ⛔ NOTHING HERE MAY FAIL AN ACTION THAT WOULD HAVE SUCCEEDED. A probe that finds
 the element gone, a planner that raises, a viewport that cannot be read: the
@@ -63,7 +63,7 @@ from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tupl
 from invisible_core.juggler import (
     Ev as _Ev, PointerPersona, Step,
     clamp_to_viewport as _clamp,
-    fit_timeline as _fit_timeline, initial_pointer, landing_point,
+    fit_timeline as _fit_timeline, initial_pointer, keep_in_page, landing_point,
     plan_aimless_move, plan_approach, plan_idle, plan_scroll,
     steps_from_waypoints, tail_within,
 )
@@ -256,8 +256,9 @@ class _Hand:
                 )
         return initial_pointer(self.seed, (float(w), float(h)))
 
-    def path(self, fx: float, fy: float, tx: float, ty: float) -> List[Tuple[float, float, float]]:
-        raw = self._profile.path(fx, fy, tx, ty)
+    def path(self, fx: float, fy: float, tx: float, ty: float, *, held: bool = False) -> List[Tuple[float, float, float]]:
+        """One stroke. ``held``: a button of the mouse is down, and a hand that holds one is steadier."""
+        raw = self._profile.path(fx, fy, tx, ty, **({"held": True} if held else {}))
         return _normalise_waypoints(raw, self.max_seconds)
 
     def renderer(self, bounds: Tuple[float, float]) -> Callable[..., List[Any]]:
@@ -805,7 +806,7 @@ class Pointer:
         w, h = self._viewport()
         hand.x, hand.y = self._here()
         try:
-            waypoints = hand.path(hand.x, hand.y, to_x, to_y)
+            waypoints = hand.path(hand.x, hand.y, to_x, to_y, held=getattr(self.actions, "holding", False))
         except Exception as exc:  # noqa: BLE001 - never let motion break an action
             _cursor._warn_once(
                 "path-failed",
@@ -814,6 +815,12 @@ class Pointer:
                 "install, not a configuration." % (type(exc).__name__, exc),
             )
             waypoints = []
+
+        # A path that swings past a border of the page is drawn in as a whole, as the core does for the strokes it plans: cut point
+        # by point, the swing is a slide along the border. The clamp below is what holds when an end of the path is outside.
+        points = [(px, py) for px, py, _ in waypoints]
+        if w and h:
+            points = keep_in_page(points, (w - 1.0, h - 1.0))
 
         evs: List[_Ev] = []
         t = 0.0
@@ -828,7 +835,7 @@ class Pointer:
         known = getattr(self.actions, "position", None)
         at_start = (None if known is None
                     else (round(known[0]), round(known[1])))
-        for px, py, delay in waypoints:
+        for (px, py), (_, _, delay) in zip(points, waypoints):
             t += delay * 1000.0
             cx, cy = _clamp(px, py, w, h)
             if (not evs and at_start is not None
