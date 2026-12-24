@@ -271,7 +271,7 @@
    "linux",
    "windows"
   ],
-  "min_tests": 130,
+  "min_tests": 132,
   "exact": true,
   "tests": [
    "tests/test_a_click_that_closes_its_page_e2e.py",
@@ -280,6 +280,7 @@
    "tests/test_a_page_that_moves_on_e2e.py",
    "tests/test_a_popup_is_reported_when_the_engine_says_it_is_ready_as_playwright_does_e2e.py",
    "tests/test_a_popup_of_a_link_reaches_the_client_e2e.py",
+   "tests/test_a_popup_with_a_prompt_in_its_script_is_announced_e2e.py",
    "tests/test_a_tiny_download_on_a_served_browser_is_saved_e2e.py",
    "tests/test_closing_one_of_four_browsers_does_not_hold_the_loop_e2e.py",
    "tests/test_popup_destinations_e2e.py",
@@ -1960,7 +1961,7 @@
   "os": [
    "linux"
   ],
-  "min_tests": 245,
+  "min_tests": 247,
   "needs_retail": [
    "linux"
   ],
@@ -1994,6 +1995,7 @@
    "tests/test_a_page_sees_no_pointer_event_before_the_first_input_on_the_hidden_display_e2e.py",
    "tests/test_a_pages_own_hasinstance_is_never_called_while_the_client_listens_to_console_e2e.py",
    "tests/test_a_popup_is_never_smaller_than_the_declared_minimum_e2e.py",
+   "tests/test_a_popup_with_a_prompt_in_its_script_is_announced_e2e.py",
    "tests/test_a_popup_with_a_size_keeps_it_under_a_chosen_viewport_e2e.py",
    "tests/test_a_regional_indicator_pair_measures_the_same_first_and_after_other_families_e2e.py",
    "tests/test_a_repeated_response_header_keeps_its_lines_e2e.py",
@@ -2284,7 +2286,7 @@
   "os": [
    "windows"
   ],
-  "min_tests": 281,
+  "min_tests": 283,
   "exact": true,
   "tests": [
    "tests/test_a_click_in_an_iframe_lands_at_the_frames_own_screen_origin_e2e.py",
@@ -2310,6 +2312,7 @@
    "tests/test_a_page_cannot_probe_the_juggler_e2e.py",
    "tests/test_a_page_sees_no_pointer_event_before_the_first_input_on_the_hidden_display_e2e.py",
    "tests/test_a_password_field_is_as_wide_as_on_retail_windows_e2e.py",
+   "tests/test_a_popup_with_a_prompt_in_its_script_is_announced_e2e.py",
    "tests/test_a_popup_with_a_size_keeps_it_under_a_chosen_viewport_e2e.py",
    "tests/test_a_proxy_that_stops_taking_the_credentials_ends_the_lookup_e2e.py",
    "tests/test_a_regional_indicator_pair_measures_the_same_first_and_after_other_families_e2e.py",
