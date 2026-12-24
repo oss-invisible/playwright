@@ -59,7 +59,7 @@ jobs:
           ROOT="$(dirname "$FF")"; cp "$ROOT/omni.ja" "$ROOT/omni.orig"
           for mode in asis defer; do
             cp "$ROOT/omni.orig" "$ROOT/omni.ja"
-            python -u tests/_probe_f304.py patch "$ROOT" $mode
+            if [ "$RUNNER_OS" = Linux ]; then python -u tests/_probe_f304.py patch "$ROOT" $mode; elif [ $mode = defer ]; then continue; fi
             for arm in plain marionette; do
               if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a python -u tests/_probe_f304.py $mode $arm || echo "PROBE FAILED $mode $arm"
               else python -u tests/_probe_f304.py $mode $arm || echo "PROBE FAILED $mode $arm"; fi
