@@ -356,6 +356,10 @@ class Pointer:
     #: The viewport the session declares (see `__init__`); a class default so that a hand made without one has none.
     _declared_viewport: Optional[Dict[str, Any]] = None
 
+    #: Whether the walk of the running action has sent the page at least one event (`act` clears it, `_walk` sets it): `hover` steps
+    #: beside its point only for a hand that stood still (`Actions.hover`).
+    walked: bool = False
+
     def __init__(self, actions: Any, injected: Any, number: int,
                  session_seed: Optional[int], budget_s: Optional[float],
                  viewport: Callable[[], Any], *, draws: bool = True,
@@ -424,6 +428,7 @@ class Pointer:
         hand = self.hand
         sent = self.actions.walk(evs, origin=(hand.x, hand.y), emit_last=emit_last,
                                  now=_CLOCK.now, sleep=_CLOCK.sleep)
+        self.walked = self.walked or sent > 0
         hand.synced = getattr(self.actions, "position", None)
         return sent
 
@@ -775,6 +780,7 @@ class Pointer:
             left[0] = None if timeout is None else waiting.left(floor=0.05)
 
         self._stays = False
+        self.walked = False
         override = self.approach(frame_id, selector, position, trial, element, ready)
         if self._stays:
             plain = run
@@ -791,6 +797,8 @@ class Pointer:
         try:
             return run(override, first)
         except TimeoutError as exc:
+            # The walk counts for the first attempt only: after one that went elsewhere the hand stands still (`Actions.hover`).
+            self.walked = False
             # ⛔ SLOWNESS NEVER MOVES THE CLICK. The bounded slice ran out, which on a loaded machine means only that the element was slow to be
             # stable or the page slow to answer: if the chosen point still lands on the element (the same question that chose it, on the box
             # measured again), it keeps the rest of the caller's time. Only a point that no longer lands goes back to the caller's own call

@@ -1399,7 +1399,8 @@ class ElementHandleDispatcher(Dispatcher):
 
     def op_hover(self, params: Dict) -> Any:
         self._by_hand(params, lambda position, timeout, **over: self.frame.actions.hover(
-            _HANDLE, **{**self._act_args(params), "timeout": timeout, **over}, position=position))
+            _HANDLE, **{**self._act_args(params), "timeout": timeout, **over}, position=position,
+            walked=self.frame._hand_walked()))
         return None
 
     def op_dblclick(self, params: Dict) -> Any:
@@ -2062,6 +2063,11 @@ class FrameDispatcher(Dispatcher):
         lifecycle.wait_for_action_signals(main, since, deadline.left(floor=0.05))
         return result
 
+    def _hand_walked(self) -> bool:
+        """Whether the hand of the session has moved the pointer in the action it is running; False with no hand."""
+        hand = self.page.pointer
+        return bool(hand is not None and hand.active and hand.walked)
+
     def _by_hand(self, params: Dict, frame_id: str, selector: str,
                  run: Callable[[Any, Any], Any], *, element: Optional[str] = None) -> Any:
         """Run a pointer action with the hand of the session in front of it.
@@ -2111,7 +2117,8 @@ class FrameDispatcher(Dispatcher):
         self._by_hand(params, frame_id, selector,
                       lambda position, timeout, **over: self.actions.hover(
                           selector, timeout=timeout, frame_id=frame_id,
-                          **{**self._act_opts(params), **over}, position=position))
+                          **{**self._act_opts(params), **over}, position=position,
+                          walked=self._hand_walked()))
         return None
 
     def op_fill(self, params: Dict) -> Any:
