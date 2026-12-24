@@ -742,7 +742,7 @@ def default_tag() -> str:
     runs under the core the wrapper pins) the seal of the core of this process."""
     python = os.environ.get(PUBLISHED_PYTHON_ENV)
     if python and Path(python).is_file():
-        done = subprocess.run(set_command(python, "tag"), capture_output=True, text=True, env=published_set.clean_env(), timeout=120)
+        done = subprocess.run(set_command(python, "tag"), capture_output=True, text=True, encoding="utf-8", env=published_set.clean_env(), timeout=120)
         if done.returncode != 0:
             raise RuntimeError("the published set's core names no seal tag: %s" % (done.stderr or done.stdout)[-600:])
         return done.stdout.strip().splitlines()[-1]
@@ -755,7 +755,7 @@ def fetch_published(tag: str | None, work: Path) -> tuple:
     """(binary, None, python) of the published set: the engine its own core fetches under its own seal, and the python that is its venv's. `tag`, when given, is held
     to the seal of the set (a label that names another engine than the one the set carries is a wrong control, said here)."""
     python = published_python()
-    done = subprocess.run(set_command(python, "fetch", "--work", str(work)), capture_output=True, text=True, env=published_set.clean_env(), timeout=DUMP_TIMEOUT_S)
+    done = subprocess.run(set_command(python, "fetch", "--work", str(work)), capture_output=True, text=True, encoding="utf-8", env=published_set.clean_env(), timeout=DUMP_TIMEOUT_S)
     if done.returncode != 0:
         raise RuntimeError("the published set could not fetch its engine (exit %s): %s" % (done.returncode, (done.stderr or done.stdout)[-800:]))
     fetched = json.loads(done.stdout.strip().splitlines()[-1])

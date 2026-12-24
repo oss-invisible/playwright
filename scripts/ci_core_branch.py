@@ -82,7 +82,7 @@ def _ls_remote_heads(branch: str) -> str:
     failed = []
     for attempt in range(1, LS_REMOTE_ATTEMPTS + 1):
         try:
-            done = subprocess.run(cmd, capture_output=True, text=True, timeout=LS_REMOTE_TIMEOUT_SECONDS)
+            done = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", timeout=LS_REMOTE_TIMEOUT_SECONDS)
         except subprocess.TimeoutExpired:
             failed.append(f"attempt {attempt}: did not answer within {LS_REMOTE_TIMEOUT_SECONDS} s")
             continue

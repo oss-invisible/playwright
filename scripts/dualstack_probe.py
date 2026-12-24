@@ -153,7 +153,7 @@ def run_case(label: str, prefix: Sequence[str], out: Path, port: int) -> Dict[st
     argv = list(prefix) + [sys.executable, str(Path(__file__).resolve()), "retail-case", "--client", label, "--out", str(out), "--port", str(port)]
     (out / ("case-%s.json" % label)).unlink(missing_ok=True)
     with open(out / ("case-%s.stderr.txt" % label), "w", encoding="utf-8") as stderr:
-        process = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=stderr, text=True)
+        process = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=stderr, text=True, encoding="utf-8")
         try:
             process.communicate(timeout=CASE_DEADLINE_S)
         except subprocess.TimeoutExpired:

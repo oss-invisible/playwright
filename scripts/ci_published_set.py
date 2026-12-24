@@ -287,7 +287,7 @@ def install(house: Path, venv: Path, lock: Path = LOCK_PATH, run=subprocess.run)
     run(base + ["--find-links", str(house), "-r", str(house_lock)], check=True, env=clean_env())
     run(base + ["--find-links", str(published), "--no-deps", "-r", str(lock)], check=True, env=clean_env())
     # `--no-deps` installs the two wheels without looking at what they declare: pip check does, over the whole venv (the third-party lock and the two wheels).
-    checked = run([python, "-m", "pip", "check"], capture_output=True, text=True, env=clean_env())
+    checked = run([python, "-m", "pip", "check"], capture_output=True, text=True, encoding="utf-8", env=clean_env())
     if checked.returncode != 0:
         raise RuntimeError("pip check of the published set's venv %s is red (the requirements of the published wheels are not met by the wheelhouse's dependencies): %s"
                            % (venv, (checked.stdout + checked.stderr).strip()[-1500:]))
@@ -320,7 +320,7 @@ def install_candidate(house: Path, venv: Path, run=subprocess.run) -> Path:
     base = [python, "-m", "pip", "install", "--quiet", "--no-index"]
     run(base + ["--require-hashes", "--find-links", str(house), "-r", str(house_lock)], check=True, env=clean_env())
     run(base + ["--no-deps"] + [str(path) for path, _sha in chosen.values()], check=True, env=clean_env())
-    checked = run([python, "-m", "pip", "check"], capture_output=True, text=True, env=clean_env())
+    checked = run([python, "-m", "pip", "check"], capture_output=True, text=True, encoding="utf-8", env=clean_env())
     if checked.returncode != 0:
         raise RuntimeError("pip check of the candidate's venv %s is red (the requirements of the candidate's wheels are not met by the wheelhouse's dependencies): %s"
                            % (venv, (checked.stdout + checked.stderr).strip()[-1500:]))
@@ -401,7 +401,7 @@ print(json.dumps({"prefix": sys.prefix, "core": md.version("invisible-core"), "c
 
 def identity(python: str, run=subprocess.run) -> dict:
     """What `python` is when it imports the set: versions, files and the tag of the seal its core carries (read in isolated mode, with no variable of the job)."""
-    done = run([python, "-I", "-c", IDENTITY_CODE], capture_output=True, text=True, env=clean_env(), timeout=120)
+    done = run([python, "-I", "-c", IDENTITY_CODE], capture_output=True, text=True, encoding="utf-8", env=clean_env(), timeout=120)
     if done.returncode != 0:
         raise RuntimeError("%s could not import the published set (exit %s): %s" % (python, done.returncode, (done.stderr or done.stdout)[-800:]))
     return json.loads(done.stdout.strip().splitlines()[-1])

@@ -366,7 +366,7 @@ class DefectsUnavailable(Exception):
 def _download_matcher(run, urlopen, say) -> Path:
     """The matcher of the core's main, written to a temporary file: main's sha is resolved with `git ls-remote`, then that exact file is downloaded."""
     try:
-        done = run(["git", "ls-remote", "https://github.com/%s" % CORE_REPO, "refs/heads/main"], capture_output=True, text=True, timeout=FETCH_TIMEOUT_S, check=False)
+        done = run(["git", "ls-remote", "https://github.com/%s" % CORE_REPO, "refs/heads/main"], capture_output=True, text=True, encoding="utf-8", timeout=FETCH_TIMEOUT_S, check=False)
     except (OSError, subprocess.SubprocessError) as exc:
         raise DefectsUnavailable("main of %s cannot be resolved (%s: %s)" % (CORE_REPO, type(exc).__name__, exc)) from exc
     words = (done.stdout or "").split()
@@ -621,7 +621,7 @@ def core_info(core_dir: Path, binary: str, run=subprocess.run, commands=("bt",),
             argv = [gdb, "-batch"]
             for command in commands:
                 argv += ["-ex", command]
-            done = run(argv + [str(binary), str(core)], capture_output=True, text=True, errors="replace", timeout=300)
+            done = run(argv + [str(binary), str(core)], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300)
             out["backtraces"][core.name] = (done.stdout + done.stderr)[-limit:]
         else:
             out["backtraces"][core.name] = "gdb is not installed"
@@ -641,14 +641,14 @@ def build_ids(binary: str, core: Path | None, run=subprocess.run, which=None) ->
         elif not readelf:
             out[name] = "readelf is not installed"
         else:
-            done = run([readelf, "-n", str(path)], capture_output=True, text=True, errors="replace", timeout=60)
+            done = run([readelf, "-n", str(path)], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
             ids = [line.strip() for line in done.stdout.splitlines() if "Build ID" in line]
             out[name] = ids[0] if ids else "no build id in %s" % path
     if core is not None:
         if not unstrip:
             out["core"] = "eu-unstrip is not installed"
         else:
-            done = run([unstrip, "-n", "--core", str(core)], capture_output=True, text=True, errors="replace", timeout=120)
+            done = run([unstrip, "-n", "--core", str(core)], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120)
             out["core"] = (done.stdout + done.stderr)[-GDB_LIMIT:]
     return out
 
@@ -729,7 +729,7 @@ def gdb_report(binary: str, core: Path, run=subprocess.run, which=None, commands
     for command in commands:
         argv += ["-ex", command]
     try:
-        done = run(argv + [str(binary), str(core)], capture_output=True, text=True, errors="replace", timeout=300)
+        done = run(argv + [str(binary), str(core)], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300)
     except subprocess.TimeoutExpired:
         return "gdb did not finish within 300 s"
     return (done.stdout + done.stderr)[:limit]
