@@ -4,23 +4,14 @@ on:
   workflow_dispatch:
 jobs:
   hunt:
-    name: hunt ${{ matrix.engine }} ${{ matrix.lane }}
+    name: hunt ${{ matrix.arm }} ${{ matrix.lane }}
     runs-on: windows-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        engine: ['78', '77']
-        lane: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
-        exclude:
-          - { engine: '77', lane: 5 }
-          - { engine: '77', lane: 6 }
-          - { engine: '77', lane: 7 }
-          - { engine: '77', lane: 8 }
-          - { engine: '77', lane: 9 }
-          - { engine: '77', lane: 10 }
-          - { engine: '77', lane: 11 }
-          - { engine: '77', lane: 12 }
+        arm: [probe, fix]
+        lane: [1, 2, 3, 4, 5, 6, 7, 8]
     env:
       TEMP: 'D:\a\_temp'
       TMP: 'D:\a\_temp'
@@ -39,10 +30,6 @@ jobs:
           python -m pip install "invisible-core @ git+https://github.com/oss-invisible/core@190f611c5f7dab75151e5b0038b6c8c81cb4f4ec"
           python -m pip install ".[dev]" pytest-repeat
           python -m pip install "playwright==$(cat scripts/playwright_pin.txt)"
-          if [ "${{ matrix.engine }}" = "77" ]; then
-            python -m pip install --force-reinstall --no-deps "invisible-playwright==77.66.0" "invisible-core==77.92.0"
-            sed -i '/engine_at_least("firefox-78")/d' tests/test_the_name_of_a_frame_is_what_its_element_says_e2e.py
-          fi
           python -m playwright install firefox
       - name: Engine
         run: |
@@ -51,17 +38,17 @@ jobs:
           echo "FF=$FF" >> "$GITHUB_ENV"
           echo "engine $FF"
       - name: Log lines in Juggler
-        run: python probe/omni.py "$(cygpath -w "$FF")" ${{ matrix.engine == '78' && 'strict' || 'loose' }}
+        run: python probe/omni.py "$(cygpath -w "$FF")" strict ${{ matrix.arm }}
       - name: Hunt
         timeout-minutes: 20
         run: |
           export INVPW_BINARY_PATH="$(cygpath -w "$FF")" PYTHONPATH="$(cygpath -w "$PWD/tests")"
           export STEALTHFOX_E2E_BINARY="$INVPW_BINARY_PATH"
-          python -u -m pytest "tests/test_the_name_of_a_frame_is_what_its_element_says_e2e.py::test_a_frame_is_named_by_its_element_and_renamed_with_it[A]" \
-            --count=160 -n 4 --dist load -m e2e -o addopts= -p no:cacheprovider -p no:rerunfailures -p _probe_juggler_log -rfEs -q --tb=short --timeout=90 2>&1 | tee hunt.log
+          python -u -m pytest "tests/test_the_name_of_a_frame_is_what_its_element_says_e2e.py::test_a_frame_is_named_by_its_element_and_renamed_with_it" \
+            --count=100 -n 4 --dist load -m e2e -o addopts= -p no:cacheprovider -p no:rerunfailures -p _probe_juggler_log -rfEs -q --tb=short --timeout=90 2>&1 | tee hunt.log
           grep -c "=== juggler " hunt.log || true
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: hunt-${{ matrix.engine }}-${{ matrix.lane }}
+          name: hunt-${{ matrix.arm }}-${{ matrix.lane }}
           path: hunt.log

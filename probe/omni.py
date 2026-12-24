@@ -51,6 +51,23 @@ def read_jar(jar):
     return entries
 
 
+# The candidate fix (source branch e79/frame-commit), put on top of the probes in the lanes that try it.
+if len(sys.argv) > 3 and sys.argv[3] == "fix":
+    EDITS["FrameTree.js"] += [
+        ("frame._pendingNavigationId + ';';\n        traceFrameTree(",
+         "frame._pendingNavigationId + ';';\n        frame._supersededRequests = new Set(frame._openRequests);\n        traceFrameTree("),
+        ("    const isStop = flag & Ci.nsIWebProgressListener.STATE_STOP;\n",
+         "    const isStop = flag & Ci.nsIWebProgressListener.STATE_STOP;\n"
+         "    if (flag & Ci.nsIWebProgressListener.STATE_START)\n"
+         "      (frame._openRequests ||= new Set()).add(request);\n"
+         "    if (isStop) {\n"
+         "      frame._openRequests?.delete(request);\n"
+         "      if (frame._supersededRequests?.delete(request)) {\n"
+         "        frame._plog = (frame._plog || '') + 'K:' + status + ' ' + channel.URI.spec + ';';\n"
+         "        return;\n"
+         "      }\n"
+         "    }\n"),
+    ]
 done = {}
 for jar in [ff / "omni.ja", ff / "browser" / "omni.ja"]:
     entries = read_jar(jar)
