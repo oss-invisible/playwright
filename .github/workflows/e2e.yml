@@ -19,10 +19,14 @@ jobs:
       copy: ''
 
   windows:
-    name: activation (windows)
+    name: foreground (${{ matrix.n }})
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3]
     needs: core-on-index
     runs-on: windows-latest
-    timeout-minutes: 40
+    timeout-minutes: 60
     defaults:
       run:
         shell: bash
@@ -52,15 +56,16 @@ jobs:
       - uses: ./.github/actions/retail-firefox
         timeout-minutes: 8
       - name: Arms
-        timeout-minutes: 32
+        timeout-minutes: 45
         env:
           PYTHONUNBUFFERED: "1"
         run: |
-          python scripts/probe_activation/canary.py
+          python scripts/probe_activation/fg.py
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: activation-windows
+          name: foreground-windows-${{ matrix.n }}
           path: |
             canary-*
+          if-no-files-found: ignore
 
