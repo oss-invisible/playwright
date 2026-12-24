@@ -5972,5 +5972,16 @@
   "fix": "oss-invisible/playwright@ffe9508b84af11a239d869ff6aff5060552d5e1e",
   "pr": "oss-invisible/playwright#791",
   "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_the_close_returns_when_the_browser_has_exited_e2e.py::test_a_close_behind_an_unanswered_ping_destination_waits_for_no_process_of_a_sender",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "close() waited about 30 s when the destination of the shutdown pings did not answer: the socket process of the ping background task was taken for a process of the browser (red on the 77.x core on Linux in runs 51420756516 and 51428974187: close() returned with no sender alive)",
+  "fix": "oss-invisible/core@7ba5608c28ef455af1bbf4c12a1efbba1942b620",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-23"
  }
 ]
