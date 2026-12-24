@@ -26,6 +26,9 @@ with InvisiblePlaywright(seed=42, pin=pin, binary_path=binary, headless=True, hu
             pages[cmd["page"]].goto(cmd["url"], wait_until="load", timeout=30000)
         elif cmd["do"] == "read":
             out = pages[cmd["page"]].evaluate(READ)
+        elif cmd["do"] == "stamps":
+            out = pages[cmd["page"]].evaluate("() => { const n = performance.getEntriesByType('navigation')[0]; return [performance.timeOrigin + n.responseEnd, "
+                                              "performance.timeOrigin + n.domContentLoadedEventEnd, performance.timeOrigin + n.loadEventEnd]; }")
         elif cmd["do"] == "close":
             pages.pop(cmd["page"]).close()
         elif cmd["do"] == "quit":

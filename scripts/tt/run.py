@@ -186,4 +186,5 @@ def main():
             sum(r["born"] for r in mine), len(mine), med("main_cpu"), med("wall"), sum(r["favicon"] for r in mine)))
 
 
-main()
+if __name__ == "__main__":
+    main()
