@@ -68,11 +68,13 @@ for name in ('api.github.com', 'github.com'):
     except OSError as refused:
         print('  no connection:', refused)
 if sys.platform != 'win32':
+    print([l for l in open('/etc/nsswitch.conf') if l.startswith('hosts')], open('/etc/hosts').read())
     print(subprocess.run(['sudo', '-n', 'ss', '-ltnp', 'sport = :443'], capture_output=True, text=True).stdout)
 """
 
 
-def test_github_that_cannot_be_reached_ends_in_an_error_and_leaves_nothing(machine, github):
+@pytest.mark.parametrize("n", range(60))
+def test_github_that_cannot_be_reached_ends_in_an_error_and_leaves_nothing(machine, github, n):
     with lab.redirected("127.0.0.2"):           # nothing listens there
         code, said = machine.fetch()
         seen = subprocess.run([machine.python, "-c", _WHERE_THE_NAMES_GO], check=False, capture_output=True, text=True, timeout=120, env=machine.env)
