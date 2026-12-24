@@ -183,6 +183,8 @@ EXCLUDED = {
         (_BOTH, "wrapper.e2e.fakeweb: the same fake web behind each double of a proxy on Playwright's own Firefox (the control) and on ours, and only the legs of that row install Playwright's Firefox; the whole-suite rows have no reference"),
     "tests/test_a_new_name_costs_dns_time_with_no_proxy_linux_e2e.py":
         (_BOTH, "wrapper.e2e.doh_native: ours with no proxy against retail Firefox 159 connected directly, both resolving with a resolver trap that holds each answer (Linux only, as root: it rewrites /etc/resolv.conf), and only the leg of that row installs retail; the whole-suite rows have no reference"),
+    "tests/test_f94_tunnel_cost_e2e.py":
+        (_BOTH, "e2e.yml job e2e-f94-linux: network namespaces and netem as root, with retail Firefox 159; its own step counts the three tests. The whole-suite rows have neither the lab nor the retail build"),
     "tests/test_dualstack_matrix_e2e.py":
         (_BOTH, "wrapper.e2e.dualstack.linux.1 to .7 and wrapper.e2e.dualstack.windows.1 to .7: the same cells in the dual-stack lab on retail Firefox 159 and on ours, split by DUALSTACK_PART, run as root on Linux (network namespaces) and as an administrator on Windows (a loopback adapter), in jobs of their own in e2e.yml; the whole-suite rows have neither the lab nor the retail build"),
     "tests/test_a_proxy_that_cannot_carry_udp_leaks_nothing_direct_e2e.py":
@@ -249,7 +251,7 @@ EXCLUDED = {
         (("linux",), "skips on Linux: the parental controls the engine declares off are read from the registry of Windows"),
 }
 #: Changed by hand, together with the list above: an exclusion is a test the candidate does not run, and it may not be added in silence.
-EXCLUDED_COUNT = 96
+EXCLUDED_COUNT = 97
 
 
 @functools.lru_cache(maxsize=None)
