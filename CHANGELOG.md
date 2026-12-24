@@ -36,6 +36,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The files a context downloaded are removed when it closes, as with Playwright; before, they stayed on disk until the session ended. What a
   client then asks of one of those downloads is answered that the target was closed.
 
+### Known limits
+- On Linux, the bold of a font family that has no bold face is made by FreeType, so its text metrics differ slightly from those of
+  Firefox on Windows.
+- Asking for a variable font family (Sitka, Segoe UI Variable) before one of its optical-size names does not make that name fall back,
+  as it does on Firefox on Windows.
+
 ## [77.65.2] - 2026-12-22
 
 77.65.1 was tagged but never published; its changes ship in 77.65.2. One of its tests let two threads decide the order of two commands,
