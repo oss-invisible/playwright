@@ -25,8 +25,8 @@ def _names(header):
     return {pair.split("=")[0].strip() for pair in header.split(";") if pair.strip()}
 
 
-def test_each_samesite_reaches_the_page_and_the_server_before_and_after_a_round_trip():
-    with InvisiblePlaywright(seed=7) as browser:
+def test_each_samesite_reaches_the_page_and_the_server_before_and_after_a_round_trip(firefox_binary):
+    with InvisiblePlaywright(seed=7, binary_path=firefox_binary) as browser:
         context = browser.new_context()
         sent = []
 
