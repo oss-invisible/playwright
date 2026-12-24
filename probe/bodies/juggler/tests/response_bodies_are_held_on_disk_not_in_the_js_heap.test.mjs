@@ -16,8 +16,8 @@
 //   ENTRIES is the number of responses (12). ENTRY_BYTES is the size of one entry with its BodyFile, its path and its
 //   chain of promises: 1050 bytes measured on 1,000 responses of one byte (heap + external, after a full GC), 2 KiB stated
 //   (the paths of this test are longer); a chunk kept per entry (32 KiB) or a body kept (7.5 MiB) is far over it.
-//   SLACK is what the heap does between two measures that is not an entry. The warm-up is the whole measure on another page
-//   (12 bodies of 7.5 MiB, then one response of two chunks), so V8 has compiled the road before the first read; bytecode is
+//   SLACK is what the heap does between two measures that is not an entry. The warm-up takes the road of the measure on
+//   another page (one body of 7.5 MiB, then one response of two chunks), so V8 has compiled it before the first read; bytecode is
 //   not flushed (--no-flush-bytecode), since a flush inside the measure frees about 0.8 MiB and would hide what is held.
 //
 // Run: node --test juggler/tests/*.test.mjs
@@ -42,11 +42,13 @@ const CHUNK = 32 * KiB;
 const world = buildWorld();
 const { engine, registry, Services, PageNetwork, io, bodyTee } = world;
 
-// The fake copy service writes down every chunk its tee was given (bodyTee.opened[].copy.received), for the tests that ask;
-// the real one (juggler/bodytee) keeps none. The list is emptied, so that what is measured is what the product holds.
-const forgetTheChunksOfTheFake = () => {
+// The fakes write down what they are asked, for the tests that look: every chunk the copy service's tee was given
+// (bodyTee.opened[].copy.received) and every call to the disk (io.calls, one write a chunk). The real ones keep neither.
+// Both lists are emptied, so that what is measured is what the product holds.
+const forgetWhatTheFakesWroteDown = () => {
   for (const { copy } of bodyTee.opened)
     copy.received.length = 0;
+  io.calls.length = 0;
 };
 
 const settle = async (rounds = 20) => {
@@ -121,16 +123,14 @@ const ENTRY_BYTES = 2 * KiB;
 const SLACK = 256 * KiB;
 
 test('90 MiB of bodies in one page: the JS memory holds the entries, not the bytes', async () => {
-  // The same bodies on another page before the measure: the code they run is compiled. The last response is a small one, so
-  // that code keeping only the last body would hold 64 KiB at the first read and 7.5 MiB at the second.
+  // One body of the same size on another page before the measure: the code it runs is compiled. The last response is a small
+  // one, so that code keeping only the last body would hold 64 KiB at the first read and 7.5 MiB at the second.
   const warmUp = await newPage('warm-up');
-  for (let i = 0; i < BODIES; i++) {
-    respond(warmUp, `warm-up-${i}`, Buffer.alloc(CHUNK, 1).toString('latin1'), CHUNKS_PER_BODY);
-    await io.whenIdle();
-  }
+  respond(warmUp, 'warm-up', Buffer.alloc(CHUNK, 1).toString('latin1'), CHUNKS_PER_BODY);
+  await io.whenIdle();
   respond(warmUp, 'last-of-the-warm-up', Buffer.alloc(CHUNK, 1).toString('latin1'), 2);
   await io.whenIdle();
-  forgetTheChunksOfTheFake();
+  forgetWhatTheFakesWroteDown();
   const page = await newPage('bodies');
   const before = await held();
 
@@ -139,7 +139,7 @@ test('90 MiB of bodies in one page: the JS memory holds the entries, not the byt
     ids.push(respond(page, `body-${i}`, Buffer.alloc(CHUNK, i + 10).toString('latin1'), CHUNKS_PER_BODY));
     // The network does not deliver 90 MiB in one turn: the writes of a body are done before the next one comes.
     await io.whenIdle();
-    forgetTheChunksOfTheFake();
+    forgetWhatTheFakesWroteDown();
   }
   const growth = await held() - before;
 
