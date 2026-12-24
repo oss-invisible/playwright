@@ -142,7 +142,6 @@ def last_stage_served(state) -> bool:
 def run_retail_seed(binary: str, index: int, work: Path, name: str, audit_dir=None) -> dict:
     """One launch of the retail Firefox at `binary`, windowed: a fresh profile, the lab's home page, the close of a user. Returns the footprint of the launch (`ci_ab_host._seed_result`),
     its `seed` being the number of the launch; a launch that did not start, did not show its page or did not end by itself has it in its `problems`."""
-    import psutil
     from fakeweb import journey_site
 
     seed_work = work / name
@@ -156,12 +155,13 @@ def run_retail_seed(binary: str, index: int, work: Path, name: str, audit_dir=No
         trace.cleanup()
         return {"seed": index, "steps": [], "kinds": {}, "files": [], "ours": {}, "trace": {"source": "etw+audit", "exited": False}, "problems": [host.trace_not_started(e)]}
     origin_a, _origin_o, stop_site = journey_site.start((0, 0))
-    problems, process, parent, close = [], None, None, None
+    problems, process, parent, close, parent_life = [], None, None, None, []
     try:
         print(host.crash.launch_line(index, name, RETAIL_LABEL))
         sys.stdout.flush()
         process = subprocess.Popen([binary, "-no-remote", "-profile", str(profile), origin_a + "/"], cwd=str(seed_work), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         parent = wait_for(lambda: browser_parent_of(profile), PARENT_LIMIT_S)
+        parent_life = the_lives_of([] if parent is None else [parent])
         if parent is None:
             problems.append("no browser parent (firefox.exe without -contentproc, -profile %s) in %d s of the start" % (profile, PARENT_LIMIT_S))
         elif not wait_for(lambda: last_stage_served(journey_site.STATE), PAGE_LIMIT_S):
@@ -170,36 +170,57 @@ def run_retail_seed(binary: str, index: int, work: Path, name: str, audit_dir=No
             time.sleep(HOLD_AFTER_PAGE_S)
         started = time.monotonic()
         parents = browser_parents_of(profile)
+        lives = the_lives_of(parents)
         asked = sum(close_windows_of(pid) for pid in parents)
         if parent is not None and not asked:
             problems.append("no browser parent of %s (%s) had a visible window to close" % (profile, ", ".join(str(p) for p in parents) or "none"))
-        ended = wait_for(lambda: not any(psutil.pid_exists(pid) for pid in parents), CLOSE_LIMIT_S) if parent is not None else True
+        ended = wait_for(lambda: have_ended(lives), CLOSE_LIMIT_S) if parent is not None else True
         if not ended:
             problems.append("the browser did not end %d s after WM_CLOSE: it was ended by the oracle" % CLOSE_LIMIT_S)
         close = {"windows_asked": asked, "close_s": round(time.monotonic() - started, 2), "ended_by_itself": bool(ended)}
-        for pid in (parent, process.pid):
-            if pid is not None:
-                kill_tree(pid)
+        for target in (*parent_life, process.pid):
+            kill_tree(target)
         result = host._seed_result(binary, index, seed_work, [], seed_work / "none.log", trace, process.pid, True, close,
                                    lambda audit: host.save_audit(audit_dir, name, index, audit))
     except host.TraceError as e:
         result = {"seed": index, "steps": [], "kinds": {}, "files": [], "ours": {}, "trace": {"exited": False}, "problems": ["the trace of the run could not be taken: %s" % e]}
     finally:
         stop_site()
-        for pid in (parent, process.pid if process is not None else None):
-            if pid is not None:
-                kill_tree(pid)
+        for target in (*parent_life, *([] if process is None else [process.pid])):
+            kill_tree(target)
         trace.cleanup()
     result["problems"] = result.get("problems", []) + problems
     return result
 
 
-def kill_tree(pid: int) -> None:
-    """The process `pid` and what is left of its descendants ended (nothing is left of a browser that closed by itself)."""
+def the_lives_of(pids) -> list:
+    """The processes that have the numbers `pids` now. Each keeps its time of birth (`psutil`), so it is not told apart by the number, which the system gives to another process once the owner has ended."""
+    import psutil
+
+    lives = []
+    for pid in pids:
+        try:
+            lives.append(psutil.Process(pid))
+        except psutil.Error:
+            continue
+    return lives
+
+
+def have_ended(lives) -> bool:
+    return not any(life.is_running() for life in lives)
+
+
+def kill_tree(target) -> None:
+    """The process `target` (its pid, or one of `the_lives_of`) and what is left of its descendants ended (nothing is left of a browser that closed by itself)."""
     import psutil
 
     try:
-        parent = psutil.Process(pid)
+        if isinstance(target, int):
+            parent = psutil.Process(target)
+        else:
+            parent = target
+            if not parent.is_running():
+                return
         victims = parent.children(recursive=True) + [parent]
     except psutil.Error:
         return

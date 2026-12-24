@@ -4504,6 +4504,36 @@ def test_the_browser_parent_is_the_oldest_firefox_without_contentproc_that_names
     assert retail.browser_parent_of(profile, processes[:2]) is None
 
 
+def test_a_retail_browser_that_ended_is_ended_when_its_number_was_given_again(monkeypatch):
+    """The close of the retail launch waits for the browsers it asked to close, not for their numbers: a number Windows gave to another process was read as a browser that did not end, and `kill_tree` of that number would end it."""
+    psutil = pytest.importorskip("psutil")
+    killed = []
+
+    class Life:
+        def __init__(self, pid):
+            self.pid, self.running = pid, True
+
+        def is_running(self):
+            return self.running
+
+        def children(self, recursive=False):
+            return []
+
+        def kill(self):
+            killed.append(self.pid)
+
+    monkeypatch.setattr(psutil, "Process", Life)
+    monkeypatch.setattr(psutil, "pid_exists", lambda pid: True)
+    lives = retail.the_lives_of([13, 12])
+    assert not retail.have_ended(lives)
+    for life in lives:
+        life.running = False
+    assert retail.have_ended(lives), "the numbers 13 and 12 are held by other processes now: the two browsers ended"
+    for life in lives:
+        retail.kill_tree(life)
+    assert killed == [], "what has the number now is not ours to end"
+
+
 def test_wait_for_gives_the_value_as_soon_as_it_is_there_and_none_when_the_limit_runs_out():
     clock = [0.0]
     calls = []
