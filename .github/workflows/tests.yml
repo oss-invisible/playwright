@@ -179,4 +179,5 @@ jobs:
             --browser firefox --timeout 90 -p no:rerunfailures -p plugin_ours -v -rf > ../probe.log 2>&1 || status=$?
           echo "PROBE F215 exit=$status passed=$(grep -c ' PASSED' ../probe.log) failed=$(grep -cE ' (FAILED|ERROR)( |$)' ../probe.log)"
           grep -E "^F215 now" ../probe.log || echo "F215 no wrong name seen"
+          echo "--- not passed"; grep -nE "FAILED|ERROR|Error|Timeout|^E  |[0-9]+ (passed|failed)|F215" ../probe.log | head -80
           exit $status
