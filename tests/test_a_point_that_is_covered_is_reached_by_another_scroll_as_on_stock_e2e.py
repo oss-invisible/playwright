@@ -99,7 +99,7 @@ def _told(browser, port):
     for name, act in ACTIONS.items():
         page.goto("http://127.0.0.1:%d/header" % port)
         page.evaluate(UNDER_THE_HEADER)
-        told["header, " + name] = _done(lambda: act(page), lambda: dict(_seen(page.main_frame), scrolled=page.evaluate("scrollY")))
+        told["header, " + name] = _done(lambda act=act: act(page), lambda: dict(_seen(page.main_frame), scrolled=page.evaluate("scrollY")))
     page.goto("http://127.0.0.1:%d/framed" % port)
     child = page.frames[1]
     child.evaluate(UNDER_THE_HEADER)
