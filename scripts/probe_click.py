@@ -55,7 +55,7 @@ def ours(url):
         timed(Actions, name)
     rows = []
     for seed in SEEDS:
-        with InvisiblePlaywright(seed=seed, headless=False) as browser:
+        with InvisiblePlaywright(seed=seed, headless=False, binary_path=os.environ["INVPW_BINARY_PATH"]) as browser:
             page = browser.new_page()
             page.goto(url)
             page.click("#b")
