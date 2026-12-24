@@ -127,3 +127,28 @@ def test_the_same_page_arm_declares_no_gap():
     ours = _ours()
     _shift(ours, "longest_gap", 50)
     assert "longest_gap (" in "\n".join(twin._verdict(_record(), ours, twin.DECLARED["linux", True]))
+
+
+@pytest.mark.parametrize("name, longer, red", [("longest_gap", 0.0, False), ("longest_gap", 1.5, False), ("longest_gap", 1.7, True), ("longest_gap", -1.0, True),
+                                               ("dom_content_loaded", 6.5, False), ("dom_content_loaded", 6.8, True), ("load", 7.7, False), ("load", 7.9, True)])
+def test_the_same_page_arm_under_windows_keeps_floor_and_ceiling_of_the_machines(name, longer, red):
+    ours = _record()
+    for load in ours["loads"]:
+        load["times"]["dom_content_loaded"] += 5
+        load["times"]["load"] += 5
+    for load, theirs in zip(ours["loads"], _record()["loads"]):
+        load["times"][name] = theirs["times"][name] + longer
+    assert any(line.startswith(name + " (") for line in twin._verdict(_record(), ours, twin.DECLARED["win32", True])) == red
+
+
+
+def test_the_longer_gap_the_published_version_has_on_the_same_page_under_windows_is_green():
+    retail = _record()
+    for load in retail["loads"]:
+        load["times"]["longest_gap"] = 6.0
+    ours = copy.deepcopy(retail)
+    for load in ours["loads"]:
+        load["times"]["dom_content_loaded"] += 5
+        load["times"]["load"] += 5
+        load["times"]["longest_gap"] += 1
+    assert twin._verdict(retail, ours, twin.DECLARED["win32", True]) == []

@@ -22,8 +22,8 @@ CONTROL: no finding about ours.
 A time reading that is not declared below: on the first ``DOCUMENT_LOADS`` loads, the exact one-sided rank-sum p that ours is longer, and the p that ours is shorter, are both above ``ALPHA`` (the
 statistics of the twin of the response bodies).
 
-DECLARED DIFFERENCE (F372), what is left of it: ours is longer than retail from ``responseEnd`` to ``domContentLoadedEventEnd`` and to ``loadEventEnd``, and on a new page under Windows and Linux in
-the longest gap of the timer chain. Juggler's modules are imported at the birth of a content process, not at its first document; with that, in run 51581376226 (24 loads of a new page per browser,
+DECLARED DIFFERENCE (F372), what is left of it: ours is longer than retail from ``responseEnd`` to ``domContentLoadedEventEnd`` and to ``loadEventEnd``, and in the longest gap of the timer chain (on a
+new page under Windows and Linux, on the same page under Windows). Juggler's modules are imported at the birth of a content process, not at its first document; with that, in run 51581376226 (24 loads of a new page per browser,
 medians, ms) retail read 26.5 from ``responseEnd`` to ``domContentLoadedEventEnd`` on Linux and 32 on Windows, ours 34.5 and 37 (47 and 47 without it); the gap 12 and 10.5, ours 14 and 14. A
 declared reading is judged on all ``LOADS`` rounds, by the difference ours minus retail of each round, and of those differences the mean of the middle half. It is green from just above the floor to
 the ceiling of ``DECLARED`` and red outside: at or below the floor the difference is gone (the declaration then goes), above the ceiling it has grown.
@@ -41,8 +41,12 @@ one machine each: correlation 0.83 between the difference of ``loadEventEnd`` an
 machines a run can get (gate 51610741143 was red at 21.9, 34.0 and 17.1 ms against 13, 13 and 7). The ceiling is there a ``Share`` of the median of retail over the loads of the same run: the
 mean plus 3.09 standard deviations (99.9% of a normal distribution) of difference over median of retail in 25 jobs, those 24 and the job of that gate, rounded to the nearest 0.05: 0.60, 0.75, 1.30.
 8 jobs with the published engine 77, whose content processes import Juggler at their first document (run 51616303405), read from 0.75 to 1.22 for ``domContentLoadedEventEnd`` and
-from 0.76 to 1.06 for ``loadEventEnd``: losing the import at birth is red on both, not on the gap (0.54 to 1.29). The other ceilings are in ms, from the bootstrap of run 51581376226 and of run
-51577868939 (same page, which the import does not touch), and held in 8 Linux jobs of run 51614764635 (at most 6.8, 7.7 and 3.6 ms against 17, 17 and 7). On Linux the gap of 2 ms is not told
+from 0.76 to 1.06 for ``loadEventEnd``: losing the import at birth is red on both, not on the gap (0.54 to 1.29). The ceilings on Linux new page are in ms, from the bootstrap of run 51581376226, and held in 8 Linux jobs of run 51614764635 (at
+most 6.8, 7.7 and 3.6 ms against 17, 17 and 7); those of the same page on Linux come from run 51577868939. On the same page under Windows the difference does not grow with the machine (retail
+reads a longest gap of 6 or 7 ms in every job), so floor and ceiling are in ms, from 24 jobs of the engine 78, one machine each (run 51620968407): mean of the middle half of each job, then mean
++-3.09 standard deviations over the jobs, rounded to 0.1 ms. ``domContentLoadedEventEnd`` 5.11 (sd 0.50), ceiling 6.6; ``loadEventEnd`` 5.51 (sd 0.74), ceiling 7.8; longest gap 0.39 (sd 0.40),
+floor -0.9, ceiling 1.6. 8 jobs with the published engine 77 (run 51620972832) read 4.71, 5.59 and 0.80: the difference is there in the published version. 8 Linux jobs of run 51620968407 read
+1.90, 2.10 and 0.26, and the gap of the same page is not declared there. On Linux the gap of 2 ms is not told
 from zero with certainty, so its floor is -1: only its growth, or ours shorter, is red.
 stock-test: tests/test_a_long_page_reads_the_same_with_translations_off_as_on_retail_e2e.py::test_a_long_page_in_another_language_reads_as_on_retail
 """
@@ -83,12 +87,11 @@ class Share(float):
 
 #: What F372 declares, per (system, arm): for each declared reading the floor in ms and the ceiling, in ms or a ``Share``, of the mean of the middle half of the per-round differences ours minus
 #: retail (module docstring).
-_SAME_PAGE = {"dom_content_loaded": (0, 7), "load": (0, 7)}
 DECLARED = {
     ("win32", False): {"dom_content_loaded": (0, Share(0.60)), "load": (0, Share(0.75)), "longest_gap": (0, Share(1.30))},
     ("linux", False): {"dom_content_loaded": (0, 17), "load": (0, 17), "longest_gap": (-1, 7)},
-    ("win32", True): _SAME_PAGE,
-    ("linux", True): _SAME_PAGE,
+    ("win32", True): {"dom_content_loaded": (0, 6.6), "load": (0, 7.8), "longest_gap": (-0.9, 1.6)},
+    ("linux", True): {"dom_content_loaded": (0, 7), "load": (0, 7)},
 }
 #: The tick at which retail may load a most visited page in the background (F383), in seconds: ``SYSTEM_TICK_INTERVAL`` of ``SystemTickFeed.sys.mjs``.
 BACKGROUND_TICK_S = 300
