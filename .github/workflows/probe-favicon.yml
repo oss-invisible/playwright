@@ -95,10 +95,19 @@ jobs:
           FF78="$(find "$RUNNER_TEMP/e78/tree" -maxdepth 3 -type f -name firefox | head -1)"
           test -x "$FF78"
           echo "FF78=$FF78" >> "$GITHUB_ENV"
+
+      - name: The core and the seal of that candidate (the engine of the round has the seal of firefox-77)
+        timeout-minutes: 5
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip install --no-deps --force-reinstall "git+https://github.com/oss-invisible/core@0ff6b6e09c8289bb121850946c6e7cd92cbdc4d1"
+          INVISIBLE_CORE_AUTOFIX=off INVISIBLE_CORE_PIN=allow python -m invisible_core seal --binary "$FF78" --tag firefox-78-candidate -o "$RUNNER_TEMP/e78/engine.seal.json"
+          { echo "INVISIBLE_SEAL_FILE=$RUNNER_TEMP/e78/engine.seal.json"; echo "INVISIBLE_CORE_PIN=allow"; echo "INVISIBLE_CORE_AUTOFIX=off"; } >> "$GITHUB_ENV"
       - name: The probe
         timeout-minutes: 55
         env:
           PYTHONUNBUFFERED: "1"
           PROBE_ROAD: ${{ matrix.road }}
           PROBE_RUNNER: ${{ matrix.runner }}
-        run: xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" env PYTHONPATH=tests INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u scripts/probe_fetchstart.py
+        run: xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" env PYTHONPATH=tests INVPW_BINARY_PATH="$FF78" STEALTHFOX_E2E_BINARY="$FF78" python -u scripts/probe_fetchstart.py
