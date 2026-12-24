@@ -25,11 +25,14 @@ from urllib.parse import parse_qs, urlsplit
 WORKERS = 3
 BLOCK = 40
 SECONDS = 720
-SCHEDULE = [("stock", True), ("stock-prefs", True), ("ours", True),
-            ("stock", False), ("stock-prefs", False), ("ours", False)]
+SCHEDULE = [("stock", True), ("stock-prefs", True), ("ours", True), ("stock-lna", True),
+            ("stock", False), ("stock-prefs", False), ("ours", False), ("stock-lna", False)]
 
 ARRIVED = {}  # (id, n) -> perf_counter of the arrival
 PORTS = {}
+
+
+SERVED = []
 
 
 def page_a():
@@ -84,6 +87,7 @@ class Handler(BaseHTTPRequestHandler):
         elif url.path == "/frame":
             self.reply(200, b"<!doctype html><p>frame</p><script>fetch('/r?k=f').catch(() => {})</script>", "text/html")
         elif url.path == "/r":
+            SERVED.append((ident, parse_qs(url.query).get("k", [""])[0]))
             self.reply(200, b"ok")
         else:
             self.reply(404)
@@ -141,7 +145,7 @@ def one_trial(context, page, ident):
     try:
         tab.wait_for_function("window.__done === true")
     except Exception:
-        print("STUCK", ident, tab.evaluate("() => [document.readyState, window.__seen, performance.getEntriesByType('resource').map(e => e.name.split('/').pop() + ':' + Math.round(e.duration))]"), flush=True)
+        print("STUCK", ident, "served", sorted(k for i, k in SERVED if i == ident), tab.evaluate("() => [document.readyState, window.__seen, performance.getEntriesByType('resource').map(e => e.name.split('/').pop() + ':' + Math.round(e.duration))]"), flush=True)
         raise
     closed = time.time()
     tab.close()
@@ -193,9 +197,11 @@ def run_block(pw, binary, leg, routed, block, worker, out, deadline, trials, err
             os.makedirs(os.environ["INVISIBLE_JUGGLER_TRACE_DIR"], exist_ok=True)
         if leg == "stock":
             browser = pw.firefox.launch(env=dict(os.environ))
-        elif leg == "stock-prefs":
+        elif leg in ("stock-prefs", "stock-lna"):
             from invisible_core.config import get_default_stealth_prefs
             prefs = get_default_stealth_prefs(seed=1, locale="en-US", timezone="Europe/Rome", invisible_libraries=False)
+            if leg == "stock-lna":
+                prefs = dict(prefs, **{"network.lna.enabled": True, "network.lna.blocking": True})
             browser = pw.firefox.launch(env=dict(os.environ), firefox_user_prefs=prefs)
         else:
             from invisible_playwright._juggler.remote import launch_server
