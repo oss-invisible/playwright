@@ -84,6 +84,7 @@ from _session_end import EndingPlaywright
 from invisible_playwright._juggler import server as juggler_server
 
 import _doh_servers as ds
+from _lab_timeline import timeline
 import _trap_policy
 from _doh_servers import CONFIRMATION_TIMEOUT_PREF, DOH_BOOTSTRAP, QTYPE_A, DohGateway, FakeDoh, provider_prefs_confirmed_under_any_load
 from _http_proxy import HttpProxy, basic
@@ -164,6 +165,7 @@ def _why(doh, *proxies):
         lines.append("%s CONNECTs: %s" % (p.name, p.connects))
         if getattr(p, "refused", None):
             lines.append("%s refused: %s" % (p.name, p.refused))
+    lines.append(timeline(doh, [p for p in proxies if hasattr(p, "connect_times") or hasattr(p, "records")]))
     return "\n  " + "\n  ".join(lines)
 
 

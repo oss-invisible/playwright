@@ -387,6 +387,8 @@ class FakeDoh:
         self.queries: List[DohQuery] = []
         #: ``(name, type, time)`` of every query, in the order it arrived: ``time`` is ``time.perf_counter()`` when the query was read, before it is held or answered, on the clock of ``sent`` and of the lab proxies (:meth:`arrived_at`).
         self.arrivals: List[Tuple[str, int, float]] = []
+        #: ``(name, type, time)`` of every question the client cancelled, on the same clock (``cancelled`` says how long it was held).
+        self.cancelled_at: List[Tuple[str, int, float]] = []
         #: The same questions, in the same order, as (name, type, connection): ``connection`` is what the one that handed the
         #: socket to :meth:`serve` called it (the index of the control connection of the gateway that carried the CONNECT to this
         #: DoH; None for a socket nobody named). It says WHICH connection carried each question, exactly, with no guess from ports.
@@ -695,6 +697,7 @@ class FakeDoh:
             name, qtype, via, _outcome = reply.record
             with self._lock:
                 self.cancelled.append(DohAnswer(name, qtype, via, CANCELLED, time.perf_counter() - received))
+                self.cancelled_at.append((name, qtype, time.perf_counter()))
                 self._changed.notify_all()
 
     def _record_server_closed(self, reply: _Reply, received: float) -> None:
@@ -1008,6 +1011,8 @@ class DohGateway(Gateway):
         self.refused: List[Tuple[str, int]] = []
         #: ``(event, host, port)`` of every CONNECT, in the order the requests were read; the event is :func:`lab_event`, taken before any reply.
         self.connect_events: List[Tuple[int, str, int]] = []
+        #: ``(time.perf_counter(), host, port)`` of every CONNECT, on the clock of ``FakeDoh.sent`` (for the message of a red test).
+        self.connect_times: List[Tuple[float, str, int]] = []
         #: How many connections were accepted, and the monotonic time of each.
         self.accepted_at: List[float] = []
         self.killed = False
@@ -1057,6 +1062,7 @@ class DohGateway(Gateway):
     # --- CONNECT ---------------------------------------------------------------------------------------------------
     def _connect(self, c: socket.socket, host: str, port: int) -> None:
         self.connect_events.append((lab_event(), host, port))
+        self.connect_times.append((time.perf_counter(), host, port))
         if (host, port) in DOH_TARGETS:
             self.connects.append((host, port))
             if self.doh_connect_delay:
