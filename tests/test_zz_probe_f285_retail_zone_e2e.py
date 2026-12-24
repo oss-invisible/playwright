@@ -77,8 +77,6 @@ def test_probe_retail_realms_after_a_change_of_the_system_zone():
                 return seen["after"]["own"]["offset"] == -330
 
             changed = wait_until(moved, DEADLINE_S, lambda: driver.wait_for_timeout(100))
-            driver.wait_for_timeout(2000)
-            seen["later"] = values()
     finally:
         _zone(found)
     raise AssertionError("MEASURE own_followed=%s %s" % (changed, json.dumps(seen)))

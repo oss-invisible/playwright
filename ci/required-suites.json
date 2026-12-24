@@ -402,15 +402,14 @@
    "linux",
    "windows"
   ],
-  "min_tests": 5,
+  "min_tests": 4,
   "needs_retail": [
    "linux",
    "windows"
   ],
   "exact": true,
   "tests": [
-   "tests/test_a_tooltip_opens_at_the_pointer_e2e.py",
-   "tests/test_zz_probe_f285_retail_zone_e2e.py"
+   "tests/test_a_tooltip_opens_at_the_pointer_e2e.py"
   ],
   "marker": "e2e",
   "needs_root": false,
@@ -1797,7 +1796,7 @@
   "os": [
    "linux"
   ],
-  "min_tests": 254,
+  "min_tests": 255,
   "needs_retail": [
    "linux"
   ],
@@ -1888,7 +1887,8 @@
    "tests/test_webcodecs_h264_times_are_those_of_windows_e2e.py",
    "tests/test_webgpu_canvas_readback_is_noised_e2e.py",
    "tests/test_webgpu_external_texture_e2e.py",
-   "tests/test_window_occlusion_e2e.py"
+   "tests/test_window_occlusion_e2e.py",
+   "tests/test_zz_probe_f285_retail_zone_e2e.py"
   ],
   "marker": "e2e",
   "needs_root": false,
@@ -2261,7 +2261,7 @@
   "os": [
    "windows"
   ],
-  "min_tests": 207,
+  "min_tests": 208,
   "exact": true,
   "tests": [
    "tests/test_a_change_of_the_language_in_the_persona_file_is_one_languagechange_in_a_window_and_a_dedicated_worker_e2e.py",
@@ -2292,7 +2292,8 @@
    "tests/test_same_document_goto_e2e.py",
    "tests/test_the_windowless_viewport_and_screen_origin_read_retail_e2e.py",
    "tests/test_voices_as_retail_e2e.py",
-   "tests/test_webgl_declared_limits_e2e.py"
+   "tests/test_webgl_declared_limits_e2e.py",
+   "tests/test_zz_probe_f285_retail_zone_e2e.py"
   ],
   "marker": "e2e",
   "needs_root": false,
