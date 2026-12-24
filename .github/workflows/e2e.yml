@@ -85,7 +85,7 @@ jobs:
               if (re.search("_retail_reference|run_twin", text) or any(n in path for n in ours)) and not any(n in path for n in network):
                   want.add(path)
           out = set()
-          for row in json.load(open("ci/required-suites.json", encoding="utf-8"))["suites"]:
+          for row in json.load(open("ci/required-suites.json", encoding="utf-8")):
               if system in row.get("os", []):
                   out.update(t for t in row.get("tests", []) if t.split("::")[0] in want)
           out.add("tests/test_the_release_of_a_click_leaves_the_popup_as_on_retail_e2e.py")
