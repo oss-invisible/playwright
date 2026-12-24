@@ -138,3 +138,16 @@ def test_a_site_whose_ipv6_is_silent_at_the_exit_opens_over_ipv4(f94):
     with _silent_ipv6_site():
         ours = f94.ours_behind_the_proxy("ours-silent-ipv6")
     assert ours == [4], ours
+
+
+def test_probe_thresholds(f94):
+    read = []
+    for milliseconds in (30, 40, 45, 55, 60, 80, 100):
+        for rep in range(3):
+            with _netem("px", milliseconds, keep=("lan0",)):
+                ours = f94.ours_behind_the_proxy("probe-ours-%d-%d" % (milliseconds, rep))
+            with _netem("cli46", milliseconds):
+                retail = f94.retail_direct("probe-retail-%d-%d" % (milliseconds, rep))
+            read.append((milliseconds, "ours", ours, "retail", retail))
+            print("PROBE", read[-1], flush=True)
+    assert False, "PROBE %s" % read
