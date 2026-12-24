@@ -7420,5 +7420,16 @@
   "fix": "oss-invisible/playwright@123bdc56cbea3c993c7d84542cb732830938e35b",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_the_times_of_h264_frames_follow_a_delivery_order.py::test_the_other_succession_the_stock_firefox_gives_is_of_a_delivery_order",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the e2e of the H.264 times was red on Windows now and then: it took one succession of times as the expected one, and stock Firefox 159 gives another one in 1 decode of 200",
+  "fix": "oss-invisible/playwright@be59736a38646560cc087ce11c2decf23e284f03",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
  }
 ]
