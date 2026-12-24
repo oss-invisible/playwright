@@ -19,7 +19,7 @@ CORE = {
     "140": [("_geoip_db.py", "    if _CHECKED_THIS_PROCESS:\n        return False\n    return _state_is_due()", "    return True"),
             ("_geoip_db.py", "    return _asset.state_is_due(_geoip_root(), GEOIP_CHECK_INTERVAL_S)", "    return True")],
     "182": [("download.py", 'return [a["url"], direct]', "return [direct]")],
-    "324": [("download.py", "\nDOWNLOAD_ATTEMPTS = 3\n", "\nDOWNLOAD_ATTEMPTS = 1\n")],
+    "324": [("download.py", "_download_file(sources, archive_path, progress=progress)", "_download_file(sources, archive_path, progress=progress, attempts=1)")],
     "349": [("download.py", "def sweep_orphaned_tmp(root: Path | None = None) -> list:\n", "def sweep_orphaned_tmp(root: Path | None = None) -> list:\n    return []\n")],
     "373": [("download.py", '    raw = getattr(r, "raw", None)\n    read = getattr(raw, "read1", None)\n',
              '    yield from r.iter_content(chunk_size)\n    return\n    raw = getattr(r, "raw", None)\n    read = getattr(raw, "read1", None)\n')],
@@ -40,6 +40,8 @@ def _change(package: Path, changes: list) -> None:
         text = path.read_text(encoding="utf-8")
         assert old in text, f"{name}: not there: {old!r}"
         path.write_text(text.replace(old, new), encoding="utf-8")
+        for stale in path.parent.glob("__pycache__/" + path.stem + ".*.pyc"):    # a same-length edit within a second keeps a pyc valid
+            stale.unlink()
 
 
 def apply(python: str) -> None:

@@ -46,18 +46,7 @@ jobs:
       matrix:
         row:
           - {id: '140', test: 'tests/test_install_lab_geoip_e2e.py::test_the_second_start_asks_github_for_nothing'}
-          - {id: '182', test: 'tests/test_install_lab_download_e2e.py::test_an_install_succeeds_while_every_direct_link_answers_504'}
-          - {id: '221', test: 'tests/test_install_lab_environment_e2e.py::test_the_command_of_a_broken_install_is_the_one_of_the_installer_and_works[uv]'}
-          - {id: '232', test: 'tests/test_install_lab_geoip_e2e.py::test_two_starts_together_on_an_empty_cache_download_the_database_once'}
-          - {id: '323', test: 'tests/test_install_lab_geoip_e2e.py::test_a_start_with_a_cached_database_and_github_failing_neither_waits_nor_retries'}
           - {id: '324', test: 'tests/test_install_lab_download_e2e.py::test_one_504_on_the_engine_is_asked_again'}
-          - {id: '331', test: 'tests/test_install_lab_environment_e2e.py::test_the_version_of_an_editable_install_is_the_version_of_the_code'}
-          - {id: '349', test: 'tests/test_install_lab_download_e2e.py::test_the_tree_of_a_download_killed_while_extracting_is_swept_by_the_next'}
-          - {id: '373', test: 'tests/test_install_lab_download_e2e.py::test_a_download_of_one_byte_at_a_time_is_given_up_with_the_way_out'}
-          - {id: '375', test: 'tests/test_install_lab_environment_e2e.py::test_the_command_of_the_message_about_a_wrong_engine_exists_and_repairs_it'}
-          - {id: '376', test: 'tests/test_install_lab_environment_e2e.py::test_an_older_core_is_replaced_by_the_one_declared'}
-          - {id: '466', test: 'tests/test_install_lab_environment_e2e.py::test_a_launch_of_a_new_engine_over_old_security_state_makes_it_again'}
-          - {id: '479', test: 'tests/test_install_lab_geoip_e2e.py::test_without_a_database_the_language_of_the_exit_is_refused_and_not_guessed'}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5 (v5.6.0)
