@@ -26,6 +26,7 @@ dependency of this package, so the files are read as text: jobs by their header 
 """
 from __future__ import annotations
 
+import hashlib
 import os
 import re
 import shutil
@@ -73,6 +74,16 @@ def needs_of(code):
     return set(re.findall(r"[A-Za-z0-9_-]+", block.group(1))) if block else set()
 
 
+NETWORK = re.compile(r"\bapt(-get)?\b[^|;&]*\b(update|install|download)\b|\bpip\b[^|;&]*\b(download|install)\b|\bcurl\b|\bwget\b")
+LIMITED = re.compile(r"(^|\|\| )(limited [0-9]+ |timeout )|--max-time|--print-uris")
+
+
+def unlimited_fetches(code):
+    """The lines that read the network with no time limit of their own: apt's timeouts end a connection that gives no byte, not one that trickles nor a method
+    that stays mute (`apt-get download` printed nothing for 19 minutes and the job died at its limit, with no package and no address in the log)."""
+    return [s for s in (line.strip() for line in code.splitlines()) if not s.startswith(("#", "echo ")) and NETWORK.search(s) and not LIMITED.search(s)]
+
+
 def deps_violations(text):
     """What linux-deps.yml breaks: the repository of the closure, built from the archive only when the entry is missing."""
     bad = []
@@ -85,8 +96,10 @@ def deps_violations(text):
     # run (the builds of one release are mixed in a run); the closure read one package at a time took 13 minutes from a slow mirror.
     for need, why in (("Provides: (.*, )?$e", "a root may be a name a package of the repository provides"),
                       ('RELEASE="${ImageVersion%%.*}"', "the entry is per release of the image, not per build"),
-                      ("xargs -n 20 -P 8 apt-get download", "the closure is downloaded 8 at a time"),
-                      ("apt-get download -qq -o Acquire::Retries=5", "each fetch of the closure retries 5 times"),
+                      ('xargs -n 4 -P 8 bash "$RUNNER_TEMP/linux-deps-fetch.sh"', "the closure is downloaded 8 at a time"),
+                      ("--speed-limit 20000 --speed-time 30 --max-time 150", "a try ends on a connection that trickles or lasts too long"),
+                      ("for try in 1 2; do", "a package is tried again, on every address of the archive"),
+                      ("Not downloaded, package and address", "a stopped download names each package and its address"),
                       ("MB in $((T1 - T0)) s", "the MB and seconds of the download are logged"),
                       ("Reverse Provides:", "a root only provided is resolved to its provider (apt-cache depends does not walk from a virtual root)"),
                       ("not by one package", "a root provided by more than one package is refused"),
@@ -95,6 +108,7 @@ def deps_violations(text):
             bad.append("%s: %s: `%s` is missing" % (LINUX_DEPS, why, need))
     if "$ImageVersion-$SHA" in code:
         bad.append("%s: the entry is keyed by the image build ($ImageVersion), so it misses whenever the builds of a release are mixed" % LINUX_DEPS)
+    bad += ["%s: a read of the network with no time limit: %s" % (LINUX_DEPS, line) for line in unlimited_fetches(code)]
     if "--download-only" in code:
         bad.append("%s: `--download-only` fetches only what the image lacks; the repository holds the whole closure" % LINUX_DEPS)
     for step in re.split(r"(?m)^      - ", code)[1:]:
@@ -315,6 +329,27 @@ def test_a_root_that_is_a_package_stays_one_when_apt_cache_still_writes_after_th
     assert ran.returncode == 0
 
 
+@pytest.mark.parametrize("answers, code, said", [
+    ("*archive.ubuntu.com*) false ;;\n    *) printf deb > \"$out\" ;;", 0, ""),
+    ("*) false ;;", 255, "ERROR: xz was not downloaded from any address of the archive"),
+])
+def test_a_package_that_one_address_does_not_give_is_taken_from_the_next_and_none_is_named(tmp_path, answers, code, said):
+    """The fetch script of linux-deps.yml on a stand-in curl: azure's address fails, archive.ubuntu.com answers for security.ubuntu.com too, and with no
+    answer at all the package and the address apt gave are in the error."""
+    found = re.search(r"(?ms)^          cat > \"\$RUNNER_TEMP/linux-deps-fetch.sh\" <<'SH'\n(.*?)^          SH\n", deps_text())
+    assert found, "the fetch script is not found in linux-deps.yml"
+    fetch = "".join(line[10:] + "\n" for line in found.group(1).splitlines())
+    curl = 'curl() { local out="" url="${@: -1}"; while [ $# -gt 1 ]; do [ "$1" = -o ] && out="$2"; shift; done\n  case "$url" in\n    ' + answers + "\n  esac\n}\n"
+    curl = curl.replace("*archive.ubuntu.com*) false", "*azure.archive.ubuntu.com*) false")
+    (tmp_path / "fetch.sh").write_bytes((curl + fetch).encode("utf-8"))
+    digest = hashlib.sha256(b"deb").hexdigest()
+    ran = subprocess.run([_bash(), "fetch.sh", "mirror+file:/etc/apt/apt-mirrors.txt/pool/main/x/xz_1_amd64.deb", "xz_1_amd64.deb", "3", "SHA256:" + digest],
+                         cwd=tmp_path, capture_output=True, text=True, timeout=60)
+    assert ran.returncode == code, ran.stdout + ran.stderr
+    assert said in ran.stdout
+    assert (tmp_path / "xz_1_amd64.deb").exists() == (code == 0)
+
+
 def test_linux_deps_yml_builds_the_repository_and_reads_the_archive_only_when_the_entry_is_missing():
     assert deps_violations(deps_text()) == []
 
@@ -323,11 +358,13 @@ def test_linux_deps_yml_builds_the_repository_and_reads_the_archive_only_when_th
     ("apt-cache depends --recurse --no-recommends", "apt-cache depends --no-recommends", "apt-cache depends --recurse"),
     ("apt-ftparchive packages . > Packages", "true", "apt-ftparchive packages"),
     ("is not in the repository", "is missing", "is not in the repository"),
-    ("apt-get download -qq", "apt-get download --download-only -qq", "--download-only"),
+    ("apt-get download --print-uris", "apt-get download --download-only --print-uris", "--download-only"),
     ('for group in ("tools", "firefox")', 'for group in ("tools",)', "for group"),
     ("Provides: (.*, )?$e", "Provides: none", "provides"),
     ('RELEASE="${ImageVersion%%.*}"', 'RELEASE="$ImageVersion"', "release of the image"),
-    ("xargs -n 20 -P 8 apt-get download", "xargs -n 20 -P 1 apt-get download", "8 at a time"),
+    ("xargs -n 4 -P 8 bash", "xargs -n 4 -P 1 bash", "8 at a time"),
+    ('limited 180 "apt-get update" sudo', "sudo", "no time limit"),
+    ("--max-time 150", "", "trickles or lasts"),
     ('echo "key=linux-deps-$ImageOS-$RELEASE-$SHA"', 'echo "key=linux-deps-$ImageOS-$ImageVersion-$SHA"', "image build"),
     ("      - name: A new image or list - the repository from Ubuntu's archive, once\n        if: steps.restore.outputs.cache-hit != 'true'\n",
      "      - name: A new image or list - the repository from Ubuntu's archive, once\n", "reads the archive"),
