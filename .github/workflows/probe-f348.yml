@@ -34,6 +34,9 @@ jobs:
           git worktree add --detach pub "$(git rev-parse 'v77.65.2^{commit}')"
           python -m pip install ./pub
           python -m pip install --force-reinstall --no-deps ./w
+          if [ '${{ matrix.ref.sha }}' != v77.65.2 ]; then
+            python -m pip install --force-reinstall --no-deps "git+https://github.com/oss-invisible/core@37a918bad87ac771c6dde5ed9fc7ecb9255ce184"
+          fi
           printf 'INVISIBLE_CORE_PIN=allow\nINVISIBLE_CORE_AUTOFIX=off\n' >> "$GITHUB_ENV"
           python -m pip show invisible-core invisible-playwright 2>/dev/null | grep -E "^(Name|Version)"
       - name: System deps
