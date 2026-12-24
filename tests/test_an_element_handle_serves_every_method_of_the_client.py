@@ -205,7 +205,7 @@ def test_the_element_is_the_root_of_the_first_frame_hop_only(page, element):
     answer = element.call("querySelector", {"selector": "iframe >> internal:control=enter-frame >> li"})
     owner_query = page.injected.call.call_args_list[0]
     assert owner_query.args[2] == {"objectId": "el-1"} and owner_query.args[3] == "iframe"
-    page.injected.query_selector.assert_called_once_with("payment", "li")
+    page.injected.query_selector.assert_called_once_with("payment", "li", strict=False)
     inner = handle_of(page, answer["element"])
     assert inner.object_id == "inner-1" and inner.frame is page.frame_for("payment")
 
