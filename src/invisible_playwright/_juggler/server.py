@@ -1488,6 +1488,15 @@ class ElementHandleDispatcher(Dispatcher):
             **self._act_args(params))
         return None
 
+#: The JavaScript MIME type essences of the MIME Sniffing standard (`nsContentUtils::IsJavascriptMIMEType`)
+_JAVASCRIPT_MIME_TYPES = frozenset({
+    "application/ecmascript", "application/javascript", "application/x-ecmascript", "application/x-javascript",
+    "text/ecmascript", "text/javascript", "text/javascript1.0", "text/javascript1.1", "text/javascript1.2",
+    "text/javascript1.3", "text/javascript1.4", "text/javascript1.5", "text/jscript", "text/livescript",
+    "text/x-ecmascript", "text/x-javascript",
+})
+
+
 class FrameDispatcher(Dispatcher):
     TYPE = "Frame"
     #: The methods answered on the worker that takes them, each with why (`Dispatcher.AT_ONCE`); every other one of METHODS answers later.
@@ -2919,9 +2928,21 @@ class FrameDispatcher(Dispatcher):
         A script given as `content` has no address of its own, and Firefox has no way for an inline script to pass a
         policy: it goes as a `blob:` of the page's origin, made in the caller's world, so the element carries a `src`
         where a tag without `bypass_csp` carries its text.
+
+        Only a script that RUNS needs that address. Any other `type` is a data block: the policy does not look at it and
+        it fires neither `load` nor `error`, so it goes in with its text. Speculation rules are such a block in a release
+        Firefox (`dom.speculation_rules.enabled` is Nightly only: StaticPrefList.yaml:5369, ScriptElement.cpp:264-282).
+        An import map given as `content` is refused: it can neither pass as a `blob:` nor in line without a violation the
+        page reads.
         """
         blob = None
-        if tag == "script" and url is None:
+        #: `kind` as Gecko reads the attribute (`ScriptElement::GetScriptType`, `MaybeProcessScript`)
+        essence = kind.strip("\t\n\f\r ").lower()
+        if tag == "script" and url is None and essence == "importmap":
+            raise ProtocolException(
+                "bypass_csp: add_script_tag(content=, type=%r) is refused: the page's Content Security Policy applies to "
+                "it and it cannot be given an address, so inserting it would be a violation the page sees" % kind)
+        if tag == "script" and url is None and (essence == "module" or essence in _JAVASCRIPT_MIME_TYPES):
             blob = self.injected.evaluate_in_caller(
                 self.frame_id,
                 "URL.createObjectURL(new Blob([%s], {type: 'text/javascript;charset=utf-8'}))" % _js_string(content))

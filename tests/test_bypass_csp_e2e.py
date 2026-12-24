@@ -245,6 +245,17 @@ def test_bypass_csp_lets_the_client_through_and_leaves_the_page_policy_in_force(
                 stack, current = page.evaluate("() => window.where")
                 assert current == "SCRIPT"
                 assert re.match(r"^@blob:%s/[0-9a-f-]+:\d+:\d+\n?$" % re.escape(site.base), stack), stack
+                # a data block runs nothing: it goes in with its text, at once, and the policy has nothing to say of it
+                block = page.add_script_tag(content='{"a":1}', type="application/json")
+                assert block.evaluate("e => [e.isConnected, e.type, e.textContent, e.getAttribute('src')]") == [
+                    True, "application/json", '{"a":1}', None], path
+                assert page.evaluate("() => window.violationsNow()") == seen, "%s: a data block was a violation" % path
+                # the policy reads an import map, and there is no address to give it: refused, nothing inserted
+                tags_before = page.evaluate("() => document.scripts.length")
+                with pytest.raises(Error, match="bypass_csp"):
+                    page.add_script_tag(content='{"imports":{}}', type="importmap")
+                assert page.evaluate("() => [document.scripts.length, window.violationsNow()]") == [tags_before, seen], path
+
                 page.add_script_tag(content="throw new Error('boom')")
                 filename, stack = page.evaluate("() => window.failures[window.failures.length - 1]")
                 assert filename.startswith("blob:" + site.base), filename
