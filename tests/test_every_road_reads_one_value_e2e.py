@@ -16,6 +16,7 @@ import sys
 import pytest
 
 sys.path.insert(0, os.path.dirname(__file__))
+from _focus_evidence import focus_evidence  # noqa: E402
 from _coherence import (BEFORE_78_ON_LINUX, KEYS, KEYS_JS, LINUX_FAMILIES, PREFS, SEEDS, WINDOWS_FAMILIES, disagreements,  # noqa: E402
                         key_mismatches, served, undeclared, unread, verdicts, walk)
 from _retail_reference import PlaywrightDriver, RetailDriver, RetailSession, retail_executable  # noqa: E402
@@ -116,13 +117,14 @@ def _read(firefox_binary, seed: int, locale: str, init_script: str = None) -> di
     """One launch and one walk of the page. A falsified road still gives every name."""
     from invisible_playwright import InvisiblePlaywright
 
-    with served() as (sites, top):
+    with served() as (sites, top), focus_evidence("seed%d_%s" % (seed, locale)) as focus:
         with InvisiblePlaywright(seed=seed, binary_path=firefox_binary, humanize=False, headless=True,
                                  locale=locale, timezone=ZONE, extra_prefs=PREFS) as browser:
             context = browser.new_context()
             if init_script:
                 context.add_init_script(init_script)
-            reads = walk(PlaywrightDriver(context.new_page(), None), sites, top)
+            with focus.on_red():
+                reads = walk(PlaywrightDriver(context.new_page(), None), sites, top)
     assert not unread(reads), "(road, name) not read: %r" % unread(reads)
     return reads
 
