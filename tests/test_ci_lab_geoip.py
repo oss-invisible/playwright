@@ -55,13 +55,17 @@ def test_every_reader_of_maxminddb_opens_it(database, mode):
     assert record["country"]["iso_code"] == "DE" and record["location"]["time_zone"] == "Europe/Berlin"
 
 
+#: The zones of the table that a Windows PC names another way (CLDR windowsZones, the name Windows shows for the territory: IN, India Standard Time, is Asia/Calcutta; AU, AUS Eastern Standard Time, is Australia/Sydney): the core declares that name.
+WINDOWS_NAMES = {"Asia/Kolkata": "Asia/Calcutta", "Australia/Melbourne": "Australia/Sydney"}
+
+
 def test_the_core_reads_what_it_reads_from_it(database):
     from invisible_core._geo import ip_to_coordinates, ip_to_country, ip_to_timezone
 
     for cidr, (country, zone, lat, lon) in lab.NETWORKS.items():
         ip = cidr.split("/")[0].rsplit(".", 1)[0] + ".5"
         assert ip_to_country(ip, database) == country
-        assert ip_to_timezone(ip, database) == zone
+        assert ip_to_timezone(ip, database) == WINDOWS_NAMES.get(zone, zone)
         assert ip_to_coordinates(ip, database) == (lat, lon)
 
 
@@ -77,7 +81,7 @@ def test_the_core_reads_the_ipv6_networks_of_the_lab_and_they_are_global_unicast
         for offset in (2, (1 << 64) + 2):      # a client of the first /64, and a router of the link /64
             ip = str(network.network_address + offset)
             assert ip_to_country(ip, database) == country
-            assert ip_to_timezone(ip, database) == zone
+            assert ip_to_timezone(ip, database) == WINDOWS_NAMES.get(zone, zone)
             assert ip_to_coordinates(ip, database) == (lat, lon)
         assert network.network_address in ipaddress.ip_network(lab.addr6(0x3000, 0, 0, 0, 0, 0, 0, 0) + "/5"), "%s is outside 3000::/5" % cidr
         assert not network.overlaps(ipaddress.ip_network(lab.addr6(0x2001, 0xDB8, 0, 0, 0, 0, 0, 0) + "/32")), "%s overlaps the documentation range" % cidr
