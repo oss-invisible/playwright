@@ -685,6 +685,12 @@ class Lab:
                     self.request = outer.site_context.wrap_socket(self.request, server_side=True)    # the handshake is made in the thread of the connection
                 super().setup()
 
+            def parse_request(self) -> bool:
+                # a ClientHello on the plain server raises nothing (it is answered 400) and the browser only says nssFailure2: the lab says it in its list of failed handshakes
+                if not self.tls and self.raw_requestline[:1] == b"\x16":
+                    outer.tls_errors.append("port %d: a TLS ClientHello reached the plain server" % self.server.server_address[1])
+                return super().parse_request()
+
             def do_GET(self) -> None:  # noqa: N802
                 outer.requests.append({"scheme": "https" if self.tls else "http", "port": self.server.server_address[1], "host": self.headers.get("Host", ""), "path": self.path})
                 body = PAGE.encode() if self.path == "/" else b"x"
