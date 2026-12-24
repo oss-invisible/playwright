@@ -153,7 +153,8 @@ def test_a_long_page_in_another_language_reads_as_on_retail(firefox_binary, monk
     monkeypatch.setenv("MOZ_REMOTE_ALLOW_SYSTEM_ACCESS", "1")
     executable = retail_executable()
     with _Site() as retail_site, _Site() as ours_site:
-        session = RetailSession(executable, CASES[CASE][0])
+        # Marionette's recommended prefs turn translations off (remote/shared/RecommendedPreferences.sys.mjs:219): this reference reads them as a user's Firefox has them.
+        session = RetailSession(executable, CASES[CASE][0], prefs={"remote.prefs.recommended": False})
         _reference(session.__enter__)
         try:
             retail_driver = _reference(lambda: RetailDriver(session))
