@@ -33,7 +33,9 @@ jobs:
       - name: The client of this arm
         run: |
           git worktree add --detach w "$(git rev-parse '${{ matrix.arm.wrapper }}^{commit}')"
-          python -m pip install ./w
+          git worktree add --detach pub "$(git rev-parse 'v77.65.2^{commit}')"
+          python -m pip install ./pub
+          python -m pip install --force-reinstall --no-deps ./w
           python -m pip install --force-reinstall --no-deps "git+https://github.com/oss-invisible/core@${{ matrix.arm.core }}"
           printf 'INVISIBLE_CORE_PIN=allow\nINVISIBLE_CORE_AUTOFIX=off\n' >> "$GITHUB_ENV"
           python -m pip show invisible-core invisible-playwright 2>/dev/null | grep -E "^(Name|Version)"
