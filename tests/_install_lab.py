@@ -242,6 +242,29 @@ def _hosts_write(data: bytes) -> None:
 
 
 @contextlib.contextmanager
+def nobody_listens(port: int = 443, addresses=tuple(f"127.0.0.{last}" for last in range(2, 41))):
+    """A loopback address where ``port`` refuses for as long as the block lasts: the address is held by a socket that is bound and never listens.
+
+    No address is free by name: a hosted Linux runner can have a process of its own listening on 127.0.0.2:443, and a download sent there
+    went through it. An address that cannot be bound is skipped, and with none left this fails and says why."""
+    taken = []
+    for address in addresses:
+        held = socket.socket()
+        if os.name == "nt":     # without it a neighbour that asks for SO_REUSEADDR takes the port
+            held.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        try:
+            held.bind((address, port))
+        except OSError as refused:
+            held.close()
+            taken.append(f"{address}: {refused}")
+            continue
+        with held:
+            yield address
+        return
+    raise AssertionError(f"no loopback address has port {port} to hold: " + "; ".join(taken))
+
+
+@contextlib.contextmanager
 def redirected(address: str = "127.0.0.1"):
     """NAMES resolve to ``address`` for the whole machine inside this block, and the hosts file is put back byte for byte after it."""
     assert os.environ.get("CI"), "this edits the machine's hosts file: it runs on a throwaway CI runner only"

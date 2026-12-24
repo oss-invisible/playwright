@@ -5,6 +5,8 @@ import socket
 import sys
 import threading
 
+import _install_lab as lab
+import pytest
 import test_the_marionette_helpers as helpers
 import webfont_probe
 
@@ -42,3 +44,17 @@ def test_a_neighbour_that_arrives_right_before_the_dial_cannot_take_the_port(mon
         for thief in thieves:
             thief.close()
     assert taken == [False], "the neighbour took the port the test believes free: %s" % taken
+
+
+def test_an_address_a_neighbour_listens_on_is_not_taken_for_one_nobody_listens_on():
+    """The download lab sent the names to 127.0.0.2 and called it unreachable: on a runner a process listened there, on 443."""
+    with socket.socket() as neighbour:
+        neighbour.bind(("127.0.0.2", 0))
+        neighbour.listen(1)
+        port = neighbour.getsockname()[1]
+        with lab.nobody_listens(port, ("127.0.0.2", "127.0.0.3")) as address:
+            assert address == "127.0.0.3"
+            with pytest.raises(OSError), socket.create_connection((address, port), timeout=30):
+                pass
+        with pytest.raises(AssertionError, match="127.0.0.2"), lab.nobody_listens(port, ("127.0.0.2",)):
+            pass

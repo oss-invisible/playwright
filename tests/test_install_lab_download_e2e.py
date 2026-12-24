@@ -59,24 +59,10 @@ def test_a_download_of_one_byte_at_a_time_is_given_up_with_the_way_out(machine, 
     assert machine.leftovers() == [], said[-2000:]
 
 
-_WHERE_THE_NAMES_GO = """
-import socket, subprocess, sys
-for name in ('api.github.com', 'github.com'):
-    print(name, sorted({i[4][0] for i in socket.getaddrinfo(name, 443, proto=socket.IPPROTO_TCP)}))
-    try:
-        print('  connects to', socket.create_connection((name, 443), 5).getpeername())
-    except OSError as refused:
-        print('  no connection:', refused)
-if sys.platform != 'win32':
-    print(subprocess.run(['sudo', '-n', 'ss', '-ltnp', 'sport = :443'], capture_output=True, text=True).stdout)
-"""
-
-
 def test_github_that_cannot_be_reached_ends_in_an_error_and_leaves_nothing(machine, github):
-    with lab.redirected("127.0.0.2"):           # nothing listens there
+    with lab.nobody_listens() as address, lab.redirected(address):
         code, said = machine.fetch()
-        seen = subprocess.run([machine.python, "-c", _WHERE_THE_NAMES_GO], check=False, capture_output=True, text=True, timeout=120, env=machine.env)
-    assert code != 0 and "failed 3 times" in said, (said[-2000:], github.log, seen.stdout, seen.stderr[-1000:])
+    assert code != 0 and "failed 3 times" in said, (said[-2000:], github.log)
     assert machine.leftovers() == [], said[-2000:]
 
 
