@@ -321,9 +321,9 @@ jobs:
           INVPW_TEST_WATCHDOG_FILE: ${{ runner.temp }}/e2e-watchdog.log
           # The second file of ROOT_FILES is not about the lab's exit: it runs the probe through scripts/ci_run_in_private_resolver.sh, as the two pytest runs of this step are, and holds that the file of the machine
           # stays as it was, with the trap live and after a SIGKILL. It is two tests of a few seconds each, so the limit of the step stays.
-          ROOT_FILES: tests/test_a_proxy_that_cannot_carry_udp_leaks_nothing_direct_e2e.py tests/test_the_private_resolver_hides_the_trap_from_the_machine_linux_e2e.py
+          ROOT_FILES: tests/test_a_proxy_that_cannot_carry_udp_leaks_nothing_direct_e2e.py tests/test_the_private_resolver_hides_the_trap_from_the_machine_linux_e2e.py tests/test_a_proxy_reached_over_ipv6_behind_an_exit_without_ipv6_e2e.py
           ROOT_NODES: tests/test_the_whole_udp_chain_by_name_e2e.py::test_a_turn_srflx_by_name_arrives_through_the_relay_before_the_tick
-          ROOT_TESTS: "9"
+          ROOT_TESTS: "10"
           # The tests of this suite's rows that ask for the resolver trap (the `trap` fixture, ResolverTrap, _trap_policy), by node id, run AGAIN here as root. The trap is a counting
           # resolver that /etc/resolv.conf is pointed at, which only root can do: in the rows of the parts, run as the runner user, it is missing and the assertions on the machine's
           # resolver are skipped in silence. The rows keep these tests (a test cannot leave a row of main); here INVPW_REQUIRE_TRAP=1 makes a trap that cannot run a failure.

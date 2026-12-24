@@ -43,7 +43,8 @@
   "tests": [
    "tests/test_the_whole_udp_chain_by_name_e2e.py::test_a_turn_srflx_by_name_arrives_through_the_relay_before_the_tick",
    "tests/test_a_proxy_that_cannot_carry_udp_leaks_nothing_direct_e2e.py",
-   "tests/test_the_private_resolver_hides_the_trap_from_the_machine_linux_e2e.py"
+   "tests/test_the_private_resolver_hides_the_trap_from_the_machine_linux_e2e.py",
+   "tests/test_a_proxy_reached_over_ipv6_behind_an_exit_without_ipv6_e2e.py"
   ],
   "marker": "e2e",
   "needs_root": [
