@@ -1,32 +1,39 @@
 """F348: does a popup whose script opens a prompt while the client is still setting it up ever reach the client?"""
 import http.server
+import os
 import sys
 import threading
-import time
 
-from invisible_core.juggler.injected import InjectedScript
+from invisible_core.juggler.connection import Connection
 from invisible_playwright import InvisiblePlaywright
 
-DELAY = [0.0]
+HOLD = [False]
 LOG = []
 LAST = []
-_install = InjectedScript.install
+POPUPS, PROMPTED, CHANGED = set(), set(), threading.Condition()
+_dispatch, _send = Connection.dispatch_event, Connection.send_placed
 
 
-def install(self):
-    if DELAY[0] and LOG:           # only a popup: the opener is built before the log starts
-        time.sleep(DELAY[0])
-    started = time.monotonic()
-    LOG.append("install sent")
-    try:
-        _install(self)
-        LOG.append("install answered after %.3fs" % (time.monotonic() - started))
-    except Exception as failure:
-        LOG.append("install failed after %.3fs: %s" % (time.monotonic() - started, type(failure).__name__))
-        raise
+def dispatch_event(self, method, params, session):
+    with CHANGED:
+        if method == "Browser.attachedToTarget" and params["targetInfo"].get("openerId"):
+            POPUPS.add(params["sessionId"])
+        if method == "Page.dialogOpened":
+            PROMPTED.add(session)
+            LOG.append("dialogOpened")
+        CHANGED.notify_all()
+    return _dispatch(self, method, params, session)
 
 
-InjectedScript.install = install
+def send_placed(self, method, params=None, session=None, timeout=30.0):
+    with CHANGED:
+        if HOLD[0] and session in POPUPS and session not in PROMPTED:
+            LOG.append("held %s" % method)
+            CHANGED.wait_for(lambda: session in PROMPTED, 30)
+    return _send(self, method, params, session, timeout)
+
+
+Connection.dispatch_event, Connection.send_placed = dispatch_event, send_placed
 
 
 class Pages(http.server.BaseHTTPRequestHandler):
@@ -72,10 +79,10 @@ def main():
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Pages)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     url = "http://localhost:%d/empty.html" % server.server_address[1]
-    for name, delay, rounds in (("as the test", 0.0, 60), ("install 1.5s late", 1.5, 5)):
-        DELAY[0] = delay
+    for name, hold, rounds in (("as the test", False, 60), ("first command held until the prompt", True, 10)):
+        HOLD[0] = hold
         failed = 0
-        with InvisiblePlaywright(seed=1, headless=True) as browser:
+        with InvisiblePlaywright(seed=1, headless=True, binary_path=os.environ.get("F348_BINARY") or None) as browser:
             for index in range(rounds):
                 if not one(browser, url):
                     failed += 1
