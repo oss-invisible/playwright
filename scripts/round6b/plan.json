@@ -1,6 +1,6 @@
 {
  "base": "0cde027474e2",
- "head": "456cef95484548572d7ed18b33fb6b19d6b2ed40",
+ "head": "63175a633466184744c6b1d465de62dc72d27edc",
  "files": [
   {
    "source": "juggler/ContentMux.js",
@@ -8,6 +8,27 @@
    "entry": "modules/juggler/ContentMux.js",
    "base": "files/03.base",
    "new": "files/03.new"
+  },
+  {
+   "source": "juggler/FrameNavigations.js",
+   "kind": "omni",
+   "entry": "modules/juggler/FrameNavigations.js",
+   "base": "files/04.base",
+   "new": "files/04.new"
+  },
+  {
+   "source": "juggler/TargetRegistry.js",
+   "kind": "omni",
+   "entry": "modules/juggler/TargetRegistry.js",
+   "base": "files/05.base",
+   "new": "files/05.new"
+  },
+  {
+   "source": "juggler/protocol/PageHandler.js",
+   "kind": "omni",
+   "entry": "modules/juggler/protocol/PageHandler.js",
+   "base": "files/06.base",
+   "new": "files/06.new"
   }
  ],
  "not_proved_here": [
