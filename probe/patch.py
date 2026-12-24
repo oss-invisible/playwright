@@ -33,7 +33,7 @@ let probeLastClose = -1e9;
 function probe(o) {
   if (!PROBE_DIR)
     return;
-  o.t = Math.round(Cu.now());
+  o.t = Math.round(ChromeUtils.now());
   const line = JSON.stringify(o) + '\\n';
   const file = PathUtils.join(PROBE_DIR, Services.appinfo.processID + '.jsonl');
   probeChain = probeChain.then(() => IOUtils.writeUTF8(file, line, {mode: 'appendOrCreate'})).catch(e => dump('PROBE ' + e + '\\n'));
@@ -47,7 +47,7 @@ function probeWindow(handler) {
     o.hidden = win.document.hidden;
     o.state = win.windowState;
     o.pending = win.windowUtils.isMozAfterPaintPending;
-    o.sinceClose = Math.round(Cu.now() - probeLastClose);
+    o.sinceClose = Math.round(ChromeUtils.now() - probeLastClose);
   } catch (e) {
     o.error = String(e);
   }
@@ -59,22 +59,22 @@ EDITS = [
     ("const helper = new Helper();\n", HEAD),
     # every bounded wait: 60 s for the confirmation of an event, the arm's bound for the two paints
     ("    let timer;\n    const expired = new Promise(resolve => { timer = setTimeout(() => resolve('expired'), 5000); });\n    try {\n      const outcome",
-     "    let timer;\n    const probeStart = Cu.now();\n    let probeOutcome = 'error';\n"
+     "    let timer;\n    const probeStart = ChromeUtils.now();\n    let probeOutcome = 'error';\n"
      "    const probeLimit = what.includes('paint') ? PROBE_PAINT_MS : throwOnExpiry ? 60000 : 5000;\n"
      "    const expired = new Promise(resolve => { timer = setTimeout(() => resolve('expired'), probeLimit); });\n    try {\n      const outcome"),
     ("      if (outcome === 'expired' && throwOnExpiry)\n", "      probeOutcome = outcome;\n      if (outcome === 'expired' && throwOnExpiry)\n"),
     ("      clearTimeout(timer);\n      helper.removeListeners(offs);\n",
-     "      probe({k: 'wait', what, ms: Math.round(Cu.now() - probeStart), outcome: probeOutcome, ...probeWindow(this)});\n"
+     "      probe({k: 'wait', what, ms: Math.round(ChromeUtils.now() - probeStart), outcome: probeOutcome, ...probeWindow(this)});\n"
      "      clearTimeout(timer);\n      helper.removeListeners(offs);\n"),
     # first paint
     ("    if (this._paintedFrameLoaders.has(frameLoader))\n      return;\n",
-     "    if (this._paintedFrameLoaders.has(frameLoader))\n      return;\n    const probeStart = Cu.now();\n    probe({k: 'paintAsk', ...probeWindow(this)});\n"),
+     "    if (this._paintedFrameLoaders.has(frameLoader))\n      return;\n    const probeStart = ChromeUtils.now();\n    probe({k: 'paintAsk', ...probeWindow(this)});\n"),
     ("    if (outcome !== 'done' || answer !== 'painted')\n      return;\n",
-     "    probe({k: 'firstPaint', ms: Math.round(Cu.now() - probeStart), outcome, answer: String(answer), ...probeWindow(this)});\n"
+     "    probe({k: 'firstPaint', ms: Math.round(ChromeUtils.now() - probeStart), outcome, answer: String(answer), ...probeWindow(this)});\n"
      "    if (outcome !== 'done' || answer !== 'painted')\n      return;\n"),
     ("    if (await this._awaitWindowComposited())\n      this._paintedFrameLoaders.add(frameLoader);\n",
-     "    const probeComp = Cu.now();\n    const composedNow = await this._awaitWindowComposited();\n"
-     "    probe({k: 'composited', ms: Math.round(Cu.now() - probeComp), result: composedNow, ...probeWindow(this)});\n"
+     "    const probeComp = ChromeUtils.now();\n    const composedNow = await this._awaitWindowComposited();\n"
+     "    probe({k: 'composited', ms: Math.round(ChromeUtils.now() - probeComp), result: composedNow, ...probeWindow(this)});\n"
      "    if (composedNow)\n      this._paintedFrameLoaders.add(frameLoader);\n"),
     # sends and acks
     ("    return this._keepOwnEventId(win.windowUtils.jugglerSendMouseEvent(...args));\n",
@@ -83,7 +83,7 @@ EDITS = [
     ("      if (event.jugglerEventId > this._lastHitEventId)\n",
      "      probe({k: 'ack', id: event.jugglerEventId});\n      if (event.jugglerEventId > this._lastHitEventId)\n"),
     ("    this._chromeHandledEvents.add(+id);\n", "    probe({k: 'chrome', id: +id});\n    this._chromeHandledEvents.add(+id);\n"),
-    ("  async dispose() {\n    this._disposed = true;\n", "  async dispose() {\n    probeLastClose = Cu.now();\n    probe({k: 'close', ...probeWindow(this)});\n    this._disposed = true;\n"),
+    ("  async dispose() {\n    this._disposed = true;\n", "  async dispose() {\n    probeLastClose = ChromeUtils.now();\n    probe({k: 'close', ...probeWindow(this)});\n    this._disposed = true;\n"),
 ]
 
 
