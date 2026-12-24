@@ -143,7 +143,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: [nopage, blank, response, route, proxy, full77]
+        variant: [full, nopage, blank, response, proxy, full77]
     env:
       MEM_VARIANT: ${{ matrix.variant }}
     needs: [core-on-index, linux-deps-e2e]

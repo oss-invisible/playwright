@@ -141,7 +141,15 @@ def main(proxy=None, stun=None):
                     for _ in range(5):
                         cycle(browser, base, proxy)
                     points, held = [], []
-                    reports = {}
+                    linux = os.name != "nt"
+
+                    def floor(name):
+                        """What the parent holds once Firefox itself has let go of all it can (about:memory, minimize)."""
+                        reports = report("%s-%s" % (tag, name), True)
+                        _load.sample()
+                        return reports, processes()["firefox parent"]
+
+                    first = floor("floor0") if linux else None
                     for number in range(POINTS):
                         if number:
                             for _ in range(STEP):
@@ -151,15 +159,13 @@ def main(proxy=None, stun=None):
                         held.append(processes())
                         sample["parent_memory"] = held[-1]["firefox parent"]
                         print("%s point %2d contexts %2d all %d browser %d" % (tag, number, number * STEP, sample["all_memory"], sample["browser_memory"]), flush=True)
-                        if os.name != "nt" and number in (0, POINTS - 1):
-                            reports[number] = report("%s-p%d" % (tag, number), False)
+                    if linux:
+                        last = floor("floor1")
+                        print("FLOOR %s %s parent %d -> %d, %d bytes per context" % (VARIANT, tag, first[1], last[1], (last[1] - first[1]) // (STEP * (POINTS - 1))), flush=True)
                     for kind in sorted(set().union(*held)):
                         print("  %s by process %-40s %s" % (tag, kind, " ".join(str(h[kind] // 1000000) for h in held)))
-                    if reports:
-                        diff("%s first -> last" % tag, reports[0], reports[POINTS - 1])
-                        diff("%s first -> last after minimize" % tag, reports[0], report(tag + "-min", True))
-                        sample = _load.sample()
-                        print("%s after minimize all %d browser %d" % (tag, sample["all_memory"], sample["browser_memory"]))
+                    if linux:
+                        diff("%s floor -> floor" % tag, first[0], last[0])
                     for key in KEYS:
                         slopes.setdefault((tag, key), slope([(number * STEP, point[key]) for number, point in enumerate(points)]))
                 return None
