@@ -27,12 +27,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: windows-latest, engine: cand78, arms: 'same nobf' }
-          - { os: windows-latest, engine: cand78, arms: 'noclick clicknav' }
-          - { os: windows-latest, engine: pub77, arms: 'same nobf noclick clicknav' }
-          - { os: ubuntu-24.04, engine: cand78, arms: 'same nobf' }
-          - { os: ubuntu-24.04, engine: cand78, arms: 'noclick clicknav' }
-          - { os: ubuntu-24.04, engine: pub77, arms: 'same nobf noclick clicknav' }
+          - { os: windows-latest, engine: cand78, arms: 'held same' }
+          - { os: windows-latest, engine: pub77, arms: 'held same' }
+          - { os: ubuntu-24.04, engine: cand78, arms: 'held same' }
+          - { os: ubuntu-24.04, engine: pub77, arms: 'held same' }
     defaults:
       run:
         shell: bash

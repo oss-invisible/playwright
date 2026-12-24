@@ -1,7 +1,8 @@
 """Probe: does Page.go_back after a page of another site ever do nothing, and what does the parent's session history log say then?
 
 Usage: probe.py ENGINE ROUNDS ARM...   arms: same (as the test), noclick, clicknav (go_back after a click that navigated),
-nobf (the page gone back to cannot enter the back/forward cache).
+nobf (the page gone back to cannot enter the back/forward cache), held (as same, with a second tab of site C open, so that
+C's content process stays alive from one round to the next).
 """
 import collections
 import glob
@@ -43,6 +44,9 @@ def arm_run(engine, arm, rounds):
         sites.route("A", "/plain", lambda h: link % sites.url("C", "/framed") if arm == "clicknav" else back, headers=CACHEABLE)
         with launch(os.environ.get("INVPW_BINARY_PATH") or None) as browser:
             context, page = new_page(browser)
+            if arm == "held":
+                keeper = context.new_page()
+                keeper.goto(sites.url("C", "/framed"), wait_until="load")
             for i in range(rounds):
                 try:
                     page.goto(sites.url("A", "/plain"), wait_until="load")
@@ -71,6 +75,14 @@ def arm_run(engine, arm, rounds):
                     sys.stdout.flush()
                 if i % 50 == 49:
                     print("PROGRESS %s %s %d %s %.0fs" % (engine, arm, i + 1, dict(tally), time.time() - start), flush=True)
+    history = [l for _, l in lines_of(prefix, {}) if "HistoryGo(" in l]
+    pairs = collections.Counter(l[l.index(" epoch "):] for l in history)
+    every = [l for _, l in lines_of(prefix, {})]
+    print("EPOCH %s %s historygo=%d distinct_epoch_id=%d top=%s same=%d set=%d dropped=%d aborting=%d" % (
+        engine, arm, len(history), len(pairs), pairs.most_common(4), sum("Same epoch" in l for l in every), sum("Set epoch" in l for l in every),
+        sum("Dropping HistoryGo" in l for l in every), sum("Aborting GotoIndex" in l for l in every)))
+    for line in history[:6]:
+        print("  FIRST %s %s %s" % (engine, arm, line[:220]))
     print("SUMMARY %s %s rounds=%d %s logs=%d %.0fs" % (engine, arm, rounds, dict(tally), len(offsets), time.time() - start), flush=True)
 
 
