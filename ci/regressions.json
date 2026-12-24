@@ -7277,5 +7277,16 @@
   "fix": "oss-invisible/playwright@697c69c26569d1d0668c1d8f247f836b42813ce8",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_page_close_is_written_by_the_thread_that_took_it.py::test_the_close_is_written_by_the_thread_that_took_the_message_while_the_pool_is_held",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "page.close() was handed whole to a thread of the server's pool, which wrote Page.close when it got the processor: on a loaded machine 35-107 ms after the route.continue before it, so a request the test expected to fail at the close had already been answered",
+  "fix": "oss-invisible/playwright@52e26938bfc12c65debd38123e01c5eb5a33b669",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
  }
 ]
