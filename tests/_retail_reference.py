@@ -28,6 +28,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import _crash_cores
+from _desktop_front import FrontRecord
 from _stock_twin import MARIONETTE_ARGS, PRODUCT_FOCUS_PREFS, RETAIL_FOCUS_PREFS, SCALES_JS, BrokenControl, Chrome, OwnDisplay
 from _waits import wait_until
 from _window_origin import CASES, DEADLINE_S, launch_case
@@ -316,6 +317,7 @@ class RetailSession:
         self._display: Optional[OwnDisplay] = None
         self._since = time.time()
         self._crash_kept = False
+        self._front: Optional[FrontRecord] = None
         _crash_cores.lift_the_core_limit_of_the_session()      # a script that runs outside pytest leaves no core without it
 
     def _keep_crash(self, code: Optional[int]) -> None:
@@ -334,6 +336,8 @@ class RetailSession:
             Path(self._profile, "user.js").write_text(_user_js(prefs), encoding="utf-8")
             self._display = OwnDisplay().__enter__()
             env = self._display.environ(dict(os.environ, MOZ_REMOTE_ALLOW_SYSTEM_ACCESS="1", MOZ_CRASHREPORTER_DISABLE="1"))
+            if self.reads_focus and sys.platform == "win32":
+                self._front = FrontRecord({self._profile}).start()
             log = webfont_probe.open_launch_log(self._profile, self.executable, env)
             try:
                 self._process = subprocess.Popen([self.executable, "-no-remote", "-profile", self._profile] + MARIONETTE_ARGS + ["about:blank"], env=env, stdout=log, stderr=log)
@@ -404,6 +408,9 @@ class RetailSession:
             raise RuntimeError("the retail browser did not end in %.0f s after Marionette:Quit" % seconds) from failure
 
     def __exit__(self, *exc) -> None:
+        if self._front is not None:
+            self._front.stop(red=bool(exc) and exc[0] is not None)     # before the session is killed: the windows are still there
+            self._front = None
         if self._marionette is not None:
             self._marionette.close()
         stuck: List[int] = []
