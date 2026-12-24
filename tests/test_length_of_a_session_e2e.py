@@ -27,9 +27,14 @@ ACTIONS = 60
 LAUNCHES = 8
 STEP = 5
 KEPT = 2
+#: Actions before the first floor: what a session does once is done by then. Ten, because by the tenth the browser holds every process it will hold (run 51551035724, every tenth action up to the sixtieth, the same in 77.65.2): the preloaded
+#: new tab page and, on it, its service's own content process are Firefox's, and stock Playwright's Firefox has the new tab page turned off.
+WARMUP = 10
 
 
 def _on_the_floor(keeper, one):
+    for _ in range(WARMUP):
+        one()
     floors = [_load.floor(keeper)]
     for _ in range(ACTIONS // STEP):
         for _ in range(STEP):
