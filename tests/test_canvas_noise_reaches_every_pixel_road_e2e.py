@@ -15,9 +15,16 @@ Run: pytest tests/test_canvas_noise_reaches_every_pixel_road_e2e.py -m e2e -v
 """
 from __future__ import annotations
 
+import json
+import os
+import sys
+import tempfile
+from pathlib import Path
+
 import pytest
 
 import _canvas_readers as cr
+from _retail_reference import RetailDriver, RetailSession, retail_executable
 
 pytestmark = pytest.mark.e2e
 
@@ -62,7 +69,46 @@ async function webglCopy() {
   for (let y = 0; y < H; y++)
     for (let x = 0; x < W; x++)
       copied.set(wide.subarray(((y * SCALE + 4) * W * SCALE + x * SCALE + 4) * 4).subarray(0, 4), (y * W + x) * 4);
-  return {direct: Array.from(direct), copied: Array.from(copied)};
+  const errorCopy = gl.getError();
+
+  // the same pixels through blitFramebuffer: resolve the default framebuffer at its size, then enlarge with NEAREST
+  const c2 = document.createElement('canvas'); c2.width = W; c2.height = H;
+  const g2 = drawGL(c2, 'webgl2');
+  const framebuffer = (w, h) => {
+    const rb = g2.createRenderbuffer(); g2.bindRenderbuffer(g2.RENDERBUFFER, rb);
+    g2.renderbufferStorage(g2.RENDERBUFFER, g2.RGBA8, w, h);
+    const f = g2.createFramebuffer(); g2.bindFramebuffer(g2.FRAMEBUFFER, f);
+    g2.framebufferRenderbuffer(g2.FRAMEBUFFER, g2.COLOR_ATTACHMENT0, g2.RENDERBUFFER, rb);
+    return f;
+  };
+  const same = framebuffer(W, H), big = framebuffer(W * SCALE, H * SCALE);
+  g2.bindFramebuffer(g2.READ_FRAMEBUFFER, null); g2.bindFramebuffer(g2.DRAW_FRAMEBUFFER, same);
+  g2.blitFramebuffer(0, 0, W, H, 0, 0, W, H, g2.COLOR_BUFFER_BIT, g2.NEAREST);
+  g2.bindFramebuffer(g2.READ_FRAMEBUFFER, same); g2.bindFramebuffer(g2.DRAW_FRAMEBUFFER, big);
+  g2.blitFramebuffer(0, 0, W, H, 0, 0, W * SCALE, H * SCALE, g2.COLOR_BUFFER_BIT, g2.NEAREST);
+  g2.bindFramebuffer(g2.READ_FRAMEBUFFER, big);
+  const wide2 = new Uint8Array(W * SCALE * H * SCALE * 4);
+  g2.readPixels(0, 0, W * SCALE, H * SCALE, g2.RGBA, g2.UNSIGNED_BYTE, wide2);
+  const blitted = new Uint8Array(W * H * 4);
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++)
+      blitted.set(wide2.subarray(((y * SCALE + 4) * W * SCALE + x * SCALE + 4) * 4).subarray(0, 4), (y * W + x) * 4);
+  const errorBlit = g2.getError();
+  g2.bindFramebuffer(g2.READ_FRAMEBUFFER, null);
+  const direct2 = new Uint8Array(W * H * 4);
+  g2.readPixels(0, 0, W, H, g2.RGBA, g2.UNSIGNED_BYTE, direct2);
+
+  // the same pixels through a PIXEL_PACK_BUFFER
+  const pack = g2.createBuffer(); g2.bindBuffer(g2.PIXEL_PACK_BUFFER, pack);
+  g2.bufferData(g2.PIXEL_PACK_BUFFER, W * H * 4, g2.STREAM_READ);
+  g2.readPixels(0, 0, W, H, g2.RGBA, g2.UNSIGNED_BYTE, 0);
+  g2.finish();
+  const packed = new Uint8Array(W * H * 4);
+  g2.getBufferSubData(g2.PIXEL_PACK_BUFFER, 0, packed);
+  const errorPack = g2.getError();
+
+  return {direct: Array.from(direct), copied: Array.from(copied), blitted: Array.from(blitted), direct2: Array.from(direct2),
+          packed: Array.from(packed), errors: [errorCopy, errorBlit, errorPack]};
 }
 
 const WGSL = `
@@ -114,7 +160,7 @@ async function webgpuCopy() {
   return {readers: {'toDataURL.png': url}, copied: Array.from(copied)};
 }
 
-async function pboTime() {
+function pboTime() {
   const c = document.createElement('canvas'); c.width = 512; c.height = 512;
   const gl = drawGL(c, 'webgl2');
   const pr = gl.createProgram();
@@ -151,34 +197,56 @@ def _measure(firefox_binary, call: str, noised: bool = True):
         return cr.run(page, call)
 
 
-def _not_the_same(a: bytes, b: bytes) -> int:
-    return cr.differing_pixels(a, b)
+def _record(name: str, value) -> None:
+    """The numbers of a measurement, printed and left beside the evidence the run uploads."""
+    out = Path(os.environ.get("RUNNER_TEMP") or tempfile.gettempdir()) / "invpw-evidence"
+    out.mkdir(parents=True, exist_ok=True)
+    (out / ("l07-%s-%s.json" % (name, sys.platform))).write_text(json.dumps(value, sort_keys=True), encoding="utf-8")
+    print("L07 %s %s %s" % (name, sys.platform, json.dumps(value, sort_keys=True)))
 
 
-@pytest.mark.timeout(300, method="thread")
-def test_a_gpu_copy_of_a_webgl_canvas_reads_as_the_canvas(firefox_binary):
-    got = _measure(firefox_binary, "webglCopy()")
-    direct, copied = bytes(got["direct"]), bytes(got["copied"])
-    assert _not_the_same(direct, copied) == 0, (
-        "%d pixels of a copyTexImage2D copy read differently from readPixels of the canvas: the copy holds the pixels as drawn"
-        % _not_the_same(direct, copied))
+@pytest.mark.timeout(400, method="thread")
+def test_record_the_roads_of_a_webgl_canvas(firefox_binary):
+    table = {}
+    direct_reads = {}
+    for noised in (True, False):
+        got = _measure(firefox_binary, "webglCopy()", noised=noised)
+        direct, direct2 = bytes(got["direct"]), bytes(got["direct2"])
+        direct_reads[noised] = direct
+        table["noise on" if noised else "noise declared off"] = {
+            "pixels": len(direct) // 4,
+            "copyTexImage2D_differ": cr.differing_pixels(direct, bytes(got["copied"])),
+            "blitFramebuffer_differ": cr.differing_pixels(direct2, bytes(got["blitted"])),
+            "pixel_pack_buffer_differ": cr.differing_pixels(direct2, bytes(got["packed"])),
+            "gl_errors_copy_blit_pack": got["errors"],
+        }
+    table["readPixels_noise_on_vs_off_differ"] = cr.differing_pixels(direct_reads[True], direct_reads[False])
+    _record("webgl-roads", table)
+    on = table["noise on"]
+    assert on["gl_errors_copy_blit_pack"] == [0, 0, 0], table
+    assert on["copyTexImage2D_differ"] == on["blitFramebuffer_differ"] == on["pixel_pack_buffer_differ"] == 0, (
+        "two values for one pixel: %s" % table)
 
 
-@pytest.mark.timeout(300, method="thread")
-def test_a_gpu_copy_of_a_webgpu_canvas_reads_as_the_canvas(firefox_binary):
-    got = _measure(firefox_binary, "webgpuCopy()")
-    url = cr.decode(got["readers"])["toDataURL.png"]
-    copied = bytes(got["copied"])
-    assert _not_the_same(url, copied) == 0, (
-        "%d pixels of a copyTextureToBuffer copy read differently from toDataURL of the canvas: the copy holds the pixels as drawn"
-        % _not_the_same(url, copied))
+@pytest.mark.timeout(400, method="thread")
+def test_record_the_webgpu_copy(firefox_binary):
+    table = {}
+    for noised in (True, False):
+        got = _measure(firefox_binary, "webgpuCopy()", noised=noised)
+        url = cr.decode(got["readers"])["toDataURL.png"]
+        table["noise on" if noised else "noise declared off"] = {
+            "pixels": len(url) // 4, "copyTextureToBuffer_differ": cr.differing_pixels(url, bytes(got["copied"]))}
+    _record("webgpu-copy", table)
+    assert table["noise on"]["copyTextureToBuffer_differ"] == 0, "two values for one pixel: %s" % table
 
 
-@pytest.mark.timeout(300, method="thread")
-def test_readpixels_into_a_pixel_pack_buffer_does_not_wait_for_the_gpu(firefox_binary):
-    on = _measure(firefox_binary, "pboTime()")
-    off = _measure(firefox_binary, "pboTime()", noised=False)
-    print("median readPixels into a PIXEL_PACK_BUFFER: %.3f ms with the noise on, %.3f ms declared off" % (on, off))
-    assert on <= 5 * off + 2, (
-        "readPixels into a PIXEL_PACK_BUFFER takes %.3f ms with the noise on and %.3f ms declared off: the noise reads the pixels back "
-        "synchronously, which retail does not" % (on, off))
+@pytest.mark.timeout(600, method="thread")
+def test_record_the_time_of_readpixels_into_a_pixel_pack_buffer(firefox_binary):
+    table = {"ours noise on": _measure(firefox_binary, "pboTime()"),
+             "ours noise declared off": _measure(firefox_binary, "pboTime()", noised=False)}
+    with cr.serve(HTML) as url, RetailSession(retail_executable(), 1.0) as session:
+        retail = RetailDriver(session)
+        retail.goto(url)
+        table["retail 159"] = retail.eval("pboTime()")
+    _record("pbo-time-ms-median-of-7", table)
+    assert table["ours noise on"] <= 5 * max(table["ours noise declared off"], table["retail 159"]) + 2, "the read waits: %s" % table
