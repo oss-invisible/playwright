@@ -32,7 +32,8 @@ PAGE = """<!doctype html><title>opener</title>
 const wins = [];
 document.getElementById("open").onclick = () => wins.push(window.open("/popup?" + wins.length, "_blank", "width=500,height=400"));
 setInterval(() => {
-  document.getElementById("out").textContent = JSON.stringify(wins.map(w => w && w.document.readyState === "complete" && w.outerWidth > 0
+  // window.open answers with the first, empty document, already complete: the popup has come when the one it asked for is there
+  document.getElementById("out").textContent = JSON.stringify(wins.map(w => w && w.location.pathname === "/popup" && w.document.readyState === "complete" && w.outerWidth > 0
       ? [w.screenX, w.screenY, w.outerWidth, w.outerHeight, w.innerWidth, w.innerHeight] : null));
 }, 100);
 </script>"""
