@@ -6218,5 +6218,16 @@
   "fix": "oss-invisible/playwright@bc493093b747276e39e393bf75eae69d5e5cf3de",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_enter_on_the_page_before_a_new_page_clicks_and_opens_as_on_stock_e2e.py::test_enter_on_the_page_before_a_new_page_clicks_and_opens_as_on_stock",
+  "os": [
+   "linux"
+  ],
+  "defect": "the first key sent to a page after another page was opened in its context reached it before it had the focus on Linux: the button did not click and no popup opened (red on the published 77 engine, run 51487892271, green on the engine of candidate 51481304390)",
+  "fix": "oss-invisible/firefox_antidetect_patch@cacdcfbe0d9b819ca41956afffcdddb320adb2a7",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24",
+  "why_os": "only GTK activates a window asynchronously: on Windows SetFocus gives the focus before it returns, so the old code has no such race there"
  }
 ]
