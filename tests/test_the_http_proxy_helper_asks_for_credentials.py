@@ -749,17 +749,9 @@ def test_a_demand_of_credentials_left_unanswered_is_found_and_the_first_start_gr
 
 
 def test_the_page_of_the_lab_takes_at_most_one_request_without_credentials():
-    """The two cells that judge the exchange with a proxy that asks the login read the same rule of the page of the lab: a second request without credentials for it is red, though a later one answers both."""
-    from _dualstack_proxies import AUTH_FAILED
-    from test_a_proxy_that_asks_for_a_password_serves_the_page_as_with_a_saved_login_on_retail_e2e import _wrong
-    from test_the_proxy_sees_one_request_without_credentials_for_the_captive_portal_e2e import judge
+    """The two cells that judge the exchange with a proxy that asks the login read ``second_requests_without_credentials`` for the page of the lab: a second request without them is red, though a later one answers both."""
+    from _dualstack_proxies import AUTH_FAILED, second_requests_without_credentials
 
-    one, two, served = ({"seq": n, "target": "127.0.0.1", "port": 443, "outcome": outcome} for n, outcome in enumerate((AUTH_FAILED, AUTH_FAILED, "ok"), 1))
-    assert _wrong([one, served], 443) == []
-    assert any("for the port of the page at seq [1, 2]" in p for p in _wrong([one, two, served], 443))
-
-    def arm(portal):
-        return {"portal": portal, "site": [], "records": portal, "settled": True, "state": {"state": 1}}
-
-    assert judge(arm([one, served])) == []
-    assert any("2 request(s) without credentials for the portal" in p for p in judge(arm([one, two, served])))
+    one, two, served = ({"seq": n, "outcome": outcome} for n, outcome in enumerate((AUTH_FAILED, AUTH_FAILED, "ok"), 1))
+    assert second_requests_without_credentials([one, served]) == []
+    assert second_requests_without_credentials([one, two, served]) == [1, 2]

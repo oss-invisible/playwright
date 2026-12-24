@@ -67,8 +67,8 @@ def _wrong(records: list, port: int) -> list:
     never = dsp.demands_never_answered(records)
     if never:
         problems.append("the demand of the credentials is left unanswered at seq %s" % never)
-    unsigned = [r.get("seq") for r in records if r.get("port") == port and r.get("outcome") == dsp.AUTH_FAILED]
-    if len(unsigned) > 1:
+    unsigned = dsp.second_requests_without_credentials([r for r in records if r.get("port") == port])
+    if unsigned:
         problems.append("requests without credentials for the port of the page at seq %s (the model: at most 1)" % unsigned)
     return problems
 

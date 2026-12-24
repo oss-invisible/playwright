@@ -56,7 +56,7 @@ import pytest
 
 import _dualstack_cells as cells
 import test_connects_to_a_proxy_that_asks_for_credentials_are_as_retail_sends_them_e2e as credentials
-from _dualstack_proxies import address_of, demands_never_answered
+from _dualstack_proxies import address_of, demands_never_answered, second_requests_without_credentials
 from _lab_echoes import _echoes
 from _proxy_lab import FETCH_DEADLINE_S, Lab, _retail_driver, _start_proxy, _trust_of, host_of, ours_profile
 from _session_end import EndingPlaywright
@@ -219,9 +219,9 @@ def judge(arm: Mapping[str, Any]) -> List[str]:
     (:func:`_dualstack_proxies.demands_never_answered`), at most one request without them for the portal, none for the site."""
     facts = _facts(arm)
     problems: List[str] = []
-    unsigned = len(facts["portal_unsigned"])
-    if unsigned > 1:
-        problems.append("%d request(s) without credentials for the portal (the model: at most 1)" % unsigned)
+    second = second_requests_without_credentials(arm["portal"])
+    if second:
+        problems.append("%d request(s) without credentials for the portal (the model: at most 1)" % len(second))
     never = demands_never_answered(arm["records"])
     if never:
         problems.append("the demand of the credentials is left unanswered at seq %s: the destination was asked again and never with them" % never)

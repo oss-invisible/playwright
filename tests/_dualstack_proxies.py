@@ -142,6 +142,13 @@ def demands_never_answered(records) -> list:
             if record.get("outcome") == AUTH_FAILED and later and all(r.get("outcome") == AUTH_FAILED for r in later):
                 never.append(record.get("seq"))
     return never
+
+
+def second_requests_without_credentials(records) -> list:
+    """The ``seq`` of the requests without credentials among ``records`` (those of ONE destination of the lab, one context) when there is more than one of them, else ``[]``: a site's proxy is asked
+    once without them, the one that learns the demand."""
+    unsigned = [r.get("seq") for r in records if r.get("outcome") == AUTH_FAILED]
+    return unsigned if len(unsigned) > 1 else []
 NO_METHOD = "no_method"
 BAD_REQUEST = "bad_request"
 NOT_SUPPORTED = "command_not_supported"
