@@ -148,6 +148,7 @@ def ours_at(binary: Path, trace: Path, trust_model: Path, dpr: float, work: Path
     from invisible_playwright import InvisiblePlaywright
 
     profile = Path(tempfile.mkdtemp(prefix="traced-", dir=work))
+    trace = trace.resolve()  # the browser reads it from its own working folder
     run.cells.copy_trust_model(trust_model, profile)
     trace.mkdir(parents=True, exist_ok=True)
     os.environ["INVISIBLE_JUGGLER_TRACE_DIR"] = str(trace)
