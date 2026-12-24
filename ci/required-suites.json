@@ -2096,6 +2096,7 @@
    "tests/test_the_favicon_stays_out_of_sight_e2e.py",
    "tests/test_the_parent_reads_the_bundle_from_fontconfig_s_cache_linux_e2e.py",
    "tests/test_the_scheme_is_the_personas_e2e.py",
+   "tests/test_the_sdp_behind_a_proxy_names_no_address_of_the_machine_e2e.py",
    "tests/test_the_server_reads_every_field_the_client_sends_e2e.py",
    "tests/test_the_shutdown_ping_task_starts_no_socket_process_e2e.py",
    "tests/test_typing_a_character_without_a_key_e2e.py",
@@ -2526,6 +2527,7 @@
    "tests/test_the_device_enumeration_takes_the_declared_time_e2e.py",
    "tests/test_the_maximized_window_frames_and_popups_read_retail_e2e.py",
    "tests/test_the_name_of_a_frame_is_what_its_element_says_e2e.py",
+   "tests/test_the_sdp_behind_a_proxy_names_no_address_of_the_machine_e2e.py",
    "tests/test_ua_widget_not_selectable.py",
    "tests/test_voices_e2e.py",
    "tests/test_webgl_noise_active.py"
