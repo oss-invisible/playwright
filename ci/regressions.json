@@ -7376,5 +7376,16 @@
   "fix": "oss-invisible/playwright@aa2c3be5ad7a9424159874f42ea2503de48df0a6",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_the_official_servers_listen_outside_the_ephemeral_range.py::test_a_connection_that_takes_the_picked_port_does_not_stop_the_servers",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the servers of the upstream suite listened on a port picked earlier in the range of outgoing connections: a connection of the browser had it and the listen failed with 'Address already in use'",
+  "fix": "oss-invisible/playwright@c07822346a0c55fde3aa3dbfbd5cca787520eb56",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
  }
 ]

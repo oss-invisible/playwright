@@ -109,7 +109,7 @@ def main() -> int:
     out.mkdir(parents=True, exist_ok=True)
     # The downloaded tests get no token of the job: it is there for the engine download, which the round did before.
     env = dict(without_tokens(os.environ), PYTHONUNBUFFERED="1", PYTHONPATH=str(HERE))
-    extra = ["-p", "plugin_log"]
+    extra = ["-p", "plugin_log", "-p", "plugin_ports"]
     if args.side == "ours":
         env["PYTHONPATH"] = os.pathsep.join([str(HERE), str(HERE / "shim")])
         extra += ["-p", "plugin_ours", "-p", "plugin_trace"]      # the trace of a test that fails
