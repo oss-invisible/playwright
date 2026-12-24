@@ -250,13 +250,19 @@ def nobody_listens(port: int = 443, addresses=tuple(f"127.0.0.{last}" for last i
     taken = []
     for address in addresses:
         held = socket.socket()
-        if os.name == "nt":     # without it a neighbour that asks for SO_REUSEADDR takes the port
-            held.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
         try:
             held.bind((address, port))
+            # Windows binds an address under a neighbour that listens on every address, and the neighbour answers there.
+            socket.create_connection((address, port), timeout=30).close()
+        except ConnectionRefusedError:
+            pass
         except OSError as refused:
             held.close()
             taken.append(f"{address}: {refused}")
+            continue
+        else:
+            held.close()
+            taken.append(f"{address}: a neighbour answers there")
             continue
         with held:
             yield address
