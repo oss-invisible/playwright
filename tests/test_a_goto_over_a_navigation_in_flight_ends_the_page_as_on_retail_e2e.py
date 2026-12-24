@@ -33,7 +33,7 @@ CASE = sorted(CASES)[0]
 HELD = ("/hold-nav", "/hold-fetch", "/hold-img")
 
 #: The longest the server keeps a request the test never releases: a guard, not a pace.
-HOLD_S = 30.0
+HOLD_S = 120.0
 
 PAGE = """<!doctype html><meta charset=utf-8><title>in flight</title>
 <script>
@@ -52,7 +52,7 @@ for (const [target, name] of [[window, "pagehide"], [window, "unload"], [documen
   target.addEventListener(name, () => put(name, document.visibilityState, transition()));
 if (location.search.includes("listener=1"))
   addEventListener("beforeunload", () => put("beforeunload", transition()));
-document.addEventListener("go", () => {
+document.addEventListener("load-two", () => {
   const query = location.search;
   fetch("/hold-fetch" + query).then(() => put("fetch", "answered"), e => put("fetch", e.name));
   const image = new Image();
@@ -60,8 +60,8 @@ document.addEventListener("go", () => {
   image.onerror = () => put("image", "error");
   image.onabort = () => put("image", "abort");
   image.src = "/hold-img" + query;
-  location.href = "/hold-nav" + query;
 });
+document.addEventListener("leave", () => { location.href = "/hold-nav" + location.search; });
 </script>"""
 
 LOAD_JS = """
@@ -136,11 +136,13 @@ def test_a_goto_over_a_navigation_in_flight_ends_the_page_as_on_retail(listener,
             name = driver.kind
             query = "?run=%s&listener=%d" % (name, listener)
             driver.goto(holding.url("/start" + query))
-            # an event of the document: the script of a driver does not see the page's own functions on retail
-            driver.eval("document.dispatchEvent(new Event('go'))")
-            held = wait_until(lambda: {(name, path) for path in HELD} <= set(holding.seen), DEADLINE_S,
-                              lambda: driver.wait_for_timeout(50))
-            assert held, "BROKEN CONTROL: the three requests did not reach the server: %r" % holding.seen
+            # events of the document: the script of a driver does not see the page's own functions on retail. The fetch and the
+            # image are at the server before the page leaves: a navigation started in the same task can end a fetch not yet sent
+            for event, paths in (("load-two", ("/hold-fetch", "/hold-img")), ("leave", ("/hold-nav",))):
+                driver.eval("document.dispatchEvent(new Event('%s'))" % event)
+                wanted = {(name, path) for path in paths}
+                held = wait_until(lambda: wanted <= set(holding.seen), DEADLINE_S, lambda: driver.wait_for_timeout(50))
+                assert held, "BROKEN CONTROL: %r did not reach the server: %r" % (paths, holding.seen)
             target = holding.url("/next" + query)
             if driver.kind == "ours":
                 driver.goto(target)
