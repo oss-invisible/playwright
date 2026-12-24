@@ -206,7 +206,7 @@ jobs:
           rc=0
           ( cd /tmp/linux-deps && timeout -k 10 420 xargs -n 4 -P 8 bash "$RUNNER_TEMP/linux-deps-fetch.sh" < "$RUNNER_TEMP/linux-deps-uris.txt" ) || rc=$?
           if [ "$rc" != 0 ]; then
-            echo "ERROR: the download of the closure stopped (status $rc; 124 = the 420 s were spent). Not downloaded, package and address:"
+            echo "ERROR: the download of the closure stopped (status $rc; 124 = a package came from no address, or the 420 s were spent). Not downloaded, package and address:"
             while read -r uri file _; do [ -s "/tmp/linux-deps/$file" ] || echo "  ${file%%_*} $uri"; done < "$RUNNER_TEMP/linux-deps-uris.txt"
             exit 1
           fi

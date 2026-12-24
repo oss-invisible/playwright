@@ -332,6 +332,7 @@ def test_a_root_that_is_a_package_stays_one_when_apt_cache_still_writes_after_th
 @pytest.mark.parametrize("answers, code, said", [
     ("*archive.ubuntu.com*) false ;;\n    *) printf deb > \"$out\" ;;", 0, ""),
     ("*) false ;;", 255, "ERROR: xz was not downloaded from any address of the archive"),
+    ("*) printf bad > \"$out\" ;;", 255, "ERROR: xz was not downloaded from any address of the archive"),  # bytes that are not the index's
 ])
 def test_a_package_that_one_address_does_not_give_is_taken_from_the_next_and_none_is_named(tmp_path, answers, code, said):
     """The fetch script of linux-deps.yml on a stand-in curl: azure's address fails, archive.ubuntu.com answers for security.ubuntu.com too, and with no
