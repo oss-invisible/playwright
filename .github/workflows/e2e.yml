@@ -3663,7 +3663,7 @@ jobs:
       - name: The engine of the round
         uses: ./.github/actions/engine
         with:
-          core-source: ${{ needs.core-on-index.outputs.source }}
+          core-source: ${{ inputs.core_ref && 'branch' || needs.core-on-index.outputs.source }}
           core-sha: ${{ inputs.core_ref || needs.core-on-index.outputs.core_sha }}
       - name: The GeoIP database (made by the repository, same bytes every run)
         shell: bash
@@ -4302,7 +4302,7 @@ jobs:
       - name: The engine of the round
         uses: ./.github/actions/engine
         with:
-          core-source: ${{ needs.core-on-index.outputs.source }}
+          core-source: ${{ inputs.core_ref && 'branch' || needs.core-on-index.outputs.source }}
           core-sha: ${{ inputs.core_ref || needs.core-on-index.outputs.core_sha }}
       - name: The GeoIP database (made by the repository, same bytes every run)
         run: python scripts/ci_lab_geoip.py build
