@@ -3,6 +3,8 @@
 The reference is retail Firefox on Windows, for the Windows jobs and for the Linux jobs too: ours on Linux declares Windows.
 A page of not_comparable.tsv for windows is one the Windows runner cannot answer (no sound device, camera, GL...): Linux compares
 it with the Linux retail. One listed for linux is not compared on Linux either.
+Against Windows retail a Linux sub-test is compared by what the page reads; how often it fails is compared with the Linux retail of
+the same job (as_the_runner): a test that both fail now and then on those machines is not a difference.
 
 The pages of frequency.tsv are judged by how often, not by which outcomes: each runs FREQUENCY_PASSES (100) times per side and system,
 alternating in the same job (split over jobs, the same number per side in each, the counts summed), against the retail of the same
@@ -185,6 +187,14 @@ def borrows(url: str, lists: dict, muted: set) -> bool:
     return ("windows", url) not in lists["not_comparable"] and ("windows", url) not in muted
 
 
+def as_the_runner(ours: list, windows: list, linux: list) -> bool:
+    """True if a sub-test of a borrowed Linux page that differs from Windows retail is the runner's doing: ours gives what Windows
+    retail gives, every other outcome of ours is one the Linux retail of the same job gives too, and the two do not fail at
+    different rates (Fisher, p < FREQUENCY_P). Each argument holds the (status, message) of the sub-test in each pass."""
+    mine, reference, stock = (collections.Counter(status for status, _ in passes) for passes in (ours, windows, linux))
+    return bool(mine.keys() & reference.keys()) and mine.keys() <= reference.keys() | stock.keys() and bool(stock) and apart(stock, mine) >= FREQUENCY_P
+
+
 def compare(got: dict, lists: dict) -> tuple:
     """(differences with their messages, the pages that gave nothing in the retail of their job, the pages judged, the missing passes)"""
     differences, mute, judged, missing = {}, {}, set(), []
@@ -220,6 +230,10 @@ def compare(got: dict, lists: dict) -> tuple:
             sides = {side: [result.get(name, ("MISSING", "")) for result in found] for side, found in passes.items()}
             ours, retail = ("/".join(sorted({status for status, _ in sides[side]})) for side in ("ours", "retail"))
             if ours != retail:
+                if borrowed and (system, url, name) not in lists["differences"]:
+                    here = [results["retail", n].get(name, ("MISSING", "")) for n in numbers if ("retail", n) in results]
+                    if as_the_runner(sides["ours"], sides["retail"], here):
+                        continue
                 differences[system, url, name] = (ours, retail, clean(sides["ours"][0][1]), clean(sides["retail"][0][1]))
     return differences, mute, judged, missing
 

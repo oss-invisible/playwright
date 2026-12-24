@@ -122,6 +122,35 @@ def test_on_linux_a_page_the_windows_runner_cannot_answer_is_judged_against_linu
     assert reds(unfit, got) == []
 
 
+def four_passes(ours, linux_retail):
+    """A borrowed page run four times on Linux, once on Windows where both sides pass."""
+    got = two_systems(PASS, PASS, PASS)
+    key = ("linux", "/a.html")
+    got["pages"][key] = 3
+    got["results"][key] = {(side, n): passes[n] for side, passes in (("ours", ours), ("retail", linux_retail)) for n in range(4)}
+    got["again"] = {key}
+    return got
+
+
+@pytest.mark.parametrize("ours, linux_retail", [
+    ([FAIL, PASS, PASS, PASS], [FAIL, FAIL, PASS, PASS]),  # F341: the interim response times, both sides over the bound at times
+    ([FAIL, PASS, PASS, PASS], [FAIL, PASS, PASS, PASS]),
+    ([FAIL, FAIL, FAIL, PASS], [FAIL, FAIL, FAIL, FAIL]),  # F344: the Linux retail of the runner fails it every time
+])
+def test_a_linux_count_the_linux_retail_shares_is_not_a_difference(ours, linux_retail):
+    assert reds(lists(), four_passes(ours, linux_retail)) == []
+
+
+@pytest.mark.parametrize("ours, linux_retail", [
+    ([FAIL, FAIL, PASS, PASS], [PASS, PASS, PASS, PASS]),  # F341, the line the Linux retail never fails
+    ([page(), PASS, PASS, PASS], [PASS, PASS, PASS, PASS]),  # a pass of ours without the sub-test
+    ([FAIL, FAIL, FAIL, FAIL], [FAIL, FAIL, FAIL, FAIL]),  # ours never reads what Windows retail reads
+])
+def test_a_linux_outcome_the_runner_does_not_explain_stays_red(ours, linux_retail):
+    found = reds(lists(), four_passes(ours, linux_retail))
+    assert len(found) == 1 and "not listed" in found[0], found
+
+
 def test_a_page_linux_retail_is_not_asked_is_still_judged_against_windows():
     got = two_systems(FAIL, None, PASS, muted=[("linux", "/a.html")])
     assert "ours FAIL, retail PASS" in reds(lists(muted=[("linux", "/a.html")]), got)[0]
