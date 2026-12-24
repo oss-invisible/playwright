@@ -32,9 +32,12 @@ jobs:
         run: |
           set -euo pipefail
           python -m pip install -q --upgrade pip
-          python -m pip install -q ".[dev]"
+          # the wrapper pins a core that is not on the index yet: the core of the branch first, then the wrapper without resolving it
+          python -m pip install -q "git+https://github.com/oss-invisible/core@66905e0ecef57e5c541225dd3cde195dba8218dd"
+          python -c "import tomllib; p=tomllib.load(open('pyproject.toml','rb'))['project']; print('\n'.join(d for d in p['dependencies']+p['optional-dependencies']['dev'] if not d.startswith('invisible-core')))" > probe-requirements.txt
+          python -m pip install -q -r probe-requirements.txt
+          python -m pip install -q --no-deps .
           python -m pip install -q "playwright==$(cat scripts/playwright_pin.txt)"
-          python -m pip install -q --force-reinstall --no-deps "git+https://github.com/oss-invisible/core@66905e0ecef57e5c541225dd3cde195dba8218dd"
           python -m playwright install firefox
           if [ "$RUNNER_OS" = Linux ]; then ASSET=asset-linux-x86_64; EXE=firefox; else ASSET=asset-win-x86_64; EXE=firefox.exe; fi
           T="$(cygpath -m "$RUNNER_TEMP" 2>/dev/null || echo "$RUNNER_TEMP")"; D="$T/e78"; mkdir -p "$D/asset" "$D/engine"
