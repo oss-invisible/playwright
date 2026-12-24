@@ -14,10 +14,11 @@ Windows Server 2025 runner, run 46769343558; the file carries the browser's vers
 
 The launch is the product's, ``InvisiblePlaywright(seed=4, binary_path=..., headless=True)``: seed 4 declares a display of scale 1, the scale of the capture, and the test says so if it did not (a
 reading at another scale is not the reading the capture holds). Linux and Windows run the same assertions.
+The second test is the same launch with ``headless=False``: the window is on the screen of the runner (the X display of ``xvfb-run`` on Linux), the widget layer a user's window goes through.
 
 Red on an engine whose GTK widget layer answers ``*`` (the width is 249, not 387); green where the widget layer gives U+25CF, as Windows does.
 
-The second test launches the engine through the core's own launch with ``headless=True``, which passes ``-headless`` to Firefox (the wrapper's launch never does: it hides a real window). The
+The third test launches the engine through the core's own launch with ``headless=True``, which passes ``-headless`` to Firefox (the wrapper's launch never does: it hides a real window). The
 headless look and feel is another widget layer, and it answered U+2022 (224 px): the page posts its result, and the width it posts is compared with the same retail value.
 """
 from __future__ import annotations
@@ -66,6 +67,14 @@ class _Page(BaseHTTPRequestHandler):
 
 
 def test_a_password_field_of_40_characters_is_as_wide_as_on_retail_windows(firefox_binary):
+    _the_wrappers_launch_masks_a_password_as_retail(firefox_binary, headless=True)
+
+
+def test_a_password_field_in_a_window_on_the_screen_masks_as_retail_windows(firefox_binary):
+    _the_wrappers_launch_masks_a_password_as_retail(firefox_binary, headless=False)
+
+
+def _the_wrappers_launch_masks_a_password_as_retail(firefox_binary, headless):
     from invisible_playwright import InvisiblePlaywright
 
     served = hashlib.sha256(PAGE).hexdigest()
@@ -73,7 +82,7 @@ def test_a_password_field_of_40_characters_is_as_wide_as_on_retail_windows(firef
     with LocalServer(("127.0.0.1", 0), _Page) as server:
         threading.Thread(target=server.serve_forever, daemon=True).start()
         try:
-            with InvisiblePlaywright(seed=SEED, binary_path=firefox_binary, headless=True) as browser:
+            with InvisiblePlaywright(seed=SEED, binary_path=firefox_binary, headless=headless) as browser:
                 page = browser.new_context().new_page()
                 page.goto("http://127.0.0.1:%d/index.html?dpr1" % server.server_address[1], timeout=DEADLINE_MS)
                 page.wait_for_function("window.__result !== undefined && document.title === 'done'", timeout=DEADLINE_MS)
