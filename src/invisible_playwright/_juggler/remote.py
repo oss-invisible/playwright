@@ -489,6 +489,7 @@ class RemoteEndpoint:
                     await ws.close(1003, ("not a protocol message: %s" % bad)[:120])
                     break
                 # ⛔ THE TURN IS TAKEN HERE, in the order the connection delivers its messages: the workers cannot give that order back.
+                self.server.admit(message)
                 self._jobs.put((client, message, client.turns.admit(message)))
         except Exception:
             pass
