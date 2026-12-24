@@ -7431,5 +7431,27 @@
   "fix": "oss-invisible/playwright@be59736a38646560cc087ce11c2decf23e284f03",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_the_http_proxy_helper_asks_for_credentials.py::test_the_telemetry_of_the_parent_may_be_named_only_on_the_road_of_the_launch",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the telemetry of the browser's parent, named in a CONNECT on the road of the launch, made a browser test red each time a ping left at a moment of its own",
+  "fix": "oss-invisible/playwright@07ccfa86463d400591f30e7ec4122e0a7bb43e0a",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_ab_network.py::test_the_telemetry_connects_of_the_browsers_parent_are_counted_in_the_evidence_and_are_no_leaf_whatever_their_number_and_another_opener_is_red",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the network A/B was red for two telemetry CONNECTs of the parent in one launch, a number that depends on the moment",
+  "fix": "oss-invisible/playwright@07ccfa86463d400591f30e7ec4122e0a7bb43e0a",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
  }
 ]
