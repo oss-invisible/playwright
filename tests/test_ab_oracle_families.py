@@ -16,6 +16,8 @@ pytestmark = pytest.mark.unit
 
 ROOT = Path(__file__).resolve().parents[1]
 FILE = ROOT / "ci" / "ab-oracle-expected.json"
+#: The rows of the live file while the candidate was firefox-78 (byte for byte): the names of their tests are still held.
+ROWS_OF_78 = ROOT / "tests" / "data" / "ab_oracle_expected_firefox_78.json"
 VISITS = ((1.0, 2), (1.25, 10))
 
 
@@ -118,9 +120,9 @@ def test_a_family_row_that_is_not_complete_is_refused(tmp_path, broken):
         ab.load_families(path)
 
 
-def test_the_test_each_live_row_names_exists():
+def test_the_test_each_row_names_exists():
     # A digest row of the fonts may name this one study only while the record of retail's text leaves is not in the repo.
     study_allowed = not (ROOT / "tests" / "data" / "text_leaves_retail_159.json").exists()
-    for row in ab.load_families(FILE) + [r for r in ab.load_digests(FILE) if not (study_allowed and r["test"] == "oss-invisible/Fonts@160c31a data/textleaves-20261224")]:
+    for row in [f for path in (FILE, ROWS_OF_78) for f in ab.load_families(path)] + [r for path in (FILE, ROWS_OF_78) for r in ab.load_digests(path) if not (study_allowed and r["test"] == "oss-invisible/Fonts@160c31a data/textleaves-20261224")]:
         file, _, name = row["test"].partition("::")
         assert (ROOT / file).is_file() and (not name or "def %s(" % name in (ROOT / file).read_text(encoding="utf-8")), row["id"]

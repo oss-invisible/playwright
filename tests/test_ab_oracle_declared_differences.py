@@ -32,6 +32,8 @@ pytestmark = pytest.mark.unit
 
 ROOT = Path(__file__).resolve().parents[1]
 FILE = ROOT / "ci" / "ab-oracle-expected.json"  # the live file: the differences of the next release
+#: The rows ci/ab-oracle-expected.json held while the published engine was firefox-77 and the candidate firefox-78 (byte for byte): the tests of those rows read them here.
+ROWS_OF_78 = ROOT / "tests" / "data" / "ab_oracle_expected_firefox_78.json"
 RUN_ROWS = ROOT / "tests" / "data" / "ab_oracle_expected_runs_46227711139_46792115974.json"  # the rows of runs 46227711139 and 46792115974, as recorded
 SMALL = {1.0: 3, 1.25: 3, 1.5: 3}
 
@@ -171,8 +173,8 @@ def test_a_file_of_rows_has_its_format_and_no_name_of_who_decided_and_no_local_p
     assert not any(name in path.read_text(encoding="utf-8").lower() for name in ("decided_by", "c:\\", "/home/"))
 
 
-def test_the_live_rows_are_the_context_language_of_the_requests_with_no_page_and_are_red_when_they_are_gone():
-    rows = ab.load_expected(FILE)
+def test_the_rows_of_the_78_are_the_context_language_of_the_requests_with_no_page_and_are_red_when_they_are_gone():
+    rows = ab.load_expected(ROWS_OF_78)
     visit = (1.0, 0)
     for os_name in ("linux", "windows"):
         mine = [r for r in rows if r["os"] == os_name and "accept_language." in r["leaf"]]
@@ -185,11 +187,11 @@ def test_the_live_rows_are_the_context_language_of_the_requests_with_no_page_and
         assert [r["id"] for r in stale] == [r["id"] for r in mine], "a candidate that sends the browser's language again makes every row stale"
 
 
-def test_the_live_rows_of_the_mouse_offsets_are_the_same_set_in_another_order():
-    live = ab.load_expected(FILE)
-    assert all("accept_language." in r["leaf"] or r["leaf"] == "state.normal.events.mousemove" for r in live), "a new kind of exact row is judged with its own assertions here"
-    assert [(r["os"], r["leaf"], r["channel_max"]) for r in ab.load_families(FILE)] == [("linux", "control.webgl[12]", 2), ("windows", "control.webgl[12]", 2)]
-    digests = ab.load_digests(FILE)
+def test_the_rows_of_the_78_of_the_mouse_offsets_are_the_same_set_in_another_order():
+    rows = ab.load_expected(ROWS_OF_78)
+    assert all("accept_language." in r["leaf"] or r["leaf"] == "state.normal.events.mousemove" for r in rows), "a new kind of exact row is judged with its own assertions here"
+    assert [(r["os"], r["leaf"], r["channel_max"]) for r in ab.load_families(ROWS_OF_78)] == [("linux", "control.webgl[12]", 2), ("windows", "control.webgl[12]", 2)]
+    digests = ab.load_digests(ROWS_OF_78)
     assert dict(collections.Counter(r["os"] for r in digests)) == {'linux': 110, 'windows': 389}
     fonts, generics, freetype = "the fonts of the 78 engine", "the generics of the 78 engine from the font preferences of Windows", "the new fonts of the package drawn by FreeType (F100)"
     same = "the published 77 differs, the candidate reads as retail"
@@ -211,10 +213,16 @@ def test_the_live_rows_of_the_mouse_offsets_are_the_same_set_in_another_order():
     assert any(r["os"] == "linux" and r["leaf"] == "text.pangram-a.Sitka Small" and r["cause"] == "F100" for r in digests), "Sitka Small reads as retail on Windows: on Linux only FreeType is left (F100)"
     families = sorted(r["os"] + " " + r["leaf"] for r in digests if "*" in r["leaf"])
     assert families == ["linux text.%s.*" % name for name in ("canvas", "char", "emoji", "fallback", "metrics")], "only the leaves FreeType draws are held by family"
-    mine = [r for r in live if r["leaf"] == "state.normal.events.mousemove"]
+    mine = [r for r in rows if r["leaf"] == "state.normal.events.mousemove"]
     assert sorted((r["os"], r["seed"], r["dpr"]) for r in mine) == [(o, s, d) for o in ("linux", "windows") for s, d in ((10, 1.25), (323, 2.5))]
     for row in mine:
         assert sorted(row["published"]) == sorted(row["candidate"]) and row["published"] != row["candidate"], "%s: the same set of pairs, only the order differs" % row["id"]
+
+
+def test_no_row_of_the_78_is_left_in_the_live_file():
+    for load in (ab.load_expected, ab.load_families, ab.load_digests):
+        old = load(ROWS_OF_78)
+        assert old and not any(row in old for row in load(FILE)), "the published engine is firefox-78: a row that says what it differs by from the 77 is stale"
 
 
 def test_the_visits_of_the_recorded_runs_are_the_five_seeds_each_at_its_own_dpr():

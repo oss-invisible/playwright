@@ -4844,7 +4844,9 @@ WINDOWS_FILES = ["c:\\windows\\system32\\dwmapi.dll", "c:\\windows\\system32\\ke
 
 COLOR_DIFF = Path(__file__).resolve().parent / "data" / "ab_host_windows" / "diff-51167766658.json"
 COLOR_RUN = "51167766658"
-#: The files of the colour profiles of Windows the published engine opens and the candidate does not (the live rows of ci/ab-host-expected.json).
+#: The rows ci/ab-host-expected.json held while the published engine was firefox-77 and the candidate firefox-78 (byte for byte): the tests of those rows read them here.
+ROWS_OF_78 = Path(__file__).resolve().parent / "data" / "ab_host_expected_firefox_78.json"
+#: The files of the colour profiles of Windows firefox-77 opens and firefox-78 does not (rows of ROWS_OF_78).
 COLOR_FILES = ["c:\\windows\\system32\\mscms.dll", "c:\\windows\\system32\\spool\\drivers\\color\\d65.camp",
                "c:\\windows\\system32\\spool\\drivers\\color\\photo.gmmp", "c:\\windows\\system32\\spool\\drivers\\color\\srgb color space profile.icm"]
 
@@ -4899,13 +4901,14 @@ def test_the_host_only_row_of_windows_is_what_the_script_writes_from_the_diff_of
     assert retail.sha256_file(WINDOWS_DIFF) == "ce067e37c0f2fad2468cf95d6335f44db8683dd87f27cf28dcfd752f5e2f51c4", "the fixture is the diff.json of the run with the reduction of tests/data/ab_host_windows/SOURCES.md"
 
 
-def test_the_live_rows_of_windows_are_what_the_script_writes_from_the_diff_of_the_run_and_are_red_when_the_difference_is_gone():
+def test_the_rows_of_the_78_of_windows_are_what_the_script_writes_from_the_diff_of_the_run_and_are_red_when_the_difference_is_gone():
     diff = json.loads(COLOR_DIFF.read_text(encoding="utf-8"))
     derived, refused = retail.derive_host_only(diff, COLOR_RUN, retail.sha256_file(COLOR_DIFF), os_name="windows")
     local, local_refused = retail.derive_host_only(json.loads(LOCAL_DIFF.read_text(encoding="utf-8")), LOCAL_RUN, retail.sha256_file(LOCAL_DIFF), os_name="windows")
     hosts, hosts_refused = retail.derive_host_only(json.loads(HOSTS_DIFF.read_text(encoding="utf-8")), HOSTS_RUN, retail.sha256_file(HOSTS_DIFF), os_name="windows")
-    every = host.load_expected(LIVE_ROWS)
-    assert refused == [] and local_refused == [] and hosts_refused == [] and derived + hosts == every, "the live rows are the script's output on the diff of each run: rerun `ci_ab_retail.py host-only --os windows --write` on each"
+    every = host.load_expected(ROWS_OF_78)
+    assert not any(r in every for r in host.load_expected(LIVE_ROWS)), "the published engine is firefox-78: no row of the 78 is left in the live file"
+    assert refused == [] and local_refused == [] and hosts_refused == [] and derived + hosts == every, "the rows of the 78 are the script's output on the diff of each run: rerun `ci_ab_retail.py host-only --os windows --write` on each"
     assert [r["name"] for r in every] == COLOR_FILES + [HOSTS_FILE]
     assert len(local) == 1 and local[0] not in every, "the published set no longer creates the folder of the local application data: no live row for it"
     assert retail.sha256_file(HOSTS_DIFF) == "a26f977a0384737e60a88bab42dcffef208711fe43c77306349e088873f77e3d", "the fixture is the diff.json of the run with the reduction of tests/data/ab_host_windows/SOURCES.md"

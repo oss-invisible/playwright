@@ -9,7 +9,7 @@ DECLARED (F100): on Linux the glyphs are drawn by FreeType, so the painted bytes
 
 OPEN (F378): canvas.pixels and canvas.toDataURL in the context of de-DE. The fallback of the Japanese characters follows the language of the browser,
 retail has no language per context, and ours reads neither what a retail of de-DE reads nor what a retail of ja-JP reads (oss-invisible/Fonts, runs
-51593216963 and 51594835449). They are declared as differing from the retail of ja-JP and ci/ab-oracle-expected.json holds their values against the
+51593216963 and 51594835449). In the A/B of firefox-78 they were declared as differing from the retail of ja-JP: tests/data/ab_oracle_expected_firefox_78.json holds their values against the
 published engine; on Linux FreeType draws their glyphs too (F100).
 stock-test: tests/test_the_ab_realm_canvases_are_those_of_retail_e2e.py::test_the_canvases_of_every_realm_are_those_of_retail
 """
