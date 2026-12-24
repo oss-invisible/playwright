@@ -17,7 +17,8 @@ import pytest
 pytestmark = pytest.mark.e2e
 
 DATA = Path(__file__).parent / "data" / "bundled_codecs"
-ORIGIN = "http://codecs.test"
+#: WebCodecs exists in a secure context only (``VideoEncoder.webidl``: ``SecureContext``).
+ORIGIN = "https://codecs.test"
 TYPES = {"v.mp4": ("gizmo-short.mp4", "video/mp4"), "a.aac": ("adts.aac", "audio/aac")}
 #: The library names Firefox's FFmpegRuntimeLinker tries, newest first.
 HOST_LIBRARIES = ["libavcodec.so.%d" % version for version in range(53, 63)] + ["libavcodec-ffmpeg.so.%d" % version
