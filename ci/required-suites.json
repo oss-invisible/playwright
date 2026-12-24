@@ -487,7 +487,8 @@
   ],
   "exact": true,
   "tests": [
-   "tests/test_a_window_opens_only_after_a_gesture_as_on_retail_e2e.py"
+   "tests/test_a_window_opens_only_after_a_gesture_as_on_retail_e2e.py",
+   "tests/test_a_goto_over_a_navigation_in_flight_ends_the_page_as_on_retail_e2e.py"
   ],
   "marker": "e2e",
   "needs_root": false,
