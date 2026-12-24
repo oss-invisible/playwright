@@ -1,0 +1,147 @@
+"""Probe (not for merge): memory of a browser over 50 contexts, a point every 5, stock and ours in turns, with the Theil-Sen slope; on Linux
+the about:memory reports at the first and at the last point (SIGRTMIN, and SIGRTMIN+1 = minimize first), diffed by process and path."""
+import gzip
+import json
+import math
+import os
+import re
+import shutil
+import signal
+import tempfile
+import time
+from collections import Counter
+
+import psutil
+
+import _load
+
+STEP, POINTS = 5, 11
+KEYS = ("all_memory", "browser_memory")
+OUT = os.path.join(os.environ["RUNNER_TEMP"], "invpw-evidence", "mem")
+
+
+def slope(points):
+    """Theil-Sen over (contexts, bytes), with Sen's 95% interval: (low, median, high) in bytes per context."""
+    slopes = sorted((y2 - y1) / (x2 - x1) for i, (x1, y1) in enumerate(points) for x2, y2 in points[i + 1:])
+    n, pairs = len(points), len(slopes)
+    spread = 1.96 * math.sqrt(n * (n - 1) * (2 * n + 5) / 18)
+    low = slopes[max(0, int(math.floor((pairs - spread) / 2)))]
+    high = slopes[min(pairs - 1, int(math.ceil((pairs + spread) / 2)))]
+    median = (slopes[(pairs - 1) // 2] + slopes[pairs // 2]) / 2
+    return low, median, high
+
+
+def processes():
+    """USS of every process below this one, and of this one, by kind."""
+    out = Counter()
+    me = psutil.Process()
+    for process in [me] + me.children(recursive=True):
+        try:
+            name, argv = process.name().lower(), process.cmdline()
+            kind = "client" if process.pid == me.pid else name
+            if "firefox" in name:
+                kind = "firefox " + ("parent" if "-profile" in argv else argv[-1] if argv else "?")
+            out[kind] += process.memory_full_info().uss
+        except psutil.Error:
+            pass
+    return out
+
+
+def report(tag, minimize):
+    """about:memory of every process of the running browser, written by Firefox itself into the temporary folder."""
+    parent = None
+    for process in psutil.Process().children(recursive=True):
+        try:
+            if "firefox" in process.name().lower() and "-profile" in process.cmdline():
+                parent = process
+        except psutil.Error:
+            pass
+    top = tempfile.gettempdir()
+    found = lambda: {n for n in os.listdir(top) if n.startswith(("memory-report", "unified-memory-report", "incomplete-memory-report"))}
+    before = found()
+    parent.send_signal(signal.SIGRTMIN + (1 if minimize else 0))
+    deadline = time.monotonic() + 90
+    while time.monotonic() < deadline:
+        new = found() - before
+        if new and not any(n.startswith("incomplete") for n in new):
+            break
+        time.sleep(0.5)
+    time.sleep(2)
+    reports = []
+    for n in sorted(found() - before):
+        shutil.copy(os.path.join(top, n), os.path.join(OUT, "%s-%s" % (tag, n)))
+        with gzip.open(os.path.join(top, n), "rt", encoding="utf-8") as source:
+            reports.extend(json.load(source)["reports"])
+        os.remove(os.path.join(top, n))
+    return reports
+
+
+def totals(reports):
+    """Bytes (and counts) by kind of process and path, digits folded."""
+    out = Counter()
+    for one in reports:
+        process = re.sub(r"\s*\(pid[ =]?\d+\)|\d+", "", one["process"]).strip()
+        parts = re.sub(r"0x[0-9a-fA-F]+|\d+", "N", one["path"]).split("/")
+        if parts[0] == "explicit" and one["units"] == 0:
+            out[(process, "explicit")] += one["amount"]
+            out[(process, "/".join(parts[:4])[:150])] += one["amount"]
+        elif re.search(r"ghost|detached|^resident-unique$|^heap-allocated$|^js-main-runtime-gc-heap-committed$|resident-peak", one["path"]):
+            out[(process, "%s (units %d)" % ("/".join(parts)[:150], one["units"]))] += one["amount"]
+    return out
+
+
+def diff(title, first, last):
+    a, b = totals(first), totals(last)
+    print("--- %s: %d reports -> %d" % (title, len(first), len(last)), flush=True)
+    for key in sorted(set(a) | set(b), key=lambda k: -abs(b[k] - a[k]))[:35]:
+        print("  %+14d  (%d -> %d)  %s | %s" % (b[key] - a[key], a[key], b[key], key[0], key[1]))
+    for word in ("ghost", "detached"):
+        for key in sorted(b):
+            if word in key[1] and b[key]:
+                print("  %s: %s | %s = %d (first %d)" % (word, key[0], key[1], b[key], a[key]))
+
+
+def main():
+    os.makedirs(OUT, exist_ok=True)
+    binary = os.environ["INVPW_BINARY_PATH"]
+    slopes = {}
+    with _load.Site() as base:
+
+        def session(tag):
+            def use(launch):
+                with launch() as browser:
+                    for _ in range(5):
+                        _load.context_cycle(browser, base)
+                    points, held = [], []
+                    reports = {}
+                    for number in range(POINTS):
+                        if number:
+                            for _ in range(STEP):
+                                _load.context_cycle(browser, base)
+                        sample = _load.sample()
+                        points.append(sample)
+                        held.append(processes())
+                        print("%s point %2d contexts %2d all %d browser %d" % (tag, number, number * STEP, sample["all_memory"], sample["browser_memory"]), flush=True)
+                        if os.name != "nt" and number in (0, POINTS - 1):
+                            reports[number] = report("%s-p%d" % (tag, number), False)
+                    for kind in sorted(set().union(*held)):
+                        print("  %s by process %-40s %s" % (tag, kind, " ".join(str(h[kind] // 1000000) for h in held)))
+                    if reports:
+                        diff("%s first -> last" % tag, reports[0], reports[POINTS - 1])
+                        diff("%s first -> last after minimize" % tag, reports[0], report(tag + "-min", True))
+                        sample = _load.sample()
+                        print("%s after minimize all %d browser %d" % (tag, sample["all_memory"], sample["browser_memory"]))
+                    for key in KEYS:
+                        slopes.setdefault((tag, key), slope([(number * STEP, point[key]) for number, point in enumerate(points)]))
+                return None
+
+            return use
+
+        for index, side in enumerate(_load.SIDES):
+            _load.on_side(side, binary, session("%s%d" % (side, index // 2 + 1)))
+    for (tag, key), (low, median, high) in sorted(slopes.items()):
+        print("SLOPE %-7s %-15s low %12d median %12d high %12d bytes per context" % (tag, key, low, median, high))
+
+
+if __name__ == "__main__":
+    main()
