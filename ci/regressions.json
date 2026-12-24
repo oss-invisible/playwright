@@ -11,6 +11,17 @@
   "added": "2026-12-23"
  },
  {
+  "test": "tests/test_navigation_response.py::test_the_hop_of_a_redirect_is_named_by_the_next_one_and_then_forgotten",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "request.redirected_from and redirected_to were None on every request: the server never told the client which request a redirect came from, so a redirect chain could not be walked",
+  "fix": "oss-invisible/playwright@ec4d69295ca7296d0a05c59ee0470110d30bf57f",
+  "pr": "oss-invisible/playwright#808",
+  "added": "2026-12-24"
+ },
+ {
   "test": "tests/test_the_core_of_a_crash_is_read_by_gdb_after_a_failed_test.py::test_a_core_is_read_by_one_test_and_a_test_beside_it_never_deletes_it_unread",
   "os": [
    "linux",
@@ -240,6 +251,17 @@
   "fix": "oss-invisible/playwright@0700e612dd4806738208bb37356f3399a6186417",
   "pr": "oss-invisible/playwright#770",
   "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_the_hops_of_a_redirect_are_linked_e2e.py::test_the_hops_of_a_redirect_are_linked_as_on_stock",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "request.redirected_from and redirected_to were None on every request: the server never told the client which request a redirect came from, so a redirect chain could not be walked",
+  "fix": "oss-invisible/playwright@ec4d69295ca7296d0a05c59ee0470110d30bf57f",
+  "pr": "oss-invisible/playwright#808",
+  "added": "2026-12-24"
  },
  {
   "test": "tests/test_the_network_oracle_declares_an_intended_difference.py::test_the_pair_of_the_run_is_green_with_the_declaration_and_is_reported_by_id",
