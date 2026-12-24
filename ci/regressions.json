@@ -6218,5 +6218,16 @@
   "fix": "oss-invisible/playwright@bc493093b747276e39e393bf75eae69d5e5cf3de",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_linux_images_layers.py::test_no_later_layer_opens_the_engine_or_the_retail_again",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "The census image of the Linux distributions copied the engine and the retail Firefox once more for a chmod in a later layer, and the build failed with no space left on the runner",
+  "fix": "oss-invisible/playwright@402069cf7913fbb8b8698e736ede71862ca1bbcd",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
  }
 ]
