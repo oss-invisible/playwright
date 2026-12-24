@@ -7201,5 +7201,16 @@
   "fix": "oss-invisible/playwright@f182a4e579e58646fb28a2dafdbb8f6b08989bba",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-24"
+ },
+ {
+  "test": "tests/unit/test_processes_counts_sites.py::test_the_engine_of_a_launch_is_found_when_a_process_ends_between_the_list_and_the_read",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the e2e tests that look for the engine of a launch listed its processes and read them after; a content process that ended in between raised psutil.NoSuchProcess and failed the test (run 51556647022, windows part 6)",
+  "fix": "oss-invisible/playwright@da4a747423de761d5e3cf777b7e9eda1ced1c106",
+  "pr": "oss-invisible/playwright#819",
+  "added": "2026-12-24"
  }
 ]
