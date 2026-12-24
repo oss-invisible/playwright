@@ -1241,7 +1241,8 @@
    "tests/unit/test_processes_counts_sites.py",
    "tests/unit/test_the_lab_names_its_own_connections_and_its_own_ca.py",
    "tests/unit/test_the_popup_probe_never_changes_the_outcome.py",
-   "tests/unit/test_the_rebuilt_page_asks_its_new_worker_once.py"
+   "tests/unit/test_the_rebuilt_page_asks_its_new_worker_once.py",
+   "tests/test_the_retail_restored_window_is_extracted_from_the_capture_not_typed.py"
   ],
   "marker": "not slow and not e2e",
   "needs_root": false,
@@ -1783,7 +1784,8 @@
    "tests/unit/test_processes_counts_sites.py",
    "tests/unit/test_the_lab_names_its_own_connections_and_its_own_ca.py",
    "tests/unit/test_the_popup_probe_never_changes_the_outcome.py",
-   "tests/unit/test_the_rebuilt_page_asks_its_new_worker_once.py"
+   "tests/unit/test_the_rebuilt_page_asks_its_new_worker_once.py",
+   "tests/test_the_retail_restored_window_is_extracted_from_the_capture_not_typed.py"
   ],
   "marker": "not slow and not e2e",
   "needs_root": false,
@@ -2422,7 +2424,8 @@
    "tests/test_two_pages_driven_together_get_their_own_releases_e2e.py",
    "tests/test_waiting_for_hidden_with_no_element_returns_at_once_e2e.py",
    "tests/test_web_font_vertical_metrics_are_directwrite_e2e.py",
-   "tests/test_webgl_declared_parameters_e2e.py"
+   "tests/test_webgl_declared_parameters_e2e.py",
+   "tests/test_a_viewport_restores_the_window_as_retail_e2e.py"
   ],
   "marker": "e2e",
   "needs_root": false,
@@ -3070,7 +3073,8 @@
    "tests/test_script_cache_written_is_adopted_e2e.py",
    "tests/test_set_input_files_payloads.py",
    "tests/test_the_launch_counter_is_one_plain_get_before_any_page_e2e.py",
-   "tests/test_trial_does_not_act.py"
+   "tests/test_trial_does_not_act.py",
+   "tests/test_a_viewport_restores_the_window_as_retail_e2e.py"
   ],
   "marker": "e2e",
   "needs_root": false,
