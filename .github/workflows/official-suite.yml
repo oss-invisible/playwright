@@ -30,6 +30,11 @@ on:
         type: string
         required: false
         default: ''
+      wrapper_base:
+        description: From a round of oss-invisible/core, the line of this repository the lists of the round are compared with.
+        type: string
+        required: false
+        default: ''
       core_under_test:
         description: From a round of the core only, the commit of oss-invisible/core installed under the wrapper.
         type: string
@@ -58,7 +63,7 @@ jobs:
       - name: The commit this change is compared with
         id: base
         env:
-          REF: ${{ inputs.wrapper_sha || github.event.pull_request.base.sha || (github.ref == 'refs/heads/main' && github.event.before) || 'main' }}
+          REF: ${{ inputs.wrapper_base || github.event.pull_request.base.sha || (github.ref == 'refs/heads/main' && github.event.before) || 'main' }}
         run: |
           python scripts/ci_git_network.py git fetch --quiet --depth=1 origin "$REF"
           echo "base=$(git rev-parse FETCH_HEAD)" >> "$GITHUB_OUTPUT"
