@@ -3962,8 +3962,8 @@ class PageDispatcher(Dispatcher):
         "setNetworkInterceptionPatterns": "one engine command of the parent process (the interception switch)",
     }
     SENT_AT_ONCE = {
-        "close": "Page.close leaves on the worker, in the order of the messages: a command sent just before it (a route's continue) "
-                 "is followed by the close at once, also when no thread of the pool gets the processor",
+        "close": "Page.close is written on the worker that takes it, without waiting for a thread of the pool: it leaves at once also "
+                 "when no thread of the pool gets the processor",
     }
 
     METHODS = {

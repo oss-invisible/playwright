@@ -461,7 +461,7 @@ class Dispatcher:
 
     #: The methods of `METHODS` whose command the worker that takes them WRITES itself, the answer being given later, each with why
     #: (method -> reason). Such a method is not in `AT_ONCE`: `send_now` writes without waiting and the wait is what it hands back. For a
-    #: command that must leave in the order the client sent it: a thread of the pool may start it long after the next message.
+    #: command that must leave on the worker that takes it, without waiting for a thread of the pool, which may get the processor late.
     SENT_AT_ONCE: Dict[str, str] = {}
 
     def send_now(self, method: str, params: Dict) -> Callable[[], Any]:
