@@ -12,6 +12,8 @@ import shutil
 import sys
 import tempfile
 
+import pytest
+
 MOZ_LOG = "timestamp,sync,Focus:5,WindowsEvent:4"    # one file a process (%PID in the name): without it every process of the browser rewrites the same file
 KEPT_LINES = 3000
 #: Of the native messages, only those that move the activation, the focus, the life of a window or a key.
@@ -101,27 +103,20 @@ def focus_evidence(name: str):
     """Around one launch: the parent writes its ``Focus`` log in a temporary folder that is removed at the end."""
     folder = tempfile.mkdtemp(prefix="invpw-focus-")
     focus = _Focus(name, folder)
-    before = {key: os.environ.get(key) for key in ("MOZ_LOG", "MOZ_LOG_FILE")}
-    os.environ.update(MOZ_LOG=MOZ_LOG, MOZ_LOG_FILE=os.path.join(folder, "focus%PID"))
-    start = None
-    if sys.platform == "win32":
-        from invisible_core import _headless
-
-        start = _headless._WindowsVirtualDesktop.start
-
-        def start_and_keep(desktop):
-            start(desktop)
-            focus.desktops.append(desktop)
-
-        _headless._WindowsVirtualDesktop.start = start_and_keep
     try:
-        yield focus
+        with pytest.MonkeyPatch.context() as patch:
+            patch.setenv("MOZ_LOG", MOZ_LOG)
+            patch.setenv("MOZ_LOG_FILE", os.path.join(folder, "focus%PID"))
+            if sys.platform == "win32":
+                from invisible_core import _headless
+
+                start = _headless._WindowsVirtualDesktop.start
+
+                def start_and_keep(desktop):
+                    start(desktop)
+                    focus.desktops.append(desktop)
+
+                patch.setattr(_headless._WindowsVirtualDesktop, "start", start_and_keep)
+            yield focus
     finally:
-        if start is not None:
-            _headless._WindowsVirtualDesktop.start = start
-        for key, value in before.items():
-            if value is None:
-                os.environ.pop(key, None)
-            else:
-                os.environ[key] = value
         shutil.rmtree(folder, ignore_errors=True)
