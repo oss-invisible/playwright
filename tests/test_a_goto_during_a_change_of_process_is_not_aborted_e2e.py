@@ -166,7 +166,7 @@ def test_a_goto_right_after_a_cross_site_replace_is_not_aborted(firefox_binary):
 def test_a_goto_after_a_goto_that_timed_out_is_not_aborted(firefox_binary):
     """The client gives a goto up while the page is moving for it, and goes elsewhere."""
     from invisible_playwright import InvisiblePlaywright
-    from playwright.sync_api import TimeoutError as PlaywrightTimeout
+    from invisible_playwright.sync_api import TimeoutError as PlaywrightTimeout
 
     sites = Sites()
     try:
