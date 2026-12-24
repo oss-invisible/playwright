@@ -1190,7 +1190,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3, 4, 5, 6, 7]
+        part: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with: { fetch-depth: 1 }
@@ -1427,6 +1427,26 @@ jobs:
           print(counts)
           sys.exit(0 if counts == {"tests": 8, "failures": 0, "errors": 0, "skipped": 0} else 1)
           PY
+      # The source of the entry of the connections to the telemetry host (the row wrapper.e2e.doh, one file, one test): behind a lab proxy that asks for a password, HTTP and SOCKS5, no process of ours connects straight to the telemetry host after the close,
+      # and retail Firefox 159 does (the calibration of the probe). The host is pointed at the loopback in the hosts file and a sink of the test listens on port 443. Part 8 of this job.
+      # The limit of the step, 3 minutes, is the most the job leaves it (the retail fetch 10 + 3 + 2 = 15) and it is provisional: the step has not run yet, and the limit is derived again from the first measured run.
+      - name: Run the connections to the telemetry host after a close behind a proxy with a password, retail and ours
+        if: matrix.part == 8
+        timeout-minutes: 3
+        env:
+          PYTHONUNBUFFERED: "1"
+        run: |
+          echo "127.0.0.1 incoming.telemetry.mozilla.org" | sudo tee -a /etc/hosts >/dev/null
+          sudo sysctl -qw net.ipv4.ip_unprivileged_port_start=443
+          xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" env -u PYTEST_ADDOPTS INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_no_process_of_ours_connects_straight_to_the_telemetry_host_behind_a_proxy_with_a_password_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rfEs -v --junitxml="$RUNNER_TEMP/telemetry-direct-e2e.xml"
+          python - "$RUNNER_TEMP/telemetry-direct-e2e.xml" <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          root = ET.parse(sys.argv[1]).getroot()
+          suite = root if root.tag == "testsuite" else root.find("testsuite")
+          counts = {k: int(suite.get(k, 0)) for k in ("tests", "failures", "errors", "skipped")}
+          print(counts)
+          sys.exit(0 if counts == {"tests": 1, "failures": 0, "errors": 0, "skipped": 0} else 1)
+          PY
       - name: The leg ran with the pinned GeoIP database
         if: always()
         shell: bash
@@ -1445,6 +1465,7 @@ jobs:
             ${{ runner.temp }}/slow-doh-e2e.xml
             ${{ runner.temp }}/speak-e2e.xml
             ${{ runner.temp }}/connect-https-rr-e2e.xml
+            ${{ runner.temp }}/telemetry-direct-e2e.xml
             ${{ runner.temp }}/lookup-on-a-new-connection-e2e.xml
             ${{ runner.temp }}/name-road-fallback-e2e.xml
             ${{ runner.temp }}/doh-no-answer-e2e.xml
@@ -1617,7 +1638,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3, 4, 5, 6, 7]
+        part: [1, 2, 3, 4, 5, 6, 7, 8]
     # TEMP and TMP on D:\a\_temp, as every Windows job that launches a browser (see e2e-windows): on C: the profiles saturate the disk.
     env:
       TEMP: 'D:\a\_temp'
@@ -1849,6 +1870,27 @@ jobs:
           print(counts)
           sys.exit(0 if counts == {"tests": 8, "failures": 0, "errors": 0, "skipped": 0} else 1)
           PY
+      # The source of the entry of the connections to the telemetry host (the row wrapper.e2e.doh, one file, one test): behind a lab proxy that asks for a password, HTTP and SOCKS5, no process of ours connects straight to the telemetry host after the close,
+      # and retail Firefox 159 does (the calibration of the probe). The host is pointed at the loopback in the hosts file and a sink of the test listens on port 443. Part 8 of this job.
+      # The limit of the step, 3 minutes, is the most the job leaves it (the retail fetch 10 + 3 + 2 = 15) and it is provisional: the step has not run yet, and the limit is derived again from the first measured run.
+      - name: Run the connections to the telemetry host after a close behind a proxy with a password, retail and ours
+        if: matrix.part == 8
+        timeout-minutes: 3
+        env:
+          PYTHONUNBUFFERED: "1"
+        run: |
+          printf '\n127.0.0.1 incoming.telemetry.mozilla.org\n' >> /c/Windows/System32/drivers/etc/hosts
+          # the default-browser agent of the runner's own Firefox dials the telemetry host on a schedule of its own
+          powershell -NoProfile -Command "Get-ScheduledTask -TaskPath '\Mozilla\' -ErrorAction SilentlyContinue | Disable-ScheduledTask | Out-Null; exit 0"
+          INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_no_process_of_ours_connects_straight_to_the_telemetry_host_behind_a_proxy_with_a_password_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rfEs -v --junitxml="$RUNNER_TEMP/telemetry-direct-e2e.xml"
+          python - "$RUNNER_TEMP/telemetry-direct-e2e.xml" <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          root = ET.parse(sys.argv[1]).getroot()
+          suite = root if root.tag == "testsuite" else root.find("testsuite")
+          counts = {k: int(suite.get(k, 0)) for k in ("tests", "failures", "errors", "skipped")}
+          print(counts)
+          sys.exit(0 if counts == {"tests": 1, "failures": 0, "errors": 0, "skipped": 0} else 1)
+          PY
       - name: The leg ran with the pinned GeoIP database
         if: always()
         run: |
@@ -1876,6 +1918,7 @@ jobs:
             ${{ runner.temp }}/slow-doh-e2e.xml
             ${{ runner.temp }}/speak-e2e.xml
             ${{ runner.temp }}/connect-https-rr-e2e.xml
+            ${{ runner.temp }}/telemetry-direct-e2e.xml
             ${{ runner.temp }}/lookup-on-a-new-connection-e2e.xml
             ${{ runner.temp }}/doh-no-answer-e2e.xml
           if-no-files-found: ignore

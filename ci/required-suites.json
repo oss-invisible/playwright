@@ -140,7 +140,8 @@
    "tests/test_the_links_of_a_page_are_resolved_as_on_retail_behind_a_proxy_e2e.py",
    "tests/test_the_proxy_sees_one_request_without_credentials_for_the_captive_portal_e2e.py",
    "tests/test_the_road_follows_the_exit_against_retail_e2e.py",
-   "tests/test_the_zone_follows_the_exit_against_retail_e2e.py"
+   "tests/test_the_zone_follows_the_exit_against_retail_e2e.py",
+   "tests/test_no_process_of_ours_connects_straight_to_the_telemetry_host_behind_a_proxy_with_a_password_e2e.py"
   ],
   "marker": "e2e",
   "needs_root": [

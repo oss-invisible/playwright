@@ -257,6 +257,8 @@ EXCLUDED = {
         (_BOTH, "wrapper.e2e.host_floor: needs a Windows host below build 26100 (windows-2022), so it has its own row; Linux has no Windows build"),
     "tests/test_popups_opened_together_sit_where_retail_puts_them_e2e.py":
         (("linux",), "not run on Linux: retail Firefox leaves the position of a popup to the window manager there, so only Windows has a reference (the row wrapper.e2e.suite.windows.6)"),
+    "tests/test_no_process_of_ours_connects_straight_to_the_telemetry_host_behind_a_proxy_with_a_password_e2e.py":
+        (_BOTH, "wrapper.e2e.doh: retail Firefox 159 behind an authenticating lab proxy must reach the sink of the telemetry host (the calibration) and ours must not, with the host in the hosts file of the runner, so only the network cells jobs (e2e-network-cells-* in e2e.yml, part 6) run it; the whole-suite rows have no reference"),
     "tests/test_the_engine_starts_on_linux_distributions_e2e.py":
         (_BOTH, "wrapper.e2e.distributions.linux.1 to .6: the cells of ci/linux-images with the package of the checkout and the engine under test, split in six parts, one test function each, in jobs of their own; the whole-suite rows have no images"),
     "tests/test_a_windows_host_without_native_https_records_connects_as_retail_e2e.py":
@@ -267,7 +269,7 @@ EXCLUDED = {
         (("linux",), "skips on Linux: the parental controls the engine declares off are read from the registry of Windows"),
 }
 #: Changed by hand, together with the list above: an exclusion is a test the candidate does not run, and it may not be added in silence.
-EXCLUDED_COUNT = 105
+EXCLUDED_COUNT = 106
 
 
 @functools.lru_cache(maxsize=None)
