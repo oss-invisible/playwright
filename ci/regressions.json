@@ -7521,6 +7521,17 @@
   "added": "2026-12-24"
  },
  {
+  "test": "tests/test_the_translations_twin_verdict_sees_each_difference.py::test_the_longer_gap_the_published_version_has_on_the_same_page_under_windows_is_green",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the difference F372 declares was not declared for the longest gap of the same page under Windows, where the published 77 has it too: the rank-sum criterion on 10 loads was red in 2 jobs of 16 with the product unchanged",
+  "fix": "oss-invisible/playwright@4ece9c194fcf383a0fa0f9cab1451b9b7bf00215",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
+ },
+ {
   "test": "tests/test_the_fake_doh_answers.py::test_a_client_that_refuses_the_certificate_ends_the_connection_in_order",
   "os": [
    "linux",
