@@ -1,0 +1,59 @@
+# Diagnostic run on a throwaway branch, never merged: the broken gzip document and the crash of a tab's process, on the engine of an existing candidate.
+name: probe-gzip-crash
+on:
+  push:
+    branches: [probe/78-gzip-crash]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    defaults:
+      run: { shell: bash }
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with: { python-version: '3.11' }
+      - name: Wrapper, core of the gate, stock client
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install ".[dev]" pytest-timeout
+          python -m pip install --force-reinstall --no-deps "invisible-core @ git+https://github.com/oss-invisible/core@b78feea18429"
+          python -m pip install "playwright==$(cat scripts/playwright_pin.txt)"
+          python -m playwright install --with-deps firefox
+          if [ "$RUNNER_OS" = Linux ]; then sudo apt-get install -y xvfb; fi
+      - name: Engine of the gate, with the notes added to its Juggler
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TEMP_DIR="$RUNNER_TEMP"; NAME=asset-linux-x86_64; EXE=firefox
+          if [ "$RUNNER_OS" = Windows ]; then TEMP_DIR="$(cygpath -m "$RUNNER_TEMP")"; NAME=asset-win-x86_64; EXE=firefox.exe; fi
+          gh run download 51519461973 -R oss-invisible/firefox_antidetect_patch -n "$NAME" -D "$TEMP_DIR/asset"
+          ls -l "$TEMP_DIR/asset"
+          python -c "import glob,shutil,sys; a=sorted(f for f in glob.glob(sys.argv[1]+'/*') if f.endswith(('.zip','.tar.xz','.tar.bz2','.tar.gz'))); shutil.unpack_archive(a[0], sys.argv[2])" "$TEMP_DIR/asset" "$TEMP_DIR/engine"
+          FF="$(find "$TEMP_DIR/engine" -maxdepth 3 -type f -name "$EXE" | head -1)"
+          test -f "$FF"
+          python probe/patch_omni.py "$TEMP_DIR/engine"
+          SEAL="$TEMP_DIR/seal.json"
+          INVISIBLE_CORE_AUTOFIX=off INVISIBLE_CORE_PIN=allow python -m invisible_core seal --binary "$FF" --tag firefox-78-candidate -o "$SEAL"
+          { echo "FF=$FF"; echo "INVPW_BINARY_PATH=$FF"; echo "STEALTHFOX_E2E_BINARY=$FF"; echo "INVISIBLE_SEAL_FILE=$SEAL"
+            echo "INVISIBLE_CORE_PIN=allow"; echo "INVISIBLE_CORE_AUTOFIX=off"; } >> "$GITHUB_ENV"
+      - name: Security state and GeoIP of the lab
+        run: |
+          python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
+          python scripts/ci_lab_geoip.py build
+      - name: Both cases, three times
+        run: bash probe/run.sh "$RUNNER_TEMP/probe"
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: probe-${{ matrix.os }}
+          path: ${{ runner.temp }}/probe
+          retention-days: 14
