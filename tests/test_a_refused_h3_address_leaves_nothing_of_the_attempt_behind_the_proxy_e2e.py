@@ -127,10 +127,12 @@ def _windows(text: str) -> Tuple[Set[str], Set[str]]:
     """The windows the log says were made, and those it does not say were destroyed; an address used again in its process is another window."""
     made: Set[str] = set()
     live: Dict[str, str] = {}
-    for count, line in enumerate(WINDOW.finditer(text)):
+    uses: Dict[str, int] = {}
+    for line in WINDOW.finditer(text):
         where = "%s/%s" % (line.group("process"), line.group("at"))
         if line.group("what") == "created":
-            live[where] = "%s/%d" % (where, count)
+            uses[where] = uses.get(where, 0) + 1
+            live[where] = "%s/%d" % (where, uses[where])
             made.add(live[where])
         else:
             live.pop(where, None)
