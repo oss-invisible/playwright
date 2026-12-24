@@ -41,7 +41,8 @@ def page_o(ident):
     return """<!doctype html><title>o</title><p id=marker>Partner</p><script>
 const A = '%s', id = '%s', noop = () => {};
 let open = 9;
-const done = () => { if (--open === 0) window.__done = true; };
+window.__seen = [];
+const done = (e) => { window.__seen.push(e && e.type ? e.type : String(e && e.status)); if (--open === 0) window.__done = true; };
 for (let i = 0; i < 6; i++) fetch(A + '/r?k=' + i + '&i=' + id, {mode: 'no-cors'}).then(done, done);
 for (let i = 0; i < 3; i++) {
   const f = document.createElement('iframe');
@@ -137,7 +138,11 @@ def one_trial(context, page, ident):
         page.click("#partner")
     tab = info.value
     tab.wait_for_load_state("load")
-    tab.wait_for_function("window.__done === true")
+    try:
+        tab.wait_for_function("window.__done === true")
+    except Exception:
+        print("STUCK", ident, tab.evaluate("() => [document.readyState, window.__seen, performance.getEntriesByType('resource').map(e => e.name.split('/').pop() + ':' + Math.round(e.duration))]"), flush=True)
+        raise
     closed = time.time()
     tab.close()
     wait_arrival(page, (ident, 2), 30)
