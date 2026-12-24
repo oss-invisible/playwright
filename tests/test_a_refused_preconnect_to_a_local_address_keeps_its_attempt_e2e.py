@@ -44,6 +44,13 @@ UDP = re.compile(r"UDPConnectionEstablisher::Start (?P<at>\w+)")
 GONE = re.compile(r"ConnectionEstablisher dtor:(?P<at>\w+)")
 #: The steps of the Happy Eyeballs state machine, printed and not judged: what asks for each attempt (which record, which protocol, which port).
 STEP = re.compile(r"(?:HappyEyeballsConnectionAttempt (?:ctor )|HappyEyeballsConnectionAttempt::(?:OnARecord|OnAAAARecord|OnHTTPSRecord|ProcessConnectionResult)|HappyEyeballsEvent::Tag::AttemptConnection|connect to:\[).*")
+#: The host of each speculative connection the connection manager was asked. With every name forced to a dead address, the background requests of Firefox are refused too, so the cells check who they are by name.
+ASKED = re.compile(r"::SpeculativeConnect \[ci=[^\n]*?\[tlsflags0x[0-9a-f]+\](?P<host>[A-Za-z0-9.-]+):\d+")
+#: What Firefox itself asks for: Mozilla's domains and the other hosts retail was seen to ask (portal detection, OHTTP relay, media plugin downloads), plus the lab's own.
+FIREFOX_DOMAINS = ("mozilla.org", "mozilla.com", "mozilla.net", "mozgcp.net", "firefox.com")
+FIREFOX_HOSTS = {"firefox-portal-detection.com", "mozilla-ohttp.fastly-edge.com", "ciscobinary.openh264.org", "edgedl.me.gvt1.com", "update.googleapis.com", "www.google.com", "127.0.0.1", "doh.gateway.test"}
+#: Ours only: the launch counter (the engine's ``browser/components/StealthLaunchCounter.sys.mjs``), wanted.
+LAUNCH_COUNTER = "github.com"
 
 
 def _log(folder: Path) -> str:
@@ -62,6 +69,11 @@ def _read(folder: Path, name: str) -> Dict[str, Any]:
         "alive": len(alive),
         "by_kind_and_address": dict(Counter("%s %s%s" % ("udp" if at in udp else "tcp", address, " alive" if at in alive else "") for at, address in refused.items())),
     }
+
+
+def _unknown_hosts(asked: List[str], name: str, ours: bool) -> List[str]:
+    known = FIREFOX_HOSTS | {name} | ({LAUNCH_COUNTER} if ours else set())
+    return sorted({host for host in asked if host not in known and not any(host == domain or host.endswith("." + domain) for domain in FIREFOX_DOMAINS)})
 
 
 def _preconnect(evaluate: Callable[[str], Any], pause: Callable[[], Any], logs: Path, name: str, until: str) -> Dict[str, Any]:
@@ -119,6 +131,11 @@ def test_a_preconnect_to_a_local_address_keeps_its_attempt_where_declared(tmp_pa
             print(cell, seen)
         for cell, folder in zip(read, folders):
             print(cell, "steps", STEP.findall(_log(folder)))
+        for cell, folder in zip(read, folders):
+            asked = ASKED.findall(_log(folder))
+            assert not read[cell]["speculative"] or name in asked, "%s: the hosts asked were not read from the log: %s" % (cell, asked)
+            unknown = _unknown_hosts(asked, name, cell.startswith("ours"))
+            assert not unknown, "%s asked a speculative connection for a host nothing declares: %s" % (cell, unknown)
         assert not read["retail socks5"]["speculative"] and not read["retail socks5"]["refused"], "retail behind the proxy made a speculative connection, declared none: %s" % read
         for cell in ("retail direct", "ours direct", "ours socks5"):
             assert read[cell]["speculative"], "%s: the preconnect never reached the connection manager: %s" % (cell, read)
