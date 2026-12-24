@@ -22,26 +22,27 @@ def entries(path):
     return out
 
 
-NAME = "modules/juggler/protocol/PageHandler.js"
-OLD = "    if (!sameDocumentNavigation)\n      this._clientNavigates = frameId;\n"
-NEW = ("    if (!sameDocumentNavigation && !browsingContext.parent && this._frameNavigations.pendingNavigationId(frameId) !== undefined)\n"
-       "      browsingContext.stop(Ci.nsIWebNavigation.STOP_NETWORK);\n" + OLD)
-done = False
+FILES = {"modules/juggler/protocol/PageHandler.js": "PageHandler.js",
+         "modules/juggler/TargetRegistry.js": "TargetRegistry.js"}
+HERE = pathlib.Path(__file__).parent
+done = set()
 for omni in pathlib.Path(sys.argv[1]).rglob("omni.ja"):
     found = entries(omni)
-    if not any(n == NAME for n, _ in found):
+    if not any(n in FILES for n, _ in found):
         continue
     new = str(omni) + ".new"
     with zipfile.ZipFile(new, "w", zipfile.ZIP_STORED) as z:
         for name, data in found:
             if name.startswith("jsloader") and "juggler" in name:
                 continue
-            if name == NAME:
-                text = data.decode("utf-8")
-                assert text.count(OLD) == 1
-                data = text.replace(OLD, NEW).encode("utf-8")
-                done = True
+            if name in FILES:
+                base = (HERE / "base" / FILES[name]).read_bytes().replace(b"\r\n", b"\n")
+                if data.replace(b"\r\n", b"\n") != base:
+                    print("engine file differs from the base:", name, len(data), len(base))
+                    sys.exit(1)
+                data = (HERE / "new" / FILES[name]).read_bytes()
+                done.add(name)
             z.writestr(name, data)
     os.replace(new, omni)
     print("patched", omni)
-sys.exit(0 if done else "not patched")
+sys.exit(0 if done == set(FILES) else "not patched")

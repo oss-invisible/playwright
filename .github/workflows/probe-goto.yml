@@ -2,7 +2,7 @@
 name: probe-goto
 on:
   push:
-    branches: [probe/78-goto-inflight]
+    branches: [probe/78-goto-final]
 permissions:
   contents: read
   actions: read
@@ -55,58 +55,5 @@ jobs:
         if: always()
         with:
           name: inflight-${{ matrix.os }}-${{ matrix.variant }}
-          path: ${{ runner.temp }}/invpw-evidence
-          retention-days: 3
-  beacon:
-    strategy:
-      fail-fast: false
-      matrix:
-        order: ["ours retail", "retail ours"]
-    runs-on: windows-2025
-    timeout-minutes: 90
-    defaults:
-      run: { shell: bash }
-    steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
-        with: { python-version: '3.11' }
-      - name: Core of the final line, wrapper of the branch
-        run: |
-          python -m pip install --upgrade pip
-          python -m pip install "invisible-core @ git+https://github.com/oss-invisible/core@06b0f9af6fcbef93bcedf4c2d18c5181e932dcf0" psutil pytest "playwright==$(cat scripts/playwright_pin.txt)"
-          python -m pip install --no-deps -e .
-          if [ "$RUNNER_OS" = Linux ]; then sudo apt-get update; sudo apt-get install -y xvfb; python -m playwright install-deps firefox; fi
-      - name: The retail Firefox 159.0 (fetched, signature and sha256 verified, never installed)
-        timeout-minutes: 10
-        uses: ./.github/actions/retail-firefox
-      - name: Engine of the final candidate
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          TEMP_DIR="$RUNNER_TEMP"; NAME=asset-linux-x86_64; EXE=firefox
-          if [ "$RUNNER_OS" = Windows ]; then TEMP_DIR="$(cygpath -m "$RUNNER_TEMP")"; NAME=asset-win-x86_64; EXE=firefox.exe; fi
-          gh run download 51575762823 -R oss-invisible/firefox_antidetect_patch -n "$NAME" -D "$TEMP_DIR/asset"
-          python -c "import glob,shutil,sys; a=sorted(f for f in glob.glob(sys.argv[1]+'/*') if f.endswith(('.zip','.tar.xz','.tar.bz2','.tar.gz'))); shutil.unpack_archive(a[0], sys.argv[2])" "$TEMP_DIR/asset" "$TEMP_DIR/engine"
-          FF="$(find "$TEMP_DIR/engine" -maxdepth 3 -type f -name "$EXE" | head -1)"
-          test -f "$FF"
-          SEAL="$TEMP_DIR/seal.json"
-          INVISIBLE_CORE_AUTOFIX=off INVISIBLE_CORE_PIN=allow python -m invisible_core seal --binary "$FF" --tag firefox-78-candidate -o "$SEAL"
-          { echo "INVPW_BINARY_PATH=$FF"; echo "STEALTHFOX_E2E_BINARY=$FF"; echo "INVISIBLE_SEAL_FILE=$SEAL"
-            echo "INVISIBLE_CORE_PIN=allow"; echo "INVISIBLE_CORE_AUTOFIX=off"; } >> "$GITHUB_ENV"
-      - name: Security state and GeoIP of the lab
-        run: |
-          python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
-          python scripts/ci_lab_geoip.py build
-      - name: Scene a, 500 pages a side, in the order of the job
-        env:
-          PROBE_PAGES: '500'
-          PROBE_SCENES: a
-        run: |
-          for b in ${{ matrix.order }}; do python probe/beacon_three.py $b; done
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        if: always()
-        with:
-          name: beacon-${{ strategy.job-index }}
           path: ${{ runner.temp }}/invpw-evidence
           retention-days: 3
