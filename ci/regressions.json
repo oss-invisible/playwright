@@ -6190,6 +6190,17 @@
   "added": "2026-12-23"
  },
  {
+  "test": "tests/test_ci_linux_legs_read_no_mirror.py::test_no_linux_leg_reads_the_mirror_and_each_installs_the_repository_of_its_linux_deps_job[e2e.yml]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the root leg of the rows started its virtual display around sudo, so root inherited the XAUTHORITY of the runner and Firefox refused to start headed as root in the session of another user: the headed test behind a proxy that asks for a password read an error of ours where retail, headless, loaded the page (run 51469234003)",
+  "fix": "oss-invisible/playwright@49f45bfaf682ec8faee741419aa40a4aecc14481",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
+ },
+ {
   "test": "tests/test_cli.py::test_fetch_brings_the_geoip_database_too",
   "os": [
    "linux",
