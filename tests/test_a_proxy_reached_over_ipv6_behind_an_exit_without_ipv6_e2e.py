@@ -40,7 +40,7 @@ def test_the_page_goes_out_through_a_proxy_reached_over_ipv6(firefox_binary, doh
     prefs = {"network.proxy.allow_hijacking_localhost": True, "network.proxy.no_proxies_on": "", **DOH_PROVIDER_PREFS}
     navigation_error = None
     text = ""
-    with InvisiblePlaywright(seed=42, binary_path=firefox_binary, humanize=False, timezone="UTC",
+    with InvisiblePlaywright(seed=42, binary_path=firefox_binary, headless=True, humanize=False, timezone="UTC",
                              proxy=proxy_over_ipv6.proxy, extra_prefs=prefs) as browser:
         context = browser.new_context(ignore_https_errors=True)
         page = context.new_page()
