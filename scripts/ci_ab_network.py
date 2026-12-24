@@ -1440,10 +1440,16 @@ def make_lab_classes() -> Tuple[type, type, type]:
             """Who opened the control connection ``index`` (None when the lab did not look at it)."""
             return self._openers.get(index) if index is not None else None
 
+        def _handle(self, c: socket.socket) -> None:
+            """Who opened the connection is read here, before the first byte of the greeting is answered: the client waits for that answer, so its end of the connection is
+            still owned by its process. Read later, a client that has already closed (a telemetry ping of a browser that is leaving) is a row of the TCP table with no pid."""
+            self._local.opened_by = self.opener_lookup(c) if self.attribute_in else None
+            super()._handle(c)
+
         def _note_opener(self, c: socket.socket) -> Optional[str]:
             if not self._attributing():
                 return None
-            opener = self.opener_lookup(c)
+            opener = self._local.opened_by
             index = getattr(self._local, "index", None)
             if index is not None:
                 self._openers[index] = opener
@@ -1652,8 +1658,8 @@ def classify_pid(pid: Optional[int], python_pid: Optional[int] = None, process: 
 
 def pid_of_client(source_port: int, gateway_port: int, connections: Optional[Callable[[], list]] = None) -> Optional[int]:
     """The pid that owns the client end of a connection to the gateway: the TCP connection whose local port is ``source_port`` (what the gateway sees as the port of its client)
-    and whose remote port is the gateway's. Linux and Windows both give it with ``psutil.net_connections``; it exists as long as the connection does, and the gateway looks at
-    it while it is serving the handshake."""
+    and whose remote port is the gateway's. Linux and Windows both give it with ``psutil.net_connections``; the pid is there while the client holds its end (a closed end stays in the table with no pid), so the gateway looks
+    before it answers the greeting."""
     if connections is None:
         import psutil
 
