@@ -772,13 +772,13 @@
  {
   "test": "tests/test_the_release_of_a_click_leaves_the_popup_as_on_retail_e2e.py::test_the_release_of_a_click_leaves_the_popup_in_front_as_on_retail",
   "os": [
-   "linux",
    "windows"
   ],
   "defect": "the release of a click that opened a popup reached the opener by raising it, which a retail Firefox does not do",
   "fix": "oss-invisible/firefox_antidetect_patch@cacdcfbe0d9b819ca41956afffcdddb320adb2a7",
   "pr": "oss-invisible/playwright#0",
-  "added": "2026-12-23"
+  "added": "2026-12-23",
+  "why_os": "the retail reference of a popup is Firefox on Windows: on Linux without a window manager the retail popup takes no focus; ours is read there by the gesture test"
  },
  {
   "test": "tests/test_the_release_of_a_gesture_leaves_the_popup_in_front_e2e.py::test_the_release_leaves_the_popup_in_front",
