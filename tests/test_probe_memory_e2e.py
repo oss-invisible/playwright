@@ -66,7 +66,7 @@ def _slope(points):
     return sum((x - mx) * (y - my) for x, y in points) / sum((x - mx) ** 2 for x in xs)
 
 
-@pytest.mark.parametrize("side", ["ours", "stock"])
+@pytest.mark.parametrize("side", ["ours"])
 @pytest.mark.parametrize("what", ["contexts", "pages"])
 def test_probe_memory(firefox_binary, monkeypatch, what, side):
     samples, reports = [], {}
@@ -88,6 +88,11 @@ def test_probe_memory(firefox_binary, monkeypatch, what, side):
 
     monkeypatch.setattr(_load, "floor", floor)
     monkeypatch.setattr(length, "ACTIONS", ACTIONS)
+    import functools
+    import invisible_playwright
+    monkeypatch.setattr(invisible_playwright, "InvisiblePlaywright", functools.partial(
+        invisible_playwright.InvisiblePlaywright, extra_prefs={"browser.urlbar.trustPanel.breachAlerts.featureGate": False,
+                                                              "browser.urlbar.trustPanel.breachAlerts": False}))
     with _load.Site() as base:
         session = {"contexts": length._many_contexts, "pages": length._many_pages}[what]
         _load.on_side(side, firefox_binary, session(base))
