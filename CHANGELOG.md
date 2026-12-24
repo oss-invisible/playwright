@@ -37,6 +37,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The PlayReady key system names are answered as Firefox on Windows answers them.
 
 ### Fixed
+
+- The test bench of the upstream Playwright suite listens on ports outside the range of outgoing connections, so a connection of the
+  browser can no longer take the port of a test server before the server listens on it.
 - `page.close()` sends the close as soon as the client asks for it. On a loaded machine it could leave tens of milliseconds late, so a
   request let go with `route.continue_()` just before it could get its response before the page closed.
 - On Windows, the text a page draws on a canvas is no longer moved to a fixed table of levels, so in all but a few cases it has the
