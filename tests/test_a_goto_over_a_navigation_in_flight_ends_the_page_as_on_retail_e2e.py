@@ -142,7 +142,7 @@ def test_a_goto_over_a_navigation_in_flight_ends_the_page_as_on_retail(listener,
             for event, paths in (("load-two", ("/hold-fetch", "/hold-img")), ("leave", ("/hold-nav",))):
                 driver.eval("document.dispatchEvent(new Event('%s'))" % event)
                 wanted = {(name, path) for path in paths}
-                held = wait_until(lambda: wanted <= set(holding.seen), DEADLINE_S, lambda: driver.wait_for_timeout(50))
+                held = wait_until(lambda wanted=wanted: wanted <= set(holding.seen), DEADLINE_S, lambda: driver.wait_for_timeout(50))
                 assert held, "BROKEN CONTROL: %r did not reach the server: %r" % (paths, holding.seen)
             target = holding.url("/next" + query)
             if driver.kind == "ours":
