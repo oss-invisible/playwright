@@ -171,7 +171,8 @@ jobs:
           rm -rf /tmp/linux-deps && mkdir -p /tmp/linux-deps
           # The lists were refreshed above (apt-get update), so every closure name has its current version. apt says WHAT to fetch (address, file, size,
           # hash: --print-uris reads no network) and curl fetches it, one .deb at a time and 8 together: a try ends on a connection not made in 15 s,
-          # on less than 20 kB/s for 30 s or after 150 s, and the next try asks another address of Ubuntu's archive; the hash is checked. The whole
+          # on less than 20 kB/s for 30 s or after 150 s, and the next try asks another address of Ubuntu's archive (an error that came in under 10 s, a name
+          # that did not resolve among them, curl asks again at the same address first); the hash is checked. The whole
           # download has 420 s. The MB and the seconds go to the log, so the archive's speed is measured run after run.
           cat > "$RUNNER_TEMP/linux-deps-fetch.sh" <<'SH'
           set -euo pipefail
@@ -188,7 +189,7 @@ jobs:
           esac
           for try in 1 2; do
             for u in $urls; do
-              if curl -4 -fsSL --connect-timeout 15 --speed-limit 20000 --speed-time 30 --max-time 150 -o "$file.part" "$u" \
+              if curl -4 -fsSL --retry 2 --retry-all-errors --retry-max-time 10 --connect-timeout 15 --speed-limit 20000 --speed-time 30 --max-time 150 -o "$file.part" "$u" \
                 && echo "${hash#*:}  $file.part" | "$sum" -c --status; then
                 mv "$file.part" "$file"; exit 0
               fi
