@@ -19,7 +19,8 @@ from _stock_twin import both, run_twin
 from webfont_probe import a_font_file
 from _window_origin import CASES
 
-pytestmark = pytest.mark.e2e
+# wall_clock: a reference that reads the focus has the desktop of the job alone (one desktop has one foreground window)
+pytestmark = [pytest.mark.e2e, pytest.mark.wall_clock]
 
 PAGE = """<!doctype html><meta charset=utf-8><style>html,body{margin:0}
 div{position:absolute;width:200px;height:120px;border-style:solid;border-width:12px 4px 4px 20px;background:#aaa}

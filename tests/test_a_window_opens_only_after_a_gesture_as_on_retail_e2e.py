@@ -21,7 +21,8 @@ from _waits import open_by_key
 from _stock_twin import both, differences
 from _window_origin import CASES, DEADLINE_S, wait_for
 
-pytestmark = pytest.mark.e2e
+# wall_clock: a reference that reads the focus has the desktop of the job alone (one desktop has one foreground window)
+pytestmark = [pytest.mark.e2e, pytest.mark.wall_clock]
 
 #: The blocker does not read the scale of the screen: one case of the retail runs.
 CASE = sorted(CASES)[0]

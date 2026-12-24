@@ -105,7 +105,8 @@ from _waits import watch
 from _window_sessions import DEADLINE_S, in_a_thread_of_its_own, launch, wait_for_condition
 from _x_visibility import COVER_DISPLAY_SCREEN, XVisibility, control_sees_hidden, pointer_or_focus_moved, product_stays_visible
 
-pytestmark = pytest.mark.e2e
+# wall_clock: a reference that reads the focus has the desktop of the job alone (one desktop has one foreground window)
+pytestmark = [pytest.mark.e2e, pytest.mark.wall_clock]
 
 #: The one decision, under both engine names (core: ``OCCLUSION_TRACKING``).
 TRACKING_PREFS = ("widget.windows.window_occlusion_tracking.enabled", "zoom.stealth.widget.occlusion_tracking.enabled")

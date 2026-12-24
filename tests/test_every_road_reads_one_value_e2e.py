@@ -21,7 +21,8 @@ from _coherence import (BEFORE_78_ON_LINUX, KEYS, KEYS_JS, LINUX_FAMILIES, PREFS
                         key_mismatches, served, undeclared, unread, verdicts, walk)
 from _retail_reference import PlaywrightDriver, RetailDriver, RetailSession, retail_executable  # noqa: E402
 
-pytestmark = pytest.mark.e2e
+# wall_clock: a reference that reads the focus has the desktop of the job alone (one desktop has one foreground window)
+pytestmark = [pytest.mark.e2e, pytest.mark.wall_clock]
 
 #: The zone of every launch, which is not the runner's.
 ZONE = "Asia/Tokyo"

@@ -76,7 +76,7 @@ def _run_of(pid: int) -> str:
 
 
 def _is_ours(pid: int, profiles: Set[str]) -> bool:
-    """A process of this test run: a descendant of pytest, or one whose command line holds the profile of a session of this run (the browser of a launcher that has ended)."""
+    """A process of this test: a descendant of pytest, one started by the running test (the browser of a launcher that has ended), or one whose command line holds the profile of an open session."""
     import psutil
 
     try:
@@ -84,19 +84,21 @@ def _is_ours(pid: int, profiles: Set[str]) -> bool:
         if os.getpid() in [pid] + [parent.pid for parent in process.parents()]:
             return True
         command = [os.path.normcase(argument) for argument in process.cmdline()]
-    except psutil.Error:
+        if os.environ.get("PYTEST_CURRENT_TEST") and process.environ().get("PYTEST_CURRENT_TEST", "").split(" ")[0] == os.environ["PYTEST_CURRENT_TEST"].split(" ")[0]:
+            return True
+    except (psutil.Error, OSError):
         return False
     return any(os.path.normcase(profile) in argument for profile in profiles for argument in command)
 
 
 def neighbours(profiles: Set[str]) -> List[str]:
-    """One line for each visible Firefox window on this desktop that is not of this test run."""
+    """One line for each visible Firefox window on this desktop that is not of this test."""
     user32 = _user32()
     lines = []
     for hwnd in _visible_windows(user32):
         pid, kind, title = _window(user32, hwnd)
         if kind.startswith("MozillaWindowClass") and not _is_ours(pid, profiles):
-            lines.append("pid=%d program=%s title=%r" % (pid, _program(pid), title))
+            lines.append("pid=%d program=%s started_by=[%s] title=%r" % (pid, _program(pid), _run_of(pid), title))
     return lines
 
 
