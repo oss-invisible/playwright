@@ -199,6 +199,8 @@ jobs:
         shell: bash
         run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
       - name: The engine of the round
+        env:
+          PYTHONUTF8: '1'
         uses: ./.github/actions/engine
         with:
           core-source: ${{ needs.core-on-index.outputs.source }}
