@@ -1136,10 +1136,12 @@ def test_the_plan_reads_the_shard_the_set_and_whether_there_is_a_candidate_from_
     seal = tmp_path / "seal.json"
     assert e2e.plan({"INVISIBLE_SEAL_FILE": str(seal), "AB_ORACLE_PR_SEEDS": "1"}) == (every, 3, True), "with a candidate every seed, whatever the limit"
     sizes = [e2e.plan({"AB_ORACLE_SEED_SET": "final", "AB_ORACLE_SHARD": "%d/5" % i}) for i in (1, 2, 3, 4, 5)]
-    assert sizes == [(5, 2, True), (5, 2, False), (5, 2, False), (5, 2, False), (6, 2, False)], "26 seeds in five shards; seed 0 is in the first and the left over seed in the last"
+    # n is what `persona_cover.py write` put in the file (a set cover: its size moves with the core's dimensions). Five shards: n // 5 seeds each, the n % 5 left over one each to the LAST shards.
+    n = len(json.loads((Path(__file__).resolve().parents[1] / "ci" / "persona-seeds.json").read_text(encoding="utf-8"))["final"])
+    assert sizes == [(n // 5 + (i >= 5 - n % 5), 2, i == 0) for i in range(5)], "seed 0 is in the first shard, the left over seeds in the last ones"
     assert all(e2e.budget_s(*size) + 10 * 60 <= 40 * 60 for size in sizes), "every shard's A/A fits the 40 minutes of its job with its setup"
     assert e2e.plan({"AB_ORACLE_SEED_SET": "final", "AB_ORACLE_SHARD": "1/5", "AB_ORACLE_PR_SEEDS": "2"})[0] == 5, "the final set's A/A has no limit"
-    assert e2e.plan({"AB_ORACLE_SEED_SET": "final"})[0] == 26 and e2e.plan({"AB_ORACLE_SEED_SET": "final", "INVISIBLE_SEAL_FILE": "x"}) == (26, 3, True)
+    assert e2e.plan({"AB_ORACLE_SEED_SET": "final"})[0] == n and e2e.plan({"AB_ORACLE_SEED_SET": "final", "INVISIBLE_SEAL_FILE": "x"}) == (n, 3, True)
     with pytest.raises(SystemExit):
         e2e.plan({"AB_ORACLE_SEED_SET": "everything"})
     with pytest.raises(SystemExit):
@@ -1186,7 +1188,8 @@ def test_the_final_set_has_jobs_of_its_own_in_five_shards_on_each_system_and_the
 def test_the_final_set_is_five_shards_that_reach_every_seed_once_and_seed_0_is_in_the_first():
     parts = [ab.select_visits("final", "%d/5" % i) for i in (1, 2, 3, 4, 5)]
     assert sorted(v for p in parts for v in p) == sorted(ab.select_visits("final"))
-    assert [len(p) for p in parts] == [5, 5, 5, 5, 6] and [seed for _, seed in parts[0]][0] == 0
+    n = len(json.loads((Path(__file__).resolve().parents[1] / "ci" / "persona-seeds.json").read_text(encoding="utf-8"))["final"])
+    assert [len(p) for p in parts] == [n // 5 + (i >= 5 - n % 5) for i in range(5)] and [seed for _, seed in parts[0]][0] == 0
     assert [i + 1 for i, p in enumerate(parts) if ab.relaunch_visits(p)] == [1]
 
 
