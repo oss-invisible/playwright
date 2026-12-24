@@ -22,7 +22,14 @@ const settled = (target, start) => new Promise(done => {
   target.onerror = () => done('error');
   start();
 });
+const seen = [];
+addEventListener('securitypolicyviolation', e => seen.push(e.effectiveDirective + ' ' +
+  e.blockedURI.replace('http://' + location.host, '').split('?')[0] + ' ' + e.lineNumber), true);
 window.report = async () => {
+  const from = seen.length;
+  let evalOk = false;
+  window.appended = undefined;
+  window.fromFrame = undefined;
   const appended = document.createElement('script');
   appended.textContent = 'window.appended = @N@';
   document.body.appendChild(appended);
@@ -40,7 +47,10 @@ window.report = async () => {
   const last = new Image();
   await settled(last, () => { last.src = '/last.png?n=@N@'; });
   await new Promise(done => setTimeout(done, 300));
-  try { window.eval('2 + @N@'); } catch (e) {}
+  try { window.eval('2 + @N@'); evalOk = true; } catch (e) {}
+  await new Promise(done => setTimeout(done, 0));
+  return {events: seen.slice(from).sort(), appended: window.appended ?? null,
+          fromFrame: window.fromFrame ?? null, evalOk};
 };
 if (location.search.includes('auto')) addEventListener('load', async () => {
   // the stock arm has no client: the page does what the test's client does with its two refused tags
@@ -61,6 +71,9 @@ T0 = time.monotonic()
 ISSUED = [0]
 REPORTS = []
 DOCS = collections.Counter()
+STATES = {}
+TIMEOUTS = []
+WAIT = os.environ.get("PROBE_ARM") == "B"
 
 
 def now():
@@ -133,7 +146,8 @@ def ours(base, other, binary, bypass, seconds):
             page = context.new_page()
             before = len(REPORTS)
             page.goto("%s%s?n=%d" % (base, path, n), wait_until="load")
-            page.evaluate("() => window.report()")
+            first = page.evaluate("() => window.report()")
+            STATES[n] = [first]
             quiet(before + (1 if path == "/header" else 0))
             if not bypass:
                 try:
@@ -148,7 +162,14 @@ def ours(base, other, binary, bypass, seconds):
                 page.add_style_tag(content="#t { color: rgb(4, 5, 6) }")
                 page.add_style_tag(url=other + "/ext.css")
                 page.add_script_tag(content="throw new Error('boom')")
-                page.evaluate("() => window.report()")
+                STATES[n].append(page.evaluate("() => window.report()"))
+                if WAIT and path == "/header":
+                    end_wait = time.monotonic() + 10
+                    while sum(1 for e in REPORTS[before:] if load_of(e[2])[:1] == [n]) < 15:
+                        if time.monotonic() > end_wait:
+                            TIMEOUTS.append(n)
+                            break
+                        time.sleep(0.05)
                 page.goto(base + "/plain")
                 page.set_content("<!doctype html><p id=w>written</p>")
             context.close()
@@ -185,6 +206,36 @@ def line(at, current, r, port):
     return "%7d current=%d n=%s %s blocked=%s %s:%s doc=%s ref=%s sample=%r port=%d" % (
         at, current, load_of(r), r.get("violated-directive"), r.get("blocked-uri"), r.get("line-number", ""),
         r.get("column-number", ""), r.get("document-uri"), r.get("referrer"), r.get("script-sample"), port)
+
+
+def page_summary(by_load):
+    name = "B-wait" if WAIT else "A-nowait"
+    bad, short = [], []
+    for path, meta in (("/header", False), ("/meta", True)):
+        mine = [n for n in sorted(STATES) if (n % 4 == 0) == meta and len(STATES[n]) == 2]
+        if not mine:
+            continue
+        for i in (0, 1):
+            mode = collections.Counter(tuple(STATES[n][i]["events"]) for n in mine).most_common(1)[0][0]
+            print("EVENTS %s round %d (%d): %s" % (path, i + 1, len(mode), list(mode)))
+            for n in mine:
+                st = STATES[n][i]
+                if (collections.Counter(mode) - collections.Counter(st["events"]) or st["appended"] is not None
+                        or st["fromFrame"] is not None or st["evalOk"]):
+                    bad.append(n)
+                    print("PAGE-BAD load %d %s round %d %s" % (n, path, i + 1, json.dumps(st)))
+        full = collections.Counter(len(by_load.get(n, [])) for n in mine).most_common(1)[0][0]
+        for n in mine:
+            count = len(by_load.get(n, []))
+            if count < full:
+                short.append(n)
+                print("SHORT load %d %s reports %d of %d r2=%s" % (n, path, count, full, json.dumps(STATES[n][1])))
+    for n in sorted(STATES):
+        print("LOAD %d reports=%d %s" % (n, len(by_load.get(n, [])), " ".join(
+            "r%d:ev=%d,appended=%s,frame=%s,eval=%s" % (i + 1, len(st["events"]), st["appended"], st["fromFrame"],
+                                                       st["evalOk"]) for i, st in enumerate(STATES[n]))))
+    print("SUMMARY arm=%s loads=%d header=%d page_bad=%d short=%d timeouts=%d" % (
+        name, len(STATES), sum(1 for n in STATES if n % 4), len(set(bad)), len(short), len(TIMEOUTS)))
 
 
 def main():
@@ -230,10 +281,8 @@ def main():
             print("OUTLIER load", n, "of", loads[-1], "reports", len(by_load.get(n, [])), "expected", common)
             for e in by_load.get(n, []):
                 print("  ", line(*e))
-    for n in loads[:2] + [4]:
-        print("-- sample load", n)
-        for e in by_load.get(n, []):
-            print("  ", line(*e))
+    if arm == "on":
+        page_summary(by_load)
 
 
 main()
