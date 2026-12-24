@@ -62,8 +62,9 @@ So on Windows the test builds the whole chain itself, with calls the system hono
    ``SWP_NOZORDER | SWP_NOACTIVATE``. The test then waits, with a deadline, until Windows reads back what the tracker checks: the covering window visible, not
    minimized, not cloaked, not layered-transparent, not a popup, above the covered one in the ``GW_HWNDPREV`` chain, and the covered one inside it. A red there
    says "the lab could not cover the window", with that read-back; it is never the verdict about the page.
-3. Only then the page is waited on, and while it still reads ``visible`` the covered window is moved by one pixel again, every tenth look, so that the tracker
-   has been signalled AFTER the arrangement stood. A page that never turns ``hidden`` now is the engine's: the arrangement was read back as complete.
+3. Only then the page is waited on, and while it still reads ``visible`` the covered window is moved by one pixel again, every tenth look, and the end of the
+   move is announced (``move_ended``), so that the tracker has been signalled AFTER the arrangement stood. A page that never turns ``hidden`` now is
+   the engine's: the arrangement was read back as complete.
 
 Every message carries the calls' results and ``GetLastError``, the Z-order from the top down to the covered window (process, class, topmost), and the
 foreground window and its process, read once after the arrangement and again when the test judges; ``FailureEvidence`` saves them under
@@ -161,6 +162,7 @@ class Win32:
     HWND_TOPMOST = -1
     WS_EX_TOPMOST = 0x8
     GW_HWNDFIRST, GW_HWNDNEXT, GW_HWNDPREV = 0, 2, 3
+    EVENT_SYSTEM_MOVESIZEEND, OBJID_WINDOW, CHILDID_SELF = 0x000B, 0, 0
     SW_MAXIMIZE = 3
     MONITOR_DEFAULTTONEAREST = 2
     DWMWA_CLOAKED = 14
@@ -184,6 +186,7 @@ class Win32:
         u.GetWindowThreadProcessId.argtypes = (wintypes.HWND, ctypes.POINTER(wintypes.DWORD))
         u.GetWindowLongW.restype, u.GetWindowLongW.argtypes = wintypes.LONG, (wintypes.HWND, ctypes.c_int)
         u.MonitorFromWindow.restype, u.MonitorFromWindow.argtypes = wintypes.HANDLE, (wintypes.HWND, wintypes.DWORD)
+        u.NotifyWinEvent.argtypes = (wintypes.DWORD, wintypes.HWND, wintypes.LONG, wintypes.LONG)
         u.SetWindowPos.argtypes = (wintypes.HWND, wintypes.HWND, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, wintypes.UINT)
         u.GetWindowRgn.argtypes = (wintypes.HWND, wintypes.HANDLE)
         self.gdi32.CreateRectRgn.restype = wintypes.HANDLE
@@ -326,6 +329,12 @@ class Win32:
         left, top, _, _ = self.rect(hwnd)
         return self.set_window_pos(hwnd, None, left + step, top, 0, 0, self.SWP_NOSIZE | self.SWP_NOZORDER | self.SWP_NOACTIVATE)
 
+    def move_ended(self, hwnd):
+        """``EVENT_SYSTEM_MOVESIZEEND`` for ``hwnd``, the event the system sends when a user lets go of a window. The tracker hooks it for every process
+        (``RegisterEventHooks``), while it hears ``EVENT_OBJECT_LOCATIONCHANGE`` only from the processes whose windows could cover others at its last
+        calculation: one made in the middle of the arrangement drops them, and no move is heard after it."""
+        self.user32.NotifyWinEvent(self.EVENT_SYSTEM_MOVESIZEEND, hwnd, self.OBJID_WINDOW, self.CHILDID_SELF)
+
     def arrange(self, covered, cover):
         """Makes ``cover`` topmost, then moves ``covered`` inside ``cover``'s rectangle and its work area; activates nothing. The calls' answers."""
         calls = {"cover HWND_TOPMOST": self.make_topmost(cover)}
@@ -401,8 +410,9 @@ class CoveringOnWindows:
         return seen.history[-1][1]
 
     def signal(self):
-        """The covered window one pixel to the right, then one to the left, and so on: every call is a real move."""
+        """The covered window one pixel to the right, then one to the left, and so on: every call is a real move, followed by the end of the move."""
         self.win.nudge(self.first, 1 if self.signals % 2 == 0 else -1)
+        self.win.move_ended(self.first)
         self.signals += 1
 
     def wait(self, covered, sample, done, signalling):
