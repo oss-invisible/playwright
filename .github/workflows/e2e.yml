@@ -333,6 +333,7 @@ jobs:
           TRAP_NODES: >-
             tests/test_a_doh_that_goes_mute_e2e.py::test_a_doh_that_comes_back_takes_the_road_back
             tests/test_a_doh_that_goes_mute_e2e.py::test_a_doh_that_stops_answering_does_not_hold_the_next_names
+            tests/test_a_doh_that_goes_mute_e2e.py::test_a_healthy_doh_is_asked_once_for_each_name_and_each_name_has_one_connection
             tests/test_a_doh_that_goes_mute_e2e.py::test_a_healthy_doh_that_answers_in_three_seconds_is_no_error
             tests/test_context_proxy_only_resolves_by_doh_e2e.py::test_a_context_that_is_the_only_proxy_resolves_its_names_by_doh_through_it
             tests/test_doh_through_the_proxy_e2e.py::test_a_dead_proxy_does_not_fall_back
@@ -356,7 +357,7 @@ jobs:
             tests/test_realness_behind_a_declared_exit_e2e.py::test_the_timezone_of_the_page_its_offsets_and_its_worker_are_the_exits
             tests/test_realness_behind_a_declared_exit_e2e.py::test_the_whole_browser_trusts_the_certificate_of_the_lab_doh
             tests/test_resolver_race_e2e.py::test_the_first_navigation_of_a_fresh_context_never_asks_the_system_resolver
-          TRAP_TESTS: "76"
+          TRAP_TESTS: "79"
         run: |
           sudo rm -rf /opt/ff
           sudo cp -a "$(dirname "$FF")" /opt/ff

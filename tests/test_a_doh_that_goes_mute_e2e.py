@@ -166,3 +166,21 @@ def test_a_doh_that_comes_back_takes_the_road_back(road, firefox_binary, doh, pa
             return not any("doh-none" in line for line in _road_of_the_launch(s.profile, "*"))
 
         assert ds.wait_until(healed, 120, step=2.0), "the road never took its DoH back" + _why(doh, s.proxy)
+
+
+@pytest.mark.parametrize("road", ROADS)
+def test_a_healthy_doh_is_asked_once_for_each_name_and_each_name_has_one_connection(road, firefox_binary, doh, pages, trap, tmp_path):
+    """What a healthy road does must not move with the handling of a mute DoH: the questions of a name and the connections of the page are those of the engine before it."""
+    _demand_the_trap(trap)
+    with _Session(road, firefox_binary, doh, tmp_path) as s:
+        names = ("page-d.test", "page-e.test")
+        for name in names:
+            took, error = _goto(s.page, pages.url(name))
+            assert not error, "the page did not load" + _why(doh, s.proxy) + "\n  %.1f s, %s" % (took, error)
+        why = _why(doh, s.proxy)
+        for name in names:
+            asked = sorted(query.qtype for query in doh.queries_for(name))
+            assert asked == [1, 28, 65], "%s was not asked its A, its AAAA and its HTTPS record once each: %s" % (name, asked) + why
+        carried = _connects_to(s.proxy, pages.port)
+        assert sorted(carried) == (sorted(names) if road == "socks5-names" else ["127.0.0.1", "127.0.0.1"]), \
+            "the connections of the two pages are not one each in the form of the road: %s" % carried + why
