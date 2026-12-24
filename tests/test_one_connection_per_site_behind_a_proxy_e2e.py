@@ -266,8 +266,8 @@ def test_two_contexts_with_the_same_proxy_never_share_a_connection(road, lab, si
     mine = [s["conn"] for name in (first, second) for s in site.streams_of(name) if s["path"] == "/x?0"]
     theirs = [s["conn"] for name in (first, second) for s in site.streams_of(name) if s["path"] == "/x?1"]
     assert len(mine) == 2 and len(theirs) == 2, "LAB FAILURE: the site recorded %s and %s" % (mine, theirs)
-    assert mine[0] == mine[1] and theirs[0] == theirs[1], "the control: within one context the two names of the certificate are on one connection (%s, %s)" % (mine, theirs)
     assert not set(mine) & set(theirs), "two contexts with the same proxy shared a connection: %s and %s" % (mine, theirs)
+    assert mine[0] == mine[1] and theirs[0] == theirs[1], "the positive control (isolation above holds): within one context the two names of the certificate are on one connection (%s, %s)" % (mine, theirs)
 
 
 @pytest.mark.parametrize("road", ["http", "socks5-names"])
@@ -294,6 +294,6 @@ def test_a_host_past_the_proxy_and_one_through_it_never_share_a_connection(road,
     conn = {name: _conns(site, name)[0] for name in (through, past, control, past_first, through_after)}
     asked = [str(r.get("target")) for r in lab.proxy_log if r.get("command") == "CONNECT" and r.get("port") == site.port]
     assert not [t for t in asked if past in t or past_first in t], "the control: a bypassed host does not reach the proxy (%s)" % asked
-    assert conn[control] == conn[through], "the control: two names of the certificate through the proxy are on one connection (%s)" % conn
     assert conn[past] != conn[through], "a host past the proxy was served by the connection made through it (%s)" % conn
     assert conn[through_after] != conn[past_first], "a host through the proxy was served by the connection made past it (%s)" % conn
+    assert conn[control] == conn[through], "the positive control (isolation above holds): two names of the certificate through the proxy are on one connection (%s)" % conn
