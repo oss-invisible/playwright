@@ -40,7 +40,7 @@ jobs:
       matrix:
         os: [windows-latest]
         engine: ['78c4']
-        job: [0, 1]
+        job: [1, 2]
     defaults:
       run:
         shell: bash

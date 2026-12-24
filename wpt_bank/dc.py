@@ -6,6 +6,7 @@ import argparse
 import contextlib
 import json
 import subprocess
+import sys
 import os
 import tempfile
 import time
@@ -90,10 +91,16 @@ def main() -> int:
     mode = os.environ.get("JOB", "0")
     with run.server(args.wpt.resolve(), args.venv, reports, args.out / "server.log"):
         start = time.monotonic()
-        # Job 0: our browser never starts on this runner. Job 1: it loads the page once and closes before retail starts.
+        # Job 1: our browser starts, opens about:blank only and closes. Job 2: it loads the page in a Python of its own that exits.
         if mode == "1":
             with hunt.apart(run.ours(trust_model, 1)) as go:
-                print(f"LOAD ours-once {json.dumps(load(go, reports, SOURCE)[0])}", flush=True)
+                go("about:blank")
+                time.sleep(5)
+            print("LOAD ours-blank done", flush=True)
+        if mode == "2":
+            code = ("import sys, json; from pathlib import Path; sys.path.insert(0, sys.argv[1]); import dc\n"
+                    "with dc.run.ours(Path(sys.argv[2]), 1) as go: print('LOAD ours-child ' + json.dumps(dc.load(go, Path(sys.argv[3]), dc.SOURCE)[0]))")
+            subprocess.run([sys.executable, "-c", code, str(Path(__file__).resolve().parent), str(trust_model), str(reports)], check=True)
         rounds = 0
         while time.monotonic() < start + args.minutes * 60 and rounds < 30:
             with run.Retail(retail, 1, trust_model) as got:
