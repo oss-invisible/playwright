@@ -5,7 +5,7 @@
    "linux"
   ],
   "tests": {
-   "tests/test_leaving_fullscreen_returns_to_the_restored_window_e2e.py::test_the_window_after_fullscreen_is_the_restored_one": "differs; read"
+   "tests/test_a_popup_of_a_maximized_window_takes_the_size_of_resize_to_e2e.py::test_a_popup_resized_from_maximized_reads_the_asked_size": "differs; read"
   }
  }
 ]
