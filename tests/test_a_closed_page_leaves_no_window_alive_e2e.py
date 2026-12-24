@@ -12,6 +12,7 @@ import contextlib
 import socketserver
 import ssl
 import threading
+import time
 
 import pytest
 from _lab_pki import LabCa
@@ -22,6 +23,10 @@ pytestmark = pytest.mark.e2e
 
 PAGES = 10
 SUBRESOURCES = 10
+# The window of a closed page goes once the last reference to it is let go, which the browser does on its own time: four
+# browsers on one machine had windows left right after the collections 32 times in 32, and none five seconds later. A window
+# held by its connection stays as long as the connection, which is open for longer than this.
+RELEASE_SECONDS = 30
 NAMES = [["p%d%s.closed.test" % (page, letter) for letter in "abc"] for page in range(PAGES)]
 # A 1x1 GIF. An image that does not decode is asked for twice (by the parser's preload and again by the element), and then
 # the count of the requests below would not be that of the page's resources.
@@ -65,10 +70,13 @@ class _H2(socketserver.BaseRequestHandler):
                     return
                 for event in conn.receive_data(data):
                     if isinstance(event, h2.events.RequestReceived):
+                        self.server.used.add(self)
                         self.server.answer(conn, event.stream_id, dict((k.decode(), v.decode()) for k, v in event.headers))
                 sock.sendall(conn.data_to_send())
         except OSError:
             return  # the browser closed the connection
+        finally:
+            self.server.ended.add(self)
 
 
 class _Site(LocalServer):
@@ -85,6 +93,7 @@ class _Site(LocalServer):
         self.tls = contexts[NAMES[0][0]]
         self.tls.sni_callback = lambda sock, name, _: setattr(sock, "context", contexts[name]) if name in contexts else None
         self.paths = []
+        self.used, self.ended = set(), set()  # connections that carried a request, connections that are over
 
     def url(self, page: int, letter: int, path: str) -> str:
         return "https://%s:%d%s" % (NAMES[page][letter], self.server_port, path)
@@ -144,10 +153,17 @@ def test_a_closed_page_leaves_no_window_alive(firefox_binary, monkeypatch, tmp_p
                 assert _chrome(chrome, TAKE) == 1, "page %d did not open exactly one new window" % number
                 page.close()
             _chrome(chrome, CLOSED, asynchronous=True)
-            for _ in range(3):
-                _chrome(chrome, COLLECT, asynchronous=True)
-            counted = _chrome(chrome, COUNT)
+            deadline = time.monotonic() + RELEASE_SECONDS
+            while True:
+                for _ in range(3):
+                    _chrome(chrome, COLLECT, asynchronous=True)
+                counted = _chrome(chrome, COUNT)
+                over = len(site.used & site.ended)
+                if counted == [PAGES, 0] or time.monotonic() > deadline:
+                    break
+                time.sleep(0.5)
         finally:
             chrome.close()
     assert len([p for p in site.paths if p.startswith("/r.js")]) == PAGES * (SUBRESOURCES + 1), site.paths
     assert counted == [PAGES, 0], "[windows opened, windows still alive] = %r" % counted
+    assert over == 0, "%d connections ended before the windows were counted: a window held by one would be gone" % over

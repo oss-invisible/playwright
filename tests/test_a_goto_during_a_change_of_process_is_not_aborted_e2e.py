@@ -82,14 +82,16 @@ class Sites:
         self.thread.join()
 
 
-def rounds(page, sites):
+def rounds(context, sites):
     """``(failures, what each page in between saw, requests, expected requests, address of each page in between)`` of
-    every round on one browser."""
+    every round on one context. Each round has a page of its own, so no navigation of a round that went wrong can
+    interrupt or swallow one of the next."""
     failures, seen, expected, between = [], {}, collections.Counter(), {}
     sites.requests.clear()
     for round_ in range(ROUNDS):
         for delay in (SETTLED,) + DELAYS_MS:
             key = "?n=%d-%s" % (round_, delay)
+            page = context.new_page()
             page.goto(sites.at("127.0.0.1", "/start" + key))
             moved, target = sites.at("localhost", "/moved" + key), sites.at("127.0.0.1", "/next" + key)
             with page.expect_response(moved):
@@ -105,6 +107,8 @@ def rounds(page, sites):
                 failures.append("%s ms: %s" % (delay, str(error).splitlines()[0]))
             seen[(round_, delay)], between[(round_, delay)] = key, moved
             expected.update(("127.0.0.1 /start" + key, "localhost /moved" + key, "127.0.0.1 /next" + key))
+            page.close()
+    page = context.new_page()
     page.goto(sites.at("localhost", "/read"))
     stored = page.evaluate("() => Object.assign({}, localStorage)")
     seen = {which: stored.get("seen" + key, "").split() for which, key in seen.items()}
@@ -116,7 +120,7 @@ def on_stock(sites):
         with stock_client()() as p, OwnDisplay() as display:
             browser = p.firefox.launch(headless=False, env=display.environ())
             try:
-                return rounds(browser.new_page(), sites)
+                return rounds(browser.new_context(), sites)
             finally:
                 browser.close()
 
@@ -133,7 +137,7 @@ def test_a_goto_right_after_a_cross_site_replace_is_not_aborted(firefox_binary):
         with FailureEvidence("a-goto-during-a-change-of-process") as evidence:
             evidence.arm()
             with InvisiblePlaywright(seed=42, binary_path=firefox_binary, humanize=False, headless=True) as browser:
-                failures, seen, requests, _, between = rounds(browser.new_page(), sites)
+                failures, seen, requests, _, between = rounds(browser.new_context(), sites)
                 lines = read_trace(evidence.trace_dir)
             settled = {tuple(events) for (_, delay), events in stock_seen.items() if delay is SETTLED}
             assert len(settled) == 1 and "pagehide:false" in next(iter(settled)), \
@@ -142,7 +146,7 @@ def test_a_goto_right_after_a_cross_site_replace_is_not_aborted(firefox_binary):
             stayed = [which for which, url in between.items() if not moved_lines(lines, navigation_ids_of(lines, url))]
             assert stayed == [], "broken test: no change of process in these rounds"
             assert failures == []
-            assert requests == stock_requests == expected
+            assert requests == stock_requests == expected, "stock failures: %r" % stock_failures
             assert {which: events for which, events in seen.items()
                     if events != replaced and (events or which[1] is SETTLED)} == {}, "stock: %r" % replaced
             fast = [events for (_, delay), events in seen.items() if delay is not SETTLED]
