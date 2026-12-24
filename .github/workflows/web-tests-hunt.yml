@@ -40,7 +40,7 @@ jobs:
       matrix:
         os: [windows-latest]
         engine: ['78c4']
-        job: [0]
+        job: [0, 1]
     defaults:
       run:
         shell: bash
@@ -177,12 +177,14 @@ jobs:
           free -h
       - name: The hunt
         timeout-minutes: 38
+        env:
+          JOB: ${{ matrix.job }}
         run: |
           set -euo pipefail
           mkdir -p out
           BINARY="${INVPW_BINARY_PATH:-$FF}"
           if command -v cygpath > /dev/null 2>&1; then BINARY="$(cygpath -m "$BINARY")"; fi
-          RUN=(python -u wpt_bank/dc.py --wpt wpt --venv "$RUNNER_TEMP/venv" --out out --minutes 20)
+          RUN=(python -u wpt_bank/dc.py --wpt wpt --venv "$RUNNER_TEMP/venv" --out out --minutes 9)
           if [ "$SYSTEM" = linux ]; then xvfb-run -a -s "-screen 0 1920x1080x24 -noreset" "${RUN[@]}"; else "${RUN[@]}"; fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()

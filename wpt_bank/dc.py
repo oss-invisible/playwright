@@ -87,40 +87,34 @@ def main() -> int:
     trust_model = work / "trust"
     run.cells.prepare_trust_model(run.retail.retail_executable(), str(args.wpt / "tools" / "certs" / "cacert.pem"), trust_model)
     retail = run.retail.retail_executable()
-    counts, shown = {}, {}
+    mode = os.environ.get("JOB", "0")
     with run.server(args.wpt.resolve(), args.venv, reports, args.out / "server.log"):
-        text = (args.wpt / SOURCE).read_text(encoding="utf-8")
-        mark = '<script src="RTCPeerConnection-helper.js"></script>'
-        if text.count(mark) != 1:
-            raise RuntimeError("the test page changed")
-        (args.wpt / TRACED).write_text(text.replace(mark, SPY + mark), encoding="utf-8")
-        from invisible_playwright import InvisiblePlaywright
-
-        with InvisiblePlaywright(seed=run.SEED, binary_path=run.ENGINE, headless=True, timezone=run.ZONE, locale=run.LANGUAGE) as browser:
-            dpr = browser.new_page().evaluate("devicePixelRatio")
-        def theirs():
-            return run.Retail(retail, dpr, trust_model)
-
-        def mine():
-            return hunt.apart(run.ours(trust_model, dpr))
-
-        # Which browser was already up, with one load of the page done, when the measured one started.
-        phases = (("retail-alone", None, theirs), ("retail-after-retail", theirs, theirs), ("retail-after-ours", mine, theirs),
-                  ("ours-after-retail", theirs, mine), ("retail-alone-again", None, theirs))
-        for phase, before, measured in phases:
-            with contextlib.ExitStack() as stack:
-                def up(maker):
-                    got = stack.enter_context(maker())
-                    return got.go if isinstance(got, run.Retail) else got
-
-                if before:
-                    print(f"LOAD {phase} first {json.dumps(load(up(before), reports, SOURCE)[0])}", flush=True)
-                go = up(measured)
-                for n in range(6):
-                    print(f"LOAD {phase} {n} {json.dumps(load(go, reports, SOURCE)[0])}", flush=True)
-                    if n == 0:
-                        holders(phase)
+        start = time.monotonic()
+        # Job 0: our browser never starts on this runner. Job 1: it loads the page once and closes before retail starts.
+        if mode == "1":
+            with hunt.apart(run.ours(trust_model, 1)) as go:
+                print(f"LOAD ours-once {json.dumps(load(go, reports, SOURCE)[0])}", flush=True)
+        rounds = 0
+        while time.monotonic() < start + args.minutes * 60 and rounds < 30:
+            with run.Retail(retail, 1, trust_model) as got:
+                for n in range(3):
+                    at = round(time.monotonic() - start)
+                    print(f"LOAD retail round {rounds} load {n} at {at} {json.dumps(load(got.go, reports, SOURCE)[0])}", flush=True)
+                holders(f"round-{rounds}")
+            rules(f"round-{rounds}", {"retail": retail, "ours": run.ENGINE})
+            rounds += 1
+            time.sleep(10)
     return 0
+
+
+def rules(when: str, programs: dict) -> None:
+    """The firewall rules that name each browser's executable: direction, action, protocol and profile only."""
+    for who, path in programs.items():
+        script = ("Get-NetFirewallApplicationFilter -Program '%s' -ErrorAction SilentlyContinue | Get-NetFirewallRule | ForEach-Object "
+                  "{ $p = $_ | Get-NetFirewallPortFilter; '{0} {1} {2} {3} {4}' -f $_.Direction, $_.Action, $p.Protocol, $_.Profile, $_.Enabled }")
+        out = subprocess.run(["powershell", "-NoProfile", "-Command", script % str(Path(path).resolve()).replace("'", "''")],
+                             capture_output=True, text=True).stdout.split("\n")
+        print(f"RULES {when} {who} {json.dumps([x.strip() for x in out if x.strip()])}", flush=True)
 
 
 def holders(phase: str) -> None:
