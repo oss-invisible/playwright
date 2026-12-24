@@ -2704,6 +2704,82 @@
   "run": "suite_run"
  },
  {
+  "id": "wrapper.e2e.coherence.1",
+  "giro": "G2",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "min_tests": 36,
+  "needs_retail": [
+   "windows"
+  ],
+  "exact": true,
+  "tests": [
+   "tests/test_every_road_reads_one_value_seeds_1_e2e.py"
+  ],
+  "marker": "e2e",
+  "needs_root": false,
+  "note": "Block 1 of 4 of the coherence bench on every value of every family (71 seeds, SEEDS_OF_ALL_VALUES of tests/_coherence.py): each system walks the seeds of the block and keeps the readings (the Windows leg the retail Firefox's too); the job of the gate's verdict judges every seed of Linux against the retail of Windows with scripts/coherence_judge.py --all-values, red when one has no reading. The file of the bench itself walks three seeds and stays in the whole suite's rows."
+ },
+ {
+  "id": "wrapper.e2e.coherence.2",
+  "giro": "G2",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "min_tests": 36,
+  "needs_retail": [
+   "windows"
+  ],
+  "exact": true,
+  "tests": [
+   "tests/test_every_road_reads_one_value_seeds_2_e2e.py"
+  ],
+  "marker": "e2e",
+  "needs_root": false,
+  "note": "Block 2 of 4 of the coherence bench on every value of every family (71 seeds, SEEDS_OF_ALL_VALUES of tests/_coherence.py): each system walks the seeds of the block and keeps the readings (the Windows leg the retail Firefox's too); the job of the gate's verdict judges every seed of Linux against the retail of Windows with scripts/coherence_judge.py --all-values, red when one has no reading. The file of the bench itself walks three seeds and stays in the whole suite's rows."
+ },
+ {
+  "id": "wrapper.e2e.coherence.3",
+  "giro": "G2",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "min_tests": 36,
+  "needs_retail": [
+   "windows"
+  ],
+  "exact": true,
+  "tests": [
+   "tests/test_every_road_reads_one_value_seeds_3_e2e.py"
+  ],
+  "marker": "e2e",
+  "needs_root": false,
+  "note": "Block 3 of 4 of the coherence bench on every value of every family (71 seeds, SEEDS_OF_ALL_VALUES of tests/_coherence.py): each system walks the seeds of the block and keeps the readings (the Windows leg the retail Firefox's too); the job of the gate's verdict judges every seed of Linux against the retail of Windows with scripts/coherence_judge.py --all-values, red when one has no reading. The file of the bench itself walks three seeds and stays in the whole suite's rows."
+ },
+ {
+  "id": "wrapper.e2e.coherence.4",
+  "giro": "G2",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "min_tests": 34,
+  "needs_retail": [
+   "windows"
+  ],
+  "exact": true,
+  "tests": [
+   "tests/test_every_road_reads_one_value_seeds_4_e2e.py"
+  ],
+  "marker": "e2e",
+  "needs_root": false,
+  "note": "Block 4 of 4 of the coherence bench on every value of every family (71 seeds, SEEDS_OF_ALL_VALUES of tests/_coherence.py): each system walks the seeds of the block and keeps the readings (the Windows leg the retail Firefox's too); the job of the gate's verdict judges every seed of Linux against the retail of Windows with scripts/coherence_judge.py --all-values, red when one has no reading. The file of the bench itself walks three seeds and stays in the whole suite's rows."
+ },
+ {
   "id": "wrapper.e2e.host_floor",
   "giro": "G2",
   "os": [
