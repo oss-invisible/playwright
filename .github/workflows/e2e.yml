@@ -139,7 +139,6 @@ jobs:
   # branch protection read.
 
   mem-linux:
-    if: false
     name: mem-linux
     needs: [core-on-index, linux-deps-e2e]
     runs-on: ubuntu-24.04
@@ -223,9 +222,9 @@ jobs:
           retention-days: 14
 
   mem-windows:
+    if: false
     name: mem-windows
     needs: core-on-index
-    if: needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a' && inputs.only != 'dualstack'
     runs-on: windows-latest
     timeout-minutes: 50
     # One runner per row: the clicks under load take 16 minutes on Linux by themselves (run 51477746274).

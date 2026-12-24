@@ -56,7 +56,8 @@ def report(tag, minimize):
                 parent = process
         except psutil.Error:
             pass
-    top = tempfile.gettempdir()
+    top = parent.environ().get("TMPDIR") or tempfile.gettempdir()
+    print("%s: reports looked for in the browser's own temporary folder: %s" % (tag, top != tempfile.gettempdir()), flush=True)
     found = lambda: {n for n in os.listdir(top) if n.startswith(("memory-report", "unified-memory-report", "incomplete-memory-report"))}
     before = found()
     parent.send_signal(signal.SIGRTMIN + (1 if minimize else 0))
