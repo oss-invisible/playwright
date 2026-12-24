@@ -12,18 +12,23 @@ import _load
 LOCKS = {type(threading.Lock()), type(threading.RLock())}
 
 
+def named(o):
+    t = type(o)
+    return "%s.%s" % (t.__dict__.get("__module__", "?"), t.__name__)
+
+
 def owners():
     """Every live lock, named by the nearest instance (type.attribute path) that reaches it; and the instances by type."""
     gc.collect()
     roots = gc.get_objects()
     seen = {id(roots), id(LOCKS)}
     locks = collections.Counter()
-    types = collections.Counter(type(o).__module__ + "." + type(o).__name__ for o in roots)
+    types = collections.Counter(named(o) for o in roots)
     found = set()
     for root in roots:
         if isinstance(root, (dict, list, tuple, set)) or type(root).__name__ in ("frame", "function", "cell", "module", "type"):
             continue
-        stack = [(root, type(root).__module__ + "." + type(root).__name__, 0)]
+        stack = [(root, named(root), 0)]
         local = {id(root)}
         while stack:
             obj, path, depth = stack.pop()
