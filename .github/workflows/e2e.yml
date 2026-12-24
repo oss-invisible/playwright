@@ -1,4 +1,4 @@
-# TEMPORARY probe, never merged: who stops the main thread of the browser (hunt 51611016714, probe 51618855334).
+# TEMPORARY probe, never merged: reads the artifacts of run 51631764930 and prints the stalls and the stacks.
 name: e2e
 on:
   workflow_dispatch:
@@ -6,69 +6,33 @@ permissions:
   contents: read
   actions: read
 env:
-  GITHUB_TOKEN: ${{ github.token }}
+  GH_TOKEN: ${{ github.token }}
 jobs:
-  probe:
-    name: part ${{ matrix.part }} -n ${{ matrix.part <= 32 && 4 || 1 }}
-    runs-on: windows-latest
-    timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        part: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40]
-    defaults:
-      run:
-        shell: bash
+  read:
+    name: stalls and stacks
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with: { fetch-depth: 1 }
-      - shell: pwsh
-        run: |
-          Set-DisplayResolution -Width 1920 -Height 1080 -Force
-          "TEMP=D:\a\_temp" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-          "TMP=D:\a\_temp" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
-        with: { python-version: '3.11' }
-      - name: core, wrapper, stock client
-        run: |
-          python -m pip install --upgrade pip
-          python -m pip install "invisible_core @ git+https://github.com/oss-invisible/core@f23fb0bd8e21b01f4e0e34a1eebea8b83e74baf0"
-          python -m pip install ".[dev]"
-          python -m pip install "playwright==$(cat scripts/playwright_pin.txt)" psutil
-      - run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
-      - run: python scripts/ci_lab_geoip.py build
-      - name: engine of candidate 51608221270 with Juggler instrumented
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: wait for the run
+        run: gh run watch 51631764930 -R oss-invisible/playwright --interval 60 >/dev/null
+      - name: artifacts, symbols, stackwalker
         run: |
           set -euo pipefail
-          T="$(cygpath -m "$RUNNER_TEMP")"
-          gh run download 51608221270 -R oss-invisible/firefox_antidetect_patch -n asset-win-x86_64 -D "$T/art"
-          mkdir -p "$T/engine"
-          python -c "import pathlib,sys,zipfile; a,=pathlib.Path(sys.argv[1]).glob('firefox-*-stealth-win-x86_64.zip'); zipfile.ZipFile(a).extractall(sys.argv[2])" "$T/art" "$T/engine"
-          FF="$(find "$T/engine" -name firefox.exe -type f | head -1)"; [ -f "$FF" ]
-          python probe/patch.py "$T/engine"
-          INVISIBLE_CORE_AUTOFIX=off INVISIBLE_CORE_PIN=allow python -m invisible_core seal --binary "$FF" --tag firefox-78-candidate -o "$T/engine.seal.json"
-          mkdir -p "$T/probe-log"
-          { echo "FF=$FF"; echo "INVISIBLE_SEAL_FILE=$T/engine.seal.json"; echo "INVPW_PROBE_BASE=$(cygpath -w "$T/probe-log")"; } >> "$GITHUB_ENV"
-      - name: the test, 32 times on 4 workers
-        timeout-minutes: 40
-        env:
-          PYTHONUNBUFFERED: "1"
-          INVPW_PROBE_REPS: "32"
-        run: |
-          F=tests/test_the_first_gesture_after_a_navigation_reaches_the_new_page_e2e.py
-          python -u probe/watchdog.py "$INVPW_PROBE_BASE" > "$INVPW_PROBE_BASE/watchdog.err" 2>&1 &
-          DOG=$!
-          PYTHONPATH=tests INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest "$F::test_pages_driven_together_each_hear_their_first_click" -n ${{ matrix.part <= 32 && 4 || 1 }} -m e2e -o addopts= -p no:cacheprovider -p no:rerunfailures -v --tb=short --timeout 420 --timeout-method thread 2>&1 | tee "$INVPW_PROBE_BASE/pytest.log" | grep -E "PASSED|FAILED|passed|failed|Error" || true
-          kill "$DOG" || true
-      - name: the lost ones
-        if: always()
-        run: |
-          python probe/summarize.py "$INVPW_PROBE_BASE"
+          T="$RUNNER_TEMP"
+          gh run download 51631764930 -R oss-invisible/playwright -p 'probe-*' -D "$T/art"
+          gh run download 51608221270 -R oss-invisible/firefox_antidetect_patch -n symbols-win-x86_64 -D "$T/syms-zip"
+          mkdir -p "$T/syms" "$T/walk"
+          find "$T/syms-zip" -name '*symbols*.zip' -exec unzip -q -o {} -d "$T/syms" \;
+          gh release download v0.28.1 -R rust-minidump/rust-minidump -p 'minidump-stackwalk-x86_64-unknown-linux-musl.tar.xz*' -D "$T/walk"
+          (cd "$T/walk" && sha256sum -c minidump-stackwalk-x86_64-unknown-linux-musl.tar.xz.sha256 && tar xJf minidump-stackwalk-x86_64-unknown-linux-musl.tar.xz)
+      - name: the stalls
+        run: python3 probe/read.py "$RUNNER_TEMP/art" "$(find "$RUNNER_TEMP/walk" -name minidump-stackwalk -type f | head -1)" "$RUNNER_TEMP/syms" | tee "$RUNNER_TEMP/stalls.txt"
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: probe-${{ matrix.part }}
-          path: ${{ runner.temp }}/probe-log
-          retention-days: 14
+          name: stalls
+          path: |
+            ${{ runner.temp }}/stalls.txt
+            ${{ runner.temp }}/art/*/watchdog/*.txt
