@@ -86,7 +86,7 @@ That sequence is also a case of its own, on Linux, deterministic: in the control
 again and leaves it covered (``XVisibility.shrink_by_one``: one pixel narrower through X, the cover above it and larger), and the page must end ``visible``
 with the changes ``visible, hidden, visible``: the state at the end, which was the criterion of the control before, is ``visible`` here, so it would be red.
 
-The engine's own log of its window system (``MOZ_LOG=Widget:4``, the level of nsWindow's LOG; the core passes it, ``environment.MOZ_DIAGNOSTICS``) is written into the evidence
+The engine's own log of its window system (``MOZ_LOG=Widget:4`` for nsWindow and the two modules of the occlusion tracker, written line by line (``sync``: the evidence is read while the browsers still run); the core passes it) goes into the evidence
 folder with the rest, one file per process (``MOZ_LOG_FILE`` with ``%PID``, ``FailureEvidence.arm``).
 """
 from __future__ import annotations
@@ -137,7 +137,7 @@ RUN_COUNT, RUN_SECONDS = 30, 10
 #: ``reads_focus`` turns the occlusion tracking off (``RETAIL_FOCUS_PREFS``), the thing this file measures: a user's Firefox has it on.
 RETAIL_AS_A_USER = {"remote.prefs.recommended": False, "widget.windows.window_occlusion_tracking.enabled": True}
 #: The engine's log of its window system, written into the evidence (a diagnostic no page reads).
-WIDGET_LOG = "Widget:4"
+WIDGET_LOG = "Widget:4,WinOcclusionTracker:5,WinOcclusionCalculator:5,sync,timestamp"
 
 #: How far inside the covering window's rectangle the covered one is put, in device pixels.
 INSET = 32
