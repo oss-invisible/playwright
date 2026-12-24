@@ -180,7 +180,8 @@ def test_a_healthy_doh_that_answers_in_three_seconds_is_no_error(road, firefox_b
             if road == "http":
                 # The road keeps its form: the answer comes inside the one time of the confirmation, so the page goes by address, after that answer.
                 assert carried and name not in carried, "a slow DoH changed the form of the road" + why
-                assert SLOW_S <= took < ROUND_S + CONFIRMATION_S, "the page did not come by the answer of the slow DoH" + why
+                answered = [e for e, n, t, _v, _o in doh.answer_events if n == name and t == 1]
+                assert answered and min(answered) < min(e for e, _h, p in s.proxy.connect_events if p == pages.port), "the page did not come by the answer of the slow DoH" + why
             else:
                 assert name in carried, "the CONNECT of the page did not carry its name" + why
             # This DoH is slower than the step a lookup is looked at with, so the road is confirmed again while the lookup goes on to its answer. That answer is inside the time of the

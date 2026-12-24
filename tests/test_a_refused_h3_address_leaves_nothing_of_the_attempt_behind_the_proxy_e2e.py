@@ -16,7 +16,7 @@ The order of the assertions. First that the refusal happened: an HTTP/3 connecti
 closed, ``page.request_gc()`` is asked until the counts are at zero (a bounded number of collections, never a time): every UDP connection establisher and every Happy Eyeballs attempt that the log says were made are destroyed, every channel of the name is destroyed,
 and every window of every process that was made for the three pages is destroyed. The counts are read from the engine's own log (``MOZ_LOG``), which is written to the test's own folder and removed at the end.
 A window the log does not say was destroyed is held only if its process still runs: a content process that exits writes no line for its windows (measured on the engine of firefox-78: nine of the ten
-windows the log showed at 120 s were of processes that had exited, one was the preloaded about:newtab of a privileged content process, the same counts after the context was closed and the proxy stopped).
+windows the log showed at 120 s were of processes that had exited, one was the preloaded about:newtab of a privileged content process, the same counts after the context was closed and the proxy stopped; GitHub run 51574167026).
 
 Red on the engine of firefox-77: the attempts and the establishers stay (in these three pages the channels and the windows are destroyed).
 
