@@ -190,20 +190,20 @@ def test_the_live_rows_of_the_mouse_offsets_are_the_same_set_in_another_order():
     assert all("accept_language." in r["leaf"] or r["leaf"] == "state.normal.events.mousemove" for r in live), "a new kind of exact row is judged with its own assertions here"
     assert [(r["os"], r["leaf"], r["channel_max"]) for r in ab.load_families(FILE)] == [("linux", "control.webgl[12]", 2), ("windows", "control.webgl[12]", 2)]
     digests = ab.load_digests(FILE)
-    assert dict(collections.Counter(r["os"] for r in digests)) == {'linux': 110, 'windows': 381}
+    assert dict(collections.Counter(r["os"] for r in digests)) == {'linux': 102, 'windows': 381}
     fonts, generics, freetype = "the fonts of the 78 engine", "the generics of the 78 engine from the font preferences of Windows", "the new fonts of the package drawn by FreeType (F100)"
     same = "the published 77 differs, the candidate reads as retail"
     assert collections.Counter((r["os"], r["cause"]) for r in digests) == {("linux", freetype): 50, ("linux", fonts): 11, ("windows", fonts): 229, ("linux", generics): 4, ("windows", generics): 4,
-                                                                          ("linux", "F100"): 31, ("linux", same): 14, ("windows", same): 139, ("windows", "F367"): 9}
+                                                                          ("linux", "F100"): 23, ("linux", same): 14, ("windows", same): 139, ("windows", "F367"): 9}
     listed = "\n".join(sorted(r["os"] + " " + r["leaf"] for r in digests))
-    assert hashlib.sha256(listed.encode()).hexdigest() == "475ea24423f49edadb46cec53013dcf7443fd02b89550db6344bd8f76d163166", "a leaf added to the digest rows, or taken out, is judged here"
+    assert hashlib.sha256(listed.encode()).hexdigest() == "746c1b4da6e7378def411a3aea928028bf0b574f27e9bb694c329ee79adba971", "a leaf added to the digest rows, or taken out, is judged here"
     text = [r for r in digests if r["leaf"].startswith("text.")]
     assert all(r["count"] > 0 and r["test"] == TEXT_TEST and "data/textleaves-20261224" in r["reason"] for r in text), "a digest row of a text leaf names the test that reads that leaf on retail, and its measure"
     blend = [r for r in digests if r["leaf"].startswith("blend.")]
     assert all(r["os"] == "windows" and r["test"] == BLEND_TEST and "data/blend-20261224" in r["reason"] for r in blend) and len(blend) == 18, "the blended canvases name their own test and measure"
     ab_rows = [r for r in digests if r not in text and r not in blend]
     assert all(r["leaf"].startswith("ab.") and r["test"] == AB_TEST for r in ab_rows), "a digest row of the ab page names the test that reads that leaf on retail"
-    assert not [r["leaf"] for r in ab_rows if r["os"] == "windows" and r["leaf"].startswith("ab.context.") and r["leaf"].rsplit(".", 2)[1] == "canvas" and r["leaf"].rsplit(".", 1)[1] != "measure"], (
+    assert not [r["leaf"] for r in ab_rows if r["leaf"].startswith("ab.context.") and r["leaf"].rsplit(".", 2)[1] == "canvas" and r["leaf"].rsplit(".", 1)[1] != "measure"], (
         "the element canvas of a context of de-DE reads neither the retail of de-DE nor that of ja-JP (data/abcontext-20261224): open, not declared")
     assert any(r["os"] == "linux" and r["leaf"] == "text.pangram-a.Sitka Small" and r["cause"] == "F100" for r in digests), "Sitka Small reads as retail on Windows: on Linux only FreeType is left (F100)"
     families = sorted(r["os"] + " " + r["leaf"] for r in digests if "*" in r["leaf"])
