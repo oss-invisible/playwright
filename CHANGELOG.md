@@ -42,7 +42,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   browser can no longer take the port of a test server before the server listens on it.
 - `page.close()` sends the close as soon as the client asks for it. On a loaded machine it could leave tens of milliseconds late, so a
   request let go with `route.continue_()` just before it could get its response before the page closed.
-
 - What answers something the browser is holding (`route.continue_()`, `fulfill()`, `abort()`, `fallback()`, `dialog.accept()`,
   `dialog.dismiss()`) reaches the browser before a `page.close()` asked after it. It could be overtaken by the close and never sent.
 - On Windows, the text a page draws on a canvas is no longer moved to a fixed table of levels, so in all but a few cases it has the
