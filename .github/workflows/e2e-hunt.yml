@@ -75,6 +75,11 @@ env:
 jobs:
   # The Ubuntu packages of the Linux hunt, from Ubuntu's archive once per runner image and list (linux-deps.yml), never by the hunt. On Windows this job is
   # skipped and the hunt runs on (the condition below accepts `skipped` and `success`, nothing else).
+  core:
+    uses: ./.github/workflows/core-on-index.yml
+    with:
+      from-branch: true
+      caller: hunt
   linux-deps-hunt:
     name: linux-deps-hunt
     if: startsWith(inputs.os, 'ubuntu')
@@ -86,7 +91,7 @@ jobs:
 
   hunt:
     name: hunt (${{ inputs.os }})
-    needs: linux-deps-hunt
+    needs: [linux-deps-hunt, core]
     if: ${{ !cancelled() && (needs.linux-deps-hunt.result == 'success' || needs.linux-deps-hunt.result == 'skipped') }}
     runs-on: ${{ inputs.os }}
     # TEMP and TMP on D:\a\_temp (the runner's temp folder): the Firefox profiles land in TEMP and on C: they saturate the disk (queue up to 144,
@@ -115,7 +120,7 @@ jobs:
       - name: the core built from the branch (a branch round whose pin is not on the index yet)
         uses: ./.github/actions/core-from-branch
         with:
-          artifact: ''
+          artifact: ${{ needs.core.outputs.artifact }}
       - name: Install wrapper + test deps (+ pinned Playwright)
         run: |
           python -m pip install --upgrade pip
