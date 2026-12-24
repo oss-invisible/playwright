@@ -33,6 +33,7 @@ import hashlib
 import ipaddress
 import json
 import os
+import re
 import ssl
 import subprocess
 import sys
@@ -376,6 +377,16 @@ def test_a_normal_launch_declares_no_security_state_pref_and_imports_nothing(ff,
     assert len(given) == 2, "the ready directory holds %s, not the full filter and a delta" % given
     for name in given:
         assert (profile / STATE_DIR / name).read_bytes() == (ready / STATE_DIR / name).read_bytes(), "%s of the profile is not the ready directory's bytes" % name
+
+
+def test_the_laboratory_directory_is_dated_so_the_browser_does_not_sync(ff, tmp_path_factory, monkeypatch, http_page):
+    """The directory every CI leg launches with: a pref of 0 would hand the sync of the three collections back to Remote Settings, which downloads them from Mozilla."""
+    monkeypatch.setenv("STEALTHFOX_SECURITY_STATE", str(Path(__file__).resolve().parents[1] / "ci" / "security-state"))
+    profile = tmp_path_factory.mktemp("lab") / "profile"
+    outcome = _browse(ff, profile, http_page)
+    assert outcome == 200, "the first page did not load: %r" % (outcome,)
+    dated = re.search(r'"zoom\.stealth\.securitystate\.generated_at",\s*(\d+)', (profile / "user.js").read_bytes().decode("utf-8"))
+    assert dated and int(dated.group(1)) > 0, "user.js dates no security state: %r" % (dated and dated.group(0))
 
 
 # --- a certificate revoked in a delta -----------------------------------------------------------------------------------------------------------------------
