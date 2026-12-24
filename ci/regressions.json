@@ -6123,7 +6123,7 @@
    "windows"
   ],
   "defect": "`expect()` through a `frame_locator` whose `<iframe>` was not in the page yet failed at once instead of waiting for it",
-  "fix": "oss-invisible/playwright@743709339f418ea8a9cb444f22b0a11b351572e3",
+  "fix": "oss-invisible/playwright@1041ebfd996ee0e00b878cd4004cd7ef9c46eaa7",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-23"
  },
@@ -6134,7 +6134,7 @@
    "windows"
   ],
   "defect": "`element_handle.owner_frame()` answered the frame the handle was taken in, not the frame of the element's own document",
-  "fix": "oss-invisible/playwright@743709339f418ea8a9cb444f22b0a11b351572e3",
+  "fix": "oss-invisible/playwright@1041ebfd996ee0e00b878cd4004cd7ef9c46eaa7",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-23"
  },
@@ -6145,7 +6145,7 @@
    "windows"
   ],
   "defect": "`locator.normalize()` answered the selector it was given instead of the one Playwright generates for the element and each `<iframe>` above it",
-  "fix": "oss-invisible/playwright@9046d9cc3f3924380bd99bccf232c9d3506800de",
+  "fix": "oss-invisible/playwright@71cbf7667d66569fab2ce7f4329f15162f1e83af",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-23"
  },
