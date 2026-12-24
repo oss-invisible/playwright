@@ -2428,6 +2428,7 @@
    "tests/test_the_font_list_is_the_bundle_e2e.py",
    "tests/test_the_launch_counter_is_one_plain_get_before_any_page_e2e.py",
    "tests/test_the_orientation_lock_is_refused_as_on_a_declared_machine_e2e.py",
+   "tests/test_the_parental_controls_of_the_host_do_not_reach_a_page_e2e.py",
    "tests/test_the_release_of_a_click_leaves_the_popup_as_on_retail_e2e.py",
    "tests/test_the_storage_quota_is_the_one_the_browser_enforces_e2e.py",
    "tests/test_the_whole_udp_chain_by_name_e2e.py::test_a_turn_srflx_by_name_arrives_through_the_relay_when_the_exit_of_the_lab_is_loopback",
