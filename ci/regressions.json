@@ -7343,5 +7343,16 @@
   "fix": "oss-invisible/playwright@35cdf9e01906e78e2c270572f9f67eb85afc4475",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_cursor_wiring.py::test_the_walk_counts_for_the_first_attempt_of_an_action_only",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the second attempt of an action still counted the walk of the first, so a hover did not step beside a point its mouse was already on and the element got no mousemove",
+  "fix": "oss-invisible/playwright@aa2c3be5ad7a9424159874f42ea2503de48df0a6",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
  }
 ]
