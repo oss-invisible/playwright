@@ -62,6 +62,10 @@ jobs:
     - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
       with:
         python-version: '3.11'
+    - name: the core built from the branch of the line, replaced by the next step
+      uses: ./.github/actions/core-from-branch
+      with:
+        artifact: ${{ needs.core-on-index.outputs.artifact }}
     - name: Install wrapper + test deps (+ Playwright ONLY as a system tool)
       run: 'python -m pip install --upgrade pip
 
@@ -70,10 +74,6 @@ jobs:
         python -m pip install "playwright==$(cat scripts/playwright_pin.txt)"
 
         '
-    - name: the core built from the branch of the line, replaced by the next step
-      uses: ./.github/actions/core-from-branch
-      with:
-        artifact: ${{ needs.core-on-index.outputs.artifact }}
     - name: the core of reading 4
       shell: bash
       run: python -m pip install --no-deps --force-reinstall "invisible-core @ git+https://github.com/oss-invisible/core@b78feea18429749cb4c40a867f98196777884994"
@@ -191,6 +191,10 @@ jobs:
     - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
       with:
         python-version: '3.11'
+    - name: the core built from the branch of the line, replaced by the next step
+      uses: ./.github/actions/core-from-branch
+      with:
+        artifact: ${{ needs.core-on-index.outputs.artifact }}
     - name: Install wrapper + test deps (+ Playwright ONLY as a system tool)
       run: 'python -m pip install --upgrade pip
 
@@ -199,10 +203,6 @@ jobs:
         python -m pip install "playwright==$(cat scripts/playwright_pin.txt)"
 
         '
-    - name: the core built from the branch of the line, replaced by the next step
-      uses: ./.github/actions/core-from-branch
-      with:
-        artifact: ${{ needs.core-on-index.outputs.artifact }}
     - name: the core of reading 4
       shell: bash
       run: python -m pip install --no-deps --force-reinstall "invisible-core @ git+https://github.com/oss-invisible/core@b78feea18429749cb4c40a867f98196777884994"
