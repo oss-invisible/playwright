@@ -1,0 +1,5 @@
+{
+ "wrapper.unit.all.linux": 10,
+ "wrapper.unit.all.windows": 10,
+ "wrapper.e2e.stock_twin.orb": 2
+}

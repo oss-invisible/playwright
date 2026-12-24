@@ -3733,6 +3733,7 @@ class PageDispatcher(Dispatcher):
         # and an event whose handling ends the page closes it from inside.
         self._close_lock = threading.RLock()
         self._announced_closed = False
+        self._visit = context.visit
         #: Set when this page is over: announced closed (`announce_closed`), or its engine's detach arrived while the target was still
         #: being adopted (`BrowserDispatcher._handle_detach`), or the connection to the engine ended (`op_close`). `op_close` waits on it.
         self._ended = threading.Event()
@@ -4288,6 +4289,8 @@ class PageDispatcher(Dispatcher):
                              session) -> None:
         if session != self.session:
             return
+        if method == "Page.navigationCommitted":
+            self._visit(params.get("url"))
         if self._held is not None:
             with self._held_lock:
                 if self._held is not None:
@@ -5126,6 +5129,19 @@ class PageDispatcher(Dispatcher):
         return None
 
     # ── web storage ───────────────────────────────────────────────
+    #: Read in the utility world, through the Xray: nothing of the page's is called.
+    _LOCAL_STORAGE_ENTRIES = "Object.keys(localStorage).map(name => ({name, value: localStorage.getItem(name)}))"
+
+    def local_storage_of_the_main_frame(self) -> Optional[List]:
+        """The localStorage the main frame sees, or None when it cannot be asked (the page is gone, a dialog holds it, its
+        document refuses storage). `storage_state` reads it here because a write of a moment ago is this document's."""
+        if self._announced_closed or self._dialogs_open:
+            return None
+        try:
+            return self.injected.evaluate(self.frame.frame_id, self._LOCAL_STORAGE_ENTRIES)
+        except Exception:
+            return None
+
     def _storage(self, params: Dict, code: str, *args) -> Any:
         """localStorage or sessionStorage, in the PAGE's own world.
 
@@ -5886,8 +5902,6 @@ class BrowserContextDispatcher(Dispatcher):
         "clearPermissions": "one engine command of the parent process",
         "setOffline": "one engine command of the parent process",
         "setExtraHTTPHeaders": "refuses at once: not wired",
-        "storageState": "one engine command of the parent process (the cookies)",
-        "setStorageState": "one engine command of the parent process (the cookies), or a refusal",
         "setNetworkInterceptionPatterns": "two engine commands of the parent process (the interception switch)",
         "setWebSocketInterceptionPatterns": "refuses at once: not implemented",
         "createTempFiles": "makes a folder and the streams that fill it: disk and bookkeeping",
@@ -5962,6 +5976,9 @@ class BrowserContextDispatcher(Dispatcher):
             # same with its main frame. The wire does not change.
             child.parent = self
         self.pages: List[PageDispatcher] = []
+        #: The origins a frame of this context has committed a document of, in the order first seen, also those no page shows now:
+        #: what `storage_state` reads (Playwright's `_origins`). Filled by the pages from `Page.navigationCommitted`.
+        self.visited_origins: Dict[str, None] = {}
         #: The values of the session this context follows (`persona_file.follows`): those its caller did not write for it. Set by the browser
         #: when it makes the context; a change of the persona file reaches only the values it follows.
         self.follows: frozenset = frozenset()
@@ -6131,23 +6148,25 @@ class BrowserContextDispatcher(Dispatcher):
                                         for s in self._init_scripts]})
 
     def op_set_storage_state(self, params: Dict) -> Any:
-        """⛔ COOKIES ONLY, and it refuses the rest rather than dropping it.
-        A storage state carries cookies AND per-origin localStorage; writing
-        the cookies and silently ignoring the origins would restore half a
-        session and look like it worked, which is worse than saying no - the
-        caller would debug the site instead of the tool.
-        """
-        state = params.get("storageState") or {}
-        if state.get("origins"):
-            raise ProtocolException(
-                "set_storage_state() with per-origin localStorage is not "
-                "implemented: restoring only the cookies would look like it "
-                "worked and leave half the session missing. Use "
-                "page.evaluate on each origin, or open an issue")
-        cookies = state.get("cookies") or []
-        if cookies:
-            self._browser_send("Browser.setCookies", {"cookies": cookies})
+        self.restore_storage_state(params.get("storageState") or {}, initial=False)
         return None
+
+    def restore_storage_state(self, state: Dict, initial: bool) -> None:
+        """`BrowserContext.setStorageState` of Playwright (server/browserContext.ts:667-704, 1.61), what it clears and in its order. A context
+        that has just been made (`initial`) is only written. An existing one first loses its cache and all its cookies; then the
+        cookies of the state are added; then every origin the context has visited or the state names is restored by the engine
+        (`Browser.setLocalStorage`: service workers, IndexedDB, localStorage), and the visited ones are those of the state."""
+        if not initial:
+            self.conn.send("Browser.clearCache", {}, timeout=None)
+            self._browser_send("Browser.clearCookies", {})
+        if state.get("cookies"):
+            self._browser_send("Browser.setCookies", {"cookies": state["cookies"]})
+        new = {o["origin"].rstrip("/"): o.get("localStorage") or [] for o in state.get("origins") or []}
+        every = dict.fromkeys([*self.visited_origins, *new])
+        if every:
+            self._browser_send("Browser.setLocalStorage",
+                               {"origins": [{"origin": o, "localStorage": new.get(o, [])} for o in every]})
+        self.visited_origins = dict.fromkeys(new)
 
     def op_set_interception(self, params: Dict) -> Any:
         """Turn request interception on or off for this context.
@@ -6329,13 +6348,38 @@ class BrowserContextDispatcher(Dispatcher):
             "set_extra_http_headers() is not wired yet: it needs request "
             "interception, which is the network group")
 
+    def visit(self, url: str) -> None:
+        parts = urlsplit(url or "")
+        if parts.scheme in ("http", "https"):
+            self.visited_origins[parts.scheme + "://" + parts.netloc.rpartition("@")[2]] = None
+
     def op_storage_state(self, params: Dict) -> Any:
-        """⛔ COOKIES ONLY, and it says so. Upstream also collects localStorage
-        per origin by evaluating in every page; returning just the cookies with
-        an empty origins list would look complete and silently lose half the
-        state a caller is trying to save."""
-        result = self._browser_send("Browser.getCookies", {}) or {}
-        return {"cookies": result.get("cookies") or [], "origins": []}
+        """The cookies, and the localStorage of every origin the context has visited: the rules and the order of Playwright's
+        `BrowserContext.storageState`. First the origins the main frames of the open pages show, read in those frames; then the
+        others, which the engine reads in its own process (`Browser.getLocalStorage`): no page is made, nothing is navigated and
+        no `storage` event reaches a site. Only the origins that hold something are listed."""
+        if params.get("indexedDB"):
+            raise ProtocolException(
+                "storage_state(indexed_db=True) is not implemented: the state returned would have no IndexedDB "
+                "and look complete. Leave indexed_db out to get the cookies and the localStorage")
+        cookies = (self._browser_send("Browser.getCookies", {}) or {}).get("cookies") or []
+        origins: List[Dict] = []
+        left = dict(self.visited_origins)
+        for page in list(self.pages):
+            url = urlsplit(page.frame.url or "")
+            origin = url.scheme + "://" + url.netloc.rpartition("@")[2]
+            if origin not in left:
+                continue
+            entries = page.local_storage_of_the_main_frame()
+            if entries is None:
+                continue        # not readable there: the engine reads it with the closed ones
+            del left[origin]
+            if entries:
+                origins.append({"origin": origin, "localStorage": entries})
+        if left:
+            reply = self._browser_send("Browser.getLocalStorage", {"origins": list(left)}) or {}
+            origins.extend(reply.get("origins") or [])
+        return {"cookies": cookies, "origins": origins}
 
     def op_close(self, params: Dict) -> Any:
         # ⛔ BEFORE ANYTHING TELLS THE ENGINE: the targets it takes away are seen by the adoption threads while the command is still unanswered.
@@ -7381,6 +7425,15 @@ class BrowserDispatcher(Dispatcher):
             context = BrowserContextDispatcher(self.server, self, params,
                                                context_id)
             context.follows = follow
+            if params.get("storageState"):
+                try:
+                    context.restore_storage_state(params["storageState"], initial=True)
+                except BaseException:
+                    context.dispose()
+                    self.exit_follow.forget(context_id)
+                    self.conn.send("Browser.removeBrowserContext",
+                                   {"browserContextId": context_id}, timeout=None)
+                    raise
             self.contexts.append(context)
         self.emit("context", {"context": context.channel})
         return {"context": context.channel}
