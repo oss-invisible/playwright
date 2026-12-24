@@ -14,7 +14,7 @@ import pytest
 
 from _persona_live import DEADLINE_S, edit, launched_values, other_than_born, serving
 from _session_end import EndingPlaywright
-from _waits import wait_until
+from _waits import GESTURE_NEVER_EXPIRES, wait_until
 
 pytestmark = pytest.mark.e2e
 
@@ -90,7 +90,7 @@ def test_a_popup_and_the_frame_of_another_site_in_it_read_what_their_context_rea
     from invisible_playwright import InvisiblePlaywright
 
     with InvisiblePlaywright(seed=5150, binary_path=firefox_binary, headless=True, locale="it-IT",
-                             timezone="Europe/Rome") as browser:
+                             timezone="Europe/Rome", extra_prefs=GESTURE_NEVER_EXPIRES) as browser:
         context = browser.new_context(locale="de-DE", timezone_id="Asia/Tokyo")
         page = context.new_page()
         page.goto(two_sites + "/")

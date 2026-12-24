@@ -20,7 +20,7 @@ from typing import Any, Dict
 import pytest
 from _fission_frames import Sites
 from _retail_reference import PlaywrightDriver, RetailDriver, RetailSession, retail_executable
-from _waits import wait_until
+from _waits import GESTURE_NEVER_EXPIRES, wait_until
 
 pytestmark = pytest.mark.e2e
 
@@ -130,7 +130,8 @@ def test_six_popups_kept_open_sit_where_retail_puts_them(firefox_binary, dpr):
             retail = read_popups(retail_driver, url, lambda: retail_driver.chrome.script(FIRST_WINDOW_JS))
 
         pin = {"screen.width": panel["width"], "screen.height": panel["height"], "screen.dpr": dpr}
-        with InvisiblePlaywright(seed=42, pin=pin, binary_path=firefox_binary, headless=True, humanize=False) as browser:
+        with InvisiblePlaywright(seed=42, pin=pin, binary_path=firefox_binary, headless=True, humanize=False,
+                                 extra_prefs=GESTURE_NEVER_EXPIRES) as browser:
             page = browser.new_page()
             ours = read_popups(PlaywrightDriver(page, None), url, lambda: None)
 
