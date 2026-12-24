@@ -89,7 +89,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A `goto` made right after another one, while the page moves to another site, no longer ends the first with an error.
 - A `goto` made while the page was moving to another address by itself no longer fails with `NS_BINDING_ABORTED`.
 - On a loaded machine, a click, a key or a mouse move that the page answered after more than 5 seconds ended with an error. The wait is
-  now 30 seconds, as the default of every action.
+  now 30 seconds, as the default of every action, and the time in which the browser itself stood still does not count.
 - On Linux, every page or context that was opened and closed left about 400 KB in the main process of the browser. A long session now
   keeps its memory.
 - On Linux, a launch no longer ends, once in a while, with a crash of the browser in its first moments.
