@@ -122,10 +122,22 @@ def test_a_doh_that_stops_answering_does_not_hold_the_next_names(road, fault, fi
         first = "page-d.test"
         took, error = _goto(s.page, pages.url(first))
         why = _why(doh, s.proxy) + "\n  first: %.1f s, %s" % (took, error)
-        if road == "socks5-both":
+        if road == "socks5-both" and fault == "mute":
             assert error and "NS_ERROR_UNKNOWN_HOST" in error, "the navigation did not end with the error of the name" + why
-            low, high = BOTH_FORMS_S if fault == "mute" else (0, BY_NAME_S)
-            assert low <= took <= high, "the lookups of the navigation took %.1f s" % took + why
+            assert BOTH_FORMS_S[0] <= took <= BOTH_FORMS_S[1], "the lookups of the navigation took %.1f s" % took + why
+        elif road == "socks5-both":
+            # A DoH that fails at once: the confirmation a failed lookup asks for can write doh-none before the lookup of the page ends, and the road is read live, when the route is
+            # made (netwerk/base/StealthRoute.cpp:321) and when the lookup of the connection ends (netwerk/protocol/http/StealthConnectTarget.cpp:636-640). So the navigation ends with
+            # the error of the name (the road did not know yet) or loads by name (it did), and nothing else.
+            assert took <= BY_NAME_S, "the lookups of the navigation took %.1f s" % took + why
+            by_name = [event for event, host, _port in s.proxy.connect_events if host == first]
+            if error:
+                assert "NS_ERROR_UNKNOWN_HOST" in error, "the navigation did not end with the error of the name" + why
+                assert not by_name, "the navigation failed after a CONNECT that carried the name" + why
+            else:
+                assert "HOST=%s:%d" % (first, pages.port) in _text(s.page) and by_name, "the page did not load by name" + why
+                failed = [event for event, name, _type, _via, outcome in doh.answer_events if name == confirmation_ns() and outcome == fault]
+                assert failed and failed[0] < by_name[0], "the page went by name before the confirmation of the DoH had failed: %s, CONNECT at %s" % (failed, by_name) + why
         else:
             assert not error and "HOST=%s:%d" % (first, pages.port) in _text(s.page), "the page did not load by name" + why
             assert took <= BY_NAME_S, "the navigation waited %.1f s for the DoH" % took + why
