@@ -691,6 +691,7 @@ def test_the_network_oracle_has_a_job_of_its_own_on_each_system_and_the_shared_j
         assert NETWORK_CELL_FILES[3] not in body, "the cell of the slow DoH runs in the jobs of the network cells, not in the oracle's"
         assert NETWORK_CELL_FILES[4] not in body, "the cell of speak() runs in the jobs of the network cells, not in the oracle's"
         assert NETWORK_CELL_FILES[5] not in body, "the cell of an http page in a CONNECT runs in the jobs of the network cells, not in the oracle's"
+        assert NETWORK_CELL_FILES[8] not in body, "the cell of the telemetry host runs in the jobs of the network cells, not in the oracle's"
     assert "xvfb-run -a" in linux
     shared_linux, shared_windows = _job(text, "e2e-linux"), _job(text, "e2e-windows")
     host_file = "tests/test_ab_host_e2e.py"
@@ -713,17 +714,22 @@ def test_the_network_oracle_has_a_job_of_its_own_on_each_system_and_the_shared_j
     assert network_e2e.budget_s(5, 2) == 2197 and network_e2e.budget_s(5, 2) + 120 + 60 + 10 * 60 <= 50 * 60
 
 
-#: The cells of the network and the part of the jobs of the network cells that each one is, with the number of tests its step counts. Part 3 is the slow DoH against the user at home: one test of two cases (the address road and the name road), by node id.
+#: The cells of the network and the part of the jobs of the network cells that each one is, with the number of tests its step counts. Part 3 is the slow DoH against the user at home: one test of four cases (the address road and the name road of a SOCKS5 proxy, the HTTP proxy and the HTTPS proxy), by node id.
 NETWORK_CELL_FILES = {1: "tests/test_connects_to_a_proxy_that_asks_for_credentials_are_as_retail_sends_them_e2e.py",
                       2: "tests/test_the_doh_questions_of_a_visit_behind_a_proxy_are_the_ones_retail_asks_direct_per_host_and_type_e2e.py",
                       3: "tests/test_a_slow_doh_ends_a_lookup_at_the_trr_only_timeout_as_retail_in_trr_mode_3_e2e.py::test_a_slow_doh_reads_behind_a_proxy_as_at_home_in_trr_mode_3",
                       4: "tests/test_speak_of_a_declared_voice_ends_as_retail_on_windows_and_as_error_on_linux_e2e.py",
-                      5: "tests/test_an_http_page_in_a_connect_to_the_origin_reads_as_retail_in_the_absolute_form_when_the_origin_has_an_https_record_e2e.py"}
-NETWORK_CELL_TESTS = {1: 2, 2: 4, 3: 2, 4: 1, 5: 1}
+                      5: "tests/test_an_http_page_in_a_connect_to_the_origin_reads_as_retail_in_the_absolute_form_when_the_origin_has_an_https_record_e2e.py",
+                      6: "tests/test_a_request_waits_for_the_lookup_of_its_name_only_when_it_opens_a_connection_e2e.py",
+                      7: "tests/test_a_page_opens_behind_a_proxy_when_the_doh_does_not_answer_e2e.py",
+                      8: "tests/test_no_process_of_ours_connects_straight_to_the_telemetry_host_behind_a_proxy_with_a_password_e2e.py"}
+NETWORK_CELL_TESTS = {1: 2, 2: 4, 3: 4, 4: 1, 5: 1, 6: 6, 7: 8, 8: 1}
 #: Part 2, run 50549935938: the DoH step took 51 s on Linux and 64 s on Windows; its limit is the double of the longest (128 s) rounded up to a whole minute. Part 1, runs 50554311024 (20 s on Linux, 25 s on Windows) and 50555952004 (18 s, 21 s): its limit is the double of the longest (50 s) rounded up to a whole minute. Part 3, run 50555919487 (26 s on Linux, 28 s on Windows): its limit was the double of the longest (56 s) rounded up to a whole minute; run 50596823482 took 61 s, so the limit is the double (122 s) rounded up to a whole minute, 3, the minutes of the step in e2e.yml (provisional: it is derived again from the next measured run).
 #: Part 4, speak() against retail: no run has measured it, so its 1 minute is the floor of the rule (about the double of its normal duration, about 20 s, rounded up to a whole minute), to be derived again from the first measured run.
 #: Part 5 (an http page in a CONNECT to its origin that has an HTTPS record) has not run yet in a job of its own: its limit, 3, is the most the job leaves it (10 + 3 + 2 = 15), and it is derived again from the first measured run.
-NETWORK_CELL_LIMITS = {1: 1, 2: 3, 3: 3, 4: 1, 5: 3}
+#: Parts 6 (the wait for the lookup of a name) and 7 (a page behind a proxy whose DoH does not answer) have not run yet in a job of their own: their limits, 3 and 8, are provisional and are derived again from the first measured run.
+#: Part 8 (the connections to the telemetry host) has not run yet in a job of its own: its limit, 3, is the most the job leaves it, and it is derived again from the first measured run.
+NETWORK_CELL_LIMITS = {1: 1, 2: 3, 3: 5, 4: 1, 5: 3, 6: 3, 7: 8, 8: 3}
 
 
 def _step_of(body, needle):
@@ -745,8 +751,8 @@ def test_the_cells_of_the_network_run_in_a_job_of_their_own_on_each_system_with_
         assert "    name: e2e (network cells, %s, part ${{ matrix.part }})\n" % system in body and "runs-on: %s" % runner in body and _needs_core_on_index(body, system == "linux"), name
         condition = lambda job: re.search(r"^    if: (.+)$", job, re.M).group(1)
         assert condition(body) == condition(_job(text, oracle)), "the cells run when the jobs of the network oracle run"
-        assert "    strategy:\n      fail-fast: false\n      matrix:\n        part: [1, 2, 3, 4, 5]\n" in body, "a part for each cell, the others go on when one is red"
-        assert "    timeout-minutes: 15\n" in body, "the most a part needs: the retail fetch (10) + the longest step of the parts (3, part 2) + 2 minutes for the steps that have no limit"
+        assert "    strategy:\n      fail-fast: false\n      matrix:\n        part: [1, 2, 3, 4, 5, 6, 7, 8]\n" in body, "a part for each cell, the others go on when one is red"
+        assert "    timeout-minutes: 20\n" in body, "the most a part needs: the retail fetch (10) + the longest step of the parts (8, part 7) + 2 minutes for the steps that have no limit"
         assert "tests/test_ab_network_e2e.py" not in body and "scripts/run_e2e.py" not in body and "uses: ./.github/actions/retail-firefox" in body
         for part, file in NETWORK_CELL_FILES.items():
             assert body.count(file) == 1, (name, file)
@@ -755,10 +761,10 @@ def test_the_cells_of_the_network_run_in_a_job_of_their_own_on_each_system_with_
             assert "        timeout-minutes: %d\n" % NETWORK_CELL_LIMITS[part] in step, "the limit is a number written in the step, as the guard of the sums reads it"
             assert '{"tests": %d, "failures": 0, "errors": 0, "skipped": 0}' % NETWORK_CELL_TESTS[part] in step, "the step refuses a skipped test and counts the tests of the file"
         assert "invpw-evidence-%s-${{ matrix.part }}-${{ github.run_id }}-${{ github.run_attempt }}" % label in body, "one name of artifact for each part"
-        assert "${{ runner.temp }}/proxy-credentials-e2e.xml" in body and "${{ runner.temp }}/doh-questions-e2e.xml" in body and "${{ runner.temp }}/speak-e2e.xml" in body and "${{ runner.temp }}/connect-https-rr-e2e.xml" in body
+        assert "${{ runner.temp }}/proxy-credentials-e2e.xml" in body and "${{ runner.temp }}/doh-questions-e2e.xml" in body and "${{ runner.temp }}/speak-e2e.xml" in body and "${{ runner.temp }}/telemetry-direct-e2e.xml" in body and "${{ runner.temp }}/connect-https-rr-e2e.xml" in body and "${{ runner.temp }}/lookup-on-a-new-connection-e2e.xml" in body and "${{ runner.temp }}/doh-no-answer-e2e.xml" in body
         assert body.index("ci_lab_geoip.py build") < body.index(NETWORK_CELL_FILES[1]) < body.index("ci_lab_geoip.py verify"), "the GeoIP database is made before and verified after"
     for name in ("e2e-network", "e2e-network-windows"):
-        assert "proxy-credentials-e2e.xml" not in _job(text, name) and "doh-questions-e2e.xml" not in _job(text, name) and "connect-https-rr-e2e.xml" not in _job(text, name), "the junit of the cells are uploaded by the jobs that run them"
+        assert "proxy-credentials-e2e.xml" not in _job(text, name) and "doh-questions-e2e.xml" not in _job(text, name) and "connect-https-rr-e2e.xml" not in _job(text, name) and "telemetry-direct-e2e.xml" not in _job(text, name) and "lookup-on-a-new-connection-e2e.xml" not in _job(text, name) and "doh-no-answer-e2e.xml" not in _job(text, name), "the junit of the cells are uploaded by the jobs that run them"
 
 
 def test_the_host_oracle_has_a_job_of_its_own_on_each_system_with_the_tools_it_traces_with():
@@ -1743,7 +1749,8 @@ def test_the_published_set_is_dumped_with_the_machine_file_and_the_candidate_wit
     assert rc == 0
     machine = tmp_path / "out" / "machine.json"
     assert machine.is_file(), "the bridge wrote the machine file in the out folder"
-    assert dumps == [("pub", SET_PYTHON, machine), ("pub", SET_PYTHON, machine), ("cand", None, None)], "the published dump and its repeat have the machine, the candidate's has none"
+    common = tmp_path / "out" / "machine-common.json"
+    assert dumps == [("pub", SET_PYTHON, machine), ("pub", SET_PYTHON, machine), ("cand", None, common)], "the published dump and its repeat have the machine, the candidate's only the common pins"
 
 
 def test_the_old_run_and_the_clean_dump_give_the_published_set_the_machine_too(tmp_path, monkeypatch):
@@ -1753,7 +1760,7 @@ def test_the_old_run_and_the_clean_dump_give_the_published_set_the_machine_too(t
     monkeypatch.setattr(ab, "MIN_LEAVES", SMALL)
     ab.run("cand", tmp_path / "cand.seal.json", "linux-x86_64", tmp_path / "out", "firefox-68", published=("pub", None, SET_PYTHON), visits=list(VISITS))
     machine = tmp_path / "out" / "machine.json"
-    assert dumps == [("pub", SET_PYTHON, machine), ("cand", None, None)]
+    assert dumps == [("pub", SET_PYTHON, machine), ("cand", None, tmp_path / "out" / "machine-common.json")]
     clean = []
     monkeypatch.setattr(ab, "run_dump", _recording_dump(clean))
     assert ab.run_clean("linux-x86_64", tmp_path / "clean", "firefox-68", list(VISITS), published=("pub", None, SET_PYTHON)) == 0
@@ -1778,23 +1785,24 @@ def test_the_machine_is_exported_by_the_python_of_the_job_and_bridged_by_the_pyt
     _record_machine_commands(monkeypatch, commands)
     got = ab.make_machine([(1.5, 12), (1.0, 6), (1.25, 6)], tmp_path / "out", tmp_path / "work", SET_PYTHON)
     assert got == tmp_path / "out" / "machine.json"
-    (export, export_env), (bridge, bridge_env) = commands
-    assert export == [sys.executable, str(ab.MACHINE_SCRIPT), "export", "--out", str(tmp_path / "work" / "machine"), "--seed", "6", "--seed", "12"], "each seed once, whatever its DPRs"
+    (common, common_env), (export, export_env), (bridge, bridge_env) = commands
+    assert common == [SET_PYTHON, str(ab.MACHINE_SCRIPT), "common", "--out", str(tmp_path / "out"), "--seed", "6", "--seed", "12"], "the common pins are the published core's"
+    assert export == [sys.executable, str(ab.MACHINE_SCRIPT), "export", "--out", str(tmp_path / "work" / "machine"), "--common", str(tmp_path / "out" / "machine-common.json"), "--seed", "6", "--seed", "12"], "each seed once, whatever its DPRs"
     assert bridge == [SET_PYTHON, str(ab.MACHINE_SCRIPT), "bridge", "--export", str(tmp_path / "work" / "machine" / "machine-export.json"), "--out", str(tmp_path / "out")]
-    assert bridge_env["INVISIBLE_CORE_AUTOFIX"] == "off" and export_env["INVISIBLE_CORE_AUTOFIX"] == "off"
+    assert common_env["INVISIBLE_CORE_AUTOFIX"] == "off" and bridge_env["INVISIBLE_CORE_AUTOFIX"] == "off" and export_env["INVISIBLE_CORE_AUTOFIX"] == "off"
     assert "INVISIBLE_CORE_PIN" not in bridge_env, "the published set keeps the pin check of its own wrapper on: it is not the candidate"
 
 
 def test_a_published_set_that_is_not_given_the_same_machine_stops_the_run_before_any_browser_and_says_which_pref(tmp_path, monkeypatch, capsys):
     commands, dumps = [], []
-    says = "MACHINE: non è la stessa macchina: 1 pref(s) of the machine differ after the pins\nseed 6: zoom.stealth.audio.sample_rate is 44100 here and 48000 in the candidate\n"
+    says = "MACHINE: non è la stessa macchina: 1 pref(s) of the machine differ after the pins\nseed 6: media.cubeb.force_sample_rate is 44100 here and 48000 in the candidate\n"
     _record_machine_commands(monkeypatch, commands, bridge_code=2, bridge_says=says)
     monkeypatch.setattr(ab, "run_dump", _recording_dump(dumps))
     monkeypatch.setattr(ab, "MIN_LEAVES", SMALL)
     rc = ab.run_ab("linux-x86_64", tmp_path / "out", "firefox-68", ("pub", None, SET_PYTHON), "cand", tmp_path / "s.json", ab.select_visits(limit=2))
     out = capsys.readouterr().out
     assert rc == 2 and dumps == [], "no browser is launched on a machine that is not the candidate's"
-    assert "non è la stessa macchina" in out and "zoom.stealth.audio.sample_rate" in out and "BROKEN CONTROL" in out
+    assert "non è la stessa macchina" in out and "media.cubeb.force_sample_rate" in out and "BROKEN CONTROL" in out
 
 
 def test_the_dump_of_the_published_set_is_asked_for_the_machine_and_a_dump_without_one_is_not(tmp_path, monkeypatch):
@@ -1834,7 +1842,7 @@ def test_a_pref_of_the_machine_that_is_not_the_candidates_after_the_pins_is_exit
     machine = _machine()
     monkeypatch.setattr(machine, "OVERLAY", {})  # the table is not what this test is about
     exported = machine.export([0, 6], varies_seeds=40)
-    pref = machine.personas.P + "audio.sample_rate"
+    pref = "media.cubeb.force_sample_rate"
     assert pref in exported["seeds"]["6"]["prefs"] and pref not in {k for k in exported["varies"]}
     exported["seeds"]["6"]["prefs"][pref] = exported["seeds"]["6"]["prefs"][pref] + 1  # a constant the release changed: not pinned, so it stays
     (tmp_path / "e").mkdir()
@@ -1843,6 +1851,63 @@ def test_a_pref_of_the_machine_that_is_not_the_candidates_after_the_pins_is_exit
     out = capsys.readouterr().out
     assert rc == 2 and "non è la stessa macchina" in out and "seed 6: %s is %s here and %s in the candidate" % (pref, exported["seeds"]["6"]["prefs"][pref] - 1, exported["seeds"]["6"]["prefs"][pref]) in out
     assert not (tmp_path / "o" / machine.MACHINE_FILE).exists(), "no machine file for a machine that is not the same"
+
+
+def test_a_pref_the_two_cores_compute_with_another_formula_is_given_to_the_published_side_as_the_candidates():
+    """AV1 follows the declared card in the candidate and not in the published 77: without the row the control of the oracle is refused (gates 51527390354 and 51528135343). The rows go with the published 77."""
+    machine = _machine()
+    published = re.search(r"(?m)^invisible-core==(\S+)", (Path(__file__).resolve().parents[1] / "ci" / "py-lock" / "published.txt").read_text(encoding="utf-8")).group(1)
+    assert published.startswith("77."), "the published core %s computes these prefs as the candidate does: the rows of scripts/ci_ab_machine.py REFORMULATED go" % published
+    exported = machine.export([0], varies_seeds=40)
+    exported["core"] = "0.0.0"  # another release than the core of this side
+    given = {"zoom.stealth.media.decode_support": "video/av1|sw", "zoom.stealth.media.decoding_info": "video/mp4|av01|110"}
+    assert sorted(given) == sorted(machine.REFORMULATED) and all(exported["seeds"]["0"]["prefs"][pref] != value for pref, value in given.items())
+    exported["seeds"]["0"]["prefs"].update(given)
+    doc = machine.bridge(exported, overlay={})
+    assert {pref: doc["seeds"]["0"]["extra_prefs"][pref] for pref in given} == given
+
+
+def _core_that_takes_only_its_own_noise_seed(monkeypatch, machine):
+    """The published core as it is for the render-noise seed: a pin with another value than its own draw is refused."""
+    real = machine._fpforge()
+
+    def generate(seed, pin=None):
+        if pin and "webgl.render_noise_seed" in pin and pin["webgl.render_noise_seed"] != real.generate_profile(seed).webgl.render_noise_seed:
+            raise ValueError("webgl.render_noise_seed: not a row of the table")
+        return real.generate_profile(seed, pin=pin)
+
+    monkeypatch.setattr(machine, "_fpforge", lambda: types.SimpleNamespace(pin_keys=real.pin_keys, generate_profile=generate))
+    return real
+
+
+def test_the_common_pins_are_the_published_cores_and_the_candidate_is_read_and_bridged_with_them(tmp_path, monkeypatch, capsys):
+    machine = _machine()
+    monkeypatch.setattr(machine, "OVERLAY", {})
+    real = _core_that_takes_only_its_own_noise_seed(monkeypatch, machine)
+    assert machine.main(["common", "--out", str(tmp_path), "--seed", "0", "--seed", "6"]) == 0
+    shared = json.loads((tmp_path / machine.COMMON_FILE).read_text(encoding="utf-8"))
+    assert gate.load_machine(tmp_path / machine.COMMON_FILE) == {int(s): body for s, body in shared["seeds"].items()}, "the candidate's dump reads it as a machine file"
+    for seed in (0, 6):
+        assert shared["seeds"][str(seed)] == {"pin": {"webgl.render_noise_seed": real.generate_profile(seed).webgl.render_noise_seed}, "extra_prefs": {}}
+    other = shared["seeds"]["0"]["pin"]["webgl.render_noise_seed"] % (2**31 - 1) + 1
+    shared["seeds"]["0"]["pin"]["webgl.render_noise_seed"] = other  # the candidate is read with what the file says, not with its own draw
+    monkeypatch.setattr(machine, "_fpforge", lambda: real)
+    exported = machine.export([0, 6], varies_seeds=40, shared=shared)
+    assert exported["seeds"]["0"]["pin"]["webgl.render_noise_seed"] == other == exported["seeds"]["0"]["prefs"]["zoom.stealth.fpp.hw_seed"]
+
+
+def test_a_pin_the_published_core_refuses_never_starts_and_the_message_names_the_field(tmp_path, monkeypatch, capsys):
+    machine = _machine()
+    monkeypatch.setattr(machine, "OVERLAY", {})
+    exported = machine.export([0], varies_seeds=40)
+    _core_that_takes_only_its_own_noise_seed(monkeypatch, machine)
+    exported["seeds"]["0"]["pin"]["webgl.render_noise_seed"] = exported["seeds"]["0"]["pin"]["webgl.render_noise_seed"] % (2**31 - 1) + 1
+    (tmp_path / "e").mkdir()
+    (tmp_path / "e" / machine.EXPORT_FILE).write_text(json.dumps(exported), encoding="utf-8")
+    rc = machine.main(["bridge", "--export", str(tmp_path / "e" / machine.EXPORT_FILE), "--out", str(tmp_path / "o"), "--varies-seeds", "40"])
+    out = capsys.readouterr().out
+    assert rc == 2 and "(refused: webgl.render_noise_seed)" in out
+    assert not (tmp_path / "o" / machine.MACHINE_FILE).exists()
 
 
 def test_the_machine_file_names_the_keys_moved_for_each_seed(tmp_path):
@@ -1877,6 +1942,16 @@ def test_no_row_of_the_table_names_a_key_the_published_core_can_pin():
     published = re.search(r"(?m)^invisible-core==(\S+)", (Path(__file__).resolve().parents[1] / "ci" / "py-lock" / "published.txt").read_text(encoding="utf-8")).group(1)
     can_pin = set(machine.pinnable(machine._fpforge())) if machine.core_version() == published else set()
     assert sorted(set(machine.OVERLAY) & can_pin) == [], "the published core %s can pin these keys: their rows of scripts/ci_ab_machine.py OVERLAY go" % published
+
+
+def test_no_renamed_pref_is_named_the_new_way_by_the_published_core():
+    """A row of RENAMED goes when the published core emits the candidate's name. Seen, like the rows of OVERLAY, in the pull request that moves the published set."""
+    machine = _machine()
+    published = re.search(r"(?m)^invisible-core==(\S+)", (Path(__file__).resolve().parents[1] / "ci" / "py-lock" / "published.txt").read_text(encoding="utf-8")).group(1)
+    if machine.core_version() != published:
+        return
+    emitted = machine._prefs_module().translate_profile_to_prefs(machine._fpforge().generate_profile(0), locale=machine.personas.LOCALE, timezone=machine.personas.ZONE)
+    assert sorted(set(machine.RENAMED) & set(emitted)) == [], "the published core %s emits these names: their rows of scripts/ci_ab_machine.py RENAMED go" % published
 
 
 def test_a_row_of_the_overlay_whose_key_the_published_core_can_pin_is_red_and_says_to_remove_it(tmp_path, monkeypatch, capsys):
@@ -1975,9 +2050,9 @@ def test_the_gpu_of_the_candidate_is_compared_with_the_gpu_of_a_published_core_b
     machine = _machine()
     p = machine.personas.P
     gpu = {"renderer": "ANGLE (Intel, Intel(R) HD Graphics 400 Direct3D11 vs_5_0 ps_5_0, D3D11)", "vendor": "Google Inc. (Intel)", "int_params": "3379|16384,3408|4"}
-    candidate = {p + "webgl.persona": "renderer=%(renderer)s\nvendor=%(vendor)s\nint_params=%(int_params)s" % gpu, p + "webgl.extensions": "ANGLE_instanced_arrays", p + "audio.sample_rate": 48000}
+    candidate = {p + "webgl.persona": "renderer=%(renderer)s\nvendor=%(vendor)s\nint_params=%(int_params)s" % gpu, p + "webgl.extensions": "ANGLE_instanced_arrays", "media.cubeb.force_sample_rate": 48000}
     published = {p + "webgl.renderer": gpu["renderer"], p + "webgl.vendor": gpu["vendor"], p + "webgl.int_params": gpu["int_params"], p + "webgl.extensions": "ANGLE_instanced_arrays",
-                 p + "audio.sample_rate": 48000}
+                 p + "audio.sample_rate": 48000}  # the name of the published core (RENAMED)
     side = {}
     monkeypatch.setattr(machine, "_prefs_module", lambda: types.SimpleNamespace(translate_profile_to_prefs=lambda profile, **kw: side["emits"]))
     side["emits"] = candidate
@@ -2048,3 +2123,88 @@ def test_a_published_core_that_refuses_the_machine_of_a_seed_is_a_problem_with_t
         pytest.fail(f"the bridge crashed with the core's own error instead of naming the seed: {type(e).__name__}: {e}")
     else:
         pytest.fail("the bridge did not say that the core refuses the machine")
+
+
+# the prefs the published core emits for no seed: new in the candidate
+
+def _new_in_the_candidate(machine, monkeypatch, published_emits=None, more=None):
+    """The export of a candidate with prefs of its own (the two minimum track sizes), and a stand-in of a published core of another version that emits none of the new ones (`published_emits(call)`: what it emits anyway, `call`
+    counting the launches it was asked, two per seed; `more`: {pref after the prefix: value}, further prefs of the candidate that the published core does not emit)."""
+    p = machine.personas.P
+    exported = machine.export([6, 63], varies_seeds=40)
+    exported["core"] = "the candidate's core"
+    for body in exported["seeds"].values():
+        body["prefs"][p + "screen.min_track_width"] = 198
+        body["prefs"][p + "screen.min_track_height"] = 58
+        for name, value in (more or {}).items():
+            body["prefs"][p + name] = value
+    real = machine._prefs_module()
+    calls = []
+
+    def published(profile, extra_prefs=None, **kw):
+        calls.append(profile)
+        emitted = dict(real.translate_profile_to_prefs(profile, **dict(kw, extra_prefs=None)))
+        for pref in ("screen.min_track_width", "screen.min_track_height", *(more or {})):
+            emitted.pop(p + pref, None)
+        emitted.update(published_emits(len(calls)) if published_emits else {})
+        emitted.update(extra_prefs or {})
+        return emitted
+
+    monkeypatch.setattr(machine, "_prefs_module", lambda: types.SimpleNamespace(translate_profile_to_prefs=published))
+    return exported
+
+
+def test_a_pref_that_only_the_candidate_emits_is_declared_in_the_machine_file_and_any_other_absent_pref_is_exit_2(tmp_path, monkeypatch, capsys):
+    """A pref of the candidate that the published core emits for no seed is one its engine does not read: the bridge declares it under `derived`. A pref the published core emits for one seed
+    and not for another stays a finding."""
+    machine = _machine()
+    p = machine.personas.P
+    exported = _new_in_the_candidate(machine, monkeypatch)
+    path = tmp_path / machine.EXPORT_FILE
+    path.write_text(json.dumps(exported), encoding="utf-8")
+    argv = ["bridge", "--export", str(path), "--out", str(tmp_path / "o"), "--varies-seeds", "40"]
+    rc = machine.main(argv)
+    assert rc == 0, capsys.readouterr().out
+    body = json.loads((tmp_path / "o" / machine.MACHINE_FILE).read_text(encoding="utf-8"))["seeds"]["6"]
+    assert sorted(body["derived"]) == [p + "screen.min_track_height", p + "screen.min_track_width"]
+    width = body["derived"][p + "screen.min_track_width"]
+    assert (width["published"], width["candidate"]) == (machine.ABSENT, 198) and width["why"] == machine.NEW_IN_CANDIDATE
+    assert not set(body["extra_prefs"]) & set(body["derived"]), "the published engine does not read them: they are not given"
+    exported = _new_in_the_candidate(machine, monkeypatch, published_emits=lambda call: {p + "screen.min_track_width": 198} if call <= 2 else {})
+    path.write_text(json.dumps(exported), encoding="utf-8")
+    capsys.readouterr()
+    assert machine.main(argv) == 2
+    assert "seed 63: %sscreen.min_track_width is \"<absent>\" here and 198 in the candidate" % p in capsys.readouterr().out
+
+
+def test_a_new_pref_of_the_candidate_needs_no_row_written_by_hand(monkeypatch):
+    """Run 51486927515: storage.disk_capacity_kib, a new pref of the candidate's core, was in no table written by hand and ended the oracle as a broken control (exit 2) on both systems."""
+    machine = _machine()
+    p = machine.personas.P
+    exported = _new_in_the_candidate(machine, monkeypatch, more={"storage.disk_capacity_kib": 999316476})
+    doc = machine.bridge(exported, overlay={})
+    for body in doc["seeds"].values():
+        row = body["derived"][p + "storage.disk_capacity_kib"]
+        assert (row["published"], row["candidate"], row["why"]) == (machine.ABSENT, 999316476, machine.NEW_IN_CANDIDATE)
+        assert p + "storage.disk_capacity_kib" not in body["extra_prefs"]
+
+
+def test_a_pref_that_only_the_published_core_emits_is_said_by_name(tmp_path, monkeypatch, capsys):
+    """A rename with no row of RENAMED, of a pref outside the lists of the machine (77 to 78: storage.quota_mb), is compared nowhere: the bridge says the name."""
+    machine = _machine()
+    old = machine.personas.P + "storage.quota_mb"
+    exported = _new_in_the_candidate(machine, monkeypatch, published_emits=lambda call: {old: 10240})
+    path = tmp_path / machine.EXPORT_FILE
+    path.write_text(json.dumps(exported), encoding="utf-8")
+    assert machine.main(["bridge", "--export", str(path), "--out", str(tmp_path / "o"), "--varies-seeds", "40"]) == 0
+    assert old in json.loads((tmp_path / "o" / machine.MACHINE_FILE).read_text(encoding="utf-8"))["removed"]
+    assert any(line.startswith("removed (") and old in line for line in capsys.readouterr().out.splitlines())
+
+
+def test_a_pref_the_published_core_emits_is_compared_and_never_declared(monkeypatch):
+    machine = _machine()
+    pref = machine.personas.P + "screen.min_track_width"
+    exported = _new_in_the_candidate(machine, monkeypatch, published_emits=lambda call: {pref: 199})
+    with pytest.raises(machine.NotTheSameMachine, match=r"screen\.min_track_width is 199 here and 198 in the candidate"):
+        machine.bridge(exported, overlay={})
+

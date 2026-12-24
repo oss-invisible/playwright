@@ -155,8 +155,7 @@ route priced every morning, which is dozens or hundreds of searches. This is whe
 browser you run the scan with starts to matter as much as the waits.
 
 The streaming endpoint that feeds you fares sees every search you make. If each search
-arrives from what looks like a different machine - a different GPU string, a different
-canvas hash, a different font list, a different screen - that is a pattern a real user
+arrives from what looks like a different machine - a different GPU string, a different WebGL drawing, a different font list, a different screen - that is a pattern a real user
 never produces, and a search that looks like a fresh unfamiliar device is one a
 provider-aggregating backend can reasonably choose to deprioritise or serve more slowly.
 The fix is not to hide; it is to be the *same* real browser on every search of the scan.

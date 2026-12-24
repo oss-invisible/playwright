@@ -50,6 +50,7 @@ import _proxy_lab as lab_of
 import _trr_columns as shared
 from _doh_servers import QTYPE_HTTPS
 from _dualstack_dns import encode_https
+from _lab_timeline import timeline
 from _proxy_lab import Lab, ours_tab, retail_tab
 from _stock_twin import BrokenControl
 
@@ -94,11 +95,13 @@ def test_a_navigation_to_an_http_origin_with_an_https_record_is_upgraded_behind_
         with_record, without = readings["retail, record"], readings["retail, no record"]
         if with_record != {"protocol": "https:", "served": [("https", lab.site_port)]} or without != {"protocol": "http:", "served": [("http", lab.page_port)]}:
             raise BrokenControl("retail Firefox 159 in TRR mode 3 did not read https: from the page whose origin has the HTTPS record (served by the TLS site) and http: from the page whose origin has none (served by the plain page), "
-                                "so the lab or the reference is broken and this says nothing about ours. %s" % listing)
-        with ours_tab(lab, "socks5", lab.trust_model(), tmp_path) as (evaluate, _pause, goto, _proxy):
+                                "so the lab or the reference is broken and this says nothing about ours. %s. TLS handshakes the servers of the lab saw fail: %s; certificate of the TLS site: %s"
+                                % (listing, lab.tls_errors or "none", lab.site_certificate[0]))
+        with ours_tab(lab, "socks5", lab.trust_model(), tmp_path) as (evaluate, _pause, goto, proxy):
             readings["ours, record"] = _read(lab, goto, evaluate, names[2][1], True)
+            seen = timeline(lab.doh, [proxy])
         assert readings["ours, record"] == with_record, (
-            "ours behind a SOCKS5 proxy did not load the page of an http origin with an HTTPS record as retail in TRR mode 3 does (retail: https:, served by the TLS site). %s; %s"
-            % (listing, _line("ours, record", readings["ours, record"])))
+            "ours behind a SOCKS5 proxy did not load the page of an http origin with an HTTPS record as retail in TRR mode 3 does (retail: https:, served by the TLS site). %s; %s\n  %s"
+            % (listing, _line("ours, record", readings["ours, record"]), seen))
     finally:
         lab.close()

@@ -24,6 +24,7 @@ import os
 import secrets
 import socket
 import ssl
+import sys
 import threading
 import time
 from pathlib import Path
@@ -31,6 +32,7 @@ from typing import Any, Callable, Dict, Iterable, Iterator, List, Optional, Set,
 from unittest import mock
 
 import pytest
+from invisible_core.prefs.network import ROLLOUTS
 
 import _dualstack_cells as cells
 import _dualstack_proxies as dsp
@@ -46,6 +48,8 @@ from _tcp_nodelay import no_delay
 from _waits import wait_until
 
 ZONE = "dns-timing.test"
+#: The path the h1 site of the lab answers with ``Connection: close``, after holding the request ``Lab.closing_hold_s``.
+CLOSING_PATH = "/close"
 #: The deadline of a fetch, in seconds: the time a healthy run is allowed, never a measure.
 FETCH_DEADLINE_S = 60
 KINDS = ("http", "https", "socks5")
@@ -89,6 +93,8 @@ RETAIL_PREFS = {
     "browser.safebrowsing.downloads.remote.enabled": False, "browser.region.network.url": "", "browser.search.update": False,
     "security.OCSP.enabled": 0, "browser.startup.windowsLaunchOnLogin.enabled": False,
     "browser.startup.windowsLaunchOnLogin.disableLaunchOnLoginPrompt": True,
+    # The rollouts of Mozilla that reach the whole release channel: a user's Firefox has them on, the retail of the lab does not (no Nimbus, ``services.settings.server``). The list is the core's, never typed here.
+    **{rollout.pref: rollout.value for rollout in ROLLOUTS},
 }
 
 
@@ -132,8 +138,8 @@ class _Hold:
     """The state of one arming of :meth:`LabProxy.hold_first_accepted`: the accept numbers of the CONNECTs registered so far (at most two), whether the arming ended without a second one, and ``recorded``,
     the event that is set when the records of both CONNECTs of the pair are written (``written`` counts them)."""
 
-    def __init__(self, port: int, hold_s: float) -> None:
-        self.port, self.hold_s = port, hold_s
+    def __init__(self, port: int, hold_s: float, of: int) -> None:
+        self.port, self.hold_s, self.of = port, hold_s, of
         self.registered: List[Optional[int]] = []
         self.closed = False
         self.written = 0
@@ -267,13 +273,14 @@ class LabProxy(dsp.Proxy):
             self._record_seq += 1
             return self._record_seq
 
-    def hold_first_accepted(self, port: int, hold_s: float) -> None:
+    def hold_first_accepted(self, port: int, hold_s: float, of: int = 2) -> None:
         """From now on, of the first two successful CONNECTs to ``port`` the one of the connection accepted FIRST is held ``hold_s`` seconds before its reply, and only when the second one has
         arrived (the event the hold is bound to): the first of the two to register waits for the other, at most :data:`HOLD_GUARD_S`. The record of the held CONNECT is written BEFORE its hold and carries
         ``hold_ms`` (the planned hold) from then on, and ``held_ms`` (the measured one) once the hold ended; the records of the two carry ``accept_no``, and the one that found no partner in the guard says ``hold="alone"``
-        and is not held. Later CONNECTs of the arming pass untouched. ``wait_for_both_connects_recorded`` says when the records of the two are written; ``disarm_hold`` ends the arming."""
+        and is not held. Later CONNECTs of the arming pass untouched. ``wait_for_both_connects_recorded`` says when the records of the two are written; ``disarm_hold`` ends the arming.
+        With ``of=1`` the pair is one CONNECT: the first that asks is held at once, with no partner to wait for, and every later one passes untouched."""
         with self._hold_cv:
-            self._hold = self._last_hold = _Hold(port, hold_s)
+            self._hold = self._last_hold = _Hold(port, hold_s, of)
 
     def disarm_hold(self) -> None:
         """End the hold (a CONNECT that waits for its partner goes on, with ``hold="disarmed"``)."""
@@ -298,12 +305,12 @@ class LabProxy(dsp.Proxy):
         number = getattr(self._local, "number", None)
         with self._hold_cv:
             hold = self._hold
-            if hold is None or hold.port != port or hold.closed or len(hold.registered) >= 2:
+            if hold is None or hold.port != port or hold.closed or len(hold.registered) >= hold.of:
                 return {}, None, None
             hold.registered.append(number)
-            if len(hold.registered) == 1:
-                self._hold_cv.wait_for(lambda: len(hold.registered) >= 2 or self._hold is not hold, HOLD_GUARD_S)
-                if len(hold.registered) < 2:
+            if len(hold.registered) < hold.of:
+                self._hold_cv.wait_for(lambda: len(hold.registered) >= hold.of or self._hold is not hold, HOLD_GUARD_S)
+                if len(hold.registered) < hold.of:
                     hold.closed = True
                     return {"accept_no": number, "hold": "alone" if self._hold is hold else "disarmed"}, None, None
             else:
@@ -328,7 +335,7 @@ class LabProxy(dsp.Proxy):
         if hold is not None:
             with self._hold_cv:
                 hold.written += 1
-                if hold.written >= 2:
+                if hold.written >= hold.of:
                     hold.recorded.set()
         if seconds is not None:
             began = time.perf_counter()
@@ -664,6 +671,7 @@ class Lab:
         #: Every request the plain page and the TLS site of the lab answered, in order: ``{"scheme": "http" | "https", "port": the port of the server that answered, "host": the Host header, "path": the target}``.
         self.requests: List[Dict[str, Any]] = []
         self.arms: Dict[str, Dict[str, Any]] = {}
+        self.closing_hold_s = 0.0
         #: The top-level names made by ``new_top_level_url`` (outside the zone), which the lab proxies resolve at the loopback.
         self._top_level: Set[str] = set()
         outer = self
@@ -680,9 +688,14 @@ class Lab:
             def do_GET(self) -> None:  # noqa: N802
                 outer.requests.append({"scheme": "https" if self.tls else "http", "port": self.server.server_address[1], "host": self.headers.get("Host", ""), "path": self.path})
                 body = PAGE.encode() if self.path == "/" else b"x"
+                closing = self.path.startswith(CLOSING_PATH)
+                if closing:
+                    time.sleep(outer.closing_hold_s)          # a named delay of the site: how long it keeps the connection before the answer that ends it
                 self.send_response(200)
                 self.send_header("Content-Type", "text/html; charset=utf-8" if self.path == "/" else "text/plain")
                 self.send_header("Content-Length", str(len(body)))
+                if closing:
+                    self.send_header("Connection", "close")          # the handler of the standard library closes the connection after this answer
                 for key, value in (("Access-Control-Allow-Origin", "*"), ("Timing-Allow-Origin", "*"), ("Cache-Control", "no-store")):
                     self.send_header(key, value)
                 self.end_headers()
@@ -696,8 +709,11 @@ class Lab:
 
         class Server(LocalServer):
             def handle_error(self, request: Any, client_address: Any) -> None:
-                pass
+                error = sys.exc_info()[1]
+                if isinstance(error, ssl.SSLError):    # a handshake the client refused says why only here (its alert)
+                    outer.tls_errors.append("port %d: %s" % (self.server_address[1], error))
 
+        self.tls_errors: List[str] = []
         self.site_context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         self.site_context.load_cert_chain(str(self.site_certificate[0]), str(self.site_certificate[1]))
         if site_alpn:
@@ -962,14 +978,14 @@ def retail_page(lab: Lab, native: bool = False, prefs: Optional[Dict[str, Any]] 
 
 
 @contextlib.contextmanager
-def stock_page(lab: Lab, kind: str) -> Iterator[Tuple[Callable[[str], Any], Callable[[], Any], LabProxy]]:
+def stock_page(lab: Lab, kind: str, prefs: Optional[Dict[str, Any]] = None) -> Iterator[Tuple[Callable[[str], Any], Callable[[], Any], LabProxy]]:
     """Retail Firefox 159 with its default prefs behind a lab proxy of ``kind``, the reference for the outcome of a cell of ours behind the same proxy: ``(evaluate, pause, proxy)``, on the page of the lab. The proxy is
     started for it (UDP both, as :func:`_start_proxy` makes it) and stopped after the browser ended; the browser is given :data:`RETAIL_PREFS`, no TRR pref (its lookups are the resolver's, as for a user who has not turned DoH on) and
-    the prefs of the road a user's proxy settings write (``cells.retail_road_prefs``)."""
+    the prefs of the road a user's proxy settings write (``cells.retail_road_prefs``). ``prefs`` are put under those of the road: none by default."""
     proxy = _start_proxy(lab, kind, "stock-" + kind)
     try:
         road = cells.retail_road_prefs({"kind": kind, "host": "127.0.0.1", "port": proxy.port})
-        with _retail_driver(lab, native=True, prefs=road) as (driver, pause):
+        with _retail_driver(lab, native=True, prefs=dict(prefs or {}, **road)) as (driver, pause):
             driver.goto(lab.page_url())
             yield driver.eval, pause, proxy
     finally:
@@ -1013,7 +1029,7 @@ def ours_profile(directory: Path, kind: str) -> Path:
 
 @contextlib.contextmanager
 def _ours(lab: Lab, kind: str, model: Path, directory: Path, own_context: bool, start: bool = True, extra_prefs: Optional[Dict[str, Any]] = None, credentials: Optional[Tuple[str, str]] = None, echoes: Optional[Echoes] = None,
-          routes: Optional[Callable[[LabProxy], None]] = None, before_context: Optional[Callable[[LabProxy], Any]] = None, exit_ip: Optional[str] = EXIT, udp_stun_servers: Optional[List[str]] = None) -> Iterator[Tuple[Callable[[str], Any], Callable[[], Any], LabProxy, LabProxy, Callable[[str], Any]]]:
+          routes: Optional[Callable[[LabProxy], None]] = None, before_context: Optional[Callable[[LabProxy], Any]] = None, exit_ip: Optional[str] = EXIT, udp_stun_servers: Optional[List[str]] = None, pages: Optional[List[Any]] = None) -> Iterator[Tuple[Callable[[str], Any], Callable[[], Any], LabProxy, LabProxy, Callable[[str], Any]]]:
     """Ours launched as the product launches it behind the lab proxy of ``kind`` (the proxy is the core's, the provider is the FakeDoh's), with the page of the lab open in the default context
     (``own_context`` false) or in a new context made through the product with a proxy of its own, of the same kind (true): ``(evaluate, pause, launch proxy, proxy of the page, goto)``; both proxies are
     the launch proxy when the page is in the default context. With ``start`` false the page is not taken to the page of the lab (``goto(url)`` loads a page of the test). Every proxy is stopped after the browser ended. ``extra_prefs`` are given to the core with the provider of the lab (``Lab.provider_prefs``), after it: none by default. ``credentials`` (``(user, password)``): the launch proxy asks for them and the core is given them with the proxy (the context proxy of ``own_context`` asks for none); none by default. ``echoes`` (:class:`_lab_echoes.Echoes`): the launch proxy ends the CONNECTs to port 443 of the echo names and literals at the echoes BEFORE the launch, and the core is given
@@ -1025,7 +1041,7 @@ def _ours(lab: Lab, kind: str, model: Path, directory: Path, own_context: bool, 
 
     ``exit_ip`` is the exit both proxies declare (:func:`_start_proxy`): the core measures it through them. None: they declare none and refuse the question of the exit, so the road is not measured.
     ``udp_stun_servers`` are the STUN servers the core measures the UDP exit of a SOCKS5 proxy with (``"ip:port"``): None, the defaults of the core, which no relay of the lab carries (the measurement of the relay ends ``unmeasured`` at the end of its schedule and the road is
-    declared ``none``); a STUN server of the lab that the relay reaches (``_socks_servers.FakeStun`` on loopback, answering the exit the proxy declared) makes the road of the relay ``coherent``, and the core declares ``whole``."""
+    declared ``none``); a STUN server of the lab that the relay reaches (``_socks_servers.FakeStun`` on loopback, answering the exit the proxy declared) makes the road of the relay ``coherent``, and the core declares ``whole``. With ``pages`` (a list) the page is appended to it, for a test that opens more pages in its context."""
     direct = kind == DIRECT
     if direct and own_context:
         raise ValueError("ours with no proxy has no context of its own to give a proxy to")
@@ -1051,7 +1067,7 @@ def _ours(lab: Lab, kind: str, model: Path, directory: Path, own_context: bool, 
         measured = {} if echoes is not None else {"timezone": "America/New_York", "locale": "en-US"}
         session = EndingPlaywright(42, headless=True, proxy=None if direct else dict({"server": "%s://127.0.0.1:%d" % (kind, launch_proxy.port)}, **({"username": credentials[0], "password": credentials[1]} if credentials else {})), humanize=False, show_cursor=False,
                                    udp_stun_servers=udp_stun_servers, **measured,
-                                   extra_prefs=None if direct else lab.provider_prefs(extra_prefs), binary_path=os.environ.get("INVPW_BINARY_PATH") or None, profile_dir=profile)
+                                   extra_prefs=extra_prefs if direct else lab.provider_prefs(extra_prefs), binary_path=os.environ.get("INVPW_BINARY_PATH") or None, profile_dir=profile)
         with contextlib.ExitStack() as stack:
             stack.enter_context(mock.patch.dict(os.environ, {cells.CA_BUNDLE_VARIABLE: str(bundle)}))
             launched = stack.enter_context(session)
@@ -1069,6 +1085,9 @@ def _ours(lab: Lab, kind: str, model: Path, directory: Path, own_context: bool, 
             else:
                 page_proxy = launch_proxy
                 page = root.new_page(ignore_https_errors=True)
+            if pages is not None:
+                pages.append(page)
+
             def goto(url: str) -> None:
                 page.goto(url, wait_until="load", timeout=45000)
 
@@ -1095,9 +1114,9 @@ def ours_page(lab: Lab, kind: str, model: Path, directory: Path, extra_prefs: Op
 
 @contextlib.contextmanager
 def ours_tab(lab: Lab, kind: str, model: Path, directory: Path, extra_prefs: Optional[Dict[str, Any]] = None, credentials: Optional[Tuple[str, str]] = None, echoes: Optional[Echoes] = None,
-             routes: Optional[Callable[[LabProxy], None]] = None, udp_stun_servers: Optional[List[str]] = None) -> Iterator[Tuple[Callable[[str], Any], Callable[[], Any], Callable[[str], Any], LabProxy]]:
+             routes: Optional[Callable[[LabProxy], None]] = None, udp_stun_servers: Optional[List[str]] = None, pages: Optional[List[Any]] = None) -> Iterator[Tuple[Callable[[str], Any], Callable[[], Any], Callable[[str], Any], LabProxy]]:
     """Ours as in :func:`ours_page`, on no page of the lab yet: ``(evaluate, pause, goto, proxy)``, ``goto(url)`` loads a top-level page in the one tab. ``extra_prefs`` as in :func:`ours_page`: none by default. ``credentials``, ``echoes``, ``routes`` and ``udp_stun_servers`` as in :func:`_ours`: none by default."""
-    with _ours(lab, kind, model, directory, own_context=False, start=False, extra_prefs=extra_prefs, credentials=credentials, echoes=echoes, routes=routes, udp_stun_servers=udp_stun_servers) as (evaluate, pause, proxy, _page_proxy, goto):
+    with _ours(lab, kind, model, directory, own_context=False, start=False, extra_prefs=extra_prefs, credentials=credentials, echoes=echoes, routes=routes, udp_stun_servers=udp_stun_servers, pages=pages) as (evaluate, pause, proxy, _page_proxy, goto):
         yield evaluate, pause, goto, proxy
 
 

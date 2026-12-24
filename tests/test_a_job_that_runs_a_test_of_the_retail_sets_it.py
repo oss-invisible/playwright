@@ -11,10 +11,13 @@ tests, the files it runs are read from the file itself, never from a table here:
     as its file), and
   * the ``tests/test_*.py`` that the commands of the job name (comment lines left out).
 
-If one of those files contains ITSELF (not a helper it imports) ``INVPW_RETAIL_FIREFOX`` or ``retail_executable(``, the job must set the variable: it uses
+If one of those files contains ``INVPW_RETAIL_FIREFOX`` or ``retail_executable(``, or uses a helper that reaches the retail build (the detection of
+``test_a_row_that_runs_a_test_of_the_retail_declares_it.py``), the job must set the variable: it uses
 ``./.github/actions/retail-firefox`` or names ``INVPW_RETAIL_FIREFOX`` or ``retail-env`` in a line that is not a comment. A file that asks for the retail only on
 Windows (it holds ``OS_NAME == "windows"`` or ``sys.platform == "win32"``) is asked of the jobs that run on Windows only. The failure names the job, the file and
 the variable.
+
+A step that sets it under ``if: matrix.part == N`` serves only those parts: every row of the job that declares ``needs_retail`` for the system of the job must be one of them.
 """
 import json
 import re
@@ -22,6 +25,8 @@ from pathlib import Path
 from typing import Callable, Dict, List, Optional, Set, Tuple
 
 import pytest
+
+from test_a_row_that_runs_a_test_of_the_retail_declares_it import entry_points, systems_asked
 
 pytestmark = pytest.mark.unit
 
@@ -38,6 +43,9 @@ SETS = ("uses: ./.github/actions/retail-firefox", VARIABLE, "retail-env")
 SUITE = re.compile(r'--suite\s+"([\w.]+)\$\{\{\s*matrix\.part\s*\}\}"')
 TEST_FILE = re.compile(r"tests/test_\w+\.py")
 JOB = re.compile(r"^  ([\w-]+):\s*$")
+PART_STEP = re.compile(r"if:[^\n]*matrix\.part == (\d+)\s*\n(?:\s+timeout-minutes:[^\n]*\n)?\s+uses: \./\.github/actions/retail-firefox")
+#: the helpers' functions that reach the retail build
+ENTRY_POINTS = entry_points({p.stem: p.read_text(encoding="utf-8") for p in (ROOT / "tests").glob("_*.py")})
 
 
 def jobs_of(workflow_text: str) -> Dict[str, str]:
@@ -73,9 +81,15 @@ def asks_for_the_retail(files: Set[str], read: Callable[[str], Optional[str]], w
     asking = []
     for name in sorted(files):
         text = read(name)
-        if text is None or not any(mark in text for mark in ASKS):
+        if text is None:
             continue
-        only_windows = any(mark in text for mark in WINDOWS_ONLY)
+        if any(mark in text for mark in ASKS):
+            only_windows = any(mark in text for mark in WINDOWS_ONLY)
+        else:
+            systems = systems_asked(text, ENTRY_POINTS)
+            if not systems:
+                continue
+            only_windows = systems == {"windows"}
         if only_windows and not windows:
             continue
         asking.append((name, only_windows))
@@ -91,6 +105,13 @@ def problems(workflow_text: str, rows: List[dict], read: Callable[[str], Optiona
             for name, _ in asking:
                 bad.append("job %s runs %s, which asks for the retail Firefox 159.0, and never sets %s: add `uses: ./.github/actions/retail-firefox` (with its own timeout-minutes) "
                            "to the job, before the step that runs the tests" % (job, name, VARIABLE))
+        served = set(PART_STEP.findall(body))
+        if served:
+            system = "windows" if runs_on_windows(body) else "linux"
+            for prefix in SUITE.findall(body):
+                for row in rows:
+                    if row["id"].startswith(prefix) and system in (row.get("needs_retail") or []) and row["id"][len(prefix):] not in served:
+                        bad.append("job %s fetches the retail Firefox 159.0 on the parts %s only, and the row %s declares needs_retail" % (job, sorted(served), row["id"]))
     return bad
 
 
@@ -171,6 +192,121 @@ def test_a_job_that_names_a_test_that_asks_for_the_retail_in_its_command_is_red_
     assert problems(LINUX_JOB % STEP, ROWS, FILES.get) == []
 
 
+def test_a_step_that_serves_one_part_is_red_when_another_row_of_the_job_needs_the_retail():
+    rows = [dict(ROWS[0], needs_retail=["windows"]), dict(ROWS[1], needs_retail=["windows"])]
+    step = "      - name: The retail Firefox 159.0\n        if: matrix.part == 4\n        uses: ./.github/actions/retail-firefox\n"
+    bad = problems(WINDOWS_JOB % step, rows, FILES.get)
+    assert len(bad) == 1 and "wrapper.e2e.suite.windows.5" in bad[0], bad
+    assert problems(WINDOWS_JOB % step, [rows[0], ROWS[1]], FILES.get) == []
+
+
 def test_a_comment_that_names_the_action_sets_nothing():
     commented = "      # uses: ./.github/actions/retail-firefox, retail-env, %s\n" % VARIABLE
     assert len(problems(WINDOWS_JOB % commented, ROWS, FILES.get)) == 1
+
+
+# ---------------------------------------------------------------- what else a row asks of the job that runs it: Playwright's own Firefox, the telemetry host at the loopback
+#: a row with this flag launches Playwright's own Firefox beside ours, so the job that runs it installs it
+STOCK_FLAG = "stock_firefox"
+STOCK_STEP = "playwright install firefox"
+#: a test file that declares this constant listens where the hosts file of the runner points the telemetry host
+HOSTS_ASKS = 'PING_HOST = "incoming.telemetry.mozilla.org"'
+HOSTS_STEP = re.compile(r"incoming\.telemetry\.mozilla\.org.*(?:tee -a /etc/hosts|>> /c/Windows/System32/drivers/etc/hosts)")
+MATRIX_SUITE = re.compile(r"\{\s*suite:\s*([\w.]+)\s*,")
+
+
+def steps_of(body: str) -> List[str]:
+    return re.split(r"(?m)^(?=      - )", body)[1:]
+
+
+def admits(step: str, part: Optional[str], suite: Optional[str]) -> bool:
+    """Does the step run in the leg of this part (a job of parts) or of this suite (a job of rows)? A step with a condition of another kind does not count."""
+    found = re.search(r"(?m)^\s+(?:- )?if:\s*(.+?)\s*$", step)
+    if not found:
+        return True
+    return found.group(1) in ("matrix.part == %s" % part, "matrix.suite == '%s'" % suite)
+
+
+def legs_of(body: str, rows: List[dict]) -> List[Tuple[Optional[str], Optional[str], dict]]:
+    """[(part, suite, row)] of the rows a job runs."""
+    by_id = {row["id"]: row for row in rows}
+    legs: List[Tuple[Optional[str], Optional[str], dict]] = []
+    for prefix in SUITE.findall(body):
+        legs.extend((row["id"][len(prefix):], None, row) for row in rows if row["id"].startswith(prefix))
+    if '--suite "${{ matrix.suite }}"' in body:
+        legs.extend((None, suite, by_id[suite]) for suite in sorted(set(MATRIX_SUITE.findall(body))) if suite in by_id)
+    return legs
+
+
+def preparation_problems(workflow_text: str, rows: List[dict], read: Callable[[str], Optional[str]]) -> List[str]:
+    bad = []
+    for job, body in jobs_of(workflow_text).items():
+        steps = steps_of(body)
+        for part, suite, row in legs_of(body, rows):
+            leg = "job %s, %s" % (job, "part %s" % part if suite is None else "suite %s" % suite)
+            if row.get(STOCK_FLAG) and not any(STOCK_STEP in step and admits(step, part, suite) for step in steps):
+                bad.append("%s runs the row %s, which declares %s, and never runs `%s` in that leg" % (leg, row["id"], STOCK_FLAG, STOCK_STEP))
+            files = sorted({entry.split("::")[0] for entry in row["tests"]})
+            if any(HOSTS_ASKS in (read(name) or "") for name in files) and not any(HOSTS_STEP.search(step) and admits(step, part, suite) for step in steps):
+                bad.append("%s runs the row %s, which holds the test of the telemetry host, and never writes that host in the hosts file in that leg" % (leg, row["id"]))
+    return bad
+
+
+def test_every_job_of_e2e_prepares_what_the_rows_it_runs_need():
+    bad = preparation_problems(WORKFLOW.read_text(encoding="utf-8"), real_rows(), read_test)
+    assert not bad, "%d fault(s) in .github/workflows/e2e.yml:\n  %s" % (len(bad), "\n  ".join(bad))
+
+
+def test_the_legs_that_need_the_stock_firefox_and_the_telemetry_host_are_found():
+    jobs = jobs_of(WORKFLOW.read_text(encoding="utf-8"))
+    rows = real_rows()
+    stock = {(job, part or suite) for job, body in jobs.items() for part, suite, row in legs_of(body, rows) if row.get(STOCK_FLAG)}
+    assert {("e2e-linux", "1"), ("e2e-windows", "5")} <= stock, stock
+    hosts = {job for job, body in jobs.items() for _, _, row in legs_of(body, rows)
+             if any(HOSTS_ASKS in (read_test(entry.split("::")[0]) or "") for entry in row["tests"])}
+    assert {"e2e-rows", "e2e-rows-windows"} <= hosts, hosts
+
+
+_PREPARED = """\
+name: e2e
+jobs:
+  e2e-linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: control
+        if: matrix.part == 1
+        run: python -m playwright install firefox
+      - name: run
+        run: python scripts/ci_verdict.py args --suite "wrapper.e2e.suite.linux.${{ matrix.part }}"
+  e2e-rows:
+    strategy:
+      matrix:
+        include:
+          - { suite: wrapper.e2e.doh, part: 1, of: 1 }
+    steps:
+      - name: hosts
+        if: matrix.suite == 'wrapper.e2e.doh'
+        run: printf '127.0.0.1 incoming.telemetry.mozilla.org' | sudo tee -a /etc/hosts
+      - name: run
+        run: python scripts/ci_row_part.py args --suite "${{ matrix.suite }}"
+"""
+_PREPARED_ROWS = [{"id": "wrapper.e2e.suite.linux.1", "stock_firefox": True, "tests": ["tests/test_twin.py"]},
+                  {"id": "wrapper.e2e.doh", "tests": ["tests/test_sink.py"]}]
+
+
+def _prepared_read(name: str) -> Optional[str]:
+    return HOSTS_ASKS if name == "tests/test_sink.py" else ""
+
+
+def test_a_job_that_prepares_both_is_green():
+    assert preparation_problems(_PREPARED, _PREPARED_ROWS, _prepared_read) == []
+
+
+@pytest.mark.parametrize("old, new, said", [
+    ("if: matrix.part == 1", "if: matrix.part == 2", "never runs `playwright install firefox`"),
+    ("if: matrix.suite == 'wrapper.e2e.doh'", "if: matrix.suite == 'wrapper.e2e.web'", "never writes that host"),
+])
+def test_a_job_that_prepares_another_leg_is_red(old, new, said):
+    found = preparation_problems(_PREPARED.replace(old, new), _PREPARED_ROWS, _prepared_read)
+    assert len(found) == 1 and said in found[0], found
+

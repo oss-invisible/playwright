@@ -39,6 +39,18 @@ from _browser_census import closes_with_the_test
 pytestmark = pytest.mark.unit
 
 
+class _Written:
+    """The handle `send_async` returns: the engine has acted by then, and `wait` gives its answer or raises its error."""
+
+    def __init__(self, result, failure):
+        self.result, self.failure = result, failure
+
+    def wait(self, timeout=None):
+        if self.failure is not None:
+            raise self.failure
+        return self.result, 0
+
+
 class ScriptedJuggler(EventListeners):
     """Just enough of the engine: contexts, pages born with their events, a
     page's close as the engine's detach."""
@@ -55,6 +67,12 @@ class ScriptedJuggler(EventListeners):
 
     def post(self, method, params=None, session=None):
         pass
+
+    def send_async(self, method, params=None, session=None, **kwargs):
+        try:
+            return _Written(self.send(method, params, session), None)
+        except Exception as failure:  # noqa: BLE001 - raised by `wait`, as the connection does
+            return _Written(None, failure)
 
     def send(self, method, params=None, session=None, timeout=30):
         params = params or {}

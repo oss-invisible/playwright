@@ -4,7 +4,8 @@ The mouse of the engine is sent through the asynchronous (APZ) route from firefo
 another site needs the hit test; see automation/input), which is also the route of the events of the page and of the
 iframes in its own process. They must not change: their ORDER, whether they are trusted, the pressure, the pointer id
 and type, the buttons and button, and the click count (`detail`). The sequences below are what the engine delivers (a move with a button held carries buttons=1 and pressure 0.5, as Pointer Events and stock Playwright do),
-recorded with the same script (coordinates are left out: they depend on the screen's scale). The test passes on
+recorded with the same script (coordinates are left out: they depend on the screen's scale). The 0.5 is Firefox's own, for a mouse with a button held
+(widget/WidgetEventImpl.cpp, WidgetMouseEventBase::ComputeMouseButtonPressure); the bench of one value compares it with the retail Firefox. The test passes on
 firefox-61 and has to pass on the engine with the APZ route.
 
 A drag is the same question for the drag session (the flag "async synthesized for tests" would send it to the native
@@ -55,8 +56,8 @@ EXPECTED = {
         ('frame', 'click', True, 0, 0, 'mouse', 0, 0, 1),
     ],
     'top double click': [
-        ('top', 'pointermove', True, 0, 0, 'mouse', 0, -1, 0),
-        ('top', 'mousemove', True, None, None, None, 0, 0, 0),
+        # `move`, then `click` on the same point: the second move stays on its pixel of the screen and does not reach the page, as on Windows, where
+        # the widget drops it (widget/windows/nsWindow.cpp, `LastMouseMoveData::ShouldIgnoreMouseMoveOf`, FIREFOX_159_0_RELEASE).
         ('top', 'pointermove', True, 0, 0, 'mouse', 0, -1, 0),
         ('top', 'mousemove', True, None, None, None, 0, 0, 0),
         ('top', 'pointerdown', True, 0.5, 0, 'mouse', 1, 0, 0),
@@ -72,8 +73,8 @@ EXPECTED = {
         ('top', 'dblclick', True, None, None, None, 0, 0, 2),
     ],
     'frame right click': [
-        ('frame', 'pointermove', True, 0, 0, 'mouse', 0, -1, 0),
-        ('frame', 'mousemove', True, None, None, None, 0, 0, 0),
+        # `move`, then `click` on the same point: the second move stays on its pixel of the screen and does not reach the page, as on Windows, where
+        # the widget drops it (widget/windows/nsWindow.cpp, `LastMouseMoveData::ShouldIgnoreMouseMoveOf`, FIREFOX_159_0_RELEASE).
         ('frame', 'pointermove', True, 0, 0, 'mouse', 0, -1, 0),
         ('frame', 'mousemove', True, None, None, None, 0, 0, 0),
         ('frame', 'pointerdown', True, 0.5, 0, 'mouse', 2, 2, 0),

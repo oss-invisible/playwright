@@ -171,8 +171,8 @@ second browser does leave that context, and the two tabs then report different m
 anything checking consistency between them.
 
 A tempting way to "handle" a popup is to launch a second browser for it. Do not. A freshly
-launched browser draws a fresh identity: a different GPU string, a different canvas hash, a
-different audio device, a different screen, roughly 400 fields that will not match the tab
+launched browser draws a fresh identity: a different GPU string, a different WebGL drawing, a
+different audio latency, a different screen, roughly 400 fields that will not match the tab
 that opened it. Two tabs from one user action reporting two different machines is a
 contradiction a consistency-oriented detector reads immediately, and
 [a consistency checker is built to notice exactly that kind of internal disagreement](consistency-checker-explained.md).

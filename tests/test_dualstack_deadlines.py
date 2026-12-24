@@ -101,15 +101,22 @@ def test_the_launch_and_the_context_are_both_named_when_both_are_late():
     assert columns(result) == ["launch.deadline", "context.deadline." + CTX]
 
 
-def test_blocked_when_retail_took_half_of_the_deadline_and_ours_is_below():
-    result = judge(http525.CELL_ID, record(T / 2 + 1), record(T / 2))
+@pytest.mark.parametrize("returned, meter", [(11.1, 9.1), (T - 0.01, T / 2)])
+def test_a_launch_of_ours_below_the_deadline_is_not_blocked_whatever_retail_took(returned, meter):
+    # run 50877991670: L 11.1 s, R 9.1 s, T 15 s. A launch below T cannot have waited the deadline: no load of the machine can hide a late launch there, so the meter has nothing to prove
+    result = judge(http525.CELL_ID, record(returned), record(meter))
+    assert result.differences == [] and result.reference_problems == []
+
+
+def test_blocked_when_retail_took_half_of_the_deadline_and_ours_took_the_deadline_without_being_late():
+    result = judge(http525.CELL_ID, record(T), record(T / 2))
     assert columns(result) == ["launch.deadline"]
     difference = result.differences[0]
     assert difference.unmeasured and "ours=" + cells.BLOCKED in difference.signature and "half of the deadline" in difference.signature, difference
 
 
 def test_a_retail_launch_just_below_half_is_not_blocked():
-    assert judge(http525.CELL_ID, record(T / 2), record(T / 2 - 0.01)).differences == []
+    assert judge(http525.CELL_ID, record(T), record(T / 2 - 0.01)).differences == []
 
 
 def test_a_launch_that_is_late_is_red_and_not_blocked_even_when_retail_took_half():
@@ -146,7 +153,7 @@ def test_the_launch_of_retail_beyond_the_wait_that_ended_at_the_timeout_is_still
 @pytest.mark.parametrize("state", [1, 4, 0])
 def test_a_state_that_is_neither_timed_out_nor_success_leaves_the_launch_of_retail_whole_and_blocked(state):
     # no wait ended in that state (FirstStartup.elapsed is set only by the loop that ends in TIMED_OUT or SUCCESS, FirstStartup.sys.mjs:125-138): nothing is taken from R (R 7.8 s, half of the deadline 7.5 s)
-    result = judge(http525.CELL_ID, record(8.0), first_startup_record(7.8, state=state, elapsed_ms=4100))
+    result = judge(http525.CELL_ID, record(T), first_startup_record(7.8, state=state, elapsed_ms=4100))
     assert columns(result) == ["launch.deadline"] and result.differences[0].unmeasured and "ours=" + cells.BLOCKED in result.differences[0].signature
     assert "beyond" not in result.differences[0].signature and result.reference_problems == []
 
@@ -155,16 +162,16 @@ def test_a_state_that_is_neither_timed_out_nor_success_leaves_the_launch_of_reta
 def test_the_wait_that_the_update_ended_is_no_load_of_the_machine(returned, elapsed_ms):
     # run 50727996117, Windows retail through the double (w4 7.819 s, w7 7.633 s): the first Nimbus update ended the wait after about 4 s (state SUCCESS); read as half of the deadline (7.5 s) the cell was blocked
     # (red on the old code: ours=blocked). The wait is the update of FirstStartup.sys.mjs whichever way it ended, so the seconds the browser measured are taken from R
-    result = judge(http525.CELL_ID, record(returned + 0.1), first_startup_record(returned, state=SUCCESS, elapsed_ms=elapsed_ms))
+    result = judge(http525.CELL_ID, record(T), first_startup_record(returned, state=SUCCESS, elapsed_ms=elapsed_ms))
     assert result.differences == [] and result.reference_problems == []
 
 
 def test_the_launch_of_retail_beyond_the_wait_that_the_update_ended_is_still_blocked():
-    result = judge(http525.CELL_ID, record(4.1 + T / 2 + 1), first_startup_record(4.1 + T / 2, state=SUCCESS, elapsed_ms=4100))
+    result = judge(http525.CELL_ID, record(T), first_startup_record(4.1 + T / 2, state=SUCCESS, elapsed_ms=4100))
     assert columns(result) == ["launch.deadline"] and result.differences[0].unmeasured
     text = result.differences[0].signature
     assert "ours=" + cells.BLOCKED in text and "beyond the 4.1 s the first startup waited until the update ended it (FirstStartup.state SUCCESS" in text, text
-    assert judge(http525.CELL_ID, record(4.1 + T / 2), first_startup_record(4.1 + T / 2 - 0.01, state=SUCCESS, elapsed_ms=4100)).differences == []
+    assert judge(http525.CELL_ID, record(T), first_startup_record(4.1 + T / 2 - 0.01, state=SUCCESS, elapsed_ms=4100)).differences == []
 
 
 @pytest.mark.parametrize("elapsed_ms", [None, "x", cells.UNMEASURED, 0])

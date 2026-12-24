@@ -366,7 +366,7 @@ class DefectsUnavailable(Exception):
 def _download_matcher(run, urlopen, say) -> Path:
     """The matcher of the core's main, written to a temporary file: main's sha is resolved with `git ls-remote`, then that exact file is downloaded."""
     try:
-        done = run(["git", "ls-remote", "https://github.com/%s" % CORE_REPO, "refs/heads/main"], capture_output=True, text=True, timeout=FETCH_TIMEOUT_S, check=False)
+        done = run(["git", "ls-remote", "https://github.com/%s" % CORE_REPO, "refs/heads/main"], capture_output=True, text=True, encoding="utf-8", timeout=FETCH_TIMEOUT_S, check=False)
     except (OSError, subprocess.SubprocessError) as exc:
         raise DefectsUnavailable("main of %s cannot be resolved (%s: %s)" % (CORE_REPO, type(exc).__name__, exc)) from exc
     words = (done.stdout or "").split()
@@ -621,7 +621,7 @@ def core_info(core_dir: Path, binary: str, run=subprocess.run, commands=("bt",),
             argv = [gdb, "-batch"]
             for command in commands:
                 argv += ["-ex", command]
-            done = run(argv + [str(binary), str(core)], capture_output=True, text=True, errors="replace", timeout=300)
+            done = run(argv + [str(binary), str(core)], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300)
             out["backtraces"][core.name] = (done.stdout + done.stderr)[-limit:]
         else:
             out["backtraces"][core.name] = "gdb is not installed"
@@ -641,14 +641,14 @@ def build_ids(binary: str, core: Path | None, run=subprocess.run, which=None) ->
         elif not readelf:
             out[name] = "readelf is not installed"
         else:
-            done = run([readelf, "-n", str(path)], capture_output=True, text=True, errors="replace", timeout=60)
+            done = run([readelf, "-n", str(path)], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
             ids = [line.strip() for line in done.stdout.splitlines() if "Build ID" in line]
             out[name] = ids[0] if ids else "no build id in %s" % path
     if core is not None:
         if not unstrip:
             out["core"] = "eu-unstrip is not installed"
         else:
-            done = run([unstrip, "-n", "--core", str(core)], capture_output=True, text=True, errors="replace", timeout=120)
+            done = run([unstrip, "-n", "--core", str(core)], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120)
             out["core"] = (done.stdout + done.stderr)[-GDB_LIMIT:]
     return out
 
@@ -720,19 +720,77 @@ def collect(code, binary: str, *, strace_log=None, strace_said: str | None = Non
     return out
 
 
-def gdb_report(binary: str, core: Path, run=subprocess.run, which=None) -> str:
+def gdb_report(binary: str, core: Path, run=subprocess.run, which=None, commands=GDB_COMMANDS, limit: int = GDB_LIMIT) -> str:
     """`gdb -batch` over a core: every thread's backtrace, the MOZ_CRASH reason and the shared libraries; or the reason it could not be asked."""
     gdb = (which or shutil.which)("gdb")
     if not gdb:
         return "gdb is not installed"
     argv = [gdb, "-batch"]
-    for command in GDB_COMMANDS:
+    for command in commands:
         argv += ["-ex", command]
     try:
-        done = run(argv + [str(binary), str(core)], capture_output=True, text=True, errors="replace", timeout=300)
+        done = run(argv + [str(binary), str(core)], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300)
     except subprocess.TimeoutExpired:
         return "gdb did not finish within 300 s"
-    return (done.stdout + done.stderr)[:GDB_LIMIT]
+    return (done.stdout + done.stderr)[:limit]
+
+
+#: A line of `info proc mappings`: start, end, size, offset, the permissions (newer gdb only) and the file.
+_MAPPING = re.compile(r"^\s*(0x[0-9a-f]+)\s+(0x[0-9a-f]+)\s+0x[0-9a-f]+\s+0x[0-9a-f]+\s+(?:[-rwxsp]{4}\s+)?(/\S.*?)\s*$")
+_FRAME_ADDRESS = re.compile(r"^#\d+\s+(0x[0-9a-f]+) in ")
+
+
+def module_offsets(text: str) -> list:
+    """The frames of the crashing thread as `<file>+0x<offset from where the file is loaded>`, top first, from gdb's text with `info proc mappings`: what a stripped build
+    (no symbols) leaves to name a place, the same whatever address the module was loaded at. A frame gdb printed without an address, or one in no mapped file, is `?`."""
+    bases: dict = {}
+    spans = []
+    for line in (text or "").splitlines():
+        found = _MAPPING.match(line)
+        if found:
+            start, end, path = int(found.group(1), 16), int(found.group(2), 16), found.group(3)
+            bases[path] = min(start, bases.get(path, start))
+            spans.append((start, end, path))
+    current = _CURRENT_THREAD.search(text or "")
+    out, inside = [], False
+    for line in (text or "").splitlines():
+        head = _THREAD_HEADER.match(line)
+        if head:
+            inside = bool(current) and head.group(1) == current.group(1)
+            if inside:
+                out = []
+            continue
+        if not (inside and _FRAME.match(line)):
+            continue
+        address = _FRAME_ADDRESS.match(line)
+        value = int(address.group(1), 16) if address else None
+        path = next((path for start, end, path in spans if start <= value < end), None) if value is not None else None
+        out.append("%s+0x%x" % (path.rsplit("/", 1)[-1], value - bases[path]) if path else "?")
+    return out
+
+
+def keep_retail_crash(executable: str, code: int, since: float, folder, core_folders=None, run=subprocess.run, which=None) -> dict:
+    """The record of a retail Firefox that a signal ended (`code` negative), written in `folder` (an artifact): `gdb.txt` and `record.json` with the record of
+    `crash_record` (the one the known defects of Mozilla are matched on) and the frames as module+offset. Only the cores written since `since` whose header names
+    the retail's folder are read; none is deleted (the collection of the cores of the tests reads them too). -> what record.json holds. It judges nothing."""
+    folder = Path(folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    out = {"exit": {"code": code, "text": describe_exit(code, False)}, "core": None, "record": None, "modules": None, "said": []}
+    folders = core_dirs() if core_folders is None else list(core_folders)
+    home = os.path.dirname(str(executable))
+    for core in find_cores(folders, since)[:CORE_LIMIT]:
+        text = gdb_report(executable, core, run, which, commands=GDB_COMMANDS + ("info proc mappings",), limit=40 * GDB_LIMIT)
+        header = _HEADER.search(text)
+        if header and home not in header.group(1):
+            out["said"].append("%s is not a core of the retail browser" % core.name)
+            continue
+        (folder / "gdb.txt").write_text(text, encoding="utf-8", errors="replace", newline="\n")
+        out.update({"core": core.name, "record": crash_record(text, core.name), "modules": module_offsets(text)})
+        break
+    else:
+        out["said"].append("no core of the retail browser in %s (core_pattern %s)" % (", ".join(str(d) for d in folders) or "no folder", kernel_core_pattern()))
+    (folder / "record.json").write_text(json.dumps(out, indent=1, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
+    return out
 
 
 def _safe(name: str) -> str:

@@ -340,10 +340,6 @@ def build_prefs(
         show_cursor=show_cursor,
         # None (the caller did not say) writes nothing in the core; False / True are declarations.
         preload_newtab=preload_newtab,
-        # ⛔ THE LIST THE SESSION MEASURES WITH IS THE LIST THE ENGINE OBSERVES THE IPv6 OF THE EXIT FROM: the core writes it as
-        # `stealthfox.network.exit_stun_servers` from the very list it is given, so the Python measurement and the engine's
-        # observation never ask different servers. None is "the defaults of the core", the same ones the measurement takes.
-        udp_stun_servers=udp_stun_servers or None,
     ).prefs
     # ⛔ THE TYPING SEED RIDES IN THE PREFS AND NEVER REACHES THE PROFILE.
     #
@@ -667,7 +663,7 @@ class CommonLaunch:
     ⛔ WHAT THIS CLASS EXPECTS, said out loud because a mixin's contract is
     otherwise invisible: both subclasses set `seed`, `_binary_path`,
     `_cursor_engine`, `_extra_prefs`, `_headless`, `_humanize`,
-    `_lifetime_guard`, `_locale` (the core's SessionLocale, None until
+    `_locale` (the core's SessionLocale, None until
     `__enter__` decides it), `_profile`, `_session_token`, `_show_cursor`,
     `_timezone`, `_timezone_requested` (the ``timezone=`` of the caller), `_session_geo_contexts` (the live contexts that took the zone or the position of the session, `_take_session_geo`) and `_virtual_display` in their own
     `__init__`; `_exit` (the core's `Exit`, None until `__enter__` measures it) and `_geolocation` (the position the session declares, the

@@ -12,8 +12,8 @@ nav_order: 1
 Per-call canvas fingerprint noise fails because a detector can read the same canvas
 twice. Real hardware returns an identical result both times; per-call noise returns two
 different ones, which flags the browser as tampering rather than merely unusual. The fix
-is not more noise, it is noise that stays consistent within a session and across sessions
-of the same identity.
+is not more noise. This package changes no byte when a canvas is read; its only noise on
+drawing is inside the WebGL shaders, fixed by the identity's seed.
 
 The standard advice for canvas fingerprinting is to add a little noise to the pixels so
 your hash is not stable. It is the most widely deployed anti-fingerprinting technique
@@ -94,23 +94,28 @@ The hash is then a pure function of the seed and nothing else, which means it is
 identical on every machine running that identity, including a Linux server pretending
 to be Windows.
 
-Substitution is stronger for consistency, because with additive noise the underlying
-rendering still carries the signature of
-[the operating system's text stack](bundled-fonts-cross-platform.md) under the
-perturbation. Two machines with different font backends produce different base images,
-and a small perturbation on top does not hide that -
-[this is the reasoning that gets the same seed to the same byte-identical hash on
-Windows and Linux](canvas-webgl-cross-platform-consistency.md), not just a similar one.
+Substitution is stronger for consistency in one respect: with additive noise the
+underlying rendering still carries the signature of
+[the operating system's text stack](bundled-fonts-cross-platform.md) under the perturbation, while a substituted value
+carries none of it.
 
-Now the cost, which is real and which most write-ups omit. A substitution applied at
+Now the cost, which is real and which most write-ups omit. A change applied at
 readback does not know why the page is reading the canvas. It cannot distinguish a
 fingerprinting probe from an application that is cropping a photo, decoding a QR code,
 capturing a video frame or applying a filter. Those all read pixels through the same
-API, and they all get the substituted values.
+API, and they all get the changed values.
 
-So if your automation does real canvas work, you have to know this is happening. It is
-a trade, not a free win, and anyone presenting per-pixel protection as costless has not
-built one.
+## What this package does
+
+It takes neither of the two routes. No byte changes at readback: `getImageData`,
+`toDataURL`, `readPixels` and the rest return what the renderer drew. The 2D canvas has no
+noise at all, and neither has WebGPU.
+
+The only noise on drawing is inside the WebGL shaders: the values a shader interpolates
+move by less than a pixel, as a function of the position and the identity's seed. So a
+clear, a flat colour, a uniform or a texture copied one to one reads exactly, two reads of
+the same scene agree, every way of reading the canvas gives the same bytes, and the same
+seed draws the same scene again on the same machine.
 
 ## What a defensible canvas looks like
 
@@ -119,8 +124,9 @@ Working backwards from the checks above:
 - **Stable within a session.** Two reads agree. Non-negotiable and trivially checked.
 - **Stable across sessions of the same identity.** A hash that changes every launch
   describes a machine that changed its GPU overnight.
-- **Different between identities.** Otherwise every user of the tool shares one hash,
-  which is its own cohort.
+- **As different between identities as real PCs are.** Two PCs with the same hardware and
+  display scale draw the same 2D text, and a value no real PC would have makes you stand
+  out.
 - **Solid fills come back solid.** Reference probes are untouched.
 - **Consistent with the rest of the claim.** A canvas that says one platform under a
   user agent that says another is caught by comparison, not by rarity.
@@ -132,22 +138,6 @@ The same canvas element carries a second surface that doesn't involve reading a 
 pixel: [`measureText()` and its ten-plus numeric fields](measuretext-textmetrics-fingerprinting.md),
 which fail the same way for the same reason if the noise added to them accumulates
 instead of staying bounded.
-
-## Substitution, seen on one page
-
-![Two panels listing three values. The canvas pixel hash differs between the bundled
-Firefox and the patched engine. The measureText width is 115.65 px in both, and both
-report that the screen and the viewport differ.](https://raw.githubusercontent.com/oss-invisible/playwright/main/docs/img/canvas-fingerprint-noise-values.png)
-
-One page served from `127.0.0.1`, three values, two browsers. The canvas pixel hash
-moves and the text width does not: `measureText` returns `115.65 px` in both.
-
-That pairing is the distinction this page is built on. A substituted readback changes
-what comes out of the canvas without changing the layout metrics the same text produces,
-so a detector comparing the two does not find the mismatch that per-call noise creates.
-The hash comes from `getImageData` bytes on purpose: `toDataURL` output moves between
-launches on the bundled browser too, for encoder reasons that have nothing to do with
-the drawing.
 
 ## Checking your own
 
@@ -163,8 +153,9 @@ const px = ctx.getImageData(0, 0, 1, 1).data;
 console.log('solid red survived:', px[0] === 255 && px[1] === 0 && px[2] === 0);
 ```
 
-Then relaunch with the same identity and confirm the first hash is the same value. Two
-launches, one identity, one hash.
+Then relaunch with the same identity and compare the pixel bytes from `getImageData`. The
+`toDataURL` string differs from one launch to the next even in a stock Firefox, because
+the PNG carries a chunk with a random key per session.
 
 ## Conclusion
 
@@ -173,11 +164,9 @@ that survives that check can still fail the second time a page draws a flat refe
 colour and checks it came back unchanged. Both checks run in a handful of lines of
 JavaScript, and both are already in use.
 
-What passes both is substitution: pixel values that are a pure function of a seed,
-stable within a session, stable across relaunches of the same identity, and different
-between identities. The cost is real. A substitution applied at readback cannot tell a
-fingerprinting probe from a QR scanner or a photo crop, so anything reading canvas
-pixels for a genuine reason inherits the substituted values too.
+This package passes both by not touching the readback: the pixels a page reads are the
+pixels that were drawn. A QR scanner or a photo crop reads real values, and the only
+difference between identities on drawing is a sub-pixel one inside WebGL shaders.
 
 ## Short answers to the questions that lead here
 
@@ -192,16 +181,16 @@ in four lines. That is a statement about the technique, not about any particular
 per call or per session. No real machine does that; there is
 [a dedicated page on why a canvas fingerprint changes every run](canvas-fingerprint-changes-every-run.md).
 
-**Should the hash be unique to me?** It should be consistent for one identity and
-different between identities. Unique-per-request is not privacy, it is a signature.
+**Should the hash be unique to me?** It should be consistent for one identity. It does not
+have to be unique: real PCs with the same hardware draw the same 2D canvas.
+Unique-per-request is not privacy, it is a signature.
 
 **Does `privacy.resistFingerprinting` solve this?** It alters canvas readings, and it
 also makes you identifiable as someone running that mode. There is
 [a longer page on that trade](resist-fingerprinting.md).
 
-**Will noise break my application?** If you read pixels for anything real, yes,
-potentially. Protection applied at readback cannot tell your QR decoder from a
-fingerprinting probe.
+**Will noise break my application?** Noise applied at readback can, because it cannot tell
+your QR decoder from a fingerprinting probe. This package applies none at readback.
 
 ## Sources
 
@@ -212,9 +201,8 @@ fingerprinting probe.
   a Firefox extension whose modes include per-call random noise, and Mozilla's own
   [Resist Fingerprinting support page](https://support.mozilla.org/en-US/kb/resist-fingerprinting)
   for what `privacy.resistFingerprinting` changes on a canvas read, both retrieved 2026-08-29.
-- This project's own testing notes: the solid-fill guard shipped without it and was
-  learned from a detector telling us so, and the field-by-field canvas parity
-  measurements referenced throughout.
+- This project's own testing notes: an earlier version shipped readback noise without the
+  solid-fill guard and learned it from a detector.
 
 **See also:** [AudioContext fingerprinting](audiocontext-fingerprinting.md), where the
 same per-call mistake has the same consequence and where our own noise turned out to be
@@ -225,5 +213,5 @@ canvas-in-iframe rows are a consistency test rather than a fingerprint test, and
 ---
 
 *From the notes of [invisible_playwright](https://github.com/oss-invisible/playwright),
-a Firefox patched at the C++ level. The solid-fill guard exists because we shipped
-without it.*
+a Firefox patched at the C++ level. We once shipped readback noise; the package no longer
+changes any byte at readback.*

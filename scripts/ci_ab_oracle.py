@@ -44,6 +44,10 @@ run made, and no matching difference): it is STALE and the verdict says "remove 
 moves to the release that holds the candidate's work, the two sides agree on those leaves, every row is stale, and the stale check forces them out. A row for a visit this run did not make (another
 shard, another seed set) is not judged here.
 
+Two other lists hold the leaves no exact row can name. "families" (the noise of a WebGL drawing): a leaf pattern whose pixels may differ by at most "channel_max" per colour channel, the alpha equal;
+a leaf over the limit stays red, and a family no leaf of which differs is stale. "digests" (leaves that differ in thousands of places, text drawn with other fonts): one row per os and leaf,
+the count and the sha256 of all its differences over the visits the row names; one value that changes is red, and a run that did not make all those visits does not judge the row.
+
     python ci_ab_oracle.py run <candidate-firefox> --candidate-seal gate.seal.json \\
         --leg linux-x86_64 --out ab-oracle [--engine-tag <the set's tag>] [--seed-set candidate|final] [--shard i/n]
     python ci_ab_oracle.py run --published-binary <firefox> --leg linux-x86_64 --out ab-oracle --limit 2   (the A/A alone)
@@ -94,6 +98,8 @@ and with a candidate dump-candidate.json and diff.json (the verdict, the compare
 from __future__ import annotations
 
 import argparse
+import base64
+import fnmatch
 import hashlib
 import json
 import os
@@ -115,6 +121,12 @@ EXPECTED_FORMAT = "ab-oracle-expected/1"
 EXPECTED_FILE = Path(__file__).resolve().parents[1] / "ci" / "ab-oracle-expected.json"
 #: What a row of the file has, and nothing else.
 EXPECTED_KEYS = ("id", "os", "seed", "dpr", "leaf", "published", "candidate", "reason")
+#: What a row of "families" has, and nothing else: a difference of pixels whose values no row can name (the noise of a WebGL drawing changes with the seed), bounded by
+#: "channel_max", the most any colour channel of any pixel may differ, taken from the formula of the noise and not from a run; the alpha is always equal.
+FAMILY_KEYS = ("id", "os", "leaf", "channel_max", "cause", "test", "reason")
+#: What a row of "digests" has, and nothing else: every difference of ONE leaf (its second launch included) over the visits it names, as their count and the sha256 of the sorted
+#: list of them (`digest_of`); for the leaves that differ in too many visits to be written one by one. Generated with `digest_rows`, never by hand.
+DIGEST_KEYS = ("id", "os", "leaf", "visits", "count", "sha256", "cause", "test", "reason")
 #: The legs the gate runs, and the os a row names for each.
 LEG_OS = {"linux-x86_64": "linux", "win-x86_64": "windows"}
 #: The control side is the PUBLISHED SET (scripts/ci_published_set.py): the wrapper the index published last, the core that wrapper pins, and the engine that core's seal pins, in a venv
@@ -125,6 +137,7 @@ SET_SCRIPT = Path(__file__).resolve().parent / "ci_published_set.py"
 #: The machine the published set is given (scripts/ci_ab_machine.py), and the file it is written to in the out folder.
 MACHINE_SCRIPT = Path(__file__).resolve().parent / "ci_ab_machine.py"
 MACHINE_FILE = "machine.json"
+MACHINE_COMMON_FILE = "machine-common.json"
 #: No core takes longer than this to draw 2000 profiles twice.
 MACHINE_TIMEOUT_S = 15 * 60
 CANDIDATE = "candidate"
@@ -264,6 +277,116 @@ def load_expected(path: Path | None = None) -> list:
     return rows
 
 
+def _load_rows(path: Path | None, key: str, keys: tuple, text: tuple) -> list:
+    """The rows under `key` (none when the file has no such key). Refused: a row that does not have exactly `keys`, an os that is not linux or windows, an empty text field, two
+    rows with one id or with one (os, leaf)."""
+    path = Path(path or EXPECTED_FILE)
+    rows = json.loads(path.read_text(encoding="utf-8")).get(key, [])
+    ids, places = set(), set()
+    for row in rows:
+        if sorted(row) != sorted(keys):
+            raise SystemExit("%s: the row %r of %s has the keys %s, it must have exactly %s" % (path, row.get("id"), key, sorted(row), sorted(keys)))
+        if row["os"] not in LEG_OS.values():
+            raise SystemExit("%s: the row %r names the os %r, it is linux or windows" % (path, row["id"], row["os"]))
+        if not all(str(row[k]).strip() for k in text):
+            raise SystemExit("%s: the row %r needs %s" % (path, row["id"], ", ".join(text)))
+        if row["id"] in ids or (row["os"], row["leaf"]) in places:
+            raise SystemExit("%s: the row %r is declared twice (by id, or by os and leaf)" % (path, row["id"]))
+        ids.add(row["id"])
+        places.add((row["os"], row["leaf"]))
+    return rows
+
+
+def load_families(path: Path | None = None) -> list:
+    """The "families" of ci/ab-oracle-expected.json (FAMILY_KEYS); channel_max is an integer of 1 or more."""
+    rows = _load_rows(path, "families", FAMILY_KEYS, ("leaf", "cause", "test", "reason"))
+    for row in rows:
+        if type(row["channel_max"]) is not int or row["channel_max"] < 1:
+            raise SystemExit("the family %r needs a channel_max of 1 or more" % row["id"])
+    return rows
+
+
+def load_digests(path: Path | None = None) -> list:
+    """The "digests" of ci/ab-oracle-expected.json (DIGEST_KEYS); visits is a list of [dpr, seed]."""
+    return _load_rows(path, "digests", DIGEST_KEYS, ("leaf", "visits", "sha256", "cause", "test", "reason"))
+
+
+def pixel_delta(a, b) -> dict | None:
+    """What two readings of RGBA pixels differ by: {"channel_max": the most any of R, G, B differs, "alpha_equal": bool}; None when they are not two images of one size."""
+    images = [v for v in (a, b) if isinstance(v, dict) and v.get("enc") == "rgba8" and "data" in v]
+    if len(images) != 2 or (a.get("w"), a.get("h")) != (b.get("w"), b.get("h")):
+        return None
+    one, two = base64.b64decode(a["data"]), base64.b64decode(b["data"])
+    if len(one) != len(two) or len(one) != 4 * a["w"] * a["h"]:
+        return None
+    return {"channel_max": max(max(abs(x - y) for x, y in zip(one[c::4], two[c::4])) for c in range(3)), "alpha_equal": one[3::4] == two[3::4]}
+
+
+def apply_families(differences: list, families: list, os_name: str) -> tuple:
+    """(the differences no family covers, the covered ones with the id of the family, the stale families).
+
+    A family covers a difference of a leaf its pattern names (fnmatch, the second launch's prefix aside) when both sides are images of one size, the alpha is equal and no colour
+    channel differs by more than its channel_max. It is stale when no difference of the run is of a leaf of its pattern."""
+    left, covered, stale = list(differences), [], []
+    for entry in families:
+        if entry["os"] != os_name:
+            continue
+        of_family = [d for d in left if fnmatch.fnmatchcase(_bare(d["leaf"]), entry["leaf"])]
+        if not of_family:
+            stale.append(entry)
+        for d in of_family:
+            seen = d.get("pixels")
+            if seen and seen["alpha_equal"] and seen["channel_max"] <= entry["channel_max"]:
+                left.remove(d)
+                covered.append(dict(d, id=entry["id"]))
+    return left, covered, stale
+
+
+def digest_of(differences: list) -> str:
+    """The sha256 of the sorted list of (leaf, seed, dpr, published, candidate): one value or one visit that changes changes it. The values are the ones diff.json has."""
+    items = sorted(json.dumps([d["leaf"], d["seed"], d["dpr"], d["a"], d["b"]], sort_keys=True) for d in differences)
+    return hashlib.sha256("\n".join(items).encode()).hexdigest()
+
+
+def digest_rows(differences: list, os_name: str, visits, pattern: str, cause: str, test: str, reason: str) -> list:
+    """The "digests" rows of the leaves `pattern` names (fnmatch), one per leaf, from the differences of a run (its diff.json) over `visits` [(dpr, seed)]."""
+    leaves: dict = {}
+    for d in differences:
+        if fnmatch.fnmatchcase(_bare(d["leaf"]), pattern) and (d["dpr"], d["seed"]) in visits:
+            leaves.setdefault(_bare(d["leaf"]), []).append(d)
+    return [{"id": "%s-%s" % (os_name, leaf), "os": os_name, "leaf": leaf, "visits": sorted([dpr, seed] for dpr, seed in visits), "count": len(found),
+             "sha256": digest_of(found), "cause": cause, "test": test, "reason": reason} for leaf, found in sorted(leaves.items())]
+
+
+def digest_family_row(differences: list, os_name: str, visits, pattern: str, cause: str, test: str, reason: str) -> dict:
+    """One "digests" row for ALL the leaves `pattern` names, for a cause that makes them differ together: its count and sha256 are of every difference of them over `visits`, so one
+    value, one visit or one leaf more or less changes it. Written after the rows of single leaves in the file, it holds what they leave."""
+    visits = set(visits)
+    found = [d for d in differences if fnmatch.fnmatchcase(_bare(d["leaf"]), pattern) and (d["dpr"], d["seed"]) in visits]
+    return {"id": "%s-%s" % (os_name, pattern), "os": os_name, "leaf": pattern, "visits": sorted([dpr, seed] for dpr, seed in visits), "count": len(found),
+            "sha256": digest_of(found), "cause": cause, "test": test, "reason": reason}
+
+
+def apply_digests(differences: list, digests: list, os_name: str, seen: set, expected) -> tuple:
+    """(the differences no row covers, the covered ones with the id of the row, the stale rows).
+
+    A row is judged only when it names this os and this run made every visit it names (the rows of another seed set are not this run's). It covers all the differences of its leaf (or of the leaves its pattern names) in
+    those visits or none of them: the count and the sha256 must both be the row's. It is stale when the leaf does not differ at all."""
+    left, covered, stale = list(differences), [], []
+    for entry in digests:
+        visits = {(dpr, seed) for dpr, seed in entry["visits"]}
+        if entry["os"] != os_name or not all(v in expected and v in seen for v in visits):
+            continue
+        found = [d for d in left if fnmatch.fnmatchcase(_bare(d["leaf"]), entry["leaf"]) and (d["dpr"], d["seed"]) in visits]
+        if not found:
+            stale.append(entry)
+        elif len(found) == entry["count"] and digest_of(found) == entry["sha256"]:
+            for d in found:
+                left.remove(d)
+                covered.append(dict(d, id=entry["id"]))
+    return left, covered, stale
+
+
 def _same_value(a, b) -> bool:
     """Equal as JSON says it (1 is not true, a list is its elements in order)."""
     return json.dumps(a, sort_keys=True) == json.dumps(b, sort_keys=True)
@@ -300,7 +423,8 @@ def difference_problem(d: dict) -> str:
 
 def compare_visits(a: dict, b: dict, noise: list, min_leaves: dict | None = None,
                    expected: tuple | None = None, relaunch: tuple | None = None,
-                   declared: list | None = None, os_name: str | None = None) -> dict:
+                   declared: list | None = None, os_name: str | None = None, families: list | None = None,
+                   digests: list | None = None) -> dict:
     """a and b map (dpr, seed) to the items of that visit (as the dump returns them).
 
     Returns the report: {"verdict": "green"|"red", "problems": [str], "differences":
@@ -313,7 +437,7 @@ def compare_visits(a: dict, b: dict, noise: list, min_leaves: dict | None = None
 
     `declared` is the rows of ci/ab-oracle-expected.json, applied only with the `os_name` of the leg: the A/B passes them, the A/A never does. A difference that a row covers exactly
     is not a problem and is listed in report["declared"] with the row's id; a row that this run does not show is a problem (stale) and its id is in report["stale"]."""
-    if declared and os_name is None:
+    if (declared or families or digests) and os_name is None:
         raise ValueError("declared differences are per os: say which (os_name)")
     min_leaves = MIN_LEAVES if min_leaves is None else min_leaves
     if expected is None:
@@ -354,6 +478,9 @@ def compare_visits(a: dict, b: dict, noise: list, min_leaves: dict | None = None
             if va != vb:
                 differences.append({"seed": seed, "dpr": dpr, "leaf": leaf, "a": _clip(va), "b": _clip(vb),
                                     "what": gate.describe(va, vb)})
+                measured = pixel_delta(va, vb)
+                if measured:
+                    differences[-1]["pixels"] = measured
         compared[visit_name(dpr, seed)] = count
         if skipped:
             cascade[visit_name(dpr, seed)] = skipped
@@ -378,6 +505,13 @@ def compare_visits(a: dict, b: dict, noise: list, min_leaves: dict | None = None
     if declared:
         differences, covered, stale = apply_declared(differences, declared, os_name, {k for k in a if k in b}, expected)
         problems += ["the declared difference %r (%s) does not show in this run: it is stale, remove it" % (e["id"], e["reason"]) for e in stale]
+    both = {k for k in a if k in b}
+    for rows, apply in ((families, lambda left: apply_families(left, families, os_name)), (digests, lambda left: apply_digests(left, digests, os_name, both, expected))):
+        if not rows:
+            continue
+        differences, more, gone = apply(differences)
+        covered, stale = covered + more, stale + gone
+        problems += ["the declared difference %r (%s) does not show in this run: it is stale, remove it" % (e["id"], e["reason"]) for e in gone]
     for d in differences:
         problems.append(difference_problem(d))
     return {"verdict": "red" if problems else "green", "problems": problems, "differences": differences, "tab_crashes": crashes,
@@ -408,9 +542,10 @@ def unpack(document: dict) -> dict:
 
 
 def judge(published: dict, candidate: dict, noise: list, extra_problems=(), expected: tuple | None = None,
-          relaunch: tuple | None = None, declared: list | None = None, os_name: str | None = None) -> dict:
+          relaunch: tuple | None = None, declared: list | None = None, os_name: str | None = None, families: list | None = None,
+          digests: list | None = None) -> dict:
     """The verdict on two sets of visits. `declared` and `os_name` are the A/B's: the rows of ci/ab-oracle-expected.json and the os of the leg; the A/A is judged without them."""
-    report = compare_visits(published, candidate, noise, expected=expected, relaunch=relaunch, declared=declared, os_name=os_name)
+    report = compare_visits(published, candidate, noise, expected=expected, relaunch=relaunch, declared=declared, os_name=os_name, families=families, digests=digests)
     if extra_problems:
         crashed = [x for x in report["problems"] if x.startswith(TAB_CRASH)]  # a tab that died is named before the exit code of the dump it left
         report["problems"] = crashed + list(extra_problems) + report["problems"][len(crashed):]
@@ -617,7 +752,7 @@ def default_tag() -> str:
     runs under the core the wrapper pins) the seal of the core of this process."""
     python = os.environ.get(PUBLISHED_PYTHON_ENV)
     if python and Path(python).is_file():
-        done = subprocess.run(set_command(python, "tag"), capture_output=True, text=True, env=published_set.clean_env(), timeout=120)
+        done = subprocess.run(set_command(python, "tag"), capture_output=True, text=True, encoding="utf-8", env=dict(published_set.clean_env(), PYTHONUTF8="1"), timeout=120)
         if done.returncode != 0:
             raise RuntimeError("the published set's core names no seal tag: %s" % (done.stderr or done.stdout)[-600:])
         return done.stdout.strip().splitlines()[-1]
@@ -630,7 +765,7 @@ def fetch_published(tag: str | None, work: Path) -> tuple:
     """(binary, None, python) of the published set: the engine its own core fetches under its own seal, and the python that is its venv's. `tag`, when given, is held
     to the seal of the set (a label that names another engine than the one the set carries is a wrong control, said here)."""
     python = published_python()
-    done = subprocess.run(set_command(python, "fetch", "--work", str(work)), capture_output=True, text=True, env=published_set.clean_env(), timeout=DUMP_TIMEOUT_S)
+    done = subprocess.run(set_command(python, "fetch", "--work", str(work)), capture_output=True, text=True, encoding="utf-8", env=dict(published_set.clean_env(), PYTHONUTF8="1"), timeout=DUMP_TIMEOUT_S)
     if done.returncode != 0:
         raise RuntimeError("the published set could not fetch its engine (exit %s): %s" % (done.returncode, (done.stderr or done.stdout)[-800:]))
     fetched = json.loads(done.stdout.strip().splitlines()[-1])
@@ -721,24 +856,35 @@ def dump_with_exits(name: str, exe: str, seal_file, leg: str, visits, target: Pa
     return rc, crash.exits_of_run(crash_dir, name, windows=leg.startswith("win"), needed=(rc == 0), notes=notes, measurements_complete=complete, missing=missing, binary=exe)
 
 
+def common_of(machine: Path | None) -> Path | None:
+    """The machine file of the candidate's dump, beside the published set's: only the pins both sides take from the published core."""
+    return None if machine is None else machine.with_name(MACHINE_COMMON_FILE)
+
+
 def make_machine(visits, out: Path, work: Path, python: str | None, candidate_seal=None) -> Path | None:
     """The machine file (`out/machine.json`) that gives the PUBLISHED SET the declared machine of the candidate for the seeds of `visits`, or None when there is no set (`python` is
     None: a pull request's published engine is the engine under test, and has no other machine to be given).
 
-    Two processes (scripts/ci_ab_machine.py): `export` in the python of this job, which holds the candidate's core, and `bridge` in the python of the published set, which pins and
+    Three processes (scripts/ci_ab_machine.py): `common` in the python of the published set (the pins the candidate has to take from it, `common_of`), `export` in the python of this job, which holds the candidate's core, and `bridge` in the python of the published set, which pins and
     carries what that core can and checks, before any browser, that every pref of the machine is the same on both sides. RuntimeError, with what the check printed, when either fails:
     a published side that is not given the candidate's machine is not the control this oracle means."""
     if not python:
         return None
     seeds = sorted({seed for _, seed in visits})
     exported = work / "machine"
-    done = subprocess.run([sys.executable, str(MACHINE_SCRIPT), "export", "--out", str(exported)] + [a for seed in seeds for a in ("--seed", str(seed))],
-                          env=process_env(candidate_seal), capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=MACHINE_TIMEOUT_S)
+    asked = [a for seed in seeds for a in ("--seed", str(seed))]
+    done = subprocess.run([python, str(MACHINE_SCRIPT), "common", "--out", str(out)] + asked,
+                          env=dict(process_env(None, python), PYTHONUTF8="1"), capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=MACHINE_TIMEOUT_S)
+    print((done.stdout or "").rstrip())
+    if done.returncode != 0:
+        raise RuntimeError("the common pins could not be read from the published set (exit %s): %s" % (done.returncode, (done.stderr or done.stdout)[-800:]))
+    done = subprocess.run([sys.executable, str(MACHINE_SCRIPT), "export", "--out", str(exported), "--common", str(out / MACHINE_COMMON_FILE)] + asked,
+                          env=dict(process_env(candidate_seal), PYTHONUTF8="1"), capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=MACHINE_TIMEOUT_S)
     print((done.stdout or "").rstrip())
     if done.returncode != 0:
         raise RuntimeError("the candidate's machine could not be exported (exit %s): %s" % (done.returncode, (done.stderr or done.stdout)[-800:]))
     done = subprocess.run([python, str(MACHINE_SCRIPT), "bridge", "--export", str(exported / "machine-export.json"), "--out", str(out)],
-                          env=process_env(None, python), capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=MACHINE_TIMEOUT_S)
+                          env=dict(process_env(None, python), PYTHONUTF8="1"), capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=MACHINE_TIMEOUT_S)
     print((done.stdout or "").rstrip())
     if done.returncode != 0:
         raise RuntimeError("the published set cannot be given the candidate's machine (exit %s): %s" % (done.returncode, (done.stdout or done.stderr)[-800:]))
@@ -747,8 +893,8 @@ def make_machine(visits, out: Path, work: Path, python: str | None, candidate_se
 
 def run_dump(binary: str, seal: Path | None, leg: str, out: Path, visits: list | None = None, python: str | None = None, machine: Path | None = None) -> int:
     """The host gate's dump of `visits` ([(dpr, seed)], each seed at its own DPR) as a subprocess; None is the host gate's own grid. `python` is the published set's: the
-    dump of the control side runs in the venv that holds the published core and wrapper, never in the candidate's. `machine` is the machine file (`make_machine`) that the dump of
-    the published set launches its seeds with (`--machine`); the candidate's dump is given none."""
+    dump of the control side runs in the venv that holds the published core and wrapper, never in the candidate's. `machine` is the machine file that the dump launches its seeds with
+    (`--machine`): `make_machine`'s for the published set, `common_of` it for the candidate."""
     # The dumps of the page oracle log the same module for every engine and every side, to the browser's stderr (`media_log`; the host oracle's runs are not logged):
     #  * the line that makes a known reading (ci/mozilla-defects.json, D45) is Debug level (dom/media/ipc/RemoteDecoderModule.cpp:81 of Firefox 159);
     #  * with no MOZ_LOG_FILE the log goes to stderr, which the launch probe saves for every launch (crash/<run>/stderr/<NN>-<seed>-<dpr>-<launch>.txt);
@@ -783,7 +929,7 @@ def run(candidate: str, candidate_seal: Path, leg: str, out: Path, engine_tag: s
             print("=== dump with %s: %s (seal %s), seeds %s"
                   % (name, exe, seal_file, " ".join("%d@%s" % (seed, dpr) for dpr, seed in visits)))
             sys.stdout.flush()
-            rc, exits = dump_with_exits(name, exe, seal_file, leg, visits, target, out, side_python, machine=machine if side_python else None)
+            rc, exits = dump_with_exits(name, exe, seal_file, leg, visits, target, out, side_python, machine=machine if side_python else common_of(machine))
             if rc != 0:
                 problems.append("the dump with %s ended with %s" % (name, rc))
             problems += exits
@@ -799,7 +945,7 @@ def run(candidate: str, candidate_seal: Path, leg: str, out: Path, engine_tag: s
     finally:
         shutil.rmtree(work, ignore_errors=True)
     noise = gate.load_exceptions().get("noise", [])
-    report = judge(dumps[engine_tag], dumps[CANDIDATE], noise, problems, expected=tuple(visits), declared=load_expected(), os_name=os_of_leg(leg))
+    report = judge(dumps[engine_tag], dumps[CANDIDATE], noise, problems, expected=tuple(visits), declared=load_expected(), os_name=os_of_leg(leg), families=load_families(), digests=load_digests())
     excuse_known_readings(report, dumps[engine_tag], dumps[CANDIDATE], out / "crash", (engine_tag, CANDIDATE), (binary, candidate))
     report.update(format=FORMAT, engine=engine_tag, leg=leg, seconds=round(time.time() - started),
                   visits=["%d@%s" % (seed, dpr) for dpr, seed in visits])
@@ -820,7 +966,7 @@ def _dump_visits(name: str, exe: str, seal_file, leg: str, visits: list, work: P
     print("=== dump with %s: %s (seal %s), seeds %s"
           % (name, exe, seal_file or "of the core", " ".join("%d@%s" % (seed, dpr) for dpr, seed in visits)))
     sys.stdout.flush()
-    rc, exits = dump_with_exits(name, exe, seal_file, leg, visits, target, out, python, notes, control, machine if python else None)
+    rc, exits = dump_with_exits(name, exe, seal_file, leg, visits, target, out, python, notes, control, machine)
     problems = ([] if rc == 0 else ["the dump with %s ended with %s" % (name, rc)]) + exits
     dumped = read_visits(target) if target.is_dir() else {}
     write_json(out / file_name, pack(name, dumped))
@@ -868,8 +1014,8 @@ def run_ab(leg: str, out: Path, engine_tag: str, published: tuple | None = None,
             return 2
         if candidate is None:
             return 0
-        cand, pc = _dump_visits(CANDIDATE, candidate, candidate_seal, leg, visits, work, out, "dump-%s.json" % CANDIDATE)
-        report = judge(first, cand, noise, pc, expected=expected, declared=load_expected(), os_name=os_of_leg(leg))
+        cand, pc = _dump_visits(CANDIDATE, candidate, candidate_seal, leg, visits, work, out, "dump-%s.json" % CANDIDATE, machine=common_of(machine))
+        report = judge(first, cand, noise, pc, expected=expected, declared=load_expected(), os_name=os_of_leg(leg), families=load_families(), digests=load_digests())
         excuse_known_readings(report, first, cand, out / "crash", (engine_tag, CANDIDATE), (binary, candidate))
         report.update(format=FORMAT, engine=engine_tag, leg=leg, seconds=round(time.time() - started), visits=asked)
         write_json(out / "diff.json", report)
@@ -923,7 +1069,7 @@ def recompare(directory: Path, engine_tag: str, visits: list | None = None, a_a:
         return 0 if report["verdict"] == "green" else 2
     candidate = unpack(json.loads((directory / ("dump-%s.json" % CANDIDATE)).read_text(encoding="utf-8")))
     leg = leg or ("win-x86_64" if sys.platform == "win32" else "linux-x86_64")
-    report = judge(published, candidate, gate.load_exceptions().get("noise", []), expected=tuple(visits), declared=load_expected(), os_name=os_of_leg(leg))
+    report = judge(published, candidate, gate.load_exceptions().get("noise", []), expected=tuple(visits), declared=load_expected(), os_name=os_of_leg(leg), families=load_families(), digests=load_digests())
     if (directory / "crash").is_dir():
         excuse_known_readings(report, published, candidate, directory / "crash", (engine_tag, CANDIDATE), (published_binary, candidate_binary))
     report.update(format=FORMAT, engine=engine_tag, visits=["%d@%s" % (seed, dpr) for dpr, seed in visits])

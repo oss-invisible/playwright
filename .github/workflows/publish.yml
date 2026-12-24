@@ -137,7 +137,7 @@ jobs:
       digests: ${{ needs.build.outputs.digests }}
 
   gate:
-    needs: already-published
+    needs: [already-published, web-tests]
     if: needs.already-published.outputs.present != 'yes'
     runs-on: ubuntu-latest
     timeout-minutes: 35
@@ -207,7 +207,7 @@ jobs:
           # hyphen. Written against the prose first, this grep matched nothing
           # and the step exited 1 on a correct pyproject - caught by running it
           # by hand before the first release rather than during one.
-          WANT=$(grep -oE 'invisible[-_]core==[0-9]+\.[0-9]+\.[0-9]+' pyproject.toml                  | head -1 | cut -d= -f3)
+          WANT=$(grep -m1 -oE 'invisible[-_]core==[0-9]+\.[0-9]+\.[0-9]+' pyproject.toml                  | cut -d= -f3)
           if [ -z "$WANT" ]; then
             echo "no exact invisible-core== pin found in pyproject.toml" >&2
             echo "(looked for invisible-core== and invisible_core==)" >&2
@@ -305,6 +305,18 @@ jobs:
       - name: The real GeoIP database - the product's road, the lab database against it, every zone known
         run: python scripts/ci_real_geoip_check.py
 
+  # The web-platform-tests of the published core and engine against retail Firefox, before anything reaches the index.
+  web-tests:
+    needs: already-published
+    if: needs.already-published.outputs.present != 'yes'
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/web-tests.yml
+    with:
+      core_source: index
+      release: true
+
   upload:
     needs: [already-published, build, gate, real-geoip-database, real-sites, launch-matrix, user-install]
     if: needs.already-published.outputs.present != 'yes'
@@ -314,6 +326,8 @@ jobs:
       id-token: write          # trusted publishing; no token in a secret anywhere
       contents: write          # to commit the ledger entry back
       pull-requests: write     # and to open one when protection declines the push
+    outputs:
+      branch: ${{ steps.ledger.outputs.branch }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
         with:
@@ -460,3 +474,40 @@ jobs:
           VERSION: ${{ needs.already-published.outputs.version }}
           DIGESTS: ${{ needs.build.outputs.digests }}
         run: python scripts/built_wheel.py on-index invisible-playwright "$VERSION" "$DIGESTS"
+
+  # The published set (ci/py-lock/published.txt) is the control side of every A/B: the last wrapper on the index and the core it pins.
+  # It changes with every publication, so the publication writes it, on the branch that took the ledger entry, once the index serves the bytes.
+  # Red means only that the file was not updated: the package is published.
+  published-set:
+    needs: [already-published, upload, on-index]
+    if: needs.already-published.outputs.present != 'yes' && needs.upload.outputs.branch != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write          # to commit the published set
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
+        with:
+          ref: ${{ needs.upload.outputs.branch }}
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5 (v5.6.0)
+        with:
+          python-version: "3.12"
+      - name: write the published set, and commit it
+        env:
+          BRANCH: ${{ needs.upload.outputs.branch }}
+          VERSION: ${{ needs.already-published.outputs.version }}
+        run: |
+          python scripts/ci_published_set.py resolve --at-least "$VERSION" --write
+          if git diff --quiet -- ci/py-lock/published.txt; then
+            echo "::notice::the published set on $BRANCH already names the last release"
+            exit 0
+          fi
+          git config user.name "feder-cr"
+          git config user.email "85809106+feder-cr@users.noreply.github.com"
+          git commit -m "ci: the published set after $VERSION" -- ci/py-lock/published.txt
+          if git push origin "HEAD:refs/heads/$BRANCH"; then
+            echo "::notice::published set committed to $BRANCH"
+            exit 0
+          fi
+          echo "::error::$VERSION IS published, but ci/py-lock/published.txt could not be pushed to $BRANCH. On a branch of $BRANCH run: python scripts/ci_published_set.py resolve --write, commit and merge it."
+          exit 1

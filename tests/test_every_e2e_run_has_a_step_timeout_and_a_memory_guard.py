@@ -9,7 +9,7 @@ evidence of what the run was doing, or of the memory of the machine.
   list of its processes in PATH, and not a part that stops answering.
 
 * The same timeout holds for the steps that run the tests that ask for the resolver trap again as root (`python -m pytest $TRAP_NODES`, the root step of part 1 and the root step of
-  part 3 of e2e.yml): they are added to the job of the Linux parts, and a stuck one must end before its job. They do not go through the memory guard (it wraps `scripts/run_e2e.py`
+  part 4 of e2e.yml): they are added to the job of the Linux parts, and a stuck one must end before its job. They do not go through the memory guard (it wraps `scripts/run_e2e.py`
   only). The value of each is written with its reason in the workflow, set from the durations of run 50515832747.
 
 * The limits of the steps of a job add up to no more than the limit of the job: for each value of `matrix.part` that a step of the job is held to (`if: matrix.part == N && ...`),
@@ -189,7 +189,7 @@ def test_every_step_that_runs_the_e2e_has_a_timeout_under_its_job_and_the_memory
 def test_the_steps_that_run_the_trap_nodes_as_root_are_seen_and_have_a_timeout_under_their_job():
     """The detection must find the two steps of e2e.yml (a parser that sees none says fine to everything), and each has a limit of its own under its job's 40 minutes."""
     found = trap_steps_to_check((WORKFLOWS / "e2e.yml").read_text(encoding="utf-8"))
-    assert len(found) == 2, "e2e.yml has %d steps that run $TRAP_NODES, expected the root step of part 1 and the root step of part 3" % len(found)
+    assert len(found) == 2, "e2e.yml has %d steps that run $TRAP_NODES, expected the root step of part 1 and the root step of part 4" % len(found)
     for step in found:
         assert timeout_problems(step, "e2e.yml:%d" % step["start"]) == [], step
 
@@ -240,7 +240,7 @@ jobs:
 
 def test_the_limits_of_the_steps_of_a_part_add_up_to_no_more_than_the_limit_of_the_job():
     """The structure: a step with no part counts in every part, a step held to a part counts in that part only, and the steps without a limit weigh MARGIN_MINUTES in all.
-    The values of the real jobs (part 1: 2 + 25 + 8 + 3, part 3: 2 + 25 + 12, in a job of 40) are the green case; the values before the measure of run 50515832747 (30 + 25 in 40) are the red one."""
+    The values of the real jobs (part 1: 2 + 25 + 8 + 3, part 4: 2 + 25 + 12, in a job of 40) are the green case; the values before the measure of run 50515832747 (30 + 25 in 40) are the red one."""
     assert sum_problems((WORKFLOWS / "e2e.yml").read_text(encoding="utf-8"), "e2e.yml") == []
     assert sum_problems(SUM_JOB) == []                                                      # 2 + 25 + 8 = 35 and 2 + 25 + 12 = 39, in 40
     assert sum_problems(SUM_JOB.replace("timeout-minutes: 40", "timeout-minutes: 38")) == [    # part 2: 39 > 38

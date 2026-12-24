@@ -123,6 +123,31 @@ OUTSIDE_LAB = "refused_outside_lab"
 PORT_NOT_ALLOWED = "connect_port_not_allowed"
 LITERAL_REFUSED = "literal_refused"
 AUTH_FAILED = "auth_failed"
+
+
+def demands_never_answered(records) -> list:
+    """The ``seq`` of every request without credentials (:data:`AUTH_FAILED`) that leaves its demand unanswered, over ``records`` of a proxy in the order they were written: the destination (target
+    and port) was asked AGAIN after it, and no request after it carried the credentials. A request that carried them later answers it, and so does nothing more for that destination (the browser gave it
+    up, or closed). Not a count and not "nothing without them once one had them": a channel gets the credentials when it is born, so those born before the first 407 leave without them even when they
+    arrive after one that has them (the first start of retail Firefox 159 sends three of them, run 51567212330 of e2e-cells; ours, whose CONNECT waits for the DoH, more, run 51565629619)."""
+    destinations: dict = {}
+    for index, record in enumerate(records):
+        target = record.get("target")      # None for an address outside the lab, which the proxy does not write: one destination for each port
+        destinations.setdefault((target.lower() if isinstance(target, str) else None, record.get("port")), []).append(record)
+    never = []
+    for asked in destinations.values():
+        for index, record in enumerate(asked):
+            later = asked[index + 1:]
+            if record.get("outcome") == AUTH_FAILED and later and all(r.get("outcome") == AUTH_FAILED for r in later):
+                never.append(record.get("seq"))
+    return never
+
+
+def second_requests_without_credentials(records) -> list:
+    """The ``seq`` of the requests without credentials among ``records`` (those of ONE destination of the lab, one context) when there is more than one of them, else ``[]``: a site's proxy is asked
+    once without them, the one that learns the demand."""
+    unsigned = [r.get("seq") for r in records if r.get("outcome") == AUTH_FAILED]
+    return unsigned if len(unsigned) > 1 else []
 NO_METHOD = "no_method"
 BAD_REQUEST = "bad_request"
 NOT_SUPPORTED = "command_not_supported"

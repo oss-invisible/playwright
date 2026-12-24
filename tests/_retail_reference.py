@@ -21,12 +21,14 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-from _stock_twin import MARIONETTE_ARGS, SCALES_JS, BrokenControl, Chrome, OwnDisplay
+import _crash_cores
+from _stock_twin import MARIONETTE_ARGS, PRODUCT_FOCUS_PREFS, RETAIL_FOCUS_PREFS, SCALES_JS, BrokenControl, Chrome, OwnDisplay
 from _waits import wait_until
 from _window_origin import CASES, DEADLINE_S, launch_case
 
@@ -59,7 +61,7 @@ class MissingReference(AssertionError):
 def retail_executable() -> str:
     path = os.environ.get(ENV_VARIABLE, "")
     if not path or not Path(path).is_file():
-        raise MissingReference("MISSING REFERENCE, no finding about ours: %s names no retail Firefox 159 (%r). The leg of the rows wrapper.e2e.stock_twin.select, wrapper.e2e.stock_twin.tooltip and wrapper.e2e.stock_twin.bodies installs it with "
+        raise MissingReference("MISSING REFERENCE, no finding about ours: %s names no retail Firefox 159 (%r). The leg of the rows wrapper.e2e.stock_twin.select, wrapper.e2e.stock_twin.tooltip, wrapper.e2e.stock_twin.bodies and wrapper.e2e.stock_twin.translations installs it with "
                                "oss-invisible/core scripts/retail/firefox_build.py fetch --version 159.0 and sets the variable to the path of firefox.exe" % (ENV_VARIABLE, path))
     return path
 
@@ -89,6 +91,10 @@ class Driver:
         raise NotImplementedError
 
     def move(self, x: float, y: float, steps: int = 1) -> None:
+        raise NotImplementedError
+
+    def windows(self) -> int:
+        """How many browser windows the browser holds, a popup that is closing included."""
         raise NotImplementedError
 
     def click(self, x: float, y: float) -> None:
@@ -135,6 +141,9 @@ class PlaywrightDriver(Driver):
         self.last_click = {"point": [x, y], "unit": "CSS pixels of the page, as page.mouse.click sends them", "device": device}
         self.page.mouse.click(x, y)
 
+    def windows(self) -> int:
+        return len(self.page.context.pages)
+
     def wait_for_timeout(self, ms: int) -> None:
         self.page.wait_for_timeout(ms)
 
@@ -161,6 +170,13 @@ const b = win.gBrowser.selectedBrowser.getBoundingClientRect();
 win.focus();
 win.synthesizeMouseEvent(type, b.left + x, b.top + y, {button, clickCount: clicks, modifiers: 0, inputSource: 1}, {ignoreRootScrollFrame: false, isDOMEventSynthesized: true, isAsyncEnabled: true});
 return JSON.stringify({ok: true, at: [b.left + x, b.top + y], dpr: win.devicePixelRatio});
+"""
+
+
+#: A window stays in the mediator until it is destroyed, which is after ``closed`` turns true in the page; until then
+#: ``getMostRecentWindow`` can still answer it, and :data:`SEND_JS` would click in it.
+WINDOWS_JS = """
+return JSON.stringify({count: Array.from(Services.wm.getEnumerator("navigator:browser")).length});
 """
 
 
@@ -261,24 +277,59 @@ def end_session_processes(root_pid: Optional[int], profile: Optional[str], secon
     return sorted(pid for pid, process in known.items() if _alive(process))
 
 
+def keep_the_retail_crash(executable: str, code: Optional[int], since: float) -> Optional[Path]:
+    """Linux: a retail browser that a signal ended leaves its record (``ci_crash_evidence.keep_retail_crash``) in ``invpw-evidence/retail-crash/<n>/``, the folder the
+    jobs upload, and one line on stderr with the frames; the folder, or None when no signal ended it. It changes no verdict: what was red stays red. Never raises."""
+    if code is None or code >= 0 or sys.platform == "win32":
+        return None
+    try:
+        sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
+        try:
+            import ci_crash_evidence
+        finally:
+            sys.path.pop(0)
+        root = _crash_cores.evidence_root().parent / "retail-crash"
+        root.mkdir(parents=True, exist_ok=True)
+        folder = Path(tempfile.mkdtemp(prefix="retail-%d-" % -code, dir=str(root)))
+        os.chmod(folder, 0o755)
+        kept = ci_crash_evidence.keep_retail_crash(executable, code, since, folder)
+        print("the retail browser ended with code %d: record in %s; %s" % (code, folder, json.dumps({"record": kept["record"], "modules": (kept["modules"] or [])[:8], "said": kept["said"]})),
+              file=sys.stderr, flush=True)
+        return folder
+    except Exception as failure:  # noqa: BLE001 - evidence never decides a run
+        print("the retail browser ended with code %d and its record could not be kept: %r" % (code, failure), file=sys.stderr, flush=True)
+        return None
+
+
 class RetailSession:
     """Retail Firefox 159 with Marionette, headed, one profile; closed with its whole tree."""
 
-    def __init__(self, executable: str, dpr: float) -> None:
-        self.executable, self.dpr = executable, dpr
-        self.prefs: Dict[str, Any] = {}       # of the profile, on top of PROFILE_PREFS
+    def __init__(self, executable: str, dpr: float, prefs: Optional[Dict[str, Any]] = None,
+                 reads_focus: bool = False) -> None:
+        """``prefs``: what this case needs of the profile besides :data:`PROFILE_PREFS`."""
+        self.executable, self.dpr, self.reads_focus = executable, dpr, reads_focus
+        self.prefs: Dict[str, Any] = dict(prefs or {})       # of the profile, on top of PROFILE_PREFS
         self._context: Optional[str] = None
         self._process: Optional[subprocess.Popen] = None
         self._profile: Optional[str] = None
         self._marionette = None
         self._display: Optional[OwnDisplay] = None
+        self._since = time.time()
+        self._crash_kept = False
+        _crash_cores.lift_the_core_limit_of_the_session()      # a script that runs outside pytest leaves no core without it
+
+    def _keep_crash(self, code: Optional[int]) -> None:
+        if not self._crash_kept and code is not None and code < 0:
+            self._crash_kept = True
+            keep_the_retail_crash(self.executable, code, self._since)
 
     def __enter__(self) -> "RetailSession":
         import webfont_probe
 
         try:
             self._profile = tempfile.mkdtemp(prefix="invpw-retail-")
-            prefs = dict(PROFILE_PREFS, **self.prefs)
+            prefs = dict(PROFILE_PREFS, **(RETAIL_FOCUS_PREFS if self.reads_focus else {}))
+            prefs.update(self.prefs)
             prefs["layout.css.devPixelsPerPx"] = str(self.dpr)
             Path(self._profile, "user.js").write_text(_user_js(prefs), encoding="utf-8")
             self._display = OwnDisplay().__enter__()
@@ -346,7 +397,9 @@ class RetailSession:
         except OSError:      # the browser closed the connection before it answered: it is going
             pass
         try:
-            return self._process.wait(seconds)
+            code = self._process.wait(seconds)
+            self._keep_crash(code)
+            return code
         except subprocess.TimeoutExpired as failure:
             raise RuntimeError("the retail browser did not end in %.0f s after Marionette:Quit" % seconds) from failure
 
@@ -355,6 +408,7 @@ class RetailSession:
             self._marionette.close()
         stuck: List[int] = []
         if self._process is not None:
+            self._keep_crash(self._process.poll())      # ended by itself, before we kill what is left of the session
             stuck = end_session_processes(self._process.pid if self._process.poll() is None else None, self._profile, SESSION_END_DEADLINE_S)
             try:
                 self._process.wait(SESSION_END_DEADLINE_S)
@@ -416,6 +470,9 @@ class RetailDriver(Driver):
         self.last_click = {"point": at, "unit": "CSS pixels of the chrome window, as Window.synthesizeMouseEvent takes them",
                            "device": [at[0] * scale, at[1] * scale] if at and scale else None}
 
+    def windows(self) -> int:
+        return self.chrome.script(WINDOWS_JS)["count"]
+
     def wait_for_timeout(self, ms: int) -> None:
         time.sleep(ms / 1000.0)
 
@@ -433,7 +490,7 @@ def size_by_content(session: Any, ours_inner: Any) -> Tuple[list, Dict[str, Any]
 
 
 def run_retail_twin(case: str, firefox_binary: str, measure: Callable[[Driver], Dict[str, Any]],
-                    prefs: Optional[Dict[str, Any]] = None) -> Tuple[Dict[str, Any], Dict[str, Any]]:
+                    prefs: Optional[Dict[str, Any]] = None, reads_focus: bool = False) -> Tuple[Dict[str, Any], Dict[str, Any]]:
     """(retail's record, ours): the same ``measure(driver)`` on our engine and on the retail reference, one browser at a time. Needs MOZ_REMOTE_ALLOW_SYSTEM_ACCESS=1 for ours.
 
     Ours goes first, for its window: the retail window is given the SAME content area as ours (the maximized window of the case's declared screen, as ``launch_case`` makes it, read from the chrome
@@ -442,15 +499,15 @@ def run_retail_twin(case: str, firefox_binary: str, measure: Callable[[Driver], 
     pixels). Both sizes are in each record (``scales.chrome_outer``, ``scales.chrome_inner``), with the outer size the retail window was asked (``scales.window_asked_outer``)."""
     executable = retail_executable()
     prefs = dict(prefs or {})       # of both browsers, on top of what the twin needs
-    with launch_case(firefox_binary, case, extra_args=MARIONETTE_ARGS, extra_prefs=dict(prefs, **{"marionette.port": 0})) as browser:
+    with launch_case(firefox_binary, case, extra_args=MARIONETTE_ARGS, extra_prefs={**PRODUCT_FOCUS_PREFS, **prefs, "marionette.port": 0}) as browser:
         page = browser.new_page()       # first: the window the session below waits for
         chrome = Chrome(page)
         try:
             ours = measure(PlaywrightDriver(page, chrome))
         finally:
             chrome.close()
-    reference = RetailSession(executable, CASES[case][0])
-    reference.prefs = prefs
+    reference = RetailSession(executable, CASES[case][0], reads_focus=reads_focus)
+    reference.prefs = dict(prefs or {})
     with reference as session:
         asked, got = size_by_content(session, ours["scales"]["chrome_inner"])
         if got.get("inner") != ours["scales"]["chrome_inner"]:

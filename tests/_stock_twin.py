@@ -9,8 +9,8 @@ HOW STOCK RUNS. The mechanism is the one of the fake web (``scripts/run_fakeweb.
 archives, checked against ``ci/py-lock/playwright-browsers.json``. Stock goes FIRST and is closed before ours starts (ci-release-18: one browser at a time). The stock
 part runs in a thread of its own (a sync client keeps its loop marked as running in its thread, and ours is a sync client too).
 
-THE SAME WINDOW. Stock is launched HEADED (``headless=False``: a real window, on a display of its own that ``OwnDisplay`` makes the way the wrapper makes ours: ``invisible_core.make_virtual_display()``, an Xvfb of 1920x1080x24 on Linux; on Windows the desktop of the job, a stock client cannot be put on another desktop), as ours is (``launch_case``: the wrapper gives the engine a display of its own, so its windows are real ones; Firefox's ``-headless`` mode is on neither, because popups, drag and drop and window geometry behave differently in it), with the display scale of the case as ``layout.css.devPixelsPerPx`` (the pref ours is launched with for the same case: the scale
-is then the one of the page AND of the browser chrome) and a context viewport of the inner size retail reads at that case (the cell of the case in ``ci/retail-maximized-cells.json``: the maximized window's
+THE SAME WINDOW. Stock is launched HEADED (``headless=False``: a real window, on a display of its own that ``OwnDisplay`` makes the way the wrapper makes ours: ``invisible_core.make_virtual_display()``, an Xvfb of 1920x1080x24 on Linux; on Windows the desktop of the job, a stock client cannot be put on another desktop), as ours is (``launch_case``: the wrapper gives the engine a display of its own, so its windows are real ones; Firefox's ``-headless`` mode is on neither, because popups, drag and drop and window geometry behave differently in it), with the display scale of the case as ``layout.css.devPixelsPerPx`` (the pref ours is launched with for the same case: it scales
+the browser chrome; the page takes the same scale from the context's ``device_scale_factor``, without which it is at Playwright's 1) and a context viewport of the inner size retail reads at that case (the cell of the case in ``ci/retail-maximized-cells.json``: the maximized window's
 ``innerWidth`` x ``innerHeight``). Ours is the maximized window of the same case (``_window_origin.launch_case``).
 
 THE RECORD. Each twin saves, for each browser, what it measured with the scales that could make the two differ: ``scales.page`` (``window.devicePixelRatio`` of the page, its
@@ -35,6 +35,15 @@ import _retail_maximized_cells as retail_cells
 from _window_origin import CASES as WINDOW_CASES, launch_case, scale_pref
 
 MARIONETTE_ARGS = ["-marionette", "-remote-allow-system-access"]
+#: Marionette sets ``focusmanager.testmode`` (``remote/shared/RecommendedPreferences.sys.mjs:347``), and the activation of a window then happens in a later task (``dom/base/nsFocusManager.cpp:3269``).
+#: A launch of ours that starts Marionette and reads focus, keys or clicks puts the product's value back.
+PRODUCT_FOCUS_PREFS = {"focusmanager.testmode": False}
+#: The references of a test that reads focus, input or ``hasFocus`` (``reads_focus=True``): Marionette applies none of its recommended prefs (``RecommendedPreferences.sys.mjs:527``), which it
+#: would do at the start of the command line (``Marionette.sys.mjs:181``), after ``user.js`` is read; with them the browser runs in the focus test mode, which no user's browser does.
+#: Occlusion tracking stays off, as those prefs and as ours (the core's ``B149``): the covered window that differs from retail is declared and measured by ``test_window_occlusion_e2e.py``
+#: here the
+#: windows of a runner cover each other by chance. stock-test: tests/test_window_occlusion_e2e.py::test_a_covered_window_stays_visible_unless_occlusion_tracking_is_enabled
+RETAIL_FOCUS_PREFS = {"remote.prefs.recommended": False, "widget.windows.window_occlusion_tracking.enabled": False}
 
 SCALES_JS = """
 const win = Services.wm.getMostRecentWindow("navigator:browser");
@@ -138,19 +147,21 @@ def viewport(case: str) -> Dict[str, int]:
     return {"width": int(maximized["iw"]), "height": int(maximized["ih"])}
 
 
-def stock_user_prefs(case: str) -> Dict[str, Any]:
+def stock_user_prefs(case: str, reads_focus: bool = False) -> Dict[str, Any]:
     """The user prefs stock Playwright's Firefox is launched with for ``case``: the display scale as the STRING ours is launched with (``scale_pref``), and a free Marionette port.
 
     A number would be set with ``setIntPref`` by the Juggler of Playwright's build, and ``layout.css.devPixelsPerPx`` is a string pref: ``Browser.enable`` fails and no case launches."""
-    return {"layout.css.devPixelsPerPx": scale_pref(case), "marionette.port": 0}
+    # Stock is Playwright's own build, whose ``playwright.cfg`` sets the focus test mode itself: a test that reads focus puts the product's value on top.
+    focus = {**RETAIL_FOCUS_PREFS, **PRODUCT_FOCUS_PREFS} if reads_focus else {}
+    return {**focus, "layout.css.devPixelsPerPx": scale_pref(case), "marionette.port": 0}
 
 
-def _on_stock(case: str, measure: Callable[[Any, Chrome], Dict[str, Any]]) -> Dict[str, Any]:
+def _on_stock(case: str, measure: Callable[[Any, Chrome], Dict[str, Any]], reads_focus: bool = False) -> Dict[str, Any]:
     def run() -> Dict[str, Any]:
         sync_playwright = stock_client()
         with sync_playwright() as p, OwnDisplay() as display:
             browser = p.firefox.launch(headless=False, args=MARIONETTE_ARGS, env=display.environ(),
-                                       firefox_user_prefs=stock_user_prefs(case))
+                                       firefox_user_prefs=stock_user_prefs(case, reads_focus=reads_focus))
             chrome = None
             try:
                 # The page at the scale of the case, as the chrome is by the pref: a context without it is Playwright's 1, and a page at dpr 1 counts its points in whole CSS px.
@@ -172,7 +183,7 @@ def _on_stock(case: str, measure: Callable[[Any, Chrome], Dict[str, Any]]) -> Di
 
 
 def _on_ours(case: str, firefox_binary: str, measure: Callable[[Any, Chrome], Dict[str, Any]]) -> Dict[str, Any]:
-    with launch_case(firefox_binary, case, extra_args=MARIONETTE_ARGS, extra_prefs={"marionette.port": 0}) as browser:
+    with launch_case(firefox_binary, case, extra_args=MARIONETTE_ARGS, extra_prefs={**PRODUCT_FOCUS_PREFS, "marionette.port": 0}) as browser:
         page = browser.new_page()       # first: the window the session below waits for
         chrome = Chrome(page)
         try:
@@ -181,9 +192,9 @@ def _on_ours(case: str, firefox_binary: str, measure: Callable[[Any, Chrome], Di
             chrome.close()
 
 
-def run_twin(case: str, firefox_binary: str, measure: Callable[[Any, Chrome], Dict[str, Any]]) -> Tuple[Dict[str, Any], Dict[str, Any]]:
+def run_twin(case: str, firefox_binary: str, measure: Callable[[Any, Chrome], Dict[str, Any]], reads_focus: bool = False) -> Tuple[Dict[str, Any], Dict[str, Any]]:
     """(stock's record, ours): the same ``measure(page, chrome)`` on Playwright's own Firefox first and on our engine second. Needs MOZ_REMOTE_ALLOW_SYSTEM_ACCESS=1."""
-    stock = _on_stock(case, measure)
+    stock = _on_stock(case, measure, reads_focus)
     ours = _on_ours(case, firefox_binary, measure)
     return stock, ours
 

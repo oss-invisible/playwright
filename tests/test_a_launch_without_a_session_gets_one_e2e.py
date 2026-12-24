@@ -13,6 +13,8 @@ served browser lives in the profile the server composed, so each says the same W
 """
 from __future__ import annotations
 
+import importlib
+
 import pytest
 
 pytestmark = pytest.mark.e2e
@@ -152,3 +154,21 @@ def test_a_bare_launch_behind_a_proxy_is_composed_through_it(firefox_binary, mon
     assert cands and host_is_mdns(cands), "behind the proxy the gather is blocked or leaks a host: %s" % res["candidates"]
     assert measured and measured[0] and measured[0].get("server", "").startswith("socks5://"), (
         "the session was not composed through the launch's proxy: %r" % measured)
+
+
+def test_the_stock_playwright_driver_reaches_the_engine_through_its_two_descriptors(firefox_binary, first_run_prefs, tmp_path):
+    """The official package as `invisible_core.config` documents it, a persistent context whose preferences are in the profile's
+    `user.js` (the engine refuses the ones a client sends, so `firefox_user_prefs` is not passed): its driver hands the pipe over
+    as descriptors 3 and 4 and sets no PW_PIPE_READ, so on Windows the engine publishes the two handles itself before the launcher
+    hands off (`toolkit/xre/StealthPipeStdio.h`); without it the launch never gets an answer."""
+    sync_playwright = importlib.import_module("playwright.sync_api").sync_playwright
+    write_user_js = importlib.import_module("invisible_core.launch").write_user_js
+    write_user_js(tmp_path, first_run_prefs)
+
+    with sync_playwright() as p:
+        context = p.firefox.launch_persistent_context(str(tmp_path), executable_path=firefox_binary, headless=True, timeout=90_000)
+        try:
+            page = context.new_page()
+            assert page.evaluate("() => 6 * 7") == 42
+        finally:
+            context.close()

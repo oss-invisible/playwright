@@ -42,6 +42,6 @@ def test_a_pull_request_into_a_release_line_from_a_scratch_branch_is_refused():
     text = _text("scratch-branches.yml")
     assert refuses_the_scratch_branches(text)
     assert "HEAD: ${{ github.head_ref }}" in text
-    for broken in (text.replace("|e78/*", ""), text.replace("exit 1", "exit 0"),
+    for broken in (text.replace("|study/*", ""), text.replace("|caccia/*", ""), text.replace("|e78/*", ""), text.replace("exit 1", "exit 0"),
                    text.replace("['release/**']", "[main]")):
         assert not refuses_the_scratch_branches(broken)

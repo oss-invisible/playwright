@@ -36,6 +36,7 @@ class _Injected:
         self.disposed: list = []
         self.checks = 0
         self.states_asked = 0
+        self.scrolled: list = []
 
     def query_selector(self, frame, selector, **kw):
         return "element"
@@ -50,8 +51,14 @@ class _Injected:
     def evaluate(self, frame, expression, **kw):
         return {"w": 1280, "h": 800}
 
-    def scroll_into_view(self, frame, element):
+    def scroll_into_view(self, frame, element, rect=None):
         return False
+
+    def scroll_element(self, frame, element, align):
+        # the whole element is taken to `align`, in view or not: the retries' scroll. The box of this double is
+        # already in the viewport, so the geometry stays; what was asked is kept.
+        assert align in ("end", "center", "start"), align
+        self.scrolled.append((element, align))
 
     def check_hit_target(self, frame, element, point):
         self.checks += 1

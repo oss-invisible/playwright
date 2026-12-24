@@ -34,12 +34,17 @@ from _generation_evidence import the_core_s_generation_keeps_its_evidence
 pytestmark = pytest.mark.unit
 
 NAME = "generation-under-test"
+#: The thread name of the fake, one for each xdist worker: its core is this test's alone (tests/_crash_cores.py, `OWNED`).
+OWNER = _crash_cores.OWNED + os.environ.get("PYTEST_XDIST_WORKER", "main")
 #: The test whose failure `after_the_report` is told about.
 NODEID = "tests/test_security_state_engine_e2e.py::the_test_that_failed"
 LEFT = "left-by-the-fake-engine.txt"
 
 _FAKE = r'''
 import os, signal, sys
+if sys.platform.startswith("linux"):
+    import ctypes
+    ctypes.CDLL(None).prctl(15, sys.argv[2].encode(), 0, 0, 0)  # PR_SET_NAME: the %e of its core, so that only the test that made it reads it
 profile = sys.argv[sys.argv.index("-profile") + 1]
 with open(os.path.join(profile, "left-by-the-fake-engine.txt"), "w") as sink:
     sink.write("x")
@@ -93,6 +98,7 @@ def setting(tmp_path, monkeypatch):
     """The evidence under `tmp_path/runner` (as `$RUNNER_TEMP` would be), the folder a core lands in, the fake and the inputs. At the end the cores the fakes left
     (the control's crash too) are deleted as after a passing test, while `$RUNNER_TEMP` is still `tmp_path/runner`."""
     monkeypatch.setenv("RUNNER_TEMP", str(tmp_path / "runner"))
+    monkeypatch.setenv("INVPW_CORE_OWNER", OWNER)
     (tmp_path / "cwd").mkdir()
     monkeypatch.chdir(tmp_path / "cwd")
     lands = _where_a_core_lands(tmp_path, monkeypatch)
@@ -108,7 +114,7 @@ def setting(tmp_path, monkeypatch):
 def _generate(setting, mode, *, wrapped):
     from invisible_core._security_state_generate import EngineId, GenerationError, generate
 
-    argv = [sys.executable, "-I", str(setting["fake"]), mode]
+    argv = [sys.executable, "-I", str(setting["fake"]), mode, OWNER]
     out = setting["root"] / ("out-" + mode)
     with pytest.raises(GenerationError) as raised:
         if wrapped:

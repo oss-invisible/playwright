@@ -3,13 +3,18 @@ import json
 import os
 import subprocess
 import sys
+import tarfile
+import types
+import zipfile
 from pathlib import Path
 
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "official_suite"))
 import judge  # noqa: E402
+import ours as ours_side  # noqa: E402
 import plugin_log  # noqa: E402
+import remote_server  # noqa: E402
 import run  # noqa: E402
 
 pytestmark = pytest.mark.unit
@@ -509,3 +514,113 @@ def test_a_killed_process_loses_no_test(tmp_path):
 
 def test_the_downloaded_tests_get_no_token_of_the_job():
     assert run.without_tokens({"GITHUB_TOKEN": "a", "GH_TOKEN": "b", "Github_Token": "c", "PATH": "p"}) == {"PATH": "p"}
+
+# Every launch of the `ours` side starts the engine the job names: a round of the candidate of a new engine has a local seal with
+# no published assets, so a launch that does not pass the binary cannot start at all.
+@pytest.mark.parametrize("named", ["/engine/firefox", None])
+@pytest.mark.parametrize("launch", ["session", "server"])
+def test_a_launch_of_the_suite_starts_the_engine_the_job_names(monkeypatch, tmp_path, launch, named):
+    given = []
+
+    def launched(*args, **options):
+        given.append(options)
+        return types.SimpleNamespace(ws_endpoint="ws://127.0.0.1:1/x")
+
+    fake = types.ModuleType("invisible_playwright")
+    fake.InvisiblePlaywright = fake.launch_server = launched
+    monkeypatch.setitem(sys.modules, "invisible_playwright", fake)
+    if named:
+        monkeypatch.setenv("INVPW_BINARY_PATH", named)
+    else:
+        monkeypatch.delenv("INVPW_BINARY_PATH", raising=False)
+    if launch == "session":
+        ours_side._session(True, None, None)
+    else:
+        monkeypatch.setattr(ours_side, "install", lambda: None)
+        monkeypatch.setattr(remote_server.threading, "Event", lambda: types.SimpleNamespace(wait=lambda: None))
+        options = tmp_path / "options.json"
+        options.write_text(json.dumps({}), encoding="utf-8")
+        remote_server.main(str(options))
+    assert given[0].get("binary_path") == named
+
+
+def _browser(folder, build="20990101000000"):
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "application.ini").write_text(f"[App]\nName=Firefox\nBuildID={build}\n", encoding="utf-8", newline="\n")
+    return folder / "firefox"
+
+
+def _archives(tmp_path):
+    ini = _browser(tmp_path / "candidate").parent / "application.ini"
+    linux, windows = tmp_path / "firefox-linux.tar.gz", tmp_path / "firefox-win.zip"
+    with tarfile.open(linux, "w:gz") as packed:
+        packed.add(ini, "application.ini")
+    with zipfile.ZipFile(windows, "w") as packed:
+        packed.write(ini, "application.ini")
+    return {"linux": linux, "windows": windows}
+
+
+def test_a_launch_of_the_ours_side_is_recorded_with_the_identity_of_its_browser(tmp_path, monkeypatch):
+    import engine_proof  # in the body: a code before the engine proof has to fail a test, not the collection
+
+    from invisible_playwright._juggler import remote
+
+    exe = _browser(tmp_path / "ff")
+    log = tmp_path / "out" / "engine.jsonl"
+    monkeypatch.setenv(engine_proof.LOG, str(log))
+    monkeypatch.setattr(ours_side, "_session", lambda *a: None)
+    monkeypatch.setattr(remote, "_launch_params", lambda *a, **k: {
+        "executablePath": str(exe), "headless": True, "firefoxUserPrefs": {}, "args": [], "env": []})
+    ours_side._compose({})
+    (line,) = log.read_text(encoding="utf-8").splitlines()
+    assert json.loads(line) == {"executable": str(exe), **engine_proof.identity(exe)}
+    assert engine_proof.identity(exe)["buildid"] == "20990101000000"
+
+
+def test_every_ours_part_has_to_prove_it_ran_the_candidate(tmp_path, monkeypatch):
+    import engine_proof  # in the body: a code before the engine proof has to fail a test, not the collection
+
+    archives = _archives(tmp_path)
+    reports = tmp_path / "reports"
+    good = _browser(tmp_path / "good")
+    for system in archives:
+        for part in range(2):
+            monkeypatch.setenv(engine_proof.LOG, str(reports / f"r-ours-{system}-{part}" / engine_proof.FILE))
+            engine_proof.record(good)
+    assert engine_proof.check(reports, archives, 2) == []
+    assert [r.split(":")[0] for r in engine_proof.check(reports, archives, 3)] == ["r-ours-linux-2", "r-ours-windows-2"]
+    monkeypatch.setenv(engine_proof.LOG, str(reports / "r-ours-linux-1" / engine_proof.FILE))
+    engine_proof.record(_browser(tmp_path / "other", build="20000101000000"))
+    (red,) = engine_proof.check(reports, archives, 2)
+    assert red.startswith("r-ours-linux-1: ran BuildID 20000101000000")
+
+
+def test_a_push_of_a_release_line_is_compared_with_the_commit_it_had():
+    """main has no lists of the suite until a release is merged, so a push of release/* compared with main checks nothing."""
+    text = (Path(__file__).resolve().parents[1] / ".github" / "workflows" / "official-suite.yml").read_text(encoding="utf-8")
+    assert ("REF: ${{ inputs.wrapper_base || github.event.pull_request.base.sha || ((github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/'))"
+            " && github.event.before) || 'main' }}") in text
+
+
+@pytest.mark.parametrize("flags, red", [(["--lists-required"], True), ([], False)], ids=["release line", "main"])
+def test_a_base_without_the_lists_is_red_where_the_base_has_to_hold_them(tmp_path, monkeypatch, flags, red):
+    monkeypatch.setattr(judge, "at", lambda base, path: None)
+    monkeypatch.setattr(judge, "raises_the_version", lambda base: False)
+    monkeypatch.setattr(judge, "read_reports", lambda root: ({}, []))
+    judge.main(["judge", str(tmp_path), str(tmp_path), "--base", "abc", *flags])
+    assert ("holds no official_suite lists" in (tmp_path / "red.txt").read_text(encoding="utf-8")) is red
+
+
+def test_a_red_whose_message_holds_a_lone_surrogate_is_written_and_printed(tmp_path, monkeypatch, capsys):
+    """A test of the suite fails with such a message; the verdict has to name its reds, not die on writing them."""
+    monkeypatch.setattr(judge, "read_reports", lambda root: ({}, []))
+    monkeypatch.setattr(judge, "judge", lambda *a: ["linux t::a: failed, stock passed, not listed: got '\uda7e'"])
+    assert judge.main(["judge", str(tmp_path), str(tmp_path)]) == 1
+    assert "got '\\uda7e'" in (tmp_path / "red.txt").read_text(encoding="utf-8")
+    assert "got '\\uda7e'" in capsys.readouterr().out
+
+
+def test_the_workflow_asks_for_the_lists_on_a_release_line_and_takes_the_parent_on_its_first_push():
+    text = (Path(__file__).resolve().parents[1] / ".github" / "workflows" / "official-suite.yml").read_text(encoding="utf-8")
+    assert 'case "${GITHUB_BASE_REF:-$GITHUB_REF_NAME}" in release/*) FLAGS+=(--lists-required) ;; esac' in text
+    assert 'git fetch --quiet --depth=2 origin "$GITHUB_SHA"' in text and "REF=FETCH_HEAD^" in text

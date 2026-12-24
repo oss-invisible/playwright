@@ -35,7 +35,7 @@ READ_ADAPTER = """async () => {
     if (!adapter) return null;
     const limits = {};
     for (const name in adapter.limits) limits[name] = adapter.limits[name];
-    return {features: [...adapter.features].sort(), limits, fallback: adapter.info.isFallbackAdapter};
+    return {features: [...adapter.features], limits, fallback: adapter.info.isFallbackAdapter};
   };
   const adapter = await navigator.gpu.requestAdapter();
   const out = {gpu: true, adapter: await describe(adapter)};
@@ -69,6 +69,36 @@ READ_NO_ADAPTER = """async () => {
 }"""
 
 
+#: A device at the declared maxBindingsPerBindGroup (u32::MAX, as retail on Direct3D 12) binds a buffer at the highest index there is and writes it.
+HIGHEST_BINDING = """async () => {
+  const adapter = await navigator.gpu.requestAdapter();
+  const limit = adapter.limits.maxBindingsPerBindGroup;
+  const device = await adapter.requestDevice({requiredLimits: {maxBindingsPerBindGroup: limit}});
+  const at = limit - 1;
+  device.pushErrorScope('validation');
+  const module = device.createShaderModule({code:
+      `@group(0) @binding(${at}) var<storage, read_write> o: u32; @compute @workgroup_size(1) fn main() { o = 7u; }`});
+  const layout = device.createBindGroupLayout({entries: [{binding: at, visibility: GPUShaderStage.COMPUTE, buffer: {type: 'storage'}}]});
+  const pipeline = device.createComputePipeline({
+      layout: device.createPipelineLayout({bindGroupLayouts: [layout]}), compute: {module, entryPoint: 'main'}});
+  const written = device.createBuffer({size: 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC});
+  const mapped = device.createBuffer({size: 4, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST});
+  const group = device.createBindGroup({layout, entries: [{binding: at, resource: {buffer: written}}]});
+  const encoder = device.createCommandEncoder();
+  const pass = encoder.beginComputePass();
+  pass.setPipeline(pipeline);
+  pass.setBindGroup(0, group);
+  pass.dispatchWorkgroups(1);
+  pass.end();
+  encoder.copyBufferToBuffer(written, 0, mapped, 0, 4);
+  device.queue.submit([encoder.finish()]);
+  const error = await device.popErrorScope();
+  if (error) return {limit, error: error.message};
+  await mapped.mapAsync(GPUMapMode.READ);
+  return {limit, value: new Uint32Array(mapped.getMappedRange())[0]};
+}"""
+
+
 def read(binary, url, expression, extra_prefs=None):
     from invisible_playwright import InvisiblePlaywright
 
@@ -88,11 +118,30 @@ def read(binary, url, expression, extra_prefs=None):
         return answer
 
 
-def declared():
-    """What the core declares, read from the core (the one place that holds it)."""
-    from invisible_core.prefs import _WIN_WEBGPU_FEATURES, _WIN_WEBGPU_LIMITS
+#: The order a page lists `adapter.features` in is the order of insertion into the setlike, and Firefox's constructor inserts one feature per bit
+#: of the adapter's word, from the lowest (`dom/webgpu/Adapter.cpp`, FEATURE_BY_BIT), then `core-features-and-limits`. The number here is the shift
+#: of `WEBGPU_FEATURE_*` in `third_party/rust/wgpu-types/src/features.rs`, for the features the core declares; a new one is a KeyError until added.
+WGPU_BIT = {
+    "depth-clip-control": 0,
+    "depth32float-stencil8": 1,
+    "texture-compression-bc": 2,
+    "texture-compression-bc-sliced-3d": 3,
+    "timestamp-query": 7,
+    "indirect-first-instance": 8,
+    "shader-f16": 9,
+    "rg11b10ufloat-renderable": 10,
+    "bgra8unorm-storage": 11,
+    "float32-filterable": 12,
+    "float32-blendable": 13,
+    "dual-source-blending": 14,
+}
 
-    features = sorted(_WIN_WEBGPU_FEATURES.split(chr(10)) + ["core-features-and-limits"])
+
+def declared():
+    """What the core declares, read from the core (the one place that holds it), its features in the order a page lists them."""
+    from invisible_core.prefs.media import _WIN_WEBGPU_FEATURES, _WIN_WEBGPU_LIMITS
+
+    features = sorted(_WIN_WEBGPU_FEATURES.split(chr(10)), key=WGPU_BIT.__getitem__) + ["core-features-and-limits"]
     limits = {name: int(value) for name, value in (line.split("=") for line in _WIN_WEBGPU_LIMITS.split(chr(10)))}
     return features, limits
 
@@ -122,7 +171,32 @@ def test_the_page_sees_the_declared_adapter_e2e(firefox_binary, fixture_server):
     # Control: with the engine off the page does not read the declaration (the host's adapter, or none).
     off = read(firefox_binary, url, READ_ADAPTER, extra_prefs={HW_SEED: 0})
     assert off["gpu"] is True, off
-    assert off["adapter"] != adapter, "the engine off answered the declared adapter: %r" % (off["adapter"],)
+    # Compared without the order of the features, so that the order alone does not make the two differ.
+    unordered = lambda a: a and dict(a, features=sorted(a["features"]))  # noqa: E731
+    assert unordered(off["adapter"]) != unordered(adapter), "the engine off answered the declared adapter: %r" % (off["adapter"],)
+
+
+def test_a_declared_limit_above_the_real_one_still_gives_a_device_e2e(firefox_binary, fixture_server):
+    """The page may ask for a declared maximum the machine does not have: the engine asks the real adapter for no more than it has, so the
+    device is given. 65536 is above the 2D texture of every adapter a runner has, so without that clamp `requestDevice` rejects. The device
+    then answers in `device.limits` the value the page asked for, as on a machine that has it, never the smaller one of the real adapter."""
+    from invisible_core.prefs.media import _WIN_WEBGPU_LIMITS
+
+    name, over = "maxTextureDimension2D", 65536
+    lines = [("%s=%d" % (name, over)) if line.split("=")[0] == name else line for line in _WIN_WEBGPU_LIMITS.split(chr(10))]
+    got = read(firefox_binary, fixture_server + PAGE, """async () => {
+      const adapter = await navigator.gpu.requestAdapter();
+      const out = {declared: adapter.limits.%s};
+      try {
+        const device = await adapter.requestDevice({requiredLimits: {%s: adapter.limits.%s}});
+        out.device = true;
+        out.limit = device.limits.%s;
+      } catch (e) {
+        out.device = String(e);
+      }
+      return out;
+    }""" % (name, name, name, name), extra_prefs={"zoom.stealth.webgpu.limits": chr(10).join(lines)})
+    assert got == {"declared": over, "device": True, "limit": over}, got
 
 
 def test_a_gpu_without_d3d12_has_no_adapter_e2e(firefox_binary, fixture_server):
@@ -139,3 +213,9 @@ def test_a_gpu_without_d3d12_has_no_adapter_e2e(firefox_binary, fixture_server):
     assert d3d12["xr"] == "adapter", d3d12
     assert d3d12["unknown_level"] is None, d3d12
     assert d3d12["plain"] != none["plain"]
+
+
+def test_the_highest_binding_of_the_declared_limit_works_e2e(firefox_binary, fixture_server):
+    """Red before the engine's Vulkan driver stopped bounding it: Linux refused a binding above about 2^20."""
+    got = read(firefox_binary, fixture_server + PAGE, HIGHEST_BINDING)
+    assert got == {"limit": 4294967295, "value": 7}, got

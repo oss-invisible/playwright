@@ -260,6 +260,15 @@ def test_a_client_that_refuses_the_certificate_is_listed_as_a_tls_failure(doh):
         context.wrap_socket(raw, server_hostname=DOH_HOST)
     raw.close()
     assert ds.wait_until(lambda: doh.tls_failures, 5), "the failed handshake is recorded"
+    assert ds.wait_until(lambda: doh.unknown_ca, 5) and doh.unknown_ca[0][1] == "direct", "and as a refusal for an unknown CA: %s" % doh.tls_failures
+
+
+def test_a_client_that_drops_the_handshake_is_no_refusal_of_the_ca(doh):
+    raw = socket.create_connection(("127.0.0.1", doh.port), timeout=10)
+    raw.sendall(b"not a handshake\r\n\r\n")
+    raw.close()
+    assert ds.wait_until(lambda: doh.tls_failures, 5), "the failed handshake is recorded"
+    assert doh.unknown_ca == []
 
 
 # ------------------------------------------------------------------------------------------------------- h2

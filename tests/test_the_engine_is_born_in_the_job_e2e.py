@@ -7,18 +7,22 @@ up to ten, synchronously on the caller's thread or event loop: 12-29% of the mai
 
 The core now creates the engine inside the process's job object (`invisible_core.process.engine_job`, used by the spawn in
 `juggler.connection`), so its whole tree, late children included, is in the job by construction, and the wrapper no longer binds
-anything. Three tests, on the real engine:
+anything. Four tests, on the real engine:
 
 1. a launch (`__enter__`, a page, up to the moment before `__exit__`) makes no call to `psutil.process_iter` and none to
    `psutil.Process.environ`. Red on the old wrapper on Windows, where the guard is the job guard;
 2. after `browser.close()` no process of the session is left, the late children (the pingsender) included;
-3. a client that launches and is ended with TerminateProcess leaves no engine process: the job closes them.
+3. a client that launches and is ended with TerminateProcess leaves no engine process: the job closes them;
+4. a closed launch leaves no job handle in the client: the only job of a launch is the engine's, closed with its tree. Red on the
+   old wrapper, which made a second job for every session object, bound nothing to it and never closed it.
 
 Windows is where the job exists; the first two run on Linux too, where they hold for the same reason in a different way (nothing
 scans, `close()` ends the tree).
 """
 from __future__ import annotations
 
+import asyncio
+import gc
 import subprocess
 import sys
 import textwrap
@@ -132,3 +136,40 @@ def test_when_the_client_is_killed_no_engine_process_is_left(firefox_binary, tmp
     finally:
         client.kill()
         terminate(find_processes(token))
+
+
+@pytest.mark.skipif(not WINDOWS, reason="the job object is Windows; Linux has no equivalent here")
+def test_a_closed_launch_leaves_no_job_handle(firefox_binary):
+    # The launch's own job (`EngineJob`) is closed when its tree is released. Any other job made for a launch and never closed stays a
+    # handle of this process: one more per launch for as long as the process lives. Counted over a sync and an async launch, after a
+    # first one, so what a process makes once is not counted.
+    from _handles_nt import handles
+    from invisible_core.process import SessionToken
+    from invisible_playwright import InvisiblePlaywright
+    from invisible_playwright.async_api import InvisiblePlaywright as Async
+    from invisible_playwright._juggler._reaped import wait_reaped
+
+    def jobs() -> int:
+        gc.collect()
+        return sum(1 for h in handles() if h.split(" ", 1)[0] == "Job")
+
+    def sync_launch(seed):
+        session = InvisiblePlaywright(seed=seed, binary_path=firefox_binary, humanize=False, headless=True)
+        with session as browser:
+            browser.new_page().set_content("<p>one launch</p>")
+            token = SessionToken(_token_value(session))
+        assert wait_reaped(token, timeout=30), "the reaper of the launch did not finish within 30 s"
+
+    async def async_launch(seed):
+        session = Async(seed=seed, binary_path=firefox_binary, humanize=False, headless=True)
+        async with session as browser:
+            await (await browser.new_page()).set_content("<p>one launch</p>")
+            return SessionToken(_token_value(session))
+
+    sync_launch(7104)
+    before = jobs()
+    sync_launch(7105)
+    token = asyncio.run(async_launch(7106))
+    assert wait_reaped(token, timeout=30), "the reaper of the launch did not finish within 30 s"
+    after = jobs()
+    assert after == before, "%d job handles of closed launches are still held (%d before, %d after)" % (after - before, before, after)

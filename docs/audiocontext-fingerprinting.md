@@ -105,8 +105,8 @@ same machine and the same identity:
 Nearly an order of magnitude, from one feature. The audio noise was not one
 contributor among many, it was the dominant one.
 
-So we ship with it **off**. The un-noised audio output is still host-independent,
-because the values around it are set from the seed and the render is deterministic, and
+So we removed it. The un-noised audio output is still host-independent,
+because the render is deterministic and reads the same under every seed, and
 it matches what a real Firefox on that configuration produces. Turning the noise off
 did not make sessions linkable: it made them identical to the honest answer, which is
 what everything else on that machine is claiming anyway.
@@ -134,8 +134,8 @@ and `1e-5` for the compressor's single reduction float.
 **The noise has to be a function of the seed and the position, not of a random number
 generator.** If it is random per call, reading the same value twice returns two
 different answers, and a script that reads it twice is a script anyone can write. Ours
-hashes the seed together with the channel index and the sample position, so the same
-identity renders the same buffer forever, and two reads agree.
+hashed the seed together with the channel index and the sample position, so the same
+identity rendered the same buffer forever, and two reads agreed.
 
 That second point is the one that catches most tools. It is easy to check and it is
 checked.
@@ -190,9 +190,8 @@ help. Against a system asking whether you are tampering, they are the thing it f
 harder to fake convincingly, because it is seven values that have to agree plus a
 render that has to look like it came from the device the other six describe.
 
-**Why does my audio fingerprint differ between headless and headed?** Usually the audio
-device. A headless container often has none, so the values fall back to defaults that
-say so.
+**Why does my audio fingerprint differ between headless and headed?** It does not: with no
+sound device the browser answers as a PC that has one.
 
 ## Sources
 

@@ -1,6 +1,6 @@
 ---
 title: "Content-Security-Policy Blocks Playwright's Injected Scripts"
-description: "A page's CSP header can refuse addInitScript and evaluate the same way it refuses any other unauthorized script. bypassCSP fixes it and changes what the page actually enforces while you test it."
+description: "A page's CSP header can refuse addInitScript and evaluate the same way it refuses any other unauthorized script. bypass_csp lets the client add its own script and style tags while the page keeps enforcing its policy."
 parent: "Testing and Troubleshooting"
 grand_parent: "Guides"
 nav_order: 23
@@ -39,55 +39,38 @@ None of these exceptions are things Playwright can produce on your behalf. Your 
 code did not ship with the page's nonce, because the nonce is generated server-side per
 request specifically so a script that was not part of that response cannot forge it.
 
-## Playwright's option, and what it actually does
+## `bypass_csp` in this package
 
-`browser.new_context(bypass_csp=True)` (or the equivalent `bypassCSP` in JavaScript)
-tells the browser context to skip CSP enforcement outright:
+`browser.new_context(bypass_csp=True)` lets the client add its own script and style tags to a page whose policy would
+refuse them. It does not switch the page's policy off:
 
 ```python
 context = browser.new_context(bypass_csp=True)
 page = context.new_page()
 page.goto("https://example.com")
-# an init script that a strict CSP would otherwise have refused now runs
+page.add_script_tag(content="window.fromClient = 1")   # runs, in the page's own global
 ```
 
-The option's own documented default is `False`, and what it does is exactly what the
-name says: it toggles bypassing the page's Content-Security-Policy, entirely, for every
-resource load in that context, not just for Playwright's own injections. It does not
-repair a misconfigured policy, does not add your script's origin to an allowlist, and
-does not tell you whether the same page would work for a real visitor whose browser
-still enforces the header normally.
+The page enforces its policy exactly as without the option: its own forbidden inline scripts and `eval` stay blocked,
+`securitypolicyviolation` still fires, reports still reach `report-uri`, and its iframes and workers keep the policy. A
+page cannot tell the option is on by trying what its policy forbids. This differs from stock Playwright, where the option
+turns enforcement off for the whole context, which a page can observe.
 
-## The honest tradeoff
+What the option covers:
 
-There are two different reasons you might reach for this flag, and only one of them
-survives contact with what the flag actually does.
+- `add_script_tag` and `add_style_tag`, with `url`, `path` or `content`.
+- A script given as `content` or `path` is loaded as a `blob:` URL of the page's origin, so the element carries a `src`
+  attribute where a tag without `bypass_csp` carries its text.
 
-**Legitimate testing need: your own code, your own CSP.** If you are testing a page you
-control and the point of the test is the page's functionality instead of its CSP
-configuration, bypassing CSP to let your own instrumentation or a third-party testing
-widget run is a reasonable, disclosed tradeoff. You know the header is there, you know
-you are turning it off for the test, and the production page a real visitor loads still
-enforces it normally. This is CSP getting in the way of your own test tooling, not CSP
-doing its job against something adversarial.
+What it does not cover:
 
-**A deviation a real browser would never make.** If the target is not yours and the
-question is "does my automated session look like a real visitor," bypassing CSP changes
-what the page is allowed to do in ways a genuine visitor's browser never would. A real
-person's browser enforces the header exactly as written; a session that quietly disables
-it is not rendering the page the way the page's own operator configured it to render, and
-that is a difference from a genuine session, not a neutral convenience. Whether a
-specific target's own logic could ever observe that difference from inside the page is a
-separate question this page cannot answer for you, but the premise underneath
-"bypassing CSP is invisible" does not hold: it is a real change to how the page executes,
-not a transparent workaround. It belongs on the same list as every other setting that
-makes a session behave unlike a visitor's, which is the list
-[the checklist for a session being detected](playwright-detected-as-bot.md) works
-through in order.
+- `set_content` on a document whose policy limits scripts or styles raises an error that names `bypass_csp`: the content
+  is written with the page's own permissions.
+- `eval()` inside the text of a script you add runs in the page's global and follows the page's policy.
+- Requests that the page's policy limits, such as `fetch` inside `evaluate`, `@import` or `url()` in a stylesheet you add,
+  stay subject to `connect-src`, `img-src` and the rest.
 
-The practical rule: use `bypassCSP` when you are testing your own integration against
-your own header and you know exactly why it is there. Treat it as a real behavioral
-deviation, not a free pass, on anything else.
+The element, the request for your URL and the globals your script defines are visible to the page, as with any tag you add.
 
 ## Diagnosing it before reaching for the flag
 
@@ -109,48 +92,21 @@ response = page.goto("https://example.com")
 print(response.headers.get("content-security-policy"))
 ```
 
-**Check whether the restriction is `script-src` specifically**, versus something CSP also
-covers but unrelated to your failure, like `connect-src` blocking an XHR your page tries
-to make, or `frame-ancestors` unrelated to injected code entirely. Bypassing CSP for a
-`script-src` problem also bypasses every other directive on the same header, which is
-broader than most cases need.
-
-**Known limitation:** documented reports exist of `bypassCSP` not resolving every CSP or
-CORS error depending on the specific directive and browser version, so confirm the
-console warning is actually gone after setting the option instead of assuming the flag
-is unconditionally comprehensive.
+**Check which directive refused it.** `bypass_csp` covers the tags the client adds; a refusal under `connect-src`,
+`img-src` or `frame-ancestors` is not changed by it.
 
 ## Diagnostic checklist
 
-1. Check the browser console for a `Content-Security-Policy` message naming the refused
-   directive before assuming your injection code is broken.
-2. Read the response's `content-security-policy` header directly to see the actual
-   policy instead of guessing from the symptom.
-3. Confirm the refusal is `script-src` (or `default-src` covering it), not an unrelated
-   directive that happens to also block something in your flow.
-4. Decide whether this is your own page under test or a third-party target, and apply
-   the tradeoff above instead of reaching for `bypass_csp` reflexively.
-5. After setting `bypass_csp=True`, re-check the console to confirm the specific warning
-   is gone; a version-specific gap means it is not always comprehensive.
-
-## What invisible_playwright does and does not touch here
-
-CSP enforcement is the browser's networking and script-execution security layer,
-untouched by this project's fingerprint patching. `bypass_csp` is a standard Playwright
-context option that behaves identically on a patched Firefox and a stock one; the engine
-work here does not add, remove, or interact with CSP handling. The tradeoff above -
-disclosed test convenience against a real behavioral deviation on someone else's page -
-applies the same way regardless of which browser build enforces or bypasses the header.
+1. Check the browser console for a `Content-Security-Policy` message naming the refused directive before assuming your
+   injection code is broken.
+2. Read the response's `content-security-policy` header to see the actual policy.
+3. Confirm the refusal is of a tag the client adds (`script-src`, `style-src` or `default-src` covering them).
+4. Set `bypass_csp=True` and re-check that the tag runs.
 
 ## Conclusion
 
-A CSP-restricted page refuses Playwright's injected scripts for the same reason it
-refuses any other unauthorized code: that is precisely what the header is configured to
-do. `bypass_csp=True` removes the restriction entirely rather than repairing it, which is
-a fair trade when you are testing your own integration against your own policy and a real
-deviation from how a genuine visitor's browser behaves everywhere else. Confirm CSP is
-actually the cause before reaching for the flag, and know which of the two situations you
-are actually in before you flip it.
+A CSP-restricted page refuses a client's tags for the same reason it refuses any other unauthorized code.
+`bypass_csp=True` lets those tags in and leaves the page's policy in force for everything the page itself does.
 
 ## Short answers to the questions that lead here
 
@@ -159,25 +115,16 @@ can block unauthorized script execution, including injected init scripts, the sa
 blocks any other script it did not explicitly allow. Check the browser console for a CSP
 message before assuming the injection failed for another reason.
 
-**Does `bypassCSP` fix a broken CSP header?** No. It disables enforcement of the header
-entirely for that context; it does not repair the policy, approve your script's origin,
-or change what a real visitor's browser would do with the same page.
+**Does `bypass_csp` fix a broken CSP header?** No. It does not repair the policy or approve your script's origin; it lets
+the tags the client adds through.
 
-**Is bypassing CSP always safe to use for testing?** It is a reasonable, disclosed
-tradeoff on your own page under your own policy. On a third-party target, it is a real
-deviation from how a genuine browser renders the page, not a neutral workaround.
+**Can the page tell that `bypass_csp` is set?** Not by testing its own policy: it stays in force. It sees what you add,
+as it would see any tag.
 
-**Why doesn't a nonce fix my injected script?** Nonces are generated per-request and
-embedded in the page's own script tags server-side; code Playwright injects afterward was
-never part of that response and cannot carry a nonce it never received.
+**Why doesn't a nonce fix my injected script?** Nonces are generated per request and embedded in the page's own script
+tags server-side; code added afterward was never part of that response and cannot carry a nonce it never received.
 
-**Does bypassing CSP also disable CORS?** No. `bypassCSP` addresses Content-Security-Policy
-enforcement specifically and does not disable cross-origin resource sharing checks, which
-are a separate mechanism.
-
-**Will bypassCSP always resolve the console warning?** Documented reports show it does not
-always resolve every CSP or CORS error depending on the specific directive and browser
-version, so confirm the warning is actually gone rather than assuming it is comprehensive.
+**Does `bypass_csp` disable CORS?** No. Cross-origin resource sharing checks are a separate mechanism.
 
 ## Sources
 
@@ -185,21 +132,13 @@ version, so confirm the warning is actually gone rather than assuming it is comp
   for the exact `bypass_csp` option description and its `false` default.
 - Mozilla Developer Network, [Content-Security-Policy](https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Content-Security-Policy),
   for what `script-src` restricts by default and how nonces and `'strict-dynamic'` work.
-- Microsoft Playwright issue [#20078](https://github.com/microsoft/playwright/issues/20078),
-  a report of CSP and `--disable-web-security` not behaving as expected in a specific
-  configuration, evidence for the "known limitation" section above.
-- Microsoft Playwright issue [#27696](https://github.com/microsoft/playwright/issues/27696),
-  a feature request to set `bypassCSP` on an already-created context rather than only at
-  context-creation time.
 
 **See also:** [Playwright TargetClosedError: the causes and the fixes](playwright-targetclosederror-causes.md),
 for another case where the page's own defenses are the actual variable rather than
 anything wrong with the browser, and [How to test bot detection without a false pass](how-to-test-bot-detection.md),
-for the broader discipline of treating a bypassed restriction as a documented deviation
-rather than a free pass.
+for the broader discipline of checking a session against what a real visitor's browser does.
 
 ---
 
 *Written while maintaining [invisible_playwright](https://github.com/oss-invisible/playwright),
-a Firefox patched at the C++ level driven by stock Playwright. CSP enforcement is the
-browser's own security layer, unaffected by fingerprint patching in either direction.*
+a Firefox patched at the C++ level driven by stock Playwright.*

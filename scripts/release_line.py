@@ -69,7 +69,7 @@ def only_the_record(names: list) -> None:
 
 
 def git(*args: str, check: bool = True) -> str:
-    done = subprocess.run(["git", *args], capture_output=True, text=True, check=False)
+    done = subprocess.run(["git", *args], capture_output=True, text=True, encoding="utf-8", check=False)
     if check and done.returncode:
         raise Refused(f"git {' '.join(args)}: {done.stderr.strip()}")
     return done.stdout.strip() if done.returncode == 0 else ""

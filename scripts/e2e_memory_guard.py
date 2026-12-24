@@ -230,7 +230,7 @@ def pid_is_gone(pid: int) -> bool:
 def kill_tree(root: int) -> list[int]:
     """End the process `root` and everything below it; return the pids that were ended."""
     if sys.platform == "win32":
-        done = subprocess.run(["taskkill", "/T", "/F", "/PID", str(root)], capture_output=True, text=True, timeout=60, errors="replace")
+        done = subprocess.run(["taskkill", "/T", "/F", "/PID", str(root)], capture_output=True, text=True, encoding="utf-8", timeout=60, errors="replace")
         return sorted(set(taskkill_pids(done.stdout + done.stderr)) | {root})
     # Freeze what is there first, and look again: a process that forks between the look and the kill must be in the set, and the tree must stay linked by
     # PPid (a child of a killed parent would go to init and be lost to the walk). Then kill all at once.

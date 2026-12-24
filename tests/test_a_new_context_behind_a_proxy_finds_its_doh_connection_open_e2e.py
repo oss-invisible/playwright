@@ -181,16 +181,16 @@ def _start_proxy(lab: Lab, kind: str, name: str, udp: str, credentials: bool, fo
 
 
 @contextlib.contextmanager
-def _ours_browser(lab: Lab, kind: str, model: Path, directory: Path, found: Echoes) -> Iterator[Tuple[Any, lab_of.LabProxy, List[lab_of.LabProxy]]]:
+def _ours_browser(lab: Lab, kind: str, model: Path, directory: Path, found: Echoes, prefs: Optional[Dict[str, Any]] = None) -> Iterator[Tuple[Any, lab_of.LabProxy, List[lab_of.LabProxy]]]:
     """Ours launched as the product launches it behind the lab proxy P1 of ``kind`` (the proxy is the core's, the provider is the FakeDoh's): ``(browser, P1, proxies)``. No zone and no language are given: the core asks where
     it leaves from through the proxy, and the authorities of the echoes and of the lab are the ones it is given for that question (``REQUESTS_CA_BUNDLE``, as the dual-stack lab gives it), for the length of the session. ``proxies``
-    is the list of proxies stopped after the browser ended: a case that starts another proxy appends it."""
+    is the list of proxies stopped after the browser ended: a case that starts another proxy appends it. ``prefs`` are the preferences one case adds to those of the provider."""
     launch_proxy = _start_proxy(lab, kind, kind, dsp.UDP_NONE, False, found)
     proxies = [launch_proxy]
     try:
         profile = cells.copy_trust_model(model, directory / "profile-ours")
         session = EndingPlaywright(42, headless=True, proxy={"server": "%s://127.0.0.1:%d" % (kind, launch_proxy.port)}, humanize=False, show_cursor=False,
-                                   extra_prefs=lab.provider_prefs(), binary_path=os.environ.get("INVPW_BINARY_PATH") or None, profile_dir=profile)
+                                   extra_prefs={**lab.provider_prefs(), **(prefs or {})}, binary_path=os.environ.get("INVPW_BINARY_PATH") or None, profile_dir=profile)
         with mock.patch.dict(os.environ, {cells.CA_BUNDLE_VARIABLE: str(found.bundle)}), session as launched:
             root = launched.browser
             session._patch_new_context_defaults(root)
@@ -298,7 +298,11 @@ def test_a_context_made_without_a_page_opens_no_doh_tunnel(kind, lab, echoes, tr
     """Ours behind P1, a context A made with no proxy of its own and no page: the launch proxy P1 records no DoH tunnel since A was made. The event that closes the observation is the ``load`` of a page of a context B made
     afterwards with a proxy P2 of its own (the same kind, with the login it is given): a warm-up of A, if the engine started one when A is made, starts before the proxy of B is set, and the load of B ends after it."""
     questions_before_launch = len(lab.doh.queries)
-    with _firefox_log(monkeypatch, request, tmp_path), _ours_browser(lab, kind, trust_model, tmp_path, echoes) as (root, launch_proxy, proxies):
+    # The tunnels of P1 are told apart only by the time they were recorded, so a second connection of the launch must not exist. Firefox opens one, a backup, when the first is not connected after
+    # network.http.connection-retry-timeout (250 ms, modules/libpref/init/all.js:1197): on this build the connections go through DnsAndConnectSocket, not Happy Eyeballs (network.http.happy_eyeballs_enabled is
+    # @IS_NIGHTLY_BUILD@, modules/libpref/init/StaticPrefList.yaml:17339-17341; netwerk/protocol/http/ConnectionAttemptPool.cpp:43), and that class arms the timer (netwerk/protocol/http/DnsAndConnectSocket.cpp:310-327,
+    # also when a transaction claims a speculative connection, :915) only when the pref is not zero. Only this case sets it: a warm-up of A would still open its own first connection, which the assertion counts.
+    with _firefox_log(monkeypatch, request, tmp_path), _ours_browser(lab, kind, trust_model, tmp_path, echoes, prefs={"network.http.connection-retry-timeout": 0}) as (root, launch_proxy, proxies):
         context_proxy = _start_proxy(lab, kind, kind + "-context", dsp.UDP_NONE, True, echoes)
         proxies.append(context_proxy)
         # The start of the observation is an event too: the launch does a lookup of its own through P1 and keeps its DoH connection open, and its tunnel is not the context's. The FakeDoh got the first question of the launch

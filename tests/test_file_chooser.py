@@ -115,6 +115,24 @@ def test_expect_file_chooser_receives_the_event(firefox_binary, local_page):
 
 
 @pytest.mark.e2e
+def test_the_same_input_opens_a_second_chooser(firefox_binary, local_page):
+    """No native picker is left open behind the intercepted one.
+
+    The event alone does not prove it: the engine says `file-input-picker-opening`
+    before it decides whether to open the dialog. While a native picker is running
+    Gecko refuses the next one on the same input ("Just one nsIFilePicker is
+    allowed") without saying anything, so a second click gives no second chooser.
+    """
+    with InvisiblePlaywright(seed=42, binary_path=firefox_binary) as browser:
+        page = browser.new_page()
+        page.goto(local_page, wait_until="load")
+        for turn in (1, 2):
+            with page.expect_file_chooser(timeout=30000) as info:
+                page.click("#b")
+            assert info.value.element is not None, turn
+
+
+@pytest.mark.e2e
 def test_the_chosen_files_arrive_at_the_page(firefox_binary, local_page,
                                               sample_file):
     """It is not enough for the event to fire: the file must actually reach the DOM.

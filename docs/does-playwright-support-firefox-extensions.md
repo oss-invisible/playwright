@@ -107,6 +107,11 @@ own, ordinary "the profile already has this installed" behavior, the same mechan
 real desktop Firefox uses, reached through the persistent-profile option this project
 already exposes for other reasons.
 
+Two things differ from editing a profile by hand:
+
+- Your own preferences go in `extra_prefs`. `user.js` in the profile is rewritten on every launch, so a line you add to it is gone on the next one.
+- An `.xpi` copied into the profile's `extensions` folder stays disabled until you enable it in `about:addons`. This is Firefox's own rule for add-ons dropped into a profile (`extensions.autoDisableScopes`, 15 by default).
+
 ## The signature question, and why to test it rather than assume it
 
 A release build of Firefox enforces that extensions be signed by Mozilla, and the

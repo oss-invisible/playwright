@@ -140,10 +140,7 @@ jitter disappears.
 The chart is the trap. It looks like the richest data on the page, and it is the only
 part you cannot read. The line is painted onto a `<canvas>`, and a canvas exposes pixels,
 not numbers: there is no text to select, no element per data point, nothing `inner_text`
-can reach. A screenshot of it is an image, and on this build even those pixels carry a
-per-session noise layer by design, which is
-[why a Playwright screenshot can come back looking noisy](playwright-screenshot-returns-noise.md)
-and [why the canvas fingerprint is not stable across identities](canvas-fingerprint-noise.md).
+can reach. A screenshot of it is an image, not a series of numbers.
 
 The number series the chart was drawn from arrived over the network as an array, usually
 one request for a range of candles when the page loads or when you switch the range
