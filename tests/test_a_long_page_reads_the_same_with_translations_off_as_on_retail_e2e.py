@@ -2,7 +2,8 @@
 
 The product sets ``browser.translations.enable`` to false; retail has it true. With it on, the Translations actor runs on every http load, on the main thread of the content process. A page
 cannot read the pref, so what could tell the two apart is what the actor does: the document, the requests the server sees, and time. All three are read here, on ours and on retail Firefox
-159 (the reference of ``tests/_retail_reference.py``, driven by Marionette alone), one browser at a time, the reference first, on one local server.
+159 (the reference of ``tests/_retail_reference.py``, driven by Marionette alone). Both browsers are open and their loads go in turn, one of retail and one of ours, so the load of the
+machine at one moment falls on the two alike; each browser has a local server of its own, so a request is counted for the browser that made it.
 
 THE PAGE. ``lang="fr"``, long text in French, German and Italian, no subresource. It records itself: its ``outerHTML`` 0, 2 and 10 seconds after ``load``, the entry of its navigation, the
 long tasks it is told of (``PerformanceObserver``; the entry types a browser supports are part of the record) and the longest gap between two turns of a ``setTimeout(0)`` chain over the
@@ -17,7 +18,7 @@ from __future__ import annotations
 
 import threading
 from http.server import BaseHTTPRequestHandler
-from typing import Any, Dict, List
+from typing import Any, Callable, Dict, List
 
 import pytest
 from _retail_reference import Driver, PlaywrightDriver, RetailDriver, RetailSession, retail_executable
@@ -66,7 +67,7 @@ READ_JS = """(() => { const n = performance.getEntriesByType('navigation')[0];
 
 
 class _Site:
-    """The one local server of the twin; ``requests`` is the path of every request, in the order of arrival."""
+    """The local server of one browser of the twin; ``requests`` is the path of every request, in the order of arrival."""
 
     def __init__(self) -> None:
         self.requests: List[str] = []
@@ -107,16 +108,20 @@ class _Site:
         return "http://127.0.0.1:%d%s" % (self._server.server_address[1], path)
 
 
-def _measure(site: _Site, driver: Driver) -> Dict[str, Any]:
-    """``LOADS`` loads of the page, each in a page of its own, with the requests the server saw for them."""
-    first = len(site.requests)
-    loads = []
-    for _ in range(LOADS):
-        with _fresh_page(driver) as page:
-            page.goto(site.url("/page"))
-            wait_until(lambda: page.eval("window.probe.done"), DEADLINE_S, lambda: page.wait_for_timeout(100))
-            loads.append(page.eval(READ_JS))
-    return {"loads": loads, "requests": sorted(site.requests[first:])}
+def _load(site: _Site, driver: Driver) -> Dict[str, Any]:
+    """One load of the page in a page of its own."""
+    with _fresh_page(driver) as page:
+        page.goto(site.url("/page"))
+        wait_until(lambda: page.eval("window.probe.done"), DEADLINE_S, lambda: page.wait_for_timeout(100))
+        return page.eval(READ_JS)
+
+
+def _reference(step: Callable[[], Any]) -> Any:
+    """A step on retail: whatever stops it stops no finding about ours."""
+    try:
+        return step()
+    except Exception as exc:        # noqa: BLE001
+        raise BrokenControl("BROKEN CONTROL, no finding about ours: retail Firefox 159 could not be driven: %s: %s" % (type(exc).__name__, exc)) from exc
 
 
 def _verdict(retail: Dict[str, Any], ours: Dict[str, Any]) -> List[str]:
@@ -147,25 +152,32 @@ def _verdict(retail: Dict[str, Any], ours: Dict[str, Any]) -> List[str]:
 def test_a_long_page_in_another_language_reads_as_on_retail(firefox_binary, monkeypatch, request):
     monkeypatch.setenv("MOZ_REMOTE_ALLOW_SYSTEM_ACCESS", "1")
     executable = retail_executable()
-    with _Site() as site:
+    with _Site() as retail_site, _Site() as ours_site:
+        session = RetailSession(executable, CASES[CASE][0])
+        _reference(session.__enter__)
         try:
-            with RetailSession(executable, CASES[CASE][0]) as session:
-                driver = RetailDriver(session)
-                retail_pref = driver.chrome.script(PREF_JS)["value"]
-                retail = _measure(site, driver)
-        except Exception as exc:        # noqa: BLE001  whatever stops the reference stops no finding about ours
-            raise BrokenControl("BROKEN CONTROL, no finding about ours: retail Firefox 159 could not be driven: %s: %s" % (type(exc).__name__, exc)) from exc
-        if retail_pref is not True:
-            raise BrokenControl("BROKEN CONTROL, no finding about ours: the retail profile has %s = %r" % (PREF, retail_pref))
-        with launch_case(firefox_binary, CASE, extra_args=MARIONETTE_ARGS, extra_prefs={"marionette.port": 0}) as browser:
-            context = browser.new_context()
-            page = context.new_page()
-            chrome = Chrome(page)
-            try:
-                ours_pref = chrome.script(PREF_JS)["value"]
-                ours = _measure(site, PlaywrightDriver(page, chrome))
-            finally:
-                chrome.close()
+            retail_driver = _reference(lambda: RetailDriver(session))
+            retail_pref = _reference(lambda: retail_driver.chrome.script(PREF_JS)["value"])
+            if retail_pref is not True:
+                raise BrokenControl("BROKEN CONTROL, no finding about ours: the retail profile has %s = %r" % (PREF, retail_pref))
+            with launch_case(firefox_binary, CASE, extra_args=MARIONETTE_ARGS, extra_prefs={"marionette.port": 0}) as browser:
+                context = browser.new_context()
+                page = context.new_page()
+                chrome = Chrome(page)
+                try:
+                    ours_pref = chrome.script(PREF_JS)["value"]
+                    ours_driver = PlaywrightDriver(page, chrome)
+                    retail_loads: List[Dict[str, Any]] = []
+                    ours_loads: List[Dict[str, Any]] = []
+                    for _ in range(LOADS):
+                        retail_loads.append(_reference(lambda: _load(retail_site, retail_driver)))
+                        ours_loads.append(_load(ours_site, ours_driver))
+                finally:
+                    chrome.close()
+        finally:
+            _reference(lambda: session.__exit__(None, None, None))
+        retail = {"loads": retail_loads, "requests": sorted(retail_site.requests)}
+        ours = {"loads": ours_loads, "requests": sorted(ours_site.requests)}
     _keep(request.node.name, {"retail": retail, "ours": ours, "pref": {"retail": retail_pref, "ours": ours_pref}})
     problems = _verdict(retail, ours)
     assert not problems, "a long page in another language (%s: retail %r, ours %r) does not read as on retail Firefox 159:\n  %s" % (PREF, retail_pref, ours_pref, "\n  ".join(problems))
