@@ -14,13 +14,14 @@ from __future__ import annotations
 import base64
 
 import pytest
+import sys
 
 from _stock_twin import both, run_twin
 from webfont_probe import a_font_file
 from _window_origin import CASES
 
-# wall_clock: a reference that reads the focus has the desktop of the job alone (one desktop has one foreground window)
-pytestmark = [pytest.mark.e2e, pytest.mark.wall_clock]
+# wall_clock: a reference that reads the focus has the desktop of the job alone (on Windows one desktop has one foreground window; on Linux each session has its own X display)
+pytestmark = [pytest.mark.e2e, *([pytest.mark.wall_clock] if sys.platform == "win32" else [])]
 
 PAGE = """<!doctype html><meta charset=utf-8><style>html,body{margin:0}
 div{position:absolute;width:200px;height:120px;border-style:solid;border-width:12px 4px 4px 20px;background:#aaa}
