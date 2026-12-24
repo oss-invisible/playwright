@@ -6,11 +6,34 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [77.66.0] - 2026-12-24
+
 ### Changed
 - `fetch` downloads the GeoIP database too, so an image prepared with `fetch` has everything a launch reads (#635). A failed download is a
   warning.
 - `new_context(screen=...)` with a screen other than the one the seed declares is now refused with an error naming both sizes. Before, the
-  value was ignored without a word and a page read the seed's screen. Leave `screen` out, or pin the screen at launch.
+  value was ignored without a word and a page read the seed's screen. Leave `screen` out, or pin the screen at launch. This includes
+  `new_context(**devices["Desktop Firefox"])`, which carries a 1920x1080 screen.
+- `selectors.register()` is now refused with an error, also for a standard client connected to `launch_server()`. Before, the call
+  succeeded and the first selector that named the engine found nothing.
+- A `position` given to click, hover or drag is measured from the element's padding box, as in Playwright; it was measured from the
+  border box. On an element with a border the point moves in by the left and top border.
+- `invisible-core` used on its own now accepts `viewport`, and the screen is chosen among the ones whose content area holds the page
+  size asked for.
+- A launch can now ask Mozilla for the certificate state (intermediates, OneCRL, CRLite), as Firefox does: at most once a day, and
+  after a try that failed at most once an hour. With `STEALTHFOX_SECURITY_STATE` set it asks nothing. Known limit: the request is made
+  by the Python process, not through the proxy of the launch, so once a day and at the first launch the certificate data are
+  downloaded from Mozilla directly.
+- `has_touch=True` is refused with an error when the browser declares a PC without a touch screen (`hardware.max_touch_points` is
+  `0`, as for every persona), and `tap()` is refused with a message: a tap is not yet made as a finger on a screen makes it. Use
+  `click()` instead.
+- A `route.continue_()` or `route.fallback()` URL of another protocol is refused before the browser hears of it.
+- `page.query_selector(selector, strict=True)` and `eval_on_selector(..., strict=True)` now raise the strict mode violation when the
+  selector matches several elements; they took the first one.
+- On Windows, a profile folder path longer than 208 characters is refused with an error that says the limit; before, the browser
+  exited with code 1 and no reason.
+- Preferences composed by an older `invisible-core` and given as `firefox_user_prefs` to a plain Playwright launch are refused:
+  compose them again.
 
 ### Fixed
 - A cookie from `context.cookies()` or `storage_state()` has Playwright's fields only, so `add_cookies` takes it back. It carried two
@@ -24,6 +47,89 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   the centre of the box.
 - The files a context downloaded are removed when it closes, as with Playwright; before, they stayed on disk until the session ended. What a
   client then asks of one of those downloads is answered that the target was closed.
+- `drag_and_drop` honours `source_position` and `target_position`, which were dropped without a word. Without them, with `humanize`
+  on, it presses and releases where a hand would, not on the exact centre of each element; on a child frame it now looks for the two
+  elements in that frame.
+- `browser.close()` now emits `close` on every page and context before `disconnected`, as Playwright does. Before, `page.is_closed()`
+  stayed false and a wait for the `close` event never returned.
+- An exception inside a `with page.expect_...()` block of the sync API no longer leaves the event loop marked as running, so the next
+  `sync_playwright()` in the same thread starts (#776).
+- A launch no longer hangs when the home directory cannot be written: the browser keeps its local application data in a folder
+  managed by the launcher.
+- Behind a proxy whose certificate authority is only in the system store, the measurement of the exit and the downloads now work, as
+  the browser does.
+- A browser process left over under a reused process id is now always found and closed.
+- Behind an exit with a single address family, the UDP measurement ends as soon as the answer arrives and sends no extra requests
+  through the proxy.
+- When the exit address has no country, the session language follows the country of the declared timezone instead of en-US.
+- A call waiting on a page that closes under it, as a click that runs `window.close()`, ends at once with `TargetClosedError`, as in
+  Playwright, and so does a `goto` in that page. The click raised "the page did not handle mouse event" 5 s later. Any call whose
+  page, context or browser is gone now answers with `TargetClosedError` and Playwright's message.
+- `ElementHandle.wait_for_selector` waits for the selector inside the element, as in Playwright. It answered that the method was not
+  implemented.
+- `fetch` downloads the GeoIP database too, so an image prepared with `fetch` has everything a launch reads (#635). A failed download
+  is a warning.
+- A click, hover, check or other action that waits for the element to be stable now brings its tab to the front before waiting, not
+  with the first mouse event after it. On a page covered by other tabs it took seconds, and with many covered tabs that animate it
+  failed with a `TimeoutError`.
+- The checks made through the proxy before a launch now look to the proxy as the browser does.
+- `goto` on a site without https returns the http page it ends on, instead of failing with `NS_BINDING_ABORTED` while the page opens.
+- On Linux the browser now behaves as the Windows build where a page can tell: a middle click autoscrolls and does not paste the host
+  selection, a service worker has `navigator.gpu`, and the scrollbar, fullscreen and loading preferences have the Windows values.
+- On Linux, a headless launch starts again on Debian 11 and RHEL 9, whose Xvfb refused an option the launcher passed.
+- On Linux a launch works with a read-only cache or a home that cannot be written, and when system libraries are missing the error
+  names them with the command that installs them.
+- `response.body()` waits for the end of the response however late it is, as Playwright does; after 10 s it failed with
+  "request not found".
+- A browser served with `launch_server` no longer holds the other commands, for up to 20 s, while it checks the exit of a new
+  context; a context whose client left while it was being made is closed.
+- The reply of a command now comes after the calls of exposed functions and the file choosers the page raised before it:
+  `page.evaluate()` could return before the exposed function had run.
+- A command whose page, context or browser closes while it runs raises `TargetClosedError`, not an internal "cannot find session"
+  error.
+- `expect_navigation` on a frame already detached rejects at once instead of running to its timeout.
+- No more random `dictionary changed size during iteration`, from closing a context while a download arrives or from a read right
+  after `goto`.
+- `get_default_stealth_prefs(seed, ...)` given as `firefox_user_prefs` to a plain Playwright launch through the package's server
+  starts the machine of that seed; screen and viewport were those of another one.
+- A download of the browser that trickles now meets its deadline instead of never ending.
+- On Windows, closing the browser waits until its processes have really ended before the profile is removed.
+- `page.content()` keeps the `<html>` element and its attributes (`lang`, `class`, `data-*`).
+- The pipe of the browser's output is closed; one stayed open in the launching process for each launch.
+- A context made with no position of its own is born with the position of the session and follows the persona file.
+- A `goto` that runs out of time raises Playwright's `Timeout <n>ms exceeded.`, and one whose frame is removed ends with
+  `Frame was detached` instead of waiting for its timeout.
+- A page that starts another navigation while it loads no longer makes a `goto` or a load wait lose the load states of the current
+  document.
+- Two calls made together (`asyncio.gather`) of `evaluate`, `evaluate_handle`, `query_selector`, `query_selector_all`,
+  `locator.count()` or `wait_for_function` answer in the order the browser ran them, as with Playwright.
+- `page.wait_for_function(polling=N)` waits N milliseconds between two evaluations; a polling interval of zero or less, `nan` or
+  `inf` is refused.
+- `request.redirected_from` and `redirected_to` link the hops of a redirect, as in Playwright; both were `None`. `response.text()`
+  and `body()` of a redirect raise Playwright's "Response body is unavailable for redirect responses".
+- An event that arrives together with another one is no longer lost by a wait armed on the first.
+- `expect()` through a `frame_locator` whose `<iframe>` is not in the page yet waits for it, as Playwright does, instead of failing at
+  once.
+- `element_handle.owner_frame()` answers the frame of the element's own document, also for a handle taken in another frame.
+- `locator.normalize()` answers the selector Playwright generates for the element and for each `<iframe>` above it, and fails when
+  nothing matches. It answered the selector it was given.
+- After `selectors.set_test_id_attribute()`, the selectors Playwright writes (a strict mode violation, `locator.normalize()`) name test
+  ids by that attribute, not by `data-testid`.
+- The documentation for the official Playwright client no longer passes `firefox_user_prefs`, which the browser refuses; it gives the
+  client a profile written by `invisible-core`.
+- When the browser process dies, the client is told the browser ended (`disconnected` fires) and the downloads under way fail with the
+  closed-target error. Before, nothing was told and a wait on a download never ended.
+- A launch cancelled as the browser starts no longer leaves a background thread of the persona file running.
+
+### Known limits
+- On a network that silently drops connections, the first page of a profile that has never been started opens after 30 s, as in a
+  retail Firefox at its first start (it waits for its first-startup tasks).
+- On a page that is not in the foreground, the first key can be lost.
+- With the two calls ordered above, `click`, `goto` and the other actions, `eval_on_selector`, `eval_on_selector_all`,
+  `element_handle.query_selector_all` and `wait_for_selector` are not ordered yet; over `launch_server` the order in which two calls
+  are sent is not guaranteed.
+- `storage_state()` answers an empty `origins` list: the `localStorage` of the origins is not saved, and `set_storage_state()` refuses a
+  state that carries it.
 
 ## [77.65.2] - 2026-12-22
 
