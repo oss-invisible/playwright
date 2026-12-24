@@ -11,7 +11,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2025, ubuntu-24.04]
+        os: [windows-2025]
+        shard: [1, 2, 3, 4]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     defaults:
@@ -41,9 +42,9 @@ jobs:
           { echo "INVPW_BINARY_PATH=$FF"; echo "STEALTHFOX_E2E_BINARY=$FF"; echo "INVISIBLE_SEAL_FILE=$SEAL"
             echo "INVISIBLE_CORE_PIN=allow"; echo "INVISIBLE_CORE_AUTOFIX=off"; } >> "$GITHUB_ENV"
       - name: The bypass_csp test with the counted reports, ten times
-        timeout-minutes: 15
+        timeout-minutes: 25
         run: |
-          for i in $(seq 1 20); do
+          for i in $(seq 1 50); do
             if [ "$RUNNER_OS" = Linux ]; then
               xvfb-run -a python -m pytest -q -vv -p no:cacheprovider -o addopts='' tests/test_bypass_csp_e2e.py || echo FAILED-ITERATION
             else

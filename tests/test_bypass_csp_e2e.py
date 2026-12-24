@@ -154,6 +154,11 @@ class _Server:
         self.server.shutdown()
 
 
+def shown(*seen) -> str:
+    """The message of a failed count: every report, one by line."""
+    return "\n".join(repr(x) for part in seen for x in (part if isinstance(part, list) else [part]))
+
+
 @pytest.mark.e2e
 def test_bypass_csp_lets_the_client_through_and_leaves_the_page_policy_in_force(firefox_binary):
     from invisible_playwright import InvisiblePlaywright
@@ -177,7 +182,7 @@ def test_bypass_csp_lets_the_client_through_and_leaves_the_page_policy_in_force(
                 # the page heard, plus the ones it cannot hear: a quiet spell does not say that the last report has arrived.
                 expected = len(without["violations"]) + UNHEARD if path == "/header" else 0
                 sent = site.reports_settled(before + expected) - before
-                assert sent == expected, (path, expected, without["violations"], site.reports[before:])
+                assert sent == expected, shown(path, expected, without["violations"], site.reports[before:])
                 # the baseline is a policy that holds
                 assert without["inline"] is False and without["appended"] is False and without["eval"] == "EvalError"
                 assert without["violations"], "%s: the page saw no violation" % path
@@ -187,12 +192,12 @@ def test_bypass_csp_lets_the_client_through_and_leaves_the_page_policy_in_force(
                 assert page.evaluate("() => [window.ext === undefined, window.added === undefined]") == [True, True]
                 # the two refused tags are reported too: those reports belong to this context, so they arrive before the next count starts
                 refused = 2 if path == "/header" else 0
-                assert site.reports_settled(before + sent + refused) - before == sent + refused, (path, site.reports[before:])
+                assert site.reports_settled(before + sent + refused) - before == sent + refused, shown(path, sent, site.reports[before:])
                 context.close()
 
                 context, page, lifted, before = load(browser, path, bypass_csp=True)
                 assert lifted == without, "%s: bypass_csp=True changed what the page reads of its own policy" % path
-                assert site.reports_settled(before + sent) - before == sent, (path, sent, site.reports[before:])
+                assert site.reports_settled(before + sent) - before == sent, shown(path, sent, site.reports[before:])
 
                 seen = page.evaluate("() => window.violationsNow()")
                 tags = [page.add_script_tag(url=other.base + "/ext.js"),
@@ -222,7 +227,7 @@ def test_bypass_csp_lets_the_client_through_and_leaves_the_page_policy_in_force(
                 again = page.evaluate("() => window.report()")
                 assert again["eval"] == "EvalError"
                 repeated = len(again["violations"]) - len(lifted["violations"]) + UNHEARD if path == "/header" else 0
-                assert site.reports_settled(before + sent + repeated) - before == sent + repeated, (path, site.reports[before:])
+                assert site.reports_settled(before + sent + repeated) - before == sent + repeated, shown(path, sent, repeated, site.reports[before:])
 
                 markup = "<!doctype html><p id=w>written</p><script>window.written = 1</script>"
                 with pytest.raises(Error, match="bypass_csp"):
