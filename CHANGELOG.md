@@ -44,7 +44,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   first command to the browser. On a loaded machine it could leave tens of milliseconds late, so a
   request let go with `route.continue_()` just before it could get its response before the page closed.
 - What answers something the browser is holding (`route.continue_()`, `fulfill()`, `abort()`, `fallback()`, `dialog.accept()`,
-  `dialog.dismiss()`) reaches the browser before a `page.close()` asked after it. It could be overtaken by the close and never sent.
+  `dialog.dismiss()`) reaches the browser before a `page.close()` sent after it. It could be overtaken by the close and never sent.
+  When the two are started at once (`asyncio.gather(route.continue_(), page.close())`) the client sends the close first, as
+  Playwright's does, and the request may not be sent.
 - On Windows, the text a page draws on a canvas is no longer moved to a fixed table of levels, so in all but a few cases it has the
   pixels Firefox draws on Windows 11.
 - `storage_state()` answers U+FFFD for a surrogate that has no pair in a `localStorage` name or value, as Playwright does.
