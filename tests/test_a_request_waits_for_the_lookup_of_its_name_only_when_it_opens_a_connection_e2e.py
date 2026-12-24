@@ -196,14 +196,14 @@ def _as_direct(readings: List[Dict[str, Any]]) -> bool:
 
 
 def _as_a_proxy(readings: List[Dict[str, Any]]) -> bool:
-    """Whether every request reads the tunnel between ``requestStart`` and ``responseStart``, and at most half of the new names read a connection phase (retail read one on 2 of 8)."""
-    return all(r.get("held") for r in readings) and sum(bool(r.get("opened")) for r in readings) <= len(readings) // 2
+    """Whether every request reads the tunnel between ``requestStart`` and ``responseStart``, and no connection phase holds it (a phase of 1 ms, against a tunnel of ``CONNECT_S``, is there or not by the rounding of the clock: retail read one on 2 of 8 and on 5 of 8 new names)."""
+    return all(r.get("held") and r.get("connect", 0) < CONNECT_S * 1000 / 2 for r in readings)
 
 
 @pytest.mark.parametrize("road", ["http", "socks5"])
 def test_behind_an_http_proxy_the_request_is_stamped_after_the_tunnel_as_on_a_direct_connection(road, lab, retail_direct_stamps, trust_model, tmp_path):
     """The declared difference with retail behind the same proxy. Retail Firefox 159 behind an HTTP proxy stamps ``requestStart`` when it sends the CONNECT: the page reads the tunnel between ``requestStart`` and
-    ``responseStart``, and on most new names no connection phase. Ours behind it reads as retail connected directly: a connection phase on every new name, and the answer right after ``requestStart``. Red if retail
+    ``responseStart``, and a connection phase that does not hold the tunnel. Ours behind it reads as retail connected directly: a connection phase on every new name, and the answer right after ``requestStart``. Red if retail
     stops doing it behind the HTTP proxy, if it does it connected directly or behind SOCKS5, or if ours does it on either road. stock-test: tests/test_a_request_waits_for_the_lookup_of_its_name_only_when_it_opens_a_connection_e2e.py::test_behind_an_http_proxy_the_request_is_stamped_after_the_tunnel_as_on_a_direct_connection"""
     with stock_page(lab, road) as (evaluate, pause, proxy):
         proxy.answer_after(lab.site_port, CONNECT_S, 0.0)
