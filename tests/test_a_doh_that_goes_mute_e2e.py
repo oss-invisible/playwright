@@ -9,7 +9,7 @@ from __future__ import annotations
 import time
 
 import pytest
-from invisible_playwright._errors import Error as PlaywrightError
+from invisible_playwright._pw._impl._errors import Error as PlaywrightError
 
 import _doh_servers as ds
 from _doh_servers import DohGateway, confirmation_ns
@@ -18,7 +18,7 @@ from _lab_pki import LabCa, add_ca_to_profile
 from _socks_servers import EXIT, declare_exit, forget_exit
 from test_doh_through_the_proxy_e2e import (_demand_the_trap, _launch, _road_of_the_launch, _text, _why)
 
-pytestmark = [pytest.mark.e2e, pytest.mark.usefixtures("the_udp_line")]
+pytestmark = [pytest.mark.e2e, pytest.mark.wall_clock, pytest.mark.usefixtures("the_udp_line")]
 
 #: A goto on a road that can go by name ends in this many seconds: two rounds of the time of a lookup (1.5 s each) and the margin of a runner. Before the fix it took 60 s.
 BY_NAME_S = 12

@@ -17,14 +17,20 @@ WITHOUT_THE_TARGET = "-ScreenAvailToResolution,-MaxTouchPointsCollapse"
 
 SURFACE = """() => [typeof DeviceMotionEvent, typeof DeviceOrientationEvent, 'ondevicemotion' in window,
                   'ondeviceorientation' in window, 'ondeviceorientationabsolute' in window]"""
-LISTEN = """() => new Promise(done => {
+#: Resolves after ``ms``; with ``until``, as soon as both events have arrived (``ms`` is then only the deadline of the wait).
+LISTEN = """([ms, until]) => new Promise(done => {
     const seen = {devicemotion: 0, deviceorientation: 0};
-    for (const type in seen) addEventListener(type, () => seen[type]++);
-    setTimeout(() => done(seen), 1000);
+    for (const type in seen) addEventListener(type, () => {
+        seen[type]++;
+        if (until && seen.devicemotion && seen.deviceorientation) done(seen);
+    });
+    setTimeout(() => done(seen), ms);
 })"""
+QUIET = [1000, False]
+ARRIVES = [30000, True]
 
 
-def _read(binary, extra):
+def _read(binary, extra, listen):
     from invisible_playwright import InvisiblePlaywright
 
     with InvisiblePlaywright(seed=42, binary_path=binary, headless=True, humanize=False,
@@ -32,14 +38,14 @@ def _read(binary, extra):
         page = browser.new_page()
         page.route(URL, lambda route: route.fulfill(content_type="text/html", body="<!doctype html>"))
         page.goto(URL, timeout=30000)
-        return page.evaluate(SURFACE), page.evaluate(LISTEN)
+        return page.evaluate(SURFACE), page.evaluate(LISTEN, listen)
 
 
 def test_a_listening_page_gets_no_motion_event_and_keeps_the_interfaces(firefox_binary):
-    surface, seen = _read(firefox_binary, {})
+    surface, seen = _read(firefox_binary, {}, QUIET)
     assert surface == ["function", "function", True, True, True]
     assert seen == {"devicemotion": 0, "deviceorientation": 0}
     control_surface, control = _read(
-        firefox_binary, {"privacy.baselineFingerprintingProtection.overrides": WITHOUT_THE_TARGET})
+        firefox_binary, {"privacy.baselineFingerprintingProtection.overrides": WITHOUT_THE_TARGET}, ARRIVES)
     assert control_surface == surface
     assert control["devicemotion"] > 0 and control["deviceorientation"] > 0, control
