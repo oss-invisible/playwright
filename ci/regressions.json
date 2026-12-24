@@ -7541,5 +7541,16 @@
   "fix": "oss-invisible/firefox_antidetect_patch@1cee4b22b58ce4a42ebdbaf27dd3a42ea17d2afb",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_a_core_goes_to_the_worker_that_launched_its_pid.py::test_the_test_that_ends_first_leaves_the_core_of_another_worker",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the folder of the cores is one for every worker of pytest-xdist, so the test that ended first read and removed the core of a browser another worker had launched: it went red with a crash that was not its own, and the test that crashed reported nothing about it (run 51590786889, job 159455942283)",
+  "fix": "oss-invisible/playwright@91385a8d282a9ed354f418022f1e4a922d203b4b",
+  "pr": "oss-invisible/playwright#821",
+  "added": "2026-12-24"
  }
 ]
