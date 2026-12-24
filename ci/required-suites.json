@@ -952,6 +952,7 @@
    "tests/test_nothing_is_announced_under_a_parent_that_is_gone.py",
    "tests/test_official_suite_judge.py",
    "tests/test_official_suite_trace.py",
+   "tests/test_our_browser_reads_focus_without_marionettes_test_mode.py",
    "tests/test_page_close_ends_at_the_engine_s_detach.py",
    "tests/test_page_number_follows_the_call.py",
    "tests/test_persistent_profile_keeps_state.py",
@@ -1491,6 +1492,7 @@
    "tests/test_nothing_is_announced_under_a_parent_that_is_gone.py",
    "tests/test_official_suite_judge.py",
    "tests/test_official_suite_trace.py",
+   "tests/test_our_browser_reads_focus_without_marionettes_test_mode.py",
    "tests/test_page_close_ends_at_the_engine_s_detach.py",
    "tests/test_page_number_follows_the_call.py",
    "tests/test_persistent_profile_keeps_state.py",
@@ -1938,7 +1940,7 @@
   "os": [
    "linux"
   ],
-  "min_tests": 246,
+  "min_tests": 245,
   "needs_retail": [
    "linux"
   ],
@@ -2024,7 +2026,6 @@
    "tests/test_the_math_of_a_page_is_the_retail_windows_one_e2e.py",
    "tests/test_the_orientation_lock_is_refused_as_on_a_declared_machine_e2e.py",
    "tests/test_the_parent_methods_of_the_window_origin_are_not_exposed_to_a_page_e2e.py",
-   "tests/test_the_release_of_a_click_leaves_the_popup_as_on_retail_e2e.py",
    "tests/test_the_shutdown_ping_leaves_by_the_background_task_e2e.py",
    "tests/test_the_storage_quota_is_the_one_the_browser_enforces_e2e.py",
    "tests/test_ua_widget_not_selectable.py",

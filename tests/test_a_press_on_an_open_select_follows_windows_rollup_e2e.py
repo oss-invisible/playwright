@@ -42,7 +42,7 @@ from typing import Any, Callable, Dict, Iterator, List, Tuple
 
 import pytest
 from _fission_frames import Sites, frame_of
-from _stock_twin import MARIONETTE_ARGS, Chrome
+from _stock_twin import MARIONETTE_ARGS, PRODUCT_FOCUS_PREFS, Chrome
 from _window_origin import CASES, DEADLINE_S, launch_case, observe, wait_for
 from test_a_select_dropdown_opens_at_its_element_e2e import CLOSE_JS
 
@@ -162,7 +162,7 @@ def ev(*rows: Tuple[str, str]) -> List[List[Any]]:
 def _session(firefox_binary: str, monkeypatch, case: str) -> Iterator[Tuple[Any, Chrome, Sites]]:
     """Our browser on ``case`` with the pages served, and the chrome of it: ``(browser, chrome, sites)``. The first page is kept open (the window the chrome session waits for)."""
     monkeypatch.setenv("MOZ_REMOTE_ALLOW_SYSTEM_ACCESS", "1")      # the chrome-scope reads
-    with Sites() as sites, launch_case(firefox_binary, case, extra_args=MARIONETTE_ARGS, extra_prefs={"marionette.port": 0}) as browser:
+    with Sites() as sites, launch_case(firefox_binary, case, extra_args=MARIONETTE_ARGS, extra_prefs={**PRODUCT_FOCUS_PREFS, "marionette.port": 0}) as browser:
         sites.route("A", "/page", PAGE)
         sites.route("A", "/cross", lambda handler: CROSS.replace("@FRAME@", sites.url("B", "/frame")))
         sites.route("B", "/frame", FRAME)

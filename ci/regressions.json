@@ -816,13 +816,13 @@
  {
   "test": "tests/test_the_release_of_a_click_leaves_the_popup_as_on_retail_e2e.py::test_the_release_of_a_click_leaves_the_popup_in_front_as_on_retail",
   "os": [
-   "linux",
    "windows"
   ],
   "defect": "the release of a click that opened a popup reached the opener by raising it, which a retail Firefox does not do",
   "fix": "oss-invisible/firefox_antidetect_patch@cacdcfbe0d9b819ca41956afffcdddb320adb2a7",
   "pr": "oss-invisible/playwright#0",
-  "added": "2026-12-23"
+  "added": "2026-12-23",
+  "why_os": "the retail reference of a popup is Firefox on Windows: on Linux without a window manager the retail popup takes no focus; ours is read there by the gesture test"
  },
  {
   "test": "tests/test_the_release_of_a_gesture_leaves_the_popup_in_front_e2e.py::test_the_release_leaves_the_popup_in_front",
@@ -6538,6 +6538,17 @@
   ],
   "defect": "a first click was lost under load: on the engine 77, with eight clients of one served browser, the page saw no event and document.hasFocus() was false, for 19, 25 and 24 clicks of 400 in the three arms (run 51477746274); on the engine 77 the first-click test is red on Linux (run 51492784201: 21, 26 and 20 of 400) and green on Windows; on the engine 78 this test has not run yet (run 51455658938 ran the load case only, about 250 clicks, none lost), and which of its pieces closed it is not isolated, so the fix named is the series commit of the engine that run measured",
   "fix": "oss-invisible/firefox_antidetect_patch@ec47acb9c16560b09a795c0c82dcb1eeca16c554",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_our_browser_reads_focus_without_marionettes_test_mode.py::test_no_launch_of_ours_reads_focus_under_marionettes_test_mode",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "launches of ours that read focus, keys or clicks started Marionette with focusmanager.testmode on, so a change of window activated in a later task and the key left before the focus, on a browser no user runs",
+  "fix": "oss-invisible/playwright@289435944e0618033072aca3f3c53cbff2aa1565",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-24"
  }
