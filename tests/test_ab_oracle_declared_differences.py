@@ -123,10 +123,10 @@ def judge(published, candidate, os_name="linux", declared=None, expected=RUN_VIS
 # -
 # Today's run, as data.
 
-#: The study the digest rows of the fonts are measured by; no test of this repo compares those bytes with retail yet.
+#: The tests that compare with retail the leaves the digest rows hold: the text, the blended canvases, the canvases of the realms of the ab page.
 TEXT_TEST = "tests/test_the_text_leaves_are_those_of_retail_e2e.py::test_the_text_leaves_are_those_of_retail"
 BLEND_TEST = "tests/test_the_text_leaves_are_those_of_retail_e2e.py::test_the_blended_text_is_that_of_retail"
-BOLD_TEST = "tests/test_the_synthetic_bold_is_that_of_retail_e2e.py::test_the_synthetic_bold_and_the_optical_sizes_are_those_of_retail"
+AB_TEST = "tests/test_the_ab_realm_canvases_are_those_of_retail_e2e.py"
 
 
 @pytest.mark.parametrize("os_name", ["linux", "windows"])
@@ -198,13 +198,13 @@ def test_the_live_rows_of_the_mouse_offsets_are_the_same_set_in_another_order():
     listed = "\n".join(sorted(r["os"] + " " + r["leaf"] for r in digests))
     assert hashlib.sha256(listed.encode()).hexdigest() == "475ea24423f49edadb46cec53013dcf7443fd02b89550db6344bd8f76d163166", "a leaf added to the digest rows, or taken out, is judged here"
     text = [r for r in digests if r["leaf"].startswith("text.")]
-    assert all(r["count"] > 0 and r["test"] == (BOLD_TEST if r["os"] == "linux" else TEXT_TEST) and "data/textleaves-20261224" in r["reason"] for r in text), "a digest row of a text leaf names the test of its system and its measure"
+    assert all(r["count"] > 0 and r["test"] == TEXT_TEST and "data/textleaves-20261224" in r["reason"] for r in text), "a digest row of a text leaf names the test that reads that leaf on retail, and its measure"
     blend = [r for r in digests if r["leaf"].startswith("blend.")]
     assert all(r["os"] == "windows" and r["test"] == BLEND_TEST and "data/blend-20261224" in r["reason"] for r in blend) and len(blend) == 18, "the blended canvases name their own test and measure"
     ab_rows = [r for r in digests if r not in text and r not in blend]
-    assert all(r["leaf"].startswith("ab.") for r in ab_rows)
+    assert all(r["leaf"].startswith("ab.") and r["test"] == AB_TEST for r in ab_rows), "a digest row of the ab page names the test that reads that leaf on retail"
     assert not [r["leaf"] for r in ab_rows if r["os"] == "windows" and r["leaf"].startswith("ab.context.") and r["leaf"].rsplit(".", 2)[1] == "canvas" and r["leaf"].rsplit(".", 1)[1] != "measure"], (
-        "no retail was read for the element canvas of a context whose language is not the browser's: it is not declared")
+        "the element canvas of a context of de-DE reads neither the retail of de-DE nor that of ja-JP (data/abcontext-20261224): open, not declared")
     assert any(r["os"] == "linux" and r["leaf"] == "text.pangram-a.Sitka Small" and r["cause"] == "F100" for r in digests), "Sitka Small reads as retail on Windows: on Linux only FreeType is left (F100)"
     families = sorted(r["os"] + " " + r["leaf"] for r in digests if "*" in r["leaf"])
     assert families == ["linux text.%s.*" % name for name in ("canvas", "char", "emoji", "fallback", "metrics")], "only the leaves FreeType draws are held by family"

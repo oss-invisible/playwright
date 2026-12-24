@@ -145,8 +145,8 @@ EXCLUDED = {
         (("windows",), "wrapper.e2e.stock_twin.fonts: on Windows it runs on the windows-11-arm leg, whose font files are those of the retail record; on Linux it is in the whole suite, against that record"),
     "tests/test_css_generics_are_the_windows_font_prefs_e2e.py":
         (("windows",), "wrapper.e2e.stock_twin.fonts: on Windows it runs on the windows-11-arm leg, whose font files are those of the reference set the record was read on; on Linux it is in the whole suite"),
-    "tests/test_the_text_leaves_are_those_of_retail_e2e.py":
-        (("linux",), "the glyphs of Linux are FreeType's (F100) and the A/B oracle holds those leaves by digest; on Windows it is in the whole suite, against the retail record"),
+    "tests/test_the_text_leaves_are_those_of_retail_e2e.py::test_the_blended_text_is_that_of_retail":
+        (("linux",), "the blend record is what retail reads on Windows 11; the glyphs of Linux are FreeType's (F100)"),
     "tests/test_the_text_metrics_are_those_of_retail_e2e.py":
         (("windows",), "wrapper.e2e.stock_twin.fonts: on Windows it runs on the windows-11-arm leg, whose font files are those of the retail record; on Linux it is in the whole suite, against that record"),
     "tests/test_the_links_of_a_page_are_resolved_as_on_retail_behind_a_proxy_e2e.py":
