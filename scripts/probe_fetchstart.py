@@ -1,14 +1,13 @@
-"""Probe (not part of the suite): fetchStart of a navigation by click (F264) and the favicon of broken-gzip (F232), the arms in turn on one runner.
+"""Probe (not part of the suite): which part of our launch moves fetchStart of a click (F264) and loses the favicon of broken-gzip (F232). The arms in turn on one runner.
 
-Arms: retail (Marionette); ours (our client, so Juggler drives); oursmn (our binary by Marionette, the Juggler actors registered, no pipe); noactors (oursmn with a copy of omni.ja that does
-not register the actors); ours78 (the binary of the candidate of the next engine by Marionette). One browser per arm; every reading of a row is on a name the browser of its arm has not seen.
-The names stay under SHARE_READINGS: the table of the lab holds no other (a name outside it is a 502 of the proxy, and the page never loads).
+Arms: retail (Marionette); prefs (the engine of the next candidate by Marionette with the preferences of the core, no pipe); juggler (that engine driven by our client's Juggler with the
+preferences of the lab only, a context per reading); all (the client of the core, a context per reading); allnonet (all, with a copy of omni.ja that does not construct NetworkObserver).
+The names stay under SHARE_READINGS: the table of the lab holds no other.
 
 Criterion, written before any number, each road and each runner on its own, never added across runners:
 F264: the share of readings with fetchStart > 0, only readings whose page loaded. An arm differs from retail when its share is above retail's on all 8 runners of the road (sign test p=0.0078; a tie is not above).
-"noactors goes back to retail": oursmn is above retail on all 8 and noactors is not.
-F232: only the runners where retail asked for the favicon at least once are counted; on them the arm's count is read against retail's (Fisher, SHARE_P)."""
-import json, os, re, shutil, struct, sys, tempfile, time, zlib
+F232: only the runners where retail asked for the favicon at least once are counted; on them the arm differs when its count is below retail's with Fisher p < SHARE_P."""
+import json, os, queue, shutil, struct, sys, tempfile, threading, time, zlib
 from pathlib import Path
 
 sys.path.insert(0, "tests")
@@ -21,8 +20,8 @@ RUNNER = os.environ["PROBE_RUNNER"]
 READINGS = sites.SHARE_READINGS - 1
 CLICK, GZIP = sites.ROWS["secure-connection-share"], sites.ROWS["broken-gzip"]
 FAVICON = (("https", "site", "GET", "/favicon.ico"),)
-CALL = b"ActorManagerParent.addJSWindowActors("
-NOTHING = b"void" + b" " * (len(CALL) - 5) + b"("
+CALL = b"new NetworkObserver(targetRegistry);"
+NOTHING = b"void (0 && targetRegistry);".ljust(len(CALL))
 
 _settle = sites.Road.settle
 
@@ -45,8 +44,9 @@ def retail_prefs(self, refused):
 sites.Road._retail_prefs = retail_prefs
 
 
-def unregister(omni):
-    """Rewrites juggler/components/Juggler.js inside omni.ja in place: the call that registers the actors becomes `void (...)`."""
+def drop(omni, call, nothing):
+    """Rewrites juggler/components/Juggler.js inside omni.ja in place, `call` becoming `nothing` (same length)."""
+    assert len(call) == len(nothing)
     data = bytearray(omni.read_bytes())
     at, found = 0, []
     while True:
@@ -66,9 +66,9 @@ def unregister(omni):
     start = local + 30 + lnlen + lextra
     raw = bytes(data[start:start + csize])
     text = zlib.decompress(raw, -15) if method == 8 else raw
-    if text.count(CALL) != 1:
-        raise RuntimeError("the call is in Juggler.js %d times" % text.count(CALL))
-    text = text.replace(CALL, NOTHING)
+    if text.count(call) != 1:
+        raise RuntimeError("the call is in Juggler.js %d times" % text.count(call))
+    text = text.replace(call, nothing)
     if method == 8:
         pack = zlib.compressobj(9, zlib.DEFLATED, -15)
         out = pack.compress(text) + pack.flush()
@@ -82,46 +82,137 @@ def unregister(omni):
     omni.write_bytes(bytes(data))
 
 
-OURS = Path(os.environ["FF"]).resolve()
-shutil.copytree(OURS.parent, work / "noactors", symlinks=True)
-unregister(work / "noactors" / "omni.ja")
-MARIONETTE = {"retail": str(sites.retail.retail_executable()), "oursmn": str(OURS), "noactors": str(work / "noactors" / OURS.name), "ours78": os.environ["FF78"]}
-ARMS = ("retail", "ours", "oursmn", "noactors", "ours78")
+FF78 = Path(os.environ["FF78"]).resolve()
+shutil.copytree(FF78.parent, work / "nonet", symlinks=True)
+drop(work / "nonet" / "omni.ja", CALL, NOTHING)
+ARMS = ("retail", "prefs", "juggler", "all", "allnonet")
 
 cpu = next((l.split(":", 1)[1].strip() for l in open("/proc/cpuinfo") if l.startswith("model name")), "?")
 print("RUNNER road=%s runner=%s cpus=%s cpu=%s" % (ROAD, RUNNER, os.cpu_count(), cpu), flush=True)
-for arm, binary in dict(MARIONETTE, ours=str(OURS)).items():
-    ini = Path(binary).parent / "application.ini"
-    print("BINARY arm=%s %s" % (arm, " ".join(l for l in ini.read_text().splitlines() if l.startswith("BuildID="))), flush=True)
+print("BINARY 78 %s" % " ".join(l for l in (FF78.parent / "application.ini").read_text().splitlines() if l.startswith("BuildID=")), flush=True)
 
-road = sites.Road(ROAD, str(OURS), Path(tempfile.mkdtemp(prefix="probe-road-", dir=work)))
+
+class Own:
+    """A thread of its own for one sync Playwright: a second one cannot start on a thread that has one."""
+
+    def __init__(self):
+        self.asked, self.said = queue.Queue(), queue.Queue()
+        self.thread = threading.Thread(target=self._serve, daemon=True)
+        self.thread.start()
+
+    def _serve(self):
+        while True:
+            call = self.asked.get()
+            if call is None:
+                return
+            try:
+                self.said.put((call(), None))
+            except BaseException as error:  # noqa: BLE001 - handed to the caller
+                self.said.put((None, error))
+
+    def __call__(self, call):
+        self.asked.put(call)
+        out, error = self.said.get()
+        if error is not None:
+            raise error
+        return out
+
+
+def profile():
+    path = Path(tempfile.mkdtemp(prefix="probe-profile-", dir=work))
+    sites.copy_trust_model(road.model, path)
+    return path
+
+
+def client(binary):
+    """The browser of the client of the core, launched as Road.pair launches ours."""
+    prefs = road._retail_prefs(False)
+    launch = {"extra_prefs": prefs} if road.name == "direct" else {
+        "proxy": road.proxy.proxy, "extra_prefs": {**sites.GESTURE_NEVER_EXPIRES, "network.proxy.allow_hijacking_localhost": True, "network.proxy.no_proxies_on": "", **sites.DOH_PROVIDER_PREFS}}
+    session = sites.EndingPlaywright(seed=42, binary_path=str(binary), headless=True, humanize=False, timezone="America/New_York", locale="en-US", profile_dir=profile(), **launch)
+    context = session.__enter__()
+    session._patch_new_context_defaults(context.browser)
+    return context.browser, lambda: session.__exit__(None, None, None)
+
+
+def juggler_only(binary):
+    from invisible_playwright._pw.sync_api import sync_playwright
+
+    manager = sync_playwright()
+    driver = manager.__enter__()
+    context = driver.firefox.launch_persistent_context(str(profile()), executable_path=str(binary), headless=True, firefox_user_prefs=road._retail_prefs(False))
+
+    def end():
+        context.close()
+        manager.__exit__(None, None, None)
+
+    return context.browser, end
+
+
+def core_prefs():
+    """What the core writes into the profile of a launch of ours."""
+    path = profile()
+    session = sites.EndingPlaywright(seed=42, binary_path=str(FF78), headless=True, humanize=False, timezone="America/New_York", locale="en-US", profile_dir=path)
+    session.__enter__()
+    session.__exit__(None, None, None)
+    found = {}
+    for line in (path / "user.js").read_text(encoding="utf-8").splitlines():
+        if line.startswith("user_pref(") and line.endswith(");"):
+            name, value = json.loads("[" + line[len("user_pref("):-2] + "]")
+            found[name] = value
+    return found
+
+
+def marionette(binary, under):
+    usual = sites.retail.PROFILE_PREFS
+    sites.retail.PROFILE_PREFS = {**under, **usual}
+    try:
+        session = sites.CellRetailSession(str(binary), road._retail_prefs(False), {}, trust_model=road.model,
+                                          session_parameters={"pageLoadStrategy": "none", "unhandledPromptBehavior": "ignore"})
+        session.__enter__()
+    finally:
+        sites.retail.PROFILE_PREFS = usual
+    return session
+
+
+road = sites.Road(ROAD, str(FF78), Path(tempfile.mkdtemp(prefix="probe-road-", dir=work)))
 road.repeating = CLICK.name
-LOADED, ASKED, STARTS = {}, {}, {}
-open_sessions = {}
+KEY = (False, CLICK.name if ROAD == "direct" else "")
+LOADED, ASKED, STARTS, FAILS = {}, {}, {}, {}
+sessions, ours, enders = {}, {}, []
 
 
 def reading(arm, row, n):
+    if FAILS.get((arm, row.name), 0) >= 3:
+        return
     sites.LINGER_S = 5.0 if row is GZIP else 1.0
     way = "goto-load" if row is GZIP else "click"
-    if arm == "ours":
-        run = road.ours
-    else:
-        road._pair = (key, (browser, open_sessions[arm]))
-        run = road.theirs
     since = road.sites.mark()
     host = road.addresses(row, way, n)[0]
     began, failed, out = time.time(), "", {}
     try:
-        out = run(row, way, n)
+        if arm in sessions:
+            road._pair = (KEY, (None, sessions[arm]))
+            out = road.theirs(row, way, n)
+        else:
+            thread, browser = ours[arm]
+
+            def drive():
+                context = browser.new_context()
+                try:
+                    return road._drive(context, context.new_page, row, way, n)
+                finally:
+                    context.close()
+
+            out = thread(drive)
     except Exception as error:  # noqa: BLE001
         failed = " raised %r" % str(error)[:200]
-    finally:
-        road._pair = (key, (browser, retail_session))
     time.sleep(1)
     seen = road.sites.seen(host, since)
-    loaded = not failed and any(one[3] == row.path for one in seen)
+    loaded = any(one[3] == row.path for one in seen)
     favicon = any(one[3] == "/favicon.ico" for one in seen)
     timing = out.get("timing") or ""
+    FAILS[(arm, row.name)] = FAILS.get((arm, row.name), 0) + 1 if failed or not loaded else 0
     if loaded:
         LOADED[(arm, row.name)] = LOADED.get((arm, row.name), 0) + 1
         if row is GZIP:
@@ -133,30 +224,38 @@ def reading(arm, row, n):
 
 
 try:
-    road.pair(False)
-    key, (browser, retail_session) = road._pair
-    open_sessions["retail"] = retail_session
-    for arm in ARMS:
-        if arm in ("retail", "ours"):
+    under = core_prefs()
+    print("CORE prefs %d" % len(under), flush=True)
+    sessions["retail"] = marionette(sites.retail.retail_executable(), {})
+    enders.append(lambda: sessions["retail"].__exit__(None, None, None))
+    sessions["prefs"] = marionette(FF78, under)
+    enders.append(lambda: sessions["prefs"].__exit__(None, None, None))
+    for arm, start, binary in (("juggler", juggler_only, FF78), ("all", client, FF78), ("allnonet", client, work / "nonet" / FF78.name)):
+        thread = Own()
+        try:
+            browser, end = thread(lambda: start(binary))
+        except Exception as error:  # noqa: BLE001
+            print("NOLAUNCH arm=%s %r" % (arm, str(error)[:300]), flush=True)
             continue
-        session = sites.CellRetailSession(MARIONETTE[arm], road._retail_prefs(False), {}, trust_model=road.model,
-                                          session_parameters={"pageLoadStrategy": "none", "unhandledPromptBehavior": "ignore"})
-        session.__enter__()
-        open_sessions[arm] = session
-    # one reading per arm in turn, the order rotating, so a slow spell of the runner falls on all of them
+        ours[arm] = (thread, browser)
+        enders.append(lambda t=thread, e=end: t(e))
     for row in (CLICK, GZIP):
         for n in range(1, READINGS + 1):
             for k in range(len(ARMS)):
-                reading(ARMS[(n + k) % len(ARMS)], row, n)
+                arm = ARMS[(n + k) % len(ARMS)]
+                if arm in sessions or arm in ours:
+                    reading(arm, row, n)
 finally:
-    for arm, session in open_sessions.items():
-        if arm != "retail":
-            session.__exit__(None, None, None)
-    road.close()
     for arm in ARMS:
         values = sorted(STARTS.get(arm, []))
         print("TOTAL row=click road=%s runner=%s arm=%s loaded=%d fetchStart_above_0=%d/%d median=%s max=%s" % (
             ROAD, RUNNER, arm, LOADED.get((arm, CLICK.name), 0), sum(v > 0 for v in values), len(values),
             values[len(values) // 2] if values else "-", values[-1] if values else "-"), flush=True)
-        done = LOADED.get((arm, GZIP.name), 0)
-        print("TOTAL row=gzip road=%s runner=%s arm=%s favicon %d/%d" % (ROAD, RUNNER, arm, ASKED.get(arm, 0), done), flush=True)
+        print("TOTAL row=gzip road=%s runner=%s arm=%s favicon %d/%d" % (ROAD, RUNNER, arm, ASKED.get(arm, 0), LOADED.get((arm, GZIP.name), 0)), flush=True)
+    road._pair = None
+    for end in reversed(enders):
+        try:
+            end()
+        except Exception as error:  # noqa: BLE001
+            print("END %r" % str(error)[:200], flush=True)
+    road.close()
