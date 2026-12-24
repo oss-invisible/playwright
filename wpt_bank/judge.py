@@ -191,10 +191,10 @@ def as_the_runner(ours: list, windows: list, linux: list) -> bool:
     """True if a sub-test of a borrowed Linux page that differs from Windows retail is the runner's doing: ours gives what Windows
     retail gives, every other outcome of ours is one the Linux retail of the same job gives too (never MISSING), and ours fails no
     larger share of its passes than the Linux retail does: no exact test can tell anything apart over the few passes of a round.
-    Each argument holds the (status, message) of the sub-test in each pass, <linux> only of the passes that gave a result."""
+    Each argument holds the (status, message) of the sub-test in each pass, <linux> only of the passes that gave a result and held it."""
     mine, reference, stock = (collections.Counter(status for status, _ in passes) for passes in (ours, windows, linux))
     others = mine.keys() - reference.keys()
-    if not linux or not mine.keys() & reference.keys() or "MISSING" in others or not others <= stock.keys():
+    if not linux or not (mine.keys() & reference.keys()) - {"MISSING"} or "MISSING" in others or not others <= stock.keys():
         return False
     return sum(n for status, n in mine.items() if status not in SUCCESS) * len(linux) <= sum(n for status, n in stock.items() if status not in SUCCESS) * len(ours)
 
@@ -242,7 +242,7 @@ def compare(got: dict, lists: dict, shared: list = None) -> tuple:
             ours, retail = ("/".join(sorted({status for status, _ in sides[side]})) for side in ("ours", "retail"))
             if ours != retail:
                 if borrowed and (system, url, name) not in lists["differences"]:
-                    here = [results["retail", n].get(name, ("MISSING", "")) for n in numbers if ("retail", n) in results and answered(results["retail", n])]
+                    here = [results["retail", n].get(name, ("MISSING", "")) for n in numbers if ("retail", n) in results and answered(results["retail", n]) and name in results["retail", n]]
                     if as_the_runner(sides["ours"], sides["retail"], here):
                         if shared is not None:
                             shared.append(f"{system} {url} {name}: ours failed {failures(sides['ours'])}, Linux retail {failures(here)}, Windows retail {retail}")

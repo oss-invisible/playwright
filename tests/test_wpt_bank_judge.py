@@ -161,6 +161,23 @@ def test_a_linux_outcome_the_runner_does_not_explain_stays_red(ours, linux_retai
     assert len(found) == 1 and "not listed" in found[0], found
 
 
+@pytest.mark.parametrize("ours, linux_retail", [
+    ([FAIL, FAIL, FAIL, PASS], [FAIL, PASS, page(), page()]),  # a pass of retail without the sub-test is not a failure of it
+    ([page(("t", 3, None)), PASS, PASS, PASS], [FAIL, PASS, PASS, PASS]),  # an outcome neither retail gives
+    ([page(("t", 2, None)), PASS, PASS, PASS], [PASS, page(("t", 2, None), harness=2), PASS, PASS]),  # nor one only a pass without a result gives
+])
+def test_only_a_pass_of_the_linux_retail_that_holds_the_sub_test_explains_one_of_ours(ours, linux_retail):
+    found = reds(lists(), four_passes(ours, linux_retail))
+    assert len(found) == 1 and "not listed" in found[0], found
+
+
+def test_a_linux_retail_without_one_result_explains_nothing():
+    got = four_passes([PASS] * 4, [HUNG] * 4)
+    got["results"]["windows", "/a.html"]["retail", 1] = FAIL
+    found = reds(lists(), got)
+    assert any(red.startswith("linux /a.html t: ours PASS, retail FAIL/PASS, not listed") for red in found), found
+
+
 def test_a_page_linux_retail_is_not_asked_is_still_judged_against_windows():
     got = two_systems(FAIL, None, PASS, muted=[("linux", "/a.html")])
     assert "ours FAIL, retail PASS" in reds(lists(muted=[("linux", "/a.html")]), got)[0]
