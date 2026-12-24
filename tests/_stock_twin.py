@@ -153,7 +153,8 @@ def _on_stock(case: str, measure: Callable[[Any, Chrome], Dict[str, Any]]) -> Di
                                        firefox_user_prefs=stock_user_prefs(case))
             chrome = None
             try:
-                page = browser.new_context(viewport=viewport(case)).new_page()
+                # The page at the scale of the case, as the chrome is by the pref: a context without it is Playwright's 1, and a page at dpr 1 counts its points in whole CSS px.
+                page = browser.new_context(viewport=viewport(case), device_scale_factor=WINDOW_CASES[case][0]).new_page()
                 chrome = Chrome(page)
                 return measure(page, chrome)
             finally:

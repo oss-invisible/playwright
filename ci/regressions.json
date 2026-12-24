@@ -6117,6 +6117,61 @@
   "added": "2026-12-23"
  },
  {
+  "test": "tests/test_the_close_returns_when_the_browser_has_exited_e2e.py::test_a_close_behind_an_unanswered_ping_destination_waits_for_no_process_of_a_sender",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "close() waited about 30 s when the destination of the shutdown pings did not answer: the socket process of the ping background task was taken for a process of the browser (red on the 77.x core on Linux in runs 51420756516 and 51428974187: close() returned with no sender alive)",
+  "fix": "oss-invisible/core@7ba5608c28ef455af1bbf4c12a1efbba1942b620",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_a_popup_of_a_download_reads_no_url_as_on_stock_e2e.py::test_the_url_of_a_popup_at_the_page_event_is_stocks",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the popup of a download read about:blank in page.url where stock Playwright reads an empty string: the initial commit of a tab that never gets Page.ready was told to the client (F111)",
+  "fix": "oss-invisible/playwright@8a3ba9a928fa2ce66c822a6947b0821fc8a6c647",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_a_step_asks_the_network_more_than_once.py::test_a_red_e2e_past_the_first_hundred_check_runs_refuses",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the gate of a tag read only the first 100 check-runs of the commit, so a red e2e past them passed",
+  "fix": "oss-invisible/playwright@ab179c6f2ee5b05bd765321286f1d67b2856b680",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_a_branch_round_runs_the_unit_suite_on_the_core_of_its_branch.py::test_a_core_branch_that_a_merge_removed_is_the_head_of_its_merged_pull_request",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a round of a branch whose core branch had been merged and deleted was red, though the merged commit is the head of the pull request",
+  "fix": "oss-invisible/playwright@f2f5d5c067c566dbecbb6a4713055fb46785d072",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_scratch_branches_start_no_round.py::test_branch_round_ignores_the_scratch_branches_and_no_real_branch",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a branch round started on probes and on the branches that ask for the engine of the next line, red by construction and ahead of the critical jobs in the queue",
+  "fix": "oss-invisible/playwright@fb707b1741ab997f2f37739ed21ac66e5070c494",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
+ },
+ {
   "test": "tests/test_no_page_hands_preferences_to_the_official_client.py::test_no_page_hands_preferences_to_the_official_client",
   "os": [
    "linux",
