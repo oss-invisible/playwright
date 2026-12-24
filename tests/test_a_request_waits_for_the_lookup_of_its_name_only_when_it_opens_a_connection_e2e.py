@@ -174,7 +174,7 @@ def _one_by_one(lab: Lab, evaluate: Any, pause: Any) -> List[Dict[str, Any]]:
         evaluate("window.__visit(%s)" % json.dumps(url))
         seen: List[Any] = []
 
-        def done() -> bool:
+        def done(seen: List[Any] = seen, url: str = url) -> bool:
             seen[:] = [evaluate(_STAMPS % json.dumps(url))]
             return seen[0] is not None
 
