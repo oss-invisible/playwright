@@ -2,7 +2,7 @@
   "line": "r78/core-78",
   "run_id": 51549227523,
   "series_sha": "821d4c4cd6bcec34f3b47a1548bd40d795d505e9",
-  "core_sha": "a4c1d14a34fb99377186db1240d93c2215d240c2",
+  "core_sha": "2e1e26a0bb275b39962543b2799ba89528e12de0",
   "seal_tag": "firefox-78-candidate",
   "systems": {
     "linux-x86_64": {

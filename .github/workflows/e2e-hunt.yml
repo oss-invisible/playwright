@@ -107,7 +107,7 @@ jobs:
       - name: The candidate wrapper, its core, and the published wrapper in a venv of its own
         run: |
           python -m pip install --upgrade pip
-          python -m pip install "invisible-core @ git+https://github.com/oss-invisible/core@a4c1d14a34fb99377186db1240d93c2215d240c2"
+          python -m pip install "invisible-core @ git+https://github.com/oss-invisible/core@2e1e26a0bb275b39962543b2799ba89528e12de0"
           python -m pip install ".[dev]" psutil
           python -m pip install "playwright==$(cat scripts/playwright_pin.txt)"
           python -m venv pub
@@ -136,7 +136,7 @@ jobs:
         uses: ./.github/actions/engine
         with:
           core-source: branch
-          core-sha: a4c1d14a34fb99377186db1240d93c2215d240c2
+          core-sha: 2e1e26a0bb275b39962543b2799ba89528e12de0
       - name: Measure
         timeout-minutes: 40
         env:
