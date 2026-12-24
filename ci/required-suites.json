@@ -474,6 +474,26 @@
   "note": "One file, one leg. The twin of what a page reads while the client holds the bodies of its responses (one display case), measured against RETAIL Firefox 159 driven by Marionette alone, headed (the leg sets INVPW_RETAIL_FIREFOX to its firefox.exe), the reference first and ours second, one browser at a time, on a local server of the test: storage.estimate() and the cache hit of a resource before and after the page takes 100 responses of 1 MiB must read as on the reference (the duration of the hit too: the mean of the lowest 90% of 200 hits the page makes alone must be less than the reference's plus one tick of the page's clock, 1 ms), and the load of the SMALL page of 100 scripts of 1 KiB (load_SMALL) on Linux and Windows, and the median time a body of 1 MiB takes to arrive (y) on Linux, must be longer on ours than on the reference over the 18 rounds by an exact one-sided rank-sum p of at most 1/1000, as the difference of the engine's network observer is declared (closes in 76); x, what 100 MiB of bodies add to a load, and, on Windows, y are recorded, not judged; a judged reading with p above 1/1000 is red, naming it, \"the difference is closed, take its declaration out of this test\"; the server makes every body before the browsers are launched. The verdict is 'the same as the reference' (tests/_stock_twin.py, tests/_retail_reference.py); the two records, with every raw time, are kept in invpw-evidence. The file is in no whole-suite row: the reference is installed only for this row's legs."
  },
  {
+  "id": "wrapper.e2e.stock_twin.translations",
+  "giro": "G2",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "min_tests": 1,
+  "needs_retail": [
+   "linux",
+   "windows"
+  ],
+  "exact": true,
+  "tests": [
+   "tests/test_a_long_page_reads_the_same_with_translations_off_as_on_retail_e2e.py"
+  ],
+  "marker": "e2e",
+  "needs_root": false,
+  "note": "One file, one leg. The twin of a long page in another language: ours has page translation switched off and RETAIL Firefox 159 (driven by Marionette alone, headed) has it on; ten loads on each, the reference first, one browser at a time, on a local server of the test. The documents 0, 2 and 10 s after load, the requests the server sees and the supported performance entry types must be the same, and no time counted from responseEnd may tell the two apart (exact one-sided rank-sum p above 1/1000 in both directions). The file is in no whole-suite row: the reference is installed only for this row's legs."
+ },
+ {
   "id": "wrapper.e2e.stock_twin.worker_canvas",
   "giro": "G2",
   "os": [
@@ -1101,6 +1121,7 @@
    "tests/test_the_timing_comparisons_run_serially.py",
    "tests/test_the_timing_of_the_e2e_tests_is_the_browsers_not_the_runners.py",
    "tests/test_the_trace_of_a_moved_navigation_is_read_exactly.py",
+   "tests/test_the_translations_twin_verdict_sees_each_difference.py",
    "tests/test_the_udp_bench_survives_what_a_loaded_machine_does_to_it.py",
    "tests/test_the_udp_chain_helper.py",
    "tests/test_the_udp_line_helpers.py",
@@ -1628,6 +1649,7 @@
    "tests/test_the_timing_comparisons_run_serially.py",
    "tests/test_the_timing_of_the_e2e_tests_is_the_browsers_not_the_runners.py",
    "tests/test_the_trace_of_a_moved_navigation_is_read_exactly.py",
+   "tests/test_the_translations_twin_verdict_sees_each_difference.py",
    "tests/test_the_udp_bench_survives_what_a_loaded_machine_does_to_it.py",
    "tests/test_the_udp_chain_helper.py",
    "tests/test_the_udp_line_helpers.py",
