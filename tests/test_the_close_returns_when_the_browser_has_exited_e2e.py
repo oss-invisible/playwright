@@ -33,6 +33,7 @@ import threading
 import time
 
 import pytest
+from _processes import engine_of
 
 pytestmark = pytest.mark.e2e
 
@@ -60,24 +61,6 @@ def _the_core_has_a_reaper() -> None:
             "pings, so there is nothing for the wrapper to hand over. This test needs the core that returns when the "
             "browser has exited (oss-invisible/core#284); move the pin to it." % invisible_core.__version__,
             pytrace=False)
-
-
-def _the_engine_parent(members):
-    """The process of the engine itself among the session's: not a child process of it (`-contentproc`), not the sender."""
-    import psutil
-
-    pids = {p.pid for p in members}
-    parents = []
-    for proc in members:
-        try:
-            cmd = proc.cmdline()
-            if "-contentproc" in cmd or proc.ppid() in pids:
-                continue
-            parents.append(proc)
-        except psutil.Error:
-            continue
-    assert parents, "no engine process among the session's: %r" % [p.pid for p in members]
-    return min(parents, key=lambda p: p.create_time())
 
 
 def _profile_of(proc):
@@ -144,7 +127,7 @@ def test_the_close_returns_while_the_sender_lives_and_the_reaper_leaves_nothing(
             token = SessionToken(session._session_token.value)
             trees = registered_trees(token)
             assert trees, "the launch registered no tree for its token"
-            engine = _the_engine_parent(find_processes(token))
+            engine = engine_of(session)
             profile = _profile_of(engine)
             assert profile and os.path.isdir(profile), "the engine's profile was not found: %r" % (profile,)
             sender = _start_sender_in(trees[0])

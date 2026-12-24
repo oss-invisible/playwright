@@ -8,6 +8,7 @@ from __future__ import annotations
 import asyncio
 
 import pytest
+from _processes import engine_of
 
 pytestmark = pytest.mark.e2e
 
@@ -35,17 +36,6 @@ async def _serve(reader, writer):
         pass
     finally:
         writer.close()
-
-
-def _engine_of(session):
-    """The process of the engine of a session, found by the token of its launch: the oldest one that is nobody's child there."""
-    from invisible_core.process import find_processes
-
-    members = find_processes(session._session_token)
-    pids = {p.pid for p in members}
-    engines = [p for p in members if "-contentproc" not in p.cmdline() and p.ppid() not in pids]
-    assert engines, "no engine among the processes of the launch: %r" % sorted(pids)
-    return min(engines, key=lambda p: p.create_time())
 
 
 def test_an_engine_that_is_killed_ends_the_browser_for_the_client(firefox_binary):
@@ -83,7 +73,7 @@ def test_an_engine_that_is_killed_ends_the_browser_for_the_client(firefox_binary
                 await asyncio.sleep(0)
                 await page.evaluate("() => 1")  # the client's commands arrive in order: `path` is in the server now
 
-                _engine_of(session).kill()
+                engine_of(session).kill()
 
                 await asyncio.wait_for(gone, NET_S)
                 with pytest.raises(Error) as caught:
