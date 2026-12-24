@@ -7190,5 +7190,12 @@
   "fix": "oss-invisible/playwright@16818c0bb9d572249450ad26a80d70ddc6fe0a12",
   "pr": "oss-invisible/playwright#790",
   "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_storage_state_reads_every_visited_origin.py::test_a_surrogate_alone_reads_as_the_replacement_character",
+  "defect": "storage_state() answered a surrogate that has no pair in a localStorage value as it is, where Playwright answers U+FFFD (official suite, test_should_serialiser_storage_state_with_lone_surrogates)",
+  "fix": "oss-invisible/playwright@a265632f0c4d0a3440cd1645a90f5f60623828ab",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
  }
 ]
