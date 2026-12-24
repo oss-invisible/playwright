@@ -287,7 +287,7 @@ def report(rows):
         for arm in ("ours", "retail"):
             sel = [r for r in rows if r["case"] == case and r["arm"] == arm]
             got = [r["profile"] for r in sel if r.get("profile")]
-            med = lambda k: round(statistics.median([r[k] for r in sel if r.get(k) is not None]), 2) if any(r.get(k) is not None for r in sel) else None
+            med = lambda k, sel=sel: round(statistics.median([r[k] for r in sel if r.get(k) is not None]), 2) if any(r.get(k) is not None for r in sel) else None
             print("\n== %s %s: launches %d, profiles with a window %d, failed %d" % (case, arm, len(sel), len(got), sum("exception" in r for r in sel)))
             if case == "away":
                 print("   restored %d | claim first %d | claim ms %s | decision ms %s" % (sum(bool(r.get("restored")) for r in sel), sum(bool(r.get("claim_first")) for r in sel),
