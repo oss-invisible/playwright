@@ -946,11 +946,10 @@ jobs:
     needs: [core-on-index, linux-deps-e2e]
     if: needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a' && inputs.only != 'dualstack'
     runs-on: ubuntu-24.04
-    # 15 minutes: the most a part needs, the retail fetch (limit 10) + the longest step of the parts (3, part 2) + 2 minutes for the steps that have no limit. Part 1 (the CONNECTs to a proxy that asks for credentials) is 10 + 1 + 2 = 13, part 2 (the DoH
-    # questions of a visit) is 10 + 3 + 2 = 15, part 3 (the slow DoH against the user at home) is 10 + 1 + 2 = 13, part 4 (speak() against retail) is 10 + 1 + 2 = 13, part 5 (an http page in a CONNECT to its origin) is 10 + 3 + 2 = 15 (tests/test_every_e2e_run_has_a_step_timeout_and_a_memory_guard.py reads the limits of each part: a step held to `matrix.part == N` counts in that part only). The 1 minute of part 1 is the double of its
-    # longest measured duration (25 s on Windows, 20 s on Linux in run 50554311024; 21 s and 18 s in run 50555952004, so 50 s) rounded up to a whole minute; the 3 minutes of part 2 are the double of its longest measured duration (51 s on Linux,
-    # 64 s on Windows in run 50549935938, so 128 s) rounded up to a whole minute. The 1 minute of part 3 is the double of its longest measured duration (26 s on Linux, 28 s on Windows in run 50555919487, so 56 s) rounded up to a whole minute; The 1 minute of part 4 is to be measured on the first run (the double of its normal duration, about 20 s, rounded up to a whole minute); part 2 decides the limit of the job. A job that hangs is ended by this limit with its evidence uploaded (if: always()).
-    timeout-minutes: 15
+    # 35 minutes: the retail fetch (limit 10), the one or two steps of the part (limit 10 each) and 2 minutes for the steps that have no limit. The limit of a step only tells a hang from a slow machine: a runner four times slower
+    # than the others took 3 minutes for a step of 79 seconds (run 51605671831, job 159509188925), and its limit of about the double of the normal duration made it red with nothing wrong. A job that hangs is ended by this limit with
+    # its evidence uploaded (if: always()).
+    timeout-minutes: 35
     strategy:
       fail-fast: false
       matrix:
@@ -1016,10 +1015,10 @@ jobs:
       # The source of the entry of the CONNECTs to a proxy that asks for credentials (the row wrapper.e2e.doh, one file, two cases: an HTTP proxy and an HTTPS proxy): behind a lab proxy that answers a CONNECT with no Proxy-Authorization
       # with a 407, in every part of a visit of four new sites ours sends no more CONNECTs without the credentials than retail Firefox 159 does behind the same double (a few at the start, none after), has a tunnel served in every part, and
       # discovers its exit through the double. The retail build is the one fetched above. Part 1 of this job. The step took 20 seconds on Linux and 25 seconds on Windows in run 50554311024, and 18 seconds on Linux and 21 seconds on Windows in
-      # run 50555952004, and its limit is 1 minute: the double of the longest of them is 50 seconds, rounded up to a whole minute, the rule of this file (a limit of about the double of the normal duration of the step).
+      # run 50555952004.
       - name: Run the CONNECTs to a proxy that asks for credentials, retail and ours
         if: matrix.part == 1
-        timeout-minutes: 1
+        timeout-minutes: 10
         env:
           PYTHONUNBUFFERED: "1"
         run: |
@@ -1034,11 +1033,10 @@ jobs:
           PY
       # The source of the entry of the DoH questions of a visit behind a proxy (the row wrapper.e2e.doh, one file, four cases: an HTTP proxy and a SOCKS5 proxy, each with names that have only an A record and with names that have an A and an AAAA record): in a visit of four new sites each with a fetch of a new third-party name, for every host and
       # every type (HTTPS, A, AAAA) ours asks the DoH of the lab no more questions than retail Firefox 159 connected directly asks for the same shape of names (the count of the retail run of the same test, one run for each shape), counted from the FakeDoh once the browser ended and the FakeDoh has no connection in service, and where retail
-      # with its default prefs behind the same proxy loads, ours loads. The retail build is the one fetched above. Part 2 of this job. The step took 51 seconds on Linux and 64 seconds on Windows in run 50549935938, and its limit is 3 minutes: the double of the longest of them is 128 seconds, rounded up to a whole minute, the rule of this file
-      # (a limit of about the double of the normal duration of the step).
+      # with its default prefs behind the same proxy loads, ours loads. The retail build is the one fetched above. Part 2 of this job. The step took 51 seconds on Linux and 64 seconds on Windows in run 50549935938.
       - name: Run the DoH questions of a visit, retail connected directly and ours behind a proxy
         if: matrix.part == 2
-        timeout-minutes: 3
+        timeout-minutes: 10
         env:
           PYTHONUNBUFFERED: "1"
         run: |
@@ -1053,11 +1051,11 @@ jobs:
           PY
       # The source of the entry of the slow DoH against the user at home (the row wrapper.e2e.doh, one test, two cases: the address road and the name road of a SOCKS5 proxy): a fetch of a new name whose DoH answer the FakeDoh holds 5 seconds, from a page of ours behind the SOCKS5 lab proxy,
       # against retail Firefox 159 connected directly in TRR mode 3 to the same FakeDoh, both with Happy Eyeballs on (read back in each) and the default timeouts. It compares the outcome of the load, the DNS phase (one of the three forms of retail, and on the name road a fourth) and the first
-      # byte (at the floor of the held time and at most 1.5 times the first byte of retail in the same run). The retail build is the one fetched above. Part 3 of this job, on the published engine. The limit of the step, 3 minutes, is the double of its longest measured
-      # duration rounded up to a whole minute (the rule of docs/decisions/ci-release-19): run 50596823482 (the first with the two cases and the exit that the proxy declares), the step took 61.0 s on Linux (job 156122942790, pytest 60.47 s, 30.6 s the address road and 29.3 s the name road) and 60.1 s on Windows (job 156122843509, pytest 59.38 s, 28.5 s and 30.2 s), so 122 s, 3 minutes. The name road declares no exit (its proxy refuses the echoes), as in the test.
+      # byte (at the floor of the held time and at most 1.5 times the first byte of retail in the same run). The retail build is the one fetched above. Part 3 of this job, on the published engine. In
+      # run 50596823482 (the first with the two cases and the exit that the proxy declares), the step took 61.0 s on Linux (job 156122942790, pytest 60.47 s, 30.6 s the address road and 29.3 s the name road) and 60.1 s on Windows (job 156122843509, pytest 59.38 s, 28.5 s and 30.2 s). The name road declares no exit (its proxy refuses the echoes), as in the test.
       - name: Run the slow DoH in TRR mode 3, retail connected directly and ours behind a proxy
         if: matrix.part == 3
-        timeout-minutes: 3
+        timeout-minutes: 10
         env:
           PYTHONUNBUFFERED: "1"
         run: |
@@ -1071,11 +1069,10 @@ jobs:
           sys.exit(0 if counts == {"tests": 2, "failures": 0, "errors": 0, "skipped": 0} else 1)
           PY
       # The source of the entry of speak() against retail (the row wrapper.e2e.doh, one test): one utterance of two words at volume 0, on ours and on retail Firefox 159 on the same runner, the events in the order they come (start, boundary with its name, end or error). The decision of 20/12 is that speak()
-      # stays as it is, forwarded to the speech service of the host, so on Windows ours gives retail's sequence and on Linux, where the runner has no speech engine of retail's kind, ours ends with the one error: what each system gives is read in the test (OS_NAME), red if either of them changes. The retail build is the one fetched above. Part 4 of this job, on the published engine. The limit of the step, 1 minute, is to be measured on the first run (a normal duration of about 20 seconds is an estimate, the double rounded up to a whole minute): there is no measured duration of this step
-      # to take it from yet (the rule of docs/decisions/ci-release-19: about the double of its normal duration).
+      # stays as it is, forwarded to the speech service of the host, so on Windows ours gives retail's sequence and on Linux, where the runner has no speech engine of retail's kind, ours ends with the one error: what each system gives is read in the test (OS_NAME), red if either of them changes. The retail build is the one fetched above. Part 4 of this job, on the published engine.
       - name: Run speak() of an utterance, retail and ours
         if: matrix.part == 4
-        timeout-minutes: 1
+        timeout-minutes: 10
         env:
           PYTHONUNBUFFERED: "1"
         run: |
@@ -1088,11 +1085,10 @@ jobs:
           print(counts)
           sys.exit(0 if counts == {"tests": 1, "failures": 0, "errors": 0, "skipped": 0} else 1)
           PY
-      # A proxy that opens tunnels only to an allow list, with a zone written (the row wrapper.e2e.doh, two tests, HTTP and SOCKS5): retail Firefox 159 and ours load the same page behind the same lab proxy. The retail build is the one fetched above. Part 4 of this job. The limit of the step, 2 minutes, is
-      # to be measured on the first run: there is no measured duration of this step yet (docs/decisions/ci-release-19: about the double of its normal duration).
+      # A proxy that opens tunnels only to an allow list, with a zone written (the row wrapper.e2e.doh, two tests, HTTP and SOCKS5): retail Firefox 159 and ours load the same page behind the same lab proxy. The retail build is the one fetched above. Part 4 of this job.
       - name: Run a proxy that opens only an allow list, retail and ours
         if: matrix.part == 4
-        timeout-minutes: 2
+        timeout-minutes: 10
         env:
           PYTHONUNBUFFERED: "1"
         run: |
@@ -1105,11 +1101,10 @@ jobs:
           print(counts)
           sys.exit(0 if counts == {"tests": 2, "failures": 0, "errors": 0, "skipped": 0} else 1)
           PY
-      # A proxy that asks for a user and a password (the row wrapper.e2e.doh, one test): retail Firefox 159 with the password saved and ours, headed with a profile, load the same page behind the same lab proxy. Part 1 of this job. The limit of the step, 2 minutes, is
-      # to be measured on the first run: there is no measured duration of this step yet (docs/decisions/ci-release-19: about the double of its normal duration).
+      # A proxy that asks for a user and a password (the row wrapper.e2e.doh, one test): retail Firefox 159 with the password saved and ours, headed with a profile, load the same page behind the same lab proxy. Part 1 of this job.
       - name: Run a proxy that asks for a password, retail with a saved login and ours
         if: matrix.part == 1
-        timeout-minutes: 2
+        timeout-minutes: 10
         env:
           PYTHONUNBUFFERED: "1"
         run: |
@@ -1124,10 +1119,9 @@ jobs:
           PY
       # The source of the entry of an http page in a CONNECT to its origin (the row wrapper.e2e.doh, one file, one test): a page of an http origin that has an HTTPS record, loaded behind an HTTP lab proxy that accepts a CONNECT to the origin's port, reads what retail Firefox 159
       # reads when it sends the same request to the same proxy in the absolute form (location.protocol and the servers that answered), with retail connected directly in TRR mode 3 as the control of the lab. The retail build is the one fetched above. Part 5 of this job.
-      # The limit of the step, 3 minutes, is the most the job leaves it (the retail fetch 10 + 3 + 2 = 15) and it is provisional: the step has not run yet, and the limit is derived again from the first measured run (the double of its longest duration, rounded up to a whole minute).
       - name: Run an http page in a CONNECT to its origin, retail in the absolute form and ours behind an HTTP proxy
         if: matrix.part == 5
-        timeout-minutes: 3
+        timeout-minutes: 10
         env:
           PYTHONUNBUFFERED: "1"
         run: |
@@ -1318,11 +1312,10 @@ jobs:
     needs: core-on-index
     if: needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a' && inputs.only != 'dualstack'
     runs-on: windows-latest
-    # 15 minutes: the most a part needs, the retail fetch (limit 10) + the longest step of the parts (3, part 2) + 2 minutes for the steps that have no limit. Part 1 (the CONNECTs to a proxy that asks for credentials) is 10 + 1 + 2 = 13, part 2 (the DoH
-    # questions of a visit) is 10 + 3 + 2 = 15, part 3 (the slow DoH against the user at home) is 10 + 1 + 2 = 13, part 4 (speak() against retail) is 10 + 1 + 2 = 13, part 5 (an http page in a CONNECT to its origin) is 10 + 3 + 2 = 15 (tests/test_every_e2e_run_has_a_step_timeout_and_a_memory_guard.py reads the limits of each part: a step held to `matrix.part == N` counts in that part only). The 1 minute of part 1 is the double of its
-    # longest measured duration (25 s on Windows, 20 s on Linux in run 50554311024; 21 s and 18 s in run 50555952004, so 50 s) rounded up to a whole minute; the 3 minutes of part 2 are the double of its longest measured duration (51 s on Linux,
-    # 64 s on Windows in run 50549935938, so 128 s) rounded up to a whole minute. The 1 minute of part 3 is the double of its longest measured duration (26 s on Linux, 28 s on Windows in run 50555919487, so 56 s) rounded up to a whole minute; The 1 minute of part 4 is to be measured on the first run (the double of its normal duration, about 20 s, rounded up to a whole minute); part 2 decides the limit of the job. A job that hangs is ended by this limit with its evidence uploaded (if: always()).
-    timeout-minutes: 15
+    # 35 minutes: the retail fetch (limit 10), the one or two steps of the part (limit 10 each) and 2 minutes for the steps that have no limit. The limit of a step only tells a hang from a slow machine: a runner four times slower
+    # than the others took 3 minutes for a step of 79 seconds (run 51605671831, job 159509188925), and its limit of about the double of the normal duration made it red with nothing wrong. A job that hangs is ended by this limit with
+    # its evidence uploaded (if: always()).
+    timeout-minutes: 35
     strategy:
       fail-fast: false
       matrix:
@@ -1400,10 +1393,10 @@ jobs:
       # The source of the entry of the CONNECTs to a proxy that asks for credentials (the row wrapper.e2e.doh, one file, two cases: an HTTP proxy and an HTTPS proxy): behind a lab proxy that answers a CONNECT with no Proxy-Authorization
       # with a 407, in every part of a visit of four new sites ours sends no more CONNECTs without the credentials than retail Firefox 159 does behind the same double (a few at the start, none after), has a tunnel served in every part, and
       # discovers its exit through the double. The retail build is the one fetched above. Part 1 of this job. The step took 20 seconds on Linux and 25 seconds on Windows in run 50554311024, and 18 seconds on Linux and 21 seconds on Windows in
-      # run 50555952004, and its limit is 1 minute: the double of the longest of them is 50 seconds, rounded up to a whole minute, the rule of this file (a limit of about the double of the normal duration of the step).
+      # run 50555952004.
       - name: Run the CONNECTs to a proxy that asks for credentials, retail and ours
         if: matrix.part == 1
-        timeout-minutes: 1
+        timeout-minutes: 10
         env:
           PYTHONUNBUFFERED: "1"
         run: |
@@ -1418,11 +1411,10 @@ jobs:
           PY
       # The source of the entry of the DoH questions of a visit behind a proxy (the row wrapper.e2e.doh, one file, four cases: an HTTP proxy and a SOCKS5 proxy, each with names that have only an A record and with names that have an A and an AAAA record): in a visit of four new sites each with a fetch of a new third-party name, for every host and
       # every type (HTTPS, A, AAAA) ours asks the DoH of the lab no more questions than retail Firefox 159 connected directly asks for the same shape of names (the count of the retail run of the same test, one run for each shape), counted from the FakeDoh once the browser ended and the FakeDoh has no connection in service, and where retail
-      # with its default prefs behind the same proxy loads, ours loads. The retail build is the one fetched above. Part 2 of this job. The step took 51 seconds on Linux and 64 seconds on Windows in run 50549935938, and its limit is 3 minutes: the double of the longest of them is 128 seconds, rounded up to a whole minute, the rule of this file
-      # (a limit of about the double of the normal duration of the step).
+      # with its default prefs behind the same proxy loads, ours loads. The retail build is the one fetched above. Part 2 of this job. The step took 51 seconds on Linux and 64 seconds on Windows in run 50549935938.
       - name: Run the DoH questions of a visit, retail connected directly and ours behind a proxy
         if: matrix.part == 2
-        timeout-minutes: 3
+        timeout-minutes: 10
         env:
           PYTHONUNBUFFERED: "1"
         run: |
@@ -1437,11 +1429,11 @@ jobs:
           PY
       # The source of the entry of the slow DoH against the user at home (the row wrapper.e2e.doh, one test, two cases: the address road and the name road of a SOCKS5 proxy): a fetch of a new name whose DoH answer the FakeDoh holds 5 seconds, from a page of ours behind the SOCKS5 lab proxy,
       # against retail Firefox 159 connected directly in TRR mode 3 to the same FakeDoh, both with Happy Eyeballs on (read back in each) and the default timeouts. It compares the outcome of the load, the DNS phase (one of the three forms of retail, and on the name road a fourth) and the first
-      # byte (at the floor of the held time and at most 1.5 times the first byte of retail in the same run). The retail build is the one fetched above. Part 3 of this job, on the published engine. The limit of the step, 3 minutes, is the double of its longest measured
-      # duration rounded up to a whole minute (the rule of docs/decisions/ci-release-19): run 50596823482 (the first with the two cases and the exit that the proxy declares), the step took 61.0 s on Linux (job 156122942790, pytest 60.47 s, 30.6 s the address road and 29.3 s the name road) and 60.1 s on Windows (job 156122843509, pytest 59.38 s, 28.5 s and 30.2 s), so 122 s, 3 minutes. The name road declares no exit (its proxy refuses the echoes), as in the test.
+      # byte (at the floor of the held time and at most 1.5 times the first byte of retail in the same run). The retail build is the one fetched above. Part 3 of this job, on the published engine. In
+      # run 50596823482 (the first with the two cases and the exit that the proxy declares), the step took 61.0 s on Linux (job 156122942790, pytest 60.47 s, 30.6 s the address road and 29.3 s the name road) and 60.1 s on Windows (job 156122843509, pytest 59.38 s, 28.5 s and 30.2 s). The name road declares no exit (its proxy refuses the echoes), as in the test.
       - name: Run the slow DoH in TRR mode 3, retail connected directly and ours behind a proxy
         if: matrix.part == 3
-        timeout-minutes: 3
+        timeout-minutes: 10
         env:
           PYTHONUNBUFFERED: "1"
         run: |
@@ -1455,11 +1447,10 @@ jobs:
           sys.exit(0 if counts == {"tests": 2, "failures": 0, "errors": 0, "skipped": 0} else 1)
           PY
       # The source of the entry of speak() against retail (the row wrapper.e2e.doh, one test): one utterance of two words at volume 0, on ours and on retail Firefox 159 on the same runner, the events in the order they come (start, boundary with its name, end or error). The decision of 20/12 is that speak()
-      # stays as it is, forwarded to the speech service of the host, so on Windows ours gives retail's sequence and on Linux, where the runner has no speech engine of retail's kind, ours ends with the one error: what each system gives is read in the test (OS_NAME), red if either of them changes. The retail build is the one fetched above. Part 4 of this job, on the published engine. The limit of the step, 1 minute, is to be measured on the first run (a normal duration of about 20 seconds is an estimate, the double rounded up to a whole minute): there is no measured duration of this step
-      # to take it from yet (the rule of docs/decisions/ci-release-19: about the double of its normal duration).
+      # stays as it is, forwarded to the speech service of the host, so on Windows ours gives retail's sequence and on Linux, where the runner has no speech engine of retail's kind, ours ends with the one error: what each system gives is read in the test (OS_NAME), red if either of them changes. The retail build is the one fetched above. Part 4 of this job, on the published engine.
       - name: Run speak() of an utterance, retail and ours
         if: matrix.part == 4
-        timeout-minutes: 1
+        timeout-minutes: 10
         env:
           PYTHONUNBUFFERED: "1"
         run: |
@@ -1472,11 +1463,10 @@ jobs:
           print(counts)
           sys.exit(0 if counts == {"tests": 1, "failures": 0, "errors": 0, "skipped": 0} else 1)
           PY
-      # A proxy that opens tunnels only to an allow list, with a zone written (the row wrapper.e2e.doh, two tests, HTTP and SOCKS5): retail Firefox 159 and ours load the same page behind the same lab proxy. The retail build is the one fetched above. Part 4 of this job. The limit of the step, 2 minutes, is
-      # to be measured on the first run: there is no measured duration of this step yet (docs/decisions/ci-release-19: about the double of its normal duration).
+      # A proxy that opens tunnels only to an allow list, with a zone written (the row wrapper.e2e.doh, two tests, HTTP and SOCKS5): retail Firefox 159 and ours load the same page behind the same lab proxy. The retail build is the one fetched above. Part 4 of this job.
       - name: Run a proxy that opens only an allow list, retail and ours
         if: matrix.part == 4
-        timeout-minutes: 2
+        timeout-minutes: 10
         env:
           PYTHONUNBUFFERED: "1"
         run: |
@@ -1489,11 +1479,10 @@ jobs:
           print(counts)
           sys.exit(0 if counts == {"tests": 2, "failures": 0, "errors": 0, "skipped": 0} else 1)
           PY
-      # A proxy that asks for a user and a password (the row wrapper.e2e.doh, one test): retail Firefox 159 with the password saved and ours, headed with a profile, load the same page behind the same lab proxy. Part 1 of this job. The limit of the step, 2 minutes, is
-      # to be measured on the first run: there is no measured duration of this step yet (docs/decisions/ci-release-19: about the double of its normal duration).
+      # A proxy that asks for a user and a password (the row wrapper.e2e.doh, one test): retail Firefox 159 with the password saved and ours, headed with a profile, load the same page behind the same lab proxy. Part 1 of this job.
       - name: Run a proxy that asks for a password, retail with a saved login and ours
         if: matrix.part == 1
-        timeout-minutes: 2
+        timeout-minutes: 10
         env:
           PYTHONUNBUFFERED: "1"
         run: |
@@ -1508,10 +1497,9 @@ jobs:
           PY
       # The source of the entry of an http page in a CONNECT to its origin (the row wrapper.e2e.doh, one file, one test): a page of an http origin that has an HTTPS record, loaded behind an HTTP lab proxy that accepts a CONNECT to the origin's port, reads what retail Firefox 159
       # reads when it sends the same request to the same proxy in the absolute form (location.protocol and the servers that answered), with retail connected directly in TRR mode 3 as the control of the lab. The retail build is the one fetched above. Part 5 of this job.
-      # The limit of the step, 3 minutes, is the most the job leaves it (the retail fetch 10 + 3 + 2 = 15) and it is provisional: the step has not run yet, and the limit is derived again from the first measured run (the double of its longest duration, rounded up to a whole minute).
       - name: Run an http page in a CONNECT to its origin, retail in the absolute form and ours behind an HTTP proxy
         if: matrix.part == 5
-        timeout-minutes: 3
+        timeout-minutes: 10
         env:
           PYTHONUNBUFFERED: "1"
         run: |
