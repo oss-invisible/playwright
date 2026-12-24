@@ -15,6 +15,14 @@ EDITS = {
     "modules/juggler/protocol/PageHandler.js": [
         ("        this._session.emitEvent('Page.crashed', {});\n", NOTE % "'Page.crashed emitted'" + "        this._session.emitEvent('Page.crashed', {});\n"),
     ],
+    "modules/juggler/content/FrameTree.js": [
+        ("    const isStop = flag & Ci.nsIWebProgressListener.STATE_STOP;\n",
+         "    const isStop = flag & Ci.nsIWebProgressListener.STATE_STOP;\n"
+         "    traceFrameTree('probe', 'state', {flag, status, pending: frame._pendingNavigationId, uri: channel.URI.spec, documentURI: String(progress.DOMWindow.document.documentURI).slice(0, 80)});\n"),
+        ("    const heldAbort = frame._suppressedAbort;\n",
+         "    traceFrameTree('probe', 'inserted', {pending: frame._pendingNavigationId, documentURI: String(event.target.documentURI).slice(0, 80), failed: docShell.failedChannel ? docShell.failedChannel.status : null});\n"
+         "    const heldAbort = frame._suppressedAbort;\n"),
+    ],
 }
 done = set()
 for omni in pathlib.Path(sys.argv[1]).rglob("omni.ja"):

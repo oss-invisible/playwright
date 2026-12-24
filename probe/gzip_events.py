@@ -8,6 +8,9 @@ from test_a_broken_gzip_body_ends_as_on_stock_e2e import _site
 def read(browser, site, who):
     site.fresh()
     page = browser.new_context().new_page()
+    if who.startswith("same"):
+        page.goto("http://127.0.0.1:%d/other" % site.server_address[1])
+        site.fresh()
     start = time.monotonic()
 
     def say(what):
@@ -47,3 +50,4 @@ with _site() as site:
     in_a_thread_of_its_own(on_stock)
     with InvisiblePlaywright(seed=42, binary_path=sys.argv[1], headless=True) as browser:
         read(browser, site, "ours ")
+        read(browser, site, "same ")

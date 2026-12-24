@@ -2,8 +2,8 @@
 out="$1"; mkdir -p "$out"
 T=tests
 run() { if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a "$@"; else "$@"; fi; }
-for i in 1 2 3; do
-  for c in gzip crash; do
+for i in 1 2; do
+  for c in gzip; do
     d="$out/$c$i"; mkdir -p "$d/trace"
     export INVISIBLE_JUGGLER_TRACE_DIR="$d/trace" INVPW_PROBE_LOG="$d/probe.log"
     if [ "$c" = gzip ]; then t="$T/test_a_broken_gzip_body_ends_as_on_stock_e2e.py::test_a_broken_gzip_body_ends_as_on_stock[document]"
