@@ -40,7 +40,7 @@ jobs:
       matrix:
         os: [windows-latest]
         engine: ['78c4']
-        job: [1, 2]
+        job: [3]
     defaults:
       run:
         shell: bash
@@ -176,7 +176,7 @@ jobs:
           sudo swapon /mnt/wpt-swap
           free -h
       - name: The hunt
-        timeout-minutes: 38
+        timeout-minutes: 55
         env:
           JOB: ${{ matrix.job }}
         run: |
