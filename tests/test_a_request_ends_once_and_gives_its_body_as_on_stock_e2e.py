@@ -111,6 +111,18 @@ def _told(browser, port):
     with second.expect_request("**/held-closed"):
         second.evaluate("() => { fetch('/held-closed'); }")
     second.close()
+    # The same, with a request a route holds: the handler takes it and never answers.
+    third = context.new_page()
+    third.goto("http://127.0.0.1:%d/empty-page" % port)
+    held = []
+    third.route("**/held-routed", lambda route: held.append(route))
+    third.evaluate("() => { fetch('/held-routed'); }")
+    for _ in range(600):
+        if held:
+            break
+        third.wait_for_timeout(50)
+    assert held, "broken control: the route handler never had the request"
+    third.close()
     page.evaluate("1")
     told = {}
     for request, how in ends:
