@@ -136,6 +136,43 @@ def test_a_top_level_navigation_and_back_restore_the_page_with_its_frame_usable(
     assert_other_process(page.main_frame, restored)
 
 
+def _frame_of_the_top_site(page, sites, body):
+    """A page of A whose frame is of A too, so it starts in the process of the page."""
+    sites.route("A", "/s-top", "<!doctype html><title>s-top</title><iframe id='f' src='%s'></iframe>"
+                % sites.url("A", "/s-in"))
+    sites.route("A", "/s-in", body)
+    page.goto(sites.url("A", "/s-top"), wait_until="domcontentloaded")
+    return wait_frame(page, sites.url("A"), "/s-in")
+
+
+def test_a_goto_of_a_frame_that_changes_process_ends_with_its_answer(page, sites):
+    """The frame goes from the site of the page to another and back, each answer held by the server while the
+    ``goto`` waits: the frame leaves its process and returns, and each call ends with its own response."""
+    frame = _frame_of_the_top_site(page, sites, "<!doctype html><title>in</title>")
+    sites.route("B", "/away", "<!doctype html><title>away</title>", delay=1.0)
+    sites.route("A", "/back", "<!doctype html><title>back</title>", delay=1.0)
+    for site, name in (("B", "away"), ("A", "back")):
+        url = sites.url(site, "/" + name)
+        response = frame.goto(url)
+        assert response.ok and response.url == url
+        assert frame.url == url and frame.evaluate("document.title") == name
+        if site == "B":
+            assert_other_process(page.main_frame, frame)
+
+
+def test_a_load_wait_on_a_frame_goes_on_while_the_frame_changes_process(page, sites):
+    """The page sends its frame to another site while ``wait_for_load_state`` waits for it: the wait ends with the
+    load of the new document. The first document cannot load before that: its image is held by the server."""
+    sites.route("A", "/held.png", b"", ctype="image/png", delay=5.0)
+    frame = _frame_of_the_top_site(page, sites, "<!doctype html><title>in</title><img src='/held.png'>")
+    away = sites.url("B", "/away")
+    sites.route("B", "/away", "<!doctype html><title>away</title>", delay=1.0)
+    page.evaluate("url => { setTimeout(() => { document.getElementById('f').src = url; }, 200); }", away)
+    frame.wait_for_load_state("load")
+    assert frame.url == away and frame.evaluate("document.title") == "away"
+    assert_other_process(page.main_frame, frame)
+
+
 # ---------------------------------------------------------------------------
 # processes
 # ---------------------------------------------------------------------------
