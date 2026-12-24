@@ -44,5 +44,51 @@
     },
     "seen": "oss-invisible/firefox_antidetect_patch/actions/runs/49951965644/job/153991615660",
     "why": "PDMFactory::Supports (dom/media/platforms/PDMFactory.cpp) picks the Utility WMF module before its support report arrived and asks it again after the report (no Opus) arrived, so decodingInfo of audio/opus reads unsupported; reproduced on stock 159.0"
+  },
+  {
+    "id": "D77",
+    "bug": "",
+    "firefox": {
+      "from": "159.0",
+      "to": "159.0"
+    },
+    "signature": {
+      "process": "parent",
+      "phase": [
+        "startup",
+        "run"
+      ],
+      "thread": "pool",
+      "frames": [
+        "pthread_kill",
+        "raise",
+        "??",
+        "<signal handler called>",
+        "getenv",
+        "??",
+        "??",
+        "??",
+        "??",
+        "__gconv_open",
+        "iconv_open",
+        "g_iconv_open",
+        "g_convert",
+        "??",
+        "g_locale_to_utf8",
+        "g_strerror",
+        "g_socket_set_option",
+        "??",
+        "g_object_new_valist",
+        "g_initable_new_valist",
+        "g_initable_new",
+        "g_socket_new",
+        "??",
+        "g_socket_client_connect",
+        "??",
+        "g_dbus_address_get_stream_sync"
+      ]
+    },
+    "seen": "oss-invisible/playwright/actions/runs/51590786889/job/159455942283",
+    "why": "at startup a D-Bus thread of GLib (g_dbus_address_get_stream_sync) reads the environment (getenv, inside iconv_open) while the main thread adds a new name, and glibc before 2.41 moves environ under it; a launch oracle dates a crash of the startup as run"
   }
 ]
