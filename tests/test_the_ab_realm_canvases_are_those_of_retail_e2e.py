@@ -7,9 +7,11 @@ oracle compares between two engines; this test compares them with retail (tests/
 DECLARED (F100): on Linux the glyphs are drawn by FreeType, so the painted bytes of LINUX_DIFFERS are not those of retail; the advance widths
 (``measure``) are. A declared leaf that reads as retail is red too.
 
-NOT COMPARED: canvas.pixels and canvas.toDataURL in the context of de-DE (OPEN). The drawing follows the language of the pages, retail has no language
-per context, and ours reads neither what a retail of de-DE reads nor what a retail of ja-JP reads (oss-invisible/Fonts@6486337 data/abcontext-20261224).
-The A/B oracle stays red on those leaves: nothing declares them.
+OPEN (F378): canvas.pixels and canvas.toDataURL in the context of de-DE. The fallback of the Japanese characters follows the language of the browser,
+retail has no language per context, and ours reads neither what a retail of de-DE reads nor what a retail of ja-JP reads (oss-invisible/Fonts, runs
+51593216963 and 51594835449). They are declared as differing from the retail of ja-JP and ci/ab-oracle-expected.json holds their values against the
+published engine; on Linux FreeType draws their glyphs too (F100).
+stock-test: tests/test_the_ab_realm_canvases_are_those_of_retail_e2e.py::test_the_canvases_of_every_realm_are_those_of_retail
 """
 from __future__ import annotations
 
@@ -41,10 +43,13 @@ def test_the_canvases_of_every_realm_are_those_of_retail(firefox_binary: str) ->
     expected = {"ab.%s.%s.%s" % (context, realm, leaf): record[context][leaf]
                 for context in ("launch", "context") for leaf, realms in LEAVES.items() for realm in realms
                 if (context, leaf) not in OPEN}
+    # OPEN, F378: retail has no context of a language of its own, so the leaves are compared with its reading of ja-JP, and must differ from it
+    open_leaves = {"ab.%s.%s.%s" % (context, realm, leaf): record["launch"][leaf] for context, leaf in OPEN for realm in LEAVES[leaf]}
+    expected.update(open_leaves)
     missing = sorted(set(expected) - set(read))
     assert not missing, "BROKEN CONTROL, no finding about ours: the page did not read %r" % missing
     differing = {name for name, value in expected.items() if read[name] != value}
-    declared = {name for name in expected if platform.system() == "Linux" and name.endswith(LINUX_DIFFERS)}
+    declared = {name for name in expected if platform.system() == "Linux" and name.endswith(LINUX_DIFFERS)} | set(open_leaves)
     new = sorted(differing - declared)
     gone = sorted(declared - differing)
     assert not new, "%d leaves differ from retail and are not declared: %r" % (len(new), [(n, read[n], expected[n]) for n in new[:12]])
