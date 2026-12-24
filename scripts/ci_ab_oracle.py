@@ -6,7 +6,7 @@ release. This runs the host gate's dump (scripts/ci_host_gate.py dump: the page 
 scripts/host_gate, whole APIs) twice on the SAME machine, each engine with ITS OWN core and wrapper
 (the published engine with the published set, the candidate with core_ref and wrapper_ref), over the persona seeds (ci/persona-seeds.json, computed by scripts/persona_cover.py
 from the prefs the core emits: the `candidate` set, 5 seeds that reach every webgl renderer
-and every DPR, or the `final` set, 25 seeds that reach every value of every dimension). Each
+and every DPR, or the `final` set, the seeds that reach every value of every dimension). Each
 seed runs at its OWN DPR (the DPR is not pinned by the dump; it is the machine's):
 
   0. THE SAME MACHINE. The same seed is not the same machine across two releases of the core: the candidate's core draws the device and the seed of the render noise that the published core
@@ -203,13 +203,16 @@ def parse_shard(text: str | None) -> tuple:
 
 def select_visits(seed_set: str = SEED_SET, shard: str | None = None, path: Path = personas.DEFAULT_PATH,
                   limit: int | None = None) -> list:
-    """[(dpr, seed)] of the seed set, each seed at its own DPR, the i-th of n shards (every n-th seed from the i-th),
+    """[(dpr, seed)] of the seed set, each seed at its own DPR, the i-th of n shards (every n-th seed from the i-th; the seeds left over when
+    the set does not divide by n go one each to the LAST shards, because the first one already pays the second launch of seed 0),
     the first `limit` of them when a limit is given."""
     if seed_set not in SEED_SETS:
         raise SystemExit("--seed-set is one of %s, not %r" % ("/".join(SEED_SETS), seed_set))
     i, n = parse_shard(shard)
     every = [(dpr, seed) for seed, dpr in personas.load_visits(seed_set, path)]
-    mine = every[i - 1::n][:limit]
+    full = len(every) - len(every) % n
+    skip = n - (len(every) - full) if full else 0  # the shards that get none of the left over seeds
+    mine = (every[i - 1:full:n] + (every[full:][i - 1 - skip:i - skip] if i > skip else []))[:limit]
     if not mine:
         raise SystemExit("shard %d/%d of the %d seeds of %r is empty" % (i, n, len(every), seed_set))
     return mine
