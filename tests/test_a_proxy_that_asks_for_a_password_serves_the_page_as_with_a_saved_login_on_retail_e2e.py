@@ -91,6 +91,7 @@ def _ours(lab: Lab, url: str, port: int, profile) -> tuple:
                     page.goto(url, wait_until="load", timeout=GOTO_TIMEOUT_MS)
                     outcome = LOADED
             except Exception:  # noqa: BLE001 - the error of the launch or of the navigation is the outcome
+                import traceback; traceback.print_exc()
                 outcome = FAILED
         return outcome, _exchange(proxy, port)
     finally:

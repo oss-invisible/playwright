@@ -230,6 +230,7 @@ class Arm:
         def open_one() -> Any:
             index = self.top("window.__popups.length")
             self.click_open()
+            print("PROBE popup", self.who, index, self.top("[window.__popups.length, window.__popups.map(String).slice(-2), document.hasFocus(), String(document.activeElement && document.activeElement.id), document.visibilityState, navigator.userActivation.hasBeenActive]"), flush=True)
             return self.answer(self.top, "window.__popups[%d]" % index, "the popup", "popup")
 
         return {"popup": self.settle("popup", open_one, says(expected), wants_the_zone(expected))}
