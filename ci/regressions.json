@@ -6218,5 +6218,16 @@
   "fix": "oss-invisible/playwright@bc493093b747276e39e393bf75eae69d5e5cf3de",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_a_key_let_go_reaches_what_was_in_front_at_that_instant_e2e.py::test_a_key_let_go_reaches_what_was_in_front_at_that_instant",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a key held by keyboard.press(delay=) on a button that opens a popup was let go to the popup even when let go before the popup had the front: the engine chose the receiver when the command's turn came, not at the instant of the release",
+  "fix": "oss-invisible/firefox_antidetect_patch@235b9c772689fd5ab627c0bfd186f62dac852d5e",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
  }
 ]
