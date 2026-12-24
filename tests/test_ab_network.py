@@ -1465,6 +1465,29 @@ def _socks_connect_name(proxy_port: int, host: str, port: int):
     return sock, reply[1]
 
 
+def test_who_opened_a_connection_is_read_before_the_greeting_is_answered_so_a_client_that_closes_at_once_is_still_named():
+    """Read after the request, a client that has already closed is a row of the TCP table with no pid: the opener is read while the client waits for the first answer."""
+    with ab.Lab(host="127.0.0.1") as lab:
+        read, looked = [], lab.gateway.opener_lookup
+
+        def lookup(c):
+            read.append(looked(c))
+            return read[-1]
+
+        lab.gateway.opener_lookup = lookup
+        sock = socket.create_connection(("127.0.0.1", lab.gateway.port), timeout=60)
+        sock.sendall(b"\x05\x01\x00")
+        assert sock.recv(2) == b"\x05\x00"
+        assert read == ["core"], "the opener is read by the time the greeting is answered"
+        host = "incoming.telemetry.mozilla.org"
+        sock.sendall(b"\x05\x01\x00\x03" + bytes([len(host)]) + host.encode() + struct.pack("!H", 443))
+        sock.close()
+        deadline = time.monotonic() + 30
+        while not lab.rec.of("launch", "connect") and time.monotonic() < deadline:
+            time.sleep(0.05)
+        assert [e["opener"] for e in lab.rec.of("launch", "connect")] == ["core"]
+
+
 TELEMETRY = "incoming.telemetry.mozilla.org:443"
 
 
@@ -1761,7 +1784,7 @@ def test_the_gateway_says_who_opened_a_connect_and_a_datagram_of_the_launch_stag
         data = ab.launch_data(lab)
         assert data["connects"]["openers"] == {"192.0.2.77:8080": ["core"], "incoming.telemetry.mozilla.org:443": ["core"]}
         assert data["udp"]["openers"] == {"%s:%d" % (MEASURE_NUMBER, STUN_PORT): ["core"]}
-        # another stage: nothing is looked up, and the summaries have no openers
+        # another stage: the event carries no opener, and the summaries have no openers
         lab.rec.set_phase("journey.01")
         sock, code = _socks_connect(lab.gateway.port, "192.0.2.78", 8080)
         sock.close()
