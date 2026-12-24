@@ -54,6 +54,11 @@ on:
         required: false
         default: false
         type: boolean
+      roo:
+        description: "red-on-old probe: the value of STEALTH_ROO in the dual-stack jobs (the row whose hook is off); empty: every hook on"
+        required: false
+        default: ""
+        type: string
       mozilla_unreachable:
         description: "make Mozilla unreachable from the runner (a step before the lab blocks, in the firewall of the runner, the addresses its production names resolve to, IPv4 and IPv6: scripts/dualstack_mozilla_unreachable.py), the dual-stack jobs only. The proof (a) of the closed lab is two dispatches with `-f only=dualstack`, one with this off and one on, that read the same outcome, see the comment of the job e2e-dualstack-linux. Off: nothing is blocked."
         required: false
@@ -3551,6 +3556,7 @@ jobs:
     # work to its 12 minutes and this limit to the work and those downloads.
     timeout-minutes: 30
     env:
+      STEALTH_ROO: ${{ inputs.roo }}
       # The prefixes of the labs a job runs at the same time, one per part (the number of them is the number of parts of a job): [a-z0-9]{1,4}, tests/_dualstack_lab.py PREFIX_PATTERN.
       DUALSTACK_PREFIXES: "d1 d2"
       # The Firefox log of the diagnostic runs, only when the dispatch asks for it (the input dualstack_mozlog): tests/_dualstack_mozlog.py diagnostic().
@@ -3658,7 +3664,7 @@ jobs:
         uses: ./.github/actions/engine
         with:
           core-source: ${{ needs.core-on-index.outputs.source }}
-          core-sha: ${{ needs.core-on-index.outputs.core_sha }}
+          core-sha: ${{ inputs.core_ref || needs.core-on-index.outputs.core_sha }}
       - name: The GeoIP database (made by the repository, same bytes every run)
         shell: bash
         run: python scripts/ci_lab_geoip.py build
@@ -4191,6 +4197,7 @@ jobs:
     timeout-minutes: 30
     # TEMP and TMP on D:\a\_temp, as every Windows job that launches a browser (see e2e-windows): on C: the profiles saturate the disk.
     env:
+      STEALTH_ROO: ${{ inputs.roo }}
       TEMP: 'D:\a\_temp'
       TMP: 'D:\a\_temp'
       # The Firefox log of the diagnostic runs, only when the dispatch asks for it (the input dualstack_mozlog): tests/_dualstack_mozlog.py diagnostic().
@@ -4296,7 +4303,7 @@ jobs:
         uses: ./.github/actions/engine
         with:
           core-source: ${{ needs.core-on-index.outputs.source }}
-          core-sha: ${{ needs.core-on-index.outputs.core_sha }}
+          core-sha: ${{ inputs.core_ref || needs.core-on-index.outputs.core_sha }}
       - name: The GeoIP database (made by the repository, same bytes every run)
         run: python scripts/ci_lab_geoip.py build
       - name: origin/main of the wrapper, for tests/gates/dualstack_known_differences.json and the slots it does not judge (DUALSTACK_MAIN_KNOWN, DUALSTACK_MAIN_UNJUDGED)
