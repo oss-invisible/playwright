@@ -6126,5 +6126,16 @@
   "fix": "oss-invisible/playwright@481b1f81510d6d1b1fb3137b9291754f2f16b81e",
   "pr": "oss-invisible/playwright#806",
   "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_ci_linux_legs_read_no_mirror.py::test_no_linux_leg_reads_the_mirror_and_each_installs_the_repository_of_its_linux_deps_job[real-sites.yml]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "two legs of real-sites ran playwright install --with-deps, which reads the distribution mirror, and a slow mirror holds a job until its limit cancels it (F336)",
+  "fix": "oss-invisible/playwright@c1a20f2d73bb3aa6298ab5ee9176a2ef77c09649",
+  "pr": "oss-invisible/playwright#811",
+  "added": "2026-12-24"
  }
 ]
