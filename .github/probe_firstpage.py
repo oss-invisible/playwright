@@ -68,7 +68,7 @@ def ours(index):
             marionette.call("WebDriver:NewSession", {"capabilities": {"alwaysMatch": {}}})
             first = read_first_startup(marionette)
         except Exception as failure:  # the figure is extra; the times stand without it
-            first = "unread (%s)" % type(failure).__name__
+            first = "unread (%s: %s)" % (type(failure).__name__, str(failure)[:200])
     finally:
         c.close()
     print("RESULT ours %d launch %.2f newpage %.2f total %.2f firststartup %s" % (index, launched - born, paged - launched, paged - born, first), flush=True)
@@ -81,7 +81,8 @@ def retail(index):
     from _dualstack_cells import CellRetailSession
 
     log = os.path.join(tempfile.mkdtemp(prefix="probe_log_"), "net")
-    session = CellRetailSession(_retail_reference.retail_executable(), dict(LOG_PREFS, **{"logging.config.LOG_FILE": log}), {}, first_startup=True)
+    session = CellRetailSession(_retail_reference.retail_executable(), {}, {}, first_startup=True,
+                                environment={"MOZ_LOG": "timestamp," + ",".join("%s:%d" % pair for pair in LOG_LEVELS), "MOZ_LOG_FILE": log})
     born = time.time()
     with session:
         ready = time.time()
@@ -93,7 +94,7 @@ def retail(index):
 
 if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).parent.parent / "tests"))
-    for name, run, count in (("ours", ours, 6), ("retail", retail, 3)):
+    for name, run, count in (("ours", ours, 8), ("retail", retail, 2)):
         for number in range(count):
             try:
                 run(number)
