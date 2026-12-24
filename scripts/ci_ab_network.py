@@ -2735,7 +2735,7 @@ def run_exit_pings(binary: str, seed: int, patch: Any) -> Dict[str, Any]:
     the sessions closed in the first seconds."""
     from _leaks import Watcher
 
-    with open_lab(attribute_in=("exit",)) as lab:
+    with open_lab(attribute_in=("launch", "sentinel", "exit")) as lab:   # every stage: a second telemetry CONNECT must be counted
         trap = start_trap()
         watcher = Watcher(match=("firefox", Path(binary).stem.lower())).start()
         try:

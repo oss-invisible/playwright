@@ -1598,6 +1598,8 @@ def test_the_exit_launch_opens_a_page_waits_for_glean_then_closes_and_records_wh
         def goto(self, url, **kwargs):
             order.append("goto %s in stage %s %s" % (url.rsplit("/", 2)[-2:], self.lab.rec.phase, sorted(kwargs.items())))
             self.lab.rec.event("connect", target="198.51.100.77:80")      # what the navigation asks of the proxy: it is not an exit ping
+            assert {"launch", "sentinel", "exit"} <= set(self.lab.gateway.attribute_in), "the opener is looked for in every stage"
+            self.lab.rec.event("connect", target=TELEMETRY, opener="browser:parent")
 
     class Browser:
         def __init__(self, lab):
@@ -1626,6 +1628,7 @@ def test_the_exit_launch_opens_a_page_waits_for_glean_then_closes_and_records_wh
             for _ in range(3):                         # the pingsender of the shutdown, three times, past the browser's close
                 self.lab.rec.event("connect", target=TELEMETRY)
             self.lab.rec.event("connect", target="192.0.2.53:443")
+            self.lab.rec.event("connect", target=TELEMETRY, opener="browser:parent")
             order.append("tree exited")
             return False
 
@@ -1636,7 +1639,9 @@ def test_the_exit_launch_opens_a_page_waits_for_glean_then_closes_and_records_wh
     monkeypatch.setattr(ab, "launch", lambda binary, seed, lab, patch: Session(lab))
     monkeypatch.setattr(ab.crash, "wait_for_glean", lambda p, *a, **k: order.append("glean waited") or 8.0)
     monkeypatch.setattr(ab, "save_datareporting", lambda profile, seed, launch_name: order.append("datareporting listed"))
+    monkeypatch.setattr(ab, "TELEMETRY_CONNECTS", {})
     out = ab.run_exit_pings("/ff/firefox", 11, object())
+    assert ab.TELEMETRY_CONNECTS == {"11": {"exit-pings": 2}}, "the parent's CONNECTs of the whole launch are counted, and are no exit ping"
     assert out["counts"] == {TELEMETRY: 3} and out["order"] == [TELEMETRY], "the DoH connection of the lab is not an exit ping"
     assert "recorded" not in out and out["direct"]["watcher"] == [] and out["direct"]["blind"] == []
     assert order == ["launched", "context [('ignore_https_errors', True)]", "page", "glean waited", "goto ['s', '0'] in stage sentinel.0 [('timeout', 60000), ('wait_until', 'load')]",
