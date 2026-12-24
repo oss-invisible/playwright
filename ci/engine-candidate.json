@@ -1,0 +1,13 @@
+{
+  "line": "e78-finale-geom",
+  "run_id": 51575762823,
+  "series_sha": "b794711ece8423b2ae78dab9c8adfd81720dc7d0",
+  "core_sha": "2e1e26a0bb275b39962543b2799ba89528e12de0",
+  "seal_tag": "firefox-78-candidate",
+  "systems": {
+    "linux-x86_64": {
+      "artifact": "asset-linux-x86_64",
+      "sha256": "3bca40083fbeb3d3a1246f86cbecd4ac4e1c67a70059f591faa5d070ce75ed0b"
+    }
+  }
+}
