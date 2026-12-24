@@ -304,7 +304,7 @@ def test_each_seed_of_the_persona_file_draws_its_own_image_and_a_linked_program_
         for index, seed in enumerate(SEEDS):
             zone = zones[index % 2]
             edit(profile, canvas_noise_seed=seed, timezone=zone)
-            assert wait_until(lambda: page.evaluate("() => new Intl.DateTimeFormat().resolvedOptions().timeZone") == zone, DEADLINE_S,
+            assert wait_until(lambda zone=zone: page.evaluate("() => new Intl.DateTimeFormat().resolvedOptions().timeZone") == zone, DEADLINE_S,
                               lambda: page.wait_for_timeout(50)), "the page did not read the zone %s of the file" % zone
             seen[seed] = _digests(_images(page, "raster"))
         kept = cr.run(page, "redraw()")

@@ -6241,6 +6241,17 @@
   "added": "2026-12-23"
  },
  {
+  "test": "tests/test_ab_oracle.py::test_a_new_pref_of_the_candidate_needs_no_row_written_by_hand",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the A/B oracle of a candidate ended as broken control (exit 2) on both systems (run 51486927515): zoom.stealth.storage.disk_capacity_kib, a new pref of the candidate's core, was not in the hand written table of the prefs the published core does not emit; the table is gone and the set is derived from what the published core emits",
+  "fix": "oss-invisible/playwright@0bfb782c46d53ca6cd7f34a74ffefea401f282e6",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
+ },
+ {
   "test": "tests/test_a_doh_tunnel_is_of_the_navigation_by_its_question.py::test_a_second_tunnel_of_the_start_recorded_after_the_navigation_began_is_not_the_navigations",
   "defect": "The cell that says a new context behind a proxy finds its DoH connection open counted as opened by the navigation every DoH tunnel recorded after the navigation began. A Firefox that starts can open two tunnels a few milliseconds apart; the wait ends on the first, so the second could land after the navigation began and turn a WARM navigation into OTHER.",
   "fix": "oss-invisible/playwright@33250844c1ed8899270ed49004fee9ab6c050d9e",
