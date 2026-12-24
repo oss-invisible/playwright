@@ -15,6 +15,7 @@ WINDOWS ONLY: on Linux the glyphs are drawn by FreeType (F100), and the A/B orac
 """
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import http.server
 import json
@@ -51,11 +52,11 @@ OURS_DIFFERS = {
 }
 
 
-def _page() -> bytes:
-    """The host gate's page cut to its helpers and its TEXT section, posting what it read."""
+def _page(section: str, following: str) -> bytes:
+    """The host gate's page cut to its helpers and one of its sections, posting what it read."""
     source = PAGE_FILE.read_text(encoding="utf-8")
     head = source[: source.index(_BANNER + "TEXT")]
-    text = source[len(head) : source.index(_BANNER + "CONTROL")]
+    text = source[source.index(_BANNER + section) : source.index(_BANNER + following)]
     tail = (
         "await fetch('/out', {method: 'POST', body: JSON.stringify(G)});\n"
         "} )().catch(e => fetch('/out', {method: 'POST', body: JSON.stringify({error: String(e && e.stack || e)})}));\n</script>\n"
@@ -63,9 +64,9 @@ def _page() -> bytes:
     return (head + text + tail).encode("utf-8")
 
 
-@pytest.fixture
-def served() -> Iterator[Dict[str, Any]]:
-    html, state = _page(), {"body": None, "done": threading.Event()}
+@contextlib.contextmanager
+def _serving(html: bytes) -> Iterator[Dict[str, Any]]:
+    state = {"body": None, "done": threading.Event()}
 
     class Handler(http.server.BaseHTTPRequestHandler):
         def log_message(self, *args: Any) -> None:
@@ -92,6 +93,12 @@ def served() -> Iterator[Dict[str, Any]]:
     finally:
         server.shutdown()
         server.server_close()
+
+
+@pytest.fixture
+def served() -> Iterator[Dict[str, Any]]:
+    with _serving(_page("TEXT", "CONTROL")) as state:
+        yield state
 
 
 def _sha_of(value: Any) -> str:
@@ -134,3 +141,34 @@ def test_the_text_leaves_are_those_of_retail(firefox_binary: str, served: Dict[s
     gone = sorted(OURS_DIFFERS[dpr] - differing)
     assert not new, "%d leaves differ from retail and are not declared: %r" % (len(new), new[:40])
     assert not gone, "%d declared leaves now read as retail, take them out of the list: %r" % (len(gone), gone[:40])
+
+
+#: DECLARED (F367): one pixel of each of these blended canvases is not yet that of retail on Windows 11, at both scales.
+OURS_DIFFERS_BLENDED = {"blend.%s.%s" % (leaf, mode) for leaf in ("Arial.8", "Arial.16", "Times New Roman.8") for mode in ("red", "alpha", "global", "overcolour")}
+
+
+@pytest.mark.parametrize("dpr", ["1.0", "1.5"])
+def test_the_blended_text_is_that_of_retail(firefox_binary: str, dpr: str) -> None:
+    """The BLEND section of the same page (24 canvases of text blended on the CPU), against what retail read on Windows 11."""
+    record = json.loads((Path(__file__).resolve().parent / "data" / "blend_retail_159.json").read_text(encoding="utf-8"))
+    expected = record["reading"][dpr]
+    with _serving(_page("BLEND", "SURFACE")) as served, InvisiblePlaywright(
+        seed=0, headless=True, locale="en-US", timezone="America/New_York", pin={"screen.dpr": float(dpr)}, show_cursor=False, binary_path=firefox_binary
+    ) as browser:
+        page = browser.new_page()
+        page.goto(served["url"])
+        end = time.monotonic() + 120
+        while not served["done"].is_set() and time.monotonic() < end:
+            page.wait_for_timeout(500)
+        assert served["done"].is_set(), "BROKEN CONTROL, no finding about ours: the page sent no reading"
+    read = json.loads(served["body"])
+    assert "error" not in read, read.get("error")
+    assert read["meta"]["devicePixelRatio"] == float(dpr)
+
+    live = {name: _sha_of(value) for name, value in read["items"].items()}
+    assert len(expected) == 24 and set(live) == set(expected), "the page reads other leaves than the record holds: take the record again"
+    differing = {name for name in expected if live[name] != expected[name]}
+    new = sorted(differing - OURS_DIFFERS_BLENDED)
+    gone = sorted(OURS_DIFFERS_BLENDED - differing)
+    assert not new, "%d blended canvases differ from retail and are not declared: %r" % (len(new), new)
+    assert not gone, "%d declared canvases now read as retail, take them out of the list: %r" % (len(gone), gone)

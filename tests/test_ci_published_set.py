@@ -151,7 +151,7 @@ def test_the_control_is_launched_by_the_core_it_was_built_for_never_by_the_candi
 
     monkeypatch.setattr(ab, "gate", _GateWithAFakeDump(script))
     monkeypatch.setattr(ab, "MIN_LEAVES", {1.0: 6})
-    declared = tmp_path / "no-declared.json"  # synthetic leaves: none of the repo's declared differences is one of them, so each family would be stale
+    declared = tmp_path / "no-declared.json"  # synthetic leaves: no row of the repo's file is about one of them, so each family would be stale
     declared.write_text(json.dumps({"format": ab.EXPECTED_FORMAT, "differences": [], "families": [], "digests": []}), encoding="utf-8")
     monkeypatch.setattr(ab, "EXPECTED_FILE", declared)
     # The machine the published set is given (scripts/ci_ab_machine.py) is read out of a real core's profile, and the two cores here are fakes with no profile: this test is about which

@@ -124,7 +124,9 @@ def judge(published, candidate, os_name="linux", declared=None, expected=RUN_VIS
 # Today's run, as data.
 
 #: The study the digest rows of the fonts are measured by; no test of this repo compares those bytes with retail yet.
-FONT_STUDY = "oss-invisible/Fonts@160c31a data/textleaves-20261224"
+TEXT_TEST = "tests/test_the_text_leaves_are_those_of_retail_e2e.py::test_the_text_leaves_are_those_of_retail"
+BLEND_TEST = "tests/test_the_text_leaves_are_those_of_retail_e2e.py::test_the_blended_text_is_that_of_retail"
+BOLD_TEST = "tests/test_the_synthetic_bold_is_that_of_retail_e2e.py::test_the_synthetic_bold_and_the_optical_sizes_are_those_of_retail"
 
 
 @pytest.mark.parametrize("os_name", ["linux", "windows"])
@@ -188,15 +190,22 @@ def test_the_live_rows_of_the_mouse_offsets_are_the_same_set_in_another_order():
     assert all("accept_language." in r["leaf"] or r["leaf"] == "state.normal.events.mousemove" for r in live), "a new kind of exact row is judged with its own assertions here"
     assert [(r["os"], r["leaf"], r["channel_max"]) for r in ab.load_families(FILE)] == [("linux", "control.webgl[12]", 2), ("windows", "control.webgl[12]", 2)]
     digests = ab.load_digests(FILE)
-    assert dict(collections.Counter(r["os"] for r in digests)) == {'linux': 65, 'windows': 233}
-    assert collections.Counter((r["os"], r["cause"]) for r in digests) == {("linux", "the new fonts of the package drawn by FreeType (F100)"): 50, ("linux", "the fonts of the 78 engine"): 11, ("windows", "the fonts of the 78 engine"): 229, ("linux", "the generics of the 78 engine from the font preferences of Windows"): 4, ("windows", "the generics of the 78 engine from the font preferences of Windows"): 4}
+    assert dict(collections.Counter(r["os"] for r in digests)) == {'linux': 110, 'windows': 381}
+    fonts, generics, freetype = "the fonts of the 78 engine", "the generics of the 78 engine from the font preferences of Windows", "the new fonts of the package drawn by FreeType (F100)"
+    same = "the published 77 differs, the candidate reads as retail"
+    assert collections.Counter((r["os"], r["cause"]) for r in digests) == {("linux", freetype): 50, ("linux", fonts): 11, ("windows", fonts): 229, ("linux", generics): 4, ("windows", generics): 4,
+                                                                          ("linux", "F100"): 31, ("linux", same): 14, ("windows", same): 139, ("windows", "F367"): 9}
     listed = "\n".join(sorted(r["os"] + " " + r["leaf"] for r in digests))
-    assert hashlib.sha256(listed.encode()).hexdigest() == "125ddc63944a43fab79fc0d8f973efdd10a178767f4ced0f708d43d2cbd02793", "a leaf added to the digest rows, or taken out, is judged here"
+    assert hashlib.sha256(listed.encode()).hexdigest() == "475ea24423f49edadb46cec53013dcf7443fd02b89550db6344bd8f76d163166", "a leaf added to the digest rows, or taken out, is judged here"
     text = [r for r in digests if r["leaf"].startswith("text.")]
-    assert all(r["count"] > 0 and r["test"] == FONT_STUDY and "study/textleaves-data 160c31a" in r["reason"] for r in text), "a digest row is a text leaf of the fonts with its measure"
-    ab_rows = sorted(r["os"] + " " + r["leaf"] for r in digests if r not in text)
-    assert ab_rows == sorted("%s ab.launch.%s.canvas.measure" % (o, p) for o in ("linux", "windows") for p in ("top", "iframe_cross", "iframe_srcdoc", "bfcache")), "of the ab. leaves only the widths retail was measured on"
-    assert not any(r["os"] == "linux" and fnmatch.fnmatchcase("text.pangram-a.Sitka Small", r["leaf"]) for r in digests), "Sitka Small on Linux is not FreeType alone: it is not declared until it is read on the next engine"
+    assert all(r["count"] > 0 and r["test"] == (BOLD_TEST if r["os"] == "linux" else TEXT_TEST) and "data/textleaves-20261224" in r["reason"] for r in text), "a digest row of a text leaf names the test of its system and its measure"
+    blend = [r for r in digests if r["leaf"].startswith("blend.")]
+    assert all(r["os"] == "windows" and r["test"] == BLEND_TEST and "data/blend-20261224" in r["reason"] for r in blend) and len(blend) == 18, "the blended canvases name their own test and measure"
+    ab_rows = [r for r in digests if r not in text and r not in blend]
+    assert all(r["leaf"].startswith("ab.") for r in ab_rows)
+    assert not [r["leaf"] for r in ab_rows if r["os"] == "windows" and r["leaf"].startswith("ab.context.") and r["leaf"].rsplit(".", 2)[1] == "canvas" and r["leaf"].rsplit(".", 1)[1] != "measure"], (
+        "no retail was read for the element canvas of a context whose language is not the browser's: it is not declared")
+    assert any(r["os"] == "linux" and r["leaf"] == "text.pangram-a.Sitka Small" and r["cause"] == "F100" for r in digests), "Sitka Small reads as retail on Windows: on Linux only FreeType is left (F100)"
     families = sorted(r["os"] + " " + r["leaf"] for r in digests if "*" in r["leaf"])
     assert families == ["linux text.%s.*" % name for name in ("canvas", "char", "emoji", "fallback", "metrics")], "only the leaves FreeType draws are held by family"
     mine = [r for r in live if r["leaf"] == "state.normal.events.mousemove"]
