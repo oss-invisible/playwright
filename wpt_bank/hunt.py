@@ -15,6 +15,7 @@ import sys
 import tempfile
 import threading
 import time
+import zipfile
 import zlib
 from pathlib import Path
 
@@ -39,135 +40,139 @@ promise_test(async () => {
   throw new Error("READING" + JSON.stringify({ frames: frames, parent: parent }));
 }, "iframe of another site");
 """
-CALL = b"ActorManagerParent.addJSWindowActors("
-NOTHING = b"void" + b" " * (len(CALL) - 5) + b"("
-ACTOR_JS = """
-const [resolve] = arguments;
-const win = Services.wm.getMostRecentWindow("navigator:browser");
-try { win.gBrowser.selectedBrowser.browsingContext.currentWindowGlobal.getActor("JugglerFrame"); resolve("registered"); }
-catch (e) { resolve("absent " + e.name); }
-"""
+PROBE = "try{ChromeUtils.importESModule('resource://gre/modules/juggler/Trace.js').trace('probe',%s,%s);}catch(e){}"
 
 
-OBSERVERS = rb"new NetworkObserver\([^;]*\);"
+def said(what: str, detail: str) -> str:
+    return PROBE % (what, detail)
 
 
-def unregister(omni: Path, observers: bool = False) -> None:
-    """Rewrites juggler/components/Juggler.js inside omni.ja in place: the call that registers the actors becomes `void (...)`; with `observers`,
-    the NetworkObserver is not built instead (same length, so the archive keeps its offsets)."""
-    data = bytearray(omni.read_bytes())
-    at, found = 0, []
-    while True:
-        at = data.find(b"PK\x01\x02", at)
-        if at < 0:
-            break
+def timed_method(text: str, name: str, params: str, what: str, detail: str) -> str:
+    """The method `name` renamed, and one of the same name in front of it that says how long it took."""
+    head = f"\n  {name}({params}) {{"
+    if text.count(head) != 1:
+        raise RuntimeError(f"{name} is there {text.count(head)} times")
+    wrap = (f"\n  {name}({params}) {{\n    const t = ChromeUtils.now();\n    try {{ return this.{name}__({params}); }}\n"
+            f"    finally {{ {said(what, detail)} }}\n  }}\n")
+    return text.replace(head, wrap + f"\n  {name}__({params}) {{")
+
+
+def instrument(name: str, text: str, preload: bool) -> str:
+    if name.endswith("juggler/content/JugglerFrameChild.sys.mjs"):
+        text = timed_method(text, "handleEvent", "aEvent", "'event'",
+                            "{ms: ChromeUtils.now() - t, type: aEvent.type, url: this.document?.documentURI, bc: this.browsingContext?.id}")
+        head = '"use strict";'
+        text = text.replace(head, head + "\nconst __m0 = ChromeUtils.now();", 1)
+        text += "\n" + said("'module'", "{ms: ChromeUtils.now() - __m0}") + "\n"
+    elif name.endswith("juggler/content/main.js"):
+        head = "export function initialize(browsingContext, docShell) {"
+        if text.count(head) != 1:
+            raise RuntimeError("initialize")
+        wrap = ("export function initialize(browsingContext, docShell) {\n  const t = ChromeUtils.now();\n"
+                "  try { return initialize__(browsingContext, docShell); }\n  finally { "
+                + said("'initialize'", "{ms: ChromeUtils.now() - t, bc: browsingContext.id}") + " }\n}\n")
+        text = text.replace(head, wrap + "function initialize__(browsingContext, docShell) {")
+    elif name.endswith("juggler/NetworkObserver.js"):
+        text = timed_method(text, "_onRequest", "channel, topic", "'request'", "{ms: ChromeUtils.now() - t, url: channel.URI?.spec}")
+        text = timed_method(text, "_onResponse", "fromCache, httpChannel, topic", "'response'",
+                            "{ms: ChromeUtils.now() - t, url: httpChannel.URI?.spec}")
+    elif name.endswith("juggler/components/Juggler.js") and preload:
+        head = "registerFrameActors();\n"
+        calls = [m for m in re.finditer(r"(?m)^\s+registerFrameActors\(\);\n", text)]
+        if len(calls) != 1:
+            raise RuntimeError(f"registerFrameActors() is called {len(calls)} times")
+        at = calls[0].end()
+        text = text[:at] + "        Services.ppmm.loadProcessScript('resource://gre/modules/juggler/Preload.js', true);\n" + text[at:]
+    return text
+
+
+PRELOAD = """'use strict';
+if (Services.appinfo.processType === Ci.nsIXULRuntime.PROCESS_TYPE_CONTENT) {
+  const t = ChromeUtils.now();
+  let failed = null;
+  try {
+    ChromeUtils.importESModule('resource://gre/modules/juggler/content/JugglerFrameChild.sys.mjs');
+  } catch (e) {
+    failed = String(e);
+  }
+  %s
+}
+""" % said("'preload'", "{ms: ChromeUtils.now() - t, failed}")
+
+
+def entries(omni: Path):
+    """(name, bytes) of every entry, read from the central directory (zipfile does not read the optimized layout of omni.ja)."""
+    data = omni.read_bytes()
+    at = data.find(b"PK\x01\x02")
+    while at >= 0 and data[at:at + 4] == b"PK\x01\x02":
         method, = struct.unpack_from("<H", data, at + 10)
         csize, = struct.unpack_from("<I", data, at + 20)
-        nlen, = struct.unpack_from("<H", data, at + 28)
+        nlen, extra, comment = struct.unpack_from("<HHH", data, at + 28)
         local, = struct.unpack_from("<I", data, at + 42)
-        if bytes(data[at + 46:at + 46 + nlen]).endswith(b"juggler/components/Juggler.js"):
-            found.append((at, local, method, csize))
-        at += 4
-    if len(found) != 1:
-        raise RuntimeError(f"{omni} holds {len(found)} Juggler.js")
-    at, local, method, csize = found[0]
-    lnlen, lextra = struct.unpack_from("<HH", data, local + 26)
-    start = local + 30 + lnlen + lextra
-    raw = bytes(data[start:start + csize])
-    text = zlib.decompress(raw, -15) if method == 8 else raw
-    if observers:
-        text, times = re.subn(OBSERVERS, lambda call: b"void 0;".ljust(len(call.group(0))), text)
-    else:
-        times = text.count(CALL)
-        text = text.replace(CALL, NOTHING)
-    if times != 1:
-        raise RuntimeError(f"the call is in Juggler.js {times} times")
-    if method == 8:
-        pack = zlib.compressobj(9, zlib.DEFLATED, -15)
-        out = pack.compress(text) + pack.flush()
-    else:
-        out = text
-    if len(out) > csize:
-        raise RuntimeError(f"the new entry is {len(out)} bytes, the old one {csize}")
-    data[start:start + len(out)] = out
-    for head in (local + 14, at + 16):
-        struct.pack_into("<III", data, head, zlib.crc32(text), len(out), len(text))
-    omni.write_bytes(bytes(data))
+        name = data[at + 46:at + 46 + nlen].decode("utf-8")
+        lnlen, lextra = struct.unpack_from("<HH", data, local + 26)
+        start = local + 30 + lnlen + lextra
+        raw = data[start:start + csize]
+        yield name, zlib.decompress(raw, -15) if method == 8 else raw
+        at += 46 + nlen + extra + comment
 
 
-def load(go, reports: Path) -> dict:
-    report = reports / (collect.key_of(run.address(TARGET)) + ".json")
-    report.unlink(missing_ok=True)
-    started = time.monotonic()
-    go(run.address(TARGET))
-    while time.monotonic() < started + 40 and not report.exists():
-        time.sleep(0.02)
-    seconds = round(time.monotonic() - started, 2)
-    if not report.exists():
-        return {"seconds": seconds, "reading": None}
-    time.sleep(0.02)
-    said = json.loads(report.read_text(encoding="utf-8"))["tests"]
-    found = re.search(r"READING(\{.*\})", said[0][2] if said else "")
-    return {"seconds": seconds, "reading": json.loads(found.group(1)) if found else None, "said": "" if found else str(said)[:300]}
-
-
-class WithPrefs(run.Retail):
-    """Driven as retail is (Marionette), with preferences of our own under the ones of the retail profile."""
-
-    def __init__(self, executable: str, dpr: float, trust_model: Path, under: dict) -> None:
-        super().__init__(executable, dpr, trust_model)
-        self.under = under
-
-    def __enter__(self):
-        usual = run.retail.PROFILE_PREFS
-        run.retail.PROFILE_PREFS = {**self.under, **usual}
-        try:
-            return super().__enter__()
-        finally:
-            run.retail.PROFILE_PREFS = usual
-
-
-def core_prefs(work: Path) -> dict:
-    """What the core writes into the profile of a launch of ours with the seed of the bank."""
-    from invisible_playwright import InvisiblePlaywright
-
-    profile = work / "core-prefs"
-    profile.mkdir()
-    with InvisiblePlaywright(seed=run.SEED, binary_path=run.ENGINE, headless=True, profile_dir=profile, timezone=run.ZONE, locale=run.LANGUAGE):
-        pass
-    found = {}
-    for line in (profile / "user.js").read_text(encoding="utf-8").splitlines():
-        if line.startswith("user_pref(") and line.endswith(");"):
-            name, value = json.loads("[" + line[len("user_pref("):-2] + "]")
-            found[name] = value
-    return found
+def traced_copy(binary: Path, to: Path, preload: bool) -> Path:
+    shutil.copytree(binary.parent, to, symlinks=True)
+    omni = to / "omni.ja"
+    done, made = set(), to / "omni.new"
+    with zipfile.ZipFile(made, "w", zipfile.ZIP_STORED) as out:
+        total = 0
+        for name, body in entries(omni):
+            if name.startswith("jsloader/") and "juggler" in name:
+                continue
+            if "juggler/" in name and name.endswith((".js", ".mjs")):
+                text = body.decode("utf-8")
+                changed = instrument(name, text, preload)
+                if changed != text:
+                    done.add(name.rsplit("/", 1)[1])
+                    body = changed.encode("utf-8")
+                if preload and name.endswith("juggler/Trace.js"):
+                    out.writestr(name[:-len("Trace.js")] + "Preload.js", PRELOAD)
+            out.writestr(name, body)
+            total += 1
+    os.replace(made, omni)
+    wanted = {"JugglerFrameChild.sys.mjs", "main.js", "NetworkObserver.js"} | ({"Juggler.js"} if preload else set())
+    if done != wanted:
+        raise RuntimeError(f"instrumented {sorted(done)}, wanted {sorted(wanted)}")
+    print(f"{to.name}: {total} entries, instrumented {sorted(done)}", flush=True)
+    return to / binary.name
 
 
 @contextlib.contextmanager
-def juggler_only(binary: Path, trust_model: Path, dpr: float, work: Path):
-    """Our browser driven by Juggler with none of the core's preferences."""
-    from invisible_playwright._pw.sync_api import sync_playwright
+def ours_at(binary: Path, trace: Path, trust_model: Path, dpr: float, work: Path):
+    """Ours as the bank drives it, on a copy of the engine, with the Juggler trace written under `trace`."""
+    from invisible_playwright import InvisiblePlaywright
 
-    profile = Path(tempfile.mkdtemp(prefix="juggler-", dir=work))
+    profile = Path(tempfile.mkdtemp(prefix="traced-", dir=work))
     run.cells.copy_trust_model(trust_model, profile)
-    with run.OwnDisplay() as display, sync_playwright() as driver:
-        context = driver.firefox.launch_persistent_context(user_data_dir=str(profile), executable_path=str(binary), headless=False,
-                                                           firefox_user_prefs={"layout.css.devPixelsPerPx": str(dpr)},
-                                                           env=display.environ(dict(os.environ)))
-        try:
-            open_page = context.pages[0] if context.pages else context.new_page()
+    trace.mkdir(parents=True, exist_ok=True)
+    os.environ["INVISIBLE_JUGGLER_TRACE_DIR"] = str(trace)
+    manager = InvisiblePlaywright(seed=run.SEED, binary_path=str(binary), headless=True, humanize=False, show_cursor=False, profile_dir=profile,
+                                  timezone=run.ZONE, locale=run.LANGUAGE)
+    try:
+        context = manager.__enter__()
+    finally:
+        del os.environ["INVISIBLE_JUGGLER_TRACE_DIR"]
+    try:
+        open_page = context.pages[0] if context.pages else context.new_page()
 
-            def go(url):
-                nonlocal open_page
-                context.clear_cookies()
-                page = context.new_page()
-                open_page.close()
-                open_page = page
-                page.goto(url, wait_until="commit", timeout=30000)
+        def go(url):
+            nonlocal open_page
+            context.clear_cookies()
+            page = context.new_page()
+            open_page.close()
+            open_page = page
+            page.goto(url, wait_until="commit", timeout=30000)
 
-            yield go
-        finally:
-            context.close()
+        yield go
+    finally:
+        manager.__exit__(None, None, None)
 
 
 class Own:
@@ -212,6 +217,22 @@ def apart(manager):
         own.stop()
 
 
+def load(go, reports: Path) -> dict:
+    report = reports / (collect.key_of(run.address(TARGET)) + ".json")
+    report.unlink(missing_ok=True)
+    started = time.monotonic()
+    go(run.address(TARGET))
+    while time.monotonic() < started + 40 and not report.exists():
+        time.sleep(0.02)
+    seconds = round(time.monotonic() - started, 2)
+    if not report.exists():
+        return {"seconds": seconds, "reading": None}
+    time.sleep(0.02)
+    said = json.loads(report.read_text(encoding="utf-8"))["tests"]
+    found = re.search(r"READING(\{.*\})", said[0][2] if said else "")
+    return {"seconds": seconds, "reading": json.loads(found.group(1)) if found else None, "said": "" if found else str(said)[:300]}
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--wpt", required=True, type=Path)
@@ -230,15 +251,9 @@ def main() -> int:
     trust_model = work / "trust"
     run.cells.prepare_trust_model(run.retail.retail_executable(), str(args.wpt / "tools" / "certs" / "cacert.pem"), trust_model)
     binary = args.binary.resolve()
-    shutil.copytree(binary.parent, work / "noactors", symlinks=True)
-    unregister(work / "noactors" / "omni.ja")
-    noactors = str(work / "noactors" / binary.name)
-    shutil.copytree(binary.parent, work / "nonet", symlinks=True)
-    unregister(work / "nonet" / "omni.ja", observers=True)
-    nonet = work / "nonet" / binary.name
+    traced = traced_copy(binary, work / "traced", preload=False)
+    early = traced_copy(binary, work / "early", preload=True)
     retail = run.retail.retail_executable()
-    under = core_prefs(work)
-    print(f"core preferences: {len(under)}", flush=True)
     counts: dict = {}
     with run.server(args.wpt.resolve(), args.venv, reports, args.out / "server.log"), open(args.out / "hunt.jsonl", "w", encoding="utf-8") as results:
         (args.wpt.resolve() / "_invpw" / "iframe-load.https.window.js").write_text(PAGE, encoding="utf-8")
@@ -264,17 +279,10 @@ def main() -> int:
                         return session
 
                     theirs = up("retail", run.Retail(retail, dpr, trust_model))
-                    bare = up("neither", run.Retail(noactors, dpr, trust_model))
-                    prefs_only = up("prefs", WithPrefs(noactors, dpr, trust_model, under))
-                    for name, session in (("retail", theirs), ("neither", bare), ("prefs", prefs_only)):
-                        if session is not None:
-                            actor = session.call("chrome", "WebDriver:ExecuteAsyncScript", {"script": ACTOR_JS, "args": []})["value"]
-                            print(f"block {block} {name}: JugglerFrame {actor}", flush=True)
                     mine = up("both", run.ours(trust_model, dpr))
-                    plain = up("juggler", apart(juggler_only(binary, trust_model, dpr, work)))
-                    unwatched = up("jnonet", apart(juggler_only(nonet, trust_model, dpr, work)))
-                    arms = [(name, go) for name, go in (("retail", theirs and theirs.go), ("both", mine), ("prefs", prefs_only and prefs_only.go),
-                                                        ("juggler", plain), ("jnonet", unwatched), ("neither", bare and bare.go)) if go]
+                    seen = up("traced", apart(ours_at(traced, args.out / "trace" / f"traced-{block}", trust_model, dpr, work)))
+                    preloaded = up("early", apart(ours_at(early, args.out / "trace" / f"early-{block}", trust_model, dpr, work)))
+                    arms = [(name, go) for name, go in (("retail", theirs and theirs.go), ("both", mine), ("traced", seen), ("early", preloaded)) if go]
                     end = min(deadline, time.monotonic() + 300)
                     turn = 0
                     while arms and time.monotonic() < end:
@@ -295,6 +303,24 @@ def main() -> int:
         first = sorted(r["frames"][0] for r in read)
         print(f"{name}: {len(got)} loads, {len(read)} readings, iframe median ms first {first[len(first) // 2] if first else None},"
               f" later {warm[len(warm) // 2] if warm else None}", flush=True)
+    summary = {}
+    for trace in sorted((args.out / "trace").glob("*/*.jsonl")):
+        arm = trace.parent.name.rsplit("-", 1)[0]
+        for line in trace.read_text(encoding="utf-8", errors="replace").splitlines():
+            try:
+                record = json.loads(line)
+            except ValueError:
+                continue
+            if record.get("where") != "probe":
+                continue
+            detail = record.get("detail") or {}
+            key = (arm, record["what"], detail.get("type", ""))
+            summary.setdefault(key, []).append(detail.get("ms", 0))
+            if detail.get("failed"):
+                print(f"PRELOAD failed: {detail['failed']}", flush=True)
+    for key, values in sorted(summary.items()):
+        values.sort()
+        print(f"TRACE {key}: n={len(values)} median={values[len(values) // 2]:.2f} p90={values[int(len(values) * .9)]:.2f} sum={sum(values):.0f}", flush=True)
     return 0
 
 
