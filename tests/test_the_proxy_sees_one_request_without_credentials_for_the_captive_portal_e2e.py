@@ -192,6 +192,9 @@ def _phases(lab: Lab, proxy: Any, portal_url: str, site_url: str, pump: Callable
     if not site:
         pytest.fail("LAB FAILURE, no finding about %s: the proxy recorded no CONNECT for the page %s (by its name%s) on port %d, so the navigation did not run the path the cell is about (the navigation said %s); %s"
                     % (who, site_host, " or by its addresses %s" % literals if address_road else "", lab.site_port, error or "nothing wrong", records_text(proxy)), pytrace=False)
+    if who == "retail":
+        for r in list(proxy.records):
+            print("PROBE retail", r.get("seq"), r.get("command"), r.get("target"), r.get("port"), r.get("outcome"))
     return {"portal": portal(), "portal_before": before_navigation, "site": site, "records": list(proxy.records), "settled": settled, "state": state, "error": error}
 
 
@@ -240,6 +243,8 @@ def _ours_browser(lab: Lab, kind: str, model: Path, directory: Path, portal_url:
     """Ours launched as the product launches it behind the lab proxy of ``kind`` that asks the login (given at the launch), with the checks of the captive portal ON and the portal of the lab, and Marionette for the chrome reads:
     ``(page, chrome, proxy, echoes)``. The question of the exit goes through the proxy to the echoes of the lab (``echoes.served_by``), never declared. The page is made first (the window Marionette's session waits for) and loads nothing."""
     monkeypatch.setenv("MOZ_REMOTE_ALLOW_SYSTEM_ACCESS", "1")      # the chrome-scope reads
+    monkeypatch.setenv("MOZ_LOG", "timestamp,sync,nsHostResolver:4,nsSocketTransport:5")
+    monkeypatch.setenv("MOZ_LOG_FILE", str(directory / "mozl-%PID"))
     with _echoes(lab) as echoes:
         proxy = _start_proxy(lab, kind, kind, credentials=(credentials.USER, credentials.PASSWORD), exit_ip=None)
         try:
@@ -260,6 +265,20 @@ def _ours_browser(lab: Lab, kind: str, model: Path, directory: Path, portal_url:
                     chrome.close()
         finally:
             proxy.stop()
+            _probe_dump(proxy, directory)
+
+
+def _probe_dump(proxy, directory):
+    import re
+    for r in list(proxy.records):
+        if r.get("outcome") != "ok":
+            print("PROBE ours", r.get("seq"), r.get("command"), r.get("target"), r.get("port"), r.get("outcome"), r.get("t"))
+    for f in sorted(directory.glob("mozl-*")):
+        text = f.read_text(encoding="utf-8", errors="replace").splitlines()
+        hits = [l for l in text if re.search(r"github\.com|firefox\.settings|portal-detection", l)]
+        print("PROBE log", f.name, len(text), "lines", len(hits), "hits")
+        for l in hits[:25]:
+            print("PROBE |", l[:260])
 
 
 # ------------------------------------------------------------------------------------------------------- retail
