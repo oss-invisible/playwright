@@ -877,6 +877,10 @@ def compare_transcripts(a: Dict[str, Any], b: Dict[str, Any], volatile: List[Dic
     problems += nearly
     problems += ["%s: %s %s | %s %s" % (d["path"], label_a, json.dumps(d["a"], sort_keys=True)[:160], label_b, json.dumps(d["b"], sort_keys=True)[:160])
                  for d in differences]
+    problems += ["an error of the lab's attribution, not a difference of the network: side %s, seed %s: the lab did not find who opened a CONNECT to %s (%s, %d)"
+                 % (side, seed, TELEMETRY_TARGET, key[:-len(UNKNOWN_OPENER)], count)
+                 for side, t in ((label_a, a), (label_b, b)) for seed, launches in sorted(((t.get("evidence") or {}).get("telemetry_connects") or {}).items())
+                 for key, count in sorted(launches.items()) if key.endswith(UNKNOWN_OPENER)]
     return {"format": DIFF_FORMAT, "verdict": "red" if problems else "green", "problems": problems, "differences": differences, "leaves": len(compared),
             "by_category": dict(sorted(by_category.items())), "excused": excused, "volatile": used, "stale": stale, "declared": explained, "stale_declared": [e["id"] for e in stale_declared], "direct": direct, "invariants": invariants, "unattributed_datagrams": unattributed, "floor": floor,
             "a": label_a, "b": label_b, "known_defects": notes,
@@ -2593,6 +2597,8 @@ def sentinel_questions(lab: Lab) -> frozenset:
 #: stay compared. Counted per launch in ``transcript["evidence"]["telemetry_connects"]``.
 TELEMETRY_TARGET = "incoming.telemetry.mozilla.org:443"
 TELEMETRY_CONNECTS: Dict[str, Any] = {}
+#: The suffix of the key of ``TELEMETRY_CONNECTS`` for the CONNECTs to the telemetry whose opener the lab looked for and did not find: ``compare_transcripts`` is red on each.
+UNKNOWN_OPENER = " opener unknown"
 
 
 def telemetry_connect(event: Dict[str, Any]) -> bool:
@@ -2609,10 +2615,8 @@ def note_telemetry(lab: Lab, seed: int, launch_name: str) -> None:
     openers = [str(e.get("opener")) for e in lab.rec.events if e.get("kind") == "connect" and e.get("target") == TELEMETRY_TARGET]
     if openers:
         print("telemetry CONNECT openers, seed %d %s: %s" % (seed, launch_name, ", ".join(openers)), flush=True)
-    if "unknown" in openers:
-        from _stock_twin import BrokenControl
-
-        raise BrokenControl("seed %d %s: the lab did not find who opened a CONNECT to %s: an error of the lab's attribution, not a difference of the network" % (seed, launch_name, TELEMETRY_TARGET))
+    if "unknown" in openers:     # recorded, not raised: an exception here would become the same {"error": ...} leaf on both sides, and the phase would not be compared
+        TELEMETRY_CONNECTS[str(seed)][launch_name + UNKNOWN_OPENER] = openers.count("unknown")
 
 
 def sentinel_signature(lab: Lab) -> Dict[str, Any]:
