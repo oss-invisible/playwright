@@ -64,3 +64,57 @@ def test_the_client_side_networkidle_waits_resolve(firefox_binary):
             assert page.url == base + "/second", page.url
     finally:
         srv.shutdown()
+
+
+@pytest.mark.e2e
+def test_the_load_states_stay_those_of_the_committed_document_while_a_navigation_is_pending(firefox_binary):
+    """A navigation that has started and not committed leaves the old document, and its load states, in the frame.
+
+    Playwright clears them at the commit and not at the request (server/frames.ts at 654e165b: `_onClearLifecycle` is
+    called on commit, line 276; `frameRequestedNavigation`, lines 228-242, clears nothing). Cleared at the start,
+    `wait_for_load_state` hung until the new document arrived, and a goto to a page that calls `location.replace` from
+    its load handler lost `domcontentloaded` before reading it (F295).
+    """
+    from invisible_playwright import InvisiblePlaywright
+
+    arrived, release = threading.Event(), threading.Event()
+    answered = []
+
+    class H(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            if self.path == "/held":
+                arrived.set()
+                release.wait(60)
+                answered.append(True)
+            body = PAGE % self.path.encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *a):
+            pass
+
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+    srv.daemon_threads = True
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    base = "http://127.0.0.1:%d" % srv.server_address[1]
+    try:
+        with InvisiblePlaywright(seed=4245, binary_path=firefox_binary, headless=True) as browser:
+            page = browser.new_context().new_page()
+            page.goto(base + "/first", wait_until="load", timeout=30_000)
+            page.evaluate("() => { setTimeout(() => { location.href = '/held' }, 0) }")
+            assert arrived.wait(30), "the navigation never reached the server"
+            page.evaluate("1")  # one round trip: what the server said about the frame has reached the client
+            page.wait_for_load_state("domcontentloaded", timeout=10_000)
+            page.wait_for_load_state("load", timeout=10_000)
+            assert page.url == base + "/first", page.url
+            assert not answered, "the waits came back after the new document, not before it"
+
+            release.set()
+            page.wait_for_url(base + "/held", wait_until="load", timeout=30_000)
+            assert page.title() == "/held"
+    finally:
+        release.set()
+        srv.shutdown()
