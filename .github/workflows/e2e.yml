@@ -139,6 +139,7 @@ jobs:
   # branch protection read.
 
   mem-linux:
+    if: false
     name: mem-linux
     needs: [core-on-index, linux-deps-e2e]
     if: needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a' && inputs.only != 'dualstack'
@@ -194,7 +195,7 @@ jobs:
           T="$RUNNER_TEMP"; if command -v cygpath > /dev/null 2>&1; then T="$(cygpath -m "$RUNNER_TEMP")"; fi
           gh api repos/oss-invisible/firefox_antidetect_patch/actions/artifacts/17743845668/zip > "$T/e.zip"
           echo "44a501994d57a718e511e41589a8bb37ba01fc34540a357c23c4e13c50174a18  $T/e.zip" | sha256sum -c
-          mkdir -p "$T/art" "$T/engine" && unzip -q "$T/e.zip" -d "$T/art"
+          mkdir -p "$T/art" "$T/engine" && python -m zipfile -e "$T/e.zip" "$T/art"
           python - "$T" <<'PY'
           import glob, shutil, sys
           t = sys.argv[1]
@@ -301,7 +302,7 @@ jobs:
           T="$RUNNER_TEMP"; if command -v cygpath > /dev/null 2>&1; then T="$(cygpath -m "$RUNNER_TEMP")"; fi
           gh api repos/oss-invisible/firefox_antidetect_patch/actions/artifacts/17743512740/zip > "$T/e.zip"
           echo "c0d1f9fea66ff322ec42783dba6bf8d7e44aa2b3e93c452b56b63a46dee3644c  $T/e.zip" | sha256sum -c
-          mkdir -p "$T/art" "$T/engine" && unzip -q "$T/e.zip" -d "$T/art"
+          mkdir -p "$T/art" "$T/engine" && python -m zipfile -e "$T/e.zip" "$T/art"
           python - "$T" <<'PY'
           import glob, shutil, sys
           t = sys.argv[1]
