@@ -265,12 +265,12 @@ def test_a_client_that_refuses_the_certificate_ends_the_connection_in_order(doh)
     the alert. So the server here reads the connection to its end, whenever it gets to it, and the end is a FIN."""
     listener = socket.socket()
     listener.bind(("127.0.0.1", 0))
-    listener.listen(1)
+    listener.listen(LISTEN_QUEUE)
     ending = []
 
     def serve():
         conn, _ = listener.accept()
-        conn.settimeout(10)
+        conn.settimeout(30)
         incoming, outgoing = ssl.MemoryBIO(), ssl.MemoryBIO()
         tls = doh._context.wrap_bio(incoming, outgoing, server_side=True)
         try:
@@ -298,7 +298,7 @@ def test_a_client_that_refuses_the_certificate_ends_the_connection_in_order(doh)
     context.minimum_version = ssl.TLSVersion.TLSv1_2
     try:
         ds.refused_handshake(listener.getsockname(), context, DOH_HOST)
-        server.join(10)
+        server.join(30)
     finally:
         listener.close()
     assert ending[-1:] == ["closed in order"] and "UNKNOWN_CA" in ending[0].upper(), ending

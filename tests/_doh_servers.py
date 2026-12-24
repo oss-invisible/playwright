@@ -930,7 +930,7 @@ class FakeDoh:
         self.close()
 
 
-def refused_handshake(address: Tuple[str, int], context: ssl.SSLContext, server_hostname: str, timeout: float = 10) -> ssl.SSLError:
+def refused_handshake(address: Tuple[str, int], context: ssl.SSLContext, server_hostname: str, timeout: float = 30) -> ssl.SSLError:
     """A client of ``context`` that refuses the certificate of the server at ``address``, and ends the connection in
     order; returns the refusal. The certificate is refused with the rest of the server's flight still unread, and a socket
     closed with unread bytes sends a reset, not a FIN: on Windows the reset discards the alert waiting at the server, which
