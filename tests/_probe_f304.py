@@ -8,7 +8,11 @@ if MODE == "patch":
     root, defer = sys.argv[2], sys.argv[3] == "defer"
     jar = os.path.join(root, "omni.ja")
     work = tempfile.mkdtemp()
-    subprocess.run(["unzip", "-q", jar, "-d", work] if shutil.which("unzip") else ["7z", "x", "-bd", "-y", "-o" + work, jar], stdout=subprocess.DEVNULL)   # a jar with its directory first: unzip warns and reads it
+    try:
+        zipfile.ZipFile(jar).extractall(work)
+    except zipfile.BadZipFile as e:
+        print("PROBE zipfile cannot read the jar:", e)
+        subprocess.run(["7z", "x", "-y", "-o" + work, jar])
     def edit(suffix, old, new):
         path = [p for p in glob.glob(work + "/**/" + os.path.basename(suffix), recursive=True) if p.replace("\\", "/").endswith(suffix)]
         assert len(path) == 1, (suffix, path)
@@ -57,6 +61,7 @@ def pump(self):
 
 connection.ProcessOutput._pump = pump
 os.environ["MOZ_LOG"] = "sync,Focus:5"
+TESTMODE = sys.argv[2:] == ["marionette"]
 
 PAGE = """<button id=b>go</button><script>
 window.__keys = []; window.__clicks = 0; window.__log = [];
@@ -69,9 +74,14 @@ ROUND_TRIP = "() => new Promise(done => requestAnimationFrame(() => requestAnima
 READ = "() => ({keys: window.__keys, clicks: window.__clicks, log: window.__log.join(' ')})"
 
 prefs = {"browser.dom.window.dump.enabled": True, "devtools.console.stdout.chrome": True}
-with InvisiblePlaywright(seed=42, binary_path=os.environ["FF"], headless=True, humanize=False, extra_prefs=prefs) as browser:
+extra = {}
+if TESTMODE:
+    os.environ["MOZ_REMOTE_ALLOW_SYSTEM_ACCESS"] = "1"
+    prefs["marionette.port"] = 0
+    extra["extra_args"] = ["-marionette", "-remote-allow-system-access"]
+with InvisiblePlaywright(seed=42, binary_path=os.environ["FF"], headless=True, humanize=False, extra_prefs=prefs, **extra) as browser:
     one = browser.new_context()
-    for arm in ("two-contexts", "one-context"):
+    for arm in ("two-contexts",):
         pages = []
         for name in ("first", "second"):
             page = browser.new_page() if arm == "two-contexts" else one.new_page()
@@ -83,10 +93,10 @@ with InvisiblePlaywright(seed=42, binary_path=os.environ["FF"], headless=True, h
         for page in pages:
             page.evaluate(ROUND_TRIP)
             page.evaluate("() => { window.__keys = []; window.__clicks = 0; window.__log = []; }")
-        print("PROBE ---- %s %s: presses" % (MODE, arm), flush=True)
+        print("PROBE ---- %s %s marionette=%s: presses" % (MODE, arm, TESTMODE), flush=True)
         for change in range(4):
             pages[change % 2].keyboard.press("Enter")
         for page in pages:
             page.evaluate(ROUND_TRIP)
         for i, page in enumerate(pages):
-            print("PROBE RESULT %s %s page%d %r" % (MODE, arm, i, page.evaluate(READ)), flush=True)
+            print("PROBE RESULT %s marionette=%s page%d %r" % (MODE, TESTMODE, i, page.evaluate(READ)), flush=True)
