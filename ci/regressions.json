@@ -7607,5 +7607,16 @@
   "fix": "oss-invisible/playwright@a595f1a629967a30cba6c4e4562eb8847361e129",
   "pr": "oss-invisible/playwright#824",
   "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_the_load_of_the_page_a_popup_left_is_not_told_as_its_own.py::test_a_popup_that_left_a_loaded_blank_page_is_not_told_loaded_before_its_own_load",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the load of the about:blank a popup is born with, held while the page was handed to its dispatcher, was given back as the load of the destination and said again after the page event: wait_for_url with wait_until=load returned before the popup had loaded",
+  "fix": "oss-invisible/playwright@e751b62eb4f634c8331e6440dc776e2c56b9e1df",
+  "pr": "oss-invisible/playwright#824",
+  "added": "2026-12-24"
  }
 ]
