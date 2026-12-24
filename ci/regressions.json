@@ -6251,7 +6251,7 @@
    "windows"
   ],
   "defect": "the popup of a download read about:blank in page.url where stock Playwright reads an empty string: the initial commit of a tab that never gets Page.ready was told to the client (F111)",
-  "fix": "oss-invisible/playwright@41c80498e09617e2ab2f7d571e6b643ef2300231",
+  "fix": "oss-invisible/playwright@8a3ba9a928fa2ce66c822a6947b0821fc8a6c647",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-24"
  },
@@ -6262,7 +6262,7 @@
    "windows"
   ],
   "defect": "the gate of a tag read only the first 100 check-runs of the commit, so a red e2e past them passed",
-  "fix": "oss-invisible/playwright@336ad062ff2c3c61ee413da9f31cd540b0460f2c",
+  "fix": "oss-invisible/playwright@ab179c6f2ee5b05bd765321286f1d67b2856b680",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-24"
  },
@@ -6273,7 +6273,7 @@
    "windows"
   ],
   "defect": "a round of a branch whose core branch had been merged and deleted was red, though the merged commit is the head of the pull request",
-  "fix": "oss-invisible/playwright@ddacbbc7c0b7181fdb2fc92f9ae0931516b65557",
+  "fix": "oss-invisible/playwright@f2f5d5c067c566dbecbb6a4713055fb46785d072",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-24"
  },
@@ -6284,7 +6284,7 @@
    "windows"
   ],
   "defect": "a branch round started on probes and on the branches that ask for the engine of the next line, red by construction and ahead of the critical jobs in the queue",
-  "fix": "oss-invisible/playwright@d5b0eccc5c26f2ff51a9f71f59370a81dc4560c2",
+  "fix": "oss-invisible/playwright@fb707b1741ab997f2f37739ed21ac66e5070c494",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-24"
  },
