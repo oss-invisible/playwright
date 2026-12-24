@@ -317,8 +317,8 @@ TAP_NOT_IMPLEMENTED = ("tap is not implemented: the browser cannot yet make a to
 #: the seed: taken out of the prefs before the profile is written.
 from invisible_core.juggler.keyboard import KEYBOARD_LAYOUT_PREF  # noqa: E402
 from invisible_core.persona_file import (  # noqa: E402
-    PERSONA_PREF, LiveContext, LiveState, Location, PersonaWatcher, follows as persona_follows, live_commands, persona_path,
-    register_state, take_persona, unregister_state, values_from_declaration, write_persona)
+    MACHINE_PREF, PERSONA_PREF, LiveContext, LiveState, Location, PersonaWatcher, follows as persona_follows, live_commands, persona_path,
+    register_state, take_persona, unregister_state, values_from_declaration, write_persona, take_machine)
 
 
 def take_session_motion(prefs: Dict) -> tuple:
@@ -346,6 +346,7 @@ def take_session_motion(prefs: Dict) -> tuple:
     rest.pop(GEO_SEED_PREF, None)
     rest.pop(PERSONA_PREF, None)
     rest.pop(DECLARED_SCREEN_PREF, None)
+    rest.pop(MACHINE_PREF, None)
     return (rest,
             (None if seed is None else int(seed)),
             (None if budget_ms is None else int(budget_ms) / 1000.0))
@@ -453,10 +454,15 @@ def session_for_launch(prefs: Dict, executable: str, proxy: Optional[Dict] = Non
     """
     if COMPOSED_PREF in prefs:
         return dict(prefs), {}
+    # ⛔ ONE MACHINE, THE CALLER'S. Prefs of the core's `get_default_stealth_prefs` name the machine they were made from
+    # (`MACHINE_PREF`), and the session is composed from that seed, pin and viewport: its screen, its Windows version and its
+    # network are of the machine in the prefs. Drawn from a new seed they were another machine's (the screen a viewport is
+    # held to among them). Refused here, before the network and a process: prefs of a seeded machine that do not say which.
+    rest, machine = take_machine(prefs)
     from invisible_playwright._session import default_session
-    session_prefs, session_env = default_session(executable, proxy)
+    session_prefs, session_env = default_session(executable, proxy, *(machine or ()))
     # The exit is the one `default_session` measured, never one the caller wrote.
-    return dict(session_prefs, **{k: v for k, v in prefs.items() if k != EXIT_PREF}), dict(session_env)
+    return dict(session_prefs, **{k: v for k, v in rest.items() if k != EXIT_PREF}), dict(session_env)
 
 
 def session_draws_pointer(prefs: Dict) -> bool:

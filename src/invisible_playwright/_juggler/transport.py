@@ -52,6 +52,8 @@ from __future__ import annotations
 
 import _thread as _raw_thread
 import asyncio
+import collections
+import functools
 import os
 import queue
 import threading
@@ -186,6 +188,11 @@ class InProcessTransport(Transport):
         self._turns = Turns()
         self._stopped = threading.Event()
         self._stopped_future: asyncio.Future = loop.create_future()
+        #: What waits for its turn of the loop, oldest first: messages of the server and, last, the settling of the stop.
+        #: `_pumping` says a `_pump` is scheduled or running; the lock keeps the two, and `_stopped`, in step between threads.
+        self._outbox: collections.deque = collections.deque()
+        self._pumping = False
+        self._outbox_lock = threading.Lock()
         self._threads: list = []
         #: The thread that runs the server's shutdown (see `request_stop`); None until the stop is requested.
         self._shutdown_thread: Optional[threading.Thread] = None
@@ -232,9 +239,10 @@ class InProcessTransport(Transport):
 
         The thread is begun by a raw thread, as the server's starter is: `Thread.start` does not return until the new thread runs, and
         that wait on a loaded machine is the loop's own (see `connect`)."""
-        if self._stopped.is_set():
-            return
-        self._stopped.set()
+        with self._outbox_lock:
+            if self._stopped.is_set():
+                return
+            self._stopped.set()
         # No worker may wait for a turn once the transport is stopping.
         self._turns.end()
         # One sentinel per worker: a thread blocked on `get()` does not notice
@@ -249,10 +257,7 @@ class InProcessTransport(Transport):
                 pass
             finally:
                 # The stop is settled when the shutdown has ended, as it always was: `run` returns after the hooks.
-                try:
-                    self._loop.call_soon_threadsafe(self._settle)
-                except RuntimeError:
-                    pass              # the loop is closed: nobody waits for the stop any more
+                self._enqueue(self._settle, last=True)
 
         thread = threading.Thread(target=shutdown, name="juggler-shutdown")
         self._shutdown_thread = thread
@@ -354,18 +359,46 @@ class InProcessTransport(Transport):
     def emit_message(self, message: Dict) -> None:
         """Hand one protocol message up to `Connection.dispatch`.
 
-        ⛔ `call_soon_threadsafe` and never a direct call: `on_message` walks
-        into asyncio futures, and touching those from a worker thread corrupts
-        the loop in ways that surface much later and somewhere else.
+        ⛔ ONE MESSAGE IN A TURN OF THE LOOP, as the stock pipe delivers them (`on_message`, then `await asyncio.sleep(0)`). Whoever
+        was waiting for a message runs before the next one is dispatched, and can listen for it: two messages dispatched in one turn
+        lose the second event to a wait armed after the first (F234, `framenavigated` after `frameattached`).
+
+        ⛔ Never a direct call: `on_message` walks into asyncio futures, and touching those from a worker thread corrupts the loop
+        in ways that surface much later and somewhere else.
         """
-        if self._stopped.is_set():
-            return
+        self._enqueue(functools.partial(self.on_message, message))
+
+    def _enqueue(self, step: Any, last: bool = False) -> None:
+        """Run `step` on the loop, in its own turn, after everything already accepted. Nothing is accepted once the stop is
+        requested, except `last`, the settling of the stop itself."""
+        with self._outbox_lock:
+            if self._stopped.is_set() and not last:
+                return
+            self._outbox.append(step)
+            if self._pumping:
+                return
+            self._pumping = True
         try:
-            self._loop.call_soon_threadsafe(self.on_message, message)
+            self._loop.call_soon_threadsafe(self._pump)
         except RuntimeError:
             # The loop is already closed: the session is going away, and a
             # message arriving now has nobody left to read it.
-            pass
+            with self._outbox_lock:
+                self._outbox.clear()
+                self._pumping = False
+
+    def _pump(self) -> None:
+        with self._outbox_lock:
+            step = self._outbox.popleft()
+        try:
+            step()
+        finally:
+            # Scheduled after `step`, so behind whatever it woke. In a `finally`: a handler that raises goes to the loop's
+            # exception handler, as before, and the messages behind it still arrive.
+            with self._outbox_lock:
+                self._pumping = bool(self._outbox)
+                if self._pumping:
+                    self._loop.call_soon(self._pump)
 
     def reply(self, msg_id: Optional[int], result: Any) -> None:
         if msg_id is None:

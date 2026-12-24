@@ -47,6 +47,9 @@ DELIBERATE_VS_PUBLIC_API = {
     # usable area a viewport asked for after the launch is held to. `op_launch` takes it out before `user.js`; the public API returns
     # prefs for a caller's own launch, which has no server to hold a viewport to anything.
     "invisible.server.declared_screen",
+    # The other way round, and not a pref of the browser: the machine the public API's prefs declare (persona_file.MACHINE_PREF),
+    # which the server reads from a caller's own launch. The wrapper's session carries COMPOSED_PREF and is composed already.
+    "invisible.server.machine",
 }
 
 

@@ -722,7 +722,6 @@ tests.async.test_navigation::test_wait_for_load_state_should_wait_for_load_state
 tests.async.test_navigation::test_wait_for_load_state_should_wait_for_load_state_of_popup_with_network_url_and_noopener_[firefox]	windows	F178-2
 tests.async.test_navigation::test_wait_for_load_state_should_work_with_pages_that_have_loaded_before_being_connected_to[firefox]	linux	F178-2
 tests.async.test_navigation::test_wait_for_load_state_should_work_with_pages_that_have_loaded_before_being_connected_to[firefox]	windows	F178-2
-tests.async.test_navigation::test_wait_for_nav_should_work_when_subframe_issues_window_stop[firefox]	windows	F234
 tests.async.test_navigation::test_wait_for_nav_should_work_with_clicking_on_links_which_do_not_commit_navigation[firefox]	linux	F178e
 tests.async.test_navigation::test_wait_for_nav_should_work_with_clicking_on_links_which_do_not_commit_navigation[firefox]	windows	F178e
 tests.async.test_network::test_network_events_should_support_redirects[firefox]	linux	F178h
@@ -785,14 +784,6 @@ tests.async.test_page::test_set_content_should_respect_default_navigation_timeou
 tests.async.test_page::test_set_content_should_respect_default_navigation_timeout[firefox]	windows	F178b
 tests.async.test_page::test_set_content_should_respect_timeout[firefox]	linux	F178b
 tests.async.test_page::test_set_content_should_respect_timeout[firefox]	windows	F178b
-tests.async.test_page::test_set_content_should_work[firefox]	linux	F178b
-tests.async.test_page::test_set_content_should_work[firefox]	windows	F178b
-tests.async.test_page::test_set_content_should_work_with_HTML_4_doctype[firefox]	linux	F178b
-tests.async.test_page::test_set_content_should_work_with_HTML_4_doctype[firefox]	windows	F178b
-tests.async.test_page::test_set_content_should_work_with_doctype[firefox]	linux	F178b
-tests.async.test_page::test_set_content_should_work_with_doctype[firefox]	windows	F178b
-tests.async.test_page::test_set_content_should_work_with_domcontentloaded[firefox]	linux	F178b
-tests.async.test_page::test_set_content_should_work_with_domcontentloaded[firefox]	windows	F178b
 tests.async.test_page::test_should_emulate_contrast[firefox]	linux	F178-3y
 tests.async.test_page::test_should_emulate_contrast[firefox]	windows	F178-3y
 tests.async.test_page::test_should_emulate_forced_colors[firefox]	linux	F178-3y
