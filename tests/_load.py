@@ -2,8 +2,8 @@
 times, and what the browser and its client still hold afterwards.
 
 The unit of measure is the action, never an hour. The verdict of a long session is "what stock Playwright with its own Firefox holds, in the same job":
-each side runs twice, in turns (stock, ours, stock, ours), and the growth per action of ours may pass the larger of the two of stock by no more than the
-difference between them. No number here is chosen by hand.
+each side runs twice, in turns (stock, ours, stock, ours), and the growth per action of ours may pass the larger of the two of stock by no more than
+what stock's own two runs move by (the formula is in ``judge``).
 
 Temporary files are counted twice. While a browser is open, the files under the profile folder of a running Firefox are its own working files (cache
 entries, security lists) and are left out, on both sides alike. Once the whole side is closed, every temporary file it left is counted
@@ -19,8 +19,10 @@ import functools
 import gc
 import http.server
 import json
+import math
 import os
 import re
+import statistics
 import sys
 import tempfile
 import threading
@@ -41,6 +43,9 @@ GUARD_S = 900.0
 #: The longest a reaper is waited for before a count (its own grace and timeout are a few seconds).
 REAPER_S = 60.0
 SIDES = ("stock", "ours", "stock", "ours")
+#: Content processes ours may have more than stock after the first half of a session: one is born once, a few actions in, and stays (run
+#: 51551035724: 8 to 9 on Linux, 9 to 10 on Windows, then flat up to action 60, the same in 77.65.2; stock stays flat).
+ONCE_BORN = 1
 
 PAGE = b"""<!doctype html><title>p</title><img src="/img.svg"><a id="open" href="/popup" target="_blank">open</a>
 <a id="dl" href="/file">file</a><script>fetch('/data').then(r => r.text()).then(t => document.body.dataset.data = t)</script>"""
@@ -164,6 +169,15 @@ def _profile_of(process: psutil.Process) -> str:
     return ""
 
 
+def _is_content(process: psutil.Process) -> bool:
+    """A content process of Firefox (the last word of its command line is its type)."""
+    try:
+        argv = process.cmdline()
+    except psutil.Error:
+        return False
+    return "-contentproc" in argv and argv[-1] == "tab"
+
+
 def _temp_names_outside(profiles: List[str]) -> List[str]:
     folders = tuple(profile + os.sep for profile in profiles)
     if not folders:
@@ -218,6 +232,7 @@ def sample() -> Dict[str, Any]:
     out: Dict[str, Any] = {}
     names: List[str] = []
     profiles: List[str] = []
+    content: List[Dict[str, int]] = []
     for process in [me] + me.children(recursive=True):
         held = _of(process)
         try:
@@ -227,6 +242,8 @@ def sample() -> Dict[str, Any]:
         names.extend(_open_fds(process))
         if "firefox" in name and _profile_of(process):
             profiles.append(_profile_of(process))
+        if "firefox" in name and _is_content(process):
+            content.append(held)
         for key, value in held.items():
             out["all_" + key] = out.get("all_" + key, 0) + value
             if "firefox" in name:
@@ -236,6 +253,7 @@ def sample() -> Dict[str, Any]:
 
         names.extend("handle python %s" % handle for handle in _handles_nt.handles())
     names.extend(_launch_objects_alive())
+    out["content"] = {key: statistics.median(one[key] for one in content) for key in ("memory", "handles", "threads") if content}
     temp = _temp_names_outside(profiles)
     out["temp_files"] = len(temp)
     out["names"] = names + ["temp " + os.path.relpath(path, tempfile.gettempdir()) for path in temp]
@@ -248,9 +266,43 @@ def _kind(name: str) -> str:
 
 
 def growth(before: Dict[str, Any], after: Dict[str, Any], actions: int) -> Dict[str, Any]:
-    out: Dict[str, Any] = {key: (after.get(key, 0) - before.get(key, 0)) / actions for key in sorted(set(before) | set(after)) if key != "names"}
+    out: Dict[str, Any] = {key: (after.get(key, 0) - before.get(key, 0)) / actions for key in sorted(set(before) | set(after)) if key not in ("names", "content")}
     new = Counter(_kind(name) for name in after["names"]) - Counter(_kind(name) for name in before["names"])
     out["new"] = dict(new.most_common(60))
+    return out
+
+
+def floor(page: Any) -> Dict[str, Any]:
+    """``sample()`` once the browser has let go of all it can: Firefox's own GC and cycle collection, asked for through Playwright's
+    ``page.request_gc()`` on both sides, three rounds (a closed chrome window leaves in one and its memory in the next). Without it a count
+    holds whatever Firefox has not collected yet, which follows its collector's clock and not the number of actions."""
+    for _ in range(3):
+        page.request_gc()
+    return sample()
+
+
+def growth_on_the_floor(floors: List[Dict[str, Any]], step: int) -> Dict[str, Any]:
+    """The growth of a session whose floors were taken every ``step`` actions from action 0, in two halves.
+
+    The second half is what an action keeps: for memory, processes, handles and threads, the growth per action over its intervals with the
+    largest one left out (something done once late in a session is in one interval, what each action keeps is in the others too). ``noise``
+    is the standard error of the kept intervals' slopes: how far this run's own floors are from a straight line.
+
+    The first half (``early``, a total and not per action) also holds what is done once; ``one_content_process`` is what one more content
+    process of this browser holds, read on the floor in the middle. ``judge`` reads both. What is not one of those four counts
+    (temporary files, names) is taken from the first floor to the last."""
+    half = len(floors) // 2
+    out = growth(floors[0], floors[-1], step * (len(floors) - 1))
+    out["noise"], out["early"] = {}, {}
+    for key in list(out):
+        if key.endswith(("_memory", "_processes", "_handles", "_threads")):
+            values = [one.get(key, 0) for one in floors]
+            slopes = [(after - before) / step for before, after in zip(values[half:], values[half + 1:])]
+            slopes.remove(max(slopes))
+            out[key] = sum(slopes) / len(slopes)
+            out["noise"][key] = statistics.stdev(slopes) / math.sqrt(len(slopes))
+            out["early"][key] = values[half] - values[0]
+    out["one_content_process"] = floors[half].get("content", {})
     return out
 
 
@@ -293,19 +345,39 @@ def on_side(side: str, firefox_binary: str, use: Callable[[Callable[[], Any]], A
 
 
 def judge(name: str, runs: List[Dict[str, Any]]) -> List[str]:
-    """``runs``: the growth per action of each entry of ``SIDES``, in order. Prints the table; returns the keys on which ours passes stock."""
+    """``runs``: the growth of each entry of ``SIDES``, in order. Prints the tables; returns what ours passes stock on.
+
+    The same formula for every count. With s1, s2 the growth of the two stock runs and e the larger ``noise`` of them (0 for a run that is
+    not taken on floors): the growth per action of ours (the mean of its two runs) may not pass max(max(s1, s2) + max(|s1 - s2|, e), e).
+    On a run taken on floors the growth of the first half is judged too: the mean of ours may pass the larger of stock by no more than
+    |s1 - s2| of that half plus ``ONCE_BORN`` content processes (1 for processes; for memory, handles and threads what one holds)."""
     print("\n%s: growth per action (stock, ours, stock, ours)" % name)
     over = []
     for side, run in zip(SIDES, runs):
         print("  new names held at the end, %s: %s" % (side, json.dumps(run.get("new", {}), sort_keys=True)))
-    for key in sorted(set().union(*runs) - {"new"}):
-        stock = [run.get(key, 0.0) for side, run in zip(SIDES, runs) if side == "stock"]
-        ours = [run.get(key, 0.0) for side, run in zip(SIDES, runs) if side == "ours"]
+
+    def of(side_wanted: str, values: List[Any]) -> List[Any]:
+        return [value for side, value in zip(SIDES, values) if side == side_wanted]
+
+    for key in sorted(set().union(*runs) - {"new", "noise", "early", "one_content_process"}):
+        values = [run.get(key, 0.0) for run in runs]
+        stock, ours = of("stock", values), of("ours", values)
         print("  %-20s stock %14.2f %14.2f   ours %14.2f %14.2f" % (key, stock[0], stock[1], ours[0], ours[1]))
-        limit = max(stock) + abs(stock[0] - stock[1])
-        # A negative or zero growth holds nothing more, whatever stock does.
-        if sum(ours) / len(ours) > max(limit, 0.0):
+        noise = max(of("stock", [run.get("noise", {}).get(key, 0.0) for run in runs]))
+        # The noise is never negative: a negative or zero growth of ours holds nothing more, whatever stock does.
+        limit = max(max(stock) + max(abs(stock[0] - stock[1]), noise), noise)
+        if sum(ours) / len(ours) > limit:
             over.append("%s: ours %.2f per action, stock at most %.2f" % (key, sum(ours) / len(ours), limit))
+    for key in sorted(set().union(*(run.get("early", {}) for run in runs))):
+        values = [run.get("early", {}).get(key, 0) for run in runs]
+        stock, ours = of("stock", values), of("ours", values)
+        kind = key.rsplit("_", 1)[1]
+        one = [1 if kind == "processes" else run.get("one_content_process", {}).get(kind, 0) for run in runs]
+        allowed = ONCE_BORN * sum(of("ours", one)) / len(of("ours", one))
+        print("  first half %-20s stock %14.0f %14.0f   ours %14.0f %14.0f   once born %.0f" % (key, stock[0], stock[1], ours[0], ours[1], allowed))
+        limit = max(stock) + abs(stock[0] - stock[1]) + allowed
+        if sum(ours) / len(ours) > limit:
+            over.append("%s, first half: ours %.0f, stock at most %.0f" % (key, sum(ours) / len(ours), limit))
     if os.environ.get("RUNNER_TEMP"):
         evidence = os.path.join(os.environ["RUNNER_TEMP"], "invpw-evidence", "load")
         os.makedirs(evidence, exist_ok=True)
