@@ -563,6 +563,24 @@ jobs:
             exit 1
           fi
 
+  # The bench of one value (tests/test_every_road_reads_one_value_e2e.py): the Windows leg judges itself against the retail Firefox it reads;
+  # the Linux leg has no retail of Windows, so its readings are judged here against the ones the Windows leg of this same round kept.
+  coherence:
+    name: e2e (coherence, linux against the retail of windows)
+    needs: [core-on-index, e2e-linux, e2e-windows]
+    if: always() && needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a' && inputs.only != 'dualstack'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { fetch-depth: 1, persist-credentials: false }
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: invpw-evidence-{linux,windows}-[0-9]-${{ github.run_id }}-[0-9]${{ inputs.copy }}
+          path: ${{ runner.temp }}/readings
+      - name: Every value Linux reads, road by road, is what the retail Firefox of Windows reads
+        run: python scripts/coherence_judge.py "$RUNNER_TEMP/readings"
+
   # ``Control+A`` selects all in a field, on the PUBLISHED engine and the core this package pins, on Windows, where the keyboard of a real
   # user is: the shortcut letter used to reach the browser as Control+Shift+A (invisible-core 63.66.0 fixes it). The e2e is red on the
   # keyboard that held Shift for the capital A (tests/test_control_a_selects_all_in_a_field_e2e.py: 5 ways to press it x an <input> and a

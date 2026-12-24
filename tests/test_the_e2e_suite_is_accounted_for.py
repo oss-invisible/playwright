@@ -68,6 +68,12 @@ EXCLUDED = {
         (("linux",), "the reference of the click is retail Firefox on Windows: the rows of Windows run it; a stock Firefox on Linux under an Xvfb with no window manager gives the popup it opens no focus (run 51486927515)"),
     "tests/test_a_sheet_from_the_memory_cache_is_told_as_on_stock_e2e.py":
         (_BOTH, "wrapper.e2e.fakeweb: the same two pages on Playwright's own Firefox and on ours, which only the legs of that row install; the whole-suite rows have no reference"),
+    "tests/test_install_lab_download_e2e.py":
+        (_BOTH, ".github/workflows/install-lab.yml: it redirects the runner's hosts file to a server of its own and installs the wheel of the tree, so it runs alone on its runner"),
+    "tests/test_install_lab_environment_e2e.py":
+        (_BOTH, ".github/workflows/install-lab.yml: the same machine and server as test_install_lab_download_e2e.py, for the user's environment and the first launch"),
+    "tests/test_install_lab_geoip_e2e.py":
+        (_BOTH, ".github/workflows/install-lab.yml: the same machine and server as test_install_lab_download_e2e.py, for the GeoIP database"),
     "tests/test_sizes_are_counted_as_on_stock_e2e.py":
         (_BOTH, "wrapper.e2e.fakeweb: the same steps on Playwright's own Firefox and on ours, which only the legs of that row install; the whole-suite rows have no reference"),
     "tests/test_length_of_a_session_e2e.py":
@@ -251,7 +257,7 @@ EXCLUDED = {
         (("linux",), "skips on Linux: the parental controls the engine declares off are read from the registry of Windows"),
 }
 #: Changed by hand, together with the list above: an exclusion is a test the candidate does not run, and it may not be added in silence.
-EXCLUDED_COUNT = 97
+EXCLUDED_COUNT = 100
 
 
 @functools.lru_cache(maxsize=None)

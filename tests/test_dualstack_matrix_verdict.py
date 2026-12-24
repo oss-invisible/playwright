@@ -860,6 +860,7 @@ def test_every_cell_judged_on_a_declared_family_has_its_answers_ordered_by_the_l
             of_contexts.add(cell.id)
         elif cell.ref_family is None or m.declared_family(cell.ref_family) is None or not m.he_hosts(cell.workload):
             continue
+        judged.add(cell.id)
         if cell.aaaa_first or cell.held or cell.doh_aaaa_first or cell.sync or m.ipv6_off_in_the_browser(cell.prefs, cell.declaration):
             continue
         unordered[cell.id] = lab.client(cell.net).families
