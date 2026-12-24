@@ -288,6 +288,10 @@ jobs:
       - name: The retail Firefox 159.0
         timeout-minutes: 10
         uses: ./.github/actions/retail-firefox
+      - name: The screen the runner has
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: Get-CimInstance Win32_VideoController | Format-List Name, CurrentRefreshRate, CurrentHorizontalResolution; Get-CimInstance Win32_DesktopMonitor | Format-List Name, PNPDeviceID
       - name: Measure
         env:
           PYTHONUNBUFFERED: "1"

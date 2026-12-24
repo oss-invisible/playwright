@@ -37,7 +37,7 @@ def report(arm, r):
         d = [b - a for a, b in zip(r[key], r[key][1:])]
         top = collections.Counter(round(x, 2) for x in d).most_common(6)
         print("RAF", arm, key, "n=%d median=%.3f mean=%.4f p5=%.3f p95=%.3f" % (
-            len(d), statistics.median(d), statistics.fmean(d), sorted(d)[len(d) // 20], sorted(d)[len(d) * 19 // 20]), "top", top, r["vis"], flush=True)
+            len(d), statistics.median(d), statistics.fmean(d), sorted(d)[len(d) // 20], sorted(d)[len(d) * 19 // 20]), "top", top, r["vis"], "ms", sorted(collections.Counter(round(x) for x in d).items()), flush=True)
 
 
 def retail(url):
