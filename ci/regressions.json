@@ -6196,5 +6196,16 @@
   "fix": "oss-invisible/firefox_antidetect_patch@c0e3cf16eca243288e66ef78d09c5cf30bf6a8ae",
   "pr": "oss-invisible/firefox_antidetect_patch#0",
   "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_the_engine_decodes_h264_and_aac_without_the_host_libavcodec_e2e.py::test_h264_and_aac_decode_with_the_host_library_hidden",
+  "os": [
+   "linux"
+  ],
+  "why_os": "the defect exists only on Linux: Windows decodes H.264 and AAC with its own system decoders, so the test is green there on the old engine too",
+  "defect": "a page was told it can play H.264 and AAC on every host, and a Linux host without libavcodec could not decode them",
+  "fix": "oss-invisible/firefox_antidetect_patch@8eb9e3caeecb305b67d0c5bcd618796494b1573e",
+  "pr": "oss-invisible/firefox_antidetect_patch#0",
+  "added": "2026-12-24"
  }
 ]
