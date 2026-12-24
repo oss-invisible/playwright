@@ -13,11 +13,13 @@ from __future__ import annotations
 
 import importlib
 import io
+import json
 import os
 import re
 import subprocess
 import sys
 import urllib.error
+import urllib.parse
 from pathlib import Path
 
 import pytest
@@ -187,3 +189,30 @@ def test_the_gate_of_a_tag_asks_again_when_the_checks_were_not_read(monkeypatch)
 ])
 def test_the_gate_of_a_tag_never_passes_on_a_reading_it_does_not_have(monkeypatch, answers, code, asked):
     assert _ask(monkeypatch, answers, minutes="0" if asked == 1 else "30") == (code, asked)
+
+
+def _checks_api(monkeypatch, module, runs, total):
+    """The checks API itself: at most 100 check-runs a page, and the count of them all."""
+    def urlopen(req, timeout):
+        query = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(req.full_url).query))
+        first = (int(query.get("page", 1)) - 1) * int(query["per_page"])
+        return io.BytesIO(json.dumps({"total_count": total, "check_runs": runs[first:first + int(query["per_page"])]}).encode())
+
+    monkeypatch.setattr(module.urllib.request, "urlopen", urlopen)
+    monkeypatch.setenv("GITHUB_TOKEN", "token-of-the-run")
+
+
+def _many(red=None):
+    return [{"name": "e2e (linux, part %d)" % i, "status": "completed", "conclusion": "failure" if i == red else "success"} for i in range(147)]
+
+
+def test_a_red_e2e_past_the_first_hundred_check_runs_refuses(monkeypatch):
+    _checks_api(monkeypatch, gate, _many(red=120), 147)
+    assert gate.main(["--repo", "o/r", "--sha", "a" * 40]) == gate.REFUSED_RED
+
+
+def test_fewer_check_runs_than_the_api_announces_is_not_a_reading(monkeypatch):
+    _checks_api(monkeypatch, gate, _many()[:100], 147)
+    own_time(monkeypatch, gate, sleep=lambda s: None)
+    argv = ["--repo", "o/r", "--sha", "a" * 40, "--wait-minutes", "0"]
+    assert gate.main(argv) == gate.REFUSED_TIMEOUT
