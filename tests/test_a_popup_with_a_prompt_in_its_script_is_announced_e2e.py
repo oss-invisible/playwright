@@ -13,6 +13,8 @@ import threading
 
 import pytest
 
+from _waits import GESTURE_NEVER_EXPIRES
+
 pytestmark = pytest.mark.e2e
 
 OPENER = "<!doctype html><title>o</title><button onclick=\"window.open('popup.html')\">open</button>"
@@ -59,7 +61,8 @@ def test_a_popup_whose_script_opens_a_prompt_is_announced(firefox_binary, tmp_pa
     (tmp_path / "opener.html").write_text(OPENER, encoding="utf-8")
     (tmp_path / "popup.html").write_text(POPUP % call, encoding="utf-8")
     popups, prompted = _hold_the_first_command_until_the_prompt_is_open(monkeypatch)
-    with InvisiblePlaywright(seed=4261, binary_path=firefox_binary, headless=True) as browser:
+    with InvisiblePlaywright(seed=4261, binary_path=firefox_binary, headless=True,
+                             extra_prefs=GESTURE_NEVER_EXPIRES) as browser:
         context = browser.new_context()
         context.add_init_script("(window.__o = window.__o || []).push('first');")
         context.add_init_script("(window.__o = window.__o || []).push('second');")
