@@ -60,6 +60,8 @@ EXCLUDED = {
         (_BOTH, "wrapper.e2e.fakeweb: the frame of our screencast against that of Playwright's own Firefox, which only the legs of that row install; the whole-suite rows have no reference"),
     "tests/test_what_the_program_asks_arrives_as_with_stock_e2e.py":
         (_BOTH, "wrapper.e2e.fakeweb: what the program asks, on Playwright's own Firefox and on ours, which only the legs of that row install; the whole-suite rows have no reference"),
+    "tests/test_a_response_asked_before_it_arrives_ends_as_on_stock_e2e.py":
+        (_BOTH, "wrapper.e2e.fakeweb: the same steps on Playwright's own Firefox and on ours, which only the legs of that row install; the whole-suite rows have no reference"),
     "tests/test_the_hops_of_a_redirect_are_linked_e2e.py":
         (_BOTH, "wrapper.e2e.fakeweb: the same steps on Playwright's own Firefox and on ours, which only the legs of that row install; the whole-suite rows have no reference"),
     "tests/test_the_release_of_a_click_leaves_the_popup_as_on_retail_e2e.py":
@@ -249,7 +251,7 @@ EXCLUDED = {
         (("linux",), "skips on Linux: the parental controls the engine declares off are read from the registry of Windows"),
 }
 #: Changed by hand, together with the list above: an exclusion is a test the candidate does not run, and it may not be added in silence.
-EXCLUDED_COUNT = 96
+EXCLUDED_COUNT = 97
 
 
 @functools.lru_cache(maxsize=None)

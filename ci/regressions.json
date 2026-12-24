@@ -11,6 +11,17 @@
   "added": "2026-12-23"
  },
  {
+  "test": "tests/test_a_response_body_is_read_however_late_the_response_ends.py::test_the_response_asked_before_it_arrives_is_the_one_that_arrives",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "request.response() asked before the answer of the server had arrived returned None at once, where Playwright waits for the response",
+  "fix": "oss-invisible/playwright@5a06e9d17a291fa76e22c3b565e692f3d039106e",
+  "pr": "oss-invisible/playwright#809",
+  "added": "2026-12-24"
+ },
+ {
   "test": "tests/test_navigation_response.py::test_the_hop_of_a_redirect_is_named_by_the_next_one_and_then_forgotten",
   "os": [
    "linux",

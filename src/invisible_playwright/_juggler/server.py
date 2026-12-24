@@ -3163,7 +3163,6 @@ class RequestDispatcher(Dispatcher):
     TYPE = "Request"
     #: The methods answered on the worker that takes them, each with why (`Dispatcher.AT_ONCE`); every other one of METHODS answers later.
     AT_ONCE = {
-        "response": "reads what the object already holds: bookkeeping",
         "rawRequestHeaders": "reads what the object already holds: bookkeeping",
         "failure": "reads what the object already holds: bookkeeping",
     }
@@ -3179,6 +3178,8 @@ class RequestDispatcher(Dispatcher):
     #: request weighs nothing more for it.
     ended = False
     _end_event: Optional[threading.Event] = None
+    #: Set when the response arrives or the request ends; made like `_end_event`.
+    _answer_event: Optional[threading.Event] = None
 
     def __init__(self, server, page: "PageDispatcher", params: Dict,
                  redirected_from: Optional["RequestDispatcher"] = None) -> None:
@@ -3255,23 +3256,42 @@ class RequestDispatcher(Dispatcher):
         self.response = None
         self.end()
 
+    def answered(self, response: "ResponseDispatcher") -> None:
+        with _REQUEST_END_LOCK:
+            self.response = response
+            event = self._answer_event
+        if event is not None:
+            event.set()
+
     def end(self) -> None:
         with _REQUEST_END_LOCK:
             self.ended = True
-            event = self._end_event
-        if event is not None:
-            event.set()
+            events = (self._end_event, self._answer_event)
+        for event in events:
+            if event is not None:
+                event.set()
 
     def wait_end(self, timeout: Optional[float] = None) -> None:
         """Return once the request has finished or failed, or nothing can say
         so any more (it was disposed, with its page or by the collector, or
         the connection ended), or `timeout` seconds have passed."""
+        self._wait_for("_end_event", lambda: self.ended, timeout)
+
+    def wait_response(self) -> None:
+        """Return once the request has its response, or has ended without one
+        (`wait_end`)."""
+        self._wait_for("_answer_event",
+                       lambda: self.ended or self.response is not None, None)
+
+    def _wait_for(self, name: str, already: Callable[[], bool],
+                  timeout: Optional[float]) -> None:
         with _REQUEST_END_LOCK:
-            if self.ended:
+            if already():
                 return
-            if self._end_event is None:
-                self._end_event = threading.Event()
-            event = self._end_event
+            event = getattr(self, name)
+            if event is None:
+                event = threading.Event()
+                setattr(self, name, event)
 
         def connection_ended() -> None:      # one per waiter: the listeners are a set
             event.set()
@@ -3311,7 +3331,21 @@ class RequestDispatcher(Dispatcher):
                 self.page.lifecycle.went_to(self.navigation_id, self.url)
 
     def op_response(self, params: Dict) -> Any:
-        return {"response": self.response.channel if self.response else None}
+        """As Playwright's server (`Request.response`): the answer comes when
+        the response arrives, or is null once the request has failed; a page,
+        context or browser that goes first is the closed-target error. It
+        holds no worker: `response` is not in `AT_ONCE`."""
+        self.wait_response()
+        response = self.response
+        if response is not None:
+            return {"response": response.channel}
+        # A crash ends the request with the page's disposal, and Playwright's
+        # server names the crash (`Page._didCrash`), not the close.
+        if self.failure is None and self.page.crashed:
+            raise ProtocolException("Page crashed")
+        if self.failure is None and (self.disposed or not self.ended):
+            raise juggler.TargetClosedError("Target page, context or browser has been closed")
+        return {"response": None}
 
     def op_raw_request_headers(self, params: Dict) -> Any:
         return {"headers": self.raw_headers}
@@ -3844,6 +3878,8 @@ class PageDispatcher(Dispatcher):
     #: No hand until `_build` gives it one: a page without it acts as the
     #: caller wrote.
     pointer: Optional[Pointer] = None
+    #: Its content process crashed (`Page.crashed`).
+    crashed = False
     #: The methods answered on the worker that takes them, each with why (`Dispatcher.AT_ONCE`); every other one of METHODS answers later.
     AT_ONCE = {
         "screencastFrameAck": "answers nothing: bookkeeping",
@@ -4712,6 +4748,8 @@ class PageDispatcher(Dispatcher):
         elif method == "Page.bindingCalled":
             self._on_binding_called(params)
         elif method == "Page.crashed":
+            # Before the engine detaches the target: whoever its disposal wakes reads it.
+            self.crashed = True
             self.emit("crash")
         # ⛔ `Page.frameAttached` / `Page.frameDetached` ARE NOT READ HERE: the
         # client hears a frame from `_on_lifecycle`, which the lifecycle calls
@@ -4767,7 +4805,7 @@ class PageDispatcher(Dispatcher):
             # A request the registry already collected (`GC_LIMITS`) is not named again.
             if request is not None and not request.disposed:
                 response = ResponseDispatcher(self.server, request, params)
-                request.response = response
+                request.answered(response)
                 self.context.emit("response", {"response": response.channel,
                                                "page": self.channel})
         elif method == "Network.requestFinished":
