@@ -7255,5 +7255,16 @@
   "fix": "oss-invisible/playwright@34df16cb09b8f81489efdc110707e805860d5cfa",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_ci_scripts_read_a_command_in_utf8.py::test_gh_is_read_as_utf8_by_a_machine_that_is_not",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the scripts of the CI opened commands with text=True and no encoding: on a Windows runner the answer of gh with the commits of the core, which name fonts in non ASCII letters, was decoded as cp1252 and the step 'The engine of the round' died with a UnicodeDecodeError",
+  "fix": "oss-invisible/playwright@28963b739c75698ba28637724e3c342dd7941635",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
  }
 ]
