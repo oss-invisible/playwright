@@ -159,10 +159,15 @@
    "linux",
    "windows"
   ],
-  "defect": "a request a route held when its page closed never ended: closing the page did not close the page's network, so no requestfailed came for the request and the browser kept it, with its channel and the page's stored response bodies, for as long as it ran; the page's network now ends with the page and the held request is cancelled and let go; the client was then told requestfailed for it and for every other request the closed page had not finished, where stock Firefox says nothing: it is now told nothing",
+  "defect": "a request a route held when its page closed never ended: closing the page did not close the page's network, so no requestfailed came for the request and the browser kept it, with its channel and the page's stored response bodies, for as long as it ran; the page's network now ends with the page and the held request fails with NS_BINDING_ABORTED before the close is answered",
   "fix": "oss-invisible/firefox_antidetect_patch@4170501e453abe0970cd595af9f7ca73248ea206",
   "pr": "oss-invisible/firefox_antidetect_patch#116",
-  "added": "2026-12-08"
+  "added": "2026-12-08",
+  "replaced": {
+   "old": "tests/test_a_request_held_by_a_route_ends_when_its_page_closes_e2e.py::test_a_held_request_fails_once_when_its_page_closes",
+   "why": "F278: a closed page says no end for its requests, as stock Firefox; the held request is still let go with its page",
+   "pr": "oss-invisible/playwright#0"
+  }
  },
  {
   "test": "tests/test_a_response_body_is_read_however_late_the_response_ends.py::test_the_body_of_a_response_that_ends_late_is_read",
@@ -6043,17 +6048,6 @@
   "added": "2026-12-23"
  },
  {
-  "test": "tests/test_pointer_server.py::test_a_point_that_is_covered_is_walked_to_only_once_the_action_is_ready",
-  "os": [
-   "linux",
-   "windows"
-  ],
-  "defect": "a click that first had to scroll to its element or wait for it, with the cursor on, pressed without moving the pointer to it",
-  "fix": "oss-invisible/playwright@e68584e239b5d86812203fff526e74181802dd84",
-  "pr": "oss-invisible/playwright#770",
-  "added": "2026-12-23"
- },
- {
   "test": "tests/test_pointer_server.py::test_a_walk_the_engine_stops_half_way_still_presses_the_chosen_point",
   "os": [
    "linux",
@@ -6470,7 +6464,7 @@
    "linux",
    "windows"
   ],
-  "defect": "behind a proxy, a persistent context with a DoH whose every answer is slower than a lookup is given still made connections by address. Red on 77 (run 51423109003)",
+  "defect": "behind a proxy, a persistent context with a DoH whose every answer is slower than the confirmation is given still made connections by address. Red on 77 (run 51423109003)",
   "fix": "oss-invisible/firefox_antidetect_patch@c0e3cf16eca243288e66ef78d09c5cf30bf6a8ae",
   "pr": "oss-invisible/firefox_antidetect_patch#0",
   "added": "2026-12-23"
@@ -6773,17 +6767,6 @@
   "added": "2026-12-24"
  },
  {
-  "test": "tests/test_a_request_held_by_a_route_ends_when_its_page_closes_e2e.py::test_a_held_request_fails_once_when_its_page_closes",
-  "os": [
-   "linux",
-   "windows"
-  ],
-  "defect": "a request a route held when its page closed never ended: closing the page did not close the page's network, so no requestfailed came for the request and the browser kept it, with its channel and the page's stored response bodies, for as long as it ran; the page's network now ends with the page and the held request fails with NS_BINDING_ABORTED before the close is answered",
-  "fix": "oss-invisible/firefox_antidetect_patch@4170501e453abe0970cd595af9f7ca73248ea206",
-  "pr": "oss-invisible/firefox_antidetect_patch#116",
-  "added": "2026-12-08"
- },
- {
   "test": "tests/test_the_frames_of_request_animation_frame_keep_the_declared_rhythm_e2e.py::test_the_median_frame_interval_is_one_declared_period",
   "os": [
    "linux"
@@ -6955,7 +6938,7 @@
    "windows"
   ],
   "defect": "The core renamed the pref of the touch points to Firefox's dom.maxtouchpoints.testing.value and the server still read the old name, so a declared touch PC was refused has_touch as a PC without a touch screen",
-  "fix": "oss-invisible/playwright@2fef8b68e7c4b483fbee1bee05ebbdbbf6572bc8",
+  "fix": "oss-invisible/playwright@a12384c30b8e99302d13156e5ab76c6fc0848828",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-24"
  },
@@ -6966,7 +6949,7 @@
    "windows"
   ],
   "defect": "The realness gate went red on an exit whose geoip zone is an older name (Asia/Calcutta): the page and the worker report the primary name (Asia/Kolkata), as Firefox does, and the comparison knew the pair only from the other side",
-  "fix": "oss-invisible/playwright@67e11765a66f696b4d64daf4f280351fc0b39223",
+  "fix": "oss-invisible/playwright@c168f1cf58d5de8bbef51c1d575f46c7c406c195",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-24"
  },
@@ -6977,7 +6960,7 @@
    "windows"
   ],
   "defect": "An e2e handed `list.append` to a route of the client, which raises AttributeError for a method of a builtin, so the comparison with stock Firefox failed before it compared anything",
-  "fix": "oss-invisible/playwright@5fb8800e9db3741fe1fbd9ee10e5754f7bb3e194",
+  "fix": "oss-invisible/playwright@c7e9191d28dfd79f3699de3c2e40cf89926c17c6",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-24"
  },
@@ -6988,18 +6971,7 @@
    "windows"
   ],
   "defect": "The e2e of the password mask under -headless read `plan.prefs`, which a LaunchPlan of the core does not have, so it failed with AttributeError before it launched and measured nothing",
-  "fix": "oss-invisible/playwright@ddf291c6f12cb9991126fab99f47982aa3bcaf3d",
-  "pr": "oss-invisible/playwright#0",
-  "added": "2026-12-24"
- },
- {
-  "test": "tests/test_pointer_server.py::test_a_point_that_is_covered_is_walked_to_only_once_the_action_is_ready",
-  "os": [
-   "linux",
-   "windows"
-  ],
-  "defect": "A core that scrolls to another alignment after a covered point asked the fake injected scripts of the wrapper for scroll_element, which they lacked: two unit tests failed with AttributeError",
-  "fix": "oss-invisible/playwright@d9e37e26e9dca19127106771453d91e91d2986d8",
+  "fix": "oss-invisible/playwright@802252356b4ce5e24c8c566b887b4cd21d3897c4",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-24"
  },
@@ -7010,7 +6982,7 @@
    "windows"
   ],
   "defect": "The lab database test expected the table's zone, and the core declares the name Windows shows (Asia/Calcutta, Australia/Sydney)",
-  "fix": "oss-invisible/playwright@9fe1690b9bedef474b1826b239f40e76389c5d06",
+  "fix": "oss-invisible/core@069f7823fb67666df2309e4582f533420ce2d96b",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-24"
  },
@@ -7020,9 +6992,10 @@
    "linux"
   ],
   "defect": "The e2e read the display from the Browser the session returned, which has none, and failed with AttributeError before it measured",
-  "fix": "oss-invisible/playwright@c4812a2bb15d9625de04ad5425cf68d46449d403",
+  "fix": "oss-invisible/playwright@7ef0739167708ae5a4c6f4605c652ef226f38527",
   "pr": "oss-invisible/playwright#0",
-  "added": "2026-12-24"
+  "added": "2026-12-24",
+  "why_os": "the X pointer and the display the core starts exist only on Linux, and the test is collected there only"
  },
  {
   "test": "tests/test_copied_html_is_shaped_as_on_windows_e2e.py::test_a_contenteditable_reads_the_fragment_of_a_copy",
@@ -7030,8 +7003,214 @@
    "windows"
   ],
   "defect": "The retail half of a copy and paste read the page only through wrappedJSObject, which the retail window under Marionette did not have, and both tests failed before they compared anything",
-  "fix": "oss-invisible/playwright@a78f449a0b36f6721c7e7133311635a33ee419f5",
+  "fix": "oss-invisible/playwright@726e34865f716212a796eac0e45ebc1522e071fe",
   "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24",
+  "why_os": "the failing half read a retail window under Marionette, which the test runs on Windows only: on Linux it compares with a record and was not red"
+ },
+ {
+  "test": "tests/test_ci_linux_legs_read_no_mirror.py::test_a_root_that_is_a_package_stays_one_when_apt_cache_still_writes_after_the_first_line",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "linux-deps searched the output of apt-cache show through a pipe under pipefail: grep left at the first line, apt-cache got SIGPIPE and a real package was read as a name provided by nobody, red at random (core job 159277259513)",
+  "fix": "oss-invisible/playwright@fd66ad106586f3fdd86ca7fc5ebe2d0b52ac75b6",
+  "pr": "oss-invisible/playwright#817",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_no_pipe_into_a_reader_that_leaves_early.py::test_no_script_under_pipefail_pipes_into_a_reader_that_leaves_early",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "workflow steps piped into grep -q or head under pipefail: the writer gets SIGPIPE when the reader leaves and the step fails at random",
+  "fix": "oss-invisible/playwright@28d0b2c0edd39f71f2700f081f5a611d87f7a3d7",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_wpt_bank_judge.py::test_a_linux_count_the_linux_retail_shares_is_not_a_difference",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "A Linux sub-test the Linux retail of the same job fails as often was reported as a difference from Windows retail",
+  "fix": "oss-invisible/playwright@c7aa4afb046126259ec4e8f589a2266382d99a43",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_wpt_bank_judge.py::test_only_a_pass_of_the_linux_retail_that_holds_the_sub_test_explains_one_of_ours",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "A Linux retail pass that did not hold the sub-test counted as a failure of the runner and explained a failure of ours",
+  "fix": "oss-invisible/playwright@230ff8d8d51c2271a5915228716548791f16cb3d",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_a_popup_with_a_prompt_in_its_script_is_announced_e2e.py::test_a_popup_whose_script_opens_a_prompt_is_announced[alert]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a popup whose inline script opened a prompt was not announced: the server waited for the page's reply to a command before announcing it",
+  "fix": "oss-invisible/playwright@3d1e0a7f9d5ae2a387f9def987e48043d87d3850",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_a_popup_with_a_prompt_in_its_script_is_announced_e2e.py::test_a_popup_whose_script_opens_a_prompt_is_announced[prompt]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a popup whose inline script opened a prompt was not announced: the server waited for the page's reply to a command before announcing it",
+  "fix": "oss-invisible/playwright@3d1e0a7f9d5ae2a387f9def987e48043d87d3850",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_a_page_is_handed_over_only_when_the_engine_says_it_is_ready.py::test_the_adoption_of_a_popup_sends_nothing_to_its_session",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a popup whose inline script opened a prompt was not announced: the server waited for the page's reply to a command before announcing it",
+  "fix": "oss-invisible/playwright@3d1e0a7f9d5ae2a387f9def987e48043d87d3850",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_a_key_let_go_reaches_what_was_in_front_at_that_instant_e2e.py::test_a_key_let_go_reaches_what_was_in_front_at_that_instant",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a key held by keyboard.press(delay=) on a button that opens a popup was let go to the popup even when let go before the popup had the front: the engine chose the receiver when the command's turn came, not at the instant of the release",
+  "fix": "oss-invisible/firefox_antidetect_patch@235b9c772689fd5ab627c0bfd186f62dac852d5e",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_ci_published_set.py::test_the_publication_writes_the_published_set_once_the_index_serves_it",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "ci/py-lock/published.txt, the control side of every A/B, was written by hand after each publication: until somebody did, the check of the set was red and the oracles compared with a release that was no longer the last",
+  "fix": "oss-invisible/playwright@67f77a80a068a1cf90dab654be7486897fb4617f",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_official_suite_judge.py::test_a_red_whose_message_holds_a_lone_surrogate_is_written_and_printed",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the judge of the official suite died writing its reds when a failure message held a lone surrogate: the verdict job was red and named nothing (run 51528135343)",
+  "fix": "oss-invisible/playwright@e4151224f41b0e538892aa6c604c6bc5b27bf6d1",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_ab_oracle.py::test_a_pref_the_two_cores_compute_with_another_formula_is_given_to_the_published_side_as_the_candidates",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the control of the A/B oracle was refused once the candidate computed the codec answers of the declared card with another formula than the published core (gates 51527390354 and 51528135343)",
+  "fix": "oss-invisible/playwright@842f79402df0ce1f05486b88d915ed8864b93246",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_ab_host.py::test_the_digest_of_the_font_manifest_is_not_a_difference_and_the_rest_of_its_path_is",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the host A/B on Windows was red on every seed because the wrapper names the font manifest by the digest of its content, which differs between two cores (gates 51527390354 and 51528135343)",
+  "fix": "oss-invisible/playwright@842f79402df0ce1f05486b88d915ed8864b93246",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_ci_verdict.py::test_a_retirement_of_a_suite_born_after_the_list_compared_is_left_out_and_the_others_still_count",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a publish compares with the list of the previous release; a retired test of main naming a suite born after it made the whole retired list malformed, so the fragments that consume a retirement went red with every test green (publish of core 77.92.0, run 51538000885, job 159279972174)",
+  "fix": "oss-invisible/playwright@68c467471b33d66d089b6549233fced4a1af5f34",
+  "pr": "oss-invisible/playwright#818",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_pointer_server.py::test_a_point_that_is_covered_is_walked_to_only_once_the_action_is_ready",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a click that first had to scroll to its element or wait for it, with the cursor on, pressed without moving the pointer to it; and a core that scrolls to another alignment after a covered point asked the fake injected scripts of the wrapper for scroll_element, which they lacked: two unit tests failed with AttributeError",
+  "fix": "oss-invisible/playwright@e68584e239b5d86812203fff526e74181802dd84",
+  "pr": "oss-invisible/playwright#770",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_the_engine_starts_on_linux_distributions_e2e.py::test_the_engine_starts_in_part_2[rhel-9]",
+  "os": [
+   "linux"
+  ],
+  "why_os": "the cells are containers of Linux distributions: there is no Windows build of them",
+  "defect": "on a distribution whose GTK/Pango has no fonts of its own (RHEL 9) the browser crashed at start, because the empty fontconfig configuration left GTK with no font for its default",
+  "fix": "oss-invisible/firefox_antidetect_patch@8ed1d7cf19d0693171c8bb919fcfccb4cfe93843",
+  "pr": "oss-invisible/playwright#790",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_the_engine_starts_on_linux_distributions_e2e.py::test_the_engine_starts_in_part_3[debian-11]",
+  "os": [
+   "linux"
+  ],
+  "why_os": "the cells are containers of Linux distributions: there is no Windows build of them",
+  "defect": "the engine did not start on Debian 11, because the Linux build did not link the C++ runtime symbols the way the official build does (MOZ_STDCXX_COMPAT)",
+  "fix": "oss-invisible/firefox_antidetect_patch@38a31424c4ea13111b4eee1ddd0010117eae8075",
+  "pr": "oss-invisible/playwright#790",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_a_branch_round_runs_the_unit_suite_on_the_core_of_its_branch.py::test_the_images_of_the_linux_suite_install_the_core_of_the_branch",
+  "defect": "the Linux images suite did not build the core of the branch: with a pin that the index does not have yet, every cell was red on pip install (run 51285689566)",
+  "fix": "oss-invisible/playwright@16818c0bb9d572249450ad26a80d70ddc6fe0a12",
+  "pr": "oss-invisible/playwright#790",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_ci_lab_security_state.py::test_a_launch_with_the_laboratory_directory_dates_its_security_state",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the security state of the CI laboratory had no security_state/, so a launch copied nothing, the core wrote generated_at = 0 and every browser of the tests that lived long enough synced intermediates, OneCRL and the CRLite filters from Mozilla's servers",
+  "fix": "oss-invisible/playwright@f182a4e579e58646fb28a2dafdbb8f6b08989bba",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/unit/test_processes_counts_sites.py::test_the_engine_of_a_launch_is_found_when_a_process_ends_between_the_list_and_the_read",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the e2e tests that look for the engine of a launch listed its processes and read them after; a content process that ended in between raised psutil.NoSuchProcess and failed the test (run 51556647022, windows part 6)",
+  "fix": "oss-invisible/playwright@da4a747423de761d5e3cf777b7e9eda1ced1c106",
+  "pr": "oss-invisible/playwright#819",
   "added": "2026-12-24"
  }
 ]

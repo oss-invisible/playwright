@@ -37,6 +37,7 @@ import _trr_columns as shared
 from _doh_servers import QTYPE_HTTPS
 from _dualstack_cells import HTTP3_PREFS, error_code, error_name
 from _dualstack_dns import encode_https
+from _lab_timeline import timeline
 from _proxy_lab import ZONE, Lab, ours_tab, retail_tab
 from _waits import wait_until
 from _window_origin import DEADLINE_S
@@ -213,7 +214,7 @@ def test_a_refused_ipv6_address_of_an_h3_site_leaves_no_attempt_channel_or_windo
         assert not unseen, "the log shows none of these made, so their count of 0 alive would say nothing: %s" % unseen
         left = {what: len(read[what]) for what in ("establishers", "attempts", "channels", "windows")}
         assert left == {"establishers": 0, "attempts": 0, "channels": 0, "windows": 0}, (
-            "after %d pages fetched the refused address and were closed, and %d collections, these are still alive: %s; %d HTTP/3 attempts were for the name; the fetches read %s" % (PAGES, COLLECTIONS, left, len(read["udp_for_name"]), ours))
+            "after %d pages fetched the refused address and were closed, and %d collections, these are still alive: %s; %d HTTP/3 attempts were for the name; the fetches read %s\n  %s" % (PAGES, COLLECTIONS, left, len(read["udp_for_name"]), ours, timeline(lab.doh, [lab.proxy_log])))
         assert ours == [retail] * PAGES, "a page of ours reads %s of the fetch of the refused address, retail on a road with no IPv6 reads %r" % (ours, retail)
     finally:
         stun.close()

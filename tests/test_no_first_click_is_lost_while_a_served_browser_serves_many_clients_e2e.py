@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import statistics
 import threading
+import uuid
 
 import pytest
 
@@ -61,7 +62,7 @@ def test_no_first_click_is_lost_under_the_load_of_many_clients(firefox_binary, t
                 clicks[arm] += 1
                 lost[arm].append(received)
             return
-        download.value.save_as(str(tmp_path / ("f-%d.bin" % threading.get_ident())))
+        download.value.save_as(str(tmp_path / ("f-%s.bin" % uuid.uuid4().hex)))
         with lock:
             clicks[arm] += 1
 

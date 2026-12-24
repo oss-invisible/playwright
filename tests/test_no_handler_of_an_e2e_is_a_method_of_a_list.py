@@ -5,7 +5,7 @@ import ast
 import pathlib
 
 import pytest
-from playwright._impl._impl_to_api_mapping import ImplToApiMapping
+from invisible_playwright._pw._impl._impl_to_api_mapping import ImplToApiMapping
 
 #: The calls of Playwright's client that take a handler, and the methods of list, set, dict and deque a test would hand them.
 TAKE_A_HANDLER = {"route", "route_web_socket", "on", "once", "expose_function", "expose_binding"}

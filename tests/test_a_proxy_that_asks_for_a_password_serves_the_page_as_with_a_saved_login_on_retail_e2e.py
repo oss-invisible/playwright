@@ -2,7 +2,8 @@
 
 A user of retail Firefox saves the password of the proxy, and with ``signon.autologin.proxy`` no dialog is asked (toolkit/components/passwordmgr/LoginManagerAuthPrompter.sys.mjs: the saved login of
 ``moz-proxy://host:port`` and the realm answers the 407). Retail Firefox 159 is run that way first, in the same test, and then ours with the credentials of the launch. Both are judged on the outcome of the
-navigation and on what the proxy saw for the port of the page: the CONNECT without credentials, its 407, the CONNECT that opens the tunnel.
+navigation and on what the proxy saw: ONE request without credentials in all, the first one it received, then the CONNECT that opens the tunnel of the port of the page. For retail that first one is the CONNECT for the page; ours may
+have the CONNECT of its DoH leave first (``network.trr.mode`` 3 on the road), which takes the only 407, and then the CONNECT for the page carries the credentials.
 """
 from __future__ import annotations
 
@@ -60,6 +61,15 @@ def _exchange(proxy: LabProxy, port: int) -> list:
     return answers
 
 
+def _refused(records: list) -> list:
+    """Where, in ALL the records of the proxy, a request was answered with the demand of the credentials: the model is ``[0]`` (one, the first)."""
+    return [i for i, record in enumerate(records) if record.get("outcome") == dsp.AUTH_FAILED]
+
+
+def _text(records: list) -> str:
+    return "[%s]" % "; ".join("#%s %s %r:%s %s" % (r.get("seq"), r.get("command"), r.get("target"), r.get("port"), r.get("outcome")) for r in records[:60])
+
+
 def _retail(lab: Lab, url: str, port: int) -> tuple:
     proxy = _start_proxy(lab, "http", "stock-http-password", credentials=CREDENTIALS)
     try:
@@ -74,7 +84,7 @@ def _retail(lab: Lab, url: str, port: int) -> tuple:
                 outcome = LOADED
             except Exception:  # noqa: BLE001 - the error of the navigation is the outcome
                 outcome = FAILED
-        return outcome, _exchange(proxy, port)
+        return outcome, _exchange(proxy, port), list(proxy.records)
     finally:
         proxy.stop()
 
@@ -92,7 +102,7 @@ def _ours(lab: Lab, url: str, port: int, profile) -> tuple:
                     outcome = LOADED
             except Exception:  # noqa: BLE001 - the error of the launch or of the navigation is the outcome
                 outcome = FAILED
-        return outcome, _exchange(proxy, port)
+        return outcome, _exchange(proxy, port), list(proxy.records)
     finally:
         proxy.stop()
 
@@ -100,9 +110,10 @@ def _ours(lab: Lab, url: str, port: int, profile) -> tuple:
 def test_a_proxy_that_asks_for_a_password_serves_the_page_as_on_retail_with_a_saved_login(lab, tmp_path):
     port = lab.h2_site.port
     url = lab.new_url(port)
-    stock = _retail(lab, url, port)
-    if stock != (LOADED, ["407", "tunnel"]):
-        raise BrokenControl("BROKEN CONTROL, no finding about ours: retail Firefox 159 with the password of the proxy saved ended %r for %s" % (stock, host_of(url)))
-    ours = _ours(lab, url, port, tmp_path / "profile")
-    assert ours == stock, ("behind the HTTP proxy that asks for a password, (outcome, answers of the proxy to the port of the page) of ours %r, of retail %r. How to fix: the credentials of the launch answer the 407 of the proxy, "
-                           "as the saved login of a user does." % (ours, stock))
+    outcome, answers, records = _retail(lab, url, port)
+    if (outcome, answers) != (LOADED, ["407", "tunnel"]) or _refused(records) != [0]:
+        raise BrokenControl("BROKEN CONTROL, no finding about ours: retail Firefox 159 with the password of the proxy saved ended %r for %s; records of the proxy %s" % ((outcome, answers), host_of(url), _text(records)))
+    outcome, answers, records = _ours(lab, url, port, tmp_path / "profile")
+    assert outcome == LOADED and answers[-1:] == ["tunnel"] and _refused(records) == [0], (
+        "behind the HTTP proxy that asks for a password, ours ended %r: answers of the proxy to the port of the page %r, requests without credentials at %s of all the records (the model: %r, a tunnel last, exactly one, the first record). "
+        "Records of the proxy %s. How to fix: the credentials of the launch answer the first 407 of the proxy and every later request carries them, as with the saved login of a user." % (outcome, answers, _refused(records), LOADED, _text(records)))

@@ -23,7 +23,7 @@ from typing import Any, Callable, Dict, List
 import pytest
 from _retail_reference import Driver, PlaywrightDriver, RetailDriver, RetailSession, retail_executable
 from _servers import LocalServer
-from _stock_twin import MARIONETTE_ARGS, BrokenControl, Chrome
+from _stock_twin import MARIONETTE_ARGS, RETAIL_FOCUS_PREFS, BrokenControl, Chrome
 from _waits import wait_until
 from _window_origin import CASES, DEADLINE_S, launch_case
 from test_the_response_bodies_the_client_holds_are_not_read_by_a_page_e2e import ALPHA, _fresh_page, _keep, _rank_sum_p
@@ -153,7 +153,9 @@ def test_a_long_page_in_another_language_reads_as_on_retail(firefox_binary, monk
     monkeypatch.setenv("MOZ_REMOTE_ALLOW_SYSTEM_ACCESS", "1")
     executable = retail_executable()
     with _Site() as retail_site, _Site() as ours_site:
-        session = RetailSession(executable, CASES[CASE][0])
+        # Marionette's recommended prefs turn translations off (remote/shared/RecommendedPreferences.sys.mjs:219): this reference reads them as a user's Firefox has them, and, its loads being
+        # timed beside a window of ours that can cover it, with no occlusion tracking.
+        session = RetailSession(executable, CASES[CASE][0], prefs=RETAIL_FOCUS_PREFS)
         _reference(session.__enter__)
         try:
             retail_driver = _reference(lambda: RetailDriver(session))

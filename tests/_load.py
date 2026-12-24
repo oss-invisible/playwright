@@ -21,7 +21,6 @@ import http.server
 import json
 import os
 import re
-import statistics
 import sys
 import tempfile
 import threading
@@ -252,25 +251,6 @@ def growth(before: Dict[str, Any], after: Dict[str, Any], actions: int) -> Dict[
     out: Dict[str, Any] = {key: (after.get(key, 0) - before.get(key, 0)) / actions for key in sorted(set(before) | set(after)) if key != "names"}
     new = Counter(_kind(name) for name in after["names"]) - Counter(_kind(name) for name in before["names"])
     out["new"] = dict(new.most_common(60))
-    return out
-
-
-def floor(page: Any) -> Dict[str, Any]:
-    """``sample()`` once the browser has let go of all it can: Firefox's own GC and cycle collection, asked for through Playwright's
-    ``page.request_gc()`` on both sides, three rounds (a closed chrome window leaves in one and its memory in the next). Without it a count
-    holds whatever Firefox has not collected yet, which follows its collector's clock and not the number of actions."""
-    for _ in range(3):
-        page.request_gc()
-    return sample()
-
-
-def growth_on_the_floor(floors: List[Dict[str, Any]], step: int) -> Dict[str, Any]:
-    """``growth`` of a session from the floors taken every ``step`` actions. Memory is the median of the slopes of the intervals: what an
-    action keeps is there in every interval, what Firefox loads once (a list or a store it downloads) is in one of them and in no slope."""
-    out = growth(floors[0], floors[-1], step * (len(floors) - 1))
-    for key in out:
-        if key.endswith("_memory"):
-            out[key] = statistics.median(after[key] - before[key] for before, after in zip(floors, floors[1:])) / step
     return out
 
 

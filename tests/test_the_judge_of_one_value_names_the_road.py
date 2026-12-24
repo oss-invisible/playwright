@@ -7,7 +7,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(__file__)), "scripts"))
-from _coherence import BEFORE_78_ON_LINUX, DOCUMENT_ROADS, ROADS, SEEDS, disagreements, key_mismatches, names_of, shape_differences, undeclared, unread, verdicts  # noqa: E402
+from _coherence import BEFORE_78_ON_LINUX, DOCUMENT_ROADS, ROADS, SEEDS, SEEDS_OF_ALL_VALUES, disagreements, key_mismatches, names_of, shape_differences, undeclared, unread, verdicts  # noqa: E402
 
 
 def _reads():
@@ -114,6 +114,26 @@ def test_the_linux_judge_is_red_without_every_reading_names_the_seed_and_takes_t
     for seed, _ in SEEDS:
         keep(2, "ours-linux-%d.json" % seed, full)
     assert judge(tmp_path) == []
+
+    # The names the parts of a row upload (--all-values): the last attempt wins there too, and one seed of the 71 with no reading is red.
+    rows = tmp_path / "rows"
+
+    def keep_row(attempt, seed, name, reads):
+        folder = rows / ("invpw-evidence-rows-linux-wrapper.e2e.coherence.1-1-77-%d" % attempt) / "coherence"
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / (name % seed)).write_text(json.dumps(reads), encoding="utf-8")
+
+    for seed, _ in SEEDS_OF_ALL_VALUES:
+        keep_row(1, seed, "retail-windows-%d.json", full)
+        keep_row(1, seed, "expected-linux-%d.json", {})
+        keep_row(1, seed, "ours-linux-%d.json", wrong)
+        keep_row(2, seed, "ours-linux-%d.json", full)
+    assert judge(rows, SEEDS_OF_ALL_VALUES) == []
+    last = SEEDS_OF_ALL_VALUES[-1][0]
+    for found in rows.rglob("ours-linux-%d.json" % last):
+        found.unlink()
+    assert judge(rows, SEEDS_OF_ALL_VALUES)[0].startswith("no comparison")
+    assert "ours-linux-%d.json" % last in judge(rows, SEEDS_OF_ALL_VALUES)[0]
 
 
 def test_what_the_machine_of_the_retail_has_of_its_own_is_compared_as_a_list_and_no_more():

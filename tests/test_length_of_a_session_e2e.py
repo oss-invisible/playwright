@@ -1,17 +1,10 @@
 """A long session holds no more than stock Playwright with its own Firefox does, per action (tests/_load.py).
 
 Three lengths of a session: many contexts in one browser, many pages in one context, many launches in one client process.
-
-Inside one browser the counts are taken on the floor (``_load.floor``, asked of a page that stays open for the whole session), every
-``STEP`` actions, and memory is judged by the slope between those floors (``_load.growth_on_the_floor``).
-
-The core keeps the trees of the last ``CLOSED_KEPT`` closed launches, a cost that stops there. The launches run with ``KEPT`` of them and are counted
-from the steady state on (``KEPT + 1`` launches before), so that what a launch leaves behind for good is the only growth left.
 """
 from __future__ import annotations
 
 import pytest
-from invisible_core import process as core_process
 
 import _load
 
@@ -21,26 +14,17 @@ WARMUP = 5
 CONTEXTS = 25
 PAGES = 25
 LAUNCHES = 8
-STEP = 5
-KEPT = 2
-
-
-def _on_the_floor(keeper, one, actions):
-    for _ in range(WARMUP):
-        one()
-    floors = [_load.floor(keeper)]
-    for _ in range(actions // STEP):
-        for _ in range(STEP):
-            one()
-        floors.append(_load.floor(keeper))
-    return _load.growth_on_the_floor(floors, STEP)
 
 
 def _many_contexts(base):
     def use(launch):
         with launch() as browser:
-            keeper = browser.new_context().new_page()
-            return _on_the_floor(keeper, lambda: _load.context_cycle(browser, base), CONTEXTS)
+            for _ in range(WARMUP):
+                _load.context_cycle(browser, base)
+            before = _load.sample()
+            for _ in range(CONTEXTS):
+                _load.context_cycle(browser, base)
+            return _load.growth(before, _load.sample(), CONTEXTS)
 
     return use
 
@@ -55,7 +39,12 @@ def _many_pages(base):
                 _load.visit(page, base)
                 page.close()
 
-            grown = _on_the_floor(context.new_page(), one, PAGES)
+            for _ in range(WARMUP):
+                one()
+            before = _load.sample()
+            for _ in range(PAGES):
+                one()
+            grown = _load.growth(before, _load.sample(), PAGES)
             context.close()
             return grown
 
@@ -68,8 +57,7 @@ def _many_launches(base):
             with launch() as browser:
                 _load.context_cycle(browser, base)
 
-        for _ in range(KEPT + 1):
-            one()
+        one()
         before = _load.sample()
         for _ in range(LAUNCHES):
             one()
@@ -80,8 +68,7 @@ def _many_launches(base):
 
 @pytest.mark.parametrize("name,session", [("contexts", _many_contexts), ("pages", _many_pages), ("launches", _many_launches)],
                          ids=["contexts", "pages", "launches"])
-def test_a_long_session_holds_no_more_than_stock(firefox_binary, monkeypatch, name, session):
-    monkeypatch.setattr(core_process, "CLOSED_KEPT", KEPT)
+def test_a_long_session_holds_no_more_than_stock(firefox_binary, name, session):
     with _load.Site() as base:
         runs = [_load.on_side(side, firefox_binary, session(base)) for side in _load.SIDES]
     assert _load.judge(name, runs) == []

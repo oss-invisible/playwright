@@ -438,7 +438,7 @@ def test_the_launch_proxy_of_ours_is_numbered_before_the_browser_starts(monkeypa
     monkeypatch.setattr(e2e, "ours_tab", ours_tab)
     monkeypatch.setattr(e2e, "_echoes", echoes)
     monkeypatch.setattr(e2e, "_visit", lambda *args, **kwargs: [])
-    lab = types.SimpleNamespace(h2_site=types.SimpleNamespace(port=PORT), doh=types.SimpleNamespace(port=DOH_PORT))
+    lab = types.SimpleNamespace(h2_site=types.SimpleNamespace(port=PORT), doh=types.SimpleNamespace(port=DOH_PORT, arrivals=[], sent=[], cancelled_at=[]))
     e2e._ours_arm(lab, "http", None, tmp_path, [], [], [])
     assert seen == {"numbered when the browser would start": True}
 
@@ -560,7 +560,7 @@ def the_arm(monkeypatch, tmp_path, **options: Any):
     retail = FakeRetail(tmp_path, **options)
     monkeypatch.setattr(e2e, "_retail_driver", retail.driver)
     monkeypatch.setattr(e2e, "_start_proxy", lambda lab, kind, name, **kwargs: retail.proxy)
-    lab = types.SimpleNamespace(h2_site=types.SimpleNamespace(port=PORT))
+    lab = types.SimpleNamespace(h2_site=types.SimpleNamespace(port=PORT), doh=None)
     return retail, lambda: e2e._retail_arm(lab, "http", ["https://top.test/"], ["https://third.test/x"], ["https://pre.test:%d/" % PORT])
 
 

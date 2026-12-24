@@ -51,7 +51,7 @@ def test_an_address_a_neighbour_listens_on_is_not_taken_for_one_nobody_listens_o
     """The download lab sent the names to 127.0.0.2 and called it unreachable: on a runner a process listened there, on 443."""
     with socket.socket() as neighbour:
         neighbour.bind(("127.0.0.2", 0))
-        neighbour.listen(1)
+        neighbour.listen(LISTEN_QUEUE)
         port = neighbour.getsockname()[1]
         with lab.nobody_listens(port, ("127.0.0.2", "127.0.0.3")) as address:
             assert address == "127.0.0.3"
@@ -61,7 +61,7 @@ def test_an_address_a_neighbour_listens_on_is_not_taken_for_one_nobody_listens_o
                 later.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
                 with pytest.raises(OSError):
                     later.bind((address, port))
-                    later.listen(1)
+                    later.listen(LISTEN_QUEUE)
         with pytest.raises(AssertionError, match="127.0.0.2"), lab.nobody_listens(port, ("127.0.0.2",)):
             pass
 
@@ -69,7 +69,7 @@ def test_an_address_a_neighbour_listens_on_is_not_taken_for_one_nobody_listens_o
 def test_a_neighbour_on_every_address_leaves_no_address_nobody_listens_on():
     with socket.socket() as neighbour:
         neighbour.bind(("0.0.0.0", 0))
-        neighbour.listen(8)
+        neighbour.listen(LISTEN_QUEUE)
         port = neighbour.getsockname()[1]
         with pytest.raises(AssertionError, match="127.0.0.2"), lab.nobody_listens(port, ("127.0.0.2", "127.0.0.3")):
             pass

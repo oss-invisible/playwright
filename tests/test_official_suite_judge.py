@@ -11,7 +11,6 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "official_suite"))
-import engine_proof  # noqa: E402
 import judge  # noqa: E402
 import ours as ours_side  # noqa: E402
 import plugin_log  # noqa: E402
@@ -562,6 +561,8 @@ def _archives(tmp_path):
 
 
 def test_a_launch_of_the_ours_side_is_recorded_with_the_identity_of_its_browser(tmp_path, monkeypatch):
+    import engine_proof  # in the body: a code before the engine proof has to fail a test, not the collection
+
     from invisible_playwright._juggler import remote
 
     exe = _browser(tmp_path / "ff")
@@ -577,6 +578,8 @@ def test_a_launch_of_the_ours_side_is_recorded_with_the_identity_of_its_browser(
 
 
 def test_every_ours_part_has_to_prove_it_ran_the_candidate(tmp_path, monkeypatch):
+    import engine_proof  # in the body: a code before the engine proof has to fail a test, not the collection
+
     archives = _archives(tmp_path)
     reports = tmp_path / "reports"
     good = _browser(tmp_path / "good")
@@ -606,6 +609,15 @@ def test_a_base_without_the_lists_is_red_where_the_base_has_to_hold_them(tmp_pat
     monkeypatch.setattr(judge, "read_reports", lambda root: ({}, []))
     judge.main(["judge", str(tmp_path), str(tmp_path), "--base", "abc", *flags])
     assert ("holds no official_suite lists" in (tmp_path / "red.txt").read_text(encoding="utf-8")) is red
+
+
+def test_a_red_whose_message_holds_a_lone_surrogate_is_written_and_printed(tmp_path, monkeypatch, capsys):
+    """A test of the suite fails with such a message; the verdict has to name its reds, not die on writing them."""
+    monkeypatch.setattr(judge, "read_reports", lambda root: ({}, []))
+    monkeypatch.setattr(judge, "judge", lambda *a: ["linux t::a: failed, stock passed, not listed: got '\uda7e'"])
+    assert judge.main(["judge", str(tmp_path), str(tmp_path)]) == 1
+    assert "got '\\uda7e'" in (tmp_path / "red.txt").read_text(encoding="utf-8")
+    assert "got '\\uda7e'" in capsys.readouterr().out
 
 
 def test_the_workflow_asks_for_the_lists_on_a_release_line_and_takes_the_parent_on_its_first_push():

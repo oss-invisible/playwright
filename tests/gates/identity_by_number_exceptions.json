@@ -123,6 +123,12 @@
    "a label of a request and of a page in a profiling log; the profile is no verdict"
   ]
  },
+ "tests/test_a_response_asked_before_it_arrives_ends_as_on_stock_e2e.py": {
+  "by-number": [
+   1,
+   "the content processes the engine has just listed below this run, killed at once"
+  ]
+ },
  "tests/test_a_retail_session_ends_the_browser_its_launcher_leaves_behind.py": {
   "by-number": [
    1,
@@ -159,8 +165,18 @@
  },
  "tests/test_fission_iframe_crash_e2e.py": {
   "by-number": [
-   1,
+   2,
    "the content process the engine has just named, killed at once"
+  ]
+ },
+ "tests/test_no_process_of_ours_connects_straight_to_the_telemetry_host_behind_a_proxy_with_a_password_e2e.py": {
+  "by-number": [
+   1,
+   "the owner of a connection the sink still holds open, read from the same look at the system"
+  ],
+  "port-alone": [
+   2,
+   "both ends of one loopback connection together, the port of the peer and the port of the sink"
   ]
  },
  "tests/test_reaper.py": {
@@ -205,6 +221,12 @@
   "port-alone": [
    1,
    "the holder of a listening port: a port has one listener on that address"
+  ]
+ },
+ "tests/test_the_shutdown_ping_task_starts_no_socket_process_e2e.py": {
+  "port-alone": [
+   2,
+   "both ends of one loopback connection together, the port of the client and the port of the server"
   ]
  },
  "tests/test_the_windows_version_is_the_declared_one_e2e.py": {

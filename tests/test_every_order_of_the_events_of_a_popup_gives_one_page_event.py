@@ -1,8 +1,12 @@
 """Every order in which the engine's events about a popup can reach the adoption gives the client exactly one `page` event.
 
 NO BROWSER HERE: the real dispatchers over a scripted Juggler connection, and the adoption thread stopped, one step at a time, at SIX
-points of its own (before it records itself as building, before it sends the init scripts, before it waits for the main frame, before it
+points of its own (before it records itself as building, before it makes the hands of the page, before it waits for the main frame, before it
 records itself as waiting, before it waits for the ready, before it announces) while the engine's events are delivered between the steps.
+
+The second point is the first step of `PageDispatcher._build`: the page listens to its session and nothing has been waited for. The
+construction used to send the init scripts there; they are declared on the context now (`init_script_list`) and the construction asks the
+page nothing, so an event that arrives at that point is what can still differ there.
 
 The events of a target that is not a page a caller asked for, as the engine sends them: ATTACH (always first), then FRAME (the main frame
 and its contexts), COMMIT (the initial about:blank), READY, and DETACH (the tab is closed: a download's empty tab, a popup the site closed)
@@ -41,7 +45,7 @@ TARGET = "x1"
 SESSION = "xs1"
 FRAME = "fx1"
 #: where the adoption thread can be stopped, in the order it reaches them
-GATES = ["building", "init_scripts", "main_frame", "waiting", "ready_wait", "announce"]
+GATES = ["building", "page_hands", "main_frame", "waiting", "ready_wait", "announce"]
 #: the moments an event can be delivered: parked at each gate, while it waits for the ready, parked at `announce`, after it is over
 MOMENTS = ["g0", "g1", "g2", "g3", "g4", "during_wait", "g5", "after"]
 
@@ -128,7 +132,7 @@ def _install_gates(monkeypatch, gates):
         monkeypatch.setattr(owner, name, wrapper)
 
     gated(0, server_mod.BrowserDispatcher, "_enter_building")
-    gated(1, server_mod.InjectedScript, "install")
+    gated(1, server_mod.BrowserDispatcher, "actions_for_page")
     gated(2, server_mod.Lifecycle, "wait_for_main_frame")
     gated(3, server_mod.BrowserDispatcher, "_enter_waiting")
     gated(4, server_mod.PageDispatcher, "wait_until_ready")

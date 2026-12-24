@@ -1057,6 +1057,14 @@ def test_a_host_path_has_one_spelling_for_the_two_runs():
     assert host.classify_paths(["C:\\Lab\\LABRUN~1\\.gitconfig", "c:\\lab\\labrunner\\.gitconfig"], RUNNER) == (["c:\\lab\\labrunner\\.gitconfig"], {})
 
 
+def test_the_digest_of_the_font_manifest_is_not_a_difference_and_the_rest_of_its_path_is():
+    """Two cores with other fonts name the manifest the wrapper writes by another digest (gates 51527390354 and 51528135343, the host A/B on Windows)."""
+    folder = "C:\\Lab\\labrunner\\AppData\\Local\\invisible-playwright\\invisible-playwright\\Cache\\fonts\\"
+    got, _ = host.classify_paths([folder + "bundle-fonts-13d4d24f2314a509.list", folder + "bundle-fonts-b6d03905ab23e592.list"], RUNNER)
+    assert got == [folder.lower() + "bundle-fonts-<sha>.list"]
+    assert host.classify_paths([folder + "other-13d4d24f2314a509.list"], RUNNER)[0] == [folder.lower() + "other-13d4d24f2314a509.list"]
+
+
 def test_the_uuid_of_the_uninstall_ping_is_not_a_difference_and_the_rest_of_its_path_is():
     one = "C:\\ProgramData\\Mozilla-1de4eec8-1241-4177-a864-e594e8d1fb38\\uninstall_ping_f8a3fe26202962af_6f9b4c24-2bcc-4463-9445-c996a5d02c39.json"
     two = "C:\\ProgramData\\Mozilla-1de4eec8-1241-4177-a864-e594e8d1fb38\\uninstall_ping_f8a3fe26202962af_90e83a0f-ee9e-43c6-9c48-ad33753d3a60.json.tmp"

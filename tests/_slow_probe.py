@@ -17,7 +17,7 @@ import threading
 import time
 from ctypes import wintypes as W
 
-BROWSERS, CYCLES, TURNS = 6, 5, 4
+BROWSERS, CYCLES, TURNS = 6, 5, 3
 ARMS = ("v77", "l6empty", "l6data", "l6real")  # the security state: 77 as published; the lab's; the lab's plus a data file; the core's own
 FEW = ()
 PREFS = {}
@@ -117,15 +117,18 @@ async def arm(name, base, tag):
     if name in PREFS:
         extra["extra_prefs"] = dict(PREFS[name])
 
+    smoke = tag == "smoke"
+    cycles = 1 if smoke else CYCLES
+
     async def one(number):
         began = time.monotonic()
         async with InvisiblePlaywright(seed=20260723, headless=True, **extra) as browser:
             took["launch"].append(time.monotonic() - began)
             await asyncio.gather(*(cycle(browser, base, "%s-%d-%d-" % (tag, number, n), took, gotos, failed)
-                                   for n in range(CYCLES)))
+                                   for n in range(cycles)))
 
     began = time.monotonic()
-    await asyncio.gather(*(one(n) for n in range(2 if name in FEW else BROWSERS)))
+    await asyncio.gather(*(one(n) for n in range(1 if smoke else 2 if name in FEW else BROWSERS)))
     wall = time.monotonic() - began
     milestones(seen, gotos)
     print("JSON " + json.dumps({"wall": wall, "took": took, "gotos": gotos, "failed": failed}), flush=True)
@@ -496,13 +499,10 @@ def main():
                 server[self.path.split("?g=")[1]] = (arrived, time.perf_counter())
 
     _load._Site = Timed
-    empty = os.environ["STEALTHFOX_SECURITY_STATE"]
-    dated = os.path.join(os.environ["RUNNER_TEMP"], "state-with-data")
-    shutil.copytree(empty, dated)
-    os.makedirs(os.path.join(dated, "security_state"))
-    with open(os.path.join(dated, "security_state", "unread.txt"), "w") as out:
-        out.write("cert_storage reads no file of this name\n")
-    print("lab state", sorted(os.listdir(empty)), "-> with data", sorted(os.listdir(dated)), flush=True)
+    dated = os.environ["STEALTHFOX_SECURITY_STATE"]  # the lab's, which holds security_state/
+    empty = os.path.join(os.environ["RUNNER_TEMP"], "state-without-data")
+    shutil.copytree(dated, empty, ignore=shutil.ignore_patterns("security_state"))
+    print("lab state", sorted(os.listdir(dated)), "-> without data", sorted(os.listdir(empty)), flush=True)
     own = dict(os.environ)
     del own["STEALTHFOX_SECURITY_STATE"]
     began = time.monotonic()
@@ -515,17 +515,34 @@ def main():
     k = kernel()
     pythons = {name: os.environ["PY77"] if name.startswith("v77") else sys.executable for name in ARMS}
     every = {name: [] for name in ARMS}
+
+    def environment(name):
+        env = dict(os.environ)
+        if name == "v77":
+            for key in ("INVISIBLE_SEAL_FILE", "INVISIBLE_CORE_PIN", "INVPW_BINARY_PATH", "STEALTHFOX_E2E_BINARY", "PYTHONPATH"):
+                env.pop(key, None)
+        if name in ("v77", "l6empty"):
+            env["STEALTHFOX_SECURITY_STATE"] = empty
+        elif name == "l6real":
+            del env["STEALTHFOX_SECURITY_STATE"]
+        return env
+
     with _load.Site() as base:
+        broken = []
+        for name in ARMS:
+            run = subprocess.run([pythons[name], __file__, name, base, "smoke"], env=environment(name), input="go\n",
+                                 capture_output=True, text=True, timeout=300)
+            lines = [one for one in run.stdout.splitlines() if one.startswith("JSON ")]
+            result = json.loads(lines[0][5:]) if lines else None
+            ok = bool(result) and not result["failed"] and len(result["gotos"]) == 2
+            print("SMOKE", name, "ok" if ok else "BROKEN exit %s %s %s" % (run.returncode, result and result["failed"], run.stderr[-3000:]), flush=True)
+            if not ok:
+                broken.append(name)
+        if broken:
+            sys.exit("arms that do not start: %s" % broken)
         for turn in range(TURNS):
             for name in ARMS[turn:] + ARMS[:turn]:
-                env = dict(os.environ)
-                if name.startswith("v77"):
-                    for key in ("INVISIBLE_SEAL_FILE", "INVISIBLE_CORE_PIN", "INVPW_BINARY_PATH", "STEALTHFOX_E2E_BINARY", "PYTHONPATH"):
-                        env.pop(key, None)
-                elif name == "l6data":
-                    env["STEALTHFOX_SECURITY_STATE"] = dated
-                elif name == "l6real":
-                    del env["STEALTHFOX_SECURITY_STATE"]
+                env = environment(name)
                 server.clear()
                 with tempfile.TemporaryFile("w+") as out, tempfile.TemporaryFile("w+") as err:
                     psutil.cpu_percent()

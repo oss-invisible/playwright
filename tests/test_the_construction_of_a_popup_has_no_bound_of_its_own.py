@@ -183,10 +183,41 @@ def test_a_context_closed_while_the_main_frame_of_its_popup_is_awaited_ends_the_
     assert rig.popup_pages() == 0
 
 
-def test_a_page_the_caller_asked_for_keeps_the_bound_of_its_commands(rig):
-    rig.conn.slow_sessions.add("s1")
-    rig.conn.answers_after = ANSWERS_AFTER_S
+def test_a_page_the_caller_asked_for_keeps_the_bound_of_its_commands(rig, monkeypatch):
+    """The construction of a page asks the page nothing: the two worlds are declared on its context, so there is no command to its session
+    left that could wait. What bounds a page the caller asked for are its waits: 20 s for its ready and 20 s for its main frame, and it
+    fails loudly, where a popup waits as long as the engine takes (the tests above)."""
+    sent, ready_bounds, frame_slices = [], [], []
+    send = rig.conn.send
 
-    with pytest.warns(RuntimeWarning, match="adoption of target t1 failed"):
-        with pytest.raises(Exception, match="no reply within 30 s"):
-            rig.open_opener()
+    def spy(method, params=None, session=None, timeout=30):
+        sent.append((method, session))
+        return send(method, params, session, timeout)
+
+    monkeypatch.setattr(rig.conn, "send", spy)
+    wait_until_ready = server_mod.PageDispatcher.wait_until_ready
+
+    def ready(page, timeout):
+        ready_bounds.append(timeout)
+        return wait_until_ready(page, timeout=timeout)
+
+    monkeypatch.setattr(server_mod.PageDispatcher, "wait_until_ready", ready)
+    rig.open_opener()
+    assert [m for m, session in sent if session is not None] == [], sent
+    assert ready_bounds == [20.0]
+
+    wait_for_main_frame = server_mod.Lifecycle.wait_for_main_frame
+
+    def no_frame(lifecycle, timeout):
+        if threading.current_thread().name != "invpw-adopt-t2":
+            return wait_for_main_frame(lifecycle, timeout=timeout)
+        frame_slices.append(timeout)
+        if sum(frame_slices) > 60.0:
+            raise AssertionError("the wait for the main frame of a requested page has no bound")
+        raise TimeoutError("no main frame yet")
+
+    monkeypatch.setattr(server_mod.Lifecycle, "wait_for_main_frame", no_frame)
+    with pytest.warns(RuntimeWarning, match="adoption of target t2 failed"):
+        with pytest.raises(Exception, match="no main frame yet"):
+            rig.server.handle({"guid": rig.context.guid, "method": "newPage", "params": {"pageNumber": 2}})
+    assert sum(frame_slices) == pytest.approx(20.0, abs=0.2)

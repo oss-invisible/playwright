@@ -351,6 +351,6 @@ if __name__ == "__main__":
     if command == "matrix":
         print(json.dumps({"cell": chosen(sys.argv[2])}))
     elif command == "cell":
-        cell(sys.argv[2], sys.argv[3])
+        cell(sys.argv[2], sys.argv[3], core=os.environ.get("INVPW_CORE_WHEEL") or None)
     else:
         sys.exit(verdict(sys.argv[2], sys.argv[3]))
