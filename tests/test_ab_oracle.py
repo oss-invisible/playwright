@@ -2063,23 +2063,26 @@ def test_a_published_core_that_refuses_the_machine_of_a_seed_is_a_problem_with_t
         pytest.fail("the bridge did not say that the core refuses the machine")
 
 
-# the prefs the published core does not emit (NEW_PREFS of scripts/ci_ab_machine.py)
+# the prefs the published core emits for no seed: new in the candidate
 
 def _new_in_the_candidate(machine, monkeypatch, published_emits=None):
-    """The export of a candidate that emits the two minimum track prefs, and a stand-in of a published core of another version that emits neither (`published_emits`: what it emits anyway)."""
+    """The export of a candidate with prefs of its own (the two minimum track sizes and the size of the volume), and a stand-in of a published core of another version that emits none of the new ones (`published_emits(call)`: what it emits anyway, `call`
+    counting the launches it was asked, two per seed)."""
     p = machine.personas.P
     exported = machine.export([6, 63], varies_seeds=40)
     exported["core"] = "the candidate's core"
     for body in exported["seeds"].values():
         body["prefs"][p + "screen.min_track_width"] = 198
-        body["prefs"][p + "screen.min_track_height"] = 58
+        body["prefs"][p + "storage.disk_capacity_kib"] = 999316476
     real = machine._prefs_module()
+    calls = []
 
     def published(profile, extra_prefs=None, **kw):
+        calls.append(profile)
         emitted = dict(real.translate_profile_to_prefs(profile, **dict(kw, extra_prefs=None)))
-        emitted.pop(p + "screen.min_track_width", None)
-        emitted.pop(p + "screen.min_track_height", None)
-        emitted.update(published_emits or {})
+        for pref in ("screen.min_track_width", "screen.min_track_height", "storage.disk_capacity_kib"):
+            emitted.pop(p + pref, None)
+        emitted.update(published_emits(len(calls)) if published_emits else {})
         emitted.update(extra_prefs or {})
         return emitted
 
@@ -2088,7 +2091,8 @@ def _new_in_the_candidate(machine, monkeypatch, published_emits=None):
 
 
 def test_a_pref_that_only_the_candidate_emits_is_declared_in_the_machine_file_and_any_other_absent_pref_is_exit_2(tmp_path, monkeypatch, capsys):
-    """F141: the published core emits no zoom.stealth.screen.min_track_width or .height and its engine does not read them, so the bridge declares them; an absent pref outside NEW_PREFS stays a finding."""
+    """A pref of the candidate that the published core emits for no seed is one its engine does not read: the bridge declares it under `derived` with no list written by hand (run 51486927515:
+    storage.disk_capacity_kib, a new pref of the core, ended the oracle as a broken control). A pref the published core emits for one seed and not for another stays a finding."""
     machine = _machine()
     p = machine.personas.P
     exported = _new_in_the_candidate(machine, monkeypatch)
@@ -2098,32 +2102,21 @@ def test_a_pref_that_only_the_candidate_emits_is_declared_in_the_machine_file_an
     rc = machine.main(argv)
     assert rc == 0, capsys.readouterr().out
     body = json.loads((tmp_path / "o" / machine.MACHINE_FILE).read_text(encoding="utf-8"))["seeds"]["6"]
-    assert sorted(body["derived"]) == [p + "screen.min_track_height", p + "screen.min_track_width"]
+    assert sorted(body["derived"]) == [p + "screen.min_track_height", p + "screen.min_track_width", p + "storage.disk_capacity_kib"]
     width = body["derived"][p + "screen.min_track_width"]
-    assert (width["published"], width["candidate"]) == (machine.ABSENT, 198) and "F141" in width["why"]
+    assert (width["published"], width["candidate"]) == (machine.ABSENT, 198) and width["why"] == machine.NEW_IN_CANDIDATE
     assert not set(body["extra_prefs"]) & set(body["derived"]), "the published engine does not read them: they are not given"
-    exported["seeds"]["6"]["prefs"]["zoom.stealth.screen.not_in_the_table"] = 1
+    exported = _new_in_the_candidate(machine, monkeypatch, published_emits=lambda call: {p + "screen.min_track_width": 198} if call <= 2 else {})
     path.write_text(json.dumps(exported), encoding="utf-8")
     capsys.readouterr()
     assert machine.main(argv) == 2
-    assert "seed 6: zoom.stealth.screen.not_in_the_table is \"<absent>\" here and 1 in the candidate" in capsys.readouterr().out
+    assert "seed 63: %sscreen.min_track_width is \"<absent>\" here and 198 in the candidate" % p in capsys.readouterr().out
 
 
-def test_a_new_prefs_row_whose_pref_the_published_core_emits_is_stale(tmp_path, monkeypatch, capsys):
+def test_a_pref_the_published_core_emits_is_compared_and_never_declared(monkeypatch):
     machine = _machine()
     pref = machine.personas.P + "screen.min_track_width"
-    exported = _new_in_the_candidate(machine, monkeypatch, published_emits={pref: 198})
-    with pytest.raises(machine.StaleOverlay, match="togli la voce di NEW_PREFS: %s " % re.escape(pref)):
+    exported = _new_in_the_candidate(machine, monkeypatch, published_emits=lambda call: {pref: 199})
+    with pytest.raises(machine.NotTheSameMachine, match=r"screen\.min_track_width is 199 here and 198 in the candidate"):
         machine.bridge(exported, overlay={})
-    path = tmp_path / machine.EXPORT_FILE
-    path.write_text(json.dumps(exported), encoding="utf-8")
-    assert machine.main(["bridge", "--export", str(path), "--out", str(tmp_path / "o")]) == 1
-    assert "STALE OVERLAY" in capsys.readouterr().out and not (tmp_path / "o").exists()
 
-
-def test_no_row_of_new_prefs_names_a_pref_the_published_core_emits():
-    """As for OVERLAY: seen in the pull request that moves the published set, when the core of the job is the published one."""
-    machine = _machine()
-    published = re.search(r"(?m)^invisible-core==(\S+)", (Path(__file__).resolve().parents[1] / "ci" / "py-lock" / "published.txt").read_text(encoding="utf-8")).group(1)
-    emitted = set(machine.machine_prefs(machine._fpforge().generate_profile(6))) if machine.core_version() == published else set()
-    assert sorted(set(machine.NEW_PREFS) & emitted) == [], "the published core %s emits these prefs: their rows of scripts/ci_ab_machine.py NEW_PREFS go" % published
