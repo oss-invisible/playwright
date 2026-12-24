@@ -25,9 +25,10 @@ from typing import Any, Dict, Iterable, List, Tuple
 
 #: What a profile holds of the process that ran in it: ``parent.lock`` (Windows), ``lock`` and ``.parentlock`` (Linux), and the port Marionette wrote when it listened.
 PROFILE_RUNTIME_FILES = ("lock", "parent.lock", ".parentlock", "MarionetteActivePort")
-#: The preference the loader of Nimbus sets when its update has ended (``RemoteSettingsExperimentLoader.sys.mjs``: set once ``updateRecipes`` has gone through every recipe). There is no pref and no variable here that
+#: The preference the loader of Nimbus sets when its first update has ended (``RemoteSettingsExperimentLoader.sys.mjs``: ``updateRecipes`` sets it to true once ``updateImpl`` is over). Not the pref of the update
+#: timer: ``UpdateTimerManager`` writes that one at the tick that starts the update (UpdateTimerManager.sys.mjs:289-294: the callback is left to ``idleDispatch``), with the update still to run. There is no pref and no variable here that
 #: names a server of Remote Settings: the browser of the model asks the production names, which the lab's DNS answers (``_dualstack_mozilla``).
-UPDATE_DONE_PREF = "app.update.lastUpdateTime.rs-experiment-loader-timer"
+UPDATE_DONE_PREF = "nimbus.firstUpdateComplete"
 STORE_FILE = "ExperimentStoreData.json"
 _STORE_DATABASE = re.compile(r"[0-9a-f]{8}\.sqlite")
 _USER_PREF = re.compile(r'^user_pref\("((?:[^"\\]|\\.)*)",.*\);\s*$')
@@ -110,11 +111,9 @@ def pref_value_in_prefs_js(prefs_js: Path, name: str) -> Any:
 
 
 def update_done_in_prefs_js(prefs_js: Path) -> bool:
-    """Whether the ``prefs.js`` on disk says that the first update of Nimbus is over: ``UPDATE_DONE_PREF`` is an integer above 0, the state retail waits for (``getIntPref(name, 0)`` is true, ``prepare_nimbus_model``). The
-    presence of the pref is not that: Firefox writes it at 0 when the timer is registered (``UpdateTimerManager.registerTimer``, UpdateTimerManager.sys.mjs:400-404) and sets it to ``Date.now() / 1000`` only when the
-    update has ended (``RemoteSettingsExperimentLoader.sys.mjs:587-590``). A bool is not an integer here (in Python ``True`` is an ``int``), and a file that cannot be read now is False: not yet."""
-    value = pref_value_in_prefs_js(prefs_js, UPDATE_DONE_PREF)
-    return isinstance(value, int) and not isinstance(value, bool) and value > 0
+    """Whether the ``prefs.js`` on disk says that the first update of Nimbus is over: ``UPDATE_DONE_PREF`` is true, the state retail waits for (``getBoolPref(name, false)``, ``prepare_nimbus_model``). Anything but
+    the bool true is not that, and a file that cannot be read now is False: not yet."""
+    return pref_value_in_prefs_js(prefs_js, UPDATE_DONE_PREF) is True
 
 
 def enrollment_report(profile: Path) -> List[Dict[str, Any]]:
