@@ -12,6 +12,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from _module_time import own_time
 
 REPO = Path(__file__).resolve().parents[1]
 
@@ -60,7 +61,7 @@ def root(tmp_path, monkeypatch):
     monkeypatch.setattr(run.subprocess, "run", lambda *args, **kwargs: None)
     monkeypatch.setattr(run.os, "killpg", lambda *args: None, raising=False)
     monkeypatch.setattr(run.urllib.request, "urlopen", lambda *args, **kwargs: io.BytesIO(b"ready"))
-    monkeypatch.setattr(run.time, "sleep", lambda seconds: None)
+    own_time(monkeypatch, run, sleep=lambda seconds: None)
     return tmp_path / "wpt"
 
 
