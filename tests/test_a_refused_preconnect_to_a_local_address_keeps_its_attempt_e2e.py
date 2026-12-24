@@ -42,6 +42,8 @@ KEEPS = {"retail direct": True, "ours direct": True, "retail socks5": False, "ou
 REFUSED = re.compile(r"ConnectionEstablisher::RefuseIfLocalAddress (?P<at>\w+) refusing speculative connection to local address \[(?P<address>[^\]]*)\]")
 UDP = re.compile(r"UDPConnectionEstablisher::Start (?P<at>\w+)")
 GONE = re.compile(r"ConnectionEstablisher dtor:(?P<at>\w+)")
+#: The steps of the Happy Eyeballs state machine, printed and not judged: what asks for each attempt (which record, which protocol, which port).
+STEP = re.compile(r"(?:HappyEyeballsConnectionAttempt (?:ctor )|HappyEyeballsConnectionAttempt::(?:OnARecord|OnAAAARecord|OnHTTPSRecord|ProcessConnectionResult)|HappyEyeballsEvent::Tag::AttemptConnection|connect to:\[).*")
 
 
 def _log(folder: Path) -> str:
@@ -115,6 +117,8 @@ def test_a_preconnect_to_a_local_address_keeps_its_attempt_where_declared(tmp_pa
 
         for cell, seen in read.items():
             print(cell, seen)
+        for cell, folder in zip(read, folders):
+            print(cell, "steps", STEP.findall(_log(folder)))
         assert not read["retail socks5"]["speculative"] and not read["retail socks5"]["refused"], "retail behind the proxy made a speculative connection, declared none: %s" % read
         for cell in ("retail direct", "ours direct", "ours socks5"):
             assert read[cell]["speculative"], "%s: the preconnect never reached the connection manager: %s" % (cell, read)
