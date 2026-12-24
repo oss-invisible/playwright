@@ -203,7 +203,7 @@ def _checks_api(monkeypatch, module, runs, total):
 
 
 def _many(red=None):
-    return [{"name": "e2e (linux, part %d)" % i, "status": "completed", "conclusion": "failure" if i == red else "success"} for i in range(147)]
+    return [{"id": i, "name": "e2e (linux, part %d)" % i, "status": "completed", "conclusion": "failure" if i == red else "success"} for i in range(147)]
 
 
 def test_a_red_e2e_past_the_first_hundred_check_runs_refuses(monkeypatch):
@@ -216,3 +216,12 @@ def test_fewer_check_runs_than_the_api_announces_is_not_a_reading(monkeypatch):
     own_time(monkeypatch, gate, sleep=lambda s: None)
     argv = ["--repo", "o/r", "--sha", "a" * 40, "--wait-minutes", "0"]
     assert gate.main(argv) == gate.REFUSED_TIMEOUT
+
+
+def test_a_check_run_read_twice_is_not_a_reading(monkeypatch):
+    """A re-run between two pages shifts them: one check-run comes twice, a red one never, and the total still holds."""
+    runs = _many(red=120)
+    runs[120] = runs[99]
+    _checks_api(monkeypatch, gate, runs, 147)
+    own_time(monkeypatch, gate, sleep=lambda s: None)
+    assert gate.main(["--repo", "o/r", "--sha", "a" * 40, "--wait-minutes", "0"]) == gate.REFUSED_TIMEOUT
