@@ -17,7 +17,7 @@ THE CASE (a JSON object; ``parse_case`` is the one place that reads it and refus
 * ``destinations``: some of ``dual``, ``v6only``, ``v4only``, ``lit6``, ``lit4`` (``https://<host>:<site_port>/family``) and ``h3hint`` (``https://h3hint.test/family`` at ``hint_port``, no port in the address
   when it is 443); ``h3_visits``: how many visits MORE than the first one a destination may get while the answer is not HTTP/3 (a count, never a time); the visit n asks ``?v=n``, and the log of the sites records that query of each request: it binds a request over QUIC to its visit;
   ``quic_road``: whether the network of the case carries UDP to the site (the matrix computes it, ``_dualstack_matrix.quic_road``); only then (and with ``h3_visits`` > 0) are the visits of a destination repeated until the log of the sites records a request of the page over QUIC, with one more visit to confirm, whatever the number of visits (``visit_until_quic``);
-* ``udp_stun`` (ours only): the ``udp_stun_servers`` of the launch of ours, ``"ip:port"`` for IPv4 and ``"[ip]:port"`` for IPv6 (``exit_stun_servers``; the lab's STUN: in every cell of ours on Linux, in the e1 cells on Windows), where the core writes the STUN servers the engine observes the exit from; the retail browser is given nothing;
+* ``udp_stun`` (ours only): the ``udp_stun_servers`` of the launch of ours, ``"ip:port"`` for IPv4 and ``"[ip]:port"`` for IPv6 (``exit_stun_servers``; the lab's STUN: in every cell of ours on Linux, in the e1 cells on Windows), the STUN servers the core measures the exit from; the retail browser is given nothing;
 * ``webrtc``: null or ``{"permission": bool, "stun": ["name", "lit4", "lit6"], "stun_port": N}``; ``session``: read the zone and the language; ``prefs``: prefs set in BOTH browsers (the retail's profile,
   the ``extra_prefs`` of ours) and recorded in the output; ``declaration``: a value of ``STEALTHFOX_WEBRTC_NETWORK`` for the launch of ours; ``contexts``: more contexts of ours, each with a road of
   its own, its destinations and, when it asks one, a ``webrtc`` gathering on the page of its own road; ``ca_bundle`` and ``geoip_mmdb``: put in the environment of the process of the core (``REQUESTS_CA_BUNDLE``, ``STEALTHFOX_GEOIP_MMDB``); ``seed``: the seed of ours; ``profile_model``: the directory of a model profile (``model`` made it, see below): the run is a browser that comes back, on a copy of it (retail and ours in process); ``first_startup`` (retail only, never with a ``profile_model``): the run is retail on a NEW profile started with the command-line flag ``-first-startup`` (see below).; ``model_reads``: the reads of what the rollouts of Nimbus change for a page, made once on the document of the first visit of the first destination (``measure_model``; the output has the key ``model`` only for a case that asked).
@@ -678,8 +678,8 @@ def stun_servers(webrtc: Dict[str, Any]) -> List[str]:
 
 
 def exit_stun_servers(port: int, ipv6: bool = True) -> List[str]:
-    """The ``udp_stun_servers`` of the launch of ours in a cell that gets them: the lab's STUN over IPv4 (``ip:port``) and, with ``ipv6``, over IPv6 (``[ip]:port``), at ``port``. The core writes them to
-    ``stealthfox.network.exit_stun_servers``, from where the engine observes the IPv4 and the IPv6 address of the exit; a core that refuses an IPv6 literal is given the IPv4 entry alone."""
+    """The ``udp_stun_servers`` of the launch of ours in a cell that gets them: the lab's STUN over IPv4 (``ip:port``) and, with ``ipv6``, over IPv6 (``[ip]:port``), at ``port``. The core measures the
+    exit from them; a core that refuses an IPv6 literal is given the IPv4 entry alone."""
     return ["%s:%d" % (services.STUN4, port)] + (["[%s]:%d" % (services.STUN6, port)] if ipv6 else [])
 
 
