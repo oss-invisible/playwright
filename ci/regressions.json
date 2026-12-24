@@ -6991,5 +6991,37 @@
   "fix": "oss-invisible/playwright@ddf291c6f12cb9991126fab99f47982aa3bcaf3d",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_pointer_server.py::test_a_point_that_is_covered_is_walked_to_only_once_the_action_is_ready",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "A core that scrolls to another alignment after a covered point asked the fake injected scripts of the wrapper for scroll_element, which they lacked: two unit tests failed with AttributeError",
+  "fix": "oss-invisible/playwright@d9e37e26e9dca19127106771453d91e91d2986d8",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_ci_lab_geoip.py::test_the_core_reads_what_it_reads_from_it",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "The lab database test expected the table's zone, and the core declares the name Windows shows (Asia/Calcutta, Australia/Sydney)",
+  "fix": "oss-invisible/playwright@9fe1690b9bedef474b1826b239f40e76389c5d06",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_a_page_hears_nothing_of_the_x_pointer_on_the_core_display_linux_e2e.py::test_a_page_hears_nothing_of_an_x_pointer_that_crosses_moves_and_leaves",
+  "os": [
+   "linux"
+  ],
+  "defect": "The e2e read the display from the Browser the session returned, which has none, and failed with AttributeError before it measured",
+  "fix": "oss-invisible/playwright@c4812a2bb15d9625de04ad5425cf68d46449d403",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
  }
 ]
