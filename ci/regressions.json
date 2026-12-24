@@ -6782,5 +6782,27 @@
   "fix": "oss-invisible/firefox_antidetect_patch@4170501e453abe0970cd595af9f7ca73248ea206",
   "pr": "oss-invisible/firefox_antidetect_patch#116",
   "added": "2026-12-08"
+ },
+ {
+  "test": "tests/test_wpt_bank_judge.py::test_a_linux_count_the_linux_retail_shares_is_not_a_difference",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "A Linux sub-test the Linux retail of the same job fails as often was reported as a difference from Windows retail",
+  "fix": "oss-invisible/playwright@c7aa4afb046126259ec4e8f589a2266382d99a43",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_wpt_bank_judge.py::test_only_a_pass_of_the_linux_retail_that_holds_the_sub_test_explains_one_of_ours",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "A Linux retail pass that did not hold the sub-test counted as a failure of the runner and explained a failure of ours",
+  "fix": "oss-invisible/playwright@230ff8d8d51c2271a5915228716548791f16cb3d",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
  }
 ]
