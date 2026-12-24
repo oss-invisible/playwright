@@ -57,8 +57,8 @@ jobs:
             grep -lE "go_back|go_forward|\.reload\(|back.forward cache" tests/*e2e.py) | sort -u | tr '\n' ' ')"
           echo "$FILES"
           rc=0
-          $X python -m pytest $FILES -q -rfE --timeout=300 || rc=1
+          $X python -m pytest $FILES -m e2e -q -rfE --timeout=300 || rc=1
           for i in 1 2 3 4 5; do
-            $X python -m pytest tests/test_navigation_across_processes_e2e.py tests/test_a_goto_during_a_change_of_process_is_not_aborted_e2e.py -q -rfE --timeout=300 || rc=1
+            $X python -m pytest tests/test_navigation_across_processes_e2e.py tests/test_a_goto_during_a_change_of_process_is_not_aborted_e2e.py -m e2e -q -rfE --timeout=300 || rc=1
           done
           exit $rc
