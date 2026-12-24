@@ -158,3 +158,11 @@ def test_the_canvas_of_a_worker_is_upside_down_no_more_often_than_on_retail(fire
     print(f"flipped per launch: ours {flipped['ours']}, retail {flipped['retail']}, one-sided rank-sum p = {p:.3g}")
     if engine_reaches("firefox-78"):
         assert p > ALPHA, f"ours reads the worker's canvas upside down more often than retail: {flipped} (p = {p:.3g})"
+
+
+def test_the_verdict_by_launch_sees_the_rate_of_77_and_not_that_of_the_alternated_run():
+    """Readings upside down of 12, ten launches a side, taken on the runners: firefox-77 must come out red and firefox-78 green."""
+    retail_78, ours_78 = [4, 3, 1, 2, 4, 3, 5, 6, 4, 3], [1, 2, 1, 4, 2, 3, 1, 0, 2, 3]
+    retail_77, ours_77 = [2, 1, 0, 1, 2, 1, 2, 2, 0, 2], [6, 11, 9, 9, 7, 7, 6, 5, 10, 6]
+    assert _more_upside_down(retail_78, ours_78) > ALPHA
+    assert _more_upside_down(retail_77, ours_77) <= ALPHA
