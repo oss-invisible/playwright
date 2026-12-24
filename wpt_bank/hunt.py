@@ -1,9 +1,10 @@
-"""Temporary probe (never merged): one page whose harness result depends on whether a message of a cross-site iframe or the load of that
-iframe reaches the parent first. Loaded again and again, one load per arm in turn: retail, ours driven as the bank drives it, and our browser
-with no Juggler actors driven as retail is."""
+"""Temporary probe (never merged): how long an iframe of another site takes to load. One page of our own, loaded again and again, one load per
+arm in turn, on the same runner: retail; ours as the bank drives it (Juggler and the core's preferences); the core's preferences with no Juggler
+actors; Juggler with no preferences of the core; neither."""
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import os
 import re
@@ -18,7 +19,24 @@ from pathlib import Path
 import run  # first: it puts tests/ and this folder on the path
 import collect
 
-TARGET = "/fetch/fetch-later/quota/cross-origin-iframe/small-payload.https.window.html"
+TARGET = "/_invpw/iframe-load.https.window.html"
+PAGE = """// META: script=/common/get-host-info.sub.js
+promise_test(async () => {
+  const origin = get_host_info().HTTPS_NOTSAMESITE_ORIGIN;
+  const frames = [];
+  for (let i = 0; i < 6; i++) {
+    const frame = document.createElement("iframe");
+    const started = performance.now();
+    await new Promise(done => { frame.onload = done; frame.src = origin + "/common/blank.html?" + i + "-" + Math.random(); document.body.appendChild(frame); });
+    frames.push(Math.round((performance.now() - started) * 10) / 10);
+    frame.remove();
+  }
+  const nav = performance.getEntriesByType("navigation")[0];
+  const parent = {};
+  for (const name of ["fetchStart", "requestStart", "responseStart", "domComplete", "loadEventEnd"]) { parent[name] = Math.round(nav[name]); }
+  throw new Error("READING" + JSON.stringify({ frames: frames, parent: parent }));
+}, "iframe of another site");
+"""
 CALL = b"ActorManagerParent.addJSWindowActors("
 NOTHING = b"void" + b" " * (len(CALL) - 5) + b"("
 ACTOR_JS = """
@@ -72,14 +90,74 @@ def load(go, reports: Path) -> dict:
     report.unlink(missing_ok=True)
     started = time.monotonic()
     go(run.address(TARGET))
-    while time.monotonic() < started + 30 and not report.exists():
+    while time.monotonic() < started + 40 and not report.exists():
         time.sleep(0.02)
     seconds = round(time.monotonic() - started, 2)
     if not report.exists():
-        return {"harness": None, "seconds": seconds}
+        return {"seconds": seconds, "reading": None}
     time.sleep(0.02)
-    harness = json.loads(report.read_text(encoding="utf-8"))["harness"]
-    return {"harness": harness[0], "message": harness[1][:200], "seconds": seconds}
+    said = json.loads(report.read_text(encoding="utf-8"))["tests"]
+    found = re.search(r"READING(\{.*\})", said[0][2] if said else "")
+    return {"seconds": seconds, "reading": json.loads(found.group(1)) if found else None, "said": "" if found else str(said)[:300]}
+
+
+class WithPrefs(run.Retail):
+    """Driven as retail is (Marionette), with preferences of our own under the ones of the retail profile."""
+
+    def __init__(self, executable: str, dpr: float, trust_model: Path, under: dict) -> None:
+        super().__init__(executable, dpr, trust_model)
+        self.under = under
+
+    def __enter__(self):
+        usual = run.retail.PROFILE_PREFS
+        run.retail.PROFILE_PREFS = {**self.under, **usual}
+        try:
+            return super().__enter__()
+        finally:
+            run.retail.PROFILE_PREFS = usual
+
+
+def core_prefs(work: Path) -> dict:
+    """What the core writes into the profile of a launch of ours with the seed of the bank."""
+    from invisible_playwright import InvisiblePlaywright
+
+    profile = work / "core-prefs"
+    profile.mkdir()
+    with InvisiblePlaywright(seed=run.SEED, binary_path=run.ENGINE, headless=True, profile_dir=profile, timezone=run.ZONE, locale=run.LANGUAGE):
+        pass
+    found = {}
+    for line in (profile / "user.js").read_text(encoding="utf-8").splitlines():
+        if line.startswith("user_pref(") and line.endswith(");"):
+            name, value = json.loads("[" + line[len("user_pref("):-2] + "]")
+            found[name] = value
+    return found
+
+
+@contextlib.contextmanager
+def juggler_only(binary: Path, trust_model: Path, dpr: float, work: Path):
+    """Our browser driven by Juggler with none of the core's preferences."""
+    from invisible_playwright._pw.sync_api import sync_playwright
+
+    profile = Path(tempfile.mkdtemp(prefix="juggler-", dir=work))
+    run.cells.copy_trust_model(trust_model, profile)
+    with run.OwnDisplay() as display, sync_playwright() as driver:
+        context = driver.firefox.launch_persistent_context(user_data_dir=str(profile), executable_path=str(binary), headless=False,
+                                                           firefox_user_prefs={"layout.css.devPixelsPerPx": str(dpr)},
+                                                           env=display.environ(dict(os.environ)))
+        try:
+            open_page = context.pages[0] if context.pages else context.new_page()
+
+            def go(url):
+                nonlocal open_page
+                context.clear_cookies()
+                page = context.new_page()
+                open_page.close()
+                open_page = page
+                page.goto(url, wait_until="commit", timeout=30000)
+
+            yield go
+        finally:
+            context.close()
 
 
 def main() -> int:
@@ -104,8 +182,11 @@ def main() -> int:
     unregister(work / "noactors" / "omni.ja")
     noactors = str(work / "noactors" / binary.name)
     retail = run.retail.retail_executable()
+    under = core_prefs(work)
+    print(f"core preferences: {len(under)}", flush=True)
     counts: dict = {}
     with run.server(args.wpt.resolve(), args.venv, reports, args.out / "server.log"), open(args.out / "hunt.jsonl", "w", encoding="utf-8") as results:
+        (args.wpt.resolve() / "_invpw" / "iframe-load.https.window.js").write_text(PAGE, encoding="utf-8")
         from invisible_playwright import InvisiblePlaywright
 
         with InvisiblePlaywright(seed=run.SEED, binary_path=run.ENGINE, headless=True, timezone=run.ZONE, locale=run.LANGUAGE) as browser:
@@ -115,20 +196,20 @@ def main() -> int:
         block = 0
         while time.monotonic() < deadline:
             try:
-                with run.Retail(retail, dpr, trust_model) as theirs, run.Retail(noactors, dpr, trust_model) as bare:
-                    for name, session in (("retail", theirs), ("noactors", bare)):
+                with run.Retail(retail, dpr, trust_model) as theirs, run.Retail(noactors, dpr, trust_model) as bare, \
+                        WithPrefs(noactors, dpr, trust_model, under) as prefs_only:
+                    for name, session in (("retail", theirs), ("neither", bare), ("prefs", prefs_only)):
                         actor = session.call("chrome", "WebDriver:ExecuteAsyncScript", {"script": ACTOR_JS, "args": []})["value"]
                         print(f"block {block} {name}: JugglerFrame {actor}", flush=True)
-                    ours_go = run.ours(trust_model, dpr)
-                    with ours_go as mine:
-                        arms = (("retail", theirs.go), ("ours", mine), ("noactors", bare.go))
+                    with run.ours(trust_model, dpr) as mine, juggler_only(binary, trust_model, dpr, work) as plain:
+                        arms = (("retail", theirs.go), ("both", mine), ("prefs", prefs_only.go), ("juggler", plain), ("neither", bare.go))
                         end = min(deadline, time.monotonic() + 300)
                         turn = 0
                         while time.monotonic() < end:
-                            for step in range(3):
-                                name, go = arms[(turn + step) % 3]
+                            for step in range(len(arms)):
+                                name, go = arms[(turn + step) % len(arms)]
                                 line = {"side": name, "engine": args.engine_name, "block": block, **load(go, reports)}
-                                counts.setdefault(name, []).append(line["harness"])
+                                counts.setdefault(name, []).append(line["reading"])
                                 results.write(json.dumps(line) + "\n")
                             results.flush()
                             turn += 1
@@ -137,7 +218,11 @@ def main() -> int:
                 results.write(json.dumps({"side": "block", "died": f"{type(failure).__name__}: {str(failure)[:800]}"}) + "\n")
             block += 1
     for name, got in counts.items():
-        print(f"{name}: {len(got)} loads, harness OK {got.count(0)}, ERROR {got.count(1)}, no report {got.count(None)}", flush=True)
+        read = [r for r in got if r]
+        warm = sorted(f for r in read for f in r["frames"][1:])
+        first = sorted(r["frames"][0] for r in read)
+        print(f"{name}: {len(got)} loads, {len(read)} readings, iframe median ms first {first[len(first) // 2] if first else None},"
+              f" later {warm[len(warm) // 2] if warm else None}", flush=True)
     return 0
 
 
