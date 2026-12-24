@@ -53,6 +53,7 @@ EXPECTED = {
     "wrapper.e2e.suite.linux.4": {"run": "suite_run"},
     "wrapper.e2e.suite.linux.5": {"run": "suite_run", "needs_retail": ["linux"]},
     "wrapper.e2e.suite.linux.6": {"run": "suite_run", "needs_retail": ["linux"]},
+    # The six parts of the whole e2e suite on Windows take 11 to 25 minutes (24 December 2026: one was cancelled at the old limit of 25, all its tests passed).
     "wrapper.e2e.suite.windows.1": {"timeout_minutes": 45, "run": "suite_run"},
     "wrapper.e2e.suite.windows.2": {"timeout_minutes": 45, "run": "suite_run", "needs_retail": ["windows"]},
     "wrapper.e2e.suite.windows.3": {"timeout_minutes": 45, "run": "suite_run"},
@@ -65,7 +66,6 @@ EXPECTED = {
     "wrapper.e2e.coherence.4": {"needs_retail": ["windows"]},
     "wrapper.e2e.suite.windows.control_a": {"run": "suite_run"},
     "wrapper.e2e.host_floor": {"runner_image": WIN2022, "needs_retail": ["windows"]},
-    # The six parts of the whole e2e suite on Windows: twice the longest of the round of 24 December 2026 (a part was cancelled at 25 minutes, all its tests passed).
     "wrapper.e2e.dualstack.linux.1": {"timeout_minutes": 45},
     "wrapper.e2e.dualstack.linux.2": {"timeout_minutes": 45},
     "wrapper.e2e.dualstack.linux.3": {"timeout_minutes": 45},
