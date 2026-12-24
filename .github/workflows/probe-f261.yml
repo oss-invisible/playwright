@@ -1,0 +1,118 @@
+name: probe-f261
+on:
+  push:
+    branches: ['probe/f261-close']
+permissions:
+  contents: read
+  actions: read
+env:
+  GITHUB_TOKEN: ${{ github.token }}
+jobs:
+  linux-deps:
+    uses: ./.github/workflows/linux-deps.yml
+    with:
+      name: official
+      packages: xvfb libnss3-tools
+      playwright_wrapper_ref: ${{ github.sha }}
+  probe:
+    name: ${{ matrix.side }} ${{ matrix.os }}
+    needs: [linux-deps]
+    runs-on: ${{ matrix.os }}
+    env:
+      SYSTEM: ${{ startsWith(matrix.os, 'windows') && 'windows' || 'linux' }}
+      TEMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
+      TMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        side: [ours, stock]
+        os: [ubuntu-24.04, windows-latest]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { repository: oss-invisible/playwright, ref: '${{ github.sha }}', fetch-depth: 1, persist-credentials: false }
+      - name: The screen of the Windows runner (as e2e.yml)
+        if: env.SYSTEM == 'windows'
+        shell: pwsh
+        run: |
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with: { python-version: '3.11' }
+      - name: The commit of the suite
+        id: suite
+        run: echo "sha=$(tr -d '[:space:]' < official_suite/SHA)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          repository: microsoft/playwright-python
+          ref: ${{ steps.suite.outputs.sha }}
+          path: suite
+          persist-credentials: false
+          sparse-checkout: |
+            tests
+            pyproject.toml
+            local-requirements.txt
+            requirements.txt
+          sparse-checkout-cone-mode: false
+      - name: The client of the side
+        env:
+          GITHUB_TOKEN: ""  # the requirements of the downloaded suite are installed here
+        run: |
+          # pip 26.3 refuses the sdist of autobahn 23.1.2 (a direct URL in an extra nobody asks for), which the suite pins: the pip of before it.
+          python -m pip install "pip==26.2"
+          if [ -d core-under-test ]; then python -m pip install ./core-under-test; fi
+          if [ "${{ matrix.side }}" = ours ]; then python -m pip install .; else python -m pip install "playwright==1.61.0"; fi
+          python -m pip install -r suite/requirements.txt -r suite/local-requirements.txt
+          # The core of the caller goes over the pin of the wrapper, as in its wrapper-on-this-core job.
+          if [ -d core-under-test ]; then
+            python -m pip install --force-reinstall --no-deps ./core-under-test
+            printf 'INVISIBLE_CORE_PIN=allow\nINVISIBLE_CORE_AUTOFIX=off\n' >> "$GITHUB_ENV"
+          fi
+      - name: The Linux packages (the run's linux-deps job)
+        if: env.SYSTEM == 'linux'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: ${{ needs.linux-deps.outputs.artifact }}
+          path: /tmp/linux-deps
+      - name: System deps
+        if: env.SYSTEM == 'linux'
+        run: |
+          set -euo pipefail
+          sudo mkdir -p /tmp/linux-deps-apt/lists/partial /tmp/linux-deps-apt/parts
+          echo "deb [trusted=yes] file:/tmp/linux-deps ./" | sudo tee /tmp/linux-deps-apt/sources.list >/dev/null
+          APT="-o Dir::Etc::SourceList=/tmp/linux-deps-apt/sources.list -o Dir::Etc::SourceParts=/tmp/linux-deps-apt/parts -o Dir::State::Lists=/tmp/linux-deps-apt/lists -o Acquire::Languages=none"
+          sudo apt-get $APT update
+          sudo cp /tmp/linux-deps/*.deb /var/cache/apt/archives/
+          sudo apt-get $APT install -y --no-download --no-install-recommends $(cat /tmp/linux-deps/roots.txt)
+      - name: The security state (a fixed directory of the repository)
+        if: matrix.side == 'ours'
+        run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
+      - name: The engine of the round
+        if: matrix.side == 'ours'
+        uses: ./.github/actions/engine
+        with:
+          core-source: index
+          core-sha: ''
+      - name: The Firefox of stock
+        if: matrix.side == 'stock'
+        run: python -m playwright install firefox
+      - name: 200 runs of the test
+        timeout-minutes: 12
+        run: |
+          cp probe/test_probe_f261.py suite/tests/async/
+          export F261_SIDE="${{ matrix.side }}" F261_OUT="$PWD/f261.txt"
+          if [ "$F261_SIDE" = ours ]; then
+            export PYTHONPATH="$(python -c 'import os,sys;print(os.pathsep.join(sys.argv[1:]))' "$PWD/probe" "$PWD/official_suite" "$PWD/official_suite/shim")"
+            EXTRA="-p plugin_ours -p plugin_f261"
+          else
+            export PYTHONPATH="$(python -c 'import os,sys;print(os.pathsep.join(sys.argv[1:]))' "$PWD/probe")"
+            EXTRA="-p plugin_f261"
+          fi
+          unset GITHUB_TOKEN
+          cd suite
+          RUN=(python -m pytest tests/async/test_probe_f261.py --browser firefox --timeout 90 -q --tb=line -p no:rerunfailures $EXTRA)
+          if [ "$SYSTEM" = linux ]; then xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" "${RUN[@]}" || true; else "${RUN[@]}" || true; fi
+          cd ..
+          python probe/summary.py f261.txt
