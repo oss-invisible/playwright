@@ -1,5 +1,5 @@
 """Adds log lines to the Juggler inside the published engine's omni.ja, on the runner only."""
-import pathlib, shutil, subprocess, sys, tempfile
+import pathlib, struct, sys, zipfile, zlib
 
 ff, strict = pathlib.Path(sys.argv[1]).parent, sys.argv[2] == "strict"
 EDITS = {
@@ -32,34 +32,46 @@ EDITS = {
          "    });\n"),
     ],
 }
+def read_jar(jar):
+    """Entries of Mozilla's optimized jar: the central directory comes first, so zipfile refuses it."""
+    data = jar.read_bytes()
+    end = data.rfind(b"PK\x05\x06")
+    count, _, at = struct.unpack_from("<HII", data, end + 10)
+    entries = {}
+    for _ in range(count):
+        method, = struct.unpack_from("<H", data, at + 10)
+        size, = struct.unpack_from("<I", data, at + 20)
+        n, extra, comment = struct.unpack_from("<HHH", data, at + 28)
+        local, = struct.unpack_from("<I", data, at + 42)
+        name = data[at + 46:at + 46 + n].decode("utf-8")
+        ln, le = struct.unpack_from("<HH", data, local + 26)
+        raw = data[local + 30 + ln + le:local + 30 + ln + le + size]
+        entries[name] = zlib.decompress(raw, -15) if method == 8 else raw
+        at += 46 + n + extra + comment
+    return entries
+
+
 done = {}
 for jar in [ff / "omni.ja", ff / "browser" / "omni.ja"]:
-    d = pathlib.Path(tempfile.mkdtemp())
-    # unzip reads the optimized jar; 7z drops entries of it. Exit 2 is its warning about the layout.
-    code = subprocess.run([shutil.which("unzip") or r"C:\Program Files\Git\usr\bin\unzip.exe", "-q", "-o", str(jar), "-d", str(d)], stdout=subprocess.DEVNULL).returncode
-    print(jar.parent.name, "unzip", code, sum(f.is_file() for f in d.rglob("*")), "files")
-    if code > 2:
-        sys.exit("cannot read omni.ja")
+    entries = read_jar(jar)
+    print(jar.parent.name, len(entries), "entries")
     hit = False
     for name, edits in EDITS.items():
-        for f in d.rglob(name):
-            if "juggler" not in f.as_posix():
-                continue
-            text = f.read_bytes().decode("utf-8").replace("\r\n", "\n")
+        for entry in [e for e in entries if "juggler" in e and e.rsplit("/", 1)[-1] == name]:
+            text = entries[entry].decode("utf-8").replace("\r\n", "\n")
             for old, new in edits:
                 n = text.count(old)
-                print(jar.parent.name, f.name, "anchor", done.get(name, 0), "count", n)
+                print(entry, "anchor", done.get(name, 0), "count", n)
                 if n == 1:
                     text = text.replace(old, new)
                     done[name] = done.get(name, 0) + 1
                     hit = True
-            f.write_bytes(text.encode("utf-8"))
+            entries[entry] = text.encode("utf-8")
     if hit:
-        for c in d.rglob("*"):
-            if c.is_file() and "jsloader" in c.parts and "juggler" in c.as_posix():
-                c.unlink()
-        jar.unlink()
-        subprocess.run(["7z", "a", "-tzip", "-mx=0", str(jar), "."], cwd=d, stdout=subprocess.DEVNULL, check=True)
+        with zipfile.ZipFile(jar, "w", zipfile.ZIP_STORED) as out:
+            for entry, body in entries.items():
+                if not (entry.startswith("jsloader/") and "juggler" in entry):
+                    out.writestr(entry, body)
 want = {k: len(v) for k, v in EDITS.items()}
 print("applied", done, "of", want)
 if strict and done != want:
