@@ -3,7 +3,8 @@
 The engine drops a mouse move that stays on its pixel of the screen, as Windows does for a mouse that stands still (nsWindow.cpp,
 `LastMouseMoveData`). After a `goto` of the same page the next `hover()` aims at the very point of the last one, and the new document saw no
 pointer at all. `hover()` promises the pointer is on the element, so the client moves beside the point first. A press needs no help: it
-carries its own `mouseover`.
+carries its own events. A hover is asked for a `mousemove`: a `mouseover` alone can come from the document painting under the
+resting pointer, with no movement of the client at all.
 """
 from __future__ import annotations
 
@@ -47,7 +48,7 @@ def test_a_hover_and_a_click_on_the_same_point_of_a_new_document_reach_the_eleme
             page = browser.new_page()
             url = "http://127.0.0.1:%d/" % server.server_address[1]
             point = {"x": 30, "y": 20}
-            for turn, (action, wanted) in enumerate((("hover", "mouseover"), ("hover", "mouseover"), ("click", "mouseover"))):
+            for turn, (action, wanted) in enumerate((("hover", "mousemove"), ("hover", "mousemove"), ("click", "click"))):
                 page.goto(url, wait_until="load")
                 getattr(page.locator("#b"), action)(position=point)
                 seen = page.evaluate("() => window.seen")
