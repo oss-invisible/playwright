@@ -311,6 +311,12 @@ def under_a_browser(pid: int, root: int, parent=parent_of, is_browser=is_a_brows
     return False
 
 
+#: How many times a table of /proc/net is read before a row is said not to be there. The kernel gives the table in pieces and finds the start of
+#: each piece by counting the rows before it, so another process that closes a socket between two pieces makes one reading skip a row whose
+#: socket is open (1 of 200 questions, once, on a runner with other tests beside: job 159380362540). A socket that is gone is in none.
+TABLE_READS = 5
+
+
 def who_asked(protocol: str, peer, server=None) -> Optional[Asker]:
     """Who sent a question to the trap, read where the kernel says it (Linux): the row of the client's socket in /proc/net
     gives the user and the inode, and the inode gives the process that holds it. None off Linux or when the socket is
@@ -322,8 +328,12 @@ def who_asked(protocol: str, peer, server=None) -> Optional[Asker]:
     names = ("udp6" if six else "udp",) if protocol == "udp" else ("tcp6" if six else "tcp",)
     for name in names:
         try:
-            with open("/proc/net/" + name, encoding="utf-8") as table:
-                row = row_from_proc_net(table.read(), int(peer[1]), (peer, server) if server is not None and protocol == "tcp" else None)
+            row = None
+            for _ in range(TABLE_READS):
+                with open("/proc/net/" + name, encoding="utf-8") as table:
+                    row = row_from_proc_net(table.read(), int(peer[1]), (peer, server) if server is not None and protocol == "tcp" else None)
+                if row is not None:
+                    break
         except OSError:
             continue
         if row is not None:
