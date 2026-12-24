@@ -5,7 +5,7 @@ import pytest
 from playwright.async_api import Error
 
 
-@pytest.mark.parametrize("i", range(200))
+@pytest.mark.parametrize("i", range(600))
 async def test_f261(page, server, i):
     done = None
 

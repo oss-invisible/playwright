@@ -1,26 +1,46 @@
-import re
+import glob
+import json
 import sys
 
-rows = [line.split() for line in open(sys.argv[1], encoding="utf-8")]
-fails = [r for r in rows if r[1] == "FAIL"]
+rows = [json.loads(line) for path in sys.argv[1:] for line in open(path, encoding="utf-8")]
+STEPS = (("client_continue", "client_close"), ("client_close", "arrive_close"), ("arrive_close", "take_close"),
+         ("take_close", "submit"), ("submit", "jobstart"), ("jobstart", "opclose"), ("opclose", "write_close"),
+         ("arrive_continue", "take_continue"), ("take_continue", "write_resume"), ("write_resume", "write_close"))
+
+
+def ms(row, first, last, field=0, scale=1000.0):
+    marks = row["marks"]
+    if first not in marks or last not in marks:
+        return None
+    return (marks[last][field] - marks[first][field]) * scale
+
+
+def one(row):
+    text = " ".join("%s>%s=%.3f" % (a, b, v) for a, b in STEPS for v in [ms(row, a, b)] if v is not None)
+    marks = row["marks"]
+    if "client_close" in marks and "write_close" in marks:
+        start, end = marks["client_close"][0], marks["write_close"][0]
+        spent, opened = 0.0, None
+        for phase, at in row["gc"]:
+            if phase == "start":
+                opened = at
+            elif opened is not None:
+                spent += max(0.0, min(at, end) - max(opened, start))
+                opened = None
+        text += " gc=%.3f cpu=%.1f machine_busy=%.1f machine_total=%.1f threads=%d>%d newthread=%d" % (
+            spent * 1000, ms(row, "client_close", "write_close", 2), ms(row, "client_close", "write_close", 3),
+            ms(row, "client_close", "write_close", 4), marks["client_close"][1], marks["write_close"][1], "newthread" in marks)
+    return text
+
+
+fails = [r for r in rows if r["ok"] == "FAIL"]
 print("F261 SUMMARY runs=%d fails=%d" % (len(rows), len(fails)))
-
-
-def value(row, name):
-    for mark in row[2:]:
-        key, _, number = mark.partition("=")
-        if key == name:
-            return float(number)
-    return None
-
-
-for label, group in (("pass", [r for r in rows if r[1] == "pass"]), ("FAIL", fails)):
-    for name in ("close", "reply", "detach", "load"):
-        seen = sorted(v for v in (value(r, name) for r in group) if v is not None)
-        if seen:
-            print("F261 %s %s-after-resume ms n=%d min=%.3f p50=%.3f p90=%.3f max=%.3f"
-                  % (label, name, len(seen), seen[0], seen[len(seen) // 2], seen[int(len(seen) * .9)], seen[-1]))
-after = [r for r in rows if None not in (value(r, "close"), value(r, "reply"))]
-print("F261 close-sent-after-the-reply-of-resume %d of %d" % (sum(value(r, "close") > value(r, "reply") for r in after), len(after)))
+for first, last in STEPS:
+    seen = sorted(v for v in (ms(r, first, last) for r in rows) if v is not None)
+    if seen:
+        at = lambda q: seen[min(len(seen) - 1, int(len(seen) * q))]
+        print("F261 STEP %s>%s n=%d p50=%.3f p90=%.3f p99=%.3f max=%.3f" % (first, last, len(seen), at(.5), at(.9), at(.99), seen[-1]))
 for r in rows:
-    print("F261 ROW", " ".join(r))
+    gap = ms(r, "write_resume", "write_close")
+    if r["ok"] == "FAIL" or (gap is not None and gap > 10):
+        print("F261 SLOW %s %s %s" % (r["test"], r["ok"], one(r)))
