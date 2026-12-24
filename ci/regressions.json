@@ -7618,5 +7618,16 @@
   "fix": "oss-invisible/playwright@e751b62eb4f634c8331e6440dc776e2c56b9e1df",
   "pr": "oss-invisible/playwright#824",
   "added": "2026-12-24"
+ },
+ {
+  "test": "tests/unit/test_the_font_names_kept_are_read_after_the_change.py::test_the_names_kept_after_the_loader_are_read_after_the_change_that_shows_it",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the font names test kept as after-the-loader the first read that differed from before: a read that straddles the loader publishing every local() name at once holds the first name old, and the retail record looked stale",
+  "fix": "oss-invisible/playwright@5ba574472e0357f8253e4b54cc48d2ddc5a9c228",
+  "pr": "oss-invisible/playwright#824",
+  "added": "2026-12-24"
  }
 ]
