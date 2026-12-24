@@ -109,13 +109,7 @@ export class FrameNavigations {
     return pending ? pending.navigationId : undefined;
   }
 
-  // Whether the end of the navigation, commit or abort, is still to be told: it is the one in flight, or a newer one
-  // replaced it before it was heard from.
-  isToBeEnded(frameId, navigationId) {
-    return this._inFlight(frameId, navigationId);
-  }
-
-  // The navigations of the frame whose end is still to be told (isToBeEnded).
+  // The navigations of the frame whose end is still to be told.
   toBeEnded(frameId) {
     return new Set([this.pendingNavigationId(frameId), ...(this._replaced.get(frameId)?.keys() || [])].filter(Boolean));
   }

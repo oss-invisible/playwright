@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import collections
 import threading
+import time
 from http.server import BaseHTTPRequestHandler
 
 import pytest
@@ -34,6 +35,11 @@ pytestmark = pytest.mark.e2e
 SETTLED = None
 DELAYS_MS = (0, 1, 2, 5, 10)
 ROUNDS = 5
+
+#: How late the server answers ``/late``, and how long after that the client gives up the goto of it: the next goto starts
+#: around the response, while the page moves to the process of the other site.
+LATE_S = 0.3
+GIVE_UP_AFTER_MS = (0, 5, 10, 20, 40)
 
 #: The page in between writes what it sees in the storage of its site, which is read once all the rounds are over.
 MOVED_PAGE = b"""<!doctype html><title>moved</title><script>
@@ -60,6 +66,8 @@ class Sites:
             def do_GET(self):
                 if self.path not in ("/favicon.ico", "/read"):
                     requests["%s %s" % (self.headers.get("Host", "").split(":")[0], self.path)] += 1
+                if self.path.startswith("/late"):
+                    time.sleep(LATE_S)
                 body = MOVED_PAGE if self.path.startswith("/moved") else (
                     "<!doctype html><title>%s</title><p>%s" % (self.path, self.path)).encode()
                 self.send_response(200)
@@ -82,14 +90,16 @@ class Sites:
         self.thread.join()
 
 
-def rounds(page, sites):
+def rounds(context, sites):
     """``(failures, what each page in between saw, requests, expected requests, address of each page in between)`` of
-    every round on one browser."""
+    every round on one context. Each round has a page of its own, so no navigation of a round that went wrong can
+    interrupt or swallow one of the next."""
     failures, seen, expected, between = [], {}, collections.Counter(), {}
     sites.requests.clear()
     for round_ in range(ROUNDS):
         for delay in (SETTLED,) + DELAYS_MS:
             key = "?n=%d-%s" % (round_, delay)
+            page = context.new_page()
             page.goto(sites.at("127.0.0.1", "/start" + key))
             moved, target = sites.at("localhost", "/moved" + key), sites.at("127.0.0.1", "/next" + key)
             with page.expect_response(moved):
@@ -105,6 +115,8 @@ def rounds(page, sites):
                 failures.append("%s ms: %s" % (delay, str(error).splitlines()[0]))
             seen[(round_, delay)], between[(round_, delay)] = key, moved
             expected.update(("127.0.0.1 /start" + key, "localhost /moved" + key, "127.0.0.1 /next" + key))
+            page.close()
+    page = context.new_page()
     page.goto(sites.at("localhost", "/read"))
     stored = page.evaluate("() => Object.assign({}, localStorage)")
     seen = {which: stored.get("seen" + key, "").split() for which, key in seen.items()}
@@ -116,7 +128,7 @@ def on_stock(sites):
         with stock_client()() as p, OwnDisplay() as display:
             browser = p.firefox.launch(headless=False, env=display.environ())
             try:
-                return rounds(browser.new_page(), sites)
+                return rounds(browser.new_context(), sites)
             finally:
                 browser.close()
 
@@ -133,7 +145,7 @@ def test_a_goto_right_after_a_cross_site_replace_is_not_aborted(firefox_binary):
         with FailureEvidence("a-goto-during-a-change-of-process") as evidence:
             evidence.arm()
             with InvisiblePlaywright(seed=42, binary_path=firefox_binary, humanize=False, headless=True) as browser:
-                failures, seen, requests, _, between = rounds(browser.new_page(), sites)
+                failures, seen, requests, _, between = rounds(browser.new_context(), sites)
                 lines = read_trace(evidence.trace_dir)
             settled = {tuple(events) for (_, delay), events in stock_seen.items() if delay is SETTLED}
             assert len(settled) == 1 and "pagehide:false" in next(iter(settled)), \
@@ -142,10 +154,47 @@ def test_a_goto_right_after_a_cross_site_replace_is_not_aborted(firefox_binary):
             stayed = [which for which, url in between.items() if not moved_lines(lines, navigation_ids_of(lines, url))]
             assert stayed == [], "broken test: no change of process in these rounds"
             assert failures == []
-            assert requests == stock_requests == expected
+            assert requests == stock_requests == expected, "stock failures: %r" % stock_failures
             assert {which: events for which, events in seen.items()
                     if events != replaced and (events or which[1] is SETTLED)} == {}, "stock: %r" % replaced
             fast = [events for (_, delay), events in seen.items() if delay is not SETTLED]
             print("pages of the fast rounds that ran their script: %d of %d" % (sum(map(bool, fast)), len(fast)))
+    finally:
+        sites.close()
+
+
+def test_a_goto_after_a_goto_that_timed_out_is_not_aborted(firefox_binary):
+    """The client gives a goto up while the page is moving for it, and goes elsewhere."""
+    from invisible_playwright import InvisiblePlaywright
+    from playwright.sync_api import TimeoutError as PlaywrightTimeout
+
+    sites = Sites()
+    try:
+        with FailureEvidence("a-goto-after-a-goto-that-timed-out") as evidence:
+            evidence.arm()
+            with InvisiblePlaywright(seed=42, binary_path=firefox_binary, humanize=False, headless=True) as browser:
+                context = browser.new_context()
+                failures, late = [], []
+                for round_ in range(ROUNDS):
+                    for after in GIVE_UP_AFTER_MS:
+                        key = "?n=%d-%d" % (round_, after)
+                        page = context.new_page()
+                        page.goto(sites.at("127.0.0.1", "/start" + key))
+                        late.append(sites.at("localhost", "/late" + key))
+                        try:
+                            page.goto(late[-1], timeout=LATE_S * 1000 + after)
+                        except PlaywrightTimeout:
+                            pass
+                        target = sites.at("localhost", "/read" + key)
+                        try:
+                            response = page.goto(target)
+                            assert response.url == page.url == target
+                        except Exception as error:  # every round is told, not the first one only
+                            failures.append("%d-%d: %s" % (round_, after, str(error).splitlines()[0]))
+                        page.close()
+                lines = read_trace(evidence.trace_dir)
+            assert any(moved_lines(lines, navigation_ids_of(lines, url)) for url in late), \
+                "broken test: no change of process in any round"
+            assert failures == []
     finally:
         sites.close()

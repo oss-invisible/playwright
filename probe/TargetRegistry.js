@@ -1062,8 +1062,7 @@ export class SwitchGate {
     browser.addEventListener('DidChangeBrowserRemoteness', this._onDidChange);
   }
 
-  // The promise of the change in flight, or null: with none, the caller does not even wait a turn. It resolves with the
-  // id of the navigation that moved the page, or nothing.
+  // The promise of the change in flight, or null: with none, the caller does not even wait a turn.
   pending() {
     return this._change ? this._change.promise : null;
   }
@@ -1103,7 +1102,7 @@ export class SwitchGate {
     if (this._change !== change)
       return;
     this._change = null;
-    change.resolve(change.navigationId);
+    change.resolve();
   }
 }
 

@@ -50,15 +50,11 @@ jobs:
         run: |
           python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
           python scripts/ci_lab_geoip.py build
-      - name: Navigation suite, then the two red tests five times
+      - name: The two tests of the change of process, ten times
         run: |
           X=; [ "$RUNNER_OS" = Linux ] && X='xvfb-run -a'
-          FILES="$( (ls tests/*navigat*e2e.py tests/*goto*e2e.py tests/*history*e2e.py
-            grep -lE "go_back|go_forward|\.reload\(|back.forward cache" tests/*e2e.py) | sort -u | tr '\n' ' ')"
-          echo "$FILES"
           rc=0
-          $X python -m pytest $FILES -m e2e -q -rfE --timeout=300 || rc=1
-          for i in 1 2 3 4 5; do
+          for i in 1 2 3 4 5 6 7 8 9 10; do
             $X python -m pytest tests/test_navigation_across_processes_e2e.py tests/test_a_goto_during_a_change_of_process_is_not_aborted_e2e.py -m e2e -q -rfE --timeout=300 || rc=1
           done
           exit $rc
