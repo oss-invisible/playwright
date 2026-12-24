@@ -6804,5 +6804,38 @@
   "fix": "oss-invisible/playwright@230ff8d8d51c2271a5915228716548791f16cb3d",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_a_popup_with_a_prompt_in_its_script_is_announced_e2e.py::test_a_popup_whose_script_opens_a_prompt_is_announced[alert]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a popup whose inline script opened a prompt was not announced: the server waited for the page's reply to a command before announcing it",
+  "fix": "oss-invisible/playwright@3d1e0a7f9d5ae2a387f9def987e48043d87d3850",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_a_popup_with_a_prompt_in_its_script_is_announced_e2e.py::test_a_popup_whose_script_opens_a_prompt_is_announced[prompt]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a popup whose inline script opened a prompt was not announced: the server waited for the page's reply to a command before announcing it",
+  "fix": "oss-invisible/playwright@3d1e0a7f9d5ae2a387f9def987e48043d87d3850",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_a_page_is_handed_over_only_when_the_engine_says_it_is_ready.py::test_the_adoption_of_a_popup_sends_nothing_to_its_session",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a popup whose inline script opened a prompt was not announced: the server waited for the page's reply to a command before announcing it",
+  "fix": "oss-invisible/playwright@3d1e0a7f9d5ae2a387f9def987e48043d87d3850",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
  }
 ]
