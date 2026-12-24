@@ -178,7 +178,7 @@ def test_the_canvas_of_a_worker_is_upside_down_no_more_often_than_on_retail(fire
     flipped = {who: [launch.count("flipped") for launch in launches] for who, launches in readings.items()}
     p = _more_upside_down(flipped["retail"], flipped["ours"])
     print(f"flipped per launch: ours {flipped['ours']}, retail {flipped['retail']}, one-sided rank-sum p = {p:.3g}")
-    if engine_reaches("firefox-78"):
+    if engine_reaches("firefox-77"):
         assert p > ALPHA, f"ours reads the worker's canvas upside down more often than retail: {flipped} (p = {p:.3g})"
 
 
