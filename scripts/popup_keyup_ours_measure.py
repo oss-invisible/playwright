@@ -54,13 +54,11 @@ def one(context, page, features, hold):
     page.evaluate("f => { window.__features = f; document.getElementById('b').focus(); window.__log = []; window.__times = []; }", features)
     time.sleep(0.3)
     start = time.monotonic()
-    page.keyboard.down("Enter")
+    page.keyboard.press("Enter", delay=hold * 1000)
     answered = time.monotonic()
-    time.sleep(hold)
-    page.keyboard.up("Enter")
     time.sleep(1.0)
     after = page.evaluate("[document.hidden, document.visibilityState, document.hasFocus(), window.__popup && window.__popup.document.visibilityState]")
-    out = {"log": page.evaluate("window.__log"), "after": after, "times": page.evaluate("window.__times"), "down_answer_ms": round((answered - start) * 1000, 1)}
+    out = {"log": page.evaluate("window.__log"), "after": after, "times": page.evaluate("window.__times"), "press_answer_ms": round((answered - start) * 1000, 1)}
     for other in context.pages:
         if other != page:
             other.close()
@@ -75,7 +73,7 @@ def main():
     report = {}
     failed = False
     for label, features, hold in CASES:
-        name = "%s hold %d ms" % (label, round(hold * 1000))
+        name = "%s press delay %d ms" % (label, round(hold * 1000))
         out = report[name] = {"runs": []}
         try:
             with InvisiblePlaywright(seed=42, binary_path=os.environ["FF"], headless=False, humanize=False) as browser:
