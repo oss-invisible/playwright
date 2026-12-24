@@ -7417,7 +7417,7 @@
    "windows"
   ],
   "defect": "the e2e of the H.264 times was red on Windows now and then: it took one succession of times as the expected one, and stock Firefox 159 gives another one in 1 decode of 200",
-  "fix": "oss-invisible/playwright@be59736a38646560cc087ce11c2decf23e284f03",
+  "fix": "oss-invisible/playwright@4a1615e267103b372609ba1b58a7bfece2386004",
   "pr": "oss-invisible/playwright#824",
   "added": "2026-12-24"
  },
