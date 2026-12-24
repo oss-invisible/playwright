@@ -16,14 +16,7 @@ jobs:
         run: |
           node --version
           T=juggler/tests/response_bodies_are_held_on_disk_not_in_the_js_heap.test.mjs
-          python3 make.py
-          for i in 1 2 3 4 5; do node --test --test-reporter=tap $T | grep -E '^# (pass|fail)|MiB held' || true; done
-          echo "== old test"; for i in 1 2 3; do node --test --test-reporter=tap juggler/tests/old_bodies.test.mjs | grep -E "^# (pass|fail)|MiB held" || true; done
-          for i in 1 2 3; do echo "== probe $i"; node --test --test-reporter=tap juggler/tests/zz_probe.test.mjs | grep PROBE; done
-          echo "== no bytecode flush"; node --no-flush-bytecode --test --test-reporter=tap juggler/tests/zz_probe.test.mjs | grep PROBE
-          mkdir -p "$RUNNER_TEMP/snap"; PROBE_SNAP="$RUNNER_TEMP/snap/s" node --test --test-reporter=tap juggler/tests/zz_probe.test.mjs | grep PROBE
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: snapshots
-          path: ${{ runner.temp }}/snap
-          retention-days: 7
+          # the printed growth of every run, pass or fail
+          sed -e "s|  assert.ok(growth < limit,|  console.log('GROWTH', Math.round(growth / KiB));\n  assert.ok(growth < limit,|" $T > juggler/tests/zz_g.test.mjs
+          for i in $(seq 40); do node --test --test-reporter=tap juggler/tests/zz_g.test.mjs | grep -E "GROWTH|^# fail 1" | tr '\n' ' '; done; echo
+          echo "== together with the whole suite"; for i in 1 2 3 4 5 6; do node --test --test-reporter=tap juggler/tests/*.test.mjs | grep -E "GROWTH|^# fail" | tr '\n' ' '; echo; done
