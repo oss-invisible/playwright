@@ -31,7 +31,7 @@ _SLEEP = time.sleep
 def sleep(seconds):
     start = time.perf_counter()
     _SLEEP(seconds)
-    if threading.current_thread() is threading.main_thread():
+    if "Handler" not in threading.current_thread().name:
         at = sys._getframe(1)
         key = "sleep %s:%d %s" % (os.path.basename(at.f_code.co_filename), at.f_lineno, at.f_code.co_name)
         STEPS[key] = STEPS.get(key, 0.0) + (time.perf_counter() - start) * 1000
