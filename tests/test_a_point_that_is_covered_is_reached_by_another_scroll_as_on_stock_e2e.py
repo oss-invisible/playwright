@@ -23,13 +23,15 @@ from _stock_twin import stock_client
 pytestmark = pytest.mark.e2e
 
 VIEWPORT = {"width": 1920, "height": 947}
+#: A PC with a touch screen, for `tap`: the default persona declares none.
+TOUCH_PC = {"hardware.max_touch_points": 5}
 REPLACED = "<script>Element.prototype.scrollIntoView = function () { window.called = true; };</script>"
 BIG = (
     "<!DOCTYPE html><body>" + REPLACED + "<button style='border-width:8px;width:2000px;height:2000px'"
     " onclick=\"window.seen = ['click', event.offsetX, event.offsetY]\">Click target</button></body>"
 )
 HEADER = (
-    "<!DOCTYPE html><body style='margin:0;height:5000px'>" + REPLACED + "<div style='position:fixed;top:0;left:0;right:0;height:150px;background:#ccc'></div>"
+    "<!DOCTYPE html><body style='margin:0;height:5000px'>" + REPLACED + "<div style='position:fixed;z-index:1;top:0;left:0;right:0;height:150px;background:#ccc'></div>"
     "<button style='position:absolute;top:2000px;left:100px;width:200px;height:50px' onclick=\"window.seen = ['click']\" ondblclick=\"window.seen = ['dblclick']\""
     " onmouseover=\"window.seen = window.seen || ['mouseover']\">here</button>"
     "<input type='checkbox' style='position:absolute;top:2000px;left:400px;width:20px;height:20px' onchange=\"window.seen = ['check', this.checked]\">"
@@ -41,12 +43,12 @@ PAGES = {"/big": BIG, "/header": HEADER, "/framed": FRAME}
 #: Where each case leaves the page before the action: the button is in view and under the header.
 UNDER_THE_HEADER = "() => window.scrollTo(0, 1950)"
 ACTIONS = {
-    "click": lambda target: target.click("button", timeout=60000),
-    "click at a position": lambda target: target.click("button", position={"x": 30, "y": 20}, timeout=60000),
-    "dblclick": lambda target: target.dblclick("button", timeout=60000),
-    "hover": lambda target: target.hover("button", timeout=60000),
-    "tap": lambda target: target.tap("button", timeout=60000),
-    "check": lambda target: target.check("input", timeout=60000),
+    "click": lambda target: target.click("button", timeout=30000),
+    "click at a position": lambda target: target.click("button", position={"x": 30, "y": 20}, timeout=30000),
+    "dblclick": lambda target: target.dblclick("button", timeout=30000),
+    "hover": lambda target: target.hover("button", timeout=30000),
+    "tap": lambda target: target.tap("button", timeout=30000),
+    "check": lambda target: target.check("input", timeout=30000),
 }
 
 
@@ -77,25 +79,33 @@ def _seen(frame):
     return {"seen": frame.evaluate("window.seen || null"), "called": frame.evaluate("window.called || null")}
 
 
+def _done(act, seen):
+    """What the page saw, or that the action never landed: a failed action is a difference to assert, not a crash of the test."""
+    try:
+        act()
+    except Exception as error:
+        return {"failed": type(error).__name__}
+    return seen()
+
+
 def _told(browser, port):
     """What each page saw after the action, by case."""
     context = browser.new_context(viewport=VIEWPORT, has_touch=True)
     page = context.new_page()
     told = {}
     page.goto("http://127.0.0.1:%d/big" % port)
-    page.click("button", position={"x": 1900, "y": 1910}, timeout=60000)
-    told["the large button at an offset"] = _seen(page.main_frame)
+    told["the large button at an offset"] = _done(
+        lambda: page.click("button", position={"x": 1900, "y": 1910}, timeout=30000), lambda: _seen(page.main_frame))
     for name, act in ACTIONS.items():
         page.goto("http://127.0.0.1:%d/header" % port)
         page.evaluate(UNDER_THE_HEADER)
-        act(page)
-        told["header, " + name] = dict(_seen(page.main_frame), scrolled=page.evaluate("scrollY"))
+        told["header, " + name] = _done(lambda: act(page), lambda: dict(_seen(page.main_frame), scrolled=page.evaluate("scrollY")))
     page.goto("http://127.0.0.1:%d/framed" % port)
-    frame = page.frame_locator("#f")
     child = page.frames[1]
     child.evaluate(UNDER_THE_HEADER)
-    frame.locator("button").click(position={"x": 30, "y": 20}, timeout=60000)
-    told["header in a frame"] = dict(_seen(child), scrolled=child.evaluate("scrollY"))
+    told["header in a frame"] = _done(
+        lambda: page.frame_locator("#f").locator("button").click(position={"x": 30, "y": 20}, timeout=30000),
+        lambda: dict(_seen(child), scrolled=child.evaluate("scrollY")))
     context.close()
     return told
 
@@ -113,10 +123,10 @@ def test_a_point_that_is_covered_is_reached_by_another_scroll_as_on_stock(firefo
                     browser.close()
 
         stock = in_a_thread_of_its_own(on_stock)
-        with InvisiblePlaywright(seed=4242, binary_path=firefox_binary, headless=True, humanize=False) as browser:
+        with InvisiblePlaywright(seed=4242, pin=TOUCH_PC, binary_path=firefox_binary, headless=True, humanize=False) as browser:
             ours = _told(browser, port)
     control = "broken control: stock told %r" % stock
-    assert all(told["seen"] and told["called"] is None for told in stock.values()), control
+    assert all(told.get("seen") and told["called"] is None for told in stock.values()), control
     assert ours == stock, "ours %r, stock %r" % (ours, stock)
 
 
@@ -129,7 +139,10 @@ def test_the_async_client_reaches_a_covered_point_too(firefox_binary):
             page = await context.new_page()
             await page.goto("http://127.0.0.1:%d/header" % port)
             await page.evaluate(UNDER_THE_HEADER)
-            await page.click("button", timeout=60000)
+            try:
+                await page.click("button", timeout=30000)
+            except Exception as error:
+                return type(error).__name__
             return await page.evaluate("[window.seen || null, window.called || null, scrollY]")
 
     with _server() as port:
