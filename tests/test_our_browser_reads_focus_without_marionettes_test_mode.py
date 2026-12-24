@@ -1,9 +1,10 @@
-"""A launch of ours that starts Marionette and reads focus, keys or clicks puts ``focusmanager.testmode`` back to the product's value.
+"""A launch that starts Marionette and reads focus, keys or clicks, of ours or of a reference, runs without ``focusmanager.testmode``.
 
 Marionette sets ``focusmanager.testmode`` (``remote/shared/RecommendedPreferences.sys.mjs:347``), and in that mode the activation of a window happens in a later task
 (``dom/base/nsFocusManager.cpp:3269``): a test then measures a browser no user runs. A call with ``extra_args`` that name Marionette, in a helper (its readers are elsewhere) or in a file that reads
 focus or input, passes ``PRODUCT_FOCUS_PREFS`` (``_stock_twin.py``) in ``extra_prefs``, or turns all of Marionette's prefs off (``remote.prefs.recommended``). A test that needs no Marionette
-starts none. The stock and retail browsers are launched with ``args`` or by hand, and are not read here.
+starts none. A reference (retail or stock), launched with ``args=`` or by hand, has the recommended prefs of Marionette off (``RETAIL_FOCUS_PREFS``, or the pref written out), in the call or in the
+functions of its module that build the prefs; no file that reads focus or input asks a session to keep them (``marionette_recommended=True``).
 """
 from __future__ import annotations
 
@@ -14,6 +15,7 @@ from pathlib import Path
 TESTS = Path(__file__).resolve().parent
 READS = re.compile(r"""hasFocus|activeElement|keyboard\.|mouse\.|\.focus\(|\.click\(|["'](?:focus|blur)["'](?!:)""")
 RESTORED = re.compile(r"""PRODUCT_FOCUS_PREFS|["']remote\.prefs\.recommended["']:\s*False""")
+OFF = re.compile(r"""RETAIL_FOCUS_PREFS|["']remote\.prefs\.recommended["']:\s*False""")
 
 
 def _offenders(name: str, source: str) -> list[int]:
@@ -41,6 +43,50 @@ def _offenders(name: str, source: str) -> list[int]:
     return lines
 
 
+def _reference_offenders(name: str, source: str) -> list[int]:
+    """The lines of the launches of a reference that start Marionette with its recommended prefs, when the file reads focus or input."""
+    reads = bool(READS.search(source))
+    if not name.startswith("_") and not reads:
+        return []
+    tree = ast.parse(source)
+    functions = {node.name: node for node in ast.walk(tree) if isinstance(node, ast.FunctionDef) and not node.name.startswith("__")}
+
+    def closure(node: ast.AST) -> str:
+        """``node`` and the functions of this module it calls, at any depth."""
+        seen, texts, queue = set(), [], [node]
+        while queue:
+            current = queue.pop()
+            texts.append(ast.unparse(current))
+            for call in ast.walk(current):
+                if isinstance(call, ast.Call):
+                    called = getattr(call.func, "attr", None) or getattr(call.func, "id", None)
+                    if called in functions and called not in seen:
+                        seen.add(called)
+                        queue.append(functions[called])
+        return "\n".join(texts)
+
+    lines = []
+    for function in (node for node in ast.walk(tree) if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))):
+        for call in (node for node in ast.walk(function) if isinstance(node, ast.Call)):
+            keywords = {k.arg: k.value for k in call.keywords}
+            if reads and isinstance(keywords.get("marionette_recommended"), ast.Constant) and keywords["marionette_recommended"].value is True:
+                lines.append(call.lineno)
+                continue
+            if "extra_args" in keywords or "marionette" not in " ".join(map(ast.unparse, [*call.args, *keywords.values()])).lower():
+                continue
+            called = getattr(call.func, "attr", None) or getattr(call.func, "id", None)
+            if called == "launch":
+                prefs = keywords.get("firefox_user_prefs")
+                text = "" if prefs is None else closure(prefs)
+            elif called == "Popen":
+                text = closure(function)
+            else:
+                continue
+            if not OFF.search(text):
+                lines.append(call.lineno)
+    return sorted(set(lines))
+
+
 def test_no_launch_of_ours_reads_focus_under_marionettes_test_mode():
     found = {path.name: _offenders(path.name, path.read_text(encoding="utf-8")) for path in sorted(TESTS.glob("*.py")) if path != Path(__file__).resolve()}
     offenders = {name: lines for name, lines in found.items() if lines}
@@ -54,3 +100,21 @@ def test_the_check_sees_a_launch_that_keeps_the_test_mode():
     assert _offenders("test_x.py", 'PREFS = {"remote.prefs.recommended": False}\n' + launch) == []
     assert _offenders("_helper.py", "launch(extra_args=['-marionette'])\n") == [1]
     assert _offenders("test_x.py", "launch(extra_args=['-marionette'])\n") == []
+
+
+def test_no_reference_reads_focus_under_marionettes_recommended_prefs():
+    found = {path.name: _reference_offenders(path.name, path.read_text(encoding="utf-8")) for path in sorted(TESTS.glob("*.py")) if path != Path(__file__).resolve()}
+    offenders = {name: lines for name, lines in found.items() if lines}
+    assert not offenders, "launches of a reference with Marionette's recommended prefs on: %r" % offenders
+
+
+def test_the_check_sees_a_reference_that_keeps_the_recommended_prefs():
+    by_hand = 'def start(self):\n    write(self.prefs())\n    subprocess.Popen([exe] + MARIONETTE_ARGS)\n'
+    assert _reference_offenders("_r.py", 'def prefs():\n    return {"a": 1}\n' + by_hand) == [5]
+    assert _reference_offenders("_r.py", 'def prefs():\n    return dict(BASE, **RETAIL_FOCUS_PREFS)\n' + by_hand) == []
+    stock = 'def on_stock(p):\n    p.firefox.launch(args=MARIONETTE_ARGS, firefox_user_prefs=prefs())\n'
+    assert _reference_offenders("_s.py", 'def prefs():\n    return {"marionette.port": 0}\n' + stock) == [4]
+    assert _reference_offenders("_s.py", 'def prefs():\n    return {"remote.prefs.recommended": False}\n' + stock) == []
+    kept = 'def test_x(page):\n    Session(exe, marionette_recommended=True)\n    page.keyboard.press("Enter")\n'
+    assert _reference_offenders("test_x.py", kept) == [2]
+    assert _reference_offenders("test_x.py", kept.replace("keyboard.press", "goto")) == []

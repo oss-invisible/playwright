@@ -38,6 +38,9 @@ MARIONETTE_ARGS = ["-marionette", "-remote-allow-system-access"]
 #: Marionette sets ``focusmanager.testmode`` (``remote/shared/RecommendedPreferences.sys.mjs:347``), and the activation of a window then happens in a later task (``dom/base/nsFocusManager.cpp:3269``).
 #: A launch of ours that starts Marionette and reads focus, keys or clicks puts the product's value back.
 PRODUCT_FOCUS_PREFS = {"focusmanager.testmode": False}
+#: The same for the retail and stock browsers, the references: Marionette applies none of its recommended prefs (``RecommendedPreferences.sys.mjs:527``), which it would do at the start of the
+#: command line (``Marionette.sys.mjs:181``), after ``user.js`` is read. So the reference is the browser a user runs, not the one of Marionette's tests.
+RETAIL_FOCUS_PREFS = {"remote.prefs.recommended": False}
 
 SCALES_JS = """
 const win = Services.wm.getMostRecentWindow("navigator:browser");
@@ -145,7 +148,8 @@ def stock_user_prefs(case: str) -> Dict[str, Any]:
     """The user prefs stock Playwright's Firefox is launched with for ``case``: the display scale as the STRING ours is launched with (``scale_pref``), and a free Marionette port.
 
     A number would be set with ``setIntPref`` by the Juggler of Playwright's build, and ``layout.css.devPixelsPerPx`` is a string pref: ``Browser.enable`` fails and no case launches."""
-    return {"layout.css.devPixelsPerPx": scale_pref(case), "marionette.port": 0}
+    # Stock is Playwright's own build, whose ``playwright.cfg`` sets the focus test mode itself: the product's value is put on top.
+    return {**RETAIL_FOCUS_PREFS, **PRODUCT_FOCUS_PREFS, "layout.css.devPixelsPerPx": scale_pref(case), "marionette.port": 0}
 
 
 def _on_stock(case: str, measure: Callable[[Any, Chrome], Dict[str, Any]]) -> Dict[str, Any]:
