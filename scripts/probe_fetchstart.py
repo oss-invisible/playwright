@@ -7,7 +7,7 @@ The names stay under SHARE_READINGS: the table of the lab holds no other.
 Criterion, written before any number, each road and each runner on its own, never added across runners:
 F264: the share of readings with fetchStart > 0, only readings whose page loaded. An arm differs from retail when its share is above retail's on all 8 runners of the road (sign test p=0.0078; a tie is not above).
 F232: only the runners where retail asked for the favicon at least once are counted; on them the arm differs when its count is below retail's with Fisher p < SHARE_P."""
-import json, os, queue, shutil, struct, sys, tempfile, threading, time, zlib
+import json, os, queue, re, shutil, struct, sys, tempfile, threading, time, zlib
 from pathlib import Path
 
 sys.path.insert(0, "tests")
@@ -20,8 +20,8 @@ RUNNER = os.environ["PROBE_RUNNER"]
 READINGS = sites.SHARE_READINGS - 1
 CLICK, GZIP = sites.ROWS["secure-connection-share"], sites.ROWS["broken-gzip"]
 FAVICON = (("https", "site", "GET", "/favicon.ico"),)
-CALL = b"new NetworkObserver(targetRegistry);"
-NOTHING = b"void (0 && targetRegistry);".ljust(len(CALL))
+# The construction of NetworkObserver, and the early proxy hold it adopts: left registered with nobody to release it, the hold would keep every proxied channel.
+DROPS = ((rb"new NetworkObserver\([^;]*\);", b"void 0;", True), (rb"EarlyProxyHold\.register\(\)", b"null", False))
 
 _settle = sites.Road.settle
 
@@ -44,9 +44,8 @@ def retail_prefs(self, refused):
 sites.Road._retail_prefs = retail_prefs
 
 
-def drop(omni, call, nothing):
-    """Rewrites juggler/components/Juggler.js inside omni.ja in place, `call` becoming `nothing` (same length)."""
-    assert len(call) == len(nothing)
+def drop(omni):
+    """Rewrites juggler/components/Juggler.js inside omni.ja in place, each match of DROPS becoming its stand-in padded to the same length."""
     data = bytearray(omni.read_bytes())
     at, found = 0, []
     while True:
@@ -66,9 +65,13 @@ def drop(omni, call, nothing):
     start = local + 30 + lnlen + lextra
     raw = bytes(data[start:start + csize])
     text = zlib.decompress(raw, -15) if method == 8 else raw
-    if text.count(call) != 1:
-        raise RuntimeError("the call is in Juggler.js %d times" % text.count(call))
-    text = text.replace(call, nothing)
+    for pattern, stand_in, needed in DROPS:
+        hits = re.findall(pattern, text)
+        print("DROP %r x%d" % (pattern, len(hits)), flush=True)
+        if len(hits) > 1 or (needed and not hits):
+            raise RuntimeError("%r is in Juggler.js %d times" % (pattern, len(hits)))
+        for hit in hits:
+            text = text.replace(hit, stand_in.ljust(len(hit)))
     if method == 8:
         pack = zlib.compressobj(9, zlib.DEFLATED, -15)
         out = pack.compress(text) + pack.flush()
@@ -84,7 +87,7 @@ def drop(omni, call, nothing):
 
 FF78 = Path(os.environ["FF78"]).resolve()
 shutil.copytree(FF78.parent, work / "nonet", symlinks=True)
-drop(work / "nonet" / "omni.ja", CALL, NOTHING)
+drop(work / "nonet" / "omni.ja")
 ARMS = ("retail", "prefs", "juggler", "all", "allnonet")
 
 cpu = next((l.split(":", 1)[1].strip() for l in open("/proc/cpuinfo") if l.startswith("model name")), "?")
