@@ -16,20 +16,13 @@ jobs:
       from-branch: true
       caller: popup-measure
 
-  linux-deps-measure:
-    uses: ./.github/workflows/linux-deps.yml
-    with:
-      name: popup-measure
-      packages: xvfb openbox
-      playwright_wrapper_ref: ${{ github.sha }}
-
   measure:
     name: measure (${{ matrix.os }})
-    needs: [core-on-index, linux-deps-measure]
+    needs: [core-on-index]
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-latest]
+        os: [windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     env:
@@ -51,22 +44,6 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install ".[dev]"
           python -m pip install "playwright==$(cat scripts/playwright_pin.txt)"
-      - name: The Linux packages
-        if: runner.os == 'Linux'
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
-        with:
-          name: ${{ needs.linux-deps-measure.outputs.artifact }}
-          path: /tmp/linux-deps
-      - name: System deps
-        if: runner.os == 'Linux'
-        run: |
-          set -euo pipefail
-          sudo mkdir -p /tmp/linux-deps-apt/lists/partial /tmp/linux-deps-apt/parts
-          echo "deb [trusted=yes] file:/tmp/linux-deps ./" | sudo tee /tmp/linux-deps-apt/sources.list >/dev/null
-          APT="-o Dir::Etc::SourceList=/tmp/linux-deps-apt/sources.list -o Dir::Etc::SourceParts=/tmp/linux-deps-apt/parts -o Dir::State::Lists=/tmp/linux-deps-apt/lists -o Acquire::Languages=none"
-          sudo apt-get $APT update
-          sudo cp /tmp/linux-deps/*.deb /var/cache/apt/archives/
-          sudo apt-get $APT install -y --no-download --no-install-recommends $(cat /tmp/linux-deps/roots.txt)
       - name: The engine of the round
         uses: ./.github/actions/engine
         with:
@@ -76,12 +53,7 @@ jobs:
         env:
           PYTHONUNBUFFERED: "1"
           PYTHONIOENCODING: "utf-8"
-        run: |
-          if [ "$RUNNER_OS" = Linux ]; then
-            xvfb-run -a -s "-screen 0 1920x1080x24 -noreset" bash -c 'openbox & sleep 3; timeout 1500 python scripts/popup_keyup_ours_measure.py'
-          else
-            timeout 1500 python scripts/popup_keyup_ours_measure.py
-          fi
+        run: timeout 1500 python scripts/popup_keyup_ours_measure.py
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:

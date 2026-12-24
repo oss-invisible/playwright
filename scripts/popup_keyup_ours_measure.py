@@ -14,16 +14,20 @@ PAGE = """<!doctype html><meta charset=utf-8><title>opener</title><body style="m
 <script>
 window.__log = [];
 window.__features = '';
+window.__times = [];
+function at(w, e) { return Math.round((e.timeStamp + w.performance.timeOrigin - performance.timeOrigin) * 10) / 10; }
 function listen(w, name) {
   for (const type of ['keydown', 'keypress', 'keyup', 'focus', 'blur'])
-    w.addEventListener(type, e => window.__log.push(name + ':' + type + (e.key ? ':' + e.key : '') + ':' + document.visibilityState), true);
+    w.addEventListener(type, e => { window.__log.push(name + ':' + type + (e.key ? ':' + e.key : '') + ':' + document.visibilityState); if (e.key) window.__times.push([name + ':' + type, at(w, e)]); }, true);
   w.document.addEventListener('visibilitychange', () => window.__log.push(name + ':visibilitychange:' + w.document.visibilityState));
 }
 listen(window, 'opener');
 document.getElementById('b').addEventListener('keydown', e => {
   if (e.key !== 'Enter' || e.repeat) return;
   e.preventDefault();
+  window.__times.push(['open:start', Math.round(performance.now() * 10) / 10]);
   window.__popup = window.open('', '_blank', window.__features);
+  window.__times.push(['open:end', Math.round(performance.now() * 10) / 10]);
   listen(window.__popup, 'popup');
   window.__log.push('opened');
 });
@@ -47,14 +51,16 @@ class Page(http.server.BaseHTTPRequestHandler):
 
 def one(context, page, features, hold):
     page.bring_to_front()
-    page.evaluate("f => { window.__features = f; document.getElementById('b').focus(); window.__log = []; }", features)
+    page.evaluate("f => { window.__features = f; document.getElementById('b').focus(); window.__log = []; window.__times = []; }", features)
     time.sleep(0.3)
+    start = time.monotonic()
     page.keyboard.down("Enter")
+    answered = time.monotonic()
     time.sleep(hold)
     page.keyboard.up("Enter")
     time.sleep(1.0)
     after = page.evaluate("[document.hidden, document.visibilityState, document.hasFocus(), window.__popup && window.__popup.document.visibilityState]")
-    out = {"log": page.evaluate("window.__log"), "after": after}
+    out = {"log": page.evaluate("window.__log"), "after": after, "times": page.evaluate("window.__times"), "down_answer_ms": round((answered - start) * 1000, 1)}
     for other in context.pages:
         if other != page:
             other.close()
@@ -87,6 +93,11 @@ def main():
         print("=== %s: %d runs %s" % (name, len(out["runs"]), out.get("error", "")))
         for n, seq in out["sequences"]:
             print("  %d x %s" % (n, " ".join(seq)))
+        gaps = sorted(t["popup:keyup" if "popup:keyup" in t else "opener:keyup"] - t["opener:keydown"] for t in (dict(run["times"]) for run in out["runs"]) if "popup:keyup" in t or "opener:keyup" in t)
+        opens = sorted(t["open:end"] - t["open:start"] for t in (dict(run["times"]) for run in out["runs"]) if "open:end" in t)
+        for what, values in (("keyup-keydown", gaps), ("window.open", opens)):
+            if values:
+                print("  %s ms: n=%d min=%.1f median=%.1f max=%.1f" % (what, len(values), values[0], values[len(values) // 2], values[-1]))
         sys.stdout.flush()
         with open("popup-keyup.json", "w", encoding="utf-8") as fh:
             json.dump(report, fh, indent=1)
