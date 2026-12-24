@@ -83,7 +83,7 @@ def main():
                 script(session, "const s = document.createElement('script'); s.textContent = %s; document.body.append(s);" % json.dumps(CACHE))
                 for _ in range(100):
                     time.sleep(0.2)
-                    usage = script(session, "return JSON.stringify(window.wrappedJSObject.__usage);")
+                    usage = script(session, "return JSON.stringify(window.__usage);")
                     if usage != "null":
                         break
                 report["cache usage of 4 MiB"] = json.loads(usage)
@@ -114,11 +114,11 @@ return JSON.stringify({x: win.mozInnerScreenX + b.left, y: win.mozInnerScreenY +
                                 time.sleep(0.1)
                                 move(x + 2, y)
                                 time.sleep(1.6)
-                                script(session, "const w = window.wrappedJSObject; w.__order = '%s'; w.__log = new w.Array(); if (w.frames.length) w.frames[0].postMessage(w.JSON.parse('{\"order\":\"%s\"}'), '*'); w.scrollTo(0, 0);" % (order, order))
+                                script(session, "const w = window; w.__order = '%s'; w.__log = new w.Array(); if (w.frames.length) w.frames[0].postMessage(w.JSON.parse('{\"order\":\"%s\"}'), '*'); w.scrollTo(0, 0);" % (order, order))
                                 time.sleep(0.3)
                                 notch()
                                 time.sleep(1.5)
-                                runs.append(json.loads(script(session, "return JSON.stringify(window.wrappedJSObject.__log);")))
+                                runs.append(json.loads(script(session, "return JSON.stringify(window.__log);")))
                             print("scale %s zoom %s %s %s %s first:" % (scale, zoom, path, target, order), json.dumps(runs))
                             sys.stdout.flush()
     with open("wheel-zoom-measure.json", "w", encoding="utf-8") as fh:
