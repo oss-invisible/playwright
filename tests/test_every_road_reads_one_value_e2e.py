@@ -36,8 +36,19 @@ if (location.hostname === '127.0.0.2') {
   Math.sin = () => 0;
   MediaCapabilities.prototype.decodingInfo = async () => ({supported: false, smooth: false, powerEfficient: false});
   CanvasRenderingContext2D.prototype.measureText = () => ({width: 1});
-  const read = WebGLRenderingContext.prototype.getParameter;
-  WebGLRenderingContext.prototype.getParameter = function (p) { return p === 0x9246 ? 'xx' : read.call(this, p); };
+  // 0x0D33 is MAX_TEXTURE_SIZE, the first of the limits the bench reads; 0x9246 the unmasked renderer
+  for (const type of [WebGLRenderingContext, WebGL2RenderingContext]) {
+    const read = type.prototype.getParameter;
+    type.prototype.getParameter = function (p) { return p === 0x9246 ? 'xx' : p === 0x0D33 ? 1 : read.call(this, p); };
+  }
+  WebGLRenderingContext.prototype.getSupportedExtensions = () => ['xx'];
+  Object.defineProperty(Navigator.prototype, 'product', {get: () => 'xx', configurable: true});
+  Object.defineProperty(Navigator.prototype, 'webdriver', {get: () => true, configurable: true});
+  const resolved = Intl.DateTimeFormat.prototype.resolvedOptions;
+  Intl.DateTimeFormat.prototype.resolvedOptions = function () { return Object.assign(resolved.call(this), {timeZone: 'xx'}); };
+  Response.prototype.arrayBuffer = async () => new ArrayBuffer(10);
+  // the road of the headers: a request of this document that says another language
+  fetch('/falsified', {headers: {'Accept-Language': 'xx'}});
   Object.defineProperty(Screen.prototype, 'width', {get: () => 1, configurable: true});
   Object.defineProperty(Navigator.prototype, 'hardwareConcurrency', {get: () => 999, configurable: true});
   Date.prototype.getTimezoneOffset = () => 1;
@@ -48,11 +59,15 @@ if (location.hostname === '127.0.0.2') {
   FileSystemDirectoryHandle.prototype.getFileHandle = async () => { throw new DOMException('xx', 'xx'); };
   SpeechSynthesis.prototype.getVoices = () => [{name: 'xx', lang: 'xx', default: true, localService: false}];
   MediaDevices.prototype.enumerateDevices = async () => [];
+} else if (window.top === window) {
+  // the road of the person's click is the top document: what it says of the pointer is falsified there
+  Object.defineProperty(PointerEvent.prototype, 'pressure', {get: () => 0.25, configurable: true});
 }
 """
 FALSIFIED = ("nav.language", "nav.userAgent", "math.values", "media.decoding", "font.widths", "gl.unmaskedRenderer", "screen.size",
              "nav.hardwareConcurrency", "tz.offsets", "canvas.hash", "css.media", "css.colors",
-             "media.webrtc", "gl.pixels", "opfs.backslash", "speech.voices", "media.devices", "font.present")
+             "media.webrtc", "gl.pixels", "opfs.backslash", "speech.voices", "media.devices", "font.present",
+             "gl.params", "gl2.params", "gl.extensions", "nav.product", "nav.webdriver", "tz.zone", "gzip.os")
 
 
 def _declared(seed: int, locale: str) -> dict:
@@ -156,9 +171,12 @@ def test_a_value_falsified_in_one_road_is_named_with_that_road(firefox_binary):
     reads = _read(firefox_binary, 42, "it-IT", init_script=FALSIFY_JS)
     found = {(name, road) for name, road, _, _ in disagreements(reads)}
     expected = {(name, "frame_cross") for name in FALSIFIED}
+    expected |= {("nav.language", "header")}
     assert expected <= found, "the judge did not name %r; it named %r" % (sorted(expected - found), sorted(found))
+    pressed = reads["input"]["pointer.events"]
+    assert any(line.startswith("pointerdown 0.25 ") for line in pressed), "the bench did not read the pointer: %r" % pressed
     # `process` is the other site too: the same document script runs there.
-    elsewhere = {(name, road) for name, road in found if name in FALSIFIED and road not in ("frame_cross", "process")}
+    elsewhere = {(name, road) for name, road in found - expected if name in FALSIFIED and road != "process"}
     assert not elsewhere, "roads that were not falsified: %r" % sorted(elsewhere)
     declared = {(name, road) for name, road, _, _ in undeclared(reads, _declared(42, "it-IT"))}
     assert {("nav.language", "frame_cross"), ("screen.size", "frame_cross")} <= declared, sorted(declared)
