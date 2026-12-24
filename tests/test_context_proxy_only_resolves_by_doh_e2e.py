@@ -38,10 +38,11 @@ import pytest
 # watcher, the page server, the gateway factory, and the accounting of the connections to the FakeDoh.
 from test_doh_through_the_proxy_e2e import (  # noqa: F401  (the hermetic session is autouse and imported by name; the
     # other fixtures of the DoH e2e are in conftest.py)
-    DOH_ADDRESSES, ZONE, _asked_outside, _assert_every_connection_went_through_the_gateway, _direct_to_the_doh,
-    _hermetic_session, _is_address, _launch, _page_in, _text, _why)
+    DOH_ADDRESSES, LOCALE, PREFS, TIMEZONE, ZONE, _asked_outside, _assert_every_connection_went_through_the_gateway,
+    _direct_to_the_doh, _hermetic_session, _is_address, _launch, _page_in, _text, _why)
 
 import _doh_servers as ds
+from _session_end import EndingPlaywright
 from _doh_servers import QTYPE_A
 
 pytestmark = pytest.mark.e2e
@@ -110,3 +111,28 @@ def test_a_context_that_is_the_only_proxy_resolves_its_names_by_doh_through_it(f
     # Where the trap cannot run (Windows, or Linux without root) the native question of the default context cannot be
     # observed: the assertion for it is the negative one above (no direct DoH connection, no query outside the zone, no
     # failed handshake).
+
+
+def test_a_context_does_not_take_the_doh_connection_of_the_session(firefox_binary, doh, pages, gateway):
+    """With ``network.trr.async_connInfo`` on (Mozilla's default before a release) the DoH channel takes one connection
+    info made from the proxy of the session, here none, and skips the proxy lookup of its own request. A lookup of a context
+    must not take it: it goes to the DoH through the proxy of that context. Two names are loaded one after the other, so
+    the second one is asked after the connection info of the session is there.
+
+    Red without the hook of `TRR::SendHTTPRequest` (`StealthTRRConnInfoUsable`): the DoH is reached with no proxy, or the
+    page does not load."""
+    gw = gateway("gw")
+    prefs = {**PREFS, "network.trr.async_connInfo": True}
+    with EndingPlaywright(seed=42, binary_path=firefox_binary, proxy=None, extra_prefs=prefs, headless=True,
+                          timezone=TIMEZONE, locale=LOCALE) as browser:
+        context, page = _page_in(browser, proxy=gw.proxy)
+        for name in ("page-a.test", "page-b.test"):
+            page.goto(pages.url(name), wait_until="load", timeout=30000)
+            assert "HOST=%s:%d" % (name, pages.port) in _text(page), name + " did not load" + _why(doh, gw)
+        context.close()
+
+    why = _why(doh, gw)
+    for name in ("page-a.test", "page-b.test"):
+        assert doh.vias_of(name, QTYPE_A) == {"gw"}, "%s (A) was not asked through the proxy of the context only" % name + why
+    assert "direct" not in {q.via for q in doh.queries}, "the DoH was reached with no proxy" + why
+    _assert_every_connection_went_through_the_gateway(doh, gw)
