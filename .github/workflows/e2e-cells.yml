@@ -175,10 +175,14 @@ jobs:
 
   windows:
     name: cells (windows, not a gate)
-    needs: [plan, core-on-index]
-    if: needs.plan.outputs.windows == 'true' && needs.core-on-index.outputs.available == 'true'
+    needs: [plan]
+    if: needs.plan.outputs.windows == 'true'
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 48
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24]
     # TEMP and TMP on D:, as in the e2e-windows job of e2e.yml.
     env:
       TEMP: 'D:\a\_temp'
@@ -195,23 +199,17 @@ jobs:
         run: |
           python scripts/ci_e2e_cells.py step --job e2e-windows --name "The runner's screen is 1920x1080, larger than the browser window is tall (read back)" > "$RUNNER_TEMP/screen.ps1"
           pwsh -NoProfile -File "$RUNNER_TEMP/screen.ps1"
-      - name: the core built from the branch (a branch round whose pin is not on the index yet)
-        uses: ./.github/actions/core-from-branch
-        with:
-          artifact: ${{ needs.core-on-index.outputs.artifact }}
       - name: Install wrapper + test deps (+ Playwright ONLY as a system tool)
         run: |
           python -m pip install --upgrade pip
+          python -m pip install "invisible-core @ git+https://github.com/oss-invisible/core@190f611c5f7dab75151e5b0038b6c8c81cb4f4ec"
           python -m pip install ".[dev]"
           python -m pip install "playwright==$(cat scripts/playwright_pin.txt)"
-      - name: The core a dispatch names, instead of the one of the branch
-        if: inputs.core_ref != ''
-        env:
-          CORE_REF: ${{ inputs.core_ref }}
+      - name: The published 77 instead (shards 17 to 24; the test files stay the ones of this branch)
+        if: matrix.shard > 16
         run: |
-          printf '%s' "$CORE_REF" | grep -Eq '^[0-9a-f]{7,40}$' || { echo "core_ref must be a hexadecimal commit sha of 7 to 40 characters"; exit 1; }
-          python -m pip install --no-deps --force-reinstall "invisible-core @ git+https://github.com/oss-invisible/core@${CORE_REF}"
-          python scripts/ci_e2e_cells.py pinned-core
+          python -m pip install --force-reinstall "invisible-playwright==77.66.0"
+          python -m pip install "playwright==$(cat scripts/playwright_pin.txt)"
       - name: The security state (a fixed directory of the repository)
         run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
       - name: The published engine
@@ -220,17 +218,6 @@ jobs:
           cd "$RUNNER_TEMP"
           FF="$(python -m invisible_playwright fetch | tail -1 | tr -d '\r')"
           echo "FF=$FF" >> "$GITHUB_ENV"
-      - name: The engine of the candidate
-        id: candidate
-        if: inputs.engine == 'candidate'
-        uses: ./.github/actions/engine
-        with:
-          core-source: ${{ needs.core-on-index.outputs.source }}
-          core-sha: ${{ needs.core-on-index.outputs.core_sha }}
-      - name: A candidate was asked, so the published engine is a red
-        if: inputs.engine == 'candidate' && steps.candidate.outputs.mode != 'candidate'
-        run: |
-          echo "engine=candidate, but this branch names no candidate (ci/engine-candidate.json): the engine action chose the published one"; exit 1
       - name: The GeoIP database (made by the repository, same bytes every run)
         run: python scripts/ci_lab_geoip.py build
       - name: The add-on of the redirect e2e (pinned by sha256)
@@ -238,20 +225,30 @@ jobs:
       - name: The retail Firefox 159.0 (fetched, signature and sha256 verified, never installed)
         timeout-minutes: 8
         uses: ./.github/actions/retail-firefox
-      - name: The named tests, and the table
-        timeout-minutes: 10
+      - name: HUNT, the bodies test eight times, each in a new process
+        timeout-minutes: 38
         env:
           PYTHONUNBUFFERED: "1"
-          INVPW_TEST_WATCHDOG_FILE: ${{ runner.temp }}/e2e-watchdog.log
-        run: python scripts/e2e_memory_guard.py --log "$RUNNER_TEMP/invpw-evidence/memory-guard.log" -- python -u scripts/ci_e2e_cells.py run --ff "$FF"
+          SHARD: ${{ matrix.shard }}
+        run: |
+          python -m pip list 2>/dev/null | grep -iE "invisible|playwright"
+          src=src; [ "$SHARD" -gt 16 ] && src=
+          end=$((SECONDS+32*60))
+          mkdir -p "$RUNNER_TEMP/hunt"
+          for i in 1 2 3 4 5 6 7 8; do
+            [ $SECONDS -lt $end ] || break
+            rm -rf "$RUNNER_TEMP/invpw-evidence"
+            code=0
+            INVPW_BINARY_PATH="$FF" python -u -m pytest tests/test_the_response_bodies_the_client_holds_are_not_read_by_a_page_e2e.py -m e2e -o addopts= -o "pythonpath=$src" -q --tb=short -p no:cacheprovider > "$RUNNER_TEMP/hunt/$i.log" 2>&1 || code=$?
+            echo "run $i exit $code at ${SECONDS}s"
+            grep -E "script entries|passed|failed|Error" "$RUNNER_TEMP/hunt/$i.log" | cut -c1-900 | head -12 || true
+            if [ -d "$RUNNER_TEMP/invpw-evidence" ]; then cp -r "$RUNNER_TEMP/invpw-evidence" "$RUNNER_TEMP/hunt/$i"; fi
+          done
       - name: Upload what the tests saved
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: e2e-cells-windows-${{ github.run_id }}-${{ github.run_attempt }}
-          path: |
-            ${{ runner.temp }}/cells
-            ${{ runner.temp }}/invpw-evidence
-            ${{ runner.temp }}/e2e-watchdog.log
+          name: hunt-${{ matrix.shard }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/hunt
           if-no-files-found: ignore
           retention-days: 7
