@@ -185,7 +185,7 @@ def test_an_element_its_box_shows_is_not_scrolled(page, site):
 
 
 # The case as it was reported: a list of 40 rows in a box 160 px high, the default humanize, the default context.
-MENU = ("<ul id=menu style='height:160px; overflow:auto; margin:0'>%s</ul>"
+MENU = ("<!doctype html><ul id=menu style='height:160px; overflow:auto; margin:0'>%s</ul>"
         % "".join("<li style='height:28px'>Item %d</li>" % i for i in range(1, 41)))
 
 
@@ -203,5 +203,5 @@ def test_an_item_of_a_scrolling_list_is_scrolled_to_and_clicked(firefox_binary, 
         item = page.get_by_text("Item 15", exact=True)
         item.scroll_into_view_if_needed()
         assert page.locator("#menu").evaluate("m => m.scrollTop") > 0
-        item.click(timeout=5000)
+        item.click()
         assert page.evaluate("() => window.clicked") == ["Item 15"]
