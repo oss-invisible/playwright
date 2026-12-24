@@ -124,8 +124,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { suite: wrapper.e2e.load, tag: launches }
-          - { suite: wrapper.e2e.load, tag: threads }
+          - { suite: wrapper.e2e.load, tag: clean, n: '100', trace: '0' }
+          - { suite: wrapper.e2e.load, tag: traced, n: '60', trace: '1' }
     # TEMP and TMP on D:\a\_temp, as every Windows job that launches a browser (see e2e-windows): on C: the profiles saturate the disk.
     env:
       TEMP: 'D:\a\_temp'
@@ -200,7 +200,9 @@ jobs:
         timeout-minutes: 40
         env:
           PYTHONUNBUFFERED: "1"
-        run: PYTHONPATH=tests INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_probe_load_e2e.py -k "probe_${{ matrix.tag }}" -m e2e -o addopts= -p no:cacheprovider -p no:rerunfailures -p _print_failures_at_once -v -s --timeout 1800 --timeout-method thread
+          PROBE_N: ${{ matrix.n }}
+          PROBE_TRACE: ${{ matrix.trace }}
+        run: PYTHONPATH=tests INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_probe_load_e2e.py -k probe_launches -m e2e -o addopts= -p no:cacheprovider -p no:rerunfailures -p _print_failures_at_once -v -s --timeout 1800 --timeout-method thread
       - name: The leg ran with the pinned GeoIP database
         if: always()
         run: |

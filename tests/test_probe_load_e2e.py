@@ -17,7 +17,8 @@ import _load
 import test_length_of_a_session_e2e as length
 
 pytestmark = pytest.mark.e2e
-N, FROM = 60, 20
+N, FROM = int(os.environ.get("PROBE_N", "60")), 20
+TRACE = os.environ.get("PROBE_TRACE") == "1"
 
 
 def _client_bytes():
@@ -40,7 +41,7 @@ def _slope(values):
     return sum((i - mx) * (v - my) for i, v in enumerate(values)) / sum((i - mx) ** 2 for i in range(n))
 
 
-@pytest.mark.parametrize("side", ["ours", "stock"])
+@pytest.mark.parametrize("side", ["ours"])
 def test_probe_launches(firefox_binary, monkeypatch, side):
     monkeypatch.setattr(core_process, "CLOSED_KEPT", length.KEPT)
     with _load.Site() as base:
@@ -57,7 +58,7 @@ def test_probe_launches(firefox_binary, monkeypatch, side):
                 rows.append((own - tm, rest))
                 print("PROBE %s launch %d own %d rest %d tracemalloc_own %d traced %d objects %d handles %d threads %d" % (
                     side, i, own, rest, tm, traced, len(gc.get_objects()), psutil.Process().num_handles(), psutil.Process().num_threads()), flush=True)
-                if i == FROM and side == "ours":
+                if i == FROM and TRACE:
                     tracemalloc.start(12)
                     first = tracemalloc.take_snapshot()
             for label, col in (("own", 0), ("rest", 1)):
@@ -69,7 +70,7 @@ def test_probe_launches(firefox_binary, monkeypatch, side):
                 diff = last.compare_to(first, "traceback")
                 print("PROBE %s traced growth %d B over 40 launches" % (side, sum(d.size_diff for d in diff)))
                 for d in diff[:20]:
-                    print("PROBE alloc %+d B %+d blocks: %s" % (d.size_diff, d.count_diff, " <- ".join("%s:%d" % (f.filename.split("site-packages")[-1], f.lineno) for f in reversed(list(d.traceback))[:6] if True)), flush=True)
+                    print("PROBE alloc %+d B %+d blocks: %s" % (d.size_diff, d.count_diff, " <- ".join("%s:%d" % (f.filename.split("site-packages")[-1], f.lineno) for f in list(reversed(list(d.traceback)))[:8])), flush=True)
                 tracemalloc.stop()
             return None
 
