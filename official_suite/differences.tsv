@@ -248,8 +248,8 @@ tests.async.test_defaultbrowsercontext::test_should_support_locale_option[firefo
 tests.async.test_defaultbrowsercontext::test_should_support_locale_option[firefox]	windows	F178m
 tests.async.test_defaultbrowsercontext::test_should_support_offline_option[firefox]	linux	F178m
 tests.async.test_defaultbrowsercontext::test_should_support_offline_option[firefox]	windows	F178m
-tests.async.test_defaultbrowsercontext::test_should_support_reduced_motion[firefox]	linux	F178z
-tests.async.test_defaultbrowsercontext::test_should_support_reduced_motion[firefox]	windows	F178z
+tests.async.test_defaultbrowsercontext::test_should_support_reduced_motion[firefox]	linux	F178-3y
+tests.async.test_defaultbrowsercontext::test_should_support_reduced_motion[firefox]	windows	F178-3y
 tests.async.test_defaultbrowsercontext::test_should_support_timezone_id_option[firefox]	linux	F178m
 tests.async.test_defaultbrowsercontext::test_should_support_timezone_id_option[firefox]	windows	F178m
 tests.async.test_defaultbrowsercontext::test_should_support_user_agent_option[firefox]	linux	F178m
