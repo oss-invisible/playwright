@@ -4,7 +4,6 @@ Criterion, written before any number: the cause of F333 is the runner's mDNS if 
 import http.server, json, os, socket, struct, subprocess, sys, threading, time
 
 sys.path.insert(0, "tests")
-import _broken_sites as sites  # noqa: E402
 import _retail_reference as retail  # noqa: E402
 
 PREF = "media.peerconnection.ice.obfuscate_host_addresses"
@@ -56,7 +55,7 @@ def loop_of_the_runner():
     except OSError as error:
         found = repr(error)
     print("RUNNER multicast_loop=%s" % found, flush=True)
-    for command in (["ss", "-ulnH", "sport", "=", ":5353"], ["ip", "maddr", "show"]):
+    for command in () if sys.platform == "win32" else (["ss", "-ulnH", "sport", "=", ":5353"], ["ip", "maddr", "show"]):
         out = subprocess.run(command, capture_output=True, text=True).stdout
         print("RUNNER %s lines=%d with_224.0.0.251=%d" % (command[0], len(out.splitlines()), sum("224.0.0.251" in line for line in out.splitlines())), flush=True)
 
@@ -87,6 +86,7 @@ def theirs(on, n):
 
 
 def ours(on, n):
+    import _broken_sites as sites
     launch = {} if on else {"extra_prefs": {PREF: False}}
     with sites.EndingPlaywright(seed=42, binary_path=os.environ["INVPW_BINARY_PATH"], headless=True, humanize=False, timezone="America/New_York", locale="en-US", **launch) as browser:
         page = browser.new_page()
@@ -95,14 +95,30 @@ def ours(on, n):
         return page.evaluate("window.result")
 
 
-ARMS = (("retail-obf", theirs, True), ("retail-plain", theirs, False), ("ours-obf", ours, True), ("ours-plain", ours, False))
-for n in range(PASSES):
-    for k in range(len(ARMS)):
-        arm, run, on = ARMS[(n + k) % len(ARMS)]
-        try:
-            say(arm, n, run(on, n))
-        except Exception as error:  # noqa: BLE001
-            print("RAISED arm=%s n=%d %r" % (arm, n, str(error)[:200]), flush=True)
-for arm, *_ in ARMS:
-    print("TOTAL arm=%s opened %d/%d" % (arm, sum(TALLY.get(arm, [])), len(TALLY.get(arm, []))), flush=True)
+
+
+def rounds(arms):
+    for n in range(PASSES):
+        for k in range(len(arms)):
+            arm, run, on = arms[(n + k) % len(arms)]
+            try:
+                say(arm, n, run(on, n))
+            except Exception as error:  # noqa: BLE001
+                print("RAISED arm=%s n=%d %r" % (arm, n, str(error)[:200]), flush=True)
+
+
+def netsh(*args):
+    out = subprocess.run(["netsh", "advfirewall", *args], capture_output=True, text=True).stdout
+    print("FIREWALL %s: %s" % (" ".join(args[:2]), " ".join(out.split())[:300]), flush=True)
+
+
+# Windows: retail as it is on the runner, then with the inbound rule an installed Firefox has (the installer adds one for firefox.exe).
+netsh("show", "allprofiles", "state")
+exe = os.path.normpath(retail.retail_executable())
+netsh("firewall", "show", "rule", "name=probe-mdns")
+rounds((("retail-obf", theirs, True), ("retail-plain", theirs, False)))
+netsh("firewall", "add", "rule", "name=probe-mdns", "dir=in", "action=allow", "program=" + exe, "enable=yes")
+rounds((("retail-obf-rule", theirs, True),))
+for arm in TALLY:
+    print("TOTAL arm=%s opened %d/%d" % (arm, sum(TALLY[arm]), len(TALLY[arm])), flush=True)
 server.shutdown()
