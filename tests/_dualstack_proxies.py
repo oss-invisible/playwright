@@ -132,9 +132,8 @@ def demands_never_answered(records) -> list:
     arrive after one that has them (the first start of retail Firefox 159 sends three of them, run 51567212330 of e2e-cells; ours, whose CONNECT waits for the DoH, more, run 51565629619)."""
     destinations: dict = {}
     for index, record in enumerate(records):
-        target = record.get("target")
-        if isinstance(target, str):
-            destinations.setdefault((target.lower(), record.get("port")), []).append(record)
+        target = record.get("target")      # None for an address outside the lab, which the proxy does not write: one destination for each port
+        destinations.setdefault((target.lower() if isinstance(target, str) else None, record.get("port")), []).append(record)
     never = []
     for asked in destinations.values():
         for index, record in enumerate(asked):

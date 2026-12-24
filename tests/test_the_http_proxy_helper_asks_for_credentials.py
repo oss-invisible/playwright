@@ -732,6 +732,8 @@ def test_the_telemetry_name_is_excused_only_after_the_ca_of_the_lab_was_refused(
     assert not red()
     double = _Double((_echo_host(), 443), ("page-a.test", 443))
     assert red()                                   # another name stays red
+    double = _Double((_echo_host(), 443), ("incoming.telemetry.mozilla.org", 80))
+    assert red()                                   # and so does another port
 
 
 
@@ -746,6 +748,7 @@ def test_a_demand_of_credentials_left_unanswered_is_found_and_the_first_start_gr
     assert demands_never_answered(records(("a.test", True), ("a.test", False), ("a.test", False))) == [2]      # asked again after a success, never with them
     assert demands_never_answered(records(("a.test", False), ("b.test", False), ("a.test", True), ("a.test", False), ("a.test", True))) == []
     assert demands_never_answered(records(("a.test", False), ("b.test", True))) == []
+    assert demands_never_answered(records((None, False), (None, False))) == [1]      # an address outside the lab
 
 
 def test_the_page_of_the_lab_takes_at_most_one_request_without_credentials():
