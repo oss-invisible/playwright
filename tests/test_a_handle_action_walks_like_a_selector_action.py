@@ -122,6 +122,8 @@ class FakeInjected:
         return self.state_reads > 1
 
     def evaluate(self, f, expr, **kw):
+        if expr == "window.devicePixelRatio":
+            return 1.0      # the engine answers a number: core asks it before a hover
         return {"w": VIEWPORT["width"], "h": VIEWPORT["height"]}
 
     def check_hit_target(self, f, el, point):
