@@ -218,8 +218,8 @@ def test_a_refused_ipv6_address_of_an_h3_site_leaves_no_attempt_channel_or_windo
             look("pages closed", 20)
             pages_context.close()
             look("context closed", 20)
-            _proxy.close()
-            look("proxy closed", 20)
+            _proxy.stop()
+            look("proxy stopped", 20)
             pytest.fail("PROBE2 " + " || ".join(repr(x) for x in out))
         unseen = [what for what, count in read["made"].items() if not count]
         assert not unseen, "the log shows none of these made, so their count of 0 alive would say nothing: %s" % unseen
