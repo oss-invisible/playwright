@@ -1,0 +1,21 @@
+{
+ "base": "0cde027474e2",
+ "head": "456cef95484548572d7ed18b33fb6b19d6b2ed40",
+ "files": [
+  {
+   "source": "juggler/ContentMux.js",
+   "kind": "omni",
+   "entry": "modules/juggler/ContentMux.js",
+   "base": "files/03.base",
+   "new": "files/03.new"
+  }
+ ],
+ "not_proved_here": [
+  "gfx/wgpu_bindings/src/stealth_webgpu_adapter.rs",
+  "netwerk/protocol/http/HttpBaseChannel.cpp",
+  "netwerk/protocol/http/StealthLoadLanguage.h",
+  "netwerk/test/gtest/TestStealthConnectTarget.cpp",
+  "netwerk/test/unit/test_stealth_system_proxy_is_off.js",
+  "widget/tests/gtest/TestStealthWholeMillisecondDelay.cpp"
+ ]
+}

@@ -33,6 +33,8 @@ runs:
         CORE_SOURCE: ${{ inputs.core-source }}
         CORE_SHA: ${{ inputs.core-sha }}
       run: |
+        # TEMPORARY probe: the engine of the reading under test
+        python scripts/ci_engine_candidate.py set --run-id 51549227523 --line release/77.x --core-sha "$CORE_SHA"
         case "$RUNNER_OS" in
           Linux) SYSTEM=linux ;;
           Windows) SYSTEM=windows ;;
@@ -61,6 +63,7 @@ runs:
         if command -v cygpath > /dev/null 2>&1; then TEMP_DIR="$(cygpath -m "$RUNNER_TEMP")"; fi
         FF="$(python scripts/ci_engine_candidate.py download --plan "$TEMP_DIR/engine-plan.json" --dest "$TEMP_DIR/engine" | tail -n 1 | tr -d '\r')"
         [ -f "$FF" ] || { echo "FAIL .github/actions/engine/action.yml: the download printed no browser (got '$FF')"; exit 1; }
+        python scripts/round6b/swap.py "$(dirname "$FF")"
         SEAL="$TEMP_DIR/engine.seal.json"
         # As the gate of the series seals the binary under test (its step "Seal of the binary under test"): a local seal with the tag of the candidate.
         INVISIBLE_CORE_AUTOFIX=off INVISIBLE_CORE_PIN=allow python -m invisible_core seal --binary "$FF" --tag "$SEAL_TAG" -o "$SEAL"
