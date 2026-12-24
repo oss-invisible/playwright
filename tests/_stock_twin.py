@@ -43,7 +43,6 @@ PRODUCT_FOCUS_PREFS = {"focusmanager.testmode": False}
 #: Occlusion tracking stays off, as those prefs and as ours (the core's ``B149``): the covered window that differs from retail is declared and measured by ``test_window_occlusion_e2e.py``
 #: here the
 #: windows of a runner cover each other by chance.
-#: stock-test: tests/test_window_occlusion_e2e.py::test_a_covered_window_stays_visible_unless_occlusion_tracking_is_enabled
 RETAIL_FOCUS_PREFS = {"remote.prefs.recommended": False, "widget.windows.window_occlusion_tracking.enabled": False}
 
 SCALES_JS = """
