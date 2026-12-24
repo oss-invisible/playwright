@@ -109,7 +109,7 @@ if (Services.appinfo.processType === Ci.nsIXULRuntime.PROCESS_TYPE_CONTENT) {
     %s
     return !failed;
   };
-  const all = when => ['content/JugglerFrameChild.sys.mjs', 'Helper.js', 'Trace.js', 'content/main.js'].map(f => attempt(when, f))[0] || attempt(when + '-again', 'content/JugglerFrameChild.sys.mjs');
+  const all = when => ['JugglerFrameChild.sys.mjs', 'Helper.js', 'Trace.js', 'content/main.js'].map(f => attempt(when, f))[0] || attempt(when + '-again', 'JugglerFrameChild.sys.mjs');
   if (!all('now')) Services.tm.dispatchToMainThread(() => { if (!all('tick')) Services.tm.idleDispatchToMainThread(() => all('idle')); });
 }
 """ % said("'preload'", "{ms: ChromeUtils.now() - t, failed, type: when + ' ' + file + (failed ? ' FAILED' : ' ok')}")
