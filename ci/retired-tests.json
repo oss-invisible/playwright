@@ -74,5 +74,7 @@
   },
   "decided_by": "pm",
   "date": "2026-12-23"
- }
+ },
+  {"file": "tests/test_the_launch_writes_the_stun_list_of_its_session_as_the_pref_of_the_engine.py", "reason": "the 78 engine no longer asks a STUN server for the address of an exit, so the core writes no pref of the list", "date": "2026-12-24", "tests": {"wrapper.unit.all.linux": 5, "wrapper.unit.all.windows": 5}},
+  {"file": "tests/test_moz_element_paints_a_webgl_canvas_as_drawn_e2e.py", "reason": "the 78 engine removes the as-drawn readers of a canvas: no page can read those pixels", "date": "2026-12-24", "tests": {"wrapper.e2e.suite.linux.3": 1, "wrapper.e2e.suite.windows.2": 1}}
 ]
