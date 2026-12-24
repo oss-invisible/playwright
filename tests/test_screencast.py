@@ -208,7 +208,7 @@ def test_a_screencast_frame_is_a_jpeg_of_the_whole_window(firefox_binary):
                     pytest.skip("this engine has no screencast (it needs "
                                 "firefox-28 or later): %s" % refused)
                 raise
-            wait_until(lambda: len(frames) >= 3, 30, lambda: time.sleep(0.1))
+            wait_until(lambda: len(frames) >= 3, 30, lambda: page.wait_for_timeout(100))
             page.screencast.stop()
             if not frames:
                 evidence = engine_screencast_lines(page)
@@ -353,7 +353,9 @@ def test_asking_for_a_higher_rate_actually_delivers_more_frames(firefox_binary):
                 pytest.skip("this engine has no screencast (it needs "
                             "firefox-28 or later): %s" % refused)
             raise
-        wait_until(lambda: len(stream.frames) >= wanted, 30, lambda: time.sleep(0.05))
+        # The pump is a call of the sync API, never a bare sleep: events reach the handler only while the client runs, one in a
+        # turn of its loop, as with Playwright. After a bare sleep the frames are still queued when `stop` drops the handler.
+        wait_until(lambda: len(stream.frames) >= wanted, 30, lambda: page.wait_for_timeout(50))
         page.screencast.stop()
         return stream
 
