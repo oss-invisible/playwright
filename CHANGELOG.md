@@ -137,9 +137,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `invisible-core` used on its own now accepts `viewport`, and the screen is chosen among the ones whose content area holds the page
   size asked for.
 - A launch can now ask Mozilla for the certificate state (intermediates, OneCRL, CRLite), as Firefox does: at most once a day, and
-  after a try that failed at most once an hour. With `STEALTHFOX_SECURITY_STATE` set it asks nothing. Known limit: the request is made
-  by the Python process, not through the proxy of the launch, so once a day and at the first launch the certificate data are
-  downloaded from Mozilla directly.
+  after a try that failed at most once an hour. It asks nothing with `STEALTHFOX_SECURITY_STATE` set, or when the cache cannot be
+  written (an image mounted read-only). Known limit: the request is made by the Python process, not through the proxy of the launch,
+  so once a day and at the first launch the certificate data are downloaded from Mozilla directly.
 - `has_touch=True` is refused with an error when the browser declares a PC without a touch screen (`hardware.max_touch_points` is
   `0`, as for every persona), and `tap()` is refused with a message: a tap is not yet made as a finger on a screen makes it. Use
   `click()` instead.
