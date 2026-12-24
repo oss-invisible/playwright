@@ -6727,5 +6727,60 @@
   "fix": "oss-invisible/playwright@c1a20f2d73bb3aa6298ab5ee9176a2ef77c09649",
   "pr": "oss-invisible/playwright#811",
   "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_official_suite_judge.py::test_a_push_of_a_release_line_is_compared_with_the_commit_it_had",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "A push of a release line compared the official suite with main, which holds no lists until the release is merged, so it checked nothing",
+  "fix": "oss-invisible/playwright@68cca1da51ff84f1b28caa82cff34e45d6f56330",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_official_suite_judge.py::test_a_base_without_the_lists_is_red_where_the_base_has_to_hold_them",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "A compare base of a release line without the lists of the official suite gave a green verdict",
+  "fix": "oss-invisible/playwright@375d933ab275b142ded7051a12ee5f26ba85aae5",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_the_e2e_tests_do_not_wait_on_clocks.py::test_a_judge_that_returns_a_difference_on_an_absolute_bound_is_refused",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "The clock guard did not see an absolute time bound whose branch returns a Difference, the form every judge of the matrix uses",
+  "fix": "oss-invisible/playwright@4372df8bcd141a15a53f619f4827b5b34d40e773",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_ab_host.py::test_a_retail_browser_that_ended_is_ended_when_its_number_was_given_again",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "The close of a retail launch waited for and ended processes by number, so a number the system gave to another process was read as the browser still alive",
+  "fix": "oss-invisible/playwright@40a4923e24fcc64c218103cdebd2ff5753237b19",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_a_request_held_by_a_route_ends_when_its_page_closes_e2e.py::test_a_held_request_fails_once_when_its_page_closes",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a request a route held when its page closed never ended: closing the page did not close the page's network, so no requestfailed came for the request and the browser kept it, with its channel and the page's stored response bodies, for as long as it ran; the page's network now ends with the page and the held request fails with NS_BINDING_ABORTED before the close is answered",
+  "fix": "oss-invisible/firefox_antidetect_patch@4170501e453abe0970cd595af9f7ca73248ea206",
+  "pr": "oss-invisible/firefox_antidetect_patch#116",
+  "added": "2026-12-08"
  }
 ]
