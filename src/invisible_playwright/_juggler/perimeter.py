@@ -156,13 +156,6 @@ NO_ENGINE_COMMAND = {
     "setWebSocketInterceptionPatterns",
 }
 
-#: One sentence for every way a caller can hand a selector engine of their own: the client's `selectors.register()`, and the protocol's
-#: `selectorEngines` of a context and `registerSelectorEngine`, which a standard Playwright client sends through `launch_server()`. The
-#: injected script is built with no engine of the caller's, so one that was accepted would fail only at the first selector that names it.
-SELECTOR_ENGINES_REFUSED = (
-    "selectors.register() is not supported: the injected script of this package takes no selector engine of the caller's, so a selector "
-    "that named it would find nothing. Use a built-in selector (css, xpath, text, role, test id).")
-
 #: Decided when the injected script is BUILT, so a later call cannot change it.
 #: These are honourable at construction time, and the refusal says so.
 FIXED_AT_BUILD = {
@@ -249,12 +242,6 @@ _VIEWPORT_OUTSIDE_THE_SCREEN = (
 #: Firefox's own `Not implemented` in stock (`FFPage.setBackgroundColor`), word for word; with jpeg stock does nothing and
 #: neither do we.
 REFUSED_PARAMETERS = {
-    ("new_context", "selectorEngines"): SELECTOR_ENGINES_REFUSED,
-    ("set_content", "bypass_csp"):
-        "page.set_content() is not served in a context with bypass_csp=True when the document has a Content-Security-Policy "
-        "that limits scripts or styles: the content is written with the page's own permissions, so the policy would still "
-        "block what it blocks, and this package does not switch the policy off (a page can tell). Call set_content on a page "
-        "without such a policy (about:blank has none), or add what the policy blocks with add_script_tag or add_style_tag.",
     ("screenshot", "mask"):
         "screenshot(mask=...) is not served: Playwright covers the masked elements by modifying the page (an overlay is "
         "put on it before the picture), and this package does not touch a page to take a picture. maskColor goes with "
@@ -280,10 +267,6 @@ REFUSED_PARAMETERS = {
         "The viewport chooses the screen, and it can only do so before the session is made: give it at launch "
         "(InvisiblePlaywright(viewport=...)), which draws a screen it fits; use another seed; or pin the screen (the pin keys "
         "screen.width, screen.height and screen.dpr) to one it fits.",
-    ("new_context", "screen"):
-        "new_context(screen={screen_width}x{screen_height}) is not served: the screen a page reads is the one the seed declares "
-        "({declared_width}x{declared_height} CSS pixels), and no page can be given another. Leave screen out; to change the screen, "
-        "pin it at launch (the pin keys screen.width, screen.height and screen.dpr) or use another seed.",
     ("set_viewport_size", "viewport"):
         "page.set_viewport_size({viewport_width}x{viewport_height}) is not served: " + _VIEWPORT_OUTSIDE_THE_SCREEN +
         "Ask for a size inside the area; or give the viewport at launch (InvisiblePlaywright(viewport=...)), which draws a "

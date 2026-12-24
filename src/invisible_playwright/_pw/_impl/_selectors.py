@@ -16,9 +16,9 @@ import asyncio
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Union
 
-from invisible_playwright._juggler.perimeter import SELECTOR_ENGINES_REFUSED
 from invisible_playwright._pw._impl._browser_context import BrowserContext
 from invisible_playwright._pw._impl._errors import Error
+from invisible_playwright._pw._impl._helper import async_readfile
 from invisible_playwright._pw._impl._locator import set_test_id_attribute_name
 
 
@@ -37,7 +37,24 @@ class Selectors:
         path: Union[str, Path] = None,
         contentScript: bool = None,
     ) -> None:
-        raise Error(SELECTOR_ENGINES_REFUSED)
+        if any(engine for engine in self._selector_engines if engine["name"] == name):
+            raise Error(
+                f'Selectors.register: "{name}" selector engine has been already registered'
+            )
+        if not script and not path:
+            raise Error("Either source or path should be specified")
+        if path:
+            script = (await async_readfile(path)).decode()
+        engine: Dict[str, Any] = dict(name=name, source=script)
+        if contentScript:
+            engine["contentScript"] = contentScript
+        for context in self._contexts_for_selectors:
+            await context._channel.send(
+                "registerSelectorEngine",
+                None,
+                {"selectorEngine": engine},
+            )
+        self._selector_engines.append(engine)
 
     def set_test_id_attribute(self, attributeName: str) -> None:
         set_test_id_attribute_name(attributeName)

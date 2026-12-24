@@ -52,8 +52,6 @@ from __future__ import annotations
 
 import _thread as _raw_thread
 import asyncio
-import collections
-import functools
 import os
 import queue
 import threading
@@ -66,7 +64,6 @@ from invisible_playwright._pw._impl._transport import Transport
 
 from . import wire
 from .dispatcher import NO_REPLY_METHODS, Deferred, may_answer_later
-from .steps import STEPPED_METHODS
 
 
 def _error_payload(failure: BaseException) -> Dict[str, str]:
@@ -188,11 +185,6 @@ class InProcessTransport(Transport):
         self._turns = Turns()
         self._stopped = threading.Event()
         self._stopped_future: asyncio.Future = loop.create_future()
-        #: What waits for its turn of the loop, oldest first: messages of the server and, last, the settling of the stop.
-        #: `_pumping` says a `_pump` is scheduled or running; the lock keeps the two, and `_stopped`, in step between threads.
-        self._outbox: collections.deque = collections.deque()
-        self._pumping = False
-        self._outbox_lock = threading.Lock()
         self._threads: list = []
         #: The thread that runs the server's shutdown (see `request_stop`); None until the stop is requested.
         self._shutdown_thread: Optional[threading.Thread] = None
@@ -216,9 +208,6 @@ class InProcessTransport(Transport):
         server_starter = self._server.thread_starter
         for t in self._threads:
             server_starter.start_built(t, self._workers_could_not_start)
-        line = getattr(self._server, "steps", None)
-        if line is not None:
-            line.start_thread(self._workers_could_not_start)
 
     def _workers_could_not_start(self, why: str) -> None:
         """No worker may ever answer a queued message, so the session cannot go on: end it, the way a transport that lost
@@ -239,10 +228,9 @@ class InProcessTransport(Transport):
 
         The thread is begun by a raw thread, as the server's starter is: `Thread.start` does not return until the new thread runs, and
         that wait on a loaded machine is the loop's own (see `connect`)."""
-        with self._outbox_lock:
-            if self._stopped.is_set():
-                return
-            self._stopped.set()
+        if self._stopped.is_set():
+            return
+        self._stopped.set()
         # No worker may wait for a turn once the transport is stopping.
         self._turns.end()
         # One sentinel per worker: a thread blocked on `get()` does not notice
@@ -257,7 +245,10 @@ class InProcessTransport(Transport):
                 pass
             finally:
                 # The stop is settled when the shutdown has ended, as it always was: `run` returns after the hooks.
-                self._enqueue(self._settle, last=True)
+                try:
+                    self._loop.call_soon_threadsafe(self._settle)
+                except RuntimeError:
+                    pass              # the loop is closed: nobody waits for the stop any more
 
         thread = threading.Thread(target=shutdown, name="juggler-shutdown")
         self._shutdown_thread = thread
@@ -305,34 +296,7 @@ class InProcessTransport(Transport):
 
         ⛔ THE TURN IS TAKEN HERE, not by the worker: `send` is called on the loop in the order of the client's messages, which a pool of
         workers cannot give back (see `Turns`)."""
-        ticket = self._turns.admit(message)
-        line = getattr(self._server, "steps", None)
-        if line is not None and message.get("method") in STEPPED_METHODS:
-            # ⛔ IN THE CLIENT'S ORDER, AND BY ONE THREAD: four workers could write two calls of a frame in either order.
-            if line.take(lambda: self._step(message, ticket)):
-                return
-        self._queue.put((message, ticket))
-
-    def _step(self, message: Dict, ticket: _Ticket) -> None:
-        """A message whose work is a chain of commands, on the server's line. It never waits there: an open turn holds the line's intake."""
-        if ticket.before is not None and not ticket.before.is_set():
-            if self._server.steps.hold(ticket.before, lambda: self._step(message, ticket)):
-                return
-        self._answer_message(message)
-
-    def _answer_message(self, message: Dict) -> None:
-        try:
-            with may_answer_later():
-                result = self._server.handle(message)
-        except Exception as failure:
-            self.reply_error(message.get("id"), failure)
-        else:
-            if isinstance(result, Deferred):
-                # ⛔ THE ANSWER COMES LATER: this thread goes back to its queue at once, and the reply is posted from the thread that
-                # works it out, the same way (`reply`/`reply_error` hand it to the loop with `call_soon_threadsafe`).
-                result.begin(self._reply_later(message.get("id")))
-            else:
-                self.reply(message.get("id"), result)
+        self._queue.put((message, self._turns.admit(message)))
 
     # ── the worker side ─────────────────────────────────────────────────────
     def _work(self) -> None:
@@ -343,7 +307,18 @@ class InProcessTransport(Transport):
             message, ticket = item
             try:
                 self._turns.wait(ticket, message)
-                self._answer_message(message)
+                try:
+                    with may_answer_later():
+                        result = self._server.handle(message)
+                except Exception as failure:
+                    self.reply_error(message.get("id"), failure)
+                else:
+                    if isinstance(result, Deferred):
+                        # ⛔ THE ANSWER COMES LATER: this worker goes back to the queue at once, and the reply is posted from the thread that
+                        # works it out, the same way (`reply`/`reply_error` hand it to the loop with `call_soon_threadsafe`).
+                        result.begin(self._reply_later(message.get("id")))
+                    else:
+                        self.reply(message.get("id"), result)
             finally:
                 self._turns.done(ticket)
 
@@ -359,46 +334,18 @@ class InProcessTransport(Transport):
     def emit_message(self, message: Dict) -> None:
         """Hand one protocol message up to `Connection.dispatch`.
 
-        ⛔ ONE MESSAGE IN A TURN OF THE LOOP, as the stock pipe delivers them (`on_message`, then `await asyncio.sleep(0)`). Whoever
-        was waiting for a message runs before the next one is dispatched, and can listen for it: two messages dispatched in one turn
-        lose the second event to a wait armed after the first (F234, `framenavigated` after `frameattached`).
-
-        ⛔ Never a direct call: `on_message` walks into asyncio futures, and touching those from a worker thread corrupts the loop
-        in ways that surface much later and somewhere else.
+        ⛔ `call_soon_threadsafe` and never a direct call: `on_message` walks
+        into asyncio futures, and touching those from a worker thread corrupts
+        the loop in ways that surface much later and somewhere else.
         """
-        self._enqueue(functools.partial(self.on_message, message))
-
-    def _enqueue(self, step: Any, last: bool = False) -> None:
-        """Run `step` on the loop, in its own turn, after everything already accepted. Nothing is accepted once the stop is
-        requested, except `last`, the settling of the stop itself."""
-        with self._outbox_lock:
-            if self._stopped.is_set() and not last:
-                return
-            self._outbox.append(step)
-            if self._pumping:
-                return
-            self._pumping = True
+        if self._stopped.is_set():
+            return
         try:
-            self._loop.call_soon_threadsafe(self._pump)
+            self._loop.call_soon_threadsafe(self.on_message, message)
         except RuntimeError:
             # The loop is already closed: the session is going away, and a
             # message arriving now has nobody left to read it.
-            with self._outbox_lock:
-                self._outbox.clear()
-                self._pumping = False
-
-    def _pump(self) -> None:
-        with self._outbox_lock:
-            step = self._outbox.popleft()
-        try:
-            step()
-        finally:
-            # Scheduled after `step`, so behind whatever it woke. In a `finally`: a handler that raises goes to the loop's
-            # exception handler, as before, and the messages behind it still arrive.
-            with self._outbox_lock:
-                self._pumping = bool(self._outbox)
-                if self._pumping:
-                    self._loop.call_soon(self._pump)
+            pass
 
     def reply(self, msg_id: Optional[int], result: Any) -> None:
         if msg_id is None:

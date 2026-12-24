@@ -42,45 +42,18 @@ T = TypeVar("T")
 Self = TypeVar("Self", bound="SyncContextManager")
 
 
-# MODIFIED by invisible_playwright: the fix of playwright-python 1.64 and 1.65 (#3230, #3311), ahead of a copy of 1.65.
-def wait_for_future(
-    loop: "asyncio.AbstractEventLoop",
-    dispatcher_fiber: Any,
-    future: "asyncio.Future[Any]",
-) -> None:
-    """Run the dispatcher until `future` is done, resuming the calling greenlet only while it waits.
-
-    The callback that resumes the greenlet belongs to the wait and goes with it (playwright-python
-    1.64 and 1.65, #3230 and #3311). One left on a future that is cancelled or finished later
-    switches to this greenlet at an arbitrary point, and the loop stays marked as running.
-    """
-    __tracebackhide__ = True
-    g_self = greenlet.getcurrent()
-    waiting = True
-
-    def resume(_: "asyncio.Future[Any]") -> None:
-        if waiting:
-            g_self.switch()
-
-    future.add_done_callback(resume)
-    try:
-        while not future.done():
-            dispatcher_fiber.switch()
-    finally:
-        # A done future has already queued its callbacks: removing does not stop those.
-        waiting = False
-        future.remove_done_callback(resume)
-        asyncio._set_running_loop(loop)
-
-
 class EventInfo(Generic[T]):
     def __init__(self, sync_base: "SyncBase", future: "asyncio.Future[T]") -> None:
         self._sync_base = sync_base
         self._future = future
+        g_self = greenlet.getcurrent()
+        self._future.add_done_callback(lambda _: g_self.switch())
 
     @property
     def value(self) -> T:
-        wait_for_future(self._sync_base._loop, self._sync_base._dispatcher_fiber, self._future)
+        while not self._future.done():
+            self._sync_base._dispatcher_fiber.switch()
+        asyncio._set_running_loop(self._sync_base._loop)
         exception = self._future.exception()
         if exception:
             raise exception
@@ -130,11 +103,15 @@ class SyncBase(ImplWrapper):
             coro.close()
             raise Error("Event loop is closed! Is Playwright already stopped?")
 
+        g_self = greenlet.getcurrent()
         task: asyncio.tasks.Task[Any] = self._loop.create_task(coro)
         setattr(task, "__pw_stack__", inspect.stack(0))
         setattr(task, "__pw_stack_trace__", traceback.extract_stack(limit=10))
 
-        wait_for_future(self._loop, self._dispatcher_fiber, task)
+        task.add_done_callback(lambda _: g_self.switch())
+        while not task.done():
+            self._dispatcher_fiber.switch()
+        asyncio._set_running_loop(self._loop)
         return task.result()
 
     def _wrap_handler(

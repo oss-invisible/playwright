@@ -14,8 +14,6 @@ import threading
 import time
 from typing import Any, Callable, Dict, List, Optional
 
-from invisible_core.process import reap_session
-
 _lock = threading.Lock()
 #: Session token (its value) -> the reapers of the launches made under it, the ones that have not finished at the last look.
 _reapers: Dict[str, List[Any]] = {}
@@ -60,17 +58,12 @@ class SessionRemoval:
         gives the launch a reaper, hands the removal to it, so the shutdown does not wait for the sender or the tree."""
         conn.close()
         reaper = reaper_of(conn)
+        if reaper is None:
+            return
         with self._lock:
             if self._handed:
                 return
-            # ⛔ A REMOVAL MADE BEFORE THE BROWSER HAD EXITED IS MADE AGAIN: a launch that outlived the shutdown ran it while the browser
-            # was still writing.
-            ran, self._done = self._done, False
-            self._handed = reaper is not None
-        if reaper is None:
-            if ran:
-                self.run()
-            return
+            self._handed = True
         if self._token:
             with _lock:
                 kept = [r for r in _reapers.get(self._token, ()) if not getattr(r, "finished", False)]
@@ -141,19 +134,19 @@ def after_the_reapers(step: Callable[[], Any], *tokens: Any, forget: bool = Fals
     return None
 
 
-def final_reap(token: Any) -> int:
+def final_reap(guard: Any, token: Any) -> int:
     """The teardown's last step: whatever still carries the session's ``token`` is ended.
 
-    ⛔ WHEN THE SESSION'S LAUNCHES HAVE A REAPER THE LAST REAP IS ITS TO RUN. `reap_session` ends the session's tree at once, and
+    ⛔ WHEN THE SESSION'S LAUNCHES HAVE A REAPER THE LAST REAP IS ITS TO RUN. `guard.reap` ends the session's tree at once, and
     what is left at that moment is the sender of the shutdown pings: ended here, the pings were lost and the grace the reaper
     gives it was for nothing. The reap is handed to the reapers (`after_the_reapers`), so it runs after the grace and the end of
     what is left, and it is the net it always was for what the reaper did not end. Returns at once then, with 0: nothing is
     waited for.
 
     With no reaper (a core before the one that makes them, a launch that failed before it had one, an error path that never
-    reached the shutdown) it runs now, as it always did. Never raises on the reapers' side; the reap's own errors reach the
-    caller."""
-    return after_the_reapers(lambda: reap_session(token), token, forget=True) or 0
+    reached the shutdown) it runs now, as it always did. Never raises on the reapers' side; the guard's own errors reach the
+    caller as they did."""
+    return after_the_reapers(lambda: guard.reap(token), token, forget=True) or 0
 
 
 def _forget(value: str, reapers: List[Any]) -> None:

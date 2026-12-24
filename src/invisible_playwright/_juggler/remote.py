@@ -46,9 +46,8 @@ THE ZONE AND THE POSITION FOLLOW THE EXIT, as in the in-process client. Before a
 exit of the session is measured again, at most every 120 s (`_follow_exit`: the same rule, detector and function as `InvisiblePlaywright`), and
 what moved goes into the defaults of the contexts made from then on and to every live context that took the zone or the position from them. The
 language does not change. THE ROAD FOLLOWS TOO: an exit that changed with the families of the launch is told to the engine once per check (the road of the new
-exit, its UDP measured again), and the one that came back gets the road of the launch; a changed family set keeps it. The measurement runs in the thread of the
-`Deferred` that `_prepared` returns, so it holds no worker of the transport: only that context or page waits for it, up to 20 s every 120 s, and the
-UDP of a new exit up to the end of nICEr's schedule more.
+exit, its UDP measured again), and the one that came back gets the road of the launch; a changed family set keeps it. The measurement holds the worker that serves
+the call, up to 20 s every 120 s, and the UDP of a new exit up to the end of nICEr's schedule more.
 
 LIMITS OF THIS FIRST VERSION, said instead of hidden.
   * `launchPersistentContext` and `profile_dir` are not served.
@@ -69,7 +68,6 @@ from __future__ import annotations
 import asyncio
 import collections
 import contextvars
-import functools
 import itertools
 import json
 import queue
@@ -81,7 +79,7 @@ from typing import Any, Callable, Dict, List, Optional
 from urllib.parse import parse_qs, urlsplit
 
 from . import memprobe, wire
-from .dispatcher import PREPARE, Deferred, ProtocolException, TargetClosedError, may_answer_later
+from .dispatcher import Deferred, ProtocolException, may_answer_later
 from .server import (BrowserDispatcher, BrowserTypeDispatcher, JugglerServer,
                      EXIT_DEFAULTS, LocalUtilsDispatcher, RefusingDispatcher, _target_is_gone, context_defaults_for)
 from .transport import Turns, _error_payload
@@ -231,18 +229,6 @@ class _SharedServer(JugglerServer):
 
 class SharedBrowserDispatcher(BrowserDispatcher):
     """The browser of a served launch: a client's `close` ends ITS contexts."""
-
-    def op_new_context(self, params: Dict) -> Any:
-        """A context (`newPage` makes its own through here) of a client that left while it was made is closed: `_client_gone` closed the ones
-        that existed then. The client is marked gone before its contexts are listed, so one of the two closes it."""
-        result = super().op_new_context(params)
-        client = CURRENT_CLIENT.get(None)
-        if client is not None and not client.alive:
-            context = self.server._objects.get(result["context"]["guid"])
-            if context is not None and not context.disposed:
-                context.op_close({})
-            raise TargetClosedError("Target page, context or browser has been closed")
-        return result
 
     def op_close(self, params: Dict) -> Any:
         client = CURRENT_CLIENT.get(None)
@@ -511,8 +497,7 @@ class RemoteEndpoint:
             token = CURRENT_CLIENT.set(client)
             try:
                 if message is None:
-                    # Closing its contexts waits for the engine: not on this worker.
-                    self.server.later(functools.partial(self._client_gone, client)).begin(lambda result, failure: None)
+                    self._client_gone(client)
                 else:
                     client.turns.wait(ticket, message)
                     self._answer(client, message)
@@ -555,11 +540,7 @@ class RemoteEndpoint:
                 % (guid, method))
         token = TAKEN_FROM_SESSION.set(None)
         try:
-            if method in ("newPage", "newContext"):
-                # The preparation measures through the proxy: it is part of the work of the answer, not of this worker.
-                message = dict(message)
-                message[PREPARE] = self._prepared
-            return self.server.handle(message)
+            return self.server.handle(self._prepared(message))
         finally:
             TAKEN_FROM_SESSION.reset(token)
 
@@ -568,8 +549,8 @@ class RemoteEndpoint:
         page's number, and the session's defaults for a context.
 
         Before a context or a page is made the exit of the session is checked (`_follow_exit`), so the defaults it is given are those of the exit it
-        leaves from now. The check measures through the proxy, up to 20 s every 120 s: it runs as part of the work of the answer (`PREPARE`), on the
-        thread of the `Deferred` and not on a worker of the transport."""
+        leaves from now. The check measures through the proxy and holds this worker of the transport for it, up to 20 s every 120 s: the cost the
+        in-process client has too, accepted."""
         method = message.get("method")
         if method not in ("newPage", "newContext"):
             return message

@@ -312,11 +312,6 @@ class Frame(ChannelOwner):
             waiter.log(f'  not waiting, "{state}" event already fired')
             # TODO: align with upstream
             waiter._fulfill(None)
-        elif self._detached:
-            # FORK: a detach delivered in the same turn as the end of the
-            # navigation came before this wait was armed, and no event is left
-            # to reject it (F230).
-            waiter._reject(Error("Navigating frame was detached!"))
         else:
 
             def handle_load_state_event(actual_state: str) -> bool:

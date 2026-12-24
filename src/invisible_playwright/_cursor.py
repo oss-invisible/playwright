@@ -18,6 +18,9 @@ caller's process:
   generator, or nobody. The answer travels to the server in the launch prefs
   (`_session.build_prefs`), once.
 * the motion budget `humanize=<seconds>` implies (`max_seconds_for`);
+* the page's motion seed, derived from the session seed and the page's number
+  (`page_motion_seed`) - one function for the server that draws from it and for
+  the tests that replay it;
 * the opt-out for the off-centre landing (`landing_enabled`);
 * the generator's contract (`_motion_factory`), which the server reads here so
   that a stub put in `_motion_mod` replaces it for both;
@@ -107,7 +110,7 @@ from invisible_core import juggler as _motion_mod
 
 
 def _motion_factory() -> Callable[..., Any]:
-    """The callable that builds the stroke generator from the session seed."""
+    """The callable that builds a per-page stroke generator."""
     return _motion_mod.CursorMotion
 
 
@@ -151,6 +154,35 @@ def landing_enabled() -> bool:
     return (os.environ.get(LANDING_ENV) or "").strip().lower() not in (
         "off", "0", "false", "no",
     )
+
+
+# ── per-page seeding ────────────────────────────────────────────────────────
+
+def page_motion_seed(session_seed: int, ordinal: int) -> int:
+    """Derive a page's motion seed from the session seed.
+
+    Per PAGE rather than per session so that determinism survives more than
+    one tab: a single shared stream would make every path depend on the order
+    in which tabs happened to move. Same session seed plus same tab ordinal
+    gives the same path, which is what makes a replayed seed replay the
+    cursor. Kept inside int31 for consistency with the rest of the seeding.
+
+    ⛔ EVERY BIT OF THE ORDINAL COUNTS, not only the low 16. A page the site
+    opened is numbered in a space of its own above bit 62 (`_behaviour.
+    popup_number`), and with the old mask two popups shared a path whenever
+    their numbers agreed on 16 bits. The higher bits are folded in only when
+    there are any, so the pages the script asks for (0, 1, 2 ...) keep the
+    seeds they always had.
+    """
+    ordinal = int(ordinal)
+    h = (int(session_seed) & 0xFFFFFFFF) * 0x9E3779B1
+    h = (h ^ ((ordinal & 0xFFFF) * 0x85EBCA6B)) & 0xFFFFFFFF
+    high = ordinal >> 16
+    while high > 0:
+        h = ((h ^ (high & 0xFFFF)) * 0xC2B2AE35) & 0xFFFFFFFF
+        high >>= 16
+    h ^= h >> 16
+    return h & 0x7FFFFFFF
 
 
 # ── the client's one wrapper ────────────────────────────────────────────────
@@ -264,5 +296,6 @@ __all__ = [
     "enable_for",
     "landing_enabled",
     "max_seconds_for",
+    "page_motion_seed",
     "resolve_cursor_engine",
 ]
