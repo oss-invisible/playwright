@@ -6560,5 +6560,16 @@
   "fix": "oss-invisible/firefox_antidetect_patch@ec47acb9c16560b09a795c0c82dcb1eeca16c554",
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_popups_opened_together_sit_where_retail_puts_them_e2e.py::test_six_popups_kept_open_sit_where_retail_puts_them",
+  "os": [
+   "windows"
+  ],
+  "why_os": "retail Firefox leaves the position of a popup to the window manager on Linux, so only Windows has a reference",
+  "defect": "the fourth and later popups a page keeps open sat elsewhere than on retail Firefox (the walk used the size a popup was created with, not the size its window has), and a page reads screenX and screenY of each",
+  "fix": "oss-invisible/firefox_antidetect_patch@0000000000000000000000000000000000000000",
+  "pr": "oss-invisible/firefox_antidetect_patch#0",
+  "added": "2026-12-24"
  }
 ]
