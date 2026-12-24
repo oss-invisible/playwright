@@ -5,6 +5,10 @@ What it fixes: a page with a viewport of the client's own stayed in a window tha
 the work area is a restored one: it sits where Windows cascades the first window, it has the invisible resize border on the left, right and bottom,
 and its bar takes the density of its own height.
 
+``outerWidth``/``outerHeight`` at a fractional scale depend on the content in device pixels, which the CSS size does not fix (986 CSS px at 125% is
+1232 or 1233 pixels) and ``visualViewport`` does: they must be what the content the page reads there gives with the frame of the capture
+(``_restored_window_sizes.py``).
+
 NO NUMBER OF RETAIL IS TYPED HERE: ``ci/retail-restored-window.json`` is read from the retail capture by ``scripts/extract_retail_restored_window.py``
 (retail Firefox 159 on a 1920x1080 panel at 100, 125, 150 and 175%). Each size the capture has is asked for as a viewport, at the start of a context and
 with ``set_viewport_size``, and the page reads the same inner size, outer size, ``screenX``/``screenY`` and ``mozInnerScreenX``/``Y``. A change of
@@ -19,13 +23,14 @@ from pathlib import Path
 
 import pytest
 from _fission_frames import Sites
+from _restored_window_sizes import outer_sizes, round_half_up
 from _window_origin import DEADLINE_S, settled, wait_for
 
 pytestmark = pytest.mark.e2e
 
 RETAIL = json.loads((Path(__file__).resolve().parent.parent / "ci" / "retail-restored-window.json").read_text(encoding="utf-8"))
 SCALES = sorted(RETAIL["scales"])
-EXACT = ("iw", "ih", "ow", "oh", "sx", "sy")
+EXACT = ("iw", "ih", "sx", "sy")
 #: ``mozInnerScreenX``/``Y`` are fractions of a CSS pixel at a fractional scale.
 NEAR = ("mx", "my")
 
@@ -36,7 +41,8 @@ visualViewport.addEventListener('resize', () => __events.push('visualViewport.re
 </script>"""
 
 READ = """() => ({iw: innerWidth, ih: innerHeight, ow: outerWidth, oh: outerHeight, sx: screenX, sy: screenY,
-                  mx: mozInnerScreenX, my: mozInnerScreenY, events: window.__events.slice()})"""
+                  mx: mozInnerScreenX, my: mozInnerScreenY, vw: visualViewport.width, vh: visualViewport.height,
+                  events: window.__events.slice()})"""
 
 
 def _rows(scale):
@@ -52,10 +58,16 @@ def _launch(firefox_binary, scale):
     return InvisiblePlaywright(seed=42, pin=pin, binary_path=firefox_binary, headless=True, humanize=False)
 
 
-def _check(reading, row, label):
-    seen = "; read %r, retail %r" % ({k: reading[k] for k in EXACT + NEAR}, {k: row[k] for k in EXACT + NEAR})
+def _check(reading, rows, row, label):
+    shown = EXACT + ("ow", "oh") + NEAR
+    seen = "; read %r, retail %r" % ({k: reading[k] for k in shown}, {k: row[k] for k in shown})
     for name in EXACT:
         assert reading[name] == row[name], "%s: %s differs%s" % (label, name, seen)
+    assert (round_half_up(reading["vw"]), round_half_up(reading["vh"])) == (reading["iw"], reading["ih"]), "%s: visualViewport %r x %r%s" % (
+        label, reading["vw"], reading["vh"], seen)
+    widths, heights = outer_sizes(rows, row, content=(reading["vw"], reading["vh"]))
+    assert reading["ow"] in widths, "%s: ow is none of %r%s" % (label, sorted(widths), seen)
+    assert reading["oh"] in heights, "%s: oh is none of %r%s" % (label, sorted(heights), seen)
     for name in NEAR:
         assert reading[name] == pytest.approx(row[name], abs=0.01), "%s: %s differs%s" % (label, name, seen)
 
@@ -71,7 +83,7 @@ def test_a_context_with_a_viewport_opens_a_restored_window(firefox_binary, scale
                     page = context.new_page()
                     page.goto(sites.url("A", "/page"), wait_until="load", timeout=30000)
                     reading = settled(page, lambda page=page: page.evaluate(READ))
-                    _check(reading, row, "scale %s, new_context(viewport=%sx%s)" % (scale, row["iw"], row["ih"]))
+                    _check(reading, RETAIL["scales"][scale], row, "scale %s, new_context(viewport=%sx%s)" % (scale, row["iw"], row["ih"]))
                 finally:
                     context.close()
 
@@ -90,7 +102,7 @@ def test_set_viewport_size_restores_the_window_with_one_resize(firefox_binary, s
                 wait_for(page, lambda: page.evaluate("() => window.__events.includes('visualViewport.resize')"), DEADLINE_S)
                 reading = settled(page, lambda: page.evaluate(READ))
                 label = "scale %s, set_viewport_size %sx%s (%s)" % (scale, row["iw"], row["ih"], step)
-                _check(reading, row, label)
+                _check(reading, RETAIL["scales"][scale], row, label)
                 retail = [kind for kind in row["events"] if not kind.startswith("media.")]
                 assert reading["events"] == retail, "%s: the page saw %r, retail sees %r" % (label, reading["events"], retail)
 
@@ -109,7 +121,7 @@ def test_a_client_viewport_restores_only_its_own_windows(firefox_binary, scale):
                     page = context.new_page()
                     page.goto(sites.url("A", "/page"), wait_until="load", timeout=30000)
                     reading = settled(page, lambda: page.evaluate(READ))
-                    return {name: reading[name] for name in EXACT + NEAR}
+                    return {name: reading[name] for name in EXACT + ("ow", "oh") + NEAR}
                 finally:
                     context.close()
 
@@ -120,7 +132,7 @@ def test_a_client_viewport_restores_only_its_own_windows(firefox_binary, scale):
                 for tab in ("first", "second"):
                     page = context.new_page()
                     page.goto(sites.url("A", "/page"), wait_until="load", timeout=30000)
-                    _check(page.evaluate(READ), row, "scale %s, %s tab of a context with a viewport" % (scale, tab))
+                    _check(page.evaluate(READ), RETAIL["scales"][scale], row, "scale %s, %s tab of a context with a viewport" % (scale, tab))
                 after = declared()
                 assert after == before, "scale %s: the declared viewport reads %r after a client viewport, %r before" % (scale, after, before)
             finally:

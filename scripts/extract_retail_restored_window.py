@@ -4,7 +4,9 @@ ci/retail-restored-window.json.
 
 ``<captures>/restored/<run>/restored-window-dpr<scale>/restored.json`` holds one step per thing done to the window; each step has the page's
 reading after it (``page``) and the events the page saw (``events``). The steps extracted are the ones whose window is in the normal state and
-whose page fits the screen: the sizes a client can ask for as a viewport. ``build.json`` next to it names the browser. One command
+whose page fits the screen: the sizes a client can ask for as a viewport. Beside what the page reads, a row keeps the page's device pixel
+ratio and its visual viewport (together they give the content in device pixels, which a CSS width alone does not) and the height of Firefox's
+bar (``bar``), so that what the window has around its content is read from the capture too. ``build.json`` next to it names the browser. One command
 regenerates the file, and the same without ``--write`` compares the committed file with the capture:
 
     python scripts/extract_retail_restored_window.py --captures <captures>/captures --run 51382518687 --commit <captures commit> --write
@@ -25,6 +27,7 @@ PANEL = (1920, 1080)
 #: The steps that leave a restored window with a page inside the screen; ``first`` is restored only on a screen where Firefox does not open maximized.
 STEPS = ("first", "restore", "smaller", "bigger", "resize_to_small")
 FIELDS = ("iw", "ih", "ow", "oh", "sx", "sy", "mx", "my")
+DEVICE_FIELDS = ("dpr", "vw", "vh")
 
 
 class ExtractError(Exception):
@@ -43,7 +46,8 @@ def rows_of(capture: Dict[str, Any], where: str) -> Dict[str, Dict[str, Any]]:
         if state != "normal":
             continue
         try:
-            row = {name: found["page"][name] for name in FIELDS}
+            row = {name: found["page"][name] for name in FIELDS + DEVICE_FIELDS}
+            row["bar"] = found["chrome"]["toolboxH"]
             row["events"] = [event["type"] for event in found["events"]]
         except (KeyError, TypeError):
             raise ExtractError("%s: the step %s lacks a reading" % (where, step))
