@@ -84,4 +84,4 @@ jobs:
       - name: The resolver lines of the lab names
         if: always()
         run: |
-          grep -haE "_https\.|lab\.|HandleTimeout|MaybeRetry|DoRetry|Retry TRR|skip reason|TRR::|TRRQuery|CompleteLookup" "$RUNNER_TEMP"/dnslog* | grep -avE "mozilla|googleapis|detectportal|example\.org" | head -1500 || true
+          grep -haE "\.test|HandleTimeout|MaybeRetry|DoRetry|Retry TRR|skip reason|TRR::|TRRQuery|CompleteLookup" "$RUNNER_TEMP"/dnslog* | grep -avE "mozilla|googleapis|detectportal|example\.org" | head -1500 || true
