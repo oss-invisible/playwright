@@ -17,6 +17,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   value was ignored without a word and a page read the seed's screen. Leave `screen` out, or pin the screen at launch.
 
 ### Fixed
+- `storage_state()` answers U+FFFD for a surrogate that has no pair in a `localStorage` name or value, as Playwright does.
 - A cookie from `context.cookies()` or `storage_state()` has Playwright's fields only, so `add_cookies` takes it back. It carried two
   more, and adding it again failed with an error.
 - A cookie whose `sameSite` is "None" and that is not `secure` is set with no SameSite attribute. `cookies()` reports a cookie that has no
