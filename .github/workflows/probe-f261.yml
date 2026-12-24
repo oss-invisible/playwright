@@ -8,7 +8,11 @@ permissions:
 env:
   GITHUB_TOKEN: ${{ github.token }}
 jobs:
+  core:
+    uses: ./.github/workflows/core-on-index.yml
   probe:
+    needs: core
+    if: needs.core.outputs.available == 'true'
     name: ours windows ${{ matrix.shard }}
     runs-on: windows-latest
     env:
@@ -47,6 +51,10 @@ jobs:
             local-requirements.txt
             requirements.txt
           sparse-checkout-cone-mode: false
+      - name: the core built from the branch (a branch round whose pin is not on the index yet)
+        uses: ./.github/actions/core-from-branch
+        with:
+          artifact: ${{ needs.core.outputs.artifact }}
       - name: The client of the side
         env:
           GITHUB_TOKEN: ""  # the requirements of the downloaded suite are installed here
@@ -66,8 +74,8 @@ jobs:
       - name: The engine of the round
         uses: ./.github/actions/engine
         with:
-          core-source: index
-          core-sha: ''
+          core-source: ${{ needs.core.outputs.source }}
+          core-sha: ${{ needs.core.outputs.core_sha }}
       - name: 600 runs of the test
         timeout-minutes: 15
         run: |
