@@ -12,8 +12,8 @@ popup has said it has the focus goes to the popup.
 
 The popup may receive the keyup before it has said it has the focus, and retail does: with the machine loaded (two busy processes
 per CPU, 60 rounds a case, run 51578689240 of oss-invisible/playwright) a tab with a key held 20 ms gave the popup the keyup before
-its focus and before the opener's blur in 12 rounds of 120; a window with 100 to 300 ms gave it after both in all 191 rounds that
-reached the popup. The key message is sent at input priority (``dom/ipc/PBrowser.ipdl:782-784``) and the activation that brings the
+its focus and before the opener's blur in 12 rounds of 120; a window with 100 to 300 ms gave it after both in all 191 rounds in
+which only the keyup reached the popup (2 more, where it also got the keydown, are not counted). The key message is sent at input priority (``dom/ipc/PBrowser.ipdl:782-784``) and the activation that brings the
 focus at normal priority (``PBrowser.ipdl:666-668``), so in the content process the key can overtake it.
 
 Red on the engine that chooses who receives a release when the command's turn comes: that turn is after the keydown's handler, so the
