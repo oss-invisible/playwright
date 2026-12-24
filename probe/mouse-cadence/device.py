@@ -19,8 +19,18 @@ class MOUSEINPUT(ctypes.Structure):
                 ("time", w.DWORD), ("dwExtraInfo", ctypes.c_size_t)]
 
 
+class KEYBDINPUT(ctypes.Structure):
+    _fields_ = [("wVk", w.WORD), ("wScan", w.WORD), ("dwFlags", w.DWORD), ("time", w.DWORD),
+                ("dwExtraInfo", ctypes.c_size_t)]
+
+
+class _UNION(ctypes.Union):
+    _fields_ = [("mi", MOUSEINPUT), ("ki", KEYBDINPUT)]
+
+
 class INPUT(ctypes.Structure):
-    _fields_ = [("type", w.DWORD), ("mi", MOUSEINPUT)]
+    _anonymous_ = ("u",)
+    _fields_ = [("type", w.DWORD), ("u", _UNION)]
 
 
 def setup() -> None:
@@ -36,7 +46,24 @@ def now_ms() -> float:
 
 
 def send(dx: int = 0, dy: int = 0, flags: int = MOVE) -> None:
-    item = INPUT(0, MOUSEINPUT(dx, dy, 0, flags, 0, 0))
+    item = INPUT(type=0)
+    item.mi = MOUSEINPUT(dx, dy, 0, flags, 0, 0)
+    _send(item)
+
+
+def wheel(delta: int = -120) -> None:
+    item = INPUT(type=0)
+    item.mi = MOUSEINPUT(0, 0, delta & 0xFFFFFFFF, 0x0800, 0, 0)
+    _send(item)
+
+
+def key(up: bool, vk: int = 0x41) -> None:
+    item = INPUT(type=1)
+    item.ki = KEYBDINPUT(vk, user32.MapVirtualKeyW(vk, 0), 2 if up else 0, 0, 0)
+    _send(item)
+
+
+def _send(item: INPUT) -> None:
     if user32.SendInput(1, ctypes.byref(item), ctypes.sizeof(INPUT)) != 1:
         raise OSError(f"SendInput failed: {ctypes.get_last_error()}")
 

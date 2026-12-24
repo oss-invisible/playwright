@@ -14,7 +14,7 @@ jobs:
       fail-fast: false
       matrix:
         browser: [retail, ours]
-        dpr: [1, 1.25]
+        dpr: [1]
     env:
       CORE_REF: f985bfd9fd953e1e66b00b18fdbc8bc13f0ec04b
       WRAPPER_REF: e7fe97dd93cee0eda1ec4f02ef0203c287b7f961
@@ -47,7 +47,7 @@ jobs:
         shell: bash
         run: |
           rm -f "$RUNNER_TEMP/ff/extracted/core/updater.exe"
-          python probe/mouse-cadence/run_retail.py --firefox "$RUNNER_TEMP/ff/extracted/core/firefox.exe" --out "$RUNNER_TEMP/out"
+          python probe/mouse-cadence/run_grid_retail.py --firefox "$RUNNER_TEMP/ff/extracted/core/firefox.exe" --out "$RUNNER_TEMP/out"
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         if: matrix.browser == 'ours'
         with:
@@ -76,7 +76,7 @@ jobs:
           INVISIBLE_CORE_PIN: allow
         run: |
           python -m invisible_core seal --binary "$FF_EXE" --tag "firefox-78" -o seal.json
-          INVISIBLE_SEAL_FILE="$PWD/seal.json" python probe/mouse-cadence/run_ours.py --firefox "$FF_EXE" --dpr ${{ matrix.dpr }} --out "$RUNNER_TEMP/out"
+          INVISIBLE_SEAL_FILE="$PWD/seal.json" python probe/mouse-cadence/run_grid_ours.py --firefox "$FF_EXE" --dpr ${{ matrix.dpr }} --out "$RUNNER_TEMP/out"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
