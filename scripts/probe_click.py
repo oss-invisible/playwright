@@ -25,6 +25,19 @@ class Handler(BaseHTTPRequestHandler):
 
 
 STEPS = {}
+_SLEEP = time.sleep
+
+
+def sleep(seconds):
+    start = time.perf_counter()
+    _SLEEP(seconds)
+    if threading.current_thread() is threading.main_thread():
+        at = sys._getframe(1)
+        key = "sleep %s:%d %s" % (os.path.basename(at.f_code.co_filename), at.f_lineno, at.f_code.co_name)
+        STEPS[key] = STEPS.get(key, 0.0) + (time.perf_counter() - start) * 1000
+
+
+time.sleep = sleep
 
 
 def timed(cls, name):
@@ -68,6 +81,7 @@ def ours(url):
             row = dict(STEPS)
             stamps = dict(page.evaluate("() => window.log"))
         row["total"] = total
+        row["total minus sleeps"] = total - sum(v for k, v in row.items() if k.startswith("sleep "))
         row["total minus pause"] = total - row.get("_settle_before_press", 0.0)
         row["page mousedown to click"] = stamps["click"] - stamps["mousedown"]
         print("SEED %d %s" % (seed, {k: round(v, 1) for k, v in sorted(row.items())}), flush=True)
