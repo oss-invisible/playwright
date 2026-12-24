@@ -1035,7 +1035,10 @@ def run_clean(leg: str, out: Path, engine_tag: str, visits: list, published: tup
     try:
         binary, seal, python = split_published(published or fetch_published(engine_tag, work))
         machine = make_machine(visits, out, work, python)
-        _, problems = _dump_visits(engine_tag + "-clean", binary, seal, leg, visits, work, out, clean_name(engine_tag), machine=machine, **({"python": python} if python else {}))
+        notes: list = []
+        _, problems = _dump_visits(engine_tag + "-clean", binary, seal, leg, visits, work, out, clean_name(engine_tag), notes=notes, machine=machine, **({"python": python} if python else {}))
+        for note in notes:
+            print("NOTE " + note)
     except SystemExit:
         raise
     except Exception as e:  # noqa: BLE001 - said, not raised: this is a by-product
