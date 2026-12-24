@@ -7484,6 +7484,7 @@
   "defect": "with a window of another application in front of the desktop, a popup window was shown without being activated: it heard no focus, the opener no blur, and a key let go then reached the opener",
   "fix": "oss-invisible/firefox_antidetect_patch@33bf397e4cd7c3bead1763d973d1009453afcacc",
   "pr": "oss-invisible/playwright#0",
+  "why_os": "Windows only: the defect is nsWindow::CanTakeFocus (widget/windows) reading the foreground window of a Windows desktop, code no Linux build has; red on the old engine measured on Windows (run 51601216113, job 159490512283)",
   "added": "2026-12-24"
  },
  {
