@@ -392,10 +392,10 @@ def walk(driver, sites, top: str) -> dict:
                 return False
 
         ok = wait_until(holds, 60, lambda: driver.wait_for_timeout(200))
-        assert ok, "%s never held: state %r, roads %r, popup [focused now, what it saw] %r, top [focused now, what it saw] %r, frames %r, last error %r" % (
+        assert ok, "%s never held: state %r, roads %r, popup [focused now, visibility, what it saw] %r, top [focused now, visibility, what it saw] %r, frames %r, last error %r" % (
             expression, driver.eval("window.__state || null"), driver.eval("Object.keys(window.__reads || {})"),
-            driver.eval("window.__popup && !window.__popup.closed ? [window.__popup.document.hasFocus(), window.__popup.__diag || null] : null"),
-            driver.eval("[document.hasFocus(), window.__diag || null]"),
+            driver.eval("window.__popup && !window.__popup.closed ? [window.__popup.document.hasFocus(), window.__popup.document.visibilityState, window.__popup.__diag || null] : null"),
+            driver.eval("[document.hasFocus(), document.visibilityState, window.__diag || null]"),
             driver.eval("[...document.querySelectorAll('iframe')].map(f => { const name = f.getAttribute('src') || (f.hasAttribute('srcdoc') ? 'srcdoc' : 'blank'); "
                         "try { return [name, f.contentDocument.hasFocus(), f.contentWindow.__diag || null]; } catch (e) { return [name, 'another origin']; } })"),
             errors[-1:])
