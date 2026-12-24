@@ -15,8 +15,10 @@ import psutil
 
 import _load
 
+VARIANT = os.environ.get("MEM_VARIANT", "full")
+
 STEP, POINTS = 5, 11
-KEYS = ("all_memory", "browser_memory")
+KEYS = ("all_memory", "browser_memory", "parent_memory")
 OUT = os.path.join(os.environ["RUNNER_TEMP"], "invpw-evidence", "mem")
 
 
@@ -45,6 +47,25 @@ def processes():
         except psutil.Error:
             pass
     return out
+
+
+def cycle(browser, base, proxy):
+    """One context of the variant: what it does between new_context and close is the only difference."""
+    if VARIANT in ("full", "full77"):
+        _load.context_cycle(browser, base)
+        return
+    context = browser.new_context(proxy=proxy) if proxy else browser.new_context()
+    try:
+        if VARIANT != "nopage":
+            page = context.new_page()
+            if VARIANT == "route":
+                page.route("**/again*", lambda route: route.continue_())
+                page.goto(base + "/again")
+            elif VARIANT != "blank":
+                page.goto(base + "/")
+                page.wait_for_selector("body[data-data]")
+    finally:
+        context.close()
 
 
 def report(tag, minimize):
@@ -96,32 +117,39 @@ def diff(title, first, last):
     print("--- %s: %d reports -> %d" % (title, len(first), len(last)), flush=True)
     for key in sorted(set(a) | set(b), key=lambda k: -abs(b[k] - a[k]))[:35]:
         print("  %+14d  (%d -> %d)  %s | %s" % (b[key] - a[key], a[key], b[key], key[0], key[1]))
+    print("  -- Main Process, what grew most:")
+    for key in sorted((k for k in set(a) | set(b) if k[0].startswith("Main Process")), key=lambda k: a[k] - b[k])[:25]:
+        if b[key] > a[key]:
+            print("  main %+14d  (%d -> %d)  %s" % (b[key] - a[key], a[key], b[key], key[1]))
     for word in ("ghost", "detached"):
         for key in sorted(b):
             if word in key[1] and b[key]:
                 print("  %s: %s | %s = %d (first %d)" % (word, key[0], key[1], b[key], a[key]))
 
 
-def main():
+def main(proxy=None, stun=None):
     os.makedirs(OUT, exist_ok=True)
-    binary = os.environ["INVPW_BINARY_PATH"]
+    binary = os.environ.get("INVPW_BINARY_PATH")
+    print("=== variant %s" % VARIANT, flush=True)
     slopes = {}
     with _load.Site() as base:
 
         def session(tag):
             def use(launch):
-                with launch() as browser:
+                extra = {"udp_stun_servers": stun} if stun and tag.startswith("ours") else {}
+                with launch(**extra) as browser:
                     for _ in range(5):
-                        _load.context_cycle(browser, base)
+                        cycle(browser, base, proxy)
                     points, held = [], []
                     reports = {}
                     for number in range(POINTS):
                         if number:
                             for _ in range(STEP):
-                                _load.context_cycle(browser, base)
+                                cycle(browser, base, proxy)
                         sample = _load.sample()
                         points.append(sample)
                         held.append(processes())
+                        sample["parent_memory"] = held[-1]["firefox parent"]
                         print("%s point %2d contexts %2d all %d browser %d" % (tag, number, number * STEP, sample["all_memory"], sample["browser_memory"]), flush=True)
                         if os.name != "nt" and number in (0, POINTS - 1):
                             reports[number] = report("%s-p%d" % (tag, number), False)
@@ -139,7 +167,7 @@ def main():
             return use
 
         for index, side in enumerate(_load.SIDES):
-            _load.on_side(side, binary, session("%s%d" % (side, index // 2 + 1)))
+            _load.on_side(side, None if VARIANT == "full77" else binary, session("%s%d" % (side, index // 2 + 1)))
     for (tag, key), (low, median, high) in sorted(slopes.items()):
         print("SLOPE %-7s %-15s low %12d median %12d high %12d bytes per context" % (tag, key, low, median, high))
 

@@ -139,7 +139,13 @@ jobs:
   # branch protection read.
 
   mem-linux:
-    name: mem-linux
+    name: mem-linux-${{ matrix.variant }}
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [nopage, blank, response, route, proxy, full77]
+    env:
+      MEM_VARIANT: ${{ matrix.variant }}
     needs: [core-on-index, linux-deps-e2e]
     runs-on: ubuntu-24.04
     timeout-minutes: 50
@@ -184,6 +190,7 @@ jobs:
         shell: bash
         run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
       - name: The engine of the candidate of reading 4 (run 51519461973), with its core
+        if: matrix.variant != 'full77'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -209,14 +216,28 @@ jobs:
       - name: The GeoIP database (made by the repository, same bytes every run)
         shell: bash
         run: python scripts/ci_lab_geoip.py build
+      - name: The published 77 (wrapper and its engine) in place of the branch
+        if: matrix.variant == 'full77'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python -m pip install --force-reinstall "invisible-playwright==77.65.2"
+          python -m invisible_playwright fetch
       - name: memory probe
         timeout-minutes: 35
-        run: xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" env PYTHONPATH=tests PYTHONUNBUFFERED=1 INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u tests/_mem_probe.py
+        if: matrix.variant != 'full77'
+        run: xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" env PYTHONPATH=tests PYTHONUNBUFFERED=1 INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest -s -q -p no:cacheprovider tests/test_zz_mem_probe_e2e.py
+      - name: memory probe (77)
+        if: matrix.variant == 'full77'
+        timeout-minutes: 35
+        run: xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" env PYTHONPATH=tests PYTHONUNBUFFERED=1 python -u tests/_mem_probe.py
       - name: Upload the reports
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: mem-mem-linux
+          name: mem-${{ matrix.variant }}
           path: ${{ runner.temp }}/invpw-evidence/mem
           if-no-files-found: ignore
           retention-days: 14
