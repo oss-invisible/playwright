@@ -2117,7 +2117,7 @@
   "os": [
    "linux"
   ],
-  "min_tests": 156,
+  "min_tests": 159,
   "exact": true,
   "tests": [
    "tests/test_a_call_in_flight_at_a_close_raises_playwrights_error_e2e.py",
@@ -2160,7 +2160,10 @@
    "tests/test_the_association_is_ready_when_the_peerconnection_is_born_e2e.py",
    "tests/test_the_browser_starts_with_a_home_it_cannot_write_linux_e2e.py",
    "tests/test_the_first_gesture_after_a_navigation_reaches_the_new_page_e2e.py",
+   "tests/test_the_font_names_are_those_of_retail_e2e.py",
    "tests/test_the_release_of_a_gesture_leaves_the_popup_in_front_e2e.py",
+   "tests/test_the_synthetic_bold_is_that_of_retail_e2e.py",
+   "tests/test_the_text_metrics_are_those_of_retail_e2e.py",
    "tests/test_two_pages_driven_together_get_their_own_releases_e2e.py",
    "tests/test_web_font_vertical_metrics_are_directwrite_e2e.py",
    "tests/test_webgl_declared_parameters_e2e.py",
@@ -3027,7 +3030,7 @@
   "marker": "e2e",
   "needs_root": false,
   "linux_twin": "wrapper.e2e.suite.linux.1",
-  "note": "The font names a page asks and the canvas text metrics, on ours and on retail Firefox 159 on the same Windows, and the CSS generics against the record of that retail, on a windows-11-arm runner: the font files of its image are those of the reference set, and the engine there is the x64 one in emulation. Linux has no retail reference for Windows text.",
+  "note": "The font names a page asks and the canvas text metrics, on ours and on retail Firefox 159 on the same Windows, and the CSS generics against the record of that retail, on a windows-11-arm runner: the font files of its image are those of the reference set, and the engine there is the x64 one in emulation. On Linux the font names, synthetic bold and text metrics compare with the record of that retail (tests/data) in the whole suite.",
   "run": "suite_run"
  },
  {

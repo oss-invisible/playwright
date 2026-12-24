@@ -11,11 +11,13 @@ Both are read after retail's font loader has run (a name that is a family plus a
 from __future__ import annotations
 
 import http.server
+import sys
 import threading
 from typing import Any, Dict
 
 import pytest
 from _font_loader import LOCAL_JS, load_fonts, read
+from _retail_record import check_the_fonts_of_this_windows, keep_reading, kept, ours_alone, record_for
 from _retail_reference import Driver, run_retail_twin
 from _stock_twin import BrokenControl
 
@@ -114,9 +116,26 @@ def _measure(driver: Driver, url: str) -> Dict[str, Any]:
             "optical": [read(driver, "readOptical", OPTICAL, OPTICAL_SIZES) for _ in range(reads)]}
 
 
+def _reading(measured: Dict[str, Any]) -> Dict[str, Any]:
+    return {k: measured[k] for k in ("present", "bold", "optical")}
+
+
+def _same(record: Dict[str, Any], live: Dict[str, Any]) -> bool:
+    """The optical sizes of retail change between reads: the record and the live reads must share an answer for each of them."""
+    return (record["present"], record["bold"]) == (live["present"], live["bold"]) and all(
+        {read[k] for read in record["optical"]} & {read[k] for read in live["optical"]} for k in live["optical"][0])
+
+
 def test_the_synthetic_bold_and_the_optical_sizes_are_those_of_retail(firefox_binary, monkeypatch, page_url):
     monkeypatch.setenv("MOZ_REMOTE_ALLOW_SYSTEM_ACCESS", "1")
-    retail, ours = run_retail_twin(CASE, firefox_binary, lambda driver: _measure(driver, page_url))
+    if sys.platform == "win32":
+        fonts = check_the_fonts_of_this_windows(firefox_binary)
+        retail, ours = run_retail_twin(CASE, firefox_binary, lambda driver: _measure(driver, page_url))
+        keep_reading("synthetic_bold_retail_159", fonts, _reading(retail))
+        stale = kept("synthetic_bold_retail_159")
+        assert stale is None or _same(stale["reading"], _reading(retail)), "tests/data/synthetic_bold_retail_159.json is not what retail reads here: take the file of this run's evidence"
+    else:
+        retail, ours = record_for("synthetic_bold_retail_159", firefox_binary), ours_alone(CASE, firefox_binary, lambda driver: _measure(driver, page_url))
 
     # Known-bad control: a family retail does not have would be the monospace fallback on both sides, equal and meaningless.
     absent = [family for family, present in retail["present"].items() if not present]
