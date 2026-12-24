@@ -6172,6 +6172,17 @@
   "added": "2026-12-24"
  },
  {
+  "test": "tests/test_scratch_branches_start_no_round.py::test_branch_round_ignores_the_scratch_branches_and_no_real_branch",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a branch round started on probes and on the branches that ask for the engine of the next line, red by construction and ahead of the critical jobs in the queue",
+  "fix": "oss-invisible/playwright@fb707b1741ab997f2f37739ed21ac66e5070c494",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
+ },
+ {
   "test": "tests/test_the_close_returns_when_the_browser_has_exited_e2e.py::test_a_close_behind_an_unanswered_ping_destination_waits_for_no_process_of_a_sender",
   "os": [
    "linux",
