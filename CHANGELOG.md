@@ -17,6 +17,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   value was ignored without a word and a page read the seed's screen. Leave `screen` out, or pin the screen at launch.
 
 ### Fixed
+- A cookie from `context.cookies()` or `storage_state()` has Playwright's fields only, so `add_cookies` takes it back. It carried two
+  more, and adding it again failed with an error.
 - On Windows every launch left one job object handle open in the client for as long as the process lived. A closed launch now leaves
   none.
 - With `humanize`, a click, double click, hover, check or uncheck on an element below the fold, or one that appears after the call,
