@@ -2822,13 +2822,13 @@ class FrameDispatcher(Dispatcher):
         """`InjectedScript.call` of the core as a chain: the value, or the objectId."""
         injected = self.injected
         values = [v if isinstance(v, dict) and ("objectId" in v or "value" in v) else {"value": v} for v in values]
-        context, script = yield from self._utility_world(frame_id)
         try:
+            context, script = yield from self._utility_world(frame_id)
             remote = yield Call(injected, context, declaration, [{"objectId": script}] + values, by_value)
         except ContextDestroyed:
             if any("objectId" in v for v in values):
                 raise
-            # The world went under a read: the core makes it again in the next one, waiting.
+            # The world went under a read, or under the script being built: the core makes it again, waiting.
             return (yield Blocking(functools.partial(injected.call, frame_id, declaration, *values, by_value=by_value)))
         return remote.get("value") if by_value else remote.get("objectId")
 

@@ -530,8 +530,6 @@ tests.async.test_frames::test_frame_element_throw_when_detached[firefox]	linux	F
 tests.async.test_frames::test_frame_element_throw_when_detached[firefox]	windows	F178g
 tests.async.test_frames::test_frame_name[firefox]	linux	F215
 tests.async.test_frames::test_frame_name[firefox]	windows	F215
-tests.async.test_frames::test_strict_mode[firefox]	linux	F178f
-tests.async.test_frames::test_strict_mode[firefox]	windows	F178f
 tests.async.test_geolocation::test_should_throw_when_invalid_longitude[firefox]	linux	F178f
 tests.async.test_geolocation::test_should_throw_when_invalid_longitude[firefox]	windows	F178f
 tests.async.test_geolocation::test_should_use_context_options_for_popup[firefox]	linux	F178-2

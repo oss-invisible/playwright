@@ -20,7 +20,7 @@ import time
 import pytest
 
 from invisible_core.juggler.connection import Connection
-from invisible_core.juggler.injected import CALLER_WORLD, UTILITY_WORLD, InjectedScript
+from invisible_core.juggler.injected import CALLER_WORLD, UTILITY_WORLD, ContextDestroyed, InjectedScript
 from invisible_playwright._juggler.dispatcher import Server
 from invisible_playwright._juggler.server import FrameDispatcher
 from invisible_playwright._juggler.transport import InProcessTransport
@@ -443,3 +443,38 @@ def test_a_strict_query_of_the_document_says_so_to_the_page(session, method):
     session.engine.answer(nothing(command))
     session.reply()
     assert command["params"]["args"][-1] == {"value": True}, command["params"]
+
+
+def a_world_that_goes_once(injected):
+    """`handle()` of the utility world raises `ContextDestroyed` the first time: the document moved while the script was built."""
+    built, gone = injected.handle, []
+
+    def handle(frame_id):
+        if not gone:
+            gone.append(frame_id)
+            raise ContextDestroyed("Execution context was destroyed, most likely because of a navigation")
+        return built(frame_id)
+
+    injected.handle = handle
+    return gone
+
+
+def test_a_query_answers_when_the_world_goes_while_its_script_is_built(session):
+    gone = a_world_that_goes_once(session.injected)
+    session.ask(1, "queryCount", {"selector": "div"})
+    command = session.engine.next()
+    session.engine.answer(number(command, 3))
+    reply = session.reply()
+    assert gone == ["one"] and reply.get("result") == {"value": 3}, reply
+
+
+def test_a_query_of_an_element_is_refused_when_its_world_goes(session):
+    """An objectId is of the world that is gone: asking again in a new one would answer about another document."""
+    a_world_that_goes_once(session.injected)
+    chain = session.frames["one"]._in_utility("one", "() => 0", [{"objectId": "scope"}], True)
+    step = next(chain)
+    with pytest.raises(ContextDestroyed) as error:
+        step.now()
+    with pytest.raises(ContextDestroyed):
+        chain.throw(error.value)
+
