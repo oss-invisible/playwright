@@ -73,6 +73,7 @@ def _read(folder: Path, name: str) -> Dict[str, Any]:
         "speculative": sum(1 for line in text.splitlines() if "::SpeculativeConnect [ci=" in line and name in line),
         "refused": len(refused),
         "alive": len(alive),
+        "alive_by_set": len(set(refused) - {m.group("at") for m in GONE.finditer(text)}),
         "by_kind_and_address": dict(Counter("%s %s%s" % ("udp" if at in udp else "tcp", address, " alive" if at in alive else "") for at, address in refused.items())),
     }
 
@@ -105,7 +106,8 @@ def _logs(tmp_path: Path, monkeypatch: Any, which: str) -> Path:
     return folder
 
 
-def test_a_preconnect_to_a_local_address_keeps_its_attempt_where_declared(tmp_path, monkeypatch):
+@pytest.mark.parametrize("rep", range(8))
+def test_a_preconnect_to_a_local_address_keeps_its_attempt_where_declared(rep, tmp_path, monkeypatch):
     lab = Lab(tmp_path)
     folders: List[Path] = []
     read: Dict[str, Dict[str, Any]] = {}
@@ -149,6 +151,7 @@ def test_a_preconnect_to_a_local_address_keeps_its_attempt_where_declared(tmp_pa
             assert read[cell]["refused"], "%s never refused the preconnect to the local address, so there is nothing to count: %s" % (cell, read)
         assert lab.doh.queries_for(name), "behind the proxy the session never resolved the name, so it had no local address to refuse: %s" % read
         assert {cell: bool(seen["alive"]) for cell, seen in read.items()} == KEEPS, "a cell changed sign, declared %s: %s" % (KEEPS, read)
+        assert False, "PROBE %d %s" % (rep, read)
     finally:
         lab.close()
         for folder in folders:
