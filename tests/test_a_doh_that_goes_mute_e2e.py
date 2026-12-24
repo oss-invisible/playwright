@@ -1,7 +1,7 @@
 """A DoH that answered when the road was born and does not any more, on the three forms a road of a proxy can take.
 
 Behind a proxy the browser resolves with the DoH of the session through that proxy (retail Firefox does not do DoH there), so a DoH that goes mute after birth is a fault only
-we can have. On a road with a name form the connection goes on by name after the time of a lookup of the mode 2; on a road that takes both forms through SOCKS5 the two rounds of
+we can have. On a road with a name form a late lookup has the DoH of the road confirmed again, and the connection goes on by name within the time of a lookup plus the time of a confirmation; on a road that takes both forms through SOCKS5 the two rounds of
 a connection have half the time of the TRR-only mode each, the navigation ends with the error of a name in that time and not in twice that, and the road goes by name from
 the next connection. A DoH that is healthy and slow is not an error."""
 from __future__ import annotations
@@ -16,17 +16,19 @@ from _doh_servers import DohGateway, confirmation_ns
 from _http_proxy import HttpProxy
 from _lab_pki import LabCa, add_ca_to_profile
 from _socks_servers import EXIT, declare_exit, forget_exit
-from test_doh_through_the_proxy_e2e import (_demand_the_trap, _launch, _road_of_the_launch, _text, _why)
+from test_doh_through_the_proxy_e2e import (PREFS_AS_THE_PRODUCT, _demand_the_trap, _launch, _road_of_the_launch, _text, _why)
 
 pytestmark = [pytest.mark.e2e, pytest.mark.wall_clock, pytest.mark.usefixtures("the_udp_line")]
 
-#: The times of a lookup, from modules/libpref/init/StaticPrefList.yaml: network.trr.request_timeout_ms (1500, :16240) and network.trr.request_timeout_mode_trronly_ms (30000, :16246).
+#: The times, from modules/libpref/init/StaticPrefList.yaml: network.trr.request_timeout_ms (1500, :16240), network.trr.request_timeout_mode_trronly_ms (30000, :16246) and
+#: network.trr.confirmation_timeout_ms (6000, :16259), the one time of the confirmation of a road.
 ROUND_S = 1.5
+CONFIRMATION_S = 6.0
 TRR_ONLY_S = 30.0
-#: A threshold sits half way between what the engine takes and the nearest wrong time, so that only a different behaviour crosses it. By name: two rounds of ROUND_S (the HTTPS record, then
-#: the address) against one round of half the TRR-only time, the time of a road that needs the address. Both forms: two rounds of TRR_ONLY_S / 2 against one round (below) and against two
+#: A threshold sits half way between what the engine takes and the nearest wrong time, so that only a different behaviour crosses it. By name: a late lookup is noticed after ROUND_S and the
+#: road waits for the verdict of the confirmation, at most CONFIRMATION_S, against one round of half the TRR-only time, the time of a road that needs the address. Both forms: two rounds of TRR_ONLY_S / 2 against one round (below) and against two
 #: rounds of TRR_ONLY_S (above, what the engine did before the fix).
-BY_NAME_S = (2 * ROUND_S + TRR_ONLY_S / 2) / 2
+BY_NAME_S = (ROUND_S + CONFIRMATION_S + TRR_ONLY_S / 2) / 2
 BOTH_FORMS_S = ((TRR_ONLY_S / 2 + TRR_ONLY_S) / 2, (TRR_ONLY_S + 2 * TRR_ONLY_S) / 2)
 
 
@@ -95,7 +97,8 @@ class _Session:
         self.profile = self.tmp_path / "profile"
         for line in add_ca_to_profile(self.binary, self.profile, ca.ca_b64, self.tmp_path / "xpcshell"):
             print("LAB-CA %s" % line)
-        self.launch = _launch(self.binary, self.proxy.proxy, profile_dir=self.profile)
+        # The confirmation keeps the time of the product: the cases below judge a slow or mute DoH against it.
+        self.launch = _launch(self.binary, self.proxy.proxy, prefs=PREFS_AS_THE_PRODUCT, profile_dir=self.profile)
         session = self.launch.__enter__()
         self.page = session.pages[0] if session.pages else session.new_page()
         assert ds.wait_until(lambda: doh.answers_for(confirmation_ns()), 30), "the road was never confirmed" + _why(doh, self.proxy)
@@ -121,10 +124,22 @@ def test_a_doh_that_stops_answering_does_not_hold_the_next_names(road, fault, fi
         first = "page-d.test"
         took, error = _goto(s.page, pages.url(first))
         why = _why(doh, s.proxy) + "\n  first: %.1f s, %s" % (took, error)
-        if road == "socks5-both":
+        if road == "socks5-both" and fault == "mute":
             assert error and "NS_ERROR_UNKNOWN_HOST" in error, "the navigation did not end with the error of the name" + why
-            low, high = BOTH_FORMS_S if fault == "mute" else (0, BY_NAME_S)
-            assert low <= took <= high, "the lookups of the navigation took %.1f s" % took + why
+            assert BOTH_FORMS_S[0] <= took <= BOTH_FORMS_S[1], "the lookups of the navigation took %.1f s" % took + why
+        elif road == "socks5-both":
+            # A DoH that fails at once: the confirmation a failed lookup asks for can write doh-none before the lookup of the page ends, and the road is read live, when the route is
+            # made (netwerk/base/StealthRoute.cpp:321) and when the lookup of the connection ends (netwerk/protocol/http/StealthConnectTarget.cpp:636-640). So the navigation ends with
+            # the error of the name (the road did not know yet) or loads by name (it did), and nothing else.
+            assert took <= BY_NAME_S, "the lookups of the navigation took %.1f s" % took + why
+            by_name = [event for event, host, _port in s.proxy.connect_events if host == first]
+            if error:
+                assert "NS_ERROR_UNKNOWN_HOST" in error, "the navigation did not end with the error of the name" + why
+                assert not by_name, "the navigation failed after a CONNECT that carried the name" + why
+            else:
+                assert "HOST=%s:%d" % (first, pages.port) in _text(s.page) and by_name, "the page did not load by name" + why
+                failed = [event for event, name, _type, _via, outcome in doh.answer_events if name == confirmation_ns() and outcome == fault]
+                assert failed and failed[0] < by_name[0], "the page went by name before the confirmation of the DoH had failed: %s, CONNECT at %s" % (failed, by_name) + why
         else:
             assert not error and "HOST=%s:%d" % (first, pages.port) in _text(s.page), "the page did not load by name" + why
             assert took <= BY_NAME_S, "the navigation waited %.1f s for the DoH" % took + why
@@ -158,7 +173,8 @@ def test_a_healthy_doh_that_answers_in_three_seconds_is_no_error(road, firefox_b
             assert carried and name not in carried, "a slow DoH changed the form of the road" + why
         else:
             assert name in carried, "the CONNECT of the page did not carry its name" + why
-            # Here the round of a lookup is shorter than this DoH: the lookup fails and the road is confirmed again. Its answer is the event the road is read after.
+            # This DoH is slower than the step a lookup is looked at with, so the road is confirmed again while the lookup goes on to its answer. That answer is inside the time of the
+            # confirmation, the road stays as it is, and the answer of the confirmation is the event the road is read after.
             assert ds.wait_until(lambda: len(doh.answers_for(confirmation_ns())) >= 2, 60), "the road was not confirmed again after a lookup the DoH was too slow for" + why
         doh.delay_s = 0.0
         second = "page-e.test"

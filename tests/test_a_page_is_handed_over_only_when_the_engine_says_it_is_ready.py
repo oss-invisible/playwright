@@ -515,7 +515,7 @@ def test_a_popup_whose_target_goes_away_while_its_page_is_being_built_is_announc
     assert "page" in announced, "the popup that went away while its page was being built was never announced"
 
 
-@pytest.mark.parametrize("command", ["Page.setInitScripts", "Browser.getInfo"])
+@pytest.mark.parametrize("command", ["Browser.getInfo"])
 def test_a_command_of_the_adoption_that_finds_the_session_gone_announces_and_closes_the_popup(late_browser, command, monkeypatch):
     """The tab goes away WHILE the adoption initializes it: the engine answers 'cannot find session' to a command of the adoption. Like a
     detach before the ready, that ends in the page announced and closed (Playwright's does), never in a discard with a warning: the
@@ -542,10 +542,7 @@ def test_a_command_of_the_adoption_that_finds_the_session_gone_announces_and_clo
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         target, session = conn.popup_born(opener_target, context.context_id, 1)
-        if command == "Browser.getInfo":
-            conn.say_ready(session)       # this one is asked once the page is ready
-        else:
-            conn.dispatch_event("Browser.detachedFromTarget", {"targetId": target, "sessionId": session}, None)
+        conn.say_ready(session)           # this one is asked once the page is ready
         deadline = time.monotonic() + 5
         while "page" not in announced and time.monotonic() < deadline:
             time.sleep(0.01)
@@ -693,3 +690,31 @@ def test_the_opener_of_a_failed_adoption_lives_until_the_target_detaches_and_the
         with late_browser._targets_lock:
             late_browser._remember_opener(SimpleNamespace(target_id="t%d" % number, opener="o", gone=False))
     assert len(late_browser._gone_openers) == 16 and "t0" not in late_browser._gone_openers and "t19" in late_browser._gone_openers
+
+
+def test_the_adoption_of_a_popup_sends_nothing_to_its_session(late_browser, monkeypatch):
+    """A popup whose script opened a prompt answers no command until the client, told of the page, closes it."""
+    server, conn = late_browser.server, late_browser.conn
+    context = _new_context(late_browser)
+    conn.released = {"s1"}
+    server.handle({"guid": context.guid, "method": "newPage", "params": {"pageNumber": 1}})
+    opener_target = next(iter(conn.sessions))
+    to_sessions = []
+    original_send = conn.send
+
+    def send(method, params=None, session=None, timeout=30):
+        if session not in (None, "s1"):
+            to_sessions.append(method)
+        return original_send(method, params, session, timeout)
+
+    monkeypatch.setattr(conn, "send", send)
+    announced = []
+    original = context.emit
+    context.emit = lambda event, params=None: (announced.append(event) if event == "page" else None, original(event, params))[1]
+    target, session = conn.popup_born(opener_target, context.context_id, 1)
+    conn.say_ready(session)
+    deadline = time.monotonic() + 5
+    while "page" not in announced and time.monotonic() < deadline:
+        time.sleep(0.01)
+    assert "page" in announced, "the popup was never announced"
+    assert to_sessions == [], "asked of the popup before it was announced: %r" % (to_sessions,)

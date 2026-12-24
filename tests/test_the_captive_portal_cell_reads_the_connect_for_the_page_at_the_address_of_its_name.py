@@ -133,6 +133,17 @@ def test_the_judgement_is_not_loosened_a_connect_for_the_page_with_no_credential
     assert any("2 request(s) without credentials for the portal" in problem for problem in cell.judge(arm, exactly_one=True))
 
 
+def test_ours_has_one_request_without_credentials_in_all_and_it_is_the_first_record():
+    page = a_record("CONNECT", LITERAL, SITE_PORT, cell.SERVED, seq=3)
+    portal = a_record("GET", OTHER_NAME, PAGE_PORT, cell.SERVED, seq=2)
+    refused = a_record("CONNECT", LITERAL, DOH_PORT, cell.AUTH_FAILED, seq=1)
+    tunnel = a_record("CONNECT", LITERAL, DOH_PORT, cell.SERVED, seq=4)
+    assert cell.judge(run_phases(a_proxy(refused, portal, tunnel, page), address_road=True), exactly_one=True) == []
+    for records in ([portal, refused, page], [refused, refused, portal, page], [portal, page]):
+        problems = cell.judge(run_phases(a_proxy(*records), address_road=True), exactly_one=True)
+        assert any("in all the records of the proxy" in problem for problem in problems), records
+
+
 def test_the_lab_failure_of_a_page_with_no_connect_prints_the_records_of_the_proxy():
     proxy = a_proxy(*the_portal_records(), a_record("CONNECT", ANOTHER_LITERAL, SITE_PORT, seq=3), a_record("CONNECT", LITERAL, DOH_PORT, seq=4))
     with pytest.raises(pytest.fail.Exception) as red:

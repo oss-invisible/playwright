@@ -278,9 +278,17 @@ EXCLUDED = {
         (("linux",), "skips on Linux: the mouse of the system is moved with SendInput, which is Windows'"),
     "tests/test_the_parental_controls_of_the_host_do_not_reach_a_page_e2e.py":
         (("linux",), "skips on Linux: the parental controls the engine declares off are read from the registry of Windows"),
+    "tests/test_every_road_reads_one_value_seeds_1_e2e.py":
+        (_BOTH, "wrapper.e2e.coherence.1: one block of the seeds that hold every value of every family, its own row, so that the whole-suite rows keep their time"),
+    "tests/test_every_road_reads_one_value_seeds_2_e2e.py":
+        (_BOTH, "wrapper.e2e.coherence.2: one block of the seeds that hold every value of every family, its own row, so that the whole-suite rows keep their time"),
+    "tests/test_every_road_reads_one_value_seeds_3_e2e.py":
+        (_BOTH, "wrapper.e2e.coherence.3: one block of the seeds that hold every value of every family, its own row, so that the whole-suite rows keep their time"),
+    "tests/test_every_road_reads_one_value_seeds_4_e2e.py":
+        (_BOTH, "wrapper.e2e.coherence.4: one block of the seeds that hold every value of every family, its own row, so that the whole-suite rows keep their time"),
 }
 #: Changed by hand, together with the list above: an exclusion is a test the candidate does not run, and it may not be added in silence.
-EXCLUDED_COUNT = 111
+EXCLUDED_COUNT = 115
 
 
 @functools.lru_cache(maxsize=None)

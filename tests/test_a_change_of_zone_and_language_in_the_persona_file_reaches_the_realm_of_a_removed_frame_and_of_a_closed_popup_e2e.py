@@ -21,7 +21,7 @@ import pytest
 from invisible_core.juggler._profile import PROFILE_PREFIX
 
 from _persona_live import DEADLINE_S, edit, launched_values, other_than_born, serving
-from _waits import wait_until
+from _waits import GESTURE_NEVER_EXPIRES, wait_until
 
 pytestmark = pytest.mark.e2e
 
@@ -85,7 +85,7 @@ def test_the_realm_that_left_the_tree_reads_the_zone_and_the_language_of_the_pag
     profile = tmp_path / "profile"
     routes = {"/": ("text/html", PAGE), "/child": ("text/html", CHILD)}
     with serving(routes) as base, InvisiblePlaywright(seed=SEED, binary_path=firefox_binary, headless=True, humanize=False,
-                                                     profile_dir=profile) as context:
+                                                     profile_dir=profile, extra_prefs=GESTURE_NEVER_EXPIRES) as context:
         page = context.new_page()
         page.goto(base + "/", timeout=30_000)
         leave(page)
@@ -123,7 +123,8 @@ def test_a_change_of_the_file_leaves_the_realms_of_another_container_with_its_ow
     from invisible_playwright import InvisiblePlaywright
     routes = {"/": ("text/html", PAGE), "/child": ("text/html", CHILD)}
     existing = _profile_folders()
-    with serving(routes) as base, InvisiblePlaywright(seed=SEED, binary_path=firefox_binary, headless=True, humanize=False) as browser:
+    with serving(routes) as base, InvisiblePlaywright(seed=SEED, binary_path=firefox_binary, headless=True, humanize=False,
+                                                     extra_prefs=GESTURE_NEVER_EXPIRES) as browser:
         made = _profile_folders() - existing
         assert len(made) == 1, "the launch made %d profile folders: %r" % (len(made), sorted(made))
         profile = Path(made.pop())

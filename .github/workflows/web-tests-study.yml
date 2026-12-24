@@ -1,0 +1,27 @@
+# Temporary, on the branch that builds the bank: the pages of wpt_bank/probe.txt ten times on each side. Removed before the pull request.
+name: web-tests-study
+
+on:
+  push:
+    branches: [r78/web-tests]
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  core-on-index:
+    uses: ./.github/workflows/core-on-index.yml
+    with:
+      from-branch: ${{ github.event_name == 'pull_request' || github.ref != 'refs/heads/main' }}
+      caller: web-tests-study
+
+  study:
+    needs: core-on-index
+    if: needs.core-on-index.outputs.available == 'true'
+    uses: ./.github/workflows/web-tests.yml
+    with:
+      core_artifact: ${{ needs.core-on-index.outputs.artifact }}
+      core_source: ${{ needs.core-on-index.outputs.source }}
+      core_sha: ${{ needs.core-on-index.outputs.core_sha }}
+      pages: wpt_bank/probe.txt

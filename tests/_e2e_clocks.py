@@ -833,9 +833,9 @@ GATE_FILE = TESTS / "gates" / "e2e_clock_exceptions.json"
 #:   test server's loop.
 #: * ``virtual-port``: a port number that is never bound: the gateway of the test answers for it by name.
 #: * ``protocol-port``: a port number that a protocol imposes and that no address with a port can change (DNS 53, which a resolv.conf and a name-resolution policy rule do not
-#:   name; HTTP 80 and HTTPS 443, which a http URL and an https URL with no port imply, an HTTPS record with no port too). It is bound only inside the network of the lab (a namespace on Linux, the address
-#:   of the lab adapter alone on Windows), so no worker and no other program holds it. mDNS 5353 is the port of a multicast group that every
-#:   listener joins with ``SO_REUSEADDR``, so it is shared by design. The kind is exact: the rule must be ``port`` and the number must be in ``PROTOCOL_PORTS``
+#:   name; HTTP 80 and HTTPS 443, which a http URL and an https URL with no port imply, an HTTPS record with no port too; multicast DNS 5353,
+#:   which its group traffic is sent to, so a listener of the group binds it, sharing it with SO_REUSEADDR and never sending). The others are bound only inside the network of the lab (a namespace on Linux, the address
+#:   of the lab adapter alone on Windows), so no worker and no other program holds it. The kind is exact: the rule must be ``port`` and the number must be in ``PROTOCOL_PORTS``
 #:   (``protocol_port_problems`` says where, what and how to correct).
 #: * ``post-publication``: the round after a publication (``tests/_post_publication.py``).
 #: * ``hang-detector``: the deadline of a wait for a thing that must happen (a timer, a step or a limit of 30 s or more that ends the wait of a condition), a limit as high as
@@ -848,8 +848,7 @@ GATE_FILE = TESTS / "gates" / "e2e_clock_exceptions.json"
 KINDS = ("negative-window", "stimulus", "instrument", "virtual-port", "protocol-port", "post-publication", "hang-detector", "cpu-budget", "injected-delay")
 
 #: The ports a protocol fixes, with where the protocol says so: the only numbers a ``protocol-port`` entry may carry.
-PROTOCOL_PORTS = {53: "DNS (RFC 1035 section 4.2)", 80: "HTTP (RFC 9110 section 4.2.1)", 443: "HTTPS (RFC 9110 section 4.2.2)",
-                  5353: "mDNS (RFC 6762 section 3)"}
+PROTOCOL_PORTS = {53: "DNS (RFC 1035 section 4.2)", 80: "HTTP (RFC 9110 section 4.2.1)", 443: "HTTPS (RFC 9110 section 4.2.2)", 5353: "multicast DNS (RFC 6762 section 3)"}
 
 
 def port_of(text: str) -> Optional[int]:

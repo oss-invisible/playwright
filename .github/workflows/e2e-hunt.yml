@@ -194,7 +194,7 @@ jobs:
               echo "--- the last test that spoke ---"
               grep -aE "::.*(PASSED|SKIPPED|FAILED)" "$log" | tail -3
               echo "--- the stack ---"
-              sed -n '/Timeout/,$p' "$log" | head -60
+              awk '/Timeout/{seen=1} seen && ++lines<=60' "$log"
               captured=1
               break
             fi

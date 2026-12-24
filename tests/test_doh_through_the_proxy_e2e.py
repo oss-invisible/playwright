@@ -84,6 +84,7 @@ from _session_end import EndingPlaywright
 from invisible_playwright._juggler import server as juggler_server
 
 import _doh_servers as ds
+from _lab_timeline import timeline
 import _trap_policy
 from _doh_servers import CONFIRMATION_TIMEOUT_PREF, DOH_BOOTSTRAP, QTYPE_A, DohGateway, FakeDoh, provider_prefs_confirmed_under_any_load
 from _http_proxy import HttpProxy, basic
@@ -164,6 +165,7 @@ def _why(doh, *proxies):
         lines.append("%s CONNECTs: %s" % (p.name, p.connects))
         if getattr(p, "refused", None):
             lines.append("%s refused: %s" % (p.name, p.refused))
+    lines.append(timeline(doh, [p for p in proxies if hasattr(p, "connect_times") or hasattr(p, "records")]))
     return "\n  " + "\n  ".join(lines)
 
 
@@ -608,6 +610,8 @@ def test_a_session_without_a_proxy_resolves_with_the_system_resolver(firefox_bin
 # These cases launch with a proxy and, unlike the ones above, do not run under the trap of the host's resolver: they read the names the gateway is given.
 #: Longer than a lookup is given (network.trr.request_timeout_ms, 1500), shorter than the confirmation of Firefox is given (network.trr.confirmation_timeout_ms, 6000).
 SLOW_S = 3.0
+#: Longer than the confirmation is given (6000 ms), for every answer: the DoH is not confirmed.
+LATE_S = 9.0
 #: Longer than any time the browser gives a DoH: the answer is never sent.
 NEVER_S = 600.0
 
@@ -620,7 +624,7 @@ def _load_page_a(firefox_binary, doh, gw, pages, tmp_path):
     profile = tmp_path / "profile"
     for line in add_ca_to_profile(firefox_binary, profile, ca.ca_b64, tmp_path / "xpcshell"):
         print("LAB-CA %s" % line)
-    with _launch(firefox_binary, gw.proxy, profile_dir=profile) as session:
+    with _launch(firefox_binary, gw.proxy, prefs=PREFS_AS_THE_PRODUCT, profile_dir=profile) as session:
         page = session.pages[0] if session.pages else session.new_page()
         page.goto(pages.url("page-a.test"), wait_until="load", timeout=30000)
         return _text(page)
@@ -649,9 +653,11 @@ def test_a_doh_slow_only_to_open_a_connection_leaves_the_road_by_address(firefox
 
 
 @pytest.mark.wall_clock
-@pytest.mark.parametrize("delay_s", [SLOW_S, NEVER_S], ids=["every-answer-slow", "never-answers"])
-def test_a_doh_that_would_fail_the_lookups_leaves_the_name_to_the_proxy(firefox_binary, doh, pages, gateway, watcher, tmp_path, engine_at_least, delay_s):
-    """A DoH whose every answer is slower than a lookup is given, or that never answers, is not confirmed: the proxy is given the name."""
+@pytest.mark.parametrize("delay_s,confirmed", [pytest.param(LATE_S, False, id="every-answer-slow"), pytest.param(NEVER_S, False, id="never-answers"),
+                                               pytest.param(SLOW_S, True, id="every-answer-slow-inside-the-time")])
+def test_a_doh_that_would_fail_the_lookups_leaves_the_name_to_the_proxy(firefox_binary, doh, pages, gateway, watcher, tmp_path, engine_at_least, delay_s, confirmed):
+    """A DoH whose every answer is slower than the confirmation is given, or that never answers, is not confirmed: the proxy is given the name. A DoH
+    whose every answer comes inside that time is confirmed, however long a lookup waits for it: the road is born with its DoH and takes addresses, and the page loads with the lookup of the DoH."""
     engine_at_least("firefox-78")
     doh.delay_s = delay_s
     gw1 = gateway("gw1")
@@ -662,5 +668,12 @@ def test_a_doh_that_would_fail_the_lookups_leaves_the_name_to_the_proxy(firefox_
     assert "HOST=page-a.test:%d" % pages.port in text, "the page did not load through the proxy: %r" % text
     assert ds.confirmation_ns() in [q.name for q in doh.queries], "the DoH was never asked to confirm itself" + why
     named = _named_for_the_pages(gw1, pages)
-    assert named == {"page-a.test"}, "the page must be reached by name: a lookup would not be answered in time; the gateway was asked for %s" % sorted(named) + why
+    if confirmed:
+        born = _road_of_the_launch(tmp_path / "profile", "socks5")
+        assert born and not any("doh-none" in line for line in born), "the road was not born with its DoH answering: %s" % born + why
+        assert any("address" in line for line in born), "the road of the launch does not take addresses: %s" % born + why
+        assert "page-a.test" in [q.name for q in doh.queries], "the name of the page was never looked up at the DoH" + why
+        assert named == {"127.0.0.1"}, "the page must be reached by address: the DoH answers inside the time of its confirmation; the gateway was asked for %s" % sorted(named) + why
+    else:
+        assert named == {"page-a.test"}, "the page must be reached by name: a lookup would not be answered in time; the gateway was asked for %s" % sorted(named) + why
     assert watcher.direct == [], "the browser connected past the gateway: %s" % watcher.describe()

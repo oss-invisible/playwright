@@ -7013,5 +7013,93 @@
   "pr": "oss-invisible/playwright#0",
   "added": "2026-12-24",
   "why_os": "the failing half read a retail window under Marionette, which the test runs on Windows only: on Linux it compares with a record and was not red"
+ },
+ {
+  "test": "tests/test_ci_linux_legs_read_no_mirror.py::test_a_root_that_is_a_package_stays_one_when_apt_cache_still_writes_after_the_first_line",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "linux-deps searched the output of apt-cache show through a pipe under pipefail: grep left at the first line, apt-cache got SIGPIPE and a real package was read as a name provided by nobody, red at random (core job 159277259513)",
+  "fix": "oss-invisible/playwright@fd66ad106586f3fdd86ca7fc5ebe2d0b52ac75b6",
+  "pr": "oss-invisible/playwright#817",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_no_pipe_into_a_reader_that_leaves_early.py::test_no_script_under_pipefail_pipes_into_a_reader_that_leaves_early",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "workflow steps piped into grep -q or head under pipefail: the writer gets SIGPIPE when the reader leaves and the step fails at random",
+  "fix": "oss-invisible/playwright@28d0b2c0edd39f71f2700f081f5a611d87f7a3d7",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_wpt_bank_judge.py::test_a_linux_count_the_linux_retail_shares_is_not_a_difference",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "A Linux sub-test the Linux retail of the same job fails as often was reported as a difference from Windows retail",
+  "fix": "oss-invisible/playwright@c7aa4afb046126259ec4e8f589a2266382d99a43",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_wpt_bank_judge.py::test_only_a_pass_of_the_linux_retail_that_holds_the_sub_test_explains_one_of_ours",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "A Linux retail pass that did not hold the sub-test counted as a failure of the runner and explained a failure of ours",
+  "fix": "oss-invisible/playwright@230ff8d8d51c2271a5915228716548791f16cb3d",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_a_popup_with_a_prompt_in_its_script_is_announced_e2e.py::test_a_popup_whose_script_opens_a_prompt_is_announced[alert]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a popup whose inline script opened a prompt was not announced: the server waited for the page's reply to a command before announcing it",
+  "fix": "oss-invisible/playwright@3d1e0a7f9d5ae2a387f9def987e48043d87d3850",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_a_popup_with_a_prompt_in_its_script_is_announced_e2e.py::test_a_popup_whose_script_opens_a_prompt_is_announced[prompt]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a popup whose inline script opened a prompt was not announced: the server waited for the page's reply to a command before announcing it",
+  "fix": "oss-invisible/playwright@3d1e0a7f9d5ae2a387f9def987e48043d87d3850",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_a_page_is_handed_over_only_when_the_engine_says_it_is_ready.py::test_the_adoption_of_a_popup_sends_nothing_to_its_session",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a popup whose inline script opened a prompt was not announced: the server waited for the page's reply to a command before announcing it",
+  "fix": "oss-invisible/playwright@3d1e0a7f9d5ae2a387f9def987e48043d87d3850",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_a_key_let_go_reaches_what_was_in_front_at_that_instant_e2e.py::test_a_key_let_go_reaches_what_was_in_front_at_that_instant",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a key held by keyboard.press(delay=) on a button that opens a popup was let go to the popup even when let go before the popup had the front: the engine chose the receiver when the command's turn came, not at the instant of the release",
+  "fix": "oss-invisible/firefox_antidetect_patch@235b9c772689fd5ab627c0bfd186f62dac852d5e",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2026-12-24"
  }
 ]

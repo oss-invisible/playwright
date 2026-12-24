@@ -247,7 +247,7 @@ jobs:
         shell: bash
         run: python scripts/ci_lab_addon.py fetch
 
-      # A test of parts 3 and 5 compares with retail Firefox (their rows declare needs_retail). One step per part: the guard of the step limits counts a step held to one part
+      # A test of parts 3, 5 and 6 compares with retail Firefox (their rows declare needs_retail). One step per part: the guard of the step limits counts a step held to one part
       # in that part only.
       - name: The retail Firefox 159.0 for part 3 (fetched, signature and sha256 verified, never installed)
         if: matrix.part == 3
@@ -255,6 +255,10 @@ jobs:
         uses: ./.github/actions/retail-firefox
       - name: The retail Firefox 159.0 for part 5 (fetched, signature and sha256 verified, never installed)
         if: matrix.part == 5
+        timeout-minutes: 8
+        uses: ./.github/actions/retail-firefox
+      - name: The retail Firefox 159.0 for part 6 (fetched, signature and sha256 verified, never installed)
+        if: matrix.part == 6
         timeout-minutes: 8
         uses: ./.github/actions/retail-firefox
       # test_release_e2e.py and test_upgrade_e2e.py (pip, uv, PyPI, the GitHub release) are NOT in this run or in the Windows legs below: tests/conftest.py leaves
@@ -567,7 +571,7 @@ jobs:
   # the Linux leg has no retail of Windows, so its readings are judged here against the ones the Windows leg of this same round kept.
   coherence:
     name: e2e (coherence, linux against the retail of windows)
-    needs: [core-on-index, e2e-linux, e2e-windows]
+    needs: [core-on-index, e2e-linux, e2e-windows, e2e-rows, e2e-rows-windows]
     if: always() && needs.core-on-index.outputs.available == 'true' && inputs.only != 'windows-control-a' && inputs.only != 'dualstack'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -580,6 +584,13 @@ jobs:
           path: ${{ runner.temp }}/readings
       - name: Every value Linux reads, road by road, is what the retail Firefox of Windows reads
         run: python scripts/coherence_judge.py "$RUNNER_TEMP/readings"
+      # The 71 seeds of every value (the rows wrapper.e2e.coherence.1..4): a folder of its own, so the readings of one seed above never stand for them.
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: invpw-evidence-rows-{linux,windows}-wrapper.e2e.coherence.*-${{ github.run_id }}-[0-9]${{ inputs.copy }}
+          path: ${{ runner.temp }}/seed-readings
+      - name: The 71 seeds, Linux against the retail Firefox of Windows (a seed with no reading is a failure)
+        run: python scripts/coherence_judge.py "$RUNNER_TEMP/seed-readings" --all-values
 
   # ``Control+A`` selects all in a field, on the PUBLISHED engine and the core this package pins, on Windows, where the keyboard of a real
   # user is: the shortcut letter used to reach the browser as Control+Shift+A (invisible-core 63.66.0 fixes it). The e2e is red on the
@@ -1959,6 +1970,10 @@ jobs:
           - { suite: wrapper.e2e.distributions.linux.5, part: 1, of: 1 }
           - { suite: wrapper.e2e.distributions.linux.6, part: 1, of: 1 }
           - { suite: wrapper.e2e.stock_twin.ice, part: 1, of: 1 }
+          - { suite: wrapper.e2e.coherence.1, part: 1, of: 1 }
+          - { suite: wrapper.e2e.coherence.2, part: 1, of: 1 }
+          - { suite: wrapper.e2e.coherence.3, part: 1, of: 1 }
+          - { suite: wrapper.e2e.coherence.4, part: 1, of: 1 }
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with: { fetch-depth: 1 }
@@ -2099,6 +2114,10 @@ jobs:
           - { suite: wrapper.e2e.stock_twin.worker_canvas, part: 1, of: 1, runner: windows-latest }
           - { suite: wrapper.e2e.stock_twin.ice, part: 1, of: 1, runner: windows-latest }
           - { suite: wrapper.e2e.host_floor, part: 1, of: 1, runner: windows-2022 }
+          - { suite: wrapper.e2e.coherence.1, part: 1, of: 1, runner: windows-latest }
+          - { suite: wrapper.e2e.coherence.2, part: 1, of: 1, runner: windows-latest }
+          - { suite: wrapper.e2e.coherence.3, part: 1, of: 1, runner: windows-latest }
+          - { suite: wrapper.e2e.coherence.4, part: 1, of: 1, runner: windows-latest }
     env:
       TEMP: 'D:\a\_temp'
       TMP: 'D:\a\_temp'
@@ -3897,7 +3916,7 @@ jobs:
           sudo chmod -R go+rX /opt/ff
           ROOT_FF="/opt/ff/$(basename "$FF")"
           sudo -H -E env -u PYTEST_ADDOPTS -u XDG_RUNTIME_DIR "PATH=$PATH" INVPW_BINARY_PATH="$ROOT_FF" STEALTHFOX_E2E_BINARY="$ROOT_FF" GEOIP_USED_OUT="$(dirname "$GEOIP_USED_OUT")/geoip-used-refused-h3.json" \
-            python -u -m pytest tests/test_a_refused_h3_address_leaves_nothing_of_the_attempt_behind_the_proxy_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rs -v --junitxml="$RUNNER_TEMP/refused-h3-e2e.xml"
+            python -u -m pytest tests/test_a_refused_h3_address_leaves_nothing_of_the_attempt_behind_the_proxy_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rfEs -v --junitxml="$RUNNER_TEMP/refused-h3-e2e.xml"
           python - "$RUNNER_TEMP/refused-h3-e2e.xml" <<'PY'
           import sys, xml.etree.ElementTree as ET
           root = ET.parse(sys.argv[1]).getroot()
@@ -3920,7 +3939,7 @@ jobs:
           sudo chmod -R go+rX /opt/ff
           ROOT_FF="/opt/ff/$(basename "$FF")"
           sudo -H -E env -u PYTEST_ADDOPTS -u XDG_RUNTIME_DIR "PATH=$PATH" INVPW_BINARY_PATH="$ROOT_FF" STEALTHFOX_E2E_BINARY="$ROOT_FF" GEOIP_USED_OUT="$(dirname "$GEOIP_USED_OUT")/geoip-used-refused-preconnect.json" \
-            python -u -m pytest tests/test_a_refused_preconnect_leaves_no_attempt_alive_behind_the_proxy_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rs -v --junitxml="$RUNNER_TEMP/refused-preconnect-e2e.xml"
+            python -u -m pytest tests/test_a_refused_preconnect_leaves_no_attempt_alive_behind_the_proxy_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rfEs -v --junitxml="$RUNNER_TEMP/refused-preconnect-e2e.xml"
           python - "$RUNNER_TEMP/refused-preconnect-e2e.xml" <<'PY'
           import sys, xml.etree.ElementTree as ET
           root = ET.parse(sys.argv[1]).getroot()
@@ -3943,7 +3962,7 @@ jobs:
           sudo chmod -R go+rX /opt/ff
           ROOT_FF="/opt/ff/$(basename "$FF")"
           sudo -H -E env -u PYTEST_ADDOPTS -u XDG_RUNTIME_DIR "PATH=$PATH" INVPW_BINARY_PATH="$ROOT_FF" STEALTHFOX_E2E_BINARY="$ROOT_FF" GEOIP_USED_OUT="$(dirname "$GEOIP_USED_OUT")/geoip-used-local-preconnect.json" \
-            python -u -m pytest tests/test_a_refused_preconnect_to_a_local_address_keeps_its_attempt_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rs -v --junitxml="$RUNNER_TEMP/local-preconnect-e2e.xml"
+            python -u -m pytest tests/test_a_refused_preconnect_to_a_local_address_keeps_its_attempt_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rfEs -v --junitxml="$RUNNER_TEMP/local-preconnect-e2e.xml"
           python - "$RUNNER_TEMP/local-preconnect-e2e.xml" <<'PY'
           import sys, xml.etree.ElementTree as ET
           root = ET.parse(sys.argv[1]).getroot()
@@ -4424,7 +4443,7 @@ jobs:
         env:
           PYTHONUNBUFFERED: "1"
         run: |
-          GEOIP_USED_OUT="$(dirname "$GEOIP_USED_OUT")/geoip-used-refused-h3.json" INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_a_refused_h3_address_leaves_nothing_of_the_attempt_behind_the_proxy_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rs -v --junitxml="$RUNNER_TEMP/refused-h3-e2e.xml"
+          GEOIP_USED_OUT="$(dirname "$GEOIP_USED_OUT")/geoip-used-refused-h3.json" INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_a_refused_h3_address_leaves_nothing_of_the_attempt_behind_the_proxy_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rfEs -v --junitxml="$RUNNER_TEMP/refused-h3-e2e.xml"
           python - "$RUNNER_TEMP/refused-h3-e2e.xml" <<'PY'
           import sys, xml.etree.ElementTree as ET
           root = ET.parse(sys.argv[1]).getroot()
@@ -4441,7 +4460,7 @@ jobs:
         env:
           PYTHONUNBUFFERED: "1"
         run: |
-          GEOIP_USED_OUT="$(dirname "$GEOIP_USED_OUT")/geoip-used-refused-preconnect.json" INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_a_refused_preconnect_leaves_no_attempt_alive_behind_the_proxy_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rs -v --junitxml="$RUNNER_TEMP/refused-preconnect-e2e.xml"
+          GEOIP_USED_OUT="$(dirname "$GEOIP_USED_OUT")/geoip-used-refused-preconnect.json" INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_a_refused_preconnect_leaves_no_attempt_alive_behind_the_proxy_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rfEs -v --junitxml="$RUNNER_TEMP/refused-preconnect-e2e.xml"
           python - "$RUNNER_TEMP/refused-preconnect-e2e.xml" <<'PY'
           import sys, xml.etree.ElementTree as ET
           root = ET.parse(sys.argv[1]).getroot()
@@ -4458,7 +4477,7 @@ jobs:
         env:
           PYTHONUNBUFFERED: "1"
         run: |
-          GEOIP_USED_OUT="$(dirname "$GEOIP_USED_OUT")/geoip-used-local-preconnect.json" INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_a_refused_preconnect_to_a_local_address_keeps_its_attempt_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rs -v --junitxml="$RUNNER_TEMP/local-preconnect-e2e.xml"
+          GEOIP_USED_OUT="$(dirname "$GEOIP_USED_OUT")/geoip-used-local-preconnect.json" INVPW_BINARY_PATH="$FF" STEALTHFOX_E2E_BINARY="$FF" python -u -m pytest tests/test_a_refused_preconnect_to_a_local_address_keeps_its_attempt_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures -rfEs -v --junitxml="$RUNNER_TEMP/local-preconnect-e2e.xml"
           python - "$RUNNER_TEMP/local-preconnect-e2e.xml" <<'PY'
           import sys, xml.etree.ElementTree as ET
           root = ET.parse(sys.argv[1]).getroot()

@@ -271,7 +271,7 @@
    "linux",
    "windows"
   ],
-  "min_tests": 130,
+  "min_tests": 132,
   "exact": true,
   "tests": [
    "tests/test_a_click_that_closes_its_page_e2e.py",
@@ -280,6 +280,7 @@
    "tests/test_a_page_that_moves_on_e2e.py",
    "tests/test_a_popup_is_reported_when_the_engine_says_it_is_ready_as_playwright_does_e2e.py",
    "tests/test_a_popup_of_a_link_reaches_the_client_e2e.py",
+   "tests/test_a_popup_with_a_prompt_in_its_script_is_announced_e2e.py",
    "tests/test_a_tiny_download_on_a_served_browser_is_saved_e2e.py",
    "tests/test_closing_one_of_four_browsers_does_not_hold_the_loop_e2e.py",
    "tests/test_popup_destinations_e2e.py",
@@ -983,6 +984,7 @@
    "tests/test_no_neighbour_can_take_the_port_nobody_listens_on.py",
    "tests/test_no_override_leaves_the_persona_scheme.py",
    "tests/test_no_page_hands_preferences_to_the_official_client.py",
+   "tests/test_no_pipe_into_a_reader_that_leaves_early.py",
    "tests/test_no_test_passes_because_a_process_crashed.py",
    "tests/test_no_test_replaces_a_function_of_the_time_module.py",
    "tests/test_no_thread_is_started_on_the_reader.py",
@@ -1276,6 +1278,8 @@
    "tests/test_webrtc_realness.py",
    "tests/test_wire_capture.py",
    "tests/test_wire_capture_quic.py",
+   "tests/test_wpt_bank_judge.py",
+   "tests/test_wpt_bank_server.py",
    "tests/unit/test_a_webgl_canvas_that_cannot_be_made_says_why.py",
    "tests/unit/test_bfcache_evidence.py",
    "tests/unit/test_config_public.py",
@@ -1537,6 +1541,7 @@
    "tests/test_no_neighbour_can_take_the_port_nobody_listens_on.py",
    "tests/test_no_override_leaves_the_persona_scheme.py",
    "tests/test_no_page_hands_preferences_to_the_official_client.py",
+   "tests/test_no_pipe_into_a_reader_that_leaves_early.py",
    "tests/test_no_test_passes_because_a_process_crashed.py",
    "tests/test_no_test_replaces_a_function_of_the_time_module.py",
    "tests/test_no_thread_is_started_on_the_reader.py",
@@ -1832,6 +1837,8 @@
    "tests/test_webrtc_realness.py",
    "tests/test_wire_capture.py",
    "tests/test_wire_capture_quic.py",
+   "tests/test_wpt_bank_judge.py",
+   "tests/test_wpt_bank_server.py",
    "tests/unit/test_a_webgl_canvas_that_cannot_be_made_says_why.py",
    "tests/unit/test_bfcache_evidence.py",
    "tests/unit/test_config_public.py",
@@ -1999,7 +2006,7 @@
   "os": [
    "linux"
   ],
-  "min_tests": 245,
+  "min_tests": 247,
   "needs_retail": [
    "linux"
   ],
@@ -2016,6 +2023,7 @@
    "tests/test_a_context_init_script_runs_once_e2e.py",
    "tests/test_a_context_language_is_the_accept_language_of_every_request_e2e.py",
    "tests/test_a_context_that_ends_leaves_no_process_e2e.py",
+   "tests/test_a_cookie_of_each_samesite_reaches_page_and_server_e2e.py",
    "tests/test_a_cors_preflight_is_not_a_request_of_the_page_e2e.py",
    "tests/test_a_drag_keeps_its_buttons_pressed_e2e.py",
    "tests/test_a_drag_lands_where_a_hand_would_e2e.py",
@@ -2028,11 +2036,13 @@
    "tests/test_a_left_documents_body_is_evicted_e2e.py",
    "tests/test_a_mouse_click_makes_one_mousemove_on_its_point_e2e.py",
    "tests/test_a_mouse_has_no_pressure_as_a_real_mouse_e2e.py::test_the_events_of_a_click_and_of_a_drag_carry_the_pressure_of_a_real_mouse",
+   "tests/test_a_mouse_move_that_stays_on_its_pixel_reaches_no_page_e2e.py",
    "tests/test_a_page_function_called_by_the_client_sees_only_page_frames_e2e.py",
    "tests/test_a_page_hears_nothing_of_the_x_pointer_on_the_core_display_linux_e2e.py",
    "tests/test_a_page_sees_no_pointer_event_before_the_first_input_on_the_hidden_display_e2e.py",
    "tests/test_a_pages_own_hasinstance_is_never_called_while_the_client_listens_to_console_e2e.py",
    "tests/test_a_popup_is_never_smaller_than_the_declared_minimum_e2e.py",
+   "tests/test_a_popup_with_a_prompt_in_its_script_is_announced_e2e.py",
    "tests/test_a_popup_with_a_size_keeps_it_under_a_chosen_viewport_e2e.py",
    "tests/test_a_regional_indicator_pair_measures_the_same_first_and_after_other_families_e2e.py",
    "tests/test_a_repeated_response_header_keeps_its_lines_e2e.py",
@@ -2176,6 +2186,9 @@
    "linux"
   ],
   "min_tests": 128,
+  "needs_retail": [
+   "linux"
+  ],
   "exact": true,
   "tests": [
    "tests/test_a_call_in_flight_at_a_close_raises_playwrights_error_e2e.py",
@@ -2325,7 +2338,10 @@
   "os": [
    "windows"
   ],
-  "min_tests": 281,
+  "min_tests": 283,
+  "needs_retail": [
+   "windows"
+  ],
   "exact": true,
   "tests": [
    "tests/test_a_click_in_an_iframe_lands_at_the_frames_own_screen_origin_e2e.py",
@@ -2335,6 +2351,7 @@
    "tests/test_a_context_init_script_runs_once_e2e.py",
    "tests/test_a_context_language_is_the_accept_language_of_every_request_e2e.py",
    "tests/test_a_context_route_leaves_the_cache_on_e2e.py",
+   "tests/test_a_cookie_of_each_samesite_reaches_page_and_server_e2e.py",
    "tests/test_a_cors_preflight_is_not_a_request_of_the_page_e2e.py",
    "tests/test_a_declared_webgl_extension_survives_its_use_e2e.py",
    "tests/test_a_frame_of_another_site_answers_after_its_top_page_held_its_thread_e2e.py",
@@ -2347,10 +2364,12 @@
    "tests/test_a_left_documents_body_is_evicted_e2e.py",
    "tests/test_a_message_sent_with_no_reply_is_applied_before_the_next_e2e.py",
    "tests/test_a_mouse_click_makes_one_mousemove_on_its_point_e2e.py",
+   "tests/test_a_mouse_move_that_stays_on_its_pixel_reaches_no_page_e2e.py",
    "tests/test_a_navigation_that_moved_is_told_by_the_engine_e2e.py",
    "tests/test_a_page_cannot_probe_the_juggler_e2e.py",
    "tests/test_a_page_sees_no_pointer_event_before_the_first_input_on_the_hidden_display_e2e.py",
    "tests/test_a_password_field_is_as_wide_as_on_retail_windows_e2e.py",
+   "tests/test_a_popup_with_a_prompt_in_its_script_is_announced_e2e.py",
    "tests/test_a_popup_with_a_size_keeps_it_under_a_chosen_viewport_e2e.py",
    "tests/test_a_proxy_that_stops_taking_the_credentials_ends_the_lookup_e2e.py",
    "tests/test_a_regional_indicator_pair_measures_the_same_first_and_after_other_families_e2e.py",
@@ -2702,6 +2721,82 @@
   "linux_twin": "wrapper.e2e.suite.linux.1",
   "note": "The keyboard shortcut Control+A selects all in a field (5 ways to press it x an input and a textarea, in-process and served to the stock client), alone on its own Windows runner (windows-latest), as e2e.yml runs it on the published engine: the Windows keyboard of a real user is what it needs. The same file is in one of wrapper.e2e.suite.windows.1..4 and in wrapper.e2e.suite.linux.1.",
   "run": "suite_run"
+ },
+ {
+  "id": "wrapper.e2e.coherence.1",
+  "giro": "G2",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "min_tests": 36,
+  "needs_retail": [
+   "windows"
+  ],
+  "exact": true,
+  "tests": [
+   "tests/test_every_road_reads_one_value_seeds_1_e2e.py"
+  ],
+  "marker": "e2e",
+  "needs_root": false,
+  "note": "Block 1 of 4 of the coherence bench on every value of every family (71 seeds, SEEDS_OF_ALL_VALUES of tests/_coherence.py): each system walks the seeds of the block and keeps the readings (the Windows leg the retail Firefox's too); the job of the gate's verdict judges every seed of Linux against the retail of Windows with scripts/coherence_judge.py --all-values, red when one has no reading. The file of the bench itself walks three seeds and stays in the whole suite's rows."
+ },
+ {
+  "id": "wrapper.e2e.coherence.2",
+  "giro": "G2",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "min_tests": 36,
+  "needs_retail": [
+   "windows"
+  ],
+  "exact": true,
+  "tests": [
+   "tests/test_every_road_reads_one_value_seeds_2_e2e.py"
+  ],
+  "marker": "e2e",
+  "needs_root": false,
+  "note": "Block 2 of 4 of the coherence bench on every value of every family (71 seeds, SEEDS_OF_ALL_VALUES of tests/_coherence.py): each system walks the seeds of the block and keeps the readings (the Windows leg the retail Firefox's too); the job of the gate's verdict judges every seed of Linux against the retail of Windows with scripts/coherence_judge.py --all-values, red when one has no reading. The file of the bench itself walks three seeds and stays in the whole suite's rows."
+ },
+ {
+  "id": "wrapper.e2e.coherence.3",
+  "giro": "G2",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "min_tests": 36,
+  "needs_retail": [
+   "windows"
+  ],
+  "exact": true,
+  "tests": [
+   "tests/test_every_road_reads_one_value_seeds_3_e2e.py"
+  ],
+  "marker": "e2e",
+  "needs_root": false,
+  "note": "Block 3 of 4 of the coherence bench on every value of every family (71 seeds, SEEDS_OF_ALL_VALUES of tests/_coherence.py): each system walks the seeds of the block and keeps the readings (the Windows leg the retail Firefox's too); the job of the gate's verdict judges every seed of Linux against the retail of Windows with scripts/coherence_judge.py --all-values, red when one has no reading. The file of the bench itself walks three seeds and stays in the whole suite's rows."
+ },
+ {
+  "id": "wrapper.e2e.coherence.4",
+  "giro": "G2",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "min_tests": 34,
+  "needs_retail": [
+   "windows"
+  ],
+  "exact": true,
+  "tests": [
+   "tests/test_every_road_reads_one_value_seeds_4_e2e.py"
+  ],
+  "marker": "e2e",
+  "needs_root": false,
+  "note": "Block 4 of 4 of the coherence bench on every value of every family (71 seeds, SEEDS_OF_ALL_VALUES of tests/_coherence.py): each system walks the seeds of the block and keeps the readings (the Windows leg the retail Firefox's too); the job of the gate's verdict judges every seed of Linux against the retail of Windows with scripts/coherence_judge.py --all-values, red when one has no reading. The file of the bench itself walks three seeds and stays in the whole suite's rows."
  },
  {
   "id": "wrapper.e2e.host_floor",

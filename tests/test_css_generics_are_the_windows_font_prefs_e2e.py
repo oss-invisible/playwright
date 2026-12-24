@@ -134,7 +134,10 @@ CAPTURE = """([rows, families, latin, preferred]) => {
 def page(firefox_binary):
     from invisible_playwright import InvisiblePlaywright
 
-    with InvisiblePlaywright(seed=4282, binary_path=firefox_binary, headless=True) as browser:
+    # At the scale of the record: retail was captured at devicePixelRatio 1, and seed 4282 alone draws a screen at 2.0, where Gecko rounds a
+    # line of some CJK and math fonts to another half pixel, on retail as on ours (retail 159 at 2.0, study repo of the fonts).
+    with InvisiblePlaywright(seed=4282, pin={"screen.width": 1920, "screen.height": 1080, "screen.dpr": 1.0}, binary_path=firefox_binary,
+                             headless=True) as browser:
         yield browser.new_page()
 
 

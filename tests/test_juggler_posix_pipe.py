@@ -75,7 +75,7 @@ def served():
 def test_the_posix_pipe_carries_messages_both_ways(firefox_binary, served, first_run_prefs):
     from invisible_core._udp_exit import launch_proxy_command
     from invisible_core.juggler import connection as conn
-    from invisible_core.juggler.injected import InjectedScript
+    from invisible_core.juggler.injected import InjectedScript, init_script_list
     from invisible_core.juggler.lifecycle import Lifecycle
 
     profile = tempfile.mkdtemp(prefix="posix_pipe_")
@@ -92,6 +92,8 @@ def test_the_posix_pipe_carries_messages_both_ways(firefox_binary, served, first
         # here with EPIPE.
         c.send("Browser.enable", {"attachToDefaultContext": True}, timeout=40)
         ctx = c.send("Browser.createBrowserContext", {"removeOnDetach": True})
+        c.send("Browser.setInitScripts", {"browserContextId": ctx["browserContextId"],
+                                          "scripts": init_script_list(())})
         page = c.send("Browser.newPage",
                       {"browserContextId": ctx["browserContextId"]})
         end = time.time() + 30
@@ -103,7 +105,6 @@ def test_the_posix_pipe_carries_messages_both_ways(firefox_binary, served, first
         session = sessions[page["targetId"]]
         life = Lifecycle(c, session)
         injected = InjectedScript(c, session)
-        injected.install()
         life.goto(served, until="load", timeout=40)
         assert injected.title(life.main_frame) == "posix", (
             "the page loaded but its title did not come back through the pipe")

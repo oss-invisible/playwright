@@ -60,7 +60,7 @@ from .dispatcher import (Announcements, Dispatcher, ExpectNotMet, ProtocolExcept
                          _target_is_gone,
                          Server, current_call)
 from invisible_core.juggler.injected import (CALLER_WORLD, UTILITY_WORLD, ContextDestroyed, EvaluationError,
-                                             InjectedScript, js_truthy)
+                                             InjectedScript, init_script_list, js_truthy)
 from invisible_core.juggler.keyboard import MODIFIER_MASK
 from invisible_core.juggler.keyboard import layouts_for as keyboard_layouts_for
 from invisible_core.juggler.keyboard import profiles_pref
@@ -4165,16 +4165,10 @@ class PageDispatcher(Dispatcher):
     def _build(self, server, context: "BrowserContextDispatcher",
                session: str, conn, opener: Optional["PageDispatcher"]) -> None:
         """The rest of the construction, under `__init__`'s cleanup."""
-        # ⛔ A TARGET THAT GOES AWAY WHILE ITS PAGE IS BEING INITIALIZED (a download's empty tab, closed by the engine within milliseconds)
-        # makes the engine answer "cannot find session" to the command. That is the detach-before-ready case again, caught a step later:
-        # the page is still built, flagged gone, and announced and closed as Playwright's is - not discarded with a warning.
+        # ⛔ NOTHING HERE ASKS THE PAGE FOR AN ANSWER. A popup whose inline script opens a prompt answers no command until
+        # the prompt is closed, and only a client that has been told of the page can close it. The two worlds are declared
+        # on the context (`init_script_list`), so the page is born with them.
         self.gone_while_building = False
-        try:
-            self.injected.install(timeout=None if self._popup else 30.0)
-        except Exception as failure:
-            if not _target_is_gone(failure):
-                raise
-            self.gone_while_building = True
         self.actions = context.browser.actions_for_page(
             session, self.lifecycle, self.injected, self.number)
         #: The viewport as the client was told it (the initializer's, then
@@ -6545,8 +6539,7 @@ class BrowserContextDispatcher(Dispatcher):
         source = params.get("source") or ""
         self._init_scripts.append(source)
         self._browser_send("Browser.setInitScripts",
-                           {"scripts": [{"script": s}
-                                        for s in self._init_scripts]})
+                           {"scripts": init_script_list(self._init_scripts)})
         handle = DisposableDispatcher(self.server, self,
                                       lambda: self._remove_init_script(source))
         return {"disposable": handle.channel}
@@ -6556,8 +6549,7 @@ class BrowserContextDispatcher(Dispatcher):
         if source in self._init_scripts:
             self._init_scripts.remove(source)
         self._browser_send("Browser.setInitScripts",
-                           {"scripts": [{"script": s}
-                                        for s in self._init_scripts]})
+                           {"scripts": init_script_list(self._init_scripts)})
 
     def op_set_storage_state(self, params: Dict) -> Any:
         self.restore_storage_state(params.get("storageState") or {}, initial=False)
@@ -6572,7 +6564,7 @@ class BrowserContextDispatcher(Dispatcher):
             self.conn.send("Browser.clearCache", {}, timeout=None)
             self._browser_send("Browser.clearCookies", {})
         if state.get("cookies"):
-            self._browser_send("Browser.setCookies", {"cookies": state["cookies"]})
+            self._set_cookies(state["cookies"])
         new = {o["origin"].rstrip("/"): o.get("localStorage") or [] for o in state.get("origins") or []}
         every = dict.fromkeys([*self.visited_origins, *new])
         if every:
@@ -6684,13 +6676,28 @@ class BrowserContextDispatcher(Dispatcher):
         return [{field: cookie[field] for field in self._COOKIE_FIELDS if field in cookie}
                 for cookie in result.get("cookies") or []]
 
+    def _set_cookies(self, cookies: List[Dict]) -> None:
+        """The one way a client's cookies reach the engine.
+
+        ``cookies()`` gives a cookie with no SameSite attribute as "None", Playwright's word for it, and Firefox refuses SameSite=None without
+        Secure, so no such cookie exists: "None" without Secure is sent as no attribute. Secure is read as the engine reads it: the field, or
+        the scheme of ``url`` when there is no field."""
+        sent = []
+        for cookie in cookies:
+            secure = cookie.get("secure")
+            if secure is None:
+                secure = str(cookie.get("url") or "").lower().startswith("https:")
+            if cookie.get("sameSite") == "None" and not secure:
+                cookie = {field: value for field, value in cookie.items() if field != "sameSite"}
+            sent.append(cookie)
+        self._browser_send("Browser.setCookies", {"cookies": sent})
+
     def op_add_cookies(self, params: Dict) -> Any:
         """⛔ `expires` IS SECONDS AND -1 MEANS SESSION, not zero and not
         milliseconds. Playwright's client already speaks that convention, so
-        the cookies pass through unchanged - but a translation added here
+        ``expires`` passes through unchanged - a translation of it added here
         "helpfully" would silently expire every session cookie in 1970."""
-        self._browser_send("Browser.setCookies",
-                           {"cookies": params.get("cookies") or []})
+        self._set_cookies(params.get("cookies") or [])
         return None
 
     def op_cookies(self, params: Dict) -> Any:
@@ -7887,6 +7894,8 @@ class BrowserDispatcher(Dispatcher):
             params = self._given_the_session_s_values(params)
             try:
                 self._apply_context_options(context_id, params)
+                self.conn.send("Browser.setInitScripts",
+                               _address(context_id, {"scripts": init_script_list(())}), timeout=None)
             except BaseException:
                 # A context whose birth failed is not followed (`exit_follow.py`): it would stay "in birth" for the life of the browser.
                 self.exit_follow.forget(context_id)
@@ -8372,6 +8381,7 @@ class BrowserDispatcher(Dispatcher):
             params = self._given_the_session_s_values(params, session=session_context)
             self.exit_follow.default_written = written if session else None
             self._apply_context_options(None, params)
+            self.conn.send("Browser.setInitScripts", {"scripts": init_script_list(())}, timeout=None)
             context = BrowserContextDispatcher(self.server, self, params, None)
             context.follows = follow
             self.contexts.append(context)
