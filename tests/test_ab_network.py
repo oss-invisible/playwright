@@ -2388,6 +2388,7 @@ def _glean_fakes(monkeypatch, tmp_path, waiter):
     class Lab:
         class rec:
             phase = ""
+            events: list = []
 
             @staticmethod
             def set_phase(name):
