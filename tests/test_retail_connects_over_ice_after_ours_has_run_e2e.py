@@ -93,7 +93,8 @@ def test_retail_connects_over_ice_after_ours_has_run(firefox_binary):
         assert before["state"] == "connected" and before["candidates"] == ["host/mdns"], (
             "ENVIRONMENT, no finding about ours: retail Firefox alone, before ours ever ran in this test, does not connect its two peers over mDNS candidates on this machine: %r" % (before,))
         ours = _ours(firefox_binary, url)
-        assert ours["state"] == "connected", "ours does not connect its two peers: %r (retail before it: %r)" % (ours, before)
+        assert ours["state"] == "connected" and ours["candidates"] == ["host/mdns"], (
+            "ours does not connect its two peers over mDNS candidates, so this run would not exercise the responder: %r (retail before it: %r)" % (ours, before))
         after = _retail(executable, url)
     print("ICE: retail before %r, ours %r, retail after %r" % (before, ours, after))
     assert after["state"] == "connected", (
