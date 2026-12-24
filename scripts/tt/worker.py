@@ -1,5 +1,6 @@
 """TEMPORARY probe, never merged: one browser of ours behind JSON lines on stdin/stdout (the candidate or a published wrapper, whichever python runs it)."""
 import json
+import os
 import sys
 
 from invisible_playwright import InvisiblePlaywright
@@ -11,6 +12,7 @@ if plain:       # the recommended prefs of Marionette off, as on the retail refe
 READ = """() => { const n = performance.getEntriesByType('navigation')[0];
   return {dcl: n.domContentLoadedEventEnd - n.responseEnd, load: n.loadEventEnd - n.responseEnd, gap: window.probe.gap,
           long_tasks: window.probe.longTasks.reduce((a, b) => a + b, 0), request: n.responseEnd - n.requestStart}; }"""
+prefs.update(json.loads(os.environ.get("TT_PREFS", "{}")))
 pin = {"screen.width": 1920, "screen.height": 1080, "screen.dpr": 1.0}
 with InvisiblePlaywright(seed=42, pin=pin, binary_path=binary, headless=True, humanize=False,
                          extra_args=["-marionette", "-remote-allow-system-access"], extra_prefs=prefs) as browser:
@@ -29,6 +31,8 @@ with InvisiblePlaywright(seed=42, pin=pin, binary_path=binary, headless=True, hu
         elif cmd["do"] == "stamps":
             out = pages[cmd["page"]].evaluate("() => { const n = performance.getEntriesByType('navigation')[0]; return [performance.timeOrigin + n.responseEnd, "
                                               "performance.timeOrigin + n.domContentLoadedEventEnd, performance.timeOrigin + n.loadEventEnd]; }")
+        elif cmd["do"] == "times":
+            out = pages[cmd["page"]].evaluate("() => { const n = performance.getEntriesByType('navigation')[0]; return [n.responseEnd, n.domContentLoadedEventEnd, n.loadEventEnd]; }")
         elif cmd["do"] == "close":
             pages.pop(cmd["page"]).close()
         elif cmd["do"] == "quit":

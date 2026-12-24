@@ -31,7 +31,7 @@ READ = """(() => { const n = performance.getEntriesByType('navigation')[0];
 
 
 class Site:
-    def __init__(self, host):
+    def __init__(self, host, bind="127.0.0.1"):
         self.requests = []
         site = self
 
@@ -50,7 +50,7 @@ class Site:
                 self.end_headers()
                 self.wfile.write(body)
 
-        self.host, self.server = host, LocalServer(("127.0.0.1", 0), Handler)
+        self.host, self.server = host, LocalServer((bind, 0), Handler)
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
 
     def url(self, n):

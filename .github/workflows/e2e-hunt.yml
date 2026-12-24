@@ -142,7 +142,7 @@ jobs:
           PYTHONUNBUFFERED: "1"
         run: |
           export PREFF="$(python scripts/tt/preload.py "$FF" "$(cygpath -m "$RUNNER_TEMP" 2>/dev/null || echo "$RUNNER_TEMP")/pre")"
-          python -u scripts/tt/run.py "$FF" "$PUB" "$PUBFF" "$RUNNER_TEMP/tt.json"
+          python -u scripts/tt/birth.py "$FF"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
