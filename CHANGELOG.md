@@ -6,10 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-### Fixed
-- Sites that use ECH open behind a proxy that refuses its outer name: behind a proxy no ECH is sent, a direct connection keeps it.
-
-## [78.67.0] - 2026-12-25
+## [79.67.0] - 2026-12-25
 
 ### If you keep fixed identities, read this
 - The same seed gives the same screen, GPU and machine as in 77, but some readings change: the WebGL drawing, audio latency and audio
@@ -20,7 +17,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   Firefox on Windows.
 - Behind a proxy, the lookup of a site's name is now the DNS phase of the new connection, so the timings a page reads are those of a
   user at home.
-- Pins invisible-core 78.93.0 on the engine firefox-78 (Firefox 159.0).
+- Pins invisible-core 79.93.0 on the engine firefox-79 (Firefox 159.0).
 - The WebGL noise is now in what is drawn, not in the reading: shader values move by less than a pixel, and every way of reading the
   canvas gives the same bytes. WebGPU has no noise any more.
 - Each seed has its own WebGL noise value, instead of one of eight shared by everyone.
@@ -45,6 +42,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- Sites that use ECH open behind a proxy that refuses its outer name: behind a proxy no ECH is sent, a direct connection keeps it.
 - A click, a hover or a check on an element that a scrolling list or panel hides now scrolls it into view first. It timed out,
   because the element counted as visible when its place was inside the window.
 - `request.response()` now waits for the response while the server holds it back, instead of answering `None`. It answers `None` when

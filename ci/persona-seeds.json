@@ -8,7 +8,7 @@
   666,
   2494
  ],
- "core_version": "78.93.0",
+ "core_version": "79.93.0",
  "counts": {
   "audio": {
    "media.cubeb.force_sample_rate=48000|audio.output_latency_ms=22|audio.max_channel_count=2": 15109,
