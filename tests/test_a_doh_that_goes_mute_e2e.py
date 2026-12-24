@@ -9,7 +9,7 @@ from __future__ import annotations
 import time
 
 import pytest
-from invisible_playwright._errors import Error as PlaywrightError
+from invisible_playwright._pw._impl._errors import Error as PlaywrightError
 
 import _doh_servers as ds
 from _doh_servers import DohGateway, confirmation_ns
